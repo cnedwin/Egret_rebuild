@@ -1761,10 +1761,12 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   // Fresh sessions are off until they are asked for; the consistency review runs after a whole build.
   const first = (await wing.call('/api/byok')).byokStatus.studio;
   assert.equal(first.freshSessions, false);
+  assert.equal(first.heroRounds, 2);
   assert.equal(first.consistencyReview, 'whole');
   const saved = await wing.call('/api/byok', {
     studio: false,
     studioReviewRounds: 3,
+    studioHeroRounds: 1,
     studioAutoplaySeconds: 40,
     studioFreshSessions: true,
     studioConsistencyReview: 'all'
@@ -1774,6 +1776,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   assert.deepEqual(studio, {
     on: false,
     reviewRounds: 3,
+    heroRounds: 1,
     autoplaySeconds: 40,
     freshSessions: true,
     stallMinutes: 20,
@@ -1786,6 +1789,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   const bounded = await wing.call('/api/byok', {
     studio: true,
     studioReviewRounds: 9,
+    studioHeroRounds: 9,
     studioAutoplaySeconds: 600,
     studioStallMinutes: 999,
     codexSandbox: 'unelevated',
@@ -1795,6 +1799,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   assert.deepEqual(held, {
     on: true,
     reviewRounds: 4,
+    heroRounds: 2,
     autoplaySeconds: 60,
     freshSessions: true,
     stallMinutes: 240,

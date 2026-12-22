@@ -31,6 +31,7 @@ import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
 import { compileParametricModel, modelDesignRequest } from './parametric-model.mjs';
 export { settleParametricParts } from './parametric-model.mjs';
 import { CONSISTENCY_REVIEW_MODES, consistencyMode } from './game-quality.mjs';
+import { heroRounds } from './model-heroes.mjs';
 import { MODELS_MADE_AT_ONCE } from './studio-replies.mjs';
 
 export const PROVIDER_CATALOG = [
@@ -862,6 +863,8 @@ export class MultimodalByokHub {
       // With fresh sessions, each part of the work is a session of its own, handed on through the game's journal.
       studio: saved.studio !== false,
       ...(Number.isInteger(saved.studioReviewRounds) ? { studioReviewRounds: saved.studioReviewRounds } : {}),
+      // How many times the models of a 3D game's heroes are judged and improved (0 to 2, `model-heroes.mjs`).
+      ...(Number.isInteger(saved.studioHeroRounds) ? { studioHeroRounds: saved.studioHeroRounds } : {}),
       ...(Number.isInteger(saved.studioAutoplaySeconds) ? { studioAutoplaySeconds: saved.studioAutoplaySeconds } : {}),
       ...(typeof saved.studioFreshSessions === 'boolean' ? { studioFreshSessions: saved.studioFreshSessions } : {}),
       // How long a build may go without a heartbeat before its agent is ended (0: never), and the sandbox mode Wing
@@ -1214,6 +1217,7 @@ export class MultimodalByokHub {
       studio: {
         on: raw.studio !== false,
         reviewRounds: Number.isInteger(raw.studioReviewRounds) ? raw.studioReviewRounds : 2,
+        heroRounds: heroRounds(raw),
         autoplaySeconds: Number.isInteger(raw.studioAutoplaySeconds) ? raw.studioAutoplaySeconds : 20,
         freshSessions: raw.studioFreshSessions === true,
         // Minutes without a heartbeat before a build's agent is ended, and the sandbox mode of Codex on Windows.
@@ -1287,6 +1291,9 @@ export class MultimodalByokHub {
       studio: typeof patch.studio === 'boolean' ? patch.studio : cur.studio,
       ...(Number.isInteger(patch.studioReviewRounds ?? cur.studioReviewRounds)
         ? { studioReviewRounds: Math.max(0, Math.min(4, patch.studioReviewRounds ?? cur.studioReviewRounds)) }
+        : {}),
+      ...(Number.isInteger(patch.studioHeroRounds ?? cur.studioHeroRounds)
+        ? { studioHeroRounds: heroRounds({ studioHeroRounds: patch.studioHeroRounds ?? cur.studioHeroRounds }) }
         : {}),
       ...(Number.isInteger(patch.studioAutoplaySeconds ?? cur.studioAutoplaySeconds)
         ? {
@@ -1773,6 +1780,17 @@ export class MultimodalByokHub {
     return ['elevenlabs', 'minimax'].find(id => cfg[id]?.apiKey) || null;
   }
 
+  /** Whether the model that answers is shown the pictures of a request. */
+  seesPictures(provider = this.pickAvailableLlm()) {
+    // Qwen's current Max, Plus and Flash and Doubao's Seed models see pictures themselves; a coder or reasoner does not.
+    const model = provider ? this.loadRawConfig()[provider].textModel : '';
+    return (
+      ['gemini', 'claude', 'openai'].includes(provider) ||
+      (provider === 'qwen' && !/coder|qwq|math/i.test(model)) ||
+      (provider === 'doubao' && /seed|vision/i.test(model))
+    );
+  }
+
   /**
    * Multimodal Text & Egret 7 Code Generation across:
    * Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
@@ -1859,14 +1877,9 @@ export class MultimodalByokHub {
       const pCfg = cfg[provider];
       const spec = CATALOG_MAP.get(provider);
       const modelId = pCfg.textModel;
-      // Qwen's current Max, Plus and Flash and Doubao's Seed models see pictures themselves; a coder or reasoner does not.
-      const supportsVision =
-        provider === 'openai' ||
-        (provider === 'qwen' && !/coder|qwq|math/i.test(modelId)) ||
-        (provider === 'doubao' && /seed|vision/i.test(modelId));
 
       let userContent = userPrompt;
-      if (supportsVision && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
+      if (this.seesPictures(provider) && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
         userContent = [{ type: 'text', text: userPrompt }];
         for (const att of attachments) {
           if ((att.dataUrl || '').startsWith('data:image/')) {
