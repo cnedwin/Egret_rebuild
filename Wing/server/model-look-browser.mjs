@@ -7,6 +7,7 @@
  * page's policy lets it connect nowhere else, and the browser is given a proxy no one listens at, this machine's own
  * addresses included, for anything that would slip past both.
  */
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BENCH_ORIGIN, ENGINE_URL, GAME_URL, MODULE_URL } from './model-look-bundle.mjs';
@@ -21,8 +22,9 @@ const CLOSE_MS = 4000;
 /** The largest file of the game's `assets/` a look loads, and how long it waits for the last of them. */
 const ASSET_BYTES = 64 * 1024 * 1024;
 const ASSETS_MS = 4000;
-/** What a page of a sealed bench may hold in its heap and its arrays, and how often it is asked. */
+/** What a page of a sealed bench may hold in its heap and its arrays, its browser in all, and how often each is asked. */
 const SEALED_BYTES = 1.5 * 1024 ** 3;
+const SEALED_BROWSER_BYTES = 3 * 1024 ** 3;
 const SEALED_ASKS_MS = 500;
 /** What the module printed: the lines and the characters kept of it. */
 const SAID_LINES = 12;
@@ -91,6 +93,25 @@ const after = (ms, value) =>
     setTimeout(resolve, ms, value).unref?.();
   });
 
+/** What the processes `ids` of the browser `program` hold in memory, in bytes; 0 where the system does not tell. */
+function heldBy(program, ids) {
+  const windows = process.platform === 'win32';
+  const [tool, asked, row] = windows
+    ? [
+        path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tasklist.exe'),
+        ['/fo', 'csv', '/nh', '/fi', `IMAGENAME eq ${path.basename(program)}`],
+        /^"[^"]*","(\d+)",.*"([^"]*)"\s*$/gm
+      ]
+    : ['ps', ['-o', 'pid=,rss=', '-p', ids.join(',')], /^\s*(\d+)\s+(\d+)\s*$/gm];
+  return new Promise(resolve => {
+    execFile(tool, asked, { windowsHide: true, timeout: 5000 }, (_, said) => {
+      const rows = [...String(said).matchAll(row)].filter(([, id]) => ids.includes(Number(id)));
+      // Both tell kilobytes, Windows with the separators and the unit of its language.
+      resolve(rows.reduce((sum, [, , held]) => sum + Number(held.replace(/\D/g, '')) * 1024, 0));
+    });
+  });
+}
+
 /** Starts the browser: `{ browser }`, or `{ missing }` with why there is none. */
 async function launch(browserPath) {
   if (!browserPath) return { missing: 'no Microsoft Edge, Google Chrome or Chromium is installed on this machine' };
@@ -111,7 +132,8 @@ async function launch(browserPath) {
  * The bench's browser: `run` gives a look a page of its own, `close` ends the browser. It is started when a look first
  * needs it, and again when the one it had is gone. `browserPath` is the browser's program, null for none. A `sealed`
  * bench is for a module of a model Wing asked on its own: its pages load that module and the engine and nothing else, the
- * game's assets included, and one that holds more than `SEALED_BYTES` is ended as one that ran out of memory.
+ * game's assets included, and one that holds more than `SEALED_BYTES`, or whose browser holds more than
+ * `SEALED_BROWSER_BYTES`, is ended as one that ran out of memory.
  */
 export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, sealed = false } = {}) {
   let starting = null;
@@ -145,6 +167,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
     let context;
     let timer;
     let asking;
+    let finished = false;
     try {
       context = await browser.newContext({
         viewport: { width: 640, height: 480 },
@@ -167,8 +190,11 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
       const lost = new Promise(resolve => (gone = resolve));
       page.once('crash', () => gone({ crashed: true }));
       if (sealed) {
-        // What WebAssembly holds is in no count, and a sealed page has no second window or worker to take it from.
-        await page.addInitScript(() => delete globalThis.WebAssembly);
+        // A sealed page has no second window or worker to take these from. What WebAssembly holds is in no count, and
+        // WebRTC looks for a name by asking the local network, past the proxy and the policy.
+        await page.addInitScript(() => {
+          for (const name of ['WebAssembly', 'RTCPeerConnection', 'webkitRTCPeerConnection']) delete globalThis[name];
+        });
         // Paused to be asked, as a page that never comes to rest answers nothing, and left paused with too much.
         session.on('Debugger.paused', async () => {
           const { totalSize = 0, backingStorageSize = 0 } = await session
@@ -178,6 +204,22 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
           else session.send('Debugger.resume').catch(() => {});
         });
         asking = setInterval(() => session.send('Debugger.pause').catch(() => {}), SEALED_ASKS_MS);
+        // A page keeps much outside its heap: canvases, WebGL, the texts of its document, messages nobody reads. All of
+        // it shows in what the system says the browser holds.
+        const weigh = async () => {
+          const system = await browser.newBrowserCDPSession();
+          while (!finished) {
+            const { processInfo } = await system.send('SystemInfo.getProcessInfo');
+            const held = await heldBy(
+              browserPath,
+              processInfo.map(({ id }) => id)
+            );
+            if (held > SEALED_BROWSER_BYTES) gone({ crashed: true });
+            await after(SEALED_ASKS_MS);
+          }
+          await system.detach();
+        };
+        weigh().catch(() => {});
       }
       look.until = Date.now() + ms;
       const late = new Promise(resolve => {
@@ -205,6 +247,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
       if (outcome.late) outcome.frames = await stopped(session, scripts);
       return outcome;
     } finally {
+      finished = true;
       clearTimeout(timer);
       clearInterval(asking);
       // A page in an endless loop is stopped above. One that still does not close takes its browser with it.

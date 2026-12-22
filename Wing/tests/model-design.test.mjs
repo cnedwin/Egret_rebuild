@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createModelDesigns } from '../server/model-design.mjs';
+import { MODULE_CHARACTERS } from '../server/model-code.mjs';
 import { MultimodalByokHub, writeParametricModel } from '../server/multimodal-byok.mjs';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 
@@ -580,6 +581,15 @@ test('a module goes back once with its error, and parts take over after two or w
   assert.equal(parts.modelStats.lofts, 1);
   assert.equal(requests.length, 3);
   assert.match(requests[2].systemPrompt, /Return only JSON/);
+  // So they do when nothing came back for the correction, and only one module was written.
+  answers.push(
+    inBlock('broken'),
+    () => {
+      throw new Error('OpenAI API HTTP 500: private service text');
+    },
+    shape
+  );
+  assert.equal((await run('preview', { prompt: '青铜飞鱼' })).instead, 'code');
 
   // Without a browser no code is asked for; one that does not start costs the module alone.
   for (const [lacking, count] of [
@@ -656,7 +666,13 @@ test('a change to a model made from code changes its module, before and after th
   await run('undo', { token: applied.undoToken });
   assert.match(modelOf(await run('open')).toString(), /E\.longer/);
   // Anything else in the place of the module is no draft.
-  for (const text of ['{', '{}', JSON.stringify({ source: 1, description: '', changes: [] })]) {
+  const long = moduleText('longer').padEnd(MODULE_CHARACTERS + 1);
+  for (const text of [
+    '{',
+    '{}',
+    JSON.stringify({ source: 1, description: '', changes: [] }),
+    JSON.stringify({ source: long, description: '', changes: [] })
+  ]) {
     fs.writeFileSync(kept, text);
     assert.deepEqual(await run('open'), {});
   }
@@ -1029,9 +1045,18 @@ test('the panel tells which way a model was made, and opens one made from code a
   const route = modal.getByTestId('model-route');
   const ready = modal.getByRole('button', { name: '应用此模型', disabled: false });
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844]
+  ]) {
+    await page.setViewportSize({ width, height });
+    const box = await modal.boundingBox();
+    assert.ok(Math.abs(width - 2 * box.x - box.width) < 2 && Math.abs(height - 2 * box.y - box.height) < 2, 'centred');
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await modal.getByRole('button', { name: '生成预览' }).click();
   await ready.waitFor();
-  assert.match(await route.innerText(), /两次写出的代码都没能做成模型，这一稿改用部件参数拼装/);
+  assert.match(await route.innerText(), /^写出的代码没能做成模型，这一稿改用部件参数拼装/);
   await modal.getByRole('button', { name: '重新生成' }).click();
   await route.getByText('这一稿由代码建成').waitFor();
   await modal.getByText(/1 件 · 1,024 个三角形/).waitFor();
@@ -1040,6 +1065,13 @@ test('the panel tells which way a model was made, and opens one made from code a
   await modal.waitFor({ state: 'detached' });
   await page.getByText(/静态网格 · 1 件 · 1,024 个三角形/).waitFor();
 
+  // The applied model opens again after the page was loaded anew, as after an agent wrote the slots without its numbers.
+  const file = path.join(game, 'slots.json');
+  const written = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete written.slots.find(item => item.id === 'lantern-bearer-3d').modelStats;
+  fs.writeFileSync(file, JSON.stringify(written));
+  await page.reload();
+  await page.getByTestId('dock-tab-assets').click();
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
   await route.getByText('这是正在使用的模型，由代码建成').waitFor();
   await modal.locator('canvas').waitFor();

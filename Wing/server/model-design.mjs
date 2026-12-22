@@ -12,7 +12,7 @@ import { agentChoice } from './agent-models.mjs';
 import { codexSandboxMode } from './agent-environment.mjs';
 import { tryRunLocalAgentCli } from './local-agents.mjs';
 import { slotBudgets } from './model-check.mjs';
-import { moduleChange, moduleOf, moduleRequest, moduleReview } from './model-code.mjs';
+import { MODULE_CHARACTERS, moduleChange, moduleOf, moduleRequest, moduleReview } from './model-code.mjs';
 import { checkParametricModel, modelRecipe, refineRecipe } from './parametric-model.mjs';
 import { projectSlots, slotStageUrl } from './play-preview.mjs';
 import { writeJsonAtomic } from './workspace-manager.mjs';
@@ -408,6 +408,8 @@ function appliedModule(dir, slot) {
     const kept = JSON.parse(readPlain(path.join(dir, sourceFolder, sourceName(name))).toString('utf8'));
     const { source, description, changes } = kept;
     if (![source, description, ...changes].every(text => typeof text === 'string')) return null;
+    // The file came with the game, perhaps from someone else, and a change sends the module to the creator's model.
+    if (source.length > MODULE_CHARACTERS) return null;
     return { model, source, description, changes, prompt: [description, ...changes].join('\n') };
   } catch {
     return null;

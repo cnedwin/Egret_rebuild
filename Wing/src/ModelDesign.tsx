@@ -11,7 +11,8 @@ type Draft = {
   token: string;
   model: string;
   provider: string;
-  modelStats: { parts: number; triangles: number; lofts?: number };
+  /** Not known of an applied model whose slot was written anew since. */
+  modelStats?: { parts: number; triangles: number; lofts?: number };
   /** Whether the model was written as code or put together from parts, and what stood in the way of code. */
   route: 'code' | 'parts';
   instead?: 'browser' | 'code';
@@ -23,7 +24,15 @@ type Draft = {
 };
 type Props = {
   project: string;
-  slot: { id: string; label: string; prompt: string; rig?: boolean; clips?: string[]; glbUrl?: string | null };
+  slot: {
+    id: string;
+    label: string;
+    prompt: string;
+    rig?: boolean;
+    clips?: string[];
+    url?: string | null;
+    glbUrl?: string | null;
+  };
   template: boolean;
   planner?: { model: string; effort: string };
   onClose: () => void;
@@ -209,7 +218,8 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
     live.current = true;
     const dialog = box.current!;
     dialog.showModal();
-    if (slot.glbUrl?.includes('/assets/design-')) void reopen();
+    // The stage's own message puts the address of a model in `url`, and so does a page that was loaded again.
+    if ((slot.glbUrl || slot.url)?.includes('/assets/design-')) void reopen();
     return () => {
       live.current = false;
       pending.current?.abort();
@@ -305,7 +315,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
       <p>
         所选模型根据名称和描述写一段建模代码，由 Wing
         在断网的隔离页面里运行，再把检查结果和四视图发回给它看一次。本机没有 Edge 或
-        Chrome，或者代码两次都做不成模型时，改用部件参数拼装。精修会发送当前草稿的代码或参数、最初的描述和之前的修改要求。返回的内容不可用时，会让同一个模型改正一次。确认前游戏保持原样。
+        Chrome，或者代码做不成模型时，改用部件参数拼装。精修会发送当前草稿的代码或参数、最初的描述和之前的修改要求。返回的内容不可用时，会让同一个模型改正一次。确认前游戏保持原样。
       </p>
       {!draft && planner && (
         <p data-testid="model-planner">
@@ -333,9 +343,13 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
                 请求 {draft.requested.model || '命令行默认模型'} · {draft.requested.effort || '默认强度'} ·{' '}
               </>
             )}
-            {draft.modelStats.parts} 件 ·{' '}
-            {draft.modelStats.lofts !== undefined && <>{draft.modelStats.lofts} 件曲面 · </>}
-            {draft.modelStats.triangles.toLocaleString()} 个三角形
+            {draft.modelStats && (
+              <>
+                {draft.modelStats.parts} 件 ·{' '}
+                {draft.modelStats.lofts !== undefined && <>{draft.modelStats.lofts} 件曲面 · </>}
+                {draft.modelStats.triangles.toLocaleString()} 个三角形
+              </>
+            )}
           </p>
           <p data-testid="model-route">
             {draft.applied
@@ -345,7 +359,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
                 : draft.instead === 'browser'
                   ? '本机没有可用的 Edge 或 Chrome，这一稿用部件参数拼装。安装后重新生成，就能用代码建模。'
                   : draft.instead === 'code'
-                    ? '两次写出的代码都没能做成模型，这一稿改用部件参数拼装。'
+                    ? '写出的代码没能做成模型，这一稿改用部件参数拼装。'
                     : '这一稿用部件参数拼装。'}
           </p>
           {draft.corrected && <p data-testid="model-corrected">第一次返回的方案无效，这一稿由同一个模型改正。</p>}

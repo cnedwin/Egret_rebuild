@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-.model-design { width: min(620px,94vw); max-height: 92vh; background: var(--bg-modal); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 20px; box-shadow: 0 22px 80px #0006; }
+.model-design { width: min(620px,94vw); max-height: 92vh; margin: auto; background: var(--bg-modal); color: var(--text-main); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 20px; box-shadow: 0 22px 80px #0006; }
 .model-design::backdrop { background: #07101bcc; }
 .model-design h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 .model-design p, .model-review { font-size: 12px; line-height: 1.65; color: var(--text-secondary); overflow-wrap: anywhere; }
