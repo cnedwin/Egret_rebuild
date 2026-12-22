@@ -43,6 +43,8 @@ const REQUEST_BYTES = 64 * 1024;
 /** The largest picture and the largest .glb taken from the page. */
 const PICTURE_BYTES = 4 * 1024 * 1024;
 const GLB_BYTES = 48 * 1024 * 1024;
+/** How many of the things a .glb does not hold are told one by one. */
+const LOSSES = 30;
 /** Who writes the .glb files a look exports, as the file says: a look replaces no other file. */
 const GLB_WRITER = 'Egret Engine World3D';
 
@@ -380,11 +382,12 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
       const { file } = exportFile(dir, asked.export);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       writeWhole(file, bytes);
+      const lost = Array.isArray(written.lost) ? written.lost : [];
       result.exported = {
         file: asked.export,
         bytes: bytes.length,
         triangles: count(written.triangles),
-        lost: texts(written.lost, 30, 300)
+        lost: [...texts(lost, LOSSES, 300), ...(lost.length > LOSSES ? [`and ${lost.length - LOSSES} more`] : [])]
       };
     } else
       result.notes.push(

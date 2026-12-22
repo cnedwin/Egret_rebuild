@@ -600,6 +600,26 @@ test('a kind that is a number has the budget of the slot its file is named after
   }
 });
 
+test('losses past those that are told are counted', options, async () => {
+  // An engine that tells each thing a file lacks, as those after 7.3.2 do.
+  const engineDir = path.join(dir, '.engine');
+  const text = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'egret3d.mjs'), 'utf8');
+  const [, own] = /(\w+) as exportGlb3D\b/.exec(text);
+  fs.mkdirSync(path.join(engineDir, 'egret3d'), { recursive: true });
+  fs.writeFileSync(
+    path.join(engineDir, 'egret3d', 'egret3d.mjs'),
+    `${text.replace(`${own} as exportGlb3D`, 'exportTelling as exportGlb3D')}
+function exportTelling(object, options) {
+  for (let i = 1; i <= 41; i++) options.onLoss({ message: 'line ' + i + ' was left out.' });
+  return ${own}(object, { name: options.name });
+}
+`
+  );
+  const seen = await look({ model: 'src/models/ring.ts', name: 'ring', export: 'assets/ring.glb' }, { engineDir });
+  assert.equal(seen.ok, true, seen.error);
+  assert.match(describeLook(seen), /Lost: line 1 was left out; .*; line 30 was left out; and 11 more\./);
+});
+
 test('what a look leaves out of its lists it says, and only that', options, async () => {
   const seen = await look({ model: 'src/models/many.ts', name: 'studs' }, { picture: false });
   assert.equal(seen.ok, true, seen.error);
