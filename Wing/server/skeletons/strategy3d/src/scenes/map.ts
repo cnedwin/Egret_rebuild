@@ -85,9 +85,9 @@ export function registerMap(wing: WingContext<Play3DGame>): void {
           else game.toast('只能派兵到相邻的城池，且至少要有 4 名士兵');
         });
       }
-      hud = game.text('', { x: 16, y: 12, size: 20 });
-      log = game.text('', { x: 16, y: H - 120, size: 15, color: 0xf1f3f5 });
-      panel = game.text('', { x: W - 16, y: 12, size: 17, align: 'right', color: 0xf1f3f5 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
+      log = game.text('', { x: 16, y: H - 120, size: 15, color: 0xf1f3f5, retainLastText: true });
+      panel = game.text('', { x: W - 16, y: 12, size: 17, align: 'right', color: 0xf1f3f5, retainLastText: true });
       game.button('结束回合', { x: W - 100, y: H - 40, width: 160, height: 48, color: 0x3a6ea5 }, () => {
         endTurn(aiTurn);
         game.sfx.play('coin');

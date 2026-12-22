@@ -12,6 +12,8 @@ export function registerScreens(wing: WingContext): void {
     label: '标题',
     icon: '📜',
     setup(game: PlayGame, w: WingContext) {
+      // Returning from the pause menu bypasses the end screen. Every route through the title starts a fresh run.
+      loadData(w);
       game.text('远行记', { x: W / 2, y: H * 0.28, size: 56, align: 'center', bold: true });
       game.text(state.quests.map(quest => quest.name).join(' · '), {
         x: W / 2,
@@ -44,7 +46,6 @@ export function registerScreens(wing: WingContext): void {
         color: 0xcad2c5
       });
       game.button('重新启程', { x: W / 2, y: H * 0.7, width: 200, height: 56, color: 0x2a9d8f }, () => {
-        loadData(w);
         void w.scenes.goto('title');
       });
     }

@@ -4,6 +4,7 @@ import os from 'node:os';
 import { commitProjectSync, projectBytes, projectJson } from './project/commit.mjs';
 import { previewIdentity } from './preview-identity.mjs';
 import { runtimeDependencies } from './ts-modular.mjs';
+import { filesNow, keepFiles, keptFiles } from './project/revision-files.mjs';
 import { historicalFormat, sourceEntries, sourceKind } from './project/source-files.mjs';
 import { readJsonOr, removeDurable, writeJson } from './durable-file.mjs';
 import path from 'node:path';
@@ -139,8 +140,77 @@ export function collectModularSrcFiles(projectDir, changes = {}) {
 
 export const revisionCoverage = snap =>
   createHash('sha256')
-    .update(JSON.stringify([snap.revision, snap.code, snap.sourceFiles ?? null, snap.tuning]))
+    .update(
+      JSON.stringify([
+        snap.revision,
+        snap.code,
+        snap.sourceFiles ?? null,
+        snap.tuning,
+        // A revision saved by an earlier Wing has less to cover.
+        ...['roadmap', 'about', 'facts', 'kept'].filter(field => snap[field]).map(field => snap[field])
+      ])
+    )
     .digest('hex');
+
+/**
+ * A game's roadmap as a revision keeps it: `file`, its `plan.json` as it lies in `dir`, and `plan`, what the project's
+ * record says of it. Null for a game without one.
+ */
+function roadmapOf(dir, { plan }) {
+  const file = projectBytes(dir, 'plan.json');
+  return file === null && !plan ? null : { file: file === null ? null : file.toString('utf8'), plan: plan ?? null };
+}
+
+/** What a project's record says of the game an AI wrote: a game made anew has its own, and going back takes it back. */
+const ABOUT = [
+  'subtitle',
+  'controls',
+  'mode',
+  'gameGenre',
+  'genes',
+  'synthesizedBy',
+  'playtestRounds',
+  'remadeAt',
+  'roadmapWishes'
+];
+const aboutOf = project =>
+  Object.fromEntries(ABOUT.filter(field => project[field] !== undefined).map(field => [field, project[field]]));
+/** The project's record with what `about`, as a revision keeps it, says of the game in place of what it says now. */
+export const withAbout = (project, about) =>
+  about
+    ? { ...Object.fromEntries(Object.entries(project).filter(([field]) => !ABOUT.includes(field))), ...about }
+    : project;
+
+/** The lines of a living bible that say how its game was made; the last three are of Wing 1.6 and earlier. */
+const MADE_FACTS = ['核心操作', '规模', '系统', '工程架构', '生成引擎', '搭建步骤', '没有完成的步骤', '下一步'];
+const madeFact = line => MADE_FACTS.includes(/^- \*\*([^*]+)\*\*：/.exec(line)?.[1]);
+
+/**
+ * The living bible `text` with `facts`, lines of `- **名字**：…`, in place of those that said how the old game was
+ * made. Everything else in it stays: the creator's own words, and what the game was first described as.
+ */
+export function bibleWith(text, facts) {
+  const lines = text.trimEnd().split('\n');
+  if (lines.filter(madeFact).join('\n') === facts.join('\n')) return text;
+  const at = lines.findLastIndex(madeFact);
+  const [above, below] = at < 0 ? [[...lines, ''], []] : [lines.slice(0, at), lines.slice(at + 1)];
+  return `${[...above.filter(line => !madeFact(line)), ...facts, ...below].join('\n')}\n`;
+}
+
+/**
+ * The living bible `text` of a game whose facts are now `facts`, and its name `title`: the lines Wing wrote of either
+ * are put right, and a bible without them is left as it is.
+ */
+export function bibleNow(text, { facts = [], title }) {
+  const told = facts.length && text.split('\n').some(madeFact) ? bibleWith(text, facts) : text;
+  return told.replace(/^# 《.*》作品活体设定集$/m, () => `# 《${title}》作品活体设定集`);
+}
+
+/**
+ * How far a game was built when it was made, as Wing 1.6 and earlier wrote it into the living bible: told to whoever
+ * changes the game later, it named steps as still to come that were built long since.
+ */
+const OLD_PROGRESS = /^- \*\*(?:搭建步骤|没有完成的步骤|下一步)\*\*：.*(?:\n|$)/gm;
 
 export class MemoryEngine {
   constructor(gamesRoot, resolveProjectDir = null, homeDir) {
@@ -392,6 +462,14 @@ export class MemoryEngine {
     return content;
   }
 
+  /** Has the game's living bible open with `title`, the name the creator gave it since. */
+  renameBible(projectId, title) {
+    const { file } = this.#bibleFile(projectId);
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const named = bibleNow(text, { title });
+    if (named !== text) this.saveBible(projectId, named);
+  }
+
   // A private, bounded sidecar keeps game state out of prompts, portable projects and global events.
   replayFile(projectId) {
     const owner = fs.realpathSync.native(this.resolveBaseProjectDir(projectId));
@@ -515,8 +593,16 @@ export class MemoryEngine {
   }
 
   getRevisions(projectId) {
-    const file = path.join(this.projectWingDir(projectId), 'revisions.json');
-    return readProjectRecord(file, { revisions: [] }).revisions || [];
+    return this.#history(projectId).revisions || [];
+  }
+
+  #history(projectId) {
+    return readProjectRecord(path.join(this.projectWingDir(projectId), 'revisions.json'), { revisions: [] });
+  }
+
+  /** What the revision `snap` of a game keeps of its other files, by name; null for one that keeps none, or not whole. */
+  revisionFiles(projectId, snap) {
+    return keptFiles(this.#history(projectId), snap);
   }
 
   // Rollback moves the current revision back. A new edit must leave the later snapshots available for comparison.
@@ -529,26 +615,39 @@ export class MemoryEngine {
     return latest + 1;
   }
 
-  planRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles }) {
-    const before = projectBytes(this.resolveBaseProjectDir(projectId), '.wing/revisions.json');
+  /**
+   * What `saveRevisionSnapshot` writes, for a caller that commits it with a change of its own. `project` is the
+   * project's record as that change leaves it, else the one that lies there. Going back to a revision takes with the
+   * code what belongs to it: the roadmap, for a milestone taken out of the game had stayed done, the tests, the tables
+   * and the slots (`filesNow`), and what the record and the bible say of how the game was made.
+   */
+  planRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles, project, bible }, candidate) {
+    // Regeneration captures the assembled game while extending the live project's history in the same commit.
+    const live = this.resolveBaseProjectDir(projectId);
+    const dir = candidate ?? live;
+    const before = projectBytes(live, '.wing/revisions.json');
     const doc = before === null ? { revisions: [] } : JSON.parse(before);
     if (!Array.isArray(doc.revisions)) throw new Error('无法读取工程历史，请保留原件。');
     let capturedFiles = sourceFiles && typeof sourceFiles === 'object' ? sourceFiles : null;
-    if (!capturedFiles && projectId) {
-      const baseDir = this.resolveBaseProjectDir(projectId);
-      if (baseDir && fs.existsSync(baseDir)) capturedFiles = collectModularSrcFiles(baseDir);
-    }
+    if (!capturedFiles && projectId && fs.existsSync(dir)) capturedFiles = collectModularSrcFiles(dir);
+    const record = project ?? readJsonOr(path.join(dir, 'wing.project.json'), {});
+    const roadmap = roadmapOf(dir, record);
+    const facts = (bible ?? projectBytes(dir, '.wing/bible.md') ?? '').toString().split('\n').filter(madeFact);
     const snap = {
       revision,
-      previewIdentity: previewIdentity(this.resolveBaseProjectDir(projectId)),
+      previewIdentity: previewIdentity(dir),
       summary: summary || `修订 r${revision}`,
       code,
       ...(capturedFiles ? { sourceFiles: capturedFiles } : {}),
       tuning,
+      ...(roadmap ? { roadmap } : {}),
+      about: aboutOf(record),
+      ...(facts.length ? { facts } : {}),
       savedAt: new Date().toISOString()
     };
-    snap.coverage = revisionCoverage(snap);
     doc.revisions = [...doc.revisions.filter(r => r.revision !== revision).slice(-19), snap];
+    keepFiles(doc, snap, filesNow(dir));
+    snap.coverage = revisionCoverage(snap);
     return { before, after: projectJson(doc), snap };
   }
 
@@ -586,7 +685,7 @@ export class MemoryEngine {
             ...pins.map(p => `- ${p.key} = ${JSON.stringify(p.value)} (${p.reason})`)
           ]
         : []),
-      ...(bible ? ['## 4. 本作活体设定集', bible.trim().slice(0, 800)] : []),
+      ...(bible ? ['## 4. 本作活体设定集', bible.replace(OLD_PROGRESS, '').trim().slice(0, 800)] : []),
       ...(sparks.length ? ['## 5. 待激活灵感胶囊', ...sparks.map(s => `- (${s.id}) [${s.scene}] ${s.text}`)] : []),
       '</wing_living_memory>'
     ].join('\n');

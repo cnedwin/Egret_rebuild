@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { MemoryEngine } from '../server/memory-engine.mjs';
+import { bibleNow, MemoryEngine } from '../server/memory-engine.mjs';
 test('local action records expire without deleting thumbnails, leaving originals or leaking to agent briefs', t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sparks-'));
   const prev = process.env.EGRET_WING_HOME;
@@ -136,4 +136,43 @@ test('a habit is a clause that begins as one, not a word inside a request', t =>
     []
   );
   assert.deepEqual(memory.learnFromUserPrompt('别让战斗默认太难，给新手留余地'), []);
+});
+
+// Wing 1.6 wrote how far a game was built into its living bible, and every later change was told of it as it stood then.
+test('an agent is not told of the steps an old bible says are still to come', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-bible-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const game = path.join(home, 'bay');
+  fs.mkdirSync(path.join(game, '.wing'), { recursive: true });
+  const memory = new MemoryEngine(home, () => game);
+  memory.saveBible(
+    'bay',
+    [
+      '# 《拾贝》作品活体设定集',
+      '',
+      '- **系统**：拾贝、潮汐',
+      '- **搭建步骤**：①拾贝壳 ✅  ②图鉴 ⏭',
+      '- **没有完成的步骤**：夜滩',
+      '- **下一步**：「图鉴」。在副导演台点「搭建这一步」',
+      '- **生成引擎**：本机 Codex'
+    ].join('\n')
+  );
+  const brief = memory.buildAgentMemoryBrief('bay');
+  assert.match(brief, /- \*\*系统\*\*：拾贝、潮汐\n- \*\*生成引擎\*\*：本机 Codex/);
+  assert.doesNotMatch(brief, /搭建步骤|没有完成的步骤|下一步/);
+  // The bible itself is the creator's and stays as it is.
+  assert.match(memory.getBible('bay'), /搭建步骤/);
+});
+
+test('the living bible follows the name and the plan of its game, and what the creator wrote in it stays', () => {
+  const now = { title: '月光海湾', facts: ['- **规模**：两片海湾', '- **系统**：拾贝、灯塔'] };
+  const bible = (title, ...facts) =>
+    `# 《${title}》作品活体设定集\n\n- **原始灵感**：拾贝\n${facts.join('\n')}\n\n主角叫阿海，见《海湾拾贝》。\n`;
+  assert.equal(
+    bibleNow(bible('海湾拾贝', '- **规模**：一片海湾', '- **系统**：拾贝'), now),
+    bible('月光海湾', ...now.facts)
+  );
+  // One the creator wrote from its first line on says what they want it to.
+  const own = '# 海边的故事\n\n主角叫阿海。\n';
+  assert.equal(bibleNow(own, now), own);
 });

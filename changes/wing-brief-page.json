@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing shows a page about the game before it builds it",
+    "body": "Before a new game is built, Wing now shows the creator one page: what the game is, what was decided for them, what is left for later and what there is to play first. It usually asks one key question, accepts up to two and skips questions when the description is clear. Much of the page switches with a click, a sentence of their own has the AI write it again, and the build starts when they agree. When the creator supplies no style reference, the picture service or Codex can draw up to three versions of one screen. When neither is available, Wing offers up to three template screenshots for their mood alone. The game follows the picture they take; without one, Wing takes the style the AI finds most fitting and tells them so. What Wing cannot give, such as a window that floats over the desktop, a voice actor, or play between devices without a server of the creator's own, is said on this page and not after the build. Each attached picture says what it is for, its art style, who or what it shows being in the game, or its layout alone, and it goes into the game as it is only when the creator says so. With browser storage available, Wing remembers up to 20 recent ideas on this computer. The server keeps the ten newest drafts and spares older ones still in progress. Reattach any unsent pictures after reloading. The top bar shows when a page is ready. The page stays with the game, under 开工前说好的 beside the roadmap; a switch in the new-game window turns it off, and the command line and the MCP tools build at once as before."
+  },
+  "zh": {
+    "title": "Wing 开工前先给创作者看一页说明",
+    "body": "新游戏开工前，Wing 现在先给创作者看一页说明：这是什么游戏、替创作者定了什么、哪些这次先不做、第一次能玩到什么。通常只问一个关键问题，最多两题，描述清楚时不问。页上很多内容点一下就能换，写一句话 AI 就照着重写，创作者点头才开工。没有提供画风样板时，画图服务或 Codex 可以把同一屏画成最多三种画风。都不能画时，最多展示三张官方模板截图，只借氛围。挑了哪张，游戏就照哪张来；没有挑，就用 AI 认为最合适的画风，并告诉创作者。Wing 给不了的，例如浮在桌面上的窗口、真人配音、没有自己的服务器时各拿一台设备联机，在这一页就说清楚，不等做完才说。附的每张图都写明作什么用：照它的画风、把里面的人或东西画进游戏，或者只看布局；只有创作者说了，原图才会放进游戏。浏览器存储可用时，Wing 在本机保留最近 20 个点子。服务端保留最近 10 份说明，仍在处理的旧稿也会暂时保留。未提交的附图需在刷新后重新添加。说明写好后，顶栏会有标记。这一页跟着游戏留下来，以后在路线图旁边点「开工前说好的」就能再看；新建窗口里的开关可以关掉它，命令行和 MCP 工具仍然直接开工。"
+  }
+}

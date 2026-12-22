@@ -46,7 +46,7 @@ export function registerShop(wing: WingContext): void {
       nextIn = 0.5;
       game.rect(W / 2, H / 2, W, H, 0x3d2c1e);
       game.rect(W / 2, H * 0.75, W * 0.8, 24, 0x8c5a33);
-      hud = game.text('', { x: 16, y: 12, size: 20 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
     },
     update(seconds: number, game: PlayGame, w: WingContext) {
       nextIn -= seconds;

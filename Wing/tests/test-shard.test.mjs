@@ -24,7 +24,7 @@ test('each test file runs in one part, and the studio file is shared out test by
   const skeletons = fs
     .readdirSync(path.join(wingDir, 'server', 'skeletons'), { withFileTypes: true })
     .filter(entry => entry.isDirectory());
-  assert.ok(skeletons.length >= 13);
+  assert.ok(skeletons.length >= 14);
   for (const { name } of skeletons) {
     const title = `a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`;
     assert.equal(patterns.filter(pattern => new RegExp(pattern).test(title)).length, 1, name);

@@ -190,14 +190,15 @@ wing.ui.theme({
              danger: 0xd8443c, surface: 0x172033, onSurface: 0xeef2f8, muted: 0x8a94a6 },
   font: { display: 44, title: 30, body: 22, caption: 16 },
   radius: 14,
-  height: { primary: 64, secondary: 52, text: 44 }
+  height: { primary: 72, secondary: 58, text: 52 }
 });
 \`\`\`
 
 - The primary colour is the warmest accent of the art, kept for what the player should do; the surface is a dark or
   paper tone of the world. Every screen uses these, and Wing's own pause, settings and credits take them too.
-- Sizes are in the stage's units: a stage 450 wide shows a unit at about 0.87 CSS pixels on a phone, so body words of
-  22 read at 19 pixels. Wing reports words and controls that come out too small.
+- Sizes are in the stage's units, and those above are for a stage 450 wide: a phone held upright shows a unit of it at
+  about 0.87 CSS pixels, so body words of 22 read at 19. One held across shows a unit of a stage 960 wide at about 0.72:
+  there no words are under 18 and no control under 62. Wing reports what comes out too small.
 - The words are in Wing's sans font for Latin letters and Chinese unless the tokens name the game's own, a CSS font
   list with a generic family last: \`fontFamily: '"LXGW WenKai", KaiTi, serif'\`. A text's \`width\` is its words' as
   soon as it is made, so a label is fitted to its box at once: \`label.scaleX = Math.min(1, box / label.width)\`.
@@ -211,6 +212,10 @@ wing.ui.theme({
 - Screens arrive and leave (a slide or a fade of 0.2 to 0.3 seconds); numbers count up to their value; a coin or a
   reward flies to the counter it adds to; something new pops with a burst; the primary action glows when the player
   should act.
+- A readout that changes during play (a score, a clock, a speed) is made with \`retainLastText: true\`, as in
+  \`game.text('', { x, y, size, retainLastText: true })\`: it shows its last words until the next are drawn. Without
+  it the words are gone for a frame at every change, and those that change every frame are hardly seen. Words that say
+  what a press does, and the captions of buttons, are made without it.
 - Celebrate in proportion: a small gain pops, a level cleared gets a banner and a burst, a rare reward a slower reveal.
 - Motion never holds the player: controls answer during a transition, and \`game.reducedMotion\` softens it.
 
@@ -251,6 +256,7 @@ Each line: the beat of the screen, its primary action, its secondary actions, an
 As it walks through the game, Wing opens each screen and reads its controls (their roles from \`wing.ui\`, their
 sizes) and the words it shows, on a phone's screen. It reports a screen whose two to five controls weigh the same,
 or with more than one primary action; a primary action in the top half of a phone held upright; controls under 44
-CSS pixels and words under 12; and controls laid over each other. Readiness counts \`界面层次清楚\` once a walk has
+CSS pixels and words under 12; and controls laid over each other. A screen that is itself a choice (one of three) is
+reported as well: leave its choices alike. Readiness counts \`界面层次清楚\` once a walk has
 measured the screens.
 `;

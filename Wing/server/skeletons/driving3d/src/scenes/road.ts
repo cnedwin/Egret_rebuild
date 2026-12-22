@@ -59,7 +59,7 @@ export function registerRoad(wing: WingContext<Play3DGame>): void {
       car.rotationY = heading;
       w.tag(car, { id: 'car', label: '车', role: 'player', tunableKeys: ['topSpeed', 'accel', 'turnRate'] });
       game.follow(car, { y: 4, z: 9, turn: true, lookY: 1 });
-      hud = game.text('', { x: 16, y: 12, size: 20 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
       game.text('↑ 油门 · ↓ 刹车 · ←→ 转向', { x: W - 16, y: 12, size: 16, align: 'right', color: 0xf1faee });
       hurtFor = 0;
     },

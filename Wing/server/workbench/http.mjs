@@ -66,15 +66,43 @@ export function getLanHosts() {
   return hosts;
 }
 
-export function readBodyJson(req, limitBytes = 25 * 1024 * 1024) {
+/**
+ * The most a request with pictures of the creator's may hold: a few photographs as a phone takes them. They are sent as
+ * text, a third longer than they are.
+ */
+export const PICTURES_LIMIT = 60 * 1024 * 1024;
+
+/**
+ * A request that holds more than its route takes, with the status and the code the workbench is answered with. `file` is
+ * a request that carries one: the creator is told how large the file may be.
+ */
+export class BodyTooLarge extends Error {
+  constructor(limitBytes, { file = false } = {}) {
+    const most = bytes => Math.max(1, Math.floor(bytes / (1024 * 1024)));
+    const files = most((limitBytes * 3) / 4);
+    super(
+      file
+        ? `文件太大，没有传上去：一次最多 ${files} MB。`
+        : limitBytes === PICTURES_LIMIT
+          ? `图片一次最多能发 ${files} MB，这次超过了，没有发出去。请少加几张，或换小一点的再试。`
+          : `内容太大，没有保存：一次最多 ${most(limitBytes)} MB。`
+    );
+    this.name = 'BodyTooLarge';
+    this.status = 413;
+    this.code = 'BODY_TOO_LARGE';
+  }
+}
+
+export function readBodyJson(req, limitBytes = 25 * 1024 * 1024, { file = false } = {}) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on('data', chunk => {
       size += chunk.length;
       if (size > limitBytes) {
-        reject(new Error('Request payload too large'));
-        req.destroy();
+        // The rest is read and dropped: a connection cut here never tells the creator what was wrong.
+        chunks.length = 0;
+        reject(new BodyTooLarge(limitBytes, { file }));
         return;
       }
       chunks.push(chunk);

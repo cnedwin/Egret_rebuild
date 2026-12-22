@@ -1,6 +1,8 @@
 {
   "name": "cardbattle",
   "title": "A card battler",
+  "holds": "a hand of cards paid for with energy, a foe that shows its next move, a new card for the deck after each battle",
+  "recipe": "genre-match-cards",
   "flow": "title → battle (each turn the player draws a hand and spends energy on cards: attacks, blocks, draws; the foe shows what it will do next and does it when the turn ends) → reward (one of three cards into the deck) → battle … → end (every battle won, or the player's health gone; the record kept)",
   "files": {
     "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",

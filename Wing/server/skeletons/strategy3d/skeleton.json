@@ -1,6 +1,8 @@
 {
   "name": "strategy3d",
   "title": "A strategy game on a 3D map",
+  "holds": "turns on a 3D land of cities: income, orders, rival factions, battles of two armies",
+  "recipe": "genre-tactics-strategy",
   "flow": "title → map, a 3D land of cities (turns: the player orders, the AI factions act, everyone's income) → battle, two armies on a field → map … → end",
   "files": {
     "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",

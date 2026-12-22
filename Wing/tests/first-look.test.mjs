@@ -28,6 +28,10 @@ test('a short idea reaches the planning turn even when Wing puts detailed art in
   const edit = studioEditTask({ mode: '3d', request: '只改按钮标题' });
   assert.match(edit, /For a nonvisual edit leave the art untouched/);
   assert.doesNotMatch(edit, /put the lead and key interaction first/);
+  // A step of the plan brings its pictures whatever words its card uses: it had been told to leave the art untouched.
+  const step = studioEditTask({ mode: '3d', request: '搭建第 2 步：涨潮会赶人', step: true });
+  assert.match(step, /This milestone brings art of its own/);
+  assert.doesNotMatch(step, /leave the art untouched/);
   const visual = studioEditTask({ mode: '3d', request: '主角换身衣服，保留原来的造型风格' });
   assert.match(visual, /trace the live slot/);
   const abstract = studioTask({ mode: '3d', brief: '让积木滚到出口，不要怪物，不要俯视，用侧视。' });

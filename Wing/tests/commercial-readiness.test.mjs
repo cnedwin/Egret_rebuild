@@ -141,6 +141,13 @@ test('a bare game misses what players expect, and a game built in part is asked 
   assert.match(prompt, /- 中英双语: strings has 0 rows/);
   assert.match(prompt, /`pauseButton: true`/);
   assert.match(readinessLine(result), /^- \*\*上线准备\*\*：\d+\/15 项（还差：中英双语、标题页的设置与制作人员、/);
+  // While milestones are to come, only what the game should have by now is named, and the rest counted.
+  const partly = readinessLine(result, { complete: false });
+  assert.match(
+    partly,
+    /^- \*\*上线准备\*\*：现在还差中英双语、标题页的设置与制作人员、手机上能玩能暂停，另外 \d+ 项留给后面几步/
+  );
+  assert.doesNotMatch(partly, /制作人员表|存档与继续/);
 });
 
 test('a game with the foundation, its saves, credits, hints, music, sounds, tests, design and art is ready', t => {
@@ -284,6 +291,7 @@ test('a whole game is asked once for what it lacks, and the reply counts what it
     assert.match(readinessAsks[0], new RegExp(`- ${label}: `));
   }
   assert.equal(readinessLine(outcome.readiness), '- **上线准备**：15/15 项，全部具备');
+  assert.equal(readinessLine(outcome.readiness, { complete: false }), '- **上线准备**：现在该有的都有了');
 });
 
 test('a front given its resume in shorthand and a load naming its type continue a save, and a drawn icon counts', t => {

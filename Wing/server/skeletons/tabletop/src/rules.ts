@@ -1,7 +1,10 @@
-// The rules, apart from the table that shows them: dealing, what may be played, playing and drawing, how a computer
-// player chooses by its style, how a hand ends and is scored, and when the game does. The stand-in game is simple:
-// play a piece of the colour or the number on the pile, or draw; the first to empty their hand wins the hand and is
-// paid the numbers left in the other hands. The game's own rules (melds, a wall, bidding) replace it here.
+// The rules, apart from the table that shows them: dealing, what may be played, playing and drawing, how a seat chooses
+// by its style, how a hand ends and is scored, and when the game does. The stand-in game is simple: play a piece of the
+// colour or the number on the pile, or draw; the first to empty their hand wins the hand and is paid the numbers left
+// in the other hands. The game's own rules (melds, a wall, bidding) replace it here. They import nothing of the engine,
+// so that a rule test can play whole games: the player's seat by its own style, and again by the lazy one, 'eager',
+// which has to do worse. Luck decides most hands: 300 games of the stand-in tell the two apart by their points, but it
+// takes a thousand to tell them apart by how often each comes first.
 import { note, type Piece, state, top } from './state.ts';
 
 /** Shuffles in place with the game's own random numbers, so that a seed gives the same deal. */
@@ -27,9 +30,8 @@ export function startHand(random: () => number): void {
   state.lastWinner = -1;
 }
 
-/** Whether a piece may go on the pile: of its colour or its number. */
-export function canPlay(piece: Piece): boolean {
-  const on = top();
+/** Whether a piece may go on the pile, or on another piece: of its colour or its number. */
+export function canPlay(piece: Piece, on = top()): boolean {
   return !on || piece.suit === on.suit || piece.rank === on.rank;
 }
 
@@ -69,14 +71,21 @@ function nextTurn(): void {
 }
 
 /**
- * What a computer player plays, by its style, as a place in its hand, or -1 to draw. A careful one sheds its highest
- * numbers first, an eager one plays the first it can, and a collector keeps the colour it holds most of.
+ * What a seat plays, by its style, as a place in its hand, or -1 to draw. A careful computer player sheds its highest
+ * numbers first, an eager one plays the first it can, and a collector keeps the colour it holds most of. The player's
+ * seat, when the game plays it for them, weighs two things, as a fair player does: the numbers left in its hand are
+ * paid to whoever wins, so a high one is best gone, and after a piece that others in its hand can follow it is less
+ * likely to have to draw.
  */
-export function choose(seat: number): number {
+export function choose(seat: number, style = state.seats[seat]?.style): number {
   const can = playable(seat);
   if (!can.length) return -1;
   const hand = state.hands[seat];
-  const style = state.seats[seat]?.style;
+  if (style === 'player') {
+    // A piece is worth its own number, and one more for every piece of the hand that can go on it.
+    const worth = (index: number) => hand[index].rank + hand.filter(piece => canPlay(piece, hand[index])).length;
+    return can.reduce((best, index) => (worth(index) > worth(best) ? index : best));
+  }
   if (style === 'careful') return can.reduce((best, index) => (hand[index].rank > hand[best].rank ? index : best));
   if (style === 'collector') {
     const counts = new Map<string, number>();

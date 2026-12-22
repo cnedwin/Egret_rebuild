@@ -163,6 +163,24 @@ test("the co-director shows players' data after the game's next step", t => {
   );
 });
 
+test('the co-director tells of a playtest only what was measured', () => {
+  const card = lastAudit =>
+    evaluateCoDirectorCards({ project: { title: '潮汐' }, tuning: { parameters: [] }, lastAudit }).find(
+      entry => entry.id === 'cd-audit-green'
+    );
+  const personas = [
+    { id: 'novice', firstFeedbackSeconds: 0.6 },
+    { id: 'idle', eventsTriggered: 2 }
+  ];
+  const seen = card({ errors: [], fps: 58, agencyDelta: 4, personas });
+  assert.equal(seen.title, '四种玩家都试玩过，没有报错，每秒 58 帧');
+  assert.equal(seen.reason, '新手 0.6 秒内得到第一次回应；一直不操作的玩家触发了 2 次事件');
+  // Sixty frames and four tenths of a second had stood in for what nothing had measured.
+  const bare = card({ errors: [], personas: [{ id: 'novice', firstFeedbackSeconds: null }] });
+  assert.equal(bare.title, '四种玩家都试玩过，没有报错');
+  assert.equal(bare.reason, '没有测到新手多久得到第一次回应');
+});
+
 test("Wing collects a game's reports, reads them back, and keeps none for a template", async t => {
   const home = folder(t);
   const previousHome = process.env.EGRET_WING_HOME;

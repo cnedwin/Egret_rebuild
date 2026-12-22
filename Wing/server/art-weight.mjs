@@ -27,6 +27,7 @@ import zlib from 'node:zlib';
 import { hasPngManifest, displayTextureName, displayTextureMatches } from './studio-texture.mjs';
 import { decodePngToRgba } from './atlas-baker.mjs';
 import { findBrowser } from './playtest.mjs';
+import { referenceGuard } from './design-folder.mjs';
 
 /** An opaque picture over this many bytes is stored as a JPEG. */
 export const OPAQUE_PNG_MAX_BYTES = 300 * 1024;
@@ -450,6 +451,8 @@ export async function slimPictures(dir, toJpeg, { lossless = true } = {}) {
   const jpegs = [];
   if (!fs.existsSync(assets)) return { jpegs, recompressed: 0, before, after, restore };
   try {
+    // Keep reference copies recognisable to the export and version checks.
+    const guard = referenceGuard(dir);
     const kept = new Set([...ICONS, ...releasePictures(dir)]);
     for (const name of fs
       .readdirSync(assets)
@@ -460,6 +463,7 @@ export async function slimPictures(dir, toJpeg, { lossless = true } = {}) {
       const bytes = fs.readFileSync(file);
       if (
         bytes.length <= OPAQUE_PNG_MAX_BYTES ||
+        guard.matches(bytes) ||
         kept.has(name) ||
         projectOnly(name) ||
         displayTextureName(name) ||
@@ -493,7 +497,7 @@ export async function slimPictures(dir, toJpeg, { lossless = true } = {}) {
       if (projectOnly(name)) continue;
       const file = path.join(assets, name);
       const bytes = fs.readFileSync(file);
-      if (displayTextureName(name) || hasPngManifest(bytes)) continue;
+      if (guard.matches(bytes) || displayTextureName(name) || hasPngManifest(bytes)) continue;
       let png = null;
       try {
         png = recompressedPng(bytes);

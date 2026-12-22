@@ -12,6 +12,8 @@ export function registerScreens(wing: WingContext): void {
     label: '标题',
     icon: '🏪',
     setup(game: PlayGame, w: WingContext) {
+      // Returning from the pause menu bypasses the end screen. Every route through the title starts a fresh run.
+      loadData(w);
       game.text('海边小店', { x: W / 2, y: H * 0.28, size: 56, align: 'center', bold: true });
       game.text(`${state.maxDays} 天内赚到 ${state.goal}`, { x: W / 2, y: H * 0.28 + 76, size: 22, align: 'center', color: 0xe8d8c3 });
       game.button('开张', { x: W / 2, y: H * 0.68, width: 200, height: 56, color: 0xb8342e }, () => {
@@ -50,7 +52,6 @@ export function registerScreens(wing: WingContext): void {
         color: 0xe8d8c3
       });
       game.button('再来一局', { x: W / 2, y: H * 0.7, width: 200, height: 56, color: 0xb8342e }, () => {
-        loadData(w);
         void w.scenes.goto('title');
       });
     }

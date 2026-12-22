@@ -60,18 +60,25 @@ const shotDesign = [
   'For each key 3D actor keep its art line under 360 characters. After the identifying features add 【取景】 with the view and silhouette to protect, 【动作】 with a pivot, contact and follow-through, and 【识别】 with one specific failure a player could see. Keep these on the same line. Use real nouns and observable outcomes.'
 ].join('\n');
 
-export function firstLook({ label = '', intent = '', asset = false, edit = false, mode = '3d' } = {}) {
+/**
+ * How the art of a request is directed: a new game (`intent`, its brief), an edit (`edit`), an edit that builds a
+ * milestone of the plan (`step`), which brings pictures whatever words its card uses, or one asset (`asset`).
+ */
+export function firstLook({ label = '', intent = '', asset = false, edit = false, step = false, mode = '3d' } = {}) {
   const text = String(intent).slice(0, 6000);
   if (
     edit &&
+    !step &&
     !/美术|风格|形象|造型|模型|人物|角色|场景|画面|动画|动作|视角|镜头|立绘|贴图|光照|配色|特效|画质|精修|主角|怪物|敌人|重做|视觉|\b(?:art|model\w*|character\w*|enemy|hero|camera|style|lighting|texture\w*|visual\w*|animation\w*|sprite\w*)\b/i.test(
       text
     )
   )
     return 'For a nonvisual edit leave the art untouched. For an art request, preserve existing bindings and check the changed object in play.';
-  const head = edit
-    ? 'Only for a requested visual change, trace the live slot, selected asset, code fallback and quality branch first. Keep a reversible baseline and preserve established features outside the request.'
-    : 'A short idea is enough. Infer missing art decisions in this turn. Do not ask the creator to write a prompt.';
+  const head = step
+    ? 'This milestone brings art of its own: what its card, design.md and its slots ask for, in the style the game has. Trace the live slot, the selected asset, the code fallback and the quality branch of what it changes first, and leave the rest of the art as it is.'
+    : edit
+      ? 'Only for a requested visual change, trace the live slot, selected asset, code fallback and quality branch first. Keep a reversible baseline and preserve established features outside the request.'
+      : 'A short idea is enough. Infer missing art decisions in this turn. Do not ask the creator to write a prompt.';
   const advice = shotNotes(String(label).slice(0, 160), positiveCues(text));
   return [
     head,
@@ -102,8 +109,10 @@ export function firstLook({ label = '', intent = '', asset = false, edit = false
         ]),
     asset
       ? 'Design only the named asset. Express movement in one physically supported pose. Check the dominant view, reverse and profile mentally before returning the recipe. Vary thickness along curves. Check rotated endpoints and surface depth so markings stay visible and limbs meet their sockets. Keep negative space around the action. Output only the required parts JSON.'
-      : edit
-        ? 'Update only affected visual descriptions and slot prompts. Check the same pose from the same camera. For a nonvisual edit leave the art untouched.'
-        : 'In design.md under ## 美术, put the lead and key interaction first where present. For each, write a self-contained art prompt on one line as "- <slot id>：【主角】…" or "- <slot id>：【互动】…". Include play view and apparent size, action, three features, physical contacts and one thing to avoid. Mark inferred choices as editable. Use these prompts for the first playable shot and carry the visual description into the slot prompt in wing.game.json. Keep gameplay rules in the game design.'
+      : step
+        ? 'Update the visual descriptions and slot prompts of what this milestone brings or changes. Check the same pose from the same camera.'
+        : edit
+          ? 'Update only affected visual descriptions and slot prompts. Check the same pose from the same camera. For a nonvisual edit leave the art untouched.'
+          : 'In design.md under ## 美术, put the lead and key interaction first where present. For each, write a self-contained art prompt on one line as "- <slot id>：【主角】…" or "- <slot id>：【互动】…". Include play view and apparent size, action, three features, physical contacts and one thing to avoid. Mark inferred choices as editable. Use these prompts for the first playable shot and carry the visual description into the slot prompt in wing.game.json. Keep gameplay rules in the game design.'
   ].join('\n');
 }

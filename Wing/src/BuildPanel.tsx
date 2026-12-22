@@ -14,9 +14,11 @@ import {
 /** A build as the server tells it (`server/build-jobs.mjs`): where it is, how long it has taken and may take. */
 export interface BuildSnapshot {
   id: string;
-  kind: 'create' | 'edit' | 'guided' | 'heal';
+  kind: 'create' | 'edit' | 'guided' | 'brief' | 'looks' | 'heal';
   kindName: string;
   projectId: string | null;
+  /** The page a `brief` build wrote, which the creator reads before their game is begun. */
+  briefId: string | null;
   title: string;
   state: 'running' | 'stopping' | 'paused' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'stalled';
   startedAt: number;
@@ -123,8 +125,23 @@ const STAGES: [string, string][] = [
   ['finish', '完成']
 ];
 
+/** The stages of the builds before a game is begun: the page its creator reads is written, or pictures are drawn for it. */
+const PAGE_STAGES: Record<string, [string, string][]> = {
+  brief: [
+    ['prepare', '准备'],
+    ['build', '写说明'],
+    ['finish', '完成']
+  ],
+  looks: [
+    ['prepare', '准备'],
+    ['build', '画图'],
+    ['finish', '完成']
+  ]
+};
+
 /** The stages a kind of build goes through: a change has no plan of its own and no review unless it builds a step. */
 function stagesOf(build: BuildSnapshot) {
+  if (PAGE_STAGES[build.kind]) return PAGE_STAGES[build.kind];
   if (build.kind === 'guided') return STAGES.filter(([key]) => ['prepare', 'build', 'finish'].includes(key));
   if (build.kind === 'heal') return STAGES.filter(([key]) => ['prepare', 'build', 'check', 'finish'].includes(key));
   if (build.kind === 'edit') {
@@ -161,6 +178,11 @@ export function spokenMinutes(minutes: number) {
   return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`;
 }
 
+/** The stage a build is at, as the creator reads it: the server's word, but for the builds before a game is begun. */
+export function stageNameOf({ kind, stage, stageName }: { kind: string; stage: string; stageName: string }) {
+  return PAGE_STAGES[kind]?.find(([key]) => key === stage)?.[1] ?? stageName;
+}
+
 /** The step of the build the creator reads first: its stage, and for a game built step by step, which step. */
 export function buildHeadline(build: BuildSnapshot) {
   const step =
@@ -168,8 +190,8 @@ export function buildHeadline(build: BuildSnapshot) {
       ? ` · 第 ${build.milestone.index}/${build.milestone.total} 步`
       : '';
   if (build.state === 'stopping') return '正在停止';
-  if (build.state === 'paused') return `已暂停 · ${build.stageName}${step}`;
-  return `${build.stageName}${step}`;
+  if (build.state === 'paused') return `已暂停 · ${stageNameOf(build)}${step}`;
+  return `${stageNameOf(build)}${step}`;
 }
 
 /** After this long without a report, the view says the agent may be thinking at length. */
@@ -354,7 +376,7 @@ export function BuildView({
                     )}
                     <span className="build-step-title">
                       {title}
-                      {state === 'later' ? '（之后在副导演台搭建）' : ''}
+                      {state === 'later' ? '（之后点「搭建这一步」来做）' : ''}
                     </span>
                     {film && (
                       <span className="build-step-time">
@@ -634,7 +656,7 @@ export function BuildsList({
                   <button
                     type="button"
                     data-testid={`build-recent-${build.id}-resume`}
-                    title="把这次中断的制作接管为项目，并接着搭建还没做完的步骤"
+                    title="把已经做好的部分建成游戏，再接着做还没做完的步骤"
                     onClick={() => resume(build)}
                   >
                     继续这次制作

@@ -202,7 +202,15 @@ function linkOrCopyDirectory(targetDir, linkPath) {
 
 function unlinkSlotJunctionsSafe(slotDir) {
   if (!fs.existsSync(slotDir)) return;
-  const candidateLinks = ['node_modules', 'vendor', 'games', 'public/brand', 'public/vendor', 'dist/vendor'];
+  const candidateLinks = [
+    'node_modules',
+    'vendor',
+    'games',
+    'public/brand',
+    'public/covers',
+    'public/vendor',
+    'dist/vendor'
+  ];
   for (const rel of candidateLinks) {
     const p = path.join(slotDir, rel);
     try {

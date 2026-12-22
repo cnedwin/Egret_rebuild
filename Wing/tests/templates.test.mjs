@@ -7,13 +7,16 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { templatePayload } from '../scripts/pack-registry.mjs';
+import { readWingNpmUpdate } from '../server/desktop-runtime.mjs';
 import { checkProjectEngineUse } from '../server/engine-check.mjs';
 import { DESIGN_CHINESE_FILE, DESIGN_SECTIONS, designSummary } from '../server/game-design.mjs';
 import { runGameTests } from '../server/game-tests.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { reconcileSlots } from '../server/play-preview.mjs';
 import { gameIcon, readRelease } from '../server/release-kit.mjs';
-import { FEATURED_TEMPLATE_IDS, templateCover, templateGuide } from '../server/workspace-manager.mjs';
+import { FEATURED_TEMPLATE_IDS, templateCover, templateCovers, templateGuide } from '../server/workspace-manager.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 // The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
@@ -163,6 +166,44 @@ for (const id of FEATURED_TEMPLATE_IDS) {
     }
   });
 }
+
+/** A file of an npm package as its archive holds it: a header and the bytes, each in blocks of 512. */
+function packed(name, bytes) {
+  const header = Buffer.alloc(512);
+  // A path over 100 bytes is parted at a slash, as npm parts it.
+  const full = `package/${name}`;
+  const cut = full.length > 100 ? full.lastIndexOf('/', 154) : -1;
+  header.write(full.slice(cut + 1), 0);
+  if (cut > 0) header.write(full.slice(0, cut), 345);
+  header.write(bytes.length.toString(8).padStart(11, '0'), 124);
+  header.write('0', 156);
+  return Buffer.concat([header, bytes, Buffer.alloc((512 - (bytes.length % 512)) % 512)]);
+}
+
+// The npm package had held the templates' pictures under `.wing/`, where they lie in the checkout. Every installed Wing
+// refuses an update with a file there, and could never have been updated again.
+test('an installed Wing takes an update that holds the templates, and a picture of each at play', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const files = [
+    ...FEATURED_TEMPLATE_IDS.flatMap(id =>
+      templatePayload(path.join(games, id)).map(file => [`games/${id}/${file}`, `games/${id}/${file}`])
+    ),
+    ...templateCovers()
+  ];
+  const manifest = Buffer.from(JSON.stringify({ name: '@egret/wing', version: '9.9.9' }));
+  const archive = Buffer.concat([
+    packed('package.json', manifest),
+    // What matters is where each file lies; the art of the templates is a hundred megabytes.
+    ...files.map(([, name]) => packed(name, Buffer.from(name))),
+    Buffer.alloc(1024)
+  ]);
+  const update = readWingNpmUpdate(gzipSync(archive), '9.9.9');
+  for (const [file, name] of files) {
+    assert.ok(fs.existsSync(path.join(root, file)), file);
+    assert.equal(update.get(name)?.toString(), name);
+  }
+  assert.equal(templateCovers().length, FEATURED_TEMPLATE_IDS.length);
+});
 
 test('the hub lists the official templates, each with a guide and a cover', async t => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-templates-'));

@@ -14,6 +14,7 @@ import {
   glbOf,
   MultimodalByokHub,
   minimaxVoice,
+  PROVIDER_CATALOG,
   tencentSignedHeaders,
   withoutRetiredSettings
 } from '../server/multimodal-byok.mjs';
@@ -437,6 +438,114 @@ test('the connection tests use what each service documents now', async t => {
   // A request no one made is not found to a good key; the address names fal's owner and app alone.
   assert.equal((await hub.pingProvider({ providerId: 'fal' })).ok, true);
   assert.equal(service.requests.at(-1).url, '/fal-ai/flux/requests/00000000-0000-0000-0000-000000000000/status');
+});
+
+test('whether the model that writes is shown the pictures of a request is known before it is asked', async t => {
+  const service = await standIn(t, () => ({ json: {} }));
+  const sees = async (id, textModel) => {
+    const { hub } = hubWith(t, { [id]: { apiKey: 'k', baseUrl: service.base, textModel } });
+    const attachments = [{ dataUrl: `data:image/png;base64,${PNG.toString('base64')}` }];
+    await hub.generateMultimodalText({ systemPrompt: 'system', userPrompt: 'user', attachments });
+    const sent = service.requests.at(-1).raw.includes(PNG.toString('base64'));
+    assert.equal(hub.seesPictures(), sent, `${id} ${textModel}`);
+    return sent;
+  };
+  for (const id of ['gemini', 'claude', 'openai']) assert.equal(await sees(id), true, id);
+  assert.equal(await sees('deepseek'), false);
+  // A model a creator typed: a coder of Qwen's, or an endpoint of Volcano Ark, whose name does not say what it is.
+  assert.deepEqual([await sees('qwen'), await sees('qwen', 'qwen3-coder-480b-a35b-instruct')], [true, false]);
+  assert.deepEqual([await sees('doubao'), await sees('doubao', 'ep-20261201-writer')], [true, false]);
+  assert.equal(hubWith(t, {}).hub.seesPictures(), false, 'there is no model');
+});
+
+test('why a service did not answer is told in words to act on, and never with the key', async t => {
+  const key = 'key-12345678-secret';
+  let reply;
+  const service = await standIn(t, () => reply);
+  // Nobody listens at an address that was given up.
+  const gone = http.createServer();
+  await new Promise(resolve => gone.listen(0, '127.0.0.1', resolve));
+  const nowhere = `http://127.0.0.1:${gone.address().port}`;
+  await new Promise(resolve => gone.close(resolve));
+
+  const catalog = Object.fromEntries(PROVIDER_CATALOG.map(({ id, name }) => [id, `${name} API`]));
+  const models = { ...catalog, gemini: 'Gemini API', claude: 'Claude API' };
+  const texts = ['gemini', 'claude', 'openai', 'deepseek', 'qwen', 'doubao'];
+  const others = ['tripo', 'meshy', 'rodin', 'elevenlabs'];
+  const settings = baseUrl => Object.fromEntries([...texts, ...others].map(id => [id, { apiKey: key, baseUrl }]));
+  const { hub, project } = hubWith(t, settings(service.base));
+  const ask = (providerOverride, more) =>
+    hub.generateMultimodalText({ systemPrompt: 'system', userPrompt: 'user', providerOverride, ...more });
+  // What a service makes for a slot of a game: its model, or a line it says.
+  const makers = {
+    tripo: 'Tripo',
+    meshy: 'Meshy',
+    rodin: 'Rodin',
+    hunyuan3d: '腾讯云',
+    elevenlabs: 'ElevenLabs',
+    minimax: 'MiniMax Audio'
+  };
+  const make = id => {
+    const kind = /elevenlabs|minimax/.test(id) ? 'audio_voice' : 'model3d';
+    return hub.generateSlotAsset({ slotId: 'one', kind, prompt: 'a bell', projectDir: project, providerOverride: id });
+  };
+
+  reply = { status: 401, json: { error: { message: `Incorrect API key provided: ${key}.\nYou can find yours.` } } };
+  const refused = 'HTTP 401：Incorrect API key provided: key-••••••••cret. You can find yours.';
+  for (const id of texts) await assert.rejects(ask(id), { message: `${models[id]} ${refused}` }, id);
+  for (const id of [...texts, ...others]) {
+    const { ok, message } = await hub.probeProvider({ providerId: id });
+    assert.deepEqual([ok, message], [false, refused], id);
+  }
+
+  // ElevenLabs says it in `detail`, with a code beside it.
+  reply = { status: 401, json: { detail: { status: 'invalid_api_key', message: `No such key: ${key}` } } };
+  await assert.rejects(make('elevenlabs'), { message: 'ElevenLabs HTTP 401：No such key: key-••••••••cret' });
+
+  // The page of a gateway or of a proxy that is not the service.
+  reply = { bytes: Buffer.from('<html>Sign in</html>') };
+  for (const id of texts) {
+    await assert.rejects(ask(id), { message: `${models[id]} 的回复不是 JSON，请检查网关地址` }, id);
+  }
+  // A gateway may pass on what the service behind it refused as if it were an answer.
+  for (const error of [`No credits left for ${key}`, { code: 402, message: `No credits left for ${key}` }]) {
+    reply = { json: { error } };
+    for (const id of texts) {
+      const why = `${models[id]} 没有给出结果：No credits left for key-••••••••cret`;
+      await assert.rejects(ask(id), { message: why }, id);
+    }
+  }
+  // A key that a header cannot carry is repeated whole in the error `fetch` throws, and so is an address with a
+  // password in it.
+  const unsent = '请求发不出去，请检查「AI 模型中心」里填的密钥和网关地址';
+  const draft = { apiKey: 'key-1234\n5678' };
+  assert.equal((await hub.probeProvider({ providerId: 'claude', draft })).message, unsent);
+  const saved = (apiKey, baseUrl) =>
+    hub.saveConfig({ providers: Object.fromEntries(Object.keys(makers).map(id => [id, { apiKey, baseUrl }])) });
+  // Tencent is sent what was signed with its key, at the origin of its address.
+  const { hunyuan3d, ...sent } = makers;
+  for (const wrong of [
+    [draft.apiKey, service.base],
+    [key, service.base.replace('//', '//creator:pass-1234@')]
+  ]) {
+    saved(...wrong);
+    for (const id of Object.keys(sent)) await assert.rejects(make(id), { message: `${sent[id]} ${unsent}` }, id);
+  }
+  // A request that was stopped is no fault of the service.
+  await assert.rejects(ask('claude', { signal: AbortSignal.abort() }), { name: 'AbortError' });
+
+  hub.saveConfig({ providers: settings(nowhere) });
+  const lost = '连不上它的服务器（ECONNREFUSED），请检查网络、代理和网关地址';
+  for (const id of texts) await assert.rejects(ask(id), { message: `${models[id]} ${lost}` }, id);
+  for (const id of [...texts, ...others]) {
+    assert.equal((await hub.probeProvider({ providerId: id })).message, lost, id);
+  }
+  saved('one:half', nowhere);
+  for (const id of Object.keys(makers)) await assert.rejects(make(id), { message: `${makers[id]} ${lost}` }, id);
+  assert.equal((await hub.probeProvider({ providerId: 'hunyuan3d' })).message, `腾讯云 ${lost}`);
+  // What Wing itself finds wrong with a key says so.
+  const { message } = await hub.probeProvider({ providerId: 'hunyuan3d', draft: { apiKey: 'only-one-half' } });
+  assert.equal(message, '腾讯云的密钥要写成 SecretId:SecretKey');
 });
 
 test('settings an earlier Wing saved name what each service offers now', () => {

@@ -11,6 +11,10 @@ export interface Clue {
   y: number;
   word: string;
   category: string;
+  /** What the player reads on it, beside its word. */
+  says?: string;
+  /** The same for the game playing itself and rule tests, which cannot read it: the words it rules out, by blank. */
+  rulesOut?: Record<string, string[]>;
 }
 
 /** A blank of the dossier: what it asks, the colour of the words it takes, and the right one. */
@@ -44,6 +48,8 @@ export interface GameState {
   examined: string[];
   pouch: { word: string; category: string }[];
   filled: Record<string, string>;
+  /** The pages of the open case that a check refused, and what it said of each. */
+  refused: { page: Record<string, string>; said: 'near' | 'wrong' }[];
   checks: number;
   hintsUsed: number;
   /** The level of the next hint for each blank. */
@@ -61,6 +67,7 @@ export const state: GameState = {
   examined: [],
   pouch: [],
   filled: {},
+  refused: [],
   checks: 0,
   hintsUsed: 0,
   hintLevel: {},

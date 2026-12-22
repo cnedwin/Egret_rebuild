@@ -154,6 +154,8 @@ test('what the walk measured reaches the agent, the creator and readiness', () =
   ]) {
     assert.ok(UI_PATTERNS.includes(heading), heading);
   }
+  // A readout made without the option is empty for a frame at every change.
+  assert.match(UI_PATTERNS, /A readout that changes during play[^.]*`retainLastText: true`/);
 });
 
 const KIT = `import { wingPlay } from '/runtime/wing-sdk.mjs';

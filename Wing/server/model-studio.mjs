@@ -27,6 +27,13 @@ const READ_LIMIT = 60_000;
 const WRITABLE =
   /^(?:src\/[\w./-]+\.(?:ts|mts|json)|tests\/[\w./-]+\.(?:ts|mts)|assets\/[\w.-]+\.(?:svg|json)|tuning\.json|tables\.json|wing\.game\.json|plan\.json|design\.md|release\.json)$/;
 
+/**
+ * What a model that reads only words (`seesPictures`) is told beside a request that sends whoever answers it to look at
+ * pictures: it had been told to look at each, and saw none.
+ */
+export const WORDS_ONLY =
+  'You read words only, and are shown no picture. Where a request says to look at one, go by what is said of it in words, and make up nothing of what it shows.';
+
 const PROTOCOL = `You are a game developer working in a folder through Egret Wing, which does what you ask and tells you what came of it. Answer every time with exactly one \`\`\`json block holding a list of actions, and nothing else:
 - {"action": "list", "path": "src"}: the files under a folder ("" for the whole folder).
 - {"action": "read", "path": "src/main.ts"}: a file's text (its first 60000 characters).
@@ -93,6 +100,9 @@ export function performAction(dir, action) {
     }
     if (action.action === 'read') {
       if (!fs.existsSync(place.file) || !fs.statSync(place.file).isFile()) return `### ${name}\nNo such file.`;
+      // Read as text it was sixty thousand characters of noise, carried by every question after.
+      if (/\.(?:png|jpe?g|webp|gif)$/i.test(place.file))
+        return `### ${name}\nA picture, and no text to read. The pictures to look at come with each request, where you can be shown any.`;
       const text = fs.readFileSync(place.file, 'utf8');
       return `### ${name}\n${text.slice(0, READ_LIMIT)}${text.length > READ_LIMIT ? `\n… (${text.length - READ_LIMIT} more characters)` : ''}`;
     }
@@ -198,6 +208,7 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
           mimeType: PICTURE_TYPES[path.extname(file).toLowerCase()],
           dataUrl: `data:${PICTURE_TYPES[path.extname(file).toLowerCase()]};base64,${fs.readFileSync(file).toString('base64')}`
         }));
+      const blind = byok.seesPictures?.() === false;
       let written = 0;
       let idle = 0;
       for (let round = 0; round < rounds; round++) {
@@ -206,9 +217,10 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
         let answer;
         try {
           answer = await byok.generateMultimodalText({
-            systemPrompt: PROTOCOL,
+            systemPrompt: blind ? `${PROTOCOL}\n\n${WORDS_ONLY}` : PROTOCOL,
             userPrompt: transcript(history),
-            attachments: round === 0 ? attachments : []
+            // Each question to a model stands alone: shown the pictures with the first, it wrote the game without them.
+            attachments: blind ? [] : attachments
           });
         } catch (error) {
           return { ok: false, error: '请求失败：' + String(error?.message || error).split('\n')[0] };

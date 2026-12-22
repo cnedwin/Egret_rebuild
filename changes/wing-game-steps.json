@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing plans a game by what would make a player leave",
+    "body": "Wing now splits a new game by what would make a player leave, and builds the worst of it first. Each step is a card in plain words: what there is to play when it is done, how to tell that it is good, what to try first, what waits for later and how far the laziest way to play gets. Wing builds the first version and stops for the creator to try it; the next step takes along what they have written, attached and marked. It is asked for on the roadmap, above the input box, in the health check, or in words such as 继续搭建. The game can be changed as usual while the AI works: sliders, table rows, pictures, the store page and the name are joined with the AI's changes, and where both changed the same thing, the creator's stands. A new game that breaks off keeps its finished steps, and 继续这次制作 goes on from there. When a fix asked for by a playtest or the review breaks off halfway or damages the game's data, the game is put back as it was before the fix and delivered. 撤销上次 AI 修改 is shown only while it can really undo, and now works for large games with many versions too. Going back to a version also brings back its tests, tables, design, picture slots and roadmap, while the steps the creator added and the pictures they uploaded or paid for stay."
+  },
+  "zh": {
+    "title": "Wing 按“坏了会让玩家离开”来安排搭建次序",
+    "body": "Wing 现在按“坏了会让玩家离开”来拆一款新游戏，最要命的先做。每一步是一张用平常话写的任务卡：做完能玩到什么、做到哪些才算好、先试哪一下、哪些以后再做，以及最偷懒的打法最多能到哪。Wing 先做出第一版，停下来等创作者试玩；做下一步时，会带上创作者写的话、附的图和画的批注。下一步在路线图、输入框上方和体检里都能点，也可以直接说「继续搭建」。AI 工作时可以照常改游戏：滑块、数据表的行、图片、商店页和名字会和 AI 的改动合到一起，同一处两边都改过的，以创作者的为准。新游戏做到一半断了，做好的步骤都留着，点「继续这次制作」就能接着做。按试玩或评审的意见修改时，如果改到一半断了或改坏了数据，游戏会放回修改前的样子，照常交付。「撤销上次 AI 修改」只在真能退回去时出现，改过很多版的大游戏现在也能撤销。回到某个版本时，测试、数据表、策划案、图片槽位和路线图一起退，创作者自己加的步骤和上传、付费做的图都留着。"
+  }
+}

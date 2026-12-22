@@ -45,11 +45,22 @@ import {
   studioEditTask,
   studioTask,
   STUDIO_DIR,
-  STUDIO_MAX_MILESTONES
+  STUDIO_MAX_MILESTONES,
+  putByUnreadable,
+  UNREAD_DIR
 } from '../server/game-studio.mjs';
 import { gameTestFiles } from '../server/game-tests.mjs';
 import { moveFolder } from '../server/agent-orchestrator.mjs';
-import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
+import { nextStepRequest, regenerateRequest, regenerationOf, stepWords } from '../server/creator-requests.mjs';
+import {
+  GENES,
+  GENRES,
+  classifyGenres,
+  geneCatalogMarkdown,
+  genreId,
+  rankGenes,
+  readGeneChoice
+} from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { ENGINE_DECLARATIONS } from '../server/ts-modular.mjs';
 import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
@@ -80,12 +91,9 @@ import {
   designLine,
   modelMadeLine,
   modelSlotsLine,
-  nextStepRequest,
   planLines,
   planRecord,
   playtestLine,
-  regenerateRequest,
-  regenerationOf,
   selfPlayLine,
   studioProjectLine,
   wantsRig
@@ -378,12 +386,15 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   // A whole game at the scale of its kind, built from a plan of as many milestones as that takes, with the systems
   // its kind of game is made of and nothing laid on top. No scale is given as an example, to be copied.
   assert.match(task, /A whole game, at the scale it calls for/);
-  assert.match(task, /a grand strategy game has a\s+map of many places, many people each with a portrait/);
-  assert.match(task, /do not shrink the game to fit the first/);
-  assert.match(task, /Give as many milestones as the game's scale needs, each about twenty minutes/);
-  assert.doesNotMatch(task, /Give 2 to \d+ milestones/);
+  assert.match(task, /a\s+grand strategy game has a\s+map of many places, many people each with a portrait/);
+  assert.match(task, /the first may hold a part of\s+it, and does not shrink\s+what the game grows to/);
+  // How many milestones there are is the game's to decide, by what would make its player leave.
+  assert.match(task, /The game decides how many there are/);
+  assert.match(task, /\*\*Rank what would make the player leave\*\*/);
+  assert.match(task, /how to get furthest in this very game without doing what it is about[\s\S]*塔防：只造一种/);
+  assert.doesNotMatch(task, /Give 2 to \d+ milestones|twenty minutes/);
   assert.doesNotMatch(task, /例如 6 座城|small enough/);
-  assert.match(task, /a strategy game needs its map, its turns, its economy, its people and its battles/);
+  assert.match(task, /a strategy game is not a\s+battle alone, nor a\s+role-playing game one room/);
   assert.match(task, /The main character, which the creator may replace, is `wing\.slot2d/);
   assert.match(task, /The game, and nothing laid on top/);
   assert.match(task, /Build an original game of that kind\. Take no names/);
@@ -397,9 +408,10 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   assert.ok(task.includes(STOP_WHAT_YOU_START));
   // A browser the agent starts itself cannot start in its sandbox: it sees the game in the one Wing lends it.
   assert.ok(task.includes(USE_THE_LENT_BROWSER));
-  assert.match(task, /\.wing\/studio\/references\/reference-1\.png/);
-  assert.ok(fs.existsSync(path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')));
-  assert.deepEqual(prepared.references, [path.join(dir, STUDIO_DIR, 'references', 'reference-1.png')]);
+  // A picture the creator gave lies in the game's design folder, which stays with the game and is no art of it.
+  assert.match(task, /`design\/reference-1\.png`: a picture the creator gave/);
+  assert.ok(fs.existsSync(path.join(dir, 'design', 'reference-1.png')));
+  assert.deepEqual(prepared.references, [path.join(dir, 'design', 'reference-1.png')]);
 
   // The engine: its guide, its documents, every card of the areas worth reading and complete games.
   const engine = path.join(dir, STUDIO_DIR, 'engine');
@@ -436,7 +448,7 @@ test('the studio folder holds the task, the engine to read, the genes, the types
   // and a system's check watches the game's own values.
   assert.match(task, /things move with\s+`game\.tween\(thing\)\.to/);
   assert.match(task, /`wing\.juice\.popup` shows a number where it was won/);
-  assert.match(task, /This is about mechanics: the motion, effects and sound/);
+  assert.match(task, /The motion, effects and sound that answer the player \(see Feel\) belong to every game/);
   assert.match(task, /never make the game itself shorter for it/);
   assert.doesNotMatch(task, /reaches an end\s+within about a minute/);
   assert.match(task, /never a count of sounds, effects, scenes, steps or self-play decisions/);
@@ -636,7 +648,8 @@ test("every skeleton keeps to the engine's declarations", async t => {
     'driving3d',
     'survivors',
     'shooter3d',
-    'deduction'
+    'deduction',
+    'open'
   ]) {
     const dir = tempDir(t, `skeleton-types-${name}`);
     prepareStudioWorkspace({ dir, mode: name.endsWith('3d') ? '3d' : '2d', brief: name, skeleton: name });
@@ -644,6 +657,27 @@ test("every skeleton keeps to the engine's declarations", async t => {
     assert.equal(checked.checked, true, name);
     assert.deepEqual(checked.problems, [], name);
   }
+});
+
+test('the readouts of a skeleton keep their last words while the next are drawn', () => {
+  // A text given new words is empty until they are drawn, so a readout flickered at each change, and the driving
+  // skeleton's, which changes every frame, was seen in one picture of four.
+  const skeletons = path.join(wingDir, 'server', 'skeletons');
+  // Words that say what to do or what someone says are changed whole, and are never shown late.
+  const said = ['hint', 'intentLine', 'line', 'said', 'verdict', 'hinted'];
+  let readouts = 0;
+  for (const name of Object.keys(SKELETON_MOVES)) {
+    const scenes = path.join(skeletons, name, 'src', 'scenes');
+    for (const file of fs.readdirSync(scenes)) {
+      const code = fs.readFileSync(path.join(scenes, file), 'utf8');
+      for (const [made, variable] of code.matchAll(/(?:(\w+)(?: =|:) )?game\.text\('', \{[^}]*\}/g)) {
+        if (said.includes(variable)) continue;
+        assert.match(made, /retainLastText: true/, `${name}/${file}: ${made}`);
+        readouts += 1;
+      }
+    }
+  }
+  assert.ok(readouts >= 25, `${readouts} readouts`);
 });
 
 test('a game may import any entry of the engine, which Wing checks against its declarations and plays', async t => {
@@ -708,6 +742,13 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
   assert.equal(skeletonFor({ genres: ['idle'] }), 'management');
   assert.equal(skeletonFor({ genres: ['story'] }), 'adventure');
   assert.equal(skeletonFor({ genres: ['shooter'] }), 'levels');
+  // A game Wing cannot tell the kind of had started from levels of walls and pickups: it starts from a blank stage.
+  assert.equal(skeletonFor({ genres: [] }), 'open');
+  assert.equal(skeletonFor({ mode: '3d', genres: [] }), 'action3d');
+  // Whoever read the idea may have named the start, one there is for the game's dimension.
+  assert.equal(skeletonFor({ genres: ['shooter'], start: 'open' }), 'open');
+  assert.equal(skeletonFor({ genres: ['shooter'], start: 'strategy3d' }), 'levels');
+  assert.equal(skeletonFor({ genres: ['shooter'], start: 'nothing-like-it' }), 'levels');
   assert.equal(skeletonFor({ mode: '3d', genres: ['strategy'] }), 'strategy3d');
   assert.equal(skeletonFor({ mode: '3d', genres: ['rpg'] }), 'action3d');
   // A game at a table starts from the table, not from levels of walls and pickups.
@@ -744,7 +785,9 @@ test('a new game starts from the skeleton of its kind, sized to its stage', t =>
     /## The skeleton\n\nWing started this folder with its skeleton of a strategy game on a map\. It runs as it is/
   );
   assert.match(task, /- `src\/rules\.ts`: Income, orders/);
-  assert.match(task, /a game\nthat still looks like the skeleton is not done/);
+  assert.match(task, /a game that still looks like the skeleton is not done/);
+  // Where a game shares little with its skeleton, what it leaves unused goes first rather than staying in the way.
+  assert.match(task, /When more than half of what it holds\s+has no place in this game, clear that out first/);
   // The skeleton as it is has no game written in it; a change to any module of it is the agent's work.
   assert.match(readStudioResult(dir, { starter: prepared.starter }).problem, /still the starting entry/);
   fs.appendFileSync(path.join(dir, 'src', 'rules.ts'), '\nexport const SEASONS = 4;\n');
@@ -845,6 +888,31 @@ test('a game is of the kind its description names, however often a passing word 
   // A word that recurs counts each time; one character, part of many words, once.
   assert.deepEqual(classifyGenres('塔防塔防，炮塔炮塔').slice(0, 1), ['tower-defence']);
   assert.deepEqual(classifyGenres('牌牌牌牌牌，三国的兵'), ['strategy', 'cards']);
+  // What the game is not to be names no kind of it, and what is said of the game after that still does.
+  assert.equal(classifyGenres('没有敌人的塔防，只守一盏灯')[0], 'tower-defence');
+  assert.ok(!classifyGenres('不要塔防，做个种田经营').includes('tower-defence'));
+  assert.equal(classifyGenres('不要塔防，做个种田经营')[0], 'management');
+  // The word that turns to what the game is ends what it is not.
+  for (const [brief, kind, not] of [
+    ['不要剧情割草就好', 'survivors'],
+    ['不做麻将做象棋', 'tabletop'],
+    ['没有战斗只有解谜', 'puzzle'],
+    ['不需要塔防只要割草', 'survivors', 'tower-defence'],
+    ['不是塔防而是割草', 'survivors', 'tower-defence'],
+    ['分别做塔防和三消', 'tower-defence'],
+    ['not a tower defense but a match-three', 'puzzle', 'tower-defence'],
+    // A space, or nothing at all, stands between the one and the other as often as a comma does.
+    ['不要剧情 割草', 'survivors'],
+    ['不要剧情直接割草', 'survivors'],
+    ['不是塔防是割草', 'survivors', 'tower-defence'],
+    ['不要抽卡 塔防', 'tower-defence', 'cards']
+  ]) {
+    const kinds = classifyGenres(brief);
+    assert.equal(kinds[0], kind, brief + ' → ' + kinds.join(', '));
+    if (not) assert.ok(!kinds.includes(not), brief);
+  }
+  for (const brief of ['不要做成塔防', '不要塔防就行', '不想要塔防', '不要塔防也不要割草'])
+    assert.deepEqual(classifyGenres(brief), [], brief);
   // The genes of the new kinds.
   const offered = rankGenes({ genres: ['deduction'] }).map(entry => entry.gene.id);
   for (const id of ['hints-undo', 'branching-choices', 'collection-book']) assert.ok(offered.includes(id), id);
@@ -888,7 +956,15 @@ test('genes are offered by how they fit the game and by what the creator adopted
     actionPrompt: GENES.find(gene => gene.id === 'collection-book').prompt,
     geneId: 'collection-book'
   });
-  assert.match(geneCatalogMarkdown(), /Do NOT build them into the game/);
+  assert.match(geneCatalogMarkdown(), /Do NOT build one into the game unless the creator's description/);
+  // The kinds of game are named where an AI is sent for their ids, and what it calls one is read as the id.
+  for (const { id, name } of GENRES) assert.ok(geneCatalogMarkdown().includes(`\`${id}\` ${name}`), id);
+  assert.deepEqual(['推理断案', ' deduction ', '别的什么', undefined].map(genreId), [
+    'deduction',
+    'deduction',
+    '别的什么',
+    ''
+  ]);
 });
 
 test('the gene panel remembers and forgets a rule without editing the Five Lanterns template', { skip }, async t => {
@@ -1102,7 +1178,8 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.ok(!first.args.includes('--ephemeral'), 'the session is kept to be continued');
   assert.match(path.basename(first.cwd), /^studio-/);
   assert.match(first.specification, /What done means/);
-  assert.match(first.specification, /<egret_engine_guide>/);
+  // The guide's checks are for what has been built: the turn that only plans is sent none.
+  assert.doesNotMatch(first.specification, /<egret_engine_guide>|<egret_engine_card /);
   assert.match(first.specification, new RegExp(BRIEF));
   assert.match(first.specification, /## Built to grow/);
   assert.match(first.specification, /Then the first milestone\.\*\* The creator plays it/);
@@ -1119,9 +1196,14 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   assert.match(steps[2].specification, /^Wing checked the game against what a game ready for players has/);
   assert.match(steps[2].specification, /- 中英双语: /);
   assert.doesNotMatch(steps[2].specification, /- 存档与继续: |- 制作人员表: /);
+  assert.match(steps[0].specification, /<egret_engine_guide>/);
   assert.ok(steps[0].args.includes('resume') && steps[0].args.includes('thread-studio-1'));
-  assert.match(steps[0].specification, /on the skeleton of the whole game/);
+  assert.doesNotMatch(steps[0].specification, /on the skeleton of the whole game/);
   assert.match(steps[0].specification, /This is the version the creator plays first/);
+  // Its plan did not say how to tell that a step is done: its builder writes that first. And it may put right the
+  // cards of the steps to come.
+  assert.match(steps[0].specification, /Before you build, write in this milestone's card in plan\.json/);
+  assert.match(steps[0].specification, /read the cards of the milestones to come in plan\.json against what you built/);
   // Planning thinks hardest, a milestone hard, a fix less; Codex had worked with its own settings, at its least effort.
   const worksWith = call => call.args.filter(arg => /^model(_reasoning_effort)?=/.test(arg));
   assert.deepEqual(worksWith(first), ['model="model-best"', 'model_reasoning_effort="xhigh"']);
@@ -1148,10 +1230,12 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
     ]
   });
   const told = (await wing.call(`/api/projects/${id}`)).chat.at(-1).text;
+  // What the creator does and asks for next is told first; what the game was made of, and with, last.
   assert.match(
     told,
-    /- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭\n- \*\*下一步\*\*：「潮汐与结局」/
+    /- \*\*操作\*\*：.+\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭\n- \*\*下一步\*\*：「潮汐与结局」/
   );
+  assert.match(told, /\n\n- \*\*规模\*\*：一片海湾、8 种贝壳、3 次涨潮\n- \*\*系统\*\*：拾贝、潮汐\n- \*\*设计文档/);
   assert.match(told, /- \*\*工程\*\*：AI 在自己的工作区里写成 \d+ 个模块，画了 [1-9]\d* 张图，在 `assets\/` 里/);
   assert.match(
     told,
@@ -1208,7 +1292,7 @@ test('Codex writes a new game in a folder of its own, and the game keeps its mod
   );
   assert.match(
     grown.assistantMessage.text,
-    /🧱 第 2 步「潮汐与结局」已搭建。\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/
+    /🧱 第 2 步「潮汐与结局」已搭建。\n- \*\*不满意这一步\*\*：.+\n- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ✅/
   );
   assert.ok(!grown.bundle.coDirectorCards.some(entry => entry.kind === 'milestone'));
   for (const gone of ['AGENTS.md', 'CLAUDE.md', STUDIO_DIR]) assert.ok(!fs.existsSync(path.join(dir, gone)), gone);
@@ -1375,7 +1459,7 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   const reply = edited.assistantMessage.text;
   assert.match(
     reply,
-    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI在游戏的副本里改了 4 个文件/
+    /^在岸边挂了一盏会发光的灯笼\n\n- \*\*改动\*\*：本机 OpenAI Codex CLI 在游戏的副本里改了 4 个文件/
   );
   assert.doesNotMatch(reply, /尚未应用|补丁/);
 
@@ -1407,7 +1491,16 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   assert.match(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), /a lantern by the shore/);
   assert.ok(fs.existsSync(path.join(dir, 'assets', 'lantern.svg')));
 
-  // 「重新生成这个游戏」makes the game anew from its description and what the creator asked since.
+  // 「重新生成这个游戏」makes the game anew from its description, what the creator asked since and what they put on its
+  // roadmap or took off it.
+  for (const change of [
+    { action: 'add', title: '夜里的海滩', build: '天黑以后贝壳会发光' },
+    { action: 'add', title: '灯塔' },
+    { action: 'skip', index: 3, title: '灯塔' }
+  ]) {
+    const edited = await wing.call(`/api/projects/${id}/roadmap`, change);
+    assert.equal(edited.status, 200, edited.error);
+  }
   const again = await wing.call(`/api/projects/${id}/iterate`, { prompt: '重新生成这个游戏，节奏快一点' });
   assert.equal(again.status, 200, again.error);
   assert.equal(again.regenerated, true);
@@ -1415,17 +1508,33 @@ test('Codex changes a copy of a game; Wing brings back what changed and says wha
   assert.ok(made, 'the new game was asked for');
   assert.match(made.specification, new RegExp(BRIEF));
   assert.match(made.specification, /创作者之后提过这些修改，新版本也要做到：\n- 在岸边挂一盏灯笼/);
+  assert.match(
+    made.specification,
+    /创作者自己在路线图里加过这些，新版本也要做到：\n- 夜里的海滩：天黑以后贝壳会发光\n\n/
+  );
+  assert.match(made.specification, /创作者把路线图里的这些收了起来，新版本先不做：\n- 灯塔\n\n/);
   assert.match(made.specification, /这次重新生成时，创作者补充：节奏快一点/);
   assert.equal(again.project.id, id);
   assert.equal(again.project.title, '海湾拾贝');
   assert.equal(again.project.revision, 3);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8'), /a lantern by the shore/);
   assert.ok(!fs.readdirSync(wing.gamesRoot).some(name => name.startsWith('studio-')));
-  assert.match(again.assistantMessage.text, /按游戏最初的描述、你之后提过的 1 条修改、这次的补充从头写成/);
+  assert.match(
+    again.assistantMessage.text,
+    /按游戏最初的描述、你之后提过的 1 条修改、你自己加的 1 步、这次的补充从头写成/
+  );
   assert.match(again.assistantMessage.text, /r2 留在修订历史里/);
   // Made anew as it was made at first: its core, with the rest to come.
   assert.match(again.assistantMessage.text, /- \*\*搭建步骤\*\*：①海湾与拾贝 ✅  ②潮汐与结局 ⏭/);
   assert.equal(again.project.plan.milestones.length, 2);
+  // Made of this one, the next game is told of them too, though this one's roadmap has neither.
+  assert.deepEqual(
+    [again.project.plan.added, again.project.plan.aside].map(steps => steps.map(step => step.title)),
+    [['夜里的海滩'], ['灯塔']]
+  );
+  // What was found of the old game is not told of the new one.
+  const { lastBuild } = (await wing.call(`/api/projects/${id}/health`)).health;
+  assert.deepEqual([lastBuild.kind, lastBuild.builds, lastBuild.complete], ['create', 1, false]);
   // 「继续搭建」, in the creator's words, builds the next milestone.
   const next = await wing.call(`/api/projects/${id}/iterate`, { prompt: '继续搭建' });
   assert.equal(next.status, 200, next.error);
@@ -1498,13 +1607,27 @@ test('only a request for the whole game makes it anew', () => {
   // A request that points at something on the stage is an edit of it.
   assert.equal(regenerationOf({ prompt: '重新生成', selectedEntity: { id: 'hero' } }), null);
   assert.deepEqual(regenerationOf({ prompt: '重新生成' }), { extra: '' });
+  // One that goes on to ask for the next step of the roadmap makes nothing anew, and neither does the step's button.
+  assert.equal(regenerationOf({ prompt: '重做一下，第一关太难，继续搭建' }), null);
+  assert.equal(regenerationOf({ prompt: '重新生成', milestone: 1 }), null);
   // The next milestone is asked for in a few words; a request about something in particular is an edit.
   for (const next of ['继续搭建', '继续搭建第 2 步：潮汐', '做下一步', '下一步', '继续做', '搭建下一步吧']) {
     assert.ok(nextStepRequest(next), next);
   }
-  for (const edit of ['继续做战斗的特效', '继续把战斗做难一点', '下一步要加天气吗']) {
+  for (const edit of ['继续做战斗的特效', '继续把战斗做难一点', '下一步要加天气吗', '先不要继续搭建']) {
     assert.ok(!nextStepRequest(edit), edit);
   }
+  // What the creator says besides asking for it goes with the step, wherever in the sentence it is.
+  const said = {
+    继续搭建: '',
+    '继续搭建第 2 步：潮汐': '',
+    '继续搭建，敌人太快': '敌人太快',
+    '继续搭建下一步，把船改大': '把船改大',
+    '继续做下去': '',
+    '敌人太快，继续搭建': '敌人太快',
+    '贝壳难找。音乐也太吵，继续做下一步吧。': '贝壳难找。音乐也太吵'
+  };
+  for (const [prompt, words] of Object.entries(said)) assert.equal(stepWords(prompt), words, prompt);
 });
 
 test('working folders an earlier Wing left behind are cleared, and a recent one is left', async t => {
@@ -2038,7 +2161,7 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
     rig: true,
     pollMs: 10
   });
-  assert.match(model.rigProblem, /Meshy HTTP 402: .*Payment required/);
+  assert.match(model.rigProblem, /Meshy HTTP 402：Payment required/);
   assert.equal(model.clips, undefined);
   assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', path.basename(model.glbUrl))), glbWithClips());
 });
@@ -2132,12 +2255,20 @@ test('a model reached by its API works in the studio through the actions Wing do
     studioReviewRounds: 0
   });
 
-  const created = await wing.call('/api/projects/spark-create', { brief: BRIEF + '，做成音游，跟节奏拾贝' });
+  // DeepSeek's models read only words: what the creator attached is not looked at, and they are told so.
+  const photo = encodeRgbaToPng(2, 2, Buffer.alloc(16, 200)).toString('base64');
+  const attachments = [{ name: '海湾.png', mimeType: 'image/png', dataUrl: `data:image/png;base64,${photo}` }];
+  const unseen = /\*\*你附的图\*\*：这次用的模型看不了图，是只按文字做的/;
+  const created = await wing.call('/api/projects/spark-create', {
+    brief: BRIEF + '，做成音游，跟节奏拾贝',
+    attachments
+  });
   assert.equal(created.status, 200, created.error);
+  assert.match(created.bundle.chat.at(-1).text, unseen);
+  assert.match(asked[0].messages[0].content, /You read words only, and are shown no picture/);
   // It was told the protocol, saw the folder and the skeleton's entry, and was refused a path outside the folder.
   assert.match(asked[0].messages[0].content, /exactly one ```json block holding a list of actions/);
-  assert.match(asked[0].messages.at(-1).content, /<egret_engine_guide>/);
-  assert.match(asked[0].messages.at(-1).content, /genre-rhythm[\s\S]*polish-[a-z-]+[\s\S]*\*\*Replay\.\*\*/);
+  assert.doesNotMatch(asked[0].messages.at(-1).content, /<egret_engine_guide>/);
   const seen = asked[1].messages.at(-1).content;
   assert.match(seen, /### list\n[\s\S]*src\/main\.ts/);
   assert.match(seen, /### read src\/main\.ts\n[\s\S]*wing\.scenes/);
@@ -2149,6 +2280,7 @@ test('a model reached by its API works in the studio through the actions Wing do
   const built = asked.find(body => /=== REQUEST ===\s*MILESTONE 1 of 2/.test(body.messages.at(-1).content));
   assert.match(built.messages.at(-1).content, /Now: the design and the plan, and nothing else/);
   assert.equal(built.messages.at(-1).content.split('<egret_engine_guide>').length - 1, 1);
+  assert.match(built.messages.at(-1).content, /genre-rhythm[\s\S]*polish-[a-z-]+[\s\S]*\*\*Replay\.\*\*/);
   const id = created.project.id;
   const dir = path.join(wing.gamesRoot, id);
   assert.ok(!fs.existsSync(path.join(dir, 'src', 'escape.js')));
@@ -2158,7 +2290,7 @@ test('a model reached by its API works in the studio through the actions Wing do
     created.project.plan.milestones.map(milestone => milestone.done),
     [true, false]
   );
-  assert.match(JSON.stringify(await wing.call(`/api/projects/${id}`)), /主模型 \(deepseek\)/);
+  assert.match(JSON.stringify(await wing.call(`/api/projects/${id}`)), /主模型 \(DeepSeek 深度求索\)/);
 
   // An edit is made on a copy as an agent's is, and what the model wrote comes back to the game.
   const edited = await wing.call(`/api/projects/${id}/iterate`, { prompt: '在岸边挂一盏灯笼' });
@@ -2166,7 +2298,8 @@ test('a model reached by its API works in the studio through the actions Wing do
   const main = fs.readFileSync(path.join(dir, 'src', 'main.ts'), 'utf8');
   assert.match(main, /\/\/ a lantern by the shore\n$/);
   assert.match(main, /wingPlay/);
-  assert.match(edited.assistantMessage.text, /主模型 \(deepseek\)/);
+  assert.match(edited.assistantMessage.text, /主模型 \(DeepSeek 深度求索\)/);
+  assert.doesNotMatch(edited.assistantMessage.text, unseen);
   assert.ok(
     asked.some(body =>
       /# Change this game in Egret Wing[\s\S]*<egret_engine_guide>[\s\S]*Egret guide · content[\s\S]*polish-/.test(
@@ -2175,6 +2308,8 @@ test('a model reached by its API works in the studio through the actions Wing do
     )
   );
   assert.ok(!fs.readdirSync(path.dirname(dir)).some(name => name.startsWith('studio-')), 'no working folder is left');
+  const likeThis = await wing.call(`/api/projects/${id}/iterate`, { prompt: '灯笼照这张图画', attachments });
+  assert.match(likeThis.assistantMessage.text, unseen);
 });
 
 test('a long roadmap grows, and a step is moved only past one not yet built', t => {
@@ -2189,6 +2324,10 @@ test('a long roadmap grows, and a step is moved only past one not yet built', t 
     }))
   });
   assert.equal(editRoadmap(dir, steps(60), { action: 'add', title: '第61步' }).milestones.length, 61);
+  // All that is put off is kept, to be put back: the thirteenth had thrown the first away.
+  let off = steps(20);
+  for (let count = 0; count < 15; count++) off = editRoadmap(dir, off, { action: 'skip', index: 1 });
+  assert.deepEqual([off.milestones.length, off.aside.length, off.aside.at(-1).title], [5, 15, '第2步']);
   assert.ok(STUDIO_MAX_MILESTONES >= 500);
   assert.throws(
     () => editRoadmap(dir, steps(STUDIO_MAX_MILESTONES), { action: 'add', title: '再一步' }),
@@ -2235,10 +2374,42 @@ test('a long roadmap grows, and a step is moved only past one not yet built', t 
     skipped.systems.map(system => system.name),
     ['内政']
   );
+  const written = () => JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
   assert.deepEqual(
-    JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).systems.map(system => system.name),
+    written().systems.map(system => system.name),
     ['内政']
   );
+  // It was put off, not thrown away: put back, it has its card and its systems again.
+  assert.deepEqual(
+    skipped.aside.map(step => step.title),
+    ['外交']
+  );
+  const back = editRoadmap(dir, skipped, { action: 'restore', index: 0 });
+  assert.equal(back.aside, undefined);
+  assert.deepEqual(back.milestones.at(-1), { title: '外交', systems: ['外交', '内政'], done: false });
+  assert.deepEqual(
+    written().systems.map(system => system.name),
+    ['内政', '外交']
+  );
+  assert.throws(() => editRoadmap(dir, back, { action: 'restore', index: 0 }), /没有这一步可以放回来/);
+
+  // A step added goes before the one that finishes the game, and an idea for later made into a step is one no more.
+  const cards = {
+    systems: [],
+    later: ['夜里的海滩', '两个人一起拾'],
+    milestones: [
+      { title: '拾贝壳', systems: [], pass: ['拾得满八枚'], done: true },
+      { title: '收尾', systems: [], pass: ['图鉴能翻满'], done: false }
+    ]
+  };
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(cards));
+  const wider = editRoadmap(dir, cards, { action: 'add', title: '夜里的海滩', build: '天黑了还能拾' });
+  assert.deepEqual(
+    wider.milestones.map(step => step.title),
+    ['拾贝壳', '夜里的海滩', '收尾']
+  );
+  assert.deepEqual([wider.later, written().later], [['两个人一起拾'], ['两个人一起拾']]);
+  assert.deepEqual(written().milestones[2].pass, ['图鉴能翻满']);
 });
 
 test('a model that answers without actions is let go after three answers', async () => {
@@ -2255,6 +2426,43 @@ test('a model that answers without actions is let go after three answers', async
   assert.equal(outcome.ok, false);
   assert.match(outcome.error, /连续 3 次/);
   assert.equal(calls, 3);
+});
+
+test('a model is shown the pictures with each question of a turn, the one it writes the game in among them', async t => {
+  const { createModelAgent, WORDS_ONLY } = await import('../server/model-studio.mjs');
+  const dir = tempDir(t, 'model-pictures');
+  fs.writeFileSync(path.join(dir, 'look.png'), 'a picture');
+  const steps = [
+    [{ action: 'read', path: 'AGENTS.md' }],
+    [{ action: 'write', path: 'src/main.ts', content: 'export {};' }],
+    [{ action: 'done', say: '写好了' }]
+  ];
+  const asked = async sees => {
+    const shown = [];
+    const byok = {
+      seesPictures: () => sees,
+      generateMultimodalText: async ({ attachments, systemPrompt }) => {
+        shown.push([...attachments.map(({ name }) => name), systemPrompt.includes(WORDS_ONLY)]);
+        return { text: '```json\n' + JSON.stringify(steps[shown.length - 1]) + '\n```' };
+      }
+    };
+    const images = [path.join(dir, 'look.png'), path.join(dir, 'gone.png')];
+    const outcome = await createModelAgent({ byok, dir }).run('write the game', { images });
+    assert.equal(outcome.ok, true, outcome.error);
+    return shown;
+  };
+  assert.deepEqual(await asked(true), Array(3).fill(['look.png', false]));
+  // One that reads only words is handed none, and told so beside a request that sends it to look at them.
+  assert.deepEqual(await asked(false), Array(3).fill([true]));
+});
+
+test('a model that opens a picture as text is told that it is one', async t => {
+  const { performAction } = await import('../server/model-studio.mjs');
+  const dir = tempDir(t, 'model-reads');
+  fs.writeFileSync(path.join(dir, 'look.png'), Buffer.alloc(40_000, 0xe9));
+  fs.writeFileSync(path.join(dir, 'lamp.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  assert.match(performAction(dir, { action: 'read', path: 'look.png' }), /^### read look\.png\nA picture, and no text/);
+  assert.match(performAction(dir, { action: 'read', path: 'lamp.svg' }), /<svg /);
 });
 
 test('a long model session sends its earlier files by name, to be read again, and keeps the request whole', async t => {
@@ -2552,6 +2760,12 @@ test('each system of a plan is judged by the value its check names while the gam
   );
   assert.match(describePlaytest(promising, { built: 6, of: 6 }), /still tell the player of work to come/);
   assert.doesNotMatch(describePlaytest(promising, { built: 2, of: 6 }), /still tell the player of work to come/);
+  // An agent asked for a small change, or for a step in the middle, is not told that the game is to be whole now: it had
+  // built what the words promised.
+  const takenOut = /take them out with what leads to them, and do not build it now/;
+  assert.match(describePlaytest(promising, { edit: true }), takenOut);
+  assert.match(describePlaytest(promising, { edit: true, built: 2, of: 6, cards: true }), takenOut);
+  assert.match(describePlaytest(promising, { edit: true, completing: true }), /The game is to be whole now/);
 
   // A check that counts feedback or self-play steps, or one two systems share, is sent back to the plan.
   const counted = planCheckProblems({
@@ -2658,6 +2872,81 @@ test('an edit is played, and judged by the milestones the project has built', as
   assert.match(asked[1], /Not judged yet, as their milestones come later: 外交\./);
 });
 
+// An agent asked for the last milestone answered that it was there already and changed nothing, and the game was called
+// done: no rule test had run, nobody had played it, and nothing of what a store asks for was looked at.
+test('a milestone an earlier one brought is taken as built, but the last one’s game is checked all the same', async t => {
+  const dir = tempDir(t, 'studio-already');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), 'wingPlay({ setup() {} });\n');
+  fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '拾贝', slots: [] }));
+  const milestones = ['拾贝壳', '图鉴', '收尾'].map(title => ({ title, build: title, systems: [] }));
+  fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ kind: 'casual', systems: [], milestones }));
+  const build = async building => {
+    const asked = [];
+    const outcome = await runStudio({
+      dir,
+      task: `Build ${building}`,
+      kind: 'codex',
+      run: async prompt => (asked.push(prompt), { ok: true, text: '前面已经做好。第 1 步就有了', session: 's' }),
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ skipped: 'none' }),
+      previewId: 'already',
+      rounds: 0,
+      edit: true,
+      building,
+      completing: building === '收尾',
+      built: milestones.map(({ title }) => title)
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+    assert.deepEqual([outcome.unchanged, outcome.already], [true, true]);
+    return { asked, outcome };
+  };
+  const middle = await build('图鉴');
+  assert.equal(middle.asked.length, 1);
+  assert.equal(middle.outcome.readiness, undefined);
+  const last = await build('收尾');
+  assert.ok(last.asked.length > 1, 'what the whole game still needs is asked for');
+  assert.equal(last.outcome.complete, true);
+  assert.ok(last.outcome.readiness.items.length);
+});
+
+test('a run tells which pictures to go by it left in the art, and an edit only those it brought', async t => {
+  const dir = tempDir(t, 'studio-pictures');
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  put('src/main.ts', 'wingPlay({ setup() {} });\n');
+  put('wing.game.json', JSON.stringify({ title: '海湾', slots: [] }));
+  put('design/reference-1.png', 'one');
+  put('design/reference-2.png', 'two');
+  put('design/asset-1.png', 'cat');
+  put('assets/old.png', 'one');
+  const run = async () => {
+    put('assets/backdrop.png', 'two');
+    fs.appendFileSync(path.join(dir, 'src', 'main.ts'), '// a backdrop\n');
+    return { ok: true, text: '换了背景', session: 's' };
+  };
+  const options = {
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run,
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' }),
+    previewId: 'pictures',
+    rounds: 0
+  };
+  const told = outcome =>
+    Object.fromEntries(['placed', 'missing', 'copied'].map(key => [key, outcome.art[key].map(({ name }) => name)]));
+  const edited = await runStudio({ ...options, edit: true });
+  assert.equal(edited.ok, true, edited.error);
+  assert.deepEqual(told(edited), { placed: [], missing: [], copied: ['reference-2'] });
+  const made = await runStudio(options);
+  assert.equal(made.ok, true, made.error);
+  assert.deepEqual(told(made), { placed: [], missing: ['asset-1'], copied: ['reference-1', 'reference-2'] });
+});
+
 // Six strategy games planned six cities, the number of the skeleton's own regions, and built just that.
 test('a plan gives its scale in counts of table rows, and a built game short of them is asked to fill them', async t => {
   const dir = tempDir(t, 'studio-scale');
@@ -2671,9 +2960,13 @@ test('a plan gives its scale in counts of table rows, and a built game short of 
   const read = readStudioPlan(dir);
   assert.equal(read.scale, '四十座城、一百二十名武将、八个势力、三十年');
   assert.deepEqual(read.counts, { cities: 40, officers: 120 });
-  assert.match(
-    milestonePrompt(read, 0),
-    /The game's scale when it is done: 四十座城.*; tables\.json holds cities 40, officers 120\. Build toward it/
+  const scale =
+    "The game's scale when it is done: 四十座城、一百二十名武将、八个势力、三十年; tables.json holds cities 40, officers 120.";
+  assert.ok(milestonePrompt(read, 0).includes(`${scale} It is reached with this milestone.`));
+  // An earlier milestone brings the rows it needs: asked for the whole game's, the first had filled its tables for all.
+  const longer = { ...read, milestones: [...read.milestones, { title: '人才', build: '求贤', systems: [] }] };
+  assert.ok(
+    milestonePrompt(longer, 0).includes(`${scale} That is the whole game's: bring the rows this milestone needs`)
   );
   // An earlier plan's sentence alone is read as before.
   fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ ...plan, scale: '六座城' }));
@@ -3394,6 +3687,31 @@ test("the journal tells the agent of itself, comes with an edit's copy and back,
   assert.match(fs.readFileSync(path.join(dir, JOURNAL_FILE), 'utf8'), /在岸边挂了灯笼/);
   assert.ok(!applied.changed.some(change => change.file.includes('journal')));
 
+  // What could not be read goes with the copy, as the journal says, and is gone from the game once it is put back.
+  const half = '{ "shells": { "rows": [{ "id": "conch" }, { "id":';
+  fs.writeFileSync(path.join(dir, 'tables.json'), half);
+  assert.deepEqual(putByUnreadable(dir), ['tables.json']);
+  const unread = path.join(UNREAD_DIR, 'tables.json');
+  const next = async (name, work) => {
+    const ids = { previewId: name, projectId: 'journal-game' };
+    const at = tempDir(t, name);
+    await prepareStudioEdit({ dir: at, source: dir, ...ids, request: '搭建下一步', journal: true });
+    assert.equal(fs.readFileSync(path.join(at, unread), 'utf8'), half);
+    work(at);
+    return applyStudioEdit({ dir: at, target: dir, ...ids }).changed.map(({ file }) => file);
+  };
+  assert.deepEqual(await next('unread-left', () => {}), []);
+  assert.equal(fs.readFileSync(path.join(dir, unread), 'utf8'), half);
+  const back = { shells: { rows: [{ id: 'conch' }] } };
+  assert.deepEqual(
+    await next('unread-back', copy => {
+      fs.writeFileSync(path.join(copy, 'tables.json'), JSON.stringify(back));
+    }),
+    ['tables.json']
+  );
+  assert.equal(fs.existsSync(path.join(dir, unread)), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8')), back);
+
   // Grown past its bound, the journal keeps its head, the game's section among it, and its latest entries.
   const small = tempDir(t, 'journal-bound');
   ensureJournal(small);
@@ -3491,14 +3809,21 @@ test('a design document is read against the plan once, and the reply says what i
   // Every milestone builds to the design.
   assert.match(asked[2], /^MILESTONE 1 of 1: 核心\./);
   assert.match(asked[2], /Build to design\.md: its rules and numbers, its screens, its content/);
-  assert.match(asked[2], /holds every picture, sound and screen of design\.md/);
+  assert.match(asked[2], /every picture, sound and screen of design\.md is there/);
   assert.match(asked[2], /将军侧身持印，向城门望去/);
   // A whole design is not asked again, and the reply says what it holds.
   assert.deepEqual(designProblems(dir, readStudioPlan(dir)), []);
   assert.deepEqual(outcome.design, { sections: 7, art: 5, sounds: 3, checks: 3 });
+  const holds = '- **设计文档**：`design.md` 写了 7 节，美术 5 项、声音 3 项、验收 3 条';
+  assert.equal(designLine(outcome.design), holds);
   assert.equal(
-    designLine(outcome.design),
-    '- **设计文档**：`design.md` 写了 7 节，美术 5 项、声音 3 项、验收 3 条，之后每一步都按它来做'
+    designLine(outcome.design, {
+      milestones: [
+        { title: '核心', done: true },
+        { title: '内政', done: false }
+      ]
+    }),
+    `${holds}，之后每一步都按它来做`
   );
   // A design that leaves a system of the plan without its check, or a counted table out of its content, is not whole.
   writeDesign(dir, { systems: ['外交'], tables: [] });
@@ -3925,7 +4250,8 @@ const SKELETON_MOVES = {
   survivors: 'kills',
   shooter3d: 'shots',
   deduction: 'collected',
-  action3d: 'defeated'
+  action3d: 'defeated',
+  open: 'amount'
 };
 for (const [name, key] of Object.entries(SKELETON_MOVES)) {
   test(`a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}`, {
@@ -4528,6 +4854,9 @@ test('every official template brief selects its own rules with the same tests an
     const task = studioTask({ brief, example: selected });
     assert.ok(task.includes(FIRST_PLAY_CHECKS[name]));
     assert.ok(!studioTask({ brief: '...', example: selected }).includes(FIRST_PLAY_CHECKS[name]));
+    // Nor is it told of one that only shares a trait with the example.
+    const other = '我想做一个开放世界的武侠游戏，有门派、有轻功，能拜师学艺，还能和其他玩家一起闯荡江湖';
+    assert.ok(!studioTask({ brief: other, example: selected }).includes(FIRST_PLAY_CHECKS[name]), name);
     const copy = path.join(dir, name);
     assert.deepEqual(gameTestFiles(copy), gameTestFiles(source));
     for (const file of ['tables.json', 'tuning.json', 'wing.game.json', 'slots.json']) {
@@ -4558,13 +4887,13 @@ test('a new game reads the official template grown from its skeleton, without it
   assert.ok(!fs.existsSync(path.join(copy, 'assets')));
   assert.match(
     fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'),
-    /A whole game of this kind is in `\.wing\/studio\/engine\/template\/ember-horde\/`: Wing's official template\n余烬潮/
+    /A whole game grown from this skeleton is in `\.wing\/studio\/engine\/template\/ember-horde\/`: Wing's official template\n余烬潮/
   );
   // A skeleton no template grew from adds nothing.
   const other = tempDir(t, 'no-template');
   prepareStudioWorkspace({ dir: other, mode: '2d', brief: '桌游', skeleton: 'tabletop', templates });
   assert.ok(!fs.existsSync(path.join(other, '.wing', 'studio', 'engine', 'template')));
-  assert.doesNotMatch(fs.readFileSync(path.join(other, 'AGENTS.md'), 'utf8'), /A whole game of this kind/);
+  assert.doesNotMatch(fs.readFileSync(path.join(other, 'AGENTS.md'), 'utf8'), /A whole game grown from this skeleton/);
 });
 
 test('of several templates grown from one skeleton, a new game reads the one of its own kind', t => {

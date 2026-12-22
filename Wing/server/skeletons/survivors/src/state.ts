@@ -33,6 +33,45 @@ export interface Owned {
   level: number;
 }
 
+/** A place on the field, in the stage's units. */
+export interface Spot {
+  x: number;
+  y: number;
+}
+
+export interface Foe extends Spot {
+  hp: number;
+  speed: number;
+  boss: boolean;
+  /** When each orbiting weapon may strike this foe again, by the wave's time. */
+  struck: Record<string, number>;
+}
+
+/** A shot on its way: how far it goes in a second, and the seconds it still flies. */
+export interface Bolt extends Spot {
+  dx: number;
+  dy: number;
+  damage: number;
+  color: number;
+  life: number;
+}
+
+/** A wave as it is fought: the hero, and what is on the field with it now. */
+export interface Field {
+  hero: Spot;
+  /** The seconds for which nothing hurts the hero yet. */
+  safeFor: number;
+  foes: Foe[];
+  /** How many of the wave's foes have come so far. */
+  spawned: number;
+  /** The seconds until each weapon carried may fire again. */
+  ready: Record<string, number>;
+  bolts: Bolt[];
+  /** The orbiting weapons carried, each where it is on its way round the hero. */
+  orbits: (Spot & { id: string; color: number })[];
+  pearls: Spot[];
+}
+
 export interface GameState {
   weapons: Weapon[];
   waves: Wave[];
@@ -42,14 +81,16 @@ export interface GameState {
   wave: number;
   waveTime: number;
   waveLength: number;
+  field: Field;
+  /** How fast the hero goes, in the stage's units a second, and how many foes may be on the field at once. */
+  speed: number;
+  maxFoes: number;
   hp: number;
   maxHp: number;
   pearls: number;
   kills: number;
   picked: number;
   bought: number;
-  /** How many foes are on the field now: the field writes it, for the report. */
-  alive: number;
   /** The weapons the market offers between waves, by id, and what a new offer costs. */
   offers: string[];
   rerollPrice: number;
@@ -66,13 +107,15 @@ export const state: GameState = {
   wave: 0,
   waveTime: 0,
   waveLength: 15,
+  field: { hero: { x: 0, y: 0 }, safeFor: 0, foes: [], spawned: 0, ready: {}, bolts: [], orbits: [], pearls: [] },
+  speed: 180,
+  maxFoes: 120,
   hp: 0,
   maxHp: 100,
   pearls: 0,
   kills: 0,
   picked: 0,
   bought: 0,
-  alive: 0,
   offers: [],
   rerollPrice: 2,
   record: { runs: 0, wins: 0, furthest: 0 },
@@ -98,7 +141,7 @@ export function report(): Record<string, unknown> {
     pearls: state.pearls,
     bought: state.bought,
     power: state.owned.reduce((sum, weapon) => sum + weapon.level, 0),
-    alive: state.alive,
+    alive: state.field.foes.length,
     hp: state.hp,
     outcome: state.outcome
   };

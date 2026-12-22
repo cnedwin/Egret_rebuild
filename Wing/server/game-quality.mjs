@@ -23,6 +23,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { throwIfStopped } from './build-jobs.mjs';
 import { originalityHits, originalityLines } from './originality.mjs';
@@ -596,7 +597,7 @@ export function leftoverLines(findings, most = 8) {
 
 /** What the last milestone and the reviewer ask to take out: what a developer copying the game would trip over. */
 export const LEFTOVERS_RULE =
-  "Leave nothing a developer copying this game would trip over: no save migrations or ladders of save versions (`migrateV1`…, `version < 3`) in a game never released, no legacy, old or deprecated field beside its replacement, no file, test helper or test title named after a milestone or step (`m3`, `step2`, `milestone4`), no export only tests use, no TODO or FIXME, and no scratch file outside `.wing/scratch/`. Make design.md, plan.json, tables.json, tuning.json, wing.game.json, release.json and each test's title say what the code does.";
+  "Leave nothing a developer copying this game would trip over: no save migrations or ladders of save versions (`migrateV1`…, `version < 3`) in a game never released, no legacy, old or deprecated field beside its replacement, no file, test helper or test title named after a milestone or step (`m3`, `step2`, `milestone4`), no export only tests use, no TODO or FIXME, and no scratch file outside `.wing/scratch/`. Make design.md, tables.json, tuning.json, wing.game.json, release.json and each test's title say what the code does.";
 
 /** What the readiness item of leftovers asks for. */
 const LEFTOVERS_FIX =
@@ -706,7 +707,7 @@ export function consistencyPrompt({ facts = [] } = {}) {
     '',
     'Check each of these against the code and against each other:',
     '- design.md: every number, count, size, speed, rule, screen, picture and sound it states. A windmill said to have four blades whose collider has two, a demo speed of "8–12×" where the code runs 24×, a bitmap font said to draw words it does not draw: each is a fix.',
-    '- plan.json: its systems, its milestones and the counts of its scale, against tables.json and the code.',
+    '- plan.json: its systems and the counts of its scale, against tables.json and the code. Its milestones are the record of what was built, and stay as they are.',
     '- tables.json: every table, column and string row is read by the code; one that is not is dead weight, or a feature the design promises and the code lacks.',
     '- tuning.json: each parameter is read with wing.tune, and no number it holds is written again by hand in the code.',
     '- wing.game.json and its slots: each slot is shown or played by the code and has its file; each file of assets/ has a slot.',
@@ -758,11 +759,17 @@ export function consistencyFixPrompt(fixes) {
   return [
     'An editor who did not build the game read its documents, data and tests against its code and listed these fixes. Make each one in the files, the way the game is built: where the code is right, change the document, table or test; where the design is right, change the code. A fix you find already made, or wrong, you leave.',
     ...fixes.map((fix, at) => `${at + 1}. ${fix.text.replace(/^\d+[.)]\s*/, '')}`),
-    'Keep the game working and its tests passing, keep design.md, plan.json and tables.json in step, and reply with one line in Chinese saying what you changed.'
+    'Keep the game working and its tests passing, and keep design.md, the systems and the scale of plan.json, and tables.json in step; the milestones of plan.json record what was built, and stay as they are. Reply with one line in Chinese saying what you changed.'
   ].join('\n');
 }
 
-/** A fingerprint of the game's files outside Wing's records: their names, sizes and times. */
+/** What lies in a game's folder while it is built and is no part of the game. */
+const NOT_THE_GAME = new Set(['.wing', 'node_modules', 'types', 'AGENTS.md', 'CLAUDE.md']);
+
+/**
+ * A fingerprint of the game's files outside Wing's records: their names and what they hold. Wing writes the slots anew
+ * after every turn: told by their times, a turn that changed nothing had changed the game.
+ */
 function gameFingerprint(dir) {
   const hash = crypto.createHash('sha256');
   const visit = sub => {
@@ -774,18 +781,35 @@ function gameFingerprint(dir) {
     }
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const name = path.join(sub, entry.name);
-      if (!sub && ['.wing', 'node_modules', 'types', 'AGENTS.md', 'CLAUDE.md'].includes(entry.name)) continue;
+      if (!sub && NOT_THE_GAME.has(entry.name)) continue;
       if (entry.isDirectory()) visit(name);
       else {
         try {
-          const stat = fs.statSync(path.join(dir, name));
-          hash.update(`${name}:${stat.size}:${stat.mtimeMs}\n`);
+          hash.update(`${name}\0`).update(fs.readFileSync(path.join(dir, name)));
         } catch {}
       }
     }
   };
   visit('');
   return hash.digest('hex');
+}
+
+/** A copy of the game in `dir` outside Wing's records: `putBack()` has the folder hold it again, `drop()` ends it. */
+export function keepGame(dir) {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-kept-game-'));
+  const copied = { recursive: true, verbatimSymlinks: true };
+  // Windows may hold a file a moment after the program that wrote it has ended.
+  const gone = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+  const parts = () => fs.readdirSync(dir).filter(name => !NOT_THE_GAME.has(name));
+  const kept = parts();
+  for (const name of kept) fs.cpSync(path.join(dir, name), path.join(copy, name), copied);
+  return {
+    putBack() {
+      for (const name of parts()) fs.rmSync(path.join(dir, name), gone);
+      for (const name of kept) fs.cpSync(path.join(copy, name), path.join(dir, name), copied);
+    },
+    drop: () => fs.rmSync(copy, gone)
+  };
 }
 
 /** The first line of an agent's answer, as the creator reads it. */
@@ -800,12 +824,22 @@ function firstLine(text) {
 
 /**
  * One consistency review of the game in `dir` and one fix: `review(prompt, options)` is the reviewer that did not build
- * the game (a fresh session that only reads), `fix(prompt)` a turn of the builder, and `after()` what Wing checks once
- * the builder changed the game. Resolves with `{ facts, found, fixed, said, left }`: the count of what Wing found
- * before, the reviewer's fixes, whether the builder changed the game, its line and what Wing finds after; `unread`
- * when the reviewer gave no list; null when the reviewer could not run.
+ * the game (a fresh session that only reads), `fix(prompt)` a turn of the builder (`refused` when Wing put back what it
+ * changed of the plan), `unreadable()` why the game cannot be read any more, and `after()` what Wing checks once the
+ * builder changed the game. A fix that broke off halfway, or broke a file of the game, is taken back: the game had been
+ * tested without it.
+ * Resolves with `{ facts, found, fixed, said, left }`: the count of what Wing found before, the reviewer's fixes,
+ * whether the builder changed the game, its line and what Wing finds after; `failed` when the builder gave no answer,
+ * `takenBack` with a fix that broke off, `unread` when the reviewer gave no list; null when the reviewer could not run.
  */
-export async function consistencyRound({ dir, review, fix, report = () => {}, after = async () => {} }) {
+export async function consistencyRound({
+  dir,
+  review,
+  fix,
+  report = () => {},
+  after = async () => {},
+  unreadable = () => ''
+}) {
   const before = qualityFacts(dir);
   report('review', '📐 正在请一位没有参与制作的评审对照代码，核对设计文档、计划、数据表、测试与商店页…');
   const asked = await review(consistencyPrompt({ facts: before.lines }), {
@@ -819,19 +853,26 @@ export async function consistencyRound({ dir, review, fix, report = () => {}, af
   if (!read.fixes.length) return { facts: before.count, found: [], left: before.count };
   report('review', `🛠️ 一致性评审列出 ${read.fixes.length} 处要改的地方，正在请 AI 逐条修正…`);
   const start = gameFingerprint(dir);
-  const answer = await fix(consistencyFixPrompt(read.fixes));
-  const changed = gameFingerprint(dir) !== start;
-  if (changed && !answer?.ok)
-    return { facts: before.count, found: read.fixes, partial: true, fixed: false, left: before.count };
-  const fixed = changed;
-  if (fixed) await after();
-  return {
-    facts: before.count,
-    found: read.fixes,
-    fixed,
-    said: answer?.ok && !/^\s*DONE\b/i.test(answer.text) ? firstLine(answer.text) : '',
-    left: fixed ? qualityFacts(dir).count : before.count
-  };
+  const kept = keepGame(dir);
+  try {
+    const answer = await fix(consistencyFixPrompt(read.fixes));
+    const fixed = gameFingerprint(dir) !== start;
+    if (fixed && (!answer?.ok || unreadable())) {
+      kept.putBack();
+      return { facts: before.count, found: read.fixes, fixed: false, takenBack: true, left: before.count };
+    }
+    if (fixed) await after();
+    return {
+      facts: before.count,
+      found: read.fixes,
+      fixed,
+      ...(answer?.ok ? {} : { failed: true }),
+      said: answer?.ok && !answer.refused && !/^\s*DONE\b/i.test(answer.text) ? firstLine(answer.text) : '',
+      left: fixed ? qualityFacts(dir).count : before.count
+    };
+  } finally {
+    kept.drop();
+  }
 }
 
 /** Where a fix lies, as the creator reads it: its folder for code, tests and assets, else its file. */
@@ -851,6 +892,13 @@ export function consistencyLine(result) {
   const groups = new Map();
   for (const fix of result.found) groups.set(fixGroup(fix.file), (groups.get(fixGroup(fix.file)) ?? 0) + 1);
   const where = [...groups.entries()].map(([group, count]) => `${group} ${count}`).join(' · ');
-  const done = result.fixed ? `AI 已按清单修改${result.said ? `：${result.said}` : ''}` : 'AI 没有改动文件';
+  const said = result.said ? `：${result.said}` : '';
+  const done = result.takenBack
+    ? 'AI 没有改成，已放回修改前的样子'
+    : result.fixed
+      ? `AI 已按清单修改${said}`
+      : result.failed
+        ? 'AI 没有改成，游戏还是修改前的样子'
+        : `AI 看过后没有改动文件${said}`;
   return `- **一致性检查**：独立评审对照代码发现 ${result.found.length} 处不一致（${where}），${done}${tail}`;
 }

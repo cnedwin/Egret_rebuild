@@ -49,8 +49,8 @@ const ALLOWED = {
     'Downloaded release files inside a `.work-` folder renamed into place when complete, and a request file for a worker; engine records go through the helper.'
   ],
   'game-studio.mjs': [
-    32,
-    'The studio folder an agent works in: its task, journal, guides and files Wing writes for the agent, removed with the folder.'
+    35,
+    'The studio folder an agent works in: its task, journal, guides, files Wing writes for the agent and what the creator changed meanwhile, joined with its own; removed with the folder.'
   ],
   'game-tests.mjs': [1, "A game's test sources copied into a temporary run folder."],
   'guided-creation.mjs': [
