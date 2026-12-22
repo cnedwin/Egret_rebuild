@@ -112,6 +112,47 @@ function unit(values: Float32Array, size: number, parts: number, fallback: reado
   return out;
 }
 
+/**
+ * The keys of a curve of rotations with every value made one long and its tangents divided by the same, and whether the
+ * values were equally long: the engine makes what it reads off a curve one long, so the curve is then the same one.
+ */
+function unitCurve(values: Float32Array): [values: Float32Array, even: boolean] {
+  let out = values,
+    least = Infinity,
+    most = 0;
+  for (let i = 0; i < values.length; i += 12) {
+    const length = Math.hypot(values[i + 4]!, values[i + 5]!, values[i + 6]!, values[i + 7]!);
+    least = Math.min(least, length);
+    most = Math.max(most, length);
+    if (Math.abs(length * length - 1) <= UNIT_ERROR || !Number.isFinite(length)) continue;
+    if (out === values) out = values.slice();
+    if (length > 1e-12) for (let c = i; c < i + 12; c++) out[c] = values[c]! / length;
+    else out[i + 7] = 1;
+  }
+  return [out, out === values || most - least <= UNIT_ERROR * most];
+}
+
+/**
+ * Writes the matrix of an instance into `out`. Where it is flattened to nothing along one axis, that axis is made up as
+ * the one across the other two, without which the turn could not be told, and its number is returned; -1 otherwise.
+ */
+function upright(out: Float32Array, matrix: Float32Array): number {
+  out.set(matrix);
+  for (let axis = 0; axis < 3; axis++) {
+    const at = axis * 4;
+    if (matrix[at] !== 0 || matrix[at + 1] !== 0 || matrix[at + 2] !== 0) continue;
+    const a = ((axis + 1) % 3) * 4,
+      b = ((axis + 2) % 3) * 4;
+    for (let c = 0; c < 3; c++) {
+      const d = (c + 1) % 3,
+        e = (c + 2) % 3;
+      out[at + c] = matrix[a + d]! * matrix[b + e]! - matrix[a + e]! * matrix[b + d]!;
+    }
+    return axis;
+  }
+  return -1;
+}
+
 /** What a clip does to one node, as it is written. */
 interface Channel {
   readonly node: number;
@@ -132,6 +173,8 @@ class GlbExporter3D {
   readonly #influences = new Map<string, Record<string, number>>();
   readonly #targets = new Map<string, GlbEntry3D[]>();
   readonly #indices = new Map<string, number>();
+  /** The accessors that stand for a first set of texture coordinates a geometry does not have, by its vertices. */
+  readonly #blanks = new Map<number, number>();
   readonly #skins = new Map<string, number>();
   readonly #keys = new Map<string, { readonly values: Float32Array; readonly index: number }[]>();
   readonly #ids = new Map<object, number>();
@@ -209,7 +252,8 @@ class GlbExporter3D {
     if (known !== undefined) return known;
     const joints = geometry.getAttribute('joints')!.data,
       shares = floats(geometry.getAttribute('weights')!).slice(),
-      numbers = bones <= 256 ? new Uint8Array(shares.length) : new Uint16Array(shares.length);
+      numbers = bones <= 256 ? new Uint8Array(shares.length) : new Uint16Array(shares.length),
+      exists = (joint: number): boolean => Number.isInteger(joint) && joint >= 0 && joint < bones;
     let scaled = false;
     for (let i = 0; i < shares.length; i += 4) {
       let sum = 0;
@@ -221,14 +265,25 @@ class GlbExporter3D {
           scaled = true;
         }
         sum += shares[c]!;
-        // A bone that does not move the vertex may have any number; one that does must exist.
-        if (Number.isInteger(joint) && joint >= 0 && joint < bones) numbers[c] = joint;
-        else if (shares[c]! > 0) throw glbInvalid('joints data: there is no bone ' + joint);
+        // A bone that does not move the vertex may have any number, and is written as 0; one that does must exist.
+        if (shares[c] === 0) continue;
+        if (!exists(joint)) throw glbInvalid('joints data: there is no bone ' + joint);
+        // A glTF names a bone once for each vertex: what is given to it twice is added up.
+        let slot = i;
+        while (slot < c && (numbers[slot] !== joint || shares[slot] === 0)) slot++;
+        numbers[slot] = joint;
+        if (slot < c) {
+          shares[slot]! += shares[c]!;
+          shares[c] = 0;
+        }
       }
       if (Math.abs(sum - 1) <= 1e-6) continue;
       if (Math.abs(sum - 1) > 0.005) scaled = true;
       if (sum > 0) for (let c = i; c < i + 4; c++) shares[c] = shares[c]! / sum;
-      else shares[i] = 1;
+      else {
+        shares[i] = 1;
+        if (exists(joints[i]!)) numbers[i] = joints[i]!;
+      }
     }
     if (scaled)
       this.#lose(
@@ -252,13 +307,30 @@ class GlbExporter3D {
     if (targets === undefined) {
       const add = (values: Float32Array | undefined): number | undefined =>
         values && this.out.accessor(values, 'VEC3', 'morph target data', { target: GLB_VERTICES, bounds: true });
+      const { vertexCount } = geometry;
       targets = geometry.morphTargets.map(target => {
-        const POSITION = add(target.position),
-          NORMAL = normals ? add(target.normal) : undefined;
-        // A target must move something: one that moves nothing is written as zeros, which take no bytes.
-        return POSITION === undefined && NORMAL === undefined
-          ? { POSITION: this.out.zeros(geometry.vertexCount) }
-          : { POSITION, NORMAL };
+        // Positions may have been replaced by more or fewer after the targets were made for them.
+        const made = (target.position ?? target.normal)?.length,
+          fits = made === undefined || made === vertexCount * 3;
+        if (!fits)
+          this.#lose(
+            'morph',
+            target.name,
+            glbCalled('morph target', target.name) +
+              ' of ' +
+              glbCalled('geometry', geometry.name, true) +
+              ' was written so that it moves nothing: it was made for ' +
+              made / 3 +
+              ' vertices, and the geometry has ' +
+              vertexCount +
+              '.'
+          );
+        // Positions that do not move are written as zeros, which take no bytes: a target must move something, and some
+        // readers take the vertices themselves for the steps of a target that names only normals.
+        return {
+          POSITION: (fits ? add(target.position) : undefined) ?? this.out.zeros(vertexCount, 'VEC3'),
+          NORMAL: fits && normals ? add(target.normal) : undefined
+        };
       });
       this.#targets.set(key, targets);
     }
@@ -296,6 +368,12 @@ class GlbExporter3D {
     }
     write('uv');
     write('uv1');
+    // Sets of coordinates are numbered from 0 without a gap: before a second one alone stands a first that says nothing.
+    if (written.TEXCOORD_1 !== undefined && written.TEXCOORD_0 === undefined) {
+      const { vertexCount } = geometry;
+      if (!this.#blanks.has(vertexCount)) this.#blanks.set(vertexCount, this.out.zeros(vertexCount, 'VEC2'));
+      written.TEXCOORD_0 = this.#blanks.get(vertexCount)!;
+    }
     if (material === null || material.vertexColors) write('color');
     else if (geometry.getAttribute('color') !== undefined)
       this.#lose(
@@ -348,7 +426,7 @@ class GlbExporter3D {
         indices: this.#index(geometry, start, count),
         material: this.#materials.index(
           material,
-          attributes.TEXCOORD_0 !== undefined,
+          attributes.TEXCOORD_0 !== undefined && attributes.TEXCOORD_0 !== this.#blanks.get(geometry.vertexCount),
           attributes.TEXCOORD_1 !== undefined
         ),
         mode: 4,
@@ -382,15 +460,19 @@ class GlbExporter3D {
   }
 
   // ---- skins and instances -------------------------------------------------------
+  /** Tells that a geometry with bones to follow is written without any. */
+  boneless(geometry: Geometry3D, what: string, name: string): void {
+    if (geometry.getAttribute('joints') !== undefined || geometry.getAttribute('weights') !== undefined)
+      this.#lose(
+        'skin',
+        name,
+        'The joints and weights of ' + glbCalled(what, name, true) + ' were left out: no skeleton moves it.'
+      );
+  }
   #skin(mesh: Mesh3D): number | undefined {
     const { skeleton, geometry } = mesh;
     if (skeleton === undefined) {
-      if (geometry.getAttribute('joints') !== undefined || geometry.getAttribute('weights') !== undefined)
-        this.#lose(
-          'skin',
-          mesh.name,
-          'The joints and weights of ' + glbCalled('mesh', mesh.name, true) + ' were left out: no skeleton moves it.'
-        );
+      this.boneless(geometry, 'mesh', mesh.name);
       return undefined;
     }
     const lose = (why: string): undefined => {
@@ -436,6 +518,7 @@ class GlbExporter3D {
     const places = new Float32Array(count * 3),
       turns = new Float32Array(count * 4),
       sizes = new Float32Array(count * 3),
+      whole = new Float32Array(16),
       back = new Float32Array(16);
     let skewed = 0;
     for (let i = 0; i < count; i++) {
@@ -443,7 +526,9 @@ class GlbExporter3D {
         place = places.subarray(i * 3, i * 3 + 3),
         turn = turns.subarray(i * 4, i * 4 + 4),
         size = sizes.subarray(i * 3, i * 3 + 3);
-      mat4Decompose(matrix, place, turn, size);
+      const flat = upright(whole, matrix);
+      mat4Decompose(whole, place, turn, size);
+      if (flat >= 0) size[flat] = 0;
       // An instance shrunk to nothing, as a game hides one, has no turn.
       turn.set(unit(turn, 4, 4, [0, 0, 0, 1]));
       mat4Compose(back, place, turn, size);
@@ -730,7 +815,17 @@ class GlbExporter3D {
         if (track.size > targets)
           lose('moves ' + track.size + ' morph targets of "' + track.targetName + '", which has ' + targets + '.');
         values = this.#morphKeys(track, object as Mesh3D);
-      } else if (path === 'quaternion' && interpolation !== 'cubic') values = unit(values, 4, 4, [0, 0, 0, 1]);
+      } else if (path === 'quaternion' && interpolation === 'cubic') {
+        const [curve, even] = unitCurve(values);
+        values = curve;
+        if (!even)
+          lose(
+            'turns "' +
+              track.targetName +
+              '" by rotations of different lengths. A .glb holds them one long, so between its keys it turns a little ' +
+              'differently.'
+          );
+      } else if (path === 'quaternion') values = unit(values, 4, 4, [0, 0, 0, 1]);
       if (interpolation === 'cubic' && times.length === 1) {
         // A curve needs two keys. One key is one value, whatever its tangents.
         const size = values.length / 3;
@@ -808,6 +903,7 @@ export function exportGlb3D(source: Geometry3D | Object3D, options: GlbExportOpt
   if (source instanceof Geometry3D) {
     const mesh = model.mesh(source, undefined, source.name, 0);
     if (mesh === undefined) throw glbInvalid('geometry');
+    model.boneless(source, 'geometry', source.name);
     nodes.push({ name: name ?? 'model', mesh });
     model.clips(undefined, animations);
   } else {

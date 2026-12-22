@@ -35,6 +35,7 @@ import {
   exportGlb3D,
   linearToSrgb,
   loadGltf3D,
+  sampleAnimationTrack3D,
   sdfCapsule,
   sdfMirror,
   sdfSphere,
@@ -158,6 +159,27 @@ test('EG01 every map of a material comes back with its pixels, sampler, transfor
     assert.deepEqual(asset.geometries[0].getAttribute(name).data, geometry.getAttribute(name).data, name);
   assert.deepEqual(asset.geometries[0].index.data, geometry.index.data);
   asset.dispose();
+
+  // A glTF numbers its sets of coordinates from 0 without a gap, so a second set alone needs a first before it.
+  const second = createBoxGeometry3D();
+  second.setAttribute('uv1', second.getAttribute('uv')).removeAttribute('uv');
+  const dots = paint(2, 2, (x, y) => [x * 90, y * 90, 40, 255]),
+    only = await roundTrip(
+      new Mesh3D(
+        second,
+        createStandardMaterial3D({
+          map: new Texture3D(dots),
+          occlusionMap: new Texture3D(dots, { colorSpace: 'linear', channel: 1 })
+        })
+      )
+    ),
+    [drawn] = only.asset.scene.children;
+  said(only.lost, /maps that were left out for a mesh without texture coordinates/);
+  assert.equal(only.lost.length, 1);
+  assert.equal(drawn.material.map ?? undefined, undefined);
+  assert.equal(drawn.material.occlusionMap.channel, 1);
+  assert.deepEqual(drawn.geometry.getAttribute('uv1').data, second.getAttribute('uv1').data);
+  only.asset.dispose();
 });
 
 test('EG02 a picture is written once, with its rows and its values as the engine draws them', async () => {
@@ -635,6 +657,27 @@ test('EG08 morph targets and their clips come back, one weight for each target',
   mixer.update(0.7);
   near(find('b').morphWeights, [1, 0, 0.5]);
   asset.dispose();
+
+  // A target of normals alone still says that it moves no position: some readers would take the vertices for its steps.
+  const bent = createBoxGeometry3D();
+  bent.setMorphTargets([{ name: 'shade', normal: new Float32Array(bent.vertexCount * 3).fill(0.1) }]);
+  const shaded = await roundTrip(new Mesh3D(bent, material)),
+    [target] = shaded.glb.json.meshes[0].primitives[0].targets;
+  assert.ok(target.NORMAL !== undefined && shaded.glb.accessor(target.POSITION).every(value => value === 0));
+  shaded.asset.dispose();
+
+  // Targets made for the vertices the geometry had before move nothing, and keep their place among the weights.
+  const fewer = new Geometry3D().setAttribute('position', new Attribute3D(new Float32Array(12), 3));
+  fewer.setMorphTargets([{ name: 'old', position: new Float32Array(12).fill(1) }]);
+  fewer.setAttribute('position', new Attribute3D(new Float32Array(9), 3));
+  const stale = await roundTrip(new Mesh3D(named(fewer, 'cut'), material));
+  assert.deepEqual(
+    stale.lost.map(({ kind, name }) => [kind, name]),
+    [['morph', 'old']]
+  );
+  said(stale.lost, /"old" of the geometry "cut".*4 vertices.*has 3/);
+  assert.ok(stale.asset.geometries[0].morphTargets[0].position.every(value => value === 0));
+  stale.asset.dispose();
 });
 
 test('EG09 clips keep their length, share their keys, and say what they could not move', async () => {
@@ -748,6 +791,17 @@ test('EG10 instances, cameras and lights come back where they stood', async () =
   const other = await roundTrip(skewed);
   said(other.lost, /1 are skewed/);
   other.asset.dispose();
+
+  // Flattened along one axis, an instance still has the turn its other two show.
+  const flat = new InstancedMesh3D(createBoxGeometry3D(), createStandardMaterial3D(), 3),
+    aside = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  flat.setTransformAt(0, [1, 0, 0], aside, [2, 3, 0]);
+  flat.setTransformAt(1, [0, 1, 0], aside, [0, 1, 2]);
+  flat.setTransformAt(2, [0, 0, 1], [0.5, 0.5, 0.5, 0.5], [2, 0, 1]);
+  const pressed = await roundTrip(named(flat, 'flat'));
+  assert.deepEqual(pressed.lost, []);
+  near(pressed.find('flat').instanceMatrices, flat.instanceMatrices, 1e-5);
+  pressed.asset.dispose();
 });
 
 test('EG11 a mesh is written as it is drawn: whole with one material, by its groups with a list', async () => {
@@ -839,6 +893,20 @@ test('EG12 what is not a model of triangles is left out by name, and hidden thin
   assert.ok(find('secret') instanceof Mesh3D);
   assert.equal(new Set(lost.map(({ message }) => message)).size, lost.length);
   asset.dispose();
+
+  // The geometry of a skinned mesh written alone has no bones to follow either.
+  const { mesh } = bar(),
+    alone = [];
+  assert.equal(
+    readGlb(exportGlb3D(mesh.geometry, { onLoss: loss => alone.push(loss) })).json.meshes[0].primitives[0].attributes
+      .JOINTS_0,
+    undefined
+  );
+  assert.deepEqual(
+    alone.map(({ kind }) => kind),
+    ['skin']
+  );
+  said(alone, /joints and weights of the geometry "bar" were left out: no skeleton moves it/);
 });
 
 test('EG13 malformed input is refused before a file is made', () => {
@@ -927,6 +995,39 @@ test('EG14 data a glTF would refuse is put right where nothing is lost by it', a
   said(pulled.lost, /weights.*"bar" do not add up to 1/);
   assert.deepEqual([...pulled.find('skin').geometry.getAttribute('weights').data.subarray(0, 4)], [1, 0, 0, 0]);
   pulled.asset.dispose();
+  // A vertex may name a bone once: what it is given twice is added up, and nothing changes in how it moves.
+  const joints = mesh.geometry.getAttribute('joints').data;
+  for (let i = 0; i < count; i++) {
+    joints.set([1, 0, 1, 1], i * 4);
+    shares.set([0.25, 0.25, 0.5, 0], i * 4);
+  }
+  root.getObjectByName('knee').setQuaternion(0, 0, 0.6, 0.8);
+  const twice = await roundTrip(root);
+  assert.deepEqual(twice.lost, []);
+  near(skinned(twice.find('skin'), 1), skinned(mesh, 1), 1e-5);
+  twice.asset.dispose();
+  // The engine makes a turn on a curve one long as it plays it; a file has to hold it so.
+  const curve = values =>
+      createAnimationClip3D({
+        name: 'curve',
+        tracks: [{ targetName: 'knee', path: 'quaternion', interpolation: 'cubic', times: [0, 1], values }]
+      }),
+    still = [0, 0, 0, 0],
+    even = curve([...still, 0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, ...still]),
+    turned = await roundTrip(root, { animations: [even] });
+  assert.deepEqual(turned.lost, []);
+  for (const time of [0.2, 0.5, 0.8]) {
+    const [from, to] = [new Float32Array(4), new Float32Array(4)];
+    sampleAnimationTrack3D(even.tracks[0], time, from, { index: 0 });
+    sampleAnimationTrack3D(turned.asset.animations[0].tracks[0], time, to, { index: 0 });
+    near(to, from, 1e-6);
+  }
+  turned.asset.dispose();
+  const uneven = curve([...still, 0, 0, 0, 2, ...still, ...still, 0, 0, 1, 0, ...still]);
+  said(
+    (await roundTrip(root, { animations: [uneven] })).lost,
+    /"curve" turns "knee" by rotations of different lengths/
+  );
   // Without a listener nothing is thrown and nothing is written elsewhere; the bytes are the same.
   assert.deepEqual(exportGlb3D(root), exportGlb3D(root, { onLoss() {} }));
 });

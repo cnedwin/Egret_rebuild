@@ -118,8 +118,24 @@ test('SH03 bake-models writes each model as a .glb that loads as it was made', a
       const loaded = asset.scene.getObjectByName(name);
       for (let i = 0; i < 4; i++) assert.ok(Math.abs(loaded.quaternion[i] - bone.quaternion[i]) < 1e-5, name);
     }
-    assert.ok(report.every(entry => entry.lost === undefined && entry.bytes < 200000));
+    // The crate is drawn with wood grain, which stays with its module; the fox loses nothing.
+    assert.equal(report[0].lost.length, 1);
+    assert.match(report[0].lost[0], /surface "wood" .*was left out/);
+    assert.equal(report[1].lost, undefined);
+    assert.ok(report.every(entry => entry.bytes < 200000));
     asset.dispose();
+    // Of a model of levels only the nearest is in the file, so only its triangles are counted.
+    const levels = path.join(out, 'levels.mjs');
+    fs.writeFileSync(
+      levels,
+      'export default W => W.createSdfLod3D(W.sdfSphere(1), { levels: [[400, 0], [100, 10]] });\n'
+    );
+    const [near] = await bakeModels([levels], path.join(out, 'levels'));
+    const nearest = await W.loadGltf3D(new Uint8Array(fs.readFileSync(near.glb)));
+    assert.equal(nearest.geometries.length, 1);
+    assert.equal(near.triangles, nearest.geometries[0].index.count / 3);
+    assert.match(near.lost.join(' '), /nearest level only/);
+    nearest.dispose();
     const folder = modelFiles([path.join(ROOT, 'examples', 'models')]);
     assert.ok(folder.length >= 20 && !folder.some(file => /index|gallery/.test(path.basename(file))));
   } finally {

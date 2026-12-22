@@ -191,8 +191,21 @@ export function checkGlb(bytes) {
             const sum = values[i] + values[i + 1] + values[i + 2] + values[i + 3];
             assert.ok(Math.abs(sum - 1) < 2e-6, 'weights of vertex ' + i / 4 + ' add up to ' + sum);
           }
+        if (name === 'JOINTS_0') {
+          const shares = glb.accessor(primitive.attributes.WEIGHTS_0);
+          for (let i = 0; i < values.length; i += 4) {
+            const slots = [i, i + 1, i + 2, i + 3],
+              moving = slots.filter(slot => shares[slot] > 0).map(slot => values[slot]);
+            assert.equal(new Set(moving).size, moving.length, 'vertex ' + i / 4 + ' names a joint twice');
+            assert.ok(
+              slots.every(slot => shares[slot] > 0 || values[slot] === 0),
+              'a joint without a weight is 0'
+            );
+          }
+        }
       }
       assert.equal(primitive.attributes.JOINTS_0 === undefined, primitive.attributes.WEIGHTS_0 === undefined);
+      if (primitive.attributes.TEXCOORD_1 !== undefined) assert.ok(primitive.attributes.TEXCOORD_0 !== undefined);
       if (primitive.attributes.TANGENT !== undefined) assert.ok(primitive.attributes.NORMAL !== undefined);
       const { accessor, values } = data(primitive.indices, 34963);
       assert.equal(accessor.type, 'SCALAR');
@@ -315,7 +328,11 @@ export function checkGlb(bytes) {
       if (sampler.interpolation === 'CUBICSPLINE') assert.ok(times.length >= 2, 'a curve has two keys');
       assert.equal(output.accessor.type, path === 'weights' ? 'SCALAR' : path === 'rotation' ? 'VEC4' : 'VEC3');
       assert.equal(output.accessor.count, keys * per, 'a value for each key');
-      if (path === 'rotation' && sampler.interpolation !== 'CUBICSPLINE') unitLength(output.values, 4, 'rotation');
+      if (path === 'rotation') {
+        // On a curve every value stands between its two tangents.
+        const cubic = sampler.interpolation === 'CUBICSPLINE';
+        unitLength(cubic ? output.values.filter((_, i) => Math.floor(i / 4) % 3 === 1) : output.values, 4, 'rotation');
+      }
     }
     assert.equal(animation.samplers.length, new Set(animation.channels.map(channel => channel.sampler)).size);
   }
