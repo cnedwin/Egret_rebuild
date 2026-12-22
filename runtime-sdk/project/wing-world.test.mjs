@@ -598,6 +598,26 @@ test('a point light without a range keeps it while it is one of the eight direct
   assert.equal(mirrored.frame().length,2);
 });
 
+test('a lamp that is switched on slowly casts its shadow at every reach',async()=>{
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).castShadow=true;
+    return {sun:scene.addChild(createPointLight3D({castShadow:true})).setPosition(0,2,2)};
+  });
+  const {sun} = game.extra, {near:authored} = sun.shadow;
+  for (const range of [1e-6,.05,.5,3]) {
+    sun.range=range;
+    assert.equal(game.frame().length,1);
+    assert.equal(sun.shadow.near,authored);
+  }
+  const cascaded = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).castShadow=true;
+    const light = scene.addChild(createDirectionalLight3D({castShadow:true}));
+    Object.assign(light.shadow,{cascades:3,cascadeDistance:.05});
+    return {sun:light};
+  });
+  assert.equal(cascaded.frame().length,1);
+});
+
 test('images outside the packet leave without their surface',async()=>{
   const flipped = image(0);
   flipped.source.data.fill(255,0,16);

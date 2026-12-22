@@ -1150,11 +1150,14 @@ function adaptLights(scene,lights,camera,mirror,shadows,set,cleanup,report) {
     }
     if (suns.includes(lead)) suns.unshift(...suns.splice(suns.indexOf(lead),1));
     if (lead) {
-      const {shadow} = lead, near = clamp(shadow.near,1e-4,1e5,.1), size = shadows.mapSize;
+      const {shadow} = lead, size = shadows.mapSize, reach = lead.range>0 && !suns.includes(lead) ? lead.range : Infinity;
+      // A lamp must reach past the start of its shadow, and cascades must reach past the start of the view.
+      const from = clamp(shadow.near,1e-4,1e5,.1), near = from<reach ? from : reach/2;
+      const split = clamp(shadow.cascadeDistance,.01,1e6,100);
       const wanted = {near,far:Math.max(1.001*near+.001,clamp(shadow.far,0,1e6,100)),extent:clamp(shadow.extent,1e-3,1e6,10),
         radius:clamp(shadow.radius,0,size/4,1),bias:clamp(shadow.bias,-1e3,1e3,0),
         normalBias:clamp(shadow.normalBias,0,1e3,0),cascades:Math.round(clamp(shadow.cascades,1,4)),
-        cascadeDistance:clamp(shadow.cascadeDistance,.01,1e6,100),cascadeLambda:clamp(shadow.cascadeLambda,0,1,.7)};
+        cascadeDistance:split>camera.near ? split : 2*camera.near,cascadeLambda:clamp(shadow.cascadeLambda,0,1,.7)};
       for (const key of Object.keys(wanted)) if (shadow[key] !== wanted[key]) {
         report('normalized-shadow');
         set(shadow,key,wanted[key]);
