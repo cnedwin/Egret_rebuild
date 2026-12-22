@@ -81,15 +81,16 @@ const modelIn = dir => MODELS.find(name => fs.existsSync(path.join(dir, name)));
 /** Where a run's model is: beside its own files, or in the `src/` of a game's folder. */
 const sourceOf = dir => (fs.existsSync(path.join(dir, 'src')) ? path.join(dir, 'src') : dir);
 
-/** The runs in a folder of ready models: `<brief>/<arm>/` holds one, or a folder for each. */
+/** The runs in a folder of ready models: `<brief>/<arm>/` holds one, or a folder for each. With neither, one failed. */
 function readyRuns(root, briefs) {
   return briefs
     .filter(({ id }) => fs.existsSync(path.join(root, id)))
     .flatMap(brief =>
       foldersIn(path.join(root, brief.id)).flatMap(arm => {
         const dir = path.join(root, brief.id, arm);
-        if (modelIn(sourceOf(dir))) return [{ brief, arm, run: '1', from: dir }];
-        return foldersIn(dir).map(run => ({ brief, arm, run, from: path.join(dir, run) }));
+        const runs = foldersIn(dir);
+        if (modelIn(sourceOf(dir)) || !runs.length) return [{ brief, arm, run: '1', from: dir }];
+        return runs.map(run => ({ brief, arm, run, from: path.join(dir, run) }));
       })
     );
 }

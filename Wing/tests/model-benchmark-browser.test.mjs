@@ -181,6 +181,18 @@ test('ready models of every form are measured and drawn alike, judged blind and 
 });
 
 /** Writes the model of the brief, looks at it twice as the task tells, and says what it was told. */
+test('the folder of an arm that holds no model is a failed run', options, async t => {
+  const { dir, put, run, kept } = folder(t);
+  put('models/gem/secret-idle/notes.txt', 'Nothing came of it.');
+  const seen = await run('measure', '--models', path.join(dir, 'models'), '--briefs', path.join(dir, 'briefs.json'));
+  assert.equal(seen.status, 0, seen.stderr);
+  assert.match(seen.stdout, /gem, secret-idle, run 1: no model\. There is none of model\.kit\.ts/);
+  assert.deepEqual(
+    kept('results.json').runs.map(({ arm, ok }) => [arm, ok]),
+    [['secret-idle', false]]
+  );
+});
+
 const AGENT = `import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 const args = process.argv.slice(2);
