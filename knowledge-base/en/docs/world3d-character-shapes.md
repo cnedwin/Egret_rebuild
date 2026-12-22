@@ -56,6 +56,7 @@ The function is tried on a grid when the shape is made. It throws `WORLD3D_INPUT
 - jumps across the surface instead of passing through 0, as a function that only says inside or outside does;
 - changes faster than its `slope` allows, with the slope that would pass;
 - changes so slowly at the surface that nothing could be blended or shaded by it;
+- changes many times faster far from the surface than on it, as a polynomial of a high degree does, with the limits to stop it at;
 - reaches past its bounds without `clip`, or has no surface inside them.
 
 The trial has 16 cells along the longest side, so it can miss a fault smaller than that. A value that is not a number met later, while the mesh is made, throws in the same way instead of leaving a hole. Outside its bounds the function is never called.

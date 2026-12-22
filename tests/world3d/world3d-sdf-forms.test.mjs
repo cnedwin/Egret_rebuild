@@ -519,6 +519,25 @@ test('SF02 a function that is not a distance is refused with the place and the n
     error => (named = Number(/slope: ([\d.]+)$/.exec(error.message)[1])) > 0
   );
   assert.ok(closed(createSdfGeometry3D(sdfField(wavy, wide, { slope: named }), { resolution: 32 })));
+  // Where none passes, since the formula runs away far from its surface, it says how to stop it, and that passes.
+  const heart = (x, y, z) => {
+    const a = x * x + 2.25 * z * z + y * y - 1;
+    return a * a * a - x * x * y ** 3 - 0.1125 * z * z * y ** 3;
+  };
+  const room = [-1.5, -1.5, -1.5, 1.5, 1.5, 1.5];
+  let least;
+  assert.throws(
+    () => sdfField(heart, room),
+    error =>
+      (least = Number(/too uneven .*Math\.max\(-([\d.]+), Math\.min\(\1, distance\)\)$/.exec(error.message)[1])) > 0
+  );
+  const stopped = (x, y, z) => Math.max(-least, Math.min(least, heart(x, y, z)));
+  assert.throws(
+    () => sdfField(stopped, room),
+    error => (named = Number(/slope: ([\d.]+)$/.exec(error.message)[1])) > 0
+  );
+  const mesh = createSdfGeometry3D(sdfField(stopped, room, { slope: named }), { resolution: 32 });
+  assert.ok(closed(mesh) && pieces(mesh) === 1);
   // What the trial grid did not meet is told of when it is met, not made into a hole.
   const late = sdfField((x, y, z) => (Math.hypot(x - 0.3125, y - 0.3125, z - 0.23) < 0.03 ? NaN : ball(x, y, z)), wide);
   assert.throws(
