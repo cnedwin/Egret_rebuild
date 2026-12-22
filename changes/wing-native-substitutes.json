@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Native 3D scenes replace what the packet cannot carry",
+    "body": "A Wing game with one clear-coated, cloth, toon, thick glass or back-side material used to stop on a phone or in the desktop player, because the native packet refuses a whole frame for one draw. The native adapter now gives such a material its closest supported look for each frame. The same applies to matcaps, light maps, terrain layers, material groups, authored tangents, flipped or missing images, extra lights, and shapes or skeletons that are too large for one draw. An object that cannot be shown at all, such as a thin line or a broken geometry, is left out alone. A crowded frame keeps the objects that cover the most of the screen. The game's own materials and geometries stay unchanged, every replacement is named in `game.adaptations`, and the build guide explains each name. Lambert and Phong surfaces now ignore a metallic-roughness map, as they do in browsers. Existing native hosts need no rebuild; export the game again to use it."
+  },
+  "zh": {
+    "title": "原生 3D 场景替换数据包无法承载的内容",
+    "body": "Wing 游戏只要有一个清漆、绒布、卡通、厚玻璃或背面材质，以前就会在手机或桌面播放器上停住，因为原生数据包会因一次绘制拒绝整帧。现在原生适配层在每一帧为这类材质换上最接近的可用效果。光照贴图、材质捕获图、地形层、多材质分组、作者提供的切线、翻转或缺失的图像、过多的灯光，以及单次绘制装不下的形体或骨架也同样处理。细线或损坏的几何体等完全无法显示的对象只省略自身。内容过多的一帧保留占屏幕最大的对象。游戏自己的材质和几何体保持不变，每种替代都记入 `game.adaptations`，构建指南解释了各个名称。Lambert 和 Phong 表面现在与浏览器一样忽略金属粗糙度贴图。现有原生宿主无需重新构建，重新导出游戏即可使用。"
+  }
+}

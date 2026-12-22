@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-native-substitutes.json",
+      "originRole": "First-party bilingual change entry for substitutions in native Wing scenes. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/wing-world.test.mjs",
+      "originRole": "First-party regression controls for substitutions in native Wing scenes, with original programmatic fixtures. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
