@@ -209,6 +209,33 @@ export function tellError({ message, stacks = [] }, where) {
   ].join('\n');
 }
 
+/**
+ * Where the game's modules spend most of their time, `{ file, line, share }`: the innermost of their functions that has
+ * half of the samples of a V8 `profile` or more, taken in it or in what it calls. Null when there are none.
+ */
+export function mostlyIn({ nodes }, where) {
+  const callers = new Map(nodes.flatMap(node => (node.children ?? []).map(id => [id, node])));
+  const places = new Map();
+  const placeOf = ({ url, lineNumber, columnNumber }) => {
+    if (!url.endsWith(MODULE_URL)) return null;
+    const key = `${lineNumber}:${columnNumber}`;
+    if (!places.has(key)) places.set(key, where(lineNumber + 1, columnNumber + 1));
+    return places.get(key);
+  };
+  const spent = new Map();
+  let all = 0;
+  for (const node of nodes) {
+    if (!node.hitCount) continue;
+    const open = new Set();
+    for (let at = node; at; at = callers.get(at.id)) open.add(placeOf(at.callFrame));
+    open.delete(null);
+    if (open.size) all += node.hitCount;
+    for (const place of open) spent.set(place, (spent.get(place) ?? 0) + node.hitCount);
+  }
+  const [most] = [...spent].filter(([, hits]) => hits >= all / 2).sort(([, a], [, b]) => a - b);
+  return most ? { file: most[0].file, line: most[0].line, share: most[1] / all } : null;
+}
+
 /** The places in the game's modules a stack of the page names, the nearest first and each line once. */
 function placesIn(stack, where) {
   const places = [];

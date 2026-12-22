@@ -26,6 +26,8 @@ const ASSETS_MS = 4000;
 const SEALED_BYTES = 1.5 * 1024 ** 3;
 const SEALED_BROWSER_BYTES = 3 * 1024 ** 3;
 const SEALED_ASKS_MS = 500;
+/** How often the profiler notes what the page runs, in microseconds: two hundred times in a second. */
+const SAMPLE_US = 5000;
 /** What the module printed: the lines and the characters kept of it. */
 const SAID_LINES = 12;
 const SAID_CHARACTERS = 240;
@@ -150,7 +152,8 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
    * what the page did meanwhile, and in `until` when it has to be done. Resolves with `{ done }`, work's answer, or with
    * `{ missing }` without a browser, `{ late, frames }` when the page was not done in time, `frames` being where it ran,
    * `{ crashed }`, or `{ left }` when the module took the page to another address. `ms` is the time this page has, when
-   * it is not the bench's.
+   * it is not the bench's. `look.sampled()`, which a sealed bench does not have, tells what the page has run until then,
+   * as V8's profiler samples it (`mostlyIn`); a look takes about a twentieth longer for it.
    */
   async function run({ dir, engineFile, code, ms = pageMs }, work) {
     if (closed) return { missing: 'the bench has closed' };
@@ -189,6 +192,12 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
       let gone;
       const lost = new Promise(resolve => (gone = resolve));
       page.once('crash', () => gone({ crashed: true }));
+      if (!sealed) {
+        await session.send('Profiler.enable');
+        await session.send('Profiler.setSamplingInterval', { interval: SAMPLE_US });
+        await session.send('Profiler.start');
+        look.sampled = async () => (await session.send('Profiler.stop')).profile;
+      }
       if (sealed) {
         // A sealed page has no second window or worker to take these from. What WebAssembly holds is in no count, and
         // WebRTC looks for a name by asking the local network, past the proxy and the policy.

@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { openBench } from '../server/model-look-browser.mjs';
+import { LOOK_USAGE } from '../server/model-look-client.mjs';
 import { describeLook, jpegSize, lookAtModel } from '../server/model-look.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -146,6 +147,52 @@ export default function shut() {
   add('chest', createBoxGeometry3D({ width: 1, height: 1, depth: 1 }), 0.5);
   add('ball', createSphereGeometry3D({ radius: 0.2, widthSegments: 48, heightSegments: 48 }), 0.5);
   return root;
+}
+`,
+  'src/models/shut-in-winter.ts': `export { default } from './shut.ts';
+`,
+  'src/models/cube.ts': `import { createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+/** A white cube with a red plate on its side at +x, a blue one at +z and a green one below. */
+export function cube() {
+  const root = new Object3D();
+  const add = (name: string, color: number, at: [number, number, number], size: [number, number, number]) => {
+    const [width, height, depth] = size;
+    const mesh = new Mesh3D(createBoxGeometry3D({ width, height, depth }), createStandardMaterial3D({ color, roughness: 1 }));
+    mesh.name = name;
+    mesh.setPosition(...at);
+    root.addChild(mesh);
+  };
+  add('white', 0xffffff, [0, 0.5, 0], [0.98, 0.98, 0.98]);
+  add('red', 0xff0000, [0.49, 0.5, 0], [0.02, 0.9, 0.9]);
+  add('blue', 0x0000ff, [0, 0.5, 0.49], [0.9, 0.9, 0.02]);
+  add('green', 0x00ff00, [0, 0.01, 0], [0.9, 0.02, 0.9]);
+  return root;
+}
+`,
+  'src/models/painted.ts': `import { createBoxGeometry3D, createStandardMaterial3D, loadTexture3D, Mesh3D, Object3D, Texture3D } from '@egret/3d';
+const pixels = (width: number, height: number) => ({ width, height, data: new Uint8Array(width * height * 4).fill(200) });
+/** Two boxes that share one texture, with two more of one size and a picture that comes when the model is made. */
+export function painted() {
+  const map = new Texture3D(pixels(64, 64));
+  const root = new Object3D();
+  const material = createStandardMaterial3D({ map, normalMap: new Texture3D(pixels(32, 16), { mipmaps: false }) });
+  root.addChild(new Mesh3D(createBoxGeometry3D(), material));
+  root.addChild(new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D({ map, emissiveMap: new Texture3D(pixels(64, 64)) })));
+  void loadTexture3D('assets/dot.png').then(texture => (material.occlusionMap = texture));
+  return root;
+}
+`,
+  'src/models/slow.ts': `import { createBoxGeometry3D } from '@egret/3d';
+function polish() {
+  const until = performance.now() + 1300;
+  let turns = 0;
+  while (performance.now() < until) turns++;
+  return turns;
+}
+/** A sheet that takes its time. */
+export function slow() {
+  polish();
+  return createBoxGeometry3D({ width: 1, height: 1, depth: 0.004 });
 }
 `,
   'src/models/ring.ts': `import { createSphereGeometry3D, createStandardMaterial3D, createTorusGeometry3D, Mesh3D, Object3D } from '@egret/3d';
@@ -314,6 +361,14 @@ for (const [name, text] of Object.entries(MODULES)) {
   fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
   fs.writeFileSync(path.join(dir, name), text);
 }
+fs.mkdirSync(path.join(dir, 'assets'));
+fs.writeFileSync(
+  path.join(dir, 'assets', 'dot.png'),
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+);
 fs.mkdirSync(path.join(dir, 'src', 'kit'));
 fs.copyFileSync(path.join(wingDir, 'server', 'kits', 'model3d.ts'), path.join(dir, 'src', 'kit', 'model3d.ts'));
 // One browser for the whole file, as for a build. A runner that draws in software takes its time.
@@ -450,6 +505,96 @@ test(
   }
 );
 
+test(
+  'a picture is as large as zoom asks and looks where it is told, and says when it looks past the model',
+  options,
+  async () => {
+    /** The warm ball of the lamp seen from the front: how many pixels, and their middle as a share of the picture's width. */
+    const bulb = async request => {
+      const { picture, notes } = await look({ model: 'src/models/lamp.ts', views: ['front'], ...request });
+      assert.deepEqual(notes, []);
+      const { data, width, height } = await pixelsOf(picture.bytes);
+      let [found, across, down] = [0, 0, 0];
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const [r, , b] = data.subarray((y * width + x) * 4);
+          if (!(r > 150 && r - b > 60)) continue;
+          found++;
+          across += x / width;
+          down += y / width;
+        }
+      return { found, across: across / found, down: down / found };
+    };
+    const usual = await bulb({ at: [0, 0.9, 0] });
+    const close = await bulb({ at: [0, 0.9, 0], zoom: 2 });
+    const far = await bulb({ at: [0, 0.9, 0], zoom: 0.5 });
+    // Twice as large each way, and half: what lies nearer than the point is a little more so from nearby.
+    assert.ok(Math.abs(close.found / usual.found - 4) < 0.2, `${close.found} and ${usual.found}`);
+    assert.ok(Math.abs(usual.found / far.found - 4) < 0.6, `${usual.found} and ${far.found}`);
+    // The scale stays when the picture looks elsewhere, and what is below and to the right of the lamp is in its middle.
+    const aside = await bulb({ at: [0.4, 0.5, 0] });
+    assert.ok(Math.abs(aside.found / usual.found - 1) < 0.1, `${aside.found} and ${usual.found}`);
+    assert.ok(aside.across < usual.across - 0.15 && aside.down < usual.down - 0.15, JSON.stringify([aside, usual]));
+
+    const notes = async request => (await look({ model: 'src/models/cube.ts', ...request })).notes;
+    assert.deepEqual(await notes({ views: ['front', 'right', 'top'], at: [0, 0.5, -3], zoom: 2 }), [
+      'The picture looks past cube in the views right; top. It reaches from (-0.49, 0, -0.49) to (0.5, 0.99, 0.5).'
+    ]);
+    assert.match(
+      (await notes({ views: ['front'], part: 'red', at: [-3, 0.5, 0] })).join(),
+      /^The picture looks past `red`\. It reaches from \(0\.48, /
+    );
+    // So near that no corner is in it, a picture of a side still shows the side.
+    assert.deepEqual(await notes({ views: ['front'], zoom: 8 }), []);
+  }
+);
+
+test('a positive turn shows the side at +x, and a negative rise the model from below', options, async () => {
+  assert.match(LOOK_USAGE, /90:0 is right \(\+x\), 0:-30 the front from below/);
+  const { picture } = await look({
+    model: 'src/models/cube.ts',
+    views: [
+      [90, 0],
+      [0, -80]
+    ]
+  });
+  const pixels = await pixelsOf(picture.bytes);
+  const cell = Math.floor(picture.width / 2);
+  const middle = x => [x + cell / 2 - 40, cell / 2 - 40, x + cell / 2 + 40, cell / 2 + 40];
+  assert.equal(
+    countPixels(pixels, middle(0), (r, g, b) => r > 120 && g < 80 && b < 80),
+    6400
+  );
+  assert.equal(
+    countPixels(pixels, middle(cell), (r, g, b) => g > 60 && g > 2 * r && g > 2 * b),
+    6400
+  );
+});
+
+test('the textures of a model are counted once each, with those that come when it has been made', options, async () => {
+  const seen = await look({ model: 'src/models/painted.ts' }, { picture: false });
+  assert.equal(seen.ok, true, seen.error);
+  assert.deepEqual(seen.models[0].textures, [
+    { width: 64, height: 64, count: 2, bytes: Math.round((2 * 64 * 64 * 4 * 4) / 3) },
+    { width: 32, height: 16, count: 1, bytes: 32 * 16 * 4 },
+    { width: 1, height: 1, count: 1, bytes: 5 }
+  ]);
+  assert.match(describeLook(seen), /^ {2}4 textures, 45 KB on the graphics card with mip levels: 2 of 64 × 64, /m);
+  assert.deepEqual((await look({ model: 'src/models/cube.ts' }, { picture: false })).models[0].textures, []);
+});
+
+test('a slow and a thin model are advised on: what takes the time, and when nothing needs doing', options, async () => {
+  const text = describeLook(await look({ model: 'src/models/slow.ts' }, { picture: false }));
+  assert.match(
+    text,
+    /- \d\d % of its surface is thinner than 0\.01, .* Nothing needs doing where a part is meant to be thin/
+  );
+  assert.match(
+    text,
+    /- It takes 1,[3-9]\d\d ms to make .* (?:9\d|100) % of that goes into the function at src\/models\/slow\.ts:2\. Up to 1,000 ms/
+  );
+});
+
 test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
   const lost = async name => {
     const file = `assets/shown-${name}.glb`;
@@ -564,8 +709,8 @@ test(
 
 test('a look names a part no side shows, and holds a model to the budget of its slot', options, async () => {
   const file = path.join(dir, 'wing.game.json');
-  const codes = async () => {
-    const seen = await look({ model: 'src/models/shut.ts' }, { picture: false });
+  const codes = async (model = 'src/models/shut.ts') => {
+    const seen = await look({ model }, { picture: false });
     assert.equal(seen.ok, true, seen.error);
     return seen.models[0].problems.map(({ code, parts }) => [code, ...parts]);
   };
@@ -574,8 +719,20 @@ test('a look names a part no side shows, and holds a model to the budget of its 
   try {
     fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'shut', kind: 'model3d', role: 'hero' }] }));
     assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+    // As after a playtest, a thing of a slot has the budget of the slot it is a thing of.
+    assert.deepEqual(await codes('src/models/shut-in-winter.ts'), [['HIDDEN', 'ball']]);
+    // A slot of another name tells by its source what it shows.
+    const chest = { id: 'chest', kind: 'model3d', role: 'hero', source: './src/models/shut.ts' };
+    fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'shu', kind: 'model3d', budget: 9 }, chest] }));
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+    assert.deepEqual(await codes('src/models/shut-in-winter.ts'), [['HIDDEN', 'ball'], ['OVER_BUDGET']]);
+    // The slots of a game that is built are in Wing's own file, until its agent writes them anew.
+    fs.renameSync(file, path.join(dir, 'slots.json'));
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+    fs.writeFileSync(file, '{');
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
   } finally {
-    fs.rmSync(file, { force: true });
+    for (const name of [file, path.join(dir, 'slots.json')]) fs.rmSync(name, { force: true });
   }
 });
 

@@ -56,9 +56,22 @@ const TOOL = {
           ]
         },
         description:
-          'The sides to show; [turn, rise] is an angle in degrees. Usually front, three-quarter, right and back-left.'
+          'The sides to show; [turn, rise] is an angle in degrees: [90, 0] is right, at +x, [0, -30] the front from below. Usually front, three-quarter, right and back-left.'
       },
       part: { type: 'string', description: 'Comes close to the part of this name.' },
+      zoom: {
+        type: 'number',
+        minimum: 0.25,
+        maximum: 8,
+        description: '2 shows it twice as large, 0.5 from twice as far.'
+      },
+      at: {
+        type: 'array',
+        items: { type: 'number' },
+        minItems: 3,
+        maxItems: 3,
+        description: "The point [x, y, z] to look at, in the model's units, not its middle."
+      },
       draw: {
         type: 'string',
         enum: ['lit', 'clay', 'parts', 'silhouette'],

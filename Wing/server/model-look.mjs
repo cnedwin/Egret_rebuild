@@ -5,8 +5,8 @@
  * An agent that builds a model in code used to see it first in the playtest after its turn, small and among
  * everything else, when it had stopped working on it. Here it names a module and gets a picture of the model from the
  * sides it asks for, on a floor in a plain studio, with what a picture does not tell: its size, its triangles and draws,
- * its parts, what Wing's model check finds, loose pieces and thin places. A module that fails is told with the file and
- * the line of the first error.
+ * its parts, its textures, what Wing's model check finds, loose pieces and thin places. A module that fails is told with
+ * the file and the line of the first error.
  *
  * `lookAtModel` bundles the module (`model-look-bundle.mjs`), runs it in a page of a browser Wing starts outside the
  * agent's sandbox (`model-look-browser.mjs`), and has the page make, measure and draw the model (`model-look-page.mjs`).
@@ -19,9 +19,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectEngineDir } from './engine-versions.mjs';
-import { checkModels, slotBudgets } from './model-check.mjs';
+import { budgetOf, checkModels, slotBudgets } from './model-check.mjs';
 import { assetsRead, openBench } from './model-look-browser.mjs';
-import { MODULE_URL, bundleModel, tellError } from './model-look-bundle.mjs';
+import { MODULE_URL, bundleModel, mostlyIn, tellError } from './model-look-bundle.mjs';
 import { LOOK_FOLDER, LOOK_ID, LOOK_SCRIPT } from './model-look-client.mjs';
 import { publicModule, validSegment } from './project-modules.mjs';
 import { AGENT_PICTURE_SIDE } from './studio-pictures.mjs';
@@ -36,6 +36,14 @@ export const LOOK_DRAWS = ['lit', 'clay', 'parts', 'silhouette'];
 export const LOOKS_PER_TURN = 24;
 /** How many pictures stay in the folder; an agent looks at one as soon as it has it. */
 const PICTURES_KEPT = 12;
+/** How long a model may take to make, in milliseconds, before a look says so: a player waits for it at every start. */
+const SLOW_MS = 1000;
+/**
+ * The advice an agent needs once, by the number it is about, and whether that number has grown so much since it was told
+ * that it is told again. Ten more hundredths of the surface that are thin are something new made thin. The time one
+ * model takes differs by more than a third from look to look while other programs work: it has to be half as long again.
+ */
+const GROWN = { thin: (before, now) => now >= before + 10, buildMs: (before, now) => now >= before * 1.5 };
 /** How often Wing looks for requests, how many wait, and the largest request read. */
 const WATCH_MS = 100;
 const WAITING = 8;
@@ -71,7 +79,7 @@ function inGame(dir, value) {
  */
 export function readRequest(dir, request) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) refuse('A look is asked for with an object.');
-  const known = ['model', 'name', 'args', 'views', 'part', 'draw', 'time', 'clip', 'size', 'export'];
+  const known = ['model', 'name', 'args', 'views', 'part', 'zoom', 'at', 'draw', 'time', 'clip', 'size', 'export'];
   const strange = Object.keys(request).filter(key => !known.includes(key));
   if (strange.length)
     refuse(
@@ -114,6 +122,9 @@ export function readRequest(dir, request) {
     if (!angles && !LOOK_VIEWS.includes(view))
       refuse(`A view is one of ${oneOf(LOOK_VIEWS)}, or [turn, rise] in degrees with the rise from -90 to 90.`);
   }
+  const at = request.at ?? undefined;
+  if (at !== undefined && !(Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)))
+    refuse("`at` is the point to look at, [x, y, z] in the model's own units.");
   const mode = request.draw ?? 'lit';
   if (!LOOK_DRAWS.includes(mode)) refuse(`\`draw\` is one of ${oneOf(LOOK_DRAWS)}.`);
   const size = Math.round(number('size', 160, 4096) ?? AGENT_PICTURE_SIDE);
@@ -125,10 +136,13 @@ export function readRequest(dir, request) {
     args,
     views,
     part: text('part'),
+    zoom: number('zoom', 0.25, 8) ?? 1,
+    at,
     mode,
     time: number('time', 0, 60),
     clip: text('clip'),
     size: Math.min(size, AGENT_PICTURE_SIDE),
+    wanted: size,
     export: into
   };
 }
@@ -225,18 +239,57 @@ function modelTold(raw) {
     clips: (Array.isArray(raw?.clips) ? raw.clips : [])
       .slice(0, 40)
       .map(clip => ({ name: words(clip?.name, 80), duration: Number(clip?.duration) || 0 })),
+    textures: [],
     problems: [],
-    notes: texts(raw?.notes, 20)
+    notes: texts(raw?.notes, 20),
+    advice: { thin: { amount: count(raw?.thin?.amount), text: words(raw?.thin?.text, 600) } }
   };
 }
 
-/** The triangles the game's 3D slots may have, as `wing.game.json` says: none before it is written, or while it is broken. */
-function slotBudgetsIn(dir) {
-  try {
-    return slotBudgets(JSON.parse(fs.readFileSync(path.join(dir, 'wing.game.json'), 'utf8')).slots);
-  } catch {
-    return {};
-  }
+/** The textures of one model, as the page says: `{ width, height, count, bytes }` for each size, the heaviest first. */
+const texturesTold = raw =>
+  (Array.isArray(raw) ? raw : []).slice(0, 40).map(size => ({
+    width: count(size?.width),
+    height: count(size?.height),
+    count: count(size?.count),
+    bytes: count(size?.bytes)
+  }));
+
+/** The advice on how long a model takes to make; `most` is where most of the time goes (`mostlyIn`), if that is known. */
+function timeAdvice(ms, most) {
+  if (ms <= SLOW_MS) return { amount: ms, text: '' };
+  const where = most
+    ? ` ${Math.round(most.share * 100)} % of that goes into the function at ${most.file}:${most.line}.`
+    : '';
+  return {
+    amount: ms,
+    text: `It takes ${ms.toLocaleString('en-US')} ms to make each time the game starts, and the player waits.${where} Up to ${SLOW_MS.toLocaleString('en-US')} ms nothing needs doing; past it do less, or have \`export\` bake it to a .glb, which tells what the file does not hold.`
+  };
+}
+
+/** The slots of the game in `dir`, as Wing kept them and as its agent writes them now: none while a file is broken. */
+const slotsOf = dir =>
+  ['slots.json', 'wing.game.json'].flatMap(name => {
+    try {
+      const { slots } = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      return Array.isArray(slots) ? slots : [];
+    } catch {
+      return [];
+    }
+  });
+
+/**
+ * The triangles a model may have as its slot tells, 0 for none: the slot of the model's own name, then the one that names
+ * the module as its `source`, then what a playtest gives a slot of the model's or the file's name (`budgetOf`: the slot
+ * `city` speaks for `city-capital`). The source and the file's name tell of a model that is the only one looked at.
+ */
+function budgetIn(slots, file, name, alone) {
+  const budgets = slotBudgets(slots);
+  if (Object.hasOwn(budgets, name)) return budgets[name];
+  const own = slots.filter(slot => typeof slot?.source === 'string' && slot.source.replace(/^\.\//, '') === file);
+  const given = alone ? own.map(({ id }) => budgetOf(budgets, String(id))) : [];
+  const called = alone ? path.basename(file).replace(/\.[^.]+$/, '') : '';
+  return Math.max(0, ...given) || budgetOf(budgets, name) || budgetOf(budgets, called);
 }
 
 /**
@@ -291,7 +344,14 @@ export async function lookAtModel(dir, request, options = {}) {
     const tell = failure =>
       failure?.refused ? words(failure.refused, 1200) : tellError(failure?.error ?? {}, bundle.where);
     const seen = await bench.run({ dir, engineFile, code: bundle.code, ms: options.pageMs }, (page, look) =>
-      seeIt(page, look, { dir, asked, tell, picture: options.picture !== false, budget: options.budget })
+      seeIt(page, look, {
+        dir,
+        asked,
+        tell,
+        where: bundle.where,
+        picture: options.picture !== false,
+        budget: options.budget
+      })
     );
     if (seen.missing)
       return {
@@ -336,9 +396,9 @@ function lateText(frames, where) {
 }
 
 /** Has the bench's page make, check, export and draw the models, in this order: each step may be the last that works. */
-async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
+async function seeIt(page, look, { dir, asked, tell, where, picture, budget }) {
   const opened = Date.now();
-  const { name, args, part, time, clip, views, size, mode } = asked;
+  const { name, args, part, time, clip, views, zoom, at, size, mode } = asked;
   const made = await page.evaluate(request => window.__wingLook.make(request), {
     module: MODULE_URL,
     title: path.basename(asked.model).replace(/\.[^.]+$/, ''),
@@ -361,15 +421,20 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   if (!Array.isArray(made?.models)) return { ok: false, error: tell(made), models: [], notes: around(), said: said() };
   await assetsRead(look, opened);
   const result = { ok: true, models: made.models.slice(0, 6).map(modelTold), notes: texts(made.notes, 10), said: [] };
-  // A model is its slot's by its own name, or by that of its file: src/models/hero.ts makes what the slot `hero` shows.
-  const budgets = slotBudgetsIn(dir);
-  const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
+  const alone = result.models.length === 1;
+  // The samples are of all the page made: of several models, they do not tell which.
+  const sampled = alone && result.models[0].buildMs > SLOW_MS && (await look.sampled?.());
+  for (const model of result.models)
+    model.advice.buildMs = timeAdvice(model.buildMs, sampled ? mostlyIn(sampled, where) : null);
+  const textures = await page.evaluate(() => window.__wingLook.textures());
+  result.models.forEach((model, index) => (model.textures = texturesTold(textures?.[index])));
+  const slots = slotsOf(dir);
   // Several large models, or one without a graphics card, take the page's whole time to check. Half of what is left of
   // it stays for the file and the picture.
   const until = (Date.now() + look.until) / 2;
   for (const [index, model] of result.models.entries()) {
-    const own = budgets[model.name] ?? (result.models.length === 1 ? budgets[slot] : undefined);
-    const found = await findingsOf(page, index, model, budget ?? own, until);
+    const own = budget ?? budgetIn(slots, asked.model, model.name, alone);
+    const found = await findingsOf(page, index, model, own, until);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }
@@ -395,12 +460,24 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
       );
   }
   if (picture) {
-    const drawn = await page.evaluate(request => window.__wingLook.draw(request), { views, size, mode, part });
+    const drawn = await page.evaluate(request => window.__wingLook.draw(request), {
+      views,
+      size,
+      mode,
+      part,
+      zoom,
+      at
+    });
     const bytes = bytesOf(drawn?.base64, PICTURE_BYTES);
     const shape = bytes && jpegSize(bytes);
-    if (shape && Math.max(shape.width, shape.height) <= AGENT_PICTURE_SIDE)
+    if (shape && Math.max(shape.width, shape.height) <= AGENT_PICTURE_SIDE) {
       result.picture = { bytes, ...shape, mimeType: 'image/jpeg' };
-    else result.notes.push(`No picture could be drawn: ${tell(drawn)}`);
+      result.notes.push(...texts(drawn.notes, 6));
+      if (asked.wanted > size)
+        result.notes.push(
+          `The picture is ${size} pixels, the most there is, and not ${asked.wanted}: fewer views, a part or a zoom show more.`
+        );
+    } else result.notes.push(`No picture could be drawn: ${tell(drawn)}`);
   }
   result.notes.push(...around());
   result.said = said();
@@ -412,6 +489,18 @@ const plural = (value, one) => `${value.toLocaleString('en-US')} ${one}${value =
 /** A part in the list of parts: `leg ×2 288`, or `skin 5,972 in 317 pieces` for a mesh whose triangles come apart. */
 const partText = part =>
   `${part.name}${part.count ? ` ×${part.count}` : ''} ${part.triangles.toLocaleString('en-US')}${part.pieces ? ` in ${part.pieces} pieces` : ''}`;
+
+/** An amount of memory: `48 MB`, or kilobytes below one of those. */
+const memory = bytes =>
+  bytes < 1024 ** 2 ? `${Math.ceil(bytes / 1024)} KB` : `${Number((bytes / 1024 ** 2).toPrecision(2))} MB`;
+
+/** The textures of a model in one line: how many, what they take where they are drawn from, and their sizes. */
+function textureLine(textures) {
+  const sum = key => textures.reduce((all, size) => all + size[key], 0);
+  const sizes = textures.slice(0, 6).map(({ width, height, count }) => `${count} of ${width} × ${height}`);
+  const rest = textures.length > 6 ? ' and smaller ones' : '';
+  return `  ${plural(sum('count'), 'texture')}, ${memory(sum('bytes'))} on the graphics card with mip levels: ${sizes.join(', ')}${rest}.`;
+}
 
 /** What the model check found, each thing said once with how often it was found, and no more than an agent reads. */
 function problemLines(problems) {
@@ -445,11 +534,13 @@ export function describeLook(result) {
         }.`
       );
     }
+    if (model.textures?.length) lines.push(textureLine(model.textures));
     if (model.clips?.length)
       lines.push(
         `  Clips: ${model.clips.map(clip => `${clip.name} ${Number(clip.duration.toPrecision(3))} s`).join(', ')}.`
       );
-    for (const note of model.notes) lines.push(`  - ${note}`);
+    const advice = Object.values(model.advice ?? {}).flatMap(({ text }) => text || []);
+    for (const note of [...model.notes, ...advice]) lines.push(`  - ${note}`);
     if (model.problems.length) lines.push("  Wing's model check found:", ...problemLines(model.problems));
   }
   if (result.exported) {
@@ -470,8 +561,9 @@ export function describeLook(result) {
  * (`LOOK_SCRIPT`) and answers the requests that come into `LOOK_FOLDER`, one at a time and in their order. Resolves with
  * `{ look, turn, close }`: `look(request)` is a look for an agent that Wing itself speaks for, on the same allowance,
  * and resolves with `{ result, text }`; `turn()` begins a new allowance of `LOOKS_PER_TURN` pictures; `close` ends the
- * browser and removes the script and the folder, and may be called more than once. `look` in the options stands in for
- * `lookAtModel` in tests.
+ * browser and removes the script and the folder, and may be called more than once. What a look advises of a model
+ * (`GROWN`) is told once in the build, and again when it has grown. `look` in the options stands in for `lookAtModel`
+ * in tests.
  */
 export async function lendModelLook(
   dir,
@@ -490,10 +582,32 @@ export async function lendModelLook(
     line = mine.catch(() => {});
     return mine;
   };
+  const told = new Map();
+  /** Takes out of a look the advice the agent has read, and says of the rest that it is not told each time. */
+  const onlyNew = (request, models) => {
+    for (const { name, advice = {} } of models) {
+      const key = `${inGame(dir, String(request.model))} ${name}`;
+      const known = told.get(key) ?? {};
+      told.set(key, known);
+      for (const [about, item] of Object.entries(advice)) {
+        const { amount, text } = item;
+        const before = known[about];
+        if (text && (before === undefined || GROWN[about](before, amount))) {
+          known[about] = amount;
+          item.text = `${text} (Told again only when it has grown.)`;
+        } else {
+          item.text = '';
+          // What was mended and comes back has grown from where it was mended to.
+          if (before !== undefined) known[about] = Math.min(before, amount);
+        }
+      }
+    }
+  };
   const lookNow = async request => {
     const picture = left > 0;
     const result = await look(dir, request, { bench, picture });
     if (result.picture) left--;
+    onlyNew(request, result.models ?? []);
     const text = [
       describeLook(result),
       ...(result.ok && !picture

@@ -28,12 +28,17 @@ Geometry3D, or a function that returns one.
 
   --name <name>       one of the module's exports or models (all of them otherwise, at most 6)
   --args <json>       the arguments of an exported function, as a JSON list
-  --views <list>      up to 6 of front, back, left, right, top, three-quarter, back-left, or turn:rise in degrees
+  --views <list>      up to 6 of front, back, left, right, top, three-quarter, back-left, or turn:rise in degrees:
+                      90:0 is right (+x), 0:-30 the front from below
   --part <name>       come close to one part
+  --zoom <number>     0.25 to 8: 2 is twice as large, 0.5 twice as far
+  --at <x,y,z>        a point of the model to look at, in its own units
   --draw <mode>       lit, clay (the shape alone), parts (a colour for each part) or silhouette
   --time <seconds>    seconds into a clip, and --clip <name> for one of several
   --size <pixels>     the longer side of the picture, at most 960
-  --export <file>     write the model to a .glb under assets/ and tell what the file does not hold`;
+  --export <file>     write the model to a .glb under assets/ and tell what the file does not hold
+
+Lit by a lamp at your upper left, in a grey room for metal to reflect. The 12 newest pictures stay.`;
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -103,7 +108,7 @@ export function requestFrom(args) {
       continue;
     }
     const [, key, joined] = /^--([a-z]+)(?:=([^]*))?$/.exec(word) ?? [];
-    if (!['name', 'args', 'views', 'part', 'draw', 'time', 'clip', 'size', 'export'].includes(key))
+    if (!['name', 'args', 'views', 'part', 'zoom', 'at', 'draw', 'time', 'clip', 'size', 'export'].includes(key))
       throw new Error(`There is no option ${word}.`);
     const value = joined ?? values.shift();
     if (value === undefined) throw new Error(`--${key} needs a value.`);
@@ -118,7 +123,14 @@ export function requestFrom(args) {
         .split(/[\s,]+/)
         .filter(Boolean)
         .map(view => (/^-?[\d.]+:-?[\d.]+$/.test(view) ? view.split(':').map(Number) : view));
-    else if (key === 'time' || key === 'size') {
+    else if (key === 'at') {
+      request.at = value
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+      if (request.at.length !== 3 || !request.at.every(Number.isFinite))
+        throw new Error(`--at is a point x,y,z, and not ${JSON.stringify(value.slice(0, 40))}.`);
+    } else if (['time', 'size', 'zoom'].includes(key)) {
       if (!value.trim() || !Number.isFinite(Number(value)))
         throw new Error(`--${key} is a number, and not ${JSON.stringify(value.slice(0, 40))}.`);
       request[key] = Number(value);
