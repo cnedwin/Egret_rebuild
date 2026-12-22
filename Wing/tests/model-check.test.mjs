@@ -366,6 +366,44 @@ test('all that stands in a slot is read: what hangs on a kit model, several kind
   });
 });
 
+test('what hangs on a joint its game turned is read where the joint was built', () => {
+  const man = kit.defineModel('check-man', m => {
+    m.box(0.5, 1, 0.4, 0x885522).ground().name('body');
+    m.box(0.9, 0.15, 0.15, 0x223344).at(0.65, 0.9, 0).glow().name('arm');
+  });
+  /** The man with the mesh of his arm on a joint at the shoulder, turned so far, and a sword so high over the arm. */
+  const holding = (turn, height) => {
+    const root = man.object();
+    const shoulder = new E.Object3D();
+    shoulder.setPosition(0.25, 0.9, 0);
+    const arm = root.children[1];
+    arm.setPosition(-0.25, -0.9, 0);
+    root.addChild(shoulder);
+    shoulder.addChild(arm);
+    shoulder.setRotation(0, 0, turn);
+    const sword = boxMesh(0.2);
+    sword.name = 'sword';
+    sword.setPosition(0.8, height, 0);
+    shoulder.addChild(sword);
+    return root;
+  };
+  inPage({ still: holding(0, 0), raised: holding(1.2, 0), lowered: holding(-1.1, 0), loose: holding(1.2, 0.5) }, () => {
+    const read = readStandIns();
+    assert.deepEqual(
+      read.map(one => [one.slotId, one.parts.length, codes(checkModel(one))]),
+      [
+        ['still', 3, []],
+        ['raised', 3, []],
+        ['lowered', 3, []],
+        ['loose', 3, [['FLOATING', 'sword']]]
+      ]
+    );
+    for (const { parts } of read.slice(0, 3))
+      for (const [i, value] of boxOf(parts[2]).entries())
+        close(value, [0.95, 0.8, -0.1, 1.15, 1, 0.1][i], 'the sword lies on the arm as it was built', 1e-5);
+  });
+});
+
 test('kinds put together in one slot may hover by one another when they say they float', () => {
   const stand = kit.defineModel('check-stand', m => m.box(1, 0.4, 1, 0x777777).ground().name('stand'));
   const gem = floats =>

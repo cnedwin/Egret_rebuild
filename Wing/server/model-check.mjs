@@ -1039,6 +1039,25 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
     return own;
   };
 
+  /** Whether a mesh of a kit model keeps its corners where the kind has them, in the model's space. */
+  const inPlace = (mesh, kind) => {
+    const attribute = mesh.geometry.getAttribute('position');
+    const at = numbers(attribute);
+    return [0, attribute.count >> 1, attribute.count - 1].every(row => {
+      const [x, y, z] = [0, 1, 2].map(k => at(row, k));
+      return kind.parts.some(({ positions }) => {
+        for (let i = 0; i < positions.length; i += 3)
+          if (
+            Math.abs(positions[i] - x) < 1e-4 &&
+            Math.abs(positions[i + 1] - y) < 1e-4 &&
+            Math.abs(positions[i + 2] - z) < 1e-4
+          )
+            return true;
+        return false;
+      });
+    });
+  };
+
   /** A copy of the stand-in to draw later, sharing its geometry, materials and pictures; null when it has none. */
   const copyOf = root => {
     try {
@@ -1112,19 +1131,27 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
     };
     try {
       root.updateWorldMatrices?.(true);
-      const inverse = invert(root.matrixWorld);
-      const visit = (node, own) => {
+      const visit = (node, own, inverse) => {
         const name = typeof node.name === 'string' ? node.name : '';
         const called = name.startsWith('model3d:') ? name.slice(8) : null;
         const kind = called === null ? undefined : kit?.kinds?.get?.(called);
-        if (kind) own = readKit(node, called, kind, inverse, model, allowance);
-        else if (node.geometry?.topology === 'triangles' && node.material && !own?.has(node))
+        if (kind) {
+          const at = multiply(inverse, node.matrixWorld);
+          own = { meshes: readKit(node, called, kind, inverse, model, allowance), kind, at };
+        } else if (node.geometry?.topology === 'triangles' && node.material && !own?.meshes.has(node))
           readMesh(node, name, inverse, model, allowance);
+        // A kit model is read as it was built, though its game may have turned a joint of it. What hangs on the joint is
+        // read where it was before the turn, as a sword is still in the hand of the arm that is raised.
+        if (own && !kind) {
+          const mesh = [node, ...(node.children || [])].find(each => own.meshes.has(each));
+          if (mesh && inPlace(mesh, own.kind)) inverse = multiply(own.at, invert(mesh.matrixWorld));
+        }
         // Of a model's levels of detail the first is the one seen up close, whichever the camera asks for now.
         const levels = Array.isArray(node.levels) && node.levels[0]?.object ? [node.levels[0].object] : null;
-        for (const child of levels ?? node.children ?? []) if (levels || child.visible !== false) visit(child, own);
+        for (const child of levels ?? node.children ?? [])
+          if (levels || child.visible !== false) visit(child, own, inverse);
       };
-      visit(root, null);
+      visit(root, null, invert(root.matrixWorld));
       if (!model.parts.length) {
         empty.set(slotId, 'it holds no triangles to read');
         continue;
