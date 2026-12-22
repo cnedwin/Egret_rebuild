@@ -201,6 +201,9 @@ test("an earlier Wing's type file and tsconfig are replaced, a developer's are k
   assert.equal(written.types, EGRET7_WING_DTS);
   assert.deepEqual(JSON.parse(written.config), DEFAULT_TSCONFIG);
   assert.deepEqual(written.engine, ['egret2d.ambient.d.ts', 'egret2d.d.ts', 'egret3d.ambient.d.ts', 'egret3d.d.ts']);
+  // The file Wing 1.5.0 to 1.6.0 wrote, which has no `clips` for a stand-in.
+  const lastTypes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'wing-1.6.0-egret7-wing.d.ts'), 'utf8');
+  assert.equal(project('last', lastTypes, legacyConfig).types, EGRET7_WING_DTS);
   const edited = project(
     'edited',
     legacyTypes + '// mine\n',
