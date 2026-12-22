@@ -292,7 +292,15 @@ function look(shape: SdfShape3D, resolution: number): SdfGeometryReport3D {
       // The piece the part belongs to: that of the thick model it grows from, or else the largest.
       let whole = 0,
         most = 0;
-      for (const s of part) if (root[s]! >= 0) shares.set(pieceOf(root[s]!), Infinity);
+      const ends = new Set<number>();
+      for (const s of part)
+        if (root[s]! >= 0) {
+          ends.add(pieceOf(root[s]!));
+          shares.set(pieceOf(root[s]!), Infinity);
+        }
+      // What holds two thick parts together, as a neck does a head, takes one of them with it when it is lost: it counts
+      // when it is shorter than others have to be.
+      const holds = ends.size > 1;
       for (const [p, n] of shares)
         if (n > most) {
           whole = p;
@@ -317,12 +325,16 @@ function look(shape: SdfShape3D, resolution: number): SdfGeometryReport3D {
       // lost all along and reaches no way at all. What nothing holds, such as the glint in an eye, is reported whatever
       // its size.
       const stretch = near === Infinity ? Infinity : Math.min(length, 2 * (away - near));
-      if (stretch < least) continue;
+      if (stretch < least && !holds) continue;
       // How thick what has to be held is. A part that comes to a point needs no end of cells, only enough of them that
       // what is still missing is no longer worth saying: it is measured half that far from its tip. The middle one of
       // the samples there counts: at the rim of a sheet the way through leads slantwise, and a leaf is thinner there.
       let there =
-        near === Infinity ? gone : gone.filter(s => reach[s]! <= away - least / 2 && reach[s]! >= away - least);
+        near === Infinity
+          ? gone
+          : holds
+            ? gone.filter(s => held[s]! < 0)
+            : gone.filter(s => reach[s]! <= away - least / 2 && reach[s]! >= away - least);
       if (there.length === 0) there = gone;
       there.sort((a, b) => thickness[a]! - thickness[b]! || a - b);
       const s = there[there.length >> 1]!;

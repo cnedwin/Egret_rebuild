@@ -658,7 +658,24 @@ test('SC03 sheets, bridges and specks count; edges, tips, seams and gaps do not'
     assert.deepEqual(thin(shape), [], name);
 });
 
-// Break caught: a finished mesh that cannot be asked about, or one from elsewhere taken for a distance field.
+// Break caught: a head that falls off its thin neck with nothing said, since the neck by itself is short.
+test('SC07 a short neck that holds two thick parts together is reported when the mesh breaks there', () => {
+  const doll = neck =>
+    sdfUnion([sdfSphere(0.4), sdfSphere(0.3, { at: [0, 0.8, 0] }), sdfCapsule([0, 0, 0], [0, 0.8, 0], neck)]);
+  const lost = doll(0.012),
+    report = checkSdfGeometry3D(lost);
+  assert.ok(pieces(createSdfGeometry3D(lost, { triangles: 0, occlusion: 0 })) > 1);
+  assert.equal(report.thin.length, 1);
+  const [part] = report.thin;
+  assert.ok(close(part.thickness, 0.024, 0.002), 'as thick as the neck: ' + part.thickness);
+  assert.ok(part.at[1] > 0.39 && part.at[1] < 0.51, 'in the neck: ' + part.at);
+  assert.ok(report.enough > 64 && report.enough <= 192);
+  const finer = createSdfGeometry3D(lost, { resolution: report.enough, triangles: 0, occlusion: 0 });
+  assert.equal(pieces(finer), 1);
+  assert.deepEqual(checkSdfGeometry3D(finer).thin, []);
+  assert.deepEqual(checkSdfGeometry3D(doll(0.03)).thin, []);
+});
+
 // Break caught: a foil thinner than the first step through it measured as 0, which no resolution holds, so that the
 // report held an Infinity that a record or a message could not carry.
 test('SC06 the report stays finite for a part as thin as paper', () => {
@@ -684,6 +701,7 @@ test('SC06 the report stays finite for a part as thin as paper', () => {
   }
 });
 
+// Break caught: a finished mesh that cannot be asked about, or one from elsewhere taken for a distance field.
 test('SC04 a finished mesh is looked at with what it was made from', () => {
   const lost = cat(0.008),
     options = { resolution: 48, sharp: true, triangles: 900 };

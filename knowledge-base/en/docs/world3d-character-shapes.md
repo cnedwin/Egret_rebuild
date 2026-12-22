@@ -80,7 +80,7 @@ const geometry = createSdfGeometry3D(cat, { resolution: Math.min(192, enough) })
 
 The function also takes a finished geometry and looks at the shape it was made from. It answers `undefined` for a geometry that did not come from `createSdfGeometry3D`, one loaded from a file among them. It usually takes less time than making the mesh; for a model of many thin sheets it can take twice as long.
 
-Tips, edges and seams are not reported, although every one of them is thin where it ends. A stretch counts from three cells and a twenty-fifth of the model's longest side; a loose part counts whatever its size.
+Tips, edges and seams are not reported, although every one of them is thin where it ends. A stretch counts from three cells and a twenty-fifth of the model's longest side; a loose part counts whatever its size. A neck between two thick parts also counts when it is shorter, if the mesh breaks in two there; one of less than about three cells can still be missed.
 
 `tools/model-preview.mjs` says the same in its `notes`:
 
