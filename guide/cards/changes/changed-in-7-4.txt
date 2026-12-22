@@ -1,0 +1,26 @@
+---
+id: changed-in-7-4
+title: What changed in 7.4 for 3D models, materials and GLB files
+applies: [engine, world3d, play3d, web]
+triggers: ["7.4", "7.4.0", "升级到 7.4", "7.4 release notes", "升级到 7.4.0", "7.4 有什么变化", "7.4 新功能"]
+local: []
+baseline: 7.4.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/index.ts, line: 359, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/Export3D.ts, line: 34, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 212, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: tests/world3d/world3d-draw-sides.test.mjs, line: 284, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+engine: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e
+---
+
+# What changed in 7.4 for 3D models, materials and GLB files
+
+When upgrading to Engine 7.4.0, compare the same model under the same light before changing its materials.
+
+- Check glTF textures for rotation fixes you applied by hand. Remove any extra turn. The loader now handles the green channel of normal maps on meshes without tangents. For maps you supply, check `Material3D.invertNormalMapY` in `normal-map-direction`.
+- Recheck mirrored instances and bones with the intended face visible. Remove flips added for WebGPU render targets. See `mirrored-parts-and-targets`.
+- Shape a tail with `sdfSweep` or define your own distance function with `sdfField`. Before meshing, use `checkSdfGeometry3D` to find whiskers and straps that would disappear. See `sdf-tails-and-thin-parts`.
+- Keep a grain pattern on a moving crate with `space: 'object'`. The default is still world space. See `surface-stays-on-model`.
+- Pass clips to `exportGlb3D` and collect `onLoss` messages. Reload the file to check the pictures, skin and animation. See `save-model-glb`.
+
+升级到 7.4.0 后，先复查旧模型的贴图旋转、凹凸方向和镜像部件。导出 GLB 时传入动画片段，检查损失报告，再重新载入核对。

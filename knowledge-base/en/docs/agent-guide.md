@@ -111,9 +111,11 @@ Run `node --test tests/repository/guide-context.test.mjs` to check the task set.
 
 ## What a developer's agent reads
 
-### Engine 7.3.2 on npm
+### Engine 7.4.0 on npm
 
-Use [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.3.2) for a new project. If your existing game pins an older engine, install [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.3.2) separately. Both include local reference cards. Check the [release archives](release-archives.md) for digests and publication details.
+Use [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.4.0) for a new project. If your existing game pins an older engine, install [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.4.0) separately. Both include local reference cards. Check the [release archives](release-archives.md) for digests and publication details.
+
+Ask the local guide `what changed in 7.4.0` for the [World3D changes](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt). Explicit 7.3 queries still return the [7.3 guide](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-3.txt).
 
 ### Published packages on 2026-12-14
 
@@ -123,11 +125,11 @@ With `@egret/wing@1.0.6` installed locally, try `node node_modules/@egret/wing/v
 
 ### Offline projects without Wing
 
-Use the exact version below to reproduce the examples. The [7.3.2 release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.3.2/release.json) lists both tool archives under `agentTools`.
+Use the exact version below to reproduce the examples. The [7.4.0 release manifest](https://github.com/cnedwin/Egret_rebuild/releases/download/v7.4.0/release.json) lists both tool archives under `agentTools`.
 
-- New game. With Node.js 26.7.0, run `npm create egret@7.3.2 my-game` for a paddle game or `npm create egret@7.3.2 my-game -- --3d` for a rolling ball. In `my-game` run `npm install` and `npm start`. The initializer pins the engine and adds `AGENTS.md`, `CLAUDE.md` and the guide under `.egret`. Open the agent in the game root. The game runs independently of these files.
-- Existing game. With `@egret/engine@7.3.2`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For a separate guide, run `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.3.2` and `npx --no-install egret-guide "game.touchButton"`. Installing the package leaves your game unchanged. The explicit `init` command fills missing instruction files and refuses to overwrite an existing `.egret` directory. For custom instructions, add the local query below to the file your agent reads.
-- Every modular and standalone npm distribution carries a pinned `llms.txt` in 7.3.2. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
+- New game. With Node.js 26.7.0, run `npm create egret@7.4.0 my-game` for a paddle game or `npm create egret@7.4.0 my-game -- --3d` for a rolling ball. In `my-game` run `npm install` and `npm start`. The initializer pins the engine and adds `AGENTS.md`, `CLAUDE.md` and the guide under `.egret`. Open the agent in the game root. The game runs independently of these files.
+- Existing game. With `@egret/engine@7.4.0`, run `node node_modules/@egret/engine/tools/guide-cli.mjs "game.touchButton"`. For a separate guide, run `npm install --save-dev --save-exact --ignore-scripts @egret/guide@7.4.0` and `npx --no-install egret-guide "game.touchButton"`. Installing the package leaves your game unchanged. The explicit `init` command fills missing instruction files and refuses to overwrite an existing `.egret` directory. For custom instructions, add the local query below to the file your agent reads.
+- Every modular and standalone npm distribution carries a pinned `llms.txt` in 7.4.0. The engine, standalone guide, initializer and downloadable starter additionally carry the local card set. A guide revision identifies the reference material. Check the installed engine when a version is missing or in conflict.
 
 In a generated or initialized game, run the following from its root. The case catalog is local. Its links open the original sources online.
 

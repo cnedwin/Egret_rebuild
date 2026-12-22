@@ -1,0 +1,25 @@
+---
+id: mirrored-parts-and-targets
+title: Check mirrored instances, particle orientation and render targets after an upgrade
+applies: [world3d, play3d, web]
+triggers: ["mirrored instance", "mirrored bone", "negative scale", "flat mesh black", "wireframe instances", "render target upside down", "world particles rotate", "镜像实例", "骨骼镜像", "负缩放", "渲染目标上下颠倒", "粒子跟着旋转"]
+local: []
+baseline: 7.4.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: tests/world3d/world3d-draw-sides.test.mjs, line: 284, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: tests/world3d/world3d-draw-sides.test.mjs, line: 631, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: tests/world3d/world3d-draw-sides.test.mjs, line: 845, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/world3d/wgsl3D.ts, line: 529, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+engine: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e
+---
+
+# Check mirrored instances, particle orientation and render targets after an upgrade
+
+In Engine 7.4.0 run the same scene on WebGL2 and WebGPU. Remove a workaround only if you added it for the old renderer.
+
+- Put two copies of a one-sided mesh in one draw. Mirror just one by giving it a negative scale on one axis. Both should show their outside, even for a mirrored bone or crowd member. Restore the original side if you added `side: 'double'` to keep a copy visible. A sheet meant to show both sides can stay double-sided.
+- Under a light, flatten a mesh along one axis and check its shading. Try `wireframe` on an `InstancedMesh3D` on WebGL2 and check each instance for edges.
+- Put a mark at the top of a `RenderTarget3D`. Use the target in one material slot and a regular picture in another. On WebGPU each texture now uses its own row order. Undo any extra flip. For a target in `map`, a WGSL hook gets flipped `uv` only if it or a function it calls refers to `mapTexture`.
+- Emit an asymmetric mesh with `space: 'world'` and turn its emitter. Particles already in the world keep their orientation. Check this for `ParticleEmitter3D` and `GpuParticles3D`. The default billboards still face the camera.
+
+在同一批次中只镜像一个实例，检查两个实例的外侧。给渲染目标的顶部做标记，确认 WebGPU 的其他贴图方向也正确。

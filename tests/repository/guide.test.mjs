@@ -475,7 +475,11 @@ const QUERIES = [
   ['@egret/engine/web/ktx2', 'compressed-pages'],
   ['inspectKtx2Image2D', 'compressed-pages'],
   ['SharedPage2D.compressedSource', 'compressed-pages'],
-  ['what changed', 'changed-in-7-3'],
+  ['7.4.0', 'changed-in-7-4'],
+  ['what changed in 7.4.0', 'changed-in-7-4'],
+  ['7.4.0 新增了哪些 API', 'changed-in-7-4'],
+  ['what changed', 'changed-in-7-4'],
+  ['upgrade to 7.4', 'changed-in-7-4'],
   ['upgrade to 7.3', 'changed-in-7-3'],
   ['new in 7.3', 'changed-in-7-3'],
   ["what's new in Egret 7.3", 'changed-in-7-3'],
@@ -501,12 +505,14 @@ const QUERIES = [
 test('GD14 a question about what a release changed finds its card, and only such a question', () => {
   for (const query of [
     'What changed in the engine?',
-    'Egret 7.3 release notes',
-    'breaking changes in 7.3',
+    'Egret 7.4 release notes',
+    'breaking changes in 7.4',
     '白鹭引擎升级后哪些默认值变了',
-    'Egret 7.3 有哪些新 API',
+    'Egret 7.4 有哪些新 API',
     'what changed?'
   ])
+    assert.equal(answer(cards, query).ids[0], 'changed-in-7-4', query);
+  for (const query of ['Egret 7.3 release notes', 'breaking changes in 7.3', 'Egret 7.3 有哪些新 API'])
     assert.equal(answer(cards, query).ids[0], 'changed-in-7-3', query);
   for (const query of [
     'upgrade the sword in the shop',
@@ -523,7 +529,7 @@ test('GD14 a question about what a release changed finds its card, and only such
     'upgrade the engine copy in my game',
     '版本变化后存档读不出来'
   ])
-    assert.notEqual(answer(cards, query).ids[0], 'changed-in-7-3', query);
+    assert.doesNotMatch(answer(cards, query).ids[0] ?? '', /^changed-in-/, query);
   assert.equal(releaseCard(cards, 'upgrade to 7.3.0'), 'changed-in-7-3');
   assert.equal(answer(cards, 'Wing 升级引擎后兼容性').ids[0], 'wing-engine-selection');
   assert.equal(answer(cards, '白鹭5迁移到7.2.4').ids[0], 'migrate-web');

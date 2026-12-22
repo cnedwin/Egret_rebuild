@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/engine-740.json",
+      "originRole": "First-party bilingual release notes for Engine 7.4.0 and upgrades of existing World3D scenes. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/changes/changed-in-7-4.txt",
+      "originRole": "First-party offline guide to the Engine 7.4 release and World3D changes. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/mirrored-parts-and-targets.txt",
+      "originRole": "First-party guide to mirrored parts, render targets and compatibility of existing scenes. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

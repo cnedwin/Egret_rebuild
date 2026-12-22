@@ -4,15 +4,16 @@ title: Tails, hair, odd shapes and thin parts of a model made in code
 applies: [world3d, play3d]
 triggers: [sdfSweep, sdfField, checkSdfGeometry3D, SdfThinPart3D, "tail looks lumpy", "hair lock", "horn", "tentacle", "branch", "ribbon", "whiskers missing", "thin part disappears", "part breaks up", "custom distance function", "gyroid", "尾巴一节一节", "尾巴不平滑", "头发", "发束", "触手", "犄角", "飘带", "胡须不见了", "太细消失", "断成几截", "自定义距离函数"]
 local: [tail, lock, fox, cat, shell, geometry, RED, WHITE]
+baseline: 7.4.0
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: examples/models/fox.mjs, line: 33, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/Sdf3D.ts, line: 1009, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
-engine: a726cc155ffef587145f8a1a2552abee6349d5c8
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/index.ts, line: 359, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/SdfCheck3D.ts, line: 61, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+engine: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e
 ---
 
 # Tails, hair, odd shapes and thin parts of a model made in code
 
-A tail of `sdfCapsule` pieces shows a knot at every joint, and a whisker thinner than a cell of the mesh grid vanishes without an error. Carry curved bodies along one curve, and ask what the mesh lost. Engine 7.3.2 and older lack these names: check that the build exports `sdfSweep`.
+A tail of `sdfCapsule` pieces shows a knot at every joint, and a whisker thinner than a cell of the mesh grid vanishes without an error. Carry curved bodies along one curve, and ask what the mesh lost. These calls require Engine 7.4.0 or later.
 
 ```js
 import { checkSdfGeometry3D, createSdfGeometry3D, sdfEllipsoid, sdfField, sdfSweep, sdfUnion } from '@egret/engine/world3d';
@@ -29,7 +30,7 @@ const geometry = createSdfGeometry3D(fox, { resolution: Math.min(192, enough) })
 
 - `sdfSweep(points, radius, options)` takes one radius, one a point or `[start, end]`; 0 is a tip. `SdfSweepOptions3D`: `aspect` below 1 flattens it (hair, ears, leaves, ribbons), `facing` turns the flat side, `colors` run along it. Use capsules only for straight limbs.
 - `sdfField((x, y, z) => distance, [minX, minY, minZ, maxX, maxY, maxZ], options)` is for a formula no ready part has. Negative is inside. `SdfFieldOptions3D`: `slope` is the most it changes over one unit (default 1), `clip: true` cuts an endless one at its bounds, `color` may be a function of the point. A function that jumps, gives no number, is too steep or outgrows its bounds throws and says where.
-- `checkSdfGeometry3D(shape, meshOptions)`, or of a finished geometry, answers an `SdfGeometryReport3D`. Each `SdfThinPart3D` in `thin` is missing or in beads on the mesh. Raise `resolution` to `enough`; above 192, thicken the part or make it a mesh of its own. `tools/model-preview.mjs` prints the same as notes.
+- `checkSdfGeometry3D(shape, meshOptions)` gives a `SdfGeometryReport3D`. For a geometry it returns `undefined` unless `createSdfGeometry3D` made it. Each `SdfThinPart3D` in `thin` is missing or in beads on the mesh. Raise `resolution` to `enough`; above 192, thicken the part or make it a mesh of its own. `tools/model-preview.mjs` prints the same as notes.
 - Many flattened locks are slow to mesh: bake with `tools/bake-models.mjs`. A shape with your own function cannot go to a worker; send the mesh.
 
 **Replay.** Turn the tail once round under one light and look for rings across it. Compare the parts you wrote with the parts you see.

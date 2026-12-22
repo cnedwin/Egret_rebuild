@@ -1,5 +1,6 @@
 {
   "date": "2026-12-22",
+  "guide": ["normal-map-direction"],
   "en": {
     "title": "Rotated textures of a glTF file turn the way other programs turn them",
     "body": "`loadGltf3D` followed the sample code in the text of `KHR_texture_transform`, which turns texture coordinates the wrong way: its words, its test model, the Khronos viewer and three.js all turn them the other way (KhronosGroup/glTF issue 1563). A map with a `rotation` in the file now lies on the model as in those programs, and `exportGlb3D` writes the sign they read. `Texture3D.rotation` itself keeps its meaning. A game that turned its files the wrong way to make up for this has to undo it."
