@@ -71,7 +71,7 @@ function problems(t) {
 /**
  * Starts `source` as an ES module in a process of its own with `args`. It may write `ready` on a line of its own and
  * wait for a line on its input, so that several start their work together. Resolves `done` with its exit, its output
- * lines and its errors.
+ * lines and its errors. `stop` ends it before it is done: a folder with a file it has open cannot be removed on Windows.
  */
 function child(t, source, args) {
   const proc = spawn(process.execPath, ['--input-type=module', '-e', source, ...args], { stdio: 'pipe' });
@@ -88,7 +88,8 @@ function child(t, source, args) {
   const done = new Promise(resolve =>
     proc.on('exit', (code, signal) => resolve({ code, signal, lines: out.split('\n').filter(Boolean), err }))
   );
-  return { ready, done, go: () => proc.stdin.end('go\n') };
+  const stop = () => (proc.kill('SIGKILL'), done);
+  return { ready, done, stop, go: () => proc.stdin.end('go\n') };
 }
 
 const HELPER_URL = JSON.stringify(pathToFileURL(helper).href);
@@ -417,11 +418,15 @@ for (let i = 0; i < 400; i++) {
   );
   await holder.ready;
   // The two compete all the time, and the wait is far below the usual one.
-  for (let i = 0; i < 4; i++)
-    assert.equal(
-      withFileLock(lockOf(file), () => i, { wait: 2000 }),
-      i
-    );
+  try {
+    for (let i = 0; i < 4; i++)
+      assert.equal(
+        withFileLock(lockOf(file), () => i, { wait: 2000 }),
+        i
+      );
+  } finally {
+    await holder.stop();
+  }
 });
 
 test('a process that dies in the middle of an update holds up no later update', async t => {
