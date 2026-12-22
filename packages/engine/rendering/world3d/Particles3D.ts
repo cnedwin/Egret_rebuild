@@ -71,6 +71,13 @@ function range(
 const STRIDE = 8; // px, py, pz, vx, vy, vz, age, life
 const scratchInverse = new Float32Array(16);
 const facesCamera = (material: Material3D): boolean => material.billboard;
+/**
+ * Whether the particles of an emitter undo all of its place: those it leaves behind in the world, but for sprites,
+ * which face the camera whatever the matrix turns and take only the size.
+ */
+export function undoesPlace3D({ space, material }: ParticleEmitter3D): boolean {
+  return space === 'world' && !(Array.isArray(material) ? material.every(facesCamera) : facesCamera(material));
+}
 
 /** Emits particles on the CPU: burst some, update it each frame, or reset it. */
 export class ParticleEmitter3D extends InstancedMesh3D {
@@ -296,11 +303,9 @@ export class ParticleEmitter3D extends InstancedMesh3D {
       if (mat4Invert(scratchInverse, this.matrixWorld)) inverse = scratchInverse;
       sizeScale = 1 / (mat4MaxScaleOnAxis(this.matrixWorld) || 1);
     }
-    // A shape of its own is drawn as its matrix says, so all of the node's transform is undone for it. A sprite faces
-    // the camera whatever the matrix turns, and takes only the size. So does a shape in a flat place: nothing undoes
-    // one, and what rounding makes of its inverse is huge.
-    const sprites = Array.isArray(this.material) ? this.material.every(facesCamera) : facesCamera(this.material),
-      upright = inverse && !sprites && turnOf3D(this.matrixWorld) ? inverse : undefined,
+    // A shape of its own is drawn as its matrix says, so all of the node's transform is undone for it. In a flat place
+    // it takes only the size, as a sprite does: nothing undoes one, and what rounding makes of its inverse is huge.
+    const upright = inverse && undoesPlace3D(this) && turnOf3D(this.matrixWorld) ? inverse : undefined,
       xx = upright ? upright[0]! : sizeScale,
       xy = upright ? upright[1]! : 0,
       xz = upright ? upright[2]! : 0,

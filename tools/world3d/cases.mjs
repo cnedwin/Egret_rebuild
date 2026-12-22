@@ -602,6 +602,90 @@ export async function verifyDrawSides(W, renderer) {
       await compare([name + ' that rests turned', side].join(', '), shown(pose, thin), shown(pose, least));
   }
 
+  // Light falls on a flat card as it falls on its facets, whatever makes it flat and whichever way rounding leans.
+  const matrix = node => (node.updateWorldMatrix(), node.matrixWorld),
+    grid = Array.from({ length: 9 }, (_, i) => [((i % 3) - 1) * 1.1, ((i / 3) | 0) - 1, 0]),
+    /** A card in a turned place inside one that is flat, inside a turned one. */
+    nested = (card, k, [x, y, z], scale) => {
+      const outer = new W.Object3D().setPosition(x, y, z).setQuaternion(...turn(k, 0.2 + 0.05 * k)),
+        press = new W.Object3D().setScale(...scale);
+      outer.addChild(press);
+      press.addChild(card.setQuaternion(...turn(k + 1, 0.3)));
+      return outer;
+    },
+    lay = pose => {
+      const all = new W.Object3D();
+      grid.forEach((place, k) => all.addChild(pose(k, place)));
+      return all;
+    },
+    instanced = (material, card, scale, mirror) => {
+      const group = new W.InstancedMesh3D(card, material, grid.length);
+      grid.forEach((place, k) =>
+        group.setMatrixAt(k, matrix(nested(new W.Object3D().setScale(...mirror), k, place, scale)).slice())
+      );
+      return group;
+    };
+  for (const side of ['front', 'double']) {
+    const [smooth, facets] = [false, true].map(flatShading =>
+      own(W.createStandardMaterial3D({ side, flatShading, roughness: 0.8, toneMapped: false }))
+    );
+    for (const [name, pose] of Object.entries({
+      'a mesh without thickness': material =>
+        lay((k, place) =>
+          new W.Mesh3D(sheet, material)
+            .setPosition(...place)
+            .setQuaternion(...turn(k, 0.4))
+            .setScale(...thin)
+        ),
+      'meshes in turned flat places': material =>
+        lay((k, place) => nested(new W.Mesh3D(sheet, material), k, place, thin)),
+      'instances': material => instanced(material, sheet, thin, up),
+      'mirrored instances in a turned flat place': material =>
+        lay((k, place) => {
+          const group = new W.InstancedMesh3D(sheet, material, 1);
+          group.setTransformAt(0, [0, 0, 0], TURN, mirrors['along x']);
+          return nested(group, k, place, thin);
+        }),
+      'a bone': material =>
+        lay((k, place) => {
+          const { mesh, bones } = armed(material, k);
+          bones[0].setScale(...thin);
+          return mesh.setPosition(...place);
+        }),
+      'a member of a crowd': material =>
+        lay((k, place) => {
+          const { mesh } = armed(material, k),
+            crowd = W.createSkinnedInstancedMesh3D(
+              sheet,
+              material,
+              own(W.bakeAnimationTexture3D(mesh, mesh, [rest], { fps: 2 })),
+              1
+            );
+          crowd.setTransformAt(0, place, turn(k, 0.4), thin);
+          return crowd;
+        })
+    }))
+      await compare(['light on ' + name, side].join(', '), pose(smooth), pose(facets));
+    // The bumps of a flat card stand the way they stand on one with the least thickness.
+    const leaning = own(W.createSolidTexture3D(210, 70, 210)),
+      relief = own(W.createPlaneGeometry3D({ width: 1, height: 0.8 })),
+      bumpy = own(
+        W.createStandardMaterial3D({ side, flatShading: true, normalMap: leaning, roughness: 0.8, toneMapped: false })
+      );
+    relief.setAttribute(
+      'tangent',
+      new W.Attribute3D(
+        new Float32Array(relief.vertexCount * 4).map((_, i) => +(i % 4 === 0 || i % 4 === 3)),
+        4
+      )
+    );
+    await compare(
+      ['bumps on instances', side].join(', '),
+      instanced(bumpy, relief, thin, up),
+      instanced(bumpy, relief, least, up)
+    );
+  }
+
   const wire = own(W.createUnlitMaterial3D({ color: 0xffffff, wireframe: true, toneMapped: false })),
     edges = new W.InstancedMesh3D(cone, wire, 2);
   edges.setTransformAt(0, places[0]);

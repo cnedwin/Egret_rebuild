@@ -48,11 +48,17 @@ test('SM01 the instance normal matrix agrees with mat3NormalFromMat4', () => {
       assert.ok(Math.abs(value - expected[i]) <= largest * 1e-6, `${name} [${i}]: ${value} against ${expected[i]}`)
     );
   }
-  // A zero determinant gives a zero matrix, as on the CPU.
-  assert.deepEqual(
-    INSTANCE_NORMAL_3D.evaluate([...MATRICES['collapsed (zero determinant)']]).map(Math.abs),
-    new Array(9).fill(0)
-  );
+  // A flat matrix gives the normal of the plane it leaves, and one that leaves a line or a point gives none.
+  const flat = INSTANCE_NORMAL_3D.evaluate([...compose([0, 0, 0], [0, 0, 0, 1], [2, 3, 0])]);
+  assert.deepEqual(flat.map(Math.abs), [0, 0, 0, 0, 0, 0, 0, 0, 6]);
+  for (const scale of [
+    [2, 0, 0],
+    [0, 0, 0]
+  ])
+    assert.deepEqual(
+      INSTANCE_NORMAL_3D.evaluate([...compose([0, 0, 0], turn(1, 2, 3, 0.7), scale)]).map(Math.abs),
+      new Array(9).fill(0)
+    );
 });
 
 test('SM02 both definitions are one function of let bindings and one return', () => {
@@ -65,8 +71,8 @@ test('SM02 both definitions are one function of let bindings and one return', ()
     assert.equal(text.match(/[{}]/g).join(''), '{}');
     assert.doesNotMatch(text, /\b(if|else|for|while|loop|switch|discard|texture\w*|textureSample\w*|uniform|var)\b/);
   }
-  assert.match(wgsl, /select\(\(1\.0 \/ det\), 0\.0, det == 0\.0\)/);
-  assert.match(glsl, /\(det == 0\.0 \? 0\.0 : \(1\.0 \/ det\)\)/);
+  assert.match(wgsl, /select\(\(1\.0 \/ det\), 1\.0, det == 0\.0\)/);
+  assert.match(glsl, /\(det == 0\.0 \? 1\.0 : \(1\.0 \/ det\)\)/);
 });
 
 test('SM03 the language refuses what it does not have', () => {

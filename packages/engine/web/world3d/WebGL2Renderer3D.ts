@@ -20,6 +20,7 @@ import {
   KEEPS_WINDING_3D,
   MIXED_WINDING_3D,
   TURNS_WINDING_3D,
+  drawnFace3D,
   placeOf3D,
   showsOneSide3D,
   windingOf3D,
@@ -1863,25 +1864,21 @@ export class WebGL2Renderer3D implements Renderer3D {
       !depthOnly && material.normalMap !== undefined && (variant & V.tangent) === 0
         ? tangentsTurn3D(geometry, material.map)
         : NO_TURN3D;
-    const face = material.wireframe || geometry.topology !== 'triangles' ? 1 : winding === TURNS_WINDING_3D ? -1 : 0;
-    if (
-      program !== this.#appliedProgram ||
-      applied !== this.#appliedMaterial ||
-      turn !== this.#appliedTurn ||
-      face !== this.#appliedFace
-    ) {
-      this.applyMaterial(program, material, depthOnly, turn);
-      if (u['uLines']) gl.uniform1f(u['uLines'], face);
-      this.#appliedProgram = program;
-      this.#appliedMaterial = applied;
-      this.#appliedTurn = turn;
-      this.#appliedFace = face;
-    }
-    if (depthOnly && u['uDepthViewProjection'])
-      gl.uniformMatrix4fv(u['uDepthViewProjection'], false, this.#lightMatrix);
     const world = memberWorld ?? placeOf3D(mesh);
     // The bones place a skin, and a billboard is laid out facing the camera whatever its matrix mirrors.
     const mirrored = (!skinned && !material.billboard && windingSign3D(world) < 0) !== (winding === TURNS_WINDING_3D);
+    const face = drawnFace3D(mirrored, material.wireframe || geometry.topology !== 'triangles');
+    if (u['uLines'] && (program !== this.#appliedProgram || face !== this.#appliedFace))
+      gl.uniform1f(u['uLines'], face);
+    this.#appliedFace = face;
+    if (program !== this.#appliedProgram || applied !== this.#appliedMaterial || turn !== this.#appliedTurn) {
+      this.applyMaterial(program, material, depthOnly, turn);
+      this.#appliedProgram = program;
+      this.#appliedMaterial = applied;
+      this.#appliedTurn = turn;
+    }
+    if (depthOnly && u['uDepthViewProjection'])
+      gl.uniformMatrix4fv(u['uDepthViewProjection'], false, this.#lightMatrix);
     this.applyState(material, shadow, mirrored, (variant & V.alphaToCoverage) !== 0, winding === MIXED_WINDING_3D);
     if (skinned) {
       const bones = resources.bones(mesh.skeleton!, frame);

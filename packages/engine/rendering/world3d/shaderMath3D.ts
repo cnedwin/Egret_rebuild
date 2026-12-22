@@ -281,10 +281,11 @@ export function shaderFunction3D(
 }
 
 /**
- * The normal matrix of an instance: the inverse transpose of the upper 3x3 of its matrix, which is that block's
- * cofactor matrix divided by its determinant, and a zero matrix where the determinant is zero, as
- * `mat3NormalFromMat4` gives it on the CPU. Both shading languages multiply the node's normal matrix by it, so an
- * instance carries normals as the same transform drawn on its own would, non-uniform scale and mirroring included.
+ * The normal matrix of an instance: the inverse transpose of the upper 3x3 of the matrix that places it, its node's
+ * included, which is that block's cofactor matrix divided by its determinant, and the cofactor matrix alone where the
+ * determinant is zero, as `mat3NormalFromMat4` gives it on the CPU. So an instance carries normals as the same
+ * transform drawn on its own would, non-uniform scale and mirroring included. The node's own normal matrix is not
+ * multiplied in: where an instance undoes a very thin node, the product of the two loses what their matrices keep.
  */
 export const INSTANCE_NORMAL_3D = shaderFunction3D('egretInstanceNormal', [['m', 'mat4']], ({ m }, bind) => {
   const c0 = bind('c0', xyz(column(m!, 0))),
@@ -292,6 +293,6 @@ export const INSTANCE_NORMAL_3D = shaderFunction3D('egretInstanceNormal', [['m',
     c2 = bind('c2', xyz(column(m!, 2)));
   const across = bind('across', cross(c1, c2));
   const det = bind('det', dot(c0, across));
-  const scale = bind('scale', selectZero(det, num(0), div(num(1), det)));
+  const scale = bind('scale', selectZero(det, num(1), div(num(1), det)));
   return mat3(mul(across, scale), mul(cross(c2, c0), scale), mul(cross(c0, c1), scale));
 });
