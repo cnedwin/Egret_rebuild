@@ -1,10 +1,20 @@
 // Wing's modeling kit for 3D games. Wing gives each game this file as src/kit/model3d.ts.
-// Kit version 4. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
+// Kit version 5. Keep this line when you add to the kit: Wing reads it to offer the game a newer kit.
 //
-// Match the silhouette and surface of the subject. Use m.loft for flowing contours, m.extrude for cut shapes
-// and m.hull for facets. Combine them with simple solids, placing each part against another. A part can carry
-// smooth highlights, sharp creases, colour and a material. A model sheet can add painted detail.
-// `defineModel(kind, m => { ... })` builds each kind once. Instances share the meshes grouped by material.
+// The kit places, repeats, colours and checks parts; a part can be any geometry. Its own shapes suit posts, tiles,
+// trims and props. A hero, a creature or a subject seen close wants main forms of its own: make them with the engine
+// or your own arrays, and `m.mesh(name, geometry, { color, material })` makes them parts like any other.
+//
+//   subject                              tool (the create… and sdf… names are of '@egret/3d', the rest the kit's)
+//   flesh, creatures, folds, melted      createSdfGeometry3D(sdfUnion([sdfSphere, sdfCapsule, …], { smooth }))
+//   a form you can work out in numbers   createGeometry3D({ positions, indices, normals, colors, uvs })
+//   a body through rings, a horn         m.loft(ellipses), m.sweep(outline, path, colour, { scale, twist })
+//   a pipe, a rope, a strap, a rail      m.tube, m.sweep, createTubeGeometry3D(curve)
+//   a plate, a blade, a sign, a grille   m.extrude(outline, depth, colour, { bevel, steps, holes })
+//   a turned form, a bell, a ring        m.lathe, m.dome, createTorusGeometry3D
+//   cut stone, crystal                   m.rock, m.hull
+//   made things                          m.box, m.prism, m.taper, m.cone, m.ball, m.limb, m.wedge
+//   several as one, or fewer triangles   mergeGeometries3D, simplifyGeometry3D
 //
 //   import { defineModel } from '../kit/model3d.ts';
 //
@@ -15,7 +25,6 @@
 //     const deck = m.prism(0.5, 0.12, wood).on(shaft).name('deck');
 //     m.ring(6, 0.42, () => m.box(0.12, 0.16, 0.12, stone).on(deck).name('merlon')); // six round the deck
 //     m.box(0.7, 0.06, 0.06, brass).on(deck, { z: 0.1 }).sink(0.02).material('metal').name('bow'); // pressed in
-//     m.rock(0.5, 0.3, 0.4, stone, { seed: 2 }).beside(plinth, 'left').sink(0.1).ground().name('stone'); // facets
 //   });
 //
 //   export const soldier = (side: number, cloth: number) => defineModel('soldier-' + side, m => {
@@ -24,72 +33,62 @@
 //     const legs = m.group(leg, m.mirror('x', leg));                         // and the other leg
 //     const body = m.loft([[0,0,0,.24,.16],[0,.22,0,.18,.13],[0,.42,0,.22,.16],[0,.5,0,.15,.13]], cloth)
 //       .on(legs).sink(0.04).name('body');
-//     const head = m.ball(0.17, skin).smooth().on(body).sink().name('head');           // pressed in a fifth of itself
+//     const head = m.ball(0.17, skin, 2).smooth().on(body).sink().name('head');  // pressed in a fifth of itself
+//     m.mirror('x', m.ball(0.02, dark).onto(head, { from: 'front', at: { x: 0.06 } }).sink(0.01).name('eye'));
 //     m.cone(0.2, 0.18, steel, 8).on(head).sink(0.06).name('helmet');
 //     const arm = m.limb([0.2, 0.92, 0], [0.3, 0.6, 0.05], 0.06, cloth).name('arm');
 //     m.mirror('x', arm);
-//     m.box(0.05, 0.6, 0.02, steel).under(arm, { z: 0.04 }).sink(0.1).name('sword'); // held in the hand
 //   });
+//
+//   export const fox = defineModel('fox-head', m => {                          // a main form of its own
+//     const form = sdfUnion([sdfSphere(0.3), sdfCapsule([0, 0, 0], [0, -0.08, 0.42], 0.1)], { smooth: 0.15 });
+//     const head = m.mesh('head', createSdfGeometry3D(form, { triangles: 2500 }), { color: 0xc8703a }).ground()
+//       .tint((point, normal, color) => (normal[1] < -0.3 ? 0xf2e6d2 : color));
+//     const eye = m.ball(0.04, 0x111111).smooth().onto(head, { from: 'front', at: { x: 0.13, y: 0.1 } });
+//     m.mirror('x', eye.sink(0.02).name('eye'));                               // details set on its surface
+//     const ear = m.cone(0.1, 0.24, 0x5a3422, 16).smooth().onto(head, { from: [0.6, 1, 0], turn: true });
+//     m.mirror('x', ear.sink(0.05).name('ear'));
+//   }, { occlusion: 0.5 });
 //
 //   // In a scene: the stand-in of each tower is a thing of the model.
 //   wing.slot3d('tower-' + t.id, { width: 1.1, height: 1.9, depth: 1.1, fallback: () => arrowTower.add(game, { x, z }) });
 //
 // The rules:
-// - Y is up, a model stands on y = 0 at its middle (x = z = 0), and its front faces +z, towards the camera as a game
-//   starts. Give one that flies `{ floats: true }`. Sizes are in the world's units: a person about 1.6 high.
-// - Every part starts with the middle of its box at 0, 0, 0. Place it against another part: `.ground()`, `.on(base)`,
-//   `.under(top)`, `.beside(other, 'left' | 'right' | 'front' | 'back')`, `.alignTo(other, 'x', 'max')`. An offset
-//   moves it from there: `.on(base, { x: 0.2 })`. `.at(x, y, z)` and `.move(dx, dy, dz)` are for what has no part to
-//   stand against. `.sink(depth)` presses a part into the one it was placed against, so that round parts join
-//   without a crack; a ball on a body wants about a fifth of its size.
-// - Shape a part before placing it: `.turn(x, y, z)` in degrees and `.scale(...)` turn and size it about its middle,
-//   which moves its faces. `m.limb(from, to, ...)`, `m.tube(points, ...)` and `m.hull(corners, ...)` are the parts made
-//   where they are.
-// - Repeat instead of copying numbers: `m.mirror('x', arm)` adds the other side, `m.ring(n, radius, () => part)`
-//   copies a part round where it was made, `m.row(n, [dx, dy, dz], () => part)` in a row about it.
-// - `m.group(a, b, c)` moves, turns and names parts as one: build an arm, then place the arm. `m.all()` is every part
-//   made so far, to turn the whole model: a car a game drives towards −z is built facing +z, then `m.all().turn(0, 180, 0)`.
-// - Name every part (`.name('helmet')`): Wing checks each model after a playtest and names the part that floats loose,
-//   leaves a crack, hides inside another or sinks the model below its base, and sends a sheet of every model from four
-//   sides. `.apart()` marks a part meant to float, as a halo; `.held()` what a figure holds.
-// - Use the game's visual direction for colour, form and lighting. If `assets/style.png` exists, read it before
-//   the first model and compare it with the game in 5-style.png after each playtest.
-// - When a figure has a model sheet, build to its proportions. The sheet shows the figure three times side
-//   by side on a plain background, its front, its left side (facing the picture's left edge) and its back, as tall
-//   as each other with their soles on one line. `kind.paint(wing.asset('<id>-sheet'))` paints the model with the
-//   sheet, as a projector would, so its lines, folds and markings are on the model. Build it in the sheet's pose and
-//   proportions: after each playtest Wing lays the model's silhouette on the sheet's from the three sides and names
-//   the heights where it is wider or narrower, in 7-sheets.png. Mark what the figure holds and the sheet does not
-//   draw, as a sword or a lantern, with `.held()`: it keeps its colours and the check leaves it out. A game that
-//   builds a figure's meshes of its own, as a rig of bones, lays them on the picture with `kind.painting`. A figure
-//   already built keeps its pose, as a rig's moves all turn from it: draw its sheet in the pose Wing draws after each
-//   playtest, `views/<slot>-pose.png` in the folder of 6-models.png, which draws a painted figure painted.
-// - Establish the silhouette from the gameplay camera and the side, then shape joints and smaller details.
-//   Limit accents to the focal points. A recessed dark panel can suggest an opening at a distance.
-// - For a faceted stone, use `m.rock(w, h, d, colour, { seed })`. For a cut crystal, place the outer corners
-//   with `m.hull(corners, colour)`.
-// - `.material('metal')` makes a part shine as brass, iron or gold, `.material('gem')` as glass, ice or crystal; the
-//   rest is matte. Reuse materials to keep the draw count low, especially on repeated objects. A model is
-//   darker at its foot by default (`{ shade: 0.25 }`). Set shade to 0 to turn that gradient off.
-// - `worldLook(game, { bloom, occlusion, vignette, saturation, contrast })`, after `game.look(...)`, draws the world
-//   in the style picture's light: how strongly lamps and crystals glow, how dark the creases are.
-// - To separate a dark hero from a dark background, put the sun to one side, then add a cooler rim from behind:
+// - Y is up, a model stands on y = 0 at x = z = 0 and faces +z, towards the camera as a game starts; one that flies
+//   takes `{ floats: true }`. Sizes are in the world's units: a person is about 1.6 high.
+// - A part starts with the middle of its box at 0, 0, 0; `m.mesh`, `m.limb`, `m.tube`, `m.sweep` and `m.hull` make
+//   theirs where its corners are. Shape it first (`.turn` in degrees, `.scale`), then place it against another:
+//   `.ground()`, `.on(base, { x: 0.2 })`, `.under(top)`, `.beside(other, 'left')`, `.alignTo(other, 'x', 'max')`, and
+//   on a curved surface `.onto(head, { from: 'front', at: { x: 0.1 }, turn: true })`. `.sink(depth)` presses it into
+//   that part, so that round parts join without a crack. `.at` and `.move` are for what has nothing to stand against.
+// - Repeat instead of copying numbers: `m.mirror('x', arm)`, `m.ring(n, radius, () => part, { axis: 'z' })`,
+//   `m.row(n, [dx, dy, dz], () => part)`. `m.group(a, b)` places several as one; `m.all()` is every part so far: a car
+//   driven towards −z is built facing +z, then `m.all().turn(0, 180, 0)`.
+// - Name every part (`.name('helmet')`): after a playtest Wing names the part that floats loose, leaves a crack, hides
+//   in another or sinks below the base, and draws every model from four sides. `.apart()` marks what is meant to
+//   float, `.inside()` what is meant to be in another part, `.held()` what a figure holds.
+// - Curves look round with enough sides (up to 96; a ball up to detail 4) and `.smooth()`, or `{ smooth: true }` in
+//   defineModel's options for all of them. What a part asked for and did not get is in `kind.notes` and Wing's check.
+// - Colour: `.tint((point, normal, color) => colour, { split: 0.05 })` paints corner by corner, for patterns, wear and
+//   gradients. A model is darker at its foot (`{ shade: 0.25 }`), and `{ occlusion: 0.6 }` darkens its creases.
+// - `.material('metal')` shines as brass or iron, `.material('gem')` as glass or ice, the rest is matte; add
+//   `{ roughness, metallic }` for a finish of your own, or give a Material3D with your maps or shader. Each finish is
+//   a mesh and a draw, so use few. `.glow()` shines with its own colour, as a lamp.
+// - Spend triangles where the camera looks, on the silhouette first: about 1500 for scenery, 3000 for a prop, 8000 for
+//   a figure and 18000 for a hero seen close. Wing's check expects 3000 unless told: `{ budget: 8000 }`.
+// - Take colour, form and light from the game's visual direction: read `assets/style.png`, if there is one, before
+//   the first model and compare it with 5-style.png after each playtest.
+// - A figure with a model sheet (its front, left side and back in a row) is built in the sheet's pose and proportions;
+//   `kind.paint(wing.asset('<id>-sheet'))` lays the drawing on it. Wing compares the outlines in 7-sheets.png. What
+//   is `.held()`, glows or has uvs or a material of its own keeps its look; `kind.painting` is for a rig's own meshes.
+//   A figure already built keeps its pose: draw its sheet from `views/<slot>-pose.png` beside 6-models.png.
+// - After `game.look(...)`, `worldLook(game, { bloom, occlusion, vignette, saturation, contrast })` grades the world.
+//   To part a dark hero from a dark ground, light it from the side with a cooler rim behind:
 //   game.look({ sunFrom: [-6, 8, 5], sun: 0xffdbac, sky: 0xbad9ff });
 //   worldLook(game, { toneMapping: 'aces', shadowExtent: 8, rim: { from: [4, 3, -6], color: 0x8acbff, intensity: 1.2 } });
-//   Fit shadowExtent to half the play area around the camera target. Keep it wider for a long view.
-// - Use a few finishes. For example, `.material('metal', { roughness: 0.28, metallic: 0.6 })` gives a clean edge
-//   a sharper highlight than worn, rough metal. Parts with the same finish share their mesh.
-// - For curved silhouettes, loft a few ellipses [x, y, z, radiusX, radiusZ] from bottom to top. For example,
-//   `m.loft([[0,0,0,.2,.18],[.05,.4,0,.3,.25],[.3,.9,0,0,0]], brass).material('metal').ground()`.
-//   The sides are smooth by default. Use `{ smooth: false }` for facets or `.smooth(45)` to keep sharper creases.
-// - Choose detail at gameplay distance. Increase loft sides for a rounder silhouette and steps for smoother
-//   bends. A loft enforces its own triangle budget (up to 8192). Wing checks the whole model against 3000
-//   triangles by default. Set a different target in defineModel's third argument, e.g. `{ budget: 4500 }`.
-// - Things of a kind share its colours. A kind that looks different, as each side's soldiers, is a kind of its own
-//   (`soldier(side, TEAM[side])` above): `defineModel` is built once for each name it is given. `.glow()` makes a
-//   part shine with its own colour, as a lamp or a crystal.
-// - A model is one mesh for each finish: a part that moves of its own, as a turret that turns or a wheel that
-//   spins, is a kind of its own, added as a thing that follows its body.
+//   Fit shadowExtent to half the play area round the camera's target.
+// - Things of a kind share its meshes and colours, and `defineModel` builds each name once: what looks different, or
+//   moves of its own as a turret or a wheel does, is a kind of its own.
 import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
 import {
   Attribute3D,
@@ -104,6 +103,8 @@ import {
 } from '@egret/3d';
 
 export type Vec3 = readonly [number, number, number];
+/** Corners [x, y] round a flat shape, as seen from the front; its last corner joins its first. */
+export type Outline = readonly (readonly [number, number])[];
 /** Horizontal ellipse, from bottom to top. Two zero radii make a pointed end. */
 export type LoftSection = readonly [x: number, y: number, z: number, radiusX: number, radiusZ: number];
 
@@ -142,6 +143,16 @@ export interface ModelOptions {
    * from above and is lost among the things on the ground, so a model lit from its top reads as standing in it.
    */
   readonly shade?: number;
+  /**
+   * How much the creases between and within the parts darken, 0 to 1; 0 unless given. Worked out once, as the kind is
+   * built, into the vertex colours, so it costs nothing to draw on any device: 0.6 suits a close subject.
+   */
+  readonly occlusion?: number;
+  /**
+   * Smooths every round part that says nothing itself (prism, taper, cone, ball, dome, limb, tube, lathe) across bends
+   * of up to so many degrees, 50 for true, which leaves a post of six sides its edges.
+   */
+  readonly smooth?: boolean | number;
 }
 
 /**
@@ -159,6 +170,63 @@ export interface MaterialFinish {
   /** 0 for a dielectric such as enamel, 1 for solid metal. */
   readonly metallic?: number;
 }
+
+/** How `m.mesh` takes a geometry. */
+export interface MeshOptions {
+  /** RGB as 0xRRGGBB, times the geometry's own vertex colours. White unless given. */
+  readonly color?: number;
+  /** A finish of the kit, or a Material3D of the game's own. Parts of one material object share a mesh. */
+  readonly material?: MaterialKind | Material3D;
+  /** Makes new normals: true or the largest bend in degrees to blend across, false for flat faces. */
+  readonly smooth?: boolean | number;
+  /** False leaves its texture coordinates behind, so that a model sheet paints the part. */
+  readonly uvs?: boolean;
+}
+
+/** A value along a sweep: at its end, at each point of its path, or as a function of the share of its length. */
+export type Along<T> = T | readonly T[] | ((share: number) => T);
+
+export interface SweepOptions {
+  /** Degrees the outline turns about the path: one number for the end, a list for each point, or a function. */
+  readonly twist?: Along<number>;
+  /** The outline's size: one number for the end, a list for each point ([x, y] for each axis), or a function. 0 at an end is a tip. */
+  readonly scale?: number | readonly (number | readonly [number, number])[] | ((share: number) => number | readonly [number, number]);
+  /** Sides of a round bar, when the outline is a radius. 12 unless given. */
+  readonly sides?: number;
+  /** Rings between two points of the path, 4 unless given or more for a strong twist. 1 keeps straight runs with mitred corners. */
+  readonly steps?: number;
+  /** Close both ends with flat faces. Default true. */
+  readonly caps?: boolean;
+  /** Joins the last point of the path to its first. */
+  readonly closed?: boolean;
+  /** Blends the sides across bends of up to 60° or so many degrees; false keeps flat faces. Default true. */
+  readonly smooth?: boolean | number;
+  /** Which way the outline's y points where the path starts. World up unless given. */
+  readonly up?: Vec3;
+}
+
+export interface ExtrudeOptions {
+  /** Cuts the front and back rims, of the holes too, by so much. The outline keeps its size. */
+  readonly bevel?: number;
+  /** Cuts in the bevel: 1 is flat, more make it round, up to 8. */
+  readonly steps?: number;
+  /** Outlines cut through it, each inside the outline and clear of the others. */
+  readonly holes?: readonly Outline[];
+}
+
+export interface OntoOptions {
+  /** The side it is set on, or a direction from the base's middle: `[0, 1, 1]` is above and in front. 'top' unless given. */
+  readonly from?: Side | 'top' | 'bottom' | Vec3;
+  /** Where on that side: how far from the middle of the base's box. */
+  readonly at?: Offset;
+  /** How far it is pressed in. 0 unless given. */
+  readonly sink?: number;
+  /** Turns it with the surface: true turns the side of it that faces out, 'top' or another names the side to face out. */
+  readonly turn?: boolean | Side | 'top' | 'bottom';
+}
+
+/** The colour at a point of the model whose surface faces `normal`; `color` is the present one, linear. */
+export type Tint = (point: Vec3, normal: Vec3, color: Vec3) => number | Vec3;
 
 /** One extra directional light without shadows. Place it behind the subject as seen by the gameplay camera. */
 export interface RimLight {
@@ -218,14 +286,35 @@ interface PartData {
   glow: boolean;
   apart: boolean;
   held: boolean;
+  inside: boolean;
   material: MaterialKind;
   surface?: Required<MaterialFinish>;
+  /** A material of the game's own, instead of a finish of the kit. */
+  own?: Material3D;
   /** Largest bend in degrees across which to join normals. Absent or zero keeps flat faces. */
   smoothing?: number;
-  /** Position components before the flat end caps of a loft. */
+  /** Position components before the flat end caps of a loft or a sweep. */
   sideLength?: number;
-  /** Its triangles' corners, x, y and z in a row, in the model's space. */
+  /** A curved primitive, which the model's `smooth` option smooths. */
+  round?: boolean;
+  /** Weigh normals by area too, and keep a sharp tip's: kit version 5's shapes. */
+  careful?: boolean;
+  /** Its triangles' corners, x, y and z in a row, in the model's space; with an index, the corners it picks from. */
   points: number[];
+  index?: number[];
+  /** Normals of its own, for each corner of `points`. */
+  normals?: number[];
+  /** Linear colours for each corner, times `color`. */
+  tints?: number[];
+  /** Texture coordinates of its own, and a second set. */
+  uvs?: number[];
+  uvs1?: number[];
+  /** What the creases leave of each corner's light. */
+  dim?: number[];
+  /** Whether its geometry had tangents, for a normal map. */
+  tangents?: boolean;
+  /** What was made otherwise than asked. */
+  notes?: string[];
 }
 
 // The kit's own names live in this closure: Wing bundles a game's modules into one scope, where a top-level `ring`
@@ -238,8 +327,39 @@ const MATERIALS: Readonly<Record<MaterialKind, Required<MaterialFinish>>> = {
   metal: { roughness: 0.35, metallic: 0.8 },
   gem: { roughness: 0.15, metallic: 0 }
 };
-const clampSides = (sides: number, low: number, high: number): number =>
-  Math.max(low, Math.min(high, Math.round(Number.isFinite(sides) ? sides : low)));
+/** The version in the second line of this file, for Wing's checks of the models. */
+const KIT_VERSION = 5;
+/**
+ * Kits 1 to 4 made no more than 16 sides, 12 on a limb, a ball of detail 2 and a rock of 24 corners, and said nothing.
+ * Wing writes `true` here when it moves a game from one of them to this kit, so that its models stay as they are: set
+ * it to false for the limits below.
+ */
+const EARLIER_LIMITS = false;
+/** The most sides round a part. At 96 a circle that fills a phone's screen is within a pixel of round. */
+const MOST_SIDES = 96;
+/** The most triangles of one sweep, and of one part after a split. */
+const MOST_TRIANGLES = 20000;
+const SIDES: Readonly<Record<Side | 'top' | 'bottom', Vec3>> = {
+  'left': [-1, 0, 0],
+  'right': [1, 0, 0],
+  'front': [0, 0, 1],
+  'back': [0, 0, -1],
+  '-x': [-1, 0, 0],
+  '+x': [1, 0, 0],
+  '+z': [0, 0, 1],
+  '-z': [0, 0, -1],
+  'top': [0, 1, 0],
+  'bottom': [0, -1, 0]
+};
+/** What a part carries for each corner of `points`, and how many numbers each corner takes. */
+const CARRIED = [
+  ['points', 3],
+  ['normals', 3],
+  ['tints', 3],
+  ['uvs', 2],
+  ['uvs1', 2],
+  ['dim', 1]
+] as const;
 
 function fail(what: string): never {
   throw new Error(`model3d: ${what}`);
@@ -396,13 +516,48 @@ class ModelPiece {
   }
 
   /**
-   * Presses it into the piece it was last placed against (`on`, `under`, `beside`, `ground`) by `depth`, a fifth of
-   * its own size that way unless given, so that the two join without a crack.
+   * Sets it on the surface of `base`, where a ray from a side meets it first: an eye on a round head, a rivet on a
+   * curved plate, a horn on a brow. `{ from: 'front', at: { x: 0.1, y: 0.05 } }` looks from the front, so far from
+   * the middle of the base's box. `{ turn: 'top' }` turns its top to point out of the surface.
+   */
+  onto(base: ModelPiece, options: OntoOptions = {}): this {
+    const { from = 'top', at = {}, sink = 0, turn = false } = options;
+    const side = directionOf(from, 'onto');
+    const b = base.middle;
+    const through: Vec3 = [b[0] + (at.x ?? 0), b[1] + (at.y ?? 0), b[2] + (at.z ?? 0)];
+    finite(...through, sink);
+    const hit = struck(base.partsOf(), through, side);
+    if (!hit) {
+      const { min, max } = base.box;
+      const range = (['x', 'y', 'z'] as const).filter((_, k) => Math.abs(side[k]!) < 0.999).map(axis => {
+        const k = AXES[axis];
+        const say = (value: number): string => String(Math.round(value * 1000) / 1000);
+        return `${axis} ${say(at[axis] ?? 0)} (its box runs from ${say(min[k] - b[k])} to ${say(max[k] - b[k])})`;
+      });
+      const what = typeof from === 'string' ? from : `[${from.join(', ')}]`;
+      fail(`onto met nothing: ${base.partsOf()[0]?.name ?? 'the base'} has no surface seen from ${what} at ${range.join(', ')}`);
+    }
+    let out: Vec3 = side;
+    if (turn) {
+      const face = turn !== true ? directionOf(turn, 'onto') : typeof from === 'string' ? side : SIDES.top;
+      transformed(this.#parts, between(face, hit.normal), this.middle);
+      out = hit.normal;
+    }
+    const m = this.middle;
+    const low = reach(this.#parts, out)[0] - (m[0] * out[0] + m[1] * out[1] + m[2] * out[2]);
+    this.move(hit.point[0] - m[0] - out[0] * low, hit.point[1] - m[1] - out[1] * low, hit.point[2] - m[2] - out[2] * low);
+    this.#toward = [-out[0], -out[1], -out[2]];
+    return sink ? this.sink(sink) : this;
+  }
+
+  /**
+   * Presses it into the piece it was last placed against (`on`, `under`, `beside`, `onto`, `ground`) by `depth`, a
+   * fifth of its own size that way unless given, so that the two join without a crack.
    */
   sink(depth?: number): this {
     const [x, y, z] = this.#toward;
-    const along = x ? this.width : y ? this.height : this.depth;
-    const d = depth ?? along * 0.2;
+    const [low, high] = Number(!x) + Number(!y) + Number(!z) === 2 ? [0, x ? this.width : y ? this.height : this.depth] : reach(this.#parts, this.#toward);
+    const d = depth ?? (high - low) * 0.2;
     finite(d);
     return this.move(x * d, y * d, z * d);
   }
@@ -410,35 +565,15 @@ class ModelPiece {
   /** Turns it about the middle of its box, by angles in degrees about x, then y, then z. */
   turn(x = 0, y = 0, z = 0): this {
     finite(x, y, z);
-    return this.#transform(turning(x, y, z));
+    transformed(this.#parts, turning(x, y, z), this.middle);
+    return this;
   }
 
   /** Sizes it about the middle of its box: one number for all three axes, or one for each. */
   scale(x: number, y: number = x, z: number = x): this {
     finite(x, y, z);
     if (!x || !y || !z) fail('a scale of 0 leaves nothing');
-    return this.#transform([x, 0, 0, 0, y, 0, 0, 0, z]);
-  }
-
-  #transform(matrix: number[]): this {
-    const c = this.middle;
-    const det =
-      matrix[0]! * (matrix[4]! * matrix[8]! - matrix[5]! * matrix[7]!) -
-      matrix[1]! * (matrix[3]! * matrix[8]! - matrix[5]! * matrix[6]!) +
-      matrix[2]! * (matrix[3]! * matrix[7]! - matrix[4]! * matrix[6]!);
-    for (const part of this.#parts) {
-      const p = part.points;
-      for (let i = 0; i < p.length; i += 3) {
-        const x = p[i]! - c[0];
-        const y = p[i + 1]! - c[1];
-        const z = p[i + 2]! - c[2];
-        p[i] = matrix[0]! * x + matrix[1]! * y + matrix[2]! * z + c[0];
-        p[i + 1] = matrix[3]! * x + matrix[4]! * y + matrix[5]! * z + c[1];
-        p[i + 2] = matrix[6]! * x + matrix[7]! * y + matrix[8]! * z + c[2];
-      }
-      // A mirroring scale turns the faces inside out: they are turned back.
-      if (det < 0) for (let i = 0; i < p.length; i += 9) flip(p, i);
-    }
+    transformed(this.#parts, [x, 0, 0, 0, y, 0, 0, 0, z], this.middle);
     return this;
   }
 
@@ -448,16 +583,59 @@ class ModelPiece {
     return this;
   }
 
-  /** Colours it, every part of it, 0xRRGGBB. */
+  /** Colours it, every part of it, 0xRRGGBB. What a tint or a geometry's own vertex colours gave is multiplied by it. */
   color(color: number): this {
     for (const part of this.#parts) part.color = color;
     return this;
   }
 
-  /** Set the preset and optional finish for every part. Omitted properties return to the preset. */
-  material(kind: MaterialKind, finish: MaterialFinish = {}): this {
+  /**
+   * Colours it corner by corner: `paint(point, normal, color)` gives 0xRRGGBB, or linear [r, g, b] from 0 to 1, for
+   * each corner where it now is in the model. Stripes, wear on what faces up, a gradient, moss: no texture, no shader.
+   * A pattern finer than the triangles needs `{ split: 0.05 }`, the longest edge to leave.
+   */
+  tint(paint: Tint, options: { readonly split?: number } = {}): this {
+    if (typeof paint !== 'function') fail('tint needs a function of a point and a normal that gives a colour');
+    if (options.split !== undefined) this.split(options.split);
+    for (const part of this.#parts) {
+      const { normals } = arrays([part]);
+      const now = linear(part.color);
+      const p = part.points;
+      const tints: number[] = [];
+      for (let i = 0; i < p.length; i += 3) {
+        const present = [0, 1, 2].map(k => now[k]! * (part.tints?.[i + k] ?? 1)) as unknown as Vec3;
+        const given = paint([p[i]!, p[i + 1]!, p[i + 2]!], [normals[i]!, normals[i + 1]!, normals[i + 2]!], present);
+        const isHex = typeof given === 'number';
+        const good = isHex
+          ? Number.isInteger(given) && given >= 0 && given <= 0xffffff
+          : Array.isArray(given) && given.length === 3 && given.every(v => v >= 0 && v <= 1);
+        if (!good) fail(`the tint of ${part.name} gave ${typeof given === 'number' ? given : JSON.stringify(given)}: 0xRRGGBB, or linear [r, g, b] from 0 to 1`);
+        tints.push(...(isHex ? linear(given) : given));
+      }
+      part.tints = tints;
+      part.color = 0xffffff;
+    }
+    return this;
+  }
+
+  /** Cuts its triangles until no edge is longer than `length`, for a tint or `occlusion` to show between its corners. */
+  split(length: number): this {
+    if (!Number.isFinite(length) || length <= 0) fail('split needs the longest edge to leave, above 0');
+    for (const part of this.#parts) divide(part, length);
+    return this;
+  }
+
+  /**
+   * Set the preset and optional finish for every part. Omitted properties return to the preset. Or give it a Material3D
+   * of the game's own, with its textures and shader: its colours show when the material has `vertexColors: true`.
+   */
+  material(kind: MaterialKind | Material3D, finish: MaterialFinish = {}): this {
+    if (isMaterial(kind)) {
+      for (const part of this.#parts) part.own = kind;
+      return this;
+    }
     if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(MATERIALS, kind))
-      fail(`there is no material ${String(kind)}: matte, metal or gem`);
+      fail(`there is no material ${String(kind)}: matte, metal or gem, or a Material3D of the game's own`);
     if (!finish || typeof finish !== 'object' || Array.isArray(finish)) fail('a material finish needs an options object');
     const surface = { ...MATERIALS[kind] };
     for (const key of ['roughness', 'metallic'] as const) {
@@ -469,14 +647,26 @@ class ModelPiece {
     for (const part of this.#parts) {
       part.material = kind;
       part.surface = surface;
+      delete part.own;
     }
     return this;
   }
 
-  /** Blend normals within each part up to a bend of this many degrees. Zero restores flat faces. */
+  /**
+   * Blend normals within each part up to a bend of this many degrees. Zero restores flat faces. For every round part of
+   * a model at once: `defineModel(kind, build, { smooth: true })`.
+   */
   smooth(degrees = 60): this {
     if (!Number.isFinite(degrees) || degrees < 0 || degrees > 180) fail('smooth needs an angle from 0 to 180 degrees');
-    for (const part of this.#parts) part.smoothing = degrees;
+    for (const part of this.#parts) {
+      if (part.normals) {
+        // New normals for a geometry that brought its own: worked out from its faces.
+        unshare(part);
+        delete part.normals;
+        part.careful = true;
+      }
+      part.smoothing = degrees;
+    }
     return this;
   }
 
@@ -489,6 +679,12 @@ class ModelPiece {
   /** Marks it as meant to float apart from the rest, as a halo: Wing's check does not call it loose. */
   apart(): this {
     for (const part of this.#parts) part.apart = true;
+    return this;
+  }
+
+  /** Marks it as meant to lie inside another part, as a flame in its glass: Wing's check does not call it hidden. */
+  inside(): this {
+    for (const part of this.#parts) part.inside = true;
     return this;
   }
 
@@ -505,13 +701,32 @@ class ModelPiece {
 /** What builds a model: makes its parts and repeats them. Every part it makes is in the model. */
 class ModelBuilder {
   readonly #parts: PartData[] = [];
+  /** What the part about to be made was asked for and does not get. */
+  #notes: string[] = [];
 
-  #make(points: number[], color: number, name: string): ModelPiece {
+  #make(points: number[], color: number, name: string, more: Partial<PartData> = {}): ModelPiece {
     if (!points.length) fail(`a ${name} with no size`);
     for (const value of points) if (!Number.isFinite(value)) fail(`a ${name} of sizes that are not numbers`);
-    const part: PartData = { name, color, glow: false, apart: false, held: false, material: 'matte', points };
+    const part: PartData = { name, color, glow: false, apart: false, held: false, inside: false, material: 'matte', points, ...more };
+    if (this.#notes.length) part.notes = [...(part.notes ?? []), ...this.#notes];
+    this.#notes = [];
     this.#parts.push(part);
     return new ModelPiece([part]);
+  }
+
+  /** A count as a part can have it, from `low` to `high`, or to `earlier` under the limits of kits 1 to 4. */
+  #count(shape: string, unit: string, asked: number, low: number, high: number, earlier: number): number {
+    const most = EARLIER_LIMITS ? earlier : high;
+    const made = Math.max(low, Math.min(most, Math.round(Number.isFinite(asked) ? asked : low)));
+    if (Math.round(asked) !== made) {
+      const why = EARLIER_LIMITS && asked > most && most < high ? `, the most of the kit it was built with: EARLIER_LIMITS in the kit lifts it` : '';
+      this.#notes.push(`${shape} asked for ${unit} ${asked} and was made with ${made}${why}`);
+    }
+    return made;
+  }
+
+  #sides(shape: string, sides: number, low = 3, earlier = 16): number {
+    return this.#count(shape, 'sides', sides, low, MOST_SIDES, earlier);
   }
 
   /** Every part made, for the kit. */
@@ -519,40 +734,64 @@ class ModelBuilder {
     return this.#parts;
   }
 
+  /**
+   * A part of any shape, from a geometry the game made: createGeometry3D with its own corners, an SDF mesh, an engine
+   * tube, extrusion, lathe or torus, or several merged. It stands where its corners are, keeps its normals, its vertex
+   * colours and its uvs, and is placed, turned, sized, mirrored, copied and ringed as any other part. With
+   * `{ material: 'metal' }` it joins the kit's mesh of that finish; with a Material3D of the game's own it keeps that
+   * material, its textures and its shader. The geometry is copied: use it again, or dispose of it.
+   */
+  mesh(name: string, geometry: Geometry3D, options: MeshOptions = {}): ModelPiece {
+    if (typeof name !== 'string' || !name) fail("mesh needs the part's name, then its geometry: m.mesh('crest', geometry)");
+    const { color = 0xffffff, material, smooth, uvs = true } = options;
+    const { points, ...more } = taken(name, geometry);
+    if (!uvs) {
+      delete more.uvs;
+      delete more.uvs1;
+    }
+    const piece = this.#make(points, color, name, more);
+    if (material !== undefined) piece.material(material);
+    if (smooth !== undefined || !more.normals) piece.smooth(smooth === true || smooth === undefined ? 60 : smooth || 0);
+    return piece;
+  }
+
   /** A box; `bevel` cuts its edges at 45° by so much, which catches the light as a made thing does. */
   box(width: number, height: number, depth: number, color: number, options: { readonly bevel?: number } = {}): ModelPiece {
     finite(width, height, depth);
-    return this.#make(cuboid(Math.abs(width), Math.abs(height), Math.abs(depth), options.bevel ?? 0), color, 'box');
+    const bevel = options.bevel ?? 0;
+    const most = 0.45 * Math.min(Math.abs(width), Math.abs(height), Math.abs(depth));
+    if (bevel > most) this.#notes.push(`box asked for a bevel of ${bevel} and was made with ${Math.round(most * 1e4) / 1e4}`);
+    return this.#make(cuboid(Math.abs(width), Math.abs(height), Math.abs(depth), bevel), color, 'box');
   }
 
   /** An upright prism of `sides` (6 unless given) round `radius`: a post, a pillar, a drum, a wheel turned on its side. */
   prism(radius: number, height: number, color: number, sides = 6): ModelPiece {
     finite(radius, height);
-    return this.#make(frustum(Math.abs(radius), Math.abs(radius), Math.abs(height), clampSides(sides, 3, 16)), color, 'prism');
+    return this.#make(frustum(Math.abs(radius), Math.abs(radius), Math.abs(height), this.#sides('prism', sides)), color, 'prism', { round: true });
   }
 
   /** An upright prism narrowing from `bottom` to `top` radius: a tower, a trunk, a body. */
   taper(bottom: number, top: number, height: number, color: number, sides = 6): ModelPiece {
     finite(bottom, top, height);
-    return this.#make(frustum(Math.abs(bottom), Math.abs(top), Math.abs(height), clampSides(sides, 3, 16)), color, 'taper');
+    return this.#make(frustum(Math.abs(bottom), Math.abs(top), Math.abs(height), this.#sides('taper', sides)), color, 'taper', { round: true });
   }
 
   /** A cone, or a pyramid of few sides (`sides` 4): a roof, a spike, a hat. */
   cone(radius: number, height: number, color: number, sides = 6): ModelPiece {
     finite(radius, height);
-    return this.#make(frustum(Math.abs(radius), 0, Math.abs(height), clampSides(sides, 3, 16)), color, 'cone');
+    return this.#make(frustum(Math.abs(radius), 0, Math.abs(height), this.#sides('cone', sides)), color, 'cone', { round: true });
   }
 
-  /** A faceted ball: `detail` 0 is 20 faces, 1 (the default) 80, 2 is 320. Scale it for an egg or a head. */
+  /** A faceted ball: `detail` 0 is 20 faces, 1 (the default) 80, 2 is 320, up to 4 with 5120. Scale it for an egg or a head. */
   ball(radius: number, color: number, detail = 1): ModelPiece {
     finite(radius);
-    return this.#make(ball(Math.abs(radius), clampSides(detail, 0, 2)), color, 'ball');
+    return this.#make(ball(Math.abs(radius), this.#count('ball', 'detail', detail, 0, 4, 2)), color, 'ball', { round: true });
   }
 
   /** Half a ball standing on its flat side: a dome, a cap, a mound. */
   dome(radius: number, color: number, sides = 8): ModelPiece {
     finite(radius);
-    return this.#make(dome(Math.abs(radius), clampSides(sides, 4, 16)), color, 'dome');
+    return this.#make(dome(Math.abs(radius), this.#sides('dome', sides, 4)), color, 'dome', { round: true });
   }
 
   /**
@@ -573,7 +812,7 @@ class ModelBuilder {
     const axis = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     const length = Math.hypot(axis[0]!, axis[1]!, axis[2]!);
     if (length <= 0) fail('a limb from a point to the same point');
-    const points = frustum(Math.abs(radius), Math.abs(options.end ?? radius), length, clampSides(options.sides ?? 5, 3, 12));
+    const points = frustum(Math.abs(radius), Math.abs(options.end ?? radius), length, this.#sides('limb', options.sides ?? 5, 3, 12));
     // Turns +y onto the limb's direction, about the axis across both.
     const [ux, uy, uz] = [axis[0]! / length, axis[1]! / length, axis[2]! / length];
     const cos = uy;
@@ -599,7 +838,7 @@ class ModelBuilder {
       points[i + 1] = y + middle[1]!;
       points[i + 2] = z + middle[2]!;
     }
-    return this.#make(points, color, 'limb');
+    return this.#make(points, color, 'limb', { round: true });
   }
 
   /**
@@ -617,18 +856,40 @@ class ModelBuilder {
   lathe(outline: readonly (readonly [number, number])[], color: number, sides = 8): ModelPiece {
     if (!Array.isArray(outline) || outline.length < 2) fail('a lathe needs an outline of two points or more');
     for (const [r, y] of outline) finite(r, y);
-    return this.#make(centred(lathe(outline, clampSides(sides, 3, 16))), color, 'lathe');
+    return this.#make(centred(lathe(outline, this.#sides('lathe', sides))), color, 'lathe', { round: true });
   }
 
   /**
    * A flat outline of [x, y] points, drawn as seen from the front, made `depth` thick: a blade, a flag, a sign, a
-   * wing, a leaf. It faces +z; turn it to lay it down.
+   * wing, a leaf. It faces +z; turn it to lay it down. `{ bevel, steps }` cuts or rounds its rims, which catch the
+   * light, and `{ holes: [outline, …] }` cuts windows, slots and loops through it.
    */
-  extrude(outline: readonly (readonly [number, number])[], depth: number, color: number): ModelPiece {
+  extrude(outline: Outline, depth: number, color: number, options: ExtrudeOptions = {}): ModelPiece {
     if (!Array.isArray(outline) || outline.length < 3) fail('an extruded outline needs three points or more');
     for (const [x, y] of outline) finite(x, y);
     finite(depth);
-    return this.#make(centred(extrude(outline, Math.abs(depth))), color, 'extrude');
+    const { bevel = 0, steps = 1, holes = [] } = options;
+    if (!bevel && !holes.length) return this.#make(centred(extrude(outline, Math.abs(depth))), color, 'extrude');
+    const cuts = this.#count('extrude', 'steps', steps, 1, 8, 8);
+    const { points, bevel: made } = plate(outline, holes, Math.abs(depth), bevel, cuts);
+    if (made < bevel) this.#notes.push(`extrude asked for a bevel of ${bevel} and was made with ${Math.round(made * 1e4) / 1e4}, the most its shape has room for`);
+    const piece = this.#make(centred(points), color, 'extrude', { careful: true });
+    return cuts > 1 ? piece.smooth(50) : piece;
+  }
+
+  /**
+   * A closed outline of [x, y] corners, or a radius for a round bar, carried along a curve through the points of
+   * `path`: a horn, a blade with a twist, a strap, a rail, a root, a braid. The outline can turn and change size on
+   * the way (`twist`, `scale`), and its corners stay corners. Its y points up where the path starts; on a path that
+   * starts straight up it points to the back, with x still to the right. It is made where the path is.
+   */
+  sweep(outline: Outline | number, path: readonly Vec3[], color: number, options: SweepOptions = {}): ModelPiece {
+    const bar = typeof outline === 'number' ? this.#sides('sweep', options.sides ?? 12, 3, MOST_SIDES) : 0;
+    const { points, sideLength, folded } = swept(bar ? round(Math.abs(outline as number), bar) : (outline as Outline), path, options);
+    if (folded !== undefined) this.#notes.push(`sweep folds into itself near point ${folded} of its path, which bends tighter there than its outline is wide`);
+    const piece = this.#make(points, color, 'sweep', { sideLength, careful: true });
+    const { smooth = true } = options;
+    return smooth === false ? piece : piece.smooth(smooth === true ? 60 : smooth);
   }
 
   /**
@@ -645,11 +906,11 @@ class ModelBuilder {
   /**
    * A stone of facets cut at random, `width` × `height` × `depth`: a rock, a boulder, a cliff's block, an island's
    * underside. The same `seed` cuts the same stone, so give each stone of a pile its own. More `corners`, more and
-   * smaller facets: 6 to 24, 9 unless given.
+   * smaller facets: 6 to 48, 9 unless given.
    */
   rock(width: number, height: number, depth: number, color: number, options: { readonly seed?: number; readonly corners?: number } = {}): ModelPiece {
     finite(width, height, depth);
-    const count = clampSides(options.corners ?? 9, 6, 24);
+    const count = this.#count('rock', 'corners', options.corners ?? 9, 6, 48, 24);
     let state = Math.floor(Number.isFinite(options.seed) ? options.seed! : 1) >>> 0 || 1;
     const random = (): number => {
       state = (state + 0x6d2b79f5) >>> 0;
@@ -688,9 +949,17 @@ class ModelBuilder {
     return this.#make(points, color, 'rock');
   }
 
-  /** A tube through points of the model, of limbs joined by small balls: a pipe, a rope, a tail, a handle. */
+  /**
+   * A tube through points of the model, of limbs joined by small balls: a pipe, a rope, a tail, a handle. With more than
+   * 12 sides it is one skin with mitred corners. `m.sweep(radius, points, color)` carries it along a curve instead.
+   */
   tube(points: readonly Vec3[], radius: number, color: number, sides = 5): ModelPiece {
     if (!Array.isArray(points) || points.length < 2) fail('a tube needs two points or more');
+    if (sides > 12 && !EARLIER_LIMITS) {
+      const count = this.#sides('tube', sides);
+      const { sideLength, points: skin } = swept(round(Math.abs(radius), count), points, { steps: 1 });
+      return this.#make(skin, color, 'tube', { sideLength, careful: true, round: true });
+    }
     const pieces: ModelPiece[] = [];
     for (let i = 0; i + 1 < points.length; i++) pieces.push(this.limb(points[i]!, points[i + 1]!, radius, color, { sides }));
     for (let i = 1; i + 1 < points.length; i++) pieces.push(this.ball(radius, color, 0).at(...points[i]!));
@@ -711,7 +980,9 @@ class ModelBuilder {
   copy(piece: ModelPiece): ModelPiece {
     return new ModelPiece(
       piece.partsOf().map(part => {
-        const copy = { ...part, points: [...part.points] };
+        const copy = { ...part };
+        for (const [key] of CARRIED) if (part[key]) copy[key] = part[key].slice();
+        if (part.index) copy.index = part.index.slice();
         this.#parts.push(copy);
         return copy;
       })
@@ -723,22 +994,43 @@ class ModelBuilder {
     const k = AXES[axis];
     const copies = pieces.flatMap(piece => [...this.copy(piece).partsOf()]);
     for (const part of copies) {
-      for (let i = k; i < part.points.length; i += 3) part.points[i] = -part.points[i]!;
-      for (let i = 0; i < part.points.length; i += 9) flip(part.points, i);
+      for (const values of [part.points, part.normals ?? []])
+        for (let i = k; i < values.length; i += 3) values[i] = -values[i]!;
+      turnOver(part);
     }
     return new ModelPiece(copies);
   }
 
   /**
    * `count` pieces round where `make` makes each, `radius` out from it, each turned to face out unless
-   * `{ turn: false }`: battlements, petals, legs, spokes. `start` turns the first, in degrees.
+   * `{ turn: false }`: battlements, petals, legs, spokes. `start` turns the first, in degrees. The ring lies flat, its
+   * first piece at the front; `{ axis: 'z' }` stands it up facing the front, as a dial or a wheel, `'x'` facing the
+   * side, and a direction `[x, y, z]` any way: its first piece is then at the top, so make the piece pointing up.
    */
-  ring(count: number, radius: number, make: (index: number) => ModelPiece, options: { readonly turn?: boolean; readonly start?: number } = {}): ModelPiece {
+  ring(
+    count: number,
+    radius: number,
+    make: (index: number) => ModelPiece,
+    options: { readonly turn?: boolean; readonly start?: number; readonly axis?: Axis | Vec3 } = {}
+  ): ModelPiece {
     finite(count, radius);
     const pieces: ModelPiece[] = [];
+    const { axis = 'y' } = options;
+    const a = typeof axis !== 'string' ? directionOf(axis, 'ring') : axis === 'x' ? SIDES.right : axis === 'z' ? SIDES.front : null;
+    if (!a && axis !== 'y') fail(`ring has no axis ${String(axis)}: 'x', 'y', 'z' or a direction [x, y, z]`);
     for (let i = 0; i < Math.max(1, Math.round(count)); i++) {
       const angle = (options.start ?? 0) + (i * 360) / Math.max(1, Math.round(count));
       const piece = make(i);
+      if (a) {
+        // The top of the ring, or its front when it lies flat, turned about the axis.
+        const first = Math.abs(a[1]) > 0.999 ? SIDES.front : SIDES.top;
+        const along = first[0] * a[0] + first[1] * a[1] + first[2] * a[2];
+        const turned = about(a, (angle * Math.PI) / 180);
+        const out = unit(times(turned, [first[0] - a[0] * along, first[1] - a[1] * along, first[2] - a[2] * along]));
+        if (options.turn !== false) transformed(piece.partsOf(), turned, piece.middle);
+        pieces.push(piece.move(out[0] * radius, out[1] * radius, out[2] * radius));
+        continue;
+      }
       if (options.turn !== false) piece.turn(0, angle, 0);
       const rad = (angle * Math.PI) / 180;
       pieces.push(piece.move(Math.sin(rad) * radius, 0, Math.cos(rad) * radius));
@@ -1227,6 +1519,686 @@ function turning(x: number, y: number, z: number): number[] {
   ];
 }
 
+const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const across = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+/** A vector turned by a matrix of 3 × 3 in rows. */
+const times = (m: readonly number[], v: Vec3): Vec3 => [
+  m[0]! * v[0] + m[1]! * v[1] + m[2]! * v[2],
+  m[3]! * v[0] + m[4]! * v[1] + m[5]! * v[2],
+  m[6]! * v[0] + m[7]! * v[1] + m[8]! * v[2]
+];
+
+/** Turned about a unit axis by an angle in radians, anticlockwise as seen from the axis's tip. */
+function about([x, y, z]: Vec3, angle: number): number[] {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const t = 1 - c;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+
+/** The shortest turn from one unit direction to another. */
+function between(a: Vec3, b: Vec3): number[] {
+  const axis = across(a, b);
+  const sin = Math.hypot(...axis);
+  // Opposite directions: half a turn about any axis across them.
+  if (sin < 1e-9) return about(unit(Math.abs(a[1]) < 0.9 ? [-a[2], 0, a[0]] : [1, 0, 0]), dot(a, b) > 0 ? 0 : Math.PI);
+  return about(unit(axis), Math.atan2(sin, dot(a, b)));
+}
+
+function directionOf(value: unknown, method: string): Vec3 {
+  if (typeof value === 'string' && Object.prototype.hasOwnProperty.call(SIDES, value)) return SIDES[value as keyof typeof SIDES];
+  if (Array.isArray(value) && value.length === 3 && value.every(Number.isFinite) && Math.hypot(...value) > 0) return unit(value as unknown as Vec3);
+  return fail(`${method} has no side ${JSON.stringify(value)}: 'top', 'front', 'left' and so on, or a direction [x, y, z]`);
+}
+
+/** How far parts reach along a direction, from the lowest corner to the highest. */
+function reach(parts: readonly PartData[], [x, y, z]: Vec3): [number, number] {
+  let [low, high] = [Infinity, -Infinity];
+  for (const { points } of parts)
+    for (let i = 0; i < points.length; i += 3) {
+      const along = points[i]! * x + points[i + 1]! * y + points[i + 2]! * z;
+      low = Math.min(low, along);
+      high = Math.max(high, along);
+    }
+  return [low, high];
+}
+
+/** Turns and sizes parts by a matrix of 3 × 3 in rows about `c`, their own normals by its inverse transpose. */
+function transformed(parts: readonly PartData[], m: readonly number[], c: Vec3): void {
+  const [a, b, d, e, f, g, h, i, j] = m as unknown as [number, number, number, number, number, number, number, number, number];
+  // The inverse transpose but for the determinant's size, which the length of a normal does not need.
+  const cofactors = [f * j - g * i, g * h - e * j, e * i - f * h, d * i - b * j, a * j - d * h, b * h - a * i, b * g - d * f, d * e - a * g, a * f - b * e];
+  const mirrored = a * cofactors[0]! + b * cofactors[1]! + d * cofactors[2]! < 0;
+  for (const part of parts) {
+    const p = part.points;
+    for (let k = 0; k < p.length; k += 3) {
+      const x = p[k]! - c[0];
+      const y = p[k + 1]! - c[1];
+      const z = p[k + 2]! - c[2];
+      p[k] = a * x + b * y + d * z + c[0];
+      p[k + 1] = e * x + f * y + g * z + c[1];
+      p[k + 2] = h * x + i * y + j * z + c[2];
+    }
+    const n = part.normals;
+    if (n)
+      for (let k = 0; k < n.length; k += 3) {
+        const turned = unit(times(cofactors, [n[k]!, n[k + 1]!, n[k + 2]!]));
+        for (let v = 0; v < 3; v++) n[k + v] = mirrored ? -turned[v]! : turned[v]!;
+      }
+    // A mirroring scale turns the faces inside out: they are turned back.
+    if (mirrored) turnOver(part);
+  }
+}
+
+/** Turns every triangle of a part to face the other way, what its corners carry with them. */
+function turnOver(part: PartData): void {
+  const { index } = part;
+  if (index) {
+    for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2]!, index[i + 1]!];
+    return;
+  }
+  for (const [key, size] of CARRIED) {
+    const values = part[key];
+    if (values)
+      for (let i = 0; i < values.length; i += 3 * size)
+        for (let k = i + size; k < i + 2 * size; k++) [values[k], values[k + size]] = [values[k + size]!, values[k]!];
+  }
+}
+
+/** The numbers of an indexed part's corners, triangle by triangle. */
+function picked(values: ArrayLike<number>, index: readonly number[], size: number): number[] {
+  const out: number[] = [];
+  for (const at of index) for (let k = 0; k < size; k++) out.push(values[at * size + k]!);
+  return out;
+}
+
+/** Gives each triangle of an indexed part corners of its own. */
+function unshare(part: PartData): PartData {
+  const { index } = part;
+  if (index) for (const [key, size] of CARRIED) if (part[key]) part[key] = picked(part[key], index, size);
+  delete part.index;
+  return part;
+}
+
+/** A part's triangles, nine numbers each. */
+const cornersOf = (part: PartData): readonly number[] => (part.index ? picked(part.points, part.index, 3) : part.points);
+
+/** Where a ray from the side `d` towards `through` first meets parts, and how the surface faces there. */
+function struck(parts: readonly PartData[], through: Vec3, d: Vec3): { readonly point: Vec3; readonly normal: Vec3 } | undefined {
+  const [low, high] = reach(parts, d);
+  const near = Math.max(1e-9, (high - low) * 1e-6);
+  let best = -Infinity;
+  let normal: Vec3 = [0, 0, 0];
+  for (const part of parts) {
+    const p = cornersOf(part);
+    for (let i = 0; i < p.length; i += 9) {
+      const a: Vec3 = [p[i]!, p[i + 1]!, p[i + 2]!];
+      const u = minus([p[i + 3]!, p[i + 4]!, p[i + 5]!], a);
+      const v = minus([p[i + 6]!, p[i + 7]!, p[i + 8]!], a);
+      const n = across(u, v);
+      const face = dot(n, d);
+      const size = Math.hypot(...n);
+      if (Math.abs(face) <= size * 1e-9) continue;
+      const s = minus(through, a);
+      const q = across(s, d);
+      const [s1, s2] = [-dot(v, q) / face, dot(u, q) / face];
+      if (s1 < -1e-9 || s2 < -1e-9 || s1 + s2 > 1 + 1e-9) continue;
+      const along = -dot(s, n) / face;
+      if (along < best - near) continue;
+      // Faces that meet under the ray, as at the top of a ball or on a ridge, count together.
+      const kept: Vec3 = along > best + near ? [0, 0, 0] : normal;
+      const sign = face < 0 ? -1 / size : 1 / size;
+      normal = [kept[0] + n[0] * sign, kept[1] + n[1] * sign, kept[2] + n[2] * sign];
+      best = Math.max(best, along);
+    }
+  }
+  if (best === -Infinity) return undefined;
+  return { point: [through[0] + d[0] * best, through[1] + d[1] * best, through[2] + d[2] * best], normal: unit(normal) };
+}
+
+const isMaterial = (value: unknown): value is Material3D =>
+  typeof (value as Material3D | undefined)?.shading === 'string' && typeof (value as Material3D).clone === 'function';
+
+/** What a part takes from an engine geometry: copies of its corners, its index and what each corner carries. */
+function taken(name: string, geometry: Geometry3D): Partial<PartData> & { points: number[] } {
+  const given = geometry as unknown as { readonly [key: string]: unknown } | null | undefined;
+  if (typeof given?.getAttribute !== 'function')
+    fail(
+      `mesh '${name}' needs a Geometry3D: ${
+        given?.geometry
+          ? 'give it the .geometry of that'
+          : typeof given?.distance === 'function'
+            ? 'make one of the shape with createSdfGeometry3D(shape)'
+            : given?.positions
+              ? 'make one of the arrays with createGeometry3D({ positions, indices })'
+              : 'createGeometry3D, createSdfGeometry3D and the engine\'s other builders make one'
+      }`
+    );
+  if (geometry.topology !== 'triangles')
+    fail(`mesh '${name}' is made of ${geometry.topology}, and a part needs triangles: createTubeGeometry3D or m.tube gives a line its thickness`);
+  if (geometry.getAttribute('joints') || geometry.getAttribute('weights'))
+    fail(`mesh '${name}' is skinned, and a part does not bend: add the rig as an object of its own, or remove its joints and weights attributes to take it as it stands`);
+  const count = geometry.getAttribute('position')?.count ?? 0;
+  const index = geometry.index?.data;
+  const corners = index ? index.length : count;
+  const whole = corners - (corners % 3);
+  if (!count || !whole) fail(`mesh '${name}' has no ${count ? 'triangles' : 'positions'}`);
+  // Corners no triangle uses would count in the part's box, and place it wrongly: they stay behind.
+  const used = new Uint8Array(count);
+  for (let i = 0; i < whole; i++) {
+    const at = index ? index[i]! : i;
+    if (at >= count) fail(`mesh '${name}' has an index past its last corner`);
+    used[at] = 1;
+  }
+  const order: number[] = [];
+  const place = new Uint32Array(count);
+  for (let i = 0; i < count; i++) if (used[i]) place[i] = order.push(i) - 1;
+  const read = (key: string, size: number): number[] | undefined => {
+    const attribute = geometry.getAttribute(key);
+    if (!attribute) return undefined;
+    const { data, itemSize, normalized } = attribute;
+    if (itemSize < size || attribute.count < count) fail(`mesh '${name}' has ${attribute.count} ${key} of ${itemSize} numbers for its ${count} corners`);
+    const signed = data instanceof Int8Array || data instanceof Int16Array || data instanceof Int32Array;
+    const most = normalized && !(data instanceof Float32Array) ? 2 ** (data.BYTES_PER_ELEMENT * 8 - (signed ? 1 : 0)) - 1 : 1;
+    return order.flatMap(at =>
+      Array.from({ length: size }, (_, k) => {
+        const value = data[at * itemSize + k]! / most;
+        if (!Number.isFinite(value)) fail(`mesh '${name}' has a ${key} that is not a number`);
+        return value;
+      })
+    );
+  };
+  const notes: string[] = [];
+  if (geometry.morphTargets.length) notes.push('mesh left its morph targets behind: a part stands still');
+  const color = geometry.getAttribute('color');
+  if (color && color.itemSize > 3 && read('color', 4)!.some((value, i) => i % 4 === 3 && value < 0.999))
+    notes.push('mesh left the alpha of its vertex colours behind');
+  const made: Partial<PartData> & { points: number[] } = { points: read('position', 3)! };
+  if (index) made.index = Array.from(index.subarray(0, whole), at => place[at]!);
+  const [normals, tints, uvs, uvs1] = [read('normal', 3), read('color', 3), read('uv', 2), read('uv1', 2)];
+  if (normals) made.normals = normals;
+  if (tints) made.tints = tints;
+  if (uvs) made.uvs = uvs;
+  if (uvs1) made.uvs1 = uvs1;
+  if (geometry.getAttribute('tangent')) made.tangents = true;
+  if (notes.length) made.notes = notes;
+  if (!normals) unshare(made as PartData);
+  return made;
+}
+
+/**
+ * Cuts a part's triangles across the middle of every edge longer than `length`, until none is. An edge is cut the same
+ * way from both sides, so no crack opens; what the corners carry is blended along it.
+ */
+function divide(part: PartData, length: number): void {
+  // The highlights stay as they are: the normals are made before the cut.
+  if (part.smoothing && !part.normals) part.normals = Array.from(arrays([part]).normals);
+  const sides = part.index ? undefined : part.sideLength;
+  unshare(part);
+  const keys = CARRIED.filter(([key]) => part[key]);
+  type Corner = readonly number[];
+  type Triangle = readonly [Corner, Corner, Corner];
+  const corner = (at: number): Corner => keys.flatMap(([key, size]) => part[key]!.slice(at * size, (at + 1) * size));
+  const read = (from: number, to: number): Triangle[] => {
+    const out: Triangle[] = [];
+    for (let i = from / 3; i < to / 3; i += 3) out.push([corner(i), corner(i + 1), corner(i + 2)]);
+    return out;
+  };
+  const middle = (a: Corner, b: Corner): Corner => a.map((value, k) => (value + b[k]!) / 2);
+  const long = (a: Corner, b: Corner): boolean => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) > length;
+  let groups = [read(0, sides ?? part.points.length), read(sides ?? part.points.length, part.points.length)];
+  for (;;) {
+    let total = 0;
+    let cuts = 0;
+    for (const group of groups)
+      for (const [a, b, c] of group) {
+        const n = Number(long(a, b)) + Number(long(b, c)) + Number(long(c, a));
+        total += 1 + n;
+        cuts += n;
+      }
+    if (!cuts) break;
+    if (total > MOST_TRIANGLES) {
+      (part.notes ??= []).push(`split to ${length} stopped before ${MOST_TRIANGLES} triangles`);
+      break;
+    }
+    groups = groups.map(group =>
+      group.flatMap(([a, b, c]): Triangle[] => {
+        const [ab, bc, ca] = [long(a, b) && middle(a, b), long(b, c) && middle(b, c), long(c, a) && middle(c, a)];
+        if (ab && bc && ca) return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]];
+        if (ab && bc) return [[b, bc, ab], [a, ab, bc], [a, bc, c]];
+        if (bc && ca) return [[c, ca, bc], [b, bc, ca], [b, ca, a]];
+        if (ca && ab) return [[a, ab, ca], [c, ca, ab], [c, ab, b]];
+        if (ab) return [[a, ab, c], [ab, b, c]];
+        if (bc) return [[b, bc, a], [bc, c, a]];
+        if (ca) return [[c, ca, b], [ca, a, b]];
+        return [[a, b, c]];
+      })
+    );
+  }
+  const all = groups.flat(2);
+  let at = 0;
+  for (const [key, size] of keys) {
+    part[key] = all.flatMap(values => values.slice(at, at + size));
+    at += size;
+  }
+  const n = part.normals;
+  if (n)
+    for (let i = 0; i < n.length; i += 3) [n[i], n[i + 1], n[i + 2]] = unit([n[i]!, n[i + 1]!, n[i + 2]!]);
+  if (sides !== undefined) part.sideLength = groups[0]!.length * 9;
+}
+
+/** A round outline, for a bar or a tube. */
+const round = (radius: number, sides: number): Outline =>
+  Array.from({ length: sides }, (_, i) => {
+    const angle = ((i + 0.5) * Math.PI * 2) / sides;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius] as const;
+  });
+
+type Flat = readonly [number, number];
+/** Twice the area of the triangle a, b, c, above 0 when it runs anticlockwise. */
+const bend = (a: Flat, b: Flat, c: Flat): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const same = (a: Flat, b: Flat): boolean => a[0] === b[0] && a[1] === b[1];
+const areaOf = (outline: Outline): number =>
+  outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % outline.length]![1] - outline[(i + 1) % outline.length]![0] * y, 0) / 2;
+
+/** An outline without repeated corners, anticlockwise, or clockwise for a hole. */
+function cleaned(outline: Outline, what: string, hole = false): Flat[] {
+  if (!Array.isArray(outline)) fail(`${what} needs a list of [x, y] corners`);
+  for (const corner of outline) {
+    if (!Array.isArray(corner) || corner.length < 2) fail(`${what} needs a list of [x, y] corners`);
+    finite(corner[0], corner[1]);
+  }
+  const kept = (outline as Flat[]).filter((corner, i) => !same(corner, outline[(i + 1) % outline.length]!));
+  if (kept.length < 3 || kept.length > 512) fail(`${what} needs 3 to 512 corners that differ`);
+  if (crossing([kept])) fail(`${what} crosses itself`);
+  const area = areaOf(kept);
+  if (!area) fail(`${what} has no area`);
+  return area < 0 === hole ? kept : [...kept].reverse();
+}
+
+/** Whether edges a–b and c–d cross, or with `touch` meet at all. */
+function meets(a: Flat, b: Flat, c: Flat, d: Flat, touch: boolean): boolean {
+  if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0])) return false;
+  if (Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) return false;
+  const [p, q, r, s] = [bend(a, b, c), bend(a, b, d), bend(c, d, a), bend(c, d, b)];
+  return touch ? p * q <= 0 && r * s <= 0 : p * q < 0 && r * s < 0;
+}
+
+/** Whether any two edges of outlines cross. */
+function crossing(outlines: readonly Outline[]): boolean {
+  // In order from the left: an edge that starts past another's right end needs no look.
+  const edges = outlines.flatMap(outline =>
+    outline.map((a, i) => {
+      const b = outline[(i + 1) % outline.length]!;
+      return { a, b, from: Math.min(a[0], b[0]), to: Math.max(a[0], b[0]) };
+    })
+  );
+  edges.sort((p, q) => p.from - q.from);
+  return edges.some(({ a, b, to }, i) => {
+    for (let j = i + 1; j < edges.length && edges[j]!.from <= to; j++) if (meets(a, b, edges[j]!.a, edges[j]!.b, false)) return true;
+    return false;
+  });
+}
+
+/** Whether a point is within an outline. */
+const within = (p: Flat, outline: Outline): boolean =>
+  outline.reduce((inside, a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0] ? !inside : inside;
+  }, false);
+
+/**
+ * The triangles of an anticlockwise outline with clockwise holes, as corners counted through all of them: each hole is
+ * joined to the outline by a cut to the nearest corner in sight, and ears are cut off what is then one outline. Every
+ * triangle turns the outline's way, so together they cover it once. Undefined when no ear is left to cut.
+ */
+function filled(outlines: readonly Outline[]): [number, number, number][] | undefined {
+  const all = outlines.flat();
+  let from = 0;
+  const loops = outlines.map(outline => outline.map(() => from++));
+  const loop = loops[0]!;
+  const at = (i: number): Flat => all[i]!;
+  // From the right: nothing still waiting stands between the rightmost corner of the rightmost hole and the outline.
+  const rightward = (a: number, b: number): number => at(b)[0] - at(a)[0];
+  const waiting = loops.slice(1).map(hole => {
+    const first = hole.indexOf([...hole].sort(rightward)[0]!);
+    return [...hole.slice(first), ...hole.slice(0, first)];
+  });
+  waiting.sort((a, b) => rightward(a[0]!, b[0]!));
+  while (waiting.length) {
+    const hole = waiting.shift()!;
+    const sees = (v: number, l: number): boolean => {
+      const [p, q] = [at(v), at(loop[l]!)];
+      const [before, after] = [at(loop[(l + loop.length - 1) % loop.length]!), at(loop[(l + 1) % loop.length]!)];
+      const [left, right] = [bend(before, q, p) > 0, bend(q, after, p) > 0];
+      if (bend(before, q, after) > 0 ? !(left && right) : !(left || right)) return false;
+      return ![loop, hole, ...waiting].some(ring =>
+        ring.some((w, i) => {
+          const [a, b] = [at(w), at(ring[(i + 1) % ring.length]!)];
+          return !same(a, p) && !same(b, p) && !same(a, q) && !same(b, q) && meets(p, q, a, b, true);
+        })
+      );
+    };
+    let cut: { readonly k: number; readonly l: number } | undefined;
+    for (let k = 0; k < hole.length && !cut; k++) {
+      const [x, y] = at(hole[k]!);
+      const far = loop.map(w => Math.hypot(at(w)[0] - x, at(w)[1] - y));
+      const l = loop.map((_, i) => i).sort((a, b) => far[a]! - far[b]!).find(i => sees(hole[k]!, i));
+      if (l !== undefined) cut = { k, l };
+    }
+    if (!cut) return undefined;
+    loop.splice(cut.l + 1, 0, ...hole.slice(cut.k), ...hole.slice(0, cut.k + 1), loop[cut.l]!);
+  }
+  const out: [number, number, number][] = [];
+  const least = Math.abs(areaOf(outlines[0]!)) * 1e-12;
+  const near = (k: number): [number, number, number] => [loop[(k + loop.length - 1) % loop.length]!, loop[k]!, loop[(k + 1) % loop.length]!];
+  const turn = (k: number): number => bend(...(near(k).map(at) as [Flat, Flat, Flat]));
+  // Only a corner that bends in can lie in an ear.
+  const inward = loop.map((_, k) => turn(k) <= least);
+  for (let k = 0, missed = 0; loop.length > 2; ) {
+    k %= loop.length;
+    const ear = near(k);
+    const [a, b, c] = ear.map(at) as [Flat, Flat, Flat];
+    const free = !inward[k] && !loop.some((i, n) => {
+      if (!inward[n]) return false;
+      const p = at(i);
+      return bend(a, b, p) >= 0 && bend(b, c, p) >= 0 && bend(c, a, p) >= 0 && !same(p, a) && !same(p, b) && !same(p, c);
+    });
+    if (!free && missed++ < loop.length) {
+      k++;
+      continue;
+    }
+    // With no ear left, a corner on a straight edge, or at the end of a cut, adds nothing: it goes.
+    const gone = free ? k : loop.findIndex((_, i) => Math.abs(turn(i)) <= least);
+    if (gone < 0) return undefined;
+    if (free) out.push(ear);
+    loop.splice(gone, 1);
+    inward.splice(gone, 1);
+    for (const i of [gone - 1, gone]) {
+      const n = (i + loop.length) % loop.length;
+      inward[n] = turn(n) <= least;
+    }
+    // On to the corner after the next: ears cut one beside the other make a fan of slivers.
+    k = gone + 1;
+    missed = 0;
+  }
+  return out;
+}
+
+/** An outline moved to its left by `by`, edge by edge, which is into the material on every edge of a plate. */
+function inset(outline: Outline, by: number): Flat[] {
+  const n = outline.length;
+  const normal = (i: number): Flat => {
+    const [[ax, ay], [bx, by]] = [outline[(i + n) % n]!, outline[(i + 1) % n]!];
+    const l = Math.hypot(bx - ax, by - ay);
+    return [(ay - by) / l, (bx - ax) / l];
+  };
+  return outline.map(([x, y], i) => {
+    const [a, b] = [normal(i - 1), normal(i)];
+    const k = by / Math.max(1e-6, 1 + a[0] * b[0] + a[1] * b[1]);
+    return [x + (a[0] + b[0]) * k, y + (a[1] + b[1]) * k];
+  });
+}
+
+/** An outline made `depth` thick, with holes cut through it and its rims cut back, as far as the shape has room. */
+function plate(outline: Outline, holes: readonly Outline[], depth: number, bevel: number, steps: number): { points: number[]; bevel: number } {
+  finite(bevel);
+  if (bevel < 0) fail('extrude needs a bevel of 0 or more');
+  if (!Array.isArray(holes)) fail('extrude needs a list of holes, each a list of [x, y] corners');
+  const rim = cleaned(outline, 'an extruded outline');
+  const rings = [rim, ...holes.map((hole, i) => cleaned(hole, `hole ${i + 1} of an extrusion`, true))];
+  if (crossing(rings)) fail('the holes of an extrusion cross each other or its outline');
+  holes.forEach((_, i) => {
+    if (!rings[i + 1]!.every(corner => within(corner, rim))) fail(`hole ${i + 1} of an extrusion reaches out of its outline`);
+    if (rings.some((other, j) => j > 0 && j !== i + 1 && within(rings[i + 1]![0]!, other))) fail(`hole ${i + 1} of an extrusion lies in another hole`);
+  });
+  // The bevel shrinks until every edge of the cut-back faces still runs its way and none crosses another.
+  const face = (by: number): { rings: Flat[][]; triangles: [number, number, number][] } | undefined => {
+    const cut = by ? rings.map(ring => inset(ring, by)) : rings;
+    const kept = cut.every((ring, r) =>
+      ring.every((a, i) => {
+        const [b, c, d] = [ring[(i + 1) % ring.length]!, rings[r]![i]!, rings[r]![(i + 1) % ring.length]!];
+        return (b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) > 0;
+      })
+    );
+    if (!kept || crossing(cut)) return undefined;
+    const triangles = filled(cut);
+    return triangles && { rings: cut, triangles };
+  };
+  let made = Math.min(bevel, depth * 0.49);
+  let front = face(made);
+  for (let tries = 0; !front && tries < 24; tries++) front = face((made *= 0.8));
+  if (!front) front = face((made = 0));
+  if (!front) return fail('the outline of an extrusion could not be cut into triangles: its edges touch each other');
+  // From the back to the front: how far in and how far along each ring of corners lies.
+  const levels: [number, number][] = [];
+  for (let k = made ? steps : 0; k >= 0; k--) levels.push([made * (1 - Math.cos((k / steps) * (Math.PI / 2))), -depth / 2 + made * (1 - Math.sin((k / steps) * (Math.PI / 2)))]);
+  for (const [by, z] of [...levels].reverse()) levels.push([by, -z]);
+  const points: number[] = [];
+  const corners = front.rings.flat();
+  for (const [a, b, c] of front.triangles) {
+    const [p, q, r] = [corners[a]!, corners[b]!, corners[c]!];
+    tri(points, [p[0], p[1], depth / 2], [q[0], q[1], depth / 2], [r[0], r[1], depth / 2]);
+    tri(points, [p[0], p[1], -depth / 2], [r[0], r[1], -depth / 2], [q[0], q[1], -depth / 2]);
+  }
+  rings.forEach((ring, r) => {
+    const layers = levels.map(([by, z], k) => ({ z, ring: !made || k === 0 || k === levels.length - 1 ? front.rings[r]! : by ? inset(ring, by) : ring }));
+    for (let k = 0; k + 1 < layers.length; k++) {
+      const [low, high] = [layers[k]!, layers[k + 1]!];
+      for (let i = 0; i < ring.length; i++) {
+        const j = (i + 1) % ring.length;
+        const at = (layer: typeof low, n: number): Vec3 => [layer.ring[n]![0], layer.ring[n]![1], layer.z];
+        quad(points, at(low, i), at(low, j), at(high, j), at(high, i));
+      }
+    }
+  });
+  return { points, bevel: made };
+}
+
+/** A value along a sweep at a point of its path, `u` counted in points and `share` in length. */
+function along(value: number | readonly number[] | ((share: number) => number), first: number, u: number, share: number): number {
+  if (typeof value === 'function') return value(share);
+  if (typeof value === 'number') return first + (value - first) * share;
+  const i = Math.min(Math.floor(u), value.length - 2);
+  const t = u - i;
+  const slope = (k: number): number => (k < 0 || k + 1 >= value.length ? NaN : value[k + 1]! - value[k]!);
+  const s = slope(i);
+  // As a loft's outline: at a turn the tangent stops before it overshoots.
+  const join = (v: number): number => (Number.isNaN(v) ? s : v * s <= 0 ? 0 : (2 * v * s) / (v + s));
+  return value[i]! + t * t * (3 - 2 * t) * s + t * (1 - t) * ((1 - t) * join(slope(i - 1)) - t * join(slope(i + 1)));
+}
+
+/**
+ * A closed outline carried along a path. The path is a centripetal Catmull-Rom curve, which passes its points without
+ * loops; each ring of corners lies across it halfway between the runs on both sides, drawn out by as much as a mitre
+ * needs. The outline's frame is carried from ring to ring by two reflections (Wang et al., 2008), which turn it no more
+ * than the path does, so it never flips. On a closed path what turn is left over is spread along it.
+ */
+function swept(outline: Outline, path: readonly Vec3[], options: SweepOptions): { points: number[]; sideLength: number; folded?: number } {
+  let shape = cleaned(outline, 'the outline of a sweep');
+  const { closed = false, caps = true, up } = options;
+  if (!Array.isArray(path)) fail('sweep needs a list of points [x, y, z] for its path');
+  const through = (path as readonly Vec3[]).map((point): Vec3 => {
+    if (!Array.isArray(point) || point.length !== 3) fail('sweep needs a list of points [x, y, z] for its path');
+    finite(...(point as Vec3));
+    return point as unknown as Vec3;
+  });
+  if (closed && through.length > 1 && !Math.hypot(...minus(through[0]!, through[through.length - 1]!))) through.pop();
+  const n = through.length;
+  if (n < (closed ? 3 : 2)) fail(`sweep needs ${closed ? 'three points or more for a closed path' : 'two points or more'}`);
+  const { twist = 0, scale = 1 } = options;
+  if (twist) {
+    // A wide side that twists is a saddle, which two triangles a ring would show as teeth: it is cut across.
+    const wide = 0.18 * Math.max(...[0, 1].map(k => Math.max(...shape.map(corner => corner[k]!)) - Math.min(...shape.map(corner => corner[k]!))));
+    shape = shape.flatMap(([x, y], i) => {
+      const [nx, ny] = shape[(i + 1) % shape.length]!;
+      const cuts = Math.ceil(Math.hypot(nx - x, ny - y) / wide);
+      return Array.from({ length: cuts }, (_, k): Flat => [x + ((nx - x) * k) / cuts, y + ((ny - y) * k) / cuts]);
+    });
+  }
+  const lists = [twist, scale].filter(Array.isArray);
+  if (lists.some(list => list.length !== n)) fail(`sweep needs a twist and a scale for each of its ${n} points, when they are lists`);
+  const runs = closed ? n : n - 1;
+  const straight = n === 2 && !twist && typeof scale !== 'function';
+  const strong = typeof twist === 'number' ? Math.ceil(Math.abs(twist) / 15 / runs) : 0;
+  const steps = options.steps ?? (straight ? 1 : Math.max(4, strong));
+  if (!Number.isInteger(steps) || steps < 1 || steps > 256) fail('sweep needs 1 to 256 whole steps between two points');
+  const count = runs * steps + (closed ? 0 : 1);
+  const total = 2 * shape.length * runs * steps;
+  if (total > MOST_TRIANGLES) fail(`sweep needs ${total} triangles, over ${MOST_TRIANGLES}: give it fewer steps, points or corners`);
+
+  // The curve: each point of the path, and what lies between two of them.
+  const point = (i: number): Vec3 => {
+    if (closed) return through[(i + n) % n]!;
+    const [end, next] = i < 0 ? [through[0]!, through[1]!] : [through[n - 1]!, through[n - 2]!];
+    return i < 0 || i >= n ? [2 * end[0] - next[0], 2 * end[1] - next[1], 2 * end[2] - next[2]] : through[i]!;
+  };
+  const centres: Vec3[] = [];
+  for (let i = 0; i < runs; i++) {
+    const [a, b, c, d] = [point(i - 1), point(i), point(i + 1), point(i + 2)];
+    const [ab, bc, cd] = [Math.sqrt(Math.hypot(...minus(b, a))), Math.sqrt(Math.hypot(...minus(c, b))), Math.sqrt(Math.hypot(...minus(d, c)))];
+    if (!bc) fail(`points ${i + 1} and ${((i + 1) % n) + 1} of a sweep's path are the same`);
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      centres.push(
+        [0, 1, 2].map(v => {
+          if (!k) return b[v]!;
+          const chord = c[v]! - b[v]!;
+          const start = ab ? bc * ((b[v]! - a[v]!) / ab - (c[v]! - a[v]!) / (ab + bc)) + chord : chord;
+          const end = cd ? bc * ((d[v]! - c[v]!) / cd - (d[v]! - b[v]!) / (bc + cd)) + chord : chord;
+          const mixed = b[v]! + t * t * (3 - 2 * t) * chord + t * (1 - t) * ((1 - t) * start - t * end);
+          return steps === 1 ? b[v]! : mixed;
+        }) as unknown as Vec3
+      );
+    }
+  }
+  if (!closed) centres.push(through[n - 1]!);
+  const shares = [0];
+  const heading: Vec3[] = [];
+  for (let i = 0; i < (closed ? count : count - 1); i++) {
+    const run = minus(centres[(i + 1) % count]!, centres[i]!);
+    const length = Math.hypot(...run);
+    if (!length) fail("a sweep's path stands still: two of its points are the same");
+    shares.push(shares[i]! + length);
+    heading.push(unit(run));
+  }
+  const whole = shares[shares.length - 1]!;
+
+  // The rings: which way the path runs through each, and the frame the outline is drawn in.
+  const before = (i: number): Vec3 => heading[closed ? (i + count - 1) % count : Math.max(0, i - 1)]!;
+  const after = (i: number): Vec3 => heading[closed ? i % count : Math.min(count - 2, i)]!;
+  const ways = centres.map((_, i) => {
+    const [a, b] = [before(i), after(i)];
+    const sum: Vec3 = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    if (Math.hypot(...sum) < 0.15) fail(`a sweep's path turns back on itself at point ${Math.round(i / steps) + 1}`);
+    return unit(sum);
+  });
+  const first = ways[0]!;
+  const upward: Vec3 = up ?? (Math.abs(first[1]) > 0.99 ? [0, 0, first[1] > 0 ? -1 : 1] : [0, 1, 0]);
+  finite(...upward);
+  const right = across(upward, first);
+  if (Math.hypot(...right) < 1e-3 * Math.hypot(...upward) || !Math.hypot(...upward)) fail("a sweep's up points along its path: give it another");
+  const rights: Vec3[] = [unit(right)];
+  for (let i = 1; i < count + (closed ? 1 : 0); i++) {
+    const [r, from, to] = [rights[i - 1]!, ways[i - 1]!, ways[i % count]!];
+    const mirror = (v: Vec3, wall: Vec3): Vec3 => {
+      const k = (2 * dot(v, wall)) / dot(wall, wall);
+      return [v[0] - wall[0] * k, v[1] - wall[1] * k, v[2] - wall[2] * k];
+    };
+    const step = minus(centres[i % count]!, centres[i - 1]!);
+    const [r1, t1] = [mirror(r, step), mirror(from, step)];
+    const last = minus(to, t1);
+    const carried = Math.hypot(...last) > 1e-9 ? mirror(r1, last) : r1;
+    // Kept square to the path against the rounding of many rings.
+    const off = dot(carried, to);
+    rights.push(unit([carried[0] - to[0] * off, carried[1] - to[1] * off, carried[2] - to[2] * off]));
+  }
+  const tall0 = across(first, rights[0]!);
+  const left = closed ? Math.atan2(dot(rights[count]!, tall0), dot(rights[count]!, rights[0]!)) : 0;
+
+  // The outline as it is drawn at a share of the way, turned and sized.
+  const sizes = Array.isArray(scale) ? [0, 1].map(k => (scale as readonly (number | Flat)[]).map(v => (typeof v === 'number' ? v : v[k as 0 | 1]))) : undefined;
+  const loop = <T,>(list: readonly T[]): readonly T[] => (closed ? [...list, list[0]!] : list);
+  const drawn = (i: number): { corners: Flat[]; tip: boolean } => {
+    const [u, share] = [i / steps, shares[i]! / whole];
+    const angle = (along(Array.isArray(twist) ? loop(twist) : (twist as number), 0, u, share) * Math.PI) / 180 - left * share;
+    const given = typeof scale === 'function' ? scale(share) : undefined;
+    const [sx, sy] = [0, 1].map(k => {
+      if (sizes) return along(loop(sizes[k]!), 1, u, share);
+      if (typeof scale === 'number') return along(scale, 1, u, share);
+      return typeof given === 'number' ? given : given?.[k as 0 | 1] ?? NaN;
+    }) as [number, number];
+    finite(angle, sx, sy);
+    const tip = Math.abs(sx) < 1e-6 && Math.abs(sy) < 1e-6;
+    if (tip ? closed || (i > 0 && i < count - 1) : sx <= 0 || sy <= 0) fail('sweep needs a scale above 0, or 0 at an end of an open path for a tip');
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    return { corners: shape.map(([x, y]) => [x * sx * c - y * sy * s, x * sx * s + y * sy * c]), tip };
+  };
+  const sections = Array.from({ length: count + (closed ? 1 : 0) }, (_, i) => drawn(i));
+  // A closed sweep ends on its first ring, corner on corner, perhaps some corners on.
+  let shift = 0;
+  if (closed) {
+    const [start, end] = [sections[0]!.corners, sections[count]!.corners];
+    // The frame at the end is ahead of the first by what is left over, which the twist took back.
+    const [c, s] = [Math.cos(left), Math.sin(left)];
+    const met = end.map(([x, y]): Flat => [x * c - y * s, x * s + y * c]);
+    const near = Math.max(...shape.map(([x, y]) => Math.hypot(x, y))) * 1e-3;
+    shift = start.findIndex((_, k) => met.every(([x, y], j) => Math.hypot(x - start[(j + k) % start.length]![0], y - start[(j + k) % start.length]![1]) < near));
+    if (shift < 0) fail('a closed sweep must end as it starts: its scale is the same at both, and its twist turns the outline onto itself, as 90 does a square');
+  }
+  const rings = centres.map((centre, i): Vec3[] => {
+    const [x, t] = [rights[i]!, ways[i]!];
+    const y = across(t, x);
+    const [a, b] = [before(i), after(i)];
+    const out = minus(b, a);
+    const size = Math.hypot(...out);
+    const half = Math.sqrt(Math.max(0, 1 - (size * size) / 4));
+    const wider = size > 1e-6 ? Math.min(3, 1 / half) - 1 : 0;
+    const side = unit(out);
+    return sections[i]!.corners.map(([u, v]) => {
+      const p: Vec3 = [x[0] * u + y[0] * v, x[1] * u + y[1] * v, x[2] * u + y[2] * v];
+      const more = wider * dot(p, side);
+      return [centre[0] + p[0] + side[0] * more, centre[1] + p[1] + side[1] * more, centre[2] + p[2] + side[2] * more];
+    });
+  });
+  const m = shape.length;
+  const points: number[] = [];
+  let folded: number | undefined;
+  for (let i = 0; i < runs * steps; i++) {
+    const [low, high] = [rings[i]!, rings[(i + 1) % count]!];
+    const [startTip, endTip] = [sections[i]!.tip, sections[(i + 1) % count]!.tip];
+    const turned = i + 1 === count ? shift : 0;
+    const way = heading[i]!;
+    for (let j = 0; j < m; j++) {
+      const k = (j + 1) % m;
+      const [a, b, c, d] = [low[j]!, low[k]!, high[(k + turned) % m]!, high[(j + turned) % m]!];
+      if (startTip) tri(points, a, c, d);
+      else if (endTip) tri(points, a, b, c);
+      // The shorter way across keeps a twisted side from folding in.
+      else if (Math.hypot(...minus(b, d)) < 0.999 * Math.hypot(...minus(a, c))) {
+        tri(points, a, b, d);
+        tri(points, b, c, d);
+      } else quad(points, a, b, c, d);
+      if (folded === undefined && dot(minus(d, a), way) < -1e-9 * whole) folded = Math.round(i / steps) + 1;
+    }
+  }
+  const sideLength = points.length;
+  if (caps && !closed) {
+    const lid = filled([shape]);
+    if (!lid) fail('the outline of a sweep could not be cut into triangles: its edges touch each other');
+    const [low, high] = [rings[0]!, rings[count - 1]!];
+    for (const [a, b, c] of lid) {
+      if (!sections[0]!.tip) tri(points, low[a]!, low[c]!, low[b]!);
+      if (!sections[count - 1]!.tip) tri(points, high[a]!, high[b]!, high[c]!);
+    }
+  }
+  return { points, sideLength, ...(folded === undefined ? {} : { folded }) };
+}
+
 /** A colour as seen on screen, in the linear values the renderer lights. */
 function linear(color: number): [number, number, number] {
   const channel = (value: number): number => {
@@ -1235,6 +2207,15 @@ function linear(color: number): [number, number, number] {
   };
   const hex = Number.isInteger(color) && color >= 0 && color <= 0xffffff ? color : 0xcccccc;
   return [channel((hex >> 16) & 255), channel((hex >> 8) & 255), channel(hex & 255)];
+}
+
+/** The colour on screen of linear values, as 0xRRGGBB. */
+function hexOf(rgb: ArrayLike<number>): number {
+  const channel = (value: number): number => {
+    const c = Math.max(0, Math.min(1, value));
+    return Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255);
+  };
+  return channel(rgb[0]!) * 65536 + channel(rgb[1]!) * 256 + channel(rgb[2]!);
 }
 
 /** How a model darkens from its top to its foot: the share it loses there, and where its foot and top are. */
@@ -1249,18 +2230,23 @@ const UNSHADED: Shading = { shade: 0, foot: 0, height: 1 };
 /**
  * Corners can share a normal only through a smooth two-face edge of this part. A shared point alone, an
  * open or non-manifold edge, a sharp crease and a loft's cap keep separate fans. Weight by corner angle
- * so splitting a quad across a different diagonal does not pull the highlight to one side.
+ * so splitting a quad across a different diagonal does not pull the highlight to one side. A `careful` part's faces
+ * weigh by their area too, so a wide face beside a narrow bevel stays flat, and where the faces round a corner lean
+ * too far apart to have one normal, as at the tip of a spike, each keeps its own.
  */
 function smoothNormals(part: PartData, normals: Float32Array, start: number): void {
   const p = part.points;
   const count = (part.sideLength ?? p.length) / 3;
   const threshold = Math.cos(part.smoothing! * Math.PI / 180) - 1e-6;
   const ids = new Map<string, number>();
+  // The seam of an engine's sphere meets to within rounding, not to the last bit.
+  const grain = part.careful ? 1e-5 * Math.max(1e-9, ...[SIDES.right, SIDES.top, SIDES.front].map(way => reach([part], way)).map(([low, high]) => high - low)) : 0;
+  const near = (value: number): number => (grain ? Math.round(value / grain) : value);
   const vertex = new Uint32Array(count);
   const parent = new Uint32Array(count);
   for (let i = 0; i < count; i++) {
     const at = i * 3;
-    const key = p[at] + ',' + p[at + 1] + ',' + p[at + 2];
+    const key = near(p[at]!) + ',' + near(p[at + 1]!) + ',' + near(p[at + 2]!);
     if (!ids.has(key)) ids.set(key, ids.size);
     vertex[i] = ids.get(key)!;
     parent[i] = i;
@@ -1295,6 +2281,7 @@ function smoothNormals(part: PartData, normals: Float32Array, start: number): vo
     parent[root(next(i))] = root(j);
   }
   const sums = new Float64Array(count * 3);
+  const weights = new Float64Array(count);
   for (let i = 0; i < count; i++) {
     const a = i * 3;
     const b = next(i) * 3;
@@ -1302,23 +2289,30 @@ function smoothNormals(part: PartData, normals: Float32Array, start: number): vo
     const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!;
     const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
     const cross = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-    const angle = Math.atan2(cross, ux * vx + uy * vy + uz * vz);
+    const angle = Math.atan2(cross, ux * vx + uy * vy + uz * vz) * (part.careful ? cross : 1);
     const r = root(i) * 3;
+    weights[r / 3] = weights[r / 3]! + angle;
     for (let k = 0; k < 3; k++) sums[r + k] = sums[r + k]! + angle * normals[start + a + k]!;
   }
   for (let i = 0; i < count; i++) {
     const r = root(i) * 3;
     const length = Math.hypot(sums[r]!, sums[r + 1]!, sums[r + 2]!);
-    if (length > 1e-10) for (let k = 0; k < 3; k++) normals[start + i * 3 + k] = sums[r + k]! / length;
+    if (part.careful && length < 0.78 * weights[r / 3]!) continue;
+    if (length > (part.careful ? 0 : 1e-10)) for (let k = 0; k < 3; k++) normals[start + i * 3 + k] = sums[r + k]! / length;
   }
 }
 
+interface MeshData {
+  readonly positions: Float32Array;
+  readonly normals: Float32Array;
+  readonly colors: Float32Array;
+  readonly uvs?: Float32Array;
+  readonly uvs1?: Float32Array;
+  readonly indices?: Uint32Array;
+}
+
 /** One mesh's arrays from parts: corners, normals and colours, each corner darker the nearer the foot. */
-function arrays(
-  parts: readonly PartData[],
-  shading: Shading = UNSHADED,
-  smooth = true
-): { positions: Float32Array; normals: Float32Array; colors: Float32Array } {
+function arrays(parts: readonly PartData[], shading: Shading = UNSHADED, smooth = true): MeshData {
   const total = parts.reduce((sum, part) => sum + part.points.length, 0);
   const positions = new Float32Array(total);
   const normals = new Float32Array(total);
@@ -1331,36 +2325,74 @@ function arrays(
   for (const part of parts) {
     const rgb = linear(part.color);
     const p = part.points;
-    for (let i = 0; i < p.length; i += 9) {
-      const ux = p[i + 3]! - p[i]!;
-      const uy = p[i + 4]! - p[i + 1]!;
-      const uz = p[i + 5]! - p[i + 2]!;
-      const vx = p[i + 6]! - p[i]!;
-      const vy = p[i + 7]! - p[i + 1]!;
-      const vz = p[i + 8]! - p[i + 2]!;
-      let nx = uy * vz - uz * vy;
-      let ny = uz * vx - ux * vz;
-      let nz = ux * vy - uy * vx;
-      const l = Math.hypot(nx, ny, nz) || 1;
-      [nx, ny, nz] = [nx / l, ny / l, nz / l];
-      for (let corner = 0; corner < 3; corner++) {
-        const o = at + i + corner * 3;
-        positions[o] = p[i + corner * 3]!;
-        positions[o + 1] = p[i + corner * 3 + 1]!;
-        positions[o + 2] = p[i + corner * 3 + 2]!;
-        normals[o] = nx;
-        normals[o + 1] = ny;
-        normals[o + 2] = nz;
-        const light = lit(p[i + corner * 3 + 1]!);
-        colors[o] = rgb[0] * light;
-        colors[o + 1] = rgb[1] * light;
-        colors[o + 2] = rgb[2] * light;
+    for (let i = 0; i < p.length; i += 3) {
+      const light = lit(p[i + 1]!);
+      const dim = part.dim?.[i / 3] ?? 1;
+      for (let k = 0; k < 3; k++) {
+        positions[at + i + k] = p[i + k]!;
+        colors[at + i + k] = rgb[k as 0 | 1 | 2] * light * dim * (part.tints?.[i + k] ?? 1);
       }
     }
-    if (smooth && part.smoothing) smoothNormals(part, normals, at);
+    if (part.normals) normals.set(part.normals, at);
+    else {
+      for (let i = 0; i < p.length; i += 9) {
+        const ux = p[i + 3]! - p[i]!;
+        const uy = p[i + 4]! - p[i + 1]!;
+        const uz = p[i + 5]! - p[i + 2]!;
+        const vx = p[i + 6]! - p[i]!;
+        const vy = p[i + 7]! - p[i + 1]!;
+        const vz = p[i + 8]! - p[i + 2]!;
+        const nx = uy * vz - uz * vy;
+        const ny = uz * vx - ux * vz;
+        const nz = ux * vy - uy * vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        for (let k = 0; k < 9; k += 3) {
+          normals[at + i + k] = nx / l;
+          normals[at + i + k + 1] = ny / l;
+          normals[at + i + k + 2] = nz / l;
+        }
+      }
+      if (smooth && part.smoothing) smoothNormals(part, normals, at);
+    }
     at += p.length;
   }
-  return { positions, normals, colors };
+  // Only what some part brought is in the mesh: a kit shape beside it has none of it, and sits at 0, 0 of a texture.
+  const placed = (key: 'uvs' | 'uvs1'): Float32Array | undefined => {
+    if (!parts.some(part => part[key])) return undefined;
+    const out = new Float32Array((total / 3) * 2);
+    let start = 0;
+    for (const part of parts) {
+      if (part[key]) out.set(part[key], (start / 3) * 2);
+      start += part.points.length;
+    }
+    return out;
+  };
+  const [uvs, uvs1] = [placed('uvs'), placed('uvs1')];
+  let indices: Uint32Array | undefined;
+  if (parts.some(part => part.index)) {
+    indices = new Uint32Array(parts.reduce((sum, part) => sum + cornerCount(part), 0));
+    let start = 0;
+    let next = 0;
+    for (const part of parts) {
+      for (let i = 0; i < cornerCount(part); i++) indices[next++] = start + (part.index ? part.index[i]! : i);
+      start += part.points.length / 3;
+    }
+  }
+  return { positions, normals, colors, ...(uvs && { uvs }), ...(uvs1 && { uvs1 }), ...(indices && { indices }) };
+}
+
+/** How many corners a part's triangles have, three each. */
+const cornerCount = (part: PartData): number => part.index?.length ?? part.points.length / 3;
+
+/** A part's colour as one, what its corners average, for Wing to compare with the style picture. */
+function averageOf(part: PartData): number {
+  const base = part.own && !part.own.vertexColors ? [1, 1, 1] : linear(part.color);
+  const tints = part.own && !part.own.vertexColors ? undefined : part.tints;
+  return hexOf(base.map((value, k) => {
+    let sum = 0;
+    if (tints) for (let i = k; i < tints.length; i += 3) sum += tints[i]!;
+    return value * (part.own?.color[k] ?? 1) * (tints ? sum / (tints.length / 3) : 1);
+  }));
 }
 
 function surfaceOf(part: PartData): Required<MaterialFinish> {
@@ -1371,6 +2403,307 @@ function surfaceOf(part: PartData): Required<MaterialFinish> {
 function materialOf(part: PartData): Material3D {
   if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
   return createStandardMaterial3D({ vertexColors: true, ...surfaceOf(part) });
+}
+
+// ---- Creases darkened as a kind is built ----
+//
+// Each corner looks along rays spread evenly over the half of space its surface faces, no farther than a fifth of the
+// model. What they meet near by takes light from it. A grid of the model's triangles keeps the search to the few in a
+// ray's way, and the work is counted, never timed, so that a model looks the same on every device. One that would take
+// more than the counts below looks less far; past that it keeps its plain shading and says so in the kind's notes.
+
+/** Rays of all corners together, before each corner gets fewer. */
+const OCCLUSION_RAYS = 45000;
+/** Triangles above which nothing is darkened, and corners that differ in place. */
+const OCCLUSION_TRIANGLES = 40000;
+const OCCLUSION_CORNERS = 24000;
+/** Triangles and grid cells to look at in all. */
+const OCCLUSION_WORK = 4000000;
+
+/** Numbers whole keys below 2 ** 53 in the order they first come, for up to `most` of them. */
+function numbered(most: number): { readonly of: (key: number) => number; readonly count: () => number } {
+  const size = 2 ** Math.ceil(Math.log2(most * 2 + 2));
+  const keys = new Float64Array(size).fill(-1);
+  const ids = new Int32Array(size);
+  let count = 0;
+  return {
+    of: key => {
+      let at = Math.imul((key % 4294967296) ^ Math.imul(key / 4294967296, 0x85ebca6b), 0x9e3779b1) & (size - 1);
+      while (keys[at] !== key) {
+        if (keys[at] === -1) {
+          keys[at] = key;
+          ids[at] = count++;
+          break;
+        }
+        at = (at + 1) & (size - 1);
+      }
+      return ids[at]!;
+    },
+    count: () => count
+  };
+}
+
+/** Sets `dim` on every part whose mesh reads vertex colours. Returns why it did not, if so. */
+function occlude(groups: readonly { readonly parts: readonly PartData[]; readonly data: MeshData; readonly reads: boolean }[], strength: number): string | undefined {
+  // What stands in the light: every triangle that does not glow, as a corner and two edges.
+  const casting = groups.filter(group => !group.parts[0]!.glow);
+  const count = casting.reduce((sum, { parts }) => sum + parts.reduce((n, part) => n + cornerCount(part) / 3, 0), 0);
+  if (!count) return undefined;
+  if (count > OCCLUSION_TRIANGLES) return `occlusion was left out: the model has ${count} triangles, over ${OCCLUSION_TRIANGLES}`;
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const { data } of casting)
+    for (let i = 0; i < data.positions.length; i++) {
+      min[i % 3] = Math.min(min[i % 3]!, data.positions[i]!);
+      max[i % 3] = Math.max(max[i % 3]!, data.positions[i]!);
+    }
+  const size = Math.max(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+  if (!(size > 0)) return undefined;
+  const skin = size * 1e-4;
+
+  // Corners in one place are one corner, so that a corner's own faces never shade it.
+  const all = groups.reduce((sum, { data }) => sum + data.positions.length / 3, 0);
+  const places = numbered(all);
+  const spot = (p: Float32Array, at: number): number => {
+    let key = 0;
+    for (let k = 0; k < 3; k++) key = key * 131072 + Math.round(((p[at * 3 + k]! - min[k]!) / size) * 131000);
+    return places.of(key);
+  };
+  const spots = groups.map(({ data }) => Int32Array.from({ length: data.positions.length / 3 }, (_, i) => spot(data.positions, i)));
+  const tris = new Float64Array(count * 9);
+  const own = new Int32Array(count * 3);
+  let next = 0;
+  for (const group of casting) {
+    const { data } = group;
+    const mine = spots[groups.indexOf(group)]!;
+    const p = data.positions;
+    const corners = data.indices?.length ?? p.length / 3;
+    for (let i = 0; i < corners; i += 3, next++) {
+      const [a, b, c] = [0, 1, 2].map(k => data.indices?.[i + k] ?? i + k) as [number, number, number];
+      for (let k = 0; k < 3; k++) {
+        tris[next * 9 + k] = p[a * 3 + k]!;
+        tris[next * 9 + 3 + k] = p[b * 3 + k]! - p[a * 3 + k]!;
+        tris[next * 9 + 6 + k] = p[c * 3 + k]! - p[a * 3 + k]!;
+      }
+      own[next * 3] = mine[a]!;
+      own[next * 3 + 1] = mine[b]!;
+      own[next * 3 + 2] = mine[c]!;
+    }
+  }
+
+  // The corners to darken: each place and normal once, or in a model of very many facets each place once.
+  let known = numbered(all);
+  const samples = new Float64Array(all * 7);
+  const sample = (byNormal: boolean): (Int32Array | undefined)[] => {
+    known = numbered(all);
+    samples.fill(0);
+    return groups.map(({ data, parts, reads }, g) => {
+      if (!reads || parts[0]!.glow) return undefined;
+      const ids = new Int32Array(data.positions.length / 3);
+      for (let i = 0; i < ids.length; i++) {
+        const place = spots[g]![i]!;
+        let key = place;
+        if (byNormal) for (let k = 0; k < 3; k++) key = key * 256 + Math.round((data.normals[i * 3 + k]! + 1) * 127);
+        const id = known.of(key);
+        samples[id * 7] = place;
+        for (let k = 0; k < 3; k++) {
+          samples[id * 7 + 1 + k] = data.positions[i * 3 + k]!;
+          samples[id * 7 + 4 + k] = samples[id * 7 + 4 + k]! + data.normals[i * 3 + k]!;
+        }
+        ids[i] = id;
+      }
+      return ids;
+    });
+  };
+  let sampled = sample(true);
+  if (known.count() > OCCLUSION_CORNERS) sampled = sample(false);
+  const seen = known.count();
+  if (!seen) return undefined;
+  if (seen > OCCLUSION_CORNERS) return `occlusion was left out: the model has ${seen} corners to shade, over ${OCCLUSION_CORNERS}`;
+
+  // The grid: for each cell, the triangles whose boxes reach into it, in one list. Many long triangles aslant would
+  // fill it many times over: it grows coarser until they do not.
+  const spans = [0, 1, 2].map(k => max[k]! - min[k]! + 4 * skin);
+  let edge = Math.max(size / 96, 0.5 * Math.cbrt((spans[0]! * spans[1]! * spans[2]!) / count));
+  const cellOf = (value: number, k: number): number => Math.max(0, Math.min(Math.ceil(spans[k]! / edge) - 1, Math.floor((value - min[k]! + 2 * skin) / edge)));
+  const boxes = new Int32Array(count * 6);
+  for (;;) {
+    let filling = 0;
+    for (let i = 0; i < count; i++) {
+      let room = 1;
+      for (let k = 0; k < 3; k++) {
+        const [at, u, v] = [i * 9 + k, tris[i * 9 + 3 + k]!, tris[i * 9 + 6 + k]!];
+        const low = cellOf(tris[at]! + Math.min(0, u, v), k);
+        const high = cellOf(tris[at]! + Math.max(0, u, v), k);
+        boxes[i * 6 + k * 2] = low;
+        boxes[i * 6 + k * 2 + 1] = high;
+        room *= high - low + 1;
+      }
+      filling += room;
+    }
+    if (filling <= 16 * count + 4096) break;
+    edge *= 1.4;
+  }
+  const cells = spans.map(span => Math.ceil(span / edge)) as [number, number, number];
+  const starts = new Int32Array(cells[0] * cells[1] * cells[2] + 1);
+  const visit = (put: (cell: number, triangle: number) => void): void => {
+    for (let i = 0; i < count; i++)
+      for (let x = boxes[i * 6]!; x <= boxes[i * 6 + 1]!; x++)
+        for (let y = boxes[i * 6 + 2]!; y <= boxes[i * 6 + 3]!; y++)
+          for (let z = boxes[i * 6 + 4]!; z <= boxes[i * 6 + 5]!; z++) put((x * cells[1] + y) * cells[2] + z, i);
+  };
+  visit(cell => starts[cell + 1]!++);
+  for (let i = 1; i < starts.length; i++) starts[i] = starts[i]! + starts[i - 1]!;
+  const fill = starts.slice();
+  const listed = new Int32Array(starts[starts.length - 1]!);
+  visit((cell, triangle) => (listed[fill[cell]!++] = triangle));
+
+  // The rays: points spread evenly over a ball, along a spiral.
+  const rays = 2 * Math.max(5, Math.min(20, Math.floor(OCCLUSION_RAYS / seen)));
+  const ways = new Float64Array(rays * 3);
+  for (let i = 0; i < rays; i++) {
+    const y = 1 - (2 * i + 1) / rays;
+    const wide = Math.sqrt(1 - y * y);
+    ways.set([Math.cos(i * 2.399963229728653) * wide, y, Math.sin(i * 2.399963229728653) * wide], i * 3);
+  }
+  const tested = new Int32Array(count).fill(-1);
+  const [columns, rows, stacks] = cells;
+  const [left, low, back] = [min[0]! - 2 * skin, min[1]! - 2 * skin, min[2]! - 2 * skin];
+  let far = size * 0.2;
+  let work = 0;
+  let mark = 0;
+  /** How much of its light a corner loses. The loops run millions of times: they make no arrays. */
+  const darkness = (id: number): number => {
+    const place = samples[id * 7]!;
+    let nx = samples[id * 7 + 4]!;
+    let ny = samples[id * 7 + 5]!;
+    let nz = samples[id * 7 + 6]!;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    const ox = samples[id * 7 + 1]! + nx * skin;
+    const oy = samples[id * 7 + 2]! + ny * skin;
+    const oz = samples[id * 7 + 3]! + nz * skin;
+    const cx = cellOf(ox, 0);
+    const cy = cellOf(oy, 1);
+    const cz = cellOf(oz, 2);
+    let all = 0;
+    let shaded = 0;
+    let buried = 0;
+    for (let ray = 0; ray < rays; ray++) {
+      const dx = ways[ray * 3]!;
+      const dy = ways[ray * 3 + 1]!;
+      const dz = ways[ray * 3 + 2]!;
+      const facing = dx * nx + dy * ny + dz * nz;
+      if (facing <= 0.05) continue;
+      all += facing;
+      mark++;
+      // From cell to cell along the ray: how far it is to the next wall across each axis, and between two walls.
+      let x = cx;
+      let y = cy;
+      let z = cz;
+      const ex = edge / Math.abs(dx || 1e-12);
+      const ey = edge / Math.abs(dy || 1e-12);
+      const ez = edge / Math.abs(dz || 1e-12);
+      const wx = (ox - left) / edge - x;
+      const wy = (oy - low) / edge - y;
+      const wz = (oz - back) / edge - z;
+      let tx = (dx > 0 ? 1 - wx : wx) * ex;
+      let ty = (dy > 0 ? 1 - wy : wy) * ey;
+      let tz = (dz > 0 ? 1 - wz : wz) * ez;
+      let near = far;
+      let front = false;
+      for (;;) {
+        const cell = (x * rows + y) * stacks + z;
+        const last = starts[cell + 1]!;
+        work++;
+        for (let at = starts[cell]!; at < last; at++) {
+          const i = listed[at]!;
+          if (tested[i] === mark) continue;
+          tested[i] = mark;
+          work++;
+          const o = i * 9;
+          const ux = tris[o + 3]!;
+          const uy = tris[o + 4]!;
+          const uz = tris[o + 5]!;
+          const vx = tris[o + 6]!;
+          const vy = tris[o + 7]!;
+          const vz = tris[o + 8]!;
+          const hx = dy * vz - dz * vy;
+          const hy = dz * vx - dx * vz;
+          const hz = dx * vy - dy * vx;
+          const det = ux * hx + uy * hy + uz * hz;
+          if (det > -1e-14 && det < 1e-14) continue;
+          const ax = ox - tris[o]!;
+          const ay = oy - tris[o + 1]!;
+          const az = oz - tris[o + 2]!;
+          const a = (ax * hx + ay * hy + az * hz) / det;
+          if (a < 0 || a > 1) continue;
+          const qx = ay * uz - az * uy;
+          const qy = az * ux - ax * uz;
+          const qz = ax * uy - ay * ux;
+          const b = (dx * qx + dy * qy + dz * qz) / det;
+          if (b < 0 || a + b > 1) continue;
+          const t = (vx * qx + vy * qy + vz * qz) / det;
+          if (t <= 0 || t >= near) continue;
+          if (own[i * 3] === place || own[i * 3 + 1] === place || own[i * 3 + 2] === place) continue;
+          near = t;
+          front = det > 0;
+        }
+        if (tx <= ty && tx <= tz) {
+          if (tx >= near) break;
+          x += dx > 0 ? 1 : -1;
+          tx += ex;
+          if (x < 0 || x >= columns) break;
+        } else if (ty <= tz) {
+          if (ty >= near) break;
+          y += dy > 0 ? 1 : -1;
+          ty += ey;
+          if (y < 0 || y >= rows) break;
+        } else {
+          if (tz >= near) break;
+          z += dz > 0 ? 1 : -1;
+          tz += ez;
+          if (z < 0 || z >= stacks) break;
+        }
+      }
+      if (near >= far) continue;
+      if (front) shaded += facing * (1 - near / far);
+      else buried += facing;
+    }
+    // A corner that sees the inside of a part is pressed into it. Its own light is never seen, but the shade between it
+    // and the next corner out is, so it is dark by no more than a crease.
+    return all ? (buried > all / 2 ? 0.5 : shaded / all) : 0;
+  };
+  // A few corners tell what all of them will cost: where the triangles are many and small, each looks less far.
+  const crowded = `occlusion was left out: ${count} triangles lie too close together to look between them`;
+  const step = Math.max(1, Math.floor(seen / 256));
+  for (let tries = 0; ; tries++) {
+    let looked = 0;
+    for (let id = 0; id < seen && work <= OCCLUSION_WORK / 8; id += step, looked++) darkness(id);
+    if ((work / looked) * seen <= OCCLUSION_WORK) break;
+    if (tries === 4) return crowded;
+    far *= 0.6;
+    work = 0;
+  }
+  const kept = new Float32Array(seen);
+  for (let id = 0; id < seen; id++) {
+    kept[id] = 1 - strength * darkness(id);
+    if (work > 2 * OCCLUSION_WORK) return crowded;
+  }
+  groups.forEach(({ parts, data }, g) => {
+    const ids = sampled[g];
+    if (!ids) return;
+    let at = 0;
+    for (const part of parts) {
+      const corners = part.points.length / 3;
+      part.dim = Array.from({ length: corners }, (_, i) => kept[ids[at + i]!]!);
+      for (let i = 0; i < corners * 3; i++) data.colors[at * 3 + i] = data.colors[at * 3 + i]! * part.dim[Math.floor(i / 3)]!;
+      at += corners;
+    }
+  });
+  return undefined;
 }
 
 // ---- Painting from a model sheet ----
@@ -1630,16 +2963,20 @@ function filledView(sheet: SheetPixels, view: SheetView): Uint8Array {
   return out;
 }
 
-function sheetAtlas(sheet: SheetPixels, views: Record<SheetSide, SheetView>): SheetAtlas {
+/** Columns of white at an atlas's right edge, for parts of a painted mesh that keep their own colours. */
+const WHITE = 4;
+
+function sheetAtlas(sheet: SheetPixels, views: Record<SheetSide, SheetView>, white: boolean): SheetAtlas {
   const order = [
     ['front', views.front, false],
     ['back', views.back, false],
     ['side', views.side, false],
     ['mirror', views.side, true]
   ] as const;
-  const width = order.reduce((sum, [, view]) => sum + view.width, 0);
+  const width = order.reduce((sum, [, view]) => sum + view.width, white ? WHITE : 0);
   const height = Math.max(views.front.height, views.side.height, views.back.height);
   const data = new Uint8Array(width * height * 4);
+  if (white) for (let y = 0; y < height; y++) data.fill(255, ((y + 1) * width - WHITE) * 4, (y + 1) * width * 4);
   const offsets = { front: 0, back: 0, side: 0, mirror: 0 };
   let at = 0;
   const filled = new Map<SheetView, Uint8Array>();
@@ -1679,7 +3016,7 @@ function modelFrame(parts: readonly PartData[], side: SheetSide): ModelFrame {
   const weighed: [number, number][] = [];
   const axis = side === 'side' ? 0 : 2;
   for (const part of parts) {
-    const p = part.points;
+    const p = cornersOf(part);
     for (let i = 0; i < p.length; i += 3) {
       const a = acrossOf(side, p[i]!, p[i + 2]!);
       a0 = Math.min(a0, a);
@@ -1808,13 +3145,14 @@ interface Built {
     readonly geometry: Geometry3D;
     readonly material: Material3D;
     readonly parts: readonly PartData[];
-    /** Whether a sheet paints it: what neither glows nor is held. */
+    /** Whether a sheet paints it: what neither glows nor is held nor has a material of its own. */
     readonly paintable: boolean;
   }[];
   readonly triangles: number;
   readonly size: Vec3;
   readonly shading: Shading;
   readonly parts: readonly PartData[];
+  readonly notes: readonly string[];
 }
 
 /** The kinds built so far, which Wing reads to check each model part by part after a playtest. */
@@ -1856,60 +3194,111 @@ class ModelKind {
     const parts = m.partsOf();
     if (!parts.length) fail(`the model ${this.kind} has no parts`);
     const whole = new ModelPiece([...parts]);
-    const shade = this.#options.shade ?? 0.25;
+    const { shade = 0.25, smooth, occlusion = 0 } = this.#options;
+    if (smooth) {
+      if (smooth !== true && !(smooth > 0 && smooth <= 180)) fail(`the model ${this.kind} needs smooth: true or an angle from 0 to 180 degrees`);
+      for (const part of parts)
+        if (part.round && part.smoothing === undefined) {
+          part.smoothing = smooth === true ? 50 : smooth;
+          part.careful = true;
+        }
+    }
     const shading: Shading = {
       shade: Number.isFinite(shade) ? Math.max(0, Math.min(1, shade)) : 0.25,
       foot: whole.box.min[1],
       height: Math.max(1e-6, whole.height)
     };
-    // One mesh for each way the parts take the light: what glows, and each finish, apart from what is held, which
-    // keeps its colours when a sheet paints the rest.
-    const groups = new Map<string, PartData[]>();
+    // One mesh for each way the parts take the light: what glows, each material of the game's own, and each finish,
+    // apart from what is held, which keeps its colours when a sheet paints the rest.
+    const groups = new Map<unknown, PartData[]>();
     for (const part of parts) {
       const { roughness, metallic } = surfaceOf(part);
-      const key = part.glow ? 'glow' : `${part.held ? 'held ' : ''}${roughness}:${metallic}`;
+      const key = part.glow ? 'glow' : part.own ?? `${part.held ? 'held ' : ''}${roughness}:${metallic}`;
       const group = groups.get(key);
       if (group) group.push(part);
       else groups.set(key, [part]);
     }
-    // Snapshot each part from the finished mesh. The review sees the same normals as the game, and
-    // keeping separate copies prevents the inspector from changing the live model.
-    const inspected = new Map<PartData, { positions: Float32Array; colors: Float32Array; normals?: Float32Array }>();
-    const meshes = [...groups.values()].map(group => {
-      const data = arrays(group, group[0]!.glow ? UNSHADED : shading);
+    const made = [...groups.values()].map(group => {
+      const { glow, own } = group[0]!;
+      return { parts: group, own: glow ? undefined : own, reads: glow || !own || own.vertexColors, data: arrays(group, glow || own ? UNSHADED : shading) };
+    });
+    const notes = new Set<string>();
+    const strength = Number.isFinite(occlusion) ? Math.max(0, Math.min(1, occlusion)) : 0;
+    const left = strength ? occlude(made, strength) : undefined;
+    if (left) notes.add(left);
+    // Each part as it is in the finished mesh, corner by corner, for Wing's checks: the review sees the same normals as
+    // the game. They are read out of the arrays the mesh was copied from, the first time each is asked for.
+    const inspected = new Map<PartData, { readonly positions: Float32Array; readonly colors: Float32Array; readonly normals?: Float32Array; readonly uvs?: Float32Array }>();
+    const meshes = made.map(({ parts: group, own, reads, data }) => {
+      const { colors, uvs1, ...rest } = data;
+      const tone = own ? Array.from({ length: 3 }, (_, k) => own.color[k] ?? 1) : undefined;
       let start = 0;
       for (const part of group) {
-        const end = start + part.points.length;
+        const at = start;
+        const read = (values: Float32Array, size: number): Float32Array => {
+          const mine = values.subarray(at * size, (at + part.points.length / 3) * size);
+          return part.index ? Float32Array.from(picked(mine, part.index, size)) : mine.slice();
+        };
+        const once = <T,>(make: () => T): (() => T) => {
+          let kept: T | undefined;
+          return () => (kept ??= make());
+        };
+        const positions = once(() => read(data.positions, 3));
+        const normals = once(() => read(data.normals, 3));
+        const uvs = once(() => read(data.uvs!, 2));
+        // The colour under a texture is the material's, times the corners' where the material reads them.
+        const tinted = once(() => read(colors, 3).map((value, i) => (tone ? tone[i % 3]! * (reads ? value : 1) : value)));
         inspected.set(part, {
-          positions: data.positions.slice(start, end),
-          colors: data.colors.slice(start, end),
-          ...(part.smoothing ? { normals: data.normals.slice(start, end) } : {})
+          get positions() {
+            return positions();
+          },
+          get colors() {
+            return tinted();
+          },
+          ...((part.smoothing || part.normals) && { get normals() { return normals(); } }),
+          ...(part.uvs && { get uvs() { return uvs(); } })
         });
-        start = end;
+        start += part.points.length / 3;
       }
-      return {
-        geometry: createGeometry3D(data),
-        material: materialOf(group[0]!),
-        parts: group,
-        paintable: !group[0]!.glow && !group[0]!.held
-      };
+      const geometry = createGeometry3D({ ...rest, ...(reads && { colors }) });
+      if (uvs1) geometry.setAttribute('uv1', new Attribute3D(uvs1, 2));
+      if (own && group.some(part => part.tangents)) geometry.computeTangents();
+      return { geometry, material: own ?? materialOf(group[0]!), parts: group, paintable: !group[0]!.glow && !group[0]!.held && !own };
     });
-    const triangles = parts.reduce((sum, part) => sum + part.points.length / 9, 0);
-    this.#built = { meshes, triangles, size: [whole.width, whole.height, whole.depth], shading, parts };
+    const triangles = parts.reduce((sum, part) => sum + cornerCount(part) / 3, 0);
+    for (const part of parts) {
+      const said = [...(part.notes ?? [])];
+      if (part.own && part.glow) said.push('a part that glows is drawn in its colour alone, without the material of its own');
+      else if (part.own && !part.own.vertexColors && (part.color !== 0xffffff || part.tints?.some(value => value < 0.999)))
+        said.push('the colours of a part do not show under a material of its own without { vertexColors: true }');
+      for (const note of said) notes.add(note.startsWith(part.name + ' ') ? note : `${note} (${part.name})`);
+    }
+    const listed = [...notes];
+    if (listed.length > 24) listed.splice(24, listed.length, `and ${listed.length - 24} more like these`);
+    this.#built = { meshes, triangles, size: [whole.width, whole.height, whole.depth], shading, parts, notes: listed };
     registry().kinds.set(this.kind, {
+      version: KIT_VERSION,
       floats: Boolean(this.#options.floats),
       budget: this.#options.budget ?? 3000,
       meshes: meshes.length,
-      parts: parts.map(part => ({
-        name: part.name,
-        apart: part.apart,
-        glow: part.glow,
-        held: part.held,
-        color: part.color,
-        material: part.material,
-        surface: { ...surfaceOf(part) },
-        ...inspected.get(part)!
-      }))
+      notes: listed,
+      parts: parts.map(part => {
+        const seen = inspected.get(part)!;
+        const { own } = part;
+        const about = {
+          name: part.name,
+          apart: part.apart,
+          glow: part.glow,
+          held: part.held,
+          inside: part.inside,
+          own: Boolean(own || part.uvs),
+          color: own || part.tints ? averageOf(part) : part.color,
+          material: part.material,
+          surface: own ? { roughness: own.roughness, metallic: own.metallic } : { ...surfaceOf(part) }
+        };
+        // Cut out of the mesh's arrays only when Wing asks: a game that is played does not wait for it.
+        return Object.defineProperties(about, Object.getOwnPropertyDescriptors(seen));
+      })
     });
     return this.#built;
   }
@@ -1917,10 +3306,11 @@ class ModelKind {
   /**
    * Paints the kind from its model sheet, `source` a picture's address (`wing.asset('<slot>')`) or its pixels: the
    * sheet's front, left side and back laid on the model as a projector would, so the drawing's lines, folds and
-   * markings are on it. Every thing of the kind is painted, those added before too; what glows or is `.held()` keeps
-   * its colours. Wing then checks the model's silhouette against the sheet's after each playtest. Resolves whether
-   * it painted: false where the page cannot read pictures, when the slot holds no picture yet, or when the sheet
-   * cannot be read (Wing's check says why). A kind is painted from one sheet: a second call gives the first's answer.
+   * markings are on it. Every thing of the kind is painted, those added before too; what glows, is `.held()` or came
+   * with uvs or a material of its own keeps its look. Wing then checks the model's silhouette against the sheet's
+   * after each playtest. Resolves whether it painted: false where the page cannot read pictures, when the slot holds
+   * no picture yet, or when the sheet cannot be read (Wing's check says why). A kind is painted from one sheet: a
+   * second call gives the first's answer.
    */
   paint(source: string | SheetPixels | null | undefined): Promise<boolean> {
     if (this.#painted) return this.#painted;
@@ -1932,9 +3322,12 @@ class ModelKind {
         const pixels = typeof source === 'string' ? await picturePixels(source) : source;
         if (!pixels) return false;
         const views = readSheet(pixels);
-        const atlas = sheetAtlas(pixels, views);
+        // What brings a surface of its own keeps it, and still counts in the silhouette the sheet is laid on.
         const painted = built.parts.filter(part => !part.glow && !part.held);
-        if (!painted.length) fail(`the model ${this.kind} has nothing to paint: every part glows or is held`);
+        const bare = (part: PartData): boolean => !part.uvs;
+        const canvases = built.meshes.filter(mesh => mesh.paintable && mesh.parts.some(bare));
+        if (!canvases.length) fail(`the model ${this.kind} has nothing to paint: every part glows, is held or has a surface of its own`);
+        const atlas = sheetAtlas(pixels, views, canvases.some(mesh => !mesh.parts.every(bare)));
         const frames = {
           front: modelFrame(painted, 'front'),
           side: modelFrame(painted, 'side'),
@@ -1945,10 +3338,25 @@ class ModelKind {
           { width: atlas.width, height: atlas.height, data: atlas.data },
           { colorSpace: 'srgb', mipmaps: true, anisotropy: 4, name: `${this.kind} sheet` }
         );
-        for (const mesh of built.meshes) {
-          if (!mesh.paintable) continue;
-          const unshaded = arrays(mesh.parts.map(part => ({ ...part, color: 0xffffff })), built.shading, false);
-          mesh.geometry.setAttribute('uv', new Attribute3D(uvs(unshaded.positions), 2));
+        for (const mesh of canvases) {
+          // Each triangle takes the view it faces, so none can share its corners with the next.
+          const shared = mesh.parts.some(part => part.index);
+          const laid = mesh.parts.map(part => (bare(part) ? { ...unshare({ ...part }), color: 0xffffff, tints: undefined } : unshare({ ...part })));
+          const unshaded = arrays(laid, built.shading, shared);
+          const places = uvs(unshaded.positions);
+          let at = 0;
+          for (const part of laid) {
+            const end = at + (part.points.length / 3) * 2;
+            // The atlas's white column leaves a part's own colours as they are.
+            if (!bare(part)) for (; at < end; at += 2) places.set([1 - WHITE / 2 / atlas.width, 0.5], at);
+            at = end;
+          }
+          if (shared) {
+            mesh.geometry.setIndex(undefined).removeAttribute('uv1');
+            mesh.geometry.setAttribute('position', new Attribute3D(unshaded.positions, 3));
+            mesh.geometry.setAttribute('normal', new Attribute3D(unshaded.normals, 3));
+          }
+          mesh.geometry.setAttribute('uv', new Attribute3D(places, 2));
           // The drawing carries the colour; the model keeps its light, darker at its foot.
           mesh.geometry.setAttribute('color', new Attribute3D(unshaded.colors, 3));
           mesh.material.map = texture;
@@ -2003,6 +3411,11 @@ class ModelKind {
   /** Its width, height and depth. */
   get size(): Vec3 {
     return this.#made().size;
+  }
+
+  /** What could not be made as asked, as `ball asked for detail 6 and was made with 4 (eye)`. */
+  get notes(): readonly string[] {
+    return this.#made().notes;
   }
 
   /** A new object of the model, for a scene of the engine's own; its meshes share the kind's geometry and material. */

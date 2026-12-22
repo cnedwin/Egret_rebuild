@@ -69,8 +69,8 @@ const OLDER_OWN_KIT = [
 
 test("a kit says its version, and its names are what it exports and its classes' methods", () => {
   const source = modelKitSource();
-  assert.equal(kitVersionOf(source), 4);
-  assert.match(source.split('\n')[1], /^\/\/ Kit version 4\. Keep this line when you add to the kit/);
+  assert.equal(kitVersionOf(source), 5);
+  assert.match(source.split('\n')[1], /^\/\/ Kit version 5\. Keep this line when you add to the kit/);
   assert.equal(kitVersionOf(OLDER_OWN_KIT), 1, 'a kit that says no version is the first');
   const names = kitNamesOf(source);
   for (const name of [
@@ -124,7 +124,7 @@ test('a copy an earlier Wing wrote is replaced, and a copy the agent changed sta
   const earlier = gameWith(t, written);
   assert.equal(offerNewerKit(earlier, { mode: '3d' }), null, 'Wing replaces its own copy instead of offering');
   assert.equal(writeModelKit(earlier, { mode: '3d' }), true);
-  assert.equal(fs.readFileSync(kitFile(earlier), 'utf8'), modelKitSource());
+  assert.equal(fs.readFileSync(kitFile(earlier), 'utf8'), modelKitSource({ earlierLimits: true }));
 
   const own = gameWith(t, OLDER_OWN_KIT);
   assert.equal(writeModelKit(own, { mode: '3d' }), false);
@@ -137,7 +137,7 @@ test('a customised v3 keeps its own code and is offered the surface tools beside
   assert.equal(writeModelKit(own, { mode: '3d' }), false);
   const offer = offerNewerKit(own, { mode: '3d' });
   assert.equal(offer.own, 3);
-  assert.equal(offer.version, 4);
+  assert.equal(offer.version, 5);
   assert.ok(offer.kept.includes('facet'));
   for (const name of ['loft', 'smooth', 'LoftSection', 'LoftOptions', 'RimLight', 'MaterialFinish'])
     assert.ok(offer.adds.includes(name), name);
@@ -149,7 +149,7 @@ test("an older kit the agent made its own is given Wing's newer kit beside it, w
   const own = gameWith(t, OLDER_OWN_KIT);
   const offer = offerNewerKit(own, { mode: '3d' });
   assert.equal(offer.file, NEWER_MODEL_KIT_FILE);
-  assert.equal(offer.version, 4);
+  assert.equal(offer.version, 5);
   assert.equal(offer.own, 1);
   for (const name of ['material', 'rock', 'hull', 'worldLook', 'MaterialKind', 'paint', 'held'])
     assert.ok(offer.adds.includes(name), name);
@@ -166,7 +166,7 @@ test("an older kit the agent made its own is given Wing's newer kit beside it, w
   assert.match(told, /^## Wing's newer modeling kit/);
   assert.match(
     told,
-    /version 4 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
+    /version 5 \(the game's is version 1\), and it is in `\.wing\/studio\/kit\/model3d\.ts`: it adds /
   );
   assert.match(told, /`material`/);
   assert.match(told, /add back what the game's own copy added \(`facet`\)/);
@@ -225,4 +225,54 @@ test("an edit of a 3D game with an older kit of its own tells the agent of Wing'
     request: '改一句提示'
   });
   assert.doesNotMatch(quiet.task, /newer modeling kit/);
+});
+
+// ---- Kit version 5: an upgrade keeps the limits a game's models were made with ----
+
+test('a kit in the place of an earlier one keeps its limits, once, and stays a kit Wing wrote', t => {
+  assert.ok(
+    EARLIER_KIT_DIGESTS.has('fe78e5101aa1177dabe0d54c30a20e8138749d3ef8176d680263b318e873bc6f'),
+    'version 4, as shipped'
+  );
+  const [lifted, kept] = [modelKitSource(), modelKitSource({ earlierLimits: true })];
+  assert.match(lifted, /\nconst EARLIER_LIMITS = false;\n/);
+  assert.equal(kept, lifted.replace('EARLIER_LIMITS = false', 'EARLIER_LIMITS = true'));
+  assert.notEqual(kept, lifted);
+
+  // The template whose kit is still the one Wing gave it.
+  const template = path.join(import.meta.dirname, '..', 'games', 'last-fogbell', ...MODEL_KIT_FILE.split('/'));
+  const game = gameWith(t, fs.readFileSync(template));
+  assert.equal(writeModelKit(game, { mode: '3d' }), true);
+  assert.equal(fs.readFileSync(kitFile(game), 'utf8'), kept);
+  assert.equal(writeModelKit(game, { mode: '3d' }), false, 'written once');
+  assert.equal(offerNewerKit(game, { mode: '3d' }), null, "and still Wing's own");
+
+  // A game that lifts the limits holds the kit as a new game does.
+  fs.writeFileSync(kitFile(game), kept.replace('EARLIER_LIMITS = true', 'EARLIER_LIMITS = false'));
+  assert.equal(writeModelKit(game, { mode: '3d' }), false);
+  assert.equal(fs.readFileSync(kitFile(game), 'utf8'), lifted);
+});
+
+test('the next kit takes over how the one before it has its limits, and leaves one the agent changed', t => {
+  const next = '// A kit.\n// Kit version 5. Keep this line.\nconst EARLIER_LIMITS = false;\n';
+  EARLIER_KIT_DIGESTS.add(digest(next));
+  t.after(() => EARLIER_KIT_DIGESTS.delete(digest(next)));
+  const asKept = next.replace('= false', '= true');
+  for (const [held, earlierLimits] of [
+    [next, false],
+    [asKept, true]
+  ]) {
+    const game = gameWith(t, held);
+    assert.equal(offerNewerKit(game, { mode: '3d' }), null);
+    assert.equal(writeModelKit(game, { mode: '3d' }), true);
+    assert.equal(fs.readFileSync(kitFile(game), 'utf8'), modelKitSource({ earlierLimits }));
+  }
+  const own = gameWith(t, asKept + '// a line of the agent\n');
+  assert.equal(writeModelKit(own, { mode: '3d' }), false);
+});
+
+test('an agent joining the newer kit is told that shapes cut short before would grow', t => {
+  const told = newerKitSection(offerNewerKit(gameWith(t, OLDER_OWN_KIT), { mode: '3d' }));
+  assert.match(told, /cut every shape to 16 sides.*set `EARLIER_LIMITS` to true in the newer kit/);
+  assert.doesNotMatch(newerKitSection({ file: 'f', version: 6, own: 5, adds: [], kept: [] }), /EARLIER_LIMITS/);
 });

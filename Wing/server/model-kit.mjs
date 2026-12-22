@@ -6,6 +6,12 @@
 // game's own and stays: Cloudlight Watch's agent had added two-sided faces and instanced props to its kit, and models
 // that used them would break if Wing wrote over it. When Wing's kit is newer, an edit is given it beside the game's
 // own (`offerNewerKit`), with what each has that the other lacks, for the agent to join them.
+//
+// An upgrade never changes how a game looks. Kits before version 5 cut every shape to 16 sides, 12 on a limb, a ball of
+// detail 2 and a rock of 24 corners without a word, so a model that asked for more would grow new triangles on a
+// change of its game's hints alone. Wing writes `EARLIER_LIMITS = true` into the kit it puts in the place of one of
+// those: the models stay as they were, each kind's notes say what it asked for, and an edit that wants the rounder
+// shapes sets it to false.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,8 +24,8 @@ export const NEWER_MODEL_KIT_FILE = '.wing/studio/kit/model3d.ts';
 const SOURCE = path.join(import.meta.dirname, 'kits', 'model3d.ts');
 
 /**
- * SHA-256 of every kit an earlier Wing wrote. A game's copy that still has one of them is Wing's to replace; one the
- * agent changed is the game's own and stays.
+ * SHA-256 of every kit an earlier Wing wrote, from version 5 on with `EARLIER_LIMITS` false. A game's copy that still
+ * has one of them is Wing's to replace; one the agent changed is the game's own and stays.
  */
 export const EARLIER_KIT_DIGESTS = new Set([
   // The first kit: parts placed against each other, one mesh of one material for each kind.
@@ -38,10 +44,19 @@ export const EARLIER_KIT_DIGESTS = new Set([
   'fe78e5101aa1177dabe0d54c30a20e8138749d3ef8176d680263b318e873bc6f'
 ]);
 
-/** The kit as Wing writes it into a game. */
-export function modelKitSource() {
-  return fs.readFileSync(SOURCE, 'utf8');
+/** The first kit that makes as many sides as it is asked for, up to limits it names. */
+const FIRST_WITH_LIMITS = 5;
+const LIMITS_LIFTED = '\nconst EARLIER_LIMITS = false;\n';
+const LIMITS_KEPT = '\nconst EARLIER_LIMITS = true;\n';
+
+/** The kit as Wing writes it into a game; with `earlierLimits`, as into one whose models an earlier kit made. */
+export function modelKitSource({ earlierLimits = false } = {}) {
+  const source = fs.readFileSync(SOURCE, 'utf8');
+  return earlierLimits ? source.replace(LIMITS_LIFTED, LIMITS_KEPT) : source;
 }
+
+/** A kit's text whichever way its `EARLIER_LIMITS` is set: that line alone does not make a copy the game's own. */
+const withoutLimits = text => text.replace(LIMITS_KEPT, LIMITS_LIFTED);
 
 const digest = text => crypto.createHash('sha256').update(text).digest('hex');
 
@@ -76,17 +91,20 @@ function heldKit(dir) {
 }
 
 /**
- * Writes the kit into the 3D game in `dir` when it has none, or has a copy an earlier Wing wrote. Returns whether it
- * wrote it. A 2D game gets none.
+ * Writes the kit into the 3D game in `dir` when it has none, or has a copy an earlier Wing wrote, whose models then
+ * keep the limits they were made with. Returns whether it wrote it. A 2D game gets none.
  */
 export function writeModelKit(dir, { mode = '2d' } = {}) {
   if (mode !== '3d') return false;
   const file = path.join(dir, ...MODEL_KIT_FILE.split('/'));
-  const source = modelKitSource();
   const held = heldKit(dir);
-  if (held !== null && (held === source || !EARLIER_KIT_DIGESTS.has(digest(held)))) return false;
+  if (held !== null) {
+    const plain = withoutLimits(held);
+    if (plain === modelKitSource() || !EARLIER_KIT_DIGESTS.has(digest(plain))) return false;
+  }
+  const earlierLimits = held !== null && (kitVersionOf(held) < FIRST_WITH_LIMITS || held.includes(LIMITS_KEPT));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, source);
+  fs.writeFileSync(file, modelKitSource({ earlierLimits }));
   return true;
 }
 
@@ -99,7 +117,9 @@ export function offerNewerKit(dir, { mode = '2d' } = {}) {
   if (mode !== '3d') return null;
   const held = heldKit(dir);
   const source = modelKitSource();
-  if (held === null || held === source || EARLIER_KIT_DIGESTS.has(digest(held))) return null;
+  if (held === null) return null;
+  const plain = withoutLimits(held);
+  if (plain === source || EARLIER_KIT_DIGESTS.has(digest(plain))) return null;
   const version = kitVersionOf(source);
   const own = kitVersionOf(held);
   if (own >= version) return null;
@@ -125,6 +145,11 @@ export function newerKitSection(offer) {
   const back = offer.kept.length
     ? `add back what the game's own copy added (${names(offer.kept)}), so the models that use them still build`
     : 'add back anything the game changed in its own copy that its models need';
+  const limits =
+    offer.own < FIRST_WITH_LIMITS && offer.version >= FIRST_WITH_LIMITS
+      ? " The game's copy cut every shape to 16 sides, 12 on a limb, and a ball to detail 2, whatever a model asked " +
+        'for: where the models should stay as they are, set `EARLIER_LIMITS` to true in the newer kit.'
+      : '';
   return [
     "## Wing's newer modeling kit",
     '',
@@ -132,6 +157,6 @@ export function newerKitSection(offer) {
       `has grown since, to version ${offer.version} (the game's is version ${offer.own}), and it is in ` +
       `\`${offer.file}\`${adds}. When this change touches the game's models or how its world looks, first make the ` +
       `newer kit the game's: copy it over \`${MODEL_KIT_FILE}\`, keep its version line, and ${back}; then read the ` +
-      'top of the file. A change that leaves the models alone leaves the kit as it is.'
+      `top of the file.${limits} A change that leaves the models alone leaves the kit as it is.`
   ].join('\n');
 }
