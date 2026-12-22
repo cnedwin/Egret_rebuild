@@ -247,6 +247,26 @@ test('glass stays glass where one thin pane can stand for it, and is tinted and 
   assert.ok(crowd.reports.includes('glass-as-opacity'));
 });
 
+test('only the ponds and panes in view count toward their limits',async()=>{
+  const ponds = await open(scene=>{
+    for (let i=0; i<10; i++) scene.addChild(createWater3D({width:2,depth:2})).setPosition(i<8 ? 500+10*i : 2*i-17,-1,0);
+  });
+  assert.equal(ponds.frame().length,2);
+  assert.ok(!ponds.reports.includes('glass-as-opacity'));
+  const panes = await open(scene=>{
+    const material = createGlassMaterial3D(), shape = createPlaneGeometry3D({});
+    for (let i=0; i<300; i++) scene.addChild(new Mesh3D(shape,material)).setPosition(i<280 ? 900+3*i : i%5-2,i%4-2,0);
+  });
+  assert.equal(panes.frame().length,20);
+  assert.deepEqual(panes.reports,[]);
+  // The packet holds eight ponds. A ninth one in view is drawn as tinted glass.
+  const crowd = await open(scene=>{
+    for (let i=0; i<9; i++) scene.addChild(createWater3D({width:2,depth:2})).setPosition(i-4,-1,0);
+  });
+  assert.equal(crowd.frame().length,9);
+  assert.ok(crowd.reports.includes('glass-as-opacity'));
+});
+
 test('one material worn by several objects suits each of them, and later edits reach all of them',async()=>{
   const material = standard({roughness:.7,map:image()});
   material.clearcoat=.8;
@@ -503,6 +523,16 @@ test('a frame with too much in view keeps what covers the most of the screen',as
   for (const mesh of game.extra.far.slice(0,50)) mesh.visible=false;
   assert.equal(game.frame().length,100);
   assert.equal(game.frame().length,100);
+
+  // Objects on a layer that the camera does not show take no room from the others.
+  const layered = await open((scene,camera)=>{
+    camera.layerMask=1;
+    for (let i=0; i<270; i++) {
+      const mesh = scene.addChild(new Mesh3D(box(),standard())).setPosition(i%15-7,i%18/3-3,i<140 ? 0 : -8);
+      mesh.layers=i<140 ? 2 : 1;
+    }
+  });
+  assert.equal(layered.frame().length,128);
 });
 
 test('a crowd with animated bones stands in the first pose of its first clip',async()=>{

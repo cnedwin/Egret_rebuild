@@ -95,6 +95,13 @@ function leaveOut(node,set) {
 // Ribbons and particles turn to the camera in their own space. Without depth, or with a broken place, there is none.
 const flattened = node => !placed(node) || !mat4Invert(new Float32Array(16),node.matrixWorld);
 
+// What the encoder draws of a scene for one camera.
+function inView(mesh,camera) {
+  if (!(mesh.layers&camera.layerMask)) return false;
+  const sphere = mesh.worldBoundingSphere;
+  return !mesh.frustumCulled || sphere[3]<0 || frustumIntersectsSphere(camera.frustum,sphere);
+}
+
 // The rows a browser draws: count read as a whole number from 0 to the capacity, and no more than both streams hold.
 function activeRows({count,capacity,instanceMatrices:matrices,instanceColors:colors,instanceColorSize:size}) {
   const held = Math.min(Math.floor(matrices.length/16),colors ? Math.floor(colors.length/size) : Infinity);
@@ -941,6 +948,7 @@ function objectAdapter(report) {
     child.material=material;
     child.lastDrawnBuild=0;
     node.addChild(child);
+    child.updateWorldMatrix();
     cleanup.push(()=>{
       child.removeFromParent();
       // Animation rests for an object that was not drawn, so the object learns that its piece was.
@@ -959,10 +967,12 @@ function objectAdapter(report) {
     if (material.vertexColors && !shape.getAttribute('color')) needs.push('color');
     if (material.billboard && mesh.skeleton) needs.push('billboard');
     let water = false;
+    // Only what is drawn takes one of the places for ponds and panes. A mirror draws panes from another side.
     if (isBuiltinWaterMaterial3D(material)) {
-      water = single && material.transmission>0 && ++state.waters<=WATERS;
+      water = single && material.transmission>0 && (!inView(mesh,state.camera) || ++state.waters<=WATERS);
       if (!water && material.transmission>0) needs.push('glass');
-    } else if (material.transmission>0 && lit && (!single || ++state.panes>THIN_GLASS)) needs.push('glass');
+    } else if (material.transmission>0 && lit && (!single ||
+        ((state.mirrored || inView(mesh,state.camera)) && ++state.panes>THIN_GLASS))) needs.push('glass');
     // Meshes that repeat a mirrored surface must not fold into one instance group, which cannot carry the mirror.
     if (material.reflectionMap) {
       if (!single) needs.push('mirror');
@@ -1203,8 +1213,7 @@ function trim(draws,camera,mirrored,share,set) {
   const spent = Object.fromEntries(Object.keys(FRAME).map(key=>[key,0]));
   const shapes = new Set(), repeats = new Map(), eye = camera.matrixWorld;
   const list = draws.map(mesh=>{
-    const [x,y,z,radius] = mesh.worldBoundingSphere;
-    const seen = !mesh.frustumCulled || radius<0 || frustumIntersectsSphere(camera.frustum,mesh.worldBoundingSphere);
+    const [x,y,z,radius] = mesh.worldBoundingSphere, seen = inView(mesh,camera);
     const size = radius/Math.max(1e-3,Math.hypot(x-eye[12],y-eye[13],z-eye[14])-radius);
     return {mesh,seen,worth:seen ? 1e6+Math.min(1e6,size) : Math.min(1e6,size)};
   }).filter(({mesh,seen})=>seen || mirrored || mesh.castShadow).sort((a,b)=>b.worth-a.worth);
@@ -1344,7 +1353,8 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       // Main-view cascades do not cover the reflected view.
       set(reflection.mirror,'shadows',false);
     }
-    const state = {shapes:new Map(),draws:[],materials:new Set(),solid:new Set(),water:new Set(),mirrors:new Map(),waters:0,panes:0};
+    const state = {shapes:new Map(),draws:[],materials:new Set(),solid:new Set(),water:new Set(),mirrors:new Map(),waters:0,panes:0,
+      camera,mirrored:Boolean(reflection)};
     for (const node of nodes.meshes) adaptObject(node,camera,state,set,cleanup);
     for (const material of state.materials) {
       if (state.water.has(material)) adaptWater(material,set,report);
