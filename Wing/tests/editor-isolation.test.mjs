@@ -50,12 +50,14 @@ async function fixture(t, cards = false, prepare, template) {
       json.coDirectorCards = [
         {
           kind: 'milestone',
-          id: 'test',
-          badge: '修复',
-          title: '修复场景',
+          id: 'step',
+          badge: '下一步',
+          title: '搭建「修复场景」',
           reason: '游戏测试',
-          actionPrompt: '修复场景'
-        }
+          actionPrompt: '继续搭建第 1 步：修复场景',
+          milestone: 0
+        },
+        { kind: 'idea', id: 'idea', badge: '建议', title: '起风', reason: '游戏测试', actionPrompt: '加一阵风' }
       ];
       await route.fulfill({ response, json });
     });
@@ -100,10 +102,11 @@ test('a preset keeps other pending slider edits and cannot write through a proje
   assert.equal(params[1].value, 250);
 });
 
-test('suggestions never carry private attachments and cancelled sends retain their original drafts', {
+test('a step carries what is on the desk, a suggestion nothing, and only a finished step clears the draft', {
   skip
 }, async t => {
   const { page, project, switchTo } = await fixture(t, true);
+  const bundle = await (await page.request.get(project)).json();
   const chat = page.getByTestId('chat-input');
   const add = name =>
     page
@@ -114,11 +117,27 @@ test('suggestions never carry private attachments and cancelled sends retain the
   await page.locator('.att-chip').waitFor();
   const route = project + '/iterate';
   await page.route(route, r => r.fulfill({ status: 409, json: { code: 'BUILD_STOPPED' } }));
-  const [suggestion] = await Promise.all([
-    page.waitForResponse(route),
-    page.getByTestId('build-next-milestone').click()
-  ]);
-  assert.deepEqual(suggestion.request().postDataJSON().attachments, []);
+  const asked = async button => {
+    const [response] = await Promise.all([page.waitForResponse(route), button.click()]);
+    const { prompt, milestone, words, attachments } = response.request().postDataJSON();
+    return { prompt, milestone, words, attachments: attachments.map(file => file.name) };
+  };
+  await page.getByTestId('codirector-drawer').locator('summary').click();
+  assert.deepEqual(await asked(page.getByRole('button', { name: '一键试做此建议' })), {
+    prompt: '加一阵风',
+    milestone: undefined,
+    words: undefined,
+    attachments: []
+  });
+  const step = page.getByTestId('build-next-milestone');
+  assert.equal(await step.innerText(), '带上这句话，做第 1 步');
+  const taken = {
+    prompt: '继续搭建第 1 步：修复场景',
+    milestone: 0,
+    words: '窗口一的原文',
+    attachments: ['private.png']
+  };
+  assert.deepEqual(await asked(step), taken);
   await page.getByTestId('chat-send').click();
   await page.locator('.toast-banner').filter({ hasText: '已停止' }).waitFor();
   await switchTo(b);
@@ -128,6 +147,42 @@ test('suggestions never carry private attachments and cancelled sends retain the
   await switchTo(a);
   assert.equal(await chat.inputValue(), '窗口一的原文');
   assert.match(await page.locator('.att-chip').innerText(), /private\.png/);
+
+  await page.unroute(route);
+  await page.route(route, r => r.fulfill({ json: { projectId: a, project: bundle.project, bundle } }));
+  assert.deepEqual(await asked(step), taken);
+  await page.waitForFunction(() => document.querySelector('[data-testid=chat-input]')?.value === '');
+  assert.equal(await page.locator('.att-chip').count(), 0);
+  await switchTo(b);
+  assert.equal(await chat.inputValue(), '窗口二');
+});
+
+test('what a step was made with is cleared though the creator went to another game meanwhile', { skip }, async t => {
+  const { page, project, switchTo } = await fixture(t, true);
+  const bundle = await (await page.request.get(project)).json();
+  const chat = page.getByTestId('chat-input');
+  const step = page.getByTestId('build-next-milestone');
+  const route = project + '/iterate';
+  const left = Promise.withResolvers();
+  await page.route(route, async r => {
+    await left.promise;
+    await r.fulfill({ json: { projectId: a, project: bundle.project, bundle } });
+  });
+  try {
+    await chat.fill('窗口一的原文');
+    await Promise.all([page.waitForRequest(route), step.click()]);
+    await switchTo(b);
+    await chat.and(page.locator(':disabled')).waitFor();
+    left.resolve();
+    // The desk of the other game waits for the build too, and is free once it is answered.
+    await chat.and(page.locator(':enabled')).waitFor();
+    assert.equal(await chat.inputValue(), '');
+    await switchTo(a);
+    await page.waitForFunction(() => document.querySelector('[data-testid=chat-input]')?.value === '');
+    assert.equal(await step.innerText(), '搭建这一步');
+  } finally {
+    left.resolve();
+  }
 });
 
 async function saved(page, url, button, status = 200) {

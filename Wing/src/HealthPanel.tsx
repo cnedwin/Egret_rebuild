@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { EFFORT_NAMES } from './BuildPanel';
 
 interface ReadinessItem {
@@ -96,6 +96,7 @@ export function HealthPanel({
   isTemplate,
   refreshKey,
   busy,
+  nextStepButton,
   onAsk,
   onOpenPublish,
   modelName = slug => slug
@@ -106,6 +107,8 @@ export function HealthPanel({
   refreshKey: unknown;
   /** Whether a build works on the game: nothing more is asked of the AI meanwhile. */
   busy: boolean;
+  /** Builds the next step of the game's plan, as the other desks offer it. */
+  nextStepButton: ReactNode;
   onAsk: (prompt: string) => void;
   onOpenPublish: () => void;
   modelName?: (slug: string) => string;
@@ -191,8 +194,8 @@ export function HealthPanel({
         {lastBuild
           ? `上次构建：${when(lastBuild.at)} · ${lastBuild.writer || 'AI'}${lastBuild.builds > 1 ? ` · 共 ${lastBuild.builds} 次` : ''}`
           : isTemplate
-            ? '这是只读的官方模板。克隆为你的项目后，可以让 AI 补上缺的项目。'
-            : '这个游戏还没有经过工作室构建；下面的结果按游戏文件判断，试玩相关的项目要等下次构建。'}
+            ? '这是只读的官方模板。先说一句想改什么，Wing 会复制一份给你，缺的几项就能让 AI 补上。'
+            : '这款游戏还没有构建记录，下面只按游戏文件判断。要试玩才知道的几项，等下次搭建后再看。'}
       </p>
       {health.engine && (
         <p className="health-muted" data-testid="health-engine">
@@ -251,11 +254,7 @@ export function HealthPanel({
         <section className="health-section" data-testid="health-steps">
           <header>
             <h3>搭建步骤</h3>
-            {nextStep && !isTemplate && (
-              <button type="button" className="link-button" disabled={busy} onClick={() => onAsk('继续搭建')}>
-                搭建下一步
-              </button>
-            )}
+            {nextStep && !isTemplate && nextStepButton}
           </header>
           <ol className="build-steps">
             {milestones.items.map((item, index) => (
@@ -274,7 +273,7 @@ export function HealthPanel({
           {playtest && <span className="health-muted">{when(playtest.at)}</span>}
         </header>
         {!playtest ? (
-          <p className="health-muted">还没有试玩记录。工作室构建时会在浏览器里试玩每个画面，并按手机尺寸测帧率。</p>
+          <p className="health-muted">还没有试玩记录。AI 搭建时会在浏览器里试玩每个画面，也会看在手机上卡不卡。</p>
         ) : (
           <ul className="health-facts">
             {playtest.phone && (

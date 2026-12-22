@@ -7,9 +7,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { readAgentEvent } from '../server/local-agents.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
-import { cleanSvg, hasTransparentEdges } from '../server/guided-creation.mjs';
+import { GuidedCreation, cleanSvg, hasTransparentEdges } from '../server/guided-creation.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { noteFrequency, readScore, renderScoreWav } from '../server/score-synth.mjs';
 
@@ -119,6 +120,9 @@ test('a guided creation settles each step from what the AI offers, then writes t
   let { status, draft } = await wing.call('/api/guided', { brief: BRIEF, choices: { dimension: '2d' } });
   assert.equal(status, 200);
   assert.equal(draft.doc.title, '海湾拾贝');
+  // The notice of it opens the draft, which a page read anew meanwhile had lost.
+  const [written] = (await wing.call('/api/builds')).recent;
+  assert.deepEqual([written.kind, written.title, written.briefId], ['guided', '《海湾拾贝》的设定文档', draft.id]);
   assert.deepEqual(
     draft.doc.others.map(other => other.name),
     ['老船长', '寄居蟹王']
@@ -132,11 +136,12 @@ test('a guided creation settles each step from what the AI offers, then writes t
   assert.equal(early.status, 409);
   assert.equal(early.code, 'GUIDED_NOT_READY');
 
-  // The creator's words rewrite the document, which the AI is shown.
-  ({ draft } = await guided('generate', { step: 'doc', notes: '加一个灯塔' }));
+  // The creator's words rewrite the document, which the AI is shown as they have edited it on the page.
+  const edited = { title: '我的海湾', text: draft.doc.text + '\n\n## 我改的\n贝壳会自己走路。' };
+  ({ draft } = await guided('generate', { step: 'doc', notes: '加一个灯塔', doc: edited }));
   assert.equal(draft.doc.title, '灯塔海湾');
   assert.match(codex.last().specification, /这一步创作者的补充要求：\n加一个灯塔/);
-  assert.match(codex.last().specification, /【当前设定文档】《海湾拾贝》/);
+  assert.match(codex.last().specification, /【当前设定文档】《我的海湾》\n[\s\S]*贝壳会自己走路。/);
   // What the creator edits is what is confirmed.
   ({ draft } = await guided('pick', {
     step: 'doc',
@@ -180,6 +185,7 @@ test('a guided creation settles each step from what the AI offers, then writes t
     attachments: [
       {
         name: '我的草图.png',
+        mimeType: 'image/png',
         dataUrl: 'data:image/png;base64,' + encodeRgbaToPng(2, 2, Buffer.alloc(16, 200)).toString('base64')
       }
     ]
@@ -240,6 +246,7 @@ test('a guided creation settles each step from what the AI offers, then writes t
   assert.match(theme.url, /theme-bgm\.wav$/);
   assert.ok(fs.existsSync(path.join(dir, 'assets', 'theme-bgm.wav')));
   assert.deepEqual(fs.readdirSync(path.join(dir, 'design')).sort(), [
+    'brief.md',
     'cast.png',
     'design-doc.md',
     'hero.png',
@@ -247,8 +254,207 @@ test('a guided creation settles each step from what the AI offers, then writes t
     'style.png'
   ]);
   assert.match(fs.readFileSync(path.join(dir, 'design', 'design-doc.md'), 'utf8'), /灯塔会在夜里亮起/);
+  assert.match(fs.readFileSync(path.join(dir, 'design', 'brief.md'), 'utf8'), /「群像1」[\s\S]*`design\/cast\.png`/);
   // The draft is gone once its game is written.
   assert.equal((await wing.call(`/api/guided/${draft.id}`)).status, 404);
+});
+
+/**
+ * A guided creation whose AI and whose building of the game are stood in for. `asked` are the requests the AI was sent;
+ * while `down`, it answers none, and one sent while it is `held` waits for that promise. `made` is what the games were
+ * made from.
+ */
+function guidedDesk(t) {
+  const desk = { asked: [], made: [], down: false, held: null, blind: undefined };
+  const doc = ['## 一句话卖点', '在海湾里拾贝。', '## 世界观与基调', '退潮的海湾很安静。'.repeat(12)].join('\n');
+  const option = n => ({
+    name: `选项${n}`,
+    desc: `第 ${n} 种`,
+    palette: ['#102030', '#f0c040'],
+    svg: `<svg viewBox="0 0 ${n} ${n}"></svg>`,
+    rules: '收集贝壳。\n碰到浪花就输。',
+    controls: '方向键',
+    score: { bpm: 120, bars: 1, tracks: [{ instrument: 'bell', notes: [[0, 1, 'E5']] }] }
+  });
+  const orchestrator = {
+    async runDesignStep({ prompt, images, accept }) {
+      const text = prompt('claude');
+      desk.asked.push({ text, images });
+      await desk.held;
+      if (desk.down) throw new Error('AI 没有回应');
+      const parsed = text.includes('write the game design document')
+        ? { title: '海湾拾贝', doc, hero: { name: '小汐', desc: '拾贝的女孩' }, others: [] }
+        : { options: [1, 2, 3].map(option) };
+      assert.equal(accept(parsed), null);
+      return { parsed, engineUsed: '本机 Claude Code', attempts: [], blind: desk.blind };
+    },
+    async createProjectFromSpark(options) {
+      desk.made.push(options);
+      return { id: 'bay', title: options.guided.title };
+    }
+  };
+  const byok = { imageProviderAvailable: () => false, musicProviderAvailable: () => false };
+  const root = path.join(tempDir(t, 'guided-desk'), 'guided');
+  return Object.assign(desk, { root, guided: new GuidedCreation({ root, orchestrator, byok }) });
+}
+
+/** Confirms the design document of `id`, takes the first option of every other step, and has the game built. */
+async function buildFirst(guided, id) {
+  guided.pick(id, 'doc');
+  for (const step of ['style', 'hero', 'mode', 'music']) {
+    const { steps } = await guided.generate(id, step);
+    guided.pick(id, step, steps[step].options[0].id);
+  }
+  return guided.build(id);
+}
+
+test('everything settled step by step goes with the game, the way to play and the first pictures included', async t => {
+  const { guided, made, root } = guidedDesk(t);
+  const { id } = await guided.start({
+    brief: BRIEF,
+    attachments: [
+      {
+        name: '海湾.png',
+        dataUrl: `data:image/png;base64,${encodeRgbaToPng(1, 1, Buffer.alloc(4, 9)).toString('base64')}`
+      }
+    ],
+    choices: { orientation: 'portrait', build: 'whole' }
+  });
+  assert.deepEqual(await buildFirst(guided, id), { id: 'bay', title: '海湾拾贝' });
+  assert.deepEqual(fs.readdirSync(root), []);
+  const [{ choices, guided: settled }] = made;
+  assert.deepEqual(choices, { orientation: 'portrait', build: 'whole' });
+  const [page, doc, ...pictures] = settled.designFiles;
+  assert.deepEqual(
+    pictures.map(({ name, file }) => [name, path.basename(file)]),
+    [
+      ['style.svg', 'style-1-1.svg'],
+      ['hero.svg', 'hero-1-1.svg'],
+      ['music.wav', 'music-1-1.wav'],
+      ['reference-1.png', 'brief-upload-1.png']
+    ]
+  );
+  // The document had said nothing of the way to play the creator chose after it.
+  assert.equal(doc.name, 'design-doc.md');
+  assert.equal(doc.text, `# 《海湾拾贝》\n\n${settled.doc}\n`);
+  assert.match(
+    settled.doc,
+    /^## 一句话卖点\n[\s\S]*\n\n## 选定的核心玩法\n\n\*\*选项1\*\*：第 1 种\n\n- 规则：收集贝壳。\n碰到浪花就输。\n- 操作：方向键$/
+  );
+  // The same page as a game made from one brief keeps, written without asking an AI.
+  assert.equal(page.name, 'brief.md');
+  assert.equal(
+    page.text,
+    `# 《海湾拾贝》开工前的一页说明
+
+创作者看过并同意了下面这一页，开工以它为准；它和原话有出入时以这一页为准。创作者最后回答、换掉和补充的，和别处不一样时都以它们为准。
+
+## 这是什么游戏
+
+在海湾里拾贝。
+
+创作者的原话：
+
+> ${BRIEF}
+
+## 问过创作者的
+
+- 用哪种画风？ 创作者选了「选项1」：第 1 种 配色：#102030 #f0c040
+- 主角小汐长什么样？ 创作者选了「选项1」：第 1 种
+- 核心玩法怎么玩？ 创作者选了「选项1」：第 1 种 规则：收集贝壳。 碰到浪花就输。 操作：方向键
+- 配什么音乐？ 创作者选了「选项1」：第 1 种
+
+## 画面
+
+- \`design/style.svg\`：选定的美术风格（选项1）
+- \`design/hero.svg\`：选定的主角（选项1）
+- \`design/reference-1.png\`：创作者给的参考图（海湾.png）
+`
+  );
+});
+
+test('a step written by a model that sees no pictures says so, until one that does has written it', async t => {
+  const desk = guidedDesk(t);
+  desk.blind = true;
+  const { id, docUnseen } = await desk.guided.start({ brief: BRIEF });
+  assert.equal(docUnseen, true);
+  desk.guided.pick(id, 'doc');
+  assert.equal((await desk.guided.generate(id, 'style')).steps.style.unseen, true);
+  desk.blind = undefined;
+  const { steps, docUnseen: still } = await desk.guided.generate(id, 'style');
+  assert.deepEqual([steps.style.unseen, still], [false, true]);
+});
+
+test('a picture that holds nothing is refused by its name, and leaves nothing behind', async t => {
+  const { guided, asked, root } = guidedDesk(t);
+  const empty = { name: '空的.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,' };
+  const refused = { status: 400, code: 'ATTACHMENT_UNSUPPORTED', message: /^「空的\.png」打不开/ };
+  await assert.rejects(guided.start({ brief: BRIEF, attachments: [empty] }), refused);
+  assert.deepEqual([asked.length, fs.readdirSync(root)], [0, []]);
+  const { id } = await guided.start({ brief: BRIEF });
+  const before = guided.get(id);
+  await assert.rejects(guided.generate(id, 'doc', { notes: '照这张图', attachments: [empty] }), refused);
+  assert.throws(() => guided.upload(id, 'style', [empty]), refused);
+  assert.deepEqual(guided.get(id), before);
+});
+
+test('a draft from before the whole game could be asked for is built as it was, its first milestone alone', async t => {
+  const { guided, made, root } = guidedDesk(t);
+  const { id, choices } = await guided.start({ brief: BRIEF });
+  assert.deepEqual(choices, { build: 'core' });
+  const file = path.join(root, id, 'draft.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), choices: {} }));
+  await buildFirst(guided, id);
+  assert.equal(creatorChoices(made[0].choices).build, 'core');
+});
+
+test('the newest ten guided creations are kept, and none the AI is at work on is removed', async t => {
+  const desk = guidedDesk(t);
+  const { guided, root } = desk;
+  const ids = [];
+  // Told apart by time, as creations a person starts are.
+  const written = (id, minute) => {
+    const at = new Date(Date.UTC(2026, 0, 1, 0, minute));
+    fs.utimesSync(path.join(root, id, 'draft.json'), at, at);
+  };
+  const start = async () => {
+    const { id } = await guided.start({ brief: BRIEF });
+    ids.push(id);
+    written(id, ids.length);
+  };
+  for (let count = 0; count < 10; count++) await start();
+  let answer;
+  desk.held = new Promise(resolve => (answer = resolve));
+  const working = guided.generate(ids[0], 'doc');
+  desk.held = null;
+  written(ids[0], 1);
+  fs.mkdirSync(path.join(root, 'something-else'));
+  await start();
+  await start();
+  const kept = [...ids.filter((_, index) => index !== 1), 'something-else'];
+  assert.deepEqual(new Set(fs.readdirSync(root)), new Set(kept));
+  answer();
+  assert.equal((await working).id, ids[0]);
+  written(ids[0], 1);
+  await start();
+  assert.deepEqual(new Set(fs.readdirSync(root)), new Set([...ids.slice(3), 'something-else']));
+});
+
+test('a document is rewritten as the creator edited it, and their edits stay when it could not be', async t => {
+  const desk = guidedDesk(t);
+  const { guided, asked } = desk;
+  const { id, doc } = await guided.start({ brief: BRIEF });
+  const edited = { title: '我的海湾', text: '潮水每天来两次，贝壳会自己走路，捡满一篮就回家。' };
+  desk.down = true;
+  await assert.rejects(guided.generate(id, 'doc', { notes: '加一个灯塔', doc: edited }), /AI 没有回应/);
+  const { text } = asked.at(-1);
+  assert.ok(text.includes(`【当前设定文档】《${edited.title}》\n${edited.text}\n`));
+  assert.ok(!text.includes(doc.text));
+  assert.deepEqual([guided.get(id).doc.title, guided.get(id).doc.text], [edited.title, edited.text]);
+  // Without edits it is rewritten from the document as Wing has it.
+  desk.down = false;
+  assert.equal((await guided.generate(id, 'doc', { notes: '加一个灯塔' })).doc.title, '海湾拾贝');
+  assert.ok(asked.at(-1).text.includes(`【当前设定文档】《${edited.title}》`));
 });
 
 test('pictures Codex keeps only in its session folder are found there', async t => {

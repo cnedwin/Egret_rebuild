@@ -68,6 +68,7 @@ import { servicesOverview } from './ai-services.mjs';
 import { createModelDesigns, ModelDesignError } from './model-design.mjs';
 import { reviewComposition } from './playtest.mjs';
 import { proposeTableValues, TableAdviceError } from './table-advice.mjs';
+import { BriefError, GameBriefs } from './game-brief.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { AttachmentError, CanvasMarksError, checkAttachments, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
@@ -525,6 +526,7 @@ export async function createWingServer(options = {}) {
   // builds that can be taken up again.
   orchestrator.clearLeftWorkspaces(undefined, jobs.keptFolders());
   const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
+  const briefs = new GameBriefs({ root: path.join(homeDir, 'briefs'), orchestrator, byok });
   const audits = new Map();
 
   function wechatProject(id) {
@@ -1278,6 +1280,9 @@ export async function createWingServer(options = {}) {
         const onAdopted = async project => {
           await workspace.snapshotProject(project.id, '接管中断的制作');
           trackCreatedProject('resume_create', project);
+          // The page the game was built from goes with it, unless another game is being built from it meanwhile.
+          const { briefId } = earlier.checkpoint;
+          if (briefId && !briefs.busy.has(briefId)) briefs.discard(briefId);
           broadcast('project-created', { project });
         };
         let out;
@@ -1692,6 +1697,73 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      // The page a creator reads before their game is built: written, drawn for and written again, then built from.
+      if (pathname === '/api/briefs' && req.method === 'POST') {
+        const body = await readBodyJson(req, PICTURES_LIMIT);
+        body.attachments = checkAttachments(body.attachments);
+        const job = jobs.start({ id: body.buildId, kind: 'brief', title: String(body.brief || '').trim() });
+        const written = await jobs.run(
+          job,
+          async () => {
+            try {
+              return { draft: await briefs.start(body) };
+            } catch (error) {
+              // With no AI to ask there is no page, and no fault to tell: the game is made as it was before there was one.
+              if (error?.code === 'AI_UNAVAILABLE' && !error.attempts?.length)
+                return { draft: null, skipped: error.message };
+              throw error;
+            }
+          },
+          ({ draft }) => (draft ? { title: draft.page.title, briefId: draft.id } : {})
+        );
+        sendJson(res, 200, { ...written, buildId: job.id });
+        return;
+      }
+      const briefFile = /^\/api\/briefs\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
+      if (briefFile && req.method === 'GET') {
+        serveDrawn(res, briefs.file(briefFile[1], briefFile[2]));
+        return;
+      }
+      const briefMatch = /^\/api\/briefs\/([^/]+)(?:\/(looks|revise|build))?$/.exec(pathname);
+      if (briefMatch) {
+        const [, draftId, action] = briefMatch;
+        if (!action && req.method === 'GET') {
+          sendJson(res, 200, { draft: briefs.get(draftId) });
+          return;
+        }
+        if (!action && req.method === 'DELETE') {
+          briefs.discard(draftId);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (action && req.method === 'POST') {
+          const body = await readBodyJson(req, PICTURES_LIMIT);
+          body.attachments = checkAttachments(body.attachments);
+          // Asked for before a build is begun for it: a page that is gone, or being worked on, leaves no failed build.
+          const { title } = briefs.get(draftId).page;
+          briefs.checkBusy(draftId);
+          if (action === 'build') {
+            await answerCreated(res, {
+              buildId: body.buildId,
+              title,
+              source: 'spark',
+              baseline: '灵感新建基线',
+              create: () => briefs.build(draftId, body)
+            });
+            return;
+          }
+          const job = jobs.start({ id: body.buildId, kind: action === 'looks' ? 'looks' : 'brief', title });
+          const draft = await jobs.run(
+            job,
+            () => (action === 'looks' ? briefs.looks(draftId, body) : briefs.revise(draftId, body)),
+            made => ({ title: made.page.title, briefId: made.id })
+          );
+          sendJson(res, 200, { draft, buildId: job.id });
+          return;
+        }
+      }
+
+      // Guided creation: the design document, then a pick at each step, then the game written from what was picked.
       if (pathname === '/api/guided' && req.method === 'POST') {
         const body = await readBodyJson(req, PICTURES_LIMIT);
         const attachments = checkAttachments(body.attachments);
@@ -3462,6 +3534,7 @@ export async function createWingServer(options = {}) {
         err instanceof ModelDesignError ||
         err instanceof TableAdviceError ||
         err instanceof GuidedError ||
+        err instanceof BriefError ||
         err instanceof CanvasMarksError ||
         err instanceof AttachmentError ||
         err instanceof BodyTooLarge ||

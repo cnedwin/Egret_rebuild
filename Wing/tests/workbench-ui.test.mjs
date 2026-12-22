@@ -307,8 +307,9 @@ test('a build shows its stage and step, is still there after a reload, and stops
   });
   await page.getByTestId('open-new-spark').click();
   await page.getByTestId('new-spark-textarea').fill('在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上');
-  // The window says how long a game built in the studio takes.
-  assert.match(await page.getByTestId('first-play-timing').innerText(), /工作室.*一小时/);
+  // Without a page to read before it, the window says how long a game built in the studio takes.
+  await page.getByTestId('spark-brief').uncheck();
+  assert.match(await page.getByTestId('first-play-timing').innerText(), /一小时左右/);
   await page.getByTestId('new-spark-submit').click();
 
   const run = page.getByTestId('spark-progress-banner');
@@ -382,8 +383,8 @@ test('a build shows its pictures as they are taken, and plays the version being 
   await page.getByTestId('project-select').selectOption('catch-the-moon');
   await page.getByTestId('open-new-spark').click();
   await page.getByTestId('new-spark-textarea').fill('在海湾里拾贝壳，退潮时贝壳露出来，涨潮前要回到岸上');
-  await page.getByTestId('spark-options').click();
-  await page.getByTestId('spark-mode-quick').click();
+  await page.getByTestId('spark-brief').uncheck();
+  await page.getByTestId('new-spark-submit').click();
   const run = page.getByTestId('spark-progress-banner');
   await run.locator('.build-stages li.active', { hasText: '搭建 1/2' }).waitFor({ timeout: 60_000 });
   // Before the first picture, the build says where its pictures will show.

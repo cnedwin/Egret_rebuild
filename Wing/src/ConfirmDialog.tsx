@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 
 /** What a confirmation asks: its title, what will happen, the word of its action and whether that action destroys. */
 export interface ConfirmRequest {
@@ -27,8 +27,12 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
     return () => window.removeEventListener('keydown', onKey);
   }, [request, onClose]);
   if (!request) return null;
+  // The second click of the double click that opened the dialog may land on it, and answers nothing.
+  const answered = (act: () => void) => (event: MouseEvent) => {
+    if (event.detail < 2) act();
+  };
   return (
-    <div className="modal-backdrop confirm-backdrop" onClick={onClose}>
+    <div className="modal-backdrop confirm-backdrop" onClick={answered(onClose)}>
       <div
         className="modal-card confirm-card"
         role="alertdialog"
@@ -47,10 +51,10 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
             type="button"
             className={request.danger ? 'btn-danger' : 'btn-primary'}
             data-testid="confirm-ok"
-            onClick={() => {
+            onClick={answered(() => {
               onClose();
               void request.onConfirm();
-            }}
+            })}
           >
             {request.confirmLabel}
           </button>

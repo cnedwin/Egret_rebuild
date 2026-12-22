@@ -747,6 +747,8 @@ function interruptedHome(t) {
   fs.utimesSync(dir, old, old);
   const copy = path.join(gamesRoot, 'studio-editcopy1');
   fs.mkdirSync(path.join(copy, 'src'), { recursive: true });
+  // The page the game was begun from (`game-brief.mjs`).
+  fs.mkdirSync(path.join(home, 'briefs', 'b-0123456789ab'), { recursive: true });
   const at = Date.now() - 60_000;
   fs.writeFileSync(
     path.join(home, 'builds.json'),
@@ -829,6 +831,8 @@ test('a new game Wing was closed while building is taken up from its folder and 
   assert.equal(resumed.status, 200, resumed.error);
   assert.ok(resumed.bundle && resumed.workspace && Array.isArray(resumed.projects));
   const id = resumed.project.id;
+  // The page the game was begun from is gone with it, or the creator would be asked to look at it still.
+  assert.deepEqual(fs.readdirSync(path.join(home, 'briefs')), []);
   // The folder became the project, and the milestone left was built as 继续搭建 builds it.
   assert.equal(fs.existsSync(dir), false);
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'wing.project.json')));
