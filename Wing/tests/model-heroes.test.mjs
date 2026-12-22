@@ -263,6 +263,20 @@ test('a worse version goes, with all it changed, and the next round knows why', 
   );
 });
 
+test('a version that looks as before is not called a new one, and no reviewer is asked to compare it', async t => {
+  const elsewhere = dir => write(dir, { 'src/palette.ts': 'export const red = 0x000000;\n' });
+  const done = await polish(t, [elsewhere, 'quality 2, triangles 9000']);
+  assert.deepEqual(
+    done.model.rounds.map(({ kept, why }) => [kept, why]),
+    [
+      [false, '模型的样子没有变'],
+      [true, '评审认为新版本更好']
+    ]
+  );
+  assert.equal(done.critic.compared(), 1);
+  assert.match(done.asked[1].prompt, /its pictures are the same as before.*changed elsewhere: src\/palette\.ts/);
+});
+
 test('when the reviewer sees no difference, or gives no answer, the newer version stays', async t => {
   const same = await polish(t, ['quality 1, triangles 9001'], { rounds: () => 1 });
   assert.match(fs.readFileSync(path.join(same.dir, 'src/models.ts'), 'utf8'), /triangles 9001/);

@@ -437,6 +437,8 @@ async function judge({ best, next, budget, compare }) {
       why: `有 ${next.triangles} 个三角形，超过预算 ${budget} 的两倍`,
       told: `it had ${next.triangles} triangles, more than twice its budget of ${budget}`
     };
+  if (sameFile(next.lit, best.lit) && sameFile(next.clay, best.clay))
+    return { kept: false, why: '模型的样子没有变', told: 'its pictures are the same as before' };
   // The pictures themselves settle the order, so that it says nothing of the age and a replay sees the same.
   const digest = crypto.createHash('sha256');
   for (const file of [best, next].flatMap(({ lit, clay }) => [lit, clay])) digest.update(fs.readFileSync(file));
