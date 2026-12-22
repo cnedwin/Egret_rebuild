@@ -458,7 +458,7 @@ test('Bones 7 shares a page and clock with legacy controls, including a finite l
     a.animation[1].playTimes = 2;
   });
   assert.equal(playback.mode, 'bones7', playback.reason);
-  assert.equal(playback.version, '7.1.1');
+  assert.equal(playback.version, '7.1.2');
   assert.equal(playback.clips[1].playTimes, 2);
   assert.equal(assets.length, 2);
   const rig = createBonesRig(JSON.parse(assets[0].bytes), assets[1].bytes.toString());

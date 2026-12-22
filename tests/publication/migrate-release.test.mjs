@@ -119,9 +119,10 @@ async function checkConversion(dir, bin, esbuild) {
   const result = invoke('convert', ...args, '--auto-bones', '--out', guardian);
   assert.equal(result.status, 0, result.stderr);
   const data = JSON.parse(result.stdout);
-  assert.equal(data.bones7.version, '7.1.1');
+  assert.equal(data.bones7.version, '7.1.2');
   const binding = data.original.bones[0].playback;
   assert.equal(binding.mode, 'bones7');
+  assert.equal(binding.version, data.bones7.version);
   assert.match(binding.atlas, /\.atlas\.bin$/);
   assert.ok(binding.samples > 0);
   assert.equal(data.bones7.files.length, 8);
