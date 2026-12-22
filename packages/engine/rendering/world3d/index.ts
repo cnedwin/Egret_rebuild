@@ -356,6 +356,9 @@ export type {
   SdfOptions3D,
   SdfPatternOptions3D
 } from './Sdf3D.js';
+export { sdfSweep, type SdfSweepOptions3D } from './SdfSweep3D.js';
+export { sdfField, type SdfFieldOptions3D } from './SdfField3D.js';
+export { checkSdfGeometry3D, type SdfGeometryReport3D, type SdfThinPart3D } from './SdfCheck3D.js';
 export { simplifyGeometry3D } from './Simplify3D.js';
 export { exportGlb3D } from './Export3D.js';
 export { createSdfRig3D } from './Rig3D.js';
