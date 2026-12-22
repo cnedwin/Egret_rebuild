@@ -1738,7 +1738,7 @@ export class WebGPURenderer3D implements Renderer3D {
     data[20] = ax;
     data[21] = bx;
     data[22] = tx;
-    data[23] = 0;
+    data[23] = material.invertNormalMapY ? -material.normalScale : material.normalScale;
     data[24] = ay;
     data[25] = by;
     data[26] = ty;

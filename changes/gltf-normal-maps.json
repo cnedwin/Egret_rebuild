@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "The relief of a glTF model without tangents is the right way up, and a material can turn a normal map's green",
+    "body": "In a glTF the green of a normal map points up the picture while `v` runs down it. The engine followed `v` for a mesh that has no tangents in the file, as many exported and generated models do, so bumps lit from above looked like dents. `loadGltf3D` now sets the new `Material3D.invertNormalMapY` for such a mesh, and Khronos' own viewer and three.js show the same. Files with tangents looked right before and do not change. The tangents of a primitive without normals are ignored, as glTF asks.\n\n`invertNormalMapY` is also an option of every lit material, for a map made with green the other way round (DirectX style). It is off by default, so materials made in code keep their look.\n\n`exportGlb3D` writes the green the way the file is read: a map of a mesh without tangents is turned, where the engine used to write it as it was and other programs showed the relief upside down. A map known only as the bytes of its file cannot be turned, and `onLoss` says so. Android, iOS and desktop hosts draw both ways, and keep the side that the tangents of a file give to the green although they draw without those tangents."
+  },
+  "zh": {
+    "title": "没有切线的 glTF 模型，凹凸方向不再颠倒；材质可以翻转法线贴图的绿色通道",
+    "body": "glTF 的法线贴图里，绿色指向图片上方，而 `v` 坐标是向下增加的。文件里的网格没有切线时（许多导出或生成的模型都是这样），引擎以前跟着 `v` 走，于是光从上方照来时，凸起看起来像凹坑。现在 `loadGltf3D` 会为这样的网格打开新的 `Material3D.invertNormalMapY`，结果与 Khronos 官方查看器和 three.js 一致。带切线的文件以前就是对的，没有变化。图元没有法线时，按 glTF 的要求忽略它的切线。\n\n所有受光材质都可以使用 `invertNormalMapY` 选项，适合绿色方向相反的贴图（DirectX 风格）。它默认关闭，代码里创建的材质外观不变。\n\n`exportGlb3D` 会按文件的读法写出绿色通道：网格没有切线时翻转贴图。以前是原样写出，其他软件里看到的凹凸是反的。如果只有贴图文件的字节而没有像素，就无法翻转，`onLoss` 会说明。安卓、iOS 和桌面原生版两种方向都能绘制；它们绘制时不使用文件里的切线，但会保留切线给绿色通道规定的方向。"
+  },
+  "guide": ["normal-map-direction"]
+}

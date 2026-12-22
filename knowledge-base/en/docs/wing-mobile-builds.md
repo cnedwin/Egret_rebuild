@@ -142,7 +142,7 @@ A native player draws a scene from a bounded packet. Content that a browser draw
 | `matcap-as-lit-color`<br>`light-map-as-glow` | The average color of the image, as a lit color with some glow or as a glow. |
 | `ground-layers-as-one` | The terrain layer that covers the most ground keeps its detail. The color of all layers stays in the tint. |
 | `back-side-as-front` | The far faces, as in a browser. The triangles are turned over for the device. |
-| `tangents-from-uv` | A normal map follows its texture coordinates instead of the authored tangents. |
+| `tangents-from-uv` | A normal map follows its texture coordinates instead of the authored tangents. Its green keeps the side those tangents gave it. |
 | `wireframe-as-surface` | A faint transparent surface. |
 | `depth-always-tested`<br>`cutout-writes-depth`<br>`surface-after-water` | The object takes part in the ordinary depth order. One with `depthTest` off can be hidden by what stands in front of it. |
 | `unlit-hdr-as-emission`<br>`unlit-glow-as-color`<br>`trail-hdr-as-tint` | The same brightness, carried by the glow or the base color. |

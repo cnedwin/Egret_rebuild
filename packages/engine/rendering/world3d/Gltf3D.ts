@@ -573,11 +573,20 @@ class GltfReader {
     this.textureCache.set(key, texture);
     return texture;
   }
-  private async material(index: number | undefined, vertexColors: boolean, flat: boolean): Promise<Material3D> {
-    const key = index + ':' + vertexColors + ':' + flat;
+  /** `tangents`: the primitive's own tangents give the directions of a normal map. */
+  private async material(
+    index: number | undefined,
+    vertexColors: boolean,
+    flat: boolean,
+    tangents: boolean
+  ): Promise<Material3D> {
+    const def: Json = index === undefined ? {} : (this.json.materials?.[index] ?? fail('material ' + index));
+    // The green of a glTF normal map points up the picture, and `v` runs down it. The tangents of a file say so with
+    // their handedness; without them the renderer takes the directions of the texture coordinates.
+    const up = def.normalTexture !== undefined && !tangents;
+    const key = index + ':' + vertexColors + ':' + flat + ':' + up;
     const cached = this.materialCache.get(key);
     if (cached) return cached;
-    const def: Json = index === undefined ? {} : (this.json.materials?.[index] ?? fail('material ' + index));
     const pbr: Json = def.pbrMetallicRoughness ?? {},
       extensions: Json = def.extensions ?? {};
     const material = new Material3D(extensions.KHR_materials_unlit ? 'unlit' : 'standard', { name: def.name ?? '' });
@@ -616,6 +625,7 @@ class GltfReader {
       material.sheenRoughness = sheen.sheenRoughnessFactor ?? 0;
     }
     material.normalScale = def.normalTexture?.scale ?? 1;
+    material.invertNormalMapY = up;
     material.occlusionStrength = def.occlusionTexture?.strength ?? 1;
     const [map, metallicRoughness, normal, occlusion, emissive] = await Promise.all([
       this.texture(pbr.baseColorTexture, 'srgb'),
@@ -693,7 +703,8 @@ class GltfReader {
       geometry.setAttribute(name, new Attribute3D(data, size));
     };
     add('NORMAL', 'normal', 3);
-    add('TANGENT', 'tangent', 4);
+    // Without normals a glTF has flat faces, and its tangents are to be ignored.
+    if (attributes.NORMAL !== undefined) add('TANGENT', 'tangent', 4);
     add('TEXCOORD_0', 'uv', 2);
     add('TEXCOORD_1', 'uv1', 2);
     add('WEIGHTS_0', 'weights', 4);
@@ -770,7 +781,8 @@ class GltfReader {
         const material = await this.material(
           primitive.material,
           geometry.getAttribute('color') !== undefined,
-          lit && !geometry.getAttribute('normal')
+          lit && !geometry.getAttribute('normal'),
+          geometry.getAttribute('tangent') !== undefined
         );
         const mesh = new Mesh3D(geometry, material);
         mesh.name = (def.name ?? 'mesh_' + index) + (primitives.length > 1 ? '_' + i : '');

@@ -98,7 +98,8 @@ const summary = {
   cases: [],
   failures: [],
   softDepth: {},
-  objectSurface: {}
+  objectSurface: {},
+  normalMaps: {}
 };
 for (const backend of ['webgl2', 'webgpu']) {
   const result = results[backend];
@@ -106,6 +107,7 @@ for (const backend of ['webgl2', 'webgpu']) {
     summary.failures.push({ backend, failure: result.failure, errors: result.errors });
   if (result.softDepth) summary.softDepth[backend] = result.softDepth;
   if (result.objectSurface) summary.objectSurface[backend] = result.objectSurface;
+  if (result.normalMaps) summary.normalMaps[backend] = result.normalMaps;
   for (const [name, data] of Object.entries(result.images ?? {})) {
     const png = new PNG({ width: result.width, height: result.height });
     png.data.set(data);

@@ -142,7 +142,7 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 | `matcap-as-lit-color`<br>`light-map-as-glow` | 取图像的平均颜色，前者作为受光颜色并带少量自发光，后者作为自发光。 |
 | `ground-layers-as-one` | 覆盖面积最大的地形层保留细节，所有层的颜色保留在染色中。 |
 | `back-side-as-front` | 与浏览器一样显示远侧的面。设备上的三角形已翻转。 |
-| `tangents-from-uv` | 法线贴图按纹理坐标定向，不使用作者提供的切线。 |
+| `tangents-from-uv` | 法线贴图按纹理坐标定向，不使用作者提供的切线，但绿色通道保留切线规定的方向。 |
 | `wireframe-as-surface` | 一层很淡的透明表面。 |
 | `depth-always-tested`<br>`cutout-writes-depth`<br>`surface-after-water` | 对象按普通深度顺序绘制。关闭 `depthTest` 的对象可能被前方物体遮挡。 |
 | `unlit-hdr-as-emission`<br>`unlit-glow-as-color`<br>`trail-hdr-as-tint` | 亮度不变，改由自发光或底色承载。 |

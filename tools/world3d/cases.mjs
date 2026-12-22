@@ -50,6 +50,65 @@ export async function verifyTextureSourceReplacement(W, renderer) {
 }
 
 /**
+ * Which way the green of a normal map leans a surface. A square is lit from above through a map that leans it all one
+ * way: up where `v` runs up it, as on the shapes made here, and down where `v` runs down it, as in a glTF, unless the
+ * material turns the green round. It is drawn without tangents and with them, and again saved as a .glb and loaded.
+ * Leaning up it is bright and leaning down it is dark, whichever way it got there. Returns the brightness of each.
+ */
+export async function verifyNormalMapDirections(W, renderer) {
+  const camera = W.createOrthographicCamera3D({ height: 1, aspect: 1, near: 0.1, far: 10 });
+  camera.setPosition(0, 0, 3).lookAt(0, 0, 0);
+  const output = new W.RenderTarget3D(16, 16);
+  const lean = new W.Texture3D(
+    { width: 1, height: 1, data: new Uint8Array([128, 204, 230, 255]) },
+    { colorSpace: 'linear', mipmaps: false }
+  );
+  const decodeImage = async ({ bytes }) => {
+    const image = await createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none' });
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    return { width: image.width, height: image.height, data: new Uint8Array(context.getImageData(0, 0, 1, 1).data) };
+  };
+  const brightness = async mesh => {
+    const scene = new W.Scene3D(),
+      sun = W.createDirectionalLight3D({ intensity: 1 });
+    sun.setPosition(0, 3, 3).lookAt(0, 0, 0);
+    scene.addChild(sun);
+    scene.addChild(mesh);
+    if (!renderer.render(scene, camera, output)) throw new Error('Renderer lost during normal map directions');
+    const pixels = await renderer.readRenderTargetPixels(output);
+    mesh.removeFromParent();
+    return pixels[(8 * 16 + 8) * 4];
+  };
+  const seen = {},
+    wrong = [];
+  for (const [down, tangents, invertNormalMapY] of [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i > 3, i % 4 > 1, i % 2 > 0])) {
+    const geometry = W.createPlaneGeometry3D({ width: 2, height: 2 });
+    if (down) {
+      const uv = geometry.getAttribute('uv').data;
+      for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i];
+    }
+    if (tangents) geometry.computeTangents();
+    const material = W.createStandardMaterial3D({ normalMap: lean, invertNormalMapY, toneMapped: false });
+    const mesh = new W.Mesh3D(geometry, material);
+    const asset = await W.loadGltf3D(W.exportGlb3D(mesh), { decodeImage });
+    const loaded = asset.scene.children[0];
+    loaded.material.toneMapped = false;
+    const name =
+      'v ' + (down ? 'down' : 'up') + (tangents ? ', tangents' : '') + (invertNormalMapY ? ', inverted' : '');
+    seen[name] = [await brightness(mesh), await brightness(loaded)];
+    for (const value of seen[name]) if (down === invertNormalMapY ? value < 200 : value > 160) wrong.push(name);
+    asset.dispose();
+    material.dispose();
+    geometry.dispose();
+  }
+  lean.dispose();
+  output.dispose();
+  if (wrong.length) throw new Error('Normal maps lean the wrong way: ' + JSON.stringify(seen));
+  return seen;
+}
+
+/**
  * A flipped image upload must not disturb the bone matrices uploaded after it:
  * the skinned picture before and after drawing a flipY texture has to be identical.
  */

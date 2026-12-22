@@ -51,7 +51,7 @@ function drawTable(packet) {
     return {shape:word(at), place:floats(at+52,3), color:floats(at+68,3), roughness:view.getFloat32(at+80,true),
       metallic:view.getFloat32(at+84,true), map:word(at+88), double:Boolean(flags&1), colored:Boolean(flags&2),
       blend:Boolean(flags&4), mask:Boolean(flags&8), unlit:Boolean(flags&16), alpha:(flags>>>8)/0xffffff,
-      normalMap:word(at+100), skinned:word(at+104)>0, glow:floats(at+116,3), group:word(at+128)};
+      normalMap:word(at+100), relief:floats(at+108,2), skinned:word(at+104)>0, glow:floats(at+116,3), group:word(at+128)};
   });
 }
 
@@ -204,6 +204,34 @@ test('toon and matcap surfaces become lit ones, and authored tangents give way t
   assert.ok(bumped.draw.normalMap>0);
   assert.deepEqual(bumped.reports,['tangents-from-uv']);
   assert.ok(geometry.getAttribute('tangent'));
+});
+
+test('a normal map keeps the way its green points, whether the material or the tangents say it',async()=>{
+  const relief = async (options,geometry=box()) =>
+    (await one(standard({normalMap:image(128,{colorSpace:'linear'}),normalScale:.5,...options}),geometry)).draw.relief;
+  assert.deepEqual(await relief(),[.5,.5]);
+  assert.deepEqual(await relief({invertNormalMapY:true}),[.5,-.5]);
+  // Tangents computed here agree with the coordinates. Those of a glTF file have the other handedness.
+  const turned = () => {
+    const geometry = box().computeTangents(), {data} = geometry.getAttribute('tangent');
+    for (let i=3; i<data.length; i+=4) data[i]=-data[i];
+    return geometry;
+  };
+  assert.deepEqual(await relief({},box().computeTangents()),[.5,.5]);
+  assert.deepEqual(await relief({},turned()),[.5,-.5]);
+  assert.deepEqual(await relief({invertNormalMapY:true},turned()),[.5,.5]);
+  // One material on both kinds of mesh keeps each side, frame after frame, and is given back as it was.
+  const material = standard({normalMap:image(128,{colorSpace:'linear'})});
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),material));
+    scene.addChild(new Mesh3D(turned(),material)).setPosition(1.5,0,0);
+    scene.addChild(new Mesh3D(turned(),[material,standard()])).setPosition(-1.5,0,0).geometry.addGroup(0,18,0);
+  });
+  const sides = draws => draws.filter(draw=>draw.normalMap).map(draw=>draw.relief[1]).sort();
+  const first = sides(game.frame());
+  assert.deepEqual([first[0],first.at(-1)],[-1,1]);
+  assert.deepEqual(sides(game.frame()),first);
+  assert.equal(material.invertNormalMapY,false);
 });
 
 test('a far-side surface shows the far faces and keeps its authored normals',async()=>{

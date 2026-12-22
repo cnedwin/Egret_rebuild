@@ -432,6 +432,11 @@ test('a shared animated skeleton crosses once per frame with resident vertices a
     assert.deepEqual([108, 112, 116, 120, 124].map(p => pose.getFloat32(draw + p, true)), [0.5, 0.5, 0, 1.5, 3]);
   }
   assert.deepEqual(encode.recover(8, 1), createWorldProjectEncoder()(data, data.hud, pages));
+  // A normal map whose green points up the picture turns the scale along v.
+  data.material.invertNormalMapY = true;
+  const up = new DataView(Uint8Array.from(createWorldProjectEncoder()(data, data.hud, pages)).buffer);
+  assert.deepEqual([up.getFloat32(up.byteLength - 24 - 128 + 108, true), up.getFloat32(up.byteLength - 24 - 128 + 112, true)], [0.5, -0.5]);
+  data.material.invertNormalMapY = false;
   colors.data[0] = 0.25;
   colors.touch();
   assert.equal(capture(data, encode, 2, 8, 1, pages).getUint32(12, true), 1);

@@ -322,7 +322,8 @@ const FRAGMENT_SOURCE = /* glsl */ `
 ${FRAME_BLOCK}
 uniform vec4 uColor;             // linear rgb and opacity
 uniform vec3 uEmissive;
-uniform vec4 uSurface;           // metallic, roughness, normal scale, occlusion strength
+uniform vec4 uSurface;           // metallic, roughness, normal scale along u, occlusion strength
+uniform float uNormalScaleV;     // the normal scale along v; its sign says which way the map's green points
 uniform vec4 uSpecular;          // rgb and shininess
 uniform float uAlphaCutoff;
 uniform vec2 uClearcoat;         // strength and roughness
@@ -397,7 +398,7 @@ vec3 surfaceNormal() {
     #endif
     #ifdef USE_NORMAL_MAP
     vec3 mapped = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;
-    mapped.xy *= uSurface.z;
+    mapped.xy *= vec2(uSurface.z, uNormalScaleV);
     #ifdef USE_TANGENT
     // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
     // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the

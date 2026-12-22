@@ -213,6 +213,58 @@ test('EG02 a picture is written once, with its rows and its values as the engine
   asset.dispose();
 });
 
+test('EG15 the relief of a normal map comes back the same way up, with the tangents of the model or without', async () => {
+  const picture = paint(3, 2, (x, y) => [10 + x * 60, 30 + y * 90 + x, 200, 90]),
+    turned = Uint8Array.from(picture.data, (value, i) => (i % 4 === 1 ? 255 - value : value)),
+    root = new Object3D(),
+    // One texture for all: its picture is written once each way.
+    normalMap = new Texture3D(picture, { name: 'bumps', colorSpace: 'linear' }),
+    smooth = createBoxGeometry3D(),
+    framed = createBoxGeometry3D().computeTangents(),
+    add = (name, geometry, options) =>
+      root.addChild(named(new Mesh3D(geometry, createStandardMaterial3D({ normalMap, ...options })), name));
+  add('down', smooth);
+  add('up', smooth, { invertNormalMapY: true });
+  add('framed down', framed);
+  add('framed up', framed, { invertNormalMapY: true });
+  // Flat faces take the tangents out of the file with the normals.
+  add('flat', framed, { flatShading: true });
+  const one = add('one', smooth);
+  root.addChild(named(new Mesh3D(framed, one.material), 'same material'));
+  const { glb, asset, find, lost } = await roundTrip(root);
+  assert.deepEqual(lost, []);
+  assert.equal(glb.json.images.length, 2);
+  for (const [name, up, pixels] of [
+    ['down', true, turned],
+    ['up', true, picture.data],
+    ['framed down', false, picture.data],
+    ['framed up', false, turned],
+    ['flat', true, turned],
+    ['one', true, turned],
+    ['same material', false, picture.data]
+  ]) {
+    const { material } = find(name);
+    assert.equal(material.invertNormalMapY, up, name);
+    assert.deepEqual(material.normalMap.source.data, new Uint8Array(pixels), name);
+  }
+  asset.dispose();
+
+  // The bytes of a file are written as they are, which is right for a map that came from a glTF and told for another.
+  const file = new Uint8Array(
+      PNG.sync.write(Object.assign(new PNG({ width: 3, height: 2 }), { data: Buffer.from(picture.data) }))
+    ),
+    given = async options => {
+      const texture = new Texture3D(picture, { name: 'bumps', colorSpace: 'linear' }),
+        material = createStandardMaterial3D({ normalMap: texture, ...options }),
+        back = await roundTrip(new Mesh3D(smooth, material), { image: () => file });
+      back.asset.dispose();
+      assert.deepEqual(back.glb.image(0), file);
+      return back.lost;
+    };
+  assert.deepEqual(await given({ invertNormalMapY: true }), []);
+  said(await given({}), /The texture "bumps" was written as its file has it.*its relief is upside down/);
+});
+
 test('EG03 the PNG encoder keeps every pixel of any picture and makes small files', () => {
   const next = random(3),
     byte = () => next() * 256,

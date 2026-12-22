@@ -230,7 +230,8 @@ test('the streamed opaque profile preserves normal, metallic-roughness, emissive
     assert.deepEqual(header(draw),['E3D7',1,3,0,1]);
     const record=draw.length-draw.readUInt32LE(8)-128;
     assert.deepEqual([88,92,96,100,104].map(offset=>draw.readUInt32LE(record+offset)),[12,2,12,12,1]);
-    assert.deepEqual([108,112,116,120,124].map(offset=>draw.readFloatLE(record+offset)),[0.625,0.625,0.125,0.25,0]);
+    // The second scale is negative: the green of a glTF normal map points up the picture, against the coordinates.
+    assert.deepEqual([108,112,116,120,124].map(offset=>draw.readFloatLE(record+offset)),[0.625,-0.625,0.125,0.25,0]);
     const [definition]=definitions(Buffer.from(scene.worldGeometryBatch(4,1,0)),1,0,1).values();
     assert.deepEqual([52,56,60,64].map(offset=>definition.readFloatLE(12+offset)),[1,0,0,0]);
     const {hud,pages,data}=tables;

@@ -427,7 +427,8 @@ class GlbExporter3D {
         material: this.#materials.index(
           material,
           attributes.TEXCOORD_0 !== undefined && attributes.TEXCOORD_0 !== this.#blanks.get(geometry.vertexCount),
-          attributes.TEXCOORD_1 !== undefined
+          attributes.TEXCOORD_1 !== undefined,
+          attributes.TANGENT !== undefined
         ),
         mode: 4,
         ...(geometry.morphTargets.length > 0

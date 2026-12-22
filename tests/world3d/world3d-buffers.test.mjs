@@ -649,6 +649,46 @@ test('WB06 tangents follow each side of a mirrored texture seam, splitting the v
   assert.equal(checkTangentFrames(box), box.index.count);
 });
 
+test('WB08 the scale of a normal map along v has a sign of its own on both renderers', async t => {
+  const normalMap = createSolidTexture3D(128, 128, 255, 255, { colorSpace: 'linear' });
+  const material = createStandardMaterial3D({ normalMap, normalScale: 0.5 });
+  const geometry = createBoxGeometry3D({});
+  const { scene, camera } = view(new Mesh3D(geometry, material));
+  try {
+    const gpu = gpuStandIn(t);
+    const renderer = await createWebGPURenderer3D({ canvas: gpu.canvas, device: gpu.device, shadows: false });
+    const scales = () => {
+      gpu.bufferWrites.length = 0;
+      assert.equal(renderer.render(scene, camera), true);
+      const block = gpu.bufferWrites.find(({ buffer }) => buffer.size === 256);
+      const { data, dataOffset = 0 } = block;
+      const values = new Float32Array(memoryOf(data), (data.byteOffset ?? 0) + dataOffset * 4, 64);
+      return [values[10], values[23]];
+    };
+    try {
+      assert.deepEqual(scales(), [0.5, 0.5]);
+      material.invertNormalMapY = true;
+      assert.deepEqual(scales(), [0.5, -0.5]);
+    } finally {
+      renderer.dispose();
+    }
+    const gl = glStandIn();
+    const other = createWebGL2Renderer3D({ canvas: gl.canvas });
+    try {
+      assert.equal(other.render(scene, camera), true);
+      const sources = gl.programs.flatMap(made => made.shaders.map(shader => shader.source));
+      assert.ok(sources.some(source => /#define USE_NORMAL_MAP\b/.test(source)));
+      assert.ok(sources.some(source => /mapped\.xy \*= vec2\(uSurface\.z, uNormalScaleV\);/.test(source)));
+    } finally {
+      other.dispose();
+    }
+  } finally {
+    geometry.dispose();
+    material.dispose();
+    normalMap.dispose();
+  }
+});
+
 test('WB07 normal-mapped surfaces build the bitangent from the handedness, turned over by mirroring transforms', async t => {
   const normalMap = createSolidTexture3D(128, 128, 255, 255, { colorSpace: 'linear' });
   const material = createStandardMaterial3D({ normalMap, side: 'double' });

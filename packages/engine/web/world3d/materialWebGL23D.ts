@@ -167,6 +167,8 @@ export function applyMaterialWebGL23D(
       material.normalScale,
       material.occlusionStrength
     );
+  if (u['uNormalScaleV'])
+    gl.uniform1f(u['uNormalScaleV'], material.invertNormalMapY ? -material.normalScale : material.normalScale);
   if (u['uSpecular'])
     gl.uniform4f(
       u['uSpecular'],

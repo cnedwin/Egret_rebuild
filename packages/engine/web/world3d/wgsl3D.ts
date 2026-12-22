@@ -171,10 +171,10 @@ const SHARED = /* wgsl */ `
 struct Material {
     color: vec4f,
     emissive: vec4f,
-    surface: vec4f,      // metallic, roughness, normal scale, occlusion strength
+    surface: vec4f,      // metallic, roughness, normal scale along u, occlusion strength
     specular: vec4f,     // rgb and shininess
     params: vec4f,       // alpha cutoff, environment scale, clearcoat strength, clearcoat roughness
-    uvRow0: vec4f,       // uv' = (dot(uvRow0.xyz, (uv, 1)), dot(uvRow1.xyz, (uv, 1)))
+    uvRow0: vec4f,       // uv' = (dot(uvRow0.xyz, (uv, 1)), dot(uvRow1.xyz, (uv, 1))); uvRow0.w: normal scale along v
     uvRow1: vec4f,
     sprite: vec4f,       // rotation, size attenuation flag, mirror image distortion and strength
     custom: array<vec4f, 4>, // parameters of the optional fragment hook
@@ -693,7 +693,8 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
       f.normalMap
         ? /* wgsl */ `
     var mapped = normalSample * 2.0 - 1.0;
-    mapped = vec3f(mapped.xy * material.surface.z, mapped.z);
+    // The sign of the scale along v says which way the map's green points.
+    mapped = vec3f(mapped.xy * vec2f(material.surface.z, material.uvRow0.w), mapped.z);
     ${
       f.tangent
         ? /* wgsl */ `
