@@ -5,11 +5,11 @@
 用独立的播放器加载 Egret Wing 导出的骨骼动画。默认入口只计算姿态和动画事件，无需安装编辑器、浏览器环境或白鹭引擎。游戏可按需接入白鹭 7 的 Mesh2D 和纹理管理。
 
 ```sh
-npm install @egret/bones@7.1.1
+npm install @egret/bones@7.1.2
 node --input-type=module -e "import { sampleKite } from '@egret/bones/examples/kite'; console.log(sampleKite())"
 ```
 
-使用 GitHub Packages 时，为 `@cnedwin` 配置 `https://npm.pkg.github.com` 和读取权限，安装 `@cnedwin/egret-bones@7.1.1`。导入模块和子路径时都使用该包名。两处提供同一套播放器。
+使用 GitHub 镜像时，在项目的 `.npmrc` 中加入 `@cnedwin:registry=https://npm.pkg.github.com`，并使用有读取权限的账号登录 GitHub Packages。`@egret` 继续使用公共 npm 源。安装 `@cnedwin/egret-bones@7.1.2`，导入模块和子路径时都使用该包名。两处提供同一套播放器。
 
 纸鸢升起半秒后，骨骼高度为 12，触发一次 `crest` 事件。示例只采样姿态，无需下载图片。
 
@@ -32,7 +32,11 @@ try {
 
 ## 把角色放进游戏
 
-新项目可执行 `npm install @egret/engine@7.3.0 @egret/bones@7.1.1`。已有项目使用白鹭引擎 7.2.6 或更高的 7.x 版本时，只需安装龙骨。准备运行中的引擎、舞台下的父容器、已解析的 `egret.bones/1` JSON、图集文本和从图页名称到可信图片地址的映射。完整挂载代码、时间单位和释放方式见[播放指南](guide/playback.zh-CN.md)。Agent 可从 [llms.txt](llms.txt) 开始。
+新项目可执行 `npm install @egret/engine@7.4.0 @egret/bones@7.1.2`。已有项目使用白鹭引擎 7.2.6 或更高的 7.x 版本时，只需安装龙骨。准备运行中的引擎、舞台下的父容器、已解析的 `egret.bones/1` JSON、图集文本和从图页名称到可信图片地址的映射。完整挂载代码、时间单位和释放方式见[播放指南](guide/playback.zh-CN.md)。Agent 可从 [llms.txt](llms.txt) 开始。
+
+## 7.1.2 安装说明
+
+独立播放器仍可脱离 Wing 和引擎使用。Mesh2D 示例现在搭配白鹭引擎 7.4.0。使用 GitHub 镜像时，只把 `@cnedwin` 指向 GitHub Packages，让 npm 从公共源获取引擎。播放器代码与类型声明沿用 7.1.1。
 
 ## 7.1.1 新增能力
 

@@ -5,11 +5,11 @@ English · [简体中文](README.zh-CN.md)
 Play skeletal animations exported by Egret Wing in any ESM project. The player works without the editor, a DOM or an engine. The optional adapter renders through Egret Engine 7 using its existing texture leases and Mesh2D.
 
 ```sh
-npm install @egret/bones@7.1.1
+npm install @egret/bones@7.1.2
 node --input-type=module -e "import { sampleKite } from '@egret/bones/examples/kite'; console.log(sampleKite())"
 ```
 
-For GitHub Packages, configure the `@cnedwin` scope for `https://npm.pkg.github.com` with read access and install `@cnedwin/egret-bones@7.1.1`. Use that package name in imports, including subpaths. Both registries ship the same player.
+For the GitHub mirror, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s `.npmrc` and sign in to GitHub Packages with read access. Leave `@egret` on public npm. Install `@cnedwin/egret-bones@7.1.2` and use that name in imports, including subpaths. Both registries ship the same player.
 
 The kite reaches height 12 and raises the `crest` event after half a second. This example generates a pose without fetching an image.
 
@@ -32,7 +32,11 @@ See [Author a first clip](guide/animate.md) to change timing, keyframes and even
 
 ## Add the character to a game
 
-For a new game, run `npm install @egret/engine@7.3.0 @egret/bones@7.1.1`. If you already use Egret Engine 7.2.6 or a later 7.x release, install only Bones. Supply your running engine, a parent on its stage, the parsed `egret.bones/1` JSON, the atlas text and a map of page names to approved image URLs. Use the [playback guide](guide/playback.md) for a complete mount example, timing and cleanup. Agents can start at [llms.txt](llms.txt).
+For a new game, run `npm install @egret/engine@7.4.0 @egret/bones@7.1.2`. If you already use Egret Engine 7.2.6 or a later 7.x release, install only Bones. Supply your running engine, a parent on its stage, the parsed `egret.bones/1` JSON, the atlas text and a map of page names to approved image URLs. Use the [playback guide](guide/playback.md) for a complete mount example, timing and cleanup. Agents can start at [llms.txt](llms.txt).
+
+## Installation in 7.1.2
+
+The standalone player still works without Wing or the engine. The Mesh2D examples now pair Bones with Engine 7.4.0. When using the GitHub mirror, route only the `@cnedwin` scope to GitHub Packages so npm can fetch the engine from the public registry. Playback code and type declarations are unchanged from 7.1.1.
 
 ## New in 7.1.1
 

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/bones-712.json",
+      "originRole": "First-party bilingual release notes for the Bones 7.1.2 installation guide and optional Engine 7.4.0 pairing. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

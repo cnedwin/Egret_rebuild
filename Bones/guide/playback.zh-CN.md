@@ -2,7 +2,9 @@
 
 [English](playback.md) · [独立播放](../README.zh-CN.md)
 
-新项目可执行 `npm install @egret/engine@7.3.0 @egret/bones@7.1.1`。适配器支持白鹭引擎 7.2.6 及后续 7.x 版本。每组骨架和图集编译一次。用 Map 把允许的图页名映射到图片地址。每次调用挂载函数都会异步返回一个角色，分别计时。
+新项目可执行 `npm install @egret/engine@7.4.0 @egret/bones@7.1.2`。适配器支持白鹭引擎 7.2.6 及后续 7.x 版本。每组骨架和图集编译一次。用 Map 把允许的图页名映射到图片地址。每次调用挂载函数都会异步返回一个角色，分别计时。
+
+使用 GitHub 镜像时，先[配置包的作用域](../README.zh-CN.md)，再运行 `npm install @egret/engine@7.4.0 @cnedwin/egret-bones@7.1.2`。从 `@cnedwin/egret-bones/egret` 导入适配器，引擎仍从 `@egret/engine` 导入。
 
 ```js
 import * as egret from '@egret/engine';
