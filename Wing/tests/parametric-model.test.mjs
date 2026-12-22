@@ -390,6 +390,9 @@ test('an invalid plan names every part that is wrong, and what is over a budget 
   );
   for (const cut of ['{"parts":[{"shape":"box"', '{"parts":[{"shape":"bo', ''])
     assert.equal(reason(cut), '无法解析完整的 JSON，内容在结尾前中断');
+  // Most answers open a fence, so most answers cut off have one that never closes.
+  for (const cut of ['```json\n{"parts":[{"shape":"bo', 'Here is the crate:\n```json\n{"parts":[{"shape":"box",'])
+    assert.equal(reason(cut), '无法解析完整的 JSON，内容在结尾前中断');
   assert.equal(reason('Sorry.'), '无法解析完整的 JSON');
   assert.match(reason('{"parts":[{"shape":"box",}]}'), /^无法解析完整的 JSON，第 \d+ 个字符附近有误$/);
 });
@@ -431,6 +434,13 @@ test('parts that touch nothing are moved into contact by name, and a model in th
   assert.deepEqual(checkParametricModel({ parts: [staff, orb] }), { moved: [] });
   const apart = { parts: [staff, { ...orb, pos: [0, 8, 0] }] };
   assert.deepEqual(checkParametricModel(apart), { moved: ['orb'] });
+  // Two parts that touch only each other hover all the same, so the prompt asks for one joined whole.
+  const ring = { name: 'ring', shape: 'cylinder', scale: [2, 0.1, 2], pos: [0, 8, 0] };
+  assert.deepEqual(checkParametricModel({ parts: [staff, ring, { ...orb, pos: [0, 8.4, 0] }] }).moved, ['ring', 'orb']);
+  assert.match(
+    PARAMETRIC_MODEL_PROMPT,
+    /moves a part, or a group of parts, that stands apart until it touches the rest/
+  );
   const { doc } = unpack(compileParametricModel(apart).glb);
   const [low, high] = doc.nodes.map(node => node.translation[1]);
   assert.ok(Math.abs(low - 1) < 1e-6);
@@ -450,6 +460,15 @@ test('the example shown to every model is a valid matte part, with no polish to 
     checkParametricModel({ parts: [{ ...example, paint: { ...example.paint, ...pattern } }] }).moved.length,
     0
   );
+});
+
+test('the prompt asks for no attribute the checker refuses on a box', () => {
+  const crate = { name: 'crate', shape: 'box' };
+  for (const more of [{ smooth: false }, { sides: 4 }])
+    assert.throws(() => checkParametricModel({ parts: [{ ...crate, ...more }] }), { code: 'MODEL_PLAN_INVALID' });
+  // Named in one breath with boxes, few sides and "smooth":false read as if a box took them.
+  assert.match(PARAMETRIC_MODEL_PROMPT, /with boxes, or with round shapes of few sides and "smooth":false\./);
+  assert.match(PARAMETRIC_MODEL_PROMPT, /A box takes neither/);
 });
 
 test('paint tints existing vertices in Egret, retaining UV seams and the exact unpainted geometry budget', async () => {
