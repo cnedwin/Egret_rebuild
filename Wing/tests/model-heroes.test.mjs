@@ -432,6 +432,7 @@ test('the heroes are chosen by their role, else the figures the first shot names
   assert.deepEqual(ids([...figures, slot('a', 'hero'), slot('b', 'hero'), slot('c', 'hero')]), ['a', 'b']);
   assert.deepEqual(ids([slot('a', 'hero', { url: '/a.glb' }), slot('b', 'hero')]), ['b']);
   assert.deepEqual(ids([{ id: 'face', kind: 'sprite2d', role: 'hero' }]), []);
+  assert.deepEqual(ids([{ id: 'knight', type: 'model3d', role: 'hero' }]), ['knight']);
   const shot = JSON.stringify([{ slot: 'guard' }, { slot: 'witch' }, { slot: 'tower' }]);
   assert.deepEqual(ids([...figures, slot('tower', 'scenery')], shot), ['witch', 'guard']);
   assert.deepEqual(ids(figures), []);

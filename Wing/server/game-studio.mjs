@@ -53,7 +53,7 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { gameKinds } from './gene-fit.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
-import { sheetFaults } from './model-check.mjs';
+import { MODEL_ROLE_BUDGETS, isModelSlot, sheetFaults } from './model-check.mjs';
 import { polishHeroes, shapeFaults } from './model-heroes.mjs';
 import { MODEL_KIT_FILE, newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
@@ -81,7 +81,6 @@ import { CONSISTENCY_REVIEW_DEFAULT, consistencyRound, consistencyWanted, LEFTOV
 import { originalitySection } from './originality.mjs';
 import { cleanWingFolder, SCRATCH_RULE } from './wing-folder.mjs';
 import { AGENT_BROWSER_FILE } from './agent-browser.mjs';
-import { MODEL_ROLE_BUDGETS } from './model-check.mjs';
 import { LOOKS_PER_TURN } from './model-look.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
 
@@ -2272,9 +2271,6 @@ function recordTurn(record, index, dir, before, prompt, answer) {
     ) + '\n'
   );
 }
-
-/** A 3D slot, by either name an agent gives its kind. */
-const isModelSlot = slot => slot.kind === 'model3d' || slot.type === 'model3d';
 
 /**
  * The file an agent named for a slot, as a path inside `assets/`: a picture, or a .glb for a 3D slot. Null for any

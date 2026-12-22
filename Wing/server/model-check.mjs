@@ -56,11 +56,14 @@ export const MODEL_VIEWS = 'views';
 /** The file name a slot's views are kept under: its id, with what a file name cannot hold put as `_`. */
 export const viewName = slotId => String(slotId).replace(/[^\w.-]/g, '_');
 
+/** Whether a slot holds a 3D model, by either name an agent gives its kind. */
+export const isModelSlot = slot => slot?.kind === 'model3d' || slot?.type === 'model3d';
+
 /** The triangle budgets of a game's 3D slots, by id: a slot's own `budget`, or that of its `role`; none for others. */
 export function slotBudgets(slots) {
   const budgets = {};
   for (const slot of Array.isArray(slots) ? slots : []) {
-    if (slot?.kind !== 'model3d' || typeof slot.id !== 'string' || !slot.id) continue;
+    if (!isModelSlot(slot) || typeof slot.id !== 'string' || !slot.id) continue;
     const given = Number.isFinite(slot.budget) && slot.budget > 0 ? Math.round(slot.budget) : 0;
     const budget = given || (Object.hasOwn(MODEL_ROLE_BUDGETS, slot.role) ? MODEL_ROLE_BUDGETS[slot.role] : 0);
     if (budget) budgets[slot.id] = budget;

@@ -24,7 +24,7 @@ import { parse } from 'acorn';
 import { transform } from 'sucrase';
 import { throwIfStopped } from './build-jobs.mjs';
 import { firstShotBrief } from './game-design.mjs';
-import { ADVICE, MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
+import { ADVICE, MODEL_ROLE_BUDGETS, isModelSlot, slotBudgets, viewName } from './model-check.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
 import { LOOK_TOOL } from './model-look-mcp.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
@@ -59,7 +59,7 @@ export const heroRounds = raw =>
  * design names (`firstShotBrief`), the largest budget first. A model shown from a file has no code to improve.
  */
 export function chooseHeroes(slots, firstShot) {
-  const models = slots.filter(slot => slot.kind === 'model3d');
+  const models = slots.filter(isModelSlot);
   const heroes = models.filter(slot => slot.role === 'hero');
   const budgets = slotBudgets(models);
   const named = models
