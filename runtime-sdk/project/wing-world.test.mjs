@@ -245,6 +245,12 @@ test('glass stays glass where one thin pane can stand for it, and is tinted and 
   const crowd = await open(scene=>{scene.addChild(new InstancedMesh3D(box(),createGlassMaterial3D(),3));});
   assert.equal(crowd.frame()[0].blend,true);
   assert.ok(crowd.reports.includes('glass-as-opacity'));
+  // A browser lets light through a standard surface only.
+  const toon = createToonMaterial3D();
+  toon.transmission=1;
+  const solid = await one(toon);
+  assert.equal(solid.draw.blend,false);
+  assert.deepEqual(solid.reports,['toon-as-rough-standard']);
 });
 
 test('only the ponds and panes in view count toward their limits',async()=>{

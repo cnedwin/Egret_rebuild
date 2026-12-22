@@ -810,7 +810,7 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
     if (m.shader) {report('custom-shader-base-material');set(m,'shader',undefined);}
   }
   set(m,'billboard',Boolean(m.billboard));
-  if (m.transmission>0 && lit) {
+  if (m.transmission>0 && standard) {
     glass(m,thin && m.side==='front' && !m.map && !m.emissiveMap && !m.vertexColors && !m.billboard && !m.shader,set,report);
   } else set(m,'transmission',0);
   if (m.softness) {
@@ -963,7 +963,6 @@ function objectAdapter(report) {
     if (!authored.visible) return leaveOut(mesh,set);
     let material = authored;
     const single = !mesh.skeleton && !(mesh instanceof InstancedMesh3D), needs = [];
-    const lit = material.shading!=='unlit';
     if (!shape.getAttribute('uv') && imageSlots.some(key=>material[key])) needs.push('image');
     if (material.vertexColors && !shape.getAttribute('color')) needs.push('color');
     if (material.billboard && mesh.skeleton) needs.push('billboard');
@@ -972,7 +971,7 @@ function objectAdapter(report) {
     if (isBuiltinWaterMaterial3D(material)) {
       water = single && material.transmission>0 && (!inView(mesh,state.camera) || ++state.waters<=WATERS);
       if (!water && material.transmission>0) needs.push('glass');
-    } else if (material.transmission>0 && lit && (!single ||
+    } else if (material.transmission>0 && material.shading==='standard' && (!single ||
         ((state.mirrored || inView(mesh,state.camera)) && ++state.panes>THIN_GLASS))) needs.push('glass');
     // Eight like meshes fold into one instance group, which cannot carry the mirror. Every seven get a copy of the material.
     if (material.reflectionMap) {
