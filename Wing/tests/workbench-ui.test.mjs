@@ -99,6 +99,64 @@ test('the roadmap counts built steps and opens only the chosen card when titles 
   assert.equal(await by('roadmap-step-1').getAttribute('aria-current'), 'step');
 });
 
+test('a paused preview waits across reloads and clears its message after an explicit retry', { skip }, async t => {
+  const { page } = await openWing(t, { deferStage: true });
+  const id = 'b-111111111111';
+  const draft = {
+    id,
+    revision: 0,
+    brief: '开一家茶馆',
+    choices: { build: 'core' },
+    shape: { dimension: '2d', orientation: 'portrait' },
+    page: {
+      title: '茶馆',
+      pitch: '为客人泡茶',
+      asks: [],
+      decided: [],
+      later: [],
+      first: { play: '泡一壶茶' },
+      whole: { steps: '1 步', most: 1 }
+    },
+    references: [],
+    looks: [],
+    looksState: 'drawable',
+    looksNote: '',
+    looksPaused: true,
+    looksFor: { dimension: '2d', orientation: 'portrait', answers: [] }
+  };
+  let draws = 0;
+  await page.route('**/api/briefs/' + id, route => route.fulfill({ json: { draft } }));
+  await page.route('**/api/briefs/' + id + '/looks', route => {
+    draws++;
+    const look = { id: 'look-2-1', name: '茶园', desc: '春日', from: 'drawn', imageUrl: '/favicon.ico' };
+    return route.fulfill({ json: { draft: { ...draft, looksState: 'drawn', looks: [look], looksPaused: false } } });
+  });
+  await page.evaluate(
+    draft =>
+      localStorage.setItem(
+        'egret-wing-ideas',
+        JSON.stringify([
+          {
+            id: 'paused-idea',
+            draft: draft.id,
+            words: draft.brief
+          }
+        ])
+      ),
+    draft
+  );
+  await page.reload();
+  await page.getByTestId('brief-sign').click();
+  const retry = page.getByTestId('brief-draw');
+  await retry.waitFor();
+  assert.equal(draws, 0);
+  await retry.click();
+  await page.getByTestId('brief-look-look-2-1').waitFor();
+  assert.equal(draws, 1);
+  assert.equal(await retry.count(), 0);
+  assert.doesNotMatch(await page.getByTestId('brief-looks').innerText(), /已暂停/);
+});
+
 test('an evicted brief leaves its description and unsent note recoverable after reload', { skip }, async t => {
   const { page } = await openWing(t, { deferStage: true });
   await page.evaluate(() => {

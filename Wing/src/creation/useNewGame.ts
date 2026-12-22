@@ -637,8 +637,8 @@ export function useNewGame(given: {
   function showDrawn(drawn: BriefDraft) {
     const page = kept.current[drawn.id];
     if (!page || !isPage(page) || writingOf(page) !== writingOf(drawn)) return;
-    const { shape, looks, looksState, looksNote, looksFor } = drawn;
-    hold({ ...page, shape, looks, looksState, looksNote, looksFor });
+    const { shape, looks, looksState, looksNote, looksFor, looksPaused } = drawn;
+    hold({ ...page, shape, looks, looksState, looksNote, looksFor, looksPaused });
   }
 
   /** Has three pictures drawn for a page as the creator has settled it. Others being drawn for it are given up. */
