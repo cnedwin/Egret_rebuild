@@ -572,11 +572,11 @@ async function make(request) {
 }
 
 /** The models as Wing's model check reads a game's stand-ins, one at a time. */
-function standIn(index) {
+function standIn(index, slotId) {
   const model = state.models[index];
   window.__wingModelSheetData = undefined;
   window.__wingModelSheetSkipped = undefined;
-  window.__wingController = { getStandIns: () => [{ slotId: model.name, thing: model.object, count: 1 }] };
+  window.__wingController = { getStandIns: () => [{ slotId, thing: model.object, count: 1 }] };
 }
 
 /**

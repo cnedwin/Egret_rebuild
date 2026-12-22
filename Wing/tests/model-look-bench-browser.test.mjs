@@ -147,6 +147,30 @@ export default function shut() {
   return root;
 }
 `,
+  'src/models/ring.ts': `import { createSphereGeometry3D, createStandardMaterial3D, createTorusGeometry3D, Mesh3D, Object3D } from '@egret/3d';
+/** A ball shut in another, and one in the hole of a ring, where its sides show it. */
+export function ring() {
+  const root = new Object3D();
+  const add = (name: string, geometry: any, y: number) => {
+    const mesh = new Mesh3D(geometry, createStandardMaterial3D());
+    mesh.name = name;
+    mesh.setPosition(0, y, 0);
+    root.addChild(mesh);
+  };
+  add('ring', createTorusGeometry3D({ radius: 0.5, tube: 0.1 }), 0.6);
+  add('stone', createSphereGeometry3D({ radius: 0.05 }), 0.6);
+  return root;
+}
+/** Its kind is a number, as a table of a game's levels may have it. */
+export const levels = { kind: 3, object: ring };
+`,
+  'src/models/chatty.ts': `import { createBoxGeometry3D } from '@egret/3d';
+export default function chatty() {
+  console.warn('[.WebGL-0x2c4c0a30]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels');
+  console.warn('the box is too small');
+  return createBoxGeometry3D();
+}
+`,
   'src/models/lone.ts': `export class Lone {}
 export const SPEED = 3;
 `,
@@ -552,6 +576,60 @@ test('a look names a part no side shows, and holds a model to the budget of its 
   } finally {
     fs.rmSync(file, { force: true });
   }
+});
+
+test('a look with no time left for the model check says so, and is not lost', options, async () => {
+  const late = {
+    run: (job, work) => bench.run(job, (page, looked) => work(page, Object.assign(looked, { until: Date.now() })))
+  };
+  const seen = await look({ model: 'src/models/ring.ts', name: 'ring' }, { bench: late });
+  assert.equal(seen.ok, true, seen.error);
+  assert.ok(seen.picture);
+  assert.match(seen.models[0].notes.join('\n'), /model check left it out: its shape took too long/);
+  const whole = await look({ model: 'src/models/ring.ts', name: 'ring' }, { picture: false });
+  assert.doesNotMatch(whole.models[0].notes.join('\n'), /left it out|not looked at/);
+  assert.deepEqual(
+    whole.models[0].problems.filter(({ code }) => code === 'HIDDEN'),
+    []
+  );
+});
+
+test('a kind that is a number has the budget of the slot its file is named after', options, async () => {
+  const file = path.join(dir, 'wing.game.json');
+  try {
+    fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'ring', kind: 'model3d', budget: 100 }] }));
+    const seen = await look({ model: 'src/models/ring.ts', name: 'levels' }, { picture: false });
+    assert.equal(seen.ok, true, seen.error);
+    assert.equal(seen.models[0].name, '3');
+    assert.ok(seen.models[0].problems.some(({ code }) => code === 'OVER_BUDGET'));
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
+
+test('what the browser says of its own drawing is not told as printed by the module', options, async () => {
+  const seen = await look({ model: 'src/models/chatty.ts' }, { picture: false });
+  assert.deepEqual(seen.said, ['warning: the box is too small']);
+});
+
+test('losses past those that are told are counted', options, async () => {
+  // An engine that tells each thing a file lacks, as those after 7.3.2 do.
+  const engineDir = path.join(dir, '.engine');
+  const text = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'egret3d.mjs'), 'utf8');
+  const [, own] = /(\w+) as exportGlb3D\b/.exec(text);
+  fs.mkdirSync(path.join(engineDir, 'egret3d'), { recursive: true });
+  fs.writeFileSync(
+    path.join(engineDir, 'egret3d', 'egret3d.mjs'),
+    `${text.replace(`${own} as exportGlb3D`, 'exportTelling as exportGlb3D')}
+function exportTelling(object, options) {
+  for (let i = 1; i <= 41; i++) options.onLoss({ message: 'line ' + i + ' was left out.' });
+  return ${own}(object, { name: options.name });
+}
+`
+  );
+  const seen = await look({ model: 'src/models/ring.ts', name: 'ring', export: 'assets/ring.glb' }, { engineDir });
+  assert.equal(seen.ok, true, seen.error);
+  assert.match(describeLook(seen), /Lost: line 1 was left out; .*; line 30 was left out; and 11 more\./);
 });
 
 test('what a look leaves out of its lists it says, and only that', options, async () => {

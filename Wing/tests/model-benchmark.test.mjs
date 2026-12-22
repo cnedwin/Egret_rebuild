@@ -163,6 +163,28 @@ test('judges are averaged first, then runs, then briefs, and the spread is that 
   assert.deepEqual(pairs, [{ a: 'one', b: 'two', briefs: 2, wins: 1, losses: 0, gap: 0.5, p: 1 }]);
 });
 
+test('a brief no run made a model of has no sheet, and its runs have 0 once there are ratings', () => {
+  const runs = [
+    ran('fox', 'one', '1'),
+    ran('fox', 'two', '1'),
+    { ...ran('bridge', 'one', '1'), ok: false },
+    { ...ran('bridge', 'one', '2'), ok: false }
+  ];
+  const { arms, runs: judged } = judge(runs, [rated('fox', 'one', '1', 8), rated('fox', 'two', '1', 6)]);
+  assert.deepEqual(
+    judged.map(({ overall, judges }) => [overall, judges]),
+    [
+      [8, 1],
+      [6, 1],
+      [0, 0],
+      [0, 0]
+    ]
+  );
+  assert.deepEqual(arms[0].briefs, { fox: 8, bridge: 0 });
+  assert.equal(arms[0].mean.overall, 4);
+  assert.equal(judge(runs, []).arms[0].mean, null);
+});
+
 test('the report says when the briefs are too few, sums the findings and keeps its tables whole', () => {
   const runs = [
     ran('fox', 'one', '1', { seconds: 90, looks: 4, triangles: 1000, draws: 3, buildMs: 20, findings: { HIDDEN: 2 } }),
@@ -181,6 +203,10 @@ test('the report says when the briefs are too few, sums the findings and keeps i
   assert.match(text, /too few to tell any two arms apart/);
   assert.match(text, /src\/model\.ts:1:1: No such name \|/);
   assert.match(text, /- fox, one, run 2: the tail \| is flat/);
+
+  const large = ran('fox', 'one', '3', { unchecked: 'it has more triangles than Wing reads' });
+  assert.match(reportText([large], []), /\| one \| [^\n]* \| 1 not checked \|/);
+  assert.match(reportText([...runs, large], []), /\| one \| [^\n]* \| HIDDEN 3, 1 not checked \|/);
 
   // Six briefs won out of six are the fewest that tell two arms apart, and not of three arms.
   const many = arms =>

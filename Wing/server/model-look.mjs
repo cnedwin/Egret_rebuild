@@ -43,6 +43,8 @@ const REQUEST_BYTES = 64 * 1024;
 /** The largest picture and the largest .glb taken from the page. */
 const PICTURE_BYTES = 4 * 1024 * 1024;
 const GLB_BYTES = 48 * 1024 * 1024;
+/** How many of the things a .glb does not hold are told one by one. */
+const LOSSES = 30;
 /** Who writes the .glb files a look exports, as the file says: a look replaces no other file. */
 const GLB_WRITER = 'Egret Engine World3D';
 
@@ -239,11 +241,11 @@ function slotBudgetsIn(dir) {
 
 /**
  * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The model may have
- * the `budget` of its slot, where one was found for it.
+ * the `budget` of its slot, where one was found for it. What is not checked by `until` is told as a note.
  */
-async function findingsOf(page, index, { name }, budget) {
-  await page.evaluate(at => window.__wingLook.standIn(at), index);
-  const { models, reasons, error } = await checkModels(page, { budgets: budget ? { [name]: budget } : {} });
+async function findingsOf(page, index, { name }, budget, until) {
+  await page.evaluate(([at, id]) => window.__wingLook.standIn(at, id), [index, name]);
+  const { models, reasons, error } = await checkModels(page, { budgets: budget ? { [name]: budget } : {}, until });
   // A model of lines and points has nothing to check.
   const [found = { problems: [], notes: [] }] = models;
   const why = error ?? Object.values(reasons ?? {})[0];
@@ -362,9 +364,12 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   // A model is its slot's by its own name, or by that of its file: src/models/hero.ts makes what the slot `hero` shows.
   const budgets = slotBudgetsIn(dir);
   const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
+  // Several large models, or one without a graphics card, take the page's whole time to check. Half of what is left of
+  // it stays for the file and the picture.
+  const until = (Date.now() + look.until) / 2;
   for (const [index, model] of result.models.entries()) {
     const own = budgets[model.name] ?? (result.models.length === 1 ? budgets[slot] : undefined);
-    const found = await findingsOf(page, index, model, budget ?? own);
+    const found = await findingsOf(page, index, model, budget ?? own, until);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }
@@ -377,11 +382,12 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
       const { file } = exportFile(dir, asked.export);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       writeWhole(file, bytes);
+      const lost = Array.isArray(written.lost) ? written.lost : [];
       result.exported = {
         file: asked.export,
         bytes: bytes.length,
         triangles: count(written.triangles),
-        lost: texts(written.lost, 30, 300)
+        lost: [...texts(lost, LOSSES, 300), ...(lost.length > LOSSES ? [`and ${lost.length - LOSSES} more`] : [])]
       };
     } else
       result.notes.push(

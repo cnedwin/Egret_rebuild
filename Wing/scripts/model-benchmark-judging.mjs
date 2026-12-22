@@ -14,6 +14,9 @@ export const CRITERIA = [
   ['overall', '整体', '放进成品游戏够不够好']
 ];
 
+/** What a run that made no model is given, or an arm would gain by failing. */
+const NOTHING = Object.fromEntries(CRITERIA.map(([id]) => [id, 0]));
+
 const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
 const meanOf = (rows, criterion) => mean(rows.map(row => row[criterion]));
 
@@ -39,7 +42,7 @@ export function blankBallot(ballot, request, pictures) {
 
 /**
  * The ratings in a filled ballot, each with the arm and run it was given to, as `key` tells. A run that made no model
- * had no picture to judge: it gets 0 on every ballot of its brief, or an arm would gain by failing.
+ * had no picture to judge: it gets 0 on every ballot of its brief.
  */
 export function readBallot(filled, key) {
   const sheet = Object.values(key.sheets).find(({ ballot }) => ballot === filled?.ballot);
@@ -51,7 +54,7 @@ export function readBallot(filled, key) {
         throw new Error(`picture ${i + 1} has no ${id} from 0 to 10`);
     return { ...rating, ...who };
   });
-  return [...given, ...sheet.failed.map(who => ({ ...who, ...Object.fromEntries(CRITERIA.map(([id]) => [id, 0])) }))];
+  return [...given, ...sheet.failed.map(who => ({ ...who, ...NOTHING }))];
 }
 
 /** The chance of a split at least as uneven as this one if either side were as likely to win: two-sided, exact. */
@@ -68,22 +71,25 @@ export function signTest(wins, losses) {
 
 /**
  * What the ballots say: each run with its ratings averaged over its judges, each arm over its briefs, and each two arms
- * brief by brief. Runs of one brief are no independent cases, so a brief counts once, by the mean of its runs.
+ * brief by brief. Runs of one brief are no independent cases, so a brief counts once, by the mean of its runs. A brief
+ * no run made a model of has no sheet, and so no ballot: its runs have 0 as soon as anything was judged.
  */
 export function judge(runs, ratings) {
+  const drawn = new Set(runs.filter(({ ok }) => ok).map(({ brief }) => brief));
   const judged = runs.map(run => {
     const given = ratings.filter(({ brief, arm, run: at }) => brief === run.brief && arm === run.arm && at === run.run);
+    const rated = given.length || !ratings.length || drawn.has(run.brief) ? given : [NOTHING];
     return {
       ...run,
       judges: given.length,
       notes: given.map(({ note }) => String(note ?? '').trim()).filter(Boolean),
-      ...(given.length ? Object.fromEntries(CRITERIA.map(([id]) => [id, meanOf(given, id)])) : {})
+      ...(rated.length ? Object.fromEntries(CRITERIA.map(([id]) => [id, meanOf(rated, id)])) : {})
     };
   });
   const arms = [...new Set(runs.map(({ arm }) => arm))].sort().map(arm => {
     const own = judged.filter(run => run.arm === arm);
     const briefs = Object.groupBy(
-      own.filter(({ judges }) => judges),
+      own.filter(({ overall }) => overall !== undefined),
       ({ brief }) => brief
     );
     const each = Object.values(briefs);
@@ -144,6 +150,7 @@ export function reportText(runs, ratings) {
     const found = {};
     for (const { findings } of made)
       for (const [code, times] of Object.entries(findings)) found[code] = (found[code] ?? 0) + times;
+    const unread = made.filter(({ unchecked }) => unchecked).length;
     const middle = key => median(own.map(run => run[key]));
     return [
       arm,
@@ -154,7 +161,9 @@ export function reportText(runs, ratings) {
       whole(middle('triangles')),
       whole(middle('draws')),
       whole(middle('buildMs')),
-      codes(found) || (made.length ? 'none' : '-')
+      [codes(found) || (made.length > unread ? 'none' : ''), unread ? `${unread} not checked` : '']
+        .filter(Boolean)
+        .join(', ') || '-'
     ];
   });
   const sections = [
@@ -171,7 +180,7 @@ export function reportText(runs, ratings) {
       table(
         ['Arm', ...CRITERIA.map(([id]) => id), 'Spread', 'Worst run', 'Best run'],
         arms.map(({ arm, mean: means, spread, runs: own }) => {
-          const overall = own.filter(({ judges }) => judges).map(run => run.overall);
+          const overall = own.map(run => run.overall).filter(Number.isFinite);
           return [
             arm,
             ...CRITERIA.map(([id]) => score(means?.[id])),

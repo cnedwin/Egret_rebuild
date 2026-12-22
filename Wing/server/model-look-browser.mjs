@@ -125,9 +125,10 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
 
   /**
    * Opens the bench's page for the game in `dir` with the bundle `code`, and has `work(page, look)` use it; `look` tells
-   * what the page did meanwhile. Resolves with `{ done }`, work's answer, or with `{ missing }` without a browser,
-   * `{ late, frames }` when the page was not done in time, `frames` being where it ran, `{ crashed }`, or `{ left }` when
-   * the module took the page to another address. `ms` is the time this page has, when it is not the bench's.
+   * what the page did meanwhile, and in `until` when it has to be done. Resolves with `{ done }`, work's answer, or with
+   * `{ missing }` without a browser, `{ late, frames }` when the page was not done in time, `frames` being where it ran,
+   * `{ crashed }`, or `{ left }` when the module took the page to another address. `ms` is the time this page has, when
+   * it is not the bench's.
    */
   async function run({ dir, engineFile, code, ms = pageMs }, work) {
     if (closed) return { missing: 'the bench has closed' };
@@ -178,6 +179,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
         });
         asking = setInterval(() => session.send('Debugger.pause').catch(() => {}), SEALED_ASKS_MS);
       }
+      look.until = Date.now() + ms;
       const late = new Promise(resolve => {
         timer = setTimeout(resolve, ms, { late: true });
       });
@@ -254,7 +256,9 @@ function listen(page, look) {
       if (away) look.refused.add(away.slice(0, 160));
       return;
     }
-    if ((told && /^Failed to load resource|^Access to \w+ at /.test(text)) || !text.trim()) return;
+    // What the browser says of the time its drawing takes is no word of the module.
+    if (told && /^(?:Failed to load resource|Access to \w+ at |\[\.WebGL-\w+\]\s*GL Driver Message)/.test(text)) return;
+    if (!text.trim()) return;
     if (look.said.length < SAID_LINES)
       look.said.push(
         `${message.type() === 'log' ? '' : `${message.type()}: `}${text.replace(/\s+/g, ' ').slice(0, SAID_CHARACTERS)}`

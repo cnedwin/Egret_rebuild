@@ -181,6 +181,18 @@ test('ready models of every form are measured and drawn alike, judged blind and 
 });
 
 /** Writes the model of the brief, looks at it twice as the task tells, and says what it was told. */
+test('the folder of an arm that holds no model is a failed run', options, async t => {
+  const { dir, put, run, kept } = folder(t);
+  put('models/gem/secret-idle/notes.txt', 'Nothing came of it.');
+  const seen = await run('measure', '--models', path.join(dir, 'models'), '--briefs', path.join(dir, 'briefs.json'));
+  assert.equal(seen.status, 0, seen.stderr);
+  assert.match(seen.stdout, /gem, secret-idle, run 1: no model\. There is none of model\.kit\.ts/);
+  assert.deepEqual(
+    kept('results.json').runs.map(({ arm, ok }) => [arm, ok]),
+    [['secret-idle', false]]
+  );
+});
+
 const AGENT = `import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 const args = process.argv.slice(2);
@@ -188,7 +200,7 @@ if (args[0] === '--version') { console.log('2.1.347 (Claude Code)'); process.exi
 let task = '';
 for await (const chunk of process.stdin.setEncoding('utf8')) task += chunk;
 const claude = args[0] !== 'exec';
-fs.appendFileSync(process.env.STAND_IN_LOG, JSON.stringify({ args, task, cwd: process.cwd(), files: fs.readdirSync('.') }) + '\\n');
+fs.appendFileSync(process.env.STAND_IN_LOG, JSON.stringify({ args, task, cwd: process.cwd(), files: fs.readdirSync('.'), art: fs.readFileSync('.wing/studio/art.md', 'utf8') }) + '\\n');
 if (fs.existsSync(process.env.STAND_IN_LOG + '.signed-out')) { console.log('Not logged in'); process.exit(1); }
 if (!claude) {
   fs.writeFileSync('src/model.ts', ${JSON.stringify(KIT)});
@@ -251,6 +263,7 @@ test('a named agent makes each model in a studio folder of its own, and a stop i
   assert.match(gem.task, /一颗宝石\n[^]* 3000 triangles/);
   // The studio's texts and kit are there, and neither its task of a whole game nor another run.
   assert.ok(crate.files.includes('.wing') && !crate.files.includes('AGENTS.md') && !crate.files.includes('CLAUDE.md'));
+  assert.match(crate.art, /`node \.wing\/studio\/look\.mjs /);
   assert.notEqual(crate.cwd, gem.cwd);
   for (const { cwd } of [crate, gem]) {
     assert.ok(path.relative(out, cwd).startsWith('..'));
@@ -271,6 +284,9 @@ test('a named agent makes each model in a studio folder of its own, and a stop i
   const claude = sessions().at(-1);
   assert.match(claude.task, /the tool look_at_model with \{ "model": "src\/model\.ts" \}/);
   assert.ok(claude.args.includes('--mcp-config'));
+  // The art guide of a studio build with Claude Code: it names the tool, as such a session has no shell.
+  assert.match(claude.art, /Your tool `look_at_model`/);
+  assert.doesNotMatch(claude.art, /look\.mjs/);
   const { runs } = kept('results.json');
   assert.deepEqual(
     runs.map(({ arm, ok, looks }) => [arm, ok, looks]),

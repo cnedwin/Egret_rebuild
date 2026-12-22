@@ -31,7 +31,7 @@ A session works in a new folder with what a studio build gives an agent: the art
 
 - `--arm` names the arm. Without it, the arm has the agent's name. Give a new name whenever the agent's model, its effort or the checkout changes.
 - `--settings` is a JSON file with `studioAgents`, as "Comparing two studio runs" in `Wing/README.md` describes it. Its `build` choice sets the model and effort. `customCliPaths` and `codexSandbox` are read too. Keep credentials out of it.
-- A session that runs out of time or writes no model is a result, and counts as a failure. One that could not work, because the agent is signed out or its quota is spent, stops the script and is not counted.
+- A session that writes no model is a result, and counts as a failure. One that runs out of time counts by the model it had written by then. One that could not work, because the agent is signed out or its quota is spent, stops the script and is not counted.
 - The same command goes on where it stopped. It makes the first run of every brief before the second of any.
 
 ## Models that are ready
