@@ -1560,6 +1560,9 @@ test("what Wing reads of a kind says the kit's version, what was altered and wha
     ]
   );
   assert.equal(entry.parts[0].positions, entry.parts[0].positions, 'worked out once');
+  const [part] = built(make(m => m.mesh('own', E.createSphereGeometry3D())).kind).parts;
+  for (const key of ['positions', 'normals', 'colors', 'uvs'])
+    assert.equal(typeof Object.getOwnPropertyDescriptor(part, key).get, 'function', `${key} only when Wing asks`);
 });
 
 test('shapes are as round as asked, up to limits the notes name, and what asked for less is as version 4 made it', () => {
@@ -1872,6 +1875,37 @@ test('an extrusion takes holes and a bevel, flat or round, and says when the bev
   close(volume(grille.positions), 0.1 * (1 - 100 * areaOf(0.03)), 'a grille', 1e-6);
 });
 
+test('a circle that comes round to its start, but for the rounding, is a circle', () => {
+  // As it is written most often: the last of i <= n is the first again, 2.4e-16 beside it.
+  const round = (n, r) => circle(0, 0, r, n).concat([[r * Math.cos(2 * Math.PI), r * Math.sin(2 * Math.PI)]]);
+  const loop = list => list.map(([x, z]) => [x, 0, z]);
+  assert.notDeepEqual(round(16, 1)[16], round(16, 1)[0]);
+  const { parts, notes } = make(m => {
+    m.extrude(round(24, 1), 0.2, 0, { bevel: 0.05, holes: [round(12, 0.4)] });
+    m.extrude(circle(0, 0, 1, 24), 0.2, 0, { bevel: 0.05, holes: [circle(0, 0, 0.4)] });
+    m.sweep(0.1, loop(round(16, 1)), 0, { closed: true });
+    m.sweep(0.1, loop(circle(0, 0, 1, 16)), 0, { closed: true });
+  });
+  assert.deepEqual(notes, [], 'it has the bevel it asked for, and does not fold');
+  assert.deepEqual(parts[0].positions, parts[1].positions);
+  assert.deepEqual(parts[2].positions, parts[3].positions);
+  const m = new kit.ModelBuilder();
+  assert.throws(
+    () =>
+      m.sweep(
+        0.1,
+        [
+          [0, 0, 0],
+          [0, 1, 0],
+          [0, 1 + 1e-12, 0],
+          [1, 1, 0]
+        ],
+        0
+      ),
+    /points 2 and 3 .* are the same/
+  );
+});
+
 test('a ring stands about any axis, its first piece at the top', () => {
   const at = axis => {
     const m = new kit.ModelBuilder();
@@ -2009,6 +2043,65 @@ test('occlusion darkens the creases the same on every build, leaves open faces a
   const heavy = make(m => m.row(9, [2, 0, 0], () => m.ball(1, 0xffffff, 4)), { occlusion: 1, shade: 0 });
   assert.match(heavy.notes.join(), /occlusion was left out: the model has 46080 triangles, over 40000/);
   assert.ok(heavy.parts[0].colors.every(value => value === 1));
+});
+
+test('a corner in the crease itself is as dark as the crease, where parts touch and where one part bends in', () => {
+  /** The light each corner of a part keeps, for the faces that look one way. */
+  const seen = (part, way) => {
+    const p = part.positions;
+    const out = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const u = [0, 1, 2].map(k => p[i + 3 + k] - p[i + k]);
+      const v = [0, 1, 2].map(k => p[i + 6 + k] - p[i + k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (n[way] < 0.99 * Math.hypot(...n)) continue;
+      for (let c = 0; c < 9; c += 3)
+        out.push({ at: [p[i + c], p[i + c + 1], p[i + c + 2]], light: part.colors[i + c] });
+    }
+    return out;
+  };
+  const build = shape => make(shape, { occlusion: 1, shade: 0 });
+  // A wall stands on a floor with its face over a row of the floor's corners: half of what either sees there is the other.
+  for (const split of [0.5, 0.13]) {
+    const { parts } = build(m => {
+      m.box(4, 0.1, 4, 0xffffff).at(0, -0.05, 0).split(0.13);
+      m.box(0.2, 4, 4, 0xffffff).at(-0.1, 2, 0).split(split);
+    });
+    const crease = [seen(parts[0], 1), seen(parts[1], 0)].map(list =>
+      list.filter(({ at: [x, y, z] }) => Math.abs(x) < 1e-4 && Math.abs(y) < 1e-4 && Math.abs(z) < 1.9)
+    );
+    for (const list of crease) {
+      assert.ok(list.length > 10);
+      for (const { at, light } of list) assert.ok(light > 0.35 && light < 0.7, `${at} keeps ${light} of its light`);
+    }
+  }
+  // Blocks of eight sides on one another, as `.on` leaves them, and a step cut out of one plate.
+  const stacked = build(m => {
+    const low = m.prism(1, 0.4, 0xffffff, 8).ground();
+    m.prism(0.6, 1, 0xffffff, 8).on(low);
+  });
+  const foot = seen(stacked.parts[1], 2).filter(({ at }) => at[1] < 0.41);
+  assert.ok(foot.length && foot.every(({ light }) => light < 0.7));
+  const step = build(m => {
+    m.extrude(
+      [
+        [0, 0],
+        [2, 0],
+        [2, 1],
+        [1, 1],
+        [1, 2],
+        [0, 2]
+      ],
+      2,
+      0xffffff
+    )
+      .split(0.4)
+      .move(1, 1, 0);
+  });
+  const tread = seen(step.parts[0], 1).filter(({ at }) => Math.abs(at[1] - 1) < 1e-4 && Math.abs(at[2]) < 0.9);
+  const [inner, outer] = [tread.filter(({ at }) => at[0] < 1.001), tread.filter(({ at }) => at[0] > 1.5)];
+  assert.ok(inner.length && inner.every(({ light }) => light < 0.7));
+  assert.ok(outer.length && outer.every(({ light }) => light > 0.95));
 });
 
 test('one option smooths the round parts of a model and leaves its edges and flat parts', () => {

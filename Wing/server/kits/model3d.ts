@@ -69,6 +69,7 @@
 //   float, `.inside()` what is meant to be in another part, `.held()` what a figure holds.
 // - Curves look round with enough sides (up to 96; a ball up to detail 4) and `.smooth()`, or `{ smooth: true }` in
 //   defineModel's options for all of them. What a part asked for and did not get is in `kind.notes` and Wing's check.
+//   Where `EARLIER_LIMITS` below is true, 16 sides and detail 2 are the most: the game's older models keep their shapes.
 // - Colour: `.tint((point, normal, color) => colour, { split: 0.05 })` paints corner by corner, for patterns, wear and
 //   gradients. A model is darker at its foot (`{ shade: 0.25 }`), and `{ occlusion: 0.6 }` darkens its creases.
 // - `.material('metal')` shines as brass or iron, `.material('gem')` as glass or ice, the rest is matte; add
@@ -1802,6 +1803,9 @@ type Flat = readonly [number, number];
 /** Twice the area of the triangle a, b, c, above 0 when it runs anticlockwise. */
 const bend = (a: Flat, b: Flat, c: Flat): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const same = (a: Flat, b: Flat): boolean => a[0] === b[0] && a[1] === b[1];
+/** How near two points of a drawing are one: a circle worked out from its angles ends beside its start by a rounding. */
+const hairOf = (points: readonly (readonly number[])[]): number =>
+  1e-6 * Math.max(...points[0]!.map((_, k) => Math.max(...points.map(point => point[k]!)) - Math.min(...points.map(point => point[k]!))));
 const areaOf = (outline: Outline): number =>
   outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % outline.length]![1] - outline[(i + 1) % outline.length]![0] * y, 0) / 2;
 
@@ -1812,7 +1816,11 @@ function cleaned(outline: Outline, what: string, hole = false): Flat[] {
     if (!Array.isArray(corner) || corner.length < 2) fail(`${what} needs a list of [x, y] corners`);
     finite(corner[0], corner[1]);
   }
-  const kept = (outline as Flat[]).filter((corner, i) => !same(corner, outline[(i + 1) % outline.length]!));
+  const hair = outline.length ? hairOf(outline) : 0;
+  const kept = (outline as Flat[]).filter((corner, i) => {
+    const next = outline[(i + 1) % outline.length]!;
+    return Math.hypot(corner[0] - next[0], corner[1] - next[1]) > hair;
+  });
   if (kept.length < 3 || kept.length > 512) fail(`${what} needs 3 to 512 corners that differ`);
   if (crossing([kept])) fail(`${what} crosses itself`);
   const area = areaOf(kept);
@@ -2027,7 +2035,8 @@ function swept(outline: Outline, path: readonly Vec3[], options: SweepOptions): 
     finite(...(point as Vec3));
     return point as unknown as Vec3;
   });
-  if (closed && through.length > 1 && !Math.hypot(...minus(through[0]!, through[through.length - 1]!))) through.pop();
+  const hair = through.length ? hairOf(through) : 0;
+  if (closed && through.length > 1 && Math.hypot(...minus(through[0]!, through[through.length - 1]!)) <= hair) through.pop();
   const n = through.length;
   if (n < (closed ? 3 : 2)) fail(`sweep needs ${closed ? 'three points or more for a closed path' : 'two points or more'}`);
   const { twist = 0, scale = 1 } = options;
@@ -2061,7 +2070,7 @@ function swept(outline: Outline, path: readonly Vec3[], options: SweepOptions): 
   for (let i = 0; i < runs; i++) {
     const [a, b, c, d] = [point(i - 1), point(i), point(i + 1), point(i + 2)];
     const [ab, bc, cd] = [Math.sqrt(Math.hypot(...minus(b, a))), Math.sqrt(Math.hypot(...minus(c, b))), Math.sqrt(Math.hypot(...minus(d, c)))];
-    if (!bc) fail(`points ${i + 1} and ${((i + 1) % n) + 1} of a sweep's path are the same`);
+    if (bc * bc <= hair) fail(`points ${i + 1} and ${((i + 1) % n) + 1} of a sweep's path are the same`);
     for (let k = 0; k < steps; k++) {
       const t = k / steps;
       centres.push(
@@ -2461,7 +2470,7 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
   if (!(size > 0)) return undefined;
   const skin = size * 1e-4;
 
-  // Corners in one place are one corner, so that a corner's own faces never shade it.
+  // Corners in one place are one corner, so that a corner's own faces never shade it but where they rise in front of it.
   const all = groups.reduce((sum, { data }) => sum + data.positions.length / 3, 0);
   const places = numbered(all);
   const spot = (p: Float32Array, at: number): number => {
@@ -2533,8 +2542,8 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
       let room = 1;
       for (let k = 0; k < 3; k++) {
         const [at, u, v] = [i * 9 + k, tris[i * 9 + 3 + k]!, tris[i * 9 + 6 + k]!];
-        const low = cellOf(tris[at]! + Math.min(0, u, v), k);
-        const high = cellOf(tris[at]! + Math.max(0, u, v), k);
+        const low = cellOf(tris[at]! + Math.min(0, u, v) - skin, k);
+        const high = cellOf(tris[at]! + Math.max(0, u, v) + skin, k);
         boxes[i * 6 + k * 2] = low;
         boxes[i * 6 + k * 2 + 1] = high;
         room *= high - low + 1;
@@ -2572,6 +2581,15 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
   let far = size * 0.2;
   let work = 0;
   let mark = 0;
+  /** Whether a triangle rises over the plane a corner lies in, as a wall does over the floor it stands on. */
+  const rises = (triangle: number, id: number, nx: number, ny: number, nz: number): boolean => {
+    const o = triangle * 9;
+    const s = id * 7;
+    const foot = (tris[o]! - samples[s + 1]!) * nx + (tris[o + 1]! - samples[s + 2]!) * ny + (tris[o + 2]! - samples[s + 3]!) * nz;
+    const u = tris[o + 3]! * nx + tris[o + 4]! * ny + tris[o + 5]! * nz;
+    const v = tris[o + 6]! * nx + tris[o + 7]! * ny + tris[o + 8]! * nz;
+    return foot + Math.max(0, u, v) > 4 * skin;
+  };
   /** How much of its light a corner loses. The loops run millions of times: they make no arrays. */
   const darkness = (id: number): number => {
     const place = samples[id * 7]!;
@@ -2582,9 +2600,43 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
     nx /= l;
     ny /= l;
     nz /= l;
-    const ox = samples[id * 7 + 1]! + nx * skin;
-    const oy = samples[id * 7 + 2]! + ny * skin;
-    const oz = samples[id * 7 + 3]! + nz * skin;
+    let ox = samples[id * 7 + 1]! + nx * skin;
+    let oy = samples[id * 7 + 2]! + ny * skin;
+    let oz = samples[id * 7 + 3]! + nz * skin;
+    // In the crease itself a corner lies on the wall that rises from it, where a ray meets that wall or not as the
+    // rounding falls: it looks from just in front of the wall.
+    const here = (cellOf(ox, 0) * rows + cellOf(oy, 1)) * stacks + cellOf(oz, 2);
+    for (let at = starts[here]!; at < starts[here + 1]!; at++) {
+      const i = listed[at]!;
+      work++;
+      if (!rises(i, id, nx, ny, nz)) continue;
+      const o = i * 9;
+      const ux = tris[o + 3]!;
+      const uy = tris[o + 4]!;
+      const uz = tris[o + 5]!;
+      const vx = tris[o + 6]!;
+      const vy = tris[o + 7]!;
+      const vz = tris[o + 8]!;
+      const mx = uy * vz - uz * vy;
+      const my = uz * vx - ux * vz;
+      const mz = ux * vy - uy * vx;
+      const area = Math.hypot(mx, my, mz);
+      if (!area) continue;
+      const ax = ox - tris[o]!;
+      const ay = oy - tris[o + 1]!;
+      const az = oz - tris[o + 2]!;
+      const off = (ax * mx + ay * my + az * mz) / area;
+      if (off <= -1.5 * skin || off >= skin) continue;
+      // Beside the triangle, by more than a hair, is not on it.
+      const b = ((ay * vz - az * vy) * mx + (az * vx - ax * vz) * my + (ax * vy - ay * vx) * mz) / area;
+      const c = ((uy * az - uz * ay) * mx + (uz * ax - ux * az) * my + (ux * ay - uy * ax) * mz) / area;
+      const hair = 2 * skin * Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz));
+      if (b < -hair || c < -hair || b + c > area + 2 * hair) continue;
+      const step = (skin - off) / area;
+      ox += mx * step;
+      oy += my * step;
+      oz += mz * step;
+    }
     const cx = cellOf(ox, 0);
     const cy = cellOf(oy, 1);
     const cz = cellOf(oz, 2);
@@ -2647,7 +2699,7 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
           if (b < 0 || a + b > 1) continue;
           const t = (vx * qx + vy * qy + vz * qz) / det;
           if (t <= 0 || t >= near) continue;
-          if (own[i * 3] === place || own[i * 3 + 1] === place || own[i * 3 + 2] === place) continue;
+          if ((own[i * 3] === place || own[i * 3 + 1] === place || own[i * 3 + 2] === place) && !rises(i, id, nx, ny, nz)) continue;
           near = t;
           front = det > 0;
         }
@@ -3248,16 +3300,17 @@ class ModelKind {
         const uvs = once(() => read(data.uvs!, 2));
         // The colour under a texture is the material's, times the corners' where the material reads them.
         const tinted = once(() => read(colors, 3).map((value, i) => (tone ? tone[i % 3]! * (reads ? value : 1) : value)));
-        inspected.set(part, {
+        const seen = {
           get positions() {
             return positions();
           },
           get colors() {
             return tinted();
-          },
-          ...((part.smoothing || part.normals) && { get normals() { return normals(); } }),
-          ...(part.uvs && { get uvs() { return uvs(); } })
-        });
+          }
+        };
+        if (part.smoothing || part.normals) Object.defineProperty(seen, 'normals', { get: normals, enumerable: true });
+        if (part.uvs) Object.defineProperty(seen, 'uvs', { get: uvs, enumerable: true });
+        inspected.set(part, seen);
         start += part.points.length / 3;
       }
       const geometry = createGeometry3D({ ...rest, ...(reads && { colors }) });
