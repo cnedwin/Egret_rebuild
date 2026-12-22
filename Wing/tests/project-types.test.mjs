@@ -154,6 +154,9 @@ test('a 3D stand-in takes the clips of a rig the engine makes, and nothing that 
       "    wing.slot3d('gate', { fallback });",
       "    wing.slot3d('names', { fallback, clips: ['idle'] });",
       "    wing.slot3d('map', { fallback, clips: { idle } });",
+      // Written out by hand, in plain arrays, it would not play.
+      "    const written = { targetName: 'body', path: 'position' as const, times: [0], values: [0, 0, 0] };",
+      "    wing.slot3d('written', { fallback, clips: [{ name: 'idle', duration: 1, tracks: [written] }] });",
       '  }',
       '});',
       ''
@@ -161,7 +164,7 @@ test('a 3D stand-in takes the clips of a rig the engine makes, and nothing that 
   );
   assert.deepEqual(
     typeCheck(dir).map(line => line.replace(/^.*(probe\.ts\(\d+).*(error TS\d+).*$/, '$1) $2')),
-    ['probe.ts(13) error TS2322', 'probe.ts(14) error TS2353']
+    ['probe.ts(13) error TS2322', 'probe.ts(14) error TS2353', 'probe.ts(16) error TS2739']
   );
 });
 

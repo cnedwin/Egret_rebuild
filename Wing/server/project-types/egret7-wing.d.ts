@@ -71,7 +71,8 @@ export interface WingSlotOptions extends WingEntityMeta {
 
 /**
  * A clip of a figure built in code: the engine's `AnimationClip3D`, as `rig.clip(name, seconds, poses)` of
- * `createSdfRig3D` or `createAnimationClip3D` makes one. It is told by its shape, whichever engine the game runs on.
+ * `createSdfRig3D` or `createAnimationClip3D` makes one, whichever engine the game runs on. One written out by hand
+ * does not play: give its tracks to `createAnimationClip3D`.
  */
 export interface WingClip3D {
   readonly name: string;
@@ -81,8 +82,11 @@ export interface WingClip3D {
     /** The name of the bone or part it moves. */
     readonly targetName: string;
     readonly path: 'position' | 'quaternion' | 'scale' | 'weights';
-    readonly times: ArrayLike<number>;
-    readonly values: ArrayLike<number>;
+    readonly times: Float32Array;
+    readonly values: Float32Array;
+    readonly interpolation: 'step' | 'linear' | 'cubic';
+    /** Numbers a key. */
+    readonly size: number;
   }[];
 }
 

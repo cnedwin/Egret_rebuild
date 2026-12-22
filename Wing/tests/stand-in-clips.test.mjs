@@ -443,6 +443,10 @@ test('clips that cannot play are told of, and leave the figure as it is', async 
     wing.slot3d('none', { fallback: placed, clips: () => null });
     wing.slot3d('map', { fallback: placed, clips: { idle: IDLE } });
     wing.slot3d('names', { fallback: placed, clips: ['idle'] });
+    // Written out by hand, in plain arrays, which the engine's mixer cannot read.
+    const written = { targetName: 'head', path: 'quaternion', times: [0, 1], values: [...turned(0), ...turned(60)] };
+    wing.slot3d('written', { fallback: placed, clips: [{ name: 'idle', duration: 1, tracks: [written] }] });
+    wing.slot3d('empty', { fallback: placed, clips: [{ name: 'idle', duration: 1, tracks: [null] }] });
     // The clip of another rig, and one that moves only the figure as a whole.
     wing.slot3d('other', { fallback: placed, clips: [clip('idle', 1, { spine: [[0, 0]] })] });
     wing.slot3d('whole', { fallback: placed, clips: [clip('idle', 1, { figure: [[0, 0]] })] });
@@ -450,7 +454,8 @@ test('clips that cannot play are told of, and leave the figure as it is', async 
   world.run(3);
   assert.equal(world.mixers.length, 0);
   const said = world.warnings();
-  for (const slot of ['map', 'names']) assert.match(said, new RegExp(`slot3d\\('${slot}'\\).*AnimationClip3D`));
+  for (const slot of ['map', 'names', 'written', 'empty'])
+    assert.match(said, new RegExp(`slot3d\\('${slot}'\\).*AnimationClip3D`));
   for (const slot of ['other', 'whole']) assert.match(said, new RegExp(`slot3d\\('${slot}'\\).*没有对上`));
   assert.doesNotMatch(said, /'none'/);
 });

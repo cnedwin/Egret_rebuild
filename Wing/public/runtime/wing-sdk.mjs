@@ -4217,7 +4217,9 @@ function createWingController(mode, initialConfig, kit = null) {
   function clipsOfStandIn(slotId, standIn, given) {
     const list = typeof given === 'function' ? given(standIn) : given;
     if (list === undefined || list === null) return null;
-    const isClip = clip => typeof clip?.name === 'string' && Array.isArray(clip.tracks);
+    // The engine gives each track its `size`. One written out by hand has none, and the mixer cannot read it.
+    const isClip = clip =>
+      typeof clip?.name === 'string' && Array.isArray(clip.tracks) && clip.tracks.every(track => track?.size > 0);
     const clips = Array.isArray(list) ? list.filter(isClip) : [];
     if (!Array.isArray(list) || clips.length < list.length) {
       warnOnce(`wing.slot3d('${slotId}') 的 clips 要引擎的 AnimationClip3D 数组，其余内容没有采用`);
