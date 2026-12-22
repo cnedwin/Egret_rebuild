@@ -952,3 +952,13 @@ test('DS12 a flat place undoes nothing for the shape an emitter leaves in the wo
       else for (const column of [0, 3, 6]) assert.ok(Math.hypot(...shown.slice(column, column + 3)) < 2.001, name);
     }
 });
+
+test('DS13 the vertex stage of a plain mesh calls no built-in function for its sides, whose name a hook may take', async t => {
+  for (const make of [createUnlitMaterial3D, createStandardMaterial3D])
+    for (const side of ['front', 'double']) {
+      const [{ source }] = (await drawn(t, new Mesh3D(createBoxGeometry3D({}), make({ side })))).webgpu,
+        vertex = source.slice(source.indexOf('@vertex'), source.indexOf('@fragment'));
+      assert.match(vertex, /var turn = face;/);
+      assert.doesNotMatch(vertex, /\b(?:select|sign|abs|cross|determinant)\s*\(/);
+    }
+});

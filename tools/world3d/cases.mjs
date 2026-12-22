@@ -421,9 +421,9 @@ export async function verifyDrawSides(W, renderer) {
     node.removeFromParent();
     return pixels;
   };
-  const compare = async (name, node, plain, from) => {
+  const compare = async (name, node, plain, from, plainFrom = from) => {
     const a = await shoot(node, from),
-      b = await shoot(plain, from);
+      b = await shoot(plain, plainFrom);
     let covered = 0,
       differ = 0;
     for (let i = 0; i < a.length; i += 4) {
@@ -685,6 +685,61 @@ export async function verifyDrawSides(W, renderer) {
       instanced(bumpy, relief, least, up)
     );
   }
+
+  // A scene of any size, seen by a camera of that size, looks the same.
+  const solid = own(W.createStandardMaterial3D({ side: 'front', roughness: 0.8, toneMapped: false }));
+  for (const size of [1e-10, 1e11]) {
+    const from = W.createPerspectiveCamera3D({ fov: 34, aspect: 1, near: 0.1 * size, far: 30 * size }),
+      sized = scale => scale.map(value => value * size);
+    from.setPosition(...sized([1.5, 1.2, 6])).lookAt(0, 0, 0);
+    for (const [name, scales] of Object.entries({
+      upright: [up, up, up, up],
+      'some mirrored': [up, mirrors['along x'], up, mirrors['along z']]
+    })) {
+      const group = new W.InstancedMesh3D(cone, solid, 4),
+        figures = new W.Object3D();
+      scales.forEach((scale, i) => {
+        group.setTransformAt(i, sized(places[i]), TURN, sized(scale));
+        const { mesh, bone } = rig(solid);
+        bone.setScale(...sized(scale));
+        figures.addChild(mesh.setPosition(...sized(places[i])));
+      });
+      for (const [kind, node] of [
+        ['instances', group],
+        ['bones', figures]
+      ])
+        await compare([kind + ' at the size ' + size, name].join(', '), node, several(solid, scales), from, camera);
+    }
+  }
+
+  // A function beside a hook may have the name of a built-in one that the draw of a plain mesh does not call.
+  const picked = W.createUnlitMaterial3D({ color: 0xffffff, toneMapped: false });
+  own(picked).shader = W.createCustomShader3D({
+    key: 'verify-select',
+    glsl: 'vec4 customFragment(vec4 color, vec3 p, vec3 n, vec2 uv) { return vec4(0.0, 1.0, 0.0, 1.0); }',
+    wgsl: 'fn select(t: f32) -> vec3f { return vec3f(0.0, t, 0.0); }\nfn customFragment(color: vec4f, p: vec3f, n: vec3f, uv: vec2f) -> vec4f { return vec4f(select(1.0), 1.0); }'
+  });
+  await compare(
+    'a hook with a function named select',
+    one(picked, up),
+    one(own(W.createUnlitMaterial3D({ color: 0x00ff00, toneMapped: false })), up)
+  );
+
+  // The place of a screen-space draw moves nothing, also where the draw is a billboard too.
+  const relief = own(W.createPlaneGeometry3D({ width: 1.4, height: 1.4 })).computeTangents(),
+    laid = own(
+      W.createLambertMaterial3D({
+        side: 'front',
+        normalMap: own(W.createSolidTexture3D(128, 215, 205, 255, { colorSpace: 'linear' })),
+        toneMapped: false
+      })
+    );
+  laid.billboard = laid.screenSpace = true;
+  await compare(
+    'bumps on a mirrored billboard on the screen',
+    new W.Mesh3D(relief, laid).setScale(...mirrors['along x']),
+    new W.Mesh3D(relief, laid)
+  );
 
   const wire = own(W.createUnlitMaterial3D({ color: 0xffffff, wireframe: true, toneMapped: false })),
     edges = new W.InstancedMesh3D(cone, wire, 2);

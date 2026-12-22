@@ -405,13 +405,15 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     }
     // How the draw sets its front face: by the place of the node, turned once more where every part of the draw mirrors.
     // A part with a matrix of its own is asked which way that turns. A flat one turns neither way: it is drawn, and lit,
-    // as the draw is set, as a flat mesh is.
-    let face = select(1.0, -1.0, object.normal2.w < 0.0);
+    // as the draw is set, as a flat mesh is. No built-in function is called for it: a hook may have one of that name.
+    var face = 1.0;
+    if (object.normal2.w < 0.0) { face = -1.0; }
     var turn = face;
     ${
       turnsParts(f)
         ? /* wgsl */ `let place = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
-    let sides = egretCofactors(place);
+    // Scaled by its longest column, so that the sides of very small and very large parts stay numbers.
+    let sides = egretCofactors(place) * (1.0 / egretLongest(place));
     let own = egretTurn(place, sides);
     if (own != 0.0) { turn = own; } else { normalMatrix = sides * face; }`
         : ''
@@ -447,7 +449,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
     // Where a part turns the other way than the draw is set for, the handedness is 64 more, which tells the fragment
     // stage: far enough that no sample beside a triangle mistakes one for the other.
-    let winding = select(64.0, 0.0, turn == face);
+    var winding = 0.0;
+    if (turn != face) { winding = 64.0; }
     ${
       f.tangent && f.billboard
         ? /* wgsl */ `// The tangent is laid out as the corners are.
