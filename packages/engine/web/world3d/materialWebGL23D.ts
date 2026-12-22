@@ -32,7 +32,9 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   skinInstancing: 4194304,
   gpuParticles: 8388608,
   softDepth: 16777216,
-  alphaToCoverage: 33554432
+  alphaToCoverage: 33554432,
+  discardFar: 67108864,
+  discardNear: 134217728
 } as const);
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -66,6 +68,8 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
   if (has(MATERIAL_VARIANT_WEBGL2_3D.gpuParticles) && !depthOnly) defines.push('GPU_PARTICLES');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.softDepth)) defines.push('USE_SOFT_DEPTH');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.points)) defines.push('POINTS');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.discardFar)) defines.push('DISCARD_FAR');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.discardNear)) defines.push('DISCARD_NEAR');
   if (material.screenSpace) defines.push('SCREEN_SPACE');
   else if (material.billboard) defines.push('BILLBOARD');
   if (uv && material.map) {

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Mirrored instances and bones, wireframes of instances, render targets as textures and world-space particles draw as they should in 3D",
+    "body": "Five faults of the 3D renderers are gone:\n\n- **Mirrored parts.** A one-sided surface that an instance, a member of a crowd or a bone mirrors showed its inside, or nothing. It now shows the side a mirrored plain mesh shows, on WebGL2 and WebGPU, also where only some of the instances or bones mirror.\n- **Wireframes of instances.** WebGL2 drew none for an `InstancedMesh3D`. Now it does, as WebGPU did.\n- **Render targets as textures.** On WebGPU a `RenderTarget3D` was upside down in every slot of a material but `map`, and as `map` it turned the material's other textures over. Each texture is now the right way up.\n- **Black pixels.** On WebGPU single black pixels could appear where a light and the eye are in the same direction.\n- **World-space GPU particles** with a geometry and material of their own turned and mirrored with their emitter a second time. They now stand along the axes of the scene. Billboards, the default, were right.\n\nTake out what a game did against these faults: `side: 'double'` on mirrored copies, or a target's texture turned by hand for WebGPU. In a WGSL hook of a material whose `map` is a target, `uv` is no longer turned over, unless the hook names `mapTexture`."
+  },
+  "zh": {
+    "title": "3D 画面修正：镜像的实例和骨骼、实例线框、用作贴图的渲染目标、世界空间粒子",
+    "body": "3D 渲染器的五处毛病已修正：\n\n- **被镜像的部分。**单面的表面被实例、人群成员或骨骼镜像后，以前露出的是内侧，或者什么都看不到。现在 WebGL2 和 WebGPU 显示的都与镜像的普通网格相同，只有部分实例或骨骼镜像时也一样。\n- **实例的线框。**WebGL2 以前不画 `InstancedMesh3D` 的线框，现在与 WebGPU 一样会画。\n- **用作贴图的渲染目标。**在 WebGPU 上，`RenderTarget3D` 放在 `map` 以外的槽位时上下颠倒，放在 `map` 时又会让材质的其他贴图颠倒。现在每张贴图的方向都是对的。\n- **黑点。**在 WebGPU 上，光源与眼睛方向相同的位置可能出现零星的黑色像素，现在不会了。\n- **世界空间的 GPU 粒子**如果使用自己的几何体和材质，以前会跟着发射器多转、多镜像一次。现在它们按场景的坐标轴摆放。默认的广告牌粒子原本就是对的。\n\n如果游戏为绕开这些毛病做过处理，请去掉：例如给镜像副本设置 `side: 'double'`，或为 WebGPU 手动翻转渲染目标的纹理。材质的 `map` 是渲染目标时，WGSL 钩子收到的 `uv` 不再上下翻转，源码中出现 `mapTexture` 的钩子除外。"
+  }
+}

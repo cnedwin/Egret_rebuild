@@ -92,6 +92,7 @@ ${FRAME_BLOCK}
 uniform mat4 uModel;
 uniform mat3 uNormalMatrix;
 uniform mat3 uUvTransform;
+uniform float uLines;            // -1 where the front face is turned because every instance or bone mirrors
 #ifdef DEPTH_ONLY
 uniform mat4 uDepthViewProjection;
 #endif
@@ -295,11 +296,12 @@ void main() {
     vNormal = normalMatrix * normal;
     vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
     vUv1 = aUv1;
-    // The winding is turned for uModel. Where an instance or the bones mirror as well, the handedness is 64 more,
-    // which tells the fragment stage: far enough that no sample beside a triangle mistakes one for the other.
+    // The winding is turned for uModel, and once more where every instance or bone mirrors. Where this one's is not the
+    // one the draw is set for, the handedness is 64 more, which tells the fragment stage: far enough that no sample
+    // beside a triangle mistakes one for the other.
     float winding = 0.0;
     #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
-    if (sign(determinant(mat3(model))) * sign(determinant(mat3(uModel))) < 0.0) winding = 64.0;
+    if (sign(determinant(mat3(model))) * sign(determinant(mat3(uModel))) * (uLines < -0.5 ? -1.0 : 1.0) < 0.0) winding = 64.0;
     #endif
     #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
     // The tangent is laid out as the corners are.
@@ -333,7 +335,7 @@ uniform vec4 uColor;             // linear rgb and opacity
 uniform vec3 uEmissive;
 uniform vec4 uSurface;           // metallic, roughness, unused, occlusion strength
 uniform vec2 uNormalScale;       // along u and v; the sign along v says which way the map's green points
-uniform float uLines;            // 1 for lines and points, which have one side
+uniform float uLines;            // above 0 for lines and points, which have one side
 uniform vec4 uSpecular;          // rgb and shininess
 uniform float uAlphaCutoff;
 uniform vec2 uClearcoat;         // strength and roughness
@@ -549,7 +551,7 @@ vec3 shade(Surface s, vec3 l, vec3 radiance) {
     return (s.albedo + uSpecular.rgb * specular) * radiance * nl;
     #else
     vec3 h = normalize(l + s.view);
-    float nv = max(dot(s.normal, s.view), 0.0001), nh = max(dot(s.normal, h), 0.0), vh = max(dot(s.view, h), 0.0);
+    float nv = max(dot(s.normal, s.view), 0.0001), nh = max(dot(s.normal, h), 0.0), vh = clamp(dot(s.view, h), 0.0, 1.0);
     float a = s.roughness * s.roughness, a2 = a * a;
     float d = nh * nh * (a2 - 1.0) + 1.0;
     float distribution = a2 / (PI * d * d);
@@ -599,6 +601,12 @@ vec3 encodeSrgb(vec3 color) {
 #endif
 
 void main() {
+    // Some instances or bones mirror and some do not, so no culling fits them all: the side not shown is left out here.
+    #if defined(DISCARD_FAR)
+    if (gl_FrontFacing == (vTangent.w > 32.0)) discard;
+    #elif defined(DISCARD_NEAR)
+    if (gl_FrontFacing != (vTangent.w > 32.0)) discard;
+    #endif
     #ifndef DEPTH_ONLY
     for (int i = 0; i < int(uClipInfo.x); i++) if (dot(vWorldPosition, uClipPlanes[i].xyz) + uClipPlanes[i].w < 0.0) discard;
     #endif
@@ -691,7 +699,7 @@ void main() {
     #ifdef USE_TRANSMISSION
     // Light that passes through replaces that share of the diffuse reflection.
     // What the surface reflects at this angle does not pass through it.
-    float through = uExtra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - max(dot(s.normal, s.view), 0.0), 5.0)));
+    float through = uExtra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)));
     vec3 passed = vec3(0.0);
     {
         vec3 bent = refract(-s.view, s.normal, 1.0 / max(uRefraction.x, 1.0));
@@ -724,7 +732,7 @@ void main() {
         vec4 at = uViewProjection * vec4(vWorldPosition, 1.0);
         vec2 where = at.xy / max(at.w, 0.0001) * 0.5 + 0.5;
         where = vec2(1.0 - where.x, where.y) + s.normal.xz * uReflection.y;
-        float facing = max(dot(s.normal, s.view), 0.0);
+        float facing = clamp(dot(s.normal, s.view), 0.0, 1.0);
         mirrored = texture(uReflectionMap, clamp(where, vec2(0.002), vec2(0.998))).rgb * (s.f0 + (1.0 - s.f0) * pow(1.0 - facing, 5.0)) * uReflection.x;
     }
     #endif

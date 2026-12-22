@@ -19,7 +19,14 @@ export interface ShaderFeatures3D {
   readonly billboard: boolean;
   readonly screenSpace: boolean;
   readonly map: boolean;
+  /** The base map is a target drawn before: its colours carry their alpha, and its first row is the top one. */
   readonly mapFromTarget: boolean;
+  /** The same rows for a target in the slot of another map, or of a ground layer that borrows it. */
+  readonly normalFromTarget?: boolean;
+  readonly metallicRoughnessFromTarget?: boolean;
+  readonly occlusionFromTarget?: boolean;
+  readonly emissiveFromTarget?: boolean;
+  readonly lightFromTarget?: boolean;
   readonly normalMap: boolean;
   readonly metallicRoughnessMap: boolean;
   readonly occlusionMap: boolean;
@@ -31,6 +38,9 @@ export interface ShaderFeatures3D {
   readonly premultipliedAlpha: boolean;
   readonly flatShading: boolean;
   readonly doubleSided: boolean;
+  /** Some instances or bones mirror, so culling is off and the shader leaves out the far side, or the near one. */
+  readonly discardFar?: boolean;
+  readonly discardNear?: boolean;
   readonly receiveShadow: boolean;
   readonly environment: boolean;
   readonly fog: boolean;
@@ -203,7 +213,7 @@ struct Object {
     model: mat4x4f,
     normal0: vec4f,                  // w: -1 where tangents that the draw leaves out turn the red of a normal map
     normal1: vec4f,                  // w: the same for its green
-    normal2: vec4f,                  // w: 1 for lines and points, which have one side
+    normal2: vec4f,                  // w: 1 for lines and points, which have one side; -1 for a turned front face
     bind: mat4x4f,
     morph: vec4i,                    // vertex count, channels per target, active count
     morphIndices: array<vec4i, 2>,
@@ -415,9 +425,10 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
-    // The winding is turned for object.model. Where an instance or the bones mirror as well, the handedness is 64 more,
-    // which tells the fragment stage: far enough that no sample beside a triangle mistakes one for the other.
-    let winding = ${!f.billboard && (f.skinning || f.instancing || f.skinInstancing) ? 'select(0.0, 64.0, sign(determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz))) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) < 0.0)' : '0.0'};
+    // The winding is turned for object.model, and once more where every instance or bone mirrors. Where this one is not
+    // the one the draw is set for, the handedness is 64 more, which tells the fragment stage: far enough that no sample
+    // beside a triangle mistakes one for the other.
+    let winding = ${!f.billboard && (f.skinning || f.instancing || f.skinInstancing) ? 'select(0.0, 64.0, sign(determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz))) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) * select(1.0, -1.0, object.normal2.w < -0.5) < 0.0)' : '0.0'};
     ${
       f.tangent && f.billboard
         ? /* wgsl */ `// The tangent is laid out as the corners are.
@@ -446,17 +457,33 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 `;
 }
 
+/** WebGPU keeps the rows of a rendered image from the top down: a target is read with its coordinates turned over. */
+function rows(fromTarget: boolean | undefined, at: string): string {
+  return fromTarget ? 'vec2f(0.0, 1.0) + ' + at + ' * vec2f(1.0, -1.0)' : at;
+}
+/** What a hook is given: the coordinates, or, where it reads the base map itself, those of the picture it reads. */
+function hookRows(f: ShaderFeatures3D, hook: string): string {
+  return rows(f.map && f.mapFromTarget && /\bmapTexture\b/.test(hook), 'input.uv');
+}
+
 function fragmentSource(f: ShaderFeatures3D): string {
+  // Some instances or bones mirror and some do not, so no culling fits them all.
+  const oneSide = f.discardFar
+    ? 'if (!nearSide) { discard; }'
+    : f.discardNear
+      ? 'if (nearSide) { discard; }'
+      : undefined;
   const lit = f.shading !== 'unlit' && f.shading !== 'matcap';
   if (f.depthOnly) {
     return /* wgsl */ `
 @fragment
-fn fragmentMain(input: VertexOutput) {${f.objectSpace ? readObjectSpace(f) : ''}
+fn fragmentMain(input: VertexOutput${oneSide ? ', @builtin(front_facing) frontFacing: bool' : ''}) {${f.objectSpace ? readObjectSpace(f) : ''}
     ${f.customWgsl !== undefined ? 'surfacePixel = input.clip.xy;' : ''}
     var base = material.color * input.color;
-    ${f.map ? 'base *= textureSample(mapTexture, mapSampler, input.uv);' : ''}
+    ${f.map ? 'base *= textureSample(mapTexture, mapSampler, ' + rows(f.mapFromTarget, 'input.uv') + ');' : ''}
+    ${oneSide ? 'let nearSide = frontFacing != (input.tangent.w > 32.0);\n    ' + oneSide : ''}
     ${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
-    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), input.uv).a;" : ''}
+    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), " + hookRows(f, f.customWgsl) + ').a;' : ''}
     ${f.alphaBlend ? 'if (base.a < 0.5) { discard; }' : ''}
 }
 `;
@@ -476,7 +503,8 @@ fn fragmentMain(input: VertexOutput) {${f.objectSpace ? readObjectSpace(f) : ''}
     let h = normalize(l + s.view);
     let nv = max(dot(s.normal, s.view), 0.0001);
     let nh = max(dot(s.normal, h), 0.0);
-    let vh = max(dot(s.view, h), 0.0);
+    // Rounding can take this above one, and the power of a negative number is no number.
+    let vh = clamp(dot(s.view, h), 0.0, 1.0);
     let a = s.roughness * s.roughness;
     let a2 = a * a;
     let d = nh * nh * (a2 - 1.0) + 1.0;
@@ -622,9 +650,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let duvy = dpdy(input.uv);
     var base = material.color * input.color;
     ${
-      f.mapFromTarget
+      f.map && f.mapFromTarget
         ? /* wgsl */ `
-    let mapColor = textureSample(mapTexture, mapSampler, input.uv);
+    let mapColor = textureSample(mapTexture, mapSampler, ${rows(true, 'input.uv')});
     // Target pixels carry alpha-weighted RGB. Material shading uses straight color.
     var straightColor = vec3f(0.0);
     if (mapColor.a > 0.0) { straightColor = mapColor.rgb / mapColor.a; }
@@ -638,11 +666,11 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         ? /* wgsl */ `
     {
         // Ground layers, each weighted by its channel of the weight map.
-        var share = textureSample(lightTexture, lightSampler, input.uv);
+        var share = textureSample(lightTexture, lightSampler, ${rows(f.lightFromTarget, 'input.uv')});
         let total = share.r + share.g + share.b + share.a;
         if (total > 0.0001) { share = share / total; } else { share = vec4f(1.0, 0.0, 0.0, 0.0); }
-        base = vec4f(base.rgb * (textureSample(mapTexture, mapSampler, input.uv * material.splat.x).rgb * share.r + textureSample(emissiveTexture, emissiveSampler, input.uv * material.splat.y).rgb * share.g
-            + textureSample(occlusionTexture, occlusionSampler, input.uv * material.splat.z).rgb * share.b + textureSample(metallicRoughnessTexture, metallicRoughnessSampler, input.uv * material.splat.w).rgb * share.a), base.a);
+        base = vec4f(base.rgb * (textureSample(mapTexture, mapSampler, ${rows(f.mapFromTarget, 'input.uv * material.splat.x')}).rgb * share.r + textureSample(emissiveTexture, emissiveSampler, ${rows(f.emissiveFromTarget, 'input.uv * material.splat.y')}).rgb * share.g
+            + textureSample(occlusionTexture, occlusionSampler, ${rows(f.occlusionFromTarget, 'input.uv * material.splat.z')}).rgb * share.b + textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ${rows(f.metallicRoughnessFromTarget, 'input.uv * material.splat.w')}).rgb * share.a), base.a);
     }`
         : ''
     }
@@ -659,20 +687,21 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, input.uv).xyz;' : ''}
-    ${f.metallicRoughnessMap ? 'let mrSample = textureSample(metallicRoughnessTexture, metallicRoughnessSampler, input.uv);' : ''}
-    ${f.occlusionMap ? 'let occlusionSample = textureSample(occlusionTexture, occlusionSampler, ' + (f.occlusionUv1 ? 'input.uv1' : 'input.uv') + ').r;' : ''}
-    ${f.lightMap ? 'let lightSample = textureSample(lightTexture, lightSampler, ' + (f.lightUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
-    ${f.emissiveMap ? 'let emissiveSample = textureSample(emissiveTexture, emissiveSampler, ' + (f.emissiveUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
+    ${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, ' + rows(f.normalFromTarget, 'input.uv') + ').xyz;' : ''}
+    ${f.metallicRoughnessMap ? 'let mrSample = textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ' + rows(f.metallicRoughnessFromTarget, 'input.uv') + ');' : ''}
+    ${f.occlusionMap ? 'let occlusionSample = textureSample(occlusionTexture, occlusionSampler, ' + rows(f.occlusionFromTarget, f.occlusionUv1 ? 'input.uv1' : 'input.uv') + ').r;' : ''}
+    ${f.lightMap ? 'let lightSample = textureSample(lightTexture, lightSampler, ' + rows(f.lightFromTarget, f.lightUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
+    ${f.emissiveMap ? 'let emissiveSample = textureSample(emissiveTexture, emissiveSampler, ' + rows(f.emissiveFromTarget, f.emissiveUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
     ${
       f.shading === 'matcap'
         ? /* wgsl */ `
     var matcapNormal = normalize(${f.normal ? 'input.normal' : 'cross(dpx, -dpy)'});
     ${f.normal && f.doubleSided ? 'if (!nearSide) { matcapNormal = -matcapNormal; }' : ''}
     let matcapView = normalize((frame.view * vec4f(matcapNormal, 0.0)).xyz);
-    let matcapSample = textureSampleLevel(emissiveTexture, emissiveSampler, matcapView.xy * 0.5 + 0.5, 0.0).rgb;`
+    let matcapSample = textureSampleLevel(emissiveTexture, emissiveSampler, ${rows(f.emissiveFromTarget, '(matcapView.xy * 0.5 + 0.5)')}, 0.0).rgb;`
         : ''
     }
+    ${oneSide ? '// Some instances or bones mirror and some do not, so no culling fits them all.\n    ' + oneSide : ''}
     ${
       f.alphaToCoverage
         ? /* wgsl */ `
@@ -741,7 +770,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? 'input.uv' : 'vec2f(0.0)') + '));' : ''}
+    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, f.customNormalWgsl) : 'vec2f(0.0)') + '));' : ''}
     s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
@@ -757,7 +786,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         ? /* wgsl */ `
     // Light that passes through replaces that share of the diffuse reflection.
     // What the surface reflects at this angle does not pass through it.
-    var through = material.extra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - max(dot(s.normal, s.view), 0.0), 5.0)));
+    var through = material.extra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)));
     var passed = vec3f(0.0);
     {
         let bent = refract(-s.view, s.normal, 1.0 / max(material.extra.z, 1.0));
@@ -793,7 +822,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let mirrorNdc = mirrorAt.xy / max(mirrorAt.w, 0.0001);
     let mirrorUv = vec2f(0.5 - mirrorNdc.x * 0.5, 0.5 - mirrorNdc.y * 0.5) + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
     let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb
-        * (s.f0 + (1.0 - s.f0) * pow(1.0 - max(dot(s.normal, s.view), 0.0), 5.0)) * material.sprite.w;`
+        * (s.f0 + (1.0 - s.f0) * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)) * material.sprite.w;`
         : ''
     }
     var diffuseAlbedo = s.albedo;
@@ -883,7 +912,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.customWgsl !== undefined
         ? /* wgsl */ `
-    let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), input.uv);
+    let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), ${hookRows(f, f.customWgsl)});
     color = customized.rgb;
     base.a = customized.a;
     ${f.transmission ? "// On a see-through material the hook's alpha is how much still passes: 0 covers what lies behind.\n    through *= clamp(customized.a, 0.0, 1.0);" : ''}`
