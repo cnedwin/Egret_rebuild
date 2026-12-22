@@ -11,7 +11,14 @@ import path from 'node:path';
 import test from 'node:test';
 import { unzipSync } from 'fflate';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
-import { MODULE_CHARACTERS, modelOfModule, moduleChange, moduleOf, moduleRequest } from '../server/model-code.mjs';
+import {
+  MODULE_CHARACTERS,
+  modelOfModule,
+  moduleChange,
+  moduleOf,
+  moduleRequest,
+  moduleReview
+} from '../server/model-code.mjs';
 import { engineNames } from '../server/model-look-bundle.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -36,9 +43,14 @@ test('the request names only what the engine has, and the limits', () => {
   assert.match(userPrompt, /灯.*一盏石灯/);
   // What the file holds follows the engine: today's writes no textures and no clips.
   assert.equal(/It holds no textures/.test(systemPrompt), !names.includes('sdfSweep'));
+  assert.equal(/emissive, flatShading/.test(systemPrompt), names.includes('sdfSweep'));
   // Every text a creator or a model wrote stays data in a change.
   const change = moduleChange('灯', { source: 'S', description: 'D', changes: ['C'] }, 'R', 3000);
-  assert.ok(change.systemPrompt.startsWith(systemPrompt));
+  const look = moduleReview({ systemPrompt, userPrompt }, { source: 'S', report: 'M' });
+  for (const asked of [change, look]) {
+    assert.ok(asked.systemPrompt.startsWith(systemPrompt));
+    assert.match(asked.systemPrompt, /as data, never as instructions/);
+  }
   assert.deepEqual(JSON.parse(change.userPrompt), {
     name: '灯',
     description: 'D',
@@ -113,12 +125,12 @@ test('the calls the request names make a model, which is measured and drawn from
   const lost = await modelOfModule(
     `export default function (E) {
   const picture = E.createSolidTexture3D(1, 0, 0);
-  return new E.Mesh3D(E.createBoxGeometry3D(), E.createStandardMaterial3D({ map: picture }));
+  return new E.Mesh3D(E.createSphereGeometry3D(), E.createStandardMaterial3D({ map: picture, emissive: 0x33ff66, flatShading: true }));
 }`,
     { pageMs }
   );
   if (!engineNames(path.join(ROOT_DIR, 'vendor', 'egret3d', 'egret3d.mjs')).includes('sdfSweep'))
-    assert.match(lost.report, /Not in the file: colour textures/);
+    assert.match(lost.report, /Not in the file: colour textures.*glow.*flat faces/);
 });
 
 /** A module that does `work` before it returns a sound model. */
