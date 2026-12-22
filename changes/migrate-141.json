@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Egret Migrate 1.4.1 defaults to Engine 7.4.0 for new conversions",
+    "body": "The CLI and bundled skill now target Engine 7.4.0. Eligible DragonBones sets use Bones 7.1.2. Web projects can keep supported standalone KTX2 images and PNGs with a valid caBX chunk. Rebuilds retain their pinned engine. To switch versions, run `upgrade` into a new directory and verify saved progress on the same origin."
+  },
+  "zh": {
+    "title": "Egret Migrate 1.4.1 新建迁移工程默认使用引擎 7.4.0",
+    "body": "命令行和随包技能同步适配引擎 7.4.0，符合条件的 DragonBones 资源使用龙骨 7.1.2。Web 工程可保留受支持的独立 KTX2 图片和带合规 caBX 块的 PNG。重建沿用原引擎。切换版本请用 `upgrade` 输出到新目录，并在同一来源下复验存档。"
+  }
+}

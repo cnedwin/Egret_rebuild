@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
-import { basisFiles, inspectLegacyKtx2, ktx2Record } from './ktx2.mjs';
+import { basisFiles, inspectLegacyKtx2, ktx2Record, supportsLegacyKtx2 } from './ktx2.mjs';
 import { bonesResourcePaths, bonesRuntimePaths } from './bones7.mjs';
 import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
@@ -132,7 +132,7 @@ export async function verifyMigration(options) {
     const invalid = () => refuse('MIGRATE_VERIFY_KTX2', 'Rebuild to restore the KTX2 pages and Basis Universal files.');
     if (
       !compressed.length ||
-      proof.target.version !== '7.3.2' ||
+      !supportsLegacyKtx2(proof.target.version) ||
       !isDeepStrictEqual(client?.resources, proof.original?.resources)
     )
       invalid();
