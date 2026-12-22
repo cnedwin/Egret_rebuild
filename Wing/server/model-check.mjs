@@ -2989,6 +2989,13 @@ const NOTES_SHOWN = 4;
 /** What the faults left untold are called, by their codes. */
 const FAULT_NAMES = { FLOATING: 'loose', CRACK: 'with a gap', HIDDEN: 'hidden', NOT_GROUNDED: 'off the ground' };
 
+/** The roles a slot may give, as `wing.game.json` writes them, and the triangles each allows. */
+const ROLES_TOLD =
+  '"role" ' +
+  Object.entries(MODEL_ROLE_BUDGETS)
+    .map(([role, budget]) => `"${role}" for ${counted(budget)}`)
+    .join(', ');
+
 /** What the models cost to draw: the triangles of each times its copies on the stage, and the draws they take. */
 function costLine(models) {
   const costly = models
@@ -3077,7 +3084,7 @@ export function modelLines(inspected) {
         .map(({ slotId, triangles, budget }) => `${quote(slotId)} (${counted(triangles)} of ${counted(budget)})`)
         .join(
           ', '
-        )}. One seen close, or once on the stage, may well hold more: give its slot the \`role\` or \`budget\` it has in wing.game.json. Where frames are slow, keep the silhouette and what the eye rests on, and simplify what is hidden, far or repeated first.`
+        )}. One seen close, or once on the stage, may well hold more: its slot in wing.game.json can say so with a \`role\` or \`budget\` (${ROLES_TOLD}, or "budget" with a number of triangles). Where frames are slow, keep the silhouette and what the eye rests on, and simplify what is hidden, far or repeated first.`
     );
   if (heavy.length)
     lines.push(

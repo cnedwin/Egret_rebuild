@@ -603,7 +603,7 @@ test('an agent is told what the models cost, what the kit noted and where to loo
   assert.match(text, /`fox`: `fur` lies inside `tail` where no side shows it \(3 such parts\)\./);
   assert.match(text, /from files, so only their cost was checked: `ship`/);
   assert.match(text, /`fox` 59,752 triangles, 3 draws; `crate` 1,200 triangles × 40 on the stage = 48,000, 40 draws/);
-  assert.match(text, /`fox` \(59,752 of 18,000\).*`role` or `budget`/);
+  assert.match(text, /`fox` \(59,752 of 18,000\).*`role` or `budget` \("role" "hero" for 18,000, "figure" for 8,000,/);
   assert.match(text, /`fox`: ball asked for detail 5 and was made with 4\./);
   assert.match(text, /`views\/fox-large\.png` is `fox` alone.*`views\/<slot>-front\.png` and `-back\.png`/);
   assert.doesNotMatch(text, /undefined|NaN|model3d\.ts/);
