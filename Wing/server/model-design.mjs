@@ -2,7 +2,7 @@
 // The preview and the accepted model use the very same bytes. The code of a model runs in a sealed page alone
 // (`model-code.mjs`), and no file supplied by a client becomes a model. Only the server can publish a GLB from a live
 // draft into the selected slot.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,7 @@ import { MODULE_CHARACTERS, moduleChange, moduleOf, moduleRequest, moduleReview 
 import { checkParametricModel, modelRecipe, refineRecipe } from './parametric-model.mjs';
 import { projectSlots, slotStageUrl } from './play-preview.mjs';
 import { writeJsonAtomic } from './workspace-manager.mjs';
+import { writeJsonDurable } from './durable-file.mjs';
 
 export class ModelDesignError extends Error {
   constructor(status, message) {
@@ -211,7 +212,10 @@ export async function plannedModel(
     until = Date.now() + planner.limit
   }
 ) {
-  const first = await inPrivateFolder(cwd => planner.ask(prompts, cwd, { views, signal }));
+  if (signal?.aborted) throw expired();
+  const remaining = Math.min(planner.limit, until - Date.now());
+  if (remaining <= 0) throw new ModelDesignError(504, '建模已超时，原模型已保留。');
+  const first = await inPrivateFolder(cwd => planner.ask(prompts, cwd, { views, signal, timeoutMs: remaining }));
   let problem;
   try {
     return { ...first, plan: await read(first.text), corrected: false };
@@ -244,9 +248,7 @@ export async function plannedModel(
  * once more with what came of it, its four views too when the author can be shown them. A second version that works
  * takes the place of the first; "DONE", any other answer and none leave the first.
  */
-async function codedModel(byok, { modelOfModule, label, base, change, budget, views, signal, live }) {
-  const planner = choosePlanner(byok, views !== undefined);
-  const until = Date.now() + planner.limit;
+async function codedModel(byok, { modelOfModule, label, base, change, budget, views, signal, live, planner, until }) {
   const read = text => modelOfModule(moduleOf(text), { budget, signal });
   const prompts = pictured =>
     base ? moduleChange(label, base, change, budget, pictured) : moduleRequest(label, change, budget);
@@ -348,7 +350,8 @@ function readSlot(owner, projectId, slotId) {
     throw new ModelDesignError(404, '未找到唯一的三维模型槽位。');
   const file = path.join(owner.dir, 'slots.json');
   if (!fs.lstatSync(file).isFile()) throw expired();
-  const doc = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  const expected = fs.readFileSync(file);
+  const doc = JSON.parse(expected.toString('utf8').replace(/^\uFEFF/, ''));
   const index = view.slots.indexOf(matches[0]);
   const raw = doc.slots[index];
   if (raw?.id !== slotId) throw expired();
@@ -357,7 +360,36 @@ function readSlot(owner, projectId, slotId) {
     slot: matches[0],
     save(value) {
       doc.slots[index] = value;
-      writeJsonAtomic(file, doc);
+      try {
+        writeJsonDurable(file, doc, { keepPrevious: false, expected });
+      } catch (error) {
+        if (error.code === 'FILE_CHANGED') throw expired();
+        // A directory flush can fail after the rename. Never remove a mesh the manifest already names.
+        let saved;
+        const uncertain = () =>
+          Object.assign(new ModelDesignError(409, '暂时无法确认槽位是否保存。已保留模型文件，请重新打开项目核对。'), {
+            preserveModel: true
+          });
+        try {
+          saved = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')).slots;
+          if (!Array.isArray(saved)) throw uncertain();
+        } catch {
+          throw uncertain();
+        }
+        if (
+          !isDeepStrictEqual(
+            saved.find(slot => slot?.id === slotId),
+            value
+          )
+        ) {
+          if (
+            value.file &&
+            saved.some(slot => slot?.file === value.file || (value.glbUrl && slot?.glbUrl === value.glbUrl))
+          )
+            throw uncertain();
+          throw error;
+        }
+      }
     }
   };
 }
@@ -398,6 +430,18 @@ function ownFolder(dir, name) {
 // The code of an applied model lies in `.wing/`, which copies of the game take along and no exported game holds.
 const sourceFolder = path.join('.wing', 'models');
 const sourceName = model => path.basename(model, '.glb') + '.json';
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+// Editing an applied GLB in place does not change slots.json. Check the actual file at both ends of a turn.
+function appliedDigest(dir, slot) {
+  const name = /^assets\/(design-[a-f0-9-]+\.glb)$/.exec(slot.file)?.[1];
+  if (!name) return null;
+  try {
+    return digest(readModel(dir, name));
+  } catch {
+    return null;
+  }
+}
 
 /** The model of a slot with the code it was made from, as `apply` wrote them; null for any other model. */
 function appliedModule(dir, slot) {
@@ -406,10 +450,13 @@ function appliedModule(dir, slot) {
   try {
     const model = readModel(dir, name);
     const kept = JSON.parse(readPlain(path.join(dir, sourceFolder, sourceName(name))).toString('utf8'));
+    // Older projects have no digest. Newer ones can tell when a creator has replaced the mesh in place.
+    if (kept.modelSha256 !== undefined && kept.modelSha256 !== digest(model)) return null;
     const { source, description, changes } = kept;
-    if (![source, description, ...changes].every(text => typeof text === 'string')) return null;
+    if (!Array.isArray(changes) || ![source, description, ...changes].every(text => typeof text === 'string'))
+      return null;
     // The file came with the game, perhaps from someone else, and a change sends the module to the creator's model.
-    if (source.length > MODULE_CHARACTERS) return null;
+    if (source.length > MODULE_CHARACTERS || [description, ...changes].join('\n').length > 4000) return null;
     return { model, source, description, changes, prompt: [description, ...changes].join('\n') };
   } catch {
     return null;
@@ -436,12 +483,14 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
     if (body?.action === 'preview' || refining) {
       const change = typeof body.prompt === 'string' ? body.prompt.trim() : '';
       const base = refining ? drafts.get(body.token) : null;
+      const originalDigest = appliedDigest(owner.dir, original);
       if (
         refining &&
         (!(base?.recipe || base?.source) ||
           base.projectId !== projectId ||
           base.slotId !== slotId ||
           !sameOwner(owner, base.owner) ||
+          base.originalDigest !== originalDigest ||
           !isDeepStrictEqual(original, base.original))
       )
         throw expired();
@@ -455,11 +504,20 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
       const views = body.views;
       const label = String(currentSlot.slot.label || slotId).slice(0, 160);
       let planned;
+      let author, until;
       const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'wing-model-design-'));
       const live = () => {
         if (base && (drafts.get(body.token) !== base || base.until <= Date.now())) throw expired();
       };
+      // Falling back to parts is still the same request. A change in AI Center must never send it to a new service.
+      const checkFallback = () => {
+        live();
+        if (signal?.aborted) throw expired();
+        if (author && !stillChosen(byok, author))
+          throw new ModelDesignError(409, '建模期间所选模型发生变化。请确认设置后重新生成。');
+      };
       const fromParts = async () => {
+        checkFallback();
         const result = await byok.generateSlotAsset({
           kind: 'model3d',
           slotId: 'draft',
@@ -469,7 +527,10 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
           providerOverride: 'agent-model',
           // The GLB compiler already has an assets folder. The planner works in a folder of its own, entirely outside it.
           modelPlanner: async input => {
+            checkFallback();
             planned = await plannedModel(byok, {
+              planner: author,
+              until,
               prompts: base ? refinement(label, base, change, views !== undefined) : input,
               again: base ? refinement(label, base, change, false) : input,
               views,
@@ -496,8 +557,22 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
           try {
             if (!modules?.canRun()) throw noBrowser();
             const { modelOfModule } = modules;
-            const budget = slotBudgets([currentSlot.slot])[slotId];
-            planned = await codedModel(byok, { modelOfModule, label, base, change, budget, views, signal, live });
+            const budgets = slotBudgets([currentSlot.slot]);
+            const budget = Object.hasOwn(budgets, slotId) ? budgets[slotId] : undefined;
+            author = choosePlanner(byok, views !== undefined);
+            until = Date.now() + author.limit;
+            planned = await codedModel(byok, {
+              modelOfModule,
+              label,
+              base,
+              change,
+              budget,
+              views,
+              signal,
+              live,
+              planner: author,
+              until
+            });
             made = { ...planned.plan, provider: planned.provider };
           } catch (e) {
             const lacking = e?.code === 'MODEL_CODE_NO_BROWSER';
@@ -509,6 +584,7 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
         if (
           !sameOwner(owner, ownerOf(resolveProject(projectId))) ||
           !isDeepStrictEqual(readSlot(owner, projectId, slotId).raw, original) ||
+          originalDigest !== appliedDigest(owner.dir, original) ||
           (base && (drafts.get(body.token) !== base || base.until <= Date.now()))
         )
           throw expired();
@@ -523,6 +599,7 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
         while (drafts.size >= 6) drafts.delete(drafts.keys().next().value);
         drafts.set(token, {
           family: base?.family ?? token,
+          originalDigest,
           projectId,
           slotId,
           original,
@@ -542,6 +619,7 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
           token,
           modelStats,
           provider,
+          ...(clips?.length ? { clips } : {}),
           canRefine: Boolean(recipe || source),
           // Which way the model was made, and why not from code when Wing had meant to.
           route: source ? 'code' : 'parts',
@@ -571,10 +649,26 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
       const applied = appliedModule(owner.dir, original);
       if (!applied) return {};
       const token = randomUUID();
-      const { lastProvider: provider, modelStats } = original;
+      const { lastProvider, modelStats: stats } = original;
+      const provider = typeof lastProvider === 'string' ? lastProvider : '';
+      const modelStats =
+        Number.isFinite(stats?.parts) && Number.isFinite(stats?.triangles)
+          ? {
+              parts: stats.parts,
+              triangles: stats.triangles,
+              ...(Number.isFinite(stats.lofts) ? { lofts: stats.lofts } : {})
+            }
+          : undefined;
+      let canSeeViews = false;
+      try {
+        canSeeViews = choosePlanner(byok, true).pictures;
+      } catch {
+        // Opening an applied model works even if no model capable of reviewing the views is available.
+      }
       while (drafts.size >= 6) drafts.delete(drafts.keys().next().value);
       drafts.set(token, {
         ...applied,
+        originalDigest: digest(applied.model),
         family: token,
         projectId,
         slotId,
@@ -588,7 +682,9 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
         token,
         modelStats,
         provider,
+        canSeeViews,
         description: applied.prompt,
+        ...(Array.isArray(original.clips) ? { clips: original.clips.filter(name => typeof name === 'string') } : {}),
         canRefine: true,
         route: 'code',
         model: 'data:model/gltf-binary;base64,' + applied.model.toString('base64')
@@ -604,7 +700,8 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
         !sameOwner(owner, undo.owner)
       )
         throw undoExpired();
-      if (!isDeepStrictEqual(undo.applied, original)) throw undoExpired();
+      if (!isDeepStrictEqual(undo.applied, original) || undo.appliedDigest !== appliedDigest(owner.dir, original))
+        throw undoExpired();
       currentSlot.save(undo.previous);
       undos.delete(body.token);
       const { slots } = projectSlots(owner.dir, projectId);
@@ -614,11 +711,14 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
     const draft = drafts.get(body.token);
     if (!draft || draft.projectId !== projectId || draft.slotId !== slotId || !sameOwner(owner, draft.owner))
       throw expired();
+    if (body.action !== 'discard' && draft.originalDigest !== appliedDigest(owner.dir, original)) throw expired();
     if (body.action === 'restore') {
       if (!isDeepStrictEqual(original, draft.original)) throw expired();
       return { available: true };
     }
-    drafts.delete(body.token);
+    // Applying to a template can fork a project. Retire that ticket before the fork, but leave a private
+    // project's preview available after a transient write failure. A successful save retires the whole family.
+    if (body.action === 'discard' || owner.template) drafts.delete(body.token);
     if (body.action === 'discard') return { discarded: true };
     if (!isDeepStrictEqual(original, draft.original)) throw expired();
     const target = ensureWritableTarget(projectId);
@@ -662,16 +762,25 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
       delete slot[key];
     if (draft.clips?.length) Object.assign(slot, { animated: true, clips: draft.clips });
     const destination = path.join(folder, file);
-    fs.writeFileSync(destination, draft.model, { flag: 'wx' });
+    const fd = fs.openSync(destination, 'wx');
+    let kept;
     try {
+      try {
+        fs.writeFileSync(fd, draft.model);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
       if (draft.source) {
         const { source, description, changes } = draft;
-        const kept = path.join(ownFolder(destinationOwner.dir, sourceFolder), sourceName(file));
-        writeJsonAtomic(kept, { source, description, changes });
+        kept = path.join(ownFolder(destinationOwner.dir, sourceFolder), sourceName(file));
+        writeJsonAtomic(kept, { source, description, changes, modelSha256: digest(draft.model) });
       }
       destinationSlot.save(slot);
     } catch (e) {
-      fs.unlinkSync(destination);
+      if (e.preserveModel) throw e;
+      if (kept) fs.rmSync(kept, { force: true });
+      fs.rmSync(destination, { force: true });
       throw e;
     }
 
@@ -692,6 +801,7 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
       slotId,
       previous,
       applied: slot,
+      appliedDigest: digest(draft.model),
       until: undoUntil
     });
     return {

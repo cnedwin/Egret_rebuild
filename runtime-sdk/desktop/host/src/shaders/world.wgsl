@@ -395,7 +395,7 @@ fn directLight(base: vec3<f32>, diffuse: vec3<f32>, roughness: f32, metallic: f3
     let halfVector = normalize(towards + view);
     let nv = max(dot(n, view), 0.0001);
     let nh = max(dot(n, halfVector), 0.0);
-    let vh = max(dot(view, halfVector), 0.0);
+    let vh = clamp(dot(view, halfVector), 0.0, 1.0);
     let a = roughness * roughness;
     let a2 = a * a;
     let denom = nh * nh * (a2 - 1.0) + 1.0;
@@ -481,7 +481,7 @@ fn worldFragment(in: WorldVaryings, @builtin(front_facing) front: bool) -> @loca
         }
         surfaceDistance = -(water.view * vec4<f32>(in.location, 1.0)).z;
         waterThrough = water.refraction.x * (1.0 - metallic) *
-            (1.0 - (0.04 + 0.96 * pow(1.0 - max(dot(n, view), 0.0), 5.0)));
+            (1.0 - (0.04 + 0.96 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 5.0)));
         let bent = refract(-view, n, 1.0 / max(water.refraction.y, 1.0));
         let here = p.viewProjection * vec4<f32>(in.location, 1.0);
         let there = p.viewProjection * vec4<f32>(in.location + bent * water.refraction.z, 1.0);
@@ -502,7 +502,7 @@ fn worldFragment(in: WorldVaryings, @builtin(front_facing) front: bool) -> @loca
         // Zero-thickness Standard transmission. The spiral's vertical
         // coordinate is inverted once into top-down storage.
         thinThrough = thinParams.x * (1.0 - metallic) *
-            (1.0 - (0.04 + 0.96 * pow(1.0 - max(dot(n, view), 0.0), 5.0)));
+            (1.0 - (0.04 + 0.96 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 5.0)));
         let thinUV = in.clip.xy / thinParams.yz;
         let thinHere = p.viewProjection * vec4<f32>(in.location, 1.0);
         let thinSpread = roughness * roughness * 0.25 / max(thinHere.w, 1.0);
@@ -586,7 +586,7 @@ fn worldFragment(in: WorldVaryings, @builtin(front_facing) front: bool) -> @loca
             var at = mirrorClip.xy / max(mirrorClip.w, 0.0001) * 0.5 + 0.5;
             at = vec2<f32>(1.0 - at.x, 1.0 - at.y) + vec2<f32>(n.x, -n.z) * p.reflectionFactors.y;
             let f0 = mix(vec3<f32>(0.04), base, metallic);
-            let fresnel = f0 + (1.0 - f0) * pow(1.0 - max(dot(n, view), 0.0), 5.0);
+            let fresnel = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 5.0);
             reflected = textureSampleLevel(mirrorTexture, linearClamp, clamp(at, vec2<f32>(0.002), vec2<f32>(0.998)),
                 0.0).rgb * fresnel * p.reflectionFactors.x;
         }

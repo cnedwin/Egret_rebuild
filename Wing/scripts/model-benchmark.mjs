@@ -35,7 +35,15 @@ import { LOOK_SCRIPT, lendModelLook, lookAtModel } from '../server/model-look.mj
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
 import { compileParametricModel } from '../server/parametric-model.mjs';
 import { findBrowser } from '../server/playtest.mjs';
-import { blankBallot, readBallot, reportText, sheetPage, shuffled } from './model-benchmark-judging.mjs';
+import {
+  blankBallot,
+  completedRun,
+  measureCompletedRun,
+  readBallot,
+  reportText,
+  sheetPage,
+  shuffled
+} from './model-benchmark-judging.mjs';
 
 /** The sides every model is drawn from, in two rows of two. */
 const VIEWS = ['front', 'three-quarter', 'right', 'back-left'];
@@ -83,7 +91,10 @@ const sourceOf = dir => (fs.existsSync(path.join(dir, 'src')) ? path.join(dir, '
 
 /** The runs in a folder of ready models: `<brief>/<arm>/` holds one, or a folder for each. With neither, one failed. */
 function readyRuns(root, briefs) {
-  return briefs
+  // The old result is the only way to tell a timed-out source file from a finished one.
+  const manifest = path.join(root, '..', 'results.json');
+  const history = path.basename(root) === 'runs' && fs.existsSync(manifest) ? readJson(manifest).runs : [];
+  const jobs = briefs
     .filter(({ id }) => fs.existsSync(path.join(root, id)))
     .flatMap(brief =>
       foldersIn(path.join(root, brief.id)).flatMap(arm => {
@@ -93,6 +104,14 @@ function readyRuns(root, briefs) {
         return runs.map(run => ({ brief, arm, run, from: path.join(dir, run) }));
       })
     );
+  return jobs.map(job => {
+    const prior = history.find(
+      row => row.timedOut && row.brief === job.brief.id && row.arm === job.arm && row.run === job.run
+    );
+    if (!prior) return job;
+    const { worked, seconds, looks } = prior;
+    return { ...job, timeout: { timedOut: true, worked, seconds, looks } };
+  });
 }
 
 /** Puts a ready model into the game's folder `dir` and names the module the bench is to look at. */
@@ -187,7 +206,7 @@ ${prompt}
 `;
 }
 
-/** Has the agent make one model in `dir`: `{ worked, seconds, looks }`. Throws when it could not work, which is no result. */
+/** Has the agent make one model in `dir`: `{ worked, seconds, looks, timedOut }`. Throws when it could not work, which is no result. */
 async function makeModel(dir, brief, { cli, choice, sandbox }) {
   prepareStudioWorkspace({ dir, mode: '3d', brief: brief.prompt, agent: cli.id });
   // The studio's task files ask for a whole game.
@@ -217,7 +236,7 @@ async function makeModel(dir, brief, { cli, choice, sandbox }) {
   // A turn that ran out of time or wrote no model is the agent's result. One it could not work in, signed out or out
   // of quota, is nobody's.
   check(answer.ok || answer.timedOut || (answer.unchanged && !answer.environment), `${cli.name}: ${answer.error}`);
-  return { worked: workedWith(cli, answer.ran ?? choice), seconds, looks };
+  return { worked: workedWith(cli, answer.ran ?? choice), seconds, looks, timedOut: Boolean(answer.timedOut) };
 }
 
 /** The sessions to start, round after round so that a benchmark that is stopped has tried every brief as often. */
@@ -229,12 +248,15 @@ function agentRuns(briefs) {
     STUDIO_AGENTS.includes(values.agent),
     `This starts ${what}. They spend the quota of the account the agent is signed in with, so name it: --agent ${STUDIO_AGENTS.join(' or --agent ')}. Models that are ready are measured with --models <folder>.`
   );
+  const arm = values.arm ?? values.agent;
+  check(
+    folderName(arm) && /^[\w.-]+$/.test(arm),
+    '--arm needs a folder name made of letters, digits, ".", "_" and "-"'
+  );
   const raw = values.settings ? readJson(values.settings) : {};
   const [cli] = new MultimodalByokHub().resolveLocalClis({ ...raw, preferredCli: values.agent });
   check(cli, `${values.agent} is not installed on this machine`);
   const choice = agentChoice(raw, cli.id, 'build');
-  const arm = values.arm ?? cli.id;
-  check(/^[\w.-]+$/.test(arm), '--arm takes letters, digits, ".", "_" and "-"');
   const agent = { cli, choice, sandbox: codexSandboxMode(raw) };
   return Array.from({ length: count }, (_, i) =>
     briefs.map(brief => ({ brief, arm, run: String(i + 1), agent }))
@@ -244,12 +266,30 @@ function agentRuns(briefs) {
 const out = path.resolve(values.out ?? '');
 const resultsFile = path.join(out, 'results.json');
 const keyFile = path.join(out, 'key.json');
-const runFolder = ({ brief, arm, run }) => path.join(out, 'runs', brief, arm, run);
+function folderName(name) {
+  return typeof name === 'string' && name.length > 0 && !/[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name);
+}
+function checkBriefs(briefs) {
+  const seen = new Set();
+  for (const { id } of briefs) {
+    check(
+      folderName(id) && !Object.hasOwn(Object.prototype, id) && !seen.has(id.toLowerCase()),
+      'Each brief folder needs a unique, single name'
+    );
+    seen.add(id.toLowerCase());
+  }
+}
+function runFolder({ brief, arm, run }) {
+  check([brief, arm, run].every(folderName), 'Each part of a run folder needs a single name');
+  return path.join(out, 'runs', brief, arm, run);
+}
 const title = ({ brief, arm, run }) => `${brief}, ${arm}, run ${run}`;
 
 async function measureRuns() {
+  check(!fs.existsSync(keyFile), 'This set already has a key.json. Measure further runs in a new output folder.');
   check(!(values.models && values.agent), 'Use --models or --agent, not both');
   const all = readJson(values.briefs ?? path.join(import.meta.dirname, 'model-briefs.json'));
+  checkBriefs(all);
   const only = values.only?.split(',') ?? all.map(({ id }) => id);
   for (const id of [...only, ...(values.models && !values.only ? foldersIn(values.models) : [])])
     check(
@@ -277,7 +317,7 @@ async function measureRuns() {
   );
   const bench = openBench();
   try {
-    for (const { brief, arm, run, from, agent } of left) {
+    for (const { brief, arm, run, from, agent, timeout } of left) {
       const who = { brief: brief.id, arm, run };
       // Away from the results: an agent reads the folders round its own, and other runs lie there.
       const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'wing-model-'));
@@ -285,7 +325,8 @@ async function measureRuns() {
         let module = AGENT_MODEL;
         let made = {};
         let failed;
-        if (agent) made = await makeModel(dir, brief, agent);
+        if (timeout) made = timeout;
+        else if (agent) made = await makeModel(dir, brief, agent);
         else
           try {
             module = takeModel(from, dir);
@@ -297,7 +338,9 @@ async function measureRuns() {
         if (agent)
           for (const name of ['src', 'assets'].filter(name => fs.existsSync(path.join(dir, name))))
             fs.cpSync(path.join(dir, name), path.join(runFolder(who), name), { recursive: true });
-        const { picture, record } = failed ? { record: failed } : await measure(bench, dir, module, brief);
+        const { picture, record } = failed
+          ? { record: failed }
+          : await measureCompletedRun(made, () => measure(bench, dir, module, brief));
         if (picture) fs.writeFileSync(path.join(runFolder(who), 'views.jpg'), picture);
         results.briefs[brief.id] = brief;
         results.runs.push({ ...who, engine: projectEngineVersion(dir), ...made, ...record });
@@ -315,14 +358,21 @@ async function measureRuns() {
 function writeSheets() {
   check(
     !fs.existsSync(keyFile),
-    'There is a key.json: the ballots given on its sheets would lose their meaning. Move it away to make new sheets.'
+    'There is a key.json. Keep the key and blind folder with their results. Use a new output folder for new sheets.'
   );
   const { briefs, runs } = readJson(resultsFile);
+  checkBriefs(Object.values(briefs));
   const key = { version: 1, seed: values.seed ?? randomUUID(), sheets: {} };
   const who = ({ brief, arm, run }) => ({ brief, arm, run });
-  fs.rmSync(path.join(out, 'blind'), { recursive: true, force: true });
+  // This directory may still contain a previous reviewer's work even if its key was moved.
+  const blind = path.join(out, 'blind');
+  if (fs.existsSync(blind))
+    check(
+      fs.lstatSync(blind).isDirectory() && !fs.readdirSync(blind).length,
+      'The blind folder is not empty. Preserve it with its key before making new sheets.'
+    );
   for (const { id, prompt } of Object.values(briefs)) {
-    const own = runs.filter(({ brief }) => brief === id);
+    const own = runs.filter(({ brief }) => brief === id).map(completedRun);
     const shown = shuffled(
       own.filter(({ ok }) => ok),
       key.seed

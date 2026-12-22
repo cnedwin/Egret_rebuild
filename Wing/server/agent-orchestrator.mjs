@@ -1144,6 +1144,7 @@ export class AgentOrchestrator {
       // anew (`progressId`) is not resumed: its folder is removed with the build.
       noteCheckpoint({
         kind: progressId ? 'regenerate' : 'create',
+        heroRound: null,
         dir,
         studioId,
         // Nothing yet, whatever an agent that was asked before this one had built.
@@ -2227,7 +2228,12 @@ export class AgentOrchestrator {
   async adoptStudioFolder(checkpoint) {
     const dir = checkpoint?.dir;
     // A hero's model that was being changed when Wing was closed is put back as it was.
-    if (dir) putBackOpenRound(dir);
+    if (dir) {
+      putBackOpenRound(dir, checkpoint.heroRound, () => {
+        noteCheckpoint({ heroRound: null }, { required: true, earlier: checkpoint });
+        checkpoint.heroRound = null;
+      });
+    }
     // The plan as Wing last held it: a milestone cut off in its middle may have left another.
     if (dir && checkpoint.plan) {
       holdPlan(dir, checkpoint.plan, { step: checkpoint.building || '', done: checkpoint.built || [] });
@@ -2297,6 +2303,7 @@ export class AgentOrchestrator {
     const notice = [
       `ℹ️ 这款游戏的制作中途中断了，Wing 接管了工作文件夹里已经做好的部分（计划的 ${plan.milestones.length} 步里完成了 ${plan.milestones.filter(({ title }) => built.has(title)).length} 步）。`,
       `这部分${looked ? `只${looked}，` : ''}没有试玩，也没有请评审看过。`,
+      mode === '3d' && heroRounds(this.byok?.loadRawConfig?.()) ? '接管时没有额外打磨主角模型。' : '',
       broken.length
         ? `${broken.join('、')} 中断时写坏了，读不出来，先空着；写坏的原文留在工程的 ${UNREAD_DIR} 里，搭下一步时 AI 会照着补回来。`
         : ''

@@ -962,3 +962,42 @@ test('DS13 the vertex stage of a plain mesh calls no built-in function for its s
       assert.doesNotMatch(vertex, /\b(?:select|sign|abs|cross|determinant)\s*\(/);
     }
 });
+
+test('DS14 a plain mesh pressed flat in a turned hierarchy keeps one front face, its light and its prepared pipeline', async t => {
+  for (const scale of [UPRIGHT, MIRROR]) {
+    for (const turn of TURNS) {
+      const root = new Object3D().setScale(...scale);
+      const parent = root.addChild(new Object3D().setScale(...FLAT).setQuaternion(...turn));
+      const mesh = parent.addChild(new Mesh3D(createBoxGeometry3D({}), createStandardMaterial3D({})));
+      mesh.setQuaternion(...TURNS[1]);
+      const { scene, camera } = view(root),
+        gpu = gpuRecorder(t),
+        renderer = await createWebGPURenderer3D({ canvas: gpu.canvas, device: gpu.device, shadows: false });
+      assert.equal(await renderer.preparePipelines(scene, camera), true);
+      assert.equal(renderer.render(scene, camera), true);
+      assert.deepEqual(gpu.made, [], 'a flat mesh needs no other pipeline');
+      renderer.dispose();
+      const flat = await drawn(t, root);
+      for (const [backend, [draw]] of Object.entries(flat)) {
+        assert.deepEqual(faces(draw), KEPT, backend);
+        // This plane has unit area. Inverting a residual determinant would give an enormous normal.
+        const area = Math.hypot(...draw.normals);
+        assert.ok(Math.abs(area - 1) < 1e-5, backend + ', ' + area);
+      }
+      assert.equal(mesh.canInstance, false);
+      // A thin but nonzero scale keeps the mirror of its ancestors, even inside the tolerance for a rounded plane.
+      for (const thickness of [1e-6, 1e-8]) {
+        parent.setScale(1, 1, thickness);
+        for (const [backend, [draw]] of Object.entries(await drawn(t, root))) {
+          assert.equal(draw.front, scale === MIRROR ? 'cw' : 'ccw', backend);
+          // As the thickness tends to zero, a mirror reverses the cofactor normal, even when rounding
+          // leaves a determinant of the opposite sign. Lighting must agree with the visible side.
+          const plane = flat[backend][0].normals;
+          const dot = draw.normals.reduce((sum, v, i) => sum + v * plane[i], 0);
+          const alignment = dot / Math.hypot(...draw.normals) / Math.hypot(...plane);
+          assert.ok(alignment * scale[0] > 0.99999, backend + ', ' + thickness + ', ' + alignment);
+        }
+      }
+    }
+  }
+});

@@ -24,6 +24,7 @@ import {
   lookAtModel,
   readRequest
 } from '../server/model-look.mjs';
+import { changeDocument, sphere } from './model-lod-fixture.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 // The engine is the one Wing carries, and not another the Wing of this machine has.
@@ -111,7 +112,7 @@ const until = async (what, ms = 5000) => {
   return false;
 };
 
-test('a request stays inside the game: its module, its links and the file it writes', t => {
+test('a request stays inside the game: its module, its links and the file it writes', async t => {
   const dir = game(t, { 'secret/key.ts': 'export const key = 1;\n' });
   const outside = game(t);
   const refused = (request, said) => assert.throws(() => readRequest(dir, request), said);
@@ -164,10 +165,15 @@ test('a request stays inside the game: its module, its links and the file it wri
   fs.mkdirSync(path.join(dir, 'assets'));
   fs.writeFileSync(path.join(dir, 'assets', 'bought.glb'), 'glTF and the work of an artist');
   refused({ model, export: 'assets/bought.glb' }, /not written by the engine's exporter/);
-  fs.writeFileSync(
-    path.join(dir, 'assets', 'own.glb'),
-    'glTF....{"asset":{"version":"2.0","generator":"Egret Engine World3D"}}'
-  );
+  const own = sphere(await import('../vendor/egret3d/egret3d.mjs'), 8);
+  const bought = changeDocument(own, doc => {
+    // Imported art may retain its source engine in metadata after editing in another tool.
+    doc.extras = { generator: doc.asset.generator };
+    doc.asset.generator = 'Artist Studio';
+  });
+  fs.writeFileSync(path.join(dir, 'assets', 'bought.glb'), bought);
+  refused({ model, export: 'assets/bought.glb' }, /not written by the engine's exporter/);
+  fs.writeFileSync(path.join(dir, 'assets', 'own.glb'), own);
   assert.equal(readRequest(dir, { model, export: 'assets/own.glb' }).export, 'assets/own.glb');
 });
 
@@ -461,6 +467,10 @@ test('a file is written where its folder is when it is written, not where it was
   const dir = game(t, { 'assets/out/note.txt': 'the game' });
   const outside = game(t);
   const out = path.join(dir, 'assets', 'out');
+  const engine = await import('../vendor/egret3d/egret3d.mjs');
+  const old = sphere(engine, 8);
+  const newer = sphere(engine, 16);
+  let model = old;
   let swap = null;
   // A page that takes its time over the file, and an agent that puts a link in the folder's place meanwhile.
   const page = {
@@ -469,7 +479,7 @@ test('a file is written where its folder is when it is written, not where it was
       const asks = String(work);
       if (asks.includes('exportGlb')) {
         swap?.();
-        return { base64: Buffer.from('glTF of the page').toString('base64'), triangles: 1, lost: [] };
+        return { base64: model.toString('base64'), triangles: 1, lost: [] };
       }
       return asks.includes('standIn') ? undefined : { models: [{ name: 'knight' }] };
     }
@@ -482,7 +492,38 @@ test('a file is written where its folder is when it is written, not where it was
   const request = { model: 'src/models/knight.ts', export: 'assets/out/knight.glb' };
   const written = await lookAtModel(dir, request, { bench, picture: false });
   assert.equal(written.exported?.file, 'assets/out/knight.glb', written.error);
-  fs.rmSync(path.join(out, 'knight.glb'));
+  const into = path.join(out, 'knight.glb');
+  assert.deepEqual(fs.readFileSync(into), old);
+  // Losing the page just after it made the file must not publish an export the caller never receives.
+  model = newer;
+  const lateBench = {
+    async run(input, work) {
+      await bench.run(input, work);
+      return { late: true, frames: [] };
+    }
+  };
+  const late = await lookAtModel(dir, request, { bench: lateBench, picture: false });
+  assert.equal(late.ok, false);
+  assert.deepEqual(fs.readFileSync(into), old);
+  // Nor may a truncated answer overwrite a good file.
+  model = newer.subarray(0, 128);
+  const broken = await lookAtModel(dir, request, { bench, picture: false });
+  assert.equal(broken.exported, undefined);
+  assert.match(broken.error, /no whole \.glb/);
+  assert.deepEqual(fs.readFileSync(into), old);
+  // A second editor saved another engine model, deleted it or created one in the meantime.
+  model = old;
+  for (const next of [newer, null, newer]) {
+    swap = () => (next ? fs.writeFileSync(into, next) : fs.rmSync(into));
+    const raced = await lookAtModel(dir, request, { bench, picture: false });
+    assert.equal(raced.ok, false);
+    assert.match(raced.error, /changed/);
+    assert.deepEqual(fs.existsSync(into) ? fs.readFileSync(into) : null, next);
+  }
+  swap = null;
+  assert.ok((await lookAtModel(dir, request, { bench, picture: false })).exported);
+  assert.deepEqual(fs.readFileSync(into), old);
+  fs.rmSync(into);
 
   swap = () => {
     fs.renameSync(out, path.join(dir, 'assets', 'before'));

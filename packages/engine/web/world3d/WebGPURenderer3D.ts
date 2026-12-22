@@ -19,7 +19,7 @@ import {
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
-import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
+import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -29,6 +29,7 @@ import {
   TURNS_WINDING_3D,
   drawnFace3D,
   placeOf3D,
+  placedNormal3D,
   showsOneSide3D,
   windingOf3D,
   windingSign3D
@@ -2260,7 +2261,14 @@ export class WebGPURenderer3D implements Renderer3D {
 
   // ---- drawing -----------------------------------------------------------------
   /** `face`: 1 for lines and points, which have one side, and -1 where every instance or bone mirrors. */
-  private writeObject(mesh: Mesh3D, gpu: GeometryGpu, skinned: boolean, turn: TangentTurn3D, face: number): number {
+  private writeObject(
+    mesh: Mesh3D,
+    gpu: GeometryGpu,
+    skinned: boolean,
+    turn: TangentTurn3D,
+    face: number,
+    sign: number
+  ): number {
     const index = this.#objectCount++,
       o = index * (OBJECT_BLOCK_BYTES_3D / 4),
       floats = this.#objectFloats,
@@ -2271,7 +2279,7 @@ export class WebGPURenderer3D implements Renderer3D {
     } else {
       const place = placeOf3D(mesh);
       floats.set(place, o);
-      const normal = mat3NormalFromMat4(this.#scratch9, place) as Float32Array;
+      const normal = placedNormal3D(this.#scratch9, place, sign);
       for (let column = 0; column < 3; column++) {
         floats[o + 16 + column * 4] = normal[column * 3]!;
         floats[o + 17 + column * 4] = normal[column * 3 + 1]!;
@@ -2350,9 +2358,8 @@ export class WebGPURenderer3D implements Renderer3D {
         ? windingOf3D(mesh, skinned)
         : KEEPS_WINDING_3D;
     // The bones place a skin, and a billboard is laid out facing the camera, whatever the matrix of the mesh mirrors.
-    const mirrored =
-      (!skinned && !(material.billboard && !material.screenSpace) && windingSign3D(placeOf3D(mesh)) < 0) !==
-      (winding === TURNS_WINDING_3D);
+    const sign = skinned ? 1 : windingSign3D(mesh, placeOf3D(mesh));
+    const mirrored = (!(material.billboard && !material.screenSpace) && sign < 0) !== (winding === TURNS_WINDING_3D);
     const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
     // Everything that selects a pipeline besides the material and geometry themselves,
     // packed into one number so the common case is a single map lookup.
@@ -2478,7 +2485,8 @@ export class WebGPURenderer3D implements Renderer3D {
         gpu,
         features.skinning,
         turn,
-        drawnFace3D(mirrored, wire || geometry.topology !== 'triangles')
+        drawnFace3D(mirrored, wire || geometry.topology !== 'triangles'),
+        sign
       )
     ]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame);

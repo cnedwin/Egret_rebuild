@@ -9,7 +9,7 @@ import { detailMaterial3D, detailTier3D, setDetailTier3D } from '../../rendering
 import { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import { Material3D } from '../../rendering/world3d/Material3D.js';
-import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
+import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
@@ -22,6 +22,7 @@ import {
   TURNS_WINDING_3D,
   drawnFace3D,
   placeOf3D,
+  placedNormal3D,
   showsOneSide3D,
   windingOf3D,
   windingSign3D
@@ -1866,7 +1867,8 @@ export class WebGL2Renderer3D implements Renderer3D {
         : NO_TURN3D;
     const world = memberWorld ?? placeOf3D(mesh);
     // The bones place a skin, and a billboard is laid out facing the camera whatever its matrix mirrors.
-    const mirrored = (!skinned && !material.billboard && windingSign3D(world) < 0) !== (winding === TURNS_WINDING_3D);
+    const sign = skinned ? 1 : windingSign3D(mesh, world);
+    const mirrored = (!material.billboard && sign < 0) !== (winding === TURNS_WINDING_3D);
     const face = drawnFace3D(mirrored, material.wireframe || geometry.topology !== 'triangles');
     if (u['uLines'] && (program !== this.#appliedProgram || face !== this.#appliedFace))
       gl.uniform1f(u['uLines'], face);
@@ -1896,7 +1898,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       if (u['uModel']) gl.uniformMatrix4fv(u['uModel'], false, world);
       if (u['uNormalMatrix']) {
         // A folded member drawn on its own carries normals as the instanced program does: by the inverse transpose.
-        mat3NormalFromMat4(this.#scratch9, world);
+        placedNormal3D(this.#scratch9, world, sign);
         gl.uniformMatrix3fv(u['uNormalMatrix'], false, this.#scratch9);
       }
     }

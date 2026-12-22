@@ -108,6 +108,7 @@ import {
   exportGlb3D,
   Mesh3D
 } from '../vendor/egret3d/egret3d.mjs';
+import { changeDocument } from './model-lod-fixture.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 // The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
@@ -650,6 +651,35 @@ test('a role, a budget or a model file Wing cannot use is named to the agent, an
   const source = await shown({ source: 'src/models/raft.ts' });
   assert.match(source.problem, /names the source `src\/models\/raft\.ts`, which is no module of the game/);
   assert.equal(source.url, '/games-live/studio-boat/assets/boat.glb');
+});
+
+test('a model file spends its triangle budget on every instance, including one placed only by scale', async t => {
+  const dir = tempDir(t, 'studio-instanced');
+  exportedBoat(dir);
+  const plane = createPlaneGeometry3D({ width: 1, height: 1, widthSegments: 100, heightSegments: 100 });
+  const source = Buffer.from(exportGlb3D(new Mesh3D(plane, createStandardMaterial3D())));
+  const show = async counts => {
+    const bytes = changeDocument(source, doc => {
+      const attributes = {};
+      const position = doc.meshes[0].primitives[0].attributes.POSITION;
+      for (const [name, count] of Object.entries(counts)) {
+        // Reuse the first few vectors of the plane as per-instance attributes.
+        const { bufferView, byteOffset, componentType, type } = doc.accessors[position];
+        attributes[name] = doc.accessors.push({ bufferView, byteOffset, componentType, type, count }) - 1;
+      }
+      doc.extensionsUsed = ['EXT_mesh_gpu_instancing'];
+      doc.nodes[0].extensions = { EXT_mesh_gpu_instancing: { attributes } };
+    });
+    fs.writeFileSync(path.join(dir, 'assets/boat.glb'), bytes);
+    const [slot] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+    return slot.url;
+  };
+  assert.equal(await show({ TRANSLATION: 10, SCALE: 10 }), '/games-live/studio-boat/assets/boat.glb');
+  for (const counts of [{ TRANSLATION: 11 }, { SCALE: 11 }]) {
+    assert.equal(await show(counts), null);
+    assert.match(slotProblems(dir).join('\n'), /which has 220,000 triangles, and Wing takes at most 200,000/);
+  }
+  assert.equal(await show({ TRANSLATION: 10, SCALE: 11 }), null);
 });
 
 test('a model file that fell behind its module is asked for again, in the build and in a later edit', async t => {
@@ -1988,7 +2018,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   // Fresh sessions are off until they are asked for; the consistency review runs after a whole build.
   const first = (await wing.call('/api/byok')).byokStatus.studio;
   assert.equal(first.freshSessions, false);
-  assert.equal(first.heroRounds, 2);
+  assert.equal(first.heroRounds, 0);
   assert.equal(first.consistencyReview, 'whole');
   const saved = await wing.call('/api/byok', {
     studio: false,

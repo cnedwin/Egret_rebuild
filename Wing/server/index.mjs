@@ -1267,7 +1267,10 @@ export async function createWingServer(options = {}) {
           return;
         }
         const earlier = jobs.jobs.get(id);
-        if (!earlier || !jobs.resumable(earlier)) {
+        const available = () => earlier && jobs.jobs.get(id) === earlier && jobs.resumable(earlier);
+        const body = available() ? await readBodyJson(req) : null;
+        // Another request may have taken this folder while the body arrived. Keep this check and claim synchronous.
+        if (!available()) {
           sendJson(res, 409, {
             code: 'BUILD_NOT_RESUMABLE',
             error: earlier?.resumedBy
@@ -1276,7 +1279,6 @@ export async function createWingServer(options = {}) {
           });
           return;
         }
-        const body = await readBodyJson(req);
         const job = jobs.start({ id: body.buildId, kind: 'create', title: earlier.title || '继续制作' });
         // Taken up once: a second request finds it taken, unless this one fails before the folder became a project.
         jobs.markResumed(id, job.id);

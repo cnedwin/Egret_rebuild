@@ -42,7 +42,9 @@ export const EARLIER_KIT_DIGESTS = new Set([
   // Final version 3 with sheet painting, before lofts and smooth normals.
   '9adbab7db2014460e53b99141e6da3a4f6fe3b1bd8ae6e6f7ad955cf21f19d8b',
   // Kit version 4: lofts, smooth normals and finishes, before a part could bring a geometry of its own.
-  'fe78e5101aa1177dabe0d54c30a20e8138749d3ef8176d680263b318e873bc6f'
+  'fe78e5101aa1177dabe0d54c30a20e8138749d3ef8176d680263b318e873bc6f',
+  // Kit version 5 before an unspecified budget deferred to the slot.
+  '73e7df0be16abd3a53b7afff0c356647d519040bfe23b36604449f413ac85bfe'
 ]);
 
 /** The first kit that makes as many sides as it is asked for, up to limits it names. */

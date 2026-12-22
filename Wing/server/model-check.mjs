@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { encodeRgbaToPng } from './atlas-baker.mjs';
+import { maxModelBytes } from './model-lod.mjs';
 import { fillsHull, partsApart, surfaceOf } from './model-surface.mjs';
 import { AGENT_PICTURE_SIDE } from './studio-pictures.mjs';
 
@@ -34,7 +35,7 @@ const CRACK = 0.03;
 /** How far a kit model's base may be from y = 0, as a share of its height. */
 const GROUND = 0.02;
 /** The triangles of a model that gives no budget of its own. */
-const BUDGET = 3000;
+export const DEFAULT_MODEL_BUDGET = 3000;
 /**
  * The triangles a 3D slot's model may have by what it is in the game (`role` in `wing.game.json`). Advice, never a
  * refusal: a hero filling the screen bears more than a crate of which forty stand about.
@@ -59,16 +60,52 @@ export const viewName = slotId => String(slotId).replace(/[^\w.-]/g, '_');
 /** Whether a slot holds a 3D model, by either name an agent gives its kind. */
 export const isModelSlot = slot => slot?.kind === 'model3d' || slot?.type === 'model3d';
 
+// Read only the GLB headers and a bounded JSON document. This never requests buffer/image URIs or runs code from
+// the project.
+export function modelDocument(source) {
+  const fd = fs.openSync(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  try {
+    const stat = fs.fstatSync(fd);
+    // Match model delivery's 64 MiB ceiling, with the smaller preview budget for metadata alone.
+    if (!stat.isFile() || stat.size > 64 * 1024 * 1024) return null;
+    const read = (offset, length) => {
+      const bytes = Buffer.alloc(length);
+      if (fs.readSync(fd, bytes, 0, length, offset) !== length) throw new Error('Truncated model');
+      return bytes;
+    };
+    let offset = 0,
+      length = stat.size;
+    if (/\.glb$/i.test(source)) {
+      const head = read(0, 20);
+      const word = i => head.readUInt32LE(i);
+      if (word(0) !== 0x46546c67 || word(4) !== 2 || word(8) !== stat.size || word(16) !== 0x4e4f534a) return null;
+      offset = 20;
+      length = word(12);
+      const end = offset + length;
+      if (length % 4 || end > stat.size) return null;
+      if (end < stat.size) {
+        const bin = read(end, 8);
+        const size = bin.readUInt32LE(0);
+        if (bin.readUInt32LE(4) !== 0x004e4942 || size % 4 || end + 8 + size !== stat.size) return null;
+      }
+    }
+    if (!length || length > maxModelBytes) return null;
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(read(offset, length)));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /** The triangle budgets of a game's 3D slots, by id: a slot's own `budget`, or that of its `role`; none for others. */
 export function slotBudgets(slots) {
-  const budgets = {};
+  const budgets = new Map();
   for (const slot of Array.isArray(slots) ? slots : []) {
     if (!isModelSlot(slot) || typeof slot.id !== 'string' || !slot.id) continue;
     const given = Number.isFinite(slot.budget) && slot.budget > 0 ? Math.round(slot.budget) : 0;
     const budget = given || (Object.hasOwn(MODEL_ROLE_BUDGETS, slot.role) ? MODEL_ROLE_BUDGETS[slot.role] : 0);
-    if (budget) budgets[slot.id] = budget;
+    if (budget) budgets.set(slot.id, budget);
   }
-  return budgets;
+  return Object.fromEntries(budgets);
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -340,7 +377,7 @@ export function shapeOf(model) {
     meshes: model.meshes || 0,
     triangles,
     size: [0, 0, 0],
-    budget: model.budget || (model.file ? 0 : BUDGET),
+    budget: model.budget || (model.file ? 0 : DEFAULT_MODEL_BUDGET),
     problems: [],
     notes: (model.notes || []).map(String),
     ...(model.file ? { file: true } : {})
@@ -715,6 +752,9 @@ const signatureOf = report =>
     Boolean(report.file),
     report.parts,
     report.triangles,
+    // An identical prop can exceed its slot's budget while a hero does not. Their draw counts may differ too.
+    report.budget,
+    report.meshes,
     report.size,
     report.problems.filter(({ code }) => !ADVICE.has(code)).map(({ message }) => message)
   ]);
@@ -1003,7 +1043,7 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
     model.kit ??= called;
     if (!model.kinds.includes(called)) model.kinds.push(called);
     model.standing = model.standing || !kind.floats;
-    model.budget = Math.max(model.budget, kind.budget || 0);
+    if (Number.isFinite(kind.budget)) model.budget = Math.max(model.budget, Math.round(kind.budget));
     model.version = Math.max(model.version, Number(kind.version) || 0);
     model.meshes += kind.meshes || 1;
     for (const note of Array.isArray(kind.notes) ? kind.notes : [])

@@ -31,7 +31,7 @@ const pageMs = 90_000;
 const INVALID = { code: 'MODEL_PLAN_INVALID' };
 
 test('the request names only what the engine has, and the limits', () => {
-  const { systemPrompt, userPrompt } = moduleRequest('灯', '一盏石灯', 3000);
+  const { systemPrompt, userPrompt } = moduleRequest('灯', '一盏石灯');
   const names = engineNames(path.join(ROOT_DIR, 'vendor', 'egret3d', 'egret3d.mjs'));
   const named = systemPrompt.match(/\b(?:(?:create|sdf)[A-Z]\w+|\w+3D)\b/g);
   assert.ok(named.length > 25);
@@ -48,7 +48,8 @@ test('the request names only what the engine has, and the limits', () => {
   assert.equal(/It holds no textures/.test(systemPrompt), !names.includes('sdfSweep'));
   assert.equal(/emissive, flatShading/.test(systemPrompt), names.includes('sdfSweep'));
   // Every text a creator or a model wrote stays data in a change.
-  const change = moduleChange('灯', { source: 'S', description: 'D', changes: ['C'] }, 'R', 3000);
+  const change = moduleChange('灯', { source: 'S', description: 'D', changes: ['C'] }, 'R');
+  assert.match(moduleRequest('猫', '一只猫', 8000).systemPrompt, /Aim for 8,000 triangles/);
   const look = moduleReview({ systemPrompt, userPrompt }, { source: 'S', report: 'M' });
   for (const asked of [change, look]) {
     assert.ok(asked.systemPrompt.startsWith(systemPrompt));

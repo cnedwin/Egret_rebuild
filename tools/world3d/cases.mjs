@@ -629,6 +629,7 @@ export async function verifyDrawSides(W, renderer) {
     const [smooth, facets] = [false, true].map(flatShading =>
       own(W.createStandardMaterial3D({ side, flatShading, roughness: 0.8, toneMapped: false }))
     );
+    const mirroredCards = 'mirrored instances in a turned flat place';
     for (const [name, pose] of Object.entries({
       'a mesh without thickness': material =>
         lay((k, place) =>
@@ -640,7 +641,7 @@ export async function verifyDrawSides(W, renderer) {
       'meshes in turned flat places': material =>
         lay((k, place) => nested(new W.Mesh3D(sheet, material), k, place, thin)),
       'instances': material => instanced(material, sheet, thin, up),
-      'mirrored instances in a turned flat place': material =>
+      [mirroredCards]: material =>
         lay((k, place) => {
           const group = new W.InstancedMesh3D(sheet, material, 1);
           group.setTransformAt(0, [0, 0, 0], TURN, mirrors['along x']);
@@ -664,8 +665,19 @@ export async function verifyDrawSides(W, renderer) {
           crowd.setTransformAt(0, place, turn(k, 0.4), thin);
           return crowd;
         })
-    }))
-      await compare(['light on ' + name, side].join(', '), pose(smooth), pose(facets));
+    })) {
+      const card = pose(smooth);
+      let from = camera;
+      if (name === mirroredCards && side === 'front') {
+        // Every mirror along x puts the front of this flat card away from the camera. No rounding in the
+        // hierarchy may reveal it from here. Compare the light on the visible faces from the other side.
+        const hidden = await shoot(card);
+        if (hidden.some((value, i) => i % 4 === 3 && value)) wrong.push('a turned flat card showed its back');
+        from = W.createPerspectiveCamera3D({ fov: 34, aspect: 1, near: 0.1, far: 30 });
+        from.setPosition(1.5, 1.2, -6).lookAt(0, 0, 0);
+      }
+      await compare(['light on ' + name, side].join(', '), card, pose(facets), from);
+    }
     // The bumps of a flat card stand the way they stand on one with the least thickness.
     const leaning = own(W.createSolidTexture3D(210, 70, 210)),
       relief = own(W.createPlaneGeometry3D({ width: 1, height: 0.8 })),

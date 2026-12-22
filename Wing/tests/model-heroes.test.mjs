@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { AgentOrchestrator } from '../server/agent-orchestrator.mjs';
-import { BuildJobs, BuildStopped } from '../server/build-jobs.mjs';
+import { BuildJobs, BuildStopped, noteCheckpoint } from '../server/build-jobs.mjs';
 import { runStudio, STUDIO_DEADLINES } from '../server/game-studio.mjs';
 import {
   chooseHeroes,
@@ -239,9 +239,10 @@ test('the version a reviewer names stays, however it says so, and an answer that
     older => `The {silhouette} decides.\n\`\`\`json\n{"better":"${older}"}\n\`\`\``
   ])
     assert.deepEqual(await kept(say), [false, '评审认为原来的更好'], say('X'));
-  for (const say of [() => '{"better":"A or B"}', () => '{"better":"neither"}', () => '{"better":null}'])
-    assert.deepEqual(await kept(say), [true, '评审没有分出高下，用新版本'], say());
-  assert.deepEqual(await kept(() => 'null'), [true, '评审没有给出比较，用新版本']);
+  for (const better of ['A or B', 'neither', null, 'not A', 'not B', ['A'], 'same']) {
+    assert.deepEqual(await kept(() => JSON.stringify({ better })), [false, '评审没有分出高下，保留原稿']);
+  }
+  assert.deepEqual(await kept(() => 'null'), [false, '评审没有给出比较，保留原稿']);
 });
 
 test('a worse version goes, with all it changed, and the next round knows why', async t => {
@@ -258,7 +259,7 @@ test('a worse version goes, with all it changed, and the next round knows why', 
       [false, '评审认为原来的更好']
     ]
   );
-  assert.match(heroesLine(done.heroes), /改了 2 轮，都没有原来的好，保持原样$/);
+  assert.match(heroesLine(done.heroes), /改了 2 轮，保持原样；评审认为原来的更好$/);
   // The list belongs to the version that stayed: it is not asked for again.
   assert.equal(done.critic.asked.filter(({ prompt }) => prompt.startsWith('You judge')).length, 1);
   assert.match(done.asked[1].prompt, /1\. The hand is a ball\./);
@@ -282,13 +283,24 @@ test('a version that looks as before is not called a new one, and no reviewer is
   assert.match(done.asked[1].prompt, /its pictures are the same as before.*changed elsewhere: src\/palette\.ts/);
 });
 
-test('when the reviewer sees no difference, or gives no answer, the newer version stays', async t => {
-  const same = await polish(t, ['quality 1, triangles 9001'], { rounds: () => 1 });
-  assert.match(fs.readFileSync(path.join(same.dir, 'src/models.ts'), 'utf8'), /triangles 9001/);
-  assert.equal(same.model.rounds[0].why, '评审没有分出高下，用新版本');
+test('a tie or missing comparison keeps the last accepted model, without another paid turn', async t => {
+  const same = await polish(t, ['quality 1, triangles 9001']);
+  assert.deepEqual(filesOf(same.dir), same.before);
+  assert.equal(same.asked.length, 1);
+  assert.deepEqual([same.model.rounds[0].kept, same.model.rounds[0].why], [false, '评审没有分出高下，保留原稿']);
+  assert.match(heroesLine(same.heroes), /评审没有分出高下，保留原稿/);
   const critic = reviewer({ compare: async () => ({ ok: false, error: 'gone' }) });
-  const silent = await polish(t, ['quality 1, triangles 9001'], { rounds: () => 1, critic });
-  assert.deepEqual([silent.model.rounds[0].kept, silent.model.rounds[0].why], [true, '评审没有给出比较，用新版本']);
+  const silent = await polish(t, ['quality 2, triangles 9001'], { critic });
+  assert.deepEqual(filesOf(silent.dir), silent.before);
+  assert.equal(silent.asked.length, 1);
+  assert.deepEqual([silent.model.rounds[0].kept, silent.model.rounds[0].why], [false, '评审没有给出比较，保留原稿']);
+  assert.match(heroesLine(silent.heroes), /评审没有给出比较，保留原稿/);
+  const second = await polish(t, ['quality 2, triangles 9000', 'quality 2, triangles 9001']);
+  assert.deepEqual(
+    second.model.rounds.map(r => r.kept),
+    [true, false]
+  );
+  assert.match(fs.readFileSync(path.join(second.dir, 'src/models.ts'), 'utf8'), /quality 2, triangles 9000/);
 });
 
 test('a version that is not made, has more faults or is far over its budget loses without being compared', async t => {
@@ -389,6 +401,109 @@ test('a turn may change the modules of its model alone: all else is put back, an
   assert.match(done.said, /只该动模型，AI 还改了 src\/unused\.ts、/);
 });
 
+/** A restart always reads the job list from disk. Hold its final rename to simulate a busy builds.json. */
+function recordedRound(t) {
+  const home = folder(t, {});
+  const dir = path.join(home, 'studio-round');
+  const file = path.join(home, 'builds.json');
+  const plan = { kind: 'action', systems: [], milestones: [{ title: '核心', build: '竞技场' }] };
+  write(dir, { ...GAME, 'plan.json': JSON.stringify(plan) });
+  const jobs = new BuildJobs({ file });
+  const job = jobs.start({ kind: 'create', title: '竞技场' });
+  const marker = path.join(dir, '.wing/studio/heroes/round-open');
+  const saved = () => JSON.parse(fs.readFileSync(file, 'utf8')).builds.find(b => b.id === job.id);
+  const checkpoint = { kind: 'create', dir, mode: '3d', built: ['核心'], heroRound: null };
+  let held = false;
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (held && to === file) throw Object.assign(new Error('builds.json busy'), { code: 'EBUSY' });
+    return rename(from, to);
+  });
+  const start = build =>
+    jobs.run(job, () => {
+      noteCheckpoint(checkpoint);
+      return build();
+    });
+  return { dir, file, job, marker, saved, start, hold: on => (held = on) };
+}
+
+test('a hero cannot start while its recovery checkpoint cannot be saved', async t => {
+  const { dir, job, saved, start, hold } = recordedRound(t);
+  const done = await start(() => {
+    hold(true);
+    return polish(t, ['quality 2, triangles 9000'], { dir, rounds: () => 1 });
+  });
+  assert.equal(done.asked.length, 0);
+  assert.match(done.model.end, /构建记录/);
+  assert.equal(job.checkpoint.heroRound, null);
+  assert.equal(saved().checkpoint.heroRound, null);
+  assert.deepEqual(filesOf(dir), done.before);
+  assert.equal(done.model.rounds.length, 0);
+});
+
+test('a held build record keeps the copy until adoption saves the earlier job, even across a second crash', async t => {
+  const { dir, file, job, marker, saved, start, hold } = recordedRound(t);
+  let stamp;
+  const change = () => {
+    stamp = saved().checkpoint.heroRound;
+    assert.match(stamp, /^[0-9a-f]{64}$/);
+    reshape(dir, 'quality 2, triangles 9000');
+    hold(true);
+  };
+  await assert.rejects(
+    start(() => polish(t, [change], { dir, rounds: () => 1 })),
+    /构建记录/
+  );
+  const intact = () => {
+    assert.equal(saved().checkpoint.heroRound, stamp);
+    assert.equal(fs.existsSync(marker), true);
+    assert.equal(fs.readFileSync(path.join(dir, '.wing/studio/heroes/before/src/models.ts'), 'utf8'), MODELS);
+  };
+  intact();
+  assert.equal(job.checkpoint.heroRound, stamp);
+  const resume = (reportProgress = () => {}) => {
+    hold(false);
+    const jobs = new BuildJobs({ file });
+    const earlier = jobs.jobs.get(job.id);
+    assert.ok(jobs.resumable(earlier));
+    const next = jobs.start({ kind: 'create' });
+    jobs.markResumed(earlier.id, next.id);
+    return {
+      jobs,
+      earlier,
+      adopt: () =>
+        jobs.run(next, () =>
+          AgentOrchestrator.prototype.adoptStudioFolder.call(
+            { studioDirs: new Map(), mountGame: async given => given, reportProgress },
+            earlier.checkpoint
+          )
+        )
+    };
+  };
+
+  const first = resume();
+  hold(true);
+  await assert.rejects(first.adopt(), /构建记录/);
+  assert.equal(first.earlier.checkpoint.heroRound, stamp);
+  intact();
+  hold(false);
+  first.jobs.markResumed(first.earlier.id, '');
+
+  // Save the file as it stood at the start of the engine checks, before the resuming job can finish.
+  let interrupted;
+  const second = resume(() => {
+    interrupted = fs.readFileSync(file);
+    throw new BuildStopped();
+  });
+  await assert.rejects(second.adopt(), BuildStopped);
+  assert.equal(fs.existsSync(marker), false);
+  fs.writeFileSync(file, interrupted);
+  assert.equal(saved().checkpoint.heroRound, null);
+  const mounted = await resume().adopt();
+  assert.match(mounted.spec.code, /wingPlay3d/);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
+});
+
 test('a round that a closed Wing left open is put back when the build is taken up again', async t => {
   const plan = { kind: 'action', systems: [], milestones: [{ title: '核心', build: '竞技场' }] };
   const dir = folder(t, { ...GAME, 'plan.json': JSON.stringify(plan) });
@@ -415,16 +530,45 @@ test('a round that a closed Wing left open is put back when the build is taken u
   );
   await assert.rejects(stopped, BuildStopped);
   assert.notDeepEqual(filesOf(dir), before);
+  // A file in the game cannot claim another build's approval to roll the folder back.
+  assert.match(job.checkpoint.heroRound, /^[0-9a-f]{64}$/);
+  const changed = filesOf(dir);
+  putBackOpenRound(dir, null);
+  assert.deepEqual(filesOf(dir), changed);
+  assert.throws(() => putBackOpenRound(dir, 'wrong snapshot'), /副本|清单/);
+  assert.deepEqual(filesOf(dir), changed);
   const mounted = await AgentOrchestrator.prototype.adoptStudioFolder.call(
-    { studioDirs: new Map(), mountGame: async given => given, reportProgress() {} },
-    { dir, brief: '竞技场', mode: '3d', built: ['核心'] }
+    {
+      studioDirs: new Map(),
+      mountGame: async given => given,
+      reportProgress() {},
+      byok: { loadRawConfig: () => ({ studioHeroRounds: 1 }) }
+    },
+    { ...job.checkpoint, dir, brief: '竞技场', mode: '3d', built: ['核心'] }
   );
   assert.match(mounted.spec.code, /wingPlay3d/);
+  assert.match(mounted.notice, /接管时没有额外打磨主角模型/);
   assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
   // A game with no round open keeps what it has.
   reshape(dir, 'quality 6');
   putBackOpenRound(dir);
   assert.match(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), /quality 6/);
+});
+
+test('a project-local marker cannot authorize deleting the files missing from a matching but partial copy', t => {
+  const dir = folder(t);
+  const before = filesOf(dir);
+  const root = path.join(dir, '.wing/studio/heroes');
+  write(root, { 'round-open': JSON.stringify(['src/main.ts']), 'before/src/main.ts': 'one file' });
+  putBackOpenRound(dir, null);
+  assert.deepEqual(filesOf(dir), before);
+});
+
+test('a build no longer authorizes restoring the recovery copy once a round has finished', async t => {
+  const jobs = new BuildJobs();
+  const job = jobs.start({ kind: 'create', title: '竞技场' });
+  await jobs.run(job, () => polish(t, ['quality 2, triangles 9000'], { rounds: () => 1 }));
+  assert.equal(job.checkpoint.heroRound, null);
 });
 
 test('a round is put back whole: folders that changed their case, a folder in the place of a file, a file gone', async t => {
@@ -447,39 +591,40 @@ test('a round is put back whole: folders that changed their case, a folder in th
   assert.deepEqual(fs.readdirSync(path.join(dir, '.wing/studio/heroes')).sort(), ['hero-0-clay.jpg', 'hero-0-lit.jpg']);
 });
 
-test('what goes wrong in a round ends the rounds and not the build, with the game as it was', async t => {
+test('a failed snapshot skips the round, a failed restore stops the build and is retried on recovery', async t => {
   const dir = folder(t, { ...GAME, 'assets/bell.mp3': 'a bell', 'assets/drum.mp3': 'a drum' });
-  const { copyFileSync } = fs;
-  t.after(() => (fs.copyFileSync = copyFileSync));
-  /** Another program holds the bell: `from` it or into it, no copy is made. */
-  const hold = when =>
-    (fs.copyFileSync = (from, to) => {
-      if (when(String(from), String(to))) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
-      copyFileSync(from, to);
-    });
-  hold(from => from === path.join(dir, 'assets/bell.mp3'));
+  const { readFileSync, renameSync } = fs;
+  const bell = path.join(dir, 'assets/bell.mp3');
+  const busy = () => {
+    throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+  };
+  const heldSource = t.mock.method(fs, 'renameSync', (from, to) =>
+    to === path.join(dir, '.wing/studio/heroes/before/assets/bell.mp3') ? busy() : renameSync(from, to)
+  );
   const { outcome, names } = await studio(t, { dir });
+  heldSource.mock.restore();
   assert.match(outcome.heroes.models[0].end, /^没能打磨完：assets\/bell\.mp3 复制不了（EBUSY）/);
   assert.equal(names.includes('MODEL'), false);
   assert.ok(names.includes('engine'));
   assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
 
-  // Held while the round is put back, one file keeps no other from its place, and is named.
-  hold((from, to) => to === path.join(dir, 'assets/bell.mp3'));
+  // With the destination held, the current file and the recovery copy must both survive the failed replacement.
+  const heldTarget = t.mock.method(fs, 'renameSync', (from, to) => (to === bell ? busy() : renameSync(from, to)));
   const astray = () => {
     reshape(dir, 'quality 0, triangles 9000');
     write(dir, { 'assets/bell.mp3': 'a gong', 'assets/drum.mp3': 'a gong' });
   };
-  const done = await polish(t, [astray], { dir });
-  assert.match(heroesLine(done.heroes), /「小骑士」没能打磨完：assets\/bell\.mp3 没能改回原样，可能正被别的程序占用$/);
-  assert.match(done.said, /⚠️ 「小骑士」的模型没能打磨完.*接着做后面的步骤/);
-  assert.equal(fs.readFileSync(path.join(dir, 'assets/drum.mp3'), 'utf8'), 'a drum');
-  assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
-  // No later resume puts the game back over the work of the steps that followed.
-  fs.copyFileSync = copyFileSync;
+  await assert.rejects(polish(t, [astray], { dir }), /assets\/bell\.mp3 没能改回原样/);
+  assert.equal(readFileSync(bell, 'utf8'), 'a gong');
+  assert.equal(readFileSync(path.join(dir, '.wing/studio/heroes/before/assets/bell.mp3'), 'utf8'), 'a bell');
+  assert.equal(readFileSync(path.join(dir, 'assets/drum.mp3'), 'utf8'), 'a drum');
+  assert.equal(readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
+  heldTarget.mock.restore();
+  putBackOpenRound(dir);
+  assert.equal(readFileSync(bell, 'utf8'), 'a bell');
   write(dir, { 'src/main.ts': '// fixed later\n' });
   putBackOpenRound(dir);
-  assert.equal(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), '// fixed later\n');
+  assert.equal(readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), '// fixed later\n');
 });
 
 test('an agent that searches the game during a round finds the game, and not the copy the round keeps', async t => {
@@ -492,23 +637,63 @@ test('an agent that searches the game during a round finds the game, and not the
   assert.equal(found, before);
 });
 
-test('a copy that an agent cleared away takes none of the game with it', async t => {
+test('a partial or altered snapshot stops the build before any other files can be removed', async t => {
+  for (const damage of [
+    root => fs.rmSync(path.join(root, 'before/src'), { recursive: true }),
+    root => fs.writeFileSync(path.join(root, 'before/src/main.ts'), 'damaged'),
+    root => fs.writeFileSync(path.join(root, 'round-open'), '["src/main.ts"]')
+  ]) {
+    const dir = folder(t);
+    const root = path.join(dir, '.wing/studio/heroes');
+    const before = filesOf(dir);
+    const breakIt = () => {
+      damage(root);
+      return { ok: false, error: 'exit 3' };
+    };
+    await assert.rejects(polish(t, [breakIt], { dir }), /副本|清单/);
+    assert.deepEqual(filesOf(dir), before);
+    assert.ok(fs.existsSync(path.join(root, 'round-open')));
+    assert.throws(() => putBackOpenRound(dir), /副本|清单/);
+    assert.deepEqual(filesOf(dir), before);
+  }
+});
+
+test('changing the case of the private folder cannot make the recovery files look like new game files', async t => {
   const dir = folder(t);
-  const cleared = name => () => {
-    fs.rmSync(path.join(dir, '.wing/studio/heroes', name), { recursive: true });
+  const before = filesOf(dir);
+  const rename = (from, to) => {
+    const moving = path.join(dir, 'moving');
+    fs.renameSync(path.join(dir, from), moving);
+    fs.renameSync(moving, path.join(dir, to));
+  };
+  const change = () => {
+    reshape(dir, 'quality 0, triangles 9000');
+    rename('.wing', '.Wing');
     return { ok: false, error: 'exit 3' };
   };
-  const before = filesOf(dir);
-  assert.match((await polish(t, [cleared('before/src')], { dir })).model.end, /没能改回原样/);
-  assert.deepEqual(filesOf(dir), before);
-  assert.match((await polish(t, [cleared('')], { dir })).model.end, /打磨前的副本不见了/);
-  assert.deepEqual(filesOf(dir), before);
-
-  // Closed with the whole copy gone, a build can still be taken up again.
-  write(dir, { '.wing/studio/heroes/round-open': JSON.stringify(Object.keys(GAME)) });
+  await assert.rejects(polish(t, [change], { dir }), /清单|目录/);
+  const copy = path.join(dir, '.Wing/studio/heroes');
+  assert.equal(fs.readFileSync(path.join(copy, 'before/src/models.ts'), 'utf8'), MODELS);
+  assert.ok(fs.existsSync(path.join(copy, 'round-open')));
+  rename('.Wing', '.wing');
   putBackOpenRound(dir);
   assert.deepEqual(filesOf(dir), before);
-  assert.equal(fs.existsSync(path.join(dir, '.wing/studio/heroes/round-open')), false);
+});
+
+test('an unreadable round marker is kept and an earlier complete copy can still be recovered', t => {
+  const dir = folder(t);
+  const root = path.join(dir, '.wing/studio/heroes');
+  write(path.join(root, 'before'), GAME);
+  write(dir, { 'src/main.ts': 'broken' });
+  const before = filesOf(dir);
+  for (const marker of ['[', '["../main.ts"]', '["src/main.ts"]', '[]']) {
+    write(root, { 'round-open': marker });
+    assert.throws(() => putBackOpenRound(dir), /副本|清单/);
+    assert.deepEqual(filesOf(dir), before);
+  }
+  write(root, { 'round-open': JSON.stringify(Object.keys(GAME)) });
+  putBackOpenRound(dir);
+  assert.deepEqual(filesOf(dir), GAME);
 });
 
 test('a build that is stopped stops the rounds: no reviewer or builder is asked again', async t => {
@@ -529,7 +714,7 @@ test('a build that is stopped stops the rounds: no reviewer or builder is asked 
 test('AI Center says how many rounds, before each of them, and none begins once the time is used up', async t => {
   assert.deepEqual(
     [undefined, { studioHeroRounds: 0 }, { studioHeroRounds: 1 }, { studioHeroRounds: 9 }].map(heroRounds),
-    [2, 0, 1, 2]
+    [0, 0, 1, 2]
   );
   const off = await polish(t, [], { rounds: () => 0 });
   assert.deepEqual([off.heroes, off.said, off.critic.asked.length], [null, '', 0]);
@@ -545,6 +730,22 @@ test('AI Center says how many rounds, before each of them, and none begins once 
   assert.equal(ended.model.rounds.length, 1);
   const late = await polish(t, [], { until: Date.now() - 1 });
   assert.deepEqual([late.model.end, late.critic.asked.length], ['打磨的时间用完了', 0]);
+  // A rejected edit reuses the previous defect list. It still needs time left to begin a new round.
+  const started = Date.now();
+  let now = started;
+  t.mock.method(Date, 'now', () => now);
+  const expired = await polish(
+    t,
+    [
+      dir => {
+        reshape(dir, 'quality 0, triangles 9000');
+        now += 200;
+      }
+    ],
+    { until: started + 100 }
+  );
+  assert.equal(expired.asked.length, 1);
+  assert.equal(expired.model.end, '打磨的时间用完了');
 });
 
 test('the rounds are chosen in AI Center and saved with its settings', {
@@ -562,14 +763,26 @@ test('the rounds are chosen in AI Center and saved with its settings', {
   await page.getByTestId('open-more-menu').click();
   await page.getByTestId('open-byok-modal').click();
   const rounds = page.getByTestId('studio-hero-rounds');
-  assert.equal(await rounds.inputValue(), '2');
-  await rounds.selectOption({ label: '关' });
+  assert.equal(await rounds.inputValue(), '0');
+  await rounds.selectOption({ value: '1' });
   const saved = page.waitForResponse(
     response => response.request().method() === 'POST' && response.url().endsWith('/api/byok')
   );
   await page.getByTestId('btn-save-byok').click();
-  assert.equal((await (await saved).json()).byokStatus.studio.heroRounds, 0);
-  assert.equal(heroRounds(app.byok.loadRawConfig()), 0);
+  assert.equal((await (await saved).json()).byokStatus.studio.heroRounds, 1);
+  assert.equal(heroRounds(app.byok.loadRawConfig()), 1);
+});
+
+test('a hero backed by a model file is named as skipped even alongside a hero in code', async t => {
+  const glb = { ...HERO, label: '红龙', id: 'dragon', glbUrl: '/games-live/g/assets/dragon.glb' };
+  const only = await polish(t, [], { slots: [glb] });
+  assert.equal(only.critic.asked.length, 0);
+  assert.equal(only.asked.length, 0);
+  assert.match(heroesLine(only.heroes), /没有打磨.*红龙.*模型文件/);
+  assert.match(only.said, /红龙.*模型文件/);
+  const mixed = await polish(t, ['quality 2, triangles 9000'], { slots: [HERO, glb], rounds: () => 1 });
+  assert.match(heroesLine(mixed.heroes), /小骑士.*留下 1 轮.*红龙.*模型文件/);
+  assert.equal(mixed.asked.length, 1);
 });
 
 test('without a browser the heroes are skipped with one line', async t => {
@@ -868,6 +1081,8 @@ test('a model reached by its API may judge the pictures of a hero when it sees p
     );
   };
   const sees = runners({ id: 'openai' });
+  assert.equal(sees.heroBench.rounds(), 0);
+  hub.saveConfig({ studioHeroRounds: 2 });
   assert.equal(sees.heroBench.rounds(), 2);
   const image = path.join(dir, 'lit.jpg');
   assert.deepEqual(await sees.review('Judge.', { folder: dir, images: [image] }), { ok: true, text: '{"defects":[]}' });
@@ -895,13 +1110,18 @@ export const heroModel = defineModel('hero', m => {
   const looks = await lendModelLook(dir);
   t.after(() => looks.close());
   const { heroBench } = AgentOrchestrator.prototype.studioRunners.call(
-    { byok: {}, reportProgress() {} },
+    { byok: { loadRawConfig: () => ({ studioHeroRounds: 2 }) }, reportProgress() {} },
     { cli: { id: 'codex', name: 'Codex' }, dir, looks }
   );
   const sizes = [];
   const compare = (prompt, { images }) => {
     sizes.push(...images.map(file => jpegSize(fs.readFileSync(file)).width));
-    return { ok: true, text: '{"better":"same"}' };
+    // The order is chosen from the picture bytes. Identify the new version by its own measurement.
+    const added = images.findIndex(file =>
+      fs.readFileSync(file).equals(fs.readFileSync(path.join(dir, '.wing/studio/heroes/hero-1-lit.jpg')))
+    );
+    assert.ok(added === 0 || added === 2);
+    return { ok: true, text: JSON.stringify({ better: added === 0 ? 'A' : 'B' }) };
   };
   const done = await polish(
     t,
@@ -914,7 +1134,7 @@ export const heroModel = defineModel('hero', m => {
   assert.deepEqual(
     done.model.rounds.map(({ kept, why }) => [kept, why]),
     [
-      [true, '评审没有分出高下，用新版本'],
+      [true, '评审认为新版本更好'],
       [false, '新版本做不出来']
     ]
   );

@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_STALL_MINUTES, stalledBuildMessage } from './agent-environment.mjs';
+import { writeFileDurable } from './durable-file.mjs';
 
 export { DEFAULT_STALL_MINUTES };
 
@@ -158,13 +159,25 @@ export function pauseBuild({ cause = 'environment', message = '' } = {}) {
 
 /**
  * Records where the current build's work lies (`dir`, the studio folder) and what a resume needs (the brief, the
- * choices, the milestones built), merged into what it recorded before.
+ * choices, the milestones built), merged into what it recorded before. When an edit or cleanup depends on the
+ * record, require it on disk first. An adoption updates the earlier checkpoint, not the new job doing the work.
  */
-export function noteCheckpoint(patch) {
-  const job = context.getStore();
-  if (!job?.owner || !patch) return;
-  job.checkpoint = { ...(job.checkpoint || {}), ...patch };
-  job.owner.save();
+export function noteCheckpoint(patch, { required = false, earlier } = {}) {
+  const current = context.getStore();
+  if (!current?.owner || !patch) return;
+  const job = earlier ? [...current.owner.jobs.values()].find(item => item.checkpoint === earlier) : current;
+  if (!job) throw new Error('找不到要恢复的构建记录，请保留工作文件夹');
+  const previous = job.checkpoint;
+  job.checkpoint = { ...previous, ...patch };
+  try {
+    job.owner.save({ required: required ? job : null });
+  } catch (cause) {
+    // A later progress report must not save the failed transition.
+    job.checkpoint = previous;
+    throw Object.assign(new Error('无法保存构建记录，请检查磁盘空间或文件占用后重试', { cause }), {
+      code: 'BUILD_CHECKPOINT_FAILED'
+    });
+  }
 }
 
 /** Names the project the current build now works on: a resumed build adopts its game, then builds on it. */
@@ -379,25 +392,31 @@ export class BuildJobs {
     );
   }
 
-  save() {
+  save({ required } = {}) {
     if (!this.file) return;
     const finished = [...this.jobs.values()]
       .filter(job => !RUNNING.has(job.state))
       .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))
       .slice(0, KEEP_FINISHED);
     const running = [...this.jobs.values()].filter(job => RUNNING.has(job.state));
+    const kept = [...running, ...finished];
+    if (required && !kept.includes(required)) throw new Error('找不到要保存的构建记录');
     for (const job of this.jobs.values()) {
       if (!RUNNING.has(job.state) && !finished.includes(job)) this.jobs.delete(job.id);
     }
     try {
+      const bytes = JSON.stringify({ builds: kept.map(job => this.record(job)) }, null, 2);
+      if (required) {
+        writeFileDurable(this.file, bytes, { keepPrevious: false });
+        return;
+      }
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = `${this.file}.${process.pid}.tmp`;
-      fs.writeFileSync(
-        tmp,
-        JSON.stringify({ builds: [...running, ...finished].map(job => this.record(job)) }, null, 2)
-      );
+      fs.writeFileSync(tmp, bytes);
       fs.renameSync(tmp, this.file);
-    } catch {}
+    } catch (error) {
+      if (required) throw error;
+    }
   }
 
   /** What is saved of a build: everything but its controller, its agents, its waits and its pictures. */

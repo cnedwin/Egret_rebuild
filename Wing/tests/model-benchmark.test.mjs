@@ -11,6 +11,7 @@ import {
   CRITERIA,
   blankBallot,
   judge,
+  measureCompletedRun,
   readBallot,
   reportText,
   sheetPage,
@@ -219,6 +220,56 @@ test('the report says when the briefs are too few, sums the findings and keeps i
   assert.match(report(['one', 'two']), /\| one : two \| 6 : 0 \| 0 \| \+1\.0 \| 0\.031 \|/);
   assert.doesNotMatch(report(['one', 'two']), /too few/);
   assert.match(report(['one', 'two', 'three']), /With 3 pair\(s\) compared, p has to be below 0\.017 .* too few/);
+});
+
+test('a timed-out session keeps its cost but no partial model goes to the judges', async () => {
+  const partial = await measureCompletedRun({ timedOut: true }, () => assert.fail('read a partial file'));
+  assert.equal(partial.record.ok, false);
+  assert.match(partial.record.error, /Timed out/);
+  assert.equal(partial.picture, undefined);
+  const ready = { record: { ok: true }, picture: 'fixture' };
+  assert.equal(await measureCompletedRun({}, () => ready), ready);
+  const report = reportText([ran('fox', 'one', '1', { ...partial.record, seconds: 600 })], []);
+  assert.match(report, /0 of 1.*10.0 min/);
+  assert.match(report, /Timed out before completion/);
+  // A ballot from an older checkout may have scored a partial file.
+  const past = ran('fox', 'one', '1', { timedOut: true, triangles: 300 });
+  const given = [rated('fox', 'one', '1', 9, 'partial')];
+  const [old] = judge([past], given).runs;
+  assert.deepEqual([old.overall, old.ok, old.triangles, old.notes], [0, false, undefined, []]);
+  assert.match(reportText([past], given), /0 of 1/);
+});
+
+test('a blind sheet never erases a folder of earlier judgments or silently changes its set of runs', t => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-sheets-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true, maxRetries: 3 }));
+  const blind = path.join(out, 'blind');
+  const original = path.join(blind, 'notes.txt');
+  fs.mkdirSync(blind);
+  fs.writeFileSync(original, 'previous session');
+  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ briefs: {}, runs: [] }));
+  const invoke = action => spawnSync(process.execPath, [script, action, '--out', out], { encoding: 'utf8' });
+  const first = invoke('sheet');
+  assert.equal(fs.readFileSync(original, 'utf8'), 'previous session');
+  assert.equal(first.status, 1);
+  assert.match(first.stderr, /blind/);
+  fs.writeFileSync(path.join(out, 'key.json'), '{}');
+  const after = invoke('measure');
+  assert.equal(after.status, 1);
+  assert.match(after.stderr, /key.json/);
+});
+
+test('ambiguous brief folders are refused before starting any sessions', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-briefs-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const briefs = path.join(dir, 'briefs.json');
+  for (const ids of [['fox', 'fox'], ['spoon/lid'], ['..'], ['fox.']]) {
+    fs.writeFileSync(briefs, JSON.stringify(ids.map(id => ({ id, prompt: 'A fox' }))));
+    const r = spawnSync(process.execPath, [script, 'measure', '--briefs', briefs, '--out', dir], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /brief folder/i);
+    assert.equal(fs.existsSync(path.join(dir, 'runs')), false);
+  }
 });
 
 test('without the name of an agent the script says how many sessions it would start, and starts none', t => {

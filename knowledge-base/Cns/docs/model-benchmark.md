@@ -30,8 +30,8 @@ node Wing/scripts/model-benchmark.mjs report --out bench
 每次会话都在一个新文件夹里进行，里面有工作室制作游戏时提供给智能体的内容：美术指南、建模工具包、引擎文档和预览台。任务是按题目和预算在 `src/model.ts` 里做一个模型。一次会话只有一轮：没有人回答问题、评审模型或要求再改一遍。
 
 - `--arm` 是组名，不写时用智能体的名字。智能体的模型、思考强度或代码检出有变化时，请换一个组名。
-- `--settings` 是一个 JSON 文件，其中的 `studioAgents` 写法见 `Wing/README.zh-CN.md` 的“两次创作的对照”，`build` 一项决定模型和思考强度。`customCliPaths` 和 `codexSandbox` 也会读取。不要把密钥写进去。
-- 没有写出模型的会话也是结果，记为失败。超时的会话以当时已经写出的模型为准。因为没有登录或额度用完而无法工作的会话会让脚本停下，不计入结果。
+- `--settings` 从 JSON 文件的 `studioAgents.codex.build` 或 `studioAgents.claude.build` 中读取模型 `model` 和思考强度 `effort`。复用工作室评测的 `--studio-agents` 文件时，请把原文件的内容放到 `studioAgents` 字段下。脚本还会读取顶层的 `customCliPaths` 和 `codexSandbox`。不要把密钥写进文件。
+- 没有写出模型的会话也是结果，记为失败。超时记为失败，评分时计零分。脚本保留未完成的文件，记录用时和查看次数，半成品不进入盲评。因为没有登录或额度用完而无法工作的会话会让脚本停下，不计入结果。
 - 再次运行同一条命令，会从停下的地方继续。所有题目的第一遍做完，才开始第二遍。
 
 ## 使用现成的模型
@@ -44,7 +44,9 @@ node Wing/scripts/model-benchmark.mjs report --out bench
 | `model.json` | 部件配方，按 Wing 的方式编译成 `.glb` |
 | `model.glb` | 用引擎的 `loadGltf3D` 加载 |
 
-除非文件夹自带工具包，否则 Wing 的建模工具包会放在 `kit/model3d.ts`。带有 `src/` 和 `assets/` 的文件夹按游戏文件夹处理。智能体做出的模型就是这样保存的，所以可以用 `--models bench/runs --out again` 在另一份代码检出上重新测量。只比较同一份检出得到的数据和图片；以前的模型要先重新测量再放进来比较。
+除非文件夹自带工具包，否则 Wing 的建模工具包会放在 `kit/model3d.ts`。带有 `src/` 的文件夹按游戏文件夹处理。比较新旧模型时，使用同一份代码检出测量两组模型并出图。
+
+用 `--models bench/runs --out again` 复测智能体做出的模型时，请在 `bench/runs/` 旁保留 `bench/results.json`。Wing 按题目、组名和次数编号匹配记录，即使旧结果同时标为成功和超时，复测也会沿用超时记录，按失败计。单独复制模型文件会丢失超时记录。
 
 不能编译、加载或绘制的模型记为失败，原因写在报告里。
 
@@ -61,7 +63,7 @@ node Wing/scripts/model-benchmark.mjs report --out bench
 - `sheet.html`：一个页面，写有要求，图片只用数字编号。它不加载也不发送任何内容。评审从 0 到 10 分为像不像、造型、细节、材质和整体打分，可以写一句说明，然后把评分导出成文件。
 - `1.jpg`、`2.jpg` 等图片和 `ballot.json`：供担任评审的模型使用。
 
-两者都不含组名、路径、三角形数量或用时。顺序由种子决定，种子和每个编号对应的模型只写在 `key.json` 里。只把 `blind/` 交给评审。已有 `key.json` 时不会重新生成，否则已经交回的评分就对不上了。
+两者都不含组名、路径、三角形数量或用时。顺序由种子决定，种子和每个编号对应的模型只写在 `key.json` 里。只把 `blind/` 交给评审。已有 `key.json` 时，继续测量或制作新评分页需另选输出目录，避免已经交回的评分与结果错位。即使移走编号对应表，脚本也会保留非空的 `blind/`。
 
 由模型评审时，每题开一个新会话，给它图片、`ballot.json` 和下面这段话：
 

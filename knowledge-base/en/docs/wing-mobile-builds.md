@@ -130,6 +130,8 @@ Wing minifies application scripts and omits inline source maps in these native b
 
 ## Substitutions in native 3D scenes
 
+This section describes the native adapter in the current Wing source tree. Wing 1.6.0 predates these substitutions. To use them with an existing native host, export the game again with the updated adapter.
+
 A native player draws a scene from a bounded packet. Content that a browser draws and the packet cannot carry is replaced by its closest look for that frame, or left out alone, and the rest of the scene is drawn. The game keeps its own materials, geometries and lights unchanged. Each replacement adds one name to `game.adaptations`.
 
 | Name | What the device shows |

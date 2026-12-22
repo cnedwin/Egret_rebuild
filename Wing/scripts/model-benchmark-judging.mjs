@@ -29,6 +29,19 @@ export function shuffled(runs, seed) {
   return [...runs].sort((a, b) => (place(a) < place(b) ? -1 : 1));
 }
 
+/** Keep a timed-out attempt in the denominator. A file left mid-write is evidence, never a model to rate. */
+const timedOutRecord = () => ({ ok: false, error: 'Timed out before completion' });
+export function completedRun(row) {
+  if (!row.timedOut) return row;
+  // Older runs could have both timedOut and ok. Retain the cost, never geometry from the partial file.
+  const { brief, arm, run, engine, worked, seconds, looks } = row;
+  return { brief, arm, run, engine, worked, seconds, looks, timedOut: true, ...timedOutRecord() };
+}
+export async function measureCompletedRun(session, measure) {
+  if (session.timedOut) return { record: timedOutRecord() };
+  return measure();
+}
+
 /** A ballot to fill in: the request, and each picture by its number. A rating left at null does not count as given. */
 export function blankBallot(ballot, request, pictures) {
   const rating = { ...Object.fromEntries(CRITERIA.map(([id]) => [id, null])), note: '' };
@@ -74,10 +87,13 @@ export function signTest(wins, losses) {
  * brief by brief. Runs of one brief are no independent cases, so a brief counts once, by the mean of its runs. A brief
  * no run made a model of has no sheet, and so no ballot: its runs have 0 as soon as anything was judged.
  */
-export function judge(runs, ratings) {
+export function judge(records, ratings) {
+  const runs = records.map(completedRun);
   const drawn = new Set(runs.filter(({ ok }) => ok).map(({ brief }) => brief));
   const judged = runs.map(run => {
-    const given = ratings.filter(({ brief, arm, run: at }) => brief === run.brief && arm === run.arm && at === run.run);
+    const given = ratings
+      .filter(({ brief, arm, run: at }) => brief === run.brief && arm === run.arm && at === run.run)
+      .map(rating => (run.ok ? rating : NOTHING));
     const rated = given.length || !ratings.length || drawn.has(run.brief) ? given : [NOTHING];
     return {
       ...run,

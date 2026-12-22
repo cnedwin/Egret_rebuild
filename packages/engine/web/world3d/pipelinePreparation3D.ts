@@ -81,12 +81,13 @@ export function* preparationDraws3D(
     draws.push({ item, mirrored, shadow, group });
   }
 
-  function* visit(node: Object3D, negative: boolean, level = false): Generator<undefined> {
+  function* visit(node: Object3D, parentTurn: number, level = false): Generator<undefined> {
     yield undefined;
     if (!node.visible && !level) return;
     const s = node.scale;
-    const reflected = s[0]! * s[1]! * s[2]! < 0;
-    const mirrored = negative !== reflected;
+    // A zero scale anywhere in the hierarchy leaves a plane. Its front face stays unchanged even under a mirror.
+    const turn = parentTurn * Math.sign(s[0]! * s[1]! * s[2]!);
+    const mirrored = turn < 0;
     if (node.kind === 'light') {
       const source = node as Light3D;
       if (source.castShadow && source.intensity > 0 && ['directional', 'spot', 'point'].includes(source.lightType))
@@ -113,14 +114,14 @@ export function* preparationDraws3D(
       }
     }
     for (const child of node.children)
-      yield* visit(child, mirrored, node instanceof Lod3D && node.levels.some(entry => entry.object === child));
+      yield* visit(child, turn, node instanceof Lod3D && node.levels.some(entry => entry.object === child));
   }
-  let parentMirrored = false;
+  let parentTurn = 1;
   for (let parent = scene.parent; parent; parent = parent.parent) {
     const s = parent.scale;
-    if (s[0]! * s[1]! * s[2]! < 0) parentMirrored = !parentMirrored;
+    parentTurn *= Math.sign(s[0]! * s[1]! * s[2]!);
   }
-  yield* visit(scene, parentMirrored);
+  yield* visit(scene, parentTurn);
   const shadows = light && caster;
   for (const { item, mirrored, shadow, group } of draws) {
     if (shadow && !shadows) {

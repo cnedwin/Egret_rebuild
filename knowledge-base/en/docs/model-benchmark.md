@@ -30,8 +30,8 @@ node Wing/scripts/model-benchmark.mjs report --out bench
 A session works in a new folder with what a studio build gives an agent: the art guide, the modelling kit, the engine's documents and the preview bench. Its task is one model in `src/model.ts`, with the brief and its budget. The session is one turn: nobody answers questions, reviews the model or asks for another round.
 
 - `--arm` names the arm. Without it, the arm has the agent's name. Give a new name whenever the agent's model, its effort or the checkout changes.
-- `--settings` is a JSON file with `studioAgents`, as "Comparing two studio runs" in `Wing/README.md` describes it. Its `build` choice sets the model and effort. `customCliPaths` and `codexSandbox` are read too. Keep credentials out of it.
-- A session that writes no model is a result, and counts as a failure. One that runs out of time counts by the model it had written by then. One that could not work, because the agent is signed out or its quota is spent, stops the script and is not counted.
+- `--settings` reads `model` and `effort` from `studioAgents.codex.build` or `studioAgents.claude.build` in a JSON file. To reuse a `--studio-agents` file from the studio benchmark, put its contents under `studioAgents`. The script also reads `customCliPaths` and `codexSandbox` at the top level. Keep credentials out of the file.
+- A session that writes no model is a result, and counts as a failure. A timed-out run counts as a failure and receives zero when rated. The script keeps partial files and records the time and looks, but sends no unfinished picture to judges. One that could not work, because the agent is signed out or its quota is spent, stops the script and is not counted.
 - The same command goes on where it stopped. It makes the first run of every brief before the second of any.
 
 ## Models that are ready
@@ -44,7 +44,9 @@ A session works in a new folder with what a studio build gives an agent: the art
 | `model.json` | A recipe of parts, compiled to a `.glb` as Wing does it |
 | `model.glb` | Loaded with the engine's `loadGltf3D` |
 
-Wing's modelling kit is put at `kit/model3d.ts` unless the folder has a kit of its own. A folder with `src/` and `assets/` is taken as a game's folder. The runs an agent made are kept that way, so `--models bench/runs --out again` measures them once more with another checkout. Compare only numbers and pictures that one checkout made: move older models over by measuring them again.
+Wing's modelling kit is put at `kit/model3d.ts` unless the folder has a kit of its own. A folder with `src/` is treated as a game folder. To compare old and new models, use the same checkout to measure both sets and draw their pictures.
+
+To measure an agent’s runs again, use `--models bench/runs --out again`. Keep `bench/results.json` alongside `bench/runs/`. Wing matches the brief, arm and run number to carry over timeouts as failures, even if an older result also marked the run as successful. Copying only the model files loses the timeout history.
 
 A model that does not compile, load or draw is a failed run, with its reason in the report.
 
@@ -61,7 +63,7 @@ From the same page come the size, triangles, draws, the time to build it, and th
 - `sheet.html`, one page with the request and the pictures under plain numbers. It loads nothing and sends nothing. A judge rates likeness, shape, detail, material and overall from 0 to 10, may add a sentence, and exports the ballot as a file.
 - `1.jpg`, `2.jpg` and so on, and `ballot.json`, for a judge that is a model.
 
-Neither holds an arm's name, a path, a triangle count or a time. The order comes from a seed. The seed, and which run each number is, are only in `key.json`. Give judges `blind/` alone. A second `sheet` is refused while there is a key, because ballots already given would lose their meaning.
+Neither holds an arm's name, a path, a triangle count or a time. The order comes from a seed. The seed, and which run each number is, are only in `key.json`. Give judges `blind/` alone. Once `key.json` exists, further measurements and new sheets need a separate output folder so that existing ballots still match the results. The script also preserves a nonempty `blind/` if its key has been moved.
 
 A model that judges gets one brief at a time in a new session, with the pictures and `ballot.json`, and this request:
 

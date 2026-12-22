@@ -3334,7 +3334,8 @@ class ModelKind {
     registry().kinds.set(this.kind, {
       version: KIT_VERSION,
       floats: Boolean(this.#options.floats),
-      budget: this.#options.budget ?? 3000,
+      // The checker applies the default only when neither the slot nor the kit declares a budget.
+      budget: this.#options.budget,
       meshes: meshes.length,
       notes: listed,
       parts: parts.map(part => {

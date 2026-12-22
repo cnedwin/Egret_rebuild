@@ -515,6 +515,74 @@ function stubModules({ browser = true, starts = true } = {}) {
 }
 const modelOf = draft => Buffer.from(draft.model.split(',')[1], 'base64');
 
+test('editing the current GLB in place blocks stale refinement, replacement and undo', async t => {
+  const { run, manifest, dir, requests } = planning(t, [inBlock('moving'), 'DONE', inBlock('first')], stubModules());
+  const first = await run('preview', { prompt: '飞鱼' });
+  const applied = await run('apply', { token: first.token });
+  const slotFile = path.join(dir, 'slots.json');
+  const original = manifest();
+  const doc = JSON.parse(original);
+  doc.slots[0].modelStats = {};
+  fs.writeFileSync(slotFile, JSON.stringify(doc));
+  assert.equal((await run('open')).modelStats, undefined);
+  fs.writeFileSync(slotFile, original);
+  const { token } = await run('open');
+  const next = await run('refine', { token, prompt: '绿色' });
+  const count = requests.length;
+  fs.writeFileSync(path.join(dir, doc.slots[0].file), 'glTF hand-edited');
+  await assert.rejects(run('refine', { token, prompt: '蓝色' }), { status: 409 });
+  await assert.rejects(run('apply', { token: next.token }), { status: 409 });
+  await assert.rejects(run('undo', { token: applied.undoToken }), { status: 409 });
+  assert.equal(manifest(), original);
+  assert.equal(requests.length, count);
+});
+
+test('a lost save acknowledgement cannot delete a model that the slot already uses', async t => {
+  const { run, manifest, dir } = planning(t, [inBlock('moving'), 'DONE'], stubModules());
+  const { token } = await run('preview', { prompt: '飞鱼' });
+  const file = path.join(dir, 'slots.json');
+  const rename = fs.renameSync;
+  const read = fs.readFileSync;
+  let committed = false;
+  const renameMock = t.mock.method(fs, 'renameSync', (from, to) => {
+    rename(from, to);
+    if (to === file) {
+      committed = true;
+      throw new Error('directory flush failed');
+    }
+  });
+  const readMock = t.mock.method(fs, 'readFileSync', (name, ...options) => {
+    if (committed && name === file) throw new Error('busy');
+    return read(name, ...options);
+  });
+  await assert.rejects(run('apply', { token }), { status: 409 });
+  renameMock.mock.restore();
+  readMock.mock.restore();
+  const [slot] = JSON.parse(manifest()).slots;
+  assert.ok(fs.existsSync(path.join(dir, slot.file)));
+  assert.equal((await run('open')).route, 'code');
+});
+
+test('a failed slot save keeps a preview available and leaves neither mesh nor private source behind', async t => {
+  const { run, manifest, dir, requests } = planning(t, [inBlock('moving'), 'DONE'], stubModules());
+  const before = manifest();
+  const { token } = await run('preview', { prompt: '飞鱼' });
+  const rename = fs.renameSync;
+  const failure = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === path.join(dir, 'slots.json')) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    return rename(from, to);
+  });
+  await assert.rejects(run('apply', { token }));
+  failure.mock.restore();
+  assert.equal(manifest(), before);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'assets')), []);
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.wing', 'models')), []);
+  const count = requests.length;
+  await run('apply', { token });
+  assert.equal(requests.length, count);
+  await assert.rejects(run('apply', { token }), { status: 409 });
+});
+
 test('with a browser a model is asked for as code, and its author looks once at what came of it', async t => {
   const modules = stubModules();
   const { answers, requests, run, dir } = planning(t, [inBlock('first'), 'DONE'], modules);
@@ -560,6 +628,20 @@ test('with a browser a model is asked for as code, and its author looks once at 
     assert.match(modelOf(draft).toString(), new RegExp(`E\\.${shown}\\(`));
     assert.equal(draft.route, 'code');
     assert.equal(requests.splice(0).length, 2);
+  }
+});
+
+test('a code preview cannot send the description to a newly selected service when falling back to parts', async t => {
+  for (const afterCorrection of [false, true]) {
+    const { answers, requests, settings, run } = planning(t, [], stubModules());
+    if (afterCorrection) answers.push(inBlock('broken'));
+    answers.push(() => {
+      settings.preferredBrain = 'claude';
+      return inBlock('broken');
+    }, shape);
+    await assert.rejects(run('preview', { prompt: '飞鱼' }), { status: 409 });
+    assert.equal(requests.length, afterCorrection ? 2 : 1);
+    assert.ok(requests.every(r => r.providerOverride === 'openai'));
   }
 });
 
@@ -647,7 +729,10 @@ test('a change to a model made from code changes its module, before and after th
   assert.equal(slot.animated, false);
   const name = path.basename(slot.file, '.glb');
   const kept = path.join(dir, '.wing', 'models', name + '.json');
-  assert.deepEqual(JSON.parse(fs.readFileSync(kept, 'utf8')), {
+  const saved = JSON.parse(fs.readFileSync(kept, 'utf8'));
+  assert.match(saved.modelSha256, /^[0-9a-f]{64}$/);
+  assert.deepEqual(saved, {
+    modelSha256: saved.modelSha256,
     source: moduleText('longer'),
     description: '青铜飞鱼',
     changes: ['鳍加长']
@@ -660,17 +745,25 @@ test('a change to a model made from code changes its module, before and after th
   const two = await refine(opened.token, '尾巴转起来', inBlock('moving'));
   assert.equal(two.sent.source, moduleText('longer'));
   assert.deepEqual(two.sent.earlierChanges, ['鳍加长']);
+  assert.deepEqual(two.next.clips, ['spin']);
   const applied = await run('apply', { token: two.next.token });
+  assert.deepEqual((await run('open')).clips, ['spin']);
   assert.deepEqual(JSON.parse(manifest()).slots[0].clips, ['spin']);
   assert.equal(JSON.parse(manifest()).slots[0].animated, true);
   await run('undo', { token: applied.undoToken });
   assert.match(modelOf(await run('open')).toString(), /E\.longer/);
+  const glb = path.join(dir, slot.file);
+  const originalGlb = fs.readFileSync(glb);
+  fs.writeFileSync(glb, 'glTF edited elsewhere');
+  assert.deepEqual(await run('open'), {}, 'a replaced mesh must not offer refinement from an unrelated source');
+  fs.writeFileSync(glb, originalGlb);
   // Anything else in the place of the module is no draft.
   const long = moduleText('longer').padEnd(MODULE_CHARACTERS + 1);
   for (const text of [
     '{',
     '{}',
     JSON.stringify({ source: 1, description: '', changes: [] }),
+    JSON.stringify({ source: 'abc', description: '', changes: 'wrong' }),
     JSON.stringify({ source: long, description: '', changes: [] })
   ]) {
     fs.writeFileSync(kept, text);
@@ -864,18 +957,63 @@ test('the art panel rotates a compiled model and requests confirmation before re
     await generate.click();
     await modal.getByText(/1 件曲面/).waitFor();
     await modal.getByRole('button', { name: '应用此模型', disabled: false }).waitFor();
+    for (const [width, height] of [
+      [375, 600],
+      [768, 520],
+      [1280, 820]
+    ]) {
+      await page.setViewportSize({ width, height });
+      const visible = await modal.evaluate(dialog => {
+        const bounds = dialog.querySelector('footer').getBoundingClientRect();
+        return bounds.bottom <= innerHeight && bounds.right <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+      });
+      assert.ok(visible, 'model actions are visible at ' + width);
+      if (width === 375) {
+        await modal.getByRole('button', { name: '去精修' }).click();
+        assert.ok(await modal.getByLabel('精修要求').evaluate(input => document.activeElement === input));
+      }
+    }
     await modal.getByRole('button', { name: '正面' }).click();
     const canvas = modal.locator('canvas');
     const front = await canvas.screenshot();
     await modal.getByRole('button', { name: '侧面' }).click();
     const side = await canvas.screenshot();
     assert.notDeepEqual(side, front);
+    await canvas.press('ArrowLeft');
+    assert.notDeepEqual(await canvas.screenshot(), side);
+    const zoom = modal.getByRole('slider');
+    await zoom.press('End');
+    await modal.getByRole('button', { name: '背面' }).click();
+    assert.equal(await zoom.inputValue(), '215');
+    await canvas.press('Home');
+    assert.equal(await zoom.inputValue(), '100');
     const description = modal.locator('textarea');
     const original = await description.inputValue();
     await description.fill(original + '，换成蓝色衣服');
     assert.ok(await apply.isDisabled());
     await description.fill(original);
     assert.ok(await apply.isEnabled());
+    // A stopped request keeps the current preview and does not close the dialog.
+    let release;
+    const pending = new Promise(resolve => {
+      release = resolve;
+    });
+    const hold = async route => {
+      await pending;
+      await route.abort().catch(() => {});
+    };
+    await page.route('**/model-design', hold);
+    const started = page.waitForRequest(
+      r => r.url().endsWith('/model-design') && r.postDataJSON()?.action === 'preview'
+    );
+    await modal.getByRole('button', { name: '重新生成' }).click();
+    await started;
+    await modal.getByRole('button', { name: '停止生成' }).click();
+    release();
+    await page.unroute('**/model-design', hold);
+    await modal.getByText(/已停止生成/).waitFor();
+    assert.ok(await apply.isEnabled());
+    assert.deepEqual(before, fs.readFileSync(path.join(source, 'slots.json')));
     // Replay the capability and receipt of a local Codex preview. The render is real. A different
     // selected writer must refuse the attachment and preserve the draft and view direction.
     assert.equal(await modal.getByText('按四视图精修').count(), 0);

@@ -181,6 +181,47 @@ test('ready models of every form are measured and drawn alike, judged blind and 
 });
 
 /** Writes the model of the brief, looks at it twice as the task tells, and says what it was told. */
+test('a timed-out file stays out of the blind set when old runs are measured again', options, async t => {
+  const { dir, put, run, kept } = folder(t);
+  const partial = {
+    brief: 'crate',
+    arm: 'other',
+    run: '1',
+    timedOut: true,
+    ok: true,
+    seconds: 600,
+    looks: 3,
+    worked: 'mock'
+  };
+  put('previous/results.json', JSON.stringify({ version: 1, runs: [partial] }));
+  put('previous/runs/crate/other/1/src/model.ts', KIT);
+  put('previous/runs/crate/other/2/src/model.ts', KIT);
+  const seen = await run(
+    'measure',
+    '--models',
+    path.join(dir, 'previous/runs'),
+    '--briefs',
+    path.join(dir, 'briefs.json')
+  );
+  assert.equal(seen.status, 0, seen.stderr);
+  const runs = kept('results.json').runs;
+  assert.equal(runs.length, 2);
+  const lost = runs.find(item => item.run === '1');
+  assert.deepEqual([lost.ok, lost.timedOut, lost.seconds, lost.looks, lost.worked], [false, true, 600, 3, 'mock']);
+  assert.equal(runs.find(item => item.run === '2').ok, true);
+  const sheet = await run('sheet');
+  assert.equal(sheet.status, 0, sheet.stderr);
+  const { shown, failed } = kept('key.json').sheets.crate;
+  assert.deepEqual(
+    shown.map(row => row.run),
+    ['2']
+  );
+  assert.deepEqual(
+    failed.map(row => row.run),
+    ['1']
+  );
+});
+
 test('the folder of an arm that holds no model is a failed run', options, async t => {
   const { dir, put, run, kept } = folder(t);
   put('models/gem/secret-idle/notes.txt', 'Nothing came of it.');

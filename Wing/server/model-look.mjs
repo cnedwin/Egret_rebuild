@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectEngineDir } from './engine-versions.mjs';
-import { budgetOf, checkModels, slotBudgets } from './model-check.mjs';
+import { budgetOf, checkModels, modelDocument, slotBudgets } from './model-check.mjs';
 import { assetsRead, openBench } from './model-look-browser.mjs';
 import { MODULE_URL, bundleModel, mostlyIn, tellError } from './model-look-bundle.mjs';
 import { LOOK_FOLDER, LOOK_ID, LOOK_SCRIPT } from './model-look-client.mjs';
@@ -129,7 +129,7 @@ export function readRequest(dir, request) {
   if (!LOOK_DRAWS.includes(mode)) refuse(`\`draw\` is one of ${oneOf(LOOK_DRAWS)}.`);
   const size = Math.round(number('size', 160, 4096) ?? AGENT_PICTURE_SIDE);
   const into = text('export', 1000) && inGame(dir, text('export', 1000));
-  if (into) exportFile(dir, into);
+  const target = into ? exportFile(dir, into) : null;
   return {
     model,
     name: text('name'),
@@ -143,7 +143,8 @@ export function readRequest(dir, request) {
     clip: text('clip'),
     size: Math.min(size, AGENT_PICTURE_SIDE),
     wanted: size,
-    export: into
+    export: into,
+    target
   };
 }
 
@@ -162,38 +163,41 @@ function ownPlace(dir, relative) {
 }
 
 /** The .glb a look may write: under the game's own `assets/`, through no link, over no file of another origin. */
-function exportFile(dir, relative) {
+function exportFile(dir, relative, expected) {
   const parts = relative.split('/');
   if (parts.length < 2 || parts[0] !== 'assets' || !parts.every(validSegment) || !/\.glb$/i.test(relative))
     refuse('`export` names a .glb file under assets/, such as "assets/knight.glb".');
   if (!ownPlace(dir, path.dirname(relative))) refuse(`${relative} does not lie in the game's own assets/ folder.`);
   const file = path.join(fs.realpathSync.native(dir), ...parts);
-  const there = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (there && !(there.isFile() && writtenByLook(file)))
+  const there = fs.lstatSync(file, { throwIfNoEntry: false, bigint: true });
+  const stamp = there && [there.dev, there.ino, there.size, there.mtimeNs, there.ctimeNs].join('/');
+  if (expected) {
+    if (expected.file !== file || expected.stamp !== stamp)
+      refuse(`${relative} changed during the preview. Check it before exporting again.`);
+  } else if (there && !(there.isFile() && writtenByLook(file)))
     refuse(`${relative} is there and was not written by the engine's exporter: give the model another name.`);
-  return { file };
+  return { file, stamp };
 }
 
-/** Whether a .glb says the engine wrote it. */
+/** Only the asset's own generator identifies the writer; a source named elsewhere can belong to imported art. */
 function writtenByLook(file) {
-  const fd = fs.openSync(file, 'r');
   try {
-    const head = Buffer.alloc(Math.min(1024 * 1024, fs.fstatSync(fd).size));
-    fs.readSync(fd, head, 0, head.length, 0);
-    return head.subarray(0, 4).toString('latin1') === 'glTF' && head.includes(`"generator":"${GLB_WRITER}`);
-  } finally {
-    fs.closeSync(fd);
+    const asset = modelDocument(file)?.asset;
+    return asset?.version === '2.0' && asset.generator === GLB_WRITER;
+  } catch {
+    return false;
   }
 }
 
 /** Writes a file whole or not at all: beside its place first, then into it. */
-function writeWhole(file, bytes) {
+function writeWhole(file, bytes, verify) {
   const beside = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   try {
     fs.writeFileSync(beside, bytes, { flag: 'wx' });
+    verify?.(beside);
     fs.renameSync(beside, file);
   } catch (error) {
-    fs.rmSync(beside, { force: true });
+    if (error.code !== 'EEXIST') fs.rmSync(beside, { force: true });
     throw error;
   }
 }
@@ -327,7 +331,8 @@ function bytesOf(base64, most) {
  * exported, notes, said, ms }` and never rejects: what is wrong with the module or the request is `error`, in the words
  * the agent reads. `bench` is a browser kept from look to look (`openBench`); without one, the look starts its own and
  * ends it. `pageMs` is the time the page has, `picture: false` leaves the picture out, and `budget` is the triangles the
- * model may have, when the caller knows. `missing` in the result tells that there is no browser to look with.
+ * model may have, when the caller knows. `exportBytes` can lower the size limit of a .glb. `missing` in the result
+ * tells that there is no browser to look with.
  */
 export async function lookAtModel(dir, request, options = {}) {
   const started = Date.now();
@@ -370,7 +375,25 @@ export async function lookAtModel(dir, request, options = {}) {
         'The module left the page it was running in, for another address. A module of models only makes them.'
       );
     if (seen.late) return failed(lateText(seen.frames, bundle.where));
-    return { ...seen.done, ms: Date.now() - started };
+    // A page may run out of time even after producing a file. Only a completed look may publish it.
+    const { output, ...done } = seen.done;
+    if (output) {
+      const limit = options.exportBytes ?? GLB_BYTES;
+      if (output.length > limit)
+        return failed(`The .glb has ${output.length} bytes, more than the ${limit} it may have.`);
+      const { checkModelFile } = await import('./model-delivery.mjs');
+      const { file } = exportFile(dir, asked.export, asked.target);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      writeWhole(file, output, staged => {
+        try {
+          checkModelFile(staged);
+        } catch {
+          refuse('The module gave a file that is no whole .glb with a mesh.');
+        }
+        exportFile(dir, asked.export, asked.target);
+      });
+    }
+    return { ...done, ms: Date.now() - started };
   } catch (error) {
     return failed(
       error instanceof BadRequest ? error.message : `The look failed: ${words(error?.message ?? error, 400)}`
@@ -446,11 +469,7 @@ async function seeIt(page, look, { dir, asked, tell, where, picture, budget }) {
     const written = await page.evaluate(() => window.__wingLook.exportGlb());
     const bytes = bytesOf(written?.base64, GLB_BYTES);
     if (bytes?.subarray(0, 4).toString('latin1') === 'glTF') {
-      // Looked at once more, and only now that nothing is waited for before the file is written: the page took its time,
-      // and the agent writes in the same folders.
-      const { file } = exportFile(dir, asked.export);
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      writeWhole(file, bytes);
+      result.output = bytes;
       const lost = Array.isArray(written.lost) ? written.lost : [];
       result.exported = {
         file: asked.export,

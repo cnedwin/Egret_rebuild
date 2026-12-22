@@ -53,10 +53,9 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { gameKinds } from './gene-fit.mjs';
 import { classifyGenres, geneCatalogMarkdown, genreId, readGeneChoice } from './gameplay-genes.mjs';
-import { MODEL_ROLE_BUDGETS, isModelSlot, sheetFaults } from './model-check.mjs';
+import { MODEL_ROLE_BUDGETS, isModelSlot, modelDocument, sheetFaults } from './model-check.mjs';
 import { polishHeroes, shapeFaults } from './model-heroes.mjs';
 import { MODEL_KIT_FILE, newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
-import { maxModelBytes } from './model-lod.mjs';
 import { projectTables, slotCalls, slotReached, slotStageUrl, tableWords } from './play-preview.mjs';
 import { projectFile, publicModule, validSegment } from './project-modules.mjs';
 import {
@@ -581,42 +580,6 @@ function localModelDocument(project, url) {
   return source && modelDocument(source);
 }
 
-// Read only the GLB headers and a bounded JSON document. This never requests buffer/image URIs or runs code from
-// the project.
-function modelDocument(source) {
-  const fd = fs.openSync(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-  try {
-    const stat = fs.fstatSync(fd);
-    // Match model delivery's 64 MiB ceiling, with the smaller preview budget for metadata alone.
-    if (!stat.isFile() || stat.size > 64 * 1024 * 1024) return null;
-    const read = (offset, length) => {
-      const bytes = Buffer.alloc(length);
-      if (fs.readSync(fd, bytes, 0, length, offset) !== length) throw new Error('Truncated model');
-      return bytes;
-    };
-    let offset = 0,
-      length = stat.size;
-    if (GLB_FILE.test(source)) {
-      const head = read(0, 20);
-      const word = i => head.readUInt32LE(i);
-      if (word(0) !== 0x46546c67 || word(4) !== 2 || word(8) !== stat.size || word(16) !== 0x4e4f534a) return null;
-      offset = 20;
-      length = word(12);
-      const end = offset + length;
-      if (length % 4 || end > stat.size) return null;
-      if (end < stat.size) {
-        const bin = read(end, 8);
-        const size = bin.readUInt32LE(0);
-        if (bin.readUInt32LE(4) !== 0x004e4942 || size % 4 || end + 8 + size !== stat.size) return null;
-      }
-    }
-    if (!length || length > maxModelBytes) return null;
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(read(offset, length)));
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
 // Skin declarations, mesh bindings and clips are independent. Neither an advertised rig
 // nor a previous provider's slot.clips proves anything about the file currently selected.
 function modelDeclarations(doc) {
@@ -699,8 +662,21 @@ function trianglesOf({ nodes, meshes, accessors = [] }) {
     // Three corners each, or one more corner for each in a strip or a fan. Lines and points draw none.
     return mode === 4 ? corners / 3 : mode > 4 ? corners - 2 : 0;
   };
+  // As in Gltf3D, any one of these attributes can supply the instance count. They must agree.
+  const copies = node => {
+    const extension = node?.extensions?.EXT_mesh_gpu_instancing;
+    if (!extension) return 1;
+    const counts = ['TRANSLATION', 'ROTATION', 'SCALE', '_COLOR_0']
+      .map(name => extension.attributes?.[name])
+      .filter(index => index !== undefined)
+      .map(index => accessors[index]?.count);
+    const [count] = counts;
+    if (!Number.isSafeInteger(count) || count < 1 || counts.some(n => n !== count))
+      throw new Error('Invalid instance counts');
+    return count;
+  };
   const byMesh = meshes.map(mesh => (mesh?.primitives ?? []).reduce((sum, part) => sum + drawn(part), 0));
-  return nodes.reduce((sum, node) => sum + (byMesh[node?.mesh] ?? 0), 0);
+  return nodes.reduce((sum, node) => sum + (byMesh[node?.mesh] ?? 0) * copies(node), 0);
 }
 
 /** What keeps the .glb `name` of a 3D slot off the stage, to follow the file's name; empty for a sound one. */
@@ -3380,7 +3356,8 @@ export async function runStudio({
   const agentNames = files =>
     files.map(file => path.relative(dir, pictureForAgent(file, dir)).split(path.sep).join('/'));
   const start = turnFingerprint(dir);
-  const startFiles = edit && heroBench ? textHashes(dir) : new Map();
+  const improveHeroes = heroBench && review && (!edit || writeTests) && heroBench.rounds() > 0;
+  const startFiles = edit && improveHeroes ? textHashes(dir) : new Map();
   // Pictures to go by that were in the game's art before this edit: the creator has been told of them.
   const before = edit ? picturesInArt(dir).copied.map(picture => picture.file) : [];
   // The pictures the creator settled the game with, shown again to whoever builds a milestone. An SVG is read as the
@@ -3743,7 +3720,7 @@ export async function runStudio({
   await repairArt(slotProblems(dir), { begin: true });
   // The heroes come before the checks and the playtests, which then see the models that stay.
   let heroes = null;
-  if (heroBench && review && (!edit || writeTests)) {
+  if (improveHeroes && heroBench.rounds()) {
     const style = stylePicture(dir);
     heroes = await polishHeroes({
       dir,

@@ -351,7 +351,7 @@ async function answer(route, { dir, engineFile, code, look, sealed }) {
     }
     look.pending++;
     try {
-      const file = assetOf(dir, url.pathname);
+      const file = !sealed && assetOf(dir, url.pathname);
       if (file)
         return await give(TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream', fs.readFileSync(file));
       look.absent.add(url.pathname.replace(GAME_URL, '').slice(0, 160));

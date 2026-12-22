@@ -10,12 +10,12 @@
  *
  * Which is better: a version that is not made or shown, that the model check finds more wrong with, or that grows past
  * twice its budget cannot win. Otherwise the reviewer sees both without being told which is newer and names the better
- * one; when it sees no difference the newer one stays.
+ * one. The new version has to win outright to replace the old one.
  *
  * Wing copies the game before each round and puts it back from the copy: the files the turn was not to touch at once,
  * and everything when the version loses. A round that Wing was closed in is put back when the build is taken up again
- * (`putBackOpenRound`), so no game goes on with a model half changed. Whatever goes wrong here ends the rounds of that
- * model and never the build: the game that was built is worth more than a better model.
+ * (`putBackOpenRound`). If the original cannot be restored, keep the recovery copy and stop before any later turn or
+ * cleanup can overwrite it.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -23,7 +23,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { transform } from 'sucrase';
-import { BuildStopped, throwIfStopped } from './build-jobs.mjs';
+import { BuildStopped, noteCheckpoint, throwIfStopped } from './build-jobs.mjs';
+import { writeFileDurable } from './durable-file.mjs';
 import { firstShotBrief } from './game-design.mjs';
 import { jsonAnswer } from './game-review.mjs';
 import { ADVICE, isModelSlot, slotBudgets, viewName } from './model-check.mjs';
@@ -32,7 +33,7 @@ import { LOOK_TOOL } from './model-look-mcp.mjs';
 import { slotCalls, slotReached, slotStageUrl } from './play-preview.mjs';
 import { inspectSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
 
-/** How many times a hero is judged and changed, at most, and unless AI Center says otherwise. */
+/** Maximum rounds per hero. The creator must opt in before any additional model calls. */
 export const HERO_ROUNDS = 2;
 /** How many heroes, defects a review lists, and names tried until one shows the model. */
 const HEROES = 2;
@@ -56,61 +57,125 @@ export const shapeFaults = problems => problems.filter(({ code }) => !ADVICE.has
 
 /** The rounds AI Center allows now (`studioHeroRounds`), read again before every round. */
 export const heroRounds = raw =>
-  Number.isInteger(raw?.studioHeroRounds) ? Math.max(0, Math.min(HERO_ROUNDS, raw.studioHeroRounds)) : HERO_ROUNDS;
+  Number.isInteger(raw?.studioHeroRounds) ? Math.max(0, Math.min(HERO_ROUNDS, raw.studioHeroRounds)) : 0;
 
 /**
  * The slots whose models are worth a turn of their own: the heroes, or without one the figures the first shot of the
  * design names (`firstShotBrief`), the largest budget first. A model shown from a file has no code to improve.
  */
-export function chooseHeroes(slots, firstShot) {
+function candidatesForPolish(slots, firstShot) {
   const models = slots.filter(isModelSlot);
   const heroes = models.filter(slot => slot.role === 'hero');
   const budgets = slotBudgets(models);
   const named = models
     .filter(slot => slot.role === 'figure' && firstShot.includes(`"slot":${JSON.stringify(slot.id)}`))
     .sort((a, b) => budgets[b.id] - budgets[a.id]);
-  return (heroes.length ? heroes : named).filter(slot => !slotStageUrl(slot)).slice(0, HEROES);
+  const candidates = heroes.length ? heroes : named;
+  return {
+    heroes: candidates.filter(slot => !slotStageUrl(slot)).slice(0, HEROES),
+    fromFiles: candidates.filter(slot => slotStageUrl(slot))
+  };
 }
 
-/** The files of a game an agent works on: all but installed packages and `.wing/`, of which the journal is the agent's. */
-function workFiles(dir) {
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
-    .map(entry => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
-    .filter(name => !/^(?:node_modules|\.wing(?!\/journal\.md$))\//.test(name));
+export function chooseHeroes(slots, firstShot) {
+  return candidatesForPolish(slots, firstShot).heroes;
 }
 
-function copyFile(from, to, name) {
-  fs.mkdirSync(path.dirname(path.join(to, name)), { recursive: true });
-  fs.copyFileSync(path.join(from, name), path.join(to, name));
-}
-
-/** Copies the game as it stands before a round. The round is open once the copy is whole and its files are listed. */
-function openRound(dir) {
-  const copy = path.join(dir, COPY);
-  fs.rmSync(copy, PATIENTLY);
-  const names = workFiles(dir);
-  for (const name of names)
-    try {
-      copyFile(dir, copy, name);
-    } catch (error) {
-      throw new Error(`${name} 复制不了（${error.code}），改之前没法留底`, { cause: error });
-    }
-  fs.writeFileSync(path.join(dir, OPEN), JSON.stringify(names));
-}
-
-/** The names of the files a round began with; null when none is open, or its list was never finished. */
-function openedWith(dir) {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(dir, OPEN), 'utf8'));
-  } catch {
-    return null;
+/** Do not follow links into the game or its backup, even when the builder replaced a parent folder. */
+function checkFolders(dir) {
+  for (const name of ['.wing', '.wing/studio', FOLDER, COPY]) {
+    const entry = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
+    if (entry && !entry.isDirectory()) throw new Error('打磨前的副本目录不可用');
   }
 }
 
-function closeRound(dir) {
-  fs.rmSync(path.join(dir, OPEN), PATIENTLY);
+/** Only the files the agent works on. Skip installed packages and private state without walking into the copy. */
+function workFiles(dir) {
+  const files = [];
+  const folders = [''];
+  for (const folder of folders) {
+    for (const entry of fs.readdirSync(path.join(dir, folder), { withFileTypes: true })) {
+      const name = folder + entry.name;
+      // On a case-insensitive volume a renamed .Wing still resolves to the backup. Never list it as added work.
+      if (!folder && name !== '.wing' && name.toLowerCase() === '.wing') {
+        throw new Error('打磨时工作目录的大小写变了，请先改回 .wing 再恢复');
+      }
+      if (name === 'node_modules' || (folder === '.wing/' && name !== '.wing/journal.md')) continue;
+      if (entry.isFile()) files.push(name);
+      else if (entry.isDirectory()) folders.push(name + '/');
+      else throw new Error('打磨时不能处理链接或特殊文件：' + name);
+    }
+  }
+  return files;
+}
+
+const fingerprint = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+
+/** Flush the entire copy before publishing its manifest. An incomplete copy never starts a turn. */
+function openRound(dir) {
+  checkFolders(dir);
+  const copy = path.join(dir, COPY);
+  if (fs.existsSync(path.join(dir, OPEN))) throw new Error('还有未恢复的主角模型副本');
+  fs.rmSync(copy, PATIENTLY);
+  const files = [];
+  for (const name of workFiles(dir)) {
+    try {
+      const source = path.join(dir, name);
+      const bytes = fs.readFileSync(source);
+      writeFileDurable(path.join(copy, name), bytes, { keepPrevious: false, mode: fs.statSync(source).mode & 0o777 });
+      files.push([name, fingerprint(bytes)]);
+    } catch (error) {
+      throw new Error(`${name} 复制不了（${error.code}），改之前没法留底`, { cause: error });
+    }
+  }
+  const manifest = JSON.stringify({ files });
+  writeFileDurable(path.join(dir, OPEN), manifest, { keepPrevious: false });
+  // The checkpoint lives outside the builder's working folder. A matching but partial local copy and list cannot
+  // authorize recovery by themselves.
+  const stamp = fingerprint(manifest);
+  noteCheckpoint({ heroRound: stamp }, { required: true });
+  return stamp;
+}
+
+/**
+ * Validate the entire copy before removing anything. Names come from walking the copy, never from a path supplied by
+ * the manifest. Earlier versions wrote the names alone; even those have to match the complete set of files on disk.
+ */
+function openedWith(dir, expected) {
+  checkFolders(dir);
+  // null means no active round. Only an older checkpoint has no field at all.
+  if (expected === null) return null;
+  const file = path.join(dir, OPEN);
+  const info = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!info && expected === undefined) return null;
+  try {
+    if (!info?.isFile()) throw new Error();
+    const bytes = fs.readFileSync(file, 'utf8');
+    if (expected !== undefined && fingerprint(bytes) !== expected) throw new Error();
+    const manifest = JSON.parse(bytes);
+    const earlier = Array.isArray(manifest);
+    const entries = earlier ? manifest.map(name => [name, null]) : manifest.files;
+    const copy = path.join(dir, COPY);
+    const names = workFiles(copy);
+    const before = new Map(entries);
+    if (!names.length || names.length !== before.size || names.length !== entries.length) throw new Error();
+    for (const name of names) {
+      if (!before.has(name)) throw new Error();
+      if (!earlier && fingerprint(fs.readFileSync(path.join(copy, name))) !== before.get(name)) throw new Error();
+    }
+    return before;
+  } catch (cause) {
+    throw new Error('打磨前的副本或清单不完整，已暂停恢复，请检查工作文件夹', { cause });
+  }
+}
+
+function closeRound(dir, pending) {
+  checkFolders(dir);
+  if (pending) {
+    noteCheckpoint({ heroRound: null }, { required: true });
+    pending.stamp = null;
+  }
+  fs.rmSync(path.join(dir, OPEN), { force: true });
   try {
     // An agent that searches the game would find each of its files twice, and the older one first.
     fs.rmSync(path.join(dir, COPY), PATIENTLY);
@@ -132,11 +197,8 @@ function sameFile(one, other) {
  * Puts every file but those of `keep` back as the round found it, and returns the names of those that had changed. A
  * file that another program holds does not keep the others from their places: it is named by the error thrown after.
  */
-function putBack(dir, keep = new Set()) {
+function putBack(dir, before, keep = new Set()) {
   const copy = path.join(dir, COPY);
-  const before = new Set(openedWith(dir));
-  // Without the list every file of the game would count as added, and go.
-  if (!before.size) throw new Error('打磨前的副本不见了，没有东西可以改回');
   const held = [];
   const each = (names, act) => {
     for (const name of names)
@@ -150,28 +212,38 @@ function putBack(dir, keep = new Set()) {
   // Removed first, with the folders they leave empty: where case does not tell names apart, a file or a folder may only
   // have changed its own, and a folder may have taken the place of a file.
   each(added, name => {
-    fs.rmSync(path.join(dir, name), PATIENTLY);
+    fs.rmSync(path.join(dir, name), { force: true });
     for (let folder = path.dirname(name); folder !== '.'; folder = path.dirname(folder)) {
       if (fs.readdirSync(path.join(dir, folder)).length) break;
       fs.rmdirSync(path.join(dir, folder));
     }
   });
-  const changed = [...before].filter(name => !keep.has(name) && !sameFile(path.join(dir, name), path.join(copy, name)));
+  const changed = [...before.keys()].filter(
+    name => !keep.has(name) && !sameFile(path.join(dir, name), path.join(copy, name))
+  );
   each(changed, name => {
-    fs.accessSync(path.join(copy, name));
-    fs.rmSync(path.join(dir, name), PATIENTLY);
-    copyFile(copy, dir, name);
+    const source = path.join(copy, name);
+    const bytes = fs.readFileSync(source);
+    if (before.get(name) && fingerprint(bytes) !== before.get(name)) throw new Error();
+    const target = path.join(dir, name);
+    // No unlink before a fallible copy. A file held by another process and its backup both survive a failed rename.
+    if (fs.lstatSync(target, { throwIfNoEntry: false })?.isDirectory()) fs.rmdirSync(target);
+    writeFileDurable(target, bytes, { keepPrevious: false, mode: fs.statSync(source).mode & 0o777 });
   });
   if (held.length)
     throw new Error(
-      `${held.slice(0, 3).join('、')}${held.length > 3 ? ` 等 ${held.length} 个文件` : ''} 没能改回原样，可能正被别的程序占用`
+      `${held.slice(0, 3).join('、')}${held.length > 3 ? ` 等 ${held.length} 个文件` : ''} 没能改回原样，可能正被别的程序占用。副本已保留，请关闭占用的程序后重试`
     );
   return [...added, ...changed];
 }
 
-/** Puts back the round a build was in when Wing was closed; nothing without one, or when its copy was cleared away. */
-export function putBackOpenRound(dir) {
-  if (openedWith(dir) && fs.existsSync(path.join(dir, COPY))) putBack(dir);
+/** Recovery is repeatable: keep the open marker until every affected file is back in place. */
+export function putBackOpenRound(dir, stamp, restored) {
+  const before = openedWith(dir, stamp);
+  if (!before) return;
+  putBack(dir, before);
+  // Another interruption during adoption must not leave a saved stamp naming a copy already discarded.
+  restored?.();
   closeRound(dir);
 }
 
@@ -454,13 +526,11 @@ async function judge({ best, next, budget, compare }) {
   for (const file of [best, next].flatMap(({ lit, clay }) => [lit, clay])) digest.update(fs.readFileSync(file));
   const newerIsA = digest.digest()[0] % 2 === 0;
   const answer = await compare(newerIsA ? next : best, newerIsA ? best : next);
-  // "Version B" and "B." name one of them; "A or B" names none.
-  const named = new Set(
-    String(answer?.better)
-      .toUpperCase()
-      .match(/\b[AB]\b/g)
-  );
-  const better = named.size === 1 ? [...named][0] : '';
+  // Only a clear choice can replace an accepted version. "Not A", "A or B" and arrays are not votes.
+  const better =
+    typeof answer?.better === 'string'
+      ? /^(?:VERSION\s+)?([AB])\.?$/.exec(answer.better.trim().toUpperCase())?.[1]
+      : null;
   if (better === (newerIsA ? 'B' : 'A'))
     return {
       kept: false,
@@ -468,7 +538,12 @@ async function judge({ best, next, budget, compare }) {
       told: `someone shown both, without knowing which was newer, found the earlier one (${better}) better: "${String(answer.why ?? '').slice(0, 300)}"`
     };
   if (better === (newerIsA ? 'A' : 'B')) return { kept: true, why: '评审认为新版本更好' };
-  return { kept: true, why: answer ? '评审没有分出高下，用新版本' : '评审没有给出比较，用新版本' };
+  return {
+    kept: false,
+    stop: true,
+    why: answer ? '评审没有分出高下，保留原稿' : '评审没有给出比较，保留原稿',
+    told: 'the comparison did not establish an improvement'
+  };
 }
 
 /**
@@ -508,7 +583,8 @@ async function polishHero({
   tell,
   report,
   until,
-  changed
+  changed,
+  pending
 }) {
   const { label } = told;
   const say = text => report('milestone', text);
@@ -517,6 +593,7 @@ async function polishHero({
     return { ...told, end: why };
   };
   const budget = slotBudgets([slot])[slot.id];
+  checkFolders(dir);
   const folder = path.join(dir, FOLDER);
   fs.mkdirSync(folder, { recursive: true });
   const pictured = (version, made) =>
@@ -536,12 +613,16 @@ async function polishHero({
     }
     return false;
   };
+  throwIfStopped();
+  if (Date.now() > until) return end('打磨的时间用完了');
   if (!(await find())) return end('没有找到能单独拍照的模型代码，没有打磨');
 
   const lost = why =>
     `Your last change to the model of \`${slot.id}\` was not kept: ${why}. Its files are as they were before.`;
   let defects = [];
   for (let round = 1; round <= bench.rounds(); round++) {
+    throwIfStopped();
+    if (defects.length && Date.now() > until) return end('打磨的时间用完了');
     while (!defects.length) {
       if (Date.now() > until) return end('打磨的时间用完了');
       if (!told.rounds.length && !changed([...modelFiles(modules, made.model)])) return null;
@@ -565,23 +646,25 @@ async function polishHero({
     const before = readModules(dir);
     const files = modelFiles(before, made.model);
     told.module = made.model;
-    openRound(dir);
+    pending.stamp = openRound(dir);
     const answer = await build(buildPrompt({ dir, slot, sheet, made, defects, best, files, budget, agent }), {
       images: [best.lit, best.clay],
       label: `🛠️ 评审列出 ${defects.length} 处毛病，正在请 AI 改「${label}」的模型（第 ${round} 轮）…`,
       step: `model of ${slot.id}, round ${round}`
     });
+    throwIfStopped();
     if (!answer.ok) {
-      putBack(dir);
-      closeRound(dir);
+      restore(dir, pending);
       tell(lost('the turn did not finish'));
       return end(`AI 没有改完，模型保持原样（${answer.error}）`);
     }
     const added = [...ownModules(readModules(dir), made.model)].filter(file => !before.has(file));
     // Wing writes slots.json itself after every turn: it goes back with wing.game.json, and no one is told of it.
-    const strays = putBack(dir, new Set([...files, ...added, '.wing/journal.md'])).filter(
-      name => name !== 'slots.json'
-    );
+    const strays = putBack(
+      dir,
+      openedWith(dir, pending.stamp),
+      new Set([...files, ...added, '.wing/journal.md'])
+    ).filter(name => name !== 'slots.json');
     if (strays.length) say(`↩️ 这一轮只该动模型，AI 还改了 ${strays.join('、')}，Wing 已改回原样`);
     const next = await pictured(round, made);
     const verdict = await judge({
@@ -597,8 +680,8 @@ async function polishHero({
         )
     });
     const { kept, why } = verdict;
-    if (!kept) putBack(dir);
-    closeRound(dir);
+    if (kept) closeRound(dir, pending);
+    else restore(dir, pending);
     told.rounds.push({ defects, kept, why, ...(strays.length ? { putBack: strays } : {}) });
     say(kept ? `✅ 「${label}」换上了第 ${round} 轮的模型：${why}` : `↩️ 「${label}」退回改之前的模型：${why}`);
     tell(
@@ -609,6 +692,7 @@ async function polishHero({
         .filter(Boolean)
         .join(' ')
     );
+    if (verdict.stop) break;
     if (kept) {
       best = next;
       defects = [];
@@ -618,17 +702,10 @@ async function polishHero({
   return told.rounds.length ? told : null;
 }
 
-/** Ends a round that `error` broke off, with the game as it was before it, and says in a line why. */
-function giveUp(dir, error) {
-  let why = error;
-  try {
-    putBackOpenRound(dir);
-  } catch (held) {
-    why = held;
-    // What could not be put back stays, and is not put back later over the work of the steps to come.
-    closeRound(dir);
-  }
-  return String(why?.message || why).split('\n')[0];
+/** Abort the build if recovery fails. Later turns and workspace cleanup would overwrite the only remaining copy. */
+function restore(dir, pending) {
+  putBack(dir, openedWith(dir, pending.stamp));
+  closeRound(dir, pending);
 }
 
 /**
@@ -641,42 +718,52 @@ function giveUp(dir, error) {
  * `{ models }`, with `{ skipped }`, or with null when there is nothing to do.
  */
 export async function polishHeroes({ dir, slots, bench, ...turns }) {
-  const heroes = bench.rounds() ? chooseHeroes(slots, firstShotBrief(dir)) : [];
-  if (!heroes.length) return null;
-  if (bench.missing) {
-    turns.report('milestone', `ℹ️ 跳过主角模型的打磨：${bench.missing}`);
-    return { skipped: bench.missing };
-  }
+  if (!bench.rounds()) return null;
+  const { heroes, fromFiles } = candidatesForPolish(slots, firstShotBrief(dir));
+  const skipped = [
+    fromFiles.length &&
+      `「${fromFiles.map(slot => slot.label || slot.id).join('」、「')}」使用模型文件，打磨只支持代码模型`,
+    heroes.length && bench.missing
+  ]
+    .filter(Boolean)
+    .join('。');
+  if (skipped) turns.report('milestone', `ℹ️ 跳过主角模型的打磨：${skipped}`);
+  if (!heroes.length || bench.missing) return skipped ? { skipped } : null;
   turns.report(
     'milestone',
     `🧍 接下来单独打磨主角的模型：${heroes.map(slot => slot.label || slot.id).join('、')}，每个最多 ${bench.rounds()} 轮。不想等，可以在 AI 模型中心把「主角模型打磨」关掉，手上这一轮结束就继续往下做`
   );
   const models = [];
   for (const slot of heroes) {
+    if (!bench.rounds()) break;
+    const pending = { stamp: null };
     const told = { slot: slot.id, label: slot.label || slot.id, rounds: [] };
     try {
       const sheet = slots.some(({ id }) => id === `${slot.id}-sheet`) ? `${slot.id}-sheet` : '';
-      const done = await polishHero({ dir, slot, sheet, told, bench, ...turns });
+      const done = await polishHero({ dir, slot, sheet, told, bench, pending, ...turns });
       if (done) models.push(done);
     } catch (error) {
-      if (error instanceof BuildStopped) throw error;
-      models.push({ ...told, end: `没能打磨完：${giveUp(dir, error)}` });
+      if (error instanceof BuildStopped || (pending.stamp && error?.code === 'BUILD_CHECKPOINT_FAILED')) throw error;
+      if (pending.stamp) restore(dir, pending);
+      models.push({ ...told, end: `没能打磨完：${String(error?.message || error).split('\n')[0]}` });
       turns.report('milestone', `⚠️ 「${told.label}」的模型${models.at(-1).end}。接着做后面的步骤`);
     }
   }
-  return models.length ? { models } : null;
+  if (!models.length) return skipped ? { skipped } : null;
+  return { models, ...(skipped ? { skipped } : {}) };
 }
 
 /** The creator's line on the heroes: what was changed and what stayed. Empty when none was looked at. */
 export function heroesLine(heroes) {
   if (!heroes) return '';
-  if (heroes.skipped) return `- **主角模型**：没有打磨（${heroes.skipped}）`;
+  if (heroes.skipped && !heroes.models?.length) return `- **主角模型**：没有打磨（${heroes.skipped}）`;
   const lines = heroes.models.map(({ label, rounds, end }) => {
     const kept = rounds.filter(round => round.kept).length;
     const done = rounds.length
-      ? `按独立评审挑出的毛病改了 ${rounds.length} 轮，${kept ? `留下 ${kept} 轮的改动` : '都没有原来的好，保持原样'}`
+      ? `按独立评审挑出的毛病改了 ${rounds.length} 轮，${kept ? `留下 ${kept} 轮的改动` : '保持原样'}`
       : '';
-    return `「${label}」${[done, end].filter(Boolean).join('；')}`;
+    const last = rounds.at(-1);
+    return `「${label}」${[done, last && !last.kept && last.why, end].filter(Boolean).join('；')}`;
   });
-  return `- **主角模型**：${lines.join('。')}`;
+  return `- **主角模型**：${[...lines, heroes.skipped].filter(Boolean).join('。')}`;
 }

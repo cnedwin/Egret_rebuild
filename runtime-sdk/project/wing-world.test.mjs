@@ -811,6 +811,16 @@ test('worlds with a mirror, a sky and levels of detail draw as well',async()=>{
   assert.deepEqual((await one(shader)).reports,['custom-shader-base-material','clearcoat-as-roughness']);
 });
 
+// Source check across the hosts. Even two normalized directions can have a dot product one float above 1.
+// Then a fifth power with a negative base can leave a lit pixel non-finite.
+test('native direct light, water, thin glass and reflections bound the Fresnel cosine',()=>{
+  for (const file of ['../desktop/host/src/shaders/world.wgsl','../native/src/world_standard.frag','../ios/app/World.metal']) {
+    const source = readFileSync(new URL(file,import.meta.url),'utf8').replace(/\s/g,'').replace(/(\d\.0)f\b/g,'$1');
+    assert.match(source,/vh=clamp\(dot\(v(?:iew)?,h(?:alfVector)?\),0\.0,1\.0\)/,file);
+    assert.equal(source.match(/pow\(1\.0-clamp\(dot\(n,v(?:iew)?\),0\.0,1\.0\),5\.0\)/g)?.length,3,file);
+  }
+});
+
 test('both build guides explain every substitution by its name',()=>{
   const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
   const names = new Set();

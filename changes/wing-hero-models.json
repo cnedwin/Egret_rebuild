@@ -2,10 +2,10 @@
   "date": "2026-12-22",
   "en": {
     "title": "Egret Wing improves the heroes of a 3D game before playing it",
-    "body": "When Codex, Claude Code or a model that sees pictures builds a 3D game, one or two hero models now get a turn of their own once the last milestone is built. A reviewer that did not build the model sees only its pictures and lists what is visibly wrong, the builder repairs it, and Wing compares the two versions without telling the reviewer which is newer. The better one stays, every other file is left as it was, and there are at most two rounds. AI Center turns this off with 主角模型打磨. A playtest that finds fault with the models and the looks alone now gives the agent the effort and time of building rather than of a small fix."
+    "body": "AI Center offers one or two optional rounds of hero refinement when building or editing a 3D game. This is off by default because each round uses extra time and model quota. Saved choices still apply. After the last milestone, an independent reviewer examines pictures of up to two heroes. Wing rules out revisions that look unchanged or have more reported shape problems than the original when both checks finish. It replaces the original only when the reviewer clearly prefers the revision in a blind comparison. An inconclusive review keeps the original. A failed restore stops the build and preserves the backup. Heroes loaded from files are skipped. If a playtest finds only model or visual issues, Wing gives the repair the time and effort of a build."
   },
   "zh": {
     "title": "Egret Wing 试玩之前先打磨 3D 游戏的主角",
-    "body": "由 Codex、Claude Code 或能看图的模型制作 3D 游戏时，搭完最后一个里程碑后，会有一两个主角模型得到专门的打磨。没有参与制作的评审只看模型照片，列出看得见的毛病；AI 修改之后，评审在不知道哪个更新的情况下比较两个版本，更好的一版留下，其他文件保持原样，最多两轮。可以在「AI 模型中心」用“主角模型打磨”关闭。试玩发现的只有模型和外观问题时，AI 现在按搭建的思考强度和时间来改，不再当作小修。"
+    "body": "制作或修改 3D 游戏时，可在「AI 模型中心」选择一轮或两轮主角打磨。打磨需要额外时间和模型额度，默认关闭，保留已保存的选择。最后一个里程碑完成后，独立评审会查看最多两个主角的图片。Wing 会排除外观没有变化或检查发现更多造型问题的新稿。只有评审在盲选时明确选中新稿，Wing 才会替换原稿。评审没有明确结论就保留原稿。恢复失败会停止构建并保留副本。由文件加载的主角会跳过打磨。试玩发现的只有模型和外观问题时，AI 按搭建的思考强度和时间来改。"
   }
 }

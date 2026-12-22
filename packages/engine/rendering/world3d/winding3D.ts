@@ -5,7 +5,7 @@ import type { AnimationTexture3D } from './AnimationTexture3D.js';
 import { SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
 import { GpuParticles3D } from './GpuParticles3D.js';
 import type { Material3D } from './Material3D.js';
-import { mat4Compose, mat4Multiply } from './math3D.js';
+import { mat3NormalFromMat4, mat4Compose, mat4Multiply } from './math3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { activeInstances3D, instanceEdits3D, instanceStreamRevisions3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
@@ -21,13 +21,34 @@ export const MIXED_WINDING_3D = 3;
 /** The bit of parts that are flat but show, a card without thickness say: they are drawn as if they did not mirror. */
 const FLAT = 4;
 
-/** The determinant of a place, whose sign sets the front face of a draw: below 0 where the place mirrors. */
-export function windingSign3D(m: ArrayLike<number>, o = 0): number {
-  return (
-    m[o]! * (m[o + 5]! * m[o + 10]! - m[o + 6]! * m[o + 9]!) -
-    m[o + 4]! * (m[o + 1]! * m[o + 10]! - m[o + 2]! * m[o + 9]!) +
-    m[o + 8]! * (m[o + 1]! * m[o + 6]! - m[o + 2]! * m[o + 5]!)
-  );
+/** Magnitude 2 marks a sign recovered from scales. Its determinant is too small to divide by reliably. */
+const THIN = 2;
+
+/** A flattened node keeps the front face. Where rounding obscures a very thin mesh, its scales settle the sign. */
+export function windingSign3D(mesh: Mesh3D, m: Float32Array): number {
+  const turn = turnOf3D(m);
+  if (turn || m !== mesh.matrixWorld) return turn || 0;
+  let sign = 1;
+  for (let node: Object3D | undefined = mesh; node && sign; node = node.parent) {
+    const s = node.scale;
+    sign *= Math.sign(s[0]! * s[1]! * s[2]!);
+  }
+  return sign * THIN;
+}
+
+/** The inverse transpose, up to a positive factor. A thin mesh takes the sign of its front face, since rounding
+ * can reverse the sign of its determinant. A flat mesh keeps the normal of the plane it leaves. */
+export function placedNormal3D(out: Float32Array, m: Float32Array, sign: number): Float32Array {
+  if (Math.abs(sign) === 1) return mat3NormalFromMat4(out, m) as Float32Array;
+  const facing = sign < 0 ? -1 : 1;
+  for (let i = 0; i < 3; i++) {
+    const a = ((i + 1) % 3) * 4,
+      b = ((i + 2) % 3) * 4;
+    out[i * 3] = facing * (m[a + 1]! * m[b + 2]! - m[a + 2]! * m[b + 1]!);
+    out[i * 3 + 1] = facing * (m[a + 2]! * m[b]! - m[a]! * m[b + 2]!);
+    out[i * 3 + 2] = facing * (m[a]! * m[b + 1]! - m[a + 1]! * m[b]!);
+  }
+  return out;
 }
 
 /** What the shaders are told of a draw: below 0 where its front face is the other one, and 2 off 0 for lines and points. */

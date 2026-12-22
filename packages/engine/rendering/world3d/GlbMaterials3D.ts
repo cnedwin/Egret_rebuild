@@ -128,6 +128,8 @@ export class GlbMaterials3D {
       const { width, height, data } = (given ?? {}) as GlbPixels3D;
       if (
         !(data instanceof Uint8Array || data instanceof Uint8ClampedArray) ||
+        !Number.isInteger(width) ||
+        !Number.isInteger(height) ||
         !(width > 0 && width <= TEXTURE3D_LIMITS.maxEdge && height > 0 && height <= TEXTURE3D_LIMITS.maxEdge) ||
         data.length !== width * height * 4
       )
@@ -425,6 +427,7 @@ export class GlbMaterials3D {
     tell(standard && m.environmentIntensity !== 1, 'the strength of the environment');
     tell(m.wireframe, 'drawing as a wireframe');
     tell(m.billboard, 'turning to face the camera');
+    tell(m.screenSpace, 'drawing in screen coordinates');
     tell(m.alphaMode === 'blend' && m.blending !== 'normal', m.blending + ' blending');
     tell(m.softness > 0, 'fading where it nears other surfaces');
     tell(!m.depthTest, 'drawing without a depth test');

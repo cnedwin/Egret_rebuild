@@ -525,7 +525,7 @@ export default function App() {
       preferredAudioProvider: status.preferredAudioProvider || 'auto',
       studioOn: status.studio?.on !== false,
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
-      studioHeroRounds: status.studio?.heroRounds ?? 2,
+      studioHeroRounds: status.studio?.heroRounds ?? 0,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
       studioFreshSessions: status.studio?.freshSessions === true,
       studioStallMinutes: status.studio?.stallMinutes ?? 20,
@@ -3183,7 +3183,7 @@ export default function App() {
         preferredAudioProvider: byokDraft.preferredAudioProvider,
         studio: byokDraft.studioOn !== false,
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
-        studioHeroRounds: byokDraft.studioHeroRounds ?? 2,
+        studioHeroRounds: byokDraft.studioHeroRounds ?? 0,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
         studioFreshSessions: byokDraft.studioFreshSessions === true,
         studioStallMinutes: byokDraft.studioStallMinutes ?? 20,
@@ -5605,7 +5605,7 @@ export default function App() {
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                     {projectIs3d
-                      ? '游戏可直接使用代码制作的模型。选择 Agent 建模可以先预览再替换静态网格，也可使用 3D 服务或上传 GLB。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
+                      ? '游戏可直接使用代码制作的模型。选择 Agent 建模可以先预览再替换模型，也可使用 3D 服务或上传 GLB。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
                       : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
                   {projectIs3d && byokStatus?.modelService && (
@@ -5792,7 +5792,9 @@ export default function App() {
                                   }}
                                 >
                                   {slot.animated
-                                    ? '四态动态帧运行中'
+                                    ? is3d
+                                      ? '带动作的模型'
+                                      : '四态动态帧运行中'
                                     : slot.url || slot.glbUrl
                                       ? isAudio
                                         ? '● 已替换音效'
@@ -5939,14 +5941,15 @@ export default function App() {
                                   }}
                                 >
                                   {slot.clips?.length
-                                    ? `已绑骨骼，带动作：${slot.clips.join('、')}`
+                                    ? `模型动作：${slot.clips.join('、')}`
                                     : `静态模型：没有绑上骨骼（${slot.rigProblem}）`}
                                 </div>
                               )}
 
                               {is3d && slot.modelStats && (
                                 <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                                  静态网格 · {slot.modelStats.parts} 件 ·{' '}
+                                  {slot.animated || slot.clips?.length ? '动态模型' : '静态网格'} ·{' '}
+                                  {slot.modelStats.parts} 件 ·{' '}
                                   {slot.modelStats.lofts !== undefined && <>{slot.modelStats.lofts} 件曲面 · </>}
                                   {Number(slot.modelStats.triangles).toLocaleString()} 个三角形
                                 </div>
@@ -6793,17 +6796,21 @@ export default function App() {
                           主角模型打磨（3D 游戏）
                           <select
                             data-testid="studio-hero-rounds"
-                            title="整个游戏搭好后，请没有参与制作的评审看主角模型的照片挑毛病，再请 AI 改；更好的一版留下。最多两个主角，会多花一些时间"
-                            value={byokDraft.studioHeroRounds ?? 2}
+                            aria-describedby="wing-hero-cost"
+                            value={byokDraft.studioHeroRounds ?? 0}
                             disabled={byokDraft.studioOn === false}
                             onChange={e => setByokDraft({ ...byokDraft, studioHeroRounds: Number(e.target.value) })}
                           >
                             {[0, 1, 2].map(rounds => (
                               <option key={rounds} value={rounds}>
-                                {rounds ? `最多 ${rounds} 轮` : '关'}
+                                {rounds ? `最多 ${rounds} 轮` : '关闭（默认）'}
                               </option>
                             ))}
                           </select>
+                          <small id="wing-hero-cost" style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>
+                            开启后会额外调用 AI，最多打磨两个主角。开始 45
+                            分钟后不再开新一轮。仅在评审明确选中新稿时替换。
+                          </small>
                         </label>
                         <label>
                           每次试玩让游戏自己玩
@@ -7224,7 +7231,7 @@ export default function App() {
                           <div className="routing-cell">
                             <label>3D 模型</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              工作室可制作带曲面和动作的代码模型。在美术面板选「Agent 建模」可生成静态
+                              工作室可制作带曲面和动作的代码模型。在美术面板选「Agent 建模」可生成
                               GLB，旋转查看后再应用。需要自动绑骨骼时可选择外部服务。
                             </span>
                           </div>
@@ -7310,7 +7317,7 @@ export default function App() {
                           onChange={e => setByokDraft({ ...byokDraft, preferred3dProvider: e.target.value })}
                         >
                           <option value="auto">自动优选（已配置的 3D 服务优先，其次用 Agent 建模）</option>
-                          <option value="agent">Agent 建模（导播台写代码，美术面板生成静态模型）</option>
+                          <option value="agent">Agent 建模（导播台写代码，美术面板预览后应用）</option>
                           <option value="tripo">Tripo 3D (v3.1，可绑骨骼配动作)</option>
                           <option value="hunyuan3d">腾讯混元生3D (极速版 / 专业版 3.1)</option>
                           <option value="meshy">Meshy AI (最新模型，可绑骨骼配动作)</option>

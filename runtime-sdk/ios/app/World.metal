@@ -239,7 +239,7 @@ static float3 directLight(float3 base,float3 diffuse,float roughness,float metal
     float nl=max(dot(n,towards),0.0f);
     if (nl<=0.0f) return float3(0.0f);
     float3 halfVector=normalize(towards+view);
-    float nv=max(dot(n,view),0.0001f),nh=max(dot(n,halfVector),0.0f),vh=max(dot(view,halfVector),0.0f);
+    float nv=max(dot(n,view),0.0001f),nh=max(dot(n,halfVector),0.0f),vh=clamp(dot(view,halfVector),0.0f,1.0f);
     float a=roughness*roughness,a2=a*a,denom=nh*nh*(a2-1)+1;
     float specular=a2/(denom*denom);
     float visibility=0.5f/max(nl*sqrt(nv*nv*(1-a2)+a2)+nv*sqrt(nl*nl*(1-a2)+a2),0.0001f);
@@ -319,7 +319,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
         float4 viewPoint=water.inverseProjection*float4(pixelUV*2.0f-1.0f,ndcDepth,1.0f);
         sceneDistance=abs(viewPoint.w)>1.0e-20f?-viewPoint.z/viewPoint.w:1.0e9f;
         surfaceDistance=-(water.view*float4(in.location,1.0f)).z;
-        waterThrough=water.refraction.x*(1.0f-metallic)*(1.0f-(.04f+.96f*pow(1.0f-max(dot(n,view),0.0f),5.0f)));
+        waterThrough=water.refraction.x*(1.0f-metallic)*(1.0f-(.04f+.96f*pow(1.0f-clamp(dot(n,view),0.0f,1.0f),5.0f)));
         float3 bent=refract(-view,n,1.0f/max(water.refraction.y,1.0f));
         float4 here=p.viewProjection*float4(in.location,1.0f),there=p.viewProjection*float4(in.location+bent*water.refraction.z,1.0f);
         float2 at=pixelUV+(there.xy/max(there.w,.0001f)-here.xy/here.w)*.5f;
@@ -336,7 +336,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
 #ifdef EGRET_METAL_THIN_TRANSMISSION
         // Exact admitted zero-thickness Standard transmission. The spiral's
         // vertical coordinate is inverted once into native top-left storage.
-        thinThrough=thinParams.x*(1.0f-metallic)*(1.0f-(.04f+.96f*pow(1.0f-max(dot(n,view),0.0f),5.0f)));
+        thinThrough=thinParams.x*(1.0f-metallic)*(1.0f-(.04f+.96f*pow(1.0f-clamp(dot(n,view),0.0f,1.0f),5.0f)));
         float2 pixelUV=in.clip.xy/thinParams.yz;
         float4 here=p.viewProjection*float4(in.location,1.0f);
         float spread=roughness*roughness*.25f/max(here.w,1.0f);
@@ -398,7 +398,7 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             at = float2(1.0f-at.x,1.0f-at.y) + float2(n.x,-n.z)*p.reflectionFactors.y;
             constexpr sampler mirrorMap(coord::normalized,address::clamp_to_edge,filter::linear);
             float3 f0=mix(float3(0.04f),base,metallic);
-            float3 fresnel=f0+(1.0f-f0)*pow(1.0f-max(dot(n,view),0.0f),5.0f);
+            float3 fresnel=f0+(1.0f-f0)*pow(1.0f-clamp(dot(n,view),0.0f,1.0f),5.0f);
             reflected=mirrorTexture.sample(mirrorMap,clamp(at,float2(0.002f),float2(0.998f))).rgb*fresnel*p.reflectionFactors.x;
         }
     }

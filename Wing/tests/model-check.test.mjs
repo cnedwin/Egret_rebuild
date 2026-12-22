@@ -161,9 +161,28 @@ test('models of one size and as many triangles are told once only when they have
       ['south', ['west'], 4, ['FLOATING']]
     ]
   );
-  // What a slot may have or how many stand on the stage is no other shape.
-  const dear = { ...gate('dear', 1.7), problems: [{ code: 'OVER_BUDGET', parts: [], message: '48 of 40' }] };
-  assert.equal(mergeAlike([gate('north', 1.7), dear]).length, 1);
+  // Identical appearances do not mean identical costs. Whichever came first, each slot keeps its own advice.
+  const dear = {
+    ...gate('dear', 1.7),
+    budget: 40,
+    problems: [{ code: 'OVER_BUDGET', parts: [], message: '48 of 40' }]
+  };
+  const plain = gate('north', 1.7);
+  const extra = { ...plain, slotId: 'extra', meshes: plain.meshes + 1 };
+  for (const reports of [
+    [plain, dear, extra],
+    [extra, dear, plain]
+  ]) {
+    const merged = mergeAlike(reports);
+    assert.deepEqual(
+      merged.map(({ slotId, budget, meshes }) => [slotId, budget, meshes]),
+      reports.map(({ slotId, budget, meshes }) => [slotId, budget, meshes])
+    );
+    assert.deepEqual(
+      merged.filter(item => item.problems.length).map(item => item.slotId),
+      ['dear']
+    );
+  }
 });
 
 test('what hovers in a hollow is loose; what rests on its wall, or is set into a solid, is not', () => {
@@ -303,10 +322,11 @@ test('the budgets of a game are those its slots give, by role or in triangles', 
       { id: 'odd', kind: 'model3d', role: 'constructor', budget: 'many' },
       { id: 'icon', kind: 'sprite2d', role: 'hero' },
       { id: 'wolf', type: 'model3d', role: 'hero' },
+      { id: '__proto__', type: 'model3d', budget: 3200 },
       { kind: 'model3d', role: 'hero' },
       null
     ]),
-    { fox: 18000, crate: 900, wolf: 18000 }
+    { fox: 18000, crate: 900, wolf: 18000, ['__proto__']: 3200 }
   );
   assert.deepEqual([slotBudgets(undefined), slotBudgets({})], [{}, {}]);
 });
@@ -572,12 +592,22 @@ test('a model of a hundred thousand triangles is read, and one that is not is na
 
 test('models are checked in a thread of their own, with what their slots may have, from any page that has stand-ins', async () => {
   const crate = kit.defineModel('check-crate', m => m.box(1, 1, 1, 0x996633).ground().name('box'), { budget: 40 });
-  const things = { city: boxMesh(1), 'city-east': crate.object(), cityscape: boxMesh(1), hero_a: boxMesh(1) };
+  const plain = kit.defineModel('check-plain', m => m.box(1, 1, 1, 0x996633).ground());
+  const things = {
+    city: boxMesh(1),
+    'city-east': crate.object(),
+    cityscape: boxMesh(1),
+    hero_a: boxMesh(1),
+    tree: plain.object(),
+    sign: plain.object()
+  };
   // A page that has nothing but the stand-ins, and cannot draw.
   const page = {
     evaluate: async (step, options) => (step.name === 'readStandIns' ? inPage(things, () => step(options)) : null)
   };
-  const { models, omitted, error } = await checkModels(page, { budgets: { city: 8, 'city-': 30, hero_: 5 } });
+  const { models, omitted, error } = await checkModels(page, {
+    budgets: { city: 8, 'city-': 30, hero_: 5, tree: 1500, sign: 6 }
+  });
   assert.deepEqual([omitted, error], [undefined, undefined]);
   assert.deepEqual(
     models.map(({ slotId, budget, triangles, count, size, notes }) => [slotId, budget, triangles, count, size, notes]),
@@ -585,10 +615,12 @@ test('models are checked in a thread of their own, with what their slots may hav
       ['city', 8, 12, 1, [1, 1, 1], []],
       ['city-east', 40, 12, 1, [1, 1, 1], []],
       ['cityscape', 3000, 12, 1, [1, 1, 1], []],
-      ['hero_a', 5, 12, 1, [1, 1, 1], []]
+      ['hero_a', 5, 12, 1, [1, 1, 1], []],
+      ['tree', 1500, 12, 1, [1, 1, 1], []],
+      ['sign', 6, 12, 1, [1, 1, 1], []]
     ]
   );
-  assert.deepEqual(models.map(codes), [[['OVER_BUDGET']], [], [], [['OVER_BUDGET']]]);
+  assert.deepEqual(models.map(codes), [[['OVER_BUDGET']], [], [], [['OVER_BUDGET']], [], [['OVER_BUDGET']]]);
 
   const closed = { evaluate: async () => Promise.reject(new Error('Target closed\nmore')) };
   assert.deepEqual(await checkModels(closed), { models: [], error: 'Target closed' });

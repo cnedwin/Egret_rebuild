@@ -591,6 +591,9 @@ test('EG04 bytes of a picture that are known are kept, and pictures the core can
     null,
     'x',
     { width: 2, height: 2, data: new Uint8Array(4) },
+    // The byte count fits, but a PNG cannot hold a fraction of a row or column.
+    { width: 0.5, height: 2, data: new Uint8Array(4) },
+    { width: 2, height: 0.5, data: new Uint8Array(4) },
     { width: 0, height: 0, data: new Uint8Array(0) }
   ])
     assert.throws(() => write(bitmap, { image: () => wrong }), invalid);
@@ -678,6 +681,7 @@ test('EG05 the factors of a material come back, and what a .glb lacks is named',
     };
   put('water', createStandardMaterial3D(), { shader: createCustomShader3D({ key: 'waves', glsl: 'x' }) });
   put('comic', createToonMaterial3D());
+  put('overlay', createUnlitMaterial3D(), { screenSpace: true });
   put('shiny', createPhongMaterial3D({ shininess: 100 }));
   put('ball', createMatcapMaterial3D({ matcap: new Texture3D(paint(1, 1, () => [1, 2, 3, 255])) }));
   put('fire', createStandardMaterial3D({ blending: 'additive', fog: false, toneMapped: false, depthTest: false }));
@@ -689,6 +693,7 @@ test('EG05 the factors of a material come back, and what a .glb lacks is named',
   for (const pattern of [
     /"water" draws with a shader of its own \(waves\)/,
     /"comic" has toon lighting/,
+    /"overlay" was written without.*screen coordinates/,
     /"shiny" has phong lighting.*roughness 0\.37/,
     /"ball" has matcap lighting.*without the picture/,
     /"fire" was written without.*additive blending, drawing without a depth test, keeping clear of fog and keeping/,
