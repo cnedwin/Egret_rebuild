@@ -505,6 +505,8 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
     assert.match(guide, /toneMapping: 'aces'/);
     assert.match(guide, /standing, arms apart from\s+its body, for a 3D service to rig/);
     assert.match(guide, /"source": "src\/models\/<id>\.ts"/);
+    // A model in code stands on its base; the box that takes its place has its middle where the slot is put.
+    assert.match(guide, /are then the middle\s+of that box: a thing on the ground needs `y` at half its height/);
     // The kit has had curves since its fifth version, and a model may be a file.
     assert.doesNotMatch(guide, /Do not export it|before using them|Build them with the kit/);
     assert.doesNotMatch(guide, /makes a low-poly model|give the figure a stand-in|service .*makes the finished figure/);
@@ -582,6 +584,10 @@ test('a 3D slot shows the .glb its agent exported, and keeps its role, budget an
   assert.deepEqual(slot.exported, { file: 'assets/boat.glb', source: digest });
   assert.deepEqual(modelBudgets(dir), { boat: 12000 });
   assert.deepEqual(slotProblems(dir), []);
+  // Some agents call the kind of a slot its `type`.
+  exportedBoat(dir, { kind: undefined, type: 'model3d', role: 'hero' });
+  assert.equal((await settleStudioArt(dir, { previewId: 'studio-boat' }))[0].url, slot.url);
+  assert.deepEqual(modelBudgets(dir), { boat: 18000 });
 
   // Only a 3D slot shows a model, and a model the creator chose stands before the agent's file.
   exportedBoat(dir, { kind: 'sprite2d' });
@@ -698,6 +704,104 @@ test('a model file that fell behind its module is asked for again, in the build 
   const [chosen] = JSON.parse(fs.readFileSync(path.join(upload, 'wing.game.json'), 'utf8')).slots;
   assert.deepEqual([chosen.url, chosen.source, chosen.exported], [slots[0].url, undefined, undefined]);
   assert.deepEqual(slotProblems(upload), []);
+});
+
+test('a model file a later turn left behind its module is asked for again before Wing plays the game', async t => {
+  const dir = tempDir(t, 'studio-behind-in-build');
+  exportedBoat(dir);
+  let now = Date.now() / 1000;
+  const write = (name, bytes) => {
+    fs.writeFileSync(path.join(dir, name), bytes);
+    now += 60;
+    fs.utimesSync(path.join(dir, name), now, now);
+  };
+  const file = fs.readFileSync(path.join(dir, 'assets/boat.glb'));
+  await settleStudioArt(dir, { previewId: 'boats' });
+  const asked = [];
+  /** An edit played twice, the agent changing the boat after each playtest: the turns that asked for its file. */
+  const studio = async exporting => {
+    asked.length = 0;
+    const outcome = await runStudio({
+      dir,
+      task: 'edit',
+      kind: 'codex',
+      run: async prompt => {
+        asked.push(prompt.split('\n')[0].slice(0, 21));
+        if (/export it again/.test(prompt)) {
+          if (exporting) write('assets/boat.glb', file);
+        } else write('src/models/boat.ts', `export const boat = ${now};\n`);
+        return { ok: true, text: '好了', session: 's' };
+      },
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ shots: [], errors: [] }),
+      previewId: 'boats',
+      rounds: 2,
+      edit: true
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+  };
+  const [again, first, second] = ['Wing could not match ', 'PLAYTEST, round 1. Wi', 'PLAYTEST, round 2. Wi'];
+  await studio(true);
+  assert.deepEqual(asked, ['edit', again, first, again, second, again]);
+  assert.deepEqual(slotProblems(dir), []);
+  // An agent that leaves the file as it is is asked once, and once more when it is next at work on the game.
+  await studio(false);
+  assert.deepEqual(asked, ['edit', again, first, second]);
+  assert.equal(slotProblems(dir).length, 1);
+  await studio(false);
+  assert.deepEqual(asked, ['edit', again, first, second]);
+});
+
+test('a module written with a byte order mark is still the one its model file was exported from', async t => {
+  const dir = tempDir(t, 'studio-export-bom');
+  exportedBoat(dir);
+  const module = path.join(dir, 'src/models/boat.ts');
+  fs.writeFileSync(module, '\uFEFFexport const boat = 1;\n');
+  const before = Date.now() / 1000 - 60;
+  fs.utimesSync(module, before, before);
+  // As each turn ends: Wing takes the mark away, then settles the slots.
+  stripByteOrderMarks(dir);
+  await settleStudioArt(dir, { previewId: 'boats' });
+  assert.deepEqual(slotProblems(dir), []);
+});
+
+test('restoring the default of a slot brings back the file its agent exported, as its code has no model', async t => {
+  const wing = await startWing(t);
+  const dir = path.join(wing.gamesRoot, 'boats');
+  exportedBoat(dir);
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'boats', title: '小船', mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  const [made] = await settleStudioArt(dir, { previewId: 'boats' });
+  const upload = async body => {
+    const answer = await wing.call('/api/projects/boats/slots/boat/upload', body);
+    assert.equal(answer.status, 200, JSON.stringify(answer));
+    return answer.slots[0];
+  };
+  const glb = fs.readFileSync(path.join(dir, 'assets/boat.glb')).toString('base64');
+  const chosen = await upload({ fileName: 'raft.glb', dataUrl: 'data:model/gltf-binary;base64,' + glb });
+  assert.match(chosen.url, /boat-upload-\d+\.glb$/);
+  // An edit made while the creator's model stands there still knows the file.
+  const copy = tempDir(t, 'studio-restore-copy');
+  await prepareStudioEdit({
+    dir: copy,
+    source: dir,
+    previewId: 'copy',
+    projectId: 'boats',
+    mode: '3d',
+    request: '加一盏灯',
+    slots: [chosen]
+  });
+  const { slots } = applyStudioEdit({ dir: copy, target: dir, previewId: 'copy', projectId: 'boats' });
+  assert.equal(slots[0].url, chosen.url);
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }));
+  const restored = await upload({ clear: true });
+  assert.deepEqual([restored.url, restored.file], ['/games-live/boats/assets/boat.glb', 'assets/boat.glb']);
+  assert.deepEqual(restored.exported, made.exported);
+  // Without the file there is nothing to bring back.
+  fs.rmSync(path.join(dir, 'assets/boat.glb'));
+  assert.equal((await upload({ clear: true })).url, null);
 });
 
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {

@@ -60,7 +60,7 @@ export const viewName = slotId => String(slotId).replace(/[^\w.-]/g, '_');
 export function slotBudgets(slots) {
   const budgets = {};
   for (const slot of Array.isArray(slots) ? slots : []) {
-    if (slot?.kind !== 'model3d' || typeof slot.id !== 'string' || !slot.id) continue;
+    if ((slot?.kind ?? slot?.type) !== 'model3d' || typeof slot.id !== 'string' || !slot.id) continue;
     const given = Number.isFinite(slot.budget) && slot.budget > 0 ? Math.round(slot.budget) : 0;
     const budget = given || (Object.hasOwn(MODEL_ROLE_BUDGETS, slot.role) ? MODEL_ROLE_BUDGETS[slot.role] : 0);
     if (budget) budgets[slot.id] = budget;

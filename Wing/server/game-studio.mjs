@@ -810,7 +810,8 @@ ${
 - **A model as a file.** A model in code is next to no download, so it is the usual way. One that is slow to build as
   the game starts may be a file: export it with ${bench.bake},
   and give its slot \`"file": "assets/<id>.glb"\` and \`"source": "src/models/<id>.ts"\`. Leave out its \`fallback\` and
-  the import of that module, and size it by \`width\`, \`height\` and \`depth\`: players download the file alone, the
+  the import of that module, and size it by \`width\`, \`height\` and \`depth\`. Its \`x\`, \`y\` and \`z\` are then the middle
+  of that box: a thing on the ground needs \`y\` at half its height, or it sinks. Players download the file alone, the
   module stays in the project, and once it changes Wing asks for a new export. The answer to the export says what the
   file does not hold. Wing checks a file for its cost alone: finish the model before you export it.
 - **A model sheet** for a prominent figure, when you have an image tool: \`assets/<id>-sheet.png\`, declared as the
@@ -2201,13 +2202,17 @@ function writtenTextFiles(dir) {
 
 /**
  * Takes the byte order mark off the text files an agent wrote. PowerShell on Windows writes one, and `JSON.parse` and
- * Wing's own readers refuse it: a plan that starts with one is not read at all.
+ * Wing's own readers refuse it: a plan that starts with one is not read at all. The file keeps the time the agent wrote
+ * it at, by which a model exported from it since is known as current (`exportRecord`).
  */
 export function stripByteOrderMarks(dir) {
   for (const name of writtenTextFiles(dir)) {
     const file = path.join(dir, name);
     const bytes = fs.readFileSync(file);
-    if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) fs.writeFileSync(file, bytes.subarray(3));
+    if (bytes[0] !== 0xef || bytes[1] !== 0xbb || bytes[2] !== 0xbf) continue;
+    const { atime, mtime } = fs.statSync(file);
+    fs.writeFileSync(file, bytes.subarray(3));
+    fs.utimesSync(file, atime, mtime);
   }
 }
 
@@ -2302,11 +2307,11 @@ function exportSource(dir, named) {
   return { digest: editHash(fs.readFileSync(file)), changedAt: fs.statSync(file).mtimeMs };
 }
 
-/** What `slots.json` holds of the .glb `file` exported for the slot `id` (`exportRecord`). */
+/** What `slots.json` holds of the .glb exported for the slot `id` (`exportRecord`): of `file` alone, when it is given. */
 function keptExport(dir, id, file) {
   const slots = readJson(path.join(dir, 'slots.json'))?.slots;
   const exported = Array.isArray(slots) ? slots.find(slot => slot?.id === id)?.exported : null;
-  return exported?.file === file ? exported : null;
+  return exported && (!file || exported.file === file) ? exported : null;
 }
 
 /**
@@ -2458,13 +2463,36 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
       }
       slots.push({ ...slot, url: `/games-live/${previewId}/${name}` });
     } else {
-      slots.push({ ...slot, url: keptUrl(dir, slot.url, previewId) });
+      const url = keptUrl(dir, slot.url, previewId);
+      // Under a model the creator put in the slot, the file its agent exported stays the slot's default.
+      const exported = isModelSlot(slot) && (slot.glbUrl || url) ? keptExport(dir, slot.id) : null;
+      slots.push({ ...slot, url, ...(exported && { exported }) });
     }
   }
   fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
   fs.writeFileSync(ledgerFile, JSON.stringify(ledger, null, 2));
   fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }, null, 2) + '\n');
   return slots;
+}
+
+/** What the agent is told of a 3D slot whose file was exported before its `source` changed; empty for any other slot. */
+function staleExport(dir, slot) {
+  const file = slotModelFile(dir, slot);
+  const source = file && exportSource(dir, slot.source);
+  if (!source || (keptExport(dir, slot.id, file)?.source ?? source.digest) === source.digest) return '';
+  return (
+    `\`${slot.source}\` has changed since \`${file}\` was exported from it, and the slot \`${slot.id}\` shows ` +
+    'the model as it was: export it again.'
+  );
+}
+
+/** Every slot's `staleExport`. */
+function staleExports(dir) {
+  const slots = readJson(path.join(dir, 'wing.game.json'))?.slots;
+  return (Array.isArray(slots) ? slots : [])
+    .filter(slot => slot && typeof slot.id === 'string')
+    .map(slot => staleExport(dir, slot))
+    .filter(Boolean);
 }
 
 /**
@@ -2490,14 +2518,10 @@ function modelSlotProblems(dir, slot) {
         'to show its model in code.'
     );
   } else if (file && slot.source) {
-    const source = exportSource(dir, slot.source);
-    if (!source) problems.push(`${named} names the source \`${slot.source}\`, which is no module of the game.`);
-    else if ((keptExport(dir, slot.id, file)?.source ?? source.digest) !== source.digest) {
-      problems.push(
-        `\`${slot.source}\` has changed since \`${file}\` was exported from it, and the slot \`${slot.id}\` shows ` +
-          'the model as it was: export it again.'
-      );
-    }
+    if (!exportSource(dir, slot.source))
+      problems.push(`${named} names the source \`${slot.source}\`, which is no module of the game.`);
+    const stale = staleExport(dir, slot);
+    if (stale) problems.push(stale);
   }
   return problems;
 }
@@ -2990,7 +3014,16 @@ export async function runStudio({
   const start = workFingerprint(dir);
   const startFiles = edit && heroBench ? textHashes(dir) : new Map();
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
+  // A model file behind its module is asked for in any case, once a run: the agent makes it again with one command.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
+  for (const problem of staleExports(dir)) knownArt.delete(problem);
+  const repairArt = async (problems, options) => {
+    const art = problems.filter(problem => !knownArt.has(problem));
+    if (!art.length) return;
+    report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
+    await turn(slotRepairPrompt(art), { ...options, step: 'art slots' });
+    for (const problem of staleExports(dir)) knownArt.add(problem);
+  };
   const first = await turn(task, {
     guidePhase: edit ? 'content' : 'prototype',
     images: references,
@@ -3025,7 +3058,8 @@ export async function runStudio({
   };
 
   // The engine's declarations, then what the agent fixed of them, for a few rounds. With `begin`, the rounds are a
-  // session of their own; otherwise they continue the session of the work they check.
+  // session of their own; otherwise they continue the session of the work they check. Last, the model files the work
+  // left behind their modules, which the game and its pictures would show as they were.
   const repairEngine = async (most = engineRounds, { begin = false } = {}) => {
     let checked = await engineCheck();
     for (let round = 1; checked.problems.length && round <= most; round++) {
@@ -3037,6 +3071,7 @@ export async function runStudio({
       if (!fix.ok) break;
       checked = await engineCheck();
     }
+    await repairArt(staleExports(dir));
     return checked;
   };
 
@@ -3242,11 +3277,7 @@ export async function runStudio({
     await turn(undrawnArtPrompt(undrawn), { begin: true, step: 'undrawn art' });
   }
   // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
-  const art = slotProblems(dir).filter(problem => !knownArt.has(problem));
-  if (art.length) {
-    report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
-    await turn(slotRepairPrompt(art), { begin: true, step: 'art slots' });
-  }
+  await repairArt(slotProblems(dir), { begin: true });
   // The heroes come before the checks and the playtests, which then see the models that stay.
   let heroes = null;
   if (heroBench && review && (!edit || writeTests)) {

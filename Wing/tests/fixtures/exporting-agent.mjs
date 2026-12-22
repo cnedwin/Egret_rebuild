@@ -22,7 +22,7 @@ await wingPlay3d({
     game.camera.y = 1;
     game.camera.z = 5;
     game.camera.lookAt(0, 1, 0);
-    wing.slot3d('boat', { width: 2, height: 2, depth: 1 });
+    wing.slot3d('boat', { width: 2, height: 2, depth: 1, y: 1 });
   }
 });
 `;

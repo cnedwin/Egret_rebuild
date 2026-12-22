@@ -2500,7 +2500,11 @@ export async function createWingServer(options = {}) {
           ])
             delete slot[key];
         if (body.clear) {
-          slot.url = null;
+          // The default of a slot whose model the agent exported is that file: the code has no model for it to show.
+          const made = slot.kind === 'model3d' ? slot.exported?.file : null;
+          const kept = made && fs.existsSync(path.join(dir, made));
+          slot.url = kept ? `/games-live/${projectId}/${made}` : null;
+          if (kept) slot.file = made;
           slot.taskId = null;
         } else {
           const m = /^data:([^;]*);base64,(.+)$/s.exec(body.dataUrl || '');
