@@ -4,6 +4,7 @@
 // its file and line; one that never ends is stopped and the next look still works; and no request of a module leaves
 // the page.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -687,8 +688,14 @@ test('a loop that never ends is stopped and named, and the same bench looks at t
 /** A server of this machine and a socket for datagrams on one port, as WebRTC would knock at the second. */
 async function listenOnBoth(server) {
   for (let tries = 0; ; tries++) {
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address();
+    assert.ok(tries < 20, 'a port free for both');
+    // A port at random: the system gives them one after another, and Windows keeps rows of a hundred for itself, for
+    // one kind and not the other.
+    const port = crypto.randomInt(20_000, 60_000);
+    const free = await new Promise(resolve => {
+      server.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => resolve(true));
+    });
+    if (!free) continue;
     const datagrams = dgram.createSocket('udp4');
     const bound = await new Promise(resolve => {
       datagrams.once('error', () => resolve(false));
@@ -696,10 +703,8 @@ async function listenOnBoth(server) {
       datagrams.bind(port, '127.0.0.1');
     });
     if (bound) return { port, datagrams };
-    // Windows keeps ranges of ports for itself, for one kind and not the other.
     datagrams.close();
     await new Promise(resolve => server.close(resolve));
-    assert.ok(tries < 20, 'a port free for both');
   }
 }
 

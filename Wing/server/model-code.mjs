@@ -46,7 +46,7 @@ function task(budget) {
   return `Model one asset of an Egret game in code. Answer with one whole ES module in a code block and nothing else:
 export default function (E) { ...; return root; }
 E is the engine @egret/3d; the module imports nothing else, and finds no network, files or page. Return an E.Object3D or E.Mesh3D that stands on y = 0, +Y up, facing +Z, with a \`name\` on every part. Wing runs the module once, for ${TOLD_SECONDS} seconds at most, and keeps the result as a .glb of at most ${GLB_BYTES / 1024 ** 2} MB.
-Aim for ${budget.toLocaleString('en-US')} triangles; ${MOST_TRIANGLES.toLocaleString('en-US')} are the most. Spend them on the silhouette and on what a player looks at. ${
+Aim for ${Math.min(budget, MOST_TRIANGLES).toLocaleString('en-US')} triangles; ${MOST_TRIANGLES.toLocaleString('en-US')} are the most. Spend them on the silhouette and on what a player looks at. ${
     newer
       ? 'The file holds geometry, vertex colours, material values, textures of pixels made in code, and the clips of { root, clips } when you return that.'
       : 'The file holds geometry, vertex colours and the color, metallic and roughness of a material. It holds no textures, glow, flat shading, shaders, lights or clips.'

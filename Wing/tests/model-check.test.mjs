@@ -267,10 +267,11 @@ test('the budgets of a game are those its slots give, by role or in triangles', 
       { id: 'tree', kind: 'model3d' },
       { id: 'odd', kind: 'model3d', role: 'constructor', budget: 'many' },
       { id: 'icon', kind: 'sprite2d', role: 'hero' },
+      { id: 'wolf', type: 'model3d', role: 'hero' },
       { kind: 'model3d', role: 'hero' },
       null
     ]),
-    { fox: 18000, crate: 900 }
+    { fox: 18000, crate: 900, wolf: 18000 }
   );
   assert.deepEqual([slotBudgets(undefined), slotBudgets({})], [{}, {}]);
 });

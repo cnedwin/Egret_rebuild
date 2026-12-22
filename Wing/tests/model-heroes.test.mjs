@@ -625,6 +625,7 @@ test('the heroes are chosen by their role, else the figures the first shot names
   // A model a 3D service made, or the creator accepted from a preview, has its address here alone.
   assert.deepEqual(ids([slot('a', 'hero', { url: null, glbUrl: '/games-live/g/assets/design-1.glb' })]), []);
   assert.deepEqual(ids([{ id: 'face', kind: 'sprite2d', role: 'hero' }]), []);
+  assert.deepEqual(ids([{ id: 'knight', type: 'model3d', role: 'hero' }]), ['knight']);
   const shot = JSON.stringify([{ slot: 'guard' }, { slot: 'witch' }, { slot: 'tower' }]);
   assert.deepEqual(ids([...figures, slot('tower', 'scenery')], shot), ['witch', 'guard']);
   assert.deepEqual(ids(figures), []);
