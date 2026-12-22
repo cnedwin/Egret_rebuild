@@ -433,13 +433,13 @@ function apiExcerpt(mode, engineDir) {
 
 /**
  * Whether an edit asks for something to look better in words that name no mechanism: "再精细一点", "more realistic". A
- * clause about what is no model, such as a button, the sky or a movement, does not count. 小丑 is a clown, so 丑 counts
+ * clause about what is no model, such as a button, the sky, a movement or the story, does not count. 小丑 is a clown, so 丑 counts
  * after 太, 很 or 好 alone.
  */
 const BETTER_LOOK =
   /精细|精致|细致|逼真|写实|[更再够太]真实|真实(?:一点|一些|感)|好看|漂亮|难看|[太很好]丑|粗糙|简陋|细节(?:再?多|更多|太少|不够|丰富)|(?:更多|加点|加些)细节|\b(?:finer|nicer|prettier|ugly|lifelike|more (?:real|realistic|refined|detail|detailed)|better[- ]looking|look(?:s|ing)? (?:better|nicer|finer|cheap|crude|rough|plain|too \w+))\b/i;
 const NO_MODEL =
-  /按钮|界面|菜单|图标|文字|字体|立绘|头像|图片|背景|天空|水面|海面|灯光|光照|阴影|特效|粒子|动作|动画|声音|音乐|镜头|\b(?:buttons?|menus?|ui|hud|icons?|fonts?|text|portraits?|backgrounds?|sky|water|lighting|shadows?|effects?|particles?|animations?|motion|sounds?|music|camera)\b/i;
+  /按钮|界面|菜单|标题|图标|文字|字体|写得|立绘|头像|图片|背景|天空|水面|海面|下雨|下雪|天气|昼夜|灯光|光照|阴影|特效|粒子|爆炸|动作|动画|声音|音效|音乐|镜头|剧情|故事|对话|台词|教程|排行|关卡设计|规则|玩法|难度|数值|手感|物理|\b(?:buttons?|menus?|ui|hud|titles?|icons?|fonts?|text|portraits?|backgrounds?|sky|weather|water|lighting|shadows?|effects?|particles?|explosions?|animations?|motion|sounds?|music|camera|story|plot|dialogues?|tutorials?|leaderboards?|level design|rules?|gameplay|difficulty|balance|controls|physics|ai)\b/i;
 const asksForLook = request =>
   request.split(/[，,。.！!？?；;\n]/).some(clause => BETTER_LOOK.test(clause) && !NO_MODEL.test(clause));
 

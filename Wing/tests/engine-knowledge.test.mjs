@@ -300,6 +300,8 @@ test('an edit that asks a 3D game for better looks gets the modelling card, and 
         'make the car more realistic',
         'The trees should be better looking',
         'Make the boat look better',
+        '城堡的效果再真实一点',
+        'the rain barrel needs more detail',
         'The dragon looks too simple, give it more detail',
         // Two that the words for motion and for imported models have always selected it by.
         '让主角的挥剑动作更真实',
@@ -312,7 +314,22 @@ test('an edit that asks a 3D game for better looks gets the modelling card, and 
         'Make the menu look better on a phone',
         '主角跑得更快一点',
         '把画面调亮一点，阴影再柔和些',
-        '水面做得更真实'
+        '水面做得更真实',
+        '把难度调得更真实',
+        '让战斗手感更真实',
+        '金币音效更真实一点',
+        '剧情更精细一些，对话写得更细致一点',
+        '关卡设计更精细',
+        '物理效果真实一点',
+        '下雨的效果做得更真实',
+        '把标题改得更好看',
+        'make the story more detailed',
+        'make the physics more realistic',
+        'make the enemy AI more realistic',
+        'the tutorial needs more detail',
+        'make the leaderboard nicer',
+        'make the explosion look better',
+        'add more detailed rules'
       ]
     },
     '2d': {
