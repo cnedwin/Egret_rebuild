@@ -688,6 +688,24 @@ test('worlds with a mirror, a sky and levels of detail draw as well',async()=>{
   assert.equal(game.frame().length,3);
   assert.deepEqual([...game.reports].sort(),['reflection-left-out','toon-as-rough-standard']);
 
+  // Like tiles that show one mirror stay separate draws, and each of them casts its shadow.
+  const wet = await open((scene,camera)=>{
+    camera.setPosition(0,6,12);
+    camera.lookAt(0,0,0);
+    const pond = scene.addChild(createWater3D({reflective:true})), material = standard(), shape = box();
+    material.reflectionMap=pond.reflection.texture;
+    for (let i=0; i<20; i++) scene.addChild(new Mesh3D(shape,material)).setPosition(i%5-2,1+i/9,i/5-2).castShadow=true;
+    const sun = scene.addChild(createDirectionalLight3D({castShadow:true})).setPosition(2,12,4);
+    sun.lookAt(0,0,0);
+    return {sun};
+  });
+  const packet = wet.encode(), view = new DataView(packet.buffer,packet.byteOffset), word = at => view.getUint32(at,true);
+  // The lane of the lights holds one byte for each draw, and its lowest bit marks a caster.
+  let lane = packet.length-word(8)-(word(16)>>>16)+16;
+  while (word(lane) !== 0x3154494c) lane+=8+word(lane+4);
+  const flags = lane+8+128+28*word(lane+12);
+  assert.equal(packet.subarray(flags,flags+21).filter(flag=>flag&1).length,20);
+
   const shader = standard();
   shader.shader=createCustomShader3D({key:'unknown',glsl:'vec4 customFragment(vec4 c,vec3 w,vec3 n,vec2 u){return c;}'});
   shader.clearcoat=1;

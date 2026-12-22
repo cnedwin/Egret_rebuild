@@ -973,16 +973,13 @@ function objectAdapter(report) {
       if (!water && material.transmission>0) needs.push('glass');
     } else if (material.transmission>0 && lit && (!single ||
         ((state.mirrored || inView(mesh,state.camera)) && ++state.panes>THIN_GLASS))) needs.push('glass');
-    // Meshes that repeat a mirrored surface must not fold into one instance group, which cannot carry the mirror.
+    // Eight like meshes fold into one instance group, which cannot carry the mirror. Every seven get a copy of the material.
     if (material.reflectionMap) {
       if (!single) needs.push('mirror');
       else {
         const key = shape.id+':'+material.id, before = state.mirrors.get(key) ?? 0;
         state.mirrors.set(key,before+1);
-        if (before>=7) {
-          set(mesh,'renderOrder',mesh.renderOrder+Math.floor(before/7)*1e-6);
-          set(mesh,'castShadow',false);
-        }
+        if (before>=7) needs.push('copy '+Math.floor(before/7));
       }
     }
     if (needs.length) {
