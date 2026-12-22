@@ -66,13 +66,14 @@ import { releaseLine } from './release-kit.mjs';
 import { insightPrompt, liveInsights } from './live-insights.mjs';
 import { reviewLine } from './game-review.mjs';
 import { consistencyLine } from './game-quality.mjs';
+import { heroesLine, heroRounds, putBackOpenRound } from './model-heroes.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
 import { slotBudgets } from './model-check.mjs';
 import { createModelAgent } from './model-studio.mjs';
 import { cliModelsNote } from './model-cli.mjs';
-import { playtestGame } from './playtest.mjs';
+import { findBrowser, playtestGame } from './playtest.mjs';
 import {
   BuildStopped,
   buildKeepsWork,
@@ -1104,17 +1105,44 @@ export class AgentOrchestrator {
       },
       // Whether the agent's environment works, checked without a model before a paused build goes on.
       checkEnvironment: () => this.checkAgentEnvironment(cli, dir),
-      review: (prompt, { images = [], label = '' } = {}) => {
-        // A model reached by its API has no tools to read the folder with: it is not asked to review.
-        if (cli.kind === 'model')
-          return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
+      // What a hero is looked at with. A model reached by its API that sees no pictures cannot judge or improve one.
+      heroBench:
+        looks && (cli.kind !== 'model' || this.byok.seesPictures())
+          ? {
+              // Wing's own pictures are not of the allowance of a turn, which begins anew.
+              look: async request => {
+                looks.turn();
+                return (await looks.look(request)).result;
+              },
+              rounds: () => heroRounds(this.byok.loadRawConfig?.()),
+              missing: findBrowser() ? '' : '这台电脑上没有找到 Edge、Chrome 或 Chromium，看不到模型的样子'
+            }
+          : null,
+      // With `folder`, the reviewer is asked of the pictures that lie there and of nothing else.
+      review: async (prompt, { images = [], label = '', folder = '' } = {}) => {
+        // A model reached by its API has no tools to read the game with: it is asked of pictures alone.
+        if (cli.kind === 'model') {
+          if (!folder) return { ok: false, error: 'no review by a model reached by its API' };
+          tell('cli', label, { turn: 'build' });
+          try {
+            const answer = await this.byok.generateMultimodalText({
+              systemPrompt: DESIGN_PARTNER_ROLE,
+              userPrompt: prompt,
+              attachments: images.map(pictureAttachment)
+            });
+            return answer?.text ? { ok: true, text: answer.text } : { ok: false, error: '没有回答' };
+          } catch (error) {
+            return { ok: false, error: String(error?.message || error).split('\n')[0] };
+          }
+        }
         const choice = agentChoice(raw, cli.id, 'review', undefined, images.length > 0);
-        tell('review', label || `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
-          turn: 'review',
+        // A look at a model while the game is built is a part of building it, and not the review of the whole game.
+        tell(folder ? 'cli' : 'review', label || `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
+          turn: folder ? 'build' : 'review',
           model: choice.model || '',
           effort: choice.effort || ''
         });
-        return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, dir, {
+        return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, folder || dir, {
           write: false,
           images,
           ...choice,
@@ -1826,6 +1854,7 @@ export class AgentOrchestrator {
             balanceLine(studio?.tests),
             readinessLine(studio?.readiness),
             studio?.complete ? releaseLine(dir) : '',
+            heroesLine(studio?.heroes),
             reviewLine(studio?.review),
             consistencyLine(studio?.consistency),
             studio
@@ -1863,6 +1892,8 @@ export class AgentOrchestrator {
    */
   async adoptStudioFolder(checkpoint) {
     const dir = checkpoint?.dir;
+    // A hero's model that was being changed when Wing was closed is put back as it was.
+    if (dir) putBackOpenRound(dir);
     const plan = dir ? readStudioPlan(dir) : null;
     if (!plan)
       throw new WingAiError('BUILD_NOT_RESUMABLE', '这次制作的工作文件夹已经不在，或者还没有计划，无法接着做', []);

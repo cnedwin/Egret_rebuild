@@ -53,6 +53,7 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { gameKinds } from './gene-fit.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
+import { polishHeroes } from './model-heroes.mjs';
 import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { projectTables, slotCalls, slotReached, slotStageUrl, tableWords } from './play-preview.mjs';
@@ -179,11 +180,13 @@ const LARGE_SESSION_NOTE = `This is a new session: the one before it grew too la
 /**
  * How long each await of the studio may take before Wing goes on without it: a turn of the agent (which ends itself
  * well before, and a stalled one sooner, `build-jobs.mjs`), a playtest, the engine check and the rule tests. Each has a
- * limit of its own inside; these hold if that one does not.
+ * limit of its own inside; these hold if that one does not. No round on a hero's model begins after `heroes`.
  */
 export const STUDIO_DEADLINES = {
   turn: 2 * 60 * 60_000,
   review: 2 * 60 * 60_000,
+  look: 2 * 60_000,
+  heroes: 45 * 60_000,
   playtest: 10 * 60_000,
   engine: 10 * 60_000,
   tests: 10 * 60_000
@@ -2644,6 +2647,9 @@ export async function runStudio({
   // A reviewer that did not build the game (`review(prompt, { images })`, a fresh session that only reads); null runs
   // no review.
   review = null,
+  // What the heroes of a 3D game are looked at and improved with before the playtests (`polishHeroes`); null leaves
+  // them as they were built.
+  heroBench = null,
   // Whether the reviewer also reads the documents, data and tests against the code once the game is whole, and the
   // builder fixes what it lists (`studioConsistencyReview`: `whole`, `all` or `off`; `game-quality.mjs`).
   consistencyReview = CONSISTENCY_REVIEW_DEFAULT,
@@ -2824,10 +2830,20 @@ export async function runStudio({
       timedOut: true,
       error: `规则测试 ${minutes(deadlines.tests)} 分钟没有跑完`
     }));
+  // The reviewer's turns end in time, as the builder's do.
+  const reviewTurn = async (prompt, options) => {
+    const answer = await withDeadline(review(prompt, options), deadlines.review, () => ({
+      ok: false,
+      error: `评审 ${minutes(deadlines.review)} 分钟没有结束`
+    }));
+    if (answer?.ran) worked.push({ phase: 'review', ...answer.ran });
+    return answer;
+  };
   // The pictures of a playtest as the agent reaches them in its folder: made small, as it is shown them.
   const agentNames = files =>
     files.map(file => path.relative(dir, pictureForAgent(file, dir)).split(path.sep).join('/'));
   const start = workFingerprint(dir);
+  const startFiles = edit && heroBench ? textHashes(dir) : new Map();
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
   const first = await turn(task, {
@@ -3086,6 +3102,35 @@ export async function runStudio({
     report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
     await turn(slotRepairPrompt(art), { begin: true, step: 'art slots' });
   }
+  // The heroes come before the checks and the playtests, which then see the models that stay.
+  let heroes = null;
+  if (heroBench && review && (!edit || writeTests)) {
+    const style = stylePicture(dir);
+    heroes = await polishHeroes({
+      dir,
+      slots: readJson(path.join(dir, 'slots.json'))?.slots ?? [],
+      style: style && pictureForAgent(style, dir),
+      bench: {
+        ...heroBench,
+        look: request =>
+          withDeadline(heroBench.look(request), deadlines.look, () => ({ ok: false, error: 'It took too long.' }))
+      },
+      review: reviewTurn,
+      build: (prompt, { images, step }) =>
+        turn(prompt, {
+          phase: 'build',
+          begin: true,
+          step,
+          images: SEEING_AGENTS.includes(kind) ? images : []
+        }),
+      report,
+      until: Date.now() + deadlines.heroes,
+      changed: files => {
+        const now = textHashes(dir);
+        return files.some(file => now.get(file) !== startFiles.get(file));
+      }
+    });
+  }
   report('check', '🔍 正在按白鹭引擎 7 的类型声明检查代码…');
   let engine = await repairEngine(engineRounds, { begin: true });
   if (runTests) report('check', '🧪 正在运行游戏的规则测试…');
@@ -3183,15 +3228,6 @@ export async function runStudio({
         images: SEEING_AGENTS.includes(kind) ? files : []
       };
     };
-    // The reviewer's turns end in time, as the builder's do.
-    const reviewTurn = async (prompt, options) => {
-      const answer = await withDeadline(review(prompt + guideFor('delivery'), options), deadlines.review, () => ({
-        ok: false,
-        error: `评审 ${minutes(deadlines.review)} 分钟没有结束`
-      }));
-      if (answer?.ran) worked.push({ phase: 'review', ...answer.ran });
-      return answer;
-    };
     // Keep the original player intent through both repairs, even if a builder edits the design.
     const moments = plannedMoments || playerMoments(dir);
     const firstPictures = reviewPictures(lastSeen, moments);
@@ -3203,7 +3239,8 @@ export async function runStudio({
       ...journeyLines(lastSeen.journey).slice(1)
     ];
     const asked = await reviewTurn(
-      reviewPrompt({ seen: lastSeen, findings, names: first.names, moments, pictures: firstPictures }),
+      reviewPrompt({ seen: lastSeen, findings, names: first.names, moments, pictures: firstPictures }) +
+        guideFor('delivery'),
       {
         images: first.images
       }
@@ -3249,7 +3286,8 @@ export async function runStudio({
       const pictures = recheckPictures(seen, priorBuild, moments);
       const again = shown(pictures);
       const checked = await reviewTurn(
-        recheckPrompt({ issues: recheckIssues, seen, names: again.names, said, moments, pictures }),
+        recheckPrompt({ issues: recheckIssues, seen, names: again.names, said, moments, pictures }) +
+          guideFor('delivery'),
         {
           images: again.images
         }
@@ -3304,6 +3342,7 @@ export async function runStudio({
     // How large each session's log was after each turn, where Wing could find it.
     sessionLogs,
     design: designSummary(dir),
+    ...(heroes ? { heroes } : {}),
     ...(reviewed ? { review: reviewed } : {}),
     ...(consistency ? { consistency } : {}),
     ...(!edit || writeTests

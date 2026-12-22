@@ -531,6 +531,7 @@ export default function App() {
       preferredAudioProvider: status.preferredAudioProvider || 'auto',
       studioOn: status.studio?.on !== false,
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
+      studioHeroRounds: status.studio?.heroRounds ?? 2,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
       studioFreshSessions: status.studio?.freshSessions === true,
       studioStallMinutes: status.studio?.stallMinutes ?? 20,
@@ -3177,6 +3178,7 @@ export default function App() {
         preferredAudioProvider: byokDraft.preferredAudioProvider,
         studio: byokDraft.studioOn !== false,
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
+        studioHeroRounds: byokDraft.studioHeroRounds ?? 2,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
         studioFreshSessions: byokDraft.studioFreshSessions === true,
         studioStallMinutes: byokDraft.studioStallMinutes ?? 20,
@@ -7189,6 +7191,22 @@ export default function App() {
                             {[0, 1, 2, 3, 4].map(rounds => (
                               <option key={rounds} value={rounds}>
                                 {rounds ? `${rounds} 轮` : '不试玩'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          主角模型打磨（3D 游戏）
+                          <select
+                            data-testid="studio-hero-rounds"
+                            title="整个游戏搭好后，请没有参与制作的评审看主角模型的照片挑毛病，再请 AI 改；更好的一版留下。最多两个主角，会多花一些时间"
+                            value={byokDraft.studioHeroRounds ?? 2}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioHeroRounds: Number(e.target.value) })}
+                          >
+                            {[0, 1, 2].map(rounds => (
+                              <option key={rounds} value={rounds}>
+                                {rounds ? `最多 ${rounds} 轮` : '关'}
                               </option>
                             ))}
                           </select>

@@ -68,6 +68,10 @@ const ALLOWED = {
   'model-check.mjs': [7, "Pictures of a model check in the check's output folder."],
   'model-cli.mjs': [1, "A turned picture written back into a game's assets."],
   'model-design.mjs': [2, "Exclusive creates of a design's pictures and its drafted model."],
+  'model-heroes.mjs': [
+    2,
+    "Pictures of a hero's versions and the mark of an open round, in the studio's own folder of a build."
+  ],
   'model-kit.mjs': [2, "The generated model kit source of a 3D game, written only when it is Wing's own earlier text."],
   'model-look-client.mjs': [
     1,
