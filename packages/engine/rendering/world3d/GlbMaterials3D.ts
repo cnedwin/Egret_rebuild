@@ -16,7 +16,7 @@ import type { Texture3D, TextureColorSpace3D, TextureFilter3D, TextureWrap3D } f
 export interface GlbLoss3D {
   /** What it belongs to. */
   readonly kind: 'node' | 'mesh' | 'attribute' | 'morph' | 'skin' | 'material' | 'texture' | 'animation';
-  /** The name of that node, geometry, material, texture or clip; empty when it has none. */
+  /** The name of that node, geometry, morph target, material, texture or clip; empty when it has none. */
   readonly name: string;
   /** What was left out or changed, and why, as whole sentences. */
   readonly message: string;

@@ -636,6 +636,27 @@ test('EG08 morph targets and their clips come back, one weight for each target',
   mixer.update(0.7);
   near(find('b').morphWeights, [1, 0, 0.5]);
   asset.dispose();
+
+  // A target of normals alone still says that it moves no position: some readers would take the vertices for its steps.
+  const bent = createBoxGeometry3D();
+  bent.setMorphTargets([{ name: 'shade', normal: new Float32Array(bent.vertexCount * 3).fill(0.1) }]);
+  const shaded = await roundTrip(new Mesh3D(bent, material)),
+    [target] = shaded.glb.json.meshes[0].primitives[0].targets;
+  assert.ok(target.NORMAL !== undefined && shaded.glb.accessor(target.POSITION).every(value => value === 0));
+  shaded.asset.dispose();
+
+  // Targets made for the vertices the geometry had before move nothing, and keep their place among the weights.
+  const fewer = new Geometry3D().setAttribute('position', new Attribute3D(new Float32Array(12), 3));
+  fewer.setMorphTargets([{ name: 'old', position: new Float32Array(12).fill(1) }]);
+  fewer.setAttribute('position', new Attribute3D(new Float32Array(9), 3));
+  const stale = await roundTrip(new Mesh3D(named(fewer, 'cut'), material));
+  assert.deepEqual(
+    stale.lost.map(({ kind, name }) => [kind, name]),
+    [['morph', 'old']]
+  );
+  said(stale.lost, /"old" of the geometry "cut".*4 vertices.*has 3/);
+  assert.ok(stale.asset.geometries[0].morphTargets[0].position.every(value => value === 0));
+  stale.asset.dispose();
 });
 
 test('EG09 clips keep their length, share their keys, and say what they could not move', async () => {

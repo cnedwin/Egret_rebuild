@@ -305,13 +305,30 @@ class GlbExporter3D {
     if (targets === undefined) {
       const add = (values: Float32Array | undefined): number | undefined =>
         values && this.out.accessor(values, 'VEC3', 'morph target data', { target: GLB_VERTICES, bounds: true });
+      const { vertexCount } = geometry;
       targets = geometry.morphTargets.map(target => {
-        const POSITION = add(target.position),
-          NORMAL = normals ? add(target.normal) : undefined;
-        // A target must move something: one that moves nothing is written as zeros, which take no bytes.
-        return POSITION === undefined && NORMAL === undefined
-          ? { POSITION: this.out.zeros(geometry.vertexCount) }
-          : { POSITION, NORMAL };
+        // Positions may have been replaced by more or fewer after the targets were made for them.
+        const made = (target.position ?? target.normal)?.length,
+          fits = made === undefined || made === vertexCount * 3;
+        if (!fits)
+          this.#lose(
+            'morph',
+            target.name,
+            glbCalled('morph target', target.name) +
+              ' of ' +
+              glbCalled('geometry', geometry.name, true) +
+              ' was written so that it moves nothing: it was made for ' +
+              made / 3 +
+              ' vertices, and the geometry has ' +
+              vertexCount +
+              '.'
+          );
+        // Positions that do not move are written as zeros, which take no bytes: a target must move something, and some
+        // readers take the vertices themselves for the steps of a target that names only normals.
+        return {
+          POSITION: (fits ? add(target.position) : undefined) ?? this.out.zeros(vertexCount),
+          NORMAL: fits && normals ? add(target.normal) : undefined
+        };
       });
       this.#targets.set(key, targets);
     }
