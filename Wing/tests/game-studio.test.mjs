@@ -702,6 +702,65 @@ test('a model file that fell behind its module is asked for again, in the build 
   assert.deepEqual(slotProblems(upload), []);
 });
 
+test('a model file a later turn left behind its module is asked for again before Wing plays the game', async t => {
+  const dir = tempDir(t, 'studio-behind-in-build');
+  exportedBoat(dir);
+  let now = Date.now() / 1000;
+  const write = (name, bytes) => {
+    fs.writeFileSync(path.join(dir, name), bytes);
+    now += 60;
+    fs.utimesSync(path.join(dir, name), now, now);
+  };
+  const file = fs.readFileSync(path.join(dir, 'assets/boat.glb'));
+  await settleStudioArt(dir, { previewId: 'boats' });
+  const asked = [];
+  /** An edit played twice, the agent changing the boat after each playtest: the turns that asked for its file. */
+  const studio = async exporting => {
+    asked.length = 0;
+    const outcome = await runStudio({
+      dir,
+      task: 'edit',
+      kind: 'codex',
+      run: async prompt => {
+        asked.push(prompt.split('\n')[0].slice(0, 21));
+        if (/export it again/.test(prompt)) {
+          if (exporting) write('assets/boat.glb', file);
+        } else write('src/models/boat.ts', `export const boat = ${now};\n`);
+        return { ok: true, text: '好了', session: 's' };
+      },
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ shots: [], errors: [] }),
+      previewId: 'boats',
+      rounds: 2,
+      edit: true
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+  };
+  const [again, first, second] = ['Wing could not match ', 'PLAYTEST, round 1. Wi', 'PLAYTEST, round 2. Wi'];
+  await studio(true);
+  assert.deepEqual(asked, ['edit', again, first, again, second, again]);
+  assert.deepEqual(slotProblems(dir), []);
+  // An agent that leaves the file as it is is asked once, and once more when it is next at work on the game.
+  await studio(false);
+  assert.deepEqual(asked, ['edit', again, first, second]);
+  assert.equal(slotProblems(dir).length, 1);
+  await studio(false);
+  assert.deepEqual(asked, ['edit', again, first, second]);
+});
+
+test('a module written with a byte order mark is still the one its model file was exported from', async t => {
+  const dir = tempDir(t, 'studio-export-bom');
+  exportedBoat(dir);
+  const module = path.join(dir, 'src/models/boat.ts');
+  fs.writeFileSync(module, '\uFEFFexport const boat = 1;\n');
+  const before = Date.now() / 1000 - 60;
+  fs.utimesSync(module, before, before);
+  // As each turn ends: Wing takes the mark away, then settles the slots.
+  stripByteOrderMarks(dir);
+  await settleStudioArt(dir, { previewId: 'boats' });
+  assert.deepEqual(slotProblems(dir), []);
+});
+
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {
   const dir = tempDir(t, 'studio-slot-check');
   fs.mkdirSync(path.join(dir, 'src', 'scenes'), { recursive: true });
