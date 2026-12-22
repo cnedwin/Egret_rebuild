@@ -778,10 +778,11 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
     set(m,'roughness',m.roughness+coat*Math.min(0,clamp(m.clearcoatRoughness,.045,1,.1)-m.roughness));
   }
   if (standard && m.sheen>0) {
-    // Cloth scatters light toward the viewer at its edges. A quarter of it, spread evenly, is the share that comes
-    // closest over a whole object. A map multiplies the color, so a mapped surface could not add it evenly.
+    // Cloth scatters light toward the viewer at its edges. A tenth of it, spread evenly, comes closest over a whole ball
+    // under suns from the front to the side and weak to strong ambient light. A quarter is too pale, most of all for
+    // dark cloth. A map multiplies the color, so a mapped surface could not add it evenly.
     report('sheen-as-base');
-    const lift = .25*clamp(m.sheen,0,1)*(1-m.metallic);
+    const lift = .1*clamp(m.sheen,0,1)*(1-m.metallic);
     if (!m.map && !m.vertexColors) set(m,'color',Float32Array.from(m.color,(value,i)=>
       Math.max(value,Math.min(1,value+lift*clamp(m.sheenColor[i],0,1)))));
   }

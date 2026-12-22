@@ -182,7 +182,7 @@ test('sheen lifts an even base color a little, and leaves a mapped one alone',as
     return one(material);
   };
   const plain = await cloth();
-  near(plain.draw.color,[.4,.3,1]);
+  near(plain.draw.color,[.28,.24,.98]);
   assert.deepEqual(plain.reports,['sheen-as-base']);
   near((await cloth({map:image()})).draw.color,[.2,.2,.9]);
 });
