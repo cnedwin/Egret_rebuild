@@ -13,7 +13,7 @@
 | [RSDK 1.2.0](rsdk-developer-preview.md) | 适用于引擎 7.3.2。使用引擎 7.3.1 的项目请保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。 |
 | [白鹭游戏服务器（EGS）0.8.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.1。 |
-| [龙骨 7.1.1](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.1/Bones/README.zh-CN.md) | 用待机姿势确定角色显示范围，避免大型出招特效让主体缩小。 |
+| [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.zh-CN.md) | 新 Web 工程默认使用白鹭 7.3.2。仅当 RES 声明了受支持的独立 KTX2 图片时，才附带 Basis 转码器。支持的 DragonBones 5.x 资源按组转为龙骨 7.1.1 或保留兼容播放，并记录原因。 |
 
 选择目标平台时，以下三项仍需留意。

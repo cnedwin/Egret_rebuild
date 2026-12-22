@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Egret Bones 7.1.2 updates installation examples for Engine 7.4.0",
+    "body": "The standalone player still works without Wing or the engine. The Mesh2D examples now pair Bones with Engine 7.4.0. When using the GitHub mirror, route only the `@cnedwin` scope to GitHub Packages so npm can fetch the engine from the public registry. Playback code and type declarations are unchanged from 7.1.1."
+  },
+  "zh": {
+    "title": "龙骨 7.1.2 更新白鹭引擎 7.4.0 的安装示例",
+    "body": "独立播放器仍可脱离 Wing 和引擎使用。Mesh2D 示例现在搭配白鹭引擎 7.4.0。使用 GitHub 镜像时，只把 `@cnedwin` 指向 GitHub Packages，让 npm 从公共源获取引擎。播放器代码与类型声明沿用 7.1.1。"
+  }
+}
