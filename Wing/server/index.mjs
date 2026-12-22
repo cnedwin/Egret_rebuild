@@ -3381,7 +3381,10 @@ export async function createWingServer(options = {}) {
       if (['MODEL_PLACEHOLDER_BLOCKED', 'MODEL_PROVIDER_UNAVAILABLE', 'MODEL_PLAN_INVALID'].includes(err?.code)) {
         sendJson(res, err.code === 'MODEL_PLAN_INVALID' ? 502 : 409, {
           code: err.code,
-          error: err.code === 'MODEL_PLAN_INVALID' ? '模型方案无效，请调整描述后重试。' : err.message
+          error:
+            err.code === 'MODEL_PLAN_INVALID'
+              ? `模型方案无效${err.reason ? '：' + err.reason : ''}。请调整描述后重试。`
+              : err.message
         });
         return;
       }
