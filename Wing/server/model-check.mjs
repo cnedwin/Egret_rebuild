@@ -1410,14 +1410,7 @@ export async function loadModelFiles({ limit = 8, time = 15000 } = {}) {
   const slots = controller.wing?.slots || {};
   for (const id of pending) reasons[id] = 'its file had not loaded';
   const until = performance.now() + time;
-  // A mesh of the file is known among the game's by its counts, as every thing that shows the file shares them.
-  const mark = node => (node.geometry ? `${node.geometry.vertexCount} ${node.geometry.drawCount}` : '');
-  const marksOf = root => {
-    const marks = [];
-    root?.traverse?.(node => mark(node) && marks.push(mark(node)));
-    return marks;
-  };
-  const world = marksOf(controller.runtime?.rawGame?.scene);
+  const shown = controller.getSlotModels();
   for (const id of ready) {
     if (files.some(file => file.slotId === id)) continue;
     const left = until - performance.now();
@@ -1431,14 +1424,9 @@ export async function loadModelFiles({ limit = 8, time = 15000 } = {}) {
         timer = setTimeout(() => refuse(new Error('it took too long to load')), left);
       });
       const { scene } = await Promise.race([load(slots[id]), late]);
-      const marks = marksOf(scene);
-      const times = list => list.filter(each => each === marks[0]).length;
-      files.push({
-        slotId: id,
-        thing: scene,
-        count: Math.max(1, Math.round(times(world) / (times(marks) || 1))),
-        file: true
-      });
+      // The things of a kind each have a slot of their own and show the file of their kind's.
+      const count = shown.reduce((sum, model) => sum + (model.source === id ? model.count : 0), 0);
+      files.push({ slotId: id, thing: scene, count, file: true });
     } catch (error) {
       reasons[id] = `its file could not be read: ${String(error?.message || error).split('\n')[0]}`;
     } finally {

@@ -132,6 +132,21 @@ export function studs() {
 }
 export const line = () => new Mesh3D(createGeometry3D({ positions: [0, 0, 0, 1, 1, 1], topology: 'lines' }), createStandardMaterial3D());
 `,
+  'src/models/shut.ts': `import { createBoxGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+/** A ball shut in a chest that no side shows. */
+export default function shut() {
+  const root = new Object3D();
+  const add = (name, geometry, y) => {
+    const mesh = new Mesh3D(geometry, createStandardMaterial3D({ color: 0x806040 }));
+    mesh.name = name;
+    mesh.setPosition(0, y, 0);
+    root.addChild(mesh);
+  };
+  add('chest', createBoxGeometry3D({ width: 1, height: 1, depth: 1 }), 0.5);
+  add('ball', createSphereGeometry3D({ radius: 0.2, widthSegments: 48, heightSegments: 48 }), 0.5);
+  return root;
+}
+`,
   'src/models/lone.ts': `export class Lone {}
 export const SPEED = 3;
 `,
@@ -521,6 +536,23 @@ test(
     assert.match(flat.error, /^src\/models\/kits\.ts:7:\d+: model3d: /);
   }
 );
+
+test('a look names a part no side shows, and holds a model to the budget of its slot', options, async () => {
+  const file = path.join(dir, 'wing.game.json');
+  const codes = async () => {
+    const seen = await look({ model: 'src/models/shut.ts' }, { picture: false });
+    assert.equal(seen.ok, true, seen.error);
+    return seen.models[0].problems.map(({ code, parts }) => [code, ...parts]);
+  };
+  // Without a slot the model has the budget of any other.
+  assert.deepEqual(await codes(), [['HIDDEN', 'ball'], ['OVER_BUDGET']]);
+  try {
+    fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'shut', kind: 'model3d', role: 'hero' }] }));
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
 
 test('what a look leaves out of its lists it says, and only that', options, async () => {
   const seen = await look({ model: 'src/models/many.ts', name: 'studs' }, { picture: false });

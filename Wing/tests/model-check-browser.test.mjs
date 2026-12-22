@@ -343,13 +343,14 @@ test('a hero of a hundred thousand triangles is checked while Wing goes on answe
 test('a model from a file is told by its cost and drawn, and one still loading is named', { skip }, async t => {
   const page = await stage(t, async () => {
     const load = E.loadGltfFromUrl3D;
-    const { scene } = await load('/ship.glb');
-    const world = new E.Scene3D();
-    for (let i = 0; i < 3; i++) world.addChild(scene.clone(true));
     window.__wingController = {
       getModelStatus: () => ({ ready: ['ship', 'lost'], pending: ['whale'] }),
+      getSlotModels: () => [
+        { slotId: 'ship', source: 'ship', count: 1 },
+        { slotId: 'ship-red', source: 'ship', count: 2 }
+      ],
       wing: { slots: { ship: '/ship.glb', lost: '/nowhere.glb', whale: '/whale.glb' } },
-      runtime: { loadGltf: load, rawGame: { scene: world } }
+      runtime: { loadGltf: load }
     };
     show({ crate: mesh('crate', E.createBoxGeometry3D({}), E.createStandardMaterial3D({})) });
   });

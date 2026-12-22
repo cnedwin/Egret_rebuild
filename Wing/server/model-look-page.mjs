@@ -1158,7 +1158,7 @@ function lostIn(file, model, triangles) {
   compare('morph targets', morphs, primitives.filter(p => p.targets).length, 'mesh');
   compare('animation clips', model.clips.length, (json.animations ?? []).length, 'clip');
   if (lines) lost.push(`lines and points (${plural(lines, 'mesh', 'meshes')})`);
-  if (lights) lost.push(`lights (${lights})`);
+  if (lights && !json.extensionsUsed?.includes('KHR_lights_punctual')) lost.push(`lights (${lights})`);
   if (triangles > model.triangles)
     lost.push(
       `what is hidden now, or another level of detail: its ${plural(triangles - model.triangles, 'triangle')} show in the file`
@@ -1195,9 +1195,17 @@ async function exportGlb() {
     if (state.models.length !== 1)
       throw new Refusal(`the module makes ${state.models.length} models: name the one to export.`);
     const [model] = state.models;
-    const file = E.exportGlb3D(model.object, { name: String(model.name) });
+    // An engine after 7.3.2 writes textures, skins and the clips it is given, and tells each thing the file lacks. An
+    // earlier one takes no notice of either, and what it left out is read from the file.
+    const told = [];
+    const file = E.exportGlb3D(model.object, {
+      name: String(model.name),
+      animations: model.clips,
+      onLoss: ({ message }) => told.push(message.replace(/\.$/, ''))
+    });
     const triangles = trianglesIn(file);
-    return { triangles, lost: lostIn(file, model, triangles), base64: await base64Of(new Blob([file])) };
+    const lost = told.length ? told : lostIn(file, model, triangles);
+    return { triangles, lost, base64: await base64Of(new Blob([file])) };
   } catch (error) {
     return failure(error);
   }

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectEngineDir } from './engine-versions.mjs';
-import { checkModel, readStandIns } from './model-check.mjs';
+import { checkModels, slotBudgets } from './model-check.mjs';
 import { assetsRead, openBench } from './model-look-browser.mjs';
 import { MODULE_URL, bundleModel, tellError } from './model-look-bundle.mjs';
 import { LOOK_FOLDER, LOOK_ID, LOOK_SCRIPT } from './model-look-client.mjs';
@@ -228,35 +228,32 @@ function modelTold(raw) {
   };
 }
 
-/**
- * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The page keeps the
- * colours and normals it read for a sheet of its own, which would cost more to send than the check takes.
- */
-async function findingsOf(page, index) {
-  await page.evaluate(at => window.__wingLook.standIn(at), index);
-  // As one text: hundreds of thousands of numbers cross to Node several times faster than as a value.
-  const read = JSON.parse(
-    await page.evaluate(
-      `JSON.stringify((${readStandIns})().map(({ parts, ...model }) => ({ ...model, ...(parts ? { parts: parts.map(({ name, apart, positions }) => ({ name, apart, positions })) } : {}) })))`
-    )
-  );
-  const model = (Array.isArray(read) ? read : []).find(item => Array.isArray(item?.parts));
-  if (!model) {
-    // A model of lines and points has nothing to check.
-    const omitted = Array.isArray(read) && read.some(item => item?.omitted);
-    return {
-      problems: [],
-      notes: omitted ? ["It has too many triangles for Wing's model check, which left it out."] : []
-    };
+/** The triangles the game's 3D slots may have, as `wing.game.json` says: none before it is written, or while it is broken. */
+function slotBudgetsIn(dir) {
+  try {
+    return slotBudgets(JSON.parse(fs.readFileSync(path.join(dir, 'wing.game.json'), 'utf8')).slots);
+  } catch {
+    return {};
   }
-  const { problems } = checkModel(model);
+}
+
+/**
+ * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The model may have
+ * the `budget` of its slot, where one was found for it.
+ */
+async function findingsOf(page, index, { name }, budget) {
+  await page.evaluate(at => window.__wingLook.standIn(at), index);
+  const { models, reasons, error } = await checkModels(page, { budgets: budget ? { [name]: budget } : {} });
+  // A model of lines and points has nothing to check.
+  const [found = { problems: [], notes: [] }] = models;
+  const why = error ?? Object.values(reasons ?? {})[0];
   return {
-    problems: problems.map(({ code, parts, message }) => ({
+    problems: found.problems.map(({ code, parts, message }) => ({
       code,
       parts: texts(parts, 20, 80),
       message: words(message, 600)
     })),
-    notes: []
+    notes: [...texts(found.notes, 10), ...(why ? [`Wing's model check left it out: ${words(why, 200)}.`] : [])]
   };
 }
 
@@ -358,8 +355,12 @@ async function seeIt(page, look, { dir, asked, tell, picture }) {
   if (!Array.isArray(made?.models)) return { ok: false, error: tell(made), models: [], notes: around(), said: said() };
   await assetsRead(look, opened);
   const result = { ok: true, models: made.models.slice(0, 6).map(modelTold), notes: texts(made.notes, 10), said: [] };
+  // A model is its slot's by its own name, or by that of its file: src/models/hero.ts makes what the slot `hero` shows.
+  const budgets = slotBudgetsIn(dir);
+  const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
   for (const [index, model] of result.models.entries()) {
-    const found = await findingsOf(page, index);
+    const budget = budgets[model.name] ?? (result.models.length === 1 ? budgets[slot] : undefined);
+    const found = await findingsOf(page, index, model, budget);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }
