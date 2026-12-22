@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/desktop-host-011-release.json",
+      "originRole": "First-party bilingual release notes for desktop host 0.1.1. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
