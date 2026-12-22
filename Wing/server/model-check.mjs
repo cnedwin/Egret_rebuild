@@ -2711,7 +2711,7 @@ async function shapesOf(models, { time = SHAPES_TIME, signal } = {}) {
 }
 
 /** The triangle budget of a slot, or of the kind of slot it is a thing of: `city` for `city-luoyang`; 0 without one. */
-function budgetOf(budgets, slotId) {
+export function budgetOf(budgets, slotId) {
   let best = '';
   for (const id of Object.keys(budgets || {})) {
     const kind = /[-_]$/.test(id) ? [id] : [id + '-', id + '_'];

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectEngineDir } from './engine-versions.mjs';
-import { checkModels, slotBudgets } from './model-check.mjs';
+import { budgetOf, checkModels, slotBudgets } from './model-check.mjs';
 import { assetsRead, openBench } from './model-look-browser.mjs';
 import { MODULE_URL, bundleModel, mostlyIn, tellError } from './model-look-bundle.mjs';
 import { LOOK_FOLDER, LOOK_ID, LOOK_SCRIPT } from './model-look-client.mjs';
@@ -267,13 +267,29 @@ function timeAdvice(ms, most) {
   };
 }
 
-/** The triangles the game's 3D slots may have, as `wing.game.json` says: none before it is written, or while it is broken. */
-function slotBudgetsIn(dir) {
-  try {
-    return slotBudgets(JSON.parse(fs.readFileSync(path.join(dir, 'wing.game.json'), 'utf8')).slots);
-  } catch {
-    return {};
-  }
+/** The slots of the game in `dir`, as Wing kept them and as its agent writes them now: none while a file is broken. */
+const slotsOf = dir =>
+  ['slots.json', 'wing.game.json'].flatMap(name => {
+    try {
+      const { slots } = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+      return Array.isArray(slots) ? slots : [];
+    } catch {
+      return [];
+    }
+  });
+
+/**
+ * The triangles a model may have as its slot tells, 0 for none: the slot of the model's own name, then the one that names
+ * the module as its `source`, then what a playtest gives a slot of the model's or the file's name (`budgetOf`: the slot
+ * `city` speaks for `city-capital`). The source and the file's name tell of a model that is the only one looked at.
+ */
+function budgetIn(slots, file, name, alone) {
+  const budgets = slotBudgets(slots);
+  if (Object.hasOwn(budgets, name)) return budgets[name];
+  const own = slots.filter(slot => typeof slot?.source === 'string' && slot.source.replace(/^\.\//, '') === file);
+  const given = alone ? own.map(({ id }) => budgetOf(budgets, String(id))) : [];
+  const called = alone ? path.basename(file).replace(/\.[^.]+$/, '') : '';
+  return Math.max(0, ...given) || budgetOf(budgets, name) || budgetOf(budgets, called);
 }
 
 /**
@@ -412,15 +428,13 @@ async function seeIt(page, look, { dir, asked, tell, where, picture, budget }) {
     model.advice.buildMs = timeAdvice(model.buildMs, sampled ? mostlyIn(sampled, where) : null);
   const textures = await page.evaluate(() => window.__wingLook.textures());
   result.models.forEach((model, index) => (model.textures = texturesTold(textures?.[index])));
-  // A model is its slot's by its own name, or by that of its file: src/models/hero.ts makes what the slot `hero` shows.
-  const budgets = slotBudgetsIn(dir);
-  const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
+  const slots = slotsOf(dir);
   // Several large models, or one without a graphics card, take the page's whole time to check. Half of what is left of
   // it stays for the file and the picture.
   const until = (Date.now() + look.until) / 2;
   for (const [index, model] of result.models.entries()) {
-    const own = budgets[model.name] ?? (alone ? budgets[slot] : undefined);
-    const found = await findingsOf(page, index, model, budget ?? own, until);
+    const own = budget ?? budgetIn(slots, asked.model, model.name, alone);
+    const found = await findingsOf(page, index, model, own, until);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }

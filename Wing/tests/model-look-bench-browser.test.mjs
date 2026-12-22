@@ -149,6 +149,8 @@ export default function shut() {
   return root;
 }
 `,
+  'src/models/shut-in-winter.ts': `export { default } from './shut.ts';
+`,
   'src/models/cube.ts': `import { createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
 /** A white cube with a red plate on its side at +x, a blue one at +z and a green one below. */
 export function cube() {
@@ -707,8 +709,8 @@ test(
 
 test('a look names a part no side shows, and holds a model to the budget of its slot', options, async () => {
   const file = path.join(dir, 'wing.game.json');
-  const codes = async () => {
-    const seen = await look({ model: 'src/models/shut.ts' }, { picture: false });
+  const codes = async (model = 'src/models/shut.ts') => {
+    const seen = await look({ model }, { picture: false });
     assert.equal(seen.ok, true, seen.error);
     return seen.models[0].problems.map(({ code, parts }) => [code, ...parts]);
   };
@@ -717,8 +719,20 @@ test('a look names a part no side shows, and holds a model to the budget of its 
   try {
     fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'shut', kind: 'model3d', role: 'hero' }] }));
     assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+    // As after a playtest, a thing of a slot has the budget of the slot it is a thing of.
+    assert.deepEqual(await codes('src/models/shut-in-winter.ts'), [['HIDDEN', 'ball']]);
+    // A slot of another name tells by its source what it shows.
+    const chest = { id: 'chest', kind: 'model3d', role: 'hero', source: './src/models/shut.ts' };
+    fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'shu', kind: 'model3d', budget: 9 }, chest] }));
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+    assert.deepEqual(await codes('src/models/shut-in-winter.ts'), [['HIDDEN', 'ball'], ['OVER_BUDGET']]);
+    // The slots of a game that is built are in Wing's own file, until its agent writes them anew.
+    fs.renameSync(file, path.join(dir, 'slots.json'));
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
+    fs.writeFileSync(file, '{');
+    assert.deepEqual(await codes(), [['HIDDEN', 'ball']]);
   } finally {
-    fs.rmSync(file, { force: true });
+    for (const name of [file, path.join(dir, 'slots.json')]) fs.rmSync(name, { force: true });
   }
 });
 
