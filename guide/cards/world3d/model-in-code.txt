@@ -6,7 +6,7 @@ triggers: [createSdfGeometry3D, createSdfRig3D, "让模型动起来", sdfUnion, 
 local: [wing, fur, body, head, face, eyes, critter, material, scene, shape, mesh]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: TeaHorseRoad/src/models/buildings.mjs, line: 80, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
-engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
+engine: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e
 ---
 
 # Model 3D creatures, props and buildings as smooth fields, not stacked boxes
@@ -43,4 +43,4 @@ const critter = new Mesh3D(
 
 `triangles` (default 8000): 1500–4000 per prop, 8000–18000 per hero; `simplifyGeometry3D` cuts any mesh. Parts under 1.5 cells thick can vanish: `checkSdfGeometry3D`* names them and the `resolution` (default 64) they need. Rig with `createSdfRig3D`. Build on level load or bake with `tools/bake-models.mjs`, which keeps a rig's skin and clips*.
 
-\* Newer than engine 7.3.2: see `sdf-tails-and-thin-parts`, `surface-stays-on-model`.
+\* From 7.4.0. See `sdf-tails-and-thin-parts`, `surface-stays-on-model` and `save-model-glb`.

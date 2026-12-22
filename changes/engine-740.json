@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Egret Engine 7.4.0 brings curved shapes and richer GLB export to World3D",
+    "body": "Build curved parts with `sdfSweep`, define shapes with `sdfField` and spot thin details with `checkSdfGeometry3D`. Use `space: 'object'` to keep a pattern on a moving model. `exportGlb3D` preserves more of the model, including skinning and supplied animation clips. Handle `onLoss` to see what could not be saved. When upgrading, undo workarounds for glTF texture rotation and mirrored faces. Reload older glTF scenes from their source to correct normal maps on meshes without tangents."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.4.0 支持沿曲线建模，增强 World3D 的 GLB 导出",
+    "body": "用 `sdfSweep` 沿曲线生成零件，用 `sdfField` 自定义形状，用 `checkSdfGeometry3D` 找出可能消失的细节。设置 `space: 'object'` 后，表面图案会跟随模型移动。`exportGlb3D` 可以保留蒙皮和传入的动画片段等内容，`onLoss` 会告知哪些内容无法保存。升级时请撤掉针对 glTF 纹理旋转和镜像面朝向的旧补偿。没有切线的网格若仍显示凹凸颠倒，请从原始 glTF 重新加载场景。"
+  }
+}

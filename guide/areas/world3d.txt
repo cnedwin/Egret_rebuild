@@ -12,6 +12,7 @@
 - [offline-glb-lod](../cards/world3d/offline-glb-lod.txt) · world3d play3d web · Check eligibility for automatic distant GLB levels.
 - [auto-instance-programs](../cards/world3d/auto-instance-programs.txt) · world3d play3d web · Prewarm programs for a camera entering an instanced grove.
 - [normal-map-direction](../cards/world3d/normal-map-direction.txt) · world3d play3d · Bumps that look like dents, and which way the green of a normal map points.
+- [mirrored-parts-and-targets](../cards/world3d/mirrored-parts-and-targets.txt) · world3d play3d web · Mirrored meshes and bones, particle orientation and WebGPU texture flips.
 - [mirror-refresh](../cards/world3d/mirror-refresh.txt) · world3d play3d web · Reuse a water reflection without changing the main view.
 - [instance-streams](../cards/world3d/instance-streams.txt) · world3d play3d web · Update transforms independently of instance colors.
 - [protected-detail](../cards/world3d/protected-detail.txt) · world3d play3d web · Keep the player legible while distant detail changes.

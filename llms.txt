@@ -2,11 +2,17 @@
 
 > Egret Engine 7 is an open-source TypeScript game engine. Use `play` with `egret2d.js` for 2D or `play3d` with `egret3d.js` for World3D. Both have module entries. Check the installed build and target host before choosing APIs.
 
+## Changed in 7.4
+
+Before upgrading to **7.4.0**, read [what changed in World3D](guide/cards/changes/changed-in-7-4.txt). Compare older scenes under the same light. Check [glTF texture rotation and normal maps](guide/cards/world3d/normal-map-direction.txt) and [mirrored meshes and WebGPU render targets](guide/cards/world3d/mirrored-parts-and-targets.txt) before keeping old workarounds.
+
+For new models, [shape curved parts and check thin details](guide/cards/world3d/sdf-tails-and-thin-parts.txt), [anchor grain to a moving surface](guide/cards/world3d/surface-stays-on-model.txt) and [export a GLB with animation clips](guide/cards/world3d/save-model-glb.txt). Read the `onLoss` messages and reload the file.
+
 ## Changed in 7.3
 
 **7.3.2** adds public APIs as a one-time patch exception. Check the installed version first. For [KTX2 images](guide/cards/assets/ktx2-pictures.txt), serve the Basis Universal JS and WASM and pass `ktx2: { transcoderUrl, wasmUrl }` to `play` or `createBrowserGame`. A host listing no supported block format gets RGBA8. For [manifest loaders](guide/cards/assets/ktx2-loaders.txt), supply a borrowed transcoder and the host formats. For [custom hosts](guide/cards/assets/compressed-pages.txt), import transcoders from `@egret/engine/web/ktx2` and block helpers from `@egret/engine`. Check `SharedPage2D.compressedSource` before reading pixels.
 
-Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 changed. Read [what changed in 7.3](guide/cards/changes/changed-in-7-3.txt), or ask the guide `what changed`, before relying on a remembered API.
+Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 changed. Read [what changed in 7.3](guide/cards/changes/changed-in-7-3.txt), or ask the guide `what changed in 7.3`, before relying on a remembered API.
 
 - Screen stack calls take effect at once; `createUiScreenStack({ calls: 'in-turn' })` keeps the 7.2 order. Close a loading screen from the next page's `show`, never after `await screens.open(Game)`. See [the screen stack](guide/cards/input/screen-stack.txt).
 - A save write that the next launch would not read, such as NaN or a `Set`, is refused. `createSaveStore({ guard: true })` never writes over another tab's save: `SAVE_STORE_CONFLICT`. See [saves in two pages](guide/cards/game/save-guard.txt).
@@ -23,7 +29,7 @@ Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 cha
 - [Start a 3D scene](knowledge-base/en/docs/play3d.md) with a controllable object, a camera and a goal. Try the [rolling ball](examples/play/roll3d.mjs).
 - For an expensive, infrequently changing Canvas 2D layer, check the installed build for [`@egret/engine/web/background`](knowledge-base/en/docs/background-layer.md). Keep interaction on the main thread. Compare full-resolution frames through the worker and fallback before timing prediction hits and misses.
 - For a large map, [stream terrain in tiles](guide/cards/world3d/terrain-stream-tiles.txt). Zoom and cross a tile boundary twice. Check picking, navigation and released resources at both distances.
-- For a tail, a lock of hair or a whisker that comes out lumpy or not at all, use [`sdfSweep` and `checkSdfGeometry3D`](guide/cards/world3d/sdf-tails-and-thin-parts.txt), or `sdfField` for a formula of your own. If wood grain slides over a moving model, [lay the surface in object space](guide/cards/world3d/surface-stays-on-model.txt). Both need a build newer than 7.3.2.
+- For a tail, a lock of hair or a whisker that comes out lumpy or not at all, use [`sdfSweep` and `checkSdfGeometry3D`](guide/cards/world3d/sdf-tails-and-thin-parts.txt), or `sdfField` for a formula of your own. If wood grain slides over a moving model, [lay the surface in object space](guide/cards/world3d/surface-stays-on-model.txt). Both need Engine 7.4.0 or later.
 - If a cover or sprite fails, [check the image bytes and loader](guide/cards/assets/picture-decode.txt) before converting the artwork. A PNG with content credentials can behave differently across loaders and releases.
 - [Work on an existing game](guide/cards/entries/choose-entry.txt). Check its [public entries](knowledge-base/en/docs/entry-points.md) and [release](knowledge-base/en/docs/release-archives.md). Development builds may have newer APIs.
 - Check the game before recommending an API. In a checkout run `node tools/egret-guide.mjs --project ./game "app.qualityStats"`. In Wing check [the selected engine](guide/cards/workflow/wing-engine-selection.txt) and its own guide. A card's commit pins its source. It cannot identify a project's engine.

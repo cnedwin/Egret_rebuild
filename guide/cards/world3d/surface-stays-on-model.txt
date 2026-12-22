@@ -4,15 +4,16 @@ title: Keep wood grain and other shader patterns on a model that moves
 applies: [world3d, play3d]
 triggers: [createSurfaceMaterial3D, SurfaceSpace3D, objectSpace, objectPosition, objectSlopeToWorld, "space: 'object'", "texture slides when moving", "pattern swims", "grain slides", "surface stays in the world", "procedural texture on a character", "triplanar object space", "木纹滑动", "纹理滑动", "花纹跟着模型", "图案不跟着走", "物体空间"]
 local: [crate, wall, moss, customFragment]
+baseline: 7.4.0
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/SurfaceMaterial3D.ts, line: 7, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 161, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
-engine: a726cc155ffef587145f8a1a2552abee6349d5c8
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/SurfaceMaterial3D.ts, line: 16, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 161, commit: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e, pin: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e }
+engine: 63cc6ed93660bb9d7fdc6cdabb74273b90fdf99e
 ---
 
 # Keep wood grain and other shader patterns on a model that moves
 
-`createSurfaceMaterial3D` lays wood, stone, cloth and the rest in the world, so a thrown crate slides through its own grain. Say `space: 'object'` for whatever moves. Engine 7.3.2 and older ignore the option: check that the build has the type `SurfaceSpace3D`.
+`createSurfaceMaterial3D` lays wood, stone, cloth and the rest in the world, so a thrown crate slides through its own grain. From Engine 7.4.0, set `space: 'object'` for whatever moves. Older engines ignore the option.
 
 ```js
 import { createCustomShader3D, createSurfaceMaterial3D } from '@egret/engine/world3d';
