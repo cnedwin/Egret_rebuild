@@ -266,7 +266,8 @@ void main() {
     // as the draw is set, as a flat mesh is.
     float face = uLines < 0.0 ? -1.0 : 1.0, turn = face;
     #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
-    mat3 place = mat3(model), sides = egretCofactors(place);
+    // Scaled by its longest column, so that the sides of very small and very large parts stay numbers.
+    mat3 place = mat3(model), sides = egretCofactors(place) * (1.0 / egretLongest(place));
     float own = egretTurn(place, sides);
     if (own != 0.0) turn = own;
     else normalMatrix = sides * face;
@@ -316,6 +317,10 @@ void main() {
     #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
     // The tangent is laid out as the corners are.
     vTangent = vec4(normalMatrix * vec3(c * aTangent.x - s * aTangent.y, s * aTangent.x + c * aTangent.y, aTangent.z), aTangent.w < 0.0 ? -1.0 : 1.0);
+    #elif defined(USE_TANGENT) && defined(SCREEN_SPACE)
+    // The front face of a screen-space draw may be set as that of a billboard is, whatever its matrix mirrors. That
+    // matrix turns the tangent all the same.
+    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0) + winding);
     #elif defined(USE_TANGENT)
     // A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.

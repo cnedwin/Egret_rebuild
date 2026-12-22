@@ -910,7 +910,10 @@ test('WB07 normal-mapped surfaces build the bitangent from the handedness, turne
         );
         assert.ok(wgsl, 'a module reads tangents and the normal map');
         // The vertex stage turns the handedness over where the model matrix mirrors, as the draw tells it.
-        assert.match(wgsl, /let face = select\(1\.0, -1\.0, object\.normal2\.w < 0\.0\);\s+var turn = face;/);
+        assert.match(
+          wgsl,
+          /var face = 1\.0;\s+if \(object\.normal2\.w < 0\.0\) \{ face = -1\.0; \}\s+var turn = face;/
+        );
         assert.match(
           wgsl,
           /output\.tangent = vec4f\(\(model \* vec4f\(input\.tangent\.xyz, 0\.0\)\)\.xyz, .+ \* turn \+ winding\);/
