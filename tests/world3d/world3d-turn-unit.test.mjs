@@ -63,7 +63,13 @@ test('TU02 a long thin part mirrors, and one without a side has no turn', () => 
   assert.equal(turnOf3D(two, 16), -1);
 });
 
-test('TU03 both shaders ask with the same number', () => {
-  for (const source of [TURN_GLSL_3D, TURN_WGSL_3D]) assert.ok(source.includes(' ' + FLAT_TURN_3D.toFixed(5) + ' * '));
-  assert.equal(Number(FLAT_TURN_3D.toFixed(5)), FLAT_TURN_3D);
+test('TU03 both shaders ask with the square of the same number', () => {
+  const square = (FLAT_TURN_3D ** 2).toFixed(10);
+  assert.ok(Math.abs(Number(square) / FLAT_TURN_3D ** 2 - 1) < 1e-9);
+  for (const source of [TURN_GLSL_3D, TURN_WGSL_3D]) assert.equal(source.split(' > ' + square).length, 2);
+});
+
+test('TU04 the WGSL calls no built-in function, which a hook may hide behind one of its own', () => {
+  const called = [...TURN_WGSL_3D.matchAll(/(?<!fn )\b([a-z]\w*)\(/gi)].map(found => found[1]);
+  assert.deepEqual([...new Set(called)].sort(), ['egretLongest', 'mat3x3f']);
 });

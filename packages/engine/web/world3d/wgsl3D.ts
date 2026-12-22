@@ -214,7 +214,7 @@ struct Object {
     model: mat4x4f,
     normal0: vec4f,                  // w: -1 where tangents that the draw leaves out turn the red of a normal map
     normal1: vec4f,                  // w: the same for its green
-    normal2: vec4f,                  // w: 1 for lines and points, which have one side; -1 for a turned front face
+    normal2: vec4f,                  // w: below 0 for the other front face; 2 or -2 for lines and points, which have one side
     bind: mat4x4f,
     morph: vec4i,                    // vertex count, channels per target, active count
     morphIndices: array<vec4i, 2>,
@@ -389,7 +389,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
         ? /* wgsl */ `
     let instance = mat4x4f(input.instance0, input.instance1, input.instance2, input.instance3);
     model = model * instance;
-    normalMatrix = normalMatrix * egretInstanceNormal(instance);`
+    normalMatrix = egretInstanceNormal(model);`
         : ''
     }
     ${
@@ -401,6 +401,19 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     model = model * (input.weights.x * bakedJoint(input.joints.x, first, second, input.instanceLook) + input.weights.y * bakedJoint(input.joints.y, first, second, input.instanceLook)
         + input.weights.z * bakedJoint(input.joints.z, first, second, input.instanceLook) + input.weights.w * bakedJoint(input.joints.w, first, second, input.instanceLook));
     normalMatrix = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);`
+        : ''
+    }
+    // How the draw sets its front face: by the place of the node, turned once more where every part of the draw mirrors.
+    // A part with a matrix of its own is asked which way that turns. A flat one turns neither way: it is drawn, and lit,
+    // as the draw is set, as a flat mesh is.
+    let face = select(1.0, -1.0, object.normal2.w < 0.0);
+    var turn = face;
+    ${
+      turnsParts(f)
+        ? /* wgsl */ `let place = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
+    let sides = egretCofactors(place);
+    let own = egretTurn(place, sides);
+    if (own != 0.0) { turn = own; } else { normalMatrix = sides * face; }`
         : ''
     }
     var world = model * vec4f(position, 1.0);
@@ -428,14 +441,13 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     ${f.screenSpace ? '// Positions are already in normalized device coordinates; depth is remapped below.\n    clip = vec4f(position.xy, -1.0, 1.0);' : ''}
     // Matrices follow OpenGL clip conventions; WebGPU depth spans [0, 1].
     output.clip = vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w);
-    output.worldPosition = world.xyz;${f.objectSpace ? `\n    output.objectPosition = input.position;\n    output.objectNormal = ${f.normal ? 'input.normal' : '// Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.\n        vec3f(select(1.0, -1.0, determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz)) < 0.0))'};` : ''}
+    output.worldPosition = world.xyz;${f.objectSpace ? `\n    output.objectPosition = input.position;\n    output.objectNormal = ${f.normal ? 'input.normal' : '// Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.\n        vec3f(turn)'};` : ''}
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
-    // The winding is turned for object.model, and once more where every instance or bone mirrors. Where this one is not
-    // the one the draw is set for, the handedness is 64 more, which tells the fragment stage: far enough that no sample
-    // beside a triangle mistakes one for the other. A flat one is drawn as the draw is set, as a flat mesh is.
-    let winding = ${turnsParts(f) ? 'select(0.0, 64.0, egretTurn(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz)) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) * select(1.0, -1.0, object.normal2.w < -0.5) < 0.0)' : '0.0'};
+    // Where a part turns the other way than the draw is set for, the handedness is 64 more, which tells the fragment
+    // stage: far enough that no sample beside a triangle mistakes one for the other.
+    let winding = select(64.0, 0.0, turn == face);
     ${
       f.tangent && f.billboard
         ? /* wgsl */ `// The tangent is laid out as the corners are.
@@ -443,8 +455,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
         : f.tangent
           ? /* wgsl */ `// A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.
-    let tangentBasis = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
-    output.tangent = vec4f(tangentBasis * input.tangent.xyz, select(1.0, -1.0, input.tangent.w < 0.0) * select(1.0, -1.0, determinant(tangentBasis) < 0.0) + winding);`
+    output.tangent = vec4f((model * vec4f(input.tangent.xyz, 0.0)).xyz, select(1.0, -1.0, input.tangent.w < 0.0) * turn + winding);`
           : 'output.tangent = vec4f(1.0, 0.0, 0.0, 1.0 + winding);'
     }
     output.color = ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'};
@@ -486,22 +497,24 @@ function withoutRemarks(source: string): string {
   }
   return text;
 }
+/** A name in WGSL, with the sign of an attribute before it or the bracket of a call after it. */
+const WORDS = /(@[\s\u0085\u200e\u200f]*)?(\p{XID_Continue}+)([\s\u0085\u200e\u200f]*\()?/gu;
 /**
  * Whether a hook reads the base map itself, in its own body or in a function it calls. The three hooks of a material
  * share one module, so a function beside any of them is there for all.
  */
 function readsBaseMap(f: ShaderFeatures3D, hook: string): boolean {
   const source = withoutRemarks([f.customVertexWgsl, f.customWgsl, f.customNormalWgsl].join('\n')),
-    [, ...parts] = source.split(/(?<!\p{XID_Continue})fn\s+(\p{XID_Continue}+)/u),
+    [, ...parts] = source.split(/\bfn[\s\u0085\u200e\u200f]+(\p{XID_Continue}+)/u),
     bodies = new Map<string, string>();
   for (let i = 0; i < parts.length; i += 2) bodies.set(parts[i]!, parts[i + 1]!);
   // A set goes on to the names added while it is walked.
   const reached = new Set([hook]);
   for (const name of reached)
-    for (const [, word, call] of bodies.get(name)?.matchAll(/(\p{XID_Continue}+)(\s*\()?/gu) ?? []) {
+    for (const [, sign, word, call] of bodies.get(name)?.matchAll(WORDS) ?? []) {
       if (word === 'mapTexture') return true;
-      // A variable may have the name of a function; only a call goes on to one.
-      if (call !== undefined && bodies.has(word!)) reached.add(word!);
+      // A variable or an attribute may have the name of a function; only a call goes on to one.
+      if (sign === undefined && call !== undefined && bodies.has(word!)) reached.add(word!);
     }
   return false;
 }
@@ -687,7 +700,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     // Implicit-derivative operations run first, before any non-uniform control flow.
     surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
     // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
-    let nearSide = object.normal2.w > 0.5 || frontFacing != (input.tangent.w > 32.0);
+    let nearSide = object.normal2.w * object.normal2.w > 2.0 || frontFacing != (input.tangent.w > 32.0);
     let dpx = dpdx(input.worldPosition);
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);

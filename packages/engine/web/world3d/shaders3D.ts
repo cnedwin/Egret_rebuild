@@ -93,7 +93,7 @@ ${FRAME_BLOCK}
 uniform mat4 uModel;
 uniform mat3 uNormalMatrix;
 uniform mat3 uUvTransform;
-uniform float uLines;            // -1 where the front face is turned because every instance or bone mirrors
+uniform float uLines;            // below 0 where the draw takes the other front face, 2 off 0 for lines and points
 #ifdef DEPTH_ONLY
 uniform mat4 uDepthViewProjection;
 #endif
@@ -254,12 +254,22 @@ void main() {
     spriteTurn = particleLook.z + particleLook.w * particleTime;
     #elif defined(USE_INSTANCING)
     model = model * aInstanceMatrix;
-    normalMatrix = normalMatrix * egretInstanceNormal(aInstanceMatrix);
+    normalMatrix = egretInstanceNormal(model);
     #endif
     #ifdef USE_SKIN_INSTANCING
     // Each instance is posed in its own space before its transform places it.
     model = model * (aWeights.x * bakedJoint(aJoints.x) + aWeights.y * bakedJoint(aJoints.y) + aWeights.z * bakedJoint(aJoints.z) + aWeights.w * bakedJoint(aJoints.w));
     normalMatrix = mat3(model);
+    #endif
+    // How the draw sets its front face: by the place of the node, turned once more where every part of the draw mirrors.
+    // A part with a matrix of its own is asked which way that turns. A flat one turns neither way: it is drawn, and lit,
+    // as the draw is set, as a flat mesh is.
+    float face = uLines < 0.0 ? -1.0 : 1.0, turn = face;
+    #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
+    mat3 place = mat3(model), sides = egretCofactors(place);
+    float own = egretTurn(place, sides);
+    if (own != 0.0) turn = own;
+    else normalMatrix = sides * face;
     #endif
     vec4 world = model * vec4(position, 1.0);
     #ifdef CUSTOM_VERTEX
@@ -300,20 +310,16 @@ void main() {
     vNormal = normalMatrix * normal;
     vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
     vUv1 = aUv1;
-    // The winding is turned for uModel, and once more where every instance or bone mirrors. Where this one's is not the
-    // one the draw is set for, the handedness is 64 more, which tells the fragment stage: far enough that no sample
-    // beside a triangle mistakes one for the other. A flat one is drawn as the draw is set, as a flat mesh is.
-    float winding = 0.0;
-    #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
-    if (egretTurn(mat3(model)) * sign(determinant(mat3(uModel))) * (uLines < -0.5 ? -1.0 : 1.0) < 0.0) winding = 64.0;
-    #endif
+    // Where a part turns the other way than the draw is set for, the handedness is 64 more, which tells the fragment
+    // stage: far enough that no sample beside a triangle mistakes one for the other.
+    float winding = turn == face ? 0.0 : 64.0;
     #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
     // The tangent is laid out as the corners are.
     vTangent = vec4(normalMatrix * vec3(c * aTangent.x - s * aTangent.y, s * aTangent.x + c * aTangent.y, aTangent.z), aTangent.w < 0.0 ? -1.0 : 1.0);
     #elif defined(USE_TANGENT)
     // A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.
-    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0) + winding);
+    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * turn + winding);
     #else
     vTangent = vec4(1.0, 0.0, 0.0, 1.0 + winding);
     #endif
@@ -339,7 +345,7 @@ uniform vec4 uColor;             // linear rgb and opacity
 uniform vec3 uEmissive;
 uniform vec4 uSurface;           // metallic, roughness, unused, occlusion strength
 uniform vec2 uNormalScale;       // along u and v; the sign along v says which way the map's green points
-uniform float uLines;            // above 0 for lines and points, which have one side
+uniform float uLines;            // 2 or -2 for lines and points, which have one side
 uniform vec4 uSpecular;          // rgb and shininess
 uniform float uAlphaCutoff;
 uniform vec2 uClearcoat;         // strength and roughness
@@ -399,7 +405,7 @@ const float PI = 3.141592653589793;
 #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
     // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
-    bool nearSide = uLines > 0.5 || gl_FrontFacing != (vTangent.w > 32.0);
+    bool nearSide = abs(uLines) > 1.5 || gl_FrontFacing != (vTangent.w > 32.0);
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
     // This normal faces the viewer: from behind, the side the tangents were made for is the other one.
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
@@ -908,7 +914,7 @@ const OBJECT_SPACE_VERTEX = {
     vObjectNormal = aNormal;
     #else
     // Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.
-    vObjectNormal = vec3(determinant(mat3(model)) < 0.0 ? -1.0 : 1.0);
+    vObjectNormal = vec3(turn);
     #endif`
 };
 const OBJECT_SPACE_FRAGMENT = {

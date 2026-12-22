@@ -38,18 +38,45 @@ export function turnOf3D(m: ArrayLike<number>, o = 0): number {
   return side > FLAT_TURN_3D * longest * longest ? 0 : Number.NaN;
 }
 
-const REACH = 'max(length(m[0]), max(length(m[1]), length(m[2]))) * max(length(u), max(length(v), length(w)))';
-/** The same question in GLSL, for the matrix that places a vertex; a line or a point answers 0 too. */
-export const TURN_GLSL_3D = `float egretTurn(mat3 m) {
-    vec3 u = cross(m[1], m[2]), v = cross(m[2], m[0]), w = cross(m[0], m[1]);
-    float volume = dot(m[0], u);
-    return abs(volume) > ${FLAT_TURN_3D.toFixed(5)} * ${REACH} ? sign(volume) : 0.0;
+// The square of the measure is asked in the shaders, in an order that keeps the numbers of very small parts in reach.
+const SQUARE = (FLAT_TURN_3D * FLAT_TURN_3D).toFixed(10);
+/**
+ * The same question in GLSL, for the matrix that places a vertex and its cofactors: the sides its columns span, which
+ * are the normals of what it places. A line or a point answers 0 too.
+ */
+export const TURN_GLSL_3D = `mat3 egretCofactors(mat3 m) {
+    return mat3(cross(m[1], m[2]), cross(m[2], m[0]), cross(m[0], m[1]));
+}
+float egretLongest(mat3 m) {
+    return max(dot(m[0], m[0]), max(dot(m[1], m[1]), dot(m[2], m[2])));
+}
+float egretTurn(mat3 m, mat3 sides) {
+    float volume = dot(m[0], sides[0]), side = egretLongest(sides);
+    return side > 0.0 && volume / egretLongest(m) * (volume / side) > ${SQUARE} ? sign(volume) : 0.0;
 }`;
-/** The same question in WGSL. */
-export const TURN_WGSL_3D = `fn egretTurn(m: mat3x3f) -> f32 {
-    let u = cross(m[1], m[2]);
-    let v = cross(m[2], m[0]);
-    let w = cross(m[0], m[1]);
-    let volume = dot(m[0], u);
-    return select(0.0, sign(volume), abs(volume) > ${FLAT_TURN_3D.toFixed(5)} * ${REACH});
+/** The same question in WGSL. A hook may hide a built-in function behind one of its own, so none is called here. */
+export const TURN_WGSL_3D = `fn egretCofactors(m: mat3x3f) -> mat3x3f {
+    let a = m[0];
+    let b = m[1];
+    let c = m[2];
+    return mat3x3f(b.yzx * c.zxy - b.zxy * c.yzx, c.yzx * a.zxy - c.zxy * a.yzx, a.yzx * b.zxy - a.zxy * b.yzx);
+}
+fn egretLongest(m: mat3x3f) -> f32 {
+    let a = m[0] * m[0];
+    let b = m[1] * m[1];
+    let c = m[2] * m[2];
+    var most = a.x + a.y + a.z;
+    if (b.x + b.y + b.z > most) { most = b.x + b.y + b.z; }
+    if (c.x + c.y + c.z > most) { most = c.x + c.y + c.z; }
+    return most;
+}
+fn egretTurn(m: mat3x3f, sides: mat3x3f) -> f32 {
+    let ahead = m[0] * sides[0];
+    let volume = ahead.x + ahead.y + ahead.z;
+    let side = egretLongest(sides);
+    if (side > 0.0 && volume / egretLongest(m) * (volume / side) > ${SQUARE}) {
+        if (volume < 0.0) { return -1.0; }
+        return 1.0;
+    }
+    return 0.0;
 }`;

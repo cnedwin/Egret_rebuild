@@ -116,7 +116,8 @@ function glRecorder() {
       instances,
       cull: !state.on.has(gl.CULL_FACE) ? 'none' : state.cull === gl.FRONT ? 'front' : 'back',
       front: state.front === gl.CW ? 'cw' : 'ccw',
-      turned: state.program.values.uLines === -1,
+      turned: state.program.values.uLines < 0,
+      face: state.program.values.uLines,
       discards: state.program.source.includes('#define DISCARD_FAR')
         ? 'far'
         : state.program.source.includes('#define DISCARD_NEAR')
@@ -218,7 +219,8 @@ function gpuRecorder(t) {
           instances,
           cull: descriptor.primitive.cullMode,
           front: descriptor.primitive.frontFace,
-          turned: floats[27] === -1,
+          turned: floats[27] < 0,
+          face: floats[27],
           discards: code.includes('if (!nearSide) { discard; }')
             ? 'far'
             : code.includes('if (nearSide) { discard; }')
@@ -299,14 +301,14 @@ test('DS01 a draw shows the outside of instances that mirror: all of them, some 
   await expect(group(back, UPRIGHT, MIRROR), { ...KEPT, cull: 'none', discards: 'near' });
   await expect(group(back, MIRROR), { ...KEPT, cull: 'front', front: 'cw', turned: true });
   // Two mirrors make none, an instance scaled to nothing has no side, and a double-sided surface needs neither.
-  await expect(group(front, MIRROR).setScale(...MIRROR), { ...KEPT, turned: true });
-  await expect(group(front, UPRIGHT, UPRIGHT).setScale(...MIRROR), { ...KEPT, front: 'cw' });
+  await expect(group(front, MIRROR).setScale(...MIRROR), KEPT);
+  await expect(group(front, UPRIGHT, UPRIGHT).setScale(...MIRROR), { ...KEPT, front: 'cw', turned: true });
   await expect(group(front, UPRIGHT, HIDDEN), KEPT);
   await expect(group(front, MIRROR, HIDDEN), { ...KEPT, front: 'cw', turned: true });
   // A flat instance shows the side a flat mesh shows, whatever stands beside it.
   await expect(group(front, UPRIGHT, FLAT), KEPT);
   await expect(group(front, FLAT, MIRROR), { ...KEPT, cull: 'none', discards: 'far' });
-  await expect(group(front, FLAT, FLAT).setScale(...MIRROR), { ...KEPT, front: 'cw' });
+  await expect(group(front, FLAT, FLAT).setScale(...MIRROR), { ...KEPT, front: 'cw', turned: true });
   await expect(group(front, MIRROR, MIRROR).setScale(...FLAT), KEPT);
   await expect(group(front, UPRIGHT, MIRROR).setScale(...FLAT), KEPT);
   // Whichever way it is flat, and also where turns before and after the flat scale leave rounding in place of 0.
@@ -517,19 +519,22 @@ test('DS05 the pipelines prepared for mirrored parts are the ones drawn with', a
     smoke.update(0.1);
     nodes.push(smoke);
     // Emitters with a solid shape, one of them mirrored, before their first particle.
-    const emitters = [UPRIGHT, MIRROR].flatMap(scale =>
-      ['world', 'local'].map(space => {
-        const sparks = new ParticleEmitter3D({ capacity: 2, rate: 0, speed: 0, lifetime: 100, space });
-        sparks.geometry = geometry;
-        sparks.material = createStandardMaterial3D({ side: 'front' });
-        return sparks.setScale(...scale);
-      })
-    );
-    nodes.push(...emitters);
+    const emitter = (space, scale, startSize = 0.3) => {
+      const sparks = new ParticleEmitter3D({ capacity: 2, rate: 0, speed: 0, lifetime: 100, space, startSize });
+      sparks.geometry = geometry;
+      sparks.material = createStandardMaterial3D({ side: 'front' });
+      nodes.push(sparks.setScale(...scale));
+      return sparks;
+    };
+    const emitters = [UPRIGHT, MIRROR].flatMap(scale => ['world', 'local'].map(space => emitter(space, scale)));
+    // Two whose particles start without a size, one of them while it holds the first.
+    emitters.push(emitter('world', MIRROR, 0), emitter('world', MIRROR, 0));
+    emitters.at(-1).burst(1);
+    emitters.at(-1).update(0);
     const begin = () => {
-      for (const sparks of emitters) {
+      for (const sparks of emitters.slice(0, -1)) {
         sparks.burst(1);
-        sparks.update(0.1);
+        sparks.update(0);
       }
     };
     return { nodes, begin, ...view(...nodes) };
@@ -558,6 +563,20 @@ test('DS05 the pipelines prepared for mirrored parts are the ones drawn with', a
   assert.deepEqual(new Set(gpu.draws.map(draw => draw.label)), new Set(gpu.prepared));
   assert.ok(gpu.draws.some(draw => draw.discards === 'far') && gpu.draws.some(draw => draw.turned));
   second.dispose();
+  // Sprites take only the size of their place, also where a scene draws them with a material that has one side.
+  {
+    const sprites = new ParticleEmitter3D({ capacity: 2, rate: 0, speed: 0, lifetime: 100, space: 'world' }),
+      { scene, camera } = view(sprites.setScale(...MIRROR)),
+      alone = gpuRecorder(t),
+      renderer = await createWebGPURenderer3D({ canvas: alone.canvas, device: alone.device, shadows: false });
+    scene.overrideMaterial = createUnlitMaterial3D({});
+    assert.equal(await renderer.preparePipelines(scene, camera), true);
+    sprites.burst(1);
+    sprites.update(0);
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual([alone.made, alone.draws.map(draw => draw.label)], [[], alone.prepared]);
+    renderer.dispose();
+  }
   // Each on its own, where no pipeline of another serves it.
   for (let i = 0; i < other.nodes.length; i++) {
     const { nodes, begin } = stage(),
@@ -593,6 +612,8 @@ test('DS06 a wireframe of instances draws the edges at every instance and leaves
   }
   renderer.dispose();
   const [first, solid, again] = gl.draws;
+  // The shaders tell lines, which have one side, from triangles.
+  assert.deepEqual([first.face, solid.face, again.face], [2, 1, 2]);
   for (const draw of [first, again]) {
     assert.equal(draw.lines, true);
     assert.equal(draw.instances, 2);
@@ -604,7 +625,7 @@ test('DS06 a wireframe of instances draws the edges at every instance and leaves
   assert.equal(solid.lines, false);
   assert.deepEqual(solid.index, geometry.index.data);
   const { webgpu } = await drawn(t, mesh);
-  assert.deepEqual([webgpu[0].lines, webgpu[0].instances, webgpu[0].count], [true, 2, first.count]);
+  assert.deepEqual([webgpu[0].lines, webgpu[0].face, webgpu[0].instances, webgpu[0].count], [true, 2, 2, first.count]);
 });
 
 test('DS07 WebGPU turns over only the textures that are targets, each in its own slot', async t => {
@@ -677,7 +698,7 @@ test('DS07 WebGPU turns over only the textures that are targets, each in its own
     ],
     [
       'a remark',
-      [fragment('/* mapTexture */ return color; // mapTexture')],
+      [fragment('/* mapTexture */ return color; // mapTexture\n')],
       [normal('return normal;')],
       { Fragment: false, Normal: false }
     ],
@@ -702,20 +723,36 @@ test('DS07 WebGPU turns over only the textures that are targets, each in its own
     [
       'a remark in a remark',
       [fragment('/* once /* at first */ mapTexture */ return color;')],
-      [normal('/*/ mapTexture /*/ return normal;')],
+      [normal('/*/ mapTexture */ return normal;')],
       { Fragment: false, Normal: false }
     ],
     [
       'an old hook kept in a remark',
-      [peek, fragment('return color * peek(uv);'), '/* fn customFragment() { /* nothing */ return color; } */'],
+      [peek, fragment('return color * peek(uv);'), '/* /* first */ fn customFragment() { return color; } */'],
       [normal('return normal;')],
       { Fragment: true, Normal: false }
     ],
     [
       'remarks inside and beside names',
       [peek.replace('fn peek', 'fn/* a look */peek'), fragment('return color * peek/* here */(uv);')],
-      [normal('return normal; // peek(uv)')],
+      [normal('return normal; // peek(uv)\n')],
       { Fragment: true, Normal: false }
+    ],
+    [
+      'blanks that only WGSL has',
+      [peek.replace('fn peek', 'fn\u0085peek'), fragment('return color * peek\u200e(uv);')],
+      [normal('return normal;')],
+      { Fragment: true, Normal: false }
+    ],
+    [
+      'attributes named like a helper',
+      [
+        peek.replace('peek', 'align'),
+        'struct Card { @align(16) a: f32, @ align(16) b: f32 }',
+        fragment('return color;')
+      ],
+      ['struct Sheet { @align(16) a: f32 }', normal('return normal * align(uv);')],
+      { Fragment: false, Normal: true }
     ],
     [
       'names that differ in a combining mark',
@@ -828,7 +865,7 @@ test('DS10 particles left in the world take neither the place nor the turn of th
           upright,
           backend
         );
-      assert.deepEqual(faces(draw), { ...KEPT, front: kept ? 'ccw' : 'cw' }, backend + ', ' + space);
+      assert.deepEqual(faces(draw), { ...KEPT, front: kept ? 'ccw' : 'cw', turned: !kept }, backend + ', ' + space);
     }
   }
 });

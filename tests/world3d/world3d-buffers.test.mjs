@@ -909,9 +909,12 @@ test('WB07 normal-mapped surfaces build the bitangent from the handedness, turne
           source => source.includes('@location(3) tangent: vec4f,') && source.includes('normalTexture, normalSampler')
         );
         assert.ok(wgsl, 'a module reads tangents and the normal map');
-        // The vertex stage turns the handedness over where the model matrix mirrors.
-        assert.match(wgsl, /determinant\(tangentBasis\) < 0\.0/);
-        assert.match(wgsl, /output\.tangent = vec4f\(tangentBasis \* input\.tangent\.xyz, /);
+        // The vertex stage turns the handedness over where the model matrix mirrors, as the draw tells it.
+        assert.match(wgsl, /let face = select\(1\.0, -1\.0, object\.normal2\.w < 0\.0\);\s+var turn = face;/);
+        assert.match(
+          wgsl,
+          /output\.tangent = vec4f\(\(model \* vec4f\(input\.tangent\.xyz, 0\.0\)\)\.xyz, .+ \* turn \+ winding\);/
+        );
         // The fragment builds the frame on the side the tangents were made for and turns the result with the face.
         assert.match(wgsl, /let across = cross\(front, unit\) \* select\(1\.0, -1\.0, handedness < 0\.0\);/);
         assert.match(wgsl, /n = normalize\(mat3x3f\(unit, across, front\) \* mapped\) \* facing;/);
@@ -927,7 +930,8 @@ test('WB07 normal-mapped surfaces build the bitangent from the handedness, turne
         const program = programs.find(made => made.shaders.some(shader => /#define USE_TANGENT\b/.test(shader.source)));
         assert.ok(program, 'a program reads tangents');
         const [vertex, fragment] = program.shaders.map(shader => shader.source);
-        assert.match(vertex, /determinant\(mat3\(model\)\) < 0\.0/);
+        assert.match(vertex, /float face = uLines < 0\.0 \? -1\.0 : 1\.0, turn = face;/);
+        assert.match(vertex, /vTangent = vec4\(mat3\(model\) \* aTangent\.xyz, .+ \* turn \+ winding\);/);
         assert.match(
           fragment,
           /vec3 across = cross\(front, along\) \* \(\(vTangent\.w > 32\.0 \? vTangent\.w - 64\.0 : vTangent\.w\) < 0\.0/

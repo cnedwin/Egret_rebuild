@@ -9,7 +9,7 @@ import { mat4Compose, mat4Multiply } from './math3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { activeInstances3D, instanceEdits3D, instanceStreamRevisions3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
-import { ParticleEmitter3D } from './Particles3D.js';
+import { ParticleEmitter3D, undoesPlace3D } from './Particles3D.js';
 import { turnOf3D } from './turn3D.js';
 
 /** No part of the draw mirrors, or none that shows. */
@@ -28,6 +28,11 @@ export function windingSign3D(m: ArrayLike<number>, o = 0): number {
     m[o + 4]! * (m[o + 1]! * m[o + 10]! - m[o + 2]! * m[o + 9]!) +
     m[o + 8]! * (m[o + 1]! * m[o + 6]! - m[o + 2]! * m[o + 5]!)
   );
+}
+
+/** What the shaders are told of a draw: below 0 where its front face is the other one, and 2 off 0 for lines and points. */
+export function drawnFace3D(mirrored: boolean, lines: boolean): number {
+  return (mirrored ? -1 : 1) * (lines ? 2 : 1);
 }
 
 /** Which kinds a run of matrices holds, one bit each. A part that is hidden counts as none. */
@@ -160,9 +165,10 @@ export function windingOf3D(mesh: Mesh3D, skinned: boolean, ahead = false): numb
     const turn = turnOf3D(ahead ? placeAhead(mesh) : mesh.matrixWorld);
     // In a flat place every part is flat.
     if (!turn) return KEEPS_WINDING_3D;
-    // Particles left behind in the world undo the place of their emitter, its mirror too. The first is yet to come.
-    if (ahead && mesh instanceof ParticleEmitter3D && mesh.space === 'world' && !activeInstances3D(mesh))
-      return turn < 0 ? TURNS_WINDING_3D : KEEPS_WINDING_3D;
+    // Particles left behind in the world undo the place of their emitter, its mirror too. While none shows, the draw is
+    // set for the first that will.
+    if (turn < 0 && mesh instanceof ParticleEmitter3D && undoesPlace3D(mesh) && !kindsOfInstances(mesh))
+      return TURNS_WINDING_3D;
   }
   let seen = mesh.isInstanced ? kindsOfInstances(mesh as InstancedMesh3D) : KEEPS_WINDING_3D;
   if (skinned) {

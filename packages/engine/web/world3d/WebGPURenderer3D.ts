@@ -27,6 +27,7 @@ import {
   KEEPS_WINDING_3D,
   MIXED_WINDING_3D,
   TURNS_WINDING_3D,
+  drawnFace3D,
   placeOf3D,
   showsOneSide3D,
   windingOf3D,
@@ -2477,7 +2478,7 @@ export class WebGPURenderer3D implements Renderer3D {
         gpu,
         features.skinning,
         turn,
-        wire || geometry.topology !== 'triangles' ? 1 : winding === TURNS_WINDING_3D ? -1 : 0
+        drawnFace3D(mirrored, wire || geometry.topology !== 'triangles')
       )
     ]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame);
