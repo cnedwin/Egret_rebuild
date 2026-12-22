@@ -49,7 +49,7 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 
 ## PC 包（原型）
 
-**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.6.0 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。[桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) 与移动端套件分开下载。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
+**发布与测试** 里移动应用下方的 **PC 版** 是 Wing 1.6.0 的原型功能。将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤完成构建。移动套件不含桌面工具。使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 时，请选用 `desktop-host-v0.1.1` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0)。**本机构建** 为 Wing 所在的系统打包已保存的游戏：一个文件夹，里面是游戏的可执行文件、场景和宿主的第三方许可声明，macOS 上则是应用包。`runtime-sdk/desktop/steam.mjs` 把这个文件夹（也可以连同其他系统的包）暂存到本地，供后续通过 SteamCMD 单独上传，并打印 Steamworks 需要的 depot、启动选项和自动云设置。命令行也能完成与 **本机构建** 同样的事：
 
 ```sh
 egret-wing mobile doctor pc --format folder

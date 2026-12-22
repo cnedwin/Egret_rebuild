@@ -10,7 +10,7 @@ RSDK **1.2.0** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 共用游戏入口会根据宿主提供的键鼠能力和文字像素密度调整输入与图集。三个套件都带有 `browser-bundle.mjs`，可用同一份游戏入口准备浏览器对照页面。引擎的 2D KTX2 入口面向浏览器。原生纹理支持范围请按目标宿主核对。
 
-[桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) 单独提供 Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。移动端 ZIP 和 npm 包均不含桌面二进制文件。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。
+Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面宿主原型单独发行。使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 时，请选用 `desktop-host-v0.1.1` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0)。移动端 ZIP 和 npm 包均不含桌面二进制文件。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。
 
 ### 沿用 1.1.0 的功能
 

@@ -89,7 +89,7 @@ npx --no-install egret-wing --no-open
 | [Egret Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.6.0) | 在 Wing 中准备 EGS 本机服务，双人试玩抢答，导出前配置正式联机地址。内置引擎 7.3.2，Windows 完整安装包随附 EGS 0.8.0。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.0) | 适用于引擎 7.3.2。使用引擎 7.3.1 的项目请保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
-| [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。 |
+| [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。修复背面法线贴图的凹凸方向。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |
 | [白鹭游戏服务器（EGS）0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.0) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.0) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.1。[安装与升级](GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.1) | 新工程默认使用引擎 7.4.0。Web 迁移会原样保留 RES 中声明的、符合要求的独立 KTX2 图片。重建沿用已锁定的引擎。 |
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Desktop host 0.1.1 fixes lighting on the back of double-sided surfaces",
+    "body": "Normal maps now show a bump on the front as a dent on the back. The World3D shaders also keep Fresnel inputs within range for direct lighting, water refraction, thin transmission and planar reflections. Prebuilt hosts remain unsigned prototypes for Windows x64, Linux x64 and Apple silicon Macs."
+  },
+  "zh": {
+    "title": "桌面宿主 0.1.1 修复双面材质背面的光照",
+    "body": "从背面看，法线贴图在正面表现的凸起现在会呈现为凹陷。World3D 着色器还将直接光照、水面折射、薄层透射和平面反射中的菲涅耳计算输入限制在有效范围内。Windows x64、Linux x64 和 Apple 芯片 Mac 的预构建宿主仍为未签名原型。"
+  }
+}

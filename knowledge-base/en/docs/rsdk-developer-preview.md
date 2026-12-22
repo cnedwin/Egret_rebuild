@@ -10,7 +10,7 @@ The three kits use [Engine 7.3.2](https://github.com/cnedwin/Egret_rebuild/relea
 
 The shared game entry adapts to keyboard and mouse support and the text density reported by the host. All three kits include `browser-bundle.mjs` to prepare a reference browser page from the same game entry. The engine’s 2D KTX2 entry targets browsers. Check native texture support on each target host.
 
-[Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) ships separately as an unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. The mobile ZIPs and npm packages contain no desktop binaries. Wing 1.6.0 can build a local PC package with a full engine checkout.
+The unsigned desktop host prototypes ship separately for Windows x64, Linux x64 and Apple silicon Macs. For [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1), use the full `desktop-host-v0.1.1` checkout or match the source digest in `desktop-host.json`. Keep [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) for its matching sources. The mobile ZIPs and npm packages contain no desktop binaries. Wing 1.6.0 can build a local PC package with a full engine checkout.
 
 ### Features carried over from 1.1.0
 
