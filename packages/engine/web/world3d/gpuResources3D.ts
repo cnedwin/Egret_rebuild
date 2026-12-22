@@ -590,7 +590,12 @@ export class GpuResources3D {
     return texture;
   }
   /** Vertex array whose element buffer lists every triangle edge, for wireframe drawing. */
-  wireframe(geometry: Geometry3D): { vao: WebGLVertexArrayObject; count: number; type: number } {
+  wireframe(geometry: Geometry3D): {
+    vao: WebGLVertexArrayObject;
+    buffer: WebGLBuffer;
+    count: number;
+    type: number;
+  } {
     const entry = this.#geometries.get(geometry)!;
     // The revision both renderers read; it follows the index data as well as the geometry.
     const revision = wireRevision3D(geometry);
@@ -618,6 +623,10 @@ export class GpuResources3D {
     };
     entry.wire = wire;
     return wire;
+  }
+  /** The buffer the vertex arrays of a geometry take their indices from; null without an index. */
+  indexBuffer(geometry: Geometry3D): WebGLBuffer | null {
+    return this.#geometries.get(geometry)?.index?.buffer ?? null;
   }
   private releaseWire(entry: GeometryEntry): void {
     if (!entry.wire) return;

@@ -16,6 +16,15 @@ import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
+import {
+  KEEPS_WINDING_3D,
+  MIXED_WINDING_3D,
+  TURNS_WINDING_3D,
+  placeOf3D,
+  showsOneSide3D,
+  windingOf3D,
+  windingSign3D
+} from '../../rendering/world3d/winding3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
@@ -454,7 +463,16 @@ export class WebGL2Renderer3D implements Renderer3D {
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
-      const variant = this.meshProgramVariant(mesh, geometry, material, flags, morphAttributes, receiveShadow);
+      let variant = this.meshProgramVariant(mesh, geometry, material, flags, morphAttributes, receiveShadow);
+      const skinned = (variant & V.skin) !== 0;
+      if (
+        mesh &&
+        pass !== 'shadow' &&
+        (skinned || mesh.isInstanced) &&
+        showsOneSide3D(material, geometry.topology) &&
+        windingOf3D(mesh, skinned, true) === MIXED_WINDING_3D
+      )
+        variant |= material.side === 'back' ? V.discardNear : V.discardFar;
       programs.push(this.programRequest(material, variant));
       if (mesh && options.includeAutoInstancing && this.autoInstancing) {
         // Match the render list's winding test even before the scene's first frame.
@@ -1670,7 +1688,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
-  private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false): void {
+  private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false, mixed = false): void {
     const gl = this.#gl;
     if (coverage !== this.#coverage) {
       if (coverage) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -1678,7 +1696,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#coverage = coverage;
     }
     // Shadow maps draw both faces: closed and open meshes then cast alike.
-    const cull = shadow || material.side === 'double' || material.billboard ? 'none' : material.side;
+    const cull = shadow || mixed || material.side === 'double' || material.billboard ? 'none' : material.side;
     if (cull !== this.#cull) {
       if (cull === 'none') gl.disable(gl.CULL_FACE);
       else {
@@ -1817,6 +1835,16 @@ export class WebGL2Renderer3D implements Renderer3D {
     const instanced = (variant & V.instancing) !== 0,
       skinned = (variant & V.skin) !== 0;
     const crowd = (variant & V.skinInstancing) !== 0 ? (mesh as SkinnedInstancedMesh3D) : undefined;
+    // Shadow maps draw both faces, and the members of a folded batch never mirror.
+    const winding =
+      !shadow &&
+      (instanced || skinned) &&
+      !(mesh instanceof AutoBatchMesh3D) &&
+      showsOneSide3D(material, geometry.topology)
+        ? windingOf3D(mesh, skinned)
+        : KEEPS_WINDING_3D;
+    // No culling fits parts that turn both ways: the shader leaves out the side that is not shown.
+    if (winding === MIXED_WINDING_3D) variant |= material.side === 'back' ? V.discardNear : V.discardFar;
     const program = this.selectProgram(material, variant),
       u = program.uniforms,
       frame = this.#list.frame;
@@ -1835,30 +1863,26 @@ export class WebGL2Renderer3D implements Renderer3D {
       !depthOnly && material.normalMap !== undefined && (variant & V.tangent) === 0
         ? tangentsTurn3D(geometry, material.map)
         : NO_TURN3D;
-    const lines = material.wireframe || geometry.topology !== 'triangles';
+    const face = material.wireframe || geometry.topology !== 'triangles' ? 1 : winding === TURNS_WINDING_3D ? -1 : 0;
     if (
       program !== this.#appliedProgram ||
       applied !== this.#appliedMaterial ||
       turn !== this.#appliedTurn ||
-      lines !== this.#appliedLines
+      face !== this.#appliedFace
     ) {
       this.applyMaterial(program, material, depthOnly, turn);
-      if (u['uLines']) gl.uniform1f(u['uLines'], lines ? 1 : 0);
+      if (u['uLines']) gl.uniform1f(u['uLines'], face);
       this.#appliedProgram = program;
       this.#appliedMaterial = applied;
       this.#appliedTurn = turn;
-      this.#appliedLines = lines;
+      this.#appliedFace = face;
     }
     if (depthOnly && u['uDepthViewProjection'])
       gl.uniformMatrix4fv(u['uDepthViewProjection'], false, this.#lightMatrix);
-    const world = memberWorld ?? mesh.matrixWorld;
-    const determinant =
-      world[0]! * (world[5]! * world[10]! - world[6]! * world[9]!) -
-      world[4]! * (world[1]! * world[10]! - world[2]! * world[9]!) +
-      world[8]! * (world[1]! * world[6]! - world[2]! * world[5]!);
+    const world = memberWorld ?? placeOf3D(mesh);
     // The bones place a skin, and a billboard is laid out facing the camera whatever its matrix mirrors.
-    const mirrored = determinant < 0 && !skinned && !material.billboard;
-    this.applyState(material, shadow, mirrored, (variant & V.alphaToCoverage) !== 0);
+    const mirrored = (!skinned && !material.billboard && windingSign3D(world) < 0) !== (winding === TURNS_WINDING_3D);
+    this.applyState(material, shadow, mirrored, (variant & V.alphaToCoverage) !== 0, winding === MIXED_WINDING_3D);
     if (skinned) {
       const bones = resources.bones(mesh.skeleton!, frame);
       gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNITS_3D.bones);
@@ -1888,7 +1912,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       );
     const wire =
       material.wireframe && !shadow && geometry.topology === 'triangles' ? resources.wireframe(geometry) : undefined;
-    gl.bindVertexArray(wire ? wire.vao : instanced ? resources.instances(mesh as InstancedMesh3D, frame) : gpu.vao);
+    gl.bindVertexArray(instanced ? resources.instances(mesh as InstancedMesh3D, frame) : wire ? wire.vao : gpu.vao);
     const topology = geometry.topology;
     const mode = wire
       ? gl.LINES
@@ -1903,8 +1927,12 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (instances <= 0) return;
     if (wire) {
       // Wireframe draws the whole geometry: its edge list is not split by groups.
-      if (instanced) gl.drawElementsInstanced(mode, wire.count, wire.type, 0, instances);
-      else gl.drawElements(mode, wire.count, wire.type, 0);
+      if (instanced) {
+        // The instance streams are bound in the mesh's own vertex array: it borrows the edge list for this draw.
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
+        gl.drawElementsInstanced(mode, wire.count, wire.type, 0, instances);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, resources.indexBuffer(geometry));
+      } else gl.drawElements(mode, wire.count, wire.type, 0);
     } else if (gpu.indexed) {
       const bytes = gpu.indexType === gl.UNSIGNED_INT ? 4 : gpu.indexType === gl.UNSIGNED_SHORT ? 2 : 1;
       if (instanced) gl.drawElementsInstanced(mode, item.count, gpu.indexType, item.start * bytes, instances);
@@ -1990,7 +2018,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   #appliedProgram: Program3D | undefined;
   #appliedMaterial: Material3D | undefined;
   #appliedTurn = NO_TURN3D;
-  #appliedLines = false;
+  #appliedFace = 0;
 
   private assertReadbackAvailable(): void {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');

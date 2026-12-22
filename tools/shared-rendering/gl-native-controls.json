@@ -153,12 +153,12 @@
     "implementation": "Declare the vertex color varying of the World3D WebGL2 material shader flat in both stages, where the one builder assembles them, so every fragment of a triangle takes the provoking vertex color instead of the barycentric blend. GLSL ES 3.00 requires the two declarations to match. A WebGL2 context takes the last vertex as provoking, not the first as the WebGPU control does; vertices 0 and 2 of the near triangle share red code 32, so the assigned red witness and its margin of 91 hold either way.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 45006,
-      "sha256": "701b3007590ff6e45fcb1b564ab4a5e94df984bcadbcf1bc380386fca43ddfe5"
+      "bytes": 45543,
+      "sha256": "cc626da1830195df4a6efd0e415184e98e2e10c41648ab8d69cbcb7538c70e96"
     },
     "changed": {
-      "bytes": 45126,
-      "sha256": "1ff278a0c5945eea986e145e35eb394be12058b6f4bc173ff0065d0ebcac191a"
+      "bytes": 45663,
+      "sha256": "0fd3b088d487b913164f366f44a25e4fba9b79632720808103297e28f20b613b"
     }
   },
   {

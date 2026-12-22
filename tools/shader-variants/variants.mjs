@@ -112,12 +112,17 @@ const WGSL_FLAGS = [
   'map',
   'mapFromTarget',
   'normalMap',
+  'normalFromTarget',
   'metallicRoughnessMap',
+  'metallicRoughnessFromTarget',
   'occlusionMap',
+  'occlusionFromTarget',
   'occlusionUv1',
   'emissiveMap',
+  'emissiveFromTarget',
   'emissiveUv1',
   'lightMap',
+  'lightFromTarget',
   'lightUv1',
   'splat',
   'reflectionMap',
@@ -126,6 +131,8 @@ const WGSL_FLAGS = [
   'premultipliedAlpha',
   'flatShading',
   'doubleSided',
+  'discardFar',
+  'discardNear',
   'receiveShadow',
   'environment',
   'fog',
@@ -151,6 +158,11 @@ const needsAll = (a, ...each) => each.map(b => ['!' + a, b]);
 const inDepth = (...rest) => DEPTH_PASSES.map(pass => ['!pass=' + pass, ...rest]);
 const litOnly = name => [...needs(name, ...LIT), ...needs(name, ...COLOR)];
 const colorOnly = name => needs(name, ...COLOR);
+// Some instances or bones mirror a one-sided surface: the shader leaves out the side that culling cannot.
+const mixedWinding = (name, other, skin) => [
+  ...needs(name, 'instancing', skin),
+  ...needsAll(name, '!' + other, '!doubleSided', '!billboard', '!screenSpace', '!gpuParticles')
+];
 /** WebGPURenderer3D.features(): when each flag is set. Each clause is a disjunction of literals. */
 export const WGSL_CLAUSES = [
   // A depth pass reads normals and coordinates only for a vertex hook, a fragment hook it runs, or a cut-out map.
@@ -158,8 +170,19 @@ export const WGSL_CLAUSES = [
   ...inDepth('!uv', 'map', 'vertexHook', 'fragmentHook=discard'),
   ...inDepth('!map', 'alphaMask', 'alphaBlend', 'fragmentHook=discard'),
   ...needs('map', 'uv'),
-  ...needsAll('mapFromTarget', 'map'),
-  ...colorOnly('mapFromTarget'),
+  // A target counts where the draw reads its slot. Ground layers borrow the slots, and matcap reads the emissive one.
+  ...needs('mapFromTarget', 'map', 'splat'),
+  ...needs('normalFromTarget', 'normalMap'),
+  ...needs('metallicRoughnessFromTarget', 'metallicRoughnessMap', 'splat'),
+  ...needs('occlusionFromTarget', 'occlusionMap', 'splat'),
+  ...needs('emissiveFromTarget', 'emissiveMap', 'splat', 'shading=matcap'),
+  ...colorOnly('emissiveFromTarget'),
+  ...needs('lightFromTarget', 'lightMap', 'splat'),
+  // Shadow maps draw both faces.
+  ...mixedWinding('discardFar', 'discardNear', 'skinning'),
+  ...mixedWinding('discardNear', 'discardFar', 'skinning'),
+  ...needs('discardFar', '!pass=depth'),
+  ...needs('discardNear', '!pass=depth'),
   // Baked crowds do without tangents, vertex colors and second coordinates, as both renderers draw them.
   ...needsAll('tangent', 'normalMap', '!skinInstancing'),
   ...needs('vertexColor', '!skinInstancing'),
@@ -216,6 +239,16 @@ const passSamples = pass => (pass === 'canvas' || pass === 'hdr-msaa' ? 4 : 1);
 const passFormat = pass =>
   pass === 'target' ? 'rgba8unorm-srgb' : pass === 'hdr' || pass === 'hdr-msaa' ? 'rgba16float' : 'canvas';
 
+/** Flags the renderer names only where they are set. */
+const OPTIONAL_FLAGS = [
+  'normalFromTarget',
+  'metallicRoughnessFromTarget',
+  'occlusionFromTarget',
+  'emissiveFromTarget',
+  'lightFromTarget',
+  'discardFar',
+  'discardNear'
+];
 /** The ShaderFeatures3D of a WGSL row, shaped as WebGPURenderer3D.features() makes it. */
 export function wgslFeatures(row, hooks = { fragment: undefined, vertex: undefined, normal: undefined, key: '' }) {
   const depthOnly = DEPTH_PASSES.includes(row.pass),
@@ -246,6 +279,7 @@ export function wgslFeatures(row, hooks = { fragment: undefined, vertex: undefin
     screenSpace: row.screenSpace,
     map: row.map,
     mapFromTarget: row.mapFromTarget,
+    ...Object.fromEntries(OPTIONAL_FLAGS.filter(name => row[name]).map(name => [name, true])),
     normalMap: row.normalMap,
     metallicRoughnessMap: row.metallicRoughnessMap,
     occlusionMap: row.occlusionMap,
@@ -353,13 +387,14 @@ export function wgslMaterialPipeline(features, pass) {
             color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
             alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }
           };
-  const needsFragment = !depthOnly || features.alphaMask || features.alphaBlend || features.depthHook === true;
+  const mixed = features.discardFar === true || features.discardNear === true,
+    needsFragment = !depthOnly || mixed || features.alphaMask || features.alphaBlend || features.depthHook === true;
   return {
     layout: depthOnly ? 'world3d-depth' : 'world3d-color',
     vertex: { entryPoint: 'vertexMain', buffers },
     primitive: {
       topology: 'triangle-list',
-      cullMode: shadow || features.doubleSided || features.billboard ? 'none' : 'back',
+      cullMode: shadow || mixed || features.doubleSided || features.billboard ? 'none' : 'back',
       frontFace: 'ccw'
     },
     depthStencil: {
@@ -433,7 +468,9 @@ const GLSL_BITS = [
   'skinInstancing',
   'gpuParticles',
   'softDepth',
-  'alphaToCoverage'
+  'alphaToCoverage',
+  'discardFar',
+  'discardNear'
 ];
 export const GLSL_FACTORS = [
   { name: 'shading', values: SHADINGS },
@@ -470,6 +507,8 @@ export const GLSL_CLAUSES = [
   ...needsAll('emissiveSecond', 'uv1', 'emissiveMap'),
   ...needsAll('lightSecond', 'uv1', 'lightMap'),
   ...needsAll('mapFromTarget', 'uv', 'map'),
+  ...mixedWinding('discardFar', 'discardNear', 'skin'),
+  ...mixedWinding('discardNear', 'discardFar', 'skin'),
   ...needsAll('skinInstancing', 'instancing', '!skin'),
   ...needs('morphNormals', 'morph'),
   ...needs('instanceColor', 'instancing'),

@@ -384,6 +384,321 @@ export async function verifyNormalMapPlaces(W, renderer) {
 }
 
 /**
+ * Five kinds of draws show what a plain mesh in the same place shows: instances, crowd members and bones that mirror a
+ * one-sided surface, all of them or some; a wireframe of instances; a target in the slot of any texture, against a
+ * picture of the same rows; a lamp where the eye is, which leaves no black pixel; and world-space particles with a
+ * solid shape, whichever way their emitter turns. Returns how many pixels differ in each.
+ */
+export async function verifyDrawSides(W, renderer) {
+  const output = new W.RenderTarget3D(48, 48),
+    // A pixel in the very middle looks straight at the lamp.
+    odd = new W.RenderTarget3D(49, 49),
+    owned = [output, odd],
+    seen = {},
+    wrong = [],
+    camera = W.createPerspectiveCamera3D({ fov: 34, aspect: 1, near: 0.1, far: 30 }),
+    front = W.createOrthographicCamera3D({ height: 1.6, aspect: 1, near: 0.1, far: 10 }),
+    TURN = [0, 0, 0, 1];
+  camera.setPosition(1.5, 1.2, 6).lookAt(0, 0, 0);
+  front.setPosition(0, 0, 5).lookAt(0, 0, 0);
+  const own = value => (owned.push(value), value);
+  const shoot = async (node, from = camera) => {
+    const scene = new W.Scene3D();
+    for (const [color, place] of [
+      [0xff0000, [3, 2, 5]],
+      [0x00ff00, [-4, 1, 2]],
+      [0x0000ff, [0, 5, -3]]
+    ])
+      scene.addChild(
+        W.createDirectionalLight3D({ color, intensity: from === front ? 0.2 : 0.8 })
+          .setPosition(...place)
+          .lookAt(0, 0, 0)
+      );
+    if (from === front) scene.addChild(W.createAmbientLight3D({ intensity: 0.3 }));
+    scene.addChild(node);
+    if (!renderer.render(scene, from, output)) throw new Error('Renderer lost during draw sides');
+    const pixels = await renderer.readRenderTargetPixels(output);
+    node.removeFromParent();
+    return pixels;
+  };
+  const compare = async (name, node, plain, from) => {
+    const a = await shoot(node, from),
+      b = await shoot(plain, from);
+    let covered = 0,
+      differ = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      covered += b[i + 3] > 0 ? 1 : 0;
+      if ([0, 1, 2, 3].some(k => Math.abs(a[i + k] - b[i + k]) > 6)) differ++;
+    }
+    seen[name] = differ;
+    if (covered < 20 || differ > 3) wrong.push(name + ' (' + differ + ' of ' + covered + ')');
+  };
+
+  // A cone has an outside that is lit unlike its inside, and shows which way it is mirrored.
+  const cone = own(W.createCylinderGeometry3D({ radiusTop: 0.1, radiusBottom: 0.5, height: 1, radialSegments: 9 })),
+    count = cone.vertexCount,
+    places = [
+      [-0.8, 0.6, 0],
+      [0.8, 0.6, 0],
+      [-0.8, -0.7, 0],
+      [0.8, -0.7, 0]
+    ];
+  cone.setAttribute('joints', new W.Attribute3D(new Uint16Array(count * 4), 4));
+  cone.setAttribute(
+    'weights',
+    new W.Attribute3D(
+      new Float32Array(count * 4).map((_, k) => +(k % 4 === 0)),
+      4
+    )
+  );
+  const one = (material, scale, place = [0, 0, 0]) =>
+    new W.Mesh3D(cone, material).setPosition(...place).setScale(...scale);
+  const several = (material, scales) => {
+    const group = new W.Object3D();
+    scales.forEach((scale, i) => group.addChild(one(material, scale, places[i])));
+    return group;
+  };
+  const rig = material => {
+    const mesh = new W.Mesh3D(cone, material),
+      bone = Object.assign(new W.Bone3D(), { name: 'root' });
+    mesh.addChild(bone);
+    mesh.bind(new W.Skeleton3D([bone]));
+    return { mesh, bone };
+  };
+  const plain = own(W.createStandardMaterial3D({ toneMapped: false })),
+    rest = W.createAnimationClip3D({
+      name: 'rest',
+      tracks: [{ targetName: 'root', path: 'position', times: [0, 1], values: [0, 0, 0, 0, 0, 0] }]
+    }),
+    body = rig(plain).mesh,
+    table = own(W.bakeAnimationTexture3D(body, body, [rest], { fps: 2 })),
+    up = [1, 1, 1],
+    mirrors = {
+      'along x': [-1, 1, 1],
+      'along z': [1, 1, -1],
+      'every way': [-1, -1, -1]
+    };
+  for (const side of ['front', 'back']) {
+    const material = own(W.createStandardMaterial3D({ side, roughness: 0.8, toneMapped: false }));
+    for (const [way, mirror] of Object.entries(mirrors)) {
+      const bent = rig(material),
+        turned = rig(material);
+      bent.bone.setScale(...mirror);
+      turned.mesh.setScale(...mirror);
+      await compare(['bone', side, way].join(', '), bent.mesh, one(material, mirror));
+      await compare(['skinned mesh', side, way].join(', '), turned.mesh, one(material, mirror));
+    }
+    for (const [name, scales] of Object.entries({
+      all: [mirrors['along x'], mirrors['along z'], mirrors['along x'], mirrors['every way']],
+      some: [up, mirrors['along x'], mirrors['along z'], up]
+    }))
+      for (const group of [
+        new W.InstancedMesh3D(cone, material, 4),
+        W.createSkinnedInstancedMesh3D(cone, material, table, 4)
+      ]) {
+        scales.forEach((scale, i) => group.setTransformAt(i, places[i], TURN, scale));
+        const kind = group instanceof W.SkinnedInstancedMesh3D ? 'crowd' : 'instances';
+        await compare([kind, side, name].join(', '), group, several(material, scales));
+      }
+  }
+
+  // A card without thickness shows the side it shows as a mesh, whatever mirrors beside it, in it or above it.
+  const sheet = own(W.createPlaneGeometry3D({ width: 1, height: 0.8 }));
+  for (const name of ['joints', 'weights'])
+    sheet.setAttribute(name, new W.Attribute3D(cone.getAttribute(name).data.slice(0, sheet.vertexCount * 4), 4));
+  const mirroredBody = rig(plain);
+  mirroredBody.bone.setScale(...mirrors['along x']);
+  const turnedTable = own(W.bakeAnimationTexture3D(mirroredBody.mesh, mirroredBody.mesh, [rest], { fps: 2 })),
+    thin = [1, 1, 0],
+    over = [-1, 1, 1];
+  for (const side of ['front', 'back']) {
+    const material = own(W.createUnlitMaterial3D({ color: 0xffffff, side, toneMapped: false })),
+      // Seen from the back, the cards that mirror nothing are not drawn, so an ordinary box stands beside them.
+      beside = () => new W.Mesh3D(cone, plain).setPosition(0, 0, 1);
+    for (const [name, scales, above, bone] of [
+      ['beside mirrored ones', [thin, over, thin, over], up, up],
+      ['alone', [thin, thin, thin, thin], up, up],
+      ['under a flat node', [over, over, over, over], thin, up],
+      ['over a mirrored bone', [thin, thin, over, thin], up, over]
+    ])
+      for (const crowd of bone === up ? [false, true] : [true]) {
+        const group = crowd
+            ? W.createSkinnedInstancedMesh3D(sheet, material, bone === up ? table : turnedTable, 4)
+            : new W.InstancedMesh3D(sheet, material, 4),
+          held = new W.Object3D(),
+          cards = new W.Object3D();
+        scales.forEach((scale, i) => {
+          group.setTransformAt(i, places[i], TURN, scale);
+          cards.addChild(
+            new W.Mesh3D(sheet, material)
+              .setPosition(...places[i])
+              .setScale(...scale.map((value, k) => value * bone[k]))
+          );
+        });
+        for (const each of [group, cards]) each.setScale(...above);
+        const still = new W.Object3D();
+        held.addChild(group);
+        held.addChild(beside());
+        still.addChild(cards);
+        still.addChild(beside());
+        await compare(['flat cards', name, crowd ? 'crowd' : 'instances', side].join(', '), held, still);
+      }
+  }
+
+  const wire = own(W.createUnlitMaterial3D({ color: 0xffffff, wireframe: true, toneMapped: false })),
+    edges = new W.InstancedMesh3D(cone, wire, 2);
+  edges.setTransformAt(0, places[0]);
+  edges.setTransformAt(1, places[3], TURN, mirrors['along x']);
+  const lines = new W.Object3D();
+  lines.addChild(one(wire, up, places[0]));
+  lines.addChild(one(wire, mirrors['along x'], places[3]));
+  await compare('wireframe of instances', edges, lines);
+
+  // Four quarters, as bytes and as a camera draws them; the first row of bytes is the bottom of what a camera sees.
+  const quarters = [
+      [255, 60, 60],
+      [60, 255, 60],
+      [60, 60, 255],
+      [230, 230, 60]
+    ],
+    bytes = new Uint8Array(8 * 8 * 4).map((_, i) => {
+      const x = (i >> 2) % 8,
+        y = i >> 5;
+      return i % 4 === 3 ? 255 : quarters[(y > 3 ? 2 : 0) + (x > 3 ? 1 : 0)][i % 4];
+    }),
+    nearest = { magFilter: 'nearest', minFilter: 'nearest' },
+    drawn = {};
+  for (const colorSpace of ['srgb', 'linear']) {
+    const target = own(new W.RenderTarget3D(8, 8, { format: colorSpace === 'srgb' ? 'rgba8' : 'rgba16f', ...nearest })),
+      picture = own(
+        new W.Texture3D(
+          { width: 8, height: 8, data: bytes },
+          { colorSpace, mipmaps: false, wrapS: 'clamp', wrapT: 'clamp', ...nearest }
+        )
+      ),
+      scene = new W.Scene3D(),
+      card = own(W.createPlaneGeometry3D({ width: 1.6, height: 1.6 }));
+    scene.addChild(new W.Mesh3D(card, own(W.createUnlitMaterial3D({ map: picture, toneMapped: false }))));
+    if (!renderer.render(scene, front, target)) throw new Error('Renderer lost during draw sides');
+    drawn[colorSpace] = [target.texture, picture];
+  }
+  const card = own(W.createPlaneGeometry3D({ width: 1.4, height: 1.4 })),
+    ball = own(W.createSphereGeometry3D({ radius: 0.7 })),
+    white = own(W.createSolidTexture3D(255, 255, 255)),
+    grey = own(W.createSolidTexture3D(128, 128, 128)),
+    lit = options => W.createStandardMaterial3D({ roughness: 1, toneMapped: false, ...options }),
+    slots = {
+      map: ['srgb', map => lit({ map })],
+      'map, cut out': ['srgb', map => lit({ map, alphaMode: 'mask' })],
+      emissiveMap: ['srgb', emissiveMap => lit({ color: 0, emissive: 0xffffff, emissiveMap })],
+      lightMap: ['srgb', lightMap => Object.assign(lit({}), { lightMap })],
+      normalMap: ['linear', normalMap => lit({ normalMap })],
+      occlusionMap: ['linear', occlusionMap => lit({ occlusionMap })],
+      metallicRoughnessMap: ['linear', metallicRoughnessMap => lit({ metallic: 1, metallicRoughnessMap })],
+      matcap: ['srgb', matcap => W.createMatcapMaterial3D({ matcap, toneMapped: false })],
+      weights: [
+        'linear',
+        weights => Object.assign(lit({}), { splat: { weights, layers: [white, grey, white], repeat: [1, 1, 1, 1] } })
+      ],
+      'first layer': [
+        'srgb',
+        layer => Object.assign(lit({}), { splat: { weights: white, layers: [layer, grey], repeat: [1, 1, 1, 1] } })
+      ],
+      'second layer': [
+        'srgb',
+        layer => Object.assign(lit({}), { splat: { weights: white, layers: [grey, layer], repeat: [1, 1, 1, 1] } })
+      ]
+    };
+  for (const [name, [colorSpace, make]] of Object.entries(slots)) {
+    const [node, still] = drawn[colorSpace].map(
+      texture => new W.Mesh3D(name === 'matcap' ? ball : card, own(make(texture)))
+    );
+    await compare('target as ' + name, node, still, front);
+  }
+  // A picture beside a target stays the way it is.
+  const [target, picture] = drawn.srgb;
+  await compare(
+    'picture beside a target',
+    new W.Mesh3D(card, own(lit({ map: target, color: 0x202020, emissive: 0xffffff, emissiveMap: picture }))),
+    new W.Mesh3D(card, own(lit({ map: picture, color: 0x202020, emissive: 0xffffff, emissiveMap: picture }))),
+    front
+  );
+
+  // The lamp stands at the eye, so somewhere on the ball both look the same way.
+  const eye = W.createPerspectiveCamera3D({ fov: 20, aspect: 1, near: 0.01, far: 30 }),
+    globe = own(W.createSphereGeometry3D({ radius: 0.3, widthSegments: 64, heightSegments: 48 })),
+    matt = own(lit({ roughness: 0.8 }));
+  let black = 0;
+  for (let k = 1; k <= 120; k++) {
+    const far = k * 0.05,
+      place = [Math.sin(k * 0.37), 0.2, Math.cos(k * 0.37)].map(value => value * far),
+      ball = new W.Mesh3D(globe, matt).setScale(far, far, far),
+      scene = new W.Scene3D();
+    eye.setPosition(...place).lookAt(0, 0, 0);
+    scene.addChild(
+      W.createDirectionalLight3D({ intensity: 1 })
+        .setPosition(...place)
+        .lookAt(0, 0, 0)
+    );
+    scene.addChild(ball);
+    if (!renderer.render(scene, eye, odd)) throw new Error('Renderer lost during draw sides');
+    const pixels = await renderer.readRenderTargetPixels(odd);
+    for (let y = 20; y < 29; y++) for (let x = 20; x < 29; x++) if (pixels[(y * odd.width + x) * 4] === 0) black++;
+  }
+  seen['black pixels'] = black;
+  if (black > 0) wrong.push('black pixels (' + black + ')');
+
+  for (const [name, scale, angle] of [
+    ['plain', up, 0],
+    ['mirrored along z', [1, 1, -1], 0],
+    ['mirrored along x', [-1, 1, 1], 0],
+    ['turned', up, 2]
+  ])
+    for (const side of ['front', 'double']) {
+      const solid = () => own(lit({ side })),
+        smoke = new W.GpuParticles3D({
+          count: 1,
+          lifetime: 100,
+          speed: 0,
+          startSize: 1,
+          fadeIn: 0,
+          fadeOut: 0,
+          loop: false,
+          duration: 0,
+          space: 'world'
+        }),
+        shell = solid();
+      own(smoke.geometry);
+      own(smoke.material);
+      shell.shader = smoke.material.shader;
+      smoke.geometry = cone;
+      smoke.material = shell;
+      smoke.setScale(...scale).setRotation(0, angle, 0);
+      smoke.update(1);
+      await compare(['particle, emitter ' + name, side].join(', '), smoke, new W.Mesh3D(cone, solid()));
+      const sparks = new W.ParticleEmitter3D({
+        capacity: 1,
+        rate: 0,
+        speed: 0,
+        lifetime: 100,
+        startSize: 1,
+        endOpacity: 1
+      });
+      own(sparks.geometry);
+      own(sparks.material);
+      sparks.geometry = cone;
+      sparks.material = solid();
+      sparks.setScale(...scale).setRotation(0, angle, 0);
+      sparks.burst(1);
+      sparks.update(0.1);
+      await compare(['particle on the CPU, emitter ' + name, side].join(', '), sparks, new W.Mesh3D(cone, solid()));
+    }
+  for (const each of owned) each.dispose?.();
+  if (wrong.length) throw new Error('Draws differ from plain meshes: ' + wrong.join('; '));
+  return seen;
+}
+
+/**
  * A flipped image upload must not disturb the bone matrices uploaded after it:
  * the skinned picture before and after drawing a flipY texture has to be identical.
  */

@@ -31,9 +31,9 @@ The 26 keywords and 146 reserved words are copied into the tool from sections 16
 
 `tools/shader-variants/variants.mjs` enumerates the variants; it imports nothing. `tools/shader-variants/sources.mjs` loads the generators from the built engine, and it is the only module that imports them (see the shader variant census section of `AGENTS.md`).
 
-**World3D materials, WGSL.** The flag space has 43 factors: the shading (six values), the pass (five colour passes and two depth passes, which set `depthOnly`, `linearOutput` and, for a cut-out material in a multisampled pass, `alphaToCoverage`), the 38 flags of `ShaderFeatures3D`, a vertex hook, a normal hook, and a fragment hook that is absent, plain or discarding.
+**World3D materials, WGSL.** The flag space has 50 factors: the shading (six values), the pass (five colour passes and two depth passes, which set `depthOnly`, `linearOutput` and, for a cut-out material in a multisampled pass, `alphaToCoverage`), 45 flags of `ShaderFeatures3D`, a vertex hook, a normal hook, and a fragment hook that is absent, plain or discarding.
 
-**World3D materials, GLSL.** The flag space has 47 factors: the shading, the alpha mode, the renderer's 26 variant bits, 15 material properties that `buildMaterialDefinesWebGL23D` reads, the same three hooks, and whether the hooks read object space. Each row becomes a real `Material3D`, and the engine's own `buildMaterialDefinesWebGL23D` and `buildMaterialShader3D` turn it into a program.
+**World3D materials, GLSL.** The flag space has 49 factors: the shading, the alpha mode, the renderer's 28 variant bits, 15 material properties that `buildMaterialDefinesWebGL23D` reads, the same three hooks, and whether the hooks read object space. Each row becomes a real `Material3D`, and the engine's own `buildMaterialDefinesWebGL23D` and `buildMaterialShader3D` turn it into a program.
 
 The full cross product of either space is far too large. Each space has clauses: the conditions under which the renderer sets each flag, as `WebGPURenderer3D.features()` and `WebGL2Renderer3D.meshProgramVariant()` state them. For example, a tangent needs a normal map, and a normal map needs a lit colour pass and coordinates. Two clauses come from documented contracts rather than code:
 
@@ -46,7 +46,7 @@ A small satisfiability search finds rows that satisfy every clause. The covering
 - **pair**: greedy rows until every pair of values that some valid row holds is held by a chosen row;
 - **maximal**: for every shading, rows with every flag on that can be on, each built in two orders. On WGSL they start from two colour passes, a target pass and a depth pass; on GLSL from a cut-out and a blended material in a colour pass and a cut-out material in a depth pass.
 
-The design is complete for pairs: all 4,355 admitted WGSL pairs and all 4,832 admitted GLSL pairs are held. It does not hold every triple. Rows that produce identical sources are compiled once.
+The design is complete for pairs: all 5,761 admitted WGSL pairs and all 5,227 admitted GLSL pairs are held. It does not hold every triple. Rows that produce identical sources are compiled once.
 
 **Engine hook materials.** These are the materials the engine makes with shader hooks: water, volumetric fog, the seven procedural surfaces, each laid in the world and in object space, and jelly. Each is compiled as an ordinary draw, as a rich draw and as a depth pass; on WGSL the depth pass is compiled only where a hook runs in it. The census plugs its own test hooks into the covering design. They read only what the hook contract offers, and the discarding one runs in depth passes.
 
@@ -107,6 +107,12 @@ On the computer, browser and tools of the first results, all 163 WGSL modules co
 A shader made with `objectSpace: true` gives its fragment and normal hooks the geometry's own coordinates (see [custom materials](world3d.md#stylized-and-custom-materials)). Both spaces gained one factor for it, with one clause: the renderers set it only where a fragment or a normal hook runs. Every other variant kept its source.
 
 The census ran on Windows 11 with Edge 159.0.4402.72, Playwright 1.65.0 and Node 26.7.0, on an NVIDIA Blackwell adapter and on ANGLE Direct3D 11 with an NVIDIA GeForce RTX 5090 Laptop GPU. All 178 WGSL modules compiled with their 268 pipelines, 56 of them with object space. All 156 GLSL programs compiled, linked and drew, 44 of them with object space. The lint found nothing. [The run's record](https://github.com/cnedwin/Egret_rebuild/blob/main/verification/devices/object-space-surfaces-20261222.json) also holds the comparison of the two renderers and both shared suites of the same build.
+
+## Mirrored parts and render targets, 2026-12-22
+
+Two flags leave out one side of a surface that only some instances or bones of a draw mirror. In WGSL five more say which slots of a material hold a render target, beside the one for the base map. The clauses set the first two only on one-sided instanced or skinned draws outside shadow maps, and each of the others only where the draw reads its slot.
+
+The census ran on Windows 11 with Edge 159.0.4402.72, Playwright 1.63.0 and Node 26.7.0, on the computer of the run above. All 199 WGSL modules compiled with their 287 pipelines, all 164 GLSL programs compiled, linked and drew, and the lint found nothing.
 
 ## What the census does not cover
 
