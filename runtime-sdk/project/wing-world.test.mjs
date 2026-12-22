@@ -182,7 +182,7 @@ test('sheen lifts an even base color a little, and leaves a mapped one alone',as
     return one(material);
   };
   const plain = await cloth();
-  near(plain.draw.color,[.4,.3,1]);
+  near(plain.draw.color,[.28,.24,.98]);
   assert.deepEqual(plain.reports,['sheen-as-base']);
   near((await cloth({map:image()})).draw.color,[.2,.2,.9]);
 });
@@ -244,6 +244,32 @@ test('glass stays glass where one thin pane can stand for it, and is tinted and 
 
   const crowd = await open(scene=>{scene.addChild(new InstancedMesh3D(box(),createGlassMaterial3D(),3));});
   assert.equal(crowd.frame()[0].blend,true);
+  assert.ok(crowd.reports.includes('glass-as-opacity'));
+  // A browser lets light through a standard surface only.
+  const toon = createToonMaterial3D();
+  toon.transmission=1;
+  const solid = await one(toon);
+  assert.equal(solid.draw.blend,false);
+  assert.deepEqual(solid.reports,['toon-as-rough-standard']);
+});
+
+test('only the ponds and panes in view count toward their limits',async()=>{
+  const ponds = await open(scene=>{
+    for (let i=0; i<10; i++) scene.addChild(createWater3D({width:2,depth:2})).setPosition(i<8 ? 500+10*i : 2*i-17,-1,0);
+  });
+  assert.equal(ponds.frame().length,2);
+  assert.ok(!ponds.reports.includes('glass-as-opacity'));
+  const panes = await open(scene=>{
+    const material = createGlassMaterial3D(), shape = createPlaneGeometry3D({});
+    for (let i=0; i<300; i++) scene.addChild(new Mesh3D(shape,material)).setPosition(i<280 ? 900+3*i : i%5-2,i%4-2,0);
+  });
+  assert.equal(panes.frame().length,20);
+  assert.deepEqual(panes.reports,[]);
+  // The packet holds eight ponds. A ninth one in view is drawn as tinted glass.
+  const crowd = await open(scene=>{
+    for (let i=0; i<9; i++) scene.addChild(createWater3D({width:2,depth:2})).setPosition(i-4,-1,0);
+  });
+  assert.equal(crowd.frame().length,9);
   assert.ok(crowd.reports.includes('glass-as-opacity'));
 });
 
@@ -503,6 +529,16 @@ test('a frame with too much in view keeps what covers the most of the screen',as
   for (const mesh of game.extra.far.slice(0,50)) mesh.visible=false;
   assert.equal(game.frame().length,100);
   assert.equal(game.frame().length,100);
+
+  // Objects on a layer that the camera does not show take no room from the others.
+  const layered = await open((scene,camera)=>{
+    camera.layerMask=1;
+    for (let i=0; i<270; i++) {
+      const mesh = scene.addChild(new Mesh3D(box(),standard())).setPosition(i%15-7,i%18/3-3,i<140 ? 0 : -8);
+      mesh.layers=i<140 ? 2 : 1;
+    }
+  });
+  assert.equal(layered.frame().length,128);
 });
 
 test('a crowd with animated bones stands in the first pose of its first clip',async()=>{
@@ -544,6 +580,48 @@ test('lights beyond the packet keep their share of the light',async()=>{
   assert.equal(game.frame().length,1);
   assert.deepEqual([...game.reports].sort(),['extra-suns-as-ambient','normalized-light','one-shadow-light',
     'point-light-limit','point-light-with-range']);
+});
+
+test('a point light without a range keeps it while it is one of the eight direct lights',async()=>{
+  const lit = (endless,ended,prepare) => open((scene,camera)=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    for (let i=0; i<endless+ended; i++)
+      scene.addChild(createPointLight3D({range:i<endless ? 0 : 6})).setPosition(i%7-3,2,3-i%5);
+    prepare?.(scene,camera);
+  });
+  const lamps = await lit(1,9);
+  assert.equal(lamps.frame().length,1);
+  assert.deepEqual(lamps.reports,[]);
+  const many = await lit(12,0);
+  assert.equal(many.frame().length,1);
+  assert.deepEqual(many.reports,['point-light-with-range']);
+  // The view in a mirror has eight direct lights of its own.
+  const mirrored = await lit(20,20,(scene,camera)=>{
+    camera.setPosition(0,9,8);
+    camera.lookAt(0,0,0);
+    scene.addChild(createWater3D({reflective:true}));
+  });
+  assert.equal(mirrored.frame().length,2);
+});
+
+test('a lamp that is switched on slowly casts its shadow at every reach',async()=>{
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).castShadow=true;
+    return {sun:scene.addChild(createPointLight3D({castShadow:true})).setPosition(0,2,2)};
+  });
+  const {sun} = game.extra, {near:authored} = sun.shadow;
+  for (const range of [1e-6,.05,.5,3]) {
+    sun.range=range;
+    assert.equal(game.frame().length,1);
+    assert.equal(sun.shadow.near,authored);
+  }
+  const cascaded = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).castShadow=true;
+    const light = scene.addChild(createDirectionalLight3D({castShadow:true}));
+    Object.assign(light.shadow,{cascades:3,cascadeDistance:.05});
+    return {sun:light};
+  });
+  assert.equal(cascaded.frame().length,1);
 });
 
 test('images outside the packet leave without their surface',async()=>{
@@ -615,6 +693,24 @@ test('worlds with a mirror, a sky and levels of detail draw as well',async()=>{
   });
   assert.equal(game.frame().length,3);
   assert.deepEqual([...game.reports].sort(),['reflection-left-out','toon-as-rough-standard']);
+
+  // Like tiles that show one mirror stay separate draws, and each of them casts its shadow.
+  const wet = await open((scene,camera)=>{
+    camera.setPosition(0,6,12);
+    camera.lookAt(0,0,0);
+    const pond = scene.addChild(createWater3D({reflective:true})), material = standard(), shape = box();
+    material.reflectionMap=pond.reflection.texture;
+    for (let i=0; i<20; i++) scene.addChild(new Mesh3D(shape,material)).setPosition(i%5-2,1+i/9,i/5-2).castShadow=true;
+    const sun = scene.addChild(createDirectionalLight3D({castShadow:true})).setPosition(2,12,4);
+    sun.lookAt(0,0,0);
+    return {sun};
+  });
+  const packet = wet.encode(), view = new DataView(packet.buffer,packet.byteOffset), word = at => view.getUint32(at,true);
+  // The lane of the lights holds one byte for each draw, and its lowest bit marks a caster.
+  let lane = packet.length-word(8)-(word(16)>>>16)+16;
+  while (word(lane) !== 0x3154494c) lane+=8+word(lane+4);
+  const flags = lane+8+128+28*word(lane+12);
+  assert.equal(packet.subarray(flags,flags+21).filter(flag=>flag&1).length,20);
 
   const shader = standard();
   shader.shader=createCustomShader3D({key:'unknown',glsl:'vec4 customFragment(vec4 c,vec3 w,vec3 n,vec2 u){return c;}'});

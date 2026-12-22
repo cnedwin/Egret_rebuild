@@ -137,7 +137,7 @@ A native player draws a scene from a bounded packet. Content that a browser draw
 | `clearcoat-as-roughness` | The base takes over the sharper highlight of its coat, in proportion to `clearcoat`. A metal keeps its own roughness. |
 | `sheen-as-base` | An even base color becomes a little lighter in the color of the sheen. A surface with a map or vertex colors keeps its color. |
 | `glass-as-thin` | Glass becomes one thin pane. It keeps the tint of its volume and loses refraction, reflections of a mirror and all maps. |
-| `glass-as-opacity` | A tinted, partly transparent surface. This applies to glass with a base map, glow map or vertex colors, to double-sided, skinned and instanced glass, and to glass past 256 panes. |
+| `glass-as-opacity` | A tinted, partly transparent surface. This applies to glass with a base map, glow map or vertex colors, to double-sided, skinned and instanced glass, to glass past 256 panes in view, and to a `Water3D` past eight in view. |
 | `toon-as-rough-standard`<br>`lambert-as-rough-standard`<br>`phong-as-standard` | A lit standard surface. The bands of a toon material become a smooth falloff. |
 | `matcap-as-lit-color`<br>`light-map-as-glow` | The average color of the image, as a lit color with some glow or as a glow. |
 | `ground-layers-as-one` | The terrain layer that covers the most ground keeps its detail. The color of all layers stays in the tint. |
@@ -157,7 +157,7 @@ A native player draws a scene from a bounded packet. Content that a browser draw
 | `particles-as-cpu-instances`<br>`crowd-as-posed-instances` | Built-in GPU particles move on the CPU. An instanced crowd with baked clips stands in the first pose of its first clip. Use ordinary skinned meshes for figures that must move. |
 | `geometry-in-pieces` | The same picture, in several draws. A single draw holds 16 MiB of vertices and 56 active joints. |
 | `instance-limit`<br>`frame-limit` | A group shows 16,384 instances. A frame holds 128 different geometries, 64 MiB of them, 4,096 draws, 24,576 instances in 64 groups and 2,048 billboards. Objects that cover the least of the screen are left out. |
-| `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | A frame holds two directional lights, 264 point lights and one light with shadows. Past eight point lights each of them has a range. |
+| `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | A frame holds two directional lights, 264 point lights and one light with shadows. The eight nearest and brightest point lights stay as they are, and every other one has a range. |
 | `volume-as-distance-fog`<br>`single-planar-reflection`<br>`reflection-left-out`<br>`opaque-water-as-reflector` | Volumetric fog becomes distance fog. One plane reflects, and transparent, instanced and skinned surfaces do not show it. A scene with `Lod3D` objects has no planar reflection. |
 
 Compare the native picture with the browser when a name appears for something important. The names describe replacements, not errors. A packet that is refused for another reason, such as a wrong interface layer, still stops the frame.

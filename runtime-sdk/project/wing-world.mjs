@@ -95,6 +95,13 @@ function leaveOut(node,set) {
 // Ribbons and particles turn to the camera in their own space. Without depth, or with a broken place, there is none.
 const flattened = node => !placed(node) || !mat4Invert(new Float32Array(16),node.matrixWorld);
 
+// What the encoder draws of a scene for one camera.
+function inView(mesh,camera) {
+  if (!(mesh.layers&camera.layerMask)) return false;
+  const sphere = mesh.worldBoundingSphere;
+  return !mesh.frustumCulled || sphere[3]<0 || frustumIntersectsSphere(camera.frustum,sphere);
+}
+
 // The rows a browser draws: count read as a whole number from 0 to the capacity, and no more than both streams hold.
 function activeRows({count,capacity,instanceMatrices:matrices,instanceColors:colors,instanceColorSize:size}) {
   const held = Math.min(Math.floor(matrices.length/16),colors ? Math.floor(colors.length/size) : Infinity);
@@ -771,10 +778,11 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
     set(m,'roughness',m.roughness+coat*Math.min(0,clamp(m.clearcoatRoughness,.045,1,.1)-m.roughness));
   }
   if (standard && m.sheen>0) {
-    // Cloth scatters light toward the viewer at its edges. A quarter of it, spread evenly, is the share that comes
-    // closest over a whole object. A map multiplies the color, so a mapped surface could not add it evenly.
+    // Cloth scatters light toward the viewer at its edges. A tenth of it, spread evenly, comes closest over a whole ball
+    // under suns from the front to the side and weak to strong ambient light. A quarter is too pale, most of all for
+    // dark cloth. A map multiplies the color, so a mapped surface could not add it evenly.
     report('sheen-as-base');
-    const lift = .25*clamp(m.sheen,0,1)*(1-m.metallic);
+    const lift = .1*clamp(m.sheen,0,1)*(1-m.metallic);
     if (!m.map && !m.vertexColors) set(m,'color',Float32Array.from(m.color,(value,i)=>
       Math.max(value,Math.min(1,value+lift*clamp(m.sheenColor[i],0,1)))));
   }
@@ -802,7 +810,7 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
     if (m.shader) {report('custom-shader-base-material');set(m,'shader',undefined);}
   }
   set(m,'billboard',Boolean(m.billboard));
-  if (m.transmission>0 && lit) {
+  if (m.transmission>0 && standard) {
     glass(m,thin && m.side==='front' && !m.map && !m.emissiveMap && !m.vertexColors && !m.billboard && !m.shader,set,report);
   } else set(m,'transmission',0);
   if (m.softness) {
@@ -941,6 +949,7 @@ function objectAdapter(report) {
     child.material=material;
     child.lastDrawnBuild=0;
     node.addChild(child);
+    child.updateWorldMatrix();
     cleanup.push(()=>{
       child.removeFromParent();
       // Animation rests for an object that was not drawn, so the object learns that its piece was.
@@ -954,25 +963,23 @@ function objectAdapter(report) {
     if (!authored.visible) return leaveOut(mesh,set);
     let material = authored;
     const single = !mesh.skeleton && !(mesh instanceof InstancedMesh3D), needs = [];
-    const lit = material.shading!=='unlit';
     if (!shape.getAttribute('uv') && imageSlots.some(key=>material[key])) needs.push('image');
     if (material.vertexColors && !shape.getAttribute('color')) needs.push('color');
     if (material.billboard && mesh.skeleton) needs.push('billboard');
     let water = false;
+    // Only what is drawn takes one of the places for ponds and panes. A mirror draws panes from another side.
     if (isBuiltinWaterMaterial3D(material)) {
-      water = single && material.transmission>0 && ++state.waters<=WATERS;
+      water = single && material.transmission>0 && (!inView(mesh,state.camera) || ++state.waters<=WATERS);
       if (!water && material.transmission>0) needs.push('glass');
-    } else if (material.transmission>0 && lit && (!single || ++state.panes>THIN_GLASS)) needs.push('glass');
-    // Meshes that repeat a mirrored surface must not fold into one instance group, which cannot carry the mirror.
+    } else if (material.transmission>0 && material.shading==='standard' && (!single ||
+        ((state.mirrored || inView(mesh,state.camera)) && ++state.panes>THIN_GLASS))) needs.push('glass');
+    // Eight like meshes fold into one instance group, which cannot carry the mirror. Every seven get a copy of the material.
     if (material.reflectionMap) {
       if (!single) needs.push('mirror');
       else {
         const key = shape.id+':'+material.id, before = state.mirrors.get(key) ?? 0;
         state.mirrors.set(key,before+1);
-        if (before>=7) {
-          set(mesh,'renderOrder',mesh.renderOrder+Math.floor(before/7)*1e-6);
-          set(mesh,'castShadow',false);
-        }
+        if (before>=7) needs.push('copy '+Math.floor(before/7));
       }
     }
     if (needs.length) {
@@ -1091,7 +1098,7 @@ function objectAdapter(report) {
 }
 
 // The packet lights with two suns, eight direct points, 256 more within their range, and one shadow.
-function adaptLights(scene,lights,camera,shadows,set,cleanup,report) {
+function adaptLights(scene,lights,camera,mirror,shadows,set,cleanup,report) {
   const suns = [], points = [];
   for (const light of lights) {
     if (!(light.intensity>0)) continue;
@@ -1116,15 +1123,17 @@ function adaptLights(scene,lights,camera,shadows,set,cleanup,report) {
     if (light.lightType === 'directional') suns.push(light);
     if (light.lightType === 'point') points.push(light);
   }
-  const eye = camera.matrixWorld;
-  const score = light => {
+  const scoreFrom = ({matrixWorld:eye}) => light => {
     const m = light.matrixWorld, distance = (m[12]-eye[12])**2+(m[13]-eye[13])**2+(m[14]-eye[14])**2;
     const strength = light.intensity*Math.max(...light.color);
-    return Number(light.castShadow || light.range<=0 || distance<=light.range**2)+strength/(1+distance)/(1+strength);
+    return Number(light.castShadow || light.range<=0 || distance<=light.range**2)+
+      Math.min(.999999,strength/(1+distance)/(1+strength));
   };
-  if (points.length>DIRECT_POINTS) {
-    for (const light of points) if (light.range===0) {
-      // Past the direct lights every point needs an end. Here a light without one is a hundredth of a candela.
+  const score = scoreFrom(camera);
+  if (points.length>DIRECT_POINTS) for (const view of mirror ? [camera,mirror] : [camera]) {
+    const rank = scoreFrom(view);
+    for (const light of points.slice().sort((a,b)=>rank(b)-rank(a)).slice(DIRECT_POINTS)) if (light.range===0) {
+      // Past the direct lights of a view every point needs an end. Here a light without one is a hundredth of a candela.
       report('point-light-with-range');
       set(light,'range',Math.min(1e6,10*Math.sqrt(light.intensity*Math.max(...light.color))) || 1);
     }
@@ -1138,11 +1147,14 @@ function adaptLights(scene,lights,camera,shadows,set,cleanup,report) {
     }
     if (suns.includes(lead)) suns.unshift(...suns.splice(suns.indexOf(lead),1));
     if (lead) {
-      const {shadow} = lead, near = clamp(shadow.near,1e-4,1e5,.1), size = shadows.mapSize;
+      const {shadow} = lead, size = shadows.mapSize, reach = lead.range>0 && !suns.includes(lead) ? lead.range : Infinity;
+      // A lamp must reach past the start of its shadow, and cascades must reach past the start of the view.
+      const from = clamp(shadow.near,1e-4,1e5,.1), near = from<reach ? from : reach/2;
+      const split = clamp(shadow.cascadeDistance,.01,1e6,100);
       const wanted = {near,far:Math.max(1.001*near+.001,clamp(shadow.far,0,1e6,100)),extent:clamp(shadow.extent,1e-3,1e6,10),
         radius:clamp(shadow.radius,0,size/4,1),bias:clamp(shadow.bias,-1e3,1e3,0),
         normalBias:clamp(shadow.normalBias,0,1e3,0),cascades:Math.round(clamp(shadow.cascades,1,4)),
-        cascadeDistance:clamp(shadow.cascadeDistance,.01,1e6,100),cascadeLambda:clamp(shadow.cascadeLambda,0,1,.7)};
+        cascadeDistance:split>camera.near ? split : 2*camera.near,cascadeLambda:clamp(shadow.cascadeLambda,0,1,.7)};
       for (const key of Object.keys(wanted)) if (shadow[key] !== wanted[key]) {
         report('normalized-shadow');
         set(shadow,key,wanted[key]);
@@ -1203,8 +1215,7 @@ function trim(draws,camera,mirrored,share,set) {
   const spent = Object.fromEntries(Object.keys(FRAME).map(key=>[key,0]));
   const shapes = new Set(), repeats = new Map(), eye = camera.matrixWorld;
   const list = draws.map(mesh=>{
-    const [x,y,z,radius] = mesh.worldBoundingSphere;
-    const seen = !mesh.frustumCulled || radius<0 || frustumIntersectsSphere(camera.frustum,mesh.worldBoundingSphere);
+    const [x,y,z,radius] = mesh.worldBoundingSphere, seen = inView(mesh,camera);
     const size = radius/Math.max(1e-3,Math.hypot(x-eye[12],y-eye[13],z-eye[14])-radius);
     return {mesh,seen,worth:seen ? 1e6+Math.min(1e6,size) : Math.min(1e6,size)};
   }).filter(({mesh,seen})=>seen || mirrored || mesh.castShadow).sort((a,b)=>b.worth-a.worth);
@@ -1339,12 +1350,13 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     if (changed) nodes = shownNodes(scene,set);
     const reflection = mirrorOf(snapshot);
     if (!reflection) snapshot.reflection=undefined;
-    const lead = adaptLights(scene,nodes.lights,camera,shadows,set,cleanup,report);
+    const lead = adaptLights(scene,nodes.lights,camera,reflection?.mirror.camera,shadows,set,cleanup,report);
     if (reflection && lead?.shadow.cascades > 1) {
       // Main-view cascades do not cover the reflected view.
       set(reflection.mirror,'shadows',false);
     }
-    const state = {shapes:new Map(),draws:[],materials:new Set(),solid:new Set(),water:new Set(),mirrors:new Map(),waters:0,panes:0};
+    const state = {shapes:new Map(),draws:[],materials:new Set(),solid:new Set(),water:new Set(),mirrors:new Map(),waters:0,panes:0,
+      camera,mirrored:Boolean(reflection)};
     for (const node of nodes.meshes) adaptObject(node,camera,state,set,cleanup);
     for (const material of state.materials) {
       if (state.water.has(material)) adaptWater(material,set,report);
