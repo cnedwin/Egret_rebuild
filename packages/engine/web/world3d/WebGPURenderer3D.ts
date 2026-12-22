@@ -1989,6 +1989,12 @@ export class WebGPURenderer3D implements Renderer3D {
       ...(lit && material.shader?.wgslNormal !== undefined
         ? { customKey: material.shader.key, customNormalWgsl: material.shader.wgslNormal }
         : {}),
+      // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
+      ...(material.shader?.objectSpace === true &&
+      (((!depthOnly || depthHook) && material.shader.wgsl !== undefined) ||
+        (lit && material.shader.wgslNormal !== undefined))
+        ? { objectSpace: true }
+        : {}),
       reflectionMap: lit && material.shading === 'standard' && material.reflectionMap !== undefined,
       toneMapped: !depthOnly && tone !== 'none' && material.toneMapped,
       linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa'

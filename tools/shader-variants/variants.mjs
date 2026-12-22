@@ -81,6 +81,13 @@ vec3 customPost(vec3 color, vec2 uv) {
   }
 });
 export { TEST_HOOKS };
+// The same hooks where the material declares objectSpace: they read all that such a hook is given besides.
+const inObjectSpace = hook =>
+  hook
+    .replace('worldPosition * ', '(objectPosition + objectNormal) * ')
+    .replace('return normal + ', 'return normal - objectSlopeToWorld(objectNormal * objectPosition.x, normal) + ');
+const testHook = (language, name, objectSpace) =>
+  objectSpace ? inObjectSpace(TEST_HOOKS[language][name]) : TEST_HOOKS[language][name];
 
 const discards = source => source !== undefined && /\bdiscard\b/.test(source);
 const lit = shading => shading !== 'unlit' && shading !== 'matcap';
@@ -126,7 +133,8 @@ const WGSL_FLAGS = [
   'transmission',
   'softDepth',
   'vertexHook',
-  'normalHook'
+  'normalHook',
+  'objectSpace'
 ];
 /**
  * The WGSL factors: the shading, the pass the variant is drawn in (it sets depthOnly, linearOutput and, with a cut-out
@@ -198,6 +206,8 @@ export const WGSL_CLAUSES = [
   ...needs('transmission', 'shading=standard'),
   ...colorOnly('transmission'),
   ...litOnly('normalHook'),
+  // The geometry's own coordinates are carried on only for a hook that declares it reads them and runs for the pixels.
+  ...needs('objectSpace', 'fragmentHook=plain', 'fragmentHook=discard', 'normalHook'),
   // A depth pass runs a fragment hook only when it discards; with a plain hook it is the variant without one.
   ...inDepth('!fragmentHook=plain')
 ];
@@ -210,9 +220,10 @@ const passFormat = pass =>
 export function wgslFeatures(row, hooks = { fragment: undefined, vertex: undefined, normal: undefined, key: '' }) {
   const depthOnly = DEPTH_PASSES.includes(row.pass),
     samples = passSamples(row.pass);
-  const fragment = row.fragmentHook === 'none' ? undefined : (hooks.fragment ?? TEST_HOOKS.wgsl[row.fragmentHook]);
+  const fragment =
+    row.fragmentHook === 'none' ? undefined : (hooks.fragment ?? testHook('wgsl', row.fragmentHook, row.objectSpace));
   const vertex = row.vertexHook ? (hooks.vertex ?? TEST_HOOKS.wgsl.vertex) : undefined;
-  const normal = row.normalHook ? (hooks.normal ?? TEST_HOOKS.wgsl.normal) : undefined;
+  const normal = row.normalHook ? (hooks.normal ?? testHook('wgsl', 'normal', row.objectSpace)) : undefined;
   const key = hooks.key || 'census-' + row.fragmentHook;
   const depthHook = depthOnly && fragment !== undefined && discards(fragment);
   const f = {
@@ -258,6 +269,7 @@ export function wgslFeatures(row, hooks = { fragment: undefined, vertex: undefin
     ...(depthHook ? { depthHook: true } : {}),
     ...(vertex !== undefined ? { customKey: key, customVertexWgsl: vertex } : {}),
     ...(normal !== undefined && lit(row.shading) && !depthOnly ? { customKey: key, customNormalWgsl: normal } : {}),
+    ...(row.objectSpace ? { objectSpace: true } : {}),
     reflectionMap: row.reflectionMap,
     toneMapped: row.toneMapped,
     linearOutput: row.pass === 'target' || row.pass === 'hdr' || row.pass === 'hdr-msaa'
@@ -391,7 +403,8 @@ const GLSL_MATERIAL_FLAGS = [
   'screenSpace',
   'billboard',
   'vertexHook',
-  'normalHook'
+  'normalHook',
+  'objectSpace'
 ];
 /** MATERIAL_VARIANT_WEBGL2_3D, the renderer's variant bits, under their own names. */
 const GLSL_BITS = [
@@ -463,6 +476,8 @@ export const GLSL_CLAUSES = [
   ...needsAll('gpuParticles', 'instancing', '!skinInstancing', '!skin', 'instanceColor'),
   ...needs('billboard', '!screenSpace'),
   ...needs('normalHook', ...LIT),
+  // As on WebGPU: only a fragment or normal hook that runs in the pass and declares it is given the coordinates.
+  ...needs('objectSpace', 'fragmentHook=plain', 'fragmentHook=discard', 'normalHook'),
   ...needsAll('splat', '!map', '!emissiveMap', '!occlusionMap', '!metallicRoughnessMap', '!lightMap')
 ];
 
@@ -482,6 +497,7 @@ export function glslProgram(row, generators, material) {
   if (custom !== undefined) defines.push('CUSTOM_FRAGMENT');
   if (customVertex !== undefined) defines.push('CUSTOM_VERTEX');
   if (customNormal !== undefined) defines.push('CUSTOM_NORMAL');
+  if (shader?.objectSpace === true && (custom ?? customNormal) !== undefined) defines.push('OBJECT_SPACE');
   const sources = shaders3D.buildMaterialShader3D(defines, custom, customVertex, customNormal);
   return {
     variant,
@@ -519,13 +535,14 @@ function glslMaterial(row, world3d, texture) {
   // The renderer keeps the soft-depth and transmission bits only for materials that ask for them.
   material.softness = row.softDepth ? 1 : 0;
   material.transmission = row.transmission ? 1 : 0;
-  const glsl = row.fragmentHook === 'none' ? undefined : TEST_HOOKS.glsl[row.fragmentHook];
+  const glsl = row.fragmentHook === 'none' ? undefined : testHook('glsl', row.fragmentHook, row.objectSpace);
   if (glsl !== undefined || row.vertexHook || row.normalHook)
     material.shader = world3d.createCustomShader3D({
       key: 'census-' + row.fragmentHook,
       ...(glsl === undefined ? {} : { glsl }),
       ...(row.vertexHook ? { glslVertex: TEST_HOOKS.glsl.vertex } : {}),
-      ...(row.normalHook ? { glslNormal: TEST_HOOKS.glsl.normal } : {})
+      ...(row.normalHook ? { glslNormal: testHook('glsl', 'normal', row.objectSpace) } : {}),
+      objectSpace: row.objectSpace
     });
   return material;
 }
@@ -695,6 +712,7 @@ export function enumerateShaderVariants(generators) {
       fragmentHook,
       vertexHook: shader?.wgslVertex !== undefined,
       normalHook: shader?.wgslNormal !== undefined && lit(m.shading),
+      objectSpace: shader?.objectSpace === true,
       normal: true,
       uv: true,
       ...(m.fog ? {} : { fog: false }),
@@ -710,6 +728,7 @@ export function enumerateShaderVariants(generators) {
       'softDepth',
       'vertexHook',
       'normalHook',
+      'objectSpace',
       'map',
       'mapFromTarget',
       'normalMap',
@@ -1061,10 +1080,10 @@ export function hookProfiles(world3d) {
   return [
     { id: 'water', material: world3d.createWaterMaterial3D() },
     { id: 'volumetric-fog', material: world3d.createVolumetricFog3D().materialAt(0) },
-    ...['wood', 'stone', 'brick', 'plaster', 'metal', 'cloth', 'bark'].map(surface => ({
-      id: 'surface-' + surface,
-      material: world3d.createSurfaceMaterial3D({ surface })
-    })),
+    ...['wood', 'stone', 'brick', 'plaster', 'metal', 'cloth', 'bark'].flatMap(surface => [
+      { id: 'surface-' + surface, material: world3d.createSurfaceMaterial3D({ surface }) },
+      { id: 'surface-' + surface + '-object', material: world3d.createSurfaceMaterial3D({ surface, space: 'object' }) }
+    ]),
     { id: 'jelly', material: jelly }
   ];
 }
