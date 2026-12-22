@@ -1866,6 +1866,37 @@ test('an extrusion takes holes and a bevel, flat or round, and says when the bev
   close(volume(grille.positions), 0.1 * (1 - 100 * areaOf(0.03)), 'a grille', 1e-6);
 });
 
+test('a circle that comes round to its start, but for the rounding, is a circle', () => {
+  // As it is written most often: the last of i <= n is the first again, 2.4e-16 beside it.
+  const round = (n, r) => circle(0, 0, r, n).concat([[r * Math.cos(2 * Math.PI), r * Math.sin(2 * Math.PI)]]);
+  const loop = list => list.map(([x, z]) => [x, 0, z]);
+  assert.notDeepEqual(round(16, 1)[16], round(16, 1)[0]);
+  const { parts, notes } = make(m => {
+    m.extrude(round(24, 1), 0.2, 0, { bevel: 0.05, holes: [round(12, 0.4)] });
+    m.extrude(circle(0, 0, 1, 24), 0.2, 0, { bevel: 0.05, holes: [circle(0, 0, 0.4)] });
+    m.sweep(0.1, loop(round(16, 1)), 0, { closed: true });
+    m.sweep(0.1, loop(circle(0, 0, 1, 16)), 0, { closed: true });
+  });
+  assert.deepEqual(notes, [], 'it has the bevel it asked for, and does not fold');
+  assert.deepEqual(parts[0].positions, parts[1].positions);
+  assert.deepEqual(parts[2].positions, parts[3].positions);
+  const m = new kit.ModelBuilder();
+  assert.throws(
+    () =>
+      m.sweep(
+        0.1,
+        [
+          [0, 0, 0],
+          [0, 1, 0],
+          [0, 1 + 1e-12, 0],
+          [1, 1, 0]
+        ],
+        0
+      ),
+    /points 2 and 3 .* are the same/
+  );
+});
+
 test('a ring stands about any axis, its first piece at the top', () => {
   const at = axis => {
     const m = new kit.ModelBuilder();

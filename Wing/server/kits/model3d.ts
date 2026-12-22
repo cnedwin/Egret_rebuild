@@ -1802,6 +1802,9 @@ type Flat = readonly [number, number];
 /** Twice the area of the triangle a, b, c, above 0 when it runs anticlockwise. */
 const bend = (a: Flat, b: Flat, c: Flat): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 const same = (a: Flat, b: Flat): boolean => a[0] === b[0] && a[1] === b[1];
+/** How near two points of a drawing are one: a circle worked out from its angles ends beside its start by a rounding. */
+const hairOf = (points: readonly (readonly number[])[]): number =>
+  1e-6 * Math.max(...points[0]!.map((_, k) => Math.max(...points.map(point => point[k]!)) - Math.min(...points.map(point => point[k]!))));
 const areaOf = (outline: Outline): number =>
   outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % outline.length]![1] - outline[(i + 1) % outline.length]![0] * y, 0) / 2;
 
@@ -1812,7 +1815,11 @@ function cleaned(outline: Outline, what: string, hole = false): Flat[] {
     if (!Array.isArray(corner) || corner.length < 2) fail(`${what} needs a list of [x, y] corners`);
     finite(corner[0], corner[1]);
   }
-  const kept = (outline as Flat[]).filter((corner, i) => !same(corner, outline[(i + 1) % outline.length]!));
+  const hair = outline.length ? hairOf(outline) : 0;
+  const kept = (outline as Flat[]).filter((corner, i) => {
+    const next = outline[(i + 1) % outline.length]!;
+    return Math.hypot(corner[0] - next[0], corner[1] - next[1]) > hair;
+  });
   if (kept.length < 3 || kept.length > 512) fail(`${what} needs 3 to 512 corners that differ`);
   if (crossing([kept])) fail(`${what} crosses itself`);
   const area = areaOf(kept);
@@ -2027,7 +2034,8 @@ function swept(outline: Outline, path: readonly Vec3[], options: SweepOptions): 
     finite(...(point as Vec3));
     return point as unknown as Vec3;
   });
-  if (closed && through.length > 1 && !Math.hypot(...minus(through[0]!, through[through.length - 1]!))) through.pop();
+  const hair = through.length ? hairOf(through) : 0;
+  if (closed && through.length > 1 && Math.hypot(...minus(through[0]!, through[through.length - 1]!)) <= hair) through.pop();
   const n = through.length;
   if (n < (closed ? 3 : 2)) fail(`sweep needs ${closed ? 'three points or more for a closed path' : 'two points or more'}`);
   const { twist = 0, scale = 1 } = options;
@@ -2061,7 +2069,7 @@ function swept(outline: Outline, path: readonly Vec3[], options: SweepOptions): 
   for (let i = 0; i < runs; i++) {
     const [a, b, c, d] = [point(i - 1), point(i), point(i + 1), point(i + 2)];
     const [ab, bc, cd] = [Math.sqrt(Math.hypot(...minus(b, a))), Math.sqrt(Math.hypot(...minus(c, b))), Math.sqrt(Math.hypot(...minus(d, c)))];
-    if (!bc) fail(`points ${i + 1} and ${((i + 1) % n) + 1} of a sweep's path are the same`);
+    if (bc * bc <= hair) fail(`points ${i + 1} and ${((i + 1) % n) + 1} of a sweep's path are the same`);
     for (let k = 0; k < steps; k++) {
       const t = k / steps;
       centres.push(
