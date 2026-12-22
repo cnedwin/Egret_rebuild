@@ -686,6 +686,39 @@ export async function verifyDrawSides(W, renderer) {
     );
   }
 
+  // A limb hidden by a bone scaled to nothing leaves the triangles that join it to the rest lit as they were.
+  const cloth = own(W.createPlaneGeometry3D({ width: 2.6, height: 2, widthSegments: 12, heightSegments: 2 })),
+    across = cloth.getAttribute('position').data,
+    held = Array.from({ length: cloth.vertexCount }, (_, i) =>
+      across[i * 3] < -0.5 ? 0 : across[i * 3] < 0.5 ? 1 : 2
+    );
+  cloth.setAttribute('joints', new W.Attribute3D(Uint16Array.from(held.flatMap(joint => [joint, 0, 0, 0])), 4));
+  cloth.setAttribute('weights', new W.Attribute3D(Float32Array.from(held.flatMap(() => [1, 0, 0, 0])), 4));
+  for (const side of ['front', 'double']) {
+    const material = own(W.createStandardMaterial3D({ side, roughness: 0.8, toneMapped: false })),
+      worn = scale => {
+        const mesh = new W.Mesh3D(cloth, material),
+          bones = ['root', 'limb', 'end'].map(name => Object.assign(new W.Bone3D(), { name }));
+        for (const bone of bones) mesh.addChild(bone);
+        mesh.bind(new W.Skeleton3D(bones));
+        bones[1].setScale(scale, scale, scale);
+        return mesh;
+      },
+      many = scale => {
+        const mesh = worn(scale),
+          crowd = W.createSkinnedInstancedMesh3D(
+            cloth,
+            material,
+            own(W.bakeAnimationTexture3D(mesh, mesh, [rest], { fps: 2 })),
+            1
+          );
+        crowd.setTransformAt(0, [0, 0, 0], TURN, up);
+        return crowd;
+      };
+    for (const [name, pose] of Object.entries({ bones: worn, crowd: many }))
+      await compare(['a limb scaled to nothing', name, side].join(', '), pose(0), pose(1e-3));
+  }
+
   // A scene of any size, seen by a camera of that size, looks the same.
   const solid = own(W.createStandardMaterial3D({ side: 'front', roughness: 0.8, toneMapped: false }));
   for (const size of [1e-10, 1e11]) {
@@ -740,6 +773,15 @@ export async function verifyDrawSides(W, renderer) {
     new W.Mesh3D(relief, laid).setScale(...mirrors['along x']),
     new W.Mesh3D(relief, laid)
   );
+  laid.billboard = false;
+  for (let k = 0; k < 6; k++) {
+    const leaning = scale => {
+      const group = new W.InstancedMesh3D(relief, laid, 1);
+      group.setTransformAt(0, [0, 0, 0], turn(k + 1, 0.2 + 0.05 * k), up);
+      return group.setQuaternion(...turn(k, 0.3)).setScale(...scale);
+    };
+    await compare('bumps on a flat instance on the screen, turn ' + (k + 1), leaning(thin), leaning(least));
+  }
 
   const wire = own(W.createUnlitMaterial3D({ color: 0xffffff, wireframe: true, toneMapped: false })),
     edges = new W.InstancedMesh3D(cone, wire, 2);
