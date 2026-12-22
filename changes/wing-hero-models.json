@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Egret Wing improves the heroes of a 3D game before playing it",
+    "body": "When Codex, Claude Code or a model that sees pictures builds a 3D game, one or two hero models now get a turn of their own once the last milestone is built. A reviewer that did not build the model sees only its pictures and lists what is visibly wrong, the builder repairs it, and Wing compares the two versions without telling the reviewer which is newer. The better one stays, every other file is left as it was, and there are at most two rounds. AI Center turns this off with 主角模型打磨. A playtest that finds fault with the models and the looks alone now gives the agent the effort and time of building rather than of a small fix."
+  },
+  "zh": {
+    "title": "Egret Wing 试玩之前先打磨 3D 游戏的主角",
+    "body": "由 Codex、Claude Code 或能看图的模型制作 3D 游戏时，搭完最后一个里程碑后，会有一两个主角模型得到专门的打磨。没有参与制作的评审只看模型照片，列出看得见的毛病；AI 修改之后，评审在不知道哪个更新的情况下比较两个版本，更好的一版留下，其他文件保持原样，最多两轮。可以在「AI 模型中心」用“主角模型打磨”关闭。试玩发现的只有模型和外观问题时，AI 现在按搭建的思考强度和时间来改，不再当作小修。"
+  }
+}
