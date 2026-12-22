@@ -412,8 +412,11 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     ${
       turnsParts(f)
         ? /* wgsl */ `let place = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
-    // Scaled by its longest column, so that the sides of very small and very large parts stay numbers.
-    let sides = egretCofactors(place) * (1.0 / egretLongest(place));
+    // Scaled by its longest column, so that the sides of very small and very large parts stay in reach. Those of a part
+    // scaled to nothing stay 0: triangles that join it to another part show, and take the normal of that one.
+    var reach = egretLongest(place);
+    if (reach < 1.0e-36) { reach = 1.0e-36; }
+    let sides = egretCofactors(place) * (1.0 / reach);
     let own = egretTurn(place, sides);
     if (own != 0.0) { turn = own; } else { normalMatrix = sides * face; }`
         : ''

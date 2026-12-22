@@ -266,8 +266,9 @@ void main() {
     // as the draw is set, as a flat mesh is.
     float face = uLines < 0.0 ? -1.0 : 1.0, turn = face;
     #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
-    // Scaled by its longest column, so that the sides of very small and very large parts stay numbers.
-    mat3 place = mat3(model), sides = egretCofactors(place) * (1.0 / egretLongest(place));
+    // Scaled by its longest column, so that the sides of very small and very large parts stay in reach. Those of a part
+    // scaled to nothing stay 0: triangles that join it to another part show, and take the normal of that one.
+    mat3 place = mat3(model), sides = egretCofactors(place) * (1.0 / max(egretLongest(place), 1.0e-36));
     float own = egretTurn(place, sides);
     if (own != 0.0) turn = own;
     else normalMatrix = sides * face;
@@ -317,8 +318,8 @@ void main() {
     #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
     // The tangent is laid out as the corners are.
     vTangent = vec4(normalMatrix * vec3(c * aTangent.x - s * aTangent.y, s * aTangent.x + c * aTangent.y, aTangent.z), aTangent.w < 0.0 ? -1.0 : 1.0);
-    #elif defined(USE_TANGENT) && defined(SCREEN_SPACE)
-    // The front face of a screen-space draw may be set as that of a billboard is, whatever its matrix mirrors. That
+    #elif defined(USE_TANGENT) && defined(SCREEN_SPACE) && !defined(USE_INSTANCING) && !defined(USE_SKINNING) && !defined(USE_SKIN_INSTANCING)
+    // The front face of a screen-space mesh may be set as that of a billboard is, whatever its matrix mirrors. That
     // matrix turns the tangent all the same.
     vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0) + winding);
     #elif defined(USE_TANGENT)
