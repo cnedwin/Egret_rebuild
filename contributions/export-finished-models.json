@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/export-finished-models.json",
+      "originRole": "Independently authored bilingual changelog entry for the Egret .glb exporter; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/save-model-glb.txt",
+      "originRole": "Independently authored first-party Agent guide card for saving Egret models; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/EncodedImages3D.ts",
+      "originRole": "Independently authored first-party registry of the encoded files Egret textures were decoded from; written from the public glTF 2.0, PNG, zlib and DEFLATE specifications; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/GlbMaterials3D.ts",
+      "originRole": "Independently authored first-party writer of Egret materials, textures and pictures as glTF; written from the public glTF 2.0, PNG, zlib and DEFLATE specifications; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/GlbWriter3D.ts",
+      "originRole": "Independently authored first-party container writer for binary glTF files; written from the public glTF 2.0, PNG, zlib and DEFLATE specifications; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/Png3D.ts",
+      "originRole": "Independently authored first-party PNG and DEFLATE encoder; written from the public glTF 2.0, PNG, zlib and DEFLATE specifications; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/glb-structure.mjs",
+      "originRole": "Independently authored first-party structure checks for binary glTF files in tests; written from the public glTF 2.0, PNG, zlib and DEFLATE specifications; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-export-glb.test.mjs",
+      "originRole": "Independently authored first-party round-trip tests of the Egret .glb exporter; written from the public glTF 2.0, PNG, zlib and DEFLATE specifications; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

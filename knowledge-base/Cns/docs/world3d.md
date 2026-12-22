@@ -383,6 +383,29 @@ World3D 在四个缓冲区和 `maxVertexBuffers` 两者的较小值内，为位�
 
 表面扩展 `KHR_materials_transmission`、`KHR_materials_ior`、`KHR_materials_volume`、`KHR_materials_clearcoat` 和 `KHR_materials_sheen` 按各自的数值系数读取；这些扩展可能附带的纹理不会被使用。
 
+### 写出 .glb
+
+`exportGlb3D(source, options)` 把一个几何体，或一个对象及其下的全部内容，写成 `.glb` 字节：`loadGltf3D` 能读的，它就能写。它同步执行，不需要浏览器或其他包，不改动模型，同一个模型得到相同的字节。
+
+- **几何体**：位置、法线、切线、两套纹理坐标、顶点色和索引。只有一个材质的网格写成一个图元；带材质列表的网格，或单独写出的几何体，按分组各写一个。共享几何体及其材质的节点共享网格。只有材质绘制顶点色（`vertexColors`）时才写顶点色，因为其他读取器会绘制它读到的顶点色。平面着色的网格不写法线，glTF 就是这样表示的。
+- **材质**：颜色、不透明度、金属度、粗糙度、自发光颜色及其强度、Alpha 模式与裁剪阈值、双面、无光照、法线强度、遮蔽强度、透射及其折射率和体积、清漆和绒光，通过读取器支持的 `KHR_materials_*` 扩展写出。
+- **纹理**：基础色、法线、金属度-粗糙度、遮蔽和自发光贴图，包括环绕方式、过滤方式、纹理变换，以及遮蔽和自发光贴图的第二套坐标。渲染器用基础色贴图的变换移动第一套坐标上的所有贴图，所以这个变换会写到其中每张贴图上。无论多少纹理使用同一张图，图只写一次。
+- **蒙皮与变形目标**：关节、权重和逆绑定矩阵，网格的绑定矩阵已计入其中；变形目标及其名称，以及每个网格当前的权重。
+- **动画片段**：由 `options.animations` 传入，因为对象并不知道自己的片段。轨道支持阶跃、线性和三次插值，作用于第一个同名节点。片段比关键帧更长时，最后的值保持到结尾。
+- **节点**：名称、变换、相机、方向光、点光源和聚光灯，以及通过 `EXT_mesh_gpu_instancing` 写出的实例。节点保持写出时的姿势。
+
+图像取自下列来源中第一个能提供它的：
+
+1. `options.image(texture)`，每张图询问一次。它返回 PNG、JPEG 或 KTX2 文件的字节，原样写入；或返回 RGBA 像素 `{ width, height, data }`（例如 `getImageData` 的结果），写成 PNG。返回 `undefined` 则交给后两种来源。
+2. 解码该图所用的文件：给 `loadGltf3D` 或 `loadGltfFromUrl3D` 传入 `keepImageBytes: true` 时保留。默认关闭，因为文件会和图像一起留在内存中。加载后像素被改动的图不再等于原文件，此时写出它的像素。
+3. 由 `{ width, height, data }` 创建的纹理的像素，写成 PNG：256 色以内使用调色板，否则逐行选择过滤方式，按灰度或彩色、带或不带 Alpha 写出。对几乎无法压缩的数据，编码器在台式机上每一百万像素约需半秒。
+
+`image` 给出的图，第一行就是 `texture.source` 的第一行。`loadTexture3D` 解码时会上下翻转文件的行，直接返回那个文件的字节会得到倒置的图：把 `texture.source` 画到画布上，返回画布的像素。`texture.flipY` 会作用于像素；文件的字节无法翻转，这样的贴图会被省略并列出。贴图的 `colorSpace` 与 glTF 为该位置规定的不同时，像素会被转换。
+
+文件没有保存、或以其他形式保存的内容，都会告知 `options.onLoss(loss)`。`GlbLoss3D` 包含 `kind`（`node`、`mesh`、`attribute`、`morph`、`skin`、`material`、`texture` 或 `animation`）、对应内容的 `name`，以及可以直接显示的一句英文 `message`。其中包括：自定义着色器，卡通、Phong 和 matcap 光照，普通混合以外的混合方式，光照贴图，线和点，粒子、拖尾、雾等效果，`Lod3D` 的远处层级，其他名称的顶点数据，环境光和半球光，`userData`，核心无法读取且未提供的图像，以及隐藏的节点（`.glb` 会显示它们）。普通的标准材质模型不会产生任何一条。
+
+glTF 不接受、但修正后不会丢失内容的数据会被修正：法线、切线和旋转归一化；权重缩放到总和为 1，若因此有变化则会告知。非有限数值、没有对应顶点的索引、没有对应骨骼的关节，以及类型错误的选项会以 `WORLD3D_INPUT_INVALID` 拒绝；超过 4 GiB 的文件以 `WORLD3D_BUDGET` 拒绝。
+
 ## 资源与场景保存
 
 `registerWorld3DAssets(engine.assets, options)` 注册 `GLTF_ASSET_3D`、`TEXTURE_ASSET_3D`、`CUBE_TEXTURE_ASSET_3D` 和 `SCENE_ASSET_3D` 的提供者。用 `engine.assets.acquire(createAssetRef(GLTF_ASSET_3D, url))` 获取。租约按引用计数：并发请求共用一次加载，取消会中止下载，最后一次释放会销毁该资源创建的全部面向 GPU 的对象。立方体纹理的 id 含有 `{face}`，依次替换为 `px`、`nx`、`py`、`ny`、`pz`、`nz`。
