@@ -27,7 +27,7 @@ const fox = sdfUnion([sdfEllipsoid([0.24, 0.24, 0.5], { at: [0, 0.65, 0], color:
 - **`colors`**: one colour a point, or `[start, end]`, blended by length. Use this or `color`, not both.
 - `at`, `rotation`, `scale` and `color` work as on every other part. So do unions, cuts, mirrors, rigs and `sdfPattern`.
 
-The distance outside a sweep is exact, so `smooth` blends it into a body as evenly as a ball. Where a flattened sweep turns within less than its own width, the distance can change a little too fast near the bend; the mesher leaves room for that.
+The distance outside a round sweep is exact, so `smooth` blends it into a body as evenly as a ball. That of a flattened one is usually within a thousandth of the sweep's size. Beside a bend tighter than its own width it can be a few hundredths too large, which the mesher leaves room for.
 
 A sweep is measured piece by piece and skips the pieces far away, so a long curl costs little more than a short horn. A flattened one costs more than a round one: 40 locks of hair at resolution 64 took 1.6 s to mesh round and 2.8 s flattened, in Node on the development computer. Bake such a model with `tools/bake-models.mjs`.
 
@@ -56,6 +56,7 @@ The function is tried on a grid when the shape is made. It throws `WORLD3D_INPUT
 - jumps across the surface instead of passing through 0, as a function that only says inside or outside does;
 - changes faster than its `slope` allows, with the slope that would pass;
 - changes so slowly at the surface that nothing could be blended or shaded by it;
+- changes many times faster far from the surface than on it, as a polynomial of a high degree does, with the limits to stop it at;
 - reaches past its bounds without `clip`, or has no surface inside them.
 
 The trial has 16 cells along the longest side, so it can miss a fault smaller than that. A value that is not a number met later, while the mesh is made, throws in the same way instead of leaving a hole. Outside its bounds the function is never called.
@@ -79,7 +80,7 @@ const geometry = createSdfGeometry3D(cat, { resolution: Math.min(192, enough) })
 
 The function also takes a finished geometry and looks at the shape it was made from. It answers `undefined` for a geometry that did not come from `createSdfGeometry3D`, one loaded from a file among them. It usually takes less time than making the mesh; for a model of many thin sheets it can take twice as long.
 
-Tips, edges and seams are not reported, although every one of them is thin where it ends. A stretch counts from three cells and a twenty-fifth of the model's longest side; a loose part counts whatever its size.
+Tips, edges and seams are not reported, although every one of them is thin where it ends. A stretch counts from three cells and a twenty-fifth of the model's longest side; a loose part counts whatever its size. A neck between two thick parts also counts when it is shorter, if the mesh breaks in two there; one of less than about three cells can still be missed.
 
 `tools/model-preview.mjs` says the same in its `notes`:
 
@@ -112,7 +113,7 @@ Both browser renderers draw these surfaces. Hosts outside the browser that do no
 
 ## What was checked
 
-`tests/world3d/world3d-sdf-forms.test.mjs` checks the shapes in Node: that a sweep is as thick as asked at every point, that a flattened sweep is as smooth as a round one round a bend and its distance as exact, that no shape reaches past its bounds, that faulty functions are refused, and that thin rods and sheets at many angles are either held in one piece or reported.
+`tests/world3d/world3d-sdf-forms.test.mjs` checks the shapes in Node: that a sweep is as thick as asked at every point, that a flattened sweep is as smooth as a round one round a bend, that the distance to a flattened cone is exact, that no shape reaches past its bounds, that faulty functions are refused, and that thin rods and sheets at many angles are either held in one piece or reported.
 
 `tools/verify-world3d.mjs` draws wood, brick and cloth in object space on both renderers. It moves, enlarges, instances, skins, morphs and mirrors the model and compares each picture with the model at rest. On 2026-12-22, in Edge 159 on Windows 11, the mean difference was at most 0.0002 of 255 levels, and at least 4 for the same surfaces laid in the world. The [shader census](shader-variant-census.md) of the same day compiled every new variant.
 

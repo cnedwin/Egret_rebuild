@@ -316,6 +316,27 @@ test('SW06 a flattened sweep is as smooth as a round one, and its distance is as
   }
 });
 
+// Break caught: a strap that turns straight back losing its width at the turn, where the way the curve goes is read from
+// two places that are one: its distance there jumped, and the mesher lost corners of the end.
+test('SW07 a flattened sweep that turns straight back is as wide at the turn as before it', () => {
+  const there = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 0, 0]
+  ];
+  const strap = sdfSweep(there, 0.4, { aspect: 0.1 });
+  // Across the turn, past it, and off its flat side.
+  for (const [p, d] of [
+    [[1, 0, 0.6], 0.2],
+    [[1, 0, -0.6], 0.2],
+    [[1.24, 0, 0], 0.2],
+    [[1, 0.24, 0], 0.2]
+  ])
+    assert.ok(close(strap.distance(...p), d, 1e-9), p + ' ' + strap.distance(...p));
+  assert.ok(steepest(strap, 4000) <= 1.01);
+  assert.ok(steepest(sdfSweep(there, [0.1, 0.1, 0.4], { aspect: 0.2, rotation: [0.4, 0.9, 0.2] }), 4000) <= 1.01);
+});
+
 // Break caught: the tip's colour missing, a swept cut that paints nothing, or colours that do not follow the curve.
 test('SW04 colours run along a sweep from point to point', () => {
   const red = 0xc05020,
@@ -498,6 +519,25 @@ test('SF02 a function that is not a distance is refused with the place and the n
     error => (named = Number(/slope: ([\d.]+)$/.exec(error.message)[1])) > 0
   );
   assert.ok(closed(createSdfGeometry3D(sdfField(wavy, wide, { slope: named }), { resolution: 32 })));
+  // Where none passes, since the formula runs away far from its surface, it says how to stop it, and that passes.
+  const heart = (x, y, z) => {
+    const a = x * x + 2.25 * z * z + y * y - 1;
+    return a * a * a - x * x * y ** 3 - 0.1125 * z * z * y ** 3;
+  };
+  const room = [-1.5, -1.5, -1.5, 1.5, 1.5, 1.5];
+  let least;
+  assert.throws(
+    () => sdfField(heart, room),
+    error =>
+      (least = Number(/too uneven .*Math\.max\(-([\d.]+), Math\.min\(\1, distance\)\)$/.exec(error.message)[1])) > 0
+  );
+  const stopped = (x, y, z) => Math.max(-least, Math.min(least, heart(x, y, z)));
+  assert.throws(
+    () => sdfField(stopped, room),
+    error => (named = Number(/slope: ([\d.]+)$/.exec(error.message)[1])) > 0
+  );
+  const mesh = createSdfGeometry3D(sdfField(stopped, room, { slope: named }), { resolution: 32 });
+  assert.ok(closed(mesh) && pieces(mesh) === 1);
   // What the trial grid did not meet is told of when it is met, not made into a hole.
   const late = sdfField((x, y, z) => (Math.hypot(x - 0.3125, y - 0.3125, z - 0.23) < 0.03 ? NaN : ball(x, y, z)), wide);
   assert.throws(
@@ -618,7 +658,24 @@ test('SC03 sheets, bridges and specks count; edges, tips, seams and gaps do not'
     assert.deepEqual(thin(shape), [], name);
 });
 
-// Break caught: a finished mesh that cannot be asked about, or one from elsewhere taken for a distance field.
+// Break caught: a head that falls off its thin neck with nothing said, since the neck by itself is short.
+test('SC07 a short neck that holds two thick parts together is reported when the mesh breaks there', () => {
+  const doll = neck =>
+    sdfUnion([sdfSphere(0.4), sdfSphere(0.3, { at: [0, 0.8, 0] }), sdfCapsule([0, 0, 0], [0, 0.8, 0], neck)]);
+  const lost = doll(0.012),
+    report = checkSdfGeometry3D(lost);
+  assert.ok(pieces(createSdfGeometry3D(lost, { triangles: 0, occlusion: 0 })) > 1);
+  assert.equal(report.thin.length, 1);
+  const [part] = report.thin;
+  assert.ok(close(part.thickness, 0.024, 0.002), 'as thick as the neck: ' + part.thickness);
+  assert.ok(part.at[1] > 0.39 && part.at[1] < 0.51, 'in the neck: ' + part.at);
+  assert.ok(report.enough > 64 && report.enough <= 192);
+  const finer = createSdfGeometry3D(lost, { resolution: report.enough, triangles: 0, occlusion: 0 });
+  assert.equal(pieces(finer), 1);
+  assert.deepEqual(checkSdfGeometry3D(finer).thin, []);
+  assert.deepEqual(checkSdfGeometry3D(doll(0.03)).thin, []);
+});
+
 // Break caught: a foil thinner than the first step through it measured as 0, which no resolution holds, so that the
 // report held an Infinity that a record or a message could not carry.
 test('SC06 the report stays finite for a part as thin as paper', () => {
@@ -644,6 +701,7 @@ test('SC06 the report stays finite for a part as thin as paper', () => {
   }
 });
 
+// Break caught: a finished mesh that cannot be asked about, or one from elsewhere taken for a distance field.
 test('SC04 a finished mesh is looked at with what it was made from', () => {
   const lost = cat(0.008),
     options = { resolution: 48, sharp: true, triangles: 900 };

@@ -34,6 +34,8 @@ const TRIAL = 16;
  * and the mesher, which skips a block of its grid when the middle of it is far from the surface, has room for a quarter.
  */
 const STEEP = 1.25;
+/** The least share of its slope a function may change by at the surface, to be blended and shaded by there. */
+const SLOW = 0.1;
 
 const place = (x: number, y: number, z: number): string =>
   '[' + [x, y, z].map(v => String(Number(v.toPrecision(4)))).join(', ') + ']';
@@ -163,9 +165,28 @@ function check(f: Distance, b: Bounds, slope: number, clip: boolean): [number, n
     rates.push(rate);
     steep(rate, p[0], p[1], p[2]);
   }
+  rates.sort((p, q) => p - q);
+  const usual = rates[rates.length >> 1];
   if (steepest > slope * STEEP) {
     // Rounded up to two digits, so that the number given here passes.
-    const digits = 10 ** (Math.floor(Math.log10(steepest)) - 1);
+    const digits = 10 ** (Math.floor(Math.log10(steepest)) - 1),
+      fitting = Math.ceil(steepest / digits) * digits;
+    // A polynomial can rise a thousand times faster at a corner of its bounds than at its surface. The slope that holds
+    // for the corner would then be refused for the surface, and only the values near the surface matter.
+    if (usual !== undefined && usual < fitting * SLOW)
+      throw invalid(
+        'sdf field distance: it changes by ' +
+          short(steepest) +
+          ' over one unit near ' +
+          steepAt +
+          ' and by only ' +
+          short(usual) +
+          ' at the surface, too uneven for one slope; stop it a little way from 0 on both sides: Math.max(-' +
+          short(usual * h) +
+          ', Math.min(' +
+          short(usual * h) +
+          ', distance))'
+      );
     throw invalid(
       'sdf field distance: it changes by ' +
         short(steepest) +
@@ -174,7 +195,7 @@ function check(f: Distance, b: Bounds, slope: number, clip: boolean): [number, n
         ', more than its slope of ' +
         short(slope) +
         '; if the formula is right and only steep, give slope: ' +
-        short(Math.ceil(steepest / digits) * digits)
+        short(fitting)
     );
   }
   if (!clip && past < -size * slope * 0.005)
@@ -187,9 +208,7 @@ function check(f: Distance, b: Bounds, slope: number, clip: boolean): [number, n
     );
   if (crossed.length === 0 && least / slope > (h * Math.sqrt(3)) / 2)
     throw invalid('sdf field distance: no surface inside the bounds; the nearest is ' + short(least / slope) + ' away');
-  rates.sort((p, q) => p - q);
-  const usual = rates[rates.length >> 1];
-  if (usual !== undefined && usual < slope * 0.1)
+  if (usual !== undefined && usual < slope * SLOW)
     throw invalid(
       'sdf field distance: at the surface it changes by only ' +
         short(usual) +
