@@ -32,6 +32,8 @@ test('the request names only what the engine has, and the limits', () => {
     []
   );
   assert.match(systemPrompt, /Aim for 3,000 triangles; 32,768 are the most/);
+  // A slot may have more than a file of the button holds.
+  assert.match(moduleRequest('灯', '一盏石灯', 60_000).systemPrompt, /Aim for 32,768 triangles; 32,768 are the most/);
   assert.match(systemPrompt, /a \.glb of at most 4 MB/);
   assert.match(userPrompt, /灯.*一盏石灯/);
   // What the file holds follows the engine: today's writes no textures and no clips.
