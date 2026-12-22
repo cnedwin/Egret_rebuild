@@ -14,7 +14,8 @@
  *
  * Wing copies the game before each round and puts it back from the copy: the files the turn was not to touch at once,
  * and everything when the version loses. A round that Wing was closed in is put back when the build is taken up again
- * (`putBackOpenRound`), so no game goes on with a model half changed.
+ * (`putBackOpenRound`), so no game goes on with a model half changed. Whatever goes wrong here ends the rounds of that
+ * model and never the build: the game that was built is worth more than a better model.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parse } from 'acorn';
 import { transform } from 'sucrase';
-import { throwIfStopped } from './build-jobs.mjs';
+import { BuildStopped, throwIfStopped } from './build-jobs.mjs';
 import { firstShotBrief } from './game-design.mjs';
 import { ADVICE, MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
@@ -39,10 +40,12 @@ const CANDIDATES = 8;
 /** The sides every version is photographed from. */
 const VIEWS = ['front', 'three-quarter', 'right', 'back'];
 
-/** The pictures, the copy of the game before a round, and the file that says a round is open and the copy whole. */
+/** The pictures, the copy of the game before a round, and the list of its files, there while a round is open. */
 const FOLDER = '.wing/studio/heroes';
 const COPY = `${FOLDER}/before`;
 const OPEN = `${FOLDER}/round-open`;
+/** Windows refuses to remove a file for a moment while a scanner or an indexer holds it. */
+const PATIENTLY = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
 
 /**
  * How many things the model check finds wrong with the shape of a model, from its `problems`: what it says of a cost is
@@ -82,36 +85,91 @@ function copyFile(from, to, name) {
   fs.copyFileSync(path.join(from, name), path.join(to, name));
 }
 
-/** Copies the game as it stands before a round. The round is open once the copy is whole. */
+/** Copies the game as it stands before a round. The round is open once the copy is whole and its files are listed. */
 function openRound(dir) {
   const copy = path.join(dir, COPY);
-  fs.rmSync(copy, { recursive: true, force: true });
-  for (const name of workFiles(dir)) copyFile(dir, copy, name);
-  fs.writeFileSync(path.join(dir, OPEN), '');
+  fs.rmSync(copy, PATIENTLY);
+  const names = workFiles(dir);
+  for (const name of names)
+    try {
+      copyFile(dir, copy, name);
+    } catch (error) {
+      throw new Error(`${name} 复制不了（${error.code}），改之前没法留底`, { cause: error });
+    }
+  fs.writeFileSync(path.join(dir, OPEN), JSON.stringify(names));
 }
 
-const closeRound = dir => fs.rmSync(path.join(dir, OPEN), { force: true });
+/** The names of the files a round began with; null when none is open, or its list was never finished. */
+function openedWith(dir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, OPEN), 'utf8'));
+  } catch {
+    return null;
+  }
+}
 
-/** Puts every file but those of `keep` back as the round found it, and returns the names of those that had changed. */
+function closeRound(dir) {
+  fs.rmSync(path.join(dir, OPEN), PATIENTLY);
+  try {
+    // An agent that searches the game would find each of its files twice, and the older one first.
+    fs.rmSync(path.join(dir, COPY), PATIENTLY);
+  } catch {
+    // The next round begins with a new copy, and the studio's folder goes with the build.
+  }
+}
+
+/** Whether two files hold the same bytes; not when one of them is no file, or cannot be read. */
+function sameFile(one, other) {
+  try {
+    return fs.readFileSync(one).equals(fs.readFileSync(other));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Puts every file but those of `keep` back as the round found it, and returns the names of those that had changed. A
+ * file that another program holds does not keep the others from their places: it is named by the error thrown after.
+ */
 function putBack(dir, keep = new Set()) {
   const copy = path.join(dir, COPY);
-  const before = workFiles(copy);
-  const added = workFiles(dir).filter(name => !keep.has(name) && !before.includes(name));
-  // Removed first: where case does not tell names apart, a file may only have changed its own.
-  for (const name of added) fs.rmSync(path.join(dir, name));
-  const changed = before.filter(name => {
-    if (keep.has(name)) return false;
-    const now = path.join(dir, name);
-    return !fs.existsSync(now) || !fs.readFileSync(now).equals(fs.readFileSync(path.join(copy, name)));
+  const before = new Set(openedWith(dir));
+  if (!before.size) throw new Error('打磨前的副本不见了，没有东西可以改回');
+  const held = [];
+  const each = (names, act) => {
+    for (const name of names)
+      try {
+        act(name);
+      } catch {
+        held.push(name);
+      }
+  };
+  const added = workFiles(dir).filter(name => !keep.has(name) && !before.has(name));
+  // Removed first, with the folders they leave empty: where case does not tell names apart, a file or a folder may only
+  // have changed its own, and a folder may have taken the place of a file.
+  each(added, name => {
+    fs.rmSync(path.join(dir, name), PATIENTLY);
+    for (let folder = path.dirname(name); folder !== '.'; folder = path.dirname(folder)) {
+      if (fs.readdirSync(path.join(dir, folder)).length) break;
+      fs.rmdirSync(path.join(dir, folder));
+    }
   });
-  for (const name of changed) copyFile(copy, dir, name);
+  const changed = [...before].filter(name => !keep.has(name) && !sameFile(path.join(dir, name), path.join(copy, name)));
+  each(changed, name => {
+    fs.accessSync(path.join(copy, name));
+    fs.rmSync(path.join(dir, name), PATIENTLY);
+    copyFile(copy, dir, name);
+  });
+  if (held.length)
+    throw new Error(
+      `${held.slice(0, 3).join('、')}${held.length > 3 ? ` 等 ${held.length} 个文件` : ''} 没能改回原样，可能正被别的程序占用`
+    );
   return [...added, ...changed];
 }
 
 /** Puts back the round a build was in when Wing was closed; nothing without one. */
 export function putBackOpenRound(dir) {
-  if (!fs.existsSync(path.join(dir, OPEN))) return;
-  putBack(dir);
+  if (openedWith(dir)) putBack(dir);
   closeRound(dir);
 }
 
@@ -372,11 +430,10 @@ async function photograph(look, { model, name }, file) {
   return shown;
 }
 
-/** One hero's rounds, as the creator is told of them; null for a model this build did not change (`changed`). */
-async function polishHero({ dir, slot, style, bench, review, build, report, until, changed }) {
-  const label = slot.label || slot.id;
+/** One hero's rounds, put on `told` for the creator; null for a model this build did not change (`changed`). */
+async function polishHero({ dir, slot, told, style, bench, review, build, report, until, changed }) {
+  const { label } = told;
   const say = text => report('milestone', text);
-  const told = { slot: slot.id, label, rounds: [] };
   const end = why => {
     say(`🧍 「${label}」的模型：${why}`);
     return { ...told, end: why };
@@ -471,6 +528,19 @@ async function polishHero({ dir, slot, style, bench, review, build, report, unti
   return told;
 }
 
+/** Ends a round that `error` broke off, with the game as it was before it, and says in a line why. */
+function giveUp(dir, error) {
+  let why = error;
+  try {
+    putBackOpenRound(dir);
+  } catch (held) {
+    why = held;
+    // What could not be put back stays, and is not put back later over the work of the steps to come.
+    closeRound(dir);
+  }
+  return String(why?.message || why).split('\n')[0];
+}
+
 /**
  * Improves the heroes of the game in `dir`, one after the other. `bench` is what a 3D game's build has for it:
  * `look(request)` as `lookAtModel` answers, `rounds()` as AI Center has them now, and `missing`, why models cannot be
@@ -492,8 +562,15 @@ export async function polishHeroes({ dir, slots, bench, ...turns }) {
   );
   const models = [];
   for (const slot of heroes) {
-    const told = await polishHero({ dir, slot, bench, ...turns });
-    if (told) models.push(told);
+    const told = { slot: slot.id, label: slot.label || slot.id, rounds: [] };
+    try {
+      const done = await polishHero({ dir, slot, told, bench, ...turns });
+      if (done) models.push(done);
+    } catch (error) {
+      if (error instanceof BuildStopped) throw error;
+      models.push({ ...told, end: `没能打磨完：${giveUp(dir, error)}` });
+      turns.report('milestone', `⚠️ 「${told.label}」的模型${models.at(-1).end}。接着做后面的步骤`);
+    }
   }
   return models.length ? { models } : null;
 }

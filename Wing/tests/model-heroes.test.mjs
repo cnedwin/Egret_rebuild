@@ -355,6 +355,72 @@ test('a round that a closed Wing left open is put back when the build is taken u
   assert.match(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), /quality 6/);
 });
 
+test('a round is put back whole: folders that changed their case, a folder in the place of a file, a file gone', async t => {
+  const dir = folder(t, { ...GAME, LICENSE: 'free', 'assets/bell.mp3': 'a bell' });
+  const upset = () => {
+    const at = name => path.join(dir, name);
+    fs.renameSync(at('src/scenes'), at('src/scenes-'));
+    fs.renameSync(at('src/scenes-'), at('src/Scenes'));
+    fs.rmSync(at('LICENSE'));
+    fs.rmSync(at('assets'), { recursive: true });
+    write(dir, { 'LICENSE/of/all.txt': 'free', 'src/new/deep/file.ts': 'export {};\n', assets: 'a file' });
+    return { ok: false, error: 'exit 3' };
+  };
+  const done = await polish(t, [upset], { dir });
+  assert.deepEqual(filesOf(dir), done.before);
+  // As the disk names them: a game's modules are found by their exact case.
+  const modules = ['blade.ts', 'kit', 'main.ts', 'models.ts', 'palette.ts', 'scenes'];
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'src')).sort(), modules);
+  // The copy goes with the round: a search of the game would find each file twice, the old one first.
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.wing/studio/heroes')).sort(), ['hero-0-clay.jpg', 'hero-0-lit.jpg']);
+});
+
+test('what goes wrong in a round ends the rounds and not the build, with the game as it was', async t => {
+  const dir = folder(t, { ...GAME, 'assets/bell.mp3': 'a bell', 'assets/drum.mp3': 'a drum' });
+  const { copyFileSync } = fs;
+  t.after(() => (fs.copyFileSync = copyFileSync));
+  /** Another program holds the bell: `from` it or into it, no copy is made. */
+  const hold = when =>
+    (fs.copyFileSync = (from, to) => {
+      if (when(String(from), String(to))) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+      copyFileSync(from, to);
+    });
+  hold(from => from === path.join(dir, 'assets/bell.mp3'));
+  const { outcome, names } = await studio(t, { dir });
+  assert.match(outcome.heroes.models[0].end, /^没能打磨完：assets\/bell\.mp3 复制不了（EBUSY）/);
+  assert.equal(names.includes('MODEL'), false);
+  assert.ok(names.includes('engine'));
+  assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
+
+  // Held while the round is put back, one file keeps no other from its place, and is named.
+  hold((from, to) => to === path.join(dir, 'assets/bell.mp3'));
+  const astray = () => {
+    reshape(dir, 'quality 0, triangles 9000');
+    write(dir, { 'assets/bell.mp3': 'a gong', 'assets/drum.mp3': 'a gong' });
+  };
+  const done = await polish(t, [astray], { dir });
+  assert.match(heroesLine(done.heroes), /「小骑士」没能打磨完：assets\/bell\.mp3 没能改回原样，可能正被别的程序占用$/);
+  assert.match(done.said, /⚠️ 「小骑士」的模型没能打磨完.*接着做后面的步骤/);
+  assert.equal(fs.readFileSync(path.join(dir, 'assets/drum.mp3'), 'utf8'), 'a drum');
+  assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
+  // No later resume puts the game back over the work of the steps that followed.
+  fs.copyFileSync = copyFileSync;
+  write(dir, { 'src/main.ts': '// fixed later\n' });
+  putBackOpenRound(dir);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), '// fixed later\n');
+});
+
+test('a copy that an agent cleared away takes none of the game with it', async t => {
+  const dir = folder(t);
+  const cleared = () => {
+    fs.rmSync(path.join(dir, '.wing/studio/heroes/before/src'), { recursive: true });
+    return { ok: false, error: 'exit 3' };
+  };
+  const done = await polish(t, [cleared], { dir });
+  assert.deepEqual(filesOf(dir), done.before);
+  assert.match(done.model.end, /没能改回原样/);
+});
+
 test('a build that is stopped stops the rounds: no reviewer or builder is asked again', async t => {
   const jobs = new BuildJobs();
   const job = jobs.start({ kind: 'create', title: '竞技场' });
