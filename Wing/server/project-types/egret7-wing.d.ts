@@ -70,9 +70,27 @@ export interface WingSlotOptions extends WingEntityMeta {
 }
 
 /**
+ * A clip of a figure built in code: the engine's `AnimationClip3D`, as `rig.clip(name, seconds, poses)` of
+ * `createSdfRig3D` or `createAnimationClip3D` makes one. It is told by its shape, whichever engine the game runs on.
+ */
+export interface WingClip3D {
+  readonly name: string;
+  /** Seconds. */
+  readonly duration: number;
+  readonly tracks: readonly {
+    /** The name of the bone or part it moves. */
+    readonly targetName: string;
+    readonly path: 'position' | 'quaternion' | 'scale' | 'weights';
+    readonly times: ArrayLike<number>;
+    readonly values: ArrayLike<number>;
+  }[];
+}
+
+/**
  * A replaceable 3D model. The game moves and tests the stand-in; a .glb or .gltf model put in the slot is fitted into
  * the stand-in's box, stands on its ground and follows its place, turn, size and `visible`. It plays the clips it
- * carries: its idle and its walk as the stand-in stands or goes, and the moves `act` asks of it.
+ * carries: its idle and its walk as the stand-in stands or goes, and the moves `act` asks of it. A stand-in built in
+ * code with bones of its own does the same with its `clips`.
  */
 export interface WingSlot3dOptions extends WingEntityMeta {
   readonly x?: number;
@@ -86,6 +104,21 @@ export interface WingSlot3dOptions extends WingEntityMeta {
   readonly color?: number;
   /** Makes the stand-in from the game's own shapes, such as a group, in place of the box. */
   readonly fallback?: () => PlayThing3D;
+  /**
+   * The clips of the figure `fallback` makes, or a function of the stand-in that returns them, as
+   * `{ fallback: () => game.add(rig.root), clips: () => [idle, walk, attack, die] }`. While no loaded model takes its
+   * place, Wing plays them on the stand-in as it plays a loaded model's, faded one into the next:
+   * - the clip named `idle` (or stand, rest) while it stands and `walk` (or run, move) while the game moves it, going
+   *   round: end them as they begin. Without an idle it stands as it was built;
+   * - the clip of each move `act` asks for, once, then back to standing or walking. A longer one plays faster, to end
+   *   within 1.2 seconds for an attack, 0.6 for a hit, 1 for a jump, 2 for a fall or a cheer and 1.5 for any other.
+   *   `'die'` stays at its last frame until `'idle'`. A move it has no clip of is the game's to make.
+   *
+   * A bone no clip moves now goes back as it was built. The place, turn and size of the stand-in itself stay the
+   * game's, whatever a clip says of them. Do not run a mixer of your own on the same bones. For many of a kind, give
+   * each stand-in a copy of one rig that is not in the world, `rig.root.clone(true)`, and the same clips.
+   */
+  readonly clips?: readonly WingClip3D[] | ((standIn: PlayThing3D) => readonly WingClip3D[] | null | undefined);
 }
 
 export interface WingPopupOptions {
@@ -425,10 +458,11 @@ export interface WingContext<Game = PlayGame> {
    */
   say(slotId: string, options?: { readonly volume?: number }): boolean;
   /**
-   * What a thing does now: `'attack'`, `'hit'`, `'die'`, `'jump'`, `'cheer'`, or a move of the game's own. The game
-   * still animates its own stand-in; a model in its place plays its clip of that name when it has one, and otherwise
-   * makes the move by itself: a lunge, a flinch, a fall, a hop. `'die'` leaves a model fallen until `'idle'`. Walking
-   * and standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
+   * What a thing does now: `'attack'`, `'hit'`, `'die'`, `'jump'`, `'cheer'`, or a move of the game's own. A 3D
+   * stand-in with `clips` plays its clip of that name; the game still animates one without. A model in its place plays
+   * its clip of that name when it has one, and otherwise makes the move by itself: a lunge, a flinch, a fall, a hop.
+   * `'die'` leaves a figure fallen until `'idle'`. Walking and standing come from how the stand-in moves. A 2D slot's
+   * picture or skeleton plays its action, or its hurt.
    */
   act(thing: PlayThing3D | Sprite, action: string): void;
   /** Listen to the actual actor's animation markers. Time is in clip seconds. */

@@ -2616,6 +2616,9 @@ function createWingController(mode, initialConfig, kit = null) {
     endScreenScope();
     // A line said on the screen before ends with it; the screen set up now says its own.
     endLine();
+    // So do the clips of its stand-ins, before this screen builds its figures, of which some may be the same rigs: a
+    // mixer takes the pose it finds as the one the figure was built in.
+    standIns();
     try {
       screenScope = typeof g?.engine?.createScope === 'function' ? g.engine.createScope() : null;
     } catch {
@@ -3207,6 +3210,32 @@ function createWingController(mode, initialConfig, kit = null) {
         thing ??= ph;
       }
       if (thing) out.push({ slotId, thing, count });
+    }
+    return out;
+  }
+
+  /**
+   * The loaded model of each 3D slot on the stage now, as `getStandIns` gives the ones built in code: the first of each
+   * slot id by its node in the world, the slot whose file it shows (its own, or that of its kind) with the address, how
+   * many the slot has, and the names of the clips the file carries.
+   */
+  function getSlotModels() {
+    const out = [];
+    for (const [slotId, holders] of modelHolders) {
+      const shown = [...holders].filter(({ model, placeholder: ph }) => {
+        return model && !model.removed && ph && !ph.removed && !ph.isDisposed;
+      });
+      if (!shown.length) continue;
+      const [{ asset, model }] = shown;
+      const clips = asset?.resolved?.animations;
+      out.push({
+        slotId,
+        source: slotSource(slotId, true) || slotId,
+        url: asset?.url ?? null,
+        object: model.node ?? model,
+        count: shown.length,
+        clips: Array.isArray(clips) ? clips.filter(Boolean).map(clip => String(clip.name ?? '')) : []
+      });
     }
     return out;
   }
@@ -4103,7 +4132,9 @@ function createWingController(mode, initialConfig, kit = null) {
       holder.model = null;
     }
     holder.useOriginal = null;
-    holder.motion = null;
+    // What a loaded model played goes with it. The clips of a stand-in's own never stopped without one, or begin again.
+    if (!holder.motion?.own) holder.motion = null;
+    if (!holder.motion) startOwnMotion(holder);
     if (holder.asset) {
       releaseModel(holder.asset);
       holder.asset = null;
@@ -4180,20 +4211,93 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   /**
-   * How a model placed in a stand-in's box moves beyond following it: the clips it carries, idle and walking as the
-   * stand-in stands or goes, and the move `wing.act` last asked of it.
+   * The clips a figure built in code carries, from the `clips` of `wing.slot3d`: a list of the engine's
+   * `AnimationClip3D`, or a function of the stand-in that returns one. Null when it has none, and the game animates it.
    */
-  function startMotion(holder, root, asset) {
+  function clipsOfStandIn(slotId, standIn, given) {
+    const list = typeof given === 'function' ? given(standIn) : given;
+    if (list === undefined || list === null) return null;
+    const isClip = clip => typeof clip?.name === 'string' && Array.isArray(clip.tracks);
+    const clips = Array.isArray(list) ? list.filter(isClip) : [];
+    if (!Array.isArray(list) || clips.length < list.length) {
+      warnOnce(`wing.slot3d('${slotId}') 的 clips 要引擎的 AnimationClip3D 数组，其余内容没有采用`);
+    }
+    if (!clips.length) return null;
+    // A clip that finds nothing to move is as silent as a figure that stands still.
+    if (!isEngineThing(standIn) || !restOf(standIn.node, clips).length) {
+      warnOnce(`wing.slot3d('${slotId}') 的 clips 没有对上替身里任何一个节点的名字，它不会动`);
+      return null;
+    }
+    return clips;
+  }
+
+  /**
+   * The nodes under `root` that the clips move, each with the pose it was built in. The stand-in's own node is not one
+   * of them: where a thing stands, how it is turned and how large it is stay the game's.
+   */
+  function restOf(root, clips) {
+    const named = new Map();
+    root.traverse?.(node => {
+      if (node !== root && node.name && !named.has(node.name)) named.set(node.name, node);
+    });
+    const rest = new Map();
+    for (const { targetName, path } of clips.flatMap(clip => clip.tracks)) {
+      const node = named.get(targetName);
+      const part = path === 'weights' ? 'morphWeights' : path;
+      if (node?.[part]?.length) rest.set(`${targetName} ${part}`, { node, part, values: node[part].slice() });
+    }
+    return [...rest.values()];
+  }
+
+  /**
+   * Puts what a stand-in's clips move back as it was built. A clip written in code names only the bones it moves, so the
+   * arm that an attack alone lifts, or the legs of a fall, would stay where they were once the idle plays.
+   */
+  function takeRest(motion) {
+    for (const { node, part, values } of motion.rest) {
+      if (node[part].length !== values.length) continue;
+      node[part].set(values);
+      node.markTransformDirty();
+    }
+  }
+
+  /** Plays the clips a stand-in carries on the stand-in itself, while no loaded model stands in its place. */
+  function startOwnMotion(holder) {
     const ph = holder.placeholder;
+    if (holder.clips && ph && !ph.removed) holder.motion = startMotion(holder, ph.node);
+  }
+
+  /** Ends the clips a stand-in plays by itself, and leaves it in the pose it was built in. */
+  function endOwnMotion(holder) {
+    if (!holder.motion?.own) return;
+    holder.motion.mixer?.stopAll();
+    takeRest(holder.motion);
+    holder.motion = null;
+  }
+
+  /**
+   * How a model placed in a stand-in's box moves beyond following it: the clips it carries, idle and walking as the
+   * stand-in stands or goes, and the move `wing.act` last asked of it. Without a loaded `asset` the clips are the
+   * stand-in's own, played by the same rules, and Wing adds no movement of its making to them.
+   */
+  function startMotion(holder, root, asset = null) {
+    const ph = holder.placeholder;
+    const own = !asset;
     const motion = {
-      x: Number(ph.x) || 0,
-      z: Number(ph.z) || 0,
+      // A game puts what it has just built where it belongs, which is no step: its own figure is watched from there.
+      x: own ? null : Number(ph.x) || 0,
+      z: own ? null : Number(ph.z) || 0,
       walk: 0,
       walkHold: 0,
       phase: 0,
-      move: holder.fallen ? { kind: 'die', t: MOVE_SECONDS.die, seconds: MOVE_SECONDS.die } : null,
+      move: holder.fallen && !own ? { kind: 'die', t: MOVE_SECONDS.die, seconds: MOVE_SECONDS.die } : null,
       fallen: holder.fallen,
       pose: RESTING,
+      own,
+      /** What the clips of a stand-in's own move, as it was built (`restOf`). */
+      rest: [],
+      /** Whether a stand-in with no clip of a fall has fallen: its clips stay as they are, and the game does the rest. */
+      still: false,
       mixer: null,
       clips: [],
       idle: null,
@@ -4201,22 +4305,85 @@ function createWingController(mode, initialConfig, kit = null) {
       base: null,
       acting: null
     };
-    const clips = Array.isArray(asset?.animations) ? asset.animations.filter(Boolean) : [];
+    const given = own ? holder.clips : asset.animations;
+    const clips = Array.isArray(given) ? given.filter(Boolean) : [];
     if (!clips.length || !runtime.AnimationMixer3D || !root || typeof root !== 'object') return motion;
     try {
-      if (root !== asset.scene && runtime.Skeleton3D) rebindSkins(asset.scene, root);
+      if (own) motion.rest = restOf(root, clips);
+      else if (root !== asset.scene && runtime.Skeleton3D) rebindSkins(asset.scene, root);
       motion.mixer = new runtime.AnimationMixer3D(root);
       motion.clips = clips;
-      // A clip of no move it names, such as `Take 001`, is how the model stands.
-      const idle = clipFor(clips, 'idle') || clips.find(clip => moveKind(clip.name) === 'other') || null;
+      // A clip of no move it names, such as `Take 001`, is how a loaded model stands. One written in code was named by
+      // its game: the `open` of a chest is a move to ask for, and would go round as long as the chest stood shut.
+      const idle = clipFor(clips, 'idle') || (!own && clips.find(clip => moveKind(clip.name) === 'other')) || null;
       const walking = clipFor(clips, 'walk');
-      motion.idle = idle && motion.mixer.clipAction(idle);
-      motion.walking = walking && motion.mixer.clipAction(walking);
+      motion.idle = idle && actionOf(motion, idle);
+      motion.walking = walking && actionOf(motion, walking);
+      const fall = motion.fallen ? clipFor(clips, 'die') : null;
+      if (fall) {
+        // It fell before this model came, and lies as the model's own fall ends.
+        motion.acting = actionOf(motion, fall, 'die');
+        motion.acting.reset().play();
+        motion.acting.time = fall.duration;
+        motion.move = null;
+      } else motion.still = own && motion.fallen;
     } catch (err) {
       motion.mixer = null;
       warnOnce(`模型的动画没有播放: ${err?.message || err}`);
     }
     return motion;
+  }
+
+  /**
+   * The mixer's action of a clip, set to go round, or to play a `move` once, within the longest time of the move, and to
+   * stay at the end of a fall. A mixer looks for what a clip moves by name, from its root down; a stand-in's own node
+   * has no name while it looks, so that no clip takes the stand-in from where the game put it.
+   */
+  function actionOf(motion, clip, move = null) {
+    const { mixer } = motion;
+    const { name } = mixer.root;
+    if (motion.own) mixer.root.name = '';
+    let action;
+    try {
+      action = mixer.clipAction(clip);
+    } finally {
+      if (motion.own) mixer.root.name = name;
+    }
+    const longest = MOVE_LONGEST[move] ?? MOVE_LONGEST.other;
+    const duration = Number(clip.duration);
+    action.loop = move ? 'once' : 'repeat';
+    action.clampWhenFinished = move === 'die';
+    action.timeScale = move && Number.isFinite(duration) && duration > longest ? duration / longest : 1;
+    return action;
+  }
+
+  /**
+   * Fades from one clip to another. One that still shows a little, as a walk taken up again at once or a second blow in
+   * the first, has its whole weight again at once: faded in from nothing, the two would be less than a whole pose for a
+   * moment, and the pose the model was built in, its arms held out, would show through.
+   */
+  function fadeTo(motion, from, to, seconds, again = false) {
+    const shows = to.isRunning && to.effectiveWeight > 0;
+    if (again || !shows) to.reset();
+    to.play();
+    if (shows) {
+      to.fadeIn(0);
+      from?.fadeOut(seconds);
+    } else if (from) from.crossFadeTo(to, seconds);
+    // With no clip of standing, a move begins from the pose the model was built in.
+    else if (!motion.idle) to.fadeIn(seconds);
+  }
+
+  /**
+   * Holds a move at the frame it has come to, for it to fade out from there: a clip that has ended shows nothing, and
+   * the pose the model was built in would flash between it and the next. A clip that goes to and fro stays where it is
+   * with no speed, where one played once would end again and one that goes round would begin again.
+   */
+  function hold(action) {
+    action.loop = 'pingpong';
+    action.timeScale = 0;
+    action.paused = false;
+    action.play();
   }
 
   /** The pose of a move a model has no clip of, a fraction `u` of the way through it. */
@@ -4247,24 +4414,33 @@ function createWingController(mode, initialConfig, kit = null) {
     const z = Number(ph.z) || 0;
     // A stationary render sample between fixed updates is not a stop. Hold
     // only the animation choice, never the actor's position or the input.
-    const moved = Math.hypot(x - m.x, z - m.z) / step > 0.25 * size;
+    const moved = m.x !== null && Math.hypot(x - m.x, z - m.z) / step > 0.25 * size;
     m.walkHold = moved ? 0.04 : Math.max(0, m.walkHold - step);
     const moving = m.walkHold > 0;
     m.x = x;
     m.z = z;
     m.walk += ((moving && !m.fallen ? 1 : 0) - m.walk) * Math.min(1, step * 8);
     m.phase += step * 10;
-    if (m.mixer) {
+    if (m.mixer && !m.still) {
       const base = moving && m.walking ? m.walking : m.idle;
-      if (!m.acting && !m.fallen && base && base !== m.base) {
-        base.reset().play();
-        if (m.base) m.base.crossFadeTo(base, 0.2);
-        m.base = base;
+      if (!m.acting && !m.fallen && base !== m.base) {
+        if (base) {
+          base.loop = 'repeat';
+          base.timeScale = 1;
+          fadeTo(m, m.base, base, 0.2);
+          m.base = base;
+        } else if (m.own) {
+          // A figure with a walk and no clip of standing stands as it was built.
+          m.base.fadeOut(0.2);
+          m.base = null;
+        }
       }
       try {
+        takeRest(m);
         m.mixer.update(step);
       } catch {}
     }
+    if (m.own) return;
     let pose = RESTING;
     if (m.move) {
       m.move.t += step;
@@ -4284,7 +4460,8 @@ function createWingController(mode, initialConfig, kit = null) {
 
   /**
    * What `wing.act` asks of a stand-in: its model plays its clip of the action, or makes the move by itself. 'die'
-   * leaves it fallen, and 'idle' stands it up again; a stand-in whose model has not come yet keeps whether it fell.
+   * leaves it fallen, and 'idle' stands it up again; a stand-in whose model has not come yet keeps whether it fell. A
+   * stand-in with clips of its own plays the one of the action, and leaves a move it has no clip of to the game.
    */
   function actOn(holder, action) {
     const kind = moveKind(action);
@@ -4295,6 +4472,7 @@ function createWingController(mode, initialConfig, kit = null) {
     if (kind === 'idle') {
       m.move = null;
       m.fallen = false;
+      m.still = false;
       m.acting = null;
       m.base = null;
       try {
@@ -4302,31 +4480,36 @@ function createWingController(mode, initialConfig, kit = null) {
       } catch {}
       return;
     }
-    m.fallen = kind === 'die';
     const clip = m.mixer ? clipFor(m.clips, action, kind) : null;
+    if (m.own && !clip) {
+      if (kind === 'die') m.fallen = m.still = true;
+      return;
+    }
+    m.fallen = kind === 'die';
+    m.still = false;
     if (!clip) {
       m.move = { kind: kind in MOVE_SECONDS ? kind : 'other', t: 0, seconds: MOVE_SECONDS[kind] ?? MOVE_SECONDS.other };
       return;
     }
     try {
-      const one = m.mixer.clipAction(clip);
-      one.loop = 'once';
-      one.clampWhenFinished = kind === 'die';
-      const longest = MOVE_LONGEST[kind] ?? MOVE_LONGEST.other;
-      const duration = Number(clip.duration);
-      one.timeScale = Number.isFinite(duration) && duration > longest ? duration / longest : 1;
-      one.reset().play();
-      if (m.base && m.base !== one) m.base.crossFadeTo(one, 0.12);
+      const before = m.acting;
+      const one = actionOf(m, clip, kind);
+      if (before && before !== one) hold(before);
+      const from = before || m.base;
+      fadeTo(m, from === one ? null : from, one, 0.12, true);
       m.acting = one;
       m.move = null;
       one.onFinished = () => {
-        if (m.acting !== one || one.clampWhenFinished) return;
+        if (m.acting !== one || kind === 'die') return;
         m.acting = null;
-        const back = m.base;
-        if (back && back !== one) {
-          back.reset().play();
-          one.crossFadeTo(back, 0.2);
+        if (m.base === one) {
+          // The clip of the move is the one it stands in, which begins again with the next frame.
+          m.base = null;
+          return;
         }
+        hold(one);
+        if (m.base) fadeTo(m, one, m.base, 0.2);
+        else one.fadeOut(0.2);
       };
     } catch (err) {
       warnOnce(`模型的动作 ${action} 没有播放: ${err?.message || err}`);
@@ -4697,6 +4880,7 @@ function createWingController(mode, initialConfig, kit = null) {
         Array.isArray(asset?.animations) && asset.animations.length > 0 && Number.isFinite(tall) && tall > 0;
       holder.fit = figure ? tall : ratios.length ? Math.min(...ratios) : 1;
       holder.model = model;
+      endOwnMotion(holder);
       holder.motion = startMotion(holder, scene, asset);
       followStandIn(holder);
       drawStandIn(holder);
@@ -4745,9 +4929,11 @@ function createWingController(mode, initialConfig, kit = null) {
     }
   }
 
-  /** Lets a stand-in go, with its model and any model still loading for it. */
+  /** Lets a stand-in go, with its clips, its model and any model still loading for it. */
   function dropStandIn(slotId, holder) {
     holder.ticket++;
+    endOwnMotion(holder);
+    holder.clips = null;
     clearSlotModel(holder);
     const holders = modelHolders.get(slotId);
     if (!holders) return;
@@ -5330,6 +5516,9 @@ function createWingController(mode, initialConfig, kit = null) {
      * An id may have many stand-ins, each with its model, and a stand-in the game removes takes its model with it.
      * Things of one kind, whose names the code builds as `'city-' + c.id`, take the model of the slot of their kind
      * (`city`) until their own slot holds one.
+     *
+     * A figure built in code may carry its own skeleton and `clips`, as a loaded model does: until a model takes its
+     * place, its idle and walk come from how the stand-in moves, and `wing.act` plays its clip of the move.
      */
     slot3d(slotId, opts = {}) {
       feel.slotActors += 1;
@@ -5360,10 +5549,12 @@ function createWingController(mode, initialConfig, kit = null) {
         ticket: 0,
         shown: true,
         ownsVisibility: false,
+        clips: clipsOfStandIn(slotId, placeholder, opts.clips),
         motion: null,
         fallen: false
       };
       keepVisibility(holder);
+      startOwnMotion(holder);
       if (!modelHolders.has(slotId)) modelHolders.set(slotId, new Set());
       modelHolders.get(slotId).add(holder);
       if (placeholder && typeof placeholder === 'object') standInHolders.set(placeholder, [slotId, holder]);
@@ -5401,10 +5592,11 @@ function createWingController(mode, initialConfig, kit = null) {
       }
     },
     /**
-     * What a thing does now: 'attack', 'hit', 'die', 'jump', 'cheer', or a move of the game's own. The game still
-     * animates its own stand-in; a model in its place plays its clip of that name when it has one, and otherwise makes
-     * the move by itself: a lunge, a flinch, a fall, a hop. 'die' leaves a model fallen until 'idle'. Walking and
-     * standing come from how the stand-in moves. A 2D slot's picture or skeleton plays its action, or its hurt.
+     * What a thing does now: 'attack', 'hit', 'die', 'jump', 'cheer', or a move of the game's own. A stand-in with
+     * `clips` plays its clip of that name; the game still animates one without. A model in its place plays its clip of
+     * that name when it has one, and otherwise makes the move by itself: a lunge, a flinch, a fall, a hop. 'die' leaves
+     * a figure fallen until 'idle'. Walking and standing come from how the stand-in moves. A 2D slot's picture or
+     * skeleton plays its action, or its hurt.
      */
     act(thing, action) {
       feel.acts += 1;
@@ -6575,6 +6767,7 @@ function createWingController(mode, initialConfig, kit = null) {
           dispose: () => {
             replay.forget();
             endLine();
+            for (const [slotId, holder] of standIns()) if (holder.motion?.own) dropStandIn(slotId, holder);
             pruneUnreferencedLoadedModels(true);
           }
         });
@@ -6953,7 +7146,11 @@ function createWingController(mode, initialConfig, kit = null) {
   // Input sampling must still run first so replay and live input use the same tick.
   function stepModels(dt) {
     for (const [, holder] of standIns()) {
-      if (!holder.model) continue;
+      if (!holder.model) {
+        // A figure built in code moves by its own clips, where the game has it.
+        if (holder.motion) stepMotion(holder, dt);
+        continue;
+      }
       holder.useOriginal?.(false);
       stepMotion(holder, dt);
       followStandIn(holder);
@@ -7509,6 +7706,7 @@ function createWingController(mode, initialConfig, kit = null) {
     getShownWords,
     getSlotArt,
     getStandIns,
+    getSlotModels,
     // Inspect a shared slot once. A holder still loading or left on its code model cannot certify a replacement.
     getModelStatus() {
       const ready = new Set();

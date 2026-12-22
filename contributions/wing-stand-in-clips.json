@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-stand-in-clips.json",
+      "originRole": "First-party bilingual change note for the clips of figures built in code. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/stand-in-clips.test.mjs",
+      "originRole": "First-party behaviour tests of the clips of 3D stand-ins and of the list of loaded models, with figures the test builds from public engine entries. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/stand-in-clips-browser.test.mjs",
+      "originRole": "First-party browser test of a figure built in code in an exported Wing game, with a rig and a model file the test makes itself. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
