@@ -401,14 +401,15 @@ vec3 surfaceNormal() {
     mapped.xy *= vec2(uSurface.z, uNormalScaleV);
     #ifdef USE_TANGENT
     // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
-    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the
-    // derived frame gives it.
+    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
     vec3 front = n * facing;
     vec3 t = normalize(vTangent.xyz - front * dot(front, vTangent.xyz));
     vec3 b = cross(front, t) * (vTangent.w < 0.0 ? -1.0 : 1.0);
     n = normalize(mat3(t, b, front) * mapped) * facing;
     #else
-    // Derive a cotangent frame from screen-space derivatives.
+    // Derive a cotangent frame from screen-space derivatives. It lies the same way seen from either side, where a
+    // bump seen from behind is a dent: there the slopes are turned round, as with tangents.
+    mapped.xy *= gl_FrontFacing ? 1.0 : -1.0;
     vec3 dp1 = dFdx(vWorldPosition), dp2 = dFdy(vWorldPosition);
     vec2 duv1 = dFdx(vUv), duv2 = dFdy(vUv);
     vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);

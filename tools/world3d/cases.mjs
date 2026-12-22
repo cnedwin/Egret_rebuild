@@ -52,8 +52,9 @@ export async function verifyTextureSourceReplacement(W, renderer) {
 /**
  * Which way the green of a normal map leans a surface. A square is lit from above through a map that leans it all one
  * way: up where `v` runs up it, as on the shapes made here, and down where `v` runs down it, as in a glTF, unless the
- * material turns the green round. It is drawn without tangents and with them, and again saved as a .glb and loaded.
- * Leaning up it is bright and leaning down it is dark, whichever way it got there. Returns the brightness of each.
+ * material or tangents turn the green round. It is drawn by itself, with flat faces, saved as a .glb and loaded, as a
+ * crowd, in a batch, from the geometry builder and from behind. Leaning up it is bright and leaning down it is dark,
+ * whichever way it got there, and the other way round from behind. Returns the brightness of each.
  */
 export async function verifyNormalMapDirections(W, renderer) {
   const camera = W.createOrthographicCamera3D({ height: 1, aspect: 1, near: 0.1, far: 10 });
@@ -82,29 +83,87 @@ export async function verifyNormalMapDirections(W, renderer) {
   };
   const seen = {},
     wrong = [];
-  for (const [down, tangents, invertNormalMapY] of [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i > 3, i % 4 > 1, i % 2 > 0])) {
+  // Tangents follow the coordinates, or point the green against them as those of a glTF file with v down do.
+  for (let i = 0; i < 12; i++) {
+    const down = i > 5,
+      invertNormalMapY = i % 2 > 0,
+      tangents = ['', ', tangents', ', tangents of a file'][Math.floor(i / 2) % 3],
+      ofFile = tangents.endsWith('file');
     const geometry = W.createPlaneGeometry3D({ width: 2, height: 2 });
     if (down) {
       const uv = geometry.getAttribute('uv').data;
-      for (let i = 1; i < uv.length; i += 2) uv[i] = 1 - uv[i];
+      for (let k = 1; k < uv.length; k += 2) uv[k] = 1 - uv[k];
     }
     if (tangents) geometry.computeTangents();
-    const material = W.createStandardMaterial3D({ normalMap: lean, invertNormalMapY, toneMapped: false });
-    const mesh = new W.Mesh3D(geometry, material);
-    const asset = await W.loadGltf3D(W.exportGlb3D(mesh), { decodeImage });
-    const loaded = asset.scene.children[0];
-    loaded.material.toneMapped = false;
-    const name =
-      'v ' + (down ? 'down' : 'up') + (tangents ? ', tangents' : '') + (invertNormalMapY ? ', inverted' : '');
-    seen[name] = [await brightness(mesh), await brightness(loaded)];
-    for (const value of seen[name]) if (down === invertNormalMapY ? value < 200 : value > 160) wrong.push(name);
-    asset.dispose();
-    material.dispose();
-    geometry.dispose();
+    if (ofFile) {
+      const { data } = geometry.getAttribute('tangent');
+      for (let k = 3; k < data.length; k += 4) data[k] *= -1;
+    }
+    const count = geometry.vertexCount;
+    geometry.setAttribute('joints', new W.Attribute3D(new Uint16Array(count * 4), 4));
+    geometry.setAttribute(
+      'weights',
+      new W.Attribute3D(
+        Float32Array.from({ length: count * 4 }, (_, k) => +(k % 4 === 0)),
+        4
+      )
+    );
+    const material = W.createStandardMaterial3D({
+      normalMap: lean,
+      invertNormalMapY,
+      side: 'double',
+      toneMapped: false
+    });
+    const skinned = new W.Mesh3D(geometry, material),
+      bone = new W.Bone3D();
+    bone.name = 'bone';
+    skinned.addChild(bone);
+    skinned.bind(new W.Skeleton3D([bone]));
+    const rest = W.createAnimationClip3D({
+        name: 'rest',
+        tracks: [{ targetName: 'bone', path: 'quaternion', times: [0, 1], values: [0, 0, 0, 1, 0, 0, 0, 1] }]
+      }),
+      table = W.bakeAnimationTexture3D(skinned, skinned, [rest], { fps: 2 }),
+      crowd = W.createSkinnedInstancedMesh3D(geometry, material, table, 1),
+      batch = W.createBatchedMesh3D(material),
+      joined = W.createGeometryBuilder3D().add(geometry).build(),
+      flat = W.createStandardMaterial3D({ normalMap: lean, invertNormalMapY, toneMapped: false, flatShading: true });
+    crowd.setTransformAt(0, [0, 0, 0]);
+    batch.addGeometry(geometry);
+    const plain = () => new W.Mesh3D(geometry, material),
+      saved = [
+        await W.loadGltf3D(W.exportGlb3D(plain()), { decodeImage }),
+        await W.loadGltf3D(W.exportGlb3D(new W.Mesh3D(geometry, flat)), { decodeImage })
+      ],
+      [loaded, loadedFlat] = saved.map(asset => asset.scene.children[0]);
+    for (const mesh of [loaded, loadedFlat]) mesh.material.toneMapped = false;
+    const name = 'v ' + (down ? 'down' : 'up') + tangents + (invertNormalMapY ? ', inverted' : ''),
+      up = down === (ofFile ? !invertNormalMapY : invertNormalMapY),
+      values = (seen[name] = {});
+    for (const [way, mesh] of Object.entries({
+      mesh: plain(),
+      saved: loaded,
+      flat: new W.Mesh3D(geometry, flat),
+      'flat saved': loadedFlat,
+      crowd,
+      batch,
+      builder: new W.Mesh3D(joined, material)
+    })) {
+      values[way] = await brightness(mesh);
+      if (up ? values[way] < 200 : values[way] > 160) wrong.push(name + ', ' + way);
+    }
+    // Seen from behind, a bump is a dent.
+    for (const [way, mesh] of Object.entries({ behind: plain(), 'saved, behind': loaded })) {
+      mesh.setRotation(0, Math.PI, 0);
+      values[way] = await brightness(mesh);
+      if (up ? values[way] > 160 : values[way] < 200) wrong.push(name + ', ' + way);
+    }
+    for (const asset of saved) asset.dispose();
+    for (const owned of [table, batch, joined, flat, material, geometry]) owned.dispose?.();
   }
   lean.dispose();
   output.dispose();
-  if (wrong.length) throw new Error('Normal maps lean the wrong way: ' + JSON.stringify(seen));
+  if (wrong.length) throw new Error('Normal maps lean the wrong way: ' + wrong.join('; ') + JSON.stringify(seen));
   return seen;
 }
 

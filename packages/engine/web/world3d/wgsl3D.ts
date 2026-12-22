@@ -201,7 +201,7 @@ struct Material {
 
 struct Object {
     model: mat4x4f,
-    normal0: vec4f,
+    normal0: vec4f,                  // w: -1 where tangents that the draw leaves out turn the green of a normal map
     normal1: vec4f,
     normal2: vec4f,
     bind: mat4x4f,
@@ -699,8 +699,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
       f.tangent
         ? /* wgsl */ `
     // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
-    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the
-    // derived frame gives it.
+    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
     let facing = ${f.flatShading || !f.normal || f.doubleSided ? 'select(-1.0, 1.0, frontFacing)' : '1.0'};
     let front = n * facing;
     let t = normalize(input.tangent.xyz - front * dot(front, input.tangent.xyz));
@@ -708,7 +707,10 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     n = normalize(mat3x3f(t, b, front) * mapped) * facing;`
         : /* wgsl */ `
     // Derive a cotangent frame from screen-space derivatives. Framebuffer Y
-    // points down in WebGPU, so the Y derivatives are negated first.
+    // points down in WebGPU, so the Y derivatives are negated first. The frame lies the same way seen from either
+    // side, where a bump seen from behind is a dent: there the slopes are turned round, as with tangents. A mesh whose
+    // tangents could not be bound says which way they point the green.
+    mapped = vec3f(mapped.xy * select(-1.0, 1.0, frontFacing) * vec2f(1.0, object.normal0.w), mapped.z);
     let dp2perp = cross(-dpy, n);
     let dp1perp = cross(n, dpx);
     var t = dp2perp * duvx.x - dp1perp * duvy.x;

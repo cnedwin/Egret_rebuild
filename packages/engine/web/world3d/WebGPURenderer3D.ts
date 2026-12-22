@@ -21,6 +21,7 @@ import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { tangentsTurnGreen3D } from '../../rendering/world3d/tangentSide3D.js';
 import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
 import {
@@ -2195,7 +2196,7 @@ export class WebGPURenderer3D implements Renderer3D {
   }
 
   // ---- drawing -----------------------------------------------------------------
-  private writeObject(mesh: Mesh3D, gpu: GeometryGpu, skinned: boolean): number {
+  private writeObject(mesh: Mesh3D, gpu: GeometryGpu, skinned: boolean, greenTurned: boolean): number {
     const index = this.#objectCount++,
       o = index * (OBJECT_BLOCK_BYTES_3D / 4),
       floats = this.#objectFloats,
@@ -2215,6 +2216,7 @@ export class WebGPURenderer3D implements Renderer3D {
     if (gpu.morph) {
       writeObjectMorph3D(mesh, gpu, floats, ints, o);
     } else ints[o + 46] = 0;
+    floats[o + 19] = greenTurned ? -1 : 1;
     return index * OBJECT_BLOCK_BYTES_3D;
   }
   // Pass-local memo of the last bound state; consecutive draws that share it skip the redundant calls.
@@ -2392,7 +2394,9 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setBindGroup(1, materialGroup);
       this.#boundMaterial = materialGroup;
     }
-    pass.setBindGroup(2, this.#objectGroup, [this.writeObject(mesh, gpu, features.skinning)]);
+    // Baked instances are drawn without the tangents of their geometry.
+    const greenTurned = features.normalMap && !features.tangent && tangentsTurnGreen3D(geometry, material.map);
+    pass.setBindGroup(2, this.#objectGroup, [this.writeObject(mesh, gpu, features.skinning, greenTurned)]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame);
     if (skinGroup !== this.#boundSkin) {
       pass.setBindGroup(3, skinGroup);

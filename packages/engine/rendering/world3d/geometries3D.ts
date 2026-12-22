@@ -785,11 +785,17 @@ export function transformGeometry3D(geometry: Geometry3D, matrix: ArrayLike<numb
     }
     position.touch();
   }
-  const n = mat3NormalFromMat4(new Float32Array(9), m);
+  const n = mat3NormalFromMat4(new Float32Array(9), m),
+    mirrored =
+      m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) -
+        m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) +
+        m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!) <
+      0;
   for (const name of ['normal', 'tangent']) {
     const attribute = geometry.getAttribute(name);
     if (!attribute) continue;
-    // Normals use the inverse transpose; tangents follow the surface, so they use the matrix itself.
+    // Normals use the inverse transpose; tangents follow the surface, so they use the matrix itself, and one that
+    // mirrors turns their handedness.
     const d = attribute.data,
       size = attribute.itemSize,
       k = name === 'normal' ? n : [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!, m[8]!, m[9]!, m[10]!];
@@ -804,6 +810,7 @@ export function transformGeometry3D(geometry: Geometry3D, matrix: ArrayLike<numb
       d[i] = nx / length;
       d[i + 1] = ny / length;
       d[i + 2] = nz / length;
+      if (mirrored && name === 'tangent' && size === 4) d[i + 3] = -d[i + 3]!;
     }
     attribute.touch();
   }

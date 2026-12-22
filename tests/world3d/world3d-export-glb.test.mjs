@@ -227,8 +227,19 @@ test('EG15 the relief of a normal map comes back the same way up, with the tange
   add('up', smooth, { invertNormalMapY: true });
   add('framed down', framed);
   add('framed up', framed, { invertNormalMapY: true });
-  // Flat faces take the tangents out of the file with the normals.
+  // Flat faces take the tangents out of the file with the normals. Those of a file point the green the other way.
   add('flat', framed, { flatShading: true });
+  const [ofFile, bare] = [0, 1].map(() => createBoxGeometry3D().computeTangents()),
+    other = attribute => {
+      for (let i = 3; i < attribute.data.length; i += 4) attribute.data[i] *= -1;
+      attribute.touch();
+    };
+  other(ofFile.getAttribute('tangent'));
+  other(bare.getAttribute('tangent'));
+  bare.removeAttribute('normal');
+  add('flat of a file', ofFile, { flatShading: true });
+  add('flat of a file up', ofFile, { flatShading: true, invertNormalMapY: true });
+  add('of a file, no normals', bare);
   const one = add('one', smooth);
   root.addChild(named(new Mesh3D(framed, one.material), 'same material'));
   const { glb, asset, find, lost } = await roundTrip(root);
@@ -238,8 +249,11 @@ test('EG15 the relief of a normal map comes back the same way up, with the tange
     ['down', true, turned],
     ['up', true, picture.data],
     ['framed down', false, picture.data],
-    ['framed up', false, turned],
+    ['framed up', false, picture.data],
     ['flat', true, turned],
+    ['flat of a file', true, picture.data],
+    ['flat of a file up', true, turned],
+    ['of a file, no normals', true, picture.data],
     ['one', true, turned],
     ['same material', false, picture.data]
   ]) {
@@ -247,6 +261,15 @@ test('EG15 the relief of a normal map comes back the same way up, with the tange
     assert.equal(material.invertNormalMapY, up, name);
     assert.deepEqual(material.normalMap.source.data, new Uint8Array(pixels), name);
   }
+  // Tangents that are written carry the option themselves.
+  const side = name => find(name).geometry.getAttribute('tangent')?.data[3];
+  assert.deepEqual(['framed down', 'framed up', 'same material', 'flat', 'down'].map(side), [
+    1,
+    -1,
+    1,
+    undefined,
+    undefined
+  ]);
   asset.dispose();
 
   // The bytes of a file are written as they are, which is right for a map that came from a glTF and told for another.

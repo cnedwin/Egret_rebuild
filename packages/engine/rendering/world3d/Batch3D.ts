@@ -9,14 +9,12 @@ import { Material3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
 import { mat3NormalFromMat4, mat4Identity } from './math3D.js';
 import { Mesh3D } from './Mesh3D.js';
+import { followTangents3D, placeTangents3D, readTangents3D } from './tangentSide3D.js';
+import type { TangentPart3D } from './tangentSide3D.js';
 
 /** The most items, vertices and line points a batch holds. */
 export const BATCH3D_LIMITS = Object.freeze({ maxItems: 65536, maxVertices: 4194304, maxLinePoints: 65536 } as const);
-interface BatchItem {
-  positions: Float32Array;
-  normals: Float32Array;
-  uvs: Float32Array | undefined;
-  indices: Uint32Array;
+interface BatchItem extends TangentPart3D {
   matrix: Float32Array;
   visible: boolean;
   color: Float32Array | undefined;
@@ -28,6 +26,8 @@ const IDENTITY = mat4Identity(new Float32Array(16)) as Float32Array;
  * Each added geometry keeps its own transform, visibility and tint, which
  * can change afterwards; the combined buffers are rebuilt only when something
  * did. Best for props that move rarely, since a change rewrites the batch.
+ * Tangents are kept: with one geometry that has them, the others get tangents
+ * that follow their texture coordinates.
  */
 export class BatchedMesh3D extends Mesh3D {
   readonly #items: (BatchItem | undefined)[] = [];
@@ -65,6 +65,7 @@ export class BatchedMesh3D extends Mesh3D {
       positions: Float32Array.from(position.data),
       normals: Float32Array.from(normal.data),
       uvs: uv ? Float32Array.from(uv.data) : undefined,
+      tangents: readTangents3D(geometry),
       indices,
       matrix: this.checkedMatrix(matrix),
       visible: true,
@@ -124,12 +125,18 @@ export class BatchedMesh3D extends Mesh3D {
     this.#dirty = false;
     let vertexTotal = 0,
       indexTotal = 0,
-      anyUv = false;
+      anyUv = false,
+      anyTangents = false;
     for (const item of this.#items) {
       if (!item || !item.visible) continue;
+      if (item.uvs) anyUv = true;
+      if (item.uvs && item.tangents) anyTangents = true;
+    }
+    for (const item of this.#items) {
+      if (!item || !item.visible) continue;
+      if (anyTangents && !item.tangents) followTangents3D(item);
       vertexTotal += item.positions.length / 3;
       indexTotal += item.indices.length;
-      if (item.uvs) anyUv = true;
     }
     if (vertexTotal > BATCH3D_LIMITS.maxVertices) throw new World3DError('WORLD3D_BUDGET', 'batch vertices');
     const geometry = this.geometry;
@@ -137,6 +144,7 @@ export class BatchedMesh3D extends Mesh3D {
     const positions = new Float32Array(Math.max(vertexTotal, 3) * 3),
       normals = new Float32Array(Math.max(vertexTotal, 3) * 3);
     const uvs = anyUv ? new Float32Array(Math.max(vertexTotal, 3) * 2) : undefined,
+      tangents = anyTangents ? new Float32Array(Math.max(vertexTotal, 3) * 4) : undefined,
       colors = this.#useColors ? new Float32Array(Math.max(vertexTotal, 3) * 3).fill(1) : undefined;
     // Merged indices stay 16-bit while the merged vertices fit them, and take 32 bits beyond.
     const indices = createIndexArray3D(Math.max(vertexTotal, 3), indexTotal);
@@ -174,6 +182,7 @@ export class BatchedMesh3D extends Mesh3D {
           m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) +
           m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!) <
         0;
+      if (tangents) placeTangents3D(tangents, vertex, item.tangents!, m, mirrored);
       for (let i = 0; i < item.indices.length; i += 3) {
         indices[index + i] = item.indices[i]! + vertex;
         indices[index + i + 1] = item.indices[i + (mirrored ? 2 : 1)]! + vertex;
@@ -187,6 +196,8 @@ export class BatchedMesh3D extends Mesh3D {
     geometry.setAttribute('normal', new Attribute3D(normals, 3));
     if (uvs) geometry.setAttribute('uv', new Attribute3D(uvs, 2));
     else geometry.removeAttribute('uv');
+    if (tangents) geometry.setAttribute('tangent', new Attribute3D(tangents, 4));
+    else geometry.removeAttribute('tangent');
     if (colors) geometry.setAttribute('color', new Attribute3D(colors, 3));
     else geometry.removeAttribute('color');
     geometry.setIndex(indices.length > 0 ? indices : createIndexArray3D(3, 3));

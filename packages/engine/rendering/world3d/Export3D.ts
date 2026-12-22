@@ -23,6 +23,7 @@ import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { crc32Of3D } from './Png3D.js';
+import { tangentsTurnGreen3D } from './tangentSide3D.js';
 import { Trail3D } from './Trail3D.js';
 import { VolumetricFog3D } from './VolumetricFog3D.js';
 
@@ -225,9 +226,12 @@ class GlbExporter3D {
     );
     return undefined;
   }
-  /** The accessor of an attribute, written once however many geometries share it. */
-  #vertex(name: string, attribute: Attribute3D): number {
-    const key = name + ':' + this.#id(attribute);
+  /**
+   * The accessor of an attribute, written once however many geometries share it. Tangents that are `turned` have the
+   * other handedness.
+   */
+  #vertex(name: string, attribute: Attribute3D, turned = false): number {
+    const key = name + ':' + this.#id(attribute) + ':' + turned;
     let index = this.#vertices.get(key);
     if (index !== undefined) return index;
     let values = floats(attribute);
@@ -237,6 +241,7 @@ class GlbExporter3D {
       // The fourth number is a side, -1 or 1, and nothing between.
       if (values.some((value, i) => i % 4 === 3 && Math.abs(value) !== 1 && Number.isFinite(value)))
         values = values.map((value, i) => (i % 4 === 3 ? (value < 0 ? -1 : 1) : value));
+      if (turned) values = values.map((value, i) => (i % 4 === 3 ? -value : value));
     }
     index = this.out.accessor(values, VECTORS[attribute.itemSize as 2 | 3 | 4], name + ' data', {
       target: GLB_VERTICES,
@@ -364,7 +369,14 @@ class GlbExporter3D {
     // A glTF without normals is drawn with flat faces, which is how it says that a material asks for them.
     if (!material?.flatShading) {
       write('normal');
-      if (written.NORMAL !== undefined) write('tangent');
+      const tangent = written.NORMAL === undefined ? undefined : this.#usable(geometry, 'tangent');
+      // Tangents say which way the green of a normal map points, so they are written for the material.
+      if (tangent)
+        written.TANGENT = this.#vertex(
+          'tangent',
+          tangent,
+          material?.normalMap !== undefined && material.invertNormalMapY
+        );
     }
     write('uv');
     write('uv1');
@@ -428,7 +440,11 @@ class GlbExporter3D {
           material,
           attributes.TEXCOORD_0 !== undefined && attributes.TEXCOORD_0 !== this.#blanks.get(geometry.vertexCount),
           attributes.TEXCOORD_1 !== undefined,
-          attributes.TANGENT !== undefined
+          // A file without tangents points the green of a normal map against growing v. The engine points it as the
+          // material says, or as tangents do that the file leaves out.
+          attributes.TANGENT === undefined &&
+            material?.normalMap !== undefined &&
+            material.invertNormalMapY === tangentsTurnGreen3D(geometry, material.map)
         ),
         mode: 4,
         ...(geometry.morphTargets.length > 0

@@ -14,6 +14,7 @@ import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js'
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
+import { tangentsTurnGreen3D } from '../../rendering/world3d/tangentSide3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
@@ -1828,10 +1829,23 @@ export class WebGL2Renderer3D implements Renderer3D {
     // program, so casters that share the program need no per-material work.
     const applied =
       depthOnly && material.alphaMode === 'opaque' && material.shader === undefined ? this.#plainDepth : material;
-    if (program !== this.#appliedProgram || applied !== this.#appliedMaterial) {
+    // Baked instances are drawn without the tangents of their geometry, which may turn the green of the normal map.
+    const greenTurned =
+      !depthOnly &&
+      material.normalMap !== undefined &&
+      (variant & V.tangent) === 0 &&
+      tangentsTurnGreen3D(geometry, material.map);
+    if (
+      program !== this.#appliedProgram ||
+      applied !== this.#appliedMaterial ||
+      greenTurned !== this.#appliedGreenTurned
+    ) {
       this.applyMaterial(program, material, depthOnly);
+      if (greenTurned && u['uNormalScaleV'])
+        gl.uniform1f(u['uNormalScaleV'], material.invertNormalMapY ? material.normalScale : -material.normalScale);
       this.#appliedProgram = program;
       this.#appliedMaterial = applied;
+      this.#appliedGreenTurned = greenTurned;
     }
     if (depthOnly && u['uDepthViewProjection'])
       gl.uniformMatrix4fv(u['uDepthViewProjection'], false, this.#lightMatrix);
@@ -1971,6 +1985,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   #linearOutput = false;
   #appliedProgram: Program3D | undefined;
   #appliedMaterial: Material3D | undefined;
+  #appliedGreenTurned = false;
 
   private assertReadbackAvailable(): void {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');

@@ -37,7 +37,8 @@ vec3 mappedNormal(vec3 n) {
     float length2 = max(dot(t,t), dot(bitangent,bitangent));
     if (length2 == 0.0) return n;
     vec3 sampleNormal = texture(normalMap, uv).xyz * 2.0 - 1.0;
-    vec2 xy = sampleNormal.xy * normalScale * inversesqrt(length2);
+    // The frame lies the same way from either side, where a bump seen from behind is a dent.
+    vec2 xy = sampleNormal.xy * normalScale * inversesqrt(length2) * (gl_FrontFacing ? 1.0 : -1.0);
     return normalize(t * xy.x + bitangent * xy.y + n * sampleNormal.z);
 }
 #endif

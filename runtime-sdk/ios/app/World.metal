@@ -296,7 +296,8 @@ fragment float4 worldFragment(WorldVaryings in [[stage_in]], bool front [[front_
             float magnitude = max(dot(tangent,tangent),dot(bitangent,bitangent));
             float3 texel = normalMap.sample(normalSampler,in.uv).xyz*2-1;
             if (magnitude > 0) {
-                float2 xy = texel.xy*p.normalScale*rsqrt(magnitude);
+                // The frame lies the same way from either side, where a bump seen from behind is a dent.
+                float2 xy = texel.xy*p.normalScale*rsqrt(magnitude)*(front ? 1.0f : -1.0f);
                 n = normalize(tangent*xy.x+bitangent*xy.y+n*texel.z);
             }
         }

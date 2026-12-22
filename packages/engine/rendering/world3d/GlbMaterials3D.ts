@@ -256,13 +256,14 @@ export class GlbMaterials3D {
 
   // ---- materials -----------------------------------------------------------------
   /**
-   * The number of a material as a mesh with (`uv`, `uv1`) or without its two sets of texture coordinates, and with
-   * `tangents` in the file or without, draws it; null is the plain material of a geometry written alone.
+   * The number of a material as a mesh with (`uv`, `uv1`) or without its two sets of texture coordinates draws it, with
+   * the green of its normal map the other way round when `turn` is true; null is the plain material of a geometry
+   * written alone.
    */
-  index(material: Material3D | null, uv: boolean, uv1: boolean, tangents: boolean): number {
+  index(material: Material3D | null, uv: boolean, uv1: boolean, turn: boolean): number {
     let known = this.#materials.get(material);
     if (known === undefined) this.#materials.set(material, (known = new Map()));
-    const key = uv + ':' + uv1 + ':' + tangents;
+    const key = uv + ':' + uv1 + ':' + turn;
     let index = known.get(key);
     if (index !== undefined) return index;
     const entry =
@@ -271,7 +272,7 @@ export class GlbMaterials3D {
             name: 'vertex colours',
             pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.8 }
           }
-        : this.#material(material, uv, uv1, tangents);
+        : this.#material(material, uv, uv1, turn);
     // Meshes with other vertex data share the material unless a map makes the difference.
     const text = JSON.stringify(entry),
       same = [...known.values()].find(other => JSON.stringify(this.#out.materials[other]) === text);
@@ -279,7 +280,7 @@ export class GlbMaterials3D {
     known.set(key, index);
     return index;
   }
-  #material(m: Material3D, uv: boolean, uv1: boolean, tangents: boolean): GlbEntry3D {
+  #material(m: Material3D, uv: boolean, uv1: boolean, turnGreen: boolean): GlbEntry3D {
     const called = glbCalled('material', m.name),
       standard = m.shading === 'standard',
       extensions: Record<string, GlbEntry3D> = {},
@@ -345,9 +346,7 @@ export class GlbMaterials3D {
       strength = Math.max(0, finite(m.emissiveIntensity)) * strongest,
       glows = m.shading !== 'matcap' && strength > 0 && glow.some(value => value > 0);
     if (glows && strength !== 1) extend('KHR_materials_emissive_strength', { emissiveStrength: strength });
-    // Without tangents the green of a normal map points against increasing v in a file, and here as the material says.
-    // Tangents mean the same in both, and are written as they are.
-    const normal = slot(m.normalMap, 'linear', false, m.invertNormalMapY === tangents),
+    const normal = slot(m.normalMap, 'linear', false, turnGreen),
       occlusion = slot(m.occlusionMap, 'linear', true),
       entry: GlbEntry3D = {
         name: m.name || undefined,

@@ -220,6 +220,25 @@ test('a normal map keeps the way its green points, whether the material or the t
   assert.deepEqual(await relief({},box().computeTangents()),[.5,.5]);
   assert.deepEqual(await relief({},turned()),[.5,-.5]);
   assert.deepEqual(await relief({invertNormalMapY:true},turned()),[.5,.5]);
+  const bare = turned();
+  bare.removeAttribute('normal');
+  assert.deepEqual(await relief({},bare),[.5,-.5],'without normals each face has its own');
+  // The base map moves the coordinates that the host follows. The tangents stay.
+  const moved = change => {
+    const map = image(255);
+    change(map);
+    return {map};
+  };
+  const across = moved(map=>map.repeat.set([-1,1])), along = moved(map=>map.repeat.set([1,-1]));
+  const half = moved(map=>{map.rotation=Math.PI;});
+  assert.deepEqual(await relief(across,turned()),[-.5,-.5]);
+  assert.deepEqual(await relief(along,turned()),[.5,.5]);
+  assert.deepEqual(await relief(half,turned()),[-.5,.5]);
+  assert.deepEqual(await relief(half),[.5,.5],'without tangents the host is right by itself');
+  // A far side is sent as the near side of a shape turned over, where the slopes lie the other way.
+  assert.deepEqual(await relief({side:'back'}),[-.5,-.5]);
+  assert.deepEqual(await relief({side:'back'},turned()),[-.5,.5]);
+  assert.deepEqual(await relief({side:'double'},turned()),[.5,-.5]);
   // One material on both kinds of mesh keeps each side, frame after frame, and is given back as it was.
   const material = standard({normalMap:image(128,{colorSpace:'linear'})});
   const game = await open(scene=>{
@@ -232,6 +251,16 @@ test('a normal map keeps the way its green points, whether the material or the t
   assert.deepEqual([first[0],first.at(-1)],[-1,1]);
   assert.deepEqual(sides(game.frame()),first);
   assert.equal(material.invertNormalMapY,false);
+  assert.equal(material.normalScale,1);
+  // Faces without an area say nothing. The answer comes with the positions, and stays with its own geometry.
+  const late = turned(), position = late.getAttribute('position'), whole = position.data.slice();
+  position.data.fill(0);
+  const growing = await open(scene=>{scene.addChild(new Mesh3D(late,material));});
+  growing.frame();
+  position.data.set(whole);
+  position.touch();
+  late.invalidateBounds();
+  assert.deepEqual(sides(growing.frame()),[-1]);
 });
 
 test('a far-side surface shows the far faces and keeps its authored normals',async()=>{
