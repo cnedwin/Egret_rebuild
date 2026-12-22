@@ -6,6 +6,11 @@
       "originRole": "Independently authored bilingual changelog entry on five picture faults of the World3D renderers; AI-assisted; Apache-2.0."
     },
     {
+      "path": "packages/engine/rendering/world3d/turn3D.ts",
+      "originRole": "First-party measure of whether a matrix keeps, mirrors or flattens the triangles it places, for the CPU and both World3D shading languages; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "packages/engine/rendering/world3d/winding3D.ts",
       "originRole": "First-party helper that tells which parts of a World3D draw mirror their surface; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -13,6 +18,11 @@
     {
       "path": "tests/world3d/world3d-draw-sides.test.mjs",
       "originRole": "First-party World3D regression of mirrored instances and bones, wireframes of instances, render targets in the slots of a material and world-space particles; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-turn-unit.test.mjs",
+      "originRole": "First-party unit test of the World3D measure of mirrored and flat matrices; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     }
   ],
