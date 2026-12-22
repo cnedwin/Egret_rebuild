@@ -22,6 +22,7 @@ import {
 } from '../server/model-heroes.mjs';
 import { jpegSize, lendModelLook } from '../server/model-look.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { performAction } from '../server/model-studio.mjs';
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -443,6 +444,16 @@ test('what goes wrong in a round ends the rounds and not the build, with the gam
   write(dir, { 'src/main.ts': '// fixed later\n' });
   putBackOpenRound(dir);
   assert.equal(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), '// fixed later\n');
+});
+
+test('an agent that searches the game during a round finds the game, and not the copy the round keeps', async t => {
+  const dir = folder(t);
+  const search = () => performAction(dir, { action: 'search', text: 'defineModel(' });
+  const before = await search();
+  let found;
+  await polish(t, [() => search().then(text => ((found = text), { ok: false, error: 'exit 3' }))], { dir });
+  assert.match(before, /src\/models\.ts:4/);
+  assert.equal(found, before);
 });
 
 test('a copy that an agent cleared away takes none of the game with it', async t => {
