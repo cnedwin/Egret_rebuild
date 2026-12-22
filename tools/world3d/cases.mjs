@@ -337,6 +337,144 @@ export async function verifyUntonedPost(W, renderer, captureCubeTexture3D) {
   }
 }
 
+/**
+ * A surface laid in a model's own coordinates stays on the model. The same picture has to come out when the model, its
+ * light and the camera move together, when the model is twice as large and seen from twice as far, when an instance, a
+ * bone or a morph target places it instead of its own transform, and when its normals come from its facets; mirrored,
+ * the picture is the other way round. On a model that stands unturned at the origin both spaces are one, colour and
+ * relief alike. A surface laid in the world has to change as the model moves through it.
+ */
+export async function verifyObjectSurface(W, renderer) {
+  const target = new W.RenderTarget3D(160, 160),
+    size = target.width;
+  const box = (more = {}) => {
+    const geometry = W.createBoxGeometry3D({ width: 1.4, height: 1.4, depth: 1.4 });
+    if (more.withoutNormals) geometry.removeAttribute('normal');
+    const count = geometry.getAttribute('position').data.length / 3;
+    if (more.skinned) {
+      geometry.setAttribute('joints', new W.Attribute3D(new Uint16Array(count * 4), 4));
+      geometry.setAttribute(
+        'weights',
+        new W.Attribute3D(
+          Float32Array.from({ length: count * 4 }, (_, i) => (i % 4 === 0 ? 1 : 0)),
+          4
+        )
+      );
+    }
+    if (more.shifted) {
+      const shift = Float32Array.from({ length: count * 3 }, (_, i) => more.shifted[i % 3]);
+      geometry.setMorphTargets([{ name: 'shift', position: shift }]);
+    }
+    return geometry;
+  };
+  // One box before a camera and a light, all on a stage that can be moved as one.
+  const picture = async (
+    material,
+    { stage: placed, scale = 1, mirrored, how = 'mesh', withoutNormals, unturned } = {}
+  ) => {
+    const scene = new W.Scene3D(),
+      stage = new W.Object3D(),
+      camera = W.createPerspectiveCamera3D({ fov: 40, aspect: 1, near: 0.1, far: 50 }),
+      sun = W.createDirectionalLight3D({ intensity: 3 });
+    scene.background = [0, 0, 0];
+    scene.addChild(stage);
+    camera.setPosition(0, 0, 4 * scale).lookAt(0, 0, 0);
+    sun.setPosition(0, 5, 3).lookAt(0, 0, 0);
+    stage.addChild(camera);
+    stage.addChild(sun);
+    stage.addChild(W.createAmbientLight3D({ intensity: 0.3 }));
+    const geometry = box({
+      withoutNormals,
+      skinned: how === 'bone',
+      shifted: how === 'morph' ? [0.3, 0.2, -0.1] : undefined
+    });
+    const place = node => node.setRotation(0.5, 0.6, 0.1).setScale(scale);
+    let mesh;
+    if (how === 'instance') {
+      const pose = place(new W.Object3D());
+      pose.updateWorldMatrices();
+      mesh = new W.InstancedMesh3D(geometry, material, 1);
+      mesh.setMatrixAt(0, pose.matrixWorld);
+    } else mesh = new W.Mesh3D(geometry, material);
+    if (how === 'bone') {
+      const bone = new W.Bone3D();
+      mesh.addChild(bone);
+      mesh.updateWorldMatrices();
+      mesh.bind(new W.Skeleton3D([bone]));
+      place(bone);
+    } else if (how !== 'instance' && !unturned) place(mesh);
+    if (how === 'morph') {
+      // The target moves every vertex alike, and the place of the mesh takes the move back.
+      mesh.morphWeights[0] = 1;
+      mesh.updateWorldMatrices();
+      const m = mesh.matrixWorld,
+        [x, y, z] = [0.3, 0.2, -0.1];
+      mesh.setPosition(
+        -(m[0] * x + m[4] * y + m[8] * z),
+        -(m[1] * x + m[5] * y + m[9] * z),
+        -(m[2] * x + m[6] * y + m[10] * z)
+      );
+    }
+    const mirror = new W.Object3D();
+    if (mirrored) mirror.setScale(-1, 1, 1);
+    mirror.addChild(mesh);
+    (unturned ? scene : stage).addChild(mirror);
+    if (unturned) stage.setRotation(-0.5, 0.6, 0.1);
+    if (placed) stage.setPosition(3.1, -2.3, 5.7).setRotation(0.4, 1.1, -0.7);
+    try {
+      if (!renderer.render(scene, camera, target)) throw new Error('Renderer lost while drawing a surface');
+      return Uint8Array.from(await renderer.readRenderTargetPixels(target));
+    } finally {
+      geometry.dispose();
+    }
+  };
+  const flipped = pixels => {
+    const out = new Uint8Array(pixels.length);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++)
+        out.set(pixels.subarray((y * size + x) * 4, (y * size + x) * 4 + 4), (y * size + size - 1 - x) * 4);
+    return out;
+  };
+  const difference = (a, b) => {
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / a.length;
+  };
+  const report = {};
+  try {
+    for (const surface of ['wood', 'brick', 'cloth']) {
+      const options = { surface, color: 0xc08a50, strength: 1, bump: 1, scale: surface === 'cloth' ? 6 : 3 },
+        own = W.createSurfaceMaterial3D({ ...options, space: 'object' }),
+        world = W.createSurfaceMaterial3D(options);
+      try {
+        const still = await picture(own),
+          measured = {
+            moved: difference(still, await picture(own, { stage: true })),
+            grown: difference(still, await picture(own, { scale: 2 })),
+            instance: difference(still, await picture(own, { how: 'instance' })),
+            bone: difference(still, await picture(own, { how: 'bone' })),
+            morph: difference(still, await picture(own, { how: 'morph' })),
+            withoutNormals: difference(still, await picture(own, { withoutNormals: true })),
+            mirrored: difference(still, flipped(await picture(own, { mirrored: true }))),
+            unturned: difference(await picture(own, { unturned: true }), await picture(world, { unturned: true }))
+          },
+          worldMoved = difference(await picture(world), await picture(world, { stage: true }));
+        report[surface] = { ...measured, worldMoved };
+        for (const [name, value] of Object.entries(measured))
+          if (!(value < 0.05)) throw new Error('A surface on a model changed: ' + surface + ' ' + name + ' ' + value);
+        if (!(worldMoved > 3))
+          throw new Error('A surface in the world moved with the model: ' + surface + ' ' + worldMoved);
+      } finally {
+        own.dispose();
+        world.dispose();
+      }
+    }
+  } finally {
+    target.dispose();
+  }
+  return report;
+}
+
 /** A standard receiver must stay visible and draw a shadow with every directional atlas split count. */
 export async function verifyDirectionalShadowReceiver(W, renderer) {
   const scene = new W.Scene3D();

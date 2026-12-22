@@ -61,6 +61,8 @@ export interface ShaderFeatures3D {
   readonly splat?: boolean;
   /** A depth-only module that runs the fragment hook, for its discard. */
   readonly depthHook?: boolean;
+  /** The fragment or normal hook reads the geometry's own coordinates, carried in two varyings. */
+  readonly objectSpace?: boolean;
 }
 
 export const MAX_MORPH_INFLUENCES_WGSL_3D = 8;
@@ -131,6 +133,40 @@ var<private> sceneDistance: f32 = 1.0e9;
 var<private> surfaceDistance: f32 = 0.0;
 var<private> surfacePixel: vec2f = vec2f(0.0);
 `;
+// What a hook that declares it reads the geometry's own coordinates gets besides, taken before the pose, the instance
+// and the model's place, so a pattern laid by them stays on the model.
+const OBJECT_SPACE = /* wgsl */ `
+// The surface here in the coordinates of the geometry, and its normal there; hooks may read them.
+var<private> objectPosition: vec3f = vec3f(0.0);
+var<private> objectNormal: vec3f = vec3f(0.0, 0.0, 1.0);
+// How both places change from this pixel to its neighbours: together they tell how the geometry lies in the world.
+var<private> objectAcross: vec3f = vec3f(0.0);
+var<private> objectDown: vec3f = vec3f(0.0);
+var<private> worldAcross: vec3f = vec3f(0.0);
+var<private> worldDown: vec3f = vec3f(0.0);
+// The slope of a height over the geometry's coordinates, as a vector along the surface in the world: a hook takes it
+// from the normal to draw relief. It is as steep on a large model as on a small one.
+fn objectSlopeToWorld(slope: vec3f, normal: vec3f) -> vec3f {
+    let a = cross(worldDown, normal);
+    let b = cross(normal, worldAcross);
+    var turn = dot(worldAcross, a);
+    let spread = length(cross(objectAcross, objectDown));
+    let area = length(cross(worldAcross, worldDown));
+    if (area < 1.0e-30 || spread < 1.0e-30) { return vec3f(0.0); }
+    // Where a smooth normal leans far from its facet the division would run away, so the lean counts to a quarter.
+    turn = select(1.0, -1.0, turn < 0.0) * max(abs(turn), 0.25 * area);
+    return (a * dot(slope, objectAcross) + b * dot(slope, objectDown)) / turn * sqrt(area / spread);
+}
+`;
+/** The start of a fragment stage whose hooks read them: derivatives come before any branch. */
+const readObjectSpace = (f: ShaderFeatures3D): string => /* wgsl */ `
+    objectPosition = input.objectPosition;
+    objectAcross = dpdx(input.objectPosition);
+    objectDown = dpdy(input.objectPosition);
+    worldAcross = dpdx(input.worldPosition);
+    worldDown = dpdy(input.worldPosition);
+    objectNormal = ${f.normal ? 'input.objectNormal' : 'cross(objectDown, objectAcross) * input.objectNormal.x'};
+    objectNormal /= max(length(objectNormal), 1.0e-30);`;
 const SHARED = /* wgsl */ `
 struct Material {
     color: vec4f,
@@ -205,7 +241,7 @@ struct VertexInput {
     ${inputs.join(',\n    ')},
 }
 struct VertexOutput {
-    @builtin(position) clip: vec4f,
+    @builtin(position) clip: vec4f,${f.objectSpace ? '\n    @location(6) objectPosition: vec3f,\n    @location(7) objectNormal: vec3f,' : ''}
     @location(0) worldPosition: vec3f,
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
@@ -375,7 +411,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     ${f.screenSpace ? '// Positions are already in normalized device coordinates; depth is remapped below.\n    clip = vec4f(position.xy, -1.0, 1.0);' : ''}
     // Matrices follow OpenGL clip conventions; WebGPU depth spans [0, 1].
     output.clip = vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w);
-    output.worldPosition = world.xyz;
+    output.worldPosition = world.xyz;${f.objectSpace ? `\n    output.objectPosition = input.position;\n    output.objectNormal = ${f.normal ? 'input.normal' : '// Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.\n        vec3f(select(1.0, -1.0, determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz)) < 0.0))'};` : ''}
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
@@ -409,7 +445,7 @@ function fragmentSource(f: ShaderFeatures3D): string {
   if (f.depthOnly) {
     return /* wgsl */ `
 @fragment
-fn fragmentMain(input: VertexOutput) {
+fn fragmentMain(input: VertexOutput) {${f.objectSpace ? readObjectSpace(f) : ''}
     ${f.customWgsl !== undefined ? 'surfacePixel = input.clip.xy;' : ''}
     var base = material.color * input.color;
     ${f.map ? 'base *= textureSample(mapTexture, mapSampler, input.uv);' : ''}
@@ -571,7 +607,7 @@ fn encodeSrgb(input: vec3f) -> vec3f {
 @fragment
 fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4f {
     // Implicit-derivative operations run first, before any non-uniform control flow.
-    surfacePixel = input.clip.xy;
+    surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
     let dpx = dpdx(input.worldPosition);
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);
@@ -866,6 +902,7 @@ export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
   return (
     (features.depthOnly ? DEPTH_FRAME + (features.customWgsl !== undefined ? DEPTH_HOOK : '') : FRAME) +
     SHARED +
+    (features.objectSpace ? OBJECT_SPACE : '') +
     (features.customVertexWgsl ?? '') +
     '\n' +
     vertexSource(features) +

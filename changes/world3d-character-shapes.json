@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "World3D shapes and surface materials suit characters",
+    "body": "`sdfSweep` carries a round or flattened body along a smooth curve for tails, horns, hair and tentacles, with a radius, a flatness and colours that change on the way. `sdfField` makes a shape from a distance function of your own and refuses one that would leave holes. `checkSdfGeometry3D` lists the parts of a model too thin for its mesh and the resolution that holds them, and `tools/model-preview.mjs` prints them among its notes. `createSurfaceMaterial3D` takes `space: 'object'`, so that wood grain, cloth or stone stays on a model that moves, turns, bends or is drawn as instances. A custom shader reads the same coordinates with `objectSpace: true`. Existing shapes, materials and shader programs are unchanged. Hosts that do not run custom shaders still draw the plain material."
+  },
+  "zh": {
+    "title": "World3D 的形状和表面材质适合做角色了",
+    "body": "`sdfSweep` 让圆形或扁平的截面沿平滑曲线延伸，粗细、扁平程度和颜色都可以沿途变化，适合尾巴、角、头发和触手。`sdfField` 用你自己写的距离函数生成形状，并拒绝会留下破洞的函数。`checkSdfGeometry3D` 列出模型中网格容纳不下的过细零件，以及能容纳它们的分辨率；`tools/model-preview.mjs` 会在提示中列出这些零件。`createSurfaceMaterial3D` 新增 `space: 'object'`，木纹、布料和石纹会固定在移动、转动、弯曲或以实例绘制的模型上。自定义着色器设置 `objectSpace: true` 后可以读取同样的坐标。已有的形状、材质和着色器程序不变。不运行自定义着色器的宿主仍然只画基础材质。"
+  }
+}

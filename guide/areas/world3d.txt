@@ -4,6 +4,8 @@
 - [cloth-and-rope](../cards/world3d/cloth-and-rope.txt) · world3d play3d · Cloth and rope sizes, slack, culling on vehicles and one-way pins.
 - [model-in-code](../cards/world3d/model-in-code.txt) · world3d play3d · Creatures, props and buildings as distance fields.
 - [save-model-glb](../cards/world3d/save-model-glb.txt) · world3d play3d web · Writing a model with its textures, skin and clips, and what a .glb cannot hold.
+- [sdf-tails-and-thin-parts](../cards/world3d/sdf-tails-and-thin-parts.txt) · world3d play3d · Tails, hair and formulas as shapes, and parts too thin for the mesh.
+- [surface-stays-on-model](../cards/world3d/surface-stays-on-model.txt) · world3d play3d · Wood grain and your own patterns that stay on a model that moves.
 - [terrain-stream-tiles](../cards/world3d/terrain-stream-tiles.txt) · world3d play3d · Heights, scatter, plant distance and navigation on streamed tiles.
 - [tile-board-camera](../cards/world3d/tile-board-camera.txt) · world3d play3d · Picking tiles on a board seen at 45 degrees, keys that follow the view, badges.
 - [toon-figure-hooks](../cards/world3d/toon-figure-hooks.txt) · world3d play3d · Toon figures: rim light, team colours and per-unit tints in one hook.

@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 52 entries, 1751 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 52 entries, 1759 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -336,6 +336,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `CharacterControllerOptions3D` | interface | A character controller to make: its radius and height, where it starts, the steepest slope it climbs, and what it collides with. |
 | `CharacterMotor3D` | class | A walking, jumping character. |
 | `CharacterMotorOptions3D` | interface | How a character moves: its jump and gravity, the steps it climbs, its acceleration and air control, and its grace time to jump. |
+| `checkSdfGeometry3D` | function | Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a cell of its grid, how thick they are and which `resolution` would hold them. |
 | `CircleGeometryOptions3D` | interface | A circle to make: its radius, segments and arc. |
 | `clamp` | function | The value, kept between `min` and `max`. |
 | `Cloth3D` | class | A rectangular sheet. |
@@ -433,7 +434,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createSprite3D` | function | Makes a sprite: a picture that always faces the camera. |
 | `createSpriteMaterial3D` | function | Camera-facing unlit quad material for Sprite3D. |
 | `createStandardMaterial3D` | function | Physically based metallic-roughness model, matching glTF 2.0 materials. |
-| `createSurfaceMaterial3D` | function | A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code. |
+| `createSurfaceMaterial3D` | function | A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code, and `{ surface: 'wood', space: 'object' }` for one that will be thrown. |
 | `createTerrain3D` | function | Makes terrain from a height field, drawn in chunks at levels of detail. |
 | `createTerrainMaterial3D` | function | A standard material whose color is a blend of ground textures, such as sand, grass, rock and snow, painted by a weight map. |
 | `createTerrainStream3D` | function | Makes terrain that loads and unloads tiles around a point. |
@@ -673,6 +674,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SdfDisplaceOptions3D` | interface | What `sdfDisplace` does: how far, how fine and which noise. |
 | `sdfEllipsoid` | function | A stretched ball with `radii` [x, y, z]: heads, bodies, eggs and stones. |
 | `sdfExtrude` | function | A flat `outline` of points [x, y] in the xy plane, closed, pushed `depth` deep along z about its middle, its edges rounded by `round`: signs, gables, blades, stars, letters, tiles, cut-out shapes. |
+| `sdfField` | function | A shape from a distance function of your own: negative inside, positive outside, in units of length, over `bounds` [minX, minY, minZ, maxX, maxY, maxZ] the shape must lie within. |
+| `SdfFieldOptions3D` | interface | What an author's distance function needs said about it, beside where the shape goes. |
+| `SdfGeometryReport3D` | interface | What `checkSdfGeometry3D` found. |
 | `SdfGroupOptions3D` | interface | A group of shapes: `smooth` is how far, in the model's units, the blend between them reaches. |
 | `sdfIntersect` | function | What the shapes have in common; with `smooth`, its edges rounded. |
 | `sdfLathe` | function | A shape turned about the y axis from its `profile`: points [radius, height] going round a closed outline, as a potter draws half a vase. |
@@ -690,6 +694,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `sdfShell` | function | A hollow skin of the shape, `thickness` thick: bowls, pots, helmets, when cut open. |
 | `sdfSphere` | function | A ball of `radius`. |
 | `sdfSubtract` | function | `base` with `cut` taken away; with `smooth`, the edges of the hollow rounded. |
+| `sdfSweep` | function | A body carried along a smooth curve through `points`, thick by `radius`: one number, one a point, or [start, end]; 0 comes to a point. |
+| `SdfSweepOptions3D` | interface | How a sweep's cross-section and colour change along its curve. |
+| `SdfThinPart3D` | interface | A part of a model its mesh loses or breaks up, since it is thinner than the cells of the grid. |
 | `sdfTorus` | function | A ring lying flat: `radius` to the middle of the tube, `tube` the tube's radius. |
 | `sdfUnion` | function | The shapes joined into one; with `smooth`, blended where they meet. |
 | `SERIALIZE3D_LIMITS` | value | The most nodes, embedded texture bytes and document bytes a scene document has. |
@@ -730,6 +737,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SurfaceKind3D` | type | The surfaces the shader can draw. |
 | `SurfaceMaterialOptions3D` | interface | A material with a surface: the standard material's options and how the surface looks. |
 | `surfaceShaderSources3D` | function | The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. |
+| `SurfaceSpace3D` | type | Where a surface's pattern lies: in the world, or in the coordinates of the geometry it is drawn on. |
 | `Terrain3D` | class | A height field drawn as a grid of chunk meshes. |
 | `TERRAIN3D_LIMITS` | value | The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. |
 | `TerrainLoadContext3D` | interface | Cooperative lifetime of one tile load. |

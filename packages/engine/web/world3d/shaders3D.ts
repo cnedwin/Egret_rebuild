@@ -861,6 +861,56 @@ export interface ShaderSources3D {
   readonly vertex: string;
   readonly fragment: string;
 }
+// What a hook that declares it reads the geometry's own coordinates gets besides its arguments. The two values are
+// taken before the pose, the instance and the model's place, so a pattern laid by them stays on the model. They are
+// written into the source only for such hooks, two varyings and all, so every other program is what it was.
+const OBJECT_SPACE_VERTEX = {
+  declare: 'out vec3 vObjectPosition;\nout vec3 vObjectNormal;\n',
+  write: `
+    vObjectPosition = aPosition;
+    #ifdef USE_NORMAL
+    vObjectNormal = aNormal;
+    #else
+    // Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.
+    vObjectNormal = vec3(determinant(mat3(model)) < 0.0 ? -1.0 : 1.0);
+    #endif`
+};
+const OBJECT_SPACE_FRAGMENT = {
+  declare: /* glsl */ `in vec3 vObjectPosition;
+in vec3 vObjectNormal;
+// The surface here in the coordinates of the geometry, and its normal there; hooks may read them.
+vec3 objectPosition;
+vec3 objectNormal;
+// How both places change from this pixel to its neighbours: together they tell how the geometry lies in the world.
+vec3 objectAcross, objectDown, worldAcross, worldDown;
+// The slope of a height over the geometry's coordinates, as a vector along the surface in the world: a hook takes it
+// from the normal to draw relief. It is as steep on a large model as on a small one.
+vec3 objectSlopeToWorld(vec3 slope, vec3 normal) {
+    vec3 a = cross(worldDown, normal), b = cross(normal, worldAcross);
+    float turn = dot(worldAcross, a), spread = length(cross(objectAcross, objectDown)), area = length(cross(worldAcross, worldDown));
+    if (area < 1.0e-30 || spread < 1.0e-30) return vec3(0.0);
+    // Where a smooth normal leans far from its facet the division would run away, so the lean counts to a quarter.
+    turn = (turn < 0.0 ? -1.0 : 1.0) * max(abs(turn), 0.25 * area);
+    return (a * dot(slope, objectAcross) + b * dot(slope, objectDown)) / turn * sqrt(area / spread);
+}
+`,
+  read: `
+    objectPosition = vObjectPosition;
+    objectAcross = dFdx(vObjectPosition); objectDown = dFdy(vObjectPosition);
+    worldAcross = dFdx(vWorldPosition); worldDown = dFdy(vWorldPosition);
+    #ifdef USE_NORMAL
+    objectNormal = vObjectNormal;
+    #else
+    objectNormal = cross(objectAcross, objectDown) * vObjectNormal.x;
+    #endif
+    objectNormal /= max(length(objectNormal), 1.0e-30);`
+};
+/** The text with more after the last place an anchor stands: hooks are written before it and may hold the same words. */
+function after(text: string, anchor: string, more: string): string {
+  const at = text.lastIndexOf(anchor) + anchor.length;
+  return text.slice(0, at) + more + text.slice(at);
+}
+
 /** Specialize the material shader pair with a list of preprocessor symbols. */
 export function buildMaterialShader3D(
   defines: readonly string[],
@@ -871,7 +921,7 @@ export function buildMaterialShader3D(
   const header =
     '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     defines.map(name => '#define ' + name + '\n').join('');
-  return {
+  const sources = {
     vertex: header + VERTEX_SOURCE.replace('/*CUSTOM_VERTEX*/', () => customVertex),
     fragment:
       header +
@@ -879,6 +929,19 @@ export function buildMaterialShader3D(
         '/*CUSTOM_NORMAL*/',
         () => customNormal
       )
+  };
+  if (!defines.includes('OBJECT_SPACE')) return sources;
+  const vertex = OBJECT_SPACE_VERTEX,
+    fragment = OBJECT_SPACE_FRAGMENT;
+  return {
+    vertex: after(sources.vertex, 'vWorldPosition = world.xyz;', vertex.write).replace(
+      '\nout vec4 vColor;\n',
+      line => line + vertex.declare
+    ),
+    fragment: after(sources.fragment, 'void main() {', fragment.read).replace(
+      '\nin vec4 vColor;\n',
+      line => line + fragment.declare
+    )
   };
 }
 

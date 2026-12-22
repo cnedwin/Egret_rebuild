@@ -356,12 +356,15 @@ export type {
   SdfOptions3D,
   SdfPatternOptions3D
 } from './Sdf3D.js';
+export { sdfSweep, type SdfSweepOptions3D } from './SdfSweep3D.js';
+export { sdfField, type SdfFieldOptions3D } from './SdfField3D.js';
+export { checkSdfGeometry3D, type SdfGeometryReport3D, type SdfThinPart3D } from './SdfCheck3D.js';
 export { simplifyGeometry3D } from './Simplify3D.js';
 export { exportGlb3D } from './Export3D.js';
 export { createSdfRig3D } from './Rig3D.js';
 export { createSdfLod3D } from './SdfLod3D.js';
 export { createSurfaceMaterial3D, surfaceShaderSources3D } from './SurfaceMaterial3D.js';
-export type { SurfaceKind3D, SurfaceMaterialOptions3D } from './SurfaceMaterial3D.js';
+export type { SurfaceKind3D, SurfaceMaterialOptions3D, SurfaceSpace3D } from './SurfaceMaterial3D.js';
 export type { SdfLodOptions3D } from './SdfLod3D.js';
 export type { SdfBone3D, SdfPoseKey3D, SdfRig3D, SdfRigOptions3D } from './Rig3D.js';
 export type { GlbExportOptions3D, GlbLoss3D } from './Export3D.js';
