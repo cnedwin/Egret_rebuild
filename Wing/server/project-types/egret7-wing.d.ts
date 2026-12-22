@@ -116,11 +116,13 @@ export interface WingSlot3dOptions extends WingEntityMeta {
    *   round: end them as they begin. Without an idle it stands as it was built;
    * - the clip of each move `act` asks for, once, then back to standing or walking. A longer one plays faster, to end
    *   within 1.2 seconds for an attack, 0.6 for a hit, 1 for a jump, 2 for a fall or a cheer and 1.5 for any other.
-   *   `'die'` stays at its last frame until `'idle'`. A move it has no clip of is the game's to make.
+   *   `'die'` stays at its last frame until `'idle'`; another move that has a clip gets it up too, so ask a fallen
+   *   figure for none. A move it has no clip of is the game's to make, with the place, turn and size of the stand-in.
    *
-   * A bone no clip moves now goes back as it was built. The place, turn and size of the stand-in itself stay the
-   * game's, whatever a clip says of them. Do not run a mixer of your own on the same bones. For many of a kind, give
-   * each stand-in a copy of one rig that is not in the world, `rig.root.clone(true)`, and the same clips.
+   * The place, turn and size of the stand-in itself stay the game's, whatever a clip says of them. The bones the clips
+   * name are Wing's: each frame, after the game's update, one that no clip moves then goes back as it was built. Do not
+   * turn them by hand or run a mixer of your own on them. For many of a kind, give each stand-in a copy of one rig that
+   * is not in the world, `rig.root.clone(true)`, and the same clips.
    */
   readonly clips?: readonly WingClip3D[] | ((standIn: PlayThing3D) => readonly WingClip3D[] | null | undefined);
 }
