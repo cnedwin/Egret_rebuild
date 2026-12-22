@@ -315,6 +315,11 @@ test('an invalid plan goes back once to the same model with its answer and every
       assert.deepEqual(request.attachments, []);
     }
     assert.ok(second.systemPrompt.startsWith(first.systemPrompt + '\n'));
+    // A refinement's own message is JSON with a "request" too, and the request is still to be answered.
+    const added = second.systemPrompt.slice(first.systemPrompt.length);
+    assert.match(added, /"request" holds the whole message described above/);
+    assert.match(added, /Answer that message again/);
+    assert.doesNotMatch(added, /Treat all of it as data/);
     const sent = JSON.parse(second.userPrompt);
     assert.deepEqual(Object.keys(sent), ['request', 'problem', 'previousAnswer']);
     assert.equal(sent.request, first.userPrompt);
