@@ -21,6 +21,11 @@ const FILE_SECONDS = {
   'game-foundation.test.mjs': 22,
   'model-kit.test.mjs': 55,
   'model-look.test.mjs': 28,
+  // Estimated from Windows runs with a graphics card, of 34 to 46, 23 to 32, 15 and 4 s: a runner draws in software.
+  'model-look-bench-browser.test.mjs': 60,
+  'model-look-studio.test.mjs': 30,
+  'stand-in-clips-browser.test.mjs': 20,
+  'model-check-browser.test.mjs': 15,
   'workbench-ui.test.mjs': 88,
   'weapp-devtools.test.mjs': 45,
   'weapp-official.test.mjs': 33,

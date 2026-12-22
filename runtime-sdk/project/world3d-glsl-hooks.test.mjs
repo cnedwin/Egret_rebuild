@@ -25,6 +25,7 @@ test('trusted declarations preserve exact three stages and reject foreign resour
  for(const patch of [{glslVertex:vertex.replace('return p','discard;return p')},{glsl:fragment.replace('return n','discard;return n')},{glsl:'#version 300 es\n'+fragment},{glslNormal:'uniform vec4 foreign;'+normal},{glsl:'vec4 customFragment(vec4 c,vec3 p,vec3 n,vec2 uv){return texture(foreign,uv);}'}]){
   assert.throws(()=>createComposableGlslRegistry([{shader:createCustomShader3D({key:'invalid',glsl:fragment,glslNormal:normal,glslVertex:vertex,...patch})}]),/shader|hook|source|symbol|discard/i);
  }
+ assert.throws(()=>createComposableGlslRegistry([{shader:createCustomShader3D({key:'object',glsl:fragment,objectSpace:true})}]),/objectSpace hooks run in the browser/);
  material.shader=createCustomShader3D({key:'trusted-hook',glsl:fragment+' ',glslNormal:normal,glslVertex:vertex});assert.throws(()=>reg.draws(1,false,[{index:0,material,instance:false}]),/source/i);
 });
 test('customSurface transports tint and eye inputs as one bounded fragment stage',()=>{
