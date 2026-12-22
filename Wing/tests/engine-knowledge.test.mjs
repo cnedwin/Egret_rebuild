@@ -283,3 +283,89 @@ test('a 3D model edit can find slot APIs even for a prop that has no authored an
   assert.doesNotMatch(text, /wing-bones/);
   assert.ok(text.length <= STUDIO_GUIDE_LIMIT);
 });
+
+test('an edit that asks a 3D game for better looks gets the modelling card, and displaces no other', () => {
+  const cardOf = ({ text }) => /<egret_task_card id="([^"]+)"/.exec(text)?.[1] ?? '';
+  const edits = {
+    '3d': {
+      'model-in-code': [
+        '让主角更精细一些',
+        '把马车做得更真实',
+        '怪物再好看一点',
+        '房子看起来太粗糙了，细节多一些',
+        '角色太丑了，重新做一个',
+        '这辆车像积木，做精致点',
+        '把主角的模型做得更逼真',
+        'Make the hero finer',
+        'make the car more realistic',
+        'The trees should be better looking',
+        'Make the boat look better',
+        'The dragon looks too simple, give it more detail',
+        // Two that the words for motion and for imported models have always selected it by.
+        '让主角的挥剑动作更真实',
+        '导入的 glb 模型动作不播放'
+      ],
+      'sdf-tails-and-thin-parts': ['createSdfSweep 的尾巴怎么弯'],
+      // What is no model, or no matter of looks, selects nothing, as before.
+      '': [
+        '让开始按钮更好看',
+        'Make the menu look better on a phone',
+        '主角跑得更快一点',
+        '把画面调亮一点，阴影再柔和些',
+        '水面做得更真实'
+      ]
+    },
+    '2d': {
+      'wing-bones': ['让主角挥手更自然'],
+      '': ['让主角更精细一些', 'Make the hero look better', '背景画得更真实']
+    }
+  };
+  for (const [mode, cards] of Object.entries(edits))
+    for (const [card, requests] of Object.entries(cards))
+      for (const request of requests)
+        for (const phase of Object.values(studioGuidance({ request, brief: '在海岛上探险', mode })))
+          assert.equal(cardOf(phase), card, `${mode}: ${request}`);
+
+  // The words of a brief are of the whole game, and select what they did.
+  const briefs = {
+    '3d': {
+      'model-in-code': ['第三人称打怪，主角挥剑'],
+      '': [
+        '一款写实的三国战略游戏，城池和武将都要精细',
+        'A realistic kart racer with better looking cars than an arcade',
+        '在海上开船送信，画面要好看',
+        '一个安静的钓鱼小岛，风格真实'
+      ]
+    },
+    '2d': {
+      'wing-bones': ['主角是一只会挥手的狐狸'],
+      '': ['精致的像素风平台跳跃', '塔防，画面要好看', 'A realistic card game about poets', '消除游戏，糖果更真实']
+    }
+  };
+  for (const [mode, cards] of Object.entries(briefs))
+    for (const [card, texts] of Object.entries(cards))
+      for (const brief of texts)
+        assert.equal(cardOf(studioGuidance({ brief, mode }).content), card, `${mode}: ${brief}`);
+
+  // Beside the recipe and the checks of a game's genre there is no room for the card, so it is only named after them.
+  for (const brief of ['一款 3D 卡丁车竞速游戏', '写实的三国战略游戏', '3D 塔防'])
+    for (const phase of ['prototype', 'content', 'delivery']) {
+      const plain = studioGuidance({ brief, request: '把马车开快', mode: '3d' })[phase];
+      const asked = studioGuidance({ brief, request: '把马车做得更真实', mode: '3d' })[phase];
+      assert.ok(asked.text.startsWith(plain.text), brief);
+      assert.match(asked.text.slice(plain.text.length), /^\n\nFor the look of a model read .*model-in-code\.txt/);
+      assert.deepEqual(asked.checks, plain.checks);
+      assert.ok(asked.text.length <= STUDIO_GUIDE_LIMIT);
+    }
+});
+
+test("the engine's README of a 3D game sends no agent to tools that are not in its folder", t => {
+  const dir = temporary(t);
+  writeEngineKnowledge(dir, { mode: '3d', brief: '在海岛上探险' });
+  const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
+  assert.match(readme, /`examples\/models`, `tools\/model-preview\.mjs` and `tools\/bake-models\.mjs`.*are not here/);
+  assert.match(readme, /Your task's section on art says .* how to look at one while you work/);
+  assert.match(readme, /A call the documents or cards name and they do not is newer than this game's engine/);
+  for (const name of ['examples/models', 'tools/model-preview.mjs', 'tools/bake-models.mjs'])
+    assert.equal(fs.existsSync(path.join(dir, name)), false, name);
+});

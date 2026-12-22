@@ -503,11 +503,12 @@ test('a 3D game is given the kit, and every model of the 3D skeletons is sound',
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const { task } = prepareStudioWorkspace({ dir, mode: '3d', brief: name, skeleton: name });
     assert.equal(fs.readFileSync(path.join(dir, MODEL_KIT_FILE), 'utf8'), modelKitSource(), name);
-    // Its model is the slot's: exported into a .glb for the slot, it had been frozen and hidden from the check.
+    // Its models are its slots': one exported into a .glb had been frozen, and is now asked for again as its module
+    // changes.
     assert.match(task, /\.wing\/studio\/art\.md/, name);
     const art = fs.readFileSync(path.join(dir, STUDIO_DIR, 'art.md'), 'utf8');
-    assert.match(art, /Do not export it to a\s+`\.glb` for its own slot/, name);
-    assert.match(art, /kit has `loft` and `smooth` before using them/, name);
+    assert.match(art, /once it changes Wing asks for a new export/, name);
+    assert.match(art, /read it before the first model, as an older game's kit may have fewer/, name);
     const models = await import(pathToFileURL(path.join(dir, 'src', 'models.ts')).href);
     for (const kind of kinds(models)) {
       made.push(kind.kind);

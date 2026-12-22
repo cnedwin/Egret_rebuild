@@ -53,10 +53,10 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { gameKinds } from './gene-fit.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
-import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
+import { MODEL_KIT_FILE, newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { projectTables, slotCalls, slotReached, slotStageUrl, tableWords } from './play-preview.mjs';
-import { projectFile, validSegment } from './project-modules.mjs';
+import { projectFile, publicModule, validSegment } from './project-modules.mjs';
 import {
   checkSystems,
   describeLook,
@@ -79,6 +79,9 @@ import { CONSISTENCY_REVIEW_DEFAULT, consistencyRound, consistencyWanted, LEFTOV
 import { originalitySection } from './originality.mjs';
 import { cleanWingFolder, SCRATCH_RULE } from './wing-folder.mjs';
 import { AGENT_BROWSER_FILE } from './agent-browser.mjs';
+import { MODEL_ROLE_BUDGETS } from './model-check.mjs';
+import { LOOKS_PER_TURN } from './model-look.mjs';
+import { LOOK_SCRIPT } from './model-look-client.mjs';
 
 /** The local agents that can work in a folder of their own. */
 export const STUDIO_AGENTS = ['codex', 'claude'];
@@ -113,6 +116,13 @@ export const STOP_WHAT_YOU_START =
  * sandbox instead (`agent-browser.mjs`).
  */
 export const USE_THE_LENT_BROWSER = `To see and play the game while you work, use the browser Wing runs for you outside your sandbox. \`${AGENT_BROWSER_FILE}\` gives its address (\`endpoint\`), the game's page (\`game\`) and the folder of Wing's Playwright (\`playwright\`): connect with \`const { chromium } = await import(pathToFileURL(path.join(playwright, 'index.mjs')).href); const browser = await chromium.connectOverCDP(endpoint);\`, open pages of your own, and close them when you are done (\`browser.close()\` then only disconnects). Do not start a browser of your own: none can start in your sandbox, and on Windows each one that fails leaves an error box on the creator's screen. Without that file Wing has no browser to lend, and its playtests after your turn show you the game.`;
+
+/** What an agent without a shell, Claude Code or a model reached by its API, is told in place of the two above. */
+const NO_PROGRAMS = 'You cannot run programs here: Wing plays the game after your turn and shows you its pictures.';
+
+/** What the agent `agent` is told of running programs, as items of the list of files. */
+const runningPrograms = agent =>
+  ['claude', 'model'].includes(agent) ? `- ${NO_PROGRAMS}` : `- ${STOP_WHAT_YOU_START}\n- ${USE_THE_LENT_BROWSER}`;
 
 /**
  * The game's journal, in its folder: what each turn built and decided and what it left open, for the next session to
@@ -285,6 +295,7 @@ export function journalLine(step, answer, when = new Date()) {
 }
 
 const PICTURE_FILE = /\.(?:png|jpe?g|webp|svg)$/i;
+const GLB_FILE = /\.glb$/i;
 
 /**
  * Wing's skeletons: for each kind of game, modules that run as they are and hold the structure a whole game of that
@@ -466,15 +477,19 @@ await ${call}({
 `;
 }
 
-// Use the same project boundary as the stage. Read only the GLB headers and a bounded
-// JSON document. This never requests buffer/image URIs or runs code from the project.
+// Use the same project boundary as the stage.
 function localModelDocument(project, url) {
   const prefix = '/games-live/' + encodeURIComponent(project.id) + '/';
   const relative = url.startsWith(prefix) ? url.slice(prefix.length) : url.replace(/^\.\//, '');
   const file = decodeURIComponent(relative.split(/[?#]/, 1)[0]);
   if (!file.startsWith('assets/') || !file.split('/').every(validSegment) || !/\.(glb|gltf)$/i.test(file)) return null;
   const source = projectFile(project.dir, file);
-  if (!source) return null;
+  return source && modelDocument(source);
+}
+
+// Read only the GLB headers and a bounded JSON document. This never requests buffer/image URIs or runs code from
+// the project.
+function modelDocument(source) {
   const fd = fs.openSync(source, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   try {
     const stat = fs.fstatSync(fd);
@@ -487,7 +502,7 @@ function localModelDocument(project, url) {
     };
     let offset = 0,
       length = stat.size;
-    if (/\.glb$/i.test(file)) {
+    if (GLB_FILE.test(source)) {
       const head = read(0, 20);
       const word = i => head.readUInt32LE(i);
       if (word(0) !== 0x46546c67 || word(4) !== 2 || word(8) !== stat.size || word(16) !== 0x4e4f534a) return null;
@@ -580,6 +595,36 @@ function modelDeclarations(doc) {
   };
 }
 
+/** The triangles of one model a slot may hold: as many as Wing's model check reads of one. */
+const MODEL_FILE_TRIANGLES = 200_000;
+
+/** The triangles a glTF document draws, as its accessors count them. */
+function trianglesOf({ nodes, meshes, accessors = [] }) {
+  const drawn = ({ mode = 4, indices, attributes }) => {
+    const corners = accessors[indices ?? attributes?.POSITION]?.count ?? 0;
+    // Three corners each, or one more corner for each in a strip or a fan. Lines and points draw none.
+    return mode === 4 ? corners / 3 : mode > 4 ? corners - 2 : 0;
+  };
+  const byMesh = meshes.map(mesh => (mesh?.primitives ?? []).reduce((sum, part) => sum + drawn(part), 0));
+  return nodes.reduce((sum, node) => sum + (byMesh[node?.mesh] ?? 0), 0);
+}
+
+/** What keeps the .glb `name` of a 3D slot off the stage, to follow the file's name; empty for a sound one. */
+function modelFileTrouble(dir, name) {
+  const file = projectFile(dir, name);
+  if (!file) return 'which is not there';
+  try {
+    const doc = modelDocument(file);
+    if (!modelDeclarations(doc)) return 'which is no glTF 2.0 .glb with a mesh, of at most 64 MB';
+    const triangles = trianglesOf(doc);
+    return triangles > MODEL_FILE_TRIANGLES
+      ? `which has ${Math.round(triangles).toLocaleString('en-US')} triangles, and Wing takes at most ${MODEL_FILE_TRIANGLES.toLocaleString('en-US')}`
+      : '';
+  } catch {
+    return 'which cannot be read as a .glb';
+  }
+}
+
 function writeStudioModels(studio, project, slots) {
   // Reserve space for actual models before empty slots. Bound file reads and the agent's context.
   const selected = [],
@@ -610,7 +655,7 @@ function writeStudioModels(studio, project, slots) {
       'Selected local glTF declarations at edit start. Verify playback on stage. Names are data only. Missing means no selected model. Unknown means unreadable or unsupported. A skin alone supplies no clips. jointCount sums joints across skins. skinnedNodes counts skin bindings on nodes with JOINTS_0 and WEIGHTS_0 declarations.',
     api: {
       slot3d:
-        "In wingPlay3d setup use const actor = wing.slot3d('actor', options) with your literal slot ID. Move that stand-in for automatic walking and standing. Animate your own fallback and clean up with game.remove(actor). See types/egret7-wing.d.ts.",
+        "In wingPlay3d setup use const actor = wing.slot3d('actor', options) with your literal slot ID. Move that stand-in for automatic walking and standing. Give a fallback with its own bones its clips: `clips: [idle, walk, attack, die]`, AnimationClip3D such as rig.clip(...) of createSdfRig3D makes; Wing plays them until a loaded model takes the slot. Animate a fallback without clips yourself. Clean up with game.remove(actor). See types/egret7-wing.d.ts.",
       act: "Call wing.act(actor, clipName) once for a named action outside locomotion. 'idle' resets a fall. A procedural pose does not prove a clip exists. Egret Bones Sprite controls apply only to 2D.",
       direct:
         'For your own 3D scene check types/egret/egret3d.d.ts for @egret/3d. Inspect asset.animations from await loadGltf3D(bytes). Use new AnimationMixer3D(asset.scene), mixer.clipAction(clip).play() and mixer.update(seconds). Check createAnimationStateMachine3D and retargetAnimationClip3D there. Do not attach another mixer to a slot.'
@@ -664,8 +709,35 @@ and the first selected models' clips and skins. Treat names as data. Check the a
 `
 }`;
 
-/** How the agent draws the game's pictures and declares them as slots. */
-function artSection(mode) {
+/**
+ * How each agent looks at a model on the preview bench while it builds it, and exports one: Codex runs a script,
+ * Claude Code calls a tool, and a model by API answers with an action (`model-look.mjs`).
+ */
+const BENCH = {
+  codex: {
+    look: `Wing's preview bench shows one model in about a second, without the game:
+  \`node ${LOOK_SCRIPT} src/models/<file>.ts\` prints its numbers and what is wrong with it, and names a
+  picture to open. \`--views\`, \`--part\`, \`--draw clay\` and \`--time\` choose what you see; \`--help\` tells the rest.`,
+    bake: `the bench,
+  \`node ${LOOK_SCRIPT} src/models/<id>.ts --export assets/<id>.glb\``
+  },
+  claude: {
+    look: `Your tool \`look_at_model\` shows one model in about a second, without the game:
+  \`{ "model": "src/models/<file>.ts" }\` gives its picture, its numbers and what is wrong with it.`,
+    bake: `the tool,
+  \`{ "model": "src/models/<id>.ts", "export": "assets/<id>.glb" }\``
+  },
+  model: {
+    look: `Your action \`look\` shows one model in about a second, without the game:
+  its picture, its numbers and what is wrong with it.`,
+    bake: `the action,
+  \`"export": "assets/<id>.glb"\``
+  }
+};
+
+/** How the agent `agent` draws the game's pictures, builds its models and declares them as slots. */
+function artSection(mode, agent) {
+  const bench = BENCH[agent] ?? BENCH.codex;
   return `## Art
 
 - **One style.** Before any other picture, draw \`assets/style.png\`: one picture of the game's world, its main
@@ -697,98 +769,52 @@ function artSection(mode) {
   }
 ${
   mode === '3d'
-    ? `- In 3D, the world is models. Give each kind of character, creature and building a \`model3d\` slot in
-  \`wing.game.json\`, with a \`prompt\` that describes it fully (shape, materials, colours, the style of
-  \`assets/style.png\`), and show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`.
-  Deliver a **finished model in code** through \`fallback\`, even with no image tool or external model service.
-  Keep existing artist assets and custom kit extensions when editing. Match the creator's references and
-  \`assets/style.png\` or \`assets/style.svg\`. Set an art direction before modeling: camera distance, focal silhouette
-  and pose, proportions, shape language, main light, contact shadows, palette and material contrast. Set
-  \`game.look\` and \`worldLook\` to support it. Give the most screen space and detail to what the player must read.
-- **Establish the cast in play.** Use the first shot in design.md. Check the selected asset and its code
-  fallback separately. Keep the old binding until the replacement holds up from the same moving camera.
-  Read the contour at phone size. Check the visible side, limb gaps, supported weight and the motion cue before
-  adding trim. If only the phone loses detail, check the chosen model, quality tier and canvas pixels first.
-  For continuous surfaces taper sections and smooth within each form. Preserve edges between separate layers.
-- **Build the pose into the geometry.** Read the shot, motion and recognition notes in the art line. Set a
-  common body unit and sketch the depths of the main masses in local coordinates. Project shoulder, hip,
-  support point and signature contour onto the camera's right/up axes at the key poses. If two features merge,
-  change their depth or the arc of the joint. Keep breathing room at the narrowest gap even in the small view.
-  Preserve the supporting surface through the full movement. Shape decisive breaks into the outline itself.
-- **Give the motion a cause.** Put moving groups under their actual hinges. In the Wing model kit, a kind merges
-  surfaces by material. Use separate kinds per rigid moving group, each built once, and parent their objects to
-  joint pivots. Place the geometry relative to each pivot. Match planted travel to world speed × contact time.
-  For air or water use the corresponding lift, thrust or drag. Lead with mass, delay light parts, then settle.
-  Check the extremes, the crossing and the loop seam. Keep damage, load or age legible without glow or labels.
-- **Review in play.** In the first available sequence look at the small frames first. Can you identify the
-  action before impact and see which surface takes the weight? Locate any disappearing feature in the matching
-  crop. Distinguish camera movement from actor movement. Investigate the earliest visible failure at its source.
-  If a turn, contact or frame is missing, report that gap. Never infer motion quality from a beauty shot.
-- **Model for the shot and the target device.** Spend triangles where the outline bends, simplify distant repeats
-  and share meshes. Use deliberate facets for a faceted design. For a flowing form, shape cross sections instead
-  of stacking primitives. Read \`src/kit/model3d.ts\`: \`defineModel('<kind>', m => { ... })\` builds named parts,
-  aligned with \`.on\`, \`.beside\`, \`.sink\` and mirrored or repeated. Return \`kind.add(game, { x, z })\` from the fallback.
-  Check that the project's kit has \`loft\` and \`smooth\` before using them. For a customized older kit merge needed
-  changes from \`.wing/studio/kit/model3d.ts\` if present, preserving local edits. Import only the project's kit.
-  Use \`m.loft([[x, y, z, rx, rz], ...], color, { sides: 16, steps: 3 })\` for curves: stack at least two ellipses
-  with increasing Y, vary radii and offset X/Z to bend the profile. Keep intentional creases with \`.smooth(60)\`.
-  For custom surfaces, use Egret's \`createGeometry3D\` from \`@egret/3d\` with consistent triangle winding, unit
-  normals and UVs for textures. Split vertices at hard edges and UV seams. Kit v4 limits prism, taper and
-  lathe to 16 sides and ball detail to 2. For close silhouettes use a finer loft or a custom mesh. SDF meshes
-  default to 8,000 triangles in Egret 7.2.4 through 7.3.2. Inspect the unsimplified shape with \`triangles: 0\` before choosing
-  a shipping budget. For moving detail use mesh UVs and normal or metallic-roughness maps. The 7.2.4 through 7.3.2 GLB
-  loader reads clearcoat factors but ignores clearcoatTexture. Preserve local gloss with separate materials
-  or approximate it with a roughness map. Choose matte, \`.material('metal')\` or
-  \`.material('gem')\` by surface. Keep movable parts separate with pivots at their joints and animate anticipation,
-  weight transfer and follow-through. Merge fixed parts by material and check frame rate during normal play.
-- **Set a detail budget by screen size.** The default 3,000 triangles per model is a review hint. For a
-  close subject try \`defineModel('hero', buildHero, { budget: 18000 })\`; keep distant repeats simpler. These
-  are starting points. Check frame rate and draw count on the target before trading away a silhouette.
-  Establish large masses and negative space first. Shape secondary forms with bevels, sockets and overlaps.
-  Reserve fine seams, trim, texture changes and edge highlights for the focus. Leave quiet areas around it.
-- **Light the scene, then check it in motion.** Aim a key light across the form and soften the dark side with
-  sky and ground light. Check contact shadows, readable midtones and depth separation. In kit v4 try
-  \`game.look({ sunFrom: [-6,8,5], sun: 0xffdbac, sky: 0xbad9ff })\`, then
-  \`worldLook(game, { toneMapping: 'aces', exposure: 1, shadowExtent: 8, shadowRadius: 1.5,
-    rim: { from: [4,3,-6], color: 0x8acbff, intensity: 1.2 } })\` in setup. Fit shadow extent to the play area.
-  Reapply \`worldLook\` after a quality change or restart.
-  ${DIRECT_LIGHT_GUIDE}
-  Verify silhouette and negative space at play size, then neutral light versus authored light. Compare anticipation,
-  contact and recovery poses. Give detail to visible joints and contours by screen coverage and time on camera.
-  Honor intentional low contrast and high-key or dark briefs. Check occlusion in the actual frame. If the slot is
-  wrong, fix binding first. Try one reversible change to the largest readability issue, compare the same motion
-  from the same camera and undo regressions. If the camera, frame or seed differs, say the views differ.
-  Use \`.material('metal', { roughness: 0.28, metallic: 0.6 })\` selectively. Balance roughness and highlights
-  across adjacent materials. Avoid clipped whites and glow that erases detail. Check low quality without rim.
-- **Review what renders.** Compare the four views in \`6-models.png\` and the style comparison in \`5-style.png\`
-  when available. Fix loose joins, cracks and hidden parts. Compare \`10-composition.png\` (a separate high-quality
-  view) with actual gameplay, motion and phone pictures. Repair the biggest visible differences in the model,
-  camera, light and materials, then check the next pictures. Flag unavailable views. Keep play readable at lower
-  quality too.
-- For prominent figures, use a model sheet when you have an image tool. Draw
-  \`assets/<id>-sheet.png\`, the figure as the style picture draws it, three times side by side on a plain, flat, light
-  grey background: its front, its left side (facing the picture's left edge) and its back, as tall as each other,
-  their soles on one line, standing in one pose with its arms held a little away from its body, nothing it holds, no
-  ground stroke, no shadow and no text. A figure whose model is already built is drawn in the model's pose instead,
-  as a rig's moves all turn from it: after each playtest Wing draws that pose, \`views/<id>-pose.png\` in the folder
-  of \`6-models.png\`, the model's silhouette from the same three sides; give it to your image tool with the style
-  picture. Declare the sheet as a slot, \`{ "id": "<id>-sheet", "kind": "sprite2d", "file":
-  "assets/<id>-sheet.png", "prompt": "..." }\` (not a cutout). Build the figure in the sheet's pose and proportions,
-  mark what it holds \`.held()\`, and call \`kind.paint(wing.asset('<id>-sheet'))\` once as the game starts: the kit
-  paints the model with the sheet, its lines and folds and markings, which parts of flat colour cannot give, and
-  \`6-models.png\` shows it painted. After each playtest Wing lays the model's silhouette on the sheet's from the three
-  sides, in \`7-sheets.png\`, and names the heights where it is wider or narrower than the sheet: move and resize those
-  parts until they overlap. A figure the game rigs with bones of its own is painted with \`kind.painting\` (see the
-  top of the kit). Without an image tool, build the full figure to the same standard using the style reference,
-  shaped contours, material and vertex colour variation, authored markings and articulated motion.
-  Keep a code model live and reviewable. Do not export it to a \`.glb\` for its own slot: that hides later edits.
-  If the creator chooses a replacement, its file takes the model's box and follows its place, turn, size and \`visible\`,
-  but not the parts you move inside it. So when a thing attacks, is hit, dies, jumps or cheers, also call
-  \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\`: its model plays its clip of that move, or makes the
-  move by itself. \`'die'\` leaves it fallen until \`wing.act(thing, 'idle')\`; walking comes from how the thing moves.
-  Mark the slot of each figure that moves by itself, a person, an animal or a creature, \`"rig": true\`, and every
-  other model slot \`"rig": false\`. For optional rigging, describe a figure standing, its arms apart from its body,
-  facing the viewer.
+    ? `- **In 3D the world is models.** Each kind of character, creature, building and prop has a \`model3d\` slot in
+  \`wing.game.json\`, with a \`prompt\` that describes it fully: shape, materials and colours, in the style of
+  \`assets/style.png\`. Show it with \`wing.slot3d('<id>', { width, height, depth, fallback: () => model })\`. The
+  \`fallback\` is the finished model in code, not a place kept for one. A slot that holds a file shows the file instead:
+  see which of the two is on the stage before you change either, and keep the models the creator chose.
+- **Aim at the picture the player sees**: from the play camera, moving, on a phone too. Whoever must be read first is
+  known by outline and pose before any detail. Detail goes where the camera comes close and the outline bends, with
+  quiet areas around it. Weight rests on something, joins are closed, and no side the game shows is left unfinished.
+- **Three ways to a form.** Kit parts (\`src/kit/model3d.ts\`) for scenery, buildings and props in numbers. A distance
+  field (\`createSdfGeometry3D\`) for creatures and soft forms; it is cut to 8,000 triangles, and to 64 cells along its
+  longest side, unless \`triangles\` and \`resolution\` say more. Geometry of your own for heroes and anything seen close:
+  \`createGeometry3D\` from arrays you work out, \`createTubeGeometry3D\`, \`createExtrudeGeometry3D\` with holes,
+  \`createTorusGeometry3D\`, \`createLatheGeometry3D\`. \`m.mesh(name, geometry, { color, material })\` makes any of them a
+  part of a kit model, so one model may mix all three and is placed, coloured and checked as one. The top of the kit's
+  file lists its tools by subject: read it before the first model, as an older game's kit may have fewer.
+- **Look while you build.** ${bench.look}
+  A turn has ${LOOKS_PER_TURN} pictures. After it Wing plays the game and sends pictures of it and of each model, with what it found.
+- **Budgets by role.** Give the slot what its model is in the game: \`"role"\` \`"hero"\` (18,000 triangles), \`"figure"\`
+  (8,000), \`"prop"\` (3,000) or \`"scenery"\` (1,500), or a \`"budget"\` in triangles. A model in code with neither is
+  checked against 3,000. They are advice: a hero alone on the stage may hold more, a crate shown forty times wants
+  less. Each material of a model is a mesh and a draw of its own.
+- **Motion.** Give a fallback with bones its \`clips\`, idle, walk, attack, hit and die, and Wing plays them (see
+  \`slot3d\` in \`types/egret7-wing.d.ts\`); one without clips the game animates, each moving part a kind of its own under
+  its joint. Where a thing acts call \`wing.act(thing, 'attack' | 'hit' | 'die' | 'jump' | 'cheer')\` in any case: a file
+  in the slot moves by it alone. \`'die'\` leaves it fallen until \`wing.act(thing, 'idle')\`; walking comes from how the
+  thing moves. Match planted travel to world speed × contact time. Look at the extremes, the crossing and the loop seam.
+  Mark the slot of a person, an animal or a creature \`"rig": true\`, with a prompt that has it standing, arms apart from
+  its body, for a 3D service to rig; every other model slot is \`"rig": false\`.
+- **Light.** \`game.look({ sunFrom, sun, sky })\` sets sun and sky; the kit's \`worldLook(game, { toneMapping: 'aces',
+  exposure, shadowExtent, rim, bloom, occlusion })\` grades the world, with \`shadowExtent\` near half the play area. Call
+  it again after a restart or a change of quality; low quality draws no rim. A \`sunIntensity\` matched to Three.js
+  starts at its directional intensity divided by Math.PI.
+- **A model as a file.** A model in code is next to no download, so it is the usual way. One that is slow to build as
+  the game starts may be a file: export it with ${bench.bake},
+  and give its slot \`"file": "assets/<id>.glb"\` and \`"source": "src/models/<id>.ts"\`. Leave out its \`fallback\` and
+  the import of that module, and size it by \`width\`, \`height\` and \`depth\`: players download the file alone, the
+  module stays in the project, and once it changes Wing asks for a new export. The answer to the export says what the
+  file does not hold. Wing checks a file for its cost alone: finish the model before you export it.
+- **A model sheet** for a prominent figure, when you have an image tool: \`assets/<id>-sheet.png\`, declared as the
+  \`sprite2d\` slot \`<id>-sheet\`, not a cutout. It is the figure in the style picture's hand, three times in a row on
+  plain light grey: front, left side (facing the picture's left edge) and back, equally tall, soles on one line, arms a
+  little away from the body, nothing held, no shadow, no text. Build the figure in that pose and those proportions,
+  mark what it holds \`.held()\`, and call \`kind.paint(wing.asset('<id>-sheet'))\` once as the game starts: the kit paints
+  the model with the drawing. A figure already built is drawn in its own pose instead: give your image tool
+  \`views/<id>-pose.png\`, which each playtest puts beside \`6-models.png\`. \`7-sheets.png\` then lays the two outlines over
+  each other and names where they part. A figure the game rigs is painted with \`kind.painting\`.
 - Things that look alike share the slot of their kind: each city is \`wing.slot3d('city-' + city.id, …)\`, and every
   \`city-…\` takes the model of the slot \`city\` until its own slot holds one; declare \`city-capital\`, with a prompt
   of its own, for a city that looks its own. A name written out in quotes, \`wing.slot3d('arrow', …)\`, is a slot of
@@ -990,7 +1016,9 @@ export function studioTask({
   example = null,
   splitGuides = false,
   // Each milestone in a session of its own, handed over through the journal (`JOURNAL_FILE`).
-  journal = false
+  journal = false,
+  // Who builds it (`codex`, `claude` or `model`): each sees its work in a way of its own.
+  agent = 'codex'
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Build this game in Egret Wing
@@ -1148,11 +1176,10 @@ player) applies; their commands, test runs and project layout do not.
 - \`release.json\`, written as the game is finished: its page for the stores in both languages and its version (see
   The foundation). The ids of WeChat and Douyin and the link of its store are the creator's: leave them out.
   Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\` and \`CLAUDE.md\`: Wing removes them.
-- ${STOP_WHAT_YOU_START}
-- ${USE_THE_LENT_BROWSER}
+${runningPrograms(agent)}
 - ${SCRATCH_RULE}
 
-${journal ? `${JOURNAL_SECTION}\n` : ''}${splitGuides ? 'Before any implementation read .wing/studio/build.md (foundation, hooks, tests). Before planning art or changing pictures, models or lighting read .wing/studio/art.md. Apply both checklists to the finished milestone.' : FOUNDATION_SECTION + '\n' + artSection(mode) + '\n' + HOOKS_SECTION + '\n' + TESTS_SECTION}
+${journal ? `${JOURNAL_SECTION}\n` : ''}${splitGuides ? 'Before any implementation read .wing/studio/build.md (foundation, hooks, tests). Before planning art or changing pictures, models or lighting read .wing/studio/art.md. Apply both checklists to the finished milestone.' : FOUNDATION_SECTION + '\n' + artSection(mode, agent) + '\n' + HOOKS_SECTION + '\n' + TESTS_SECTION}
 ## Genes
 
 \`.wing/studio/genes.md\` lists Wing's gameplay genes. Only add a mechanic when the creator asks. List up to four relevant
@@ -1563,7 +1590,8 @@ export function prepareStudioWorkspace({
   build = 'core',
   skeleton = null,
   templates = TEMPLATES,
-  journal = false
+  journal = false,
+  agent
 }) {
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -1581,7 +1609,7 @@ export function prepareStudioWorkspace({
     : null;
   writeModelKit(dir, { mode });
   fs.writeFileSync(path.join(studio, 'build.md'), [FOUNDATION_SECTION, HOOKS_SECTION, TESTS_SECTION].join('\n'));
-  fs.writeFileSync(path.join(studio, 'art.md'), artSection(mode));
+  fs.writeFileSync(path.join(studio, 'art.md'), artSection(mode, agent));
   const task = studioTask({
     mode,
     splitGuides: true,
@@ -1595,7 +1623,8 @@ export function prepareStudioWorkspace({
     build,
     skeleton: started,
     example,
-    journal
+    journal,
+    agent
   });
   if (journal) ensureJournal(dir);
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
@@ -1642,7 +1671,8 @@ export function studioEditTask({
   references = [],
   pinned = [],
   // The game's journal (`JOURNAL_FILE`), read first and added to, when Wing starts its sessions anew.
-  journal = false
+  journal = false,
+  agent = 'codex'
 }) {
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Change this game in Egret Wing
@@ -1686,13 +1716,12 @@ ${engineSection(mode)}
 - \`release.json\`, when there is one: the game's page for the stores. A change a player would read of there changes it
   too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
-- ${STOP_WHAT_YOU_START}
-- ${USE_THE_LENT_BROWSER}
+${runningPrograms(agent)}
 - ${SCRATCH_RULE}
 
 ${originalitySection()}
 ${journal ? `${EDIT_JOURNAL_SECTION}\n` : ''}${FOUNDATION_SECTION}
-${artSection(mode)}
+${artSection(mode, agent)}
 ${HOOKS_SECTION}
 ${TESTS_SECTION}
 ## Checks
@@ -1851,7 +1880,8 @@ export async function prepareStudioEdit({
   memoryBrief = '',
   references = [],
   pinned = [],
-  journal = false
+  journal = false,
+  agent
 }) {
   fs.mkdirSync(dir, { recursive: true });
   const base = readProject(source, () => {
@@ -1897,12 +1927,16 @@ export async function prepareStudioEdit({
 
   // A slot whose address is a file of the game is named by that file; one shown from elsewhere keeps its address.
   const own = `/games-live/${projectId}/`;
-  const listed = (Array.isArray(slots) ? slots : []).map(slot => {
+  const listed = (Array.isArray(slots) ? slots : []).map(({ exported, ...slot }) => {
     const url = typeof slot.url === 'string' ? slot.url : '';
     const inFolder = url.startsWith(own) ? url.slice(own.length).split(/[?#]/)[0] : '';
+    // An export is named by its file alone: with that taken away the slot shows its model in code. A model the creator
+    // put in its place since keeps its address, and was made from no module.
+    if (exported?.file === inFolder) return { ...slot, url: undefined };
+    if (exported) delete slot.source;
     const { file: _file, ...rest } = slot;
     if (inFolder && PICTURE_FILE.test(inFolder) && fs.existsSync(path.join(dir, inFolder))) {
-      const original = assetFile(dir, slot.file);
+      const original = assetFile(dir, slot);
       if (original && displayTextureName(path.posix.basename(inFolder))) {
         const existing = studioTexture(dir, original, slot.cutout ? cutoutPixels : null, true);
         if (existing !== original && path.relative(dir, existing).split(path.sep).join('/') === inFolder)
@@ -1955,7 +1989,8 @@ export async function prepareStudioEdit({
       memoryBrief,
       references: copied,
       pinned,
-      journal
+      journal,
+      agent
     }) + (kit ? `\n\n${kit}\n` : '');
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), task);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), task);
@@ -2232,12 +2267,53 @@ function recordTurn(record, index, dir, before, prompt, answer) {
   );
 }
 
-/** A file named by the agent, as a path inside `assets/`; null for one outside it. */
-function assetFile(dir, named) {
+/** A 3D slot, by either name an agent gives its kind. */
+const isModelSlot = slot => slot.kind === 'model3d' || slot.type === 'model3d';
+
+/**
+ * The file an agent named for a slot, as a path inside `assets/`: a picture, or a .glb for a 3D slot. Null for any
+ * other.
+ */
+function assetFile(dir, slot) {
+  const named = slot.file;
   if (typeof named !== 'string' || !named) return null;
   const relative = named.replace(/\\/g, '/').replace(/^\.\//, '');
   const file = path.resolve(dir, relative.startsWith('assets/') ? relative : 'assets/' + relative);
-  return file.startsWith(path.resolve(dir, 'assets') + path.sep) && PICTURE_FILE.test(file) ? file : null;
+  const kind = PICTURE_FILE.test(file) || (isModelSlot(slot) && GLB_FILE.test(file));
+  return kind && file.startsWith(path.resolve(dir, 'assets') + path.sep) ? file : null;
+}
+
+/** The .glb a 3D slot shows by its `file`, as a path from the game's folder; null where it shows none or a `glbUrl`. */
+function slotModelFile(dir, slot) {
+  const file = slot.glbUrl ? null : assetFile(dir, slot);
+  return file && GLB_FILE.test(file) ? path.relative(dir, file).split(path.sep).join('/') : null;
+}
+
+/** The module a model was exported from, as its digest and when it last changed; null when the game has no such module. */
+function exportSource(dir, named) {
+  const file = typeof named === 'string' ? publicModule(dir, named.replace(/^\.\//, '')) : null;
+  if (!file) return null;
+  return { digest: editHash(fs.readFileSync(file)), changedAt: fs.statSync(file).mtimeMs };
+}
+
+/** What `slots.json` holds of the .glb `file` exported for the slot `id` (`exportRecord`). */
+function keptExport(dir, id, file) {
+  const slots = readJson(path.join(dir, 'slots.json'))?.slots;
+  const exported = Array.isArray(slots) ? slots.find(slot => slot?.id === id)?.exported : null;
+  return exported?.file === file ? exported : null;
+}
+
+/**
+ * What `slots.json` keeps of a model the agent exported (`exported`): the file, and the digest its `source` had when
+ * it was exported, by which a file that fell behind its module is known. A file written after its module's last change
+ * is an export of the module as it is; otherwise the digest known before stands. Only the module the slot names counts,
+ * not those it imports.
+ */
+function exportRecord(dir, slot, file) {
+  const source = exportSource(dir, slot.source);
+  if (!source) return { file };
+  const current = fs.statSync(path.join(dir, file)).mtimeMs >= source.changedAt;
+  return { file, source: current ? source.digest : (keptExport(dir, slot.id, file)?.source ?? '') };
 }
 
 /**
@@ -2267,7 +2343,7 @@ export function readStudioResult(dir, { starter = '' } = {}) {
   const slots = (Array.isArray(meta.slots) ? meta.slots : [])
     .filter(slot => slot && typeof slot === 'object' && typeof slot.id === 'string' && slot.id.trim())
     .map(slot => {
-      const file = assetFile(dir, slot.file);
+      const file = assetFile(dir, slot);
       return {
         ...slot,
         id: slot.id.trim(),
@@ -2329,8 +2405,9 @@ function keptUrl(dir, url, previewId) {
 
 /**
  * Settles the art of an agent's turn: each picture slot whose file is missing takes the next picture the agent drew,
- * in the order it drew them; a slot marked `cutout` loses its magenta once; an SVG keeps only its shapes. Then writes
- * `slots.json`, the files as the stage at `/games-live/<previewId>/` loads them. Returns the slots.
+ * in the order it drew them; a slot marked `cutout` loses its magenta once; an SVG keeps only its shapes; a 3D slot
+ * shows the .glb it names. Then writes `slots.json`, the files as the stage at `/games-live/<previewId>/` loads them.
+ * Returns the slots.
  */
 export async function settleStudioArt(dir, { previewId, drawn = [] }) {
   const read = readJson(path.join(dir, 'wing.game.json'));
@@ -2341,14 +2418,24 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
   const { cleanSvg } = await import('./guided-creation.mjs');
   const slots = [];
   for (const slot of declared) {
-    const file = assetFile(dir, slot.file);
+    const model = slotModelFile(dir, slot);
+    if (model) {
+      // A file that cannot be shown leaves the slot its model in code, and `slotProblems` tells the agent why.
+      slots.push(
+        modelFileTrouble(dir, model)
+          ? { ...slot, file: undefined, url: keptUrl(dir, slot.url, previewId) }
+          : { ...slot, url: `/games-live/${previewId}/${model}`, exported: exportRecord(dir, slot, model) }
+      );
+      continue;
+    }
+    const file = assetFile(dir, slot);
     if (file && !fs.existsSync(file) && /\.(?:png|jpe?g|webp)$/i.test(file) && unused.length) {
       const picture = unused.shift();
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.copyFileSync(picture, file);
       ledger.used.push(picture);
     }
-    if (file && fs.existsSync(file)) {
+    if (file && PICTURE_FILE.test(file) && fs.existsSync(file)) {
       const display = /\.png$/i.test(file) ? studioTexture(dir, file, slot.cutout ? cutoutPixels : null) : file;
       const name = path.relative(dir, display).split(path.sep).join('/');
       if (/\.svg$/i.test(file)) {
@@ -2375,11 +2462,47 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
 }
 
 /**
+ * What is wrong with the `role`, the `budget` and the file of a 3D slot, as sentences for the agent: a role or a
+ * budget the model check would pass over, a file the stage cannot show, and one exported before its `source` changed.
+ */
+function modelSlotProblems(dir, slot) {
+  const problems = [];
+  const named = `The model slot \`${slot.id}\``;
+  if (slot.role !== undefined && !Object.hasOwn(MODEL_ROLE_BUDGETS, slot.role)) {
+    problems.push(`${named} has a \`role\` that is none of ${Object.keys(MODEL_ROLE_BUDGETS).join(', ')}.`);
+  }
+  if (slot.budget !== undefined && !(Number.isFinite(slot.budget) && slot.budget > 0)) {
+    problems.push(`${named} has a \`budget\` that is no number of triangles.`);
+  }
+  // A model chosen for the slot (`glbUrl`) is not the agent's to export.
+  if (!slot.file || slot.glbUrl) return problems;
+  const file = slotModelFile(dir, slot);
+  const trouble = file ? modelFileTrouble(dir, file) : assetFile(dir, slot) ? '' : 'which is no .glb in `assets/`';
+  if (trouble) {
+    problems.push(
+      `${named} names the file \`${slot.file}\`, ${trouble}. Export it again, or take \`file\` away for the slot ` +
+        'to show its model in code.'
+    );
+  } else if (file && slot.source) {
+    const source = exportSource(dir, slot.source);
+    if (!source) problems.push(`${named} names the source \`${slot.source}\`, which is no module of the game.`);
+    else if ((keptExport(dir, slot.id, file)?.source ?? source.digest) !== source.digest) {
+      problems.push(
+        `\`${slot.source}\` has changed since \`${file}\` was exported from it, and the slot \`${slot.id}\` shows ` +
+          'the model as it was: export it again.'
+      );
+    }
+  }
+  return problems;
+}
+
+/**
  * What does not match between a game's art slots and its code, as sentences for the agent: a `wing.slot2d` or
  * `wing.slot3d` call given its slot's name in a variable, which Wing cannot read; a slot call that joins a thing's
  * name to its kind's with nothing between (`'tree' + i`); a slot the code shows that `wing.game.json` does not
  * declare, so that nothing can be made for it, a name in quotes always being a slot of its own; and a model slot
- * with no description for a 3D generation service to make it from. Empty when they match.
+ * with no description for a 3D generation service to make it from, or with what `modelSlotProblems` names. Empty when
+ * they match.
  */
 export function slotProblems(dir) {
   const game = readJson(path.join(dir, 'wing.game.json'));
@@ -2392,6 +2515,8 @@ export function slotProblems(dir) {
   const voice = slot => slot.kind === 'audio_voice' || /^voice-/.test(slot.id);
   const readFromTables = call => declared.some(slot => tabled.has(slot.id) && voice(slot) === (call.call === 'say'));
   for (const file of filesUnder(dir, 'src').filter(name => /\.(?:ts|mts|js|mjs)$/.test(name))) {
+    // Wing's own kit shows no slot: the call in one of its comments was told to the agent of every 3D game as a fault.
+    if (file === MODEL_KIT_FILE) continue;
     const text = fs.readFileSync(path.join(dir, file), 'utf8');
     // The style picture is a sheet to draw from, with its palette and figures: a caravan game showed it as the backdrop
     // of its menus, and its players saw the swatches.
@@ -2453,13 +2578,14 @@ export function slotProblems(dir) {
       );
     }
     const prompt = String(slot.prompt ?? slot.description ?? '').trim();
-    const model = slot.kind === 'model3d' || slot.type === 'model3d';
-    if (model && (!prompt || prompt === slot.id || prompt === String(slot.label ?? '').trim())) {
+    if (!isModelSlot(slot)) continue;
+    if (!prompt || prompt === slot.id || prompt === String(slot.label ?? '').trim()) {
       problems.push(
         `The model slot \`${slot.id}\` has no description: write its prompt as what a 3D generation service makes ` +
           'it from, its shape, materials and colours, in the style of assets/style.png.'
       );
     }
+    problems.push(...modelSlotProblems(dir, slot));
   }
   return problems;
 }
