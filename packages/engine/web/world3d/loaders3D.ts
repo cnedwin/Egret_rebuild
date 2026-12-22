@@ -3,6 +3,7 @@
 // assets with their external buffers and images resolved against the file URL.
 import type { RegionLoad3D } from './regionStream3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import { keepEncodedImage3D } from '../../rendering/world3d/EncodedImages3D.js';
 import { loadGltf3D } from '../../rendering/world3d/Gltf3D.js';
 import type { GltfAsset3D, GltfImageRequest3D, GltfLoadOptions3D } from '../../rendering/world3d/Gltf3D.js';
 import { isKtx23D, parseKtx23D } from '../../rendering/world3d/Ktx23D.js';
@@ -27,7 +28,7 @@ export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D
   extends LoadOptions3D,
-    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco'> {
+    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco' | 'keepImageBytes'> {
   /** Borrow cached root file bytes instead of downloading them. Relative URIs still resolve against the URL. */
   readonly bytes?: Uint8Array;
 }
@@ -252,6 +253,8 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
       throw new World3DError('WORLD3D_RESOURCE_FAILED', 'asset already failed: ' + base.href);
     }
     bitmaps.push(bitmap);
+    // The core keeps the pictures inside the file; those beside it are fetched here.
+    if (options.keepImageBytes && request.bytes === undefined) keepEncodedImage3D(bitmap, bytes);
     return bitmap;
   };
   try {
@@ -264,6 +267,7 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
         loadBuffer: uri => fetchBytes(resolve(uri), options),
         ...(options.transcodeKtx2 ? { transcodeKtx2: options.transcodeKtx2 } : {}),
         ...(options.maxKtx2Edge === undefined ? {} : { maxKtx2Edge: options.maxKtx2Edge }),
+        ...(options.keepImageBytes ? { keepImageBytes: true } : {}),
         ...(options.decodeMeshopt ? { decodeMeshopt: options.decodeMeshopt } : {}),
         ...(options.decodeDraco ? { decodeDraco: options.decodeDraco } : {})
       })

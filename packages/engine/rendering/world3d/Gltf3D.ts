@@ -15,6 +15,7 @@ import { Light3D } from './Light3D.js';
 import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, MESH3D_LIMITS, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { Object3D } from './Object3D.js';
+import { keepEncodedImage3D } from './EncodedImages3D.js';
 import { isKtx23D, parseKtx23D } from './Ktx23D.js';
 import type { Ktx2Options3D } from './Ktx23D.js';
 import { Texture3D, isCompressedPixels3D } from './Texture3D.js';
@@ -42,6 +43,12 @@ export interface GltfLoadOptions3D {
   readonly transcodeKtx2?: Ktx2Options3D['transcode'];
   /** Select a stored mip for each KTX2 image before built-in decompression. */
   readonly maxKtx2Edge?: number;
+  /**
+   * Keep the bytes of each picture beside what is decoded from them, so that `exportGlb3D` writes the same files again
+   * without a loss. Off unless true: it takes the size of the files in memory for as long as the pictures live.
+   * Pictures that `decodeImage` fetches by itself, from a URI, are its own to keep.
+   */
+  readonly keepImageBytes?: boolean;
   /**
    * Decode one EXT_meshopt_compression buffer view into `count * stride`
    * bytes, with the view's filter already applied.
@@ -491,6 +498,7 @@ class GltfReader {
           ...(maxEdge === undefined ? {} : { maxEdge })
         });
         this.imageColorSpace.set(index, result.colorSpace);
+        if (this.options.keepImageBytes) keepEncodedImage3D(result.source, bytes);
         return result.source;
       })();
       this.imageCache.set(index, pending);
@@ -507,6 +515,13 @@ class GltfReader {
         : { index, mimeType: def.mimeType, bytes: undefined, uri: def.uri };
     } else fail('image source');
     pending = decode(request);
+    const { bytes } = request;
+    if (this.options.keepImageBytes && bytes)
+      pending = Promise.resolve(pending).then(source => {
+        // What a decoder returned wrongly is refused where the texture is made.
+        if (typeof source === 'object' && source !== null) keepEncodedImage3D(source, bytes);
+        return source;
+      });
     this.imageCache.set(index, pending);
     return pending;
   }
