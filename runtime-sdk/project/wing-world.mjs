@@ -229,7 +229,7 @@ function geometryAdapter(report) {
     if (tangent?.itemSize !== 4 || !position || !uv) return false;
     const held = sides.get(source);
     if (held?.layout === source.layoutVersion && held.version === tangent.version && held.revision === uv.version &&
-        (held.votes || held.moved === position.version)) return held.votes<0;
+        held.lit === normal?.version && held.dealt === source.index?.version && (held.votes || held.moved === position.version)) return held.votes<0;
     const p = position.data, n = normal?.data, t = tangent.data, c = uv.data, index = source.index?.data;
     const corners = index ? index.length : position.count, step = 3*Math.max(1,Math.ceil(corners/6000));
     let votes = 0;
@@ -248,7 +248,8 @@ function geometryAdapter(report) {
       votes += Math.sign(along)*(w<0 ? -1 : 1) || 0;
     }
     // Positions that move keep the answer. One that no triangle gave is asked for again when they do.
-    sides.set(source,{layout:source.layoutVersion,version:tangent.version,revision:uv.version,moved:position.version,votes});
+    sides.set(source,{layout:source.layoutVersion,version:tangent.version,revision:uv.version,lit:normal?.version,
+      dealt:source.index?.version,moved:position.version,votes});
     return votes<0;
   }
 

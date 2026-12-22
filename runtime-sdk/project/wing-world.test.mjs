@@ -248,10 +248,46 @@ test('a normal map keeps the way its green points, whether the material or the t
   });
   const sides = draws => draws.filter(draw=>draw.normalMap).map(draw=>draw.relief[1]).sort();
   const first = sides(game.frame());
-  assert.deepEqual([first[0],first.at(-1)],[-1,1]);
+  assert.deepEqual(first,[-1,-1,1]);
   assert.deepEqual(sides(game.frame()),first);
   assert.equal(material.invertNormalMapY,false);
   assert.equal(material.normalScale,1);
+  // Two shapes can share their coordinates and tangents and still differ, by the way their normals point.
+  const front = turned(), back = new Geometry3D();
+  for (const [name,attribute] of front.attributes) back.setAttribute(name,attribute);
+  back.setIndex(front.index.data);
+  back.setAttribute('normal',new Attribute3D(front.getAttribute('normal').data.map(value=>-value),3));
+  assert.deepEqual(await relief({},front),[.5,-.5]);
+  assert.deepEqual(await relief({},back),[.5,.5]);
+  const pair = await open(scene=>{
+    scene.addChild(new Mesh3D(front,material));
+    scene.addChild(new Mesh3D(back,material)).setPosition(1.5,0,0);
+  });
+  assert.deepEqual(sides(pair.frame()),[-1,1]);
+  // So does an index that is filled later.
+  const dealt = turned(), index = dealt.index, order = index.data.slice();
+  index.data.fill(0);
+  const filling = await open(scene=>{scene.addChild(new Mesh3D(dealt,material));});
+  filling.frame();
+  index.data.set(order);
+  index.touch();
+  assert.deepEqual(sides(filling.frame()),[-1]);
+  // Normals that change in place are asked again.
+  const changing = await open(scene=>{scene.addChild(new Mesh3D(back,material));});
+  assert.deepEqual(sides(changing.frame()),[1]);
+  const normals = back.getAttribute('normal');
+  normals.data.forEach((value,i)=>{normals.data[i]=-value;});
+  normals.touch();
+  assert.deepEqual(sides(changing.frame()),[-1]);
+  // A crowd stands in one pose, with the same side.
+  const {geometry:rig} = limb(3), signs = rig.computeTangents().getAttribute('tangent').data;
+  const still = Float32Array.from({length:16*4*3},(_,i)=>i%16%5===0 ? 1 : 0);
+  const clips = new AnimationTexture3D(3,30,still,[{name:'rest',start:1,frames:1,duration:1/30}]);
+  const crowd = await open(scene=>{scene.addChild(new SkinnedInstancedMesh3D(rig,material,clips,2));});
+  assert.deepEqual(sides(crowd.frame()),[1]);
+  for (let i=3; i<signs.length; i+=4) signs[i]=-signs[i];
+  rig.getAttribute('tangent').touch();
+  assert.deepEqual(sides(crowd.frame()),[-1]);
   // Faces without an area say nothing. The answer comes with the positions, and stays with its own geometry.
   const late = turned(), position = late.getAttribute('position'), whole = position.data.slice();
   position.data.fill(0);

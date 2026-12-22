@@ -14,7 +14,8 @@ import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js'
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
-import { tangentsTurnGreen3D } from '../../rendering/world3d/tangentSide3D.js';
+import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
+import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
@@ -1665,9 +1666,9 @@ export class WebGL2Renderer3D implements Renderer3D {
       sources: () => buildMaterialShader3D(defines, custom, customVertex, customNormal)
     };
   }
-  private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean): void {
+  private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
-    applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly);
+    applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false): void {
     const gl = this.#gl;
@@ -1829,23 +1830,24 @@ export class WebGL2Renderer3D implements Renderer3D {
     // program, so casters that share the program need no per-material work.
     const applied =
       depthOnly && material.alphaMode === 'opaque' && material.shader === undefined ? this.#plainDepth : material;
-    // Baked instances are drawn without the tangents of their geometry, which may turn the green of the normal map.
-    const greenTurned =
-      !depthOnly &&
-      material.normalMap !== undefined &&
-      (variant & V.tangent) === 0 &&
-      tangentsTurnGreen3D(geometry, material.map);
+    // Baked instances are drawn without the tangents of their geometry, which may turn the relief of the normal map.
+    const turn =
+      !depthOnly && material.normalMap !== undefined && (variant & V.tangent) === 0
+        ? tangentsTurn3D(geometry, material.map)
+        : NO_TURN3D;
+    const lines = material.wireframe || geometry.topology !== 'triangles';
     if (
       program !== this.#appliedProgram ||
       applied !== this.#appliedMaterial ||
-      greenTurned !== this.#appliedGreenTurned
+      turn !== this.#appliedTurn ||
+      lines !== this.#appliedLines
     ) {
-      this.applyMaterial(program, material, depthOnly);
-      if (greenTurned && u['uNormalScaleV'])
-        gl.uniform1f(u['uNormalScaleV'], material.invertNormalMapY ? material.normalScale : -material.normalScale);
+      this.applyMaterial(program, material, depthOnly, turn);
+      if (u['uLines']) gl.uniform1f(u['uLines'], lines ? 1 : 0);
       this.#appliedProgram = program;
       this.#appliedMaterial = applied;
-      this.#appliedGreenTurned = greenTurned;
+      this.#appliedTurn = turn;
+      this.#appliedLines = lines;
     }
     if (depthOnly && u['uDepthViewProjection'])
       gl.uniformMatrix4fv(u['uDepthViewProjection'], false, this.#lightMatrix);
@@ -1854,7 +1856,9 @@ export class WebGL2Renderer3D implements Renderer3D {
       world[0]! * (world[5]! * world[10]! - world[6]! * world[9]!) -
       world[4]! * (world[1]! * world[10]! - world[2]! * world[9]!) +
       world[8]! * (world[1]! * world[6]! - world[2]! * world[5]!);
-    this.applyState(material, shadow, determinant < 0 && !skinned, (variant & V.alphaToCoverage) !== 0);
+    // The bones place a skin, and a billboard is laid out facing the camera whatever its matrix mirrors.
+    const mirrored = determinant < 0 && !skinned && !material.billboard;
+    this.applyState(material, shadow, mirrored, (variant & V.alphaToCoverage) !== 0);
     if (skinned) {
       const bones = resources.bones(mesh.skeleton!, frame);
       gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNITS_3D.bones);
@@ -1985,7 +1989,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   #linearOutput = false;
   #appliedProgram: Program3D | undefined;
   #appliedMaterial: Material3D | undefined;
-  #appliedGreenTurned = false;
+  #appliedTurn = NO_TURN3D;
+  #appliedLines = false;
 
   private assertReadbackAvailable(): void {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');

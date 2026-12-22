@@ -24,10 +24,12 @@ import {
   createAnimationClip3D,
   createBoxGeometry3D,
   createCustomShader3D,
+  createGeometryBuilder3D,
   createGlassMaterial3D,
   createMatcapMaterial3D,
   createPhongMaterial3D,
   createSdfRig3D,
+  createSphereGeometry3D,
   createSprite3D,
   createStandardMaterial3D,
   createToonMaterial3D,
@@ -271,6 +273,78 @@ test('EG15 the relief of a normal map comes back the same way up, with the tange
     undefined
   ]);
   asset.dispose();
+
+  // A flat file cannot say that red lies the other way: that is told.
+  const told = async (geometry, map) => {
+      const back = await roundTrip(
+        new Mesh3D(geometry, createStandardMaterial3D({ normalMap, flatShading: true, ...(map && { map }) }))
+      );
+      back.asset.dispose();
+      return back.lost.filter(({ message }) => /relief/.test(message)).map(({ kind }) => kind);
+    },
+    both = createGeometryBuilder3D()
+      .add(framed)
+      .add(ofFile, { position: [3, 0, 0] })
+      .build(),
+    across = new Texture3D(picture);
+  assert.deepEqual(await told(both), []);
+  // Parts whose tangents point the green both ways stand apart, each with its own picture.
+  const flat = createStandardMaterial3D({ normalMap, flatShading: true, vertexColors: true }),
+    apart = async geometry => {
+      const back = await roundTrip(new Mesh3D(geometry, flat)),
+        { json } = back.glb;
+      back.asset.dispose();
+      assert.deepEqual(back.lost, []);
+      return json.meshes[0].primitives.map(({ indices, material }) => {
+        const { index } = json.materials[material].normalTexture;
+        return [
+          back.glb.accessor(indices),
+          Buffer.compare(back.glb.image(json.textures[index].source), back.glb.image(0)) === 0
+        ];
+      });
+    };
+  const [first, second, ...others] = await apart(both);
+  assert.equal(others.length, 0);
+  assert.notEqual(first[1], second[1]);
+  assert.ok(first[0].length === 36 && first[0].every(vertex => vertex < framed.vertexCount));
+  assert.ok(second[0].length === 36 && second[0].every(vertex => vertex >= framed.vertexCount));
+  // However small a part is beside another.
+  const small = createGeometryBuilder3D()
+    .add(createSphereGeometry3D({ widthSegments: 64, heightSegments: 32 }).computeTangents())
+    .add(ofFile)
+    .build();
+  assert.deepEqual(
+    (await apart(small)).map(([corners]) => corners.length > 36),
+    [true, false]
+  );
+
+  // A tangent of no length has no word in a file. Triangles that have only such do without.
+  const still = createBoxGeometry3D();
+  still.getAttribute('uv').data.fill(0.5);
+  const partly = createGeometryBuilder3D()
+      .add(still)
+      .add(framed, { position: [3, 0, 0] })
+      .build(),
+    written = await roundTrip(new Mesh3D(partly, createStandardMaterial3D({ normalMap, vertexColors: true })));
+  written.asset.dispose();
+  assert.deepEqual(written.lost, []);
+  const [withThem, without] = written.glb.json.meshes[0].primitives,
+    directions = written.glb.accessor(withThem.attributes.TANGENT),
+    normals = written.glb.accessor(withThem.attributes.NORMAL);
+  assert.equal(without.attributes.TANGENT, undefined);
+  assert.ok(written.glb.accessor(without.indices).every(vertex => vertex < still.vertexCount));
+  assert.ok(written.glb.accessor(withThem.indices).every(vertex => vertex >= still.vertexCount));
+  // Programs that read all vertices find unit vectors across the normals.
+  for (let v = 0; v < partly.vertexCount; v++) {
+    const [x, y, z] = directions.slice(v * 4, v * 4 + 3),
+      [nx, ny, nz] = normals.slice(v * 3, v * 3 + 3);
+    assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-5 && Math.abs(x * nx + y * ny + z * nz) < 1e-5);
+  }
+  across.repeat.set([-1, 1]);
+  assert.deepEqual(await told(framed, across), ['attribute']);
+  assert.deepEqual(await told(smooth, across), [], 'without tangents the file is right by itself');
+  across.repeat.set([1, -1]);
+  assert.deepEqual(await told(framed, across), []);
 
   // The bytes of a file are written as they are, which is right for a map that came from a glTF and told for another.
   const file = new Uint8Array(

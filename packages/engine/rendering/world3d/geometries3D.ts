@@ -9,6 +9,7 @@ import type { Point2D, Point3D } from './Curves3D.js';
 import { Attribute3D, Geometry3D, createGeometry3D, createIndexArray3D } from './Geometry3D.js';
 import type { AttributeArray3D } from './Geometry3D.js';
 import { mat3NormalFromMat4 } from './math3D.js';
+import { withTangents3D } from './tangentSide3D.js';
 
 const MAX_SEGMENTS = 2048;
 function count(value: number | undefined, fallback: number, min: number, field: string): number {
@@ -672,18 +673,25 @@ export function toNonIndexedGeometry3D(geometry: Geometry3D): Geometry3D {
 }
 /**
  * Join geometries that share the same attribute set into one. With
- * `useGroups`, each input becomes a material group in order.
+ * `useGroups`, each input becomes a material group in order. Beside one with
+ * tangents, another with normals and uv gets tangents that follow its uv.
  */
 export function mergeGeometries3D(geometries: readonly Geometry3D[], useGroups = false): Geometry3D {
   if (!Array.isArray(geometries) || geometries.length === 0)
     throw new World3DError('WORLD3D_INPUT_INVALID', 'geometries');
-  const first = geometries[0]!,
+  let joined = geometries as readonly Geometry3D[];
+  if (joined.some(geometry => geometry.getAttribute('tangent'))) {
+    const made = new Map(joined.map(geometry => [geometry, geometry]));
+    for (const geometry of made.keys()) made.set(geometry, withTangents3D(geometry));
+    joined = joined.map(geometry => made.get(geometry)!);
+  }
+  const first = joined[0]!,
     names = [...first.attributes.keys()],
     out = new Geometry3D();
   out.topology = first.topology;
   let vertexTotal = 0,
     indexTotal = 0;
-  for (const geometry of geometries) {
+  for (const geometry of joined) {
     if (
       geometry.topology !== first.topology ||
       geometry.attributes.size !== names.length ||
@@ -703,7 +711,7 @@ export function mergeGeometries3D(geometries: readonly Geometry3D[], useGroups =
     const model = first.getAttribute(name)!,
       data = cloneArray(model.data, vertexTotal * model.itemSize);
     let offset = 0;
-    for (const geometry of geometries) {
+    for (const geometry of joined) {
       const source = geometry.getAttribute(name)!.data;
       data.set(source, offset);
       offset += source.length;
@@ -713,12 +721,12 @@ export function mergeGeometries3D(geometries: readonly Geometry3D[], useGroups =
   let vertexOffset = 0,
     drawOffset = 0;
   const index = first.index ? createIndexArray3D(vertexTotal, indexTotal) : undefined;
-  for (const geometry of geometries) {
+  for (const geometry of joined) {
     const vertices = geometry.getAttribute('position')!.count,
       source = geometry.index?.data,
       drawCount = source ? source.length : vertices;
     if (index && source) for (let i = 0; i < source.length; i++) index[drawOffset + i] = source[i]! + vertexOffset;
-    if (useGroups) out.addGroup(drawOffset, drawCount, geometries.indexOf(geometry));
+    if (useGroups) out.addGroup(drawOffset, drawCount, joined.indexOf(geometry));
     vertexOffset += vertices;
     drawOffset += drawCount;
   }

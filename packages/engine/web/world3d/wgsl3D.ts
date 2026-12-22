@@ -201,9 +201,9 @@ struct Material {
 
 struct Object {
     model: mat4x4f,
-    normal0: vec4f,                  // w: -1 where tangents that the draw leaves out turn the green of a normal map
-    normal1: vec4f,
-    normal2: vec4f,
+    normal0: vec4f,                  // w: -1 where tangents that the draw leaves out turn the red of a normal map
+    normal1: vec4f,                  // w: the same for its green
+    normal2: vec4f,                  // w: 1 for lines and points, which have one side
     bind: mat4x4f,
     morph: vec4i,                    // vertex count, channels per target, active count
     morphIndices: array<vec4i, 2>,
@@ -415,13 +415,19 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
+    // The winding is turned for object.model. Where an instance or the bones mirror as well, the handedness is 4 more,
+    // which tells the fragment stage.
+    let winding = ${!f.billboard && (f.skinning || f.instancing || f.skinInstancing) ? 'select(0.0, 4.0, sign(determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz))) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) < 0.0)' : '0.0'};
     ${
-      f.tangent
-        ? /* wgsl */ `// A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
+      f.tangent && f.billboard
+        ? /* wgsl */ `// The tangent is laid out as the corners are.
+    output.tangent = vec4f(normalMatrix * vec3f(c * input.tangent.x - s * input.tangent.y, s * input.tangent.x + c * input.tangent.y, input.tangent.z), select(1.0, -1.0, input.tangent.w < 0.0));`
+        : f.tangent
+          ? /* wgsl */ `// A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.
     let tangentBasis = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
-    output.tangent = vec4f(tangentBasis * input.tangent.xyz, select(1.0, -1.0, input.tangent.w < 0.0) * select(1.0, -1.0, determinant(tangentBasis) < 0.0));`
-        : 'output.tangent = vec4f(1.0, 0.0, 0.0, 1.0);'
+    output.tangent = vec4f(tangentBasis * input.tangent.xyz, select(1.0, -1.0, input.tangent.w < 0.0) * select(1.0, -1.0, determinant(tangentBasis) < 0.0) + winding);`
+          : 'output.tangent = vec4f(1.0, 0.0, 0.0, 1.0 + winding);'
     }
     output.color = ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'};
     output.uv1 = ${f.uv1 ? 'input.uv1' : 'vec2f(0.0)'};
@@ -608,6 +614,8 @@ fn encodeSrgb(input: vec3f) -> vec3f {
 fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4f {
     // Implicit-derivative operations run first, before any non-uniform control flow.
     surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
+    // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
+    let nearSide = object.normal2.w > 0.5 || frontFacing != (input.tangent.w > 2.0);
     let dpx = dpdx(input.worldPosition);
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);
@@ -660,7 +668,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
       f.shading === 'matcap'
         ? /* wgsl */ `
     var matcapNormal = normalize(${f.normal ? 'input.normal' : 'cross(dpx, -dpy)'});
-    ${f.doubleSided ? 'if (!frontFacing) { matcapNormal = -matcapNormal; }' : ''}
+    ${f.normal && f.doubleSided ? 'if (!nearSide) { matcapNormal = -matcapNormal; }' : ''}
     let matcapView = normalize((frame.view * vec4f(matcapNormal, 0.0)).xyz);
     let matcapSample = textureSampleLevel(emissiveTexture, emissiveSampler, matcapView.xy * 0.5 + 0.5, 0.0).rgb;`
         : ''
@@ -687,7 +695,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
       f.flatShading || !f.normal
         ? 'var n = normalize(cross(dpy, dpx));'
         : /* wgsl */ `var n = normalize(input.normal);
-    ${f.doubleSided ? 'if (!frontFacing) { n = -n; }' : ''}`
+    ${f.doubleSided ? 'if (!nearSide) { n = -n; }' : ''}`
     }
     ${
       f.normalMap
@@ -698,27 +706,38 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.tangent
         ? /* wgsl */ `
-    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
-    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
-    let facing = ${f.flatShading || !f.normal || f.doubleSided ? 'select(-1.0, 1.0, frontFacing)' : '1.0'};
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to the
+    // normal of that side, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
+    let facing = ${f.flatShading || !f.normal || f.doubleSided ? 'select(-1.0, 1.0, nearSide)' : '1.0'};
     let front = n * facing;
-    let t = normalize(input.tangent.xyz - front * dot(front, input.tangent.xyz));
-    let b = cross(front, t) * select(1.0, -1.0, input.tangent.w < 0.0);
-    n = normalize(mat3x3f(t, b, front) * mapped) * facing;`
-        : /* wgsl */ `
+    let along = input.tangent.xyz - front * dot(front, input.tangent.xyz);
+    let extent = dot(along, along);
+    if (extent > 0.0) {
+        let handedness = select(input.tangent.w, input.tangent.w - 4.0, input.tangent.w > 2.0);
+        let unit = along * inverseSqrt(extent);
+        let across = cross(front, unit) * select(1.0, -1.0, handedness < 0.0);
+        n = normalize(mat3x3f(unit, across, front) * mapped) * facing;
+    // A part without a mapping, joined to others, has tangents of no length.
+    } else {`
+        : '{'
+    }
     // Derive a cotangent frame from screen-space derivatives. Framebuffer Y
     // points down in WebGPU, so the Y derivatives are negated first. The frame lies the same way seen from either
     // side, where a bump seen from behind is a dent: there the slopes are turned round, as with tangents. A mesh whose
     // tangents could not be bound says which way they point the green.
-    mapped = vec3f(mapped.xy * select(-1.0, 1.0, frontFacing) * vec2f(1.0, object.normal0.w), mapped.z);
+    mapped = vec3f(mapped.xy * select(-1.0, 1.0, nearSide) * vec2f(object.normal0.w, object.normal1.w), mapped.z);
     let dp2perp = cross(-dpy, n);
     let dp1perp = cross(n, dpx);
     var t = dp2perp * duvx.x - dp1perp * duvy.x;
     var b = dp2perp * duvx.y - dp1perp * duvy.y;
-    let invmax = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
+    // Coordinates that do not change across a face give it no relief. Perspective leaves a few rounding steps in them.
+    // Large ones are of a tiled map, which changes: its steps grow with them, and are not mistaken for none.
+    let reach = max(dot(t, t), dot(b, b));
+    let changes = any(max(abs(duvx), abs(duvy)) > min(abs(input.uv), vec2f(16.0)) * 5.0e-7);
+    let invmax = select(0.0, inverseSqrt(reach), changes && reach > 0.0);
     t *= invmax;
     b *= invmax;
-    n = normalize(mat3x3f(t, b, n) * mapped);`
+    n = normalize(mat3x3f(t, b, n) * mapped);
     }`
         : ''
     }

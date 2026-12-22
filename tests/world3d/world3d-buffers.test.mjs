@@ -704,16 +704,18 @@ test('WB09 a crowd, drawn without the tangents of its geometry, turns the green 
   const { scene, camera } = view(crowd),
     gpu = gpuStandIn(t),
     renderer = await createWebGPURenderer3D({ canvas: gpu.canvas, device: gpu.device, shadows: false });
-  /** The sign the object of the crowd gives the green. Objects are 256 bytes each, the crowd the only one. */
-  const sign = () => {
+  /** The signs the object of the crowd gives the red and the green. Objects are 256 bytes each, the crowd the only one. */
+  const signs = () => {
     gpu.bufferWrites.length = 0;
     assert.equal(renderer.render(scene, camera), true);
     const { data, dataOffset = 0 } = gpu.bufferWrites.find(({ buffer }) => buffer.size === 256 * 256);
-    return new Float32Array(memoryOf(data), (data.byteOffset ?? 0) + dataOffset, 64)[19];
+    const floats = new Float32Array(memoryOf(data), (data.byteOffset ?? 0) + dataOffset, 64);
+    return [floats[19], floats[23]];
   };
+  const sign = () => signs()[1];
   try {
     assert.equal(sign(), -1, 'as the file says');
-    assert.ok(gpu.modules.some(source => /mapped\.xy \* select\(-1\.0, 1\.0, frontFacing\)/.test(source)));
+    assert.ok(gpu.modules.some(source => /mapped\.xy \* select\(-1\.0, 1\.0, nearSide\)/.test(source)));
     turnHandedness(geometry);
     assert.equal(sign(), 1, 'tangents that follow the coordinates');
     turnHandedness(geometry);
@@ -722,12 +724,21 @@ test('WB09 a crowd, drawn without the tangents of its geometry, turns the green 
     material.map.repeat.set([1, -1]);
     assert.equal(sign(), 1, 'coordinates mirrored by the map');
     material.map.repeat.set([-1, 1]);
-    assert.equal(sign(), -1);
+    assert.deepEqual(signs(), [-1, -1]);
+    material.map.repeat.set([1, 1]);
+    material.map.rotation = Math.PI;
+    assert.deepEqual(signs(), [-1, 1], 'half a turn');
     material.map = undefined;
     const uv = geometry.getAttribute('uv');
     for (let i = 1; i < uv.data.length; i += 2) uv.data[i] = 1 - uv.data[i];
     uv.touch();
     assert.equal(sign(), 1, 'coordinates changed in place');
+    const normal = geometry.getAttribute('normal');
+    for (let i = 0; i < normal.data.length; i++) normal.data[i] *= -1;
+    normal.touch();
+    assert.equal(sign(), -1, 'normals changed in place');
+    for (let i = 0; i < normal.data.length; i++) normal.data[i] *= -1;
+    normal.touch();
     // Faces without an area say nothing. The answer comes with the positions.
     turnHandedness(geometry);
     const position = geometry.getAttribute('position'),
@@ -787,6 +798,40 @@ test('WB10 batches, builders and baked transforms keep the tangents of their par
   const bare = createGeometry3D({ positions: [0, 0, 0, 1, 0, 0, 0, 1, 0] });
   assert.equal(createGeometryBuilder3D().add(file).add(bare).build().getAttribute('tangent'), undefined);
 
+  // A part whose coordinates are used both ways gets a vertex for each. One without a mapping gets no direction.
+  const folded = createGeometry3D({
+      positions: [-1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+      normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+      uvs: [0, 0, 1, 0, 1, 1, 0, 0],
+      indices: [0, 1, 2, 1, 3, 2]
+    }),
+    still = createBoxGeometry3D({});
+  still.getAttribute('uv').data.fill(0.5);
+  const parts = createGeometryBuilder3D().add(file).add(folded).add(still).build(),
+    lies = parts.getAttribute('tangent').data;
+  assert.equal(parts.vertexCount, file.vertexCount + folded.vertexCount + 2 + still.vertexCount);
+  const across = parts.index.data.subarray(6, 12);
+  assert.deepEqual(
+    [...across].map(v => [Math.round(lies[v * 4]), lies[v * 4 + 3]]),
+    [...Array(3).fill([1, 1]), ...Array(3).fill([-1, -1])]
+  );
+  assert.ok(lies.subarray((parts.vertexCount - still.vertexCount) * 4).every((value, i) => value === +(i % 4 === 3)));
+
+  // Joining such results again, or a loaded part with a shape made here, gives the second its own tangents.
+  const again = mergeGeometries3D([file, createPlaneGeometry3D({}), file], true);
+  assert.deepEqual(handedness(again), [...handedness(file), 1, 1, 1, 1, ...handedness(file)]);
+  assert.equal(again.groups.length, 3);
+  // A part that is given twice stays one part of the materials, and keeps its own data.
+  const sheet = createPlaneGeometry3D({}),
+    twice = mergeGeometries3D([sheet, file, sheet], true);
+  assert.deepEqual(
+    twice.groups.map(({ materialIndex }) => materialIndex),
+    mergeGeometries3D([sheet, box, sheet], true).groups.map(({ materialIndex }) => materialIndex)
+  );
+  assert.equal(sheet.getAttribute('tangent'), undefined);
+  assert.equal(mergeGeometries3D([box, box]).getAttribute('tangent'), undefined);
+  assert.throws(() => mergeGeometries3D([file, bare]), /WORLD3D_INPUT_INVALID/);
+
   // A baked mirror turns the handedness and leaves the order of the triangles to the caller.
   const seen = handedness(transformGeometry3D(quadOfFile(), mirror));
   assert.deepEqual(
@@ -825,7 +870,7 @@ test('WB08 the scale of a normal map along v has a sign of its own on both rende
       assert.equal(other.render(scene, camera), true);
       const sources = gl.programs.flatMap(made => made.shaders.map(shader => shader.source));
       assert.ok(sources.some(source => /#define USE_NORMAL_MAP\b/.test(source)));
-      assert.ok(sources.some(source => /mapped\.xy \*= vec2\(uSurface\.z, uNormalScaleV\);/.test(source)));
+      assert.ok(sources.some(source => /mapped\.xy \*= uNormalScale;/.test(source)));
     } finally {
       other.dispose();
     }
@@ -857,8 +902,8 @@ test('WB07 normal-mapped surfaces build the bitangent from the handedness, turne
         assert.match(wgsl, /determinant\(tangentBasis\) < 0\.0/);
         assert.match(wgsl, /output\.tangent = vec4f\(tangentBasis \* input\.tangent\.xyz, /);
         // The fragment builds the frame on the side the tangents were made for and turns the result with the face.
-        assert.match(wgsl, /let b = cross\(front, t\) \* select\(1\.0, -1\.0, input\.tangent\.w < 0\.0\);/);
-        assert.match(wgsl, /n = normalize\(mat3x3f\(t, b, front\) \* mapped\) \* facing;/);
+        assert.match(wgsl, /let across = cross\(front, unit\) \* select\(1\.0, -1\.0, handedness < 0\.0\);/);
+        assert.match(wgsl, /n = normalize\(mat3x3f\(unit, across, front\) \* mapped\) \* facing;/);
       } finally {
         renderer.dispose();
       }
@@ -872,8 +917,11 @@ test('WB07 normal-mapped surfaces build the bitangent from the handedness, turne
         assert.ok(program, 'a program reads tangents');
         const [vertex, fragment] = program.shaders.map(shader => shader.source);
         assert.match(vertex, /determinant\(mat3\(model\)\) < 0\.0/);
-        assert.match(fragment, /vec3 b = cross\(front, t\) \* \(vTangent\.w < 0\.0 \? -1\.0 : 1\.0\);/);
-        assert.match(fragment, /n = normalize\(mat3\(t, b, front\) \* mapped\) \* facing;/);
+        assert.match(
+          fragment,
+          /vec3 across = cross\(front, along\) \* \(\(vTangent\.w > 2\.0 \? vTangent\.w - 4\.0 : vTangent\.w\) < 0\.0/
+        );
+        assert.match(fragment, /return normalize\(mat3\(along, across, front\) \* mapped\) \* facing;/);
       } finally {
         renderer.dispose();
       }

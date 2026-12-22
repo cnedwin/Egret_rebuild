@@ -295,12 +295,21 @@ void main() {
     vNormal = normalMatrix * normal;
     vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
     vUv1 = aUv1;
-    #ifdef USE_TANGENT
+    // The winding is turned for uModel. Where an instance or the bones mirror as well, the handedness is 4 more, which
+    // tells the fragment stage.
+    float winding = 0.0;
+    #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
+    if (sign(determinant(mat3(model))) * sign(determinant(mat3(uModel))) < 0.0) winding = 4.0;
+    #endif
+    #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
+    // The tangent is laid out as the corners are.
+    vTangent = vec4(normalMatrix * vec3(c * aTangent.x - s * aTangent.y, s * aTangent.x + c * aTangent.y, aTangent.z), aTangent.w < 0.0 ? -1.0 : 1.0);
+    #elif defined(USE_TANGENT)
     // A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.
-    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0));
+    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0) + winding);
     #else
-    vTangent = vec4(1.0, 0.0, 0.0, 1.0);
+    vTangent = vec4(1.0, 0.0, 0.0, 1.0 + winding);
     #endif
     vColor = vec4(1.0);
     #ifdef USE_VERTEX_COLOR
@@ -322,8 +331,9 @@ const FRAGMENT_SOURCE = /* glsl */ `
 ${FRAME_BLOCK}
 uniform vec4 uColor;             // linear rgb and opacity
 uniform vec3 uEmissive;
-uniform vec4 uSurface;           // metallic, roughness, normal scale along u, occlusion strength
-uniform float uNormalScaleV;     // the normal scale along v; its sign says which way the map's green points
+uniform vec4 uSurface;           // metallic, roughness, unused, occlusion strength
+uniform vec2 uNormalScale;       // along u and v; the sign along v says which way the map's green points
+uniform float uLines;            // 1 for lines and points, which have one side
 uniform vec4 uSpecular;          // rgb and shininess
 uniform float uAlphaCutoff;
 uniform vec2 uClearcoat;         // strength and roughness
@@ -382,15 +392,17 @@ const float PI = 3.141592653589793;
 // A depth pass compiles these too when it runs a fragment hook, so that the hook finds what the color pass gives it.
 #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
+    // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
+    bool nearSide = uLines > 0.5 || gl_FrontFacing != (vTangent.w > 2.0);
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
     // This normal faces the viewer: from behind, the side the tangents were made for is the other one.
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
-    float facing = gl_FrontFacing ? 1.0 : -1.0;
+    float facing = nearSide ? 1.0 : -1.0;
     #else
     vec3 n = normalize(vNormal);
     float facing = 1.0;
     #ifdef DOUBLE_SIDED
-    if (!gl_FrontFacing) {
+    if (!nearSide) {
         n = -n;
         facing = -1.0;
     }
@@ -398,27 +410,35 @@ vec3 surfaceNormal() {
     #endif
     #ifdef USE_NORMAL_MAP
     vec3 mapped = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;
-    mapped.xy *= vec2(uSurface.z, uNormalScaleV);
-    #ifdef USE_TANGENT
-    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
-    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
-    vec3 front = n * facing;
-    vec3 t = normalize(vTangent.xyz - front * dot(front, vTangent.xyz));
-    vec3 b = cross(front, t) * (vTangent.w < 0.0 ? -1.0 : 1.0);
-    n = normalize(mat3(t, b, front) * mapped) * facing;
-    #else
-    // Derive a cotangent frame from screen-space derivatives. It lies the same way seen from either side, where a
-    // bump seen from behind is a dent: there the slopes are turned round, as with tangents.
-    mapped.xy *= gl_FrontFacing ? 1.0 : -1.0;
+    mapped.xy *= uNormalScale;
     vec3 dp1 = dFdx(vWorldPosition), dp2 = dFdy(vWorldPosition);
     vec2 duv1 = dFdx(vUv), duv2 = dFdy(vUv);
+    #ifdef USE_TANGENT
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to the
+    // normal of that side, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
+    vec3 front = n * facing;
+    vec3 along = vTangent.xyz - front * dot(front, vTangent.xyz);
+    float extent = dot(along, along);
+    if (extent > 0.0) {
+        along *= inversesqrt(extent);
+        vec3 across = cross(front, along) * ((vTangent.w > 2.0 ? vTangent.w - 4.0 : vTangent.w) < 0.0 ? -1.0 : 1.0);
+        return normalize(mat3(along, across, front) * mapped) * facing;
+    }
+    // A part without a mapping, joined to others, has tangents of no length.
+    #endif
+    // Derive a cotangent frame from screen-space derivatives. It lies the same way seen from either side, where a
+    // bump seen from behind is a dent: there the slopes are turned round, as with tangents.
+    mapped.xy *= nearSide ? 1.0 : -1.0;
     vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
     vec3 t = dp2perp * duv1.x + dp1perp * duv2.x;
     vec3 b = dp2perp * duv1.y + dp1perp * duv2.y;
-    float invmax = inversesqrt(max(dot(t, t), dot(b, b)));
+    // Coordinates that do not change across a face give it no relief. Perspective leaves a few rounding steps in them.
+    // Large ones are of a tiled map, which changes: its steps grow with them, and are not mistaken for none.
+    float reach = max(dot(t, t), dot(b, b));
+    bool changes = any(greaterThan(max(abs(duv1), abs(duv2)), min(abs(vUv), vec2(16.0)) * 5.0e-7));
+    float invmax = changes && reach > 0.0 ? inversesqrt(reach) : 0.0;
     t *= invmax; b *= invmax;
     n = normalize(mat3(t, b, n) * mapped);
-    #endif
     #endif
     return n;
 }

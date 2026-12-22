@@ -8,6 +8,10 @@
     {
       "path": "guide/cards/world3d/normal-map-direction.txt",
       "originRole": "Independently authored first-party Agent guide card on the direction of the green channel of normal maps; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "packages/engine/rendering/world3d/tangentSide3D.ts",
+      "originRole": "First-party helper that finds which way tangents point a normal map and joins parts with and without them; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": []
