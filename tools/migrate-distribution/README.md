@@ -6,20 +6,22 @@ English | [简体中文](README.zh-CN.md)
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
-The CLI copies the three Bones 7.1.1 playback modules only when a rig qualifies. These files are byte-for-byte identical to 7.1.0. The portable skill ZIP contains instructions only.
+The CLI copies the three Bones 7.1.2 playback modules only when a rig qualifies. These files are byte-for-byte identical to 7.1.0 and 7.1.1. The portable skill ZIP contains instructions only.
 
-Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.md).
+Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.md).
 
-Migrate 1.4.0 targets Egret 7.3.2 by default for new conversions. Look for `migrate-v1.4.0` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
+Migrate 1.4.1 targets Egret 7.4.0 by default for new conversions. Look for `migrate-v1.4.1` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
+
+Rebuilds pinned to 7.3.2 still support qualifying standalone RES KTX2 images. When upgrading to 7.4.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
 
 ```sh
-npm install --save-exact @egret/migrate@1.4.0
+npm install --save-exact @egret/migrate@1.4.1
 ```
 
 Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.4.0
+npm install --save-exact @cnedwin/egret-migrate@1.4.1
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
@@ -30,13 +32,13 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 
 Your coding agent can then follow `egret-migrate/SKILL.md` to drive `inspect`, `convert`, `rebuild`, `compile-classic`, `compile-theme`, `verify`, and `preview` end to end.
 
-## Reviewing a 7.3.2 migration
+## Reviewing a 7.4.0 migration
 
-Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.3.2. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. Use `egret-migrate doctor --engine ./egret2d.mjs` to check the engine version and SHA-256. `rebuild` keeps the pinned engine. To move to 7.3.2, run `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.3.2 --out ./upgraded`. Check `previousTarget` and `target` in `conversion.json`. Repeat the same scenario and save checks in the new directory and retain the earlier results separately.
+Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.4.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. Use `egret-migrate doctor --engine ./egret2d.mjs` to check the engine version and SHA-256. `rebuild` keeps the pinned engine. To move to 7.4.0, run `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.4.0 --out ./upgraded`. Check `previousTarget` and `target` in `conversion.json`. Repeat the same scenario and save checks in the new directory and retain the earlier results separately.
 
 ### Standalone KTX2 images on the Web
 
-Use a 7.3.2 browser bundle with KTX2 support. Declare existing files as RES `image` with the lowercase `.ktx2` extension. Each must hold one 2D sRGB UASTC 4×4 image with one mip level. For images with alpha, premultiply the colour channels by alpha and set the premultiplied flag. Migrate preserves the bytes and does not compress PNGs into KTX2. Review `gap-report` and `convert` for invalid files, mismatched extensions and unsupported atlas pages. Keep PNGs for atlases, bitmap fonts, pixel reads and native targets.
+Use a 7.4.0 browser bundle with KTX2 support. Declare existing files as RES `image` with the lowercase `.ktx2` extension. Each must hold one 2D sRGB UASTC 4×4 image with one mip level. For images with alpha, premultiply the colour channels by alpha and set the premultiplied flag. Migrate preserves the bytes and does not compress PNGs into KTX2. Review `gap-report` and `convert` for invalid files, mismatched extensions and unsupported atlas pages. Keep PNGs for atlases, bitmap fonts, pixel reads and native targets.
 
 Only these Web conversions copy the verified Basis Universal 2.50 transcoder into `web/basis/`. Check the images and runtime files under `ktx2` in `conversion.json`. Keep the JS, WASM, `LICENSE.txt` and `NOTICE.txt` together. Serve over HTTP or HTTPS and allow `blob:` workers in your CSP. Test decoding and display in the target browser after the container checks.
 
@@ -48,7 +50,7 @@ Migrate 1.3.0 converts slot colours with the classic Egret 5 transform. Flashes 
 
 ### Resources and optional modules
 
-On 7.2.6, 7.2.7, 7.3.0, 7.3.1 and 7.3.2, a non-interlaced 8-bit RGB or RGBA PNG within browser texture limits can retain its original bytes with one nonempty caBX chunk before the first IDAT. Every chunk must pass its CRC check. This does not authenticate credentials. For a target earlier than 7.2.6 or a file requiring re-encoding, keep the original and supply a separate compatible runtime image.
+On 7.2.6, 7.2.7, 7.3.0, 7.3.1, 7.3.2 and 7.4.0, a non-interlaced 8-bit RGB or RGBA PNG within browser texture limits can retain its original bytes with one nonempty caBX chunk before the first IDAT. Every chunk must pass its CRC check. This does not authenticate credentials. For a target earlier than 7.2.6 or a file requiring re-encoding, keep the original and supply a separate compatible runtime image.
 
 Use `egret-migrate compatibility --source-version 5.2.7 --symbol eui.TextInput` to look up a binding and its requirements. Replace the version and symbol with those of your game. In `gap-report`, review `adapters` for custom modules and repeated host calls. Check the selected scripts with `inspect`. Use `convert --strict-api` to stop on reported API and engine gaps.
 
@@ -58,10 +60,10 @@ If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, add `--auto-sou
 
 `rebuild` and `upgrade` preserve recorded strict checks, order inference and historical sRGB approval. Repeat `--typescript` for semantic conversions.
 
-Check the exact browser bundle. The default `@egret/2d@7.3.2` omits bitmap fonts and editable text. If strict conversion returns `MIGRATE_ENGINE_FEATURES`, select a matching bundle with the required entries. For example, from a built [v7.3.2 engine checkout](https://github.com/cnedwin/Egret_rebuild/tree/v7.3.2) with `ESBUILD` set to the installed esbuild module, create a new output directory with this command.
+Check the exact browser bundle. The default `@egret/2d@7.4.0` omits bitmap fonts and editable text. If strict conversion returns `MIGRATE_ENGINE_FEATURES`, select a matching bundle with the required entries. For example, from a built [v7.4.0 engine checkout](https://github.com/cnedwin/Egret_rebuild/tree/v7.4.0) with `ESBUILD` set to the installed esbuild module, create a new output directory with this command.
 
 ```sh
-node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.3.2 --with migrate-full --out ./migrate-engine
+node tools/pack-single-file.mjs --esbuild "$ESBUILD" --version 7.4.0 --with migrate-full --out ./migrate-engine
 egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```
 
@@ -82,4 +84,4 @@ egret-migrate upgrade --source <Egret-7-project> --out <upgraded-project> --pres
 
 Converted projects already bundle the required classic compatibility bridges locally and run without extra runtime dependencies. Advanced projects that wire custom assemblies manually may also import `@egret/migrate/web`, `@egret/migrate/protocol`, `@egret/migrate/theme-factories`, `@egret/migrate/android`, or `@egret/migrate/scene`.
 
-Full workflow documentation and scope boundaries: [Egret Migrate guide](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.0/tools/egret-migrate/README.md).
+Full workflow documentation and scope boundaries: [Egret Migrate guide](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.md).

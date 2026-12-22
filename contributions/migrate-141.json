@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/migrate-141.json",
+      "originRole": "First-party bilingual release notes for Egret Migrate 1.4.1, Engine 7.4.0 and pinned rebuilds. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

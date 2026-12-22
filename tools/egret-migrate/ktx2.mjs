@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Only an existing standalone RES image opts a game into the 7.3.2 Web texture path.
+// Only an existing standalone RES image opts a game into the Web texture path.
 // No encoder or project-supplied transcoder runs during inspection or conversion.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { inspectKtx2Image2D } from '@egret/engine/web/ktx2';
+
+// The conversion and verification paths must agree even when a project pins an older bundle.
+export function supportsLegacyKtx2(version) {
+  return version === '7.3.2' || version === '7.4.0';
+}
 
 const identifier = Buffer.from('ab4b5458203230bb0d0a1a0a', 'hex');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -58,10 +63,10 @@ export function inspectLegacyKtx2(bytes, { file, imageFile, nonImageFile, sheetP
       'A classic sprite sheet can require CPU pixels.',
       'Keep this sheet page as PNG and update its descriptor.'
     );
-  if (engineVersion !== '7.3.2')
+  if (!supportsLegacyKtx2(engineVersion))
     unsupported(
       'This engine target has no verified KTX2 bridge.',
-      'Use the 7.3.2 Web bundle or keep a PNG for the pinned target.'
+      'Use a 7.4.0 or 7.3.2 Web bundle with KTX2 support, or keep a PNG for the pinned target.'
     );
   let info;
   try {

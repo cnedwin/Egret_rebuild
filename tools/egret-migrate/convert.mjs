@@ -6,7 +6,7 @@ import { createProjectStore, parseProjectTransaction, serializeProjectSnapshot }
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 import { browserBuildTypes } from '../verify-game.mjs';
 import { hash, inspectLegacyProject, json, readProjectFile, refuse } from './inspect.mjs';
-import { MIGRATE_VERSION } from './compat/versions.mjs';
+import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { requiredFeature } from './compatibility.mjs';
 import { reviewSelectedApis } from './gap-report.mjs';
 import { loadTypeScript } from './semantic-usage.mjs';
@@ -485,7 +485,7 @@ export async function convertProject(options) {
   if (engineReview.missing.includes('ktx2'))
     refuse('MIGRATE_ENGINE_FEATURES', 'KTX2 images need a browser bundle with a transcoder port.', {
       ...engineReview,
-      suggestedAction: 'Use @egret/2d@7.3.2 or restore the original PNG images.'
+      suggestedAction: 'Use @egret/2d@' + TARGET_ENGINE_VERSION + ' or restore the original PNG images.'
     });
   const basis = images.length ? basisFiles() : [];
   if (options.strictApi && engineReview.missing.length)

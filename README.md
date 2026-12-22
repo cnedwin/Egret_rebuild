@@ -58,7 +58,7 @@ Pick one of 12 games and play offline. You only need a coding agent for assisted
 | Run a multiplayer match | [Egret Game Server](GameServer/README.md) runs TypeScript rules on a Rust host. Open two player views and a spectator view, then try reconnecting. |
 | Export a mini game | Check assets and subpackages in Wing, then preview in the official [WeChat](Wing/README.md#5-test-a-wechat-mini-game) or [Douyin](Wing/README.md#51-test-a-douyin-mini-game) developer tools. |
 | Build a mobile app | [Choose Wing or RSDK](#mobile-apps) for Android, iOS or HarmonyOS. |
-| Migrate an Egret 5 game | Use [Egret Migrate](tools/egret-migrate/README.md#install-and-run) to inspect a Web 2D project, review unsupported APIs and compare the converted game with the original. [Agent skill ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.4.0/egret-migrate-skill-1.4.0.zip) |
+| Migrate an Egret 5 game | Use [Egret Migrate](tools/egret-migrate/README.md#install-and-run) to inspect a Web 2D project, review unsupported APIs and compare the converted game with the original. [Agent skill ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.4.1/egret-migrate-skill-1.4.1.zip) |
 
 ## Mobile apps
 
@@ -91,7 +91,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.0) | For Engine 7.3.2. Keep [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for projects on Engine 7.3.1. |
 | [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Wing 1.6.0 can build a local PC package with a full engine checkout. |
 | [Egret Game Server (EGS) 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.0) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.0) | Reuse table numbers, run a referee without a seat, place rooms across hosts and monitor capacity. The client uses Engine 7.3.1. [Install and upgrade](GameServer/release/README.md) |
-| [Egret Migrate 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.0) | New conversions target Engine 7.3.2 and preserve supported standalone KTX2 images declared in RES for the Web. Rebuilds keep their pinned engine. |
+| [Egret Migrate 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.1) | New conversions target Engine 7.4.0 and preserve supported standalone KTX2 images declared in RES for the Web. Rebuilds keep their pinned engine. |
 
 [All releases](https://github.com/cnedwin/Egret_rebuild/releases) · [Downloads and checksums](knowledge-base/en/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 
