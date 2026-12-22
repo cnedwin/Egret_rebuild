@@ -2461,7 +2461,7 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
   if (!(size > 0)) return undefined;
   const skin = size * 1e-4;
 
-  // Corners in one place are one corner, so that a corner's own faces never shade it.
+  // Corners in one place are one corner, so that a corner's own faces never shade it but where they rise in front of it.
   const all = groups.reduce((sum, { data }) => sum + data.positions.length / 3, 0);
   const places = numbered(all);
   const spot = (p: Float32Array, at: number): number => {
@@ -2533,8 +2533,8 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
       let room = 1;
       for (let k = 0; k < 3; k++) {
         const [at, u, v] = [i * 9 + k, tris[i * 9 + 3 + k]!, tris[i * 9 + 6 + k]!];
-        const low = cellOf(tris[at]! + Math.min(0, u, v), k);
-        const high = cellOf(tris[at]! + Math.max(0, u, v), k);
+        const low = cellOf(tris[at]! + Math.min(0, u, v) - skin, k);
+        const high = cellOf(tris[at]! + Math.max(0, u, v) + skin, k);
         boxes[i * 6 + k * 2] = low;
         boxes[i * 6 + k * 2 + 1] = high;
         room *= high - low + 1;
@@ -2572,6 +2572,15 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
   let far = size * 0.2;
   let work = 0;
   let mark = 0;
+  /** Whether a triangle rises over the plane a corner lies in, as a wall does over the floor it stands on. */
+  const rises = (triangle: number, id: number, nx: number, ny: number, nz: number): boolean => {
+    const o = triangle * 9;
+    const s = id * 7;
+    const foot = (tris[o]! - samples[s + 1]!) * nx + (tris[o + 1]! - samples[s + 2]!) * ny + (tris[o + 2]! - samples[s + 3]!) * nz;
+    const u = tris[o + 3]! * nx + tris[o + 4]! * ny + tris[o + 5]! * nz;
+    const v = tris[o + 6]! * nx + tris[o + 7]! * ny + tris[o + 8]! * nz;
+    return foot + Math.max(0, u, v) > 4 * skin;
+  };
   /** How much of its light a corner loses. The loops run millions of times: they make no arrays. */
   const darkness = (id: number): number => {
     const place = samples[id * 7]!;
@@ -2582,9 +2591,43 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
     nx /= l;
     ny /= l;
     nz /= l;
-    const ox = samples[id * 7 + 1]! + nx * skin;
-    const oy = samples[id * 7 + 2]! + ny * skin;
-    const oz = samples[id * 7 + 3]! + nz * skin;
+    let ox = samples[id * 7 + 1]! + nx * skin;
+    let oy = samples[id * 7 + 2]! + ny * skin;
+    let oz = samples[id * 7 + 3]! + nz * skin;
+    // In the crease itself a corner lies on the wall that rises from it, where a ray meets that wall or not as the
+    // rounding falls: it looks from just in front of the wall.
+    const here = (cellOf(ox, 0) * rows + cellOf(oy, 1)) * stacks + cellOf(oz, 2);
+    for (let at = starts[here]!; at < starts[here + 1]!; at++) {
+      const i = listed[at]!;
+      work++;
+      if (!rises(i, id, nx, ny, nz)) continue;
+      const o = i * 9;
+      const ux = tris[o + 3]!;
+      const uy = tris[o + 4]!;
+      const uz = tris[o + 5]!;
+      const vx = tris[o + 6]!;
+      const vy = tris[o + 7]!;
+      const vz = tris[o + 8]!;
+      const mx = uy * vz - uz * vy;
+      const my = uz * vx - ux * vz;
+      const mz = ux * vy - uy * vx;
+      const area = Math.hypot(mx, my, mz);
+      if (!area) continue;
+      const ax = ox - tris[o]!;
+      const ay = oy - tris[o + 1]!;
+      const az = oz - tris[o + 2]!;
+      const off = (ax * mx + ay * my + az * mz) / area;
+      if (off <= -1.5 * skin || off >= skin) continue;
+      // Beside the triangle, by more than a hair, is not on it.
+      const b = ((ay * vz - az * vy) * mx + (az * vx - ax * vz) * my + (ax * vy - ay * vx) * mz) / area;
+      const c = ((uy * az - uz * ay) * mx + (uz * ax - ux * az) * my + (ux * ay - uy * ax) * mz) / area;
+      const hair = 2 * skin * Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz));
+      if (b < -hair || c < -hair || b + c > area + 2 * hair) continue;
+      const step = (skin - off) / area;
+      ox += mx * step;
+      oy += my * step;
+      oz += mz * step;
+    }
     const cx = cellOf(ox, 0);
     const cy = cellOf(oy, 1);
     const cz = cellOf(oz, 2);
@@ -2647,7 +2690,7 @@ function occlude(groups: readonly { readonly parts: readonly PartData[]; readonl
           if (b < 0 || a + b > 1) continue;
           const t = (vx * qx + vy * qy + vz * qz) / det;
           if (t <= 0 || t >= near) continue;
-          if (own[i * 3] === place || own[i * 3 + 1] === place || own[i * 3 + 2] === place) continue;
+          if ((own[i * 3] === place || own[i * 3 + 1] === place || own[i * 3 + 2] === place) && !rises(i, id, nx, ny, nz)) continue;
           near = t;
           front = det > 0;
         }

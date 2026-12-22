@@ -2005,6 +2005,65 @@ test('occlusion darkens the creases the same on every build, leaves open faces a
   assert.ok(heavy.parts[0].colors.every(value => value === 1));
 });
 
+test('a corner in the crease itself is as dark as the crease, where parts touch and where one part bends in', () => {
+  /** The light each corner of a part keeps, for the faces that look one way. */
+  const seen = (part, way) => {
+    const p = part.positions;
+    const out = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const u = [0, 1, 2].map(k => p[i + 3 + k] - p[i + k]);
+      const v = [0, 1, 2].map(k => p[i + 6 + k] - p[i + k]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      if (n[way] < 0.99 * Math.hypot(...n)) continue;
+      for (let c = 0; c < 9; c += 3)
+        out.push({ at: [p[i + c], p[i + c + 1], p[i + c + 2]], light: part.colors[i + c] });
+    }
+    return out;
+  };
+  const build = shape => make(shape, { occlusion: 1, shade: 0 });
+  // A wall stands on a floor with its face over a row of the floor's corners: half of what either sees there is the other.
+  for (const split of [0.5, 0.13]) {
+    const { parts } = build(m => {
+      m.box(4, 0.1, 4, 0xffffff).at(0, -0.05, 0).split(0.13);
+      m.box(0.2, 4, 4, 0xffffff).at(-0.1, 2, 0).split(split);
+    });
+    const crease = [seen(parts[0], 1), seen(parts[1], 0)].map(list =>
+      list.filter(({ at: [x, y, z] }) => Math.abs(x) < 1e-4 && Math.abs(y) < 1e-4 && Math.abs(z) < 1.9)
+    );
+    for (const list of crease) {
+      assert.ok(list.length > 10);
+      for (const { at, light } of list) assert.ok(light > 0.35 && light < 0.7, `${at} keeps ${light} of its light`);
+    }
+  }
+  // Blocks of eight sides on one another, as `.on` leaves them, and a step cut out of one plate.
+  const stacked = build(m => {
+    const low = m.prism(1, 0.4, 0xffffff, 8).ground();
+    m.prism(0.6, 1, 0xffffff, 8).on(low);
+  });
+  const foot = seen(stacked.parts[1], 2).filter(({ at }) => at[1] < 0.41);
+  assert.ok(foot.length && foot.every(({ light }) => light < 0.7));
+  const step = build(m => {
+    m.extrude(
+      [
+        [0, 0],
+        [2, 0],
+        [2, 1],
+        [1, 1],
+        [1, 2],
+        [0, 2]
+      ],
+      2,
+      0xffffff
+    )
+      .split(0.4)
+      .move(1, 1, 0);
+  });
+  const tread = seen(step.parts[0], 1).filter(({ at }) => Math.abs(at[1] - 1) < 1e-4 && Math.abs(at[2]) < 0.9);
+  const [inner, outer] = [tread.filter(({ at }) => at[0] < 1.001), tread.filter(({ at }) => at[0] > 1.5)];
+  assert.ok(inner.length && inner.every(({ light }) => light < 0.7));
+  assert.ok(outer.length && outer.every(({ light }) => light > 0.95));
+});
+
 test('one option smooths the round parts of a model and leaves its edges and flat parts', () => {
   const shapes = m => {
     m.prism(0.5, 1, 0, 32).name('prism');
