@@ -357,11 +357,12 @@ async function seeIt(page, look, { dir, asked, tell, picture }) {
     model.notes.push(...found.notes);
   }
   if (asked.export) {
-    // Looked at once more: seconds have gone by, and the agent writes in the same folders.
-    const { file } = exportFile(dir, asked.export);
     const written = await page.evaluate(() => window.__wingLook.exportGlb());
     const bytes = bytesOf(written?.base64, GLB_BYTES);
     if (bytes?.subarray(0, 4).toString('latin1') === 'glTF') {
+      // Looked at once more, and only now that nothing is waited for before the file is written: the page took its time,
+      // and the agent writes in the same folders.
+      const { file } = exportFile(dir, asked.export);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       writeWhole(file, bytes);
       result.exported = {
