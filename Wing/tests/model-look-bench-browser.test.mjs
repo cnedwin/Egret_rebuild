@@ -147,6 +147,21 @@ export default function shut() {
   return root;
 }
 `,
+  'src/models/ring.ts': `import { createSphereGeometry3D, createStandardMaterial3D, createTorusGeometry3D, Mesh3D, Object3D } from '@egret/3d';
+/** A ball shut in another, and one in the hole of a ring, where its sides show it. */
+export function ring() {
+  const root = new Object3D();
+  const add = (name: string, geometry: any, y: number) => {
+    const mesh = new Mesh3D(geometry, createStandardMaterial3D());
+    mesh.name = name;
+    mesh.setPosition(0, y, 0);
+    root.addChild(mesh);
+  };
+  add('ring', createTorusGeometry3D({ radius: 0.5, tube: 0.1 }), 0.6);
+  add('stone', createSphereGeometry3D({ radius: 0.05 }), 0.6);
+  return root;
+}
+`,
   'src/models/lone.ts': `export class Lone {}
 export const SPEED = 3;
 `,
@@ -552,6 +567,22 @@ test('a look names a part no side shows, and holds a model to the budget of its 
   } finally {
     fs.rmSync(file, { force: true });
   }
+});
+
+test('a look with no time left for the model check says so, and is not lost', options, async () => {
+  const late = {
+    run: (job, work) => bench.run(job, (page, looked) => work(page, Object.assign(looked, { until: Date.now() })))
+  };
+  const seen = await look({ model: 'src/models/ring.ts', name: 'ring' }, { bench: late });
+  assert.equal(seen.ok, true, seen.error);
+  assert.ok(seen.picture);
+  assert.match(seen.models[0].notes.join('\n'), /model check left it out: its shape took too long/);
+  const whole = await look({ model: 'src/models/ring.ts', name: 'ring' }, { picture: false });
+  assert.doesNotMatch(whole.models[0].notes.join('\n'), /left it out|not looked at/);
+  assert.deepEqual(
+    whole.models[0].problems.filter(({ code }) => code === 'HIDDEN'),
+    []
+  );
 });
 
 test('what a look leaves out of its lists it says, and only that', options, async () => {

@@ -239,11 +239,11 @@ function slotBudgetsIn(dir) {
 
 /**
  * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The model may have
- * the `budget` of its slot, where one was found for it.
+ * the `budget` of its slot, where one was found for it. What is not checked by `until` is told as a note.
  */
-async function findingsOf(page, index, { name }, budget) {
+async function findingsOf(page, index, { name }, budget, until) {
   await page.evaluate(at => window.__wingLook.standIn(at), index);
-  const { models, reasons, error } = await checkModels(page, { budgets: budget ? { [name]: budget } : {} });
+  const { models, reasons, error } = await checkModels(page, { budgets: budget ? { [name]: budget } : {}, until });
   // A model of lines and points has nothing to check.
   const [found = { problems: [], notes: [] }] = models;
   const why = error ?? Object.values(reasons ?? {})[0];
@@ -362,9 +362,12 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   // A model is its slot's by its own name, or by that of its file: src/models/hero.ts makes what the slot `hero` shows.
   const budgets = slotBudgetsIn(dir);
   const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
+  // Several large models, or one without a graphics card, take the page's whole time to check. Half of what is left of
+  // it stays for the file and the picture.
+  const until = (Date.now() + look.until) / 2;
   for (const [index, model] of result.models.entries()) {
     const own = budgets[model.name] ?? (result.models.length === 1 ? budgets[slot] : undefined);
-    const found = await findingsOf(page, index, model, budget ?? own);
+    const found = await findingsOf(page, index, model, budget ?? own, until);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }

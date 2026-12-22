@@ -2719,7 +2719,7 @@ function budgetOf(budgets, slotId) {
 }
 
 /** Reads the models of the game in `page` and checks each: what was read, with its colours, and the reports. */
-async function readAndCheck(page, { budgets = {} } = {}) {
+async function readAndCheck(page, { budgets = {}, until: end = Infinity } = {}) {
   let read;
   let unread = {};
   try {
@@ -2738,12 +2738,13 @@ async function readAndCheck(page, { budgets = {} } = {}) {
   const gone = new AbortController();
   const leave = () => gone.abort();
   page.once?.('close', leave);
-  const shapes = await shapesOf(read, { signal: gone.signal });
+  const late = Number.isFinite(end) ? [AbortSignal.timeout(Math.max(0, Math.round(end - Date.now())))] : [];
+  const shapes = await shapesOf(read, { signal: AbortSignal.any([gone.signal, ...late]) });
   page.off?.('close', leave);
   if (gone.signal.aborted) return { read: [], models: [], error: 'the page closed while its models were checked' };
   const models = [];
   const looked = new Map();
-  const until = Date.now() + LOOKS_TIME;
+  const until = Math.min(end, Date.now() + LOOKS_TIME);
   for (const [index, shape] of shapes.entries()) {
     const { slotId } = read[index];
     if (typeof shape === 'string') {
@@ -2757,7 +2758,12 @@ async function readAndCheck(page, { budgets = {} } = {}) {
         looked.set(
           key,
           await page
-            .evaluate(seenParts, { slotId, parts: shape.suspects.map(({ part }) => part), faint: SEEN })
+            .evaluate(seenParts, {
+              slotId,
+              parts: shape.suspects.map(({ part }) => part),
+              faint: SEEN,
+              time: Math.min(8000, end - Date.now())
+            })
             .catch(() => null)
         );
       seen = looked.get(key) ?? null;
@@ -2771,11 +2777,12 @@ async function readAndCheck(page, { budgets = {} } = {}) {
 /**
  * Checks each model the game open in `page` shows, one by one: those it builds in code, by their shapes and by what
  * their sides show, and those of the files in its slots, by what they cost. `budgets` gives the triangles a slot may
- * have (`slotBudgets`); the larger of it and the kit model's own holds. Resolves with the reports, the slots it did
- * not check (`omitted`) and why (`reasons`), and with `error` when the page could not be read. Never throws.
+ * have (`slotBudgets`); the larger of it and the kit model's own holds. What is not done by `until`, a time of
+ * `Date.now()`, is left out, and the answer says so. Resolves with the reports, the slots it did not check (`omitted`) and why
+ * (`reasons`), and with `error` when the page could not be read. Never throws.
  */
-export async function checkModels(page, { budgets = {} } = {}) {
-  const { read: _read, ...checked } = await readAndCheck(page, { budgets });
+export async function checkModels(page, { budgets = {}, until } = {}) {
+  const { read: _read, ...checked } = await readAndCheck(page, { budgets, until });
   return checked;
 }
 
