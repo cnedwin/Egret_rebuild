@@ -461,14 +461,17 @@ function inspect(model) {
       parts.map(part => part.corners),
       limit
     );
-    if (thin.share >= 0.01) {
-      const most = [...new Set(thin.parts.map(({ index }) => `\`${parts[index].name}\``))];
-      notes.push(
-        `${Math.round(thin.share * 100)} % of its surface is thinner than ${length(limit)}, a hundredth of its size; the thinnest is ${length(thin.thinnest)} at ${place(thin.at)}${
-          parts.length > 1 ? `. Most of it: ${list(most.slice(0, 4))}` : ''
-        }.`
-      );
-    }
+    const amount = thin.share < 0.01 ? 0 : Math.round(thin.share * 100);
+    const most = [...new Set(thin.parts.map(({ index }) => `\`${parts[index].name}\``))];
+    model.thin = {
+      amount,
+      text:
+        amount === 0
+          ? ''
+          : `${amount} % of its surface is thinner than ${length(limit)}, a hundredth of its size; the thinnest is ${length(thin.thinnest)} at ${place(thin.at)}${
+              parts.length > 1 ? `. Most of it: ${list(most.slice(0, 4))}` : ''
+            }. Nothing needs doing where a part is meant to be thin, as cloth, fur, bars and sheet metal are.`
+    };
   }
   // The check says this of a kit's own model, which has one place to stand.
   if (!model.kit) {
@@ -477,10 +480,6 @@ function inspect(model) {
     else if (box.min[1] > 0.02 * height)
       notes.push(`Its lowest point is ${length(box.min[1])} above the floor, y = 0.`);
   }
-  if (model.buildMs > 1000)
-    notes.push(
-      `It takes ${plural(model.buildMs, 'ms', 'ms')} to make each time the game starts. \`export\` bakes it to a .glb, and tells what the file does not hold.`
-    );
 }
 
 /**
@@ -590,6 +589,7 @@ async function make(request) {
         materials: model.materials,
         buildMs: model.buildMs,
         parts: partsTold(model),
+        thin: model.thin,
         clips: model.clips.map(clip => ({ name: String(clip.name), duration: clip.duration })),
         notes: [...(model.kit?.notes ?? []).map(String), ...model.notes]
       })),

@@ -10,6 +10,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import test from 'node:test';
 import { benchBrowserOptions, openBench } from '../server/model-look-browser.mjs';
+import { MODULE_URL, mostlyIn } from '../server/model-look-bundle.mjs';
 import { LOOK_USAGE, askForLook, requestFrom } from '../server/model-look-client.mjs';
 import { answerMessage, lookServerConfig } from '../server/model-look-mcp.mjs';
 import { THIN_SHARE, looseIn, piecesOf, thinPlaces } from '../server/model-look-measure.mjs';
@@ -327,6 +328,32 @@ test('the textures of a model are one line: how many, the memory they take, and 
   assert.doesNotMatch(of([]), /texture/);
 });
 
+test('most of the time of a model is told by the innermost function of the game that half of it is spent in', () => {
+  const frame = (url, lineNumber) => ({ url, lineNumber, columnNumber: 0 });
+  const own = line => frame(`https://look.invalid${MODULE_URL}`, line);
+  const engine = frame('https://look.invalid/engine/egret3d.mjs', 9);
+  const nodes = [
+    { id: 1, hitCount: 40, callFrame: frame('', 0), children: [2, 8] },
+    // knight() calls paint(), which calls noise() and the engine; bolts() beside it is short.
+    { id: 2, hitCount: 0, callFrame: own(10), children: [3, 7] },
+    { id: 3, hitCount: 10, callFrame: own(20), children: [4, 5] },
+    { id: 4, hitCount: 30, callFrame: own(30) },
+    { id: 5, hitCount: 30, callFrame: engine, children: [6] },
+    { id: 6, callFrame: own(20) },
+    { id: 7, hitCount: 30, callFrame: own(40) },
+    { id: 8, hitCount: 500, callFrame: engine }
+  ];
+  let asked = 0;
+  const where = (line, column) => (asked++, { file: 'src/knight.ts', line, column });
+  assert.deepEqual(mostlyIn({ nodes }, where), { file: 'src/knight.ts', line: 21, share: 0.7 });
+  // Each place is looked up once, however many samples were taken in it: a look-up reads the module.
+  assert.equal(asked, 4);
+  assert.equal(
+    mostlyIn({ nodes }, () => null),
+    null
+  );
+});
+
 /** A bench whose page makes a model of so many milliseconds and answers a picture, as the bench's own page would. */
 const pageOf = (model, drawn = {}) => ({
   run: async (_, work) => {
@@ -350,6 +377,40 @@ test('a picture larger than there is, or that shows nothing of the model, says s
   assert.equal(await notes({ size: 960 }, pageOf({})), '');
   assert.match(await notes({ size: 1200 }, pageOf({})), /The picture is 960 pixels, the most there is, and not 1200/);
   assert.match(await notes({ at: [0, 9, 0] }, pageOf({}, { notes: ['It looks past knight.'] })), /^It looks past/);
+});
+
+test('one bench tells advice once for a model, and again when what it is about has grown a good deal', async t => {
+  const dir = game(t);
+  let model;
+  const lent = await lendModelLook(dir, {
+    bench: idleBench(),
+    look: (folder, request, options) => lookAtModel(folder, request, { ...options, bench: pageOf(model) })
+  });
+  t.after(() => lent.close());
+  const thin = amount => ({ amount, text: amount ? `${amount} % is thin.` : '' });
+  const told = async (percent, buildMs, name = 'knight', file = 'src/models/knight.ts') => {
+    model = { name, thin: thin(percent), buildMs };
+    const { text } = await lent.look({ model: file });
+    return [/(\d+) % is thin/.exec(text)?.[1] ?? '', /It takes ([\d,]+) ms/.exec(text)?.[1] ?? ''].join(' ');
+  };
+  assert.equal(await told(12, 1200), '12 1,200');
+  assert.match((await lent.look({ model: 'src/models/knight.ts' })).text, /made in 1200 ms\.$/);
+  // The same model by its whole path; the time differs from look to look with what else the machine does.
+  assert.equal(await told(21, 1700, 'knight', path.join(dir, 'src', 'models', 'knight.ts')), ' ');
+  assert.equal(await told(22, 1800), '22 1,800');
+  assert.equal(await told(23, 1900), ' ');
+  // Another model of the module is another thing to advise on.
+  assert.equal(await told(23, 1900, 'shield'), '23 1,900');
+  // What was mended and comes back is told again, though it is less than what was told before.
+  assert.equal(await told(0, 900), ' ');
+  assert.equal(await told(12, 1400), '12 1,400');
+  // A look on its own has nothing it said before.
+  for (let i = 0; i < 2; i++) {
+    const alone = describeLook(await lookAtModel(dir, { model: 'src/models/knight.ts' }, { bench: pageOf(model) }));
+    assert.match(alone, /12 % is thin\./);
+    assert.match(alone, /It takes 1,400 ms to make .* Up to 1,000 ms nothing needs doing/);
+    assert.doesNotMatch(alone, /Told again/);
+  }
 });
 
 test('the size of a JPEG is read from its header, and anything else is none', () => {

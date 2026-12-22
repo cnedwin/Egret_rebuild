@@ -180,6 +180,19 @@ export function painted() {
   return root;
 }
 `,
+  'src/models/slow.ts': `import { createBoxGeometry3D } from '@egret/3d';
+function polish() {
+  const until = performance.now() + 1300;
+  let turns = 0;
+  while (performance.now() < until) turns++;
+  return turns;
+}
+/** A sheet that takes its time. */
+export function slow() {
+  polish();
+  return createBoxGeometry3D({ width: 1, height: 1, depth: 0.004 });
+}
+`,
   'src/models/ring.ts': `import { createSphereGeometry3D, createStandardMaterial3D, createTorusGeometry3D, Mesh3D, Object3D } from '@egret/3d';
 /** A ball shut in another, and one in the hole of a ring, where its sides show it. */
 export function ring() {
@@ -566,6 +579,18 @@ test('the textures of a model are counted once each, with those that come when i
   ]);
   assert.match(describeLook(seen), /^ {2}4 textures, 45 KB on the graphics card with mip levels: 2 of 64 × 64, /m);
   assert.deepEqual((await look({ model: 'src/models/cube.ts' }, { picture: false })).models[0].textures, []);
+});
+
+test('a slow and a thin model are advised on: what takes the time, and when nothing needs doing', options, async () => {
+  const text = describeLook(await look({ model: 'src/models/slow.ts' }, { picture: false }));
+  assert.match(
+    text,
+    /- \d\d % of its surface is thinner than 0\.01, .* Nothing needs doing where a part is meant to be thin/
+  );
+  assert.match(
+    text,
+    /- It takes 1,[3-9]\d\d ms to make .* (?:9\d|100) % of that goes into the function at src\/models\/slow\.ts:2\. Up to 1,000 ms/
+  );
 });
 
 test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
