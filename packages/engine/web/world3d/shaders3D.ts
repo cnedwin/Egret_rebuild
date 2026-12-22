@@ -295,11 +295,11 @@ void main() {
     vNormal = normalMatrix * normal;
     vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
     vUv1 = aUv1;
-    // The winding is turned for uModel. Where an instance or the bones mirror as well, the handedness is 4 more, which
-    // tells the fragment stage.
+    // The winding is turned for uModel. Where an instance or the bones mirror as well, the handedness is 64 more,
+    // which tells the fragment stage: far enough that no sample beside a triangle mistakes one for the other.
     float winding = 0.0;
     #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
-    if (sign(determinant(mat3(model))) * sign(determinant(mat3(uModel))) < 0.0) winding = 4.0;
+    if (sign(determinant(mat3(model))) * sign(determinant(mat3(uModel))) < 0.0) winding = 64.0;
     #endif
     #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
     // The tangent is laid out as the corners are.
@@ -393,7 +393,7 @@ const float PI = 3.141592653589793;
 #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
     // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
-    bool nearSide = uLines > 0.5 || gl_FrontFacing != (vTangent.w > 2.0);
+    bool nearSide = uLines > 0.5 || gl_FrontFacing != (vTangent.w > 32.0);
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
     // This normal faces the viewer: from behind, the side the tangents were made for is the other one.
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
@@ -414,18 +414,19 @@ vec3 surfaceNormal() {
     vec3 dp1 = dFdx(vWorldPosition), dp2 = dFdy(vWorldPosition);
     vec2 duv1 = dFdx(vUv), duv2 = dFdy(vUv);
     #ifdef USE_TANGENT
-    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to the
-    // normal of that side, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to the normal of
+    // that side, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
+    // A part without a mapping, joined to others, has tangents of no length.
     vec3 front = n * facing;
     vec3 along = vTangent.xyz - front * dot(front, vTangent.xyz);
     float extent = dot(along, along);
     if (extent > 0.0) {
         along *= inversesqrt(extent);
-        vec3 across = cross(front, along) * ((vTangent.w > 2.0 ? vTangent.w - 4.0 : vTangent.w) < 0.0 ? -1.0 : 1.0);
-        return normalize(mat3(along, across, front) * mapped) * facing;
-    }
-    // A part without a mapping, joined to others, has tangents of no length.
+        vec3 across = cross(front, along) * ((vTangent.w > 32.0 ? vTangent.w - 64.0 : vTangent.w) < 0.0 ? -1.0 : 1.0);
+        n = normalize(mat3(along, across, front) * mapped) * facing;
+    } else
     #endif
+    {
     // Derive a cotangent frame from screen-space derivatives. It lies the same way seen from either side, where a
     // bump seen from behind is a dent: there the slopes are turned round, as with tangents.
     mapped.xy *= nearSide ? 1.0 : -1.0;
@@ -439,6 +440,7 @@ vec3 surfaceNormal() {
     float invmax = changes && reach > 0.0 ? inversesqrt(reach) : 0.0;
     t *= invmax; b *= invmax;
     n = normalize(mat3(t, b, n) * mapped);
+    }
     #endif
     return n;
 }

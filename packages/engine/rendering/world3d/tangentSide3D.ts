@@ -128,52 +128,155 @@ export function tangentsTurn3D(geometry: Geometry3D, map: Texture3D | undefined)
   return turnOf3D(side.against, map);
 }
 
-/** Triangles of a range that a file writes alike: `corners` from its start, or all of them. */
+/** Triangles of a range that a file writes alike. */
 export interface TangentPiece3D {
+  /** The corners from the start of the range, or all of them. */
   readonly corners: readonly number[] | undefined;
-  /** Drawn by their tangents, and with a file that has them. */
+  /** Tells these corners from others of the same range. */
+  readonly key: string;
+  /** Whether a file has the tangents of these triangles. */
   readonly tangents: boolean;
-  /** Without them, whether they pointed the green against growing `v`. */
-  readonly against: boolean;
+  /** How a file without them turns the normal map; undefined where the picture as it is will do. */
+  readonly turn: TangentTurn3D | undefined;
 }
 /**
- * The corners `start` to `start + count` of a geometry with tangents, parted by what a file has to say about each
- * triangle. Where it has the tangents (`kept`), triangles whose tangents have no length do without. Where it has not,
- * those that point the green against growing `v` stand apart from the others.
+ * What the triangle at a corner shows of a normal map when its faces are flat: relief that its tangents point along
+ * growing `v` (1) or against it (-1), relief as without tangents (0), or nothing that tells (undefined).
+ */
+function flatSide({ position, tangent, uv, index }: Framed, at: number): number | undefined {
+  const p = position.data,
+    t = tangent.data,
+    c = uv.data,
+    i = index ? index[at]! : at,
+    j = index ? index[at + 1]! : at + 1,
+    k = index ? index[at + 2]! : at + 2,
+    v1 = c[2 * j + 1]! - c[2 * i + 1]!,
+    v2 = c[2 * k + 1]! - c[2 * i + 1]!;
+  if (!(v1 || v2 || c[2 * j]! - c[2 * i]! || c[2 * k]! - c[2 * i]!)) return undefined;
+  const sum = (n: number): number => t[4 * i + n]! + t[4 * j + n]! + t[4 * k + n]!,
+    tx = sum(0),
+    ty = sum(1),
+    tz = sum(2);
+  if (tx === 0 && ty === 0 && tz === 0) return 0;
+  const ax = p[3 * j]! - p[3 * i]!,
+    ay = p[3 * j + 1]! - p[3 * i + 1]!,
+    az = p[3 * j + 2]! - p[3 * i + 2]!,
+    bx = p[3 * k]! - p[3 * i]!,
+    by = p[3 * k + 1]! - p[3 * i + 1]!,
+    bz = p[3 * k + 2]! - p[3 * i + 2]!,
+    nx = ay * bz - az * by,
+    ny = az * bx - ax * bz,
+    nz = ax * by - ay * bx;
+  // The bitangent in the middle of the face beside the gradient of v.
+  const beside =
+    (ny * tz - nz * ty) * (v1 * (by * nz - bz * ny) + v2 * (ny * az - nz * ay)) +
+    (nz * tx - nx * tz) * (v1 * (bz * nx - bx * nz) + v2 * (nz * ax - nx * az)) +
+    (nx * ty - ny * tx) * (v1 * (bx * ny - by * nx) + v2 * (nx * ay - ny * ax));
+  return Math.sign(beside) * (sum(3) < 0 ? -1 : 1) || undefined;
+}
+/**
+ * The corners `start` to `start + count` of a geometry, parted by what a file has to say about each triangle. Where it
+ * has the tangents (`kept`), triangles whose tangents have no length do without. Where it has not, those that need the
+ * green of the normal map turned stand apart from the others. `map` is the base map.
  */
 export function tangentPieces3D(
   geometry: Geometry3D,
   start: number,
   count: number,
-  kept: boolean
+  kept: boolean,
+  map: Texture3D | undefined
 ): readonly TangentPiece3D[] {
   const data = framed(geometry);
-  if (data === undefined) return [{ corners: undefined, tangents: kept, against: false }];
-  const t = data.tangent.data,
-    corner = (at: number): number => 4 * (data.index ? data.index[at]! : at),
-    long = (at: number): boolean => {
-      const i = corner(at);
-      return t[i] !== 0 || t[i + 1] !== 0 || t[i + 2] !== 0;
-    },
+  if (data === undefined) return [{ corners: undefined, key: '', tangents: kept, turn: kept ? undefined : NO_TURN3D }];
+  const { tangent, uv, index } = data,
+    t = tangent.data,
+    c = uv.data,
+    vertex = (at: number): number => (index ? index[at]! : at),
     first: number[] = [],
     second: number[] = [],
-    neither: number[] = [];
+    neither: number[] = [],
+    turns = [turnOf3D(true, map), NO_TURN3D, turnOf3D(false, map)] as const;
+  let bumps = false,
+    red = false;
   for (let at = 0; at + 2 < count; at += 3) {
-    const here = start + at,
-      side = kept ? (long(here) || long(here + 1) || long(here + 2) ? 1 : -1) : sideAt(data, here);
-    (side > 0 ? first : side < 0 ? second : neither).push(at, at + 1, at + 2);
+    const here = start + at;
+    let into = first;
+    if (kept) {
+      const corners = [vertex(here), vertex(here + 1), vertex(here + 2)] as const;
+      if (corners.every(v => t[4 * v] === 0 && t[4 * v + 1] === 0 && t[4 * v + 2] === 0)) {
+        into = second;
+        bumps ||= corners.some(v => c[2 * v] !== c[2 * corners[0]] || c[2 * v + 1] !== c[2 * corners[0] + 1]);
+      }
+    } else {
+      const side = flatSide(data, here),
+        turn = side === undefined ? undefined : turns[side + 1]!;
+      into = turn === undefined ? neither : turn.green ? second : first;
+      red ||= turn?.red === true;
+    }
+    into.push(at, at + 1, at + 2);
   }
-  // A triangle that says nothing has no relief to turn.
-  if (neither.length) (second.length > first.length ? second : first).push(...neither);
-  const piece = (corners: readonly number[], other: boolean): TangentPiece3D => ({
-    corners: corners.length < count ? corners : undefined,
-    tangents: kept && !other,
-    against: !kept && other
-  });
+  if (neither.length > 0) {
+    const into = second.length > first.length ? second : first;
+    for (const corner of neither) into.push(corner);
+  }
+  const mirrored = turns[0].green !== true,
+    part = (corners: readonly number[], other: boolean): TangentPiece3D => ({
+      corners: corners.length < count ? corners : undefined,
+      key: [kept, mirrored, other].join(':'),
+      tangents: kept && !other,
+      // Triangles without a mapping show no relief, and take the picture that the others need.
+      turn: kept
+        ? other && (bumps || first.length === 0)
+          ? NO_TURN3D
+          : undefined
+        : TURNS[(red ? 1 : 0) | (other ? 2 : 0)]!
+    });
   return [
-    ...(first.length || !second.length ? [piece(first, false)] : []),
-    ...(second.length ? [piece(second, true)] : [])
+    ...(first.length > 0 || second.length === 0 ? [part(first, false)] : []),
+    ...(second.length > 0 ? [part(second, true)] : [])
   ];
+}
+/**
+ * `tangents` with one for every vertex, as a file has to have: a vertex without takes that of another corner of a
+ * triangle, as it is drawn, and lies across its normal where none has one.
+ */
+export function wholeTangents3D(
+  tangents: Float32Array,
+  normals: Float32Array,
+  index: ArrayLike<number> | undefined
+): Float32Array {
+  const count = tangents.length / 4,
+    long = (v: number): boolean => tangents[4 * v] !== 0 || tangents[4 * v + 1] !== 0 || tangents[4 * v + 2] !== 0,
+    out = tangents.slice(),
+    laid = new Uint8Array(count),
+    corners = index ? index.length : count;
+  const lay = (v: number, x: number, y: number, z: number, w: number): void => {
+    const nx = normals[3 * v]!,
+      ny = normals[3 * v + 1]!,
+      nz = normals[3 * v + 2]!,
+      along = (x * nx + y * ny + z * nz) / (nx * nx + ny * ny + nz * nz || 1),
+      flat = [x - nx * along, y - ny * along, z - nz * along];
+    if (!(Math.hypot(...flat) > 1e-6)) return;
+    out.set([...flat, w], 4 * v);
+    laid[v] = 1;
+  };
+  for (let at = 0; at + 2 < corners; at += 3)
+    for (let a = 0; a < 3; a++) {
+      const v = index ? index[at + a]! : at + a;
+      for (let b = 1; b < 3 && !(laid[v] || long(v)); b++) {
+        const from = index ? index[at + ((a + b) % 3)]! : at + ((a + b) % 3);
+        if (long(from))
+          lay(v, tangents[4 * from]!, tangents[4 * from + 1]!, tangents[4 * from + 2]!, tangents[4 * from + 3]!);
+      }
+    }
+  for (let v = 0; v < count; v++) {
+    if (laid[v] || long(v)) continue;
+    const x = Math.abs(normals[3 * v]!);
+    // Across the normal, from the axis that is farther from it.
+    if (x < Math.hypot(normals[3 * v + 1]!, normals[3 * v + 2]!)) lay(v, 1, 0, 0, tangents[4 * v + 3]!);
+    else lay(v, 0, 1, 0, tangents[4 * v + 3]!);
+  }
+  return out;
 }
 
 /** The vertices of a part of a joined geometry, as the batch and the builder hold them. */

@@ -919,9 +919,9 @@ test('WB07 normal-mapped surfaces build the bitangent from the handedness, turne
         assert.match(vertex, /determinant\(mat3\(model\)\) < 0\.0/);
         assert.match(
           fragment,
-          /vec3 across = cross\(front, along\) \* \(\(vTangent\.w > 2\.0 \? vTangent\.w - 4\.0 : vTangent\.w\) < 0\.0/
+          /vec3 across = cross\(front, along\) \* \(\(vTangent\.w > 32\.0 \? vTangent\.w - 64\.0 : vTangent\.w\) < 0\.0/
         );
-        assert.match(fragment, /return normalize\(mat3\(along, across, front\) \* mapped\) \* facing;/);
+        assert.match(fragment, /n = normalize\(mat3\(along, across, front\) \* mapped\) \* facing;/);
       } finally {
         renderer.dispose();
       }

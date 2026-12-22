@@ -23,7 +23,8 @@ import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { crc32Of3D } from './Png3D.js';
-import { NO_TURN3D, tangentPieces3D, turnOf3D } from './tangentSide3D.js';
+import { tangentPieces3D, wholeTangents3D } from './tangentSide3D.js';
+import type { TangentPiece3D } from './tangentSide3D.js';
 import { Trail3D } from './Trail3D.js';
 import { VolumetricFog3D } from './VolumetricFog3D.js';
 
@@ -113,22 +114,6 @@ function unit(values: Float32Array, size: number, parts: number, fallback: reado
   return out;
 }
 
-/** `tangents` with those of no length laid across the normal of their vertex: a file has no word for them. */
-function laid(tangents: Float32Array, normals: Float32Array): Float32Array {
-  let out = tangents;
-  for (let i = 0, n = 0; i < tangents.length; i += 4, n += 3) {
-    if (tangents[i] !== 0 || tangents[i + 1] !== 0 || tangents[i + 2] !== 0) continue;
-    if (out === tangents) out = tangents.slice();
-    const x = normals[n]!,
-      y = normals[n + 1]!,
-      z = normals[n + 2]!;
-    // Across the normal and the axis that is farthest from it.
-    if (Math.abs(x) < Math.hypot(y, z)) out.set([0, z, -y], i);
-    else out.set([-z, 0, x], i);
-  }
-  return out;
-}
-
 /**
  * The keys of a curve of rotations with every value made one long and its tangents divided by the same, and whether the
  * values were equally long: the engine makes what it reads off a curve one long, so the curve is then the same one.
@@ -188,6 +173,8 @@ class GlbExporter3D {
   readonly #meshes = new Map<string, number>();
   readonly #vertices = new Map<string, number>();
   readonly #influences = new Map<string, Record<string, number>>();
+  /** Whether tangents have a vertex of no length, by their numbers. */
+  readonly #gapped = new Map<ArrayLike<number>, boolean>();
   readonly #targets = new Map<string, GlbEntry3D[]>();
   readonly #indices = new Map<string, number>();
   /** The accessors that stand for a first set of texture coordinates a geometry does not have, by its vertices. */
@@ -244,16 +231,18 @@ class GlbExporter3D {
   }
   /**
    * The accessor of an attribute, written once however many geometries share it. Tangents that are `turned` have the
-   * other handedness, and where they have no length lie across the `normal`.
+   * other handedness. Those with a vertex of no length are made whole for the `geometry` that has them.
    */
-  #vertex(name: string, attribute: Attribute3D, turned = false, normal?: Attribute3D): number {
-    const key = [name, this.#id(attribute), turned, normal && this.#id(normal)].join(':');
+  #vertex(name: string, attribute: Attribute3D, turned = false, geometry?: Geometry3D): number {
+    const gaps = geometry !== undefined && this.#gaps(attribute),
+      key = [name, this.#id(attribute), turned, gaps && this.#id(geometry)].join(':');
     let index = this.#vertices.get(key);
     if (index !== undefined) return index;
     let values = floats(attribute);
     if (name === 'normal') values = unit(values, 3, 3, [0, 1, 0]);
     else if (name === 'tangent') {
-      values = unit(normal ? laid(values, floats(normal)) : values, 4, 3, [1, 0, 0]);
+      if (gaps) values = wholeTangents3D(values, floats(geometry.getAttribute('normal')!), geometry.index?.data);
+      values = unit(values, 4, 3, [1, 0, 0]);
       // The fourth number is a side, -1 or 1, and nothing between.
       if (values.some((value, i) => i % 4 === 3 && Math.abs(value) !== 1 && Number.isFinite(value)))
         values = values.map((value, i) => (i % 4 === 3 ? (value < 0 ? -1 : 1) : value));
@@ -265,6 +254,16 @@ class GlbExporter3D {
     });
     this.#vertices.set(key, index);
     return index;
+  }
+  /** Whether tangents have a vertex of no length: a file has no word for that. */
+  #gaps({ data }: Attribute3D): boolean {
+    let gaps = this.#gapped.get(data);
+    if (gaps === undefined) {
+      gaps = false;
+      for (let i = 0; i < data.length && !gaps; i += 4) gaps = data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 0;
+      this.#gapped.set(data, gaps);
+    }
+    return gaps;
   }
   /** Which bones, of a skeleton of `bones`, move each vertex and by how much. */
   #influence(geometry: Geometry3D, bones: number): Record<string, number> {
@@ -357,16 +356,17 @@ class GlbExporter3D {
     }
     return targets;
   }
-  /** The accessor of `count` corners from `start`, or of those of them that `piece` lists, the `part`th of them. */
-  #index(geometry: Geometry3D, start: number, count: number, piece?: readonly number[], part = 0): number {
-    const key = [this.#id(geometry), start, count, piece && part].join(':');
+  /** The accessor of `count` corners from `start`, or of those of them that `piece` lists. */
+  #index(geometry: Geometry3D, start: number, count: number, piece?: TangentPiece3D): number {
+    const corners = piece?.corners,
+      key = [this.#id(geometry), start, count, corners && piece?.key].join(':');
     let index = this.#indices.get(key);
     if (index !== undefined) return index;
     const data = geometry.index?.data,
       vertices = geometry.vertexCount,
-      values = createIndexArray3D(vertices, piece?.length ?? count);
+      values = createIndexArray3D(vertices, corners?.length ?? count);
     for (let i = 0; i < values.length; i++) {
-      const at = start + (piece ? piece[i]! : i),
+      const at = start + (corners ? corners[i]! : i),
         vertex = data ? data[at]! : at;
       // Positions may have been replaced by fewer after the index was checked.
       if (vertex >= vertices) throw glbInvalid('index out of range');
@@ -376,7 +376,20 @@ class GlbExporter3D {
     this.#indices.set(key, index);
     return index;
   }
-  #attributes(geometry: Geometry3D, material: Material3D | null, bones: number): Record<string, number> {
+  /** Whether the tangents of a geometry can stand in a file. Without normals, which ask for flat faces, they mean nothing. */
+  #keeps(geometry: Geometry3D, material: Material3D | null): boolean {
+    return (
+      !material?.flatShading &&
+      this.#usable(geometry, 'normal') !== undefined &&
+      this.#usable(geometry, 'tangent') !== undefined
+    );
+  }
+  #attributes(
+    geometry: Geometry3D,
+    material: Material3D | null,
+    bones: number,
+    tangents: boolean
+  ): Record<string, number> {
     const written: Record<string, number> = {},
       called = glbCalled('geometry', geometry.name, true),
       write = (name: string): void => {
@@ -387,14 +400,13 @@ class GlbExporter3D {
     // A glTF without normals is drawn with flat faces, which is how it says that a material asks for them.
     if (!material?.flatShading) {
       write('normal');
-      const tangent = written.NORMAL === undefined ? undefined : this.#usable(geometry, 'tangent');
       // Tangents say which way the green of a normal map points, so they are written for the material.
-      if (tangent)
+      if (tangents)
         written.TANGENT = this.#vertex(
           'tangent',
-          tangent,
+          geometry.getAttribute('tangent')!,
           material?.normalMap !== undefined && material.invertNormalMapY,
-          geometry.getAttribute('normal')
+          geometry
         );
     }
     write('uv');
@@ -451,20 +463,15 @@ class GlbExporter3D {
         count = Math.trunc(Math.min(range.count, geometry.drawCount - start) / 3) * 3;
       if (material === undefined) throw glbInvalid('material');
       if (!(count > 0)) continue;
-      const all = this.#attributes(geometry, material, bones),
-        kept = all.TANGENT !== undefined,
-        bumps = material?.normalMap !== undefined,
+      const kept = this.#keeps(geometry, material),
         // A file cannot say of one primitive that some of its triangles do without the tangents of the others, or that
         // the green of a normal map points two ways.
-        pieces = bumps
-          ? tangentPieces3D(geometry, start, count, kept)
-          : [{ corners: undefined, tangents: kept, against: false }],
-        targets = geometry.morphTargets.length > 0 ? { targets: this.#morphs(geometry, all.NORMAL !== undefined) } : {};
-      pieces.forEach(({ corners, tangents, against }, part) => {
-        const attributes = { ...all };
-        if (kept && !tangents) delete attributes.TANGENT;
-        const turn = bumps && !kept && this.#usable(geometry, 'tangent') ? turnOf3D(against, material.map) : NO_TURN3D;
-        if (turn.red)
+        pieces =
+          material?.normalMap === undefined ? [undefined] : tangentPieces3D(geometry, start, count, kept, material.map);
+      for (const piece of pieces) {
+        const attributes = this.#attributes(geometry, material, bones, piece?.tangents ?? kept),
+          turn = piece?.turn;
+        if (turn?.red)
           this.#lose(
             'attribute',
             geometry.name,
@@ -475,19 +482,21 @@ class GlbExporter3D {
           );
         primitives.push({
           attributes,
-          indices: this.#index(geometry, start, count, corners, part),
+          indices: this.#index(geometry, start, count, piece),
           material: this.#materials.index(
             material,
             attributes.TEXCOORD_0 !== undefined && attributes.TEXCOORD_0 !== this.#blanks.get(geometry.vertexCount),
             attributes.TEXCOORD_1 !== undefined,
             // A file without tangents points the green of a normal map against growing v. The engine points it as the
             // material says, or as tangents do that the file leaves out.
-            bumps && !tangents && material.invertNormalMapY === turn.green
+            turn !== undefined && material?.invertNormalMapY === turn.green
           ),
           mode: 4,
-          ...targets
+          ...(geometry.morphTargets.length > 0
+            ? { targets: this.#morphs(geometry, attributes.NORMAL !== undefined) }
+            : {})
         });
-      });
+      }
     }
     if (primitives.length === 0) return lose('it has no triangles.');
     const key = JSON.stringify([primitives, geometry.name]);

@@ -415,9 +415,9 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
-    // The winding is turned for object.model. Where an instance or the bones mirror as well, the handedness is 4 more,
-    // which tells the fragment stage.
-    let winding = ${!f.billboard && (f.skinning || f.instancing || f.skinInstancing) ? 'select(0.0, 4.0, sign(determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz))) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) < 0.0)' : '0.0'};
+    // The winding is turned for object.model. Where an instance or the bones mirror as well, the handedness is 64 more,
+    // which tells the fragment stage: far enough that no sample beside a triangle mistakes one for the other.
+    let winding = ${!f.billboard && (f.skinning || f.instancing || f.skinInstancing) ? 'select(0.0, 64.0, sign(determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz))) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) < 0.0)' : '0.0'};
     ${
       f.tangent && f.billboard
         ? /* wgsl */ `// The tangent is laid out as the corners are.
@@ -615,7 +615,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     // Implicit-derivative operations run first, before any non-uniform control flow.
     surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
     // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
-    let nearSide = object.normal2.w > 0.5 || frontFacing != (input.tangent.w > 2.0);
+    let nearSide = object.normal2.w > 0.5 || frontFacing != (input.tangent.w > 32.0);
     let dpx = dpdx(input.worldPosition);
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);
@@ -713,7 +713,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let along = input.tangent.xyz - front * dot(front, input.tangent.xyz);
     let extent = dot(along, along);
     if (extent > 0.0) {
-        let handedness = select(input.tangent.w, input.tangent.w - 4.0, input.tangent.w > 2.0);
+        let handedness = select(input.tangent.w, input.tangent.w - 64.0, input.tangent.w > 32.0);
         let unit = along * inverseSqrt(extent);
         let across = cross(front, unit) * select(1.0, -1.0, handedness < 0.0);
         n = normalize(mat3x3f(unit, across, front) * mapped) * facing;

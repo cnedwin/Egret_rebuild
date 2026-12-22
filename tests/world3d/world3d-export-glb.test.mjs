@@ -23,11 +23,14 @@ import {
   Texture3D,
   createAnimationClip3D,
   createBoxGeometry3D,
+  createCylinderGeometry3D,
   createCustomShader3D,
+  createGeometry3D,
   createGeometryBuilder3D,
   createGlassMaterial3D,
   createMatcapMaterial3D,
   createPhongMaterial3D,
+  createPlaneGeometry3D,
   createSdfRig3D,
   createSphereGeometry3D,
   createSprite3D,
@@ -345,6 +348,106 @@ test('EG15 the relief of a normal map comes back the same way up, with the tange
   assert.deepEqual(await told(smooth, across), [], 'without tangents the file is right by itself');
   across.repeat.set([1, -1]);
   assert.deepEqual(await told(framed, across), []);
+
+  // One geometry drawn flat by one mesh and smooth by another keeps a list of triangles for each.
+  const palette = createGeometryBuilder3D()
+      .add(still)
+      .add(createPlaneGeometry3D())
+      .add(ofFile, { position: [3, 0, 0] })
+      .build(),
+    end = still.vertexCount + 4,
+    smoothOne = createStandardMaterial3D({ normalMap, vertexColors: true });
+  for (const order of [
+    [flat, smoothOne],
+    [smoothOne, flat]
+  ]) {
+    const both = new Object3D();
+    for (const material of order)
+      both.addChild(named(new Mesh3D(palette, material), material === flat ? 'flat' : 'smooth'));
+    const { json, ...file } = readGlb(exportGlb3D(both)),
+      parts = Object.fromEntries(
+        json.nodes
+          .filter(({ mesh }) => mesh !== undefined)
+          .map(({ name, mesh }) => [
+            name,
+            json.meshes[mesh].primitives.map(({ indices }) => [...file.accessor(indices)])
+          ])
+      ),
+      ofPart = corners => [corners.some(v => v < still.vertexCount), corners.some(v => v >= end)];
+    // Flat, the box without a mapping goes with either side. Smooth, it alone does without tangents.
+    assert.deepEqual(parts.flat.map(ofPart).sort(), [
+      [false, false],
+      [true, true]
+    ]);
+    assert.deepEqual(parts.smooth.map(ofPart), [
+      [false, true],
+      [true, false]
+    ]);
+    for (const corners of Object.values(parts)) assert.equal(corners.flat().length, 36 + 6 + 36);
+  }
+
+  const point = createBoxGeometry3D();
+  point.getAttribute('uv').data.fill(0.5);
+  // One shape stays one primitive with one picture: slivers and faces without a mapping are not another side.
+  for (const [shape, material] of [
+    [createSphereGeometry3D().computeTangents(), flat],
+    [createCylinderGeometry3D({ radiusTop: 0 }).computeTangents(), flat],
+    [point.computeTangents(), flat]
+  ]) {
+    const { json } = readGlb(exportGlb3D(new Mesh3D(shape, material)));
+    assert.equal(json.meshes[0].primitives.length, 1);
+    assert.equal(json.images.length, 1);
+  }
+  // Parts without a mapping show no relief, so they need no picture of their own. A strip along v does.
+  const beside = (values, material) => {
+    const strip = createPlaneGeometry3D(),
+      { data } = strip.getAttribute('uv');
+    for (let i = 0; i < data.length; i += 2) data.set(values(data[i], data[i + 1]), i);
+    const joined = createGeometryBuilder3D().add(strip).add(ofFile).build(),
+      { json } = checkGlb(exportGlb3D(new Mesh3D(joined, material)));
+    return [json.meshes[0].primitives.length, json.images.length];
+  };
+  assert.deepEqual(
+    beside(() => [0.3, 0.7], smoothOne),
+    [2, 1]
+  );
+  assert.deepEqual(
+    beside((_, v) => [0.3, v], smoothOne),
+    [2, 2]
+  );
+  assert.deepEqual(
+    beside(() => [0.3, 0.7], flat),
+    [1, 1]
+  );
+  assert.deepEqual(
+    beside((_, v) => [0.3, v], flat),
+    [2, 2]
+  );
+  // Many such faces, and tangents that no primitive needs.
+  const wide = createSphereGeometry3D({ widthSegments: 320, heightSegments: 200 });
+  wide.getAttribute('uv').data.fill(0.5);
+  wide.computeTangents().getAttribute('tangent').data.fill(0);
+  for (const material of [flat, smoothOne]) {
+    const { json } = checkGlb(exportGlb3D(new Mesh3D(wide, material)));
+    assert.equal(json.accessors[json.meshes[0].primitives[0].indices].count, wide.index.count);
+    assert.equal(json.meshes[0].primitives[0].attributes.TANGENT, undefined);
+  }
+  // A vertex without a tangent takes the one that its triangle is drawn with.
+  const edge = createGeometry3D({
+    positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0],
+    normals: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+    uvs: [0, 0, 1, 0, 1, 1, 0, 1],
+    indices: [0, 1, 2, 0, 2, 3]
+  });
+  edge.setAttribute(
+    'tangent',
+    new Attribute3D(new Float32Array([1, 0, 0, -1, 1, 0, 0, -1, 1, 0, 0, -1, 0, 0, 0, 1]), 4)
+  );
+  const filled = checkGlb(exportGlb3D(new Mesh3D(edge, createStandardMaterial3D({ normalMap }))));
+  assert.deepEqual(
+    [...filled.accessor(filled.json.meshes[0].primitives[0].attributes.TANGENT)],
+    Array(4).fill([1, 0, 0, -1]).flat()
+  );
 
   // The bytes of a file are written as they are, which is right for a map that came from a glTF and told for another.
   const file = new Uint8Array(
