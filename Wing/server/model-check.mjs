@@ -2628,9 +2628,10 @@ const LOOKS_TIME = 20000;
 /**
  * The shapes of models (`shapeOf`), worked out in a worker, as a model of a hundred thousand triangles would hold up
  * everything else Wing does for a second or more. Where no worker starts they are worked out here, one between other
- * things. A shape that could not be worked out, or not in time, is the reason in words.
+ * things. A shape that could not be worked out, or not in time, is the reason in words. `signal` ends the work early,
+ * as no one waits for the shapes of a page that has gone.
  */
-async function shapesOf(models, time = SHAPES_TIME) {
+async function shapesOf(models, { time = SHAPES_TIME, signal } = {}) {
   const plain = models.map(({ parts, ...model }) => ({
     ...model,
     parts: parts.map(({ colors, ...part }) => part)
@@ -2676,9 +2677,11 @@ async function shapesOf(models, time = SHAPES_TIME) {
     });
     worker.on('error', failed);
     worker.on('exit', () => failed(new Error('it ended early')));
+    signal?.addEventListener('abort', done, { once: true });
   });
   if (!started)
     for (const [index, model] of plain.entries()) {
+      if (signal?.aborted) break;
       try {
         shapes[index] = shapeOf(model);
       } catch (error) {
@@ -2717,7 +2720,12 @@ async function readAndCheck(page, { budgets = {} } = {}) {
     for (const id of omitted) reasons[id] = why[id] || '';
   }
   for (const model of read) model.budget = Math.max(model.budget || 0, budgetOf(budgets, model.slotId));
-  const shapes = await shapesOf(read);
+  const gone = new AbortController();
+  const leave = () => gone.abort();
+  page.once?.('close', leave);
+  const shapes = await shapesOf(read, { signal: gone.signal });
+  page.off?.('close', leave);
+  if (gone.signal.aborted) return { read: [], models: [], error: 'the page closed while its models were checked' };
   const models = [];
   const looked = new Map();
   const until = Date.now() + LOOKS_TIME;

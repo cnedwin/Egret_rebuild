@@ -2,6 +2,7 @@
 // What the model check after a playtest measures and says without a browser: how far apart parts are by their surfaces,
 // what it reads of a stand-in, what it leaves unsaid, what a slot may cost, and the lines an agent is told.
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import os from 'node:os';
@@ -538,6 +539,32 @@ test('a model of hundreds of loose parts is told by the first of them and how ma
   assert.match(told.pop(), /^and more like these: /);
   const more = [...text.matchAll(/(\d+) (?:loose|with a gap)/g)].reduce((sum, [, count]) => sum + Number(count), 0);
   assert.equal(told.length + more, tree.problems.length);
+});
+
+test('a page that closes ends the check of its models', async () => {
+  // Hundreds of beads in a solid ball: many seconds of work, which no one waits for once the page is gone.
+  const beads = Object.fromEntries(
+    Array.from({ length: 400 }, (_, i) => [
+      'bead ' + i,
+      turned(arc(0.05, 0, Math.PI).toReversed(), {
+        at: [Math.sin(i * 7.1) / 2, 1 + Math.sin(i * 3.3) / 2, Math.cos(i * 5.7) / 2],
+        sides: 20
+      })
+    ])
+  );
+  const read = ['one', 'two', 'three', 'four'].map(slotId =>
+    model({ ball: turned(arc(1, 0, Math.PI, 20).toReversed(), { sides: 40 }), ...beads }, { slotId })
+  );
+  const page = Object.assign(new EventEmitter(), {
+    evaluate: async step => (step.name === 'readStandIns' ? read : null)
+  });
+  const started = performance.now();
+  setTimeout(() => page.emit('close'), 300);
+  assert.deepEqual(await checkModels(page), { models: [], error: 'the page closed while its models were checked' });
+  assert.ok(performance.now() - started < 5000, 'the check does not go on without its page');
+  assert.equal(page.listenerCount('close'), 0);
+  assert.deepEqual(await checkModels(Object.assign(page, { evaluate: async () => [] })), { models: [] });
+  assert.equal(page.listenerCount('close'), 0);
 });
 
 test('an agent is told what the models cost, what the kit noted and where to look, in few words', () => {
