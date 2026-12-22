@@ -238,6 +238,8 @@ test('a kit in the place of an earlier one keeps its limits, once, and stays a k
   assert.match(lifted, /\nconst EARLIER_LIMITS = false;\n/);
   assert.equal(kept, lifted.replace('EARLIER_LIMITS = false', 'EARLIER_LIMITS = true'));
   assert.notEqual(kept, lifted);
+  const top = kept.slice(0, kept.indexOf('import type'));
+  assert.match(top, /EARLIER_LIMITS[^\n]* 16 sides and detail 2/, 'the top of the file, which an agent reads, says so');
 
   // The template whose kit is still the one Wing gave it.
   const template = path.join(import.meta.dirname, '..', 'games', 'last-fogbell', ...MODEL_KIT_FILE.split('/'));

@@ -69,6 +69,7 @@
 //   float, `.inside()` what is meant to be in another part, `.held()` what a figure holds.
 // - Curves look round with enough sides (up to 96; a ball up to detail 4) and `.smooth()`, or `{ smooth: true }` in
 //   defineModel's options for all of them. What a part asked for and did not get is in `kind.notes` and Wing's check.
+//   Where `EARLIER_LIMITS` below is true, 16 sides and detail 2 are the most: the game's older models keep their shapes.
 // - Colour: `.tint((point, normal, color) => colour, { split: 0.05 })` paints corner by corner, for patterns, wear and
 //   gradients. A model is darker at its foot (`{ shade: 0.25 }`), and `{ occlusion: 0.6 }` darkens its creases.
 // - `.material('metal')` shines as brass or iron, `.material('gem')` as glass or ice, the rest is matte; add

@@ -7,11 +7,12 @@
 // that used them would break if Wing wrote over it. When Wing's kit is newer, an edit is given it beside the game's
 // own (`offerNewerKit`), with what each has that the other lacks, for the agent to join them.
 //
-// An upgrade never changes how a game looks. Kits before version 5 cut every shape to 16 sides, 12 on a limb, a ball of
+// An upgrade never changes a model's shapes. Kits before version 5 cut every shape to 16 sides, 12 on a limb, a ball of
 // detail 2 and a rock of 24 corners without a word, so a model that asked for more would grow new triangles on a
 // change of its game's hints alone. Wing writes `EARLIER_LIMITS = true` into the kit it puts in the place of one of
 // those: the models stay as they were, each kind's notes say what it asked for, and an edit that wants the rounder
-// shapes sets it to false.
+// shapes sets it to false. Only the models of the very first kit look different after an upgrade: it did not darken a
+// model at its foot, as every kit since does.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
