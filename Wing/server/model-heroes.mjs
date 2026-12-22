@@ -28,7 +28,7 @@ import { firstShotBrief } from './game-design.mjs';
 import { ADVICE, MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
 import { LOOK_TOOL } from './model-look-mcp.mjs';
-import { slotCalls, slotReached } from './play-preview.mjs';
+import { slotCalls, slotReached, slotStageUrl } from './play-preview.mjs';
 import { inspectSpecifiers, publicModule, resolveModule } from './project-modules.mjs';
 
 /** How many times a hero is judged and changed, at most, and unless AI Center says otherwise. */
@@ -68,7 +68,7 @@ export function chooseHeroes(slots, firstShot) {
   const named = models
     .filter(slot => slot.role === 'figure' && firstShot.includes(`"slot":${JSON.stringify(slot.id)}`))
     .sort((a, b) => budgets[b.id] - budgets[a.id]);
-  return (heroes.length ? heroes : named).filter(slot => !slot.url).slice(0, HEROES);
+  return (heroes.length ? heroes : named).filter(slot => !slotStageUrl(slot)).slice(0, HEROES);
 }
 
 /** The files of a game an agent works on: all but installed packages and `.wing/`, of which the journal is the agent's. */
