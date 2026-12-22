@@ -12,13 +12,11 @@
 
 Migrate 1.4.1 默认将新工程迁移到白鹭 7.4.0。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.4.1` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
 
-已有工程锁定 7.3.2 时，重建仍支持符合要求的独立 RES KTX2 图片。升级到 7.4.0 时，请保留原目录，核对工程 ID，并在同一浏览器、协议、主机和端口下先存档，再用升级版读档。
-
 ```sh
 npm install --save-exact @egret/migrate@1.4.1
 ```
 
-或从 GitHub Packages 安装（在 `.npmrc` 中配置 `@cnedwin:registry=https://npm.pkg.github.com`）：
+使用 GitHub Packages 时，在项目的 `.npmrc` 中加入 `@cnedwin:registry=https://npm.pkg.github.com`，并用有读取权限的账号登录 GitHub Packages。让 `@egret` 继续使用公共 npm，以便安装引擎。
 
 ```sh
 npm install --save-exact @cnedwin/egret-migrate@1.4.1
@@ -35,6 +33,8 @@ npx --no-install egret-migrate skill --out ./.claude/skills
 ## 核查 7.4.0 迁移
 
 自动发现仅选择本地版本为 7.4.0 的 `egret2d.mjs` 或 `@egret/2d`。要指定其他构建，可用 `--engine` 或 `EGRET_MIGRATE_ENGINE`。用 `egret-migrate doctor --engine ./egret2d.mjs` 核对引擎版本和 SHA-256。`rebuild` 沿用原工程锁定的引擎。要升级到 7.4.0，运行 `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.4.0 --out ./upgraded`。核对 `conversion.json` 中的 `previousTarget` 和 `target`，在新目录复测同一场景和存档，并单独保留旧版结果。
+
+已有工程锁定 7.3.2 时，重建仍支持符合要求的独立 RES KTX2 图片。升级到 7.4.0 时，请保留原目录，核对工程 ID，并在同一浏览器、协议、主机和端口下先存档，再用升级版读档。
 
 ### 在 Web 中使用独立 KTX2 图片
 

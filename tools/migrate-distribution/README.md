@@ -12,13 +12,11 @@ Use `--auto-bones` on both `inspect` and `convert` for a classic project declari
 
 Migrate 1.4.1 targets Egret 7.4.0 by default for new conversions. Look for `migrate-v1.4.1` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
 
-Rebuilds pinned to 7.3.2 still support qualifying standalone RES KTX2 images. When upgrading to 7.4.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
-
 ```sh
 npm install --save-exact @egret/migrate@1.4.1
 ```
 
-Or install from GitHub Packages (with `@cnedwin:registry=https://npm.pkg.github.com` in `.npmrc`):
+To use GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to the project’s `.npmrc` and sign in to GitHub Packages with read access. Keep `@egret` on public npm to download the engine.
 
 ```sh
 npm install --save-exact @cnedwin/egret-migrate@1.4.1
@@ -35,6 +33,8 @@ Your coding agent can then follow `egret-migrate/SKILL.md` to drive `inspect`, `
 ## Reviewing a 7.4.0 migration
 
 Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.4.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. Use `egret-migrate doctor --engine ./egret2d.mjs` to check the engine version and SHA-256. `rebuild` keeps the pinned engine. To move to 7.4.0, run `egret-migrate upgrade --source ./converted --engine ./egret2d.mjs --engine-version 7.4.0 --out ./upgraded`. Check `previousTarget` and `target` in `conversion.json`. Repeat the same scenario and save checks in the new directory and retain the earlier results separately.
+
+Rebuilds pinned to 7.3.2 still support qualifying standalone RES KTX2 images. When upgrading to 7.4.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
 
 ### Standalone KTX2 images on the Web
 

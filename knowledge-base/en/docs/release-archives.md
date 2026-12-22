@@ -28,6 +28,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 - **Upgrade existing scenes.** Remove compensating rotations for glTF textures, double-sided workarounds for mirrored instances and manual flips for WebGPU render targets. If an older saved scene shows inverted relief on a mesh without tangents, reload the original glTF. The new loader corrects the normal map when it reads the file.
 
 The [7.4 guide](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt) lists the new APIs. The [7.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) remain available for projects pinned to that version.
+
 Migrate 1.4.1 selects Engine 7.4.0 for new Web projects. The guide shipped with Engine 7.4.0 describes Migrate 1.4.0. Use the skill bundled with the migration tool for the new target. Rebuilds keep the recorded engine. To change it, use `upgrade` in a new directory and check saved progress on the same origin.
 
 ## What's new in 7.3.2

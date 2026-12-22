@@ -28,6 +28,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **升级已有场景**。如果过去为 glTF 纹理反向旋转、为镜像实例开启双面渲染，或手动翻转 WebGPU 渲染目标，请撤掉这些补偿。旧场景中没有切线的网格若仍显示凹凸颠倒，请重新加载原始 glTF，新版加载器会在读取时修正法线贴图的方向。
 
 [7.4 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2)。
+
 Migrate 1.4.1 为新 Web 工程选择引擎 7.4.0。引擎 7.4.0 发布时附带的迁移指南仍介绍 Migrate 1.4.0。请使用迁移包自带的技能核对新目标。重建沿用已记录的引擎。换版请用 `upgrade` 输出到新目录，并在同一来源下检查存档。
 
 ## 7.3.2 更新内容
