@@ -1,0 +1,47 @@
+---
+id: save-model-glb
+title: Save a finished model as a .glb with its textures, skin and clips
+applies: [world3d, play3d, web]
+triggers: [exportGlb3D, GlbExportOptions3D, GlbLoss3D, keepImageBytes, "save model", "export glb", "write glb", "export gltf", "open in Blender", "bake a rig", "导出模型", "保存模型", "导出 GLB", "导出动画", "贴图丢失"]
+local: [model, rig, material, texture, canvas]
+baseline: 7.3.2
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 206, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
+engine: a726cc155ffef587145f8a1a2552abee6349d5c8
+---
+
+# Save a finished model as a .glb with its textures, skin and clips
+
+`exportGlb3D(model, options)` returns the bytes, in Node or in a page. It writes what `loadGltf3D` reads: geometry, materials with their five maps, skins, morph targets, instances, cameras and lights, in the pose the model has now.
+
+```js
+import { exportGlb3D } from '@egret/engine/world3d';
+
+const lost = [];
+const bytes = exportGlb3D(rig.root, {
+  name: 'fox',
+  animations: Object.values(rig.clips),
+  onLoss: loss => lost.push(loss.message)
+});
+if (lost.length > 0) console.warn(lost.join('\n'));
+```
+
+- **Clips** are not held by the object. Pass them in `GlbExportOptions3D.animations`: `asset.animations` of a loaded file, `rig.clips` of `createSdfRig3D`.
+- **Read the losses.** Pass `GlbExportOptions3D.onLoss`. `GlbLoss3D.message` is a sentence that says what was left out or changed; `GlbLoss3D.kind` and `GlbLoss3D.name` say of what: a shader of your own, toon lighting, lines, points, particles, the far levels of a `Lod3D`. A hidden node shows in the file.
+- **Pictures.** Pixels made in code become PNG files. The core cannot read a bitmap the browser decoded: load with `GltfLoadOptions3D.keepImageBytes` (or `GltfUrlLoadOptions3D.keepImageBytes`) to write the same files again, or answer `GlbExportOptions3D.image`.
+
+```js
+const image = texture => {
+  if (!(texture.source instanceof ImageBitmap)) return undefined;
+  const { width, height } = texture.source;
+  const canvas = new OffscreenCanvas(width, height).getContext('2d');
+  canvas.drawImage(texture.source, 0, 0);
+  return canvas.getImageData(0, 0, width, height);
+};
+```
+
+Draw the picture; do not return the file `loadTexture3D` was given, whose rows run the other way. The call is synchronous: a noisy 2048 × 2048 picture takes one to two seconds, so export in a tool or on a loading screen, never during play.
+
+`tools/bake-models.mjs` bakes a model module in a checkout; one that exports `rig` keeps its skin and clips.
+
+导出后先看 `onLoss` 的每一句。动画要传入，图像要能读到像素或原文件。

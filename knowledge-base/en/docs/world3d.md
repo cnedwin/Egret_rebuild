@@ -207,6 +207,29 @@ Call `restore()` before the next animation sample, even if the ray missed or the
 
 The surface extensions `KHR_materials_transmission`, `KHR_materials_ior`, `KHR_materials_volume`, `KHR_materials_clearcoat` and `KHR_materials_sheen` are read as their plain factors; the textures those extensions may carry are not used.
 
+### Writing a .glb
+
+`exportGlb3D(source, options)` writes a geometry, or an object and everything under it, as the bytes of a `.glb`: what `loadGltf3D` reads is what it writes. It is synchronous, needs neither a browser nor another package, leaves the model as it is, and gives the same bytes for the same model.
+
+- **Geometry**: position, normal, tangent, two sets of texture coordinates, vertex colours and indices. A mesh with one material is one primitive; a mesh with a list of materials, or a geometry written alone, has one for each of its groups. Nodes that share a geometry and its materials share the mesh. Vertex colours are written where the material draws them (`vertexColors`), because every other reader draws the colours it finds. A flat-shaded mesh is written without normals, which is how a glTF says so.
+- **Materials**: colour, opacity, metalness, roughness, emissive colour with its intensity, alpha mode and cutoff, double sides, unlit shading, normal scale, occlusion strength, transmission with index of refraction and volume, clearcoat and sheen, through the `KHR_materials_*` extensions the reader knows.
+- **Textures**: base colour, normal, metallic-roughness, occlusion and emissive maps with wrapping, filters, the texture transform, and the second set of coordinates for occlusion and emissive maps. The transform of the base colour map is written on every map of the first set, because the renderers move them all by it. Each picture is written once however many textures show it.
+- **Skins and morph targets**: joints, weights and inverse bind matrices, with the bind matrix of the mesh taken into them; targets with their names and the weights each mesh has now.
+- **Clips**: those given in `options.animations`, because an object does not know its clips. Tracks are stepped, linear or cubic and move the first node of their name. A clip that lasts longer than its keys holds its last ones to its end.
+- **Nodes**: names, transforms, cameras, directional, point and spot lights, and instances through `EXT_mesh_gpu_instancing`. The nodes rest in the pose they have when the model is written.
+
+Pictures come from the first of these that has them:
+
+1. `options.image(texture)`, asked once for each picture. It returns the bytes of a PNG, JPEG or KTX2 file, written as they are, or RGBA pixels `{ width, height, data }`, such as `getImageData` returns, written as a PNG. `undefined` leaves the picture to the next two.
+2. The file the picture was decoded from, kept when `loadGltf3D` or `loadGltfFromUrl3D` is given `keepImageBytes: true`. It is off by default, since the files stay in memory as long as the pictures. A picture whose pixels were changed after loading is no longer that file, and its pixels are written.
+3. The pixels of a texture made from `{ width, height, data }`, written as a PNG: with a palette when 256 colours are enough, otherwise with a filter for each row, as grey, colour, or either with alpha. On data that hardly compresses the encoder takes about half a second per million pixels on a desktop computer.
+
+The first row of a picture in `image` is the first row of `texture.source`. `loadTexture3D` turns the rows of a file over as it decodes it, so the bytes of that file would come out upside down: draw `texture.source` on a canvas and return its pixels. `texture.flipY` is applied to pixels; the bytes of a file cannot be turned, and such a map is left out and named. A map whose `colorSpace` is not the one glTF fixes for its slot has its pixels converted.
+
+`options.onLoss(loss)` hears of everything the file does not hold or holds in another form. A `GlbLoss3D` has a `kind` (`node`, `mesh`, `attribute`, `morph`, `skin`, `material`, `texture` or `animation`), the `name` of the thing and a `message`, one sentence that can be shown as it is. Among them: shaders of your own, toon, Phong and matcap lighting, blending other than normal, light maps, lines and points, particles, trails, fog and other effects, the far levels of a `Lod3D`, vertex data of other names, ambient and hemisphere lights, `userData`, a picture the core cannot read and has not been given, and hidden nodes, which a `.glb` shows. A plain standard model causes none.
+
+Data a glTF refuses is put right where nothing is lost by it: normals, tangents and rotations are made unit length, and weights are scaled to add up to 1, which is told when it moves anything. A number that is not finite, an index without its vertex, a joint without its bone and options of the wrong kind are refused with `WORLD3D_INPUT_INVALID`, and a file over 4 GiB with `WORLD3D_BUDGET`.
+
 ## Renderers
 
 Both renderers implement `Renderer3D`: `render(scene, camera, target?)`, `setSize`, `resizeToDisplaySize`, `readRenderTargetPixels`, `toneMapping`, `exposure`, `shadowsEnabled`, `info` and `dispose()`. They share the DOM-free render list, the per-frame uniform block and the shadow plan, so both draw the same passes: shadow atlas, opaque draws sorted by material and geometry, skybox, then blended draws back to front; the blended parts of one mesh, which share its depth, are drawn in the order of their first index, whatever order their groups were added in.

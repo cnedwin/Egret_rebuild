@@ -3,7 +3,7 @@
 // assembled in memory.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AnimationMixer3D, Mesh3D, World3DError, loadGltf3D } from '@egret/engine/world3d';
+import { AnimationMixer3D, Mesh3D, World3DError, exportGlb3D, loadGltf3D } from '@egret/engine/world3d';
 import { loadGltfFromUrl3D } from '@egret/engine/webgl2/world3d';
 
 const near = (actual, expected, epsilon = 1e-5) => {
@@ -452,6 +452,34 @@ test('W3G08 the browser loader closes a decode completed after another image fai
     assert.equal(closes, 1);
   } finally {
     releaseBitmap({ close() {} });
+    if (originalDecoder) Object.defineProperty(globalThis, 'createImageBitmap', originalDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
+test('W3G14 a picture beside the file is kept for exportGlb3D when asked, and only then', async t => {
+  const glb = createAsset(json => {
+    json.images[0] = { uri: 'skin.png' };
+    return json;
+  });
+  // A bitmap has no bytes the core could read, so a file that comes out again can only be the kept one.
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  t.mock.method(globalThis, 'fetch', async url => new Response(String(url).endsWith('skin.png') ? png : glb));
+  const originalDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: async () => ({ width: 2, height: 2, close() {} })
+  });
+  try {
+    for (const keepImageBytes of [true, undefined]) {
+      const asset = await loadGltfFromUrl3D('https://fixture.invalid/asset.glb', { keepImageBytes }),
+        lost = [],
+        bytes = Buffer.from(exportGlb3D(asset.scene, { onLoss: loss => lost.push(loss.kind) }));
+      assert.equal(bytes.includes(png), keepImageBytes === true);
+      assert.equal(lost.includes('texture'), keepImageBytes !== true);
+      asset.dispose();
+    }
+  } finally {
     if (originalDecoder) Object.defineProperty(globalThis, 'createImageBitmap', originalDecoder);
     else delete globalThis.createImageBitmap;
   }

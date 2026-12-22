@@ -89,11 +89,36 @@ test('SH03 bake-models writes each model as a .glb that loads as it was made', a
       report.map(entry => path.basename(entry.glb)),
       ['crate.glb', 'fox.glb']
     );
+    const load = name => W.loadGltf3D(new Uint8Array(fs.readFileSync(path.join(out, name + '.glb'))));
+    const crate = await import('../../examples/models/crate.mjs');
+    const box = W.createSdfGeometry3D(crate.default(W), crate.meshOptions);
+    const still = await load('crate');
+    assert.equal(still.geometries[0].index.count, box.index.count);
+    assert.equal(report[0].triangles, box.index.count / 3);
+    assert.ok(still.materials[0].vertexColors);
+    assert.equal(still.animations.length, 0);
+    still.dispose();
+    // The fox has a rig, so its bones, its skin and its clips are in the file.
     const fox = await import('../../examples/models/fox.mjs');
-    const made = W.createSdfGeometry3D(fox.default(W), fox.meshOptions);
-    const asset = await W.loadGltf3D(new Uint8Array(fs.readFileSync(path.join(out, 'fox.glb'))));
-    assert.equal(asset.geometries[0].index.count, made.index.count);
+    const rig = fox.rig(W);
+    const asset = await load('fox');
+    assert.equal(asset.geometries[0].index.count, rig.mesh.geometry.index.count);
     assert.ok(asset.materials[0].vertexColors);
+    assert.deepEqual(report[1].clips, ['trot', 'idle']);
+    assert.deepEqual(
+      asset.animations.map(clip => [clip.name, clip.duration, clip.tracks.length]),
+      Object.values(rig.clips).map(clip => [clip.name, clip.duration, clip.tracks.length])
+    );
+    const mixer = new W.AnimationMixer3D(asset.scene);
+    mixer.clipAction(asset.animations[0]).play();
+    mixer.update(0.1);
+    rig.play(rig.clips.trot, 0);
+    rig.update(0.1);
+    for (const [name, bone] of Object.entries(rig.bones)) {
+      const loaded = asset.scene.getObjectByName(name);
+      for (let i = 0; i < 4; i++) assert.ok(Math.abs(loaded.quaternion[i] - bone.quaternion[i]) < 1e-5, name);
+    }
+    assert.ok(report.every(entry => entry.lost === undefined && entry.bytes < 200000));
     asset.dispose();
     const folder = modelFiles([path.join(ROOT, 'examples', 'models')]);
     assert.ok(folder.length >= 20 && !folder.some(file => /index|gallery/.test(path.basename(file))));

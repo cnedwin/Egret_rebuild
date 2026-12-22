@@ -55,6 +55,6 @@ const mesh = new W.Mesh3D(W.createSdfGeometry3D(fox(W), meshOptions), W.createSt
 
 导出了 `surface` 的模型（例如 `{ surface: 'wood', strength: 0.4 }`）会用 `createSurfaceMaterial3D(surface)` 绘制：在顶点之间画出木纹、灰泥或石头。烘焙出的 .glb 保留网格和颜色，不保留表面：给加载后的网格配上同样的材质。
 
-`node tools/bake-models.mjs examples/models <新文件夹>` 把每个模型写成 .glb，加载只要几毫秒。
+`node tools/bake-models.mjs examples/models <新文件夹>` 把每个模型写成 .glb，加载只要几毫秒。狐狸和村民按骨骼动画写出，包含骨骼、蒙皮和动画片段：在 `asset.scene` 上用 `AnimationMixer3D` 播放 `asset.animations`。报告中的 `lost` 列出模型中 .glb 无法保存的内容。
 
 修改静态模型或网格生成参数后，在仓库根目录运行 `node tools/bake-models.mjs --gallery`，将更新后的 `static-models.glb` 一并提交。模型库测试逐项比较源模型与打包网格的顶点位置、法线、颜色、索引和包围盒。画廊继续使用模型原有的材质。如果无法读取模型包，画廊会从源模块生成网格。

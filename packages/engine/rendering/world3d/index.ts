@@ -364,7 +364,7 @@ export { createSurfaceMaterial3D, surfaceShaderSources3D } from './SurfaceMateri
 export type { SurfaceKind3D, SurfaceMaterialOptions3D } from './SurfaceMaterial3D.js';
 export type { SdfLodOptions3D } from './SdfLod3D.js';
 export type { SdfBone3D, SdfPoseKey3D, SdfRig3D, SdfRigOptions3D } from './Rig3D.js';
-export type { GlbExportOptions3D } from './Export3D.js';
+export type { GlbExportOptions3D, GlbLoss3D } from './Export3D.js';
 export type { SimplifyOptions3D, SimplifyResult3D } from './Simplify3D.js';
 export { FootIK3D, createBoneSocket3D, type FootIKOptions3D } from './FootIK3D.js';
 export { retargetAnimationClip3D } from './Retarget3D.js';
