@@ -11,7 +11,8 @@ type Draft = {
   token: string;
   model: string;
   provider: string;
-  modelStats: { parts: number; triangles: number; lofts?: number };
+  /** Not known of an applied model whose slot was written anew since. */
+  modelStats?: { parts: number; triangles: number; lofts?: number };
   /** Whether the model was written as code or put together from parts, and what stood in the way of code. */
   route: 'code' | 'parts';
   instead?: 'browser' | 'code';
@@ -23,7 +24,15 @@ type Draft = {
 };
 type Props = {
   project: string;
-  slot: { id: string; label: string; prompt: string; rig?: boolean; clips?: string[]; glbUrl?: string | null };
+  slot: {
+    id: string;
+    label: string;
+    prompt: string;
+    rig?: boolean;
+    clips?: string[];
+    url?: string | null;
+    glbUrl?: string | null;
+  };
   template: boolean;
   planner?: { model: string; effort: string };
   onClose: () => void;
@@ -209,7 +218,8 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
     live.current = true;
     const dialog = box.current!;
     dialog.showModal();
-    if (slot.glbUrl?.includes('/assets/design-')) void reopen();
+    // The stage's own message puts the address of a model in `url`, and so does a page that was loaded again.
+    if ((slot.glbUrl || slot.url)?.includes('/assets/design-')) void reopen();
     return () => {
       live.current = false;
       pending.current?.abort();
@@ -333,9 +343,13 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
                 请求 {draft.requested.model || '命令行默认模型'} · {draft.requested.effort || '默认强度'} ·{' '}
               </>
             )}
-            {draft.modelStats.parts} 件 ·{' '}
-            {draft.modelStats.lofts !== undefined && <>{draft.modelStats.lofts} 件曲面 · </>}
-            {draft.modelStats.triangles.toLocaleString()} 个三角形
+            {draft.modelStats && (
+              <>
+                {draft.modelStats.parts} 件 ·{' '}
+                {draft.modelStats.lofts !== undefined && <>{draft.modelStats.lofts} 件曲面 · </>}
+                {draft.modelStats.triangles.toLocaleString()} 个三角形
+              </>
+            )}
           </p>
           <p data-testid="model-route">
             {draft.applied

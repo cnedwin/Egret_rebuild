@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createModelDesigns } from '../server/model-design.mjs';
+import { MODULE_CHARACTERS } from '../server/model-code.mjs';
 import { MultimodalByokHub, writeParametricModel } from '../server/multimodal-byok.mjs';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 
@@ -665,7 +666,13 @@ test('a change to a model made from code changes its module, before and after th
   await run('undo', { token: applied.undoToken });
   assert.match(modelOf(await run('open')).toString(), /E\.longer/);
   // Anything else in the place of the module is no draft.
-  for (const text of ['{', '{}', JSON.stringify({ source: 1, description: '', changes: [] })]) {
+  const long = moduleText('longer').padEnd(MODULE_CHARACTERS + 1);
+  for (const text of [
+    '{',
+    '{}',
+    JSON.stringify({ source: 1, description: '', changes: [] }),
+    JSON.stringify({ source: long, description: '', changes: [] })
+  ]) {
     fs.writeFileSync(kept, text);
     assert.deepEqual(await run('open'), {});
   }
@@ -1058,6 +1065,13 @@ test('the panel tells which way a model was made, and opens one made from code a
   await modal.waitFor({ state: 'detached' });
   await page.getByText(/静态网格 · 1 件 · 1,024 个三角形/).waitFor();
 
+  // The applied model opens again after the page was loaded anew, as after an agent wrote the slots without its numbers.
+  const file = path.join(game, 'slots.json');
+  const written = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete written.slots.find(item => item.id === 'lantern-bearer-3d').modelStats;
+  fs.writeFileSync(file, JSON.stringify(written));
+  await page.reload();
+  await page.getByTestId('dock-tab-assets').click();
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
   await route.getByText('这是正在使用的模型，由代码建成').waitFor();
   await modal.locator('canvas').waitFor();
