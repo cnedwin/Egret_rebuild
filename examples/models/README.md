@@ -55,6 +55,6 @@ draws the model from four sides into `fox.png` and prints its triangles, size an
 
 A model that exports `surface` (for example `{ surface: 'wood', strength: 0.4 }`) is drawn with `createSurfaceMaterial3D(surface)`: wood grain, plaster or stone between its vertices. A baked .glb keeps the mesh and its colours, not the surface: give the loaded mesh the same material.
 
-`node tools/bake-models.mjs examples/models <new folder>` writes every model as a .glb, to be loaded in milliseconds.
+`node tools/bake-models.mjs examples/models <new folder>` writes every model as a .glb, to be loaded in milliseconds. The fox and the villager are written as their rigs, with bones, skin and clips: play `asset.animations` with an `AnimationMixer3D` on `asset.scene`. `lost` in the report names whatever of a model a .glb could not hold.
 
 After changing a static model or its meshing options, run `node tools/bake-models.mjs --gallery` from the repository root and commit the updated `static-models.glb`. The model library tests compare the positions, normals, colours, indices and bounds against the source meshes. The gallery applies each model’s original material. If the pack is unavailable, it builds the meshes from their source modules.
