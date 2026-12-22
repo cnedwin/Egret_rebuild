@@ -190,13 +190,15 @@ const LARGE_SESSION_NOTE = `This is a new session: the one before it grew too la
 /**
  * How long each await of the studio may take before Wing goes on without it: a turn of the agent (which ends itself
  * well before, and a stalled one sooner, `build-jobs.mjs`), a playtest, the engine check and the rule tests. Each has a
- * limit of its own inside; these hold if that one does not. No round on a hero's model begins after `heroes`.
+ * limit of its own inside; these hold if that one does not. No round on a hero's model begins after `heroes`, and a
+ * reviewer who is shown nothing but its pictures has `pictures` to answer.
  */
 export const STUDIO_DEADLINES = {
   turn: 2 * 60 * 60_000,
   review: 2 * 60 * 60_000,
   look: 2 * 60_000,
   heroes: 45 * 60_000,
+  pictures: 20 * 60_000,
   playtest: 10 * 60_000,
   engine: 10 * 60_000,
   tests: 10 * 60_000
@@ -3007,10 +3009,10 @@ export async function runStudio({
       error: `规则测试 ${minutes(deadlines.tests)} 分钟没有跑完`
     }));
   // The reviewer's turns end in time, as the builder's do.
-  const reviewTurn = async (prompt, options) => {
-    const answer = await withDeadline(review(prompt, options), deadlines.review, () => ({
+  const reviewTurn = async (prompt, options, ms = deadlines.review) => {
+    const answer = await withDeadline(review(prompt, options), ms, () => ({
       ok: false,
-      error: `评审 ${minutes(deadlines.review)} 分钟没有结束`
+      error: `评审 ${minutes(ms)} 分钟没有结束`
     }));
     if (answer?.ran) worked.push({ phase: 'review', ...answer.ran });
     return answer;
@@ -3299,7 +3301,7 @@ export async function runStudio({
           withDeadline(heroBench.look(request), deadlines.look, () => ({ ok: false, error: 'It took too long.' }))
       },
       agent: kind,
-      review: reviewTurn,
+      review: (prompt, options) => reviewTurn(prompt, options, deadlines.pictures),
       tell: text => (aside = text),
       build: (prompt, { images, step, label }) =>
         turn(prompt, {

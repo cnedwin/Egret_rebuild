@@ -726,6 +726,13 @@ test('the studio improves the heroes after the game is built and before it is ch
   // A look that never ends is given up.
   const stuck = await studio(t, { look: () => new Promise(() => {}), deadlines: { ...STUDIO_DEADLINES, look: 20 } });
   assert.match(stuck.outcome.heroes.models[0].end, /没有找到能单独拍照的模型代码/);
+  // So is a reviewer who never answers about the pictures; the review of the whole game keeps its longer time.
+  const silent = await studio(t, {
+    review: (prompt, { folder }) => (folder ? new Promise(() => {}) : { ok: false }),
+    deadlines: { ...STUDIO_DEADLINES, pictures: 20 }
+  });
+  assert.equal(silent.outcome.heroes.models[0].rounds.length, 0);
+  assert.ok(silent.names.includes('playtest'));
   // A game Wing has no bench for, or no reviewer, has none.
   for (const without of [{ heroBench: null }, { review: null }])
     assert.equal((await studio(t, without)).outcome.heroes, undefined);
