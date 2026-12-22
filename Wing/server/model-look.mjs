@@ -232,17 +232,18 @@ function modelTold(raw) {
  * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The page keeps the
  * colours and normals it read for a sheet of its own, which would cost more to send than the check takes.
  */
-async function findingsOf(page, index) {
+async function findingsOf(page, index, budget) {
   await page.evaluate(at => window.__wingLook.standIn(at), index);
   // As one text: hundreds of thousands of numbers cross to Node several times faster than as a value.
+  // The corners of a mesh are typed arrays, which JSON would write as objects.
   const read = JSON.parse(
     await page.evaluate(
-      `JSON.stringify((${readStandIns})().map(({ parts, ...model }) => ({ ...model, ...(parts ? { parts: parts.map(({ name, apart, positions }) => ({ name, apart, positions })) } : {}) })))`
+      `JSON.stringify((${readStandIns})().map(({ parts, ...model }) => ({ ...model, ...(parts ? { parts: parts.map(({ name, apart, positions }) => ({ name, apart, positions: Array.from(positions) })) } : {}) })))`
     )
   );
   const model = (Array.isArray(read) ? read : []).find(item => Array.isArray(item?.parts));
   if (!model) return { problems: [], notes: ["It has too many triangles for Wing's model check, which left it out."] };
-  const { problems } = checkModel(model);
+  const { problems } = checkModel(budget ? { ...model, budget } : model);
   return {
     problems: problems.map(({ code, parts, message }) => ({
       code,
@@ -264,7 +265,8 @@ function bytesOf(base64, most) {
  * measures and draws them. `request` is as `readRequest` takes it. Resolves with `{ ok, error, picture, models,
  * exported, notes, said, ms }` and never rejects: what is wrong with the module or the request is `error`, in the words
  * the agent reads. `bench` is a browser kept from look to look (`openBench`); without one, the look starts its own and
- * ends it. `pageMs` is the time the page has, and `picture: false` leaves the picture out.
+ * ends it. `pageMs` is the time the page has, `picture: false` leaves the picture out, and `budget` is the triangles the
+ * model may have, when the caller knows. `missing` in the result tells that there is no browser to look with.
  */
 export async function lookAtModel(dir, request, options = {}) {
   const started = Date.now();
@@ -284,12 +286,15 @@ export async function lookAtModel(dir, request, options = {}) {
     const tell = failure =>
       failure?.refused ? words(failure.refused, 1200) : tellError(failure?.error ?? {}, bundle.where);
     const seen = await bench.run({ dir, engineFile, code: bundle.code, ms: options.pageMs }, (page, look) =>
-      seeIt(page, look, { dir, asked, tell, picture: options.picture !== false })
+      seeIt(page, look, { dir, asked, tell, picture: options.picture !== false, budget: options.budget })
     );
     if (seen.missing)
-      return failed(
-        `The module compiles, but Wing cannot show or measure the model: ${seen.missing}. Read the code against the kit's own notes instead; the playtest cannot show it either.`
-      );
+      return {
+        ...failed(
+          `The module compiles, but Wing cannot show or measure the model: ${seen.missing}. Read the code against the kit's own notes instead; the playtest cannot show it either.`
+        ),
+        missing: true
+      };
     if (seen.crashed)
       return failed('The page ran out of memory making the model: it has too much geometry or too large a texture.');
     if (seen.left)
@@ -326,7 +331,7 @@ function lateText(frames, where) {
 }
 
 /** Has the bench's page make, check, export and draw the models, in this order: each step may be the last that works. */
-async function seeIt(page, look, { dir, asked, tell, picture }) {
+async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   const opened = Date.now();
   const { name, args, part, time, clip, views, size, mode } = asked;
   const made = await page.evaluate(request => window.__wingLook.make(request), {
@@ -352,7 +357,7 @@ async function seeIt(page, look, { dir, asked, tell, picture }) {
   await assetsRead(look, opened);
   const result = { ok: true, models: made.models.slice(0, 6).map(modelTold), notes: texts(made.notes, 10), said: [] };
   for (const [index, model] of result.models.entries()) {
-    const found = await findingsOf(page, index);
+    const found = await findingsOf(page, index, budget);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }

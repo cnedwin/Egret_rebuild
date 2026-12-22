@@ -21,6 +21,9 @@ const CLOSE_MS = 4000;
 /** The largest file of the game's `assets/` a look loads, and how long it waits for the last of them. */
 const ASSET_BYTES = 64 * 1024 * 1024;
 const ASSETS_MS = 4000;
+/** What a page of a sealed bench may hold in its heap and its arrays, and how often it is asked. */
+const SEALED_BYTES = 1.5 * 1024 ** 3;
+const SEALED_ASKS_MS = 500;
 /** What the module printed: the lines and the characters kept of it. */
 const SAID_LINES = 12;
 const SAID_CHARACTERS = 240;
@@ -36,6 +39,14 @@ const POLICY = [
   "media-src 'self' blob: data:",
   "font-src 'self' data:",
   "style-src 'unsafe-inline'",
+  "base-uri 'none'",
+  "form-action 'none'"
+].join('; ');
+/** The policy of a sealed bench: an origin that is nobody's, so no storage either, and its scripts alone to load. */
+const SEALED_POLICY = [
+  'sandbox allow-scripts',
+  "default-src 'none'",
+  "script-src 'self'",
   "base-uri 'none'",
   "form-action 'none'"
 ].join('; ');
@@ -98,9 +109,11 @@ async function launch(browserPath) {
 
 /**
  * The bench's browser: `run` gives a look a page of its own, `close` ends the browser. It is started when a look first
- * needs it, and again when the one it had is gone. `browserPath` is the browser's program, null for none.
+ * needs it, and again when the one it had is gone. `browserPath` is the browser's program, null for none. A `sealed`
+ * bench is for a module of a model Wing asked on its own: its pages load that module and the engine and nothing else, the
+ * game's assets included, and one that holds more than `SEALED_BYTES` is ended as one that ran out of memory.
  */
-export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS } = {}) {
+export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, sealed = false } = {}) {
   let starting = null;
   let closed = false;
   const running = () => (starting ??= launch(browserPath));
@@ -130,6 +143,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS }
     const look = { said: [], errors: [], refused: new Set(), absent: new Set(), pending: 0, quiet: Date.now() };
     let context;
     let timer;
+    let asking;
     try {
       context = await browser.newContext({
         viewport: { width: 640, height: 480 },
@@ -140,7 +154,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS }
       // The page's own time says when it is late, and not Playwright's.
       page.setDefaultTimeout(0);
       await context.routeWebSocket(/.*/, socket => socket.close());
-      await context.route(/.*/, route => answer(route, { dir, engineFile, code, look }));
+      await context.route(/.*/, route => answer(route, { dir, engineFile, code, look, sealed }));
       listen(page, look);
       const session = await context.newCDPSession(page);
       // A frame of a stopped page names its script by number alone.
@@ -151,6 +165,19 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS }
       let gone;
       const lost = new Promise(resolve => (gone = resolve));
       page.once('crash', () => gone({ crashed: true }));
+      if (sealed) {
+        // What WebAssembly holds is in no count, and a sealed page has no second window or worker to take it from.
+        await page.addInitScript(() => delete globalThis.WebAssembly);
+        // Paused to be asked, as a page that never comes to rest answers nothing, and left paused with too much.
+        session.on('Debugger.paused', async () => {
+          const { totalSize = 0, backingStorageSize = 0 } = await session
+            .send('Runtime.getHeapUsage')
+            .catch(() => ({}));
+          if (totalSize + backingStorageSize > SEALED_BYTES) gone({ crashed: true });
+          else session.send('Debugger.resume').catch(() => {});
+        });
+        asking = setInterval(() => session.send('Debugger.pause').catch(() => {}), SEALED_ASKS_MS);
+      }
       const late = new Promise(resolve => {
         timer = setTimeout(resolve, ms, { late: true });
       });
@@ -177,6 +204,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS }
       return outcome;
     } finally {
       clearTimeout(timer);
+      clearInterval(asking);
       // A page in an endless loop is stopped above. One that still does not close takes its browser with it.
       const ended = context
         ? await Promise.race([
@@ -238,10 +266,16 @@ function listen(page, look) {
 }
 
 /** Answers one request of the page: the bench's own files and the game's assets, and nothing else. */
-async function answer(route, { dir, engineFile, code, look }) {
+async function answer(route, { dir, engineFile, code, look, sealed }) {
   const url = new URL(route.request().url());
   const give = (contentType, body, headers = {}) =>
-    route.fulfill({ status: 200, contentType, body, headers: { 'cache-control': 'no-store', ...headers } });
+    route.fulfill({
+      status: 200,
+      contentType,
+      body,
+      // A sealed page is of another origin than its own scripts.
+      headers: { 'cache-control': 'no-store', 'access-control-allow-origin': '*', ...headers }
+    });
   try {
     if (url.origin !== BENCH_ORIGIN) {
       look.refused.add(url.href.slice(0, 160));
@@ -249,7 +283,7 @@ async function answer(route, { dir, engineFile, code, look }) {
     }
     switch (url.pathname) {
       case GAME_URL:
-        return await give('text/html', PAGE, { 'content-security-policy': POLICY });
+        return await give('text/html', PAGE, { 'content-security-policy': sealed ? SEALED_POLICY : POLICY });
       case '/bench/page.mjs':
         return await give('text/javascript', fs.readFileSync(new URL('./model-look-page.mjs', import.meta.url)));
       case '/bench/measure.mjs':

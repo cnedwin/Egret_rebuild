@@ -1114,7 +1114,11 @@ async function exportGlb() {
     if (state.models.length !== 1)
       throw new Refusal(`the module makes ${state.models.length} models: name the one to export.`);
     const [model] = state.models;
-    const file = E.exportGlb3D(model.object, { name: String(model.name) });
+    // Engine 7.3.2 writes each group of a mesh as one without its name, those a single material draws whole included.
+    const grouped = new Set();
+    model.object.traverse(node => Array.isArray(node.material) && grouped.add(node.geometry));
+    model.object.traverse(node => grouped.has(node.geometry) || node.geometry?.clearGroups());
+    const file = E.exportGlb3D(model.object, { name: String(model.name), animations: model.clips });
     const triangles = trianglesIn(file);
     return { triangles, lost: lostIn(file, model, triangles), base64: await base64Of(new Blob([file])) };
   } catch (error) {
