@@ -53,7 +53,8 @@ import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { gameKinds } from './gene-fit.mjs';
 import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
-import { polishHeroes } from './model-heroes.mjs';
+import { sheetFaults } from './model-check.mjs';
+import { polishHeroes, shapeFaults } from './model-heroes.mjs';
 import { newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { projectTables, slotCalls, slotReached, slotStageUrl, tableWords } from './play-preview.mjs';
@@ -2579,6 +2580,22 @@ function shownShots(seen) {
     );
 }
 
+/**
+ * Whether what a playtest found lies in the models and the looks alone. Reshaping a hero is a builder's work, and a fix
+ * has neither the effort nor the time for it; a script error or a system at rest is a fix, whatever else was found.
+ */
+function looksAlone(seen) {
+  const played = seen.autoplay ?? {};
+  if ([seen, played].some(part => part.bootError || part.errors?.length)) return false;
+  if (seen.systems?.some(system => !system.ok && !system.later)) return false;
+  const { models } = played;
+  return Boolean(
+    models?.models?.some(model => shapeFaults(model.problems)) ||
+      models?.sheets?.models.some(sheetFaults) ||
+      models?.style?.off?.length
+  );
+}
+
 /** The first line an agent answered with, as the creator reads it. */
 function answerLine(text) {
   return (
@@ -3176,6 +3193,7 @@ export async function runStudio({
     const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...partial }), {
       guidePhase: 'delivery',
       images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [],
+      phase: looksAlone(seen) ? 'build' : 'fix',
       resume: buildSession,
       step: `playtest ${round}`,
       quiet: true

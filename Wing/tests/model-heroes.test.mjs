@@ -533,6 +533,37 @@ test('an edit improves the heroes it built with a milestone, and leaves the othe
   assert.equal((await heroes({ writeTests: true, edits: models })).models.length, 1);
 });
 
+test('a playtest that finds fault with models and looks alone is given a builder its effort and time', async t => {
+  const shape = { problems: [{ code: 'FLOATING' }] };
+  const far = { sides: { front: { overlap: 0.1, bands: [] } } };
+  const phase = async (autoplay, seen = {}, given = {}) => {
+    const played = { shots: [], errors: [], fps: 60, autoplay: { errors: [], ...autoplay }, ...seen };
+    const { steps } = await studio(t, { heroBench: null, rounds: 1, seen: played, ...given });
+    return steps.find(({ prompt }) => prompt?.startsWith('PLAYTEST')).phase;
+  };
+  assert.equal(await phase({ models: { models: [shape] } }), 'build');
+  assert.equal(await phase({ models: { models: [], sheets: { models: [far] } } }), 'build');
+  assert.equal(await phase({ models: { models: [], style: { off: [{ slotId: 'hero' }] } } }), 'build');
+  assert.equal(await phase({ models: { models: [{ problems: [{ code: 'MANY_MESHES' }] }] } }), 'fix');
+  assert.equal(await phase({}), 'fix');
+  assert.equal(await phase({ models: { models: [shape] }, errors: ['x is not defined'] }), 'fix');
+  assert.equal(await phase({ models: { models: [shape] } }, { errors: ['x is not defined'] }), 'fix');
+  // A system of the plan that did not move is a fix as well, and one that did is none.
+  const plan = {
+    kind: 'action',
+    systems: [{ name: '计分', what: '得分', check: { key: 'score', expect: 'increases' } }],
+    milestones: [{ title: '核心', build: '竞技场', systems: ['计分'], done: true }]
+  };
+  for (const [last, expected] of [
+    [0, 'fix'],
+    [9, 'build']
+  ]) {
+    const given = { edit: true, dir: folder(t, { ...GAME, 'plan.json': JSON.stringify(plan) }) };
+    const series = { score: { first: 0, last, min: 0, max: last, changes: last } };
+    assert.equal(await phase({ models: { models: [shape] }, series }, {}, given), expected);
+  }
+});
+
 test('a model reached by its API may judge the pictures of a hero when it sees pictures, and never the game', async t => {
   const dir = folder(t, { 'lit.jpg': 'a picture' });
   const hub = new MultimodalByokHub(folder(t, {}));
