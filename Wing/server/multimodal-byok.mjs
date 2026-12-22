@@ -258,6 +258,16 @@ const CATALOG_MAP = new Map(PROVIDER_CATALOG.map(item => [item.id, item]));
 // Use the same automatic order for the panel, the service badge and batch generation.
 const SLOT_MODEL_PROVIDERS = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
 
+/** Whether `model` of the service `provider` is shown the pictures of a request. */
+function seesPictures(provider, model) {
+  // Qwen's current Max, Plus and Flash and Doubao's Seed models see pictures themselves; a coder or reasoner does not.
+  return (
+    ['gemini', 'claude', 'openai'].includes(provider) ||
+    (provider === 'qwen' && !/coder|qwq|math/i.test(model)) ||
+    (provider === 'doubao' && /seed|vision/i.test(model))
+  );
+}
+
 function slotModelChoice(cfg, override) {
   const chosen = override && override !== 'auto' ? override : cfg.preferred3dProvider;
   return chosen && chosen !== 'auto' ? chosen : SLOT_MODEL_PROVIDERS.find(id => cfg[id]?.apiKey);
@@ -1781,14 +1791,9 @@ export class MultimodalByokHub {
   }
 
   /** Whether the model that answers is shown the pictures of a request. */
-  seesPictures(provider = this.pickAvailableLlm()) {
-    // Qwen's current Max, Plus and Flash and Doubao's Seed models see pictures themselves; a coder or reasoner does not.
-    const model = provider ? this.loadRawConfig()[provider].textModel : '';
-    return (
-      ['gemini', 'claude', 'openai'].includes(provider) ||
-      (provider === 'qwen' && !/coder|qwq|math/i.test(model)) ||
-      (provider === 'doubao' && /seed|vision/i.test(model))
-    );
+  seesPictures() {
+    const provider = this.pickAvailableLlm();
+    return seesPictures(provider, provider ? this.loadRawConfig()[provider].textModel : '');
   }
 
   /**
@@ -1879,7 +1884,7 @@ export class MultimodalByokHub {
       const modelId = pCfg.textModel;
 
       let userContent = userPrompt;
-      if (this.seesPictures(provider) && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
+      if (seesPictures(provider, modelId) && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
         userContent = [{ type: 'text', text: userPrompt }];
         for (const att of attachments) {
           if ((att.dataUrl || '').startsWith('data:image/')) {
