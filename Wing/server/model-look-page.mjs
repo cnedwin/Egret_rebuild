@@ -398,7 +398,7 @@ function read(model) {
   visit(object, false);
   model.parts = parts.filter(part => part.corners.length);
   model.box = model.parts.reduce((box, part) => boxOf(part.corners, box), null);
-  Object.assign(model, { draws, triangles, materials: materials.size, other });
+  Object.assign(model, { draws, triangles, materials: materials.size, surfaces: [...materials], other });
   if (other) model.notes.push(`${plural(other, 'mesh', 'meshes')} of lines or points: drawn, not measured.`);
   if (!model.box && !other) throw new Refusal(`${model.name} has nothing to draw: no triangles that show.`);
   for (const part of model.parts) part.box = boxOf(part.corners);
@@ -481,6 +481,34 @@ function inspect(model) {
     notes.push(
       `It takes ${plural(model.buildMs, 'ms', 'ms')} to make each time the game starts. \`export\` bakes it to a .glb, and tells what the file does not hold.`
     );
+}
+
+/**
+ * The textures of a model by their size: how many they are, and the memory they take on a graphics card with their mip
+ * levels. Asked for when the pictures the model loads have come, as they have no size before.
+ */
+function texturesOf({ surfaces }) {
+  const { E } = state;
+  const found = new Set();
+  // A material holds a texture under a name of its own, or in a list or a plain object, as the layers of a ground are.
+  const collect = (value, deep) => {
+    if (value instanceof E.Texture3D) found.add(value);
+    else if (deep && value && (Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype))
+      for (const item of Object.values(value)) collect(item, deep - 1);
+  };
+  for (const material of surfaces) collect(Object.values(material), 3);
+  const sizes = new Map();
+  for (const { source, mipmaps } of found) {
+    const [width, height] = [source.videoWidth || source.width || 0, source.videoHeight || source.height || 0];
+    const known = sizes.get(`${width} ${height}`) ?? { width, height, count: 0, bytes: 0 };
+    known.count++;
+    // A compressed picture brings its levels. Those of any other are made on the card, and add a third to it.
+    known.bytes += Array.isArray(source.levels)
+      ? source.levels.reduce((sum, level) => sum + level.byteLength, 0)
+      : width * height * 4 * (mipmaps ? 4 / 3 : 1);
+    sizes.set(`${width} ${height}`, known);
+  }
+  return [...sizes.values()].sort((a, b) => b.bytes - a.bytes);
 }
 
 /** The parts as they are told: those of one name as one line, with how many they are. */
@@ -1274,6 +1302,7 @@ async function exportGlb() {
 window.__wingLook = {
   make,
   standIn,
+  textures: () => state.models.map(texturesOf),
   exportGlb,
   draw: request => draw(request).catch(failure)
 };

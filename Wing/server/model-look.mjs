@@ -5,8 +5,8 @@
  * An agent that builds a model in code used to see it first in the playtest after its turn, small and among
  * everything else, when it had stopped working on it. Here it names a module and gets a picture of the model from the
  * sides it asks for, on a floor in a plain studio, with what a picture does not tell: its size, its triangles and draws,
- * its parts, what Wing's model check finds, loose pieces and thin places. A module that fails is told with the file and
- * the line of the first error.
+ * its parts, its textures, what Wing's model check finds, loose pieces and thin places. A module that fails is told with
+ * the file and the line of the first error.
  *
  * `lookAtModel` bundles the module (`model-look-bundle.mjs`), runs it in a page of a browser Wing starts outside the
  * agent's sandbox (`model-look-browser.mjs`), and has the page make, measure and draw the model (`model-look-page.mjs`).
@@ -231,10 +231,20 @@ function modelTold(raw) {
     clips: (Array.isArray(raw?.clips) ? raw.clips : [])
       .slice(0, 40)
       .map(clip => ({ name: words(clip?.name, 80), duration: Number(clip?.duration) || 0 })),
+    textures: [],
     problems: [],
     notes: texts(raw?.notes, 20)
   };
 }
+
+/** The textures of one model, as the page says: `{ width, height, count, bytes }` for each size, the heaviest first. */
+const texturesTold = raw =>
+  (Array.isArray(raw) ? raw : []).slice(0, 40).map(size => ({
+    width: count(size?.width),
+    height: count(size?.height),
+    count: count(size?.count),
+    bytes: count(size?.bytes)
+  }));
 
 /** The triangles the game's 3D slots may have, as `wing.game.json` says: none before it is written, or while it is broken. */
 function slotBudgetsIn(dir) {
@@ -367,6 +377,8 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   if (!Array.isArray(made?.models)) return { ok: false, error: tell(made), models: [], notes: around(), said: said() };
   await assetsRead(look, opened);
   const result = { ok: true, models: made.models.slice(0, 6).map(modelTold), notes: texts(made.notes, 10), said: [] };
+  const textures = await page.evaluate(() => window.__wingLook.textures());
+  result.models.forEach((model, index) => (model.textures = texturesTold(textures?.[index])));
   // A model is its slot's by its own name, or by that of its file: src/models/hero.ts makes what the slot `hero` shows.
   const budgets = slotBudgetsIn(dir);
   const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
@@ -431,6 +443,18 @@ const plural = (value, one) => `${value.toLocaleString('en-US')} ${one}${value =
 const partText = part =>
   `${part.name}${part.count ? ` ×${part.count}` : ''} ${part.triangles.toLocaleString('en-US')}${part.pieces ? ` in ${part.pieces} pieces` : ''}`;
 
+/** An amount of memory: `48 MB`, or kilobytes below one of those. */
+const memory = bytes =>
+  bytes < 1024 ** 2 ? `${Math.ceil(bytes / 1024)} KB` : `${Number((bytes / 1024 ** 2).toPrecision(2))} MB`;
+
+/** The textures of a model in one line: how many, what they take where they are drawn from, and their sizes. */
+function textureLine(textures) {
+  const sum = key => textures.reduce((all, size) => all + size[key], 0);
+  const sizes = textures.slice(0, 6).map(({ width, height, count }) => `${count} of ${width} × ${height}`);
+  const rest = textures.length > 6 ? ' and smaller ones' : '';
+  return `  ${plural(sum('count'), 'texture')}, ${memory(sum('bytes'))} on the graphics card with mip levels: ${sizes.join(', ')}${rest}.`;
+}
+
 /** What the model check found, each thing said once with how often it was found, and no more than an agent reads. */
 function problemLines(problems) {
   const times = new Map();
@@ -463,6 +487,7 @@ export function describeLook(result) {
         }.`
       );
     }
+    if (model.textures?.length) lines.push(textureLine(model.textures));
     if (model.clips?.length)
       lines.push(
         `  Clips: ${model.clips.map(clip => `${clip.name} ${Number(clip.duration.toPrecision(3))} s`).join(', ')}.`

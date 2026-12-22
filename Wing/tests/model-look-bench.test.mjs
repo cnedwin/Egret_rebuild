@@ -312,6 +312,21 @@ test('an agent reads the numbers, each finding once, what the file lost and what
   assert.ok(long.split('\n').length < 40);
 });
 
+test('the textures of a model are one line: how many, the memory they take, and their sizes', () => {
+  const of = textures => describeLook(seen({ models: [{ ...seen().models[0], textures }] }));
+  const atlas = { width: 2048, height: 2048, count: 2, bytes: (2 * 2048 * 2048 * 4 * 4) / 3 };
+  const rough = { width: 1024, height: 1024, count: 1, bytes: (1024 * 1024 * 4 * 4) / 3 };
+  assert.match(
+    of([atlas, rough]),
+    /^ {2}3 textures, 48 MB on the graphics card with mip levels: 2 of 2048 × 2048, 1 of 1024 × 1024\.$/m
+  );
+  assert.match(
+    of([{ width: 128, height: 128, count: 1, bytes: 128 * 128 * 4 }]),
+    /^ {2}1 texture, 64 KB on .*: 1 of 128/m
+  );
+  assert.doesNotMatch(of([]), /texture/);
+});
+
 /** A bench whose page makes a model of so many milliseconds and answers a picture, as the bench's own page would. */
 const pageOf = (model, drawn = {}) => ({
   run: async (_, work) => {

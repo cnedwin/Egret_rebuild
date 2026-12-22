@@ -167,6 +167,19 @@ export function cube() {
   return root;
 }
 `,
+  'src/models/painted.ts': `import { createBoxGeometry3D, createStandardMaterial3D, loadTexture3D, Mesh3D, Object3D, Texture3D } from '@egret/3d';
+const pixels = (width: number, height: number) => ({ width, height, data: new Uint8Array(width * height * 4).fill(200) });
+/** Two boxes that share one texture, with two more of one size and a picture that comes when the model is made. */
+export function painted() {
+  const map = new Texture3D(pixels(64, 64));
+  const root = new Object3D();
+  const material = createStandardMaterial3D({ map, normalMap: new Texture3D(pixels(32, 16), { mipmaps: false }) });
+  root.addChild(new Mesh3D(createBoxGeometry3D(), material));
+  root.addChild(new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D({ map, emissiveMap: new Texture3D(pixels(64, 64)) })));
+  void loadTexture3D('assets/dot.png').then(texture => (material.occlusionMap = texture));
+  return root;
+}
+`,
   'src/models/ring.ts': `import { createSphereGeometry3D, createStandardMaterial3D, createTorusGeometry3D, Mesh3D, Object3D } from '@egret/3d';
 /** A ball shut in another, and one in the hole of a ring, where its sides show it. */
 export function ring() {
@@ -333,6 +346,14 @@ for (const [name, text] of Object.entries(MODULES)) {
   fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
   fs.writeFileSync(path.join(dir, name), text);
 }
+fs.mkdirSync(path.join(dir, 'assets'));
+fs.writeFileSync(
+  path.join(dir, 'assets', 'dot.png'),
+  Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  )
+);
 fs.mkdirSync(path.join(dir, 'src', 'kit'));
 fs.copyFileSync(path.join(wingDir, 'server', 'kits', 'model3d.ts'), path.join(dir, 'src', 'kit', 'model3d.ts'));
 // One browser for the whole file, as for a build. A runner that draws in software takes its time.
@@ -533,6 +554,18 @@ test('a positive turn shows the side at +x, and a negative rise the model from b
     countPixels(pixels, middle(cell), (r, g, b) => g > 60 && g > 2 * r && g > 2 * b),
     6400
   );
+});
+
+test('the textures of a model are counted once each, with those that come when it has been made', options, async () => {
+  const seen = await look({ model: 'src/models/painted.ts' }, { picture: false });
+  assert.equal(seen.ok, true, seen.error);
+  assert.deepEqual(seen.models[0].textures, [
+    { width: 64, height: 64, count: 2, bytes: Math.round((2 * 64 * 64 * 4 * 4) / 3) },
+    { width: 32, height: 16, count: 1, bytes: 32 * 16 * 4 },
+    { width: 1, height: 1, count: 1, bytes: 5 }
+  ]);
+  assert.match(describeLook(seen), /^ {2}4 textures, 45 KB on the graphics card with mip levels: 2 of 64 × 64, /m);
+  assert.deepEqual((await look({ model: 'src/models/cube.ts' }, { picture: false })).models[0].textures, []);
 });
 
 test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
