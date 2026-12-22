@@ -477,7 +477,9 @@ test('a command line is read as it is meant, and what is wrong with it is said',
     [['a.ts', 'b.ts'], /b\.ts is a second/],
     [['a.ts', '--draw'], /--draw needs a value/],
     [['a.ts', '--args', '{red}'], /--args is a JSON list/],
-    [['a.ts', '--model', 'b.ts'], /There is no option --model/]
+    [['a.ts', '--model', 'b.ts'], /There is no option --model/],
+    [['a.ts', '--time', '1.5s'], /--time is a number, and not "1\.5s"/],
+    [['a.ts', '--size='], /--size is a number/]
   ])
     assert.throws(() => requestFrom(args), said);
 });

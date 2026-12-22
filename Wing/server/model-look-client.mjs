@@ -118,8 +118,11 @@ export function requestFrom(args) {
         .split(/[\s,]+/)
         .filter(Boolean)
         .map(view => (/^-?[\d.]+:-?[\d.]+$/.test(view) ? view.split(':').map(Number) : view));
-    else if (key === 'time' || key === 'size') request[key] = Number(value);
-    else request[key] = value;
+    else if (key === 'time' || key === 'size') {
+      if (!value.trim() || !Number.isFinite(Number(value)))
+        throw new Error(`--${key} is a number, and not ${JSON.stringify(value.slice(0, 40))}.`);
+      request[key] = Number(value);
+    } else request[key] = value;
   }
   if (request.model === undefined) throw new Error('Name the module that makes the model.');
   return request;
