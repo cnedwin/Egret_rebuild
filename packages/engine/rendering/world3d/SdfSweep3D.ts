@@ -257,14 +257,20 @@ function stationsOf(points: readonly Vec3[], radius: unknown, options: SdfSweepO
 
 /** The section's axes at every station, square to the curve there and turned about it no more than they have to be. */
 function frames(at: readonly number[], count: number, facing: Vec3 | undefined): Float64Array {
+  const way = (a: number, b: number): [number, number, number] => [
+    at[b * 3]! - at[a * 3]!,
+    at[b * 3 + 1]! - at[a * 3 + 1]!,
+    at[b * 3 + 2]! - at[a * 3 + 2]!
+  ];
   const tangent = (s: number): [number, number, number] => {
-    const a = Math.max(0, s - 1) * 3,
-      b = Math.min(count - 1, s + 1) * 3;
-    const x = at[b]! - at[a]!,
-      y = at[b + 1]! - at[a + 1]!,
-      z = at[b + 2]! - at[a + 2]!,
-      l = len3(x, y, z) || 1;
-    return [x / l, y / l, z / l];
+    const from = Math.max(0, s - 1),
+      came = way(from, s);
+    let t = way(from, Math.min(count - 1, s + 1));
+    // A curve that turns straight back has gone nowhere from the station before to the one after, and a section without
+    // a direction has no width there: it keeps that of the way it came.
+    if (len3(...t) <= len3(...came) * 1e-9) t = came;
+    const l = len3(...t) || 1;
+    return [t[0] / l, t[1] / l, t[2] / l];
   };
   const first = tangent(0);
   let v: [number, number, number];

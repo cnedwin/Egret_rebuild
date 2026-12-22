@@ -316,6 +316,27 @@ test('SW06 a flattened sweep is as smooth as a round one, and its distance is as
   }
 });
 
+// Break caught: a strap that turns straight back losing its width at the turn, where the way the curve goes is read from
+// two places that are one: its distance there jumped, and the mesher lost corners of the end.
+test('SW07 a flattened sweep that turns straight back is as wide at the turn as before it', () => {
+  const there = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 0, 0]
+  ];
+  const strap = sdfSweep(there, 0.4, { aspect: 0.1 });
+  // Across the turn, past it, and off its flat side.
+  for (const [p, d] of [
+    [[1, 0, 0.6], 0.2],
+    [[1, 0, -0.6], 0.2],
+    [[1.24, 0, 0], 0.2],
+    [[1, 0.24, 0], 0.2]
+  ])
+    assert.ok(close(strap.distance(...p), d, 1e-9), p + ' ' + strap.distance(...p));
+  assert.ok(steepest(strap, 4000) <= 1.01);
+  assert.ok(steepest(sdfSweep(there, [0.1, 0.1, 0.4], { aspect: 0.2, rotation: [0.4, 0.9, 0.2] }), 4000) <= 1.01);
+});
+
 // Break caught: the tip's colour missing, a swept cut that paints nothing, or colours that do not follow the curve.
 test('SW04 colours run along a sweep from point to point', () => {
   const red = 0xc05020,
