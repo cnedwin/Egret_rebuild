@@ -810,7 +810,8 @@ ${
 - **A model as a file.** A model in code is next to no download, so it is the usual way. One that is slow to build as
   the game starts may be a file: export it with ${bench.bake},
   and give its slot \`"file": "assets/<id>.glb"\` and \`"source": "src/models/<id>.ts"\`. Leave out its \`fallback\` and
-  the import of that module, and size it by \`width\`, \`height\` and \`depth\`: players download the file alone, the
+  the import of that module, and size it by \`width\`, \`height\` and \`depth\`. Its \`x\`, \`y\` and \`z\` are then the middle
+  of that box: a thing on the ground needs \`y\` at half its height, or it sinks. Players download the file alone, the
   module stays in the project, and once it changes Wing asks for a new export. The answer to the export says what the
   file does not hold. Wing checks a file for its cost alone: finish the model before you export it.
 - **A model sheet** for a prominent figure, when you have an image tool: \`assets/<id>-sheet.png\`, declared as the

@@ -505,6 +505,8 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
     assert.match(guide, /toneMapping: 'aces'/);
     assert.match(guide, /standing, arms apart from\s+its body, for a 3D service to rig/);
     assert.match(guide, /"source": "src\/models\/<id>\.ts"/);
+    // A model in code stands on its base; the box that takes its place has its middle where the slot is put.
+    assert.match(guide, /are then the middle\s+of that box: a thing on the ground needs `y` at half its height/);
     // The kit has had curves since its fifth version, and a model may be a file.
     assert.doesNotMatch(guide, /Do not export it|before using them|Build them with the kit/);
     assert.doesNotMatch(guide, /makes a low-poly model|give the figure a stand-in|service .*makes the finished figure/);
