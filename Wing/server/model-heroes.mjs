@@ -282,7 +282,7 @@ ${defects.map((text, index) => `${index + 1}. ${text}`).join('\n')}
 
 The pictures they saw: ${[best.lit, best.clay].map(file => `\`${path.relative(dir, file).split(path.sep).join('/')}\``).join(' and ')}, from ${SIDES}.
 ${since ? `\n${since}\n` : ''}
-Repair each of these in the shape and the materials of the model. Look at it while you work with Wing's preview bench (the tool \`${LOOK_TOOL}\`, or \`node ${LOOK_SCRIPT} ${made.model} --name ${made.name}\`), and go on until the pictures show each of them gone.
+Repair each of these in the shape and the materials of the model. Look at it while you work with Wing's preview bench (your tool \`${LOOK_TOOL}\`, your action \`look\`, or \`node ${LOOK_SCRIPT} ${made.model} --name ${made.name}\`), and go on until the pictures show each of them gone.
 
 - Change only this model: ${[...files].map(file => `\`${file}\``).join(', ')}, and new modules that only it imports. Wing puts every other change back. Leave other models in the same module as they are.
 - Keep what the game uses of it: the names the module exports, the names of its parts and clips, its size, where it stands and the way it faces.

@@ -180,6 +180,8 @@ test('a better version stays, and the reviewer sees nothing but pictures that do
   const [{ prompt, images }] = done.asked;
   assert.match(prompt, /1\. The hand is a ball\./);
   assert.match(prompt, /look\.mjs src\/models\.ts --name heroModel/);
+  // A model reached by its API has neither the tool nor a shell, but an action.
+  assert.match(prompt, /your tool `look_at_model`, your action `look`/);
   assert.match(prompt, /Change only this model: `src\/models\.ts`, `src\/blade\.ts`, and new modules/);
   assert.match(prompt, /9000 triangles now, and a budget of 10000/);
   assert.match(prompt, /`\.wing\/studio\/heroes\/hero-0-lit\.jpg`/);
