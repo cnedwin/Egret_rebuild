@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.8.1** The client and the 2D module in the source kit move from Engine 7.3.1 to 7.3.2. Server rules, protocol and database schema are unchanged. Rebuild the editable project in a new directory and let active rooms finish on the original server.
+
 **0.8.0** Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. The four-seat turn profile is opt-in. Its limits are admission controls. Sustained capacity on dedicated hardware remains unverified.
 
 **0.7.0** Run a shared map with up to 100 occupied or reserved seats per realm. Choose global or local updates and enable only the chat channels your game uses. Separate chat and combat processes can run on other hosts. The world client can reconnect with a fresh ticket and recover state from a snapshot.

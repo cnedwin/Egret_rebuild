@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "EGS 0.8.1 clients use Engine 7.3.2",
+    "body": "The clients on npm and GitHub Packages now use the same engine as the 2D module in the source kit and Wing 1.6.0. Protocol 1 and the database schema are unchanged. Rebuild your project in a new directory and keep active rooms on the original server."
+  },
+  "zh": {
+    "title": "EGS 0.8.1 客户端升级到引擎 7.3.2",
+    "body": "npm 和 GitHub Packages 上的客户端与源码套件、Wing 1.6.0 的 2D 模块使用同版引擎。协议仍为 1，数据库结构不变。请在新目录重新构建工程，让已有房间在原服务上结束。"
+  }
+}

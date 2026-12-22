@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/egs-081-release.json",
+      "originRole": "First-party bilingual release notes for EGS 0.8.1 client dependencies and deployment upgrades. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
