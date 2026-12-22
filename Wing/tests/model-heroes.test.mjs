@@ -96,7 +96,12 @@ const looker = dir => async request => {
     return { ok: false, error: 'The module does not compile.', models: [] };
   const problems = [...code.matchAll(/FLOATING|MANY_MESHES|OVER_BUDGET/g)].map(([found]) => ({ code: found }));
   const triangles = Number(/triangles (\d+)/.exec(code)[1]);
-  return { ok: true, models: [{ triangles, problems }], picture: { bytes: Buffer.from(`${request.draw}\n${code}`) } };
+  // SLOW is a shape no check has the time for, and LATE one whose first check alone was not finished.
+  const late = code.includes('SLOW') || (code.includes('LATE') && request.draw === 'lit');
+  const model = late
+    ? { triangles, problems: [], unchecked: 'its shape took too long to check' }
+    : { triangles, problems, unchecked: '' };
+  return { ok: true, models: [model], picture: { bytes: Buffer.from(`${request.draw}\n${code}`) } };
 };
 
 /** The stand-in reviewer: lists `defects`, and of two versions finds the one with the higher quality better. */
@@ -309,6 +314,23 @@ test('a version that is not made, has more faults or is far over its budget lose
   const dir = folder(t, { ...GAME, 'src/models.ts': MODELS.replace('triangles 9000', 'triangles 50000') });
   const lighter = await polish(t, ['quality 2, triangles 30000'], { dir, rounds: () => 1 });
   assert.equal(lighter.model.rounds[0].kept, true);
+});
+
+test('a version whose shape could not be checked does not win for having no faults found', async t => {
+  const done = await polish(t, ['quality 9, triangles 9000 FLOATING SLOW'], { rounds: () => 1 });
+  assert.deepEqual(filesOf(done.dir), done.before);
+  assert.deepEqual(done.model.rounds[0].why, '新版本的模型检查没有做完，原来的做完了');
+  assert.equal(done.critic.compared(), 0);
+  // Its second picture brings a check as well, and one that was finished counts.
+  const late = await polish(t, ['quality 9, triangles 9000 FLOATING LATE'], { rounds: () => 1 });
+  assert.equal(late.model.rounds[0].why, '模型检查发现的问题从 0 处变成了 1 处');
+  // Where the earlier version was not checked either, there is nothing to count against, and the looks decide.
+  const dir = folder(t, { ...GAME, 'src/models.ts': MODELS.replace('triangles 9000', 'triangles 9000 SLOW') });
+  const seen = await polish(t, ['quality 9, triangles 9000 FLOATING', 'quality 8, triangles 9000'], { dir });
+  assert.deepEqual(
+    seen.model.rounds.map(({ kept }) => kept),
+    [true, false]
+  );
 });
 
 test('a builder that fails half-way leaves the model as it was, and nothing more is asked of it', async t => {

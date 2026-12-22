@@ -241,6 +241,7 @@ function modelTold(raw) {
       .map(clip => ({ name: words(clip?.name, 80), duration: Number(clip?.duration) || 0 })),
     textures: [],
     problems: [],
+    unchecked: '',
     notes: texts(raw?.notes, 20),
     advice: { thin: { amount: count(raw?.thin?.amount), text: words(raw?.thin?.text, 600) } }
   };
@@ -294,7 +295,8 @@ function budgetIn(slots, file, name, alone) {
 
 /**
  * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The model may have
- * the `budget` of its slot, where one was found for it. What is not checked by `until` is told as a note.
+ * the `budget` of its slot, where one was found for it. What is not checked by `until` is told as a
+ * note, with the reason in `unchecked`.
  */
 async function findingsOf(page, index, { name }, budget, until) {
   await page.evaluate(([at, id]) => window.__wingLook.standIn(at, id), [index, name]);
@@ -308,6 +310,7 @@ async function findingsOf(page, index, { name }, budget, until) {
       parts: texts(parts, 20, 80),
       message: words(message, 600)
     })),
+    unchecked: why ? words(why, 200) : '',
     notes: [...texts(found.notes, 10), ...(why ? [`Wing's model check left it out: ${words(why, 200)}.`] : [])]
   };
 }
@@ -436,6 +439,7 @@ async function seeIt(page, look, { dir, asked, tell, where, picture, budget }) {
     const own = budget ?? budgetIn(slots, asked.model, model.name, alone);
     const found = await findingsOf(page, index, model, own, until);
     model.problems = found.problems;
+    model.unchecked = found.unchecked;
     model.notes.push(...found.notes);
   }
   if (asked.export) {

@@ -428,7 +428,14 @@ async function ask(review, prompt, pictures, label) {
 /** Which of two versions stays, `{ kept, why, told }`: `why` as the creator reads it, `told` as the builder does. */
 async function judge({ best, next, budget, compare }) {
   if (next.error) return { kept: false, why: '新版本做不出来', told: `it could not be shown: ${next.error}` };
-  if (next.faults > best.faults)
+  // A version without its check has no faults that count, and must not win for it.
+  if (next.unchecked && !best.unchecked)
+    return {
+      kept: false,
+      why: '新版本的模型检查没有做完，原来的做完了',
+      told: `the model check could not look at its shape, as it could before: ${next.unchecked}`
+    };
+  if (!best.unchecked && next.faults > best.faults)
     return {
       kept: false,
       why: `模型检查发现的问题从 ${best.faults} 处变成了 ${next.faults} 处`,
@@ -466,7 +473,9 @@ async function judge({ best, next, budget, compare }) {
 
 /**
  * Photographs a model of the game: its pictures `lit` and `clay`, its triangles and what the model check finds wrong
- * with its shape (`faults`), or `error`, why it could not be shown. `file` is where its pictures go, without their ends.
+ * with its shape (`faults`), or why it could not be checked (`unchecked`); or `error`, why it could not be shown. Each
+ * of its two pictures comes with a check, and one that was finished is enough. `file` is where its pictures go, without
+ * their ends.
  */
 async function photograph(look, { model, name }, file) {
   const shown = {};
@@ -477,8 +486,10 @@ async function photograph(look, { model, name }, file) {
       return { error: result.error || result.notes?.join(' ') || 'it is not one model' };
     shown[draw] = `${file}-${draw}.jpg`;
     fs.writeFileSync(shown[draw], result.picture.bytes);
-    shown.triangles = result.models[0].triangles;
-    shown.faults = shapeFaults(result.models[0].problems);
+    const { triangles, problems, unchecked } = result.models[0];
+    shown.triangles = triangles;
+    if (!unchecked) shown.faults = shapeFaults(problems);
+    shown.unchecked = shown.faults === undefined ? unchecked : '';
   }
   return shown;
 }

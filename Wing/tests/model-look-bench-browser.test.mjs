@@ -744,8 +744,10 @@ test('a look with no time left for the model check says so, and is not lost', op
   assert.equal(seen.ok, true, seen.error);
   assert.ok(seen.picture);
   assert.match(seen.models[0].notes.join('\n'), /model check left it out: its shape took too long/);
+  assert.match(seen.models[0].unchecked, /^its shape took too long/);
   const whole = await look({ model: 'src/models/ring.ts', name: 'ring' }, { picture: false });
   assert.doesNotMatch(whole.models[0].notes.join('\n'), /left it out|not looked at/);
+  assert.equal(whole.models[0].unchecked, '');
   assert.deepEqual(
     whole.models[0].problems.filter(({ code }) => code === 'HIDDEN'),
     []
