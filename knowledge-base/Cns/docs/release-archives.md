@@ -27,7 +27,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **[保存模型](world3d.md)**。通过 `animations` 向 `exportGlb3D` 传入动画片段。文件还可以保留蒙皮、变形目标、纹理和灯光。需要复用原图时，加载模型时开启 `keepImageBytes`。通过 `onLoss` 查看未能保存的内容，如自定义着色器和粒子。
 - **升级已有场景**。如果过去为 glTF 纹理反向旋转、为镜像实例开启双面渲染，或手动翻转 WebGPU 渲染目标，请撤掉这些补偿。旧场景中没有切线的网格若仍显示凹凸颠倒，请重新加载原始 glTF，新版加载器会在读取时修正法线贴图的方向。
 
-[7.4 指南](../../../guide/cards/changes/changed-in-7-4.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2)。
+[7.4 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2)。
 
 ## 7.3.2 更新内容
 

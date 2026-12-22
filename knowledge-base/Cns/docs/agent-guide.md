@@ -115,7 +115,7 @@ node tools/egret-guide.mjs --area workflow "玩法基因"
 
 新项目可用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.4.0)。如果已有游戏需要保留旧版引擎，可单独安装 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.4.0)。两个包都附有离线卡片。校验值和发布信息见[发行说明](release-archives.md)。
 
-在本地指南中查询 `7.4.0 新增了哪些 API`，可查看 [World3D 更新](../../../guide/cards/changes/changed-in-7-4.txt)。明确指定 7.3 时仍会返回 [7.3 指南](../../../guide/cards/changes/changed-in-7-3.txt)。
+在本地指南中查询 `7.4.0 新增了哪些 API`，可查看 [World3D 更新](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt)。明确指定 7.3 时仍会返回 [7.3 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-3.txt)。
 
 ### 2026 年 12 月 14 日的已发行包
 

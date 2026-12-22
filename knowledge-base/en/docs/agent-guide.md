@@ -115,7 +115,7 @@ Run `node --test tests/repository/guide-context.test.mjs` to check the task set.
 
 Use [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.4.0) for a new project. If your existing game pins an older engine, install [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.4.0) separately. Both include local reference cards. Check the [release archives](release-archives.md) for digests and publication details.
 
-Ask the local guide `what changed in 7.4.0` for the [World3D changes](../../../guide/cards/changes/changed-in-7-4.txt). Explicit 7.3 queries still return the [7.3 guide](../../../guide/cards/changes/changed-in-7-3.txt).
+Ask the local guide `what changed in 7.4.0` for the [World3D changes](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt). Explicit 7.3 queries still return the [7.3 guide](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-3.txt).
 
 ### Published packages on 2026-12-14
 

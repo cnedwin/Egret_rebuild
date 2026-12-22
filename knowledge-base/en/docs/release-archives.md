@@ -27,7 +27,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 - **[Save a model](world3d.md).** Pass animation clips to `exportGlb3D` in `animations`. The file can retain skins, morph targets, textures and lights. Use `keepImageBytes` when loading source images you want to reuse. Check `onLoss` for unsupported features such as custom shaders and particles.
 - **Upgrade existing scenes.** Remove compensating rotations for glTF textures, double-sided workarounds for mirrored instances and manual flips for WebGPU render targets. If an older saved scene shows inverted relief on a mesh without tangents, reload the original glTF. The new loader corrects the normal map when it reads the file.
 
-The [7.4 guide](../../../guide/cards/changes/changed-in-7-4.txt) lists the new APIs. The [7.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) remain available for projects pinned to that version.
+The [7.4 guide](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt) lists the new APIs. The [7.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) remain available for projects pinned to that version.
 
 ## What's new in 7.3.2
 
