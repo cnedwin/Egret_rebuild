@@ -658,9 +658,11 @@ const MODEL_FILE_TRIANGLES = 200_000;
 /** The triangles a glTF document draws, as its accessors count them. */
 function trianglesOf({ nodes, meshes, accessors = [] }) {
   const drawn = ({ mode = 4, indices, attributes }) => {
-    const corners = accessors[indices ?? attributes?.POSITION]?.count ?? 0;
+    const corners = accessors[indices ?? attributes?.POSITION]?.count;
+    if (!Number.isSafeInteger(corners) || corners < 1 || !Number.isInteger(mode) || mode < 0 || mode > 6)
+      throw new Error('Invalid primitive count or mode');
     // Three corners each, or one more corner for each in a strip or a fan. Lines and points draw none.
-    return mode === 4 ? corners / 3 : mode > 4 ? corners - 2 : 0;
+    return mode === 4 ? Math.floor(corners / 3) : mode > 4 ? Math.max(0, corners - 2) : 0;
   };
   // As in Gltf3D, any one of these attributes can supply the instance count. They must agree.
   const copies = node => {

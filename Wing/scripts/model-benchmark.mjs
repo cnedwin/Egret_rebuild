@@ -283,6 +283,15 @@ function runFolder({ brief, arm, run }) {
   check([brief, arm, run].every(folderName), 'Each part of a run folder needs a single name');
   return path.join(out, 'runs', brief, arm, run);
 }
+function checkRunFolders(rows) {
+  // A second batch can come from another filesystem. Do not let it replace an earlier blind picture.
+  const seen = new Set();
+  for (const row of rows) {
+    const key = runFolder(row).normalize('NFC').toUpperCase();
+    check(!seen.has(key), 'Two models would use the same run folder. Give each one a distinct name.');
+    seen.add(key);
+  }
+}
 const title = ({ brief, arm, run }) => `${brief}, ${arm}, run ${run}`;
 
 async function measureRuns() {
@@ -307,6 +316,7 @@ async function measureRuns() {
   const left = jobs.filter(
     ({ brief, arm, run }) => !results.runs.some(had => had.brief === brief.id && had.arm === arm && had.run === run)
   );
+  checkRunFolders([...results.runs, ...left.map(({ brief, arm, run }) => ({ brief: brief.id, arm, run }))]);
   check(findBrowser(), 'No Edge, Chrome or Chromium is installed to look at the models with');
   console.log(
     `${jobs.length - left.length} run(s) are in ${path.basename(out)} already. ${
@@ -362,6 +372,7 @@ function writeSheets() {
   );
   const { briefs, runs } = readJson(resultsFile);
   checkBriefs(Object.values(briefs));
+  checkRunFolders(runs);
   const key = { version: 1, seed: values.seed ?? randomUUID(), sheets: {} };
   const who = ({ brief, arm, run }) => ({ brief, arm, run });
   // This directory may still contain a previous reviewer's work even if its key was moved.

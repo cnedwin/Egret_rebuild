@@ -259,6 +259,35 @@ test('a blind sheet never erases a folder of earlier judgments or silently chang
   assert.match(after.stderr, /key.json/);
 });
 
+test('measure and sheet refuse two arms that share one picture on a case-insensitive disk', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-arm-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const briefs = path.join(dir, 'briefs.json');
+  const brief = { id: 'fox', prompt: 'A fox' };
+  fs.writeFileSync(briefs, JSON.stringify([brief]));
+  const out = path.join(dir, 'out');
+  const models = path.join(dir, 'models');
+  fs.mkdirSync(path.join(models, 'fox', 'alpha'), { recursive: true });
+  const picture = path.join(out, 'runs', 'fox', 'Alpha', '1', 'views.jpg');
+  fs.mkdirSync(path.dirname(picture), { recursive: true });
+  fs.writeFileSync(picture, 'original');
+  const runs = [ran('fox', 'Alpha', '1')];
+  const results = path.join(out, 'results.json');
+  for (const action of ['measure', 'sheet']) {
+    if (action === 'sheet') runs.push(ran('fox', 'alpha', '1'));
+    const before = JSON.stringify({ version: 1, briefs: { fox: brief }, runs });
+    fs.writeFileSync(results, before);
+    const r = spawnSync(process.execPath, [script, action, '--out', out, '--briefs', briefs, '--models', models], {
+      encoding: 'utf8'
+    });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /same run folder/);
+    assert.equal(fs.readFileSync(picture, 'utf8'), 'original');
+    assert.equal(fs.readFileSync(results, 'utf8'), before);
+    assert.equal(fs.existsSync(path.join(out, 'key.json')), false);
+  }
+});
+
 test('ambiguous brief folders are refused before starting any sessions', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-briefs-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

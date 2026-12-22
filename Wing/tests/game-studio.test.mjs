@@ -658,10 +658,14 @@ test('a model file spends its triangle budget on every instance, including one p
   exportedBoat(dir);
   const plane = createPlaneGeometry3D({ width: 1, height: 1, widthSegments: 100, heightSegments: 100 });
   const source = Buffer.from(exportGlb3D(new Mesh3D(plane, createStandardMaterial3D())));
-  const show = async counts => {
+  const show = async (counts, extra = []) => {
     const bytes = changeDocument(source, doc => {
       const attributes = {};
       const position = doc.meshes[0].primitives[0].attributes.POSITION;
+      for (const [mode, count] of extra) {
+        const index = doc.accessors.push({ ...doc.accessors[position], count }) - 1;
+        doc.meshes[0].primitives.push({ mode, attributes: { POSITION: index } });
+      }
       for (const [name, count] of Object.entries(counts)) {
         // Reuse the first few vectors of the plane as per-instance attributes.
         const { bufferView, byteOffset, componentType, type } = doc.accessors[position];
@@ -680,6 +684,18 @@ test('a model file spends its triangle budget on every instance, including one p
     assert.match(slotProblems(dir).join('\n'), /which has 220,000 triangles, and Wing takes at most 200,000/);
   }
   assert.equal(await show({ TRANSLATION: 10, SCALE: 11 }), null);
+  // No strip or fan of one corner can offset even a single triangle.
+  for (const mode of [5, 6]) {
+    assert.equal(
+      await show({ TRANSLATION: 10 }, [
+        [4, 3],
+        [mode, 1]
+      ]),
+      null
+    );
+    assert.match(slotProblems(dir).join('\n'), /200,010 triangles/);
+  }
+  assert.equal(await show({ TRANSLATION: 10 }, [[4, -3]]), null);
 });
 
 test('a model file that fell behind its module is asked for again, in the build and in a later edit', async t => {
