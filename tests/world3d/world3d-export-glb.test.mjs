@@ -159,6 +159,27 @@ test('EG01 every map of a material comes back with its pixels, sampler, transfor
     assert.deepEqual(asset.geometries[0].getAttribute(name).data, geometry.getAttribute(name).data, name);
   assert.deepEqual(asset.geometries[0].index.data, geometry.index.data);
   asset.dispose();
+
+  // A glTF numbers its sets of coordinates from 0 without a gap, so a second set alone needs a first before it.
+  const second = createBoxGeometry3D();
+  second.setAttribute('uv1', second.getAttribute('uv')).removeAttribute('uv');
+  const dots = paint(2, 2, (x, y) => [x * 90, y * 90, 40, 255]),
+    only = await roundTrip(
+      new Mesh3D(
+        second,
+        createStandardMaterial3D({
+          map: new Texture3D(dots),
+          occlusionMap: new Texture3D(dots, { colorSpace: 'linear', channel: 1 })
+        })
+      )
+    ),
+    [drawn] = only.asset.scene.children;
+  said(only.lost, /maps that were left out for a mesh without texture coordinates/);
+  assert.equal(only.lost.length, 1);
+  assert.equal(drawn.material.map ?? undefined, undefined);
+  assert.equal(drawn.material.occlusionMap.channel, 1);
+  assert.deepEqual(drawn.geometry.getAttribute('uv1').data, second.getAttribute('uv1').data);
+  only.asset.dispose();
 });
 
 test('EG02 a picture is written once, with its rows and its values as the engine draws them', async () => {

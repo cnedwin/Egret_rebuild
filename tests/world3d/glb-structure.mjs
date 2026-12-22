@@ -205,6 +205,7 @@ export function checkGlb(bytes) {
         }
       }
       assert.equal(primitive.attributes.JOINTS_0 === undefined, primitive.attributes.WEIGHTS_0 === undefined);
+      if (primitive.attributes.TEXCOORD_1 !== undefined) assert.ok(primitive.attributes.TEXCOORD_0 !== undefined);
       if (primitive.attributes.TANGENT !== undefined) assert.ok(primitive.attributes.NORMAL !== undefined);
       const { accessor, values } = data(primitive.indices, 34963);
       assert.equal(accessor.type, 'SCALAR');

@@ -110,9 +110,10 @@ export class GlbWriter3D {
     });
     return this.#accessors.length - 1;
   }
-  /** An accessor of `count` vectors of three zeros, which takes no bytes. */
-  zeros(count: number): number {
-    this.#accessors.push({ componentType: 5126, count, type: 'VEC3', min: [0, 0, 0], max: [0, 0, 0] });
+  /** An accessor of `count` vectors of zeros, which takes no bytes. */
+  zeros(count: number, type: 'VEC2' | 'VEC3'): number {
+    const zero = new Array<number>(COMPONENTS[type]).fill(0);
+    this.#accessors.push({ componentType: 5126, count, type, min: zero, max: zero });
     return this.#accessors.length - 1;
   }
   /** The finished file. */

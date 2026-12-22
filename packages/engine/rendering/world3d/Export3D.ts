@@ -113,6 +113,26 @@ function unit(values: Float32Array, size: number, parts: number, fallback: reado
 }
 
 /**
+ * The keys of a curve of rotations with every value made one long and its tangents divided by the same, and whether the
+ * values were equally long: the engine makes what it reads off a curve one long, so the curve is then the same one.
+ */
+function unitCurve(values: Float32Array): [values: Float32Array, even: boolean] {
+  let out = values,
+    least = Infinity,
+    most = 0;
+  for (let i = 0; i < values.length; i += 12) {
+    const length = Math.hypot(values[i + 4]!, values[i + 5]!, values[i + 6]!, values[i + 7]!);
+    least = Math.min(least, length);
+    most = Math.max(most, length);
+    if (Math.abs(length * length - 1) <= UNIT_ERROR || !Number.isFinite(length)) continue;
+    if (out === values) out = values.slice();
+    if (length > 1e-12) for (let c = i; c < i + 12; c++) out[c] = values[c]! / length;
+    else out[i + 7] = 1;
+  }
+  return [out, out === values || most - least <= UNIT_ERROR * most];
+}
+
+/**
  * Writes the matrix of an instance into `out`. Where it is flattened to nothing along one axis, that axis is made up as
  * the one across the other two, without which the turn could not be told, and its number is returned; -1 otherwise.
  */
@@ -131,26 +151,6 @@ function upright(out: Float32Array, matrix: Float32Array): number {
     return axis;
   }
   return -1;
-}
-
-/**
- * The keys of a curve of rotations with every value made one long and its tangents divided by the same, and whether the
- * values were equally long: the engine makes what it reads off a curve one long, so the curve is then the same one.
- */
-function unitCurve(values: Float32Array): [values: Float32Array, even: boolean] {
-  let out = values,
-    least = Infinity,
-    most = 0;
-  for (let i = 0; i < values.length; i += 12) {
-    const length = Math.hypot(values[i + 4]!, values[i + 5]!, values[i + 6]!, values[i + 7]!);
-    least = Math.min(least, length);
-    most = Math.max(most, length);
-    if (Math.abs(length * length - 1) <= UNIT_ERROR || !Number.isFinite(length)) continue;
-    if (out === values) out = values.slice();
-    if (length > 1e-12) for (let c = i; c < i + 12; c++) out[c] = values[c]! / length;
-    else out[i + 7] = 1;
-  }
-  return [out, out === values || most - least <= UNIT_ERROR * most];
 }
 
 /** What a clip does to one node, as it is written. */
@@ -173,6 +173,8 @@ class GlbExporter3D {
   readonly #influences = new Map<string, Record<string, number>>();
   readonly #targets = new Map<string, GlbEntry3D[]>();
   readonly #indices = new Map<string, number>();
+  /** The accessors that stand for a first set of texture coordinates a geometry does not have, by its vertices. */
+  readonly #blanks = new Map<number, number>();
   readonly #skins = new Map<string, number>();
   readonly #keys = new Map<string, { readonly values: Float32Array; readonly index: number }[]>();
   readonly #ids = new Map<object, number>();
@@ -326,7 +328,7 @@ class GlbExporter3D {
         // Positions that do not move are written as zeros, which take no bytes: a target must move something, and some
         // readers take the vertices themselves for the steps of a target that names only normals.
         return {
-          POSITION: (fits ? add(target.position) : undefined) ?? this.out.zeros(vertexCount),
+          POSITION: (fits ? add(target.position) : undefined) ?? this.out.zeros(vertexCount, 'VEC3'),
           NORMAL: fits && normals ? add(target.normal) : undefined
         };
       });
@@ -366,6 +368,12 @@ class GlbExporter3D {
     }
     write('uv');
     write('uv1');
+    // Sets of coordinates are numbered from 0 without a gap: before a second one alone stands a first that says nothing.
+    if (written.TEXCOORD_1 !== undefined && written.TEXCOORD_0 === undefined) {
+      const { vertexCount } = geometry;
+      if (!this.#blanks.has(vertexCount)) this.#blanks.set(vertexCount, this.out.zeros(vertexCount, 'VEC2'));
+      written.TEXCOORD_0 = this.#blanks.get(vertexCount)!;
+    }
     if (material === null || material.vertexColors) write('color');
     else if (geometry.getAttribute('color') !== undefined)
       this.#lose(
@@ -418,7 +426,7 @@ class GlbExporter3D {
         indices: this.#index(geometry, start, count),
         material: this.#materials.index(
           material,
-          attributes.TEXCOORD_0 !== undefined,
+          attributes.TEXCOORD_0 !== undefined && attributes.TEXCOORD_0 !== this.#blanks.get(geometry.vertexCount),
           attributes.TEXCOORD_1 !== undefined
         ),
         mode: 4,
