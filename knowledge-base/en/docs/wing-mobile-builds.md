@@ -137,7 +137,7 @@ A native player draws a scene from a bounded packet. Content that a browser draw
 | `clearcoat-as-roughness` | The base takes over the sharper highlight of its coat, in proportion to `clearcoat`. A metal keeps its own roughness. |
 | `sheen-as-base` | An even base color becomes a little lighter in the color of the sheen. A surface with a map or vertex colors keeps its color. |
 | `glass-as-thin` | Glass becomes one thin pane. It keeps the tint of its volume and loses refraction, reflections of a mirror and all maps. |
-| `glass-as-opacity` | A tinted, partly transparent surface. This applies to glass with a base map, glow map or vertex colors, to double-sided, skinned and instanced glass, and to glass past 256 panes. |
+| `glass-as-opacity` | A tinted, partly transparent surface. This applies to glass with a base map, glow map or vertex colors, to double-sided, skinned and instanced glass, to glass past 256 panes in view, and to a `Water3D` past eight in view. |
 | `toon-as-rough-standard`<br>`lambert-as-rough-standard`<br>`phong-as-standard` | A lit standard surface. The bands of a toon material become a smooth falloff. |
 | `matcap-as-lit-color`<br>`light-map-as-glow` | The average color of the image, as a lit color with some glow or as a glow. |
 | `ground-layers-as-one` | The terrain layer that covers the most ground keeps its detail. The color of all layers stays in the tint. |

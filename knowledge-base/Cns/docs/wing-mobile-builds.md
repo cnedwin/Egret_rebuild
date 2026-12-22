@@ -137,7 +137,7 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 | `clearcoat-as-roughness` | 底层按 `clearcoat` 的强度接过清漆较锐的高光。金属保留自己的粗糙度。 |
 | `sheen-as-base` | 纯色底色向绒光颜色略微提亮。带贴图或顶点颜色的表面保留原色。 |
 | `glass-as-thin` | 玻璃变成单层薄片。保留体积的染色，失去折射、镜面反射和全部贴图。 |
-| `glass-as-opacity` | 带染色的半透明表面。适用于带底色贴图、自发光贴图或顶点颜色的玻璃，双面、蒙皮和实例化的玻璃，以及超过 256 片之后的玻璃。 |
+| `glass-as-opacity` | 带染色的半透明表面。适用于带底色贴图、自发光贴图或顶点颜色的玻璃，双面、蒙皮和实例化的玻璃，视野内超过 256 片之后的玻璃，以及视野内超过八块之后的 `Water3D`。 |
 | `toon-as-rough-standard`<br>`lambert-as-rough-standard`<br>`phong-as-standard` | 受光的标准表面。卡通材质的色阶变成平滑过渡。 |
 | `matcap-as-lit-color`<br>`light-map-as-glow` | 取图像的平均颜色，前者作为受光颜色并带少量自发光，后者作为自发光。 |
 | `ground-layers-as-one` | 覆盖面积最大的地形层保留细节，所有层的颜色保留在染色中。 |
