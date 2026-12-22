@@ -420,8 +420,12 @@ test('W3G15 the green of a normal map points up the picture, as the tangents of 
       [bare] = mesh.primitives,
       // The weights are four finite numbers for each vertex, which is all the loader asks of tangents.
       own = { ...bare, attributes: { ...bare.attributes, TANGENT: bare.attributes.WEIGHTS_0 } },
-      { NORMAL: _, ...faces } = own.attributes;
-    mesh.primitives = [bare, own, { ...own, attributes: faces }, { ...bare, material: 1 }];
+      { NORMAL: _, ...faces } = own.attributes,
+      { count } = json.accessors[bare.attributes.POSITION],
+      // An accessor without a view is zeros.
+      TANGENT = json.accessors.push({ componentType: 5126, count, type: 'VEC4' }) - 1,
+      zero = { ...bare, attributes: { ...bare.attributes, TANGENT } };
+    mesh.primitives = [bare, own, { ...own, attributes: faces }, { ...bare, material: 1 }, zero];
     json.materials[0].normalTexture = { index: 0, scale: 0.5 };
     json.materials.push({ name: 'plain' });
     return json;
@@ -443,7 +447,9 @@ test('W3G15 the green of a normal map points up the picture, as the tangents of 
       [true, false, false, 0.5],
       // Without normals a file has flat faces, and its tangents are ignored.
       [false, true, true, 0.5],
-      [false, false, false, 1]
+      [false, false, false, 1],
+      // Tangents of no length say nothing.
+      [false, true, false, 0.5]
     ]
   );
   asset.dispose();

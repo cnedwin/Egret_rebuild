@@ -705,6 +705,9 @@ class GltfReader {
     add('NORMAL', 'normal', 3);
     // Without normals a glTF has flat faces, and its tangents are to be ignored.
     if (attributes.NORMAL !== undefined) add('TANGENT', 'tangent', 4);
+    // Tangents that all have no length, which glTF does not allow, say nothing: the mesh is as one without.
+    const tangents = geometry.getAttribute('tangent')?.data;
+    if (tangents && !tangents.some((value, i) => i % 4 < 3 && value !== 0)) geometry.removeAttribute('tangent');
     add('TEXCOORD_0', 'uv', 2);
     add('TEXCOORD_1', 'uv1', 2);
     add('WEIGHTS_0', 'weights', 4);
