@@ -75,6 +75,52 @@ async function openWing(
   return { page, app, home, gamesRoot, resumeStage: () => page.unroute(stageUrl) };
 }
 
+test('the roadmap counts built steps and opens only the chosen card when titles repeat', { skip }, async t => {
+  const { page } = await openWing(t, {
+    deferStage: true,
+    prepare(home) {
+      const file = path.join(home, 'games/catch-the-moon/wing.project.json');
+      const project = JSON.parse(fs.readFileSync(file, 'utf8'));
+      project.plan = {
+        milestones: [
+          { title: '接住月亮', done: true, build: '接住第一颗月亮' },
+          { title: '接住月亮', build: '连续接住三颗月亮' }
+        ]
+      };
+      fs.writeFileSync(file, JSON.stringify(project));
+    }
+  });
+  const by = id => page.getByTestId(id);
+  await by('roadmap-toggle').click();
+  await by('roadmap-step-1').click();
+  assert.equal(await by('roadmap-card-0').count(), 0);
+  assert.match(await by('roadmap-card-1').innerText(), /连续接住三颗月亮/);
+  assert.match(await by('roadmap-toggle').innerText(), /1\s*\/\s*2/);
+  assert.equal(await by('roadmap-step-1').getAttribute('aria-current'), 'step');
+});
+
+test('an evicted brief leaves its description and unsent note recoverable after reload', { skip }, async t => {
+  const { page } = await openWing(t, { deferStage: true });
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'egret-wing-ideas',
+      JSON.stringify([
+        {
+          id: 'recover-idea',
+          words: '开一家茶馆',
+          draft: 'b-abcde1234567',
+          said: { notes: '给常客留座' }
+        }
+      ])
+    );
+  });
+  await page.reload();
+  await page.getByTestId('brief-sign').click();
+  assert.match(await page.getByTestId('spark-failed').innerText(), /开一家茶馆[\s\S]*给常客留座/);
+  await page.getByTestId('brief-back').click();
+  assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '开一家茶馆\n给常客留座');
+});
+
 test('table drafts preview typed changes, stay with the project and save only on confirmation', { skip }, async t => {
   // Isolate editor actions from the games' render loops on software GPUs. Keep the real template
   // files and HTTP server. At the end boot the saved game and verify the card value it actually reads.
@@ -559,7 +605,7 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
         engineUsed: '本机 OpenAI Codex CLI',
         outcome: {
           worked: [{ phase: 'build', model: 'gpt-6.2-astra', effort: 'high', turns: 3 }],
-          tests: { files: ['tests/rules.test.ts'], passed: 3, failed: [{ name: '守关人反击' }] },
+          tests: { files: ['tests/rules.test.ts'], passed: 3, failed: [{ name: '守关人反击' }], skipped: 2, todo: 1 },
           playtests: [
             {
               round: 1,
@@ -572,6 +618,7 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
           ],
           review: {
             verdict: '能玩到结局，手机上偏卡',
+            untold: ['未拍到最后一次施法'],
             issues: [
               { severity: 'major', area: 'feel', issue: 'Spells land flat.', zh: '施法没有打击感', fix: 'Shake.' }
             ]
@@ -594,6 +641,14 @@ test("a game's health shows its readiness, steps, playtest, review and stores in
   assert.match(await health.getByTestId('health-playtest').innerText(), /2 个主按钮互相争抢/);
   // The reviewer's issue, in the creator's language, not only a count.
   assert.match(await health.getByTestId('health-issues').innerText(), /施法没有打击感/);
+  assert.match(await health.getByTestId('health-tests').innerText(), /守关人反击，2 个跳过，1 个待实现/);
+  assert.match(await health.getByTestId('health-untold').innerText(), /1 条缺少验证依据[\s\S]*未拍到最后一次施法/);
+  await page.route('**/projects/five-health/health/check', route =>
+    route.fulfill({ status: 503, json: { error: '请稍后再试' } })
+  );
+  await health.getByTestId('health-recheck').click();
+  await health.getByRole('alert').waitFor();
+  assert.match(await health.getByRole('alert').innerText(), /仍显示上次记录.*请稍后再试/);
   assert.match(await health.getByTestId('health-tests').innerText(), /守关人反击/);
   assert.ok((await health.getByTestId('health-release').innerText()).includes('微信'));
   await health.getByTestId('health-fix-missing').waitFor();

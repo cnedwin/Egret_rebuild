@@ -5,7 +5,7 @@ import type { BuildQueueData, QueueEntry } from '../BuildQueue';
 import type { ConfirmRequest } from '../ConfirmDialog';
 import { fileToAttachment, readPictures } from '../workbench/documents';
 import { newBuildId } from '../workbench/presentation';
-import { NOTHING_SAID, saidOn, sayable, writingOf, type BriefDraft, type BriefSaid } from './brief';
+import { decisionsOf, NOTHING_SAID, saidOn, sayable, writingOf, type BriefDraft, type BriefSaid } from './brief';
 import type { GuidedDraft } from './GuidedWizard';
 import {
   EMPTY_BOX,
@@ -146,21 +146,32 @@ export function useNewGame(given: {
     return draft && isPage(draft) ? draft : null;
   }
 
-  /** Reads the draft of an idea from the server. One that is gone, made or given up elsewhere, is forgotten. */
+  /** A server may evict an old draft. Keep the creator's words and notes available for recovery. */
   async function recall(id: string) {
     const draft = now(id)?.draft;
     if (!draft) return { gone: false, why: '' };
     const before = kept.current[draft];
     const outcome = await request('GET', routeOf(draft));
     // What took its place while it was read is newer.
-    if (outcome.state === 'done' && kept.current[draft] === before) {
+    if (outcome.state === 'done' && now(id)?.draft === draft && kept.current[draft] === before) {
       hold(outcome.data.draft);
       change(id, { title: titleOf(outcome.data.draft) });
     }
     const why = outcome.state === 'failed' ? outcome.why : '';
     // While its game is made a draft goes when the game is there, which is told by that.
-    const gone = outcome.state === 'failed' && outcome.status === 404 && !now(id)?.work;
-    if (gone) forget(id);
+    const current = now(id);
+    const gone = outcome.state === 'failed' && outcome.status === 404 && current?.draft === draft && !current.work;
+    if (gone) {
+      const { words, choices, pictures } = boxOf(current);
+      change(id, {
+        ...NEW_IDEA,
+        words,
+        choices,
+        pictures,
+        attached: Math.max(current.attached + current.added.length, pictures.length),
+        failed: { step: isGuided(current) ? 'step' : 'read', why: goneOf(current) + '。可用保留的描述重新开始。' }
+      });
+    }
     return { gone, why };
   }
 
@@ -324,7 +335,7 @@ export function useNewGame(given: {
       const answer = await request('POST', route, { ...sent, buildId: work.id });
       const outcome = await endOf(work, now(id)?.draft ?? '', answer);
       // Without one the AI is at it still, and the build queue tells of its end (`follow`).
-      if (outcome) settle(id, work, outcome);
+      if (outcome) await settleOnce(id, work, outcome);
       return outcome;
     } finally {
       awaited.delete(work.id);
@@ -371,6 +382,26 @@ export function useNewGame(given: {
     });
   }
 
+  // Two tabs can both see the same finished job after a reload. Serialize the synchronous read, claim
+  // and handoff to the next build, never the AI request itself. release() rereads storage under the lock.
+  function settleOnce(id: string, work: Work, outcome: Outcome) {
+    const finish = () => settle(id, work, outcome);
+    if (work.step !== 'game' && navigator.locks) {
+      // A restricted WebView may expose the API while denying lock requests.
+      let entered = false;
+      return navigator.locks
+        .request('wing-idea-' + id, () => {
+          entered = true;
+          finish();
+        })
+        .catch(error => {
+          if (entered) throw error;
+          finish();
+        });
+    }
+    finish();
+  }
+
   /** Goes on with an idea by what came of the `work` on it, wherever the creator is by then. */
   function settle(id: string, work: Work, outcome: Outcome) {
     const data = outcome.state === 'done' ? outcome.data : null;
@@ -380,7 +411,13 @@ export function useNewGame(given: {
       // Written all the same, it goes with an idea that was given up; a page written again is the one the server has.
       const late = now(id);
       if (data?.draft && !late) void request('DELETE', routeOf(data.draft.id));
-      else if (data?.draft && work.step === 'rewrite' && late!.of !== writingOf(data.draft)) {
+      else if (
+        data?.draft &&
+        work.step === 'rewrite' &&
+        late?.draft === data.draft.id &&
+        (pageOf(id)?.revision ?? -1) < (data.draft.revision ?? 0) &&
+        late!.of !== writingOf(data.draft)
+      ) {
         place(id, data.draft, late!.said.notes);
       }
       return;
@@ -409,7 +446,8 @@ export function useNewGame(given: {
       app.current.notify(work.resumed ? '已停止，做好的部分还留着，可以再接着做' : '已停止，新游戏没有创建');
     }
     if (idea.draft && status !== 404) {
-      if (why && auto && work.step === 'rewrite') {
+      if (status === 409) void recall(id);
+      if (why && auto && work.step === 'rewrite' && status >= 500 && !idea.added.length && !idea.lost) {
         return make(id, { auto, approved: true, note: '这一页没有改成，已带上你写的话开工' });
       }
       // Stopped by its creator, it stays as it was and says nothing of it.
@@ -430,8 +468,23 @@ export function useNewGame(given: {
     const watched = inView(id);
     // The window closes on the game it was waiting for; a creator who writes another idea in it is left to that.
     if (watched) close();
-    // Words taken back from its page and left as they were have become the game too.
-    if (idea && written.current.from === id && written.current.words.trim() === wordsOf(idea)) write(EMPTY_BOX);
+    // The creator may have returned to the original page after editing only a setting or adding a picture.
+    const pending = written.current;
+    if (idea && pending.from === id) {
+      const original = boxOf(idea);
+      const unchanged =
+        pending.words.trim() === original.words &&
+        pending.online === original.online &&
+        Object.entries(original.choices).every(
+          ([key, value]) => pending.choices[key as keyof SparkChoices] === value
+        ) &&
+        pending.pictures.length === original.pictures.length &&
+        pending.pictures.every(
+          (picture, at) =>
+            picture.name === original.pictures[at].name && picture.dataUrl === original.pictures[at].dataUrl
+        );
+      write(unchanged ? EMPTY_BOX : { from: '' });
+    }
     forget(id);
     if (idea?.from) giveUp(idea.from);
     if (data.stopped) app.current.notify('已停止，做好的部分已经存成项目，在项目主页里');
@@ -443,7 +496,7 @@ export function useNewGame(given: {
   /** What the creator settled on the page of an idea, as the server takes it. */
   function saidOf(id: string) {
     const page = pageOf(id);
-    return page ? sayable(page, saidOn(page, now(id)!)) : {};
+    return page ? { ...sayable(page, saidOn(page, now(id)!)), revision: page.revision } : {};
   }
 
   /** Waits for a rewriting that was called off to end, for the server does one thing at a time for a page. */
@@ -523,8 +576,11 @@ export function useNewGame(given: {
     return outcome.state === 'done' ? outcome.data.draft : null;
   }
 
-  /** Takes the words from the window as an idea of its own, and begins with it. */
-  function submit(guided = false) {
+  // Keep decisions in words, never by the indexes of questions on a different page. Show them before resubmission.
+  const original = now(box.from);
+  const previous = original && isReworked(original.words, box.words) ? pageOf(original.id) : null;
+  const carry = previous && original ? decisionsOf(previous, saidOn(previous, original)) : [];
+  function submit(guided = false, keepDecisions = true) {
     const { why, ...wish } = written.current;
     const words = wish.words.trim();
     if (!words || reading) return;
@@ -532,7 +588,8 @@ export function useNewGame(given: {
     // Another idea written over the words of a page leaves that page as it is.
     const from = isReworked(now(wish.from)?.words ?? '', words) ? wish.from : '';
     write(EMPTY_BOX);
-    begin({ ...NEW_IDEA, ...wish, id, words, from, attached: wish.pictures.length });
+    const brief = from && keepDecisions && carry.length ? [words, ...carry].join('\n') : words;
+    begin({ ...NEW_IDEA, ...wish, id, words: brief, from, attached: wish.pictures.length });
     show(id);
     if (guided) beginGuided(id);
     else if (briefFirst && app.current.readers) read(id);
@@ -667,7 +724,7 @@ export function useNewGame(given: {
       }
       awaited.add(work.id);
       void outcomeOf(work, draft, build)
-        .then(outcome => settle(id, work, outcome))
+        .then(outcome => settleOnce(id, work, outcome))
         .finally(() => awaited.delete(work.id));
     }
     return waits;
@@ -688,6 +745,7 @@ export function useNewGame(given: {
     guided: draft && !isPage(draft) ? draft : null,
     unreached,
     box,
+    carry,
     readingPictures: reading > 0,
     briefFirst,
     drawing: drawingHere,

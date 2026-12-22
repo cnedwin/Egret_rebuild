@@ -392,6 +392,32 @@ test('once the game is whole, a reviewer reads its documents against its code an
   );
 });
 
+test('a final consistency turn cannot replace the counter used to judge the game', async t => {
+  const dir = folder(t, 'consistency-checks');
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    previewId: 'consistency-checks',
+    rounds: 0,
+    run: plannedRun(dir, [], prompt => {
+      if (!/^An editor who did not build the game/.test(prompt)) return null;
+      const plan = JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
+      plan.systems[0].check = { key: 'feedbackEvents', expect: 'changes' };
+      write(dir, { 'plan.json': plan });
+      return { ok: true, text: '改用动效次数检查摆渡', session: 's' };
+    }),
+    review: async () => ({ ok: true, text: LIST }),
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: 'none' })
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.deepEqual(outcome.plan.systems[0].check, { key: 'ferried', expect: 'increases' });
+  assert.deepEqual(outcome.kept.putBack, ['agreement']);
+  assert.equal(outcome.consistency.fixed, false);
+  assert.equal(outcome.consistency.said, '');
+});
+
 test('a consistency fix replays the changed game and keeps a skipped replay separate', async t => {
   for (const skip of [true, false, 'failed-write']) {
     const dir = folder(t, 'consistency-replay-' + skip);

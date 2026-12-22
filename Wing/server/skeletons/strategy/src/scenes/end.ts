@@ -1,7 +1,6 @@
 // The end: who won, and a way to play again.
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { loadData } from '../data.ts';
 import { faction, state } from '../state.ts';
 import { H, W } from '../stage.ts';
 
@@ -22,7 +21,6 @@ export function registerEnd(wing: WingContext): void {
         color: 0xc9d3e0
       });
       game.button('再来一局', { x: W / 2, y: H * 0.7, width: 200, height: 56, color: 0xb8342e }, () => {
-        loadData(w);
         void w.scenes.goto('title');
       });
     }

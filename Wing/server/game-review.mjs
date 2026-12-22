@@ -23,7 +23,6 @@ export const REVIEW_POLISHES = 2;
 function readIssues(list, max) {
   return (Array.isArray(list) ? list : [])
     .filter(issue => issue && typeof issue.issue === 'string' && issue.issue.trim())
-    .slice(0, max)
     .map(issue => ({
       severity: SEVERITIES.includes(issue.severity) ? issue.severity : 'minor',
       area: typeof issue.area === 'string' ? issue.area.slice(0, 20) : '',
@@ -35,7 +34,8 @@ function readIssues(list, max) {
       // The same issue in a line of Chinese, for the creator to read in the game's health.
       zh: typeof issue.zh === 'string' ? issue.zh.trim().slice(0, 200) : ''
     }))
-    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
+    .slice(0, max);
 }
 
 /** The first JSON object of a reviewer's answer that `accept` takes, fenced or bare; null without one. */
@@ -230,10 +230,13 @@ export function readUntold(untold) {
 export function readReview(text) {
   const parsed = jsonAnswer(text, answer => Array.isArray(answer.issues));
   if (!parsed) return null;
+  const issues = readIssues(parsed.issues, 12);
+  // An unreadable nonempty report is not evidence that the reviewer found nothing.
+  if (parsed.issues.length && !issues.length) return null;
   const untold = readUntold(parsed.untold);
   return {
     verdict: typeof parsed.verdict === 'string' ? parsed.verdict.trim().slice(0, 200) : '',
-    issues: readIssues(parsed.issues, 12),
+    issues,
     ...(untold.length ? { untold } : {})
   };
 }
@@ -324,19 +327,28 @@ export function recheckPrompt({
 export function readRecheck(text, issues) {
   const parsed = jsonAnswer(text, answer => Array.isArray(answer.fixed) || Array.isArray(answer.open));
   if (!parsed) return null;
-  const numbered = n => (Number.isInteger(Number(n)) && issues[Number(n) - 1] ? Number(n) : null);
+  const fresh = readIssues(parsed.new, 6);
+  if (parsed.new != null && (!Array.isArray(parsed.new) || (parsed.new.length && !fresh.length))) return null;
+  const numbered = n =>
+    (typeof n === 'number' || typeof n === 'string') && Number.isInteger(Number(n)) && issues[Number(n) - 1]
+      ? Number(n)
+      : null;
   const fixed = new Set((Array.isArray(parsed.fixed) ? parsed.fixed : []).map(numbered).filter(Boolean));
   const open = new Map();
   for (const entry of Array.isArray(parsed.open) ? parsed.open : []) {
     const n = numbered(entry?.n);
-    if (n && !fixed.has(n)) open.set(n, typeof entry.why === 'string' ? entry.why.trim().slice(0, 300) : '');
+    if (!n) continue;
+    const why = typeof entry.why === 'string' ? entry.why.trim().slice(0, 300) : '';
+    // A concrete remaining problem contradicts a bare number in "fixed". Keep it visible for repair.
+    if (why) fixed.delete(n);
+    if (!fixed.has(n)) open.set(n, why || open.get(n) || '');
   }
   return {
     verdict: typeof parsed.verdict === 'string' ? parsed.verdict.trim().slice(0, 200) : '',
     fixed: [...fixed].sort((a, b) => a - b).map(n => issues[n - 1]),
     open: [...open.entries()].sort((a, b) => a[0] - b[0]).map(([n, why]) => ({ ...issues[n - 1], why })),
     unsure: issues.filter((_, at) => !fixed.has(at + 1) && !open.has(at + 1)),
-    fresh: readIssues(parsed.new, 6).filter(issue => issue.severity !== 'minor')
+    fresh: fresh.filter(issue => issue.severity !== 'minor')
   };
 }
 

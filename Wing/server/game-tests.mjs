@@ -74,13 +74,20 @@ function rewriteImports(code, file, dir) {
  * (its tables, its tuning, its data). A module that cannot be read stays a SyntaxError naming its line.
  */
 function copyForTests(dir) {
-  // The read permission must name the same physical directory as the child's cwd, including macOS /private/var.
-  const copy = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-')));
   const files = [
     ...filesUnder(dir, 'src'),
     ...filesUnder(dir, 'tests'),
     ...fs.readdirSync(dir).filter(name => name.endsWith('.json') && fs.statSync(path.join(dir, name)).isFile())
   ];
+  // A .ts and a .mjs with the same stem otherwise overwrite each other and only one runs.
+  const owners = new Map();
+  for (const file of files) {
+    const target = copyName(file);
+    if (owners.has(target)) throw new Error(`转成 JavaScript 后文件同名：${owners.get(target)}、${file}`);
+    owners.set(target, file);
+  }
+  // The read permission must name the same physical directory as the child's cwd, including macOS /private/var.
+  const copy = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-')));
   for (const file of files) {
     const target = path.join(copy, copyName(file));
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -132,6 +139,8 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
   const slices = [];
   let passed = 0;
   let failures = 0;
+  let skipped = 0;
+  let todo = 0;
   for (let i = 0; i < lines.length; i++) {
     const measured = /^\s*# (balance|slice) (\{.*\})\s*$/.exec(lines[i]);
     if (measured) {
@@ -145,14 +154,17 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
       } catch {}
       continue;
     }
-    const summary = /^# (pass|fail) (\d+)$/.exec(lines[i]);
+    const summary = /^# (pass|fail|skipped|todo) (\d+)$/.exec(lines[i]);
     if (summary) {
-      if (summary[1] === 'pass') passed = Number(summary[2]);
-      else failures = Number(summary[2]);
+      const value = Number(summary[2]);
+      if (summary[1] === 'pass') passed = value;
+      if (summary[1] === 'fail') failures = value;
+      if (summary[1] === 'skipped') skipped = value;
+      if (summary[1] === 'todo') todo = value;
       continue;
     }
     const result = /^(\s*)not ok \d+ - (.+)$/.exec(lines[i]);
-    if (!result) continue;
+    if (!result || / # TODO(?: |$)/.test(result[2])) continue;
     const pad = result[1].length + 2;
     const fields = {};
     if (lines[i + 1]?.trim() === '---') {
@@ -188,7 +200,9 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
   }
   return {
     passed,
-    failed: failures || failed.length ? failed : [],
+    failed: failures && !failed.length ? [{ name: '测试报告未列出失败详情', detail: '' }] : failed,
+    ...(skipped ? { skipped } : {}),
+    ...(todo ? { todo } : {}),
     ...(balance.length ? { balance } : {}),
     ...(slices.length ? { slices } : {})
   };
@@ -274,7 +288,11 @@ export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = pr
           lines.includes('ok 1 - ' + only.name) &&
           lines.includes('# tests 1');
       }
-      if (!read.passed && !read.failed.length) {
+      if (code !== 0 && !read.failed.length) {
+        finish({ ...read, error: code === null ? '测试进程中断' : `测试进程异常退出（退出码 ${code}）` });
+      } else if (!read.passed && !read.failed.length && (read.skipped || read.todo)) {
+        finish({ ...read, error: `测试没有运行：${read.skipped || 0} 个跳过，${read.todo || 0} 个待实现` });
+      } else if (!read.passed && !read.failed.length) {
         const said = out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
         finish({ passed: 0, failed: [], error: '测试没有运行：' + (said || '没有输出') });
       } else finish(read);
@@ -353,6 +371,7 @@ export function testsWanted(result) {
 /** A test run's measurements of the whole game and of parts of it; the lazy way of playing is never the whole game's. */
 export function measured(result) {
   const lazy = entry => entry?.policy === 'lazy';
+  if (result?.error) return { whole: [], slices: [] };
   const whole = result?.balance ?? [];
   const slices = result?.slices ?? [];
   return {
@@ -438,10 +457,14 @@ export function testsLine(result) {
   if (result.error) return `- **规则测试**：${result.error}`;
   if (!result.files.length) return '- **规则测试**：游戏还没有规则测试';
   const total = result.passed + result.failed.length;
+  const pending = [result.skipped && `${result.skipped} 个跳过`, result.todo && `${result.todo} 个待实现`].filter(
+    Boolean
+  );
+  const more = pending.length ? '，' + pending.join('，') : '';
   return result.failed.length
     ? `- **规则测试**：${total} 个里有 ${result.failed.length} 个没有通过（${result.failed
         .slice(0, 3)
         .map(failure => failure.name)
-        .join('、')}）`
-    : `- **规则测试**：${total} 个全部通过（${result.files.length} 个文件）`;
+        .join('、')}）${more}`
+    : `- **规则测试**：${total} 个${more ? '通过' + more : '全部通过'}（${result.files.length} 个文件）`;
 }

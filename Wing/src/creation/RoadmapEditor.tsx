@@ -201,7 +201,9 @@ export function RoadmapEditor({
 }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
-  // The step whose card is open, by its title: its place changes when a step is moved or put aside.
+  const finished = milestones.filter(step => step.done).length;
+  const next = milestones.findIndex(step => !step.done);
+  // Keep unique titles stable across moves. Legacy plans sometimes repeat a title.
   const [shown, setShown] = useState<string | null>(null);
   // What was settled before the game was begun; a game begun without such a page shows no way to it.
   const [settled, setSettled] = useState('');
@@ -295,7 +297,7 @@ export function RoadmapEditor({
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          路线图 {open ? '▴' : '▾'}
+          路线图 {finished} / {milestones.length} {open ? '▴' : '▾'}
         </button>
         {settled && (
           <button
@@ -317,24 +319,27 @@ export function RoadmapEditor({
               const { title: name, done } = milestone;
               const parts = cardParts(milestone);
               const opens = parts.length > 0 || (professional && done);
-              const opened = opens && shown === name;
-              const label = `${done ? '✓' : '○'} ${name}`;
-              // A step keeps its buttons as it moves; only a title the plan has twice needs its place told too.
-              const first = milestones.findIndex(other => other.title === name) === index;
+              const duplicate = milestones.some((other, at) => at !== index && other.title === name);
+              const key = JSON.stringify([name, duplicate ? index : null]);
+              const opened = opens && shown === key;
+              const label = `${done ? '✓' : index === next ? '下一步 ·' : index + 1 + '.'} ${name}`;
               return (
-                <li key={first ? name : `${index}-${name}`} className={done ? 'done' : ''}>
+                <li key={key} className={done ? 'done' : ''}>
                   {opens ? (
                     <button
                       type="button"
                       className="roadmap-step"
                       data-testid={`roadmap-step-${index}`}
                       aria-expanded={opened}
-                      onClick={() => setShown(opened ? null : name)}
+                      aria-current={index === next ? 'step' : undefined}
+                      onClick={() => setShown(opened ? null : key)}
                     >
                       {label}
                     </button>
                   ) : (
-                    <span className="roadmap-step">{label}</span>
+                    <span className="roadmap-step" aria-current={index === next ? 'step' : undefined}>
+                      {label}
+                    </span>
                   )}
                   {!done && (
                     <span className="roadmap-actions">
@@ -397,7 +402,7 @@ export function RoadmapEditor({
               onSubmit={async event => {
                 event.preventDefault();
                 const words = title.trim();
-                if (!words) return;
+                if (!words || held) return;
                 const added = await change(addition(words), event.currentTarget.querySelector('input'));
                 // A step the server refused stays to be put right, and what was typed meanwhile is another one.
                 if (added) setTitle(now => (now === title ? '' : now));

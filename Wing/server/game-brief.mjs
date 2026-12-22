@@ -205,7 +205,8 @@ const clausesOf = words =>
     });
 
 /** What says how a game is held, among other words too: 横着 alone is as well how its bullets fly. */
-const HELD = /([横竖])(?:屏|(?:着|过来|放)[单双两一只手就能可以拿握持着住机来]*玩(?!家))/;
+const HELD =
+  /([横竖])(?:屏|着(?:握住|拿着|握着|拿|握)手机|(?:着|过来|放)[单双两一只手就能可以拿握持着住机来]*玩(?!家))/;
 
 /**
  * How the creator's own words say the game is held, as 横着两手玩 taken for 竖着单手玩 does: `'portrait'`,
@@ -217,7 +218,8 @@ function heldAs(words) {
     if (/不|(?<!特)别|也|以后|将来|去掉|取消|算了/.test(clause)) return [];
     // 竖屏改成横屏 asks for the one it ends with.
     const asked = clause.split(/[改换变转]/).at(-1);
-    if (/横.*竖|竖.*横/.test(asked)) return [];
+    // A complaint about the layout in one orientation does not request that orientation.
+    if (/横.*竖|竖.*横|[横竖]屏(?:的)?时(?:候)?(?=\s*\S)/.test(asked)) return [];
     return (HELD.exec(asked) ?? (saysOnlyShape(asked) && /([横竖])/.exec(asked)))?.[1] ?? [];
   });
   if (new Set(sides).size !== 1) return undefined;
@@ -277,7 +279,7 @@ function readAsk(ask) {
     named.findIndex(({ index }) => index === Number(ask.pick))
   );
   const options = named.map(({ option, label }, at) => {
-    const changes = { pitch: 120, first: 200, scene: 1200, start: 40 };
+    const changes = { pitch: 120, first: 200, trial: 120, scene: 1200, start: 40 };
     const said = Object.entries(changes).map(([name, most]) => [name, at === pick ? '' : line(option?.[name], most)]);
     return { label, play: line(option?.play, 80), ...Object.fromEntries(said.filter(([, words]) => words)) };
   });
@@ -388,9 +390,13 @@ function asAnswered({ page, scene, start }, answers) {
     const option = answers[at]?.option;
     return ask.options[option] && option !== ask.pick ? [ask.options[option]] : [];
   });
-  const [{ pitch, first } = {}] = turned;
+  const [{ pitch, first, trial } = {}] = turned;
   return {
-    page: { ...page, pitch: pitch || page.pitch, first: { ...page.first, play: first || page.first.play } },
+    page: {
+      ...page,
+      pitch: pitch || page.pitch,
+      first: { play: first || page.first.play, trial: trial || (first ? '' : page.first.trial) }
+    },
     scene: turned.find(option => option.scene)?.scene ?? scene,
     start: turned.find(option => option.start)?.start ?? start
   };
@@ -719,6 +725,9 @@ export class GameBriefs {
     const option = ({ scene, start, ...shown }) => (scene ? { ...shown, looks: true } : shown);
     return {
       id,
+      revision: draft.revision ?? 0,
+      // A drawing interrupted by Stop or a server restart must wait for explicit consent to retry.
+      ...(looksFor && looksState === 'drawable' && !this.drawing.has(id) && { looksPaused: true }),
       brief,
       choices,
       shape: this.shape(draft),
@@ -755,7 +764,10 @@ export class GameBriefs {
    * button they press on the page says it plainer than any words. It is kept apart, as `spoken`: they may take it back
    * with the answer that said it. Returns what else they said (`heard`).
    */
-  correct(draft, { uses, choices, ...said }) {
+  correct(draft, { uses, choices, revision, ...said }) {
+    // Option numbers only have meaning within one writing of a page. Older callers omit the revision.
+    if (revision !== undefined && revision !== (draft.revision ?? 0))
+      throw new BriefError(409, 'BRIEF_CHANGED', '这一页已在其他窗口改写。请重新查看，再确认你的选择。');
     for (const picture of draft.references) {
       const use = uses?.[picture.id];
       if (use === '' || PICTURE_USES.includes(use)) Object.assign(picture, { use, told: true });
@@ -986,7 +998,7 @@ export class GameBriefs {
 {"title": "游戏名，不超过 12 个字；创作者自己起了名字就照用",
  "pitch": "这是什么游戏，一句话，约 40 个字：你是谁、在哪、反复做什么、怎么算完",
  "asks": [{"question": "要问的，一句话", "pick": INDEX, "options": [{"label": "几个字", "play": "选它，玩起来会怎样",
-   "pitch": "选它，这是什么游戏", "first": "选它，第一次能玩到什么", "start": "...", "scene": "..."}]}],
+   "pitch": "选它，这是什么游戏", "first": "选它，第一次能玩到什么", "trial": "选它，最值得试哪一下", "start": "...", "scene": "..."}]}],
  "decided": [{"what": "替创作者定的一件事", "instead": "可以换成什么"}],
  "first": {"play": "第一次能玩到什么：做到哪里，怎样玩到一个结果", "trial": "请创作者重点试哪一下"},
  "whole": {"steps": "约 N 步；一步做完就写 1 步", "run": "一局多久，写成 约 N 分钟", "all": "全部玩完多久，写成 约 N 小时，不到一小时写 约 N 分钟"},
@@ -998,7 +1010,7 @@ export class GameBriefs {
  }
  "scene": "English: what the screen shows",
  "looks": [{"name": "画风名，4 到 8 个字", "desc": "一句话，它看起来怎样", "style": "English: how it is drawn"}]}`,
-      '- You write the page for the options you recommend, and it changes before the creator\'s eyes when they take another. So every other option has the "pitch" and the "first" that then stand in place of the page\'s own, whole lines and not what differs; and where the game is then of another kind or shows something else, a "start" and a "scene" of its own. The option you recommend has none of the four. All else on the page, "trial" too, holds whichever is taken.',
+      '- You write the page for the options you recommend, and it changes before the creator\'s eyes when they take another. So every other option has the "pitch" and the "first" that then stand in place of the page\'s own, whole lines and not what differs; and where the game is then of another kind or shows something else, a "start" and a "scene" of its own. Give each alternative its own "trial", the one action to try with that option. Omit these overrides on the recommended option. All other decisions must hold whichever option is taken.',
       '- "instead" is read after 可以换成, and does not begin with 换成 itself. It is left out when the other choice is harder to build. None turns a 2D game into a 3D one, or a 3D one into 2D.',
       draft.choices.build === 'whole'
         ? '- "first" is what the creator meets when they first play. They asked for the whole game in one go, so it is the first run of the finished game. "trial" is the one thing in it that only a person can judge.'
@@ -1130,10 +1142,10 @@ export class GameBriefs {
    * for the same are not drawn again. When others are wanted meanwhile, or the page is given up, the drawing is
    * dropped, and this ends as a stopped build does.
    */
-  async looks(id, { answers, uses, choices } = {}) {
+  async looks(id, { answers, uses, choices, revision } = {}) {
     const draft = this.load(id);
     this.checkBusy(id);
-    const said = this.correct(draft, { answers, uses, choices });
+    const said = this.correct(draft, { answers, uses, choices, revision });
     const wanted = this.drawingOf(draft, said.answers);
     // A window opened again asks for the same pictures: it waits for those under way, and may stop them.
     let drawing = this.matchLooks(draft, wanted);
@@ -1373,6 +1385,7 @@ export class GameBriefs {
       }
       this.matchLooks(next, wanted);
       if (next.looksFor) next.looksFor.answers = next.page.asks.map(() => null);
+      next.revision = (draft.revision ?? 0) + 1;
       this.save(next);
       this.tidy(next);
       return this.get(id);

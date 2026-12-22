@@ -91,3 +91,32 @@ test('tables join row by row, and one whose rows cannot be told apart is not joi
   // One side alone may change such a table.
   assert.deepEqual(merged(mergeTables, unnamed(1), unnamed(1), unnamed(3)).made, unnamed(3));
 });
+
+test('removing a row, a column, a slider or a slot cannot discard a concurrent edit', () => {
+  const rows = (...list) => ({ shells: { label: '贝壳', rows: list } });
+  const row = { id: 'x', price: 1 };
+  const myPrice = { ...row, price: 10 };
+  for (const edited of [rows(), rows({ id: 'x' }), {}]) {
+    const { made, told } = merged(mergeTables, rows(row), rows(myPrice), edited);
+    assert.deepEqual(made, rows(myPrice));
+    assert.deepEqual(told, ['贝壳']);
+  }
+  const tuning = value => ({ parameters: [{ key: 'speed', label: '速度', value }] });
+  assert.deepEqual(merged(mergeTuning, tuning(1), tuning(4), { parameters: [] }), {
+    made: tuning(4),
+    told: ['速度']
+  });
+  const slots = url => [{ id: 'hero', label: '主角', url }];
+  assert.deepEqual(merged(mergeSlots, slots('hero.svg'), slots('upload.png'), []), {
+    made: slots('upload.png'),
+    told: ['主角']
+  });
+});
+
+test('reordering existing rows survives a simultaneous price edit', () => {
+  const row = (id, price = 1) => ({ id, price });
+  const rows = (...ids) => ({ shells: { rows: ids.map(id => row(id)) } });
+  const edited = rows('a', 'b', 'c');
+  edited.shells.rows[1].price = 2;
+  assert.deepEqual(mergeTables(rows('a', 'b'), rows('b', 'a'), edited).shells.rows, [row('b', 2), row('a'), row('c')]);
+});

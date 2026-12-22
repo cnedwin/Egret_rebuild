@@ -289,7 +289,19 @@ test('an idea is read into a page that waits, as the creator left it, until they
     customCliPaths: { codex: guidedCodex(t, { FAKE_AGENT_BRIEF_FILE: pages }) }
   });
   await page.getByTestId('open-new-spark').click();
+  await page.setViewportSize({ width: 375, height: 600 });
   await page.getByTestId('new-spark-textarea').fill('一个割草游戏');
+  const dialog = page.getByTestId('new-game');
+  const submit = page.getByTestId('new-spark-submit');
+  assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  assert.ok(await submit.evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight));
+  await submit.focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await dialog.getByRole('button', { name: '关闭' }).evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByTestId('open-new-spark').click();
+  assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '一个割草游戏');
   await page.getByTestId('new-spark-submit').click();
 
   // Another answer than the one recommended makes it another game, and the page says so at once.
@@ -298,12 +310,17 @@ test('an idea is read into a page that waits, as the creator left it, until they
   const other = page.getByTestId('brief-option-0-1').getByRole('radio');
   await other.check();
   await pitch.filter({ hasText: '把一片片草地修整齐' }).waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /一刀扫倒一片时爽不爽/);
   // Its pictures waited for that answer.
   const looks = page.locator('.brief-look');
   await looks.nth(2).waitFor();
   assert.equal(await looks.count(), 3);
+  await dialog.getByRole('button', { name: '查看画面 ↓' }).click();
+  assert.equal(await dialog.locator('.brief-side').evaluate(el => el === document.activeElement), true);
+  await page.setViewportSize({ width: 1280, height: 800 });
   // Whoever clicks twice has it changed once.
   await page.getByTestId('brief-swap-0').dblclick();
+  await page.getByTestId('brief-want-0').click();
 
   // Nothing is built meanwhile: with the window closed it waits in the topbar, also after a reload.
   await page.getByTestId('new-game').getByRole('button', { name: '关闭' }).click();
@@ -319,6 +336,9 @@ test('an idea is read into a page that waits, as the creator left it, until they
   await page.getByTestId('brief-back').click();
   await page.getByTestId('spark-settings').filter({ hasText: '竖着玩' }).waitFor();
   assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '一个割草游戏');
+  const reuse = page.getByTestId('spark-keep-decisions');
+  assert.equal(await reuse.isChecked(), true);
+  assert.match(await reuse.locator('..').innerText(), /真的割草.*不会输.*首领/);
   await page.getByTestId('spark-begun-open').click();
 
   // Words of theirs have the page written again before they agree to it.
@@ -335,6 +355,37 @@ test('an idea is read into a page that waits, as the creator left it, until they
   // The words are a game now, and no longer in the window.
   await page.getByTestId('open-new-spark').click();
   assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '');
+});
+
+test('building the original page leaves an independently edited copy of its settings intact', { skip }, async t => {
+  const pages = path.join(tempDir(t, 'page-agent'), 'pages.json');
+  const brief = '月光下接住三颗月亮';
+  const read = {
+    title: '月下拾光',
+    pitch: brief,
+    first: { play: '接住一颗' },
+    mode: '2d',
+    orientation: 'landscape'
+  };
+  fs.writeFileSync(pages, JSON.stringify([read]));
+  const page = await openWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: guidedCodex(t, { FAKE_AGENT_BRIEF_FILE: pages }) }
+  });
+  const by = id => page.getByTestId(id);
+  await by('open-new-spark').click();
+  await by('new-spark-textarea').fill(brief);
+  await by('new-spark-submit').click();
+  await by('brief-back').click();
+  await by('spark-settings').click();
+  await by('spark-choice-orientation-portrait').click();
+  await by('spark-begun-open').click();
+  await by('brief-approve').click();
+  await by('new-game').waitFor({ state: 'detached', timeout: 60_000 });
+  await by('open-new-spark').click();
+  assert.equal(await by('new-spark-textarea').inputValue(), brief);
+  assert.match(await by('spark-settings').innerText(), /竖着玩/);
 });
 
 /** Opens a project on the main stage and resolves with the stage's body once its game runs. */

@@ -67,7 +67,11 @@ export function agentInputProof(dir, { whole = false, contents = true } = {}) {
   function visit(base, sub) {
     for (const name of fs.readdirSync(base).sort()) {
       if (!sub && (['.git', 'node_modules'].includes(name) || (name === 'design' && !whole))) continue;
-      if (sub === '.wing/' && !['pins.json', 'bible.md'].includes(name)) continue;
+      // The inverse also writes private history, journals and the records of unread documents. Watch those
+      // files for the undo button without changing the proof recorded for an edit.
+      if (sub === '.wing/' && !['pins.json', 'bible.md'].includes(name)) {
+        if (contents || !['revisions.json', 'journal.md', 'unread'].includes(name)) continue;
+      }
       if (--entries < 0) return false;
       const file = path.join(base, name);
       const info = fs.lstatSync(file);
@@ -75,9 +79,9 @@ export function agentInputProof(dir, { whole = false, contents = true } = {}) {
       if (info.isDirectory()) {
         if (!visit(file, relative + '/')) return false;
       } else {
-        if (!info.isFile() || info.nlink !== 1 || (remaining -= info.size) < 0) return false;
+        if (!info.isFile() || info.nlink !== 1 || (contents && (remaining -= info.size) < 0)) return false;
         if (!contents) {
-          hash.update(JSON.stringify([relative, info.size, info.mtimeMs]));
+          hash.update(JSON.stringify([relative, info.size, info.mtimeMs, info.ctimeMs, info.ino]));
           continue;
         }
         const bytes = fs.readFileSync(file);
@@ -119,9 +123,12 @@ function unpack(row) {
 const found = new Map();
 
 /** Whether `row`, the last change of the game in `dir`, still has the game as it left it, to be taken back or redone. */
-function stands(dir, db, { seq, direction }) {
-  const state = `${seq} ${direction} ${agentInputProof(dir, { whole: true, contents: false })}`;
-  if (found.get(dir)?.state !== state) {
+function stands(dir, db, { id, seq, direction }) {
+  // The proof deliberately skips private history and journals. When the inverse itself writes them, their
+  // fingerprints must still invalidate this cache. An unavailable proof cannot form a reusable cache key.
+  const tree = agentInputProof(dir, { whole: true, contents: false });
+  const state = JSON.stringify([id, seq, direction, tree]);
+  if (!tree || found.get(dir)?.state !== state) {
     let still = false;
     try {
       const row = latest(db, true);

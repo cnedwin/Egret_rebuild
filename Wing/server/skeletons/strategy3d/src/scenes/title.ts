@@ -1,6 +1,7 @@
 // The first screen: the game's name and a way in, over the land.
 import type { Play3DGame } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
+import { loadData } from '../data.ts';
 import { H, W } from '../stage.ts';
 
 export function registerTitle(wing: WingContext<Play3DGame>): void {
@@ -10,6 +11,8 @@ export function registerTitle(wing: WingContext<Play3DGame>): void {
     label: '标题',
     icon: '🏯',
     setup(game: Play3DGame, w: WingContext<Play3DGame>) {
+      // Returning from the pause menu bypasses the end screen. Every route through the title starts a fresh run.
+      loadData(w);
       game.look('dusk');
       const land = game.ground(40, 0x6b8f4e);
       game.follow(land, { y: 10, z: 16, smooth: 0 });

@@ -115,6 +115,8 @@ export function SparkForm({
   const field = useRef<HTMLTextAreaElement>(null);
   // The example the creator pressed while words of their own stood in the box.
   const [example, setExample] = useState('');
+  const [examplesOpen, setExamplesOpen] = useState(false);
+  const [keepDecisions, setKeepDecisions] = useState(true);
   const written = words.trim() !== '';
   const online = isOnline(box);
   const in3d = isIn3d(box);
@@ -123,6 +125,7 @@ export function SparkForm({
   const take = (text: string) => {
     write({ words: text });
     setExample('');
+    setExamplesOpen(false);
     field.current?.focus();
   };
   const offer = (text: string) => {
@@ -157,7 +160,6 @@ export function SparkForm({
 
   return (
     <>
-      <p className="spark-intro">用一两句话描述你想做的游戏：玩法、题材、画面。也可以附上参考图。</p>
       <div className={`spark-writer ${ai?.gameWriters?.length ? '' : 'missing'}`} data-testid="spark-writer">
         <span>{writerLine(ai)}</span>
         <button type="button" onClick={onAiCenter}>
@@ -168,23 +170,49 @@ export function SparkForm({
         className="spark-form"
         onSubmit={e => {
           e.preventDefault();
-          game.submit();
+          game.submit(false, keepDecisions);
         }}
       >
+        <label className="spark-prompt" htmlFor="spark-idea">
+          你想做什么游戏？<small>一两句话就能开始</small>
+        </label>
         <textarea
+          id="spark-idea"
           ref={field}
           autoFocus
           data-testid="new-spark-textarea"
           className="field-textarea"
           rows={4}
           aria-label="你想做的游戏"
-          placeholder="例如：做一款深海荧光潜艇游戏，发射声呐脉冲照亮深渊宝藏，同时震退偷袭的巨型赤焰乌贼！（写上“3D”或“竖屏”，就照它做）"
+          placeholder="例如，做一款竖屏寻宝游戏。轻点屏幕发出声呐，照亮深海里的宝箱，也会惊醒海怪。"
           value={words}
           onChange={e => write({ words: e.target.value })}
         />
         {together && onlineChoice}
 
-        <div className="spark-examples">
+        {game.carry.length > 0 && (
+          <label className="egs-choice spark-brief">
+            <input
+              type="checkbox"
+              data-testid="spark-keep-decisions"
+              checked={keepDecisions}
+              onChange={e => setKeepDecisions(e.target.checked)}
+            />
+            <span>
+              沿用上一页的选择<small>{game.carry.join(' · ')}</small>
+            </span>
+          </label>
+        )}
+        <button
+          type="button"
+          className="spark-example-toggle"
+          aria-expanded={examplesOpen}
+          aria-controls="spark-examples"
+          onClick={() => setExamplesOpen(value => !value)}
+        >
+          {examplesOpen ? '收起示例' : '看看 6 个示例'}
+        </button>
+        <div id="spark-examples" className="spark-examples">
           {EXAMPLES.map(([label, text]) => (
             <button key={label} type="button" onClick={() => offer(text)}>
               {label}
@@ -307,26 +335,29 @@ export function SparkForm({
 
         <div className="spark-foot">
           <button
-            type="submit"
-            data-testid="new-spark-submit"
-            className="btn-primary"
+            type="button"
+            className="link-button"
+            data-testid="spark-mode-guided"
             disabled={readingPictures || !written}
+            onClick={() => game.submit(true, keepDecisions)}
           >
-            {pages ? '写一页说明给我看' : '直接开工'}
+            分步创作
+            <span>自己挑画风、角色、玩法和音乐</span>
           </button>
-          <small data-testid="first-play-timing">
-            {pages ? '约 1 到 3 分钟，你点头才开工' : `${timing[choices.build]}${average}`}
-          </small>
+          <div className="spark-submit">
+            <small data-testid="first-play-timing">
+              {pages ? '预计 1 到 3 分钟' : `${timing[choices.build]}${average}`}
+            </small>
+            <button
+              type="submit"
+              data-testid="new-spark-submit"
+              className="btn-primary"
+              disabled={readingPictures || !written}
+            >
+              {pages ? '写一页说明给我看' : '直接开工'}
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          className="link-button"
-          data-testid="spark-mode-guided"
-          disabled={readingPictures || !written}
-          onClick={() => game.submit(true)}
-        >
-          分步创作：自己挑画风、角色、玩法和音乐
-        </button>
       </form>
     </>
   );

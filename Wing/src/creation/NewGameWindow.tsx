@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { BuildView, type BuildSnapshot } from '../BuildPanel';
 import { takesFiles } from '../workbench/documents';
 import { asAnswered, saidOn } from './brief';
@@ -172,6 +172,33 @@ export function NewGameWindow({
     else if (making) game.notify('已经开工了，图没有加进去。等游戏做好，再把图发给 AI 接着改', 8000);
     else game.notify(work ? 'AI 正在忙，图没有加进去。等它写好，请再加一次' : '这里用不上图，没有加进去');
   };
+  // Keep keyboard navigation inside this dialog. A zoomed picture owns Escape until dismissed.
+  const navigate = (event: KeyboardEvent<HTMLDivElement>) => {
+    const dialog = event.currentTarget;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (dialog.querySelector('.guided-zoom')) {
+      if (event.key === 'Tab') event.preventDefault();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) game.close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const controls = Array.from(
+      dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, summary, a[href], [tabindex]')
+    ).filter(item => item.tabIndex >= 0 && !item.matches(':disabled') && item.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    const active = document.activeElement;
+    if (first && last && (event.shiftKey ? active === first || active === heading.current : active === last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
+
   // The second click of a double one is for the button that was pressed. Where another has come in its place, or it
   // would now undo what it did, the click is for nothing.
   const pressOnce = (event: MouseEvent) => {
@@ -201,6 +228,7 @@ export function NewGameWindow({
         aria-modal="true"
         aria-labelledby={title}
         data-testid="new-game"
+        onKeyDown={navigate}
         onClickCapture={pressOnce}
         onClick={event => event.stopPropagation()}
       >
@@ -226,12 +254,18 @@ export function NewGameWindow({
           <>
             <BegunIdeas game={game} />
             <div className="segmented spark-tabs">
-              <button type="button" className={importing ? '' : 'active'} onClick={() => setImporting(false)}>
+              <button
+                type="button"
+                aria-pressed={!importing}
+                className={importing ? '' : 'active'}
+                onClick={() => setImporting(false)}
+              >
                 描述新游戏
               </button>
               <button
                 type="button"
                 data-testid="tab-import-egret5"
+                aria-pressed={importing}
                 className={importing ? 'active' : ''}
                 onClick={() => setImporting(true)}
               >

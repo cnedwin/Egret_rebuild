@@ -10,6 +10,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
 import { exportPlayableHtml, exportProjectSourceZip, exportWechatMiniGameZip } from '../server/exporter.mjs';
+import { importLocalDroppedAssets } from '../server/asset-pipeline.mjs';
+import { nativeProject } from '../server/native-project.mjs';
 import { releaseProject } from '../server/rsdk-project.mjs';
 import { applyStudioEdit } from '../server/game-studio.mjs';
 import {
@@ -324,6 +326,66 @@ test('the source package holds the design and the bible side by side, and nothin
   const plain = unzipSync(await exportProjectSourceZip(options));
   assert.equal(plain['BIBLE.md'], undefined);
   assert.match(strFromU8(plain['AGENTS.md']), /plan: `plan\.json`\n/);
+});
+
+test('exports reject a reference in disguise before image conversion, until the creator imports that picture', async t => {
+  const options = releasedGame(t);
+  const { projectDir } = options;
+  const picture = fs.readFileSync(path.join(projectDir, 'assets', 'emblem.png'));
+  const folder = path.join(projectDir, 'design');
+  fs.mkdirSync(folder);
+  fs.writeFileSync(path.join(folder, 'subject-1.png'), picture);
+  const blocked = { code: 'REFERENCE_COPY' };
+  await assert.rejects(exportProjectSourceZip(options), blocked);
+  await assert.rejects(exportPlayableHtml(options), blocked);
+  for (const platform of ['wechat', 'douyin'])
+    assert.throws(() => exportWechatMiniGameZip({ ...options, platform }), blocked);
+  await assert.rejects(nativeProject(options, 'android'), blocked);
+
+  // Importing a picture as game art is a separate decision from attaching it for reference.
+  importLocalDroppedAssets({
+    projectId: 'catch-the-moon',
+    projectDir,
+    files: [{ name: 'moon.png', dataBase64: picture.toString('base64') }]
+  });
+  const files = unzipSync(await exportProjectSourceZip(options));
+  assert.deepEqual(Buffer.from(files['assets/emblem.png']), picture);
+  assert.ok(!Object.keys(files).some(name => name.startsWith('design/') || name.startsWith('.wing/')));
+  assert.deepEqual(fs.readFileSync(path.join(folder, 'subject-1.png')), picture);
+});
+
+test('the source archive checks test fixtures and store screenshots too', async t => {
+  const options = releasedGame(t);
+  const put = (name, bytes) => {
+    const target = path.join(options.projectDir, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes);
+  };
+  put('design/layout-1.png', 'a private image');
+  for (const name of ['tests/title.dat', '.wing/shots/1-opening.png']) {
+    put(name, 'a private image');
+    await assert.rejects(exportProjectSourceZip(options), { code: 'REFERENCE_COPY' });
+    put(name, 'a public image');
+  }
+});
+
+test('an icon or screenshot directory linked to the private step records is not followed', async t => {
+  const options = releasedGame(t);
+  const dir = options.projectDir;
+  const records = path.join(dir, '.wing', 'steps');
+  fs.mkdirSync(records);
+  fs.writeFileSync(path.join(records, '01.png'), 'private');
+  fs.symlinkSync(records, path.join(dir, 'assets', 'linked'), 'junction');
+  fs.writeFileSync(
+    path.join(dir, 'slots.json'),
+    JSON.stringify({ slots: [{ id: 'icon', file: 'assets/linked/01.png' }] })
+  );
+  fs.renameSync(path.join(dir, '.wing', 'shots'), path.join(dir, '.wing', 'old-shots'));
+  fs.symlinkSync(records, path.join(dir, '.wing', 'shots'), 'junction');
+  assert.equal(gameIcon(dir).drawn, false);
+  assert.deepEqual(storeShots(dir), []);
+  const files = unzipSync(await exportProjectSourceZip(options));
+  assert.ok(!Object.values(files).some(bytes => Buffer.from(bytes).equals(Buffer.from('private'))));
 });
 
 test('the publish panel reads the release, its icon, its screenshots and what is missing', t => {

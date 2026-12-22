@@ -175,7 +175,7 @@ test('the creator hears where the pictures they gave went, and of one that was o
   assert.match(lost, /^- \*\*要放进游戏的图\*\*：第 2 张没有原样出现在游戏里，可能改过大小，也可能还没用上/);
   assert.match(
     shipped,
-    /^- \*\*参考图进了游戏\*\*：你给的参考图原样用在「海面」里，第 2 张画风参考图原样用在游戏的图片里，会跟着游戏发布出去/
+    /^- \*\*参考图进了游戏\*\*：你给的参考图原样用在「海面」里，第 2 张画风参考图原样用在游戏的图片里。请替换或移除副本，再保存版本或导出/
   );
   assert.deepEqual(rest, []);
 });
@@ -212,4 +212,23 @@ test('a game made anew brings its bible the facts of how it is made, and leaves 
     bibleWith('# 我自己写的\n\n只有一句。\n', ['- **核心操作**：点一下']),
     '# 我自己写的\n\n只有一句。\n\n- **核心操作**：点一下\n'
   );
+});
+
+test('a completed step still discloses checks it could not perform', () => {
+  const edit = {
+    engineUsed: '模型 API',
+    answers: ['前面已经做好'],
+    already: true,
+    changed: [],
+    lazyNote: '还没测过的偷懒玩法',
+    unchecked: 'model',
+    playtests: [{ skipped: '浏览器不可用' }],
+    kept: { putBack: ['agreement'] }
+  };
+  const reply = studioEditReply(edit);
+  assert.match(reply, /还没测过的偷懒玩法/);
+  assert.match(reply, /浏览器不可用/);
+  assert.match(reply, /独立评审.*没有做/);
+  assert.doesNotMatch(reply, /只过程序检查和自动试玩/);
+  assert.match(reply, /系统检查/);
 });

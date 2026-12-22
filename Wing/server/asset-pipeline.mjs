@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encodeRgbaToPng, decodePngToRgba, cropRgba } from './atlas-baker.mjs';
 import { writeJsonDurable } from './durable-file.mjs';
+import { referenceGuard } from './design-folder.mjs';
 
 function sanitizeFileStem(name) {
   return (
@@ -154,6 +155,12 @@ export function importLocalDroppedAssets({
   };
 
   const importedItems = [];
+  const guard = referenceGuard(projectDir);
+  function importImage(file, item) {
+    const bytes = decodeIncomingFileBuffer(item);
+    fs.writeFileSync(path.join(assetsDir, file), bytes);
+    guard.approve(bytes);
+  }
 
   function upsertSlot({ id, label, kind, url, previewUrl = null, spineMeta = null, animated = false }) {
     const existingIdx = (slotsDoc.slots || []).findIndex(s => s.id === id);
@@ -202,7 +209,7 @@ export function importLocalDroppedAssets({
       const ext = path.extname(imgObj.name).toLowerCase() || '.png';
       const savedPageName =
         declaredPages.length === 1 && ext === '.png' ? `${stem}-${stamp}.png` : `${stem}-p${pageIdx}-${stamp}${ext}`;
-      fs.writeFileSync(path.join(assetsDir, savedPageName), decodeIncomingFileBuffer(imgObj));
+      importImage(savedPageName, imgObj);
       const pageUrl = `/games-live/${projectId}/assets/${savedPageName}`;
       if (!primaryTexUrl) primaryTexUrl = pageUrl;
       pageUrls[rawPageName] = pageUrl;
@@ -213,7 +220,7 @@ export function importLocalDroppedAssets({
     unusedImages.forEach((imgObj, extraIdx) => {
       const ext = path.extname(imgObj.name).toLowerCase() || '.png';
       const savedExtraName = `${stem}-extra${extraIdx}-${stamp}${ext}`;
-      fs.writeFileSync(path.join(assetsDir, savedExtraName), decodeIncomingFileBuffer(imgObj));
+      importImage(savedExtraName, imgObj);
       const extraUrl = `/games-live/${projectId}/assets/${savedExtraName}`;
       pageUrls[imgObj.name] = extraUrl;
       pageUrls[path.basename(imgObj.name)] = extraUrl;
@@ -303,7 +310,7 @@ export function importLocalDroppedAssets({
     sorted.forEach((f, idx) => {
       const ext = path.extname(f.name).toLowerCase() || '.png';
       const fname = `${stem}-seq${idx}-${stamp}${ext}`;
-      fs.writeFileSync(path.join(assetsDir, fname), decodeIncomingFileBuffer(f));
+      importImage(fname, f);
       frameUrls.push(`/games-live/${projectId}/assets/${fname}`);
     });
     const sheetName = `${stem}-${stamp}.sheet.json`;
@@ -327,7 +334,7 @@ export function importLocalDroppedAssets({
       const ext = path.extname(imgFile.name).toLowerCase() || '.png';
       const stem = sanitizeFileStem(imgFile.name);
       const fname = `${stem}-${stamp}${ext}`;
-      fs.writeFileSync(path.join(assetsDir, fname), decodeIncomingFileBuffer(imgFile));
+      importImage(fname, imgFile);
       const assetUrl = `/games-live/${projectId}/assets/${fname}`;
       const fallbackHeroSlot = !dropStagePos
         ? (slotsDoc.slots || []).find(s => s.kind === 'sprite2d' && !s.url)?.id

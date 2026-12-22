@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EFFORT_NAMES } from './BuildPanel';
 
 interface ReadinessItem {
@@ -33,7 +33,15 @@ export interface GameHealth {
     engineProblems: number;
     builds: number;
   } | null;
-  tests: { files: string[]; passed: number; failed: { name: string }[]; error: string; at?: string } | null;
+  tests: {
+    files: string[];
+    passed: number;
+    failed: { name: string }[];
+    skipped?: number;
+    todo?: number;
+    error: string;
+    at?: string;
+  } | null;
   playtest: {
     at: string;
     rounds: number;
@@ -46,6 +54,7 @@ export interface GameHealth {
     at: string;
     verdict: string;
     unread: boolean;
+    untold?: string[];
     issues: Issue[];
     polished: number;
     recheck: { verdict: string; fixed: Issue[]; open: Issue[]; fresh: Issue[]; unsure: Issue[] } | null;
@@ -117,41 +126,55 @@ export function HealthPanel({
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const request = useRef(0);
 
   useEffect(() => {
-    let live = true;
+    const id = ++request.current;
+    setHealth(null);
+    setChecking(false);
     setError('');
     fetch(`/api/projects/${encodeURIComponent(projectId)}/health`)
       .then(response => response.json())
       .then(data => {
-        if (!live) return;
+        if (request.current !== id) return;
         if (data?.health) setHealth(data.health);
         else setError(data?.error || '读取失败');
       })
-      .catch(() => live && setError('读取失败'));
+      .catch(() => request.current === id && setError('读取失败'));
     return () => {
-      live = false;
+      // A late recheck must not show its findings or offer fixes on another project or revision.
+      request.current++;
     };
-  }, [projectId, refreshKey]);
+  }, [projectId, refreshKey, retry]);
 
   async function recheck() {
+    const id = ++request.current;
+    setError('');
     setChecking(true);
     try {
       const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/health/check`, { method: 'POST' });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || '检查失败');
-      setHealth(data.health);
+      if (!response.ok || !data?.health) throw new Error(data?.error || '检查失败');
+      if (request.current === id) setHealth(data.health);
     } catch (err: any) {
-      setError(err?.message || '检查失败');
+      if (request.current === id) setError(err?.message || '检查失败');
     } finally {
-      setChecking(false);
+      if (request.current === id) setChecking(false);
     }
   }
 
   if (!health) {
     return (
       <div className="scroll-pane health" data-testid="health-panel">
-        <p className="health-muted">{error || '正在读取游戏体检…'}</p>
+        <p className="health-muted" role="status">
+          {error || '正在读取游戏体检…'}
+        </p>
+        {error && (
+          <button type="button" onClick={() => setRetry(value => value + 1)}>
+            重新读取
+          </button>
+        )}
       </div>
     );
   }
@@ -164,6 +187,9 @@ export function HealthPanel({
   const openIssues = recheckState ? [...recheckState.open, ...recheckState.fresh] : (review?.issues ?? []);
   // Keep unconfirmed issues visible without sending them to the builder as confirmed defects.
   const unsure = recheckState?.unsure ?? [];
+  const pending = [tests?.skipped && `${tests.skipped} 个跳过`, tests?.todo && `${tests.todo} 个待实现`]
+    .filter(Boolean)
+    .join('，');
 
   return (
     <div className="scroll-pane health" data-testid="health-panel">
@@ -226,6 +252,7 @@ export function HealthPanel({
         </button>
       </div>
 
+      {error && <p role="alert">未能更新体检结果，仍显示上次记录。{error}</p>}
       <section className="health-section" data-testid="health-readiness">
         <header>
           <h3>上线准备</h3>
@@ -316,7 +343,9 @@ export function HealthPanel({
           {review && <span className="health-muted">{when(review.at)}</span>}
         </header>
         {!review ? (
-          <p className="health-muted">还没有评审。新游戏和搭建步骤完成后，会有一位没有参与制作的 AI 试玩并挑问题。</p>
+          <p className="health-muted">
+            当前版本没有独立评审记录。使用支持工作区的 AI 并完成自动试玩后，才有机会进行评审。
+          </p>
         ) : review.unread ? (
           <p className="health-muted">评审没有给出可读的结论。</p>
         ) : (
@@ -347,6 +376,16 @@ export function HealthPanel({
                 </ul>
               </div>
             )}
+            {review.untold?.length ? (
+              <div data-testid="health-untold">
+                <p className="health-muted">以下 {review.untold.length} 条缺少验证依据，请在试玩时确认</p>
+                <ul className="health-facts">
+                  {review.untold.map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {recheckState && recheckState.fixed.length > 0 && (
               <details className="health-details">
                 <summary>已修好的 {recheckState.fixed.length} 个问题</summary>
@@ -385,7 +424,7 @@ export function HealthPanel({
           {tests?.at && <span className="health-muted">{when(tests.at)}</span>}
         </header>
         <p
-          className={`health-muted ${tests && !tests.error && tests.files.length && !tests.failed.length ? 'ok' : ''}`}
+          className={`health-muted ${tests && !tests.error && tests.passed && !tests.failed.length && !pending ? 'ok' : ''}`}
         >
           {!tests
             ? '还没有运行。点「重新检查」运行一次。'
@@ -398,7 +437,10 @@ export function HealthPanel({
                       .slice(0, 4)
                       .map(failure => failure.name)
                       .join('、')}`
-                  : `${tests.passed} 个全部通过（${tests.files.length} 个文件）`}
+                  : pending || !tests.passed
+                    ? `${tests.passed} 个通过`
+                    : `${tests.passed} 个全部通过（${tests.files.length} 个文件）`}
+          {pending && !tests?.error ? `，${pending}` : ''}
         </p>
       </section>
 

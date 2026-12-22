@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { inputLimit } from '../workspace/budget.mjs';
-import { onlyToGoBy } from '../design-folder.mjs';
+import { onlyToGoBy, referenceGuard } from '../design-folder.mjs';
 import { validSegment } from '../project-modules.mjs';
 
 export const failure = (code, message, status = 409) => Object.assign(new Error(message), { code, status });
@@ -208,24 +208,32 @@ export async function treeFiles(cwd, tree, read = true) {
     limit += bytes + id.length + 32;
   }
   if (!rows.some(entry => entry.name === 'wing.project.json')) throw unavailable();
-  if (!read) return;
-  const input = rows.map(row => row.id + '\n').join('');
+  // A filter or an edit during staging may have changed the bytes. Check the actual candidate blobs,
+  // without applying today's permissions to historical restores.
+  const guard = read ? null : referenceGuard(cwd);
+  const selected = read ? rows : rows.filter(row => guard.sizes.has(row.bytes));
+  if (!selected.length) return;
+  const input = selected.map(row => row.id + '\n').join('');
   const data = await git(cwd, ['cat-file', '--batch'], { input, limit });
   const outputs = new Map();
   let offset = 0;
-  for (const { name, id, bytes } of rows) {
+  for (const { name, id, bytes } of selected) {
     const header = id + ' blob ' + bytes + '\n';
     if (data.toString('ascii', offset, offset + header.length) !== header) throw unsafe();
     offset += header.length;
     const blob = data.subarray(offset, offset + bytes);
     offset += bytes;
     if (blob.length !== bytes || data[offset++] !== 10) throw unsafe();
+    if (!read) {
+      guard.check(name, blob);
+      continue;
+    }
     if (blob.subarray(0, 43).toString('ascii').startsWith('version https://git-lfs.github.com/spec/v1'))
       throw failure('GIT_LFS', '此版本含 Git LFS 指针，无法直接从本地提交打开完整游戏。');
     outputs.set(name, blob);
   }
   if (offset !== data.length) throw unsafe();
-  return outputs;
+  if (read) return outputs;
 }
 
 export const hexId = value => typeof value === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value);

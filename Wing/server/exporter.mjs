@@ -36,7 +36,8 @@ import { engineNotices } from './engine-notices.mjs';
 import { bonesModules, projectUsesBones } from './playable-bundle.mjs';
 import { SPINE_LICENSE_FILE, projectUsesSpine, spineLicense, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
-import { withoutPictures } from './design-folder.mjs';
+import { projectFile } from './project-modules.mjs';
+import { referenceGuard, withoutPictures } from './design-folder.mjs';
 import {
   codeFacts,
   gameIcon,
@@ -151,12 +152,14 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
     '.m4a': 'audio/mp4',
     '.glb': 'model/gltf-binary'
   };
+  const guard = referenceGuard(projectDir);
   const inlineSlots = {};
   const assetFiles = new Set(filesBelow(projectDir, 'assets'));
   const fileDataUrl = relFile => {
     const ext = path.extname(relFile).toLowerCase();
     const mime = inlineMime[ext] || (ext === '.json' ? 'application/json' : 'image/png');
     const original = fs.readFileSync(path.join(projectDir, relFile));
+    guard.check(relFile, original);
     const bytes = ext === '.png' ? gameTextureBytes(original) : original;
     return `data:${mime};base64,${bytes.toString('base64')}`;
   };
@@ -175,7 +178,9 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
         inlineSlots[slot.id] =
           `data:application/json;base64,${Buffer.from(hydrated, 'utf8').toString('base64')}` +
           (kind ? `#role.${kind}.json` : '');
-      } catch {}
+      } catch (error) {
+        if (error?.code === 'REFERENCE_COPY') throw error;
+      }
       continue;
     }
     inlineSlots[slot.id] = fileDataUrl(file);
@@ -243,6 +248,7 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
   };
 
   const icon = gameIcon(projectDir, release);
+  guard.check(icon.name, icon.bytes);
   const meta = pageMeta(release, inlineBoot.language, project.title);
 
   return `<!doctype html>
@@ -1373,8 +1379,8 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
       files[config] = strToU8(JSON.stringify(readWechatLoading(projectDir, platform), null, 2));
   }
   for (const name of ['design.md', 'plan.json', 'wing.game.json', 'slots.json', 'release.json']) {
-    const file = path.join(projectDir, name);
-    if (fs.existsSync(file)) {
+    const file = projectFile(projectDir, name);
+    if (file) {
       files[name] = fs.readFileSync(file);
       if (name === 'release.json') {
         const doc = JSON.parse(files[name].toString('utf8').replace(/^\uFEFF/, ''));
@@ -1423,9 +1429,9 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   files['vendor/egret/llms.txt'] = fs.readFileSync(path.join(vendorDir, 'egret2d/llms.txt'));
   files[engineArchivePath] = fs.readFileSync(engineModulePath);
 
-  const biblePath = path.join(projectDir, '.wing', 'bible.md');
+  const biblePath = projectFile(projectDir, '.wing/bible.md');
   // It had been `DESIGN.md`, and unpacked over `design.md` on a Mac or Windows, where the two are one name.
-  if (fs.existsSync(biblePath)) {
+  if (biblePath) {
     files['BIBLE.md'] = strToU8(withoutPictures(fs.readFileSync(biblePath, 'utf8')) + '\n');
   }
 
@@ -1527,5 +1533,7 @@ ${icon.mime === 'image/svg+xml' ? '' : `<link rel="apple-touch-icon" href="./${i
 </body>
 </html>\n`);
 
+  const guard = referenceGuard(projectDir);
+  for (const [file, bytes] of Object.entries(files)) guard.check(file, bytes);
   return Buffer.from(zipSync(files, { level: 6 }));
 }

@@ -66,6 +66,8 @@ export function testsSummary(tests) {
   return {
     files: (tests.files || []).map(file => String(file)),
     passed: Number(tests.passed) || 0,
+    ...(tests.skipped ? { skipped: tests.skipped } : {}),
+    ...(tests.todo ? { todo: tests.todo } : {}),
     failed: (tests.failed || []).map(failure => ({ name: String(failure?.name ?? failure ?? '') })).slice(0, 20),
     error: tests.error ? String(tests.error) : '',
     balance: (tests.balance || []).slice(0, 5),
@@ -148,7 +150,12 @@ export function recordBuild(dir, { kind = 'edit', engineUsed = '', outcome = nul
   if (!outcome.tests) stale.push('tests');
   if (!last || outcome.playtests.at(-1)?.skipped || last.fixed) stale.push('playtest', 'shell');
   else if (!shell) stale.push('shell');
-  if (!outcome.review || outcome.consistency?.fixed || (outcome.review.polished && !outcome.review.recheck))
+  if (
+    !outcome.review ||
+    outcome.review.stale ||
+    outcome.consistency?.fixed ||
+    (outcome.review.polished && !outcome.review.recheck)
+  )
     stale.push('review');
   const record = {
     schemaVersion: 1,

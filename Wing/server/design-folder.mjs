@@ -10,6 +10,7 @@
  *
  * What a picture is for is the name of its file: whoever takes the folder up later needs nothing else to tell.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileDurable } from './durable-file.mjs';
@@ -169,7 +170,7 @@ export function designPicturesText(pictures) {
     ...(given.length
       ? ['Pictures to go by, which settle nothing by themselves. Look at each one:', ...lines(given)]
       : []),
-    "They are for reference, not the game's art. Draw the game's own pictures into `assets/`, and use one of these in the game only where its line or the creator's words say so (as in 用这张图当主角): then copy it into `assets/`."
+    "They are for reference, not the game's art. Draw the game's own pictures into `assets/`, and copy a picture into `assets/` only if its line explicitly calls for it. Never copy a reference, even under a different name."
   ].join('\n');
 }
 
@@ -209,6 +210,16 @@ export function writeDesignFiles(dir, files = []) {
     if (typeof text === 'string') writeFileDurable(path.join(folder, name), text, { keepPrevious: false });
     else if (path.resolve(file) !== path.resolve(folder, name)) fs.copyFileSync(file, path.join(folder, name));
   }
+  // Only an incoming selection can approve a duplicate. An agent naming a copy asset-1
+  // in the design folder is not sufficient permission to release a reference.
+  const originals = files.filter(({ name, file }) => file && /^asset-\d+\.(?:png|jpe?g|webp)$/i.test(name));
+  if (originals.length) {
+    const guard = referenceGuard(dir);
+    for (const { file } of originals) {
+      const size = fs.statSync(file, { throwIfNoEntry: false })?.size;
+      if (guard.sizes.has(size)) guard.approve(fs.readFileSync(file));
+    }
+  }
 }
 
 /**
@@ -229,7 +240,48 @@ const NOT_ITS_ART = /^(?:style-\d+|subject-\d+|layout-\d+|reference-\d+|mood)$/;
 
 /** Whether `file`, a path in a game's folder, is such a picture. It may be a photograph of the creator's own. */
 export const onlyToGoBy = file =>
-  path.posix.dirname(file) === DESIGN_DIR && NOT_ITS_ART.test(path.posix.basename(file, path.posix.extname(file)));
+  path.posix.dirname(file).toLowerCase() === DESIGN_DIR &&
+  NOT_ITS_ART.test(path.posix.basename(file, path.posix.extname(file)).toLowerCase());
+
+const pictureId = bytes => createHash('sha256').update(bytes).digest('hex');
+const approval = id => `.wing/art-${id}.json`;
+
+/**
+ * Compare the bytes actually being packed, before baking or transcoding. Names, extensions and the
+ * slot chosen by the agent do not decide whether a creator's photo is safe to share. Only byte-for-byte
+ * copies are recognised. A creator can explicitly give the same picture as art at creation or later.
+ */
+export function referenceGuard(dir, pictures = designPictures(dir)) {
+  const sizes = new Set();
+  const privateIds = new Set();
+  for (const picture of pictures.filter(({ name }) => NOT_ITS_ART.test(name))) {
+    const bytes = fs.readFileSync(picture.path);
+    const id = pictureId(bytes);
+    if (projectBytes(dir, approval(id))?.toString('utf8').trim() === 'true') continue;
+    sizes.add(bytes.length);
+    privateIds.add(id);
+  }
+  const matches = bytes => sizes.has(bytes.length) && privateIds.has(pictureId(bytes));
+  return {
+    sizes,
+    matches,
+    check(file, bytes) {
+      if (!matches(bytes)) return;
+      throw Object.assign(
+        new Error(
+          `「${file}」是参考图的原样副本。请先替换或移除副本。要使用原图，请在「美术与音效」里手动上传这张图。`
+        ),
+        { code: 'REFERENCE_COPY', status: 409 }
+      );
+    },
+    // Local only. Loading an agent's edits or restoring a slot must never grant permission.
+    approve(bytes) {
+      if (!matches(bytes)) return;
+      fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
+      writeFileDurable(path.join(dir, approval(pictureId(bytes))), 'true\n', { keepPrevious: false });
+    }
+  };
+}
 
 /**
  * Which pictures of the design folder lie in the game's art byte for byte: `placed`, those the creator wanted in the
@@ -240,6 +292,7 @@ export const onlyToGoBy = file =>
 export function picturesInArt(dir) {
   const wanted = designPictures(dir).filter(({ name }) => /^asset-/.test(name) || NOT_ITS_ART.test(name));
   if (!wanted.length) return { placed: [], missing: [], copied: [] };
+  const guard = referenceGuard(dir, wanted);
   const art = path.join(dir, 'assets');
   const files = fs.existsSync(art) ? fs.readdirSync(art, { recursive: true, withFileTypes: true }) : [];
   const sizes = new Map();
@@ -250,6 +303,7 @@ export function picturesInArt(dir) {
   }
   const found = wanted.map(picture => {
     const bytes = fs.readFileSync(picture.path);
+    if (!picture.name.startsWith('asset-') && !guard.matches(bytes)) return { ...picture, art: '' };
     const same = (sizes.get(bytes.length) ?? []).find(file => fs.readFileSync(file).equals(bytes));
     return { ...picture, art: same ? path.relative(dir, same).split(path.sep).join('/') : '' };
   });

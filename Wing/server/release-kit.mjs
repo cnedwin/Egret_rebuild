@@ -10,6 +10,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { projectFile } from './project-modules.mjs';
 import { compareTemplates } from './template-originality.mjs';
 
 import { endpoints, onlineProblem, onlineSettings, updateOnlineSettings } from './egs-release.mjs';
@@ -299,11 +300,8 @@ export function iconFile(dir) {
   const assets = path.resolve(dir, 'assets');
   const inAssets = rel => {
     const file = path.resolve(assets, ...String(rel).split('/'));
-    return rel &&
-      ICON_TYPES[path.extname(file).toLowerCase()] &&
-      file.startsWith(assets + path.sep) &&
-      fs.existsSync(file)
-      ? file
+    return rel && ICON_TYPES[path.extname(file).toLowerCase()] && file.startsWith(assets + path.sep)
+      ? projectFile(dir, path.relative(dir, file))
       : null;
   };
   for (const slot of rowsOf(readJson(path.join(dir, 'slots.json'), {}).slots)) {
@@ -458,7 +456,7 @@ export function storeShots(dir) {
   const folder = path.join(dir, SHOTS_DIR);
   let names = [];
   try {
-    names = fs.readdirSync(folder).filter(name => /\.png$/i.test(name));
+    names = fs.readdirSync(folder).filter(name => /\.png$/i.test(name) && projectFile(dir, path.join(SHOTS_DIR, name)));
   } catch {
     return [];
   }

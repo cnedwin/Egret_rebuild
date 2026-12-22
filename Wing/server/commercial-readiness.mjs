@@ -326,8 +326,13 @@ export function readiness(dir, known = {}) {
   const tests = known.tests;
   add(
     'tests',
-    Boolean(tests && tests.files?.length && !tests.failed?.length && !tests.error),
-    tests ? `${tests.files?.length ?? 0} test files, ${tests.failed?.length ?? 0} failing` : 'not run',
+    Boolean(
+      tests?.files?.length && tests.passed > 0 && !tests.failed?.length && !tests.error && !tests.skipped && !tests.todo
+    ),
+    tests
+      ? tests.error ||
+          `${tests.files?.length ?? 0} test files, ${tests.failed?.length ?? 0} failing, ${tests.skipped || 0} skipped, ${tests.todo || 0} pending`
+      : 'not run',
     'Write `tests/<system>.test.ts` for the rules of each system and keep them passing (see Tests).'
   );
   // A measurement of the whole game (`balance`), or, while it is not whole yet, of part of it (`slice`). That a lazy way

@@ -263,3 +263,130 @@ test('the roadmap goes back to what was built then, with the creator’s latest 
     '拾贝壳✓ 涨潮会赶人 图鉴'
   );
 });
+
+test('a single-answer game restored after regeneration has no roadmap from the replacement', async t => {
+  const game = await bay(t);
+  const files = { ...FIRST };
+  delete files['plan.json'];
+  game.write({ ...files, 'wing.project.json': { ...FIRST['wing.project.json'], plan: undefined } });
+  game.keep(1, '没有路线图');
+  game.write({
+    'wing.project.json': { ...FIRST['wing.project.json'], remadeAt: 2 },
+    'plan.json': written(planned(1))
+  });
+  game.keep(2, '重新生成');
+  const { scope } = await game.back(1);
+  assert.equal(scope.roadmapStays, undefined);
+  assert.ok(scope.removed.includes('plan.json'));
+  assert.equal(game.read('plan.json'), null);
+  assert.equal(game.project().plan, undefined);
+});
+
+test('restoring a paid slot with a revised prompt keeps its latest upload', async t => {
+  const game = await bay(t);
+  const slots = (url, prompt) => ({ slots: [{ id: 'hero', kind: 'sprite2d', url, prompt, lastProvider: 'image' }] });
+  game.write({ ...FIRST, 'slots.json': slots('first.png', 'first') });
+  game.keep(1, '第一版');
+  const latest = slots('hero-upload-1234.png', 'second');
+  game.write({ 'slots.json': latest });
+  game.keep(2, '第二版');
+  await game.back(1);
+  assert.deepEqual(JSON.parse(game.read('slots.json')), latest);
+});
+
+test('regeneration refuses to overwrite an intervening edit or to install an unbuildable game', async t => {
+  const { AgentOrchestrator } = await import('../server/agent-orchestrator.mjs');
+  const game = await bay(t);
+  game.write(FIRST);
+  game.keep(1, '第一版');
+  const writer = new AgentOrchestrator({ memory: game.app.memory, gamesRoot: game.gamesRoot });
+  const remake = () => writer.regenerateProject({ projectId: 'bay', prompt: '重新生成' });
+  const original = game.read('.wing/revisions.json');
+  const rows = { shells: { rows: [{ id: 'conch', price: 19 }] } };
+  writer.writeNewGame = async () => {
+    game.write({ 'tables.json': rows });
+    return { spec: { gameMjs: 'export {};' } };
+  };
+  await assert.rejects(remake, { code: 'PROJECT_CONFLICT' });
+  assert.deepEqual(JSON.parse(game.read('tables.json')), rows);
+  writer.writeNewGame = async () => ({ spec: { gameMjs: 'export const x = ;' } });
+  await assert.rejects(remake);
+  assert.equal(game.read('.wing/revisions.json'), original);
+  for (const name of ['src/main.ts', 'src/rules.ts', 'tests/shells.test.ts', 'design.md', 'assets/hero.svg'])
+    assert.equal(game.read(name), FIRST[name]);
+  assert.deepEqual(JSON.parse(game.read('plan.json')), FIRST['plan.json']);
+});
+
+test('regeneration stages modules, art and history before replacing the game as a whole', async t => {
+  const { AgentOrchestrator } = await import('../server/agent-orchestrator.mjs');
+  const game = await bay(t);
+  game.write({
+    ...FIRST,
+    'assets/hero-upload-42.png': 'my picture',
+    'assets/.DS_Store': 'finder',
+    'src/.gitkeep': 'preserved',
+    'tests/.cache/plan.json': 'private',
+    'design/look.png': 'my reference',
+    '.wing/journal.md': 'former game',
+    '.wing/steps/01.md': 'former step',
+    'wing.game.json': { slots: [{ id: 'hero' }] }
+  });
+  game.keep(1, '第一版');
+  const memory = game.app.memory;
+  const writer = new AgentOrchestrator({ memory, gamesRoot: game.gamesRoot });
+  const remake = () => writer.regenerateProject({ projectId: 'bay', prompt: '重新生成' });
+  const gameMjs = fs.readFileSync(path.join(import.meta.dirname, 'fixtures/games/catch-the-moon/game.mjs'), 'utf8');
+  writer.writeNewGame = async () => ({ spec: { gameMjs, slots: [] }, engineUsed: 'fixture' });
+  const before = game.read('.wing/revisions.json');
+  const snapshot = memory.planRevisionSnapshot;
+  memory.planRevisionSnapshot = () => {
+    throw new Error('snapshot unavailable');
+  };
+  await assert.rejects(remake, /snapshot unavailable/);
+  assert.equal(game.read('.wing/revisions.json'), before);
+  assert.equal(game.read('src/rules.ts'), FIRST['src/rules.ts']);
+  assert.equal(game.read('.wing/steps/01.md'), 'former step');
+  memory.planRevisionSnapshot = snapshot;
+  await remake();
+  for (const name of [
+    'plan.json',
+    'design.md',
+    'wing.game.json',
+    '.wing/journal.md',
+    '.wing/steps/01.md',
+    'src/rules.ts'
+  ])
+    assert.equal(game.read(name), null, name);
+  assert.equal(game.read('assets/hero-upload-42.png'), 'my picture');
+  assert.equal(game.read('design/look.png'), 'my reference');
+  assert.equal(game.read('assets/.DS_Store'), 'finder');
+  assert.equal(game.read('src/.gitkeep'), 'preserved');
+  assert.equal(game.read('tests/.cache/plan.json'), 'private');
+  assert.equal(game.project().revision, 2);
+  await game.back(1);
+  assert.equal(game.read('src/rules.ts'), FIRST['src/rules.ts']);
+  assert.deepEqual(JSON.parse(game.read('plan.json')), FIRST['plan.json']);
+  await game.back(2);
+  assert.equal(game.project().plan, undefined);
+  assert.equal(game.read('plan.json'), null);
+  assert.equal(game.read('assets/hero-upload-42.png'), 'my picture');
+});
+
+test('a legacy single-file game needs no pre-existing modules, roadmap or history to regenerate', async t => {
+  const { AgentOrchestrator } = await import('../server/agent-orchestrator.mjs');
+  const game = await bay(t);
+  game.write({
+    'wing.project.json': { id: 'bay', title: '海湾拾贝', width: 960, height: 540, mode: '2d' },
+    'game.mjs': 'export const game = 1;',
+    'assets/.DS_Store': 'leave me',
+    'assets/portrait.png': 'existing picture'
+  });
+  const writer = new AgentOrchestrator({ memory: game.app.memory, gamesRoot: game.gamesRoot });
+  const gameMjs = fs.readFileSync(path.join(import.meta.dirname, 'fixtures/games/catch-the-moon/game.mjs'), 'utf8');
+  writer.writeNewGame = async () => ({ spec: { gameMjs, slots: [] }, engineUsed: 'fixture' });
+  await writer.regenerateProject({ projectId: 'bay', prompt: '重新生成' });
+  assert.equal(game.project().revision, 2);
+  assert.ok(game.read('src/main.ts'));
+  assert.equal(game.read('assets/.DS_Store'), 'leave me');
+  assert.equal(game.read('assets/portrait.png'), 'existing picture');
+});

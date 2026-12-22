@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { writeDesignFiles } from '../server/design-folder.mjs';
 import { isolateGit } from './git-environment.mjs';
 import { gitVersionFiles, listGitVersions, saveGitVersion } from '../server/project/git-versions.mjs';
 
@@ -46,6 +47,8 @@ test('history is read-only until the explicit first save and returns the origina
   put('src/reference-1.png', 'a file of the game');
   for (const name of [
     'design/subject-1.png',
+    'design/REFERENCE-2.PNG',
+    '.wing/steps/01.md',
     'design/style-2.jpg',
     'design/layout-1.webp',
     'design/reference-1.PNG',
@@ -101,6 +104,27 @@ test('history is read-only until the explicit first save and returns the origina
   assert.equal(fs.readFileSync(path.join(dir, 'tuning.json'), 'utf8'), '{"value":2}');
   assert.equal(git('rev-parse', 'HEAD'), later.version.hash);
   assert.equal(git('diff', '--cached', '--name-only'), '');
+});
+
+test('a renamed copy of a reference never enters a Git version, even outside assets', async t => {
+  const { dir, git, put } = fixture(t);
+  put('design/layout-1.png', 'only for the layout');
+  const first = await saveGitVersion(dir);
+  put('tests/screens/title.png', 'only for the layout');
+  await assert.rejects(saveGitVersion(dir), { code: 'REFERENCE_COPY' });
+  assert.equal(git('rev-parse', 'HEAD'), first.version.hash);
+  assert.equal(git('diff', '--cached', '--name-only'), '');
+  put('tests/screens/title.png', 'the actual game');
+  const original = put('design/asset-1.png', 'original requested');
+  put('design/reference-1.png', 'original requested');
+  await assert.rejects(saveGitVersion(dir), { code: 'REFERENCE_COPY' });
+  writeDesignFiles(dir, [{ name: 'asset-1.png', file: original }]);
+  put('assets/title.png', 'original requested');
+  const saved = await saveGitVersion(dir);
+  assert.equal(
+    (await gitVersionFiles(dir, saved.version.hash)).get('assets/title.png').toString(),
+    'original requested'
+  );
 });
 
 test('a game in a parent repository never commits its sibling or discards its staged content', async t => {

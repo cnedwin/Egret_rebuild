@@ -18,8 +18,10 @@ export function autoplay(seconds: number, game: Play3DGame, wing: WingContext<Pl
   if (wait > 0) return;
   wait = 0.5;
   const scene = wing.scenes.current;
-  if (scene === 'title') void wing.scenes.goto('map');
-  else if (scene === 'battle') {
+  if (scene === 'title') {
+    foughtOn = 0;
+    void wing.scenes.goto('map');
+  } else if (scene === 'battle') {
     settleBattle();
     void wing.scenes.goto(state.winner ? 'end' : 'map');
   } else if (scene === 'map' && !state.winner) {

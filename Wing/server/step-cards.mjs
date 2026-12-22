@@ -103,12 +103,12 @@ export const LAZY_PLAYS = [
   { name: '塔防', kinds: ['tower-defence'], plays: ['只造一种、全堆在入口，从第三关起守不住'] },
   { name: '策略', kinds: ['strategy'], plays: ['只出一种兵、见人就打，对上会应变的对手赢不到三成'] },
   { name: '经营', kinds: ['management'], plays: ['每天照旧、有钱不花，开不出下一样东西'] },
-  { name: '放置', kinds: ['idle'], plays: ['只挂着从不升级，有收益但明显慢'] },
+  { name: '放置', kinds: ['idle'], plays: ['如果升级是核心选择，比较从不升级和合理升级的收益，离线收益仍须兑现'] },
   { name: '卡牌、桌牌', kinds: ['cards', 'tabletop'], plays: ['总出第一张能出的，打上一千局，胜率明显低于认真打的'] },
   {
     name: '剧情、恋爱',
     kinds: ['story', 'romance'],
-    plays: ['选项次序打乱后总选第一个，能走到结局，但不是最好的']
+    plays: ['只有承诺了更难到达的结局时，才查每次乱选能否轻易到达它']
   },
   {
     name: '推理',
@@ -207,6 +207,7 @@ const WORST_RULES = [
      this, in \`trial\`; never count pet phrases instead.
    - It does not fit where it is played: it makes a noise at work, two pairs of hands are in each other's way, a child
      cannot read it.
+   - Earned progress is lost on reopening or reconnecting, or a promised choice cannot be undone.
    - Those who play together do not see the same result.
    - The third level, character or day asks for nothing new.`,
   `**Find the least that tries out the worst one.** What has to be there before anyone can tell whether it holds? Each
@@ -233,7 +234,7 @@ const REST_RULES = [
 const numbered = rules => rules.map((rule, at) => `${at + 1}. ${rule}`).join('\n');
 
 const FIRST_MILESTONE = `**The first milestone** settles the worst thing and is played from its start to a result, or, in a game without an end,
-to its first new thing. It has its main screen at its final quality, the main action with its own sound and its answer
+to its first new thing. It has its main screen at its final quality, the main action with its own sound (unless explicitly silent) and its answer
 on the screen, a line that tells how to play (for who cannot read, a hand that shows it), and every control within
 reach. When that is too much, cut content, never what it settles. When what it settles is a sum (the books of a shop,
 how strong the other side is, whether a puzzle can be solved), get the game to start, make the numbers hold in a rule
@@ -301,7 +302,9 @@ an answer or a turn of the story stands in design.md alone, and in no card, titl
   minute), the game playing itself, a picture of a screen, the frame rate on a slowed processor. What takes a person, a
   real phone or a real network goes in \`trial\`.
 - \`lazy\`: how to get furthest in this very game without doing what it is about, and how far that gets at most against
-  playing well: half as far, unless the game has a reason. Compare what the game has: how often it wins, how long it
+  playing well. Choose a threshold the rules and the promise justify. Half as far is a starting point only for a
+  score or distance that rewards skill. Never penalize the intended way to play (waiting in an idle game, exploring at
+  leisure or choosing between equally valid endings). Compare what the game has: how often it wins, how long it
   lasts, its score, how many new things it gets to see, which ending; a game of luck, such as one of cards, over a
   thousand runs or more. Examples from other games, to think from and not to copy: ${lazyExamples(genres, brief)}。
   Leave it out where nothing can be done well or badly, such as a wheel to spin, and of a milestone that only finishes or
@@ -687,6 +690,7 @@ const PUT_BACK = {
   built: 'the card of a milestone that is built',
   pass: 'what its card already said of the milestone you were building',
   size: 'how large the game is or how long it lasts',
+  agreement: 'the agreed game, its decisions, deferred features or system checks',
   broken: 'the whole file, which could not be read or held no milestone, and with it what you put right in later cards'
 };
 
@@ -757,6 +761,23 @@ function changedMilestones(base, written, done) {
 
 /** The name of a plan's system, as Wing reads it. */
 const systemName = system => clip(system?.name, 40);
+
+/**
+ * A builder may clarify a system's description, but not drop its check, point it at an easier counter or displace it
+ * from the list. Match by name even if the writer reordered the systems. Preserve unknown fields of the original.
+ */
+function describedSystems(base, written) {
+  const byName = new Map(list(written.systems).map(system => [systemName(system), system]));
+  return list(base.systems).map(system => {
+    const other = byName.get(systemName(system));
+    if (!other || !systemName(system)) return system;
+    const next = { ...system };
+    for (const field of ['what', 'connects']) {
+      if (clip(other[field], 300)) next[field] = other[field];
+    }
+    return next;
+  });
+}
 
 /** The systems `written` has, and each of `base` that one of `milestones` still names and `written` dropped. */
 function heldSystems(base, written, milestones) {
@@ -878,6 +899,11 @@ function refusedChanges(base, written, milestones, { step, done, free, sized }) 
     const kept = milestones.map(titleOf).filter(title => done.includes(title));
     return kept.every(title => now.some(([other]) => other === title)) ? [] : ['steps'];
   }
+  const changed = field => Object.hasOwn(written, field) && !isDeepStrictEqual(base[field], written[field]);
+  const checks = plan =>
+    list(plan.systems)
+      .filter(systemName)
+      .map(system => [systemName(system), system.check]);
   const before = titled(base);
   const same = isDeepStrictEqual(
     before.map(([title]) => title),
@@ -893,9 +919,10 @@ function refusedChanges(base, written, milestones, { step, done, free, sized }) 
     same ? '' : 'steps',
     before.some(entry => entry[0] !== step && done.includes(entry[0]) && differs(entry, CARD_FIELDS)) ? 'built' : '',
     before.some(entry => entry[0] === step && differs(entry, ['pass', 'lazy'])) ? 'pass' : '',
-    !sized &&
-    ['scale', 'minutes'].some(field => base[field] && written[field] && !isDeepStrictEqual(base[field], written[field]))
-      ? 'size'
+    !sized && ['scale', 'minutes'].some(changed) ? 'size' : '',
+    ['kind', 'decided', 'later'].some(changed) ||
+    (Object.hasOwn(written, 'systems') && !isDeepStrictEqual(checks(base), checks(written)))
+      ? 'agreement'
       : ''
   ].filter(Boolean);
 }
@@ -933,11 +960,18 @@ export function holdPlan(dir, before, { step = '', done = [], free = false, size
   // back, and it is judged when that one is built.
   const cut = free && Array.isArray(written.systems);
   const built = (entry, index) => done.includes(titleOf(entry, index));
-  const systems = heldSystems(base, written, cut ? held.filter((entry, index) => !built(entry, index)) : held);
+  // Only a creator-directed edit may change what Wing measures. A final size correction is still a builder turn.
+  const systems = free
+    ? heldSystems(base, written, cut ? held.filter((entry, index) => !built(entry, index)) : held)
+    : describedSystems(base, written);
   const without = cut ? namingOnly(list(written.systems), base, held) : held;
   const milestones = held.map((entry, index) => (built(entry, index) ? without[index] : entry));
-  const next = { ...base, ...written, ...(systems.length ? { systems } : {}), milestones };
-  if (!free && !sized) for (const field of ['scale', 'minutes']) if (base[field]) next[field] = base[field];
+  // Start from the approved plan. Spreading the entire draft let the builder change a creator's decisions, and
+  // invent a duration on an old plan that had none, even when every milestone was held in place.
+  const next = { ...base, ...(free ? written : {}), ...(systems.length ? { systems } : {}), milestones };
+  if (sized) {
+    for (const field of ['scale', 'minutes']) if (Object.hasOwn(written, field)) next[field] = written[field];
+  }
   const earlier = new Map(milestonesOf(base).map((entry, index) => [titleOf(entry, index), entry]));
   const changed = milestones.flatMap((entry, index) => {
     const title = titleOf(entry, index);
@@ -1112,6 +1146,7 @@ export const unstopped = text =>
  * when they agree, or one of them is not known.
  */
 export function lengthLine(plan, tests, { whole = true } = {}) {
+  if (tests?.error) return '';
   const promised = Number(plan?.minutes?.run);
   const timed = entries => {
     const played = list(entries).filter(entry => entry?.policy !== 'lazy' && Number(entry?.minutes) > 0);
@@ -1140,19 +1175,28 @@ const LAZY_TOLD = 3;
 /**
  * What the creator is told of the lazy ways to play that the cards of `milestones`, one or several that are built, name
  * and no rule test played: that they were not tried, for them to try. A test says in `step` which milestone's it plays
- * (see Tests); one that names none is taken for a card's that no other test names. Empty when all were, the cards name
- * none, or no tests ran to tell by.
+ * (see Tests). Earlier games could omit that name, which is unambiguous only for one card. Never count one test for
+ * two cards such as “涨潮” and “涨潮会赶人”.
  */
 export function lazyLine(milestones, tests) {
   if (!tests || tests.error) return '';
-  const played = [...list(tests.balance), ...list(tests.slices)]
-    .filter(entry => entry?.policy === 'lazy')
-    .map(entry => String(entry.step ?? '').trim());
-  const untried = [milestones]
+  const cards = [milestones]
     .flat()
-    .map(milestone => ({ title: clip(milestone?.title, 40), lazy: readCard(milestone).lazy }))
-    .filter(({ title, lazy }) => lazy && !played.some(step => step && (step.includes(title) || title.includes(step))))
-    .slice(played.filter(step => !step).length);
+    .map(milestone => ({ title: titleText(milestone?.title), lazy: readCard(milestone).lazy }))
+    .filter(card => card.lazy);
+  const played = new Set(
+    [...list(tests.balance), ...list(tests.slices)]
+      .filter(entry => entry?.policy === 'lazy')
+      .filter(entry =>
+        entry.runs === undefined
+          ? Object.entries(entry).some(([key, value]) => key !== 'step' && Number.isFinite(value))
+          : Number.isInteger(entry.runs) && entry.runs > 0
+      )
+      .filter(entry => entry.step == null || typeof entry.step === 'string')
+      .map(entry => titleText(entry.step))
+  );
+  if (cards.length === 1 && played.has('')) return '';
+  const untried = cards.filter(card => !card.title || !played.has(card.title));
   if (!untried.length) return '';
   const told = untried.slice(0, LAZY_TOLD).map(({ lazy }) => unstopped(lazy));
   const more = untried.length > LAZY_TOLD ? `；另外 ${untried.length - LAZY_TOLD} 种写在路线图里` : '';

@@ -816,3 +816,75 @@ test('a link in the design folder’s place, or in it, leads out of the game and
     ['look.png']
   );
 });
+
+test('a builder cannot replace the agreed brief or change what a system check measures', t => {
+  const source = plan();
+  source.decided = [{ what: '没有付费' }];
+  source.later = ['联机'];
+  source.systems[1].check = { key: 'tides', expect: 'increases' };
+  const dir = gameDir(t, { 'plan.json': source });
+  const before = planText(dir);
+  const draft = structuredClone(source);
+  draft.kind = 'action';
+  draft.decided = [{ what: '允许付费' }];
+  draft.later = [];
+  draft.systems[1].check.key = 'feedbackEvents';
+  draft.systems[1].what = '涨潮三次';
+  draft.milestones[2].trial = '试试新图鉴';
+  const write = value => fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify(value));
+  write(draft);
+  const rule = { step: TIDE.title, done: ['拾贝壳'] };
+  const result = holdPlan(dir, before, rule);
+  const allowed = structuredClone(source);
+  allowed.systems[1].what = draft.systems[1].what;
+  allowed.milestones[2].trial = draft.milestones[2].trial;
+  assert.deepEqual(JSON.parse(planText(dir)), allowed);
+  assert.ok(result.putBack.includes('agreement'));
+  assert.match(planPutBack(result.putBack), /system checks/);
+
+  // A final consistency pass can reconcile table sizes, not withdraw an agreement.
+  draft.scale = '九种贝壳';
+  write(draft);
+  holdPlan(dir, before, { done: source.milestones.map(entry => entry.title), sized: true });
+  const reconciled = JSON.parse(planText(dir));
+  assert.equal(reconciled.scale, draft.scale);
+  assert.deepEqual(reconciled.decided, source.decided);
+  assert.deepEqual(reconciled.later, source.later);
+  assert.deepEqual(reconciled.systems[1].check, source.systems[1].check);
+  assert.equal(reconciled.systems[1].what, draft.systems[1].what);
+
+  // Changing just the observed counter is reported too. An explicit edit outside the roadmap can replace it.
+  const counter = structuredClone(source);
+  counter.systems[1].check.key = 'wavesReached';
+  write(counter);
+  const done = source.milestones.map(entry => entry.title);
+  assert.deepEqual(holdPlan(dir, before, { done, sized: true }).putBack, ['agreement']);
+  assert.equal(planText(dir), before);
+  write(counter);
+  assert.deepEqual(holdPlan(dir, before, { done, free: true }).putBack, []);
+  assert.deepEqual(JSON.parse(planText(dir)), counter);
+
+  const old = { milestones: [{ title: '最早的一步' }] };
+  write({ ...old, scale: '收集 3 枚即可', minutes: { run: 1 } });
+  assert.deepEqual(holdPlan(dir, JSON.stringify(old), { step: '最早的一步' }).putBack, ['size']);
+  assert.deepEqual(JSON.parse(planText(dir)), old);
+});
+
+test('lazy play coverage belongs only to the exact named milestone', () => {
+  const first = { title: '涨潮', lazy: '不跑' };
+  const next = { title: '涨潮会赶人', lazy: '沿岸跑' };
+  const tests = step => ({ slices: [{ step, policy: 'lazy', runs: 1 }] });
+  assert.match(lazyLine([first, next], tests('涨潮')), /沿岸跑/);
+  assert.match(lazyLine(first, tests('涨潮会赶人')), /不跑/);
+  assert.match(lazyLine([first, next], tests('')), /不跑；沿岸跑/);
+  assert.match(lazyLine(next, { slices: [{ step: next.title, policy: 'lazy', runs: 0 }] }), /沿岸跑/);
+  assert.match(lazyLine(next, { slices: [{ step: next.title, policy: 'lazy' }] }), /沿岸跑/);
+});
+
+test('a quiet game or story needs no artificial penalty for playing its intended way', () => {
+  const prompt = splitSection({ genres: ['idle', 'story'] });
+  assert.match(prompt, /intended way to play/);
+  assert.match(prompt, /equally valid endings/);
+  assert.match(readingRules(), /progress is lost/);
+  assert.match(readingRules(), /explicitly silent/);
+});

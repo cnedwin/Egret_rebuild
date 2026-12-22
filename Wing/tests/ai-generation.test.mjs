@@ -23,6 +23,7 @@ import {
 } from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { referenceGuard } from '../server/design-folder.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
@@ -1019,6 +1020,20 @@ const attached = (name, shade, use) => ({
   mimeType: 'image/png',
   dataUrl: `data:image/png;base64,${picture(shade).toString('base64')}`,
   ...(use ? { use } : {})
+});
+
+test('only the exact picture the creator uploads to a slot becomes approved art in this game', async t => {
+  const wing = await startWing(t);
+  const dir = path.join(wing.gamesRoot, 'catch-the-moon');
+  const design = path.join(dir, 'design');
+  fs.mkdirSync(design);
+  fs.writeFileSync(path.join(design, 'reference-1.png'), picture(90));
+  fs.writeFileSync(path.join(design, 'style-1.png'), picture(120));
+  assert.ok(referenceGuard(dir).matches(picture(90)));
+  const result = await wing.call('/api/projects/catch-the-moon/slots/seal-hero/upload', attached('moon.png', 90));
+  assert.equal(result.status, 200, result.error);
+  assert.equal(referenceGuard(dir).matches(picture(90)), false);
+  assert.ok(referenceGuard(dir).matches(picture(120)));
 });
 
 // A writer that answers in one message was handed the pictures under names its words gave to others, and no picture the

@@ -3847,8 +3847,8 @@ const MEASURED_FOR_REVIEW = 16;
  * frames it drew (`seen`). A reviewer who was shown pictures alone had nothing to tell most of those lines by.
  */
 export function measuredLines(tests, seen, { step = '' } = {}) {
-  const all = [...(tests?.balance ?? []), ...(tests?.slices ?? [])];
-  const ofStep = entry => Boolean(step) && String(entry.step ?? '').includes(step);
+  const all = tests?.error ? [] : [...(tests?.balance ?? []), ...(tests?.slices ?? [])];
+  const ofStep = entry => Boolean(step) && titleText(entry.step) === titleText(step);
   const measured = [...all.filter(ofStep), ...all.filter(entry => !ofStep(entry))].slice(0, MEASURED_FOR_REVIEW);
   return [
     tests?.error ? `The rule tests could not run: ${tests.error}` : '',
@@ -3860,7 +3860,7 @@ export function measuredLines(tests, seen, { step = '' } = {}) {
                 .map(failure => failure.name)
                 .join('; ')})`
             : ''
-        }.`
+        }${tests.skipped ? `, ${tests.skipped} skipped` : ''}${tests.todo ? `, ${tests.todo} pending` : ''}.`
       : '',
     measured.length ? `They measured: ${measured.map(entry => JSON.stringify(entry).slice(0, 240)).join('; ')}.` : '',
     Number.isFinite(seen?.fps) ? `Frames per second while Wing played: ${seen.fps}.` : '',

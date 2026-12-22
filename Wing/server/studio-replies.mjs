@@ -417,7 +417,7 @@ const GIVEN_AS = {
 
 /**
  * What became of the pictures a creator gave (`picturesInArt`) in a game with these `slots`, where they would not
- * know: a picture that was only to be gone by lies in the game and would ship with it, or one they wanted in the game
+ * know: a picture that was only to be gone by would block an export, or one they wanted in the game
  * is not there as they gave it. Of those that Wing put in itself (`byWing`), it says where.
  */
 export function artLines(art, slots = []) {
@@ -448,7 +448,7 @@ export function artLines(art, slots = []) {
       ? `- **参考图进了游戏**：你给的${told(
           copied,
           picture => `${which(picture)}${GIVEN_AS[picture.name.replace(/-\d+$/, '')]}原样用在${where(picture.art)}里`
-        )}，会跟着游戏发布出去。不想这样，说一声就重新画`
+        )}。请替换或移除副本，再保存版本或导出。要保留原图，请在「美术与音效」里手动上传它`
       : ''
   ].filter(Boolean);
 }
@@ -551,7 +551,8 @@ export function keptLines(kept) {
         }，Wing 没有收，仍按原来的查`
       : '',
     putBack.includes('steps') ? '- **计划**：AI 想改步骤的次序或数目，Wing 没有收。要增减步骤，在路线图里改' : '',
-    putBack.includes('size') ? '- **计划**：AI 想改这款游戏的规模或时长，Wing 没有收' : ''
+    putBack.includes('size') ? '- **计划**：AI 想改这款游戏的规模或时长，Wing 没有收' : '',
+    putBack.includes('agreement') ? '- **计划**：AI 想改游戏类型、开工约定或系统检查，Wing 已保留原计划' : ''
   ].filter(Boolean);
 }
 
@@ -563,7 +564,7 @@ export function keptLines(kept) {
  */
 export function uncheckedLine(writing, { off = false } = {}) {
   const more = off ? '在「AI 模型中心」勾上「工作区」才会做' : '在「AI 模型中心」连上 Claude Code 或 Codex 才会做';
-  if (writing === 'model') return `- **独立评审**：没有做。模型 API 写的只过程序检查和自动试玩，${more}`;
+  if (writing === 'model') return `- **独立评审**：没有做。当前使用模型 API，${more}`;
   if (writing === 'patch') {
     return `- **没有做的检查**：这一步是用补丁写的，没有试玩，也没有独立评审，后面几步的说明没有跟着改。${more}`;
   }
@@ -580,7 +581,14 @@ export function studioEditReply(edit) {
   // and, of the last milestone, what the checks of the whole game came to.
   if (edit.already) {
     const added = String(said ?? '').replace(/^\s*前面已经做好[\s，,。.;；:：]*/, '');
-    const checks = [...stepChecks(edit), readinessLine(edit.readiness, { complete: edit.complete })];
+    const checks = [
+      ...stepChecks(edit),
+      !edit.review && uncheckedLine(edit.unchecked),
+      readinessLine(edit.readiness, { complete: edit.complete }),
+      edit.lengthNote,
+      edit.lazyNote,
+      ...keptLines(edit.kept)
+    ];
     return [added, checks.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
   }
   if (edit.unchanged) {

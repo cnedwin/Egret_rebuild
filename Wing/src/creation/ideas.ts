@@ -295,7 +295,7 @@ export type Box = Wish & { why: string };
 /** What they are told when pictures of theirs did not outlast a reload. */
 export const PICTURES_LOST = '附的图没有留下来，要用的话请重新加一次。';
 
-export const EMPTY_BOX: Box = { words: '', choices: NO_CHOICES, pictures: [], from: '', why: '' };
+export const EMPTY_BOX: Box = { words: '', choices: NO_CHOICES, online: undefined, pictures: [], from: '', why: '' };
 
 /** What the creator writes in the new-game window and has not sent. A reload of this window keeps it, but for pictures. */
 export function useBox() {

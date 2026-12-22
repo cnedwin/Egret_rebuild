@@ -72,7 +72,7 @@ import { BriefError, GameBriefs } from './game-brief.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
 import { AttachmentError, CanvasMarksError, checkAttachments, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
-import { readBrief } from './design-folder.mjs';
+import { readBrief, referenceGuard } from './design-folder.mjs';
 import { readStepRecords } from './step-cards.mjs';
 import { regenerationOf } from './creator-requests.mjs';
 import { wantsRig } from './studio-replies.mjs';
@@ -2649,7 +2649,9 @@ export async function createWingServer(options = {}) {
           const assetsDir = path.join(dir, 'assets');
           fs.mkdirSync(assetsDir, { recursive: true });
           const fname = `${slotId}-upload-${Date.now()}.${ext}`;
-          fs.writeFileSync(path.join(assetsDir, fname), Buffer.from(m[2], 'base64'));
+          const bytes = Buffer.from(m[2], 'base64');
+          fs.writeFileSync(path.join(assetsDir, fname), bytes);
+          referenceGuard(dir).approve(bytes);
           slot.url = `/games-live/${projectId}/assets/${fname}`;
           if (slot.kind === 'model3d') slot.file = 'assets/' + fname;
         }

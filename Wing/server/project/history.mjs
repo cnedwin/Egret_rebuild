@@ -95,7 +95,10 @@ function filesBack(memory, source, target, snap, copy) {
   files.set('tuning.json', projectJson(memory.enforcePinsOnTuning(id, snap.tuning).tuningDoc));
   const planned = text('plan.json');
   const remade = Boolean(snap.about) && snap.about.remadeAt !== record.remadeAt;
-  const roadmap = snap.roadmap && roadmapBack(snap.roadmap, { file: planned, plan: record.plan }, { remade });
+  // A snapshot with "about" records the generation it belongs to, including a game made without a roadmap.
+  // Older snapshots have neither field and can't tell us to remove the current plan.
+  const then = snap.roadmap ?? (remade ? { file: null, plan: null } : null);
+  const roadmap = then && roadmapBack(then, { file: planned, plan: record.plan }, { remade });
   if (roadmap && (roadmap.file !== null || planned !== null)) files.set('plan.json', roadmap.file);
   const kept = memory.revisionFiles(source.id, snap);
   if (kept) {
@@ -114,7 +117,7 @@ function filesBack(memory, source, target, snap, copy) {
     record: { ...withAbout(record, snap.about), ...(roadmap ? { plan: roadmap.plan ?? undefined } : {}) },
     told: {
       // A revision saved by an earlier Wing leaves the game's roadmap, or its other files, as they are.
-      ...(!snap.roadmap && planned !== null ? { roadmapStays: true } : {}),
+      ...(!roadmap && planned !== null ? { roadmapStays: true } : {}),
       ...(!kept ? { filesStay: true } : {}),
       ...(roadmap?.added.length ? { stepsAdded: roadmap.added } : {}),
       ...(roadmap?.aside.length ? { stepsAside: roadmap.aside } : {})

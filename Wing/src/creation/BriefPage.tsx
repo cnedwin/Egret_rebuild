@@ -91,7 +91,8 @@ function BriefLooks({ game, draft, said }: { game: NewGame; draft: BriefDraft; s
   const group = useId();
   const [zoomed, setZoomed] = useState<BriefDraft['looks'][number] | null>(null);
   const { looks, looksState: state, looksNote: note, looksFor, page } = draft;
-  const { drawing, undrawn } = game;
+  const { drawing } = game;
+  const undrawn = game.undrawn || draft.looksPaused;
   const asked = page.asks.map((ask, at) => ({ ask, answer: said.answers[at] })).filter(({ ask }) => changesLook(ask));
   const open = asked.find(({ answer }) => !answer)?.ask;
   const own = asked.flatMap(({ answer }) => (answer && 'text' in answer ? [answer.text.trim()] : []));
@@ -111,11 +112,11 @@ function BriefLooks({ game, draft, said }: { game: NewGame; draft: BriefDraft; s
     : before.length
       ? ''
       : held && open
-        ? `你先答「${open.question}」，我再画，免得画错。`
+        ? `「${open.question}」会影响画面。点选答案后再画，也可以先按推荐画。`
         : held
-          ? '你用自己的话答了，写好以后再画。'
+          ? '写好回答后，可以按你的描述画三张。'
           : undrawn
-            ? '这次没有画完。'
+            ? '绘制已暂停。可以重新画，也可以用现有内容开工。'
             : state === 'creator'
               ? '没有哪张图说好照它的画风，可以另画三张，挑一张照着做。'
               : template
@@ -129,7 +130,7 @@ function BriefLooks({ game, draft, said }: { game: NewGame; draft: BriefDraft; s
       ? ''
       : held
         ? open
-          ? '先画出来看看'
+          ? '按推荐画三张'
           : '按你说的画三张'
         : undrawn || (note && state !== 'drawn')
           ? '再画一次'
@@ -283,6 +284,7 @@ export function BriefPage({
   const spoken = useRef<string[]>([]);
   const draft = game.page!;
   const { added, lost, failed } = game.idea!;
+  const artwork = useRef<HTMLDivElement>(null);
   const said = saidOn(draft, game.idea!);
   const { page, references } = draft;
   const reads = asAnswered(draft, said.answers);
@@ -413,11 +415,29 @@ export function BriefPage({
     <div className="brief" data-testid="brief">
       <div className="brief-body">
         <div className="brief-main">
-          <div>
+          <div className="brief-overview">
             <p className="brief-pitch" data-testid="brief-pitch" aria-live="polite">
               {reads.pitch}
             </p>
-            {draft.writer && <small className="brief-writer">这一页由 {draft.writer} 读你的描述写成</small>}
+            <div className="brief-summary">
+              <small className="brief-writer">
+                {draft.writer && `${draft.writer} · `}
+                {SHAPE_WORDS[shape.orientation]} · {SHAPE_WORDS[shape.dimension]}
+                {steps && ` · ${steps}`}
+              </small>
+              {(looksShown || references.length > 0) && (
+                <button
+                  type="button"
+                  className="brief-jump"
+                  onClick={() => {
+                    artwork.current?.focus({ preventScroll: true });
+                    artwork.current?.scrollIntoView({ block: 'start' });
+                  }}
+                >
+                  查看画面 ↓
+                </button>
+              )}
+            </div>
           </div>
 
           {page.asks.length > 0 && (
@@ -499,15 +519,15 @@ export function BriefPage({
             </section>
           )}
 
-          <section className="brief-part">
-            <h4>{build === 'whole' ? '做完你能玩到什么' : '第一次能玩到什么'}</h4>
+          <section className="brief-part brief-first">
+            <h4>第一版能玩到什么</h4>
             <p data-testid="brief-first" aria-live="polite">
               {reads.first}
             </p>
-            {page.first.trial && (
+            {reads.trial && (
               <p>
                 <strong>先试这一下：</strong>
-                {page.first.trial}
+                {reads.trial}
               </p>
             )}
           </section>
@@ -559,7 +579,7 @@ export function BriefPage({
         </div>
 
         {(references.length > 0 || looksShown) && (
-          <div className="brief-side">
+          <div className="brief-side" tabIndex={-1} ref={artwork} role="region" aria-label="参考图与画面">
             {references.length > 0 && (
               <section className="brief-part" data-testid="brief-references">
                 <h4>你附的图</h4>

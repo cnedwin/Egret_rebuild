@@ -162,7 +162,17 @@ function roadmapOf(dir, { plan }) {
 }
 
 /** What a project's record says of the game an AI wrote: a game made anew has its own, and going back takes it back. */
-const ABOUT = ['subtitle', 'controls', 'mode', 'gameGenre', 'genes', 'synthesizedBy', 'playtestRounds', 'remadeAt'];
+const ABOUT = [
+  'subtitle',
+  'controls',
+  'mode',
+  'gameGenre',
+  'genes',
+  'synthesizedBy',
+  'playtestRounds',
+  'remadeAt',
+  'roadmapWishes'
+];
 const aboutOf = project =>
   Object.fromEntries(ABOUT.filter(field => project[field] !== undefined).map(field => [field, project[field]]));
 /** The project's record with what `about`, as a revision keeps it, says of the game in place of what it says now. */
@@ -611,9 +621,11 @@ export class MemoryEngine {
    * code what belongs to it: the roadmap, for a milestone taken out of the game had stayed done, the tests, the tables
    * and the slots (`filesNow`), and what the record and the bible say of how the game was made.
    */
-  planRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles, project, bible }) {
-    const dir = this.resolveBaseProjectDir(projectId);
-    const before = projectBytes(dir, '.wing/revisions.json');
+  planRevisionSnapshot(projectId, { revision, summary, code, tuning, sourceFiles, project, bible }, candidate) {
+    // Regeneration captures the assembled game while extending the live project's history in the same commit.
+    const live = this.resolveBaseProjectDir(projectId);
+    const dir = candidate ?? live;
+    const before = projectBytes(live, '.wing/revisions.json');
     const doc = before === null ? { revisions: [] } : JSON.parse(before);
     if (!Array.isArray(doc.revisions)) throw new Error('无法读取工程历史，请保留原件。');
     let capturedFiles = sourceFiles && typeof sourceFiles === 'object' ? sourceFiles : null;

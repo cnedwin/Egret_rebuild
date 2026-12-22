@@ -112,7 +112,7 @@ function slotsBack(then, now) {
   const since = new Map(current.slots.map(slot => [slot?.id, slot]));
   const stays = slot => {
     const latest = since.get(slot?.id);
-    return latest && latest.kind === slot.kind && given(latest) && (!given(slot) || latest.prompt === slot.prompt);
+    return latest && latest.kind === slot.kind && given(latest);
   };
   const ids = new Set(old.slots.map(slot => slot?.id));
   const others = current.slots.filter(slot => slot && !ids.has(slot.id) && given(slot));

@@ -19,6 +19,7 @@ export interface BriefAsk {
     /** What the game is, and what is played first, with this option taken in place of the one recommended. */
     pitch?: string;
     first?: string;
+    trial?: string;
     /** Something else is on the game's screen with this option. */
     looks?: true;
   }[];
@@ -46,6 +47,8 @@ export interface BriefLook {
 /** The page a creator reads before their game is made, as the server shows it (`server/game-brief.mjs`). */
 export interface BriefDraft {
   id: string;
+  revision?: number;
+  looksPaused?: boolean;
   brief: string;
   choices: Partial<GameShape> & { animation?: string; build: 'core' | 'whole'; egs?: true };
   /** What the game is made as: what the creator picked, else what the AI judged. */
@@ -100,8 +103,10 @@ export const NOTHING_SAID: BriefSaid = {
 };
 
 /** Tells one writing of a page from another, for what was said to it by the numbers of its lines. */
-export const writingOf = ({ page: { asks, decided, later } }: BriefDraft) =>
-  [...asks.map(ask => ask.question), ...decided.map(item => item.what), ...later].join('\n');
+export const writingOf = ({ page: { asks, decided, later }, revision }: BriefDraft) =>
+  revision
+    ? 'v' + revision
+    : [...asks.map(ask => ask.question), ...decided.map(item => item.what), ...later].join('\n');
 
 /**
  * What `said` holds of the page as it stands, said to the writing `of` of it. Numbers that belong to another writing,
@@ -121,6 +126,19 @@ export function saidOn(draft: BriefDraft, { said, of }: { said: BriefSaid; of: s
     uses: Object.fromEntries(Object.entries(said.uses).filter(([id]) => references.some(one => one.id === id))),
     look: looks.some(look => look.id === said.look) ? said.look : null
   };
+}
+
+/** The creator can carry these choices into a new reading of the description, even if the questions change. */
+export function decisionsOf({ page }: BriefDraft, said: BriefSaid) {
+  return [
+    ...page.asks.flatMap((ask, at) => {
+      const answer = said.answers[at];
+      const words = answer && ('text' in answer ? answer.text.trim() : ask.options[answer.option]?.label);
+      return words ? [ask.question + ' ' + words] : [];
+    }),
+    ...said.swaps.map(at => page.decided[at].instead!),
+    ...said.wants.map(at => '这次就要' + page.later[at])
+  ];
 }
 
 /** Whether a picture of the creator's says how the game is to look: none is drawn for it then, or taken. */
@@ -158,7 +176,12 @@ export const turnedTo = (ask: BriefAsk, answer: BriefAnswer) =>
 export function asAnswered({ page }: BriefDraft, answers: BriefAnswer[]) {
   const by = page.asks.findIndex((ask, at) => turnedTo(ask, answers[at] ?? null));
   const option = by < 0 ? undefined : turnedTo(page.asks[by], answers[by]);
-  return { by, pitch: option?.pitch || page.pitch, first: option?.first || page.first.play };
+  return {
+    by,
+    pitch: option?.pitch || page.pitch,
+    first: option?.first || page.first.play,
+    trial: option?.trial || (option?.first ? '' : page.first.trial)
+  };
 }
 
 /** Whether something else is on the game's screen by how a question is answered. */

@@ -1344,7 +1344,6 @@ input[type="range"] {
   }
 }
 
-.spark-intro,
 .spark-writer {
   font-size: 12.5px;
   line-height: 1.5;
@@ -1377,8 +1376,43 @@ input[type="range"] {
   gap: 12px;
 }
 
-.spark-form > .link-button {
-  align-self: flex-start;
+.spark-prompt {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.spark-prompt small,
+.spark-foot .link-button span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.spark-form .field-textarea {
+  line-height: 1.6;
+  min-height: 78px;
+}
+
+.spark-example-toggle,
+.brief-jump {
+  display: none;
+}
+
+.spark-form .spark-brief {
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.spark-brief input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 
 .spark-examples,
@@ -1462,11 +1496,36 @@ input[type="range"] {
   margin-top: 10px;
 }
 
+.spark-submit,
 .spark-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.spark-foot {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.spark-foot .link-button {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 3px;
+}
+
+.spark-submit {
+  flex: 1 1 240px;
+  justify-content: flex-end;
+}
+
+.spark-submit small {
+  flex: 1 1 88px;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .spark-foot .btn-primary {
@@ -1900,8 +1959,23 @@ input[type="range"] {
   }
 }
 
+.brief-overview {
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--cyan-primary);
+  overflow-wrap: anywhere;
+}
+
+.brief-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+}
+
 .brief-pitch {
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.6;
 }
 
@@ -1917,7 +1991,18 @@ input[type="range"] {
 }
 
 .brief-part h4 {
-  font-size: 13.5px;
+  font-size: 14px;
+}
+
+.brief-first {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--cyan-glow);
+}
+
+.brief-side:focus-visible {
+  outline: 2px solid var(--cyan-primary);
+  outline-offset: 2px;
 }
 
 .brief-part h4 small {
@@ -2059,9 +2144,11 @@ input[type="range"] {
 
 .brief-lines button {
   max-width: 100%;
-  padding: 2px 9px;
-  font-size: 11.5px;
+  padding: 4px 10px;
+  min-height: 30px;
+  font-size: 12px;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .brief-size {
@@ -2207,6 +2294,10 @@ input[type="range"] {
   flex: 1 0 100%;
 }
 
+.brief-foot-note:empty {
+  display: none;
+}
+
 .brief-foot-note {
   align-self: flex-end;
   font-size: 11.5px;
@@ -2237,16 +2328,100 @@ input[type="range"] {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 899px) {
+  .brief-jump {
+    display: inline-flex;
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--cyan-primary);
+  }
+}
+
+@media (max-width: 640px), (max-height: 700px) {
+  .spark-example-toggle {
+    display: inline-flex;
+    padding: 3px 0;
+    min-height: 28px;
+    align-self: flex-start;
+    color: var(--cyan-primary);
+    border: none;
+    background: transparent;
+    font-size: 12px;
+  }
+
+  .spark-example-toggle[aria-expanded="false"] + .spark-examples {
+    display: none;
+  }
+
   .spark-card {
-    padding: 16px 14px;
+    gap: 10px;
+    max-height: calc(100dvh - 24px);
+    padding: 14px;
+  }
+
+  .spark-form {
+    gap: 9px;
+  }
+
+  .spark-form .field-textarea {
+    height: 80px;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop:has(.spark-card) {
+    padding: 10px;
+  }
+
+  .spark-card .modal-header h2 small {
+    display: block;
+    margin: 2px 0 0;
+  }
+
+  .spark-submit {
+    flex-direction: column-reverse;
+    gap: 6px;
+    align-items: stretch;
+    flex: 1 1 150px;
+  }
+
+  .spark-submit small {
+    flex: none;
+    text-align: center;
+  }
+
+  .spark-foot .link-button {
+    align-self: center;
+    align-items: center;
+    flex: 0 1 116px;
+  }
+
+  .spark-foot .link-button span {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .spark-foot .link-button,
+  .brief-lines button,
+  .brief-option,
+  .brief-foot button,
+  .spark-card .modal-header button {
+    min-height: 36px;
+  }
+
+  .brief .brief-body {
+    overscroll-behavior: contain;
+  }
+
+  .brief-part h4 small {
+    display: block;
+    margin: 4px 0 0;
   }
 
   .spark-settings .spark-choice-row {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .spark-foot .btn-primary,
   .brief-foot .btn-primary,
   .spark-failed .btn-primary {
     flex: 1 0 100%;
@@ -2255,6 +2430,7 @@ input[type="range"] {
 
   .spark-foot {
     align-items: stretch;
+    padding-top: 10px;
   }
 }
 
@@ -2359,7 +2535,8 @@ input[type="range"] {
 }
 
 .roadmap-toggle {
-  padding: 2px 8px;
+  padding: 4px 9px;
+  min-height: 30px;
   font-size: 11.5px;
 }
 
@@ -2388,6 +2565,22 @@ input[type="range"] {
 .roadmap-step {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.roadmap .roadmap-step[aria-current="step"] {
+  color: var(--cyan-primary);
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .roadmap .roadmap-actions button,
+  .roadmap button.roadmap-step,
+  .roadmap .roadmap-toggle {
+    min-width: 38px;
+    min-height: 40px;
+  }
 }
 
 /* A step that opens reads as the title it was; the pointer and the keyboard show that it does. */
@@ -2567,9 +2760,9 @@ button.roadmap-step[aria-expanded="true"]::after {
 /* A finger tells one from the next: a miss would move the step the other way. */
 .roadmap-actions button {
   justify-content: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0 6px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0 7px;
   font-size: 11px;
 }
 

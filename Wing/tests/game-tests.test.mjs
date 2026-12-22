@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { applyStudioEdit, prepareStudioEdit, runStudio } from '../server/game-studio.mjs';
+import { applyStudioEdit, measuredLines, prepareStudioEdit, runStudio } from '../server/game-studio.mjs';
+import { gameHealth, recordBuild } from '../server/game-health.mjs';
 import {
   balanceLine,
   gameTestFiles,
@@ -387,4 +388,45 @@ test('a studio game is asked to test its rules after a milestone, and to fix the
   assert.equal(outcome.tests.passed, 3);
   assert.deepEqual(outcome.tests.failed, []);
   assert.equal(testsLine(outcome.tests), '- **规则测试**：3 个全部通过（1 个文件）');
+});
+
+test('a partial rules run reports skipped and pending tests without claiming a full pass', async t => {
+  const dir = game(t, {
+    'tests/rules.test.mjs': [
+      "import test from 'node:test';",
+      "test('works', () => {});",
+      "test.skip('not run', () => {});",
+      "test.todo('later');"
+    ].join('\n')
+  });
+  const result = await runGameTests(dir);
+  assert.equal(result.passed, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.todo, 1);
+  assert.doesNotMatch(testsLine(result), /全部通过/);
+  assert.match(testsLine(result), /1 个通过.*1 个跳过.*1 个待实现/);
+  assert.match(measuredLines(result)[0], /1 skipped, 1 pending/);
+  recordBuild(dir, { outcome: { tests: result } });
+  const health = gameHealth(dir);
+  assert.equal(health.tests.skipped, 1);
+  assert.equal(health.tests.todo, 1);
+  assert.equal(health.readiness.items.find(item => item.id === 'tests').ok, false);
+});
+
+test('a failing process cannot be reported as passing on the strength of a partial TAP summary', async t => {
+  const dir = game(t, {
+    'tests/rules.test.mjs': "import test from 'node:test'; test('part', () => {}); process.exitCode = 2;"
+  });
+  const result = await runGameTests(dir);
+  assert.ok(result.error || result.failed.length, JSON.stringify(result));
+  assert.doesNotMatch(testsLine(result), /全部通过/);
+});
+
+test('test modules that would overwrite each other in the copy are not reported as passing', async t => {
+  const dir = game(t, {
+    'tests/rules.test.ts': "import test from 'node:test'; test('first', () => {});",
+    'tests/rules.test.mjs': "import test from 'node:test'; test('second', () => {});"
+  });
+  const result = await runGameTests(dir);
+  assert.match(result.error, /同名/);
 });

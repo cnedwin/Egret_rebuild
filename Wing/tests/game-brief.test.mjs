@@ -157,6 +157,7 @@ test('an idea is read into a page, and what is only for Wing stays off it', asyn
   page.whole = { ...page.whole, most: 6 };
   assert.deepEqual(draft, {
     id: draft.id,
+    revision: 0,
     brief: IDEA,
     choices: { build: 'core' },
     shape: { dimension: '2d', orientation: 'portrait' },
@@ -578,7 +579,8 @@ test('a page is written again by what the creator said, and what they answered i
   assert.match(text, /"looks": \[\n[\s\S]*"style": "Style 3\."/);
   // It is told the page as the creator had it before them, which their answer had changed.
   assert.match(text, /"pitch": "推着割草机，把一块块草地割得干干净净。"/);
-  assert.match(text, /"play": "割完一块地，看它变整齐。",\n {4}"trial": "一刀扫倒一片时爽不爽"/);
+  assert.match(text, /"play": "割完一块地，看它变整齐。",\n {4}"trial": ""/);
+  assert.doesNotMatch(text, /一刀扫倒一片时爽不爽/);
   assert.match(text, /"start": "open",\n {2}"scene": "A mower on a sunny lawn\."/);
   assert.doesNotMatch(text, /"most"|"pictures"/);
   assert.match(text, /What they want now leaves "later"/);
@@ -1481,6 +1483,8 @@ test('what the idea itself says of its shape stands above what the AI takes it f
     const { dimension, orientation } = made[0].choices;
     return [dimension, orientation, /必须遵守/.test(asked[0].text)];
   };
+  assert.deepEqual(await shape('竖着握住手机一只手就能点'), ['2d', 'portrait', true]);
+  assert.deepEqual(await shape('横着拿手机双手操作'), ['2d', 'landscape', true]);
   assert.deepEqual(await shape('横屏的割草，要爽'), ['2d', 'landscape', true]);
   assert.deepEqual(await shape('做个割草\n1. 要 3D 的\n2. 在电脑上横着玩'), ['3d', 'landscape', true]);
   assert.deepEqual(
@@ -1491,6 +1495,8 @@ test('what the idea itself says of its shape stands above what the AI takes it f
   // How a hero stands, what flies past and what may also be say nothing of it.
   for (const idea of [
     '横版过关',
+    '横屏时按钮会挡住主角',
+    '竖屏的时候字太小',
     '主角横着拿刀',
     '子弹横着飞玩家要躲',
     '横竖屏都行',
@@ -1745,6 +1751,22 @@ test('a game built straight on from its page has its pictures drawn beside it, b
   assert.deepEqual(states(), ['create done']);
 });
 
+test('stale option numbers cannot silently approve, redraw or rewrite a newer brief', async t => {
+  const { briefs, made, asked } = desk(t, { answers: [answer(), answer()] });
+  const { id, revision } = await briefs.start({ brief: IDEA });
+  const current = await briefs.revise(id, { revision, notes: '保留草坪，换掉主角' });
+  assert.equal(current.revision, 1);
+  for (const action of ['looks', 'revise', 'build']) {
+    await assert.rejects(briefs[action](id, { revision, answers: [{ option: 1 }] }), {
+      status: 409,
+      code: 'BRIEF_CHANGED'
+    });
+  }
+  assert.deepEqual(briefs.get(id), current);
+  assert.equal(asked.length, 2);
+  assert.equal(made.length, 0);
+});
+
 test('a build begins no drawing the creator stopped, nor one of a game that is to look like their picture', async t => {
   const jobs = new BuildJobs();
   const { service, requests } = slowService();
@@ -1758,6 +1780,7 @@ test('a build begins no drawing the creator stopped, nor one of a game that is t
   await settled();
   jobs.stop(job.id);
   await dropped;
+  assert.equal(briefs.get(id).looksPaused, true, 'a reload must not trigger another paid request');
   await briefs.build(id);
 
   const own = { ...attached('画风.png'), use: 'style' };

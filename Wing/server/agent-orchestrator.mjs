@@ -8,11 +8,13 @@
  *  3) Built-in 6-Genre Deep Gameplay DNA Engine (`server/gameplay-dna-library.mjs`: Counter-Parry / Ricochet / Rhythm Feint / Survivor / Stealth / 3D Boss!)
  */
 import crypto from 'node:crypto';
+import { parse } from 'acorn';
 import os from 'node:os';
 import { bibleNow, bibleWith, collectModularSrcFiles } from './memory-engine.mjs';
 import { projectKey, writeJsonAtomic } from './workspace-manager.mjs';
 import { readJsonOr, writeFileDurable } from './durable-file.mjs';
 import { agentChange, commitAgentEdit } from './project/agent-undo.mjs';
+import { beginRegeneration } from './project/regeneration.mjs';
 import { projectBytes, projectJson, readProject } from './project/commit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -2785,12 +2787,13 @@ export class AgentOrchestrator {
     // An agent that changed no file makes no new revision. A milestone written by an AI is built; the plan follows what
     // the edit made of plan.json.
     const built = Boolean(building) && !result.offline && (!result.unchanged || result.already);
-    const plan = result.unchanged && !built ? project.plan : refreshedPlan(dir, project.plan, built ? step.title : '');
     const nextRev = result.unchanged ? baseline : this.memory.nextRevision(projectId, baseline);
     // What the creator changed of the project meanwhile, as its name, stays: the milestone is in the game by now, and
     // refused for a new name it was in the game and not on the roadmap.
     const record = projectBytes(dir, 'wing.project.json');
     const current = JSON.parse(record);
+    // Keep manual additions and deferred cards made while the writer was working.
+    const plan = result.unchanged && !built ? current.plan : refreshedPlan(dir, current.plan, built ? step.title : '');
     const nextMeta = result.unchanged
       ? { ...current, ...(plan ? { plan } : {}) }
       : {
@@ -3095,9 +3098,14 @@ export class AgentOrchestrator {
    * keeps a snapshot of the whole project taken before.
    */
   async regenerateProject({ projectId, prompt, extra = '' }) {
-    const dir = this.resolveDir(projectId);
-    const metaPath = path.join(dir, 'wing.project.json');
-    const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const live = this.resolveDir(projectId);
+    const identity = projectKey({ id: projectId, dir: live });
+    const verify = () => {
+      if (projectKey({ id: projectId, dir: this.resolveDir(projectId) }) !== identity)
+        throw Object.assign(new Error('工作区已切换，未替换原游戏。'), { status: 409, code: 'PROJECT_CONFLICT' });
+    };
+    const replacement = beginRegeneration(live);
+    const { project } = replacement;
     this.reportProgress(projectId, 'memory', '🧠 正在读取这个游戏最初的描述和你之后提过的修改…');
     const learnedTraits = this.memory.learnFromUserPrompt(prompt);
     const memoryBrief = this.memory.buildAgentMemoryBrief(projectId);
@@ -3141,7 +3149,7 @@ export class AgentOrchestrator {
     });
 
     // What the creator settled before the game was built holds for the new one too.
-    const settled = settledDesign(dir);
+    const settled = settledDesign(live);
     const made = await this.writeNewGame({ brief, picked, guided: settled, memoryBrief, progressId: projectId });
     if (!made.spec) {
       refuseWithoutAi(made.written.attempts, '重新生成游戏');
@@ -3155,15 +3163,31 @@ export class AgentOrchestrator {
     throwIfStopped();
     this.reportProgress(projectId, 'mount', '🚀 正在用新版本替换游戏的代码、美术与参数…');
 
-    // The new game's modules replace the old ones; the old pictures stay in assets/ beside the new.
-    fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
+    // Stage every file before changing the live project. This includes a single-message answer, whose
+    // generated modules, images and revision history can still fail after the answer was accepted.
+    using scratch = fs.mkdtempDisposableSync(path.join(os.tmpdir(), 'wing-regenerate-'));
+    const dir = scratch.path;
+    const metaPath = path.join(dir, 'wing.project.json');
+    verify();
+    // Keep a studio candidate beside the game when a concurrent change prevents installation.
+    const guarded = action => {
+      try {
+        return action();
+      } catch (error) {
+        if (studio && error.status === 409) {
+          const kept = path.join(path.dirname(studio.dir), CONFLICT_PREFIX + studio.studioId);
+          try {
+            keepConflict(studio.dir, kept);
+            error.message += ` AI 写好的那一份留在 ${kept}（最多留最近 ${KEPT_CONFLICTS} 份）。`;
+          } catch {}
+        }
+        throw error;
+      }
+    };
+    if (studio) this.studioDirs.delete(studio.studioId);
+    const record = guarded(() => replacement.prepare(dir));
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
     let declared;
-    // The old game's plan, design, tests and the record of its milestones go with its modules; the new game brings its
-    // own, if it has them. The old tests had stayed, and failed for modules that were no longer there.
-    for (const name of ['plan.json', 'design.md', 'tests', STEPS_DIR]) {
-      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
-    }
     if (studio) {
       for (const name of ['src', 'assets', 'types', 'tests', STEPS_DIR]) {
         if (fs.existsSync(path.join(studio.dir, name))) {
@@ -3184,20 +3208,21 @@ export class AgentOrchestrator {
           { keepPrevious: false }
         );
       }
-      // The journal of the old game goes with it, and what of it could not be read; the new game brings its own journal,
-      // if it has one.
-      fs.rmSync(path.join(dir, JOURNAL_FILE), { force: true });
-      fs.rmSync(path.join(dir, UNREAD_DIR), { recursive: true, force: true });
+      // Only the replacement's journal and steps belong to its code.
       if (fs.existsSync(path.join(studio.dir, JOURNAL_FILE))) {
         fs.mkdirSync(path.dirname(path.join(dir, JOURNAL_FILE)), { recursive: true });
         fs.copyFileSync(path.join(studio.dir, JOURNAL_FILE), path.join(dir, JOURNAL_FILE));
       }
       declared = studioSlots(studio.dir, studio.studioId, projectId);
-      try {
-        fs.rmSync(studio.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
-      } catch {}
-      this.studioDirs.delete(studio.studioId);
     } else {
+      // Bundling may deliberately fall back to an unparsed module. Reject a malformed response before replacement.
+      parse(spec.gameMjs, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+      // The design stays outside the transaction. Only creator-selected assets are placed in the game.
+      for (const picture of designPictures(live)) {
+        const destination = path.join(dir, picture.file);
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        fs.copyFileSync(picture.path, destination);
+      }
       writeFileDurable(path.join(dir, 'game.mjs'), spec.gameMjs, { keepPrevious: false });
       declared = await drawnSlots(spec.slots, dir, projectId);
     }
@@ -3221,7 +3246,7 @@ export class AgentOrchestrator {
     );
     const nextRev = this.memory.nextRevision(projectId, project.revision);
     // The name and the engine are as the creator has them now: they may have changed them while the game was made anew.
-    const { plan: _oldPlan, roadmapWishes: _oldWishes, ...kept } = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const { plan: _oldPlan, roadmapWishes: _oldWishes, ...kept } = JSON.parse(record);
     // What the creator put on the roadmap and took off it is theirs, and holds for the next game made of this one too.
     const roadmap = planRecord(studio);
     const plan = roadmap && {
@@ -3247,7 +3272,7 @@ export class AgentOrchestrator {
       revision: nextRev,
       updatedAt: new Date().toISOString()
     };
-    // Each file is replaced whole; the manifest, which holds the revision, comes last.
+    // Write the candidate manifest before scaffolding so the selected engine version is used.
     writeJsonAtomic(path.join(dir, 'tuning.json'), tuningDoc);
     writeJsonAtomic(path.join(dir, 'tables.json'), tables);
     writeJsonAtomic(path.join(dir, 'slots.json'), { slots });
@@ -3255,22 +3280,31 @@ export class AgentOrchestrator {
     writeJsonAtomic(metaPath, nextMeta);
     if (!studio) upgradeProjectToModularTs(dir, nextMeta);
     // What the bible says of how the game is made was the old game's; what the creator wrote in it stays.
-    this.memory.saveBible(
-      projectId,
-      bibleWith(
-        this.memory.getBible(projectId),
-        madeFacts({ dir, controls: spec.controls || project.controls, record: roadmap, engineUsed })
-      )
+    const bible = bibleWith(
+      this.memory.getBible(projectId),
+      madeFacts({ dir, controls: spec.controls || project.controls, record: roadmap, engineUsed })
     );
-
-    this.memory.saveRevisionSnapshot(projectId, {
-      revision: nextRev,
-      summary: extra ? `重新生成：${extra}`.slice(0, 60) : '按最初的描述重新生成',
-      code: bundleModularTsProject(dir),
-      tuning: tuningDoc
-    });
-    forgetHealth(dir);
-    if (studio) recordBuild(dir, { kind: 'create', engineUsed, outcome: studio });
+    fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.wing/bible.md'), bible);
+    const history = this.memory.planRevisionSnapshot(
+      projectId,
+      {
+        revision: nextRev,
+        summary: extra ? `重新生成：${extra}`.slice(0, 60) : '按最初的描述重新生成',
+        code: bundleModularTsProject(dir),
+        tuning: tuningDoc
+      },
+      dir
+    );
+    throwIfStopped();
+    guarded(() => replacement.publish(dir, record, history, verify));
+    if (studio) {
+      try {
+        fs.rmSync(studio.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      } catch {}
+    }
+    forgetHealth(live);
+    if (studio) recordBuild(live, { kind: 'create', engineUsed, outcome: studio });
     const notice = made.aiNotice;
     const from = [
       '游戏最初的描述',
@@ -3283,7 +3317,7 @@ export class AgentOrchestrator {
       trialLine(roadmap),
       ...decidedLines(roadmap),
       ...planLines(roadmap),
-      made.blind ? unseenLine(dir) : '',
+      made.blind ? unseenLine(live) : '',
       ...artLines(art, slots),
       ...keptLines(studio?.kept),
       studio ? playtestLine(studio.playtests) : '- **试玩**：这种写法不会在浏览器里试玩',

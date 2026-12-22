@@ -385,3 +385,16 @@ test('an edit an earlier Wing recorded is undone and done again', async t => {
   assert.equal(applyAgentChange(target, reverse).direction, 'undo');
   assert.equal(read('src/main.ts'), 'stage one');
 });
+
+test('an undo is no longer offered after an affected private history file changes', async t => {
+  const { target, put } = await edit(t);
+  commitAgentEdit(target, {
+    kind: 'iterate',
+    changes: { '.wing/revisions.json': { before: null, after: '[]' } }
+  });
+  assert.equal(agentChange(target)?.direction, 'undo');
+  put(target, '.wing/revisions.json', '[1]');
+  assert.equal(agentChange(target), null);
+  put(target, '.wing/revisions.json', '[]');
+  assert.equal(agentChange(target)?.direction, 'undo');
+});

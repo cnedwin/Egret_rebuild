@@ -576,3 +576,17 @@ test('a fresh reviewer can compare the actual prior play and keep the cue named 
   for (const { prompt } of asked) assert.match(prompt, /沿海岸找灯塔/);
   assert.doesNotMatch(asked[1].prompt, /不看灯塔/);
 });
+
+test('an unreadable list of findings is not a clean review, and booleans are not issue numbers', () => {
+  assert.equal(readReview('{"issues":["the game freezes"]}'), null);
+  const issues = readReview(ANSWER).issues.slice(0, 1);
+  const checked = readRecheck('{"fixed":[true],"open":[]}', issues);
+  assert.deepEqual(checked.unsure, issues);
+  assert.doesNotMatch(reviewLine({ issues, recheck: checked, polished: 1 }), /重要问题都已解决/);
+  assert.equal(readRecheck('{"fixed":[1],"open":[],"new":["crash"]}', issues), null);
+  const conflict = readRecheck('{"fixed":[1],"open":[{"n":1,"why":"Still frozen."}]}', issues);
+  assert.deepEqual(conflict.fixed, []);
+  assert.equal(conflict.open[0].why, 'Still frozen.');
+  const many = [...Array(12).fill({ issue: 'cosmetic', severity: 'minor' }), issues[0]];
+  assert.equal(readReview(JSON.stringify({ issues: many })).issues[0].severity, 'blocker');
+});
