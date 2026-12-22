@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing: a 3D service makes a game's models when you ask for them, and Agent modeling says what went wrong",
+    "body": "With a key for Tripo, Meshy, Tencent Hunyuan 3D or Rodin, Wing used to replace up to eight finished code models after every build and spend your credits on them without asking. It now says which slots the service could make and waits for your click on 生成 3D 模型 in the art panel, as it already did for the services' command-line tools. To have it make them by itself, turn on 自动生成 3D 模型 under the 3D route in AI Center. The setting is off by default, also for creators who already have a key, so a game built after this update keeps its code models until you ask or turn it on. In the preview of a model by the Agent, an answer that is not a valid plan goes back once to the same model with the reason, within the same time limit. If that fails too, you read the concrete reason, such as the part and the value that are wrong, in place of a general sentence. Wing asks no second time after a failed sign-in, a timeout or a cancellation. A refinement now also gives the model your first description and your earlier changes. The preview names the parts Wing moved because they touched nothing. The instructions for these models no longer show a polished part as the example to follow, and ask for matte skin, fur, cloth and wood. What this does for the look of the models has not been measured, and no request was made to any service."
+  },
+  "zh": {
+    "title": "Wing：3D 服务等你点了才做模型，Agent 建模会说明哪里出错",
+    "body": "此前只要配置了 Tripo、Meshy、腾讯混元 3D 或 Rodin 的密钥，Wing 每次做好游戏都会自动换掉最多八个已经用代码做好的模型，并用掉你的点数。现在它只说明这个服务可以做哪些槽位，等你在美术面板点「生成 3D 模型」，和这些服务的命令行工具一直以来的做法相同。想让它自动做，请在「AI 模型中心」3D 路由下打开「自动生成 3D 模型」。这个设置默认关闭，已经有密钥的创作者也一样，所以更新后做的游戏会保留代码模型，直到你点生成或打开设置。用 Agent 建模预览时，如果模型返回的方案无效，Wing 会在同一时限内把原因发回同一个模型改正一次。仍然无效时，你会看到具体原因，例如哪个部件的哪个数值不对，不再是一句笼统的提示。登录失败、超时或取消后不会再次请求。精修时，模型还会收到你最初的描述和之前的修改要求。预览会列出因为没有接触而被 Wing 移动的部件。给这些模型的说明不再用带清漆的部件作示例，并要求皮肤、毛发、布料和木头用哑光材质。这对模型观感的影响尚未测量，也没有向任何服务真正发出请求。"
+  }
+}

@@ -378,6 +378,81 @@ test('model refinement hands a single Wing view sheet to a fresh read-only Codex
   assert.equal(args.at(-1), '-');
 });
 
+test('a local Codex corrects its own refinement once, in a fresh private folder and without the four views', async t => {
+  const agent = fakeAgent(t, 'codex-events');
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    preferred3dProvider: 'agent',
+    customCliPaths: { codex: agent.bin }
+  });
+  const game = path.join(wing.gamesRoot, 'snow-shrine-3d');
+  fs.cpSync(path.join(fixtureGames, 'snow-shrine-3d'), game, { recursive: true });
+  const slots = fs.readFileSync(path.join(game, 'slots.json'));
+  const route = '/api/projects/snow-shrine-3d/slots/lantern-bearer-3d/model-design';
+  const plan = { parts: [{ name: 'lamp', shape: 'sphere' }] };
+  fs.writeFileSync(agent.answerFile, JSON.stringify(plan));
+  const draft = await wing.call(route, { action: 'preview', prompt: '一盏石灯' });
+  assert.equal(draft.status, 200, draft.error);
+  assert.equal(draft.corrected, false);
+  assert.equal(draft.canSeeViews, true);
+  assert.equal(agent.calls().length, 1);
+
+  // Four views, each with something in it, as the preview dialog draws them.
+  const rgba = Buffer.alloc(1000 * 720 * 4, 255);
+  for (let y = 0; y < 720; y++)
+    for (let x = 0; x < 1000; x++)
+      if (x % 500 > 200 && y % 360 > 100) rgba.fill(40, (y * 1000 + x) * 4, (y * 1000 + x) * 4 + 3);
+  fs.writeFileSync(agent.answerFile, JSON.stringify({ edits: [{ name: 'lamp', set: { roughness: 4 } }] }));
+  const refine = { action: 'refine', token: draft.token, prompt: '更粗糙', views: rgba.toString('base64') };
+  const refused = await wing.call(route, refine);
+  assert.equal(refused.status, 502);
+  assert.match(refused.error, /lamp roughness 应为 0 到 1 之间的有限数。已把原因发回同一个模型改正一次/);
+  const [, first, second, ...more] = agent.calls();
+  assert.deepEqual(more, [], 'one correction and no third turn');
+  // The creator sent the views for the first turn alone; the second repeats the text, the answer and the reason.
+  assert.equal(first.pictures.length, 1);
+  assert.match(first.specification, /four attached Egret renders/);
+  assert.deepEqual(second.pictures, []);
+  assert.doesNotMatch(second.specification, /attached/);
+  assert.match(second.specification, /previousAnswer/);
+  assert.match(second.specification, /lamp roughness 应为/);
+  assert.match(second.specification, /一盏石灯/);
+  // Both turns only read, keep no session, and work in private folders of their own that are gone with them.
+  assert.notEqual(first.cwd, second.cwd);
+  for (const { args, cwd } of [first, second]) {
+    assert.equal(args[args.indexOf('--sandbox') + 1], 'read-only');
+    assert.ok(args.includes('--ephemeral'));
+    assert.match(path.basename(cwd), /^wing-model-design-[a-zA-Z0-9]{6}$/);
+    assert.equal(fs.existsSync(cwd), false);
+  }
+  assert.equal((await wing.call(route, { action: 'restore', token: draft.token })).available, true);
+  assert.deepEqual(fs.readFileSync(path.join(game, 'slots.json')), slots);
+});
+
+for (const [mode, message] of [
+  ['signed-out', /请先登录所选的本机 Agent/],
+  ['fail', /本机 Agent 未完成建模/]
+])
+  test(`a local agent that ends as ${mode} is not asked for a model again`, async t => {
+    const agent = fakeAgent(t, mode, 'claude');
+    const wing = await startWing(t, {
+      preferredBrain: 'local-cli',
+      preferredCli: 'claude',
+      customCliPaths: { claude: agent.bin }
+    });
+    fs.cpSync(path.join(fixtureGames, 'snow-shrine-3d'), path.join(wing.gamesRoot, 'snow-shrine-3d'), {
+      recursive: true
+    });
+    const answer = await wing.call('/api/projects/snow-shrine-3d/slots/lantern-bearer-3d/model-design', {
+      action: 'preview',
+      prompt: '一盏石灯'
+    });
+    assert.equal(answer.status, 502);
+    assert.match(answer.error, message);
+    assert.equal(agent.calls().length, 1);
+  });
+
 test('a model view is never an arbitrary image, a project, a prior session or a different agent', async t => {
   const agent = fakeAgent(t, 'plain');
   const dir = fs.realpathSync.native(tempDir(t, 'model-design'));

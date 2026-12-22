@@ -31,6 +31,7 @@ import { isModelCli, makeCliModel, modelCliPresence } from './model-cli.mjs';
 import { compileParametricModel, modelDesignRequest } from './parametric-model.mjs';
 export { settleParametricParts } from './parametric-model.mjs';
 import { CONSISTENCY_REVIEW_MODES, consistencyMode } from './game-quality.mjs';
+import { MODELS_MADE_AT_ONCE } from './studio-replies.mjs';
 
 export const PROVIDER_CATALOG = [
   {
@@ -264,10 +265,16 @@ function slotModelChoice(cfg, override) {
 function slotModelHint(cfg, primary, writer) {
   const route = slotModelChoice(cfg);
   const missing = { badge: '待配置', detail: '指定的建模服务或主模型不可用，请检查 AI 中心。' };
-  if (SLOT_MODEL_PROVIDERS.includes(route))
-    return cfg[route]?.apiKey
-      ? { badge: '专项 3D 已配', detail: `调用 ${CATALOG_MAP.get(route).name} 生成云端 GLB` }
-      : missing;
+  if (SLOT_MODEL_PROVIDERS.includes(route)) {
+    if (!cfg[route]?.apiKey) return missing;
+    const name = CATALOG_MAP.get(route).name;
+    return cfg.autoFill3dModels === true
+      ? {
+          badge: '3D 服务 · 自动生成',
+          detail: `3D 游戏做好或改完后，自动用 ${name} 生成最多 ${MODELS_MADE_AT_ONCE} 个模型。`
+        }
+      : { badge: '3D 服务 · 逐个生成', detail: `在美术面板逐个点「生成 3D 模型」，由 ${name} 按描述生成。` };
+  }
   if (isModelCli(route)) return { badge: '建模服务 CLI', detail: `在美术面板用 ${route} 逐个生成模型。` };
   const local = writer?.kind === 'local-cli';
   const available = local
@@ -473,6 +480,9 @@ function buildDefaultProvidersState() {
     // 'auto' | 'agent' (the agent's models in code only) | 'tripo' | 'hunyuan3d' | 'meshy' | 'rodin' | 'tripo-cli' |
     // 'meshy-cli' (the service's own command-line tool, a slot at a time) | 'primary-brain'
     preferred3dProvider: 'auto',
+    // Whether a cloud 3D service makes a game's empty model slots on its own once the game is built or changed. Each
+    // model costs the creator credits and takes the place of one the code built, so it is off until they turn it on.
+    autoFill3dModels: false,
     preferredAudioProvider: 'auto' // 'auto' | 'elevenlabs' | 'minimax' | 'primary-brain' | 'procedural-wav'
   };
   for (const spec of PROVIDER_CATALOG) {
@@ -843,6 +853,9 @@ export class MultimodalByokHub {
         saved.customCliPaths && typeof saved.customCliPaths === 'object' ? { ...saved.customCliPaths } : {},
       preferredImageProvider: saved.preferredImageProvider || DEFAULT_PROVIDERS.preferredImageProvider,
       preferred3dProvider: saved.preferred3dProvider || DEFAULT_PROVIDERS.preferred3dProvider,
+      // Only a saved `true` lets Wing spend credits unasked. Settings from before this choice, or a value that is no
+      // boolean, leave each model to the creator's click.
+      autoFill3dModels: saved.autoFill3dModels === true,
       preferredAudioProvider: saved.preferredAudioProvider || DEFAULT_PROVIDERS.preferredAudioProvider,
       // Codex and Claude Code write a new game in a folder of their own unless this is false, and Wing playtests it
       // this many times (0 to 4) before showing it, letting it play itself this many seconds (0 to 60) each time.
@@ -1147,7 +1160,7 @@ export class MultimodalByokHub {
         : '🚀 Wing 内置零模板合成引擎 (零配置开箱即玩)';
 
     const nativeImgId = ['openai', 'gemini', 'fal', 'doubao', 'qwen'].find(id => raw[id]?.apiKey);
-    const modelService = this.modelFillingProvider();
+    const modelService = this.pick3dProvider();
     const writers = this.listGameWriters(raw);
     const nativeAudioId = ['elevenlabs', 'minimax'].find(id => raw[id]?.apiKey);
 
@@ -1194,6 +1207,7 @@ export class MultimodalByokHub {
       customCliPaths: raw.customCliPaths || {},
       preferredImageProvider: raw.preferredImageProvider,
       preferred3dProvider: raw.preferred3dProvider,
+      autoFill3dModels: raw.autoFill3dModels === true,
       preferredAudioProvider: raw.preferredAudioProvider,
       // How Codex and Claude Code work in a folder of their own: on or off, the playtest rounds after a new game, and
       // the seconds a playtest lets the game play itself.
@@ -1227,7 +1241,8 @@ export class MultimodalByokHub {
       },
       gameWriters: writers,
       mainModel,
-      // The service that makes a new 3D game's models once it is built; null leaves them as the game's code builds them.
+      // The cloud service that makes a 3D game's models: a slot at a time as the creator asks in the art panel, or on
+      // its own when `autoFill3dModels` is on. Null leaves them as the game's code builds them.
       modelService: modelService
         ? { id: modelService, name: CATALOG_MAP.get(modelService)?.name || modelService }
         : null,
@@ -1267,6 +1282,7 @@ export class MultimodalByokHub {
       customCliPaths: mergedCustomCliPaths,
       preferredImageProvider: patch.preferredImageProvider ?? cur.preferredImageProvider,
       preferred3dProvider: patch.preferred3dProvider ?? cur.preferred3dProvider,
+      autoFill3dModels: typeof patch.autoFill3dModels === 'boolean' ? patch.autoFill3dModels : cur.autoFill3dModels,
       preferredAudioProvider: patch.preferredAudioProvider ?? cur.preferredAudioProvider,
       studio: typeof patch.studio === 'boolean' ? patch.studio : cur.studio,
       ...(Number.isInteger(patch.studioReviewRounds ?? cur.studioReviewRounds)
@@ -1900,11 +1916,12 @@ export class MultimodalByokHub {
   }
 
   /**
-   * The cloud 3D service that makes a new 3D game's models on its own once the game is built: the one `pick3dProvider`
-   * picks. Wing follows the tasks of all four to the end. Null when none is set up.
+   * The cloud 3D service that makes a 3D game's models on its own once the game is built or changed: the one
+   * `pick3dProvider` picks, when the creator turned that on in AI Center (`autoFill3dModels`). Null otherwise: a key
+   * alone is no leave to spend its credits, and the models wait for a click in the art panel.
    */
   modelFillingProvider() {
-    return this.pick3dProvider();
+    return this.loadRawConfig().autoFill3dModels === true ? this.pick3dProvider() : null;
   }
 
   /**

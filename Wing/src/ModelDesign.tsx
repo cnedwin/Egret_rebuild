@@ -12,6 +12,9 @@ type Draft = {
   model: string;
   provider: string;
   modelStats: { parts: number; triangles: number; lofts: number };
+  /** Whether the model had to correct its first plan, and the parts Wing moved because they touched nothing. */
+  corrected?: boolean;
+  moved?: string[];
 };
 type Props = {
   project: string;
@@ -276,7 +279,9 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
       }}
     >
       <h2 id="model-design-heading">Agent 建模 · {slot.label || slot.id}</h2>
-      <p>用所选创作模型根据名称和描述建模。精修时会发送当前草稿的部件参数。确认前游戏保持原样。</p>
+      <p>
+        用所选创作模型根据名称和描述建模。精修时会发送当前草稿的部件参数、最初的描述和之前的修改要求。返回的方案无效时，会把原因和方案发回同一个模型改正一次。确认前游戏保持原样。
+      </p>
       {!draft && planner && (
         <p data-testid="model-planner">
           沿用工作室「搭建」设置 · {planner.model || '命令行默认模型'} · {planner.effort || '默认强度'}
@@ -307,6 +312,13 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
             {draft.modelStats.parts} 件 · {draft.modelStats.lofts} 件曲面 ·{' '}
             {draft.modelStats.triangles.toLocaleString()} 个三角形
           </p>
+          {draft.corrected && <p data-testid="model-corrected">第一次返回的方案无效，这一稿由同一个模型改正。</p>}
+          {!!draft.moved?.length && (
+            <p data-testid="model-moved">
+              {draft.moved.length} 个没有接触的部件已移到相接处：{draft.moved.slice(0, 6).join('、')}
+              {draft.moved.length > 6 ? ' 等' : ''}。需要悬浮的部件请加细支撑，或回到导播台用代码建模。
+            </p>
+          )}
           {draft.canRefine && (
             <div className="model-refine">
               <input
