@@ -524,6 +524,59 @@ test('a model whose code cannot be shown on its own is left as it is, and the cr
   assert.equal(heroesLine(done.heroes), '- **主角模型**：「小骑士」没有找到能单独拍照的模型代码，没有打磨');
 });
 
+test('when the pictures show another model of the game, the next one its slot names is taken, and never that one', async t => {
+  const arena = GAME['src/scenes/arena.ts'].replace('heroModel.add(game)', 'mount(game, foeModel, heroModel)');
+  const dir = folder(t, { ...GAME, 'src/scenes/arena.ts': arena });
+  const shown = [];
+  const look = async request => {
+    shown.push(request.name);
+    return looker(dir)(request);
+  };
+  const critic = right => {
+    const { review, asked } = reviewer();
+    return {
+      asked,
+      review: async (prompt, options) => {
+        const answer = await review(prompt, options);
+        const other = prompt.startsWith('You judge one model') && shown.at(-1) !== right;
+        return other ? { ok: true, text: '{"other": true}' } : answer;
+      }
+    };
+  };
+  const bench = { look, rounds: () => 1, missing: '' };
+  const done = await polish(t, ['quality 2, triangles 9000'], { dir, bench, critic: critic('heroModel') });
+  assert.deepEqual([...new Set(shown)], ['foeModel', 'heroModel']);
+  assert.match(done.critic.asked[0].prompt, /answer \{ "other": true \} and no more/);
+  assert.match(done.asked[0].prompt, /look\.mjs src\/models\.ts --name heroModel/);
+  assert.equal(done.model.rounds.length, 1);
+  assert.equal(done.model.rounds[0].kept, true);
+
+  const none = await polish(t, [], { dir, bench, critic: critic('nothing') });
+  assert.equal(heroesLine(none.heroes), '- **主角模型**：「小骑士」能拍到的都不是这个模型，没有打磨');
+  assert.deepEqual(filesOf(dir), none.before);
+});
+
+test('a hero made in the module of a scene leaves the other modules of that scene alone', async t => {
+  const scene = `import { defineModel } from './kit/model3d.ts';
+import { sky } from './sky.ts';
+export const heroModel = defineModel('hero', (m: unknown) => m); // quality 1, triangles 9000
+export const arena = (game: any, w: any) => [w.slot3d('hero', { fallback: () => heroModel.add(game) }), sky(game)];
+`;
+  const sky = 'export const sky = (game: any) => game.sky(1);\n';
+  const main = GAME['src/main.ts'].replace('./scenes/arena.ts', './models.ts');
+  const kit = { 'src/kit/model3d.ts': GAME['src/kit/model3d.ts'], 'wing.game.json': GAME['wing.game.json'] };
+  const dir = folder(t, { ...kit, 'src/main.ts': main, 'src/models.ts': scene, 'src/sky.ts': sky, 'src/blade.ts': '' });
+  const turn = () => {
+    reshape(dir, 'quality 2, triangles 9000');
+    write(dir, { 'src/sky.ts': sky.replace('1', '2') });
+  };
+  const done = await polish(t, [turn], { dir, rounds: () => 1 });
+  assert.match(done.asked[0].prompt, /Change only this model: `src\/models\.ts`, and new modules/);
+  assert.equal(done.model.rounds[0].kept, true);
+  assert.deepEqual(done.model.rounds[0].putBack, ['src/sky.ts']);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/sky.ts'), 'utf8'), sky);
+});
+
 test('the heroes are chosen by their role, else the figures the first shot names, and none that a file shows', () => {
   const slot = (id, role, more) => ({ id, kind: 'model3d', role, ...more });
   const ids = (slots, shot = '') => chooseHeroes(slots, shot).map(({ id }) => id);
@@ -562,6 +615,18 @@ test('the code of a model is found from the call that shows its slot, however th
     }),
     ['src/spire.ts default', 'src/old.ts hero']
   );
+  // The module that declares a model makes it, not one that passes it on, which would own every model of the game.
+  const barrel = name => ({
+    'src/scene.ts': `import { ${name} } from './models/index.ts';\n${call(`${name}.add(g)`)}`,
+    'src/models/index.ts':
+      "import { foe } from './foe.ts';\nexport { knight as lead } from './knight.ts';\nexport * from './foe.ts';\nexport { foe as rival };\nexport * from './index.ts';\n",
+    'src/models/knight.ts': 'export const knight = 1;\n',
+    'src/models/foe.ts': 'export const foe = 1;\nexport const imp = 1;\n'
+  });
+  assert.deepEqual(named(barrel('lead')), ['src/models/knight.ts knight']);
+  assert.deepEqual(named(barrel('imp')), ['src/models/foe.ts imp']);
+  assert.deepEqual(named(barrel('rival')), ['src/models/foe.ts foe']);
+  assert.deepEqual(named(barrel('unknown')), ['src/models/index.ts unknown']);
   assert.deepEqual(named({ 'src/scene.ts': 'this is no module\n' }), []);
 });
 
