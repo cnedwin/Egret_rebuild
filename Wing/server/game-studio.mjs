@@ -2846,6 +2846,8 @@ export async function runStudio({
   const record = process.env.WING_STUDIO_RECORD ? path.join(process.env.WING_STUDIO_RECORD, previewId || 'studio') : '';
   let turns = 0;
   let asked = 0;
+  // What the agent is told with its next request.
+  let aside = '';
   // The model and effort of each turn, as the agent worked with them, by phase.
   const worked = [];
   // The agent's one-line answers that came with a change, and the milestones built, as far as the build got.
@@ -2905,7 +2907,7 @@ export async function runStudio({
     const phase = options.phase || 'fix';
     // A session begun after the first is told where the work stands.
     const note = handoff ? LARGE_SESSION_NOTE : fresh && !continued && asked ? NEW_SESSION_NOTE : '';
-    const request = note && !prompt.includes(JOURNAL_FILE) ? `${note}\n\n${prompt}` : prompt;
+    const request = [note && !prompt.includes(JOURNAL_FILE) ? note : '', aside, prompt].filter(Boolean).join('\n\n');
     asked++;
     // A build the creator stopped takes no further turn, and an answer that comes after the stop is not used.
     throwIfStopped();
@@ -2935,6 +2937,8 @@ export async function runStudio({
       await settleStudioArt(dir, { previewId, drawn });
       answer = judgeTurn(answer, { changed: turnFingerprint(dir) !== was, quiet, mode: sandboxMode });
     } else if (fresh) session = continued;
+    // A turn that failed for the environment is done again, and told again.
+    if (!answer.environment) aside = '';
     if (journaling) appendJournal(dir, journalLine(step || phase, answer));
     return answer;
   };
@@ -3291,12 +3295,15 @@ export async function runStudio({
         look: request =>
           withDeadline(heroBench.look(request), deadlines.look, () => ({ ok: false, error: 'It took too long.' }))
       },
+      agent: kind,
       review: reviewTurn,
-      build: (prompt, { images, step }) =>
+      tell: text => (aside = text),
+      build: (prompt, { images, step, label }) =>
         turn(prompt, {
           phase: 'build',
           begin: true,
           step,
+          label,
           images: SEEING_AGENTS.includes(kind) ? images : []
         }),
       report,

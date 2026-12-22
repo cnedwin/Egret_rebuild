@@ -22,6 +22,7 @@ import {
 } from '../server/model-heroes.mjs';
 import { jpegSize, lendModelLook } from '../server/model-look.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { performAction } from '../server/model-studio.mjs';
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -126,6 +127,7 @@ async function polish(t, turns, { dir = folder(t), critic = reviewer(), rounds =
   const before = filesOf(dir);
   const asked = [];
   const said = [];
+  let aside = '';
   const heroes = await polishHeroes({
     dir,
     slots: [HERO],
@@ -134,11 +136,12 @@ async function polish(t, turns, { dir = folder(t), critic = reviewer(), rounds =
     review: critic.review,
     build: async (prompt, options) => {
       const turn = turns[asked.length];
-      asked.push({ prompt, ...options });
+      asked.push({ prompt: `${aside}\n\n${prompt}`, ...options });
       if (typeof turn === 'function') return turn(dir) ?? { ok: true, text: '改好了' };
       reshape(dir, turn);
       return { ok: true, text: '改好了' };
     },
+    tell: text => (aside = text),
     report: (phase, detail) => said.push(detail),
     until: Date.now() + 60_000,
     changed: () => true,
@@ -206,6 +209,36 @@ test('which of the two is shown first follows from the pictures, and both orders
   assert.equal(await first(2), orders[0]);
 });
 
+test('no date tells the reviewer which version is newer', async t => {
+  const dates = [];
+  const compare = (prompt, { images }) => {
+    dates.push(...images.map(file => fs.statSync(file).mtimeMs));
+    return { ok: true, text: '{"better":"same"}' };
+  };
+  await polish(t, ['quality 2, triangles 9000'], { critic: reviewer({ compare }), rounds: () => 1 });
+  assert.deepEqual([dates.length, new Set(dates).size], [4, 1]);
+});
+
+test('the version a reviewer names stays, however it says so, and an answer that names none is no preference', async t => {
+  const kept = async say => {
+    const compare = (prompt, { folder: own }) => {
+      const older = /quality 1\b/.test(fs.readFileSync(path.join(own, 'a-lit.jpg'), 'utf8')) ? 'A' : 'B';
+      return { ok: true, text: say(older) };
+    };
+    const done = await polish(t, ['quality 2, triangles 9000'], { critic: reviewer({ compare }), rounds: () => 1 });
+    return [done.model.rounds[0].kept, done.model.rounds[0].why];
+  };
+  for (const say of [
+    older => JSON.stringify({ better: `Version ${older}` }),
+    older => JSON.stringify({ better: ` ${older.toLowerCase()}.` }),
+    older => `The {silhouette} decides.\n\`\`\`json\n{"better":"${older}"}\n\`\`\``
+  ])
+    assert.deepEqual(await kept(say), [false, '评审认为原来的更好'], say('X'));
+  for (const say of [() => '{"better":"A or B"}', () => '{"better":"neither"}', () => '{"better":null}'])
+    assert.deepEqual(await kept(say), [true, '评审没有分出高下，用新版本'], say());
+  assert.deepEqual(await kept(() => 'null'), [true, '评审没有给出比较，用新版本']);
+});
+
 test('a worse version goes, with all it changed, and the next round knows why', async t => {
   const worse = dir => {
     reshape(dir, 'quality 0, triangles 9000');
@@ -226,8 +259,22 @@ test('a worse version goes, with all it changed, and the next round knows why', 
   assert.match(done.asked[1].prompt, /1\. The hand is a ball\./);
   assert.match(
     done.asked[1].prompt,
-    /was not kept: someone shown both.*"its hand has fingers"\. The files are as they/
+    /was not kept: someone shown both.*"its hand has fingers"\. Its files are as they/
   );
+});
+
+test('a version that looks as before is not called a new one, and no reviewer is asked to compare it', async t => {
+  const elsewhere = dir => write(dir, { 'src/palette.ts': 'export const red = 0x000000;\n' });
+  const done = await polish(t, [elsewhere, 'quality 2, triangles 9000']);
+  assert.deepEqual(
+    done.model.rounds.map(({ kept, why }) => [kept, why]),
+    [
+      [false, '模型的样子没有变'],
+      [true, '评审认为新版本更好']
+    ]
+  );
+  assert.equal(done.critic.compared(), 1);
+  assert.match(done.asked[1].prompt, /its pictures are the same as before.*changed elsewhere: src\/palette\.ts/);
 });
 
 test('when the reviewer sees no difference, or gives no answer, the newer version stays', async t => {
@@ -280,6 +327,9 @@ test('a reviewer that finds nothing wrong, or no list that can be read, ends it 
   assert.equal(content.model.end, '评审看过，没有要改的地方');
   const mute = await polish(t, [], { critic: { review: async () => ({ ok: true, text: 'Looks fine to me.' }) } });
   assert.equal(mute.model.end, '评审没有给出可读的清单');
+  // Defects in another form than asked for are not "nothing to change".
+  const shaped = await polish(t, [], { critic: reviewer({ defects: [{ where: 'left hand', what: 'a ball' }] }) });
+  assert.equal(shaped.model.end, '评审没有给出可读的清单');
   const many = reviewer({ defects: Array.from({ length: 12 }, (_, index) => `Defect ${index}.`) });
   const long = await polish(t, ['quality 2, triangles 9000'], { critic: many, rounds: () => 1 });
   assert.equal(long.model.rounds[0].defects.length, 8);
@@ -355,6 +405,90 @@ test('a round that a closed Wing left open is put back when the build is taken u
   assert.match(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), /quality 6/);
 });
 
+test('a round is put back whole: folders that changed their case, a folder in the place of a file, a file gone', async t => {
+  const dir = folder(t, { ...GAME, LICENSE: 'free', 'assets/bell.mp3': 'a bell' });
+  const upset = () => {
+    const at = name => path.join(dir, name);
+    fs.renameSync(at('src/scenes'), at('src/scenes-'));
+    fs.renameSync(at('src/scenes-'), at('src/Scenes'));
+    fs.rmSync(at('LICENSE'));
+    fs.rmSync(at('assets'), { recursive: true });
+    write(dir, { 'LICENSE/of/all.txt': 'free', 'src/new/deep/file.ts': 'export {};\n', assets: 'a file' });
+    return { ok: false, error: 'exit 3' };
+  };
+  const done = await polish(t, [upset], { dir });
+  assert.deepEqual(filesOf(dir), done.before);
+  // As the disk names them: a game's modules are found by their exact case.
+  const modules = ['blade.ts', 'kit', 'main.ts', 'models.ts', 'palette.ts', 'scenes'];
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'src')).sort(), modules);
+  // The copy goes with the round: a search of the game would find each file twice, the old one first.
+  assert.deepEqual(fs.readdirSync(path.join(dir, '.wing/studio/heroes')).sort(), ['hero-0-clay.jpg', 'hero-0-lit.jpg']);
+});
+
+test('what goes wrong in a round ends the rounds and not the build, with the game as it was', async t => {
+  const dir = folder(t, { ...GAME, 'assets/bell.mp3': 'a bell', 'assets/drum.mp3': 'a drum' });
+  const { copyFileSync } = fs;
+  t.after(() => (fs.copyFileSync = copyFileSync));
+  /** Another program holds the bell: `from` it or into it, no copy is made. */
+  const hold = when =>
+    (fs.copyFileSync = (from, to) => {
+      if (when(String(from), String(to))) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+      copyFileSync(from, to);
+    });
+  hold(from => from === path.join(dir, 'assets/bell.mp3'));
+  const { outcome, names } = await studio(t, { dir });
+  assert.match(outcome.heroes.models[0].end, /^没能打磨完：assets\/bell\.mp3 复制不了（EBUSY）/);
+  assert.equal(names.includes('MODEL'), false);
+  assert.ok(names.includes('engine'));
+  assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
+
+  // Held while the round is put back, one file keeps no other from its place, and is named.
+  hold((from, to) => to === path.join(dir, 'assets/bell.mp3'));
+  const astray = () => {
+    reshape(dir, 'quality 0, triangles 9000');
+    write(dir, { 'assets/bell.mp3': 'a gong', 'assets/drum.mp3': 'a gong' });
+  };
+  const done = await polish(t, [astray], { dir });
+  assert.match(heroesLine(done.heroes), /「小骑士」没能打磨完：assets\/bell\.mp3 没能改回原样，可能正被别的程序占用$/);
+  assert.match(done.said, /⚠️ 「小骑士」的模型没能打磨完.*接着做后面的步骤/);
+  assert.equal(fs.readFileSync(path.join(dir, 'assets/drum.mp3'), 'utf8'), 'a drum');
+  assert.equal(fs.readFileSync(path.join(dir, 'src/models.ts'), 'utf8'), MODELS);
+  // No later resume puts the game back over the work of the steps that followed.
+  fs.copyFileSync = copyFileSync;
+  write(dir, { 'src/main.ts': '// fixed later\n' });
+  putBackOpenRound(dir);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), '// fixed later\n');
+});
+
+test('an agent that searches the game during a round finds the game, and not the copy the round keeps', async t => {
+  const dir = folder(t);
+  const search = () => performAction(dir, { action: 'search', text: 'defineModel(' });
+  const before = await search();
+  let found;
+  await polish(t, [() => search().then(text => ((found = text), { ok: false, error: 'exit 3' }))], { dir });
+  assert.match(before, /src\/models\.ts:4/);
+  assert.equal(found, before);
+});
+
+test('a copy that an agent cleared away takes none of the game with it', async t => {
+  const dir = folder(t);
+  const cleared = name => () => {
+    fs.rmSync(path.join(dir, '.wing/studio/heroes', name), { recursive: true });
+    return { ok: false, error: 'exit 3' };
+  };
+  const before = filesOf(dir);
+  assert.match((await polish(t, [cleared('before/src')], { dir })).model.end, /没能改回原样/);
+  assert.deepEqual(filesOf(dir), before);
+  assert.match((await polish(t, [cleared('')], { dir })).model.end, /打磨前的副本不见了/);
+  assert.deepEqual(filesOf(dir), before);
+
+  // Closed with the whole copy gone, a build can still be taken up again.
+  write(dir, { '.wing/studio/heroes/round-open': JSON.stringify(Object.keys(GAME)) });
+  putBackOpenRound(dir);
+  assert.deepEqual(filesOf(dir), before);
+  assert.equal(fs.existsSync(path.join(dir, '.wing/studio/heroes/round-open')), false);
+});
+
 test('a build that is stopped stops the rounds: no reviewer or builder is asked again', async t => {
   const jobs = new BuildJobs();
   const job = jobs.start({ kind: 'create', title: '竞技场' });
@@ -377,6 +511,10 @@ test('AI Center says how many rounds, before each of them, and none begins once 
   );
   const off = await polish(t, [], { rounds: () => 0 });
   assert.deepEqual([off.heroes, off.said, off.critic.asked.length], [null, '', 0]);
+  // Turned off before a model had its first round, there is nothing to tell of it.
+  let asked = 0;
+  const early = await polish(t, [], { rounds: () => (asked++ < 2 ? 2 : 0) });
+  assert.deepEqual([early.heroes, early.critic.asked.length], [null, 0]);
   let allowed = 2;
   const cut = () => {
     allowed = 0;
@@ -425,12 +563,67 @@ test('a model whose code cannot be shown on its own is left as it is, and the cr
   assert.equal(heroesLine(done.heroes), '- **主角模型**：「小骑士」没有找到能单独拍照的模型代码，没有打磨');
 });
 
+test('when the pictures show another model of the game, the next one its slot names is taken, and never that one', async t => {
+  const arena = GAME['src/scenes/arena.ts'].replace('heroModel.add(game)', 'mount(game, foeModel, heroModel)');
+  const dir = folder(t, { ...GAME, 'src/scenes/arena.ts': arena });
+  const shown = [];
+  const look = async request => {
+    shown.push(request.name);
+    return looker(dir)(request);
+  };
+  const critic = right => {
+    const { review, asked } = reviewer();
+    return {
+      asked,
+      review: async (prompt, options) => {
+        const answer = await review(prompt, options);
+        const other = prompt.startsWith('You judge one model') && shown.at(-1) !== right;
+        return other ? { ok: true, text: '{"other": true}' } : answer;
+      }
+    };
+  };
+  const bench = { look, rounds: () => 1, missing: '' };
+  const done = await polish(t, ['quality 2, triangles 9000'], { dir, bench, critic: critic('heroModel') });
+  assert.deepEqual([...new Set(shown)], ['foeModel', 'heroModel']);
+  assert.match(done.critic.asked[0].prompt, /answer \{ "other": true \} and no more/);
+  assert.match(done.asked[0].prompt, /look\.mjs src\/models\.ts --name heroModel/);
+  assert.equal(done.model.rounds.length, 1);
+  assert.equal(done.model.rounds[0].kept, true);
+
+  const none = await polish(t, [], { dir, bench, critic: critic('nothing') });
+  assert.equal(heroesLine(none.heroes), '- **主角模型**：「小骑士」能拍到的都不是这个模型，没有打磨');
+  assert.deepEqual(filesOf(dir), none.before);
+});
+
+test('a hero made in the module of a scene leaves the other modules of that scene alone', async t => {
+  const scene = `import { defineModel } from './kit/model3d.ts';
+import { sky } from './sky.ts';
+export const heroModel = defineModel('hero', (m: unknown) => m); // quality 1, triangles 9000
+export const arena = (game: any, w: any) => [w.slot3d('hero', { fallback: () => heroModel.add(game) }), sky(game)];
+`;
+  const sky = 'export const sky = (game: any) => game.sky(1);\n';
+  const main = GAME['src/main.ts'].replace('./scenes/arena.ts', './models.ts');
+  const kit = { 'src/kit/model3d.ts': GAME['src/kit/model3d.ts'], 'wing.game.json': GAME['wing.game.json'] };
+  const dir = folder(t, { ...kit, 'src/main.ts': main, 'src/models.ts': scene, 'src/sky.ts': sky, 'src/blade.ts': '' });
+  const turn = () => {
+    reshape(dir, 'quality 2, triangles 9000');
+    write(dir, { 'src/sky.ts': sky.replace('1', '2') });
+  };
+  const done = await polish(t, [turn], { dir, rounds: () => 1 });
+  assert.match(done.asked[0].prompt, /Change only this model: `src\/models\.ts`, and new modules/);
+  assert.equal(done.model.rounds[0].kept, true);
+  assert.deepEqual(done.model.rounds[0].putBack, ['src/sky.ts']);
+  assert.equal(fs.readFileSync(path.join(dir, 'src/sky.ts'), 'utf8'), sky);
+});
+
 test('the heroes are chosen by their role, else the figures the first shot names, and none that a file shows', () => {
   const slot = (id, role, more) => ({ id, kind: 'model3d', role, ...more });
   const ids = (slots, shot = '') => chooseHeroes(slots, shot).map(({ id }) => id);
   const figures = [slot('guard', 'figure'), slot('witch', 'figure', { budget: 12000 }), slot('cat', 'figure')];
   assert.deepEqual(ids([...figures, slot('a', 'hero'), slot('b', 'hero'), slot('c', 'hero')]), ['a', 'b']);
   assert.deepEqual(ids([slot('a', 'hero', { url: '/a.glb' }), slot('b', 'hero')]), ['b']);
+  // A model a 3D service made, or the creator accepted from a preview, has its address here alone.
+  assert.deepEqual(ids([slot('a', 'hero', { url: null, glbUrl: '/games-live/g/assets/design-1.glb' })]), []);
   assert.deepEqual(ids([{ id: 'face', kind: 'sprite2d', role: 'hero' }]), []);
   const shot = JSON.stringify([{ slot: 'guard' }, { slot: 'witch' }, { slot: 'tower' }]);
   assert.deepEqual(ids([...figures, slot('tower', 'scenery')], shot), ['witch', 'guard']);
@@ -461,6 +654,18 @@ test('the code of a model is found from the call that shows its slot, however th
     }),
     ['src/spire.ts default', 'src/old.ts hero']
   );
+  // The module that declares a model makes it, not one that passes it on, which would own every model of the game.
+  const barrel = name => ({
+    'src/scene.ts': `import { ${name} } from './models/index.ts';\n${call(`${name}.add(g)`)}`,
+    'src/models/index.ts':
+      "import { foe } from './foe.ts';\nexport { knight as lead } from './knight.ts';\nexport * from './foe.ts';\nexport { foe as rival };\nexport * from './index.ts';\n",
+    'src/models/knight.ts': 'export const knight = 1;\n',
+    'src/models/foe.ts': 'export const foe = 1;\nexport const imp = 1;\n'
+  });
+  assert.deepEqual(named(barrel('lead')), ['src/models/knight.ts knight']);
+  assert.deepEqual(named(barrel('imp')), ['src/models/foe.ts imp']);
+  assert.deepEqual(named(barrel('rival')), ['src/models/foe.ts foe']);
+  assert.deepEqual(named(barrel('unknown')), ['src/models/index.ts unknown']);
   assert.deepEqual(named({ 'src/scene.ts': 'this is no module\n' }), []);
 });
 
@@ -482,8 +687,8 @@ async function studio(t, { dir = folder(t), seen, rounds = 0, edits, look = look
     dir,
     task: 'task',
     kind: 'claude',
-    run: async (prompt, { phase, images }) => {
-      steps.push({ step: prompt.split(/[\s:]/)[0], phase, prompt, images });
+    run: async (prompt, { phase, images, label }) => {
+      steps.push({ step: prompt.split(/[\s:]/)[0], phase, prompt, images, label });
       if (steps.length === 1) (edits ?? (() => fs.appendFileSync(path.join(dir, 'src/main.ts'), '// made\n')))(dir);
       if (prompt.startsWith('MODEL')) reshape(dir, 'quality 2, triangles 9000');
       return { ok: true, text: 'DONE', session: 's' };
@@ -523,6 +728,57 @@ test('the studio improves the heroes after the game is built and before it is ch
   // A game Wing has no bench for, or no reviewer, has none.
   for (const without of [{ heroBench: null }, { review: null }])
     assert.equal((await studio(t, without)).outcome.heroes, undefined);
+});
+
+test('the last round of a hero is told to its builder as well, with the request that comes next', async t => {
+  const steps = [];
+  const run = async (prompt, { label }) => {
+    steps.push({ prompt, label });
+    const dir = fs.readFileSync(path.join(game, 'src/models.ts'), 'utf8');
+    if (steps.length === 1) fs.appendFileSync(path.join(game, 'src/main.ts'), '// made\n');
+    else if (prompt.startsWith('MODEL')) reshape(game, 'quality 0, triangles 9000');
+    else write(game, { 'src/more.ts': dir });
+    return { ok: true, text: 'DONE', session: 's' };
+  };
+  const game = folder(t);
+  let checks = 0;
+  const checkEngine = async () => ({ problems: checks++ ? [] : ['x'], checked: true, prompt: 'PROBLEMS' });
+  await studio(t, { dir: game, run, checkEngine });
+  assert.deepEqual(
+    steps.map(({ prompt }) => prompt.split(/[\s:]/)[0]),
+    ['task', 'MODEL', 'Your', 'Wing']
+  );
+  assert.match(
+    steps[2].prompt,
+    /^Your last change to the model of `hero` was not kept: someone shown both.*\n\nPROBLEMS$/
+  );
+  // The creator reads what this turn is for as long as it runs, which may be an hour.
+  assert.equal(steps[1].label, '🛠️ 评审列出 1 处毛病，正在请 AI 改「hero」的模型（第 1 轮）…');
+});
+
+test('a hero that the game paints from its model sheet is judged by its shape', async t => {
+  const plain = await polish(t, ['quality 2, triangles 9000'], { rounds: () => 1 });
+  const slots = [HERO, { id: 'hero-sheet', kind: 'sprite2d', file: 'assets/hero-sheet.png' }];
+  const painted = await polish(t, ['quality 2, triangles 9000'], { slots, rounds: () => 1 });
+  const says = ({ critic, asked }) =>
+    [...critic.asked, ...asked].map(({ prompt }) => prompt.includes('so its colours and surfaces do not count'));
+  assert.deepEqual(
+    [says(plain), says(painted)],
+    [
+      [false, false, false],
+      [true, true, true]
+    ]
+  );
+  assert.match(painted.asked[0].prompt, /paints it from the slot `hero-sheet`: keep its outline to that drawing/);
+  assert.doesNotMatch(plain.asked[0].prompt, /paints it/);
+});
+
+test('each kind of agent is told its own way to look at the model', async t => {
+  const way = async agent =>
+    /preview bench, (.*), and go on/.exec((await polish(t, [''], { agent })).asked[0].prompt)[1];
+  assert.equal(await way('codex'), '`node .wing/studio/look.mjs src/models.ts --name heroModel`');
+  assert.equal(await way('claude'), 'your tool `look_at_model` with `{"model":"src/models.ts","name":"heroModel"}`');
+  assert.equal(await way('model'), '`{"action":"look","model":"src/models.ts","name":"heroModel"}`');
 });
 
 test('an edit improves the heroes it built with a milestone, and leaves the others', async t => {

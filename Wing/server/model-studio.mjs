@@ -76,6 +76,9 @@ function inside(dir, named) {
   return { file, relative: path.relative(root, file).split(path.sep).join('/') };
 }
 
+/** The copy of the game that a hero's round keeps (`model-heroes.mjs`): a search would find it before the game. */
+const KEPT_COPY = '.wing/studio/heroes/before';
+
 function walk(root, at, limit = 400) {
   const found = [];
   const visit = sub => {
@@ -84,6 +87,7 @@ function walk(root, at, limit = 400) {
       if (found.length >= limit) return;
       if (entry.name === 'node_modules') continue;
       const full = path.join(sub, entry.name);
+      if (full === path.join(root, KEPT_COPY)) continue;
       if (entry.isDirectory()) visit(full);
       else found.push(path.relative(root, full).split(path.sep).join('/'));
     }
