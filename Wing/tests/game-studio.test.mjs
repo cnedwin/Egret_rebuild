@@ -4,6 +4,7 @@
 // the code and, with a browser, plays the game and sends them pictures of it. The genes they pick are offered to the
 // creator, ranked by what the creator adopted and dismissed.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -48,9 +49,10 @@ import {
   STUDIO_MAX_MILESTONES
 } from '../server/game-studio.mjs';
 import { gameTestFiles } from '../server/game-tests.mjs';
-import { moveFolder } from '../server/agent-orchestrator.mjs';
+import { modelBudgets, moveFolder } from '../server/agent-orchestrator.mjs';
 import { GENES, classifyGenres, geneCatalogMarkdown, rankGenes, readGeneChoice } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { MODEL_ROLE_BUDGETS } from '../server/model-check.mjs';
 import { ENGINE_DECLARATIONS } from '../server/ts-modular.mjs';
 import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 import {
@@ -91,6 +93,13 @@ import {
   studioProjectLine,
   wantsRig
 } from '../server/studio-replies.mjs';
+import {
+  createPlaneGeometry3D,
+  createSphereGeometry3D,
+  createStandardMaterial3D,
+  exportGlb3D,
+  Mesh3D
+} from '../vendor/egret3d/egret3d.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 // The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
@@ -457,7 +466,7 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   prepareStudioWorkspace({ dir, mode: '3d', brief: '一款三国题材的回合制大战略游戏，写实 3D' });
   const outline = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
   assert.match(outline, /\.wing\/studio\/art\.md/);
-  assert.doesNotMatch(outline, /m\.loft/);
+  assert.doesNotMatch(outline, /m\.mesh/);
   const task = outline + '\n' + fs.readFileSync(path.join(dir, STUDIO_DIR, 'art.md'), 'utf8');
   // A 3D game reads what its world can hold beyond play3d, and how to reach it from a play3d game.
   const engine = path.join(dir, STUDIO_DIR, 'engine');
@@ -483,22 +492,212 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   for (const guide of [task, studioEditTask({ mode: '3d', request: 'Refine a figure' })]) {
     assert.doesNotMatch(guide, /bones\.guide\.json/);
     assert.match(guide, /finished model in code/);
-    assert.match(guide, /m\.loft\(\[\[x, y, z, rx, rz\]/);
-    assert.match(guide, /\.smooth\(60\)/);
-    assert.match(guide, /createGeometry3D/);
-    assert.match(guide, /10-composition\.png/);
-    assert.match(guide, /budget: 18000/);
-    assert.match(guide, /16 sides/);
+    // The three ways to a form are said once, and one call joins them in a model.
+    assert.equal(guide.split('**Three ways to a form.**').length, 2);
+    assert.match(guide, /Kit parts \(`src\/kit\/model3d\.ts`\) for scenery, buildings and props/);
+    assert.match(guide, /`createSdfGeometry3D`\) for creatures and soft forms/);
+    assert.match(guide, /`createGeometry3D` from arrays/);
+    assert.match(guide, /`m\.mesh\(name, geometry, \{ color, material \}\)` makes any of them/);
+    // The budgets are those the model check holds a slot to.
+    for (const [role, budget] of Object.entries(MODEL_ROLE_BUDGETS))
+      assert.match(guide, new RegExp(`\`"${role}"\`\\s+\\(${budget.toLocaleString('en-US')}`), role);
     assert.match(guide, /Math\.PI/);
-    assert.match(guide, /clearcoatTexture/);
     assert.match(guide, /toneMapping: 'aces'/);
-    assert.match(guide, /roughness: 0\.28/);
+    assert.match(guide, /standing, arms apart from\s+its body, for a 3D service to rig/);
+    assert.match(guide, /"source": "src\/models\/<id>\.ts"/);
+    // The kit has had curves since its fifth version, and a model may be a file.
+    assert.doesNotMatch(guide, /Do not export it|before using them|Build them with the kit/);
     assert.doesNotMatch(guide, /makes a low-poly model|give the figure a stand-in|service .*makes the finished figure/);
   }
   assert.doesNotMatch(
     studioTask({ mode: '2d', brief: 'A walk' }),
-    /m\.loft|10-composition|clearcoatTexture|Three\.js r187/
+    /m\.mesh|Three ways to a form|look\.mjs|look_at_model|createSdfGeometry3D/
   );
+});
+
+test('each agent is told its own way to look at a model and to run programs, and no other', t => {
+  const ways = {
+    codex: /node \.wing\/studio\/look\.mjs src\/models\/<file>\.ts/,
+    claude: /Your tool `look_at_model`/,
+    model: /Your action `look`/
+  };
+  for (const agent of Object.keys(ways)) {
+    const dir = tempDir(t, 'studio-agent-' + agent);
+    prepareStudioWorkspace({ dir, mode: '3d', brief: '在海岛上探险', agent });
+    const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
+    const made = [read('AGENTS.md'), read(path.join(STUDIO_DIR, 'art.md'))].join('\n');
+    for (const task of [made, studioEditTask({ mode: '3d', request: '把船做得更真实', agent })]) {
+      for (const [name, way] of Object.entries(ways)) assert.equal(way.test(task), name === agent, agent + ': ' + name);
+      // The lent browser is a program an agent starts from its shell.
+      const shell = agent === 'codex';
+      assert.equal(task.includes(USE_THE_LENT_BROWSER), shell, agent);
+      assert.equal(task.includes(STOP_WHAT_YOU_START), shell, agent);
+      assert.equal(/You cannot run programs here/.test(task), !shell, agent);
+    }
+    assert.doesNotMatch(studioTask({ mode: '2d', brief: 'A walk', agent }), /look\.mjs|look_at_model|action `look`/);
+  }
+});
+
+/** A finished module of a model, and the file an agent exported from it into the slot `boat`. */
+function exportedBoat(dir, slot = {}, geometry = createSphereGeometry3D({ radius: 1 })) {
+  for (const name of ['src/models', 'assets']) fs.mkdirSync(path.join(dir, name), { recursive: true });
+  const main = "wingPlay3d({ setup(game, wing) { wing.slot3d('boat', { width: 2, height: 2, depth: 2 }); } });\n";
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), main);
+  fs.writeFileSync(path.join(dir, 'src', 'models', 'boat.ts'), 'export const boat = 1;\n');
+  fs.writeFileSync(path.join(dir, 'assets', 'boat.glb'), exportGlb3D(new Mesh3D(geometry, createStandardMaterial3D())));
+  const declare = change =>
+    fs.writeFileSync(
+      path.join(dir, 'wing.game.json'),
+      JSON.stringify({
+        title: '小船',
+        slots: [
+          {
+            id: 'boat',
+            kind: 'model3d',
+            label: '船',
+            prompt: '褪色的木船，铁皮包角',
+            file: 'assets/boat.glb',
+            source: 'src/models/boat.ts',
+            ...slot,
+            ...change
+          }
+        ]
+      })
+    );
+  declare();
+  return declare;
+}
+
+test('a 3D slot shows the .glb its agent exported, and keeps its role, budget and source', async t => {
+  const dir = tempDir(t, 'studio-exported');
+  exportedBoat(dir, { file: './assets/boat.glb', role: 'hero', budget: 12000 });
+  assert.equal(readStudioResult(dir).spec.slots[0].file, 'assets/boat.glb');
+  const [slot] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+  assert.equal(slot.url, '/games-live/studio-boat/assets/boat.glb');
+  assert.deepEqual([slot.role, slot.budget, slot.source], ['hero', 12000, 'src/models/boat.ts']);
+  const digest = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(dir, 'src/models/boat.ts')))
+    .digest('hex');
+  assert.deepEqual(slot.exported, { file: 'assets/boat.glb', source: digest });
+  assert.deepEqual(modelBudgets(dir), { boat: 12000 });
+  assert.deepEqual(slotProblems(dir), []);
+
+  // Only a 3D slot shows a model, and a model the creator chose stands before the agent's file.
+  exportedBoat(dir, { kind: 'sprite2d' });
+  assert.equal(readStudioResult(dir).spec.slots[0].file, undefined);
+  assert.equal((await settleStudioArt(dir, { previewId: 'studio-boat' }))[0].url, null);
+  exportedBoat(dir, { glbUrl: 'https://example.invalid/boat.glb' });
+  const [chosen] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+  assert.deepEqual([chosen.url, chosen.exported], [null, undefined]);
+  assert.deepEqual(slotProblems(dir), []);
+});
+
+test('a role, a budget or a model file Wing cannot use is named to the agent, and the slot shows its code', async t => {
+  const dir = tempDir(t, 'studio-bad-export');
+  const declare = exportedBoat(dir);
+  const shown = async change => {
+    declare(change);
+    const [slot] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+    const problems = slotProblems(dir);
+    assert.equal(problems.length, 1, problems.join('\n'));
+    return { url: slot.url, problem: problems[0] };
+  };
+  assert.match((await shown({ role: 'boss' })).problem, /`role` that is none of hero, figure, prop, scenery/);
+  assert.match((await shown({ role: 'toString' })).problem, /`role` that is none of/);
+  for (const budget of [0, -5, '9000', null])
+    assert.match((await shown({ budget })).problem, /`boat` has a `budget` that is no number of triangles/);
+
+  fs.writeFileSync(path.join(dir, 'assets', 'broken.glb'), 'glTF, or so it says');
+  fs.writeFileSync(
+    path.join(dir, 'assets', 'truncated.glb'),
+    fs.readFileSync(path.join(dir, 'assets/boat.glb')).subarray(0, 300)
+  );
+  // 201 by 500 squares of two triangles.
+  const heavy = createPlaneGeometry3D({ width: 1, height: 1, widthSegments: 201, heightSegments: 500 });
+  fs.writeFileSync(path.join(dir, 'assets', 'heavy.glb'), exportGlb3D(new Mesh3D(heavy, createStandardMaterial3D())));
+  fs.writeFileSync(path.join(dir, 'outside.glb'), fs.readFileSync(path.join(dir, 'assets/boat.glb')));
+  for (const [file, why] of Object.entries({
+    'assets/none.glb': /names the file `assets\/none\.glb`, which is not there\. Export it again/,
+    'assets/broken.glb': /which cannot be read as a \.glb/,
+    'assets/truncated.glb': /which is no glTF 2\.0 \.glb with a mesh/,
+    'assets/heavy.glb': /which has 201,000 triangles, and Wing takes at most 200,000/,
+    '../outside.glb': /which is no \.glb in `assets\/`/,
+    'assets/boat.obj': /which is no \.glb in `assets\/`/
+  })) {
+    const { url, problem } = await shown({ file });
+    assert.equal(url, null, file);
+    assert.match(problem, why);
+  }
+  const source = await shown({ source: 'src/models/raft.ts' });
+  assert.match(source.problem, /names the source `src\/models\/raft\.ts`, which is no module of the game/);
+  assert.equal(source.url, '/games-live/studio-boat/assets/boat.glb');
+});
+
+test('a model file that fell behind its module is asked for again, in the build and in a later edit', async t => {
+  const dir = tempDir(t, 'studio-stale-export');
+  const copy = tempDir(t, 'studio-stale-export-copy');
+  exportedBoat(dir);
+  const settle = (at = dir, previewId = 'boats') => settleStudioArt(at, { previewId });
+  const later = (at, name, bytes, seconds) => {
+    const file = path.join(at, name);
+    fs.writeFileSync(file, bytes);
+    const when = Date.now() / 1000 + seconds;
+    fs.utimesSync(file, when, when);
+  };
+  const behind =
+    /`src\/models\/boat\.ts` has changed since `assets\/boat\.glb` was exported from it, and the slot `boat`/;
+  await settle();
+  assert.deepEqual(slotProblems(dir), []);
+
+  later(dir, 'src/models/boat.ts', 'export const boat = 2;\n', 60);
+  await settle();
+  assert.equal(slotProblems(dir).length, 1);
+  assert.match(slotProblems(dir)[0], behind);
+  // Put back as it was, it is the module the file was made from.
+  later(dir, 'src/models/boat.ts', 'export const boat = 1;\n', 90);
+  await settle();
+  assert.deepEqual(slotProblems(dir), []);
+  later(dir, 'src/models/boat.ts', 'export const boat = 2;\n', 120);
+  later(dir, 'assets/boat.glb', fs.readFileSync(path.join(dir, 'assets/boat.glb')), 150);
+  const slots = await settle();
+  assert.deepEqual(slotProblems(dir), []);
+
+  // An edit works on a copy whose files are all new; what was exported from what stays known there.
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'boats', mode: '3d', revision: 1 }));
+  const edit = to =>
+    prepareStudioEdit({
+      dir: to,
+      source: dir,
+      previewId: 'copy',
+      projectId: 'boats',
+      mode: '3d',
+      request: '加一盏灯',
+      slots
+    });
+  await edit(copy);
+  const [listed] = JSON.parse(fs.readFileSync(path.join(copy, 'wing.game.json'), 'utf8')).slots;
+  assert.deepEqual(
+    [listed.file, listed.source, listed.url, listed.exported],
+    ['assets/boat.glb', 'src/models/boat.ts', undefined, undefined]
+  );
+  const [kept] = JSON.parse(fs.readFileSync(path.join(copy, 'slots.json'), 'utf8')).slots;
+  assert.equal(kept.url, '/games-live/copy/assets/boat.glb');
+  assert.deepEqual(slotProblems(copy), []);
+  later(copy, 'src/models/boat.ts', 'export const boat = 3;\n', 180);
+  await settle(copy, 'copy');
+  assert.match(slotProblems(copy).join('\n'), behind);
+  const applied = applyStudioEdit({ dir: copy, target: dir, previewId: 'copy', projectId: 'boats' });
+  assert.equal(applied.slots[0].url, '/games-live/boats/assets/boat.glb');
+
+  // A model the creator put in the slot was made from no module of the game.
+  const upload = tempDir(t, 'studio-stale-export-upload');
+  fs.copyFileSync(path.join(dir, 'assets/boat.glb'), path.join(dir, 'assets/boat-upload-1.glb'));
+  Object.assign(slots[0], { url: '/games-live/boats/assets/boat-upload-1.glb', file: 'assets/boat-upload-1.glb' });
+  await edit(upload);
+  const [chosen] = JSON.parse(fs.readFileSync(path.join(upload, 'wing.game.json'), 'utf8')).slots;
+  assert.deepEqual([chosen.url, chosen.source, chosen.exported], [slots[0].url, undefined, undefined]);
+  assert.deepEqual(slotProblems(upload), []);
 });
 
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {

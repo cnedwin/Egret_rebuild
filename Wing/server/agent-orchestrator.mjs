@@ -889,7 +889,8 @@ export class AgentOrchestrator {
         build: picked.build,
         // The game starts from Wing's skeleton of its kind, which already runs and holds a whole game's structure.
         skeleton: skeletonFor({ mode, genres: creationGenres(brief) }),
-        journal: freshSessions
+        journal: freshSessions,
+        agent: cli.id
       });
       const raw = this.byok.loadRawConfig?.() || {};
       const rounds = Number.isInteger(raw.studioReviewRounds)
@@ -1251,7 +1252,8 @@ export class AgentOrchestrator {
         memoryBrief,
         references: images,
         pinned,
-        journal: freshSessions
+        journal: freshSessions,
+        agent: cli.id
       });
       // An edit answers for what it changes: problems the game had before it are not its to repair.
       const known = new Set((await checkProjectEngineUse(work)).problems.map(engineProblemKey));
