@@ -8,13 +8,13 @@ const MAX_PARTS = 64,
   MAX_TRIANGLES = 32768,
   PART_TRIANGLES = 8192;
 export const PARAMETRIC_MODEL_PROMPT = `Design a distinctive game-ready 3D asset. Return only JSON {"parts":[...]}, never code, URLs or commentary.
-Read the silhouette from the front, side and back. Give one large mass a clear gesture, add medium supporting forms and reserve small, high-contrast details for the focal point. Keep quieter areas and deliberate negative space. Carve the profile with a few well-placed loft sections. For a bevel put a narrower ring close to the rim. Terminate fins and trim in tapered tips or flush caps. Let roots penetrate the host slightly. Recess a seam or overlap a cuff at a joint. Avoid coincident surfaces, buried details and uniform rows of primitives. Every part must touch another: Wing moves a part that touches nothing until it does, so give a hovering piece a thin support.
-Choose the parts before writing them: the face, hands or other focal point first, then the outline, then trim. Small repeated trim can be a painted band. Give a hard-edged subject planes and crisp edges with boxes, few sides and "smooth":false. Swollen round lofts everywhere read as inflated.
+Read the silhouette from the front, side and back. Give one large mass a clear gesture, add medium supporting forms and reserve small, high-contrast details for the focal point. Keep quieter areas and deliberate negative space. Carve the profile with a few well-placed loft sections. For a bevel put a narrower ring close to the rim. Terminate fins and trim in tapered tips or flush caps. Let roots penetrate the host slightly. Recess a seam or overlap a cuff at a joint. Avoid coincident surfaces, buried details and uniform rows of primitives. All parts must join into one whole: Wing moves a part, or a group of parts, that stands apart until it touches the rest, so give a hovering piece a thin support.
+Choose the parts before writing them: the face, hands or other focal point first, then the outline, then trim. Small repeated trim can be a painted band. Give a hard-edged subject planes and crisp edges with boxes, or with round shapes of few sides and "smooth":false. Swollen round lofts everywhere read as inflated.
 Paint a coherent light-to-dark hierarchy. For a large surface use a cooler shadow below and a lighter plane above, or fade from root to tip. Let light catch the bevels. Give each material its own finish. Skin, fur, cloth, leather, stone and raw wood are matte: metallic 0, roughness 0.7 to 1, no clearcoat. Keep metal, polish and clearcoat for what is metal, polished, wet or lacquered. One sheen over the whole model reads as plastic. Keep emissive accents small. Check that the focal detail remains visible after rotating the model.
 Example curved part:
 {"name":"fin","shape":"loft","sections":[[0,0,0,0.3,0.1],[0.12,0.45,0,0.26,0.08],[0.45,1,0,0,0]],"sides":16,"steps":3,"caps":true,"smooth":true,"rotation":[0,0,-65],"pos":[0.35,0.6,0],"color":"#2082ae","metallic":0,"roughness":0.75,"emissive":0,"paint":{"axis":"y","low":"#133b63","high":"#67c7da"}}
 Optional paint blends from low through color to high on existing vertices. Give low and/or high (#RRGGBB), or a pattern. Axis "height" (default) follows vertical after rotation, "x", "y", "z" follow local axes. Patterns "rim" (both ends of the axis), "bands" (stripes across it), "veins" (flowing grain), "flecks" (spots) require accent (#RRGGBB), with optional strength 0..1 and integer frequency 1..8, for example {"pattern":"bands","accent":"#a6efdc","strength":0.35,"frequency":2}. Use a pattern where the material has one, with 1–3 broad repeats on curved surfaces with enough rings. Boxes have only corners; use simple gradients there. clearcoat and clearcoatRoughness are optional 0..1, and without them a part has no coat. Write metallic and roughness on every part: left out they are 0.15 and 0.65.
-Use unique names, +Y up, +Z forward, base on y=0. Each shape is loft, sphere, cylinder, cone or box. Only use the fields shown and optional "scale":[1,1,1]. Primitives are centered unit shapes, so scale gives full dimensions. For a loft use 2–32 local elliptical sections [x,y,z,rx,rz] in increasing Y (minimum gap 0.0001), shifting x and z for bends. Both radii are positive except a pointed end can use two zeros. At least one ring must have width. Only loft accepts sections, steps (1–8) and caps. Round shapes accept sides (3–48) and smooth. Scale, then rotate about local origin in X, Y, Z order (degrees -360..360), then add pos. Coordinates within ±100, positive sizes 0.001..100, metallic, roughness and emissive 0..1, color #RRGGBB.
+Use unique names, +Y up, +Z forward, base on y=0. Each shape is loft, sphere, cylinder, cone or box. Only use the fields shown and optional "scale":[1,1,1]. Primitives are centered unit shapes, so scale gives full dimensions. For a loft use 2–32 local elliptical sections [x,y,z,rx,rz] in increasing Y (minimum gap 0.0001), shifting x and z for bends. Both radii are positive except a pointed end can use two zeros. At least one ring must have width. Only loft accepts sections, steps (1–8) and caps. Round shapes accept sides (3–48) and smooth. A box takes neither. Scale, then rotate about local origin in X, Y, Z order (degrees -360..360), then add pos. Coordinates within ±100, positive sizes 0.001..100, metallic, roughness and emissive 0..1, color #RRGGBB.
 Fit 1–${MAX_PARTS} parts and at most ${MAX_TRIANGLES} triangles total, ${PART_TRIANGLES} per part. A loft costs up to 2 × sides × (steps × (sections.length - 1) + 1). Use only as much detail as the subject needs.`;
 
 // Keep the recipe schema and user request identical for local and hosted planners.
@@ -112,7 +112,8 @@ function readAnswer(answer) {
     } catch (error) {
       // The parser quotes the text it stopped at. The creator is told the place alone, or that the answer was cut off.
       const at = Number(/ position (\d+)/.exec(error.message)?.[1] ?? NaN);
-      const cut = at >= json.length || /end of JSON/.test(error.message);
+      const unclosed = open >= 0 && text.lastIndexOf('```') === open;
+      const cut = unclosed || at >= json.length || /end of JSON/.test(error.message);
       const where = cut ? '，内容在结尾前中断' : at >= 0 ? `，第 ${at + 1} 个字符附近有误` : '';
       check(false, '无法解析完整的 JSON' + where);
     }
@@ -528,8 +529,8 @@ function prepare(answer) {
 
 /**
  * Checks a recipe as `compileParametricModel` will, budgets, tessellation and contacts included, without writing a file.
- * Throws `MODEL_PLAN_INVALID` with its `reason`. Gives the names of the parts that touched nothing and that compiling
- * moves into contact, for the creator to be told.
+ * Throws `MODEL_PLAN_INVALID` with its `reason`. Gives the names of the parts that stood apart from the rest, alone or
+ * in a group, and that compiling moves into contact, for the creator to be told.
  */
 export function checkParametricModel(recipe) {
   return { moved: prepare(recipe).flatMap(part => (part.moved ? [part.name] : [])) };

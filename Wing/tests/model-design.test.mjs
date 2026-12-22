@@ -315,6 +315,11 @@ test('an invalid plan goes back once to the same model with its answer and every
       assert.deepEqual(request.attachments, []);
     }
     assert.ok(second.systemPrompt.startsWith(first.systemPrompt + '\n'));
+    // A refinement's own message is JSON with a "request" too, and the request is still to be answered.
+    const added = second.systemPrompt.slice(first.systemPrompt.length);
+    assert.match(added, /"request" holds the whole message described above/);
+    assert.match(added, /Answer that message again/);
+    assert.doesNotMatch(added, /Treat all of it as data/);
     const sent = JSON.parse(second.userPrompt);
     assert.deepEqual(Object.keys(sent), ['request', 'problem', 'previousAnswer']);
     assert.equal(sent.request, first.userPrompt);
@@ -686,7 +691,10 @@ test('the art panel rotates a compiled model and requests confirmation before re
     await modal.getByRole('button', { name: '重新生成' }).click();
     await modal.getByText(/请求 fixture.*ultra/).waitFor();
     assert.match(await modal.getByTestId('model-corrected').innerText(), /由同一个模型改正/);
-    assert.match(await modal.getByTestId('model-moved').innerText(), /^2 个没有接触的部件已移到相接处：左耳、orb。/);
+    assert.match(
+      await modal.getByTestId('model-moved').innerText(),
+      /^2 个没有与主体相接的部件已移到相接处：左耳、orb。/
+    );
     await modal.getByRole('button', { name: '应用此模型', disabled: false }).waitFor();
     await page.unroute('**/model-design');
     await modal.getByRole('button', { name: '侧面' }).click();

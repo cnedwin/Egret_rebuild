@@ -5607,7 +5607,9 @@ export default function App() {
                         byokStatus.autoFill3dModels
                           ? '已打开自动生成，做好或改完游戏后也会自动做。'
                           : '不点就不会生成，也不会扣点。'
-                      }「还原默认」换回代码里建的模型。`}
+                      }「还原默认」换回代码里建的模型${
+                        byokStatus.autoFill3dModels ? '，但下次改完游戏会再生成一次、再用点数' : ''
+                      }。`}
                     </div>
                   )}
 
@@ -7728,7 +7730,7 @@ export default function App() {
                             </label>
                             <span className="spark-choice-hint" data-testid="auto-fill-3d-models-hint">
                               {byokDraft.autoFill3dModels === true
-                                ? '每次做好或改完 3D 游戏，Wing 会用上面的 3D 服务为没有模型文件的槽位生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。'
+                                ? '3D 服务配好密钥后，每次做好或改完 3D 游戏，Wing 都会用它为没有模型文件的槽位生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。'
                                 : '默认关闭：Wing 只说明哪些槽位可以做，等你在美术面板逐个点「生成 3D 模型」才会使用你在 3D 服务的点数。'}
                             </span>
                           </>
