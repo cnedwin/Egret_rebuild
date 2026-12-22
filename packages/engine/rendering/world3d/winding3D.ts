@@ -9,6 +9,8 @@ import { mat4Compose, mat4Multiply } from './math3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { activeInstances3D, instanceEdits3D, instanceStreamRevisions3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
+import { ParticleEmitter3D } from './Particles3D.js';
+import { turnOf3D } from './turn3D.js';
 
 /** No part of the draw mirrors, or none that shows. */
 export const KEEPS_WINDING_3D = 1;
@@ -19,7 +21,7 @@ export const MIXED_WINDING_3D = 3;
 /** The bit of parts that are flat but show, a card without thickness say: they are drawn as if they did not mirror. */
 const FLAT = 4;
 
-/** Above 0 where a matrix keeps the winding, below 0 where it mirrors, 0 where it is flat. */
+/** The determinant of a place, whose sign sets the front face of a draw: below 0 where the place mirrors. */
 export function windingSign3D(m: ArrayLike<number>, o = 0): number {
   return (
     m[o]! * (m[o + 5]! * m[o + 10]! - m[o + 6]! * m[o + 9]!) -
@@ -28,27 +30,13 @@ export function windingSign3D(m: ArrayLike<number>, o = 0): number {
   );
 }
 
-/** Whether a flat matrix leaves a plane to see. One that leaves a line or a point, as scale 0 does, hides its part. */
-function spansPlane(m: ArrayLike<number>, o: number): boolean {
-  for (let column = 0; column < 3; column++) {
-    const a = o + column * 4,
-      b = o + ((column + 1) % 3) * 4;
-    if (
-      m[a + 1]! * m[b + 2]! !== m[a + 2]! * m[b + 1]! ||
-      m[a + 2]! * m[b]! !== m[a]! * m[b + 2]! ||
-      m[a]! * m[b + 1]! !== m[a + 1]! * m[b]!
-    )
-      return true;
-  }
-  return false;
-}
 /** Which kinds a run of matrices holds, one bit each. A part that is hidden counts as none. */
 function kinds(data: ArrayLike<number>, first: number, end: number, seen = 0): number {
   for (let i = first; i < end && (seen & MIXED_WINDING_3D) !== MIXED_WINDING_3D; i++) {
-    const sign = windingSign3D(data, i * 16);
-    if (sign > 0) seen |= KEEPS_WINDING_3D;
-    else if (sign < 0) seen |= TURNS_WINDING_3D;
-    else if (sign === 0 && spansPlane(data, i * 16)) seen |= FLAT;
+    const turn = turnOf3D(data, i * 16);
+    if (turn > 0) seen |= KEEPS_WINDING_3D;
+    else if (turn < 0) seen |= TURNS_WINDING_3D;
+    else if (turn === 0) seen |= FLAT;
   }
   return seen;
 }
@@ -168,8 +156,14 @@ export function showsOneSide3D(material: Material3D, topology: string): boolean 
 export function windingOf3D(mesh: Mesh3D, skinned: boolean, ahead = false): number {
   // The matrix slots of these particles hold other numbers, and a particle never mirrors.
   if (mesh instanceof GpuParticles3D) return KEEPS_WINDING_3D;
-  // In a flat place every part is flat.
-  if (!skinned && windingSign3D(ahead ? placeAhead(mesh) : mesh.matrixWorld) === 0) return KEEPS_WINDING_3D;
+  if (!skinned) {
+    const turn = turnOf3D(ahead ? placeAhead(mesh) : mesh.matrixWorld);
+    // In a flat place every part is flat.
+    if (!turn) return KEEPS_WINDING_3D;
+    // Particles left behind in the world undo the place of their emitter, its mirror too. The first is yet to come.
+    if (ahead && mesh instanceof ParticleEmitter3D && mesh.space === 'world' && !activeInstances3D(mesh))
+      return turn < 0 ? TURNS_WINDING_3D : KEEPS_WINDING_3D;
+  }
   let seen = mesh.isInstanced ? kindsOfInstances(mesh as InstancedMesh3D) : KEEPS_WINDING_3D;
   if (skinned) {
     const skeleton = mesh.skeleton!;

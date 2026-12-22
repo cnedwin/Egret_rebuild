@@ -3,6 +3,7 @@
 // no preprocessor, so each material variant is assembled from feature flags.
 // The lighting model mirrors the GLSL library in shaders3D.ts.
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
+import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
 
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -224,6 +225,11 @@ struct Object {
 @group(3) @binding(1) var<storage, read> morphData: array<vec4f>;
 `;
 
+/** Whether the parts of a draw have matrices of their own, any of which may mirror. */
+function turnsParts(f: ShaderFeatures3D): boolean {
+  return !f.billboard && (f.skinning || f.instancing || f.skinInstancing === true);
+}
+
 function vertexSource(f: ShaderFeatures3D): string {
   const inputs = ['@location(0) position: vec3f', '@builtin(vertex_index) vertexIndex: u32'];
   if (f.normal) inputs.push('@location(1) normal: vec3f');
@@ -295,6 +301,7 @@ fn bakedJoint(joint: u32, a: vec4f, b: vec4f, look: vec4f) -> mat4x4f {
     : ''
 }
 ${f.instancing && !f.gpuParticles ? INSTANCE_NORMAL_3D.wgsl : ''}
+${turnsParts(f) ? TURN_WGSL_3D : ''}
 
 @vertex
 fn vertexMain(input: VertexInput) -> VertexOutput {
@@ -427,8 +434,8 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
     // The winding is turned for object.model, and once more where every instance or bone mirrors. Where this one is not
     // the one the draw is set for, the handedness is 64 more, which tells the fragment stage: far enough that no sample
-    // beside a triangle mistakes one for the other.
-    let winding = ${!f.billboard && (f.skinning || f.instancing || f.skinInstancing) ? 'select(0.0, 64.0, sign(determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz))) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) * select(1.0, -1.0, object.normal2.w < -0.5) < 0.0)' : '0.0'};
+    // beside a triangle mistakes one for the other. A flat one is drawn as the draw is set, as a flat mesh is.
+    let winding = ${turnsParts(f) ? 'select(0.0, 64.0, egretTurn(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz)) * sign(determinant(mat3x3f(object.model[0].xyz, object.model[1].xyz, object.model[2].xyz))) * select(1.0, -1.0, object.normal2.w < -0.5) < 0.0)' : '0.0'};
     ${
       f.tangent && f.billboard
         ? /* wgsl */ `// The tangent is laid out as the corners are.
@@ -461,18 +468,40 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 function rows(fromTarget: boolean | undefined, at: string): string {
   return fromTarget ? 'vec2f(0.0, 1.0) + ' + at + ' * vec2f(1.0, -1.0)' : at;
 }
-/** Whether a hook reads the base map itself, in its own body or in a function it calls: the hooks share one module. */
+/** WGSL without its remarks, which may hold remarks of their own; a blank stands where one was. */
+function withoutRemarks(source: string): string {
+  let text = '',
+    depth = 0;
+  for (let i = 0; i < source.length; i++) {
+    const two = source.slice(i, i + 2);
+    if (two === '/*' || (depth > 0 && two === '*/')) {
+      depth += two === '/*' ? 1 : -1;
+      text += ' ';
+      i++;
+    } else if (depth > 0) continue;
+    else if (two === '//') {
+      while (i < source.length && !/[\n\v\f\r\u0085\u2028\u2029]/.test(source[i]!)) i++;
+      text += '\n';
+    } else text += source[i];
+  }
+  return text;
+}
+/**
+ * Whether a hook reads the base map itself, in its own body or in a function it calls. The three hooks of a material
+ * share one module, so a function beside any of them is there for all.
+ */
 function readsBaseMap(f: ShaderFeatures3D, hook: string): boolean {
-  const source = [f.customWgsl, f.customNormalWgsl].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''),
-    [, ...parts] = source.split(/\bfn\s+([\p{L}\p{N}_]+)/u),
+  const source = withoutRemarks([f.customVertexWgsl, f.customWgsl, f.customNormalWgsl].join('\n')),
+    [, ...parts] = source.split(/(?<!\p{XID_Continue})fn\s+(\p{XID_Continue}+)/u),
     bodies = new Map<string, string>();
   for (let i = 0; i < parts.length; i += 2) bodies.set(parts[i]!, parts[i + 1]!);
   // A set goes on to the names added while it is walked.
   const reached = new Set([hook]);
   for (const name of reached)
-    for (const word of bodies.get(name)?.match(/[\p{L}\p{N}_]+/gu) ?? []) {
+    for (const [, word, call] of bodies.get(name)?.matchAll(/(\p{XID_Continue}+)(\s*\()?/gu) ?? []) {
       if (word === 'mapTexture') return true;
-      if (bodies.has(word)) reached.add(word);
+      // A variable may have the name of a function; only a call goes on to one.
+      if (call !== undefined && bodies.has(word!)) reached.add(word!);
     }
   return false;
 }

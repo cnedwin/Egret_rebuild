@@ -3,6 +3,7 @@
 // One vertex and one fragment source are specialized through #define lists,
 // so every material variant shares the same attribute and uniform contract.
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
+import { TURN_GLSL_3D } from '../../rendering/world3d/turn3D.js';
 
 /** Fixed vertex attribute locations shared by every program and vertex array. */
 export const ATTRIBUTE_LOCATIONS_3D = Object.freeze({
@@ -179,6 +180,9 @@ uniform vec4 uCustom[4];
 #if defined(USE_INSTANCING) && !defined(GPU_PARTICLES)
 ${INSTANCE_NORMAL_3D.glsl}
 #endif
+#if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
+${TURN_GLSL_3D}
+#endif
 void main() {
     vec3 position = aPosition;
     #ifdef USE_NORMAL
@@ -298,10 +302,10 @@ void main() {
     vUv1 = aUv1;
     // The winding is turned for uModel, and once more where every instance or bone mirrors. Where this one's is not the
     // one the draw is set for, the handedness is 64 more, which tells the fragment stage: far enough that no sample
-    // beside a triangle mistakes one for the other.
+    // beside a triangle mistakes one for the other. A flat one is drawn as the draw is set, as a flat mesh is.
     float winding = 0.0;
     #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
-    if (sign(determinant(mat3(model))) * sign(determinant(mat3(uModel))) * (uLines < -0.5 ? -1.0 : 1.0) < 0.0) winding = 64.0;
+    if (egretTurn(mat3(model)) * sign(determinant(mat3(uModel))) * (uLines < -0.5 ? -1.0 : 1.0) < 0.0) winding = 64.0;
     #endif
     #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
     // The tangent is laid out as the corners are.
