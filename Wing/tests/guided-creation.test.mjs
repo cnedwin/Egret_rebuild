@@ -6,24 +6,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test, { after } from 'node:test';
+import test from 'node:test';
 import { creatorChoices } from '../server/agent-orchestrator.mjs';
 import { readAgentEvent } from '../server/local-agents.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { GuidedCreation, cleanSvg, hasTransparentEdges } from '../server/guided-creation.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { noteFrequency, readScore, renderScoreWav } from '../server/score-synth.mjs';
+import { isolateAgentDiscovery } from './wing-with-agent.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures of a project to work on and of a game an agent writes.
 const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const BRIEF = '一个在海湾退潮时拾贝壳的小游戏，躲开涨潮的浪花';
 
-// No agent installed on this machine may run here: PATH and LOCALAPPDATA name an empty folder for the whole file.
-const emptyFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-guided-none-'));
-process.env.PATH = emptyFolder;
-process.env.LOCALAPPDATA = emptyFolder;
-after(() => fs.rmSync(emptyFolder, { recursive: true, force: true }));
+isolateAgentDiscovery();
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));

@@ -8,7 +8,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
-import test, { after } from 'node:test';
+import test from 'node:test';
 import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { autoBones, motionDirection, motionLead, bindPortrait } from '../server/character-motion.mjs';
 import { AgentOrchestrator, creatorChoices } from '../server/agent-orchestrator.mjs';
@@ -25,6 +25,7 @@ import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
 import { referenceGuard } from '../server/design-folder.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
+import { isolateAgentDiscovery } from './wing-with-agent.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures: a game the AI is said to have written, and a project to edit.
@@ -32,11 +33,7 @@ const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const FISHING_BRIEF =
   '一个写实3D加二次元渲染的游戏，玩家在海边开船到处移动，海里随机出现一些鱼口，玩家下网有概率捞到鱼，鱼的种类很多，由低到高，还有收集系统和成就系统。';
 
-// No agent installed on this machine may run here: PATH and LOCALAPPDATA name an empty folder for the whole file.
-const emptyFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ai-none-'));
-process.env.PATH = emptyFolder;
-process.env.LOCALAPPDATA = emptyFolder;
-after(() => fs.rmSync(emptyFolder, { recursive: true, force: true }));
+const emptyFolder = isolateAgentDiscovery();
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
