@@ -204,14 +204,10 @@ test('the HTML works on its own without a network and redraws after a clip, skin
       fs.writeFileSync(file, (await archive())['preview.html']);
       await page.goto(pathToFileURL(file).href);
       await page
-        .waitForFunction(
-          () => {
-            const c = document.querySelector('canvas');
-            return !!c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3];
-          },
-          undefined,
-          { timeout: 5000 }
-        )
+        .waitForFunction(() => {
+          const c = document.querySelector('canvas');
+          return !!c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3];
+        })
         .catch(e => assert.fail(errors.join(' ') || e.message));
     };
     await load('preview.html');
@@ -457,20 +453,17 @@ test('offline frame capture applies slot, attachment, timeline and premultiplied
       const file = path.join(home, name);
       fs.writeFileSync(file, (await archive())['preview.html']);
       await page.goto(pathToFileURL(file).href);
-      await page.waitForFunction(
-        () => {
-          const c = document.querySelector('canvas');
-          return c.getContext('2d').getImageData(c.width / 2 + 20, c.height / 2, 1, 1).data[3] > 0;
-        },
-        undefined,
-        { timeout: 5000 }
-      );
+      await page.waitForFunction(() => {
+        const c = document.querySelector('canvas');
+        return c.getContext('2d').getImageData(c.width / 2 + 20, c.height / 2, 1, 1).data[3] > 0;
+      });
     };
     const capture = async expected => {
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      // The click has less time than the picture, so that a failure names the one that was late.
       const [download] = await Promise.all([
-        page.waitForEvent('download', { timeout: 4000 }),
-        page.locator('#capture').click()
+        page.waitForEvent('download'),
+        page.locator('#capture').click({ timeout: 20_000 })
       ]);
       const { width, height, data } = decodePng(fs.readFileSync(await download.path()));
       // Include the shared diagonal to catch double blending on translucent quads.

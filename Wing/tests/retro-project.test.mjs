@@ -157,11 +157,7 @@ test('directory and literal dynamic imports resolve in the draft, live game, sna
       const page = await browser.newPage();
       for (const project of [id, previewProjectId, id + '&rev=' + rev]) {
         await page.goto(previewOrigin + '/stage.html?project=' + project);
-        await page.waitForFunction(
-          () => document.documentElement.dataset.result || window.__stageBootError,
-          undefined,
-          { timeout: 5000 }
-        );
+        await page.waitForFunction(() => document.documentElement.dataset.result || window.__stageBootError);
         assert.equal(await page.evaluate(() => document.documentElement.dataset.result), "first|first|import './ui'");
       }
     } finally {

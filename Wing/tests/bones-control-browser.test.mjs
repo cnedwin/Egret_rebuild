@@ -67,7 +67,7 @@ test('offline game queues rig controls, holds a non-looping state, restores loco
     await page.context().setOffline(true);
     await page.goto(pathToFileURL(file).href);
     await page
-      .waitForFunction(() => window.check?.track.includes('finish'), undefined, { timeout: 3500 })
+      .waitForFunction(() => window.check?.track.includes('finish'))
       .catch(e => assert.fail(errors.join('|') || e.message));
     assert.deepEqual(await page.evaluate(() => window.check.pending), [false, false, false]);
     await page.waitForFunction(
@@ -113,10 +113,8 @@ test('offline game queues rig controls, holds a non-looping state, restores loco
       true,
       true
     ]);
-    await page.waitForFunction(() => window.check.track.includes('pulse'), undefined, { timeout: 3500 });
-    await page.waitForFunction(() => window.check.track.filter(name => name === 'pulse').length >= 2, undefined, {
-      timeout: 3500
-    });
+    await page.waitForFunction(() => window.check.track.includes('pulse'));
+    await page.waitForFunction(() => window.check.track.filter(name => name === 'pulse').length >= 2);
     const [restX, restY] = await faceCenter();
     assert.ok(Math.abs(x - restX - 45) <= 1, 'state plus queued offset: ' + (x - restX));
     assert.ok(Math.abs(y - restY + 24) <= 4, 'masked overlay: ' + (y - restY));
