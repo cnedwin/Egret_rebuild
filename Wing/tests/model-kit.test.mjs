@@ -2,8 +2,11 @@
 // Wing's modeling kit, the file a 3D game is given as src/kit/model3d.ts, and the check Wing makes of a game's models.
 // The kit is run here as a game runs it, against the engine Wing serves: '@egret/3d' is the vendored build.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import { registerHooks } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -1291,4 +1294,818 @@ test('template actors build without model files and both Moyu coats articulate a
     );
   }
   for (const model of [salvager.object(), tower.object()]) assert.ok(hasMesh(model), model.name);
+});
+
+// ---- Kit version 5: any geometry as a part, limits that say so, sweeps, plates, surfaces, tints and creases ----
+
+/** How many edges of a mesh are not shared by two faces running opposite ways: 0 for a closed one. */
+function openEdges(points) {
+  const at = i => [0, 1, 2].map(k => Math.round(points[i + k] * 1e5) + 0).join();
+  const edges = new Map();
+  for (let i = 0; i < points.length; i += 9)
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [at(i + k * 3), at(i + ((k + 1) % 3) * 3)];
+      if (a !== b) edges.set(a + '|' + b, (edges.get(a + '|' + b) ?? 0) + 1);
+    }
+  let open = 0;
+  for (const [edge, count] of edges) if (edges.get(edge.split('|').reverse().join('|')) !== count) open++;
+  return open;
+}
+
+/** The least a part's drawn normals agree with its faces: 1 when each points straight out of its face. */
+function leastAgreement({ positions: p, normals: n }) {
+  let least = 1;
+  for (let i = 0; i < p.length; i += 9) {
+    const u = [0, 1, 2].map(k => p[i + 3 + k] - p[i + k]);
+    const v = [0, 1, 2].map(k => p[i + 6 + k] - p[i + k]);
+    const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const size = Math.hypot(...face);
+    if (size > 1e-9)
+      for (let c = 0; c < 9; c += 3)
+        least = Math.min(least, (face[0] * n[i + c] + face[1] * n[i + c + 1] + face[2] * n[i + c + 2]) / size);
+  }
+  return least;
+}
+
+let made = 0;
+/** What the kit built of `make`: its kind and what Wing reads of it. */
+function make(build, options) {
+  const kind = kit.defineModel(`kit-5-${made++}`, build, options);
+  return { kind, ...built(kind) };
+}
+
+const square = [
+  [-0.5, -0.5],
+  [0.5, -0.5],
+  [0.5, 0.5],
+  [-0.5, 0.5]
+];
+const circle = (x, y, r, sides = 12) =>
+  Array.from({ length: sides }, (_, i) => [
+    x + r * Math.cos((i / sides) * 2 * Math.PI),
+    y + r * Math.sin((i / sides) * 2 * Math.PI)
+  ]);
+
+test('any geometry of the engine is a part, whatever made it, and is itself left as it was', () => {
+  const curve = new E.CatmullRomCurve3D([
+    [0, 0, 0],
+    [0.4, 0.5, 0],
+    [0, 1, 0.3]
+  ]);
+  const head = E.sdfUnion([E.sdfSphere(0.3), E.sdfCapsule([0, 0, 0], [0, 0, 0.5], 0.1)], { smooth: 0.1 });
+  const geometries = {
+    own: E.createGeometry3D({
+      positions: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+      indices: [0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3]
+    }),
+    sphere: E.createSphereGeometry3D({ radius: 0.5, widthSegments: 24, heightSegments: 16 }),
+    torus: E.createTorusGeometry3D(),
+    tube: E.createTubeGeometry3D(curve),
+    lathe: E.createLatheGeometry3D([
+      [0, 0],
+      [0.4, 0.2],
+      [0.3, 0.8],
+      [0, 1]
+    ]),
+    sdf: E.createSdfGeometry3D(head, { triangles: 1200 }),
+    merged: E.mergeGeometries3D([E.createBoxGeometry3D(), E.createSphereGeometry3D()])
+  };
+  for (const [name, geometry] of Object.entries(geometries)) {
+    const count = (geometry.index?.count ?? geometry.getAttribute('position').count) / 3;
+    const before = structuredClone(['position', 'normal', 'color', 'uv'].map(key => geometry.getAttribute(key)?.data));
+    const { kind, parts } = make(m => {
+      m.mesh(name, geometry, { color: 0x336699 });
+      m.mesh('again', geometry).scale(2, 0.5, 1).turn(30, 40, 50).at(3, 0, 0);
+    });
+    assert.equal(kind.triangles, count * 2, name);
+    assert.deepEqual([parts[0].name, parts[0].positions.length], [name, count * 9]);
+    assert.equal(parts[0].normals.length, count * 9, 'its own normals are what is drawn');
+    assert.equal(Boolean(parts[0].uvs), Boolean(geometry.getAttribute('uv')), name);
+    assert.deepEqual(
+      ['position', 'normal', 'color', 'uv'].map(key => geometry.getAttribute(key)?.data),
+      before,
+      `${name} is as it was`
+    );
+  }
+  // A kit shape beside it joins the same mesh, and the shared corners stay shared.
+  const { kind } = make(m => {
+    m.mesh('ball', geometries.sphere);
+    m.box(1, 1, 1, 0xff0000).at(2);
+  });
+  const [mesh, ...more] = kind.object().children;
+  assert.equal(more.length, 0);
+  assert.equal(mesh.geometry.getAttribute('position').count, geometries.sphere.getAttribute('position').count + 36);
+  assert.equal(mesh.geometry.index.count, geometries.sphere.index.count + 36);
+});
+
+test('a part of any geometry is turned, sized, mirrored, copied and ringed with its normals, colours and uvs', () => {
+  const torus = E.createTorusGeometry3D({ radius: 0.5, tube: 0.2, radialSegments: 16, tubularSegments: 32 });
+  const corners = torus.getAttribute('position').count;
+  const colors = Float32Array.from({ length: corners * 3 }, (_, i) => (i % 3) / 2);
+  torus.setAttribute('color', new E.Attribute3D(colors, 3));
+  const { parts } = make(
+    m => {
+      const ring = m.mesh('plain', torus);
+      m.copy(ring).scale(3, 1, 0.5).turn(20, 30, 40).name('stretched');
+      m.mirror('x', m.copy(ring).turn(0, 30, 0).at(2, 0, 0)).name('mirrored');
+      m.copy(ring).scale(-1, 1, 1).name('turned over by its scale');
+      m.ring(3, 4, () => m.copy(ring)).name('ringed');
+      m.copy(ring).color(0x808080).name('tinted');
+    },
+    { shade: 0 }
+  );
+  const plain = parts[0];
+  assert.ok(leastAgreement(plain) > 0.9, 'the engine’s normals');
+  for (const part of parts) {
+    assert.ok(volume(part.positions) > 0, `${part.name} faces out`);
+    assert.ok(leastAgreement(part) > 0.6, `${part.name}: ${leastAgreement(part)}`);
+    for (let i = 0; i < part.normals.length; i += 3)
+      close(Math.hypot(part.normals[i], part.normals[i + 1], part.normals[i + 2]), 1, part.name, 1e-5);
+  }
+  close(volume(parts[1].positions), volume(plain.positions) * 1.5, 'three times as wide, half as deep', 1e-5);
+  // The same triangles, their second and third corners changed about: what they carry goes with them.
+  const mirrored = parts.find(part => part.name === 'mirrored');
+  assert.deepEqual([...mirrored.uvs.subarray(2, 4)], [...plain.uvs.subarray(4, 6)]);
+  const tinted = parts.at(-1);
+  const grey = ((0x80 / 255 + 0.055) / 1.055) ** 2.4;
+  for (let i = 0; i < 9; i++) close(tinted.colors[i], plain.colors[i] * grey, 'the colour times the corners’', 1e-6);
+});
+
+test('parts of one material of the game share a mesh, and it keeps its maps', () => {
+  const brass = E.createStandardMaterial3D({ color: [0.8, 0.5, 0.2], roughness: 0.3, metallic: 1 });
+  const glass = E.createStandardMaterial3D({ transparent: true, opacity: 0.4 });
+  const sphere = E.createSphereGeometry3D();
+  const { kind, parts, meshes, notes } = make(m => {
+    m.mesh('bowl', sphere, { material: brass });
+    m.box(1, 1, 1, 0xffffff).at(3).material(brass).name('foot');
+    m.mesh('dome', sphere, { material: glass }).at(6);
+    m.mesh('knob', sphere, { material: 'metal', color: 0x112233 }).at(9);
+    m.prism(1, 1, 0x445566).at(12).name('post');
+    m.box(1, 1, 1, 0xff0000).at(15).material(brass).name('red');
+  });
+  const drawn = kind.object().children;
+  assert.equal(meshes, 4);
+  assert.deepEqual(
+    drawn.map(mesh => mesh.material === brass || mesh.material === glass),
+    [true, true, false, false]
+  );
+  assert.equal(drawn[0].geometry.getAttribute('color'), undefined, 'a material that reads no colours is given none');
+  assert.deepEqual(
+    parts.map(part => part.own),
+    [true, true, true, true, false, true]
+  );
+  assert.deepEqual(parts[0].surface, { roughness: brass.roughness, metallic: brass.metallic });
+  assert.deepEqual(
+    [...parts[0].colors.subarray(0, 3)].map(value => Math.round(value * 100) / 100),
+    [0.8, 0.5, 0.2],
+    'the sheet of models draws the colour of the material'
+  );
+  assert.deepEqual(notes, [
+    'the colours of a part do not show under a material of its own without { vertexColors: true } (red)'
+  ]);
+  // Back to a finish of the kit.
+  assert.equal(make(m => m.mesh('a', sphere, { material: brass, uvs: false }).material('gem')).parts[0].own, false);
+});
+
+test('a geometry the kit cannot take is refused with what to do instead', () => {
+  const m = new kit.ModelBuilder();
+  const plane = E.createPlaneGeometry3D();
+  const refused = [
+    [() => m.mesh(plane), /needs the part's name/],
+    [() => m.mesh('a'), /'a' needs a Geometry3D/],
+    [() => m.mesh('a', { positions: [0, 0, 0] }), /createGeometry3D\(\{ positions, indices \}\)/],
+    [() => m.mesh('a', E.sdfSphere(1)), /createSdfGeometry3D\(shape\)/],
+    [() => m.mesh('a', new E.Mesh3D(plane, E.createStandardMaterial3D())), /the \.geometry of that/],
+    [() => m.mesh('a', E.createGeometry3D({ positions: [0, 0, 0, 1, 1, 1], topology: 'lines' })), /made of lines/],
+    [() => m.mesh('a', new E.Geometry3D()), /no positions/]
+  ];
+  const skinned = E.createPlaneGeometry3D();
+  const count = skinned.getAttribute('position').count;
+  skinned.setAttribute('joints', new E.Attribute3D(new Uint16Array(count * 4), 4));
+  skinned.setAttribute('weights', new E.Attribute3D(new Float32Array(count * 4).fill(0.25), 4));
+  refused.push([() => m.mesh('a', skinned), /is skinned/]);
+  for (const [build, message] of refused) assert.throws(build, message);
+  assert.equal(m.partsOf().length, 0, 'nothing of what was refused is in the model');
+  assert.throws(() => m.mesh('a', plane, { material: 'stone' }), /no material stone: matte, metal or gem/);
+  assert.throws(() => m.mesh('a', plane, { smooth: 200 }), /0 to 180/);
+});
+
+test('a sheet paints a part of any geometry but one with uvs or a material of its own, which still counts in the outline', async () => {
+  const sphere = E.createSphereGeometry3D({ radius: 0.3 });
+  const bare = E.createSphereGeometry3D({ radius: 0.3 }).removeAttribute('uv');
+  const enamel = E.createStandardMaterial3D({ color: [0, 1, 0] });
+  const { kind, parts } = make(m => {
+    m.box(0.6, 1.4, 0.4, 0x777777).ground().name('body');
+    m.mesh('bare', bare, { color: 0x888888 }).at(0, 1.5, 0);
+    m.mesh('uvs', sphere, { color: 0xff0000 }).at(0.5, 1, 0);
+    m.mesh('own', sphere, { material: enamel }).at(-0.5, 1.9, 0);
+  });
+  assert.equal(await kind.paint(sheetPixels()), true);
+  const [first, second] = kind.object().children;
+  const { width } = kind.painting.texture.source;
+  assert.equal(second.material, enamel);
+  assert.equal(enamel.map, undefined, 'the material of the game is not painted');
+  assert.equal(first.material.map, kind.painting.texture);
+  assert.ok(!first.geometry.index, 'each triangle takes the view it faces');
+  const [uv, color] = ['uv', 'color'].map(key => first.geometry.getAttribute(key));
+  let at = 0;
+  for (const part of parts.slice(0, 3)) {
+    const corners = part.positions.length / 3;
+    const white = part.name === 'uvs';
+    for (let i = at; i < at + corners; i++) {
+      assert.equal(
+        uv.data[i * 2] > (width - 4) / width,
+        white,
+        `${part.name} lies on the ${white ? 'white' : 'drawing'}`
+      );
+      if (white) assert.ok(color.data[i * 3] > 0.5 && color.data[i * 3 + 1] === 0, 'its own colour stays');
+    }
+    at += corners;
+  }
+  assert.equal(at, first.geometry.getAttribute('position').count);
+  // The outline reaches to the part that is not painted: its top, 2.2, is where the sheet's top lies.
+  const [, top] = kind.painting.uvs([0, 2.2, 0.1, 0.01, 2.2, 0.1, 0, 2.19, 0.1]);
+  const [, foot] = kind.painting.uvs([0, 0, 0.1, 0.01, 0, 0.1, 0, 0.01, 0.1]);
+  assert.ok(foot - top > 0.5);
+  const { kind: none } = make(m => m.mesh('own', sphere, { material: enamel }));
+  const { warn } = console;
+  console.warn = () => {};
+  try {
+    assert.equal(await none.paint(sheetPixels()), false);
+  } finally {
+    console.warn = warn;
+  }
+  assert.match(built(none).sheetError, /nothing to paint/);
+});
+
+test("what Wing reads of a kind says the kit's version, what was altered and what is meant to be inside", () => {
+  const entry = make(m => {
+    m.prism(0.4, 1, 0x88aacc, 12).ground().name('glass');
+    m.ball(0.1, 0xffcc66).at(0, 0.5, 0).glow().inside().name('flame');
+  });
+  assert.equal(entry.version, 5);
+  assert.deepEqual(entry.notes, []);
+  assert.deepEqual(entry.kind.notes, []);
+  assert.deepEqual(
+    entry.parts.map(part => [part.name, part.inside, part.own, 'normals' in part, 'uvs' in part]),
+    [
+      ['glass', false, false, false, false],
+      ['flame', true, false, false, false]
+    ]
+  );
+  assert.equal(entry.parts[0].positions, entry.parts[0].positions, 'worked out once');
+});
+
+test('shapes are as round as asked, up to limits the notes name, and what asked for less is as version 4 made it', () => {
+  const { parts, notes } = make(m => {
+    m.prism(1, 1, 0, 64);
+    m.limb([0, 0, 0], [0, 1, 0], 0.1, 0, { sides: 24 });
+    m.ball(1, 0, 4);
+    m.rock(1, 1, 1, 0, { corners: 40 });
+  });
+  assert.deepEqual(notes, []);
+  assert.deepEqual(
+    parts.slice(0, 3).map(part => part.positions.length / 9),
+    [64 * 4, 24 * 4, 5120]
+  );
+  const over = make(m => {
+    m.taper(1, 0.5, 1, 0, 500).name('post');
+    m.ball(1, 0, 9).name('head');
+    m.dome(1, 0, 2).name('cap');
+    m.rock(1, 1, 1, 0, { corners: 100 });
+    m.lathe(
+      square.map(([x, y]) => [x + 0.5, y]),
+      0,
+      NaN
+    ).name('vase');
+    m.box(1, 1, 1, 0, { bevel: 0.6 });
+  });
+  assert.deepEqual(over.notes, [
+    'taper asked for sides 500 and was made with 96 (post)',
+    'ball asked for detail 9 and was made with 4 (head)',
+    'dome asked for sides 2 and was made with 4 (cap)',
+    'rock asked for corners 100 and was made with 48',
+    'lathe asked for sides NaN and was made with 3 (vase)',
+    'box asked for a bevel of 0.6 and was made with 0.45'
+  ]);
+  // Every shape of version 4, by what that kit made of these same calls: corners, normals and colours.
+  const old = make(m => {
+    const base = m.box(1, 0.4, 0.8, 0x8d9099, { bevel: 0.05 }).ground();
+    const post = m.prism(0.3, 1, 0x7a5236, 16).on(base);
+    m.taper(0.4, 0.2, 0.5, 0xc9a24a).on(post).turn(0, 15, 0).smooth();
+    m.cone(0.3, 0.4, 0x3a6ea5, 9).beside(post, 'left').material('metal');
+    m.ball(0.3, 0xf2d3ad, 2).smooth(40).beside(post, 'right').sink();
+    m.dome(0.4, 0x2b3445, 16).at(0, 3, 0);
+    m.wedge(1, 0.4, 0.6, 0xff0000, { ridge: 'back' }).at(2, 1, 0).scale(1, -1, 1);
+    m.mirror('z', m.limb([0.2, 1, 0.3], [0.7, 1.4, 0.6], 0.1, 0x00ff00, { end: 0.05, sides: 12 }).smooth());
+    m.loft(
+      [
+        [0, 0, 0, 0.3, 0.2],
+        [0.1, 0.5, 0, 0.4, 0.3],
+        [0, 1, 0, 0, 0]
+      ],
+      0x123456
+    ).at(-2, 1, 0);
+    m.lathe(
+      [
+        [0.1, 0],
+        [0.5, 0.3],
+        [0.2, 0.9]
+      ],
+      0x654321,
+      16
+    ).at(-3, 1, 0);
+    m.extrude(
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0.5, 0.4],
+        [0, 1]
+      ],
+      0.2,
+      0xabcdef
+    )
+      .turn(0, 0, 30)
+      .at(3, 2, 0);
+    m.rock(1, 0.7, 0.9, 0x999999, { seed: 5, corners: 24 }).at(0, 0.5, 3).glow();
+    m.ring(5, 1.5, i => m.box(0.1, 0.1 + i / 20, 0.1, 0x222222));
+    m.tube(
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0]
+      ],
+      0.08,
+      0x777777,
+      6
+    ).move(0, 0, -2);
+    m.all().turn(0, 180, 0);
+  });
+  const hash = createHash('sha256');
+  for (const part of old.parts)
+    for (const values of [part.positions, part.normals ?? [], part.colors])
+      hash.update(Int32Array.from(values, value => Math.round(value * 1e5)));
+  assert.deepEqual(old.notes, []);
+  assert.equal(hash.digest('hex'), '134953071c12eedc909e91b39870774e3bdebf3dd3d513b295e55d2eff09cafe');
+});
+
+test('a game moved from an earlier kit keeps the limits its models were made with, and its notes say how to lift them', async t => {
+  const { modelKitSource } = await import('../server/model-kit.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-kit-limits-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'model3d.ts');
+  fs.writeFileSync(file, modelKitSource({ earlierLimits: true }));
+  const held = await import(pathToFileURL(file).href);
+  const kind = held.defineModel('kit-5-earlier', m => {
+    m.prism(1, 1, 0, 24).name('dial');
+    m.limb([0, 0, 0], [0, 1, 0], 0.1, 0, { sides: 14 }).name('arm');
+    m.ball(1, 0, 3).name('head');
+    m.tube(
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0]
+      ],
+      0.1,
+      0,
+      16
+    );
+  });
+  assert.equal(kind.triangles, 16 * 4 + 12 * 4 + 320 + (2 * 12 * 4 + 20));
+  assert.equal(
+    kind.notes[0],
+    'prism asked for sides 24 and was made with 16, the most of the kit it was built with: EARLIER_LIMITS in the kit lifts it (dial)'
+  );
+  assert.equal(kind.notes.length, 4);
+});
+
+test('a template whose kit Wing wrote is moved to this one without a triangle of its models changing', async t => {
+  const { MODEL_KIT_FILE, modelKitSource, writeModelKit } = await import('../server/model-kit.mjs');
+  const game = path.join(wingDir, 'games', 'last-fogbell');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-kit-template-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  /** The belfry of the template in a folder: its lamp room was asked for more sides than its kit made. */
+  const belfry = async root => {
+    const { tower } = await import(pathToFileURL(path.join(root, 'src', 'models.ts')).href);
+    const { parts } = built(tower);
+    return parts.map(({ name, positions, colors }) => ({ name, positions: [...positions], colors: [...colors] }));
+  };
+  const before = await belfry(game);
+  for (const name of ['moved', 'lifted'])
+    fs.cpSync(path.join(game, 'src'), path.join(dir, name, 'src'), { recursive: true });
+  assert.equal(writeModelKit(path.join(dir, 'moved'), { mode: '3d' }), true, 'its kit is one Wing wrote');
+  assert.deepEqual(await belfry(path.join(dir, 'moved')), before);
+  fs.writeFileSync(path.join(dir, 'lifted', ...MODEL_KIT_FILE.split('/')), modelKitSource());
+  const lifted = await belfry(path.join(dir, 'lifted'));
+  const triangles = parts => parts.reduce((sum, part) => sum + part.positions.length / 9, 0);
+  assert.ok(triangles(lifted) > triangles(before), 'what the line in the kit holds back');
+});
+
+test('an outline is swept along a curve without a crack or a flip, turned, sized and closed on itself', () => {
+  const spiral = Array.from({ length: 14 }, (_, i) => [Math.cos(i / 2), i / 4, Math.sin(i / 2)]);
+  const hoop = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), 0, Math.sin((i * Math.PI) / 4)]);
+  const flat = square.map(([x, y]) => [x * 0.3, y * 0.1]);
+  const { parts, notes } = make(m => {
+    m.sweep(flat, spiral, 0, { twist: 200 }).name('twisted ribbon');
+    m.sweep(
+      0.2,
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+        [0.5, 1.5, 0]
+      ],
+      0,
+      { scale: 0 }
+    ).name('horn');
+    m.sweep(flat, hoop, 0, { closed: true, twist: 180 }).name('hoop');
+    m.sweep(
+      square,
+      [
+        [0, 0, 0],
+        [0, 0, 3]
+      ],
+      0,
+      { steps: 1 }
+    ).name('beam');
+    m.sweep(
+      square.map(([x, y]) => [x / 5, y / 5]),
+      [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 0, 1]
+      ],
+      0,
+      { steps: 1 }
+    ).name('corner');
+    m.sweep(
+      0.1,
+      [
+        [0, 0, 0],
+        [0, 0, 1],
+        [0, 0, 2]
+      ],
+      0,
+      { scale: [1, [2, 1], 0.5], twist: share => share * 90 }
+    );
+  });
+  for (const part of parts) {
+    assert.equal(openEdges(part.positions), 0, `${part.name} is closed`);
+    assert.ok(volume(part.positions) > 0, `${part.name} faces out`);
+  }
+  assert.deepEqual(notes, []);
+  const beam = parts.find(part => part.name === 'beam');
+  close(volume(beam.positions), 3, 'a straight sweep holds its outline times its length', 1e-6);
+  assert.equal(beam.positions.length / 9, 12, 'and spends no triangle on it');
+  close(volume(parts[4].positions), 0.08, 'a mitred corner keeps the bar as thick', 1e-6);
+  const m = new kit.ModelBuilder();
+  for (const [args, message] of [
+    [[square, [[0, 0, 0]]], /two points or more/],
+    [
+      [
+        square,
+        [
+          [0, 0, 0],
+          [0, 0, 0],
+          [1, 0, 0]
+        ]
+      ],
+      /are the same/
+    ],
+    [
+      [
+        square,
+        [
+          [0, 0, 0],
+          [1, 0, 0],
+          [0.5, 0, 0]
+        ],
+        0,
+        { steps: 1 }
+      ],
+      /turns back on itself/
+    ],
+    [
+      [
+        [
+          [0, 0],
+          [1, 1],
+          [1, 0],
+          [0, 1]
+        ],
+        [
+          [0, 0, 0],
+          [1, 0, 0]
+        ]
+      ],
+      /crosses itself/
+    ],
+    [
+      [
+        square,
+        [
+          [0, 0, 0],
+          [1, 0, 0]
+        ],
+        0,
+        { scale: -1 }
+      ],
+      /scale above 0/
+    ],
+    [[square, hoop, 0, { closed: true, twist: 45 }], /must end as it starts/],
+    [[square, hoop, 0, { twist: [0, 10] }], /each of its 8 points/],
+    [[0.1, hoop, 0, { steps: 256, sides: 96 }], /over 20000/],
+    [
+      [
+        square,
+        [
+          [0, 0, 0],
+          [0, 1, 0]
+        ],
+        0,
+        { up: [0, 1, 0] }
+      ],
+      /up points along/
+    ]
+  ])
+    assert.throws(() => m.sweep(...args), message);
+});
+
+test('an extrusion takes holes and a bevel, flat or round, and says when the bevel had no room', () => {
+  const holes = [circle(0, 0, 0.2), circle(0.35, 0.35, 0.08), [...circle(-0.35, 0.35, 0.08)].reverse()];
+  const areaOf = (r, sides = 12) => (sides / 2) * r * r * Math.sin((2 * Math.PI) / sides);
+  const { parts, notes } = make(m => {
+    m.extrude(square, 0.2, 0, { holes }).name('plain');
+    m.extrude(square, 0.2, 0, { holes, bevel: 0.02 }).name('cut');
+    m.extrude([...square].reverse(), 0.2, 0, { holes, bevel: 0.03, steps: 4 }).name('round');
+    m.extrude(square, 0.2, 0, { holes: [circle(0, 0, 0.46, 24)], bevel: 0.09 }).name('thin');
+  });
+  for (const part of parts) assert.equal(openEdges(part.positions), 0, `${part.name} is closed`);
+  close(volume(parts[0].positions), 0.2 * (1 - areaOf(0.2) - 2 * areaOf(0.08)), 'the plate less its holes', 1e-6);
+  const volumes = parts.slice(0, 3).map(part => volume(part.positions));
+  assert.ok(volumes[0] > volumes[1] && volumes[1] > volumes[2]);
+  assert.ok(leastAgreement(parts[2]) > 0.8);
+  assert.equal(notes.length, 1);
+  assert.match(
+    notes[0],
+    /extrude asked for a bevel of 0\.09 and was made with 0\.\d+, the most its shape has room for \(thin\)/
+  );
+  const m = new kit.ModelBuilder();
+  assert.throws(() => m.extrude(square, 1, 0, { holes: [circle(0.45, 0, 0.2)] }), /cross each other or its outline/);
+  assert.throws(() => m.extrude(square, 1, 0, { holes: [circle(3, 0, 0.2)] }), /hole 1 of an extrusion reaches out/);
+  assert.throws(
+    () => m.extrude(square, 1, 0, { holes: [circle(0, 0, 0.4), circle(0, 0, 0.1)] }),
+    /lies in another hole/
+  );
+  // A grille of a hundred round holes is a plate as any other, and quick.
+  const many = Array.from({ length: 100 }, (_, i) =>
+    circle(((i % 10) - 4.5) / 10, (Math.floor(i / 10) - 4.5) / 10, 0.03)
+  );
+  const grille = make(m => m.extrude(square, 0.1, 0, { holes: many })).parts[0];
+  assert.equal(openEdges(grille.positions), 0);
+  close(volume(grille.positions), 0.1 * (1 - 100 * areaOf(0.03)), 'a grille', 1e-6);
+});
+
+test('a ring stands about any axis, its first piece at the top', () => {
+  const at = axis => {
+    const m = new kit.ModelBuilder();
+    const pieces = [];
+    m.ring(
+      4,
+      2,
+      () => {
+        const spoke = m.box(0.2, 1, 0.2, 0);
+        pieces.push(spoke);
+        return spoke;
+      },
+      { axis }
+    );
+    return pieces.map(piece => piece.middle.map(value => Math.round(value * 1000) / 1000 + 0));
+  };
+  assert.deepEqual(at('z'), [
+    [0, 2, 0],
+    [-2, 0, 0],
+    [0, -2, 0],
+    [2, 0, 0]
+  ]);
+  assert.deepEqual(at('x'), [
+    [0, 2, 0],
+    [0, 0, 2],
+    [0, -2, 0],
+    [0, 0, -2]
+  ]);
+  assert.deepEqual(at([0, 0, 5]), at('z'));
+  assert.deepEqual(at('y'), at(undefined));
+  assert.throws(() => at('w'), /no axis w/);
+  assert.throws(() => at([0, 0, 0]), /ring has no side \[0,0,0\]/);
+  const m = new kit.ModelBuilder();
+  const [, side] = [0, 1].map(i =>
+    m.ring(4, 1, k => (k === i ? m.box(0.2, 1, 0.2, 0) : m.box(0.1, 0.1, 0.1, 0)), { axis: 'z' })
+  );
+  assert.ok(side.width > 2, 'each piece is turned with the ring');
+});
+
+test('a part is set on the surface another shows from a side, turned to it, or the miss is explained', () => {
+  const m = new kit.ModelBuilder();
+  const head = m.ball(1, 0, 3).at(5, 2, 0).name('head');
+  const eye = m.box(0.1, 0.1, 0.1, 0).onto(head, { from: 'front', at: { x: 0.5, y: 0.3 } });
+  close(eye.middle[0], 5.5, 'beside the middle of the head');
+  close(eye.middle[1], 2.3, 'and above it');
+  close(eye.box.min[2], Math.sqrt(1 - 0.25 - 0.09), 'its back on the skin', 0.01);
+  const pressed = m.box(0.1, 0.1, 0.1, 0).onto(head, { from: 'front', at: { x: 0.5, y: 0.3 }, sink: 0.04 });
+  close(eye.middle[2] - pressed.middle[2], 0.04, 'pressed in');
+  // Turned: the horn's axis runs out from the middle of the ball.
+  const horn = m.prism(0.1, 0.6, 0, 8).onto(head, { from: [1, 1, 0], turn: true });
+  const out = horn.middle.map((value, k) => value - [5, 2, 0][k]);
+  close(Math.hypot(...out), 1 + 0.3, 'standing on the skin', 0.02);
+  close(out[0] / Math.hypot(...out), Math.SQRT1_2, 'straight out', 0.03);
+  assert.throws(
+    () => m.box(0.1, 0.1, 0.1, 0).onto(head, { from: 'top', at: { x: 1.5 } }),
+    /onto met nothing: head has no surface seen from top at x 1\.5 \(its box runs from -1 to 1\), z 0/
+  );
+  assert.throws(() => m.box(1, 1, 1, 0).onto(head, { from: 'above' }), /onto has no side "above"/);
+});
+
+test('a tint colours a part corner by corner, and a split makes room for the pattern without opening it', () => {
+  const { parts, notes } = make(
+    m => {
+      const stripes = ([, y]) => (Math.round(y * 5) % 2 ? 0xff0000 : [0, 0, 1]);
+      m.box(1, 1, 1, 0).ground().tint(stripes, { split: 0.12 }).name('striped');
+      m.ball(0.5, 0xffffff, 2)
+        .smooth()
+        .tint((point, normal) => (normal[1] > 0.5 ? 0xffffff : 0))
+        .name('snowed');
+      m.box(1, 1, 1, 0x808080)
+        .tint((point, normal, color) => color.map(value => value / 2))
+        .name('dimmed');
+      m.box(1, 1, 1, 0).split(0.001).name('fine');
+    },
+    { shade: 0 }
+  );
+  const [striped, snowed, dimmed, fine] = parts;
+  assert.equal(openEdges(striped.positions), 0, 'cut the same way on both sides of an edge');
+  close(volume(striped.positions), 1, 'and the same box', 1e-6);
+  const p = striped.positions;
+  let longest = 0;
+  for (let i = 0; i < p.length; i += 9)
+    for (let k = 0; k < 3; k++)
+      longest = Math.max(longest, Math.hypot(...[0, 1, 2].map(c => p[i + k * 3 + c] - p[i + ((k + 1) % 3) * 3 + c])));
+  assert.ok(longest <= 0.12, `no edge over what was asked: ${longest}`);
+  const reds = new Set(striped.colors.filter((_, i) => i % 3 === 0));
+  assert.deepEqual([...reds].sort(), [0, 1]);
+  assert.ok(snowed.normals && snowed.colors.some(value => value === 1) && snowed.colors.some(value => value === 0));
+  close(dimmed.colors[0], ((0x80 / 255 + 0.055) / 1.055) ** 2.4 / 2, 'from the colour it had', 1e-6);
+  assert.ok(fine.positions.length / 9 <= 20000);
+  assert.deepEqual(notes, ['split to 0.001 stopped before 20000 triangles (fine)']);
+  const m = new kit.ModelBuilder();
+  assert.throws(() => m.box(1, 1, 1, 0).tint(() => NaN), /the tint of box gave NaN/);
+  assert.throws(() => m.box(1, 1, 1, 0).tint(() => [2, 0, 0]), /gave \[2,0,0\]/);
+  assert.throws(() => m.box(1, 1, 1, 0).split(0), /longest edge/);
+});
+
+test('occlusion darkens the creases the same on every build, leaves open faces alone and gives up on too much', () => {
+  const corner = m => {
+    m.box(2, 0.1, 2, 0xffffff).ground().split(0.25).name('floor');
+    m.box(2, 1, 0.1, 0xffffff).ground().at(0, undefined, -0.9).split(0.25).name('wall');
+    m.ball(0.2, 0xffcc66).at(0.8, 0.4, 0.8).glow().name('lamp');
+  };
+  const bright = (entry, name) => {
+    const part = entry.parts.find(one => one.name === name);
+    return Array.from({ length: part.positions.length / 3 }, (_, i) => ({
+      at: [...part.positions.subarray(i * 3, i * 3 + 3)],
+      light: part.colors[i * 3]
+    }));
+  };
+  const [dark, again, plain] = [{ occlusion: 0.8, shade: 0 }, { occlusion: 0.8, shade: 0 }, { shade: 0 }].map(options =>
+    make(corner, options)
+  );
+  for (const [i, part] of dark.parts.entries()) assert.deepEqual(part.colors, again.parts[i].colors);
+  assert.deepEqual(dark.notes, []);
+  assert.ok(
+    bright(plain, 'floor').every(({ light }) => light === 1),
+    'nothing without the option'
+  );
+  assert.ok(
+    bright(dark, 'lamp').every(({ light }) => light === 1),
+    'a lamp shines as before'
+  );
+  const floor = bright(dark, 'floor').filter(({ at }) => at[1] > 0.09 && Math.abs(at[0]) < 0.6);
+  const mean = list => list.reduce((sum, { light }) => sum + light, 0) / list.length;
+  const [near, far] = [
+    floor.filter(({ at }) => at[2] > -0.86 && at[2] < -0.7),
+    floor.filter(({ at }) => at[2] > 0 && at[2] < 0.6)
+  ];
+  assert.ok(near.length && far.length);
+  assert.ok(mean(near) < 0.9 && mean(far) > 0.97, `${mean(near)} by the wall, ${mean(far)} away from it`);
+  // A solid alone has no crease, and more than a phone can look through is left as it is.
+  const ball = make(m => m.ball(1, 0xffffff, 3).smooth(), { occlusion: 1, shade: 0 });
+  assert.ok(ball.parts[0].colors.every(value => value > 0.999));
+  const heavy = make(m => m.row(9, [2, 0, 0], () => m.ball(1, 0xffffff, 4)), { occlusion: 1, shade: 0 });
+  assert.match(heavy.notes.join(), /occlusion was left out: the model has 46080 triangles, over 40000/);
+  assert.ok(heavy.parts[0].colors.every(value => value === 1));
+});
+
+test('one option smooths the round parts of a model and leaves its edges and flat parts', () => {
+  const shapes = m => {
+    m.prism(0.5, 1, 0, 32).name('prism');
+    m.cone(0.5, 1, 0, 32).name('cone');
+    m.ball(0.5, 0, 2).name('ball');
+    m.tube(
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0]
+      ],
+      0.1,
+      0,
+      24
+    ).name('tube');
+    m.prism(0.5, 1, 0).name('six sides');
+    m.box(1, 1, 1, 0).name('box');
+    m.ball(0.5, 0, 2).smooth(0).name('cut');
+  };
+  const smoothed = make(shapes, { smooth: true });
+  const flat = make(shapes);
+  const faces = part =>
+    new Set(Array.from({ length: part.normals.length / 3 }, (_, i) => part.normals.subarray(i * 3, i * 3 + 3).join()))
+      .size;
+  const blended = part => {
+    // Corners whose normal is not their face's own.
+    let count = 0;
+    for (let i = 0; i < part.positions.length; i += 9) {
+      const { normals: n } = part;
+      if ([0, 1, 2].some(k => Math.abs(n[i + k] - n[i + 3 + k]) > 1e-4)) count++;
+    }
+    return count;
+  };
+  for (const [i, part] of smoothed.parts.entries()) {
+    const round = ['prism', 'cone', 'ball', 'tube'].includes(part.name);
+    assert.equal(part.normals ? blended(part) > 0 : false, round, part.name);
+    assert.equal(flat.parts[i].normals, undefined, 'nothing changes without it');
+    if (part.normals) assert.ok(faces(part) > 0 && leastAgreement(part) > 0.7, part.name);
+  }
+  assert.throws(() => make(shapes, { smooth: -3 }), /smooth: true or an angle/);
+});
+
+test('the creature of its own geometry the kit shows at its top is sound, and the kit is read whole', () => {
+  const source = fs.readFileSync(path.join(wingDir, 'server', 'kits', 'model3d.ts'), 'utf8');
+  const example = source
+    .split('\n')
+    .filter(line => line.startsWith('//   '))
+    .map(line => line.slice(5))
+    .join('\n');
+  const fox = /export const fox = ([\s\S]*?\n\}, \{[^\n]*\}\);)/.exec(example)?.[1];
+  assert.ok(fox);
+  const { defineModel } = kit;
+  const { createSdfGeometry3D, sdfCapsule, sdfSphere, sdfUnion } = E;
+  const kind = new Function(
+    ...['defineModel', 'createSdfGeometry3D', 'sdfCapsule', 'sdfSphere', 'sdfUnion'],
+    `return ${fox}`
+  )(defineModel, createSdfGeometry3D, sdfCapsule, sdfSphere, sdfUnion);
+  assert.deepEqual(checked(kind).problems, []);
+  assert.deepEqual(kind.notes, []);
+  // Every engine name the table gives is one the engine has.
+  const [table] = /\/\/   subject[\s\S]*?\n\/\/\n/.exec(source);
+  for (const [name] of table.matchAll(/\b(?:create|merge|simplify)\w+3D\b|\bsdf[A-Z]\w+/g))
+    assert.equal(typeof E[name], 'function', name);
+  for (const [, name] of table.matchAll(/\bm\.(\w+)/g))
+    assert.equal(typeof kit.ModelBuilder.prototype[name], 'function', name);
+  // A model that reads the file through an interface of 60,000 characters gets every method of a part and of `m`.
+  assert.ok(source.indexOf('/** Pushes a triangle. */') < 60000);
+});
+
+test("the kit and a game that uses all of it type-check in a game's project, strictly too", async t => {
+  const { ensureTsToolingFiles } = await import('../server/ts-modular.mjs');
+  const { modelKitSource } = await import('../server/model-kit.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-kit-types-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  ensureTsToolingFiles(dir);
+  fs.mkdirSync(path.join(dir, 'src', 'kit'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'kit', 'model3d.ts'), modelKitSource());
+  fs.writeFileSync(
+    path.join(dir, 'src', 'main.ts'),
+    `import { createSphereGeometry3D, createStandardMaterial3D } from '@egret/3d';
+import { defineModel, type Outline, type SweepOptions, type Tint, type Vec3 } from './kit/model3d.ts';
+const plate: Outline = [[0, 0], [1, 0], [0, 1]];
+const path: Vec3[] = [[0, 0, 0], [0, 1, 0]];
+const bend: SweepOptions = { twist: share => share * 90, scale: [1, [0.5, 0.2]], up: [0, 0, 1] };
+const wear: Tint = (point, normal, color) => (normal[1] > 0.5 ? 0xffffff : color);
+export const kind = defineModel('all', m => {
+  const own = createStandardMaterial3D({ vertexColors: true });
+  const head = m.mesh('head', createSphereGeometry3D(), { color: 0xff0000, material: own, smooth: 40 }).tint(wear, { split: 0.2 });
+  m.sweep(plate, path, 0, bend).onto(head, { from: [0, 1, 1], at: { x: 0.1 }, turn: 'top', sink: 0.1 }).inside();
+  m.sweep(0.1, path, 0, { scale: 0, smooth: false });
+  m.extrude(plate, 0.1, 0, { bevel: 0.01, steps: 2, holes: [plate] }).material(own).material('metal', { roughness: 0.2 });
+  m.ring(3, 1, i => m.box(1, i + 1, 1, 0).split(0.5), { axis: [0, 1, 1] });
+}, { smooth: 45, occlusion: 0.5 });
+export const said: readonly string[] = kind.notes;
+`
+  );
+  const tsc = path.join(wingDir, 'node_modules', 'typescript', 'bin', 'tsc');
+  for (const flags of [[], ['--strict']]) {
+    const run = spawnSync(process.execPath, [tsc, '-p', dir, '--noEmit', '--pretty', 'false', ...flags], {
+      encoding: 'utf8'
+    });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+  }
 });
