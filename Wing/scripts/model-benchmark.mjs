@@ -188,7 +188,7 @@ ${prompt}
 
 /** Has the agent make one model in `dir`: `{ worked, seconds, looks }`. Throws when it could not work, which is no result. */
 async function makeModel(dir, brief, { cli, choice, sandbox }) {
-  prepareStudioWorkspace({ dir, mode: '3d', brief: brief.prompt });
+  prepareStudioWorkspace({ dir, mode: '3d', brief: brief.prompt, agent: cli.id });
   // The studio's task files ask for a whole game.
   for (const name of ['AGENTS.md', 'CLAUDE.md']) fs.rmSync(path.join(dir, name));
   let looks = 0;
