@@ -839,6 +839,20 @@ test('EG12 what is not a model of triangles is left out by name, and hidden thin
   assert.ok(find('secret') instanceof Mesh3D);
   assert.equal(new Set(lost.map(({ message }) => message)).size, lost.length);
   asset.dispose();
+
+  // The geometry of a skinned mesh written alone has no bones to follow either.
+  const { mesh } = bar(),
+    alone = [];
+  assert.equal(
+    readGlb(exportGlb3D(mesh.geometry, { onLoss: loss => alone.push(loss) })).json.meshes[0].primitives[0].attributes
+      .JOINTS_0,
+    undefined
+  );
+  assert.deepEqual(
+    alone.map(({ kind }) => kind),
+    ['skin']
+  );
+  said(alone, /joints and weights of the geometry "bar" were left out: no skeleton moves it/);
 });
 
 test('EG13 malformed input is refused before a file is made', () => {
@@ -927,6 +941,17 @@ test('EG14 data a glTF would refuse is put right where nothing is lost by it', a
   said(pulled.lost, /weights.*"bar" do not add up to 1/);
   assert.deepEqual([...pulled.find('skin').geometry.getAttribute('weights').data.subarray(0, 4)], [1, 0, 0, 0]);
   pulled.asset.dispose();
+  // A vertex may name a bone once: what it is given twice is added up, and nothing changes in how it moves.
+  const joints = mesh.geometry.getAttribute('joints').data;
+  for (let i = 0; i < count; i++) {
+    joints.set([1, 0, 1, 1], i * 4);
+    shares.set([0.25, 0.25, 0.5, 0], i * 4);
+  }
+  root.getObjectByName('knee').setQuaternion(0, 0, 0.6, 0.8);
+  const twice = await roundTrip(root);
+  assert.deepEqual(twice.lost, []);
+  near(skinned(twice.find('skin'), 1), skinned(mesh, 1), 1e-5);
+  twice.asset.dispose();
   // Without a listener nothing is thrown and nothing is written elsewhere; the bytes are the same.
   assert.deepEqual(exportGlb3D(root), exportGlb3D(root, { onLoss() {} }));
 });

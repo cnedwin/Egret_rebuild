@@ -209,7 +209,8 @@ class GlbExporter3D {
     if (known !== undefined) return known;
     const joints = geometry.getAttribute('joints')!.data,
       shares = floats(geometry.getAttribute('weights')!).slice(),
-      numbers = bones <= 256 ? new Uint8Array(shares.length) : new Uint16Array(shares.length);
+      numbers = bones <= 256 ? new Uint8Array(shares.length) : new Uint16Array(shares.length),
+      exists = (joint: number): boolean => Number.isInteger(joint) && joint >= 0 && joint < bones;
     let scaled = false;
     for (let i = 0; i < shares.length; i += 4) {
       let sum = 0;
@@ -221,14 +222,25 @@ class GlbExporter3D {
           scaled = true;
         }
         sum += shares[c]!;
-        // A bone that does not move the vertex may have any number; one that does must exist.
-        if (Number.isInteger(joint) && joint >= 0 && joint < bones) numbers[c] = joint;
-        else if (shares[c]! > 0) throw glbInvalid('joints data: there is no bone ' + joint);
+        // A bone that does not move the vertex may have any number, and is written as 0; one that does must exist.
+        if (shares[c] === 0) continue;
+        if (!exists(joint)) throw glbInvalid('joints data: there is no bone ' + joint);
+        // A glTF names a bone once for each vertex: what is given to it twice is added up.
+        let slot = i;
+        while (slot < c && (numbers[slot] !== joint || shares[slot] === 0)) slot++;
+        numbers[slot] = joint;
+        if (slot < c) {
+          shares[slot]! += shares[c]!;
+          shares[c] = 0;
+        }
       }
       if (Math.abs(sum - 1) <= 1e-6) continue;
       if (Math.abs(sum - 1) > 0.005) scaled = true;
       if (sum > 0) for (let c = i; c < i + 4; c++) shares[c] = shares[c]! / sum;
-      else shares[i] = 1;
+      else {
+        shares[i] = 1;
+        if (exists(joints[i]!)) numbers[i] = joints[i]!;
+      }
     }
     if (scaled)
       this.#lose(
@@ -382,15 +394,19 @@ class GlbExporter3D {
   }
 
   // ---- skins and instances -------------------------------------------------------
+  /** Tells that a geometry with bones to follow is written without any. */
+  boneless(geometry: Geometry3D, what: string, name: string): void {
+    if (geometry.getAttribute('joints') !== undefined || geometry.getAttribute('weights') !== undefined)
+      this.#lose(
+        'skin',
+        name,
+        'The joints and weights of ' + glbCalled(what, name, true) + ' were left out: no skeleton moves it.'
+      );
+  }
   #skin(mesh: Mesh3D): number | undefined {
     const { skeleton, geometry } = mesh;
     if (skeleton === undefined) {
-      if (geometry.getAttribute('joints') !== undefined || geometry.getAttribute('weights') !== undefined)
-        this.#lose(
-          'skin',
-          mesh.name,
-          'The joints and weights of ' + glbCalled('mesh', mesh.name, true) + ' were left out: no skeleton moves it.'
-        );
+      this.boneless(geometry, 'mesh', mesh.name);
       return undefined;
     }
     const lose = (why: string): undefined => {
@@ -808,6 +824,7 @@ export function exportGlb3D(source: Geometry3D | Object3D, options: GlbExportOpt
   if (source instanceof Geometry3D) {
     const mesh = model.mesh(source, undefined, source.name, 0);
     if (mesh === undefined) throw glbInvalid('geometry');
+    model.boneless(source, 'geometry', source.name);
     nodes.push({ name: name ?? 'model', mesh });
     model.clips(undefined, animations);
   } else {

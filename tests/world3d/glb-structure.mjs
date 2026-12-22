@@ -191,6 +191,18 @@ export function checkGlb(bytes) {
             const sum = values[i] + values[i + 1] + values[i + 2] + values[i + 3];
             assert.ok(Math.abs(sum - 1) < 2e-6, 'weights of vertex ' + i / 4 + ' add up to ' + sum);
           }
+        if (name === 'JOINTS_0') {
+          const shares = glb.accessor(primitive.attributes.WEIGHTS_0);
+          for (let i = 0; i < values.length; i += 4) {
+            const slots = [i, i + 1, i + 2, i + 3],
+              moving = slots.filter(slot => shares[slot] > 0).map(slot => values[slot]);
+            assert.equal(new Set(moving).size, moving.length, 'vertex ' + i / 4 + ' names a joint twice');
+            assert.ok(
+              slots.every(slot => shares[slot] > 0 || values[slot] === 0),
+              'a joint without a weight is 0'
+            );
+          }
+        }
       }
       assert.equal(primitive.attributes.JOINTS_0 === undefined, primitive.attributes.WEIGHTS_0 === undefined);
       if (primitive.attributes.TANGENT !== undefined) assert.ok(primitive.attributes.NORMAL !== undefined);
