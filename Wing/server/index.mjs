@@ -577,9 +577,10 @@ export async function createWingServer(options = {}) {
   }
 
   /**
-   * Has a game's characters' lines spoken by the voice service and, in a 3D game, its empty model slots made by the
-   * cloud 3D service, after the game is shown: each file reaches the stage as it arrives. Nothing waits on it, and a
-   * failure leaves the lines as text and the game's own models.
+   * Has a game's characters' lines spoken by the voice service, after the game is shown: each file reaches the stage as
+   * it arrives. In a 3D game, says which empty model slots a 3D service could make, or has the cloud service make them
+   * when the creator turned that on in AI Center (`autoFill3dModels`). Nothing waits on it, and a failure leaves the
+   * lines as text and the game's own models.
    */
   function fillModels(projectId, mode) {
     const onSlot = slot =>

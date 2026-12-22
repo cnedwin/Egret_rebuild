@@ -33,6 +33,12 @@ test('the model badge, the single slot and the batch agree on automatic routing'
   assert.match(badge().detail, /local Codex/);
   cfg.meshy = { apiKey: 'fixture' };
   cfg.hunyuan3d = { apiKey: 'fixture' };
+  // A key alone lets no service make models unasked, and the badge says the creator picks each.
+  assert.equal(hub.modelFillingProvider(), null);
+  assert.equal(hub.getPublicStatus().modelService.id, 'meshy');
+  assert.match(badge().badge + badge().detail, /逐个生成.*美术面板逐个点「生成 3D 模型」/);
+  cfg.autoFill3dModels = true;
+  assert.match(badge().badge + badge().detail, /自动生成.*最多 8 个/);
   const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-routing-'));
   t.after(() => fs.rmSync(projectDir, { recursive: true, force: true }));
   hub.modelService = id => ({ make: async () => id + '-fixture' });
@@ -381,10 +387,10 @@ test("AI Center's choice of how models are made: the agent alone, a service, or 
       else process.env[name] = value;
     fs.rmSync(home, { recursive: true, force: true });
   });
-  const choose = choice =>
+  const choose = (choice, more = { autoFill3dModels: true }) =>
     fs.writeFileSync(
       path.join(home, 'providers.local.json'),
-      JSON.stringify({ preferred3dProvider: choice, tripo: { apiKey: 'tsk_stand_in' } })
+      JSON.stringify({ preferred3dProvider: choice, tripo: { apiKey: 'tsk_stand_in' }, ...more })
     );
   choose('agent');
   let hub = new MultimodalByokHub();
@@ -393,6 +399,14 @@ test("AI Center's choice of how models are made: the agent alone, a service, or 
   choose('tripo');
   hub = new MultimodalByokHub();
   assert.equal(hub.modelFillingProvider(), 'tripo');
+  // Settings saved before the choice existed, or damaged since, do not let the service work unasked.
+  for (const more of [{}, { autoFill3dModels: 'true' }, { autoFill3dModels: 1 }, { autoFill3dModels: null }]) {
+    choose('tripo', more);
+    hub = new MultimodalByokHub();
+    assert.equal(hub.modelFillingProvider(), null, JSON.stringify(more));
+    assert.equal(hub.pick3dProvider(), 'tripo');
+    assert.equal(hub.getPublicStatus().autoFill3dModels, false);
+  }
   choose('tripo-cli');
   hub = new MultimodalByokHub();
   assert.equal(hub.modelFillingProvider(), null, 'a tool makes nothing on its own');

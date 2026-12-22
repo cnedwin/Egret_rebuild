@@ -79,6 +79,7 @@ import {
   artLine,
   designLine,
   modelMadeLine,
+  cloudModelsNote,
   modelSlotsLine,
   nextStepRequest,
   planLines,
@@ -1830,9 +1831,10 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
     'GET /model.glb': glbWithClips(),
     'GET /animated.glb': glbWithClips(moves)
   });
-  // Settings an earlier Wing saved: the v2 address and a model Tripo retired.
+  // Settings an earlier Wing saved: the v2 address and a model Tripo retired. The creator lets Tripo work unasked.
   const wing = await startWing(t, {
     preferred3dProvider: 'tripo',
+    autoFill3dModels: true,
     tripo: { apiKey: 'test-key', baseUrl: tripo.base, model3d: 'v2.5-20250123' }
   });
   // The new-game window hears which service will make a new 3D game's models; one Wing cannot follow is none.
@@ -1896,6 +1898,83 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   assert.ok(progress.includes('🦴「骑士」的模型绑好了骨骼，带 4 段动作：Idle、Walk、Slash、Jump'));
   // A slot with its model is not made again.
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
+});
+
+test("with a 3D service's key alone a game's models wait, and a click in the art panel makes one with any service", async t => {
+  // Settings of a creator who had a key before the choice existed: nothing says Wing may spend its credits unasked.
+  const services = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
+  const wing = await startWing(t, {
+    preferred3dProvider: 'auto',
+    ...Object.fromEntries(services.map(id => [id, { apiKey: 'test-key', baseUrl: 'http://127.0.0.1:9' }]))
+  });
+  const dir = knightGame(wing);
+  const file = path.join(dir, 'slots.json');
+  const { byok, orchestrator } = wing.app;
+  const made = [];
+  byok.modelService = id => ({
+    make: async () => {
+      made.push(id);
+      return `${id}-task`;
+    }
+  });
+  byok.awaitModelTask = async ({ projectDir, slotId }) => {
+    fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(projectDir, 'assets', 'model.glb'), glbWithClips());
+    return { glbUrl: `/games-live/${slotId}/assets/model.glb` };
+  };
+  const progress = [];
+  orchestrator.reportProgress = (_, stage, text) => progress.push([stage, text]);
+
+  const before = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(await orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
+  assert.deepEqual(made, [], 'nothing is asked of the service');
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'and the game stays as the code built it');
+  // The creator hears which slots could be made, the city every city shares first, by which service, and where.
+  assert.equal(progress.length, 1);
+  assert.equal(progress[0][0], 'model');
+  assert.match(
+    progress[0][1],
+    /可以用 Tripo 做 3 个模型槽位：「城池」「骑士」「旗」。.*美术面板逐个点「生成 3D 模型」.*「自动生成 3D 模型」/
+  );
+  const status = (await wing.call('/api/byok')).byokStatus;
+  assert.equal(status.autoFill3dModels, false);
+  assert.deepEqual(status.modelService, { id: 'tripo', name: 'Tripo 3D' });
+
+  // The click is now the way to a model: for the service of the route, and for each service the slot may pick.
+  const settled = async provider => {
+    for (let i = 0; i < 200; i++) {
+      const slot = JSON.parse(fs.readFileSync(file, 'utf8')).slots.find(entry => entry.id === 'hero');
+      if (slot.glbUrl && !slot.taskId) return slot;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return assert.fail(`no model from ${provider}`);
+  };
+  for (const provider of [undefined, ...services]) {
+    const answer = await wing.call('/api/projects/knight-3d/slots/hero/generate', provider ? { provider } : {});
+    assert.equal(answer.taskId, `${provider || 'tripo'}-task`, JSON.stringify(answer));
+    assert.match((await settled(provider)).glbUrl, /^\/games-live\/knight-3d\/assets\/hero-\d+\.glb$/);
+    // As the panel's「还原默认」does: the code's own model is back, and the slot waits again.
+    const cleared = await wing.call('/api/projects/knight-3d/slots/hero/upload', { clear: true });
+    assert.equal(cleared.status, 200, JSON.stringify(cleared));
+  }
+  assert.deepEqual(made, ['tripo', ...services]);
+  progress.length = 0;
+
+  // Turned on in AI Center, the service makes the models unasked; turned off meanwhile, the rest are not paid for.
+  await wing.call('/api/byok', { autoFill3dModels: true });
+  assert.match(orchestrator.byok.getPublicStatus().omniPlan.tasks.model3d.badge, /自动生成/);
+  made.length = 0;
+  const wait = byok.awaitModelTask;
+  byok.awaitModelTask = async options => {
+    await wing.call('/api/byok', { autoFill3dModels: false });
+    return wait(options);
+  };
+  const tried = await orchestrator.fillModelSlots('knight-3d', { pollMs: 10 });
+  assert.deepEqual(
+    tried.map(entry => entry.id),
+    ['city']
+  );
+  assert.deepEqual(made, ['tripo']);
 });
 
 test("a game's lines are voiced after it is made, and a line the code says without its words is told", async t => {
@@ -1984,6 +2063,7 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
   });
   const wing = await startWing(t, {
     preferred3dProvider: 'meshy',
+    autoFill3dModels: true,
     meshy: { apiKey: 'test-key', baseUrl: meshy.base, model3d: 'meshy-5' }
   });
   const dir = knightGame(wing);
@@ -3669,7 +3749,7 @@ test('the reply numbers every step, says which systems come later, and tells of 
     { id: 'rock', kind: 'model3d', url: '/games-live/g/assets/rock.glb' }
   ];
   assert.equal(
-    modelSlotsLine(models, 'tripo'),
+    modelSlotsLine(models, 'tripo', { automatic: true }),
     '- **3D 模型**：2 个模型槽位，接下来用 Tripo 按描述生成其中最多 8 个，先做同一类东西共用的槽位；其中 1 个是人物或动物，Tripo 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作'
   );
   assert.match(
@@ -3678,14 +3758,34 @@ test('the reply numbers every step, says which systems come later, and tells of 
   );
   // Tencent's and Hyper3D's models are made, not rigged.
   assert.equal(
-    modelSlotsLine(models, 'rodin'),
+    modelSlotsLine(models, 'rodin', { automatic: true }),
     '- **3D 模型**：2 个模型槽位，接下来用 Rodin 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
   );
-  assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
+  assert.equal(modelSlotsLine(models.slice(2), 'meshy', { automatic: true }), '');
   assert.equal(
-    modelSlotsLine([{ id: 'city', kind: 'model3d' }], 'meshy'),
+    modelSlotsLine([{ id: 'city', kind: 'model3d' }], 'meshy', { automatic: true }),
     '- **3D 模型**：1 个模型槽位，接下来用 Meshy 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
   );
+  // Unless the creator let the service work unasked, the reply says which slots it could make and waits for a click.
+  assert.equal(
+    modelSlotsLine(models, 'tripo'),
+    '- **3D 模型**：2 个模型槽位现在是 AI 在代码里建的模型：「hero」「city」。已配置 Tripo，为免自动扣点、换掉这些模型，不会自动去做：在美术面板逐个点「生成 3D 模型」，它会按描述生成；其中 1 个是人物或动物，Tripo 能绑骨骼的会再配上动作'
+  );
+  assert.match(modelSlotsLine(models, 'rodin'), /已配置 Rodin.*它会按描述生成$/);
+  assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
+  // Ten slots, one with a name as long as a paragraph: eight are named, briefly.
+  const many = Array.from({ length: 10 }, (_, i) => ({
+    id: `m${i}`,
+    label: i ? '' : '塔\n'.repeat(99),
+    kind: 'model3d'
+  }));
+  const note = cloudModelsNote('hunyuan3d', many);
+  assert.match(
+    note,
+    /可以用 腾讯混元 3D 做 10 个模型槽位：「塔 [塔 ]+…」「m1」「m2」「m3」「m4」「m5」「m6」「m7」等。/
+  );
+  assert.ok(note.length < 300, note);
+  assert.equal(cloudModelsNote('tripo', []), '');
 });
 
 test('a figure is rigged as the game declares it or as its name says, and the creator hears what its model can do', () => {

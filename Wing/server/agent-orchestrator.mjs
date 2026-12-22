@@ -88,6 +88,7 @@ import { recordBuild } from './game-health.mjs';
 import {
   fallbackNotice,
   MODELS_MADE_AT_ONCE,
+  cloudModelsNote,
   modelMadeLine,
   modelSlotsLine,
   nextMilestone,
@@ -1764,9 +1765,15 @@ export class AgentOrchestrator {
             .filter(Boolean)
             .join('\n')
       : '';
-    // A 3D game's model slots wait for a 3D service; without one, their stand-ins stay what the code built.
+    // A 3D game's models stay what the code built until the creator asks a 3D service for better ones, or lets one
+    // make them unasked.
+    const filling = this.byok.modelFillingProvider?.();
     const modelsLine =
-      mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.() || this.byok.modelCliChoice?.()) : '';
+      mode === '3d'
+        ? modelSlotsLine(slots, filling || this.byok.pick3dProvider?.() || this.byok.modelCliChoice?.(), {
+            automatic: Boolean(filling)
+          })
+        : '';
     // A character's lines wait for a voice service; without one, the game shows them as text.
     const voicesLine = voiceLinesLine(slots, this.byok.voiceProvider?.());
     // What the build found is kept with the game, for its health to show after this reply has scrolled away.
@@ -2394,10 +2401,12 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center (Tripo or
-   * Meshy): each is made from its prompt, waited for and kept in `assets/`, and `onSlot` is told as each arrives. At
-   * most eight, one after another, the slots of kinds first: a slot of a kind gives its model to every thing of the
-   * kind, so eight cover the kinds of most games. Without such a service nothing is done: the models stay as the game's code builds them.
+   * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center, when the
+   * creator turned that on there (`modelFillingProvider`): each is made from its prompt, waited for and kept in
+   * `assets/`, and `onSlot` is told as each arrives. At most eight, one after another, the slots of kinds first: a slot
+   * of a kind gives its model to every thing of the kind, so eight cover the kinds of most games. With a service the
+   * creator did not let work unasked, the progress says which slots it could make and nothing is asked of it: each
+   * model costs credits and takes the place of one the code built. Without a service nothing is done either.
    * The model of a figure (`wantsRig`) is rigged and given the moves of `wing.act` when the service can; the slot keeps
    * the body it was rigged as and the names of its clips, or why it stays still. Resolves with each slot it tried, with
    * its model or why it has none.
@@ -2419,7 +2428,8 @@ export class AgentOrchestrator {
       return [];
     }
     const provider = this.byok.modelFillingProvider?.();
-    if (!provider) return [];
+    const offered = provider || this.byok.pick3dProvider?.();
+    if (!offered) return [];
     const dir = this.resolveDir(projectId);
     const slotsFile = path.join(dir, 'slots.json');
     const read = () => {
@@ -2441,12 +2451,17 @@ export class AgentOrchestrator {
         : calls.some(call => slotReached(slot.id, call))
           ? 1
           : 2;
-    const wanted = (read().slots || [])
+    const waiting = (read().slots || [])
       .filter(unclaimed)
       .map((slot, index) => ({ slot, index, rank: rank(slot) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
-      .map(entry => entry.slot)
-      .slice(0, MODELS_MADE_AT_ONCE);
+      .map(entry => entry.slot);
+    if (!provider) {
+      const note = cloudModelsNote(offered, waiting);
+      if (note) this.reportProgress(projectId, 'model', note);
+      return [];
+    }
+    const wanted = waiting.slice(0, MODELS_MADE_AT_ONCE);
     if (!wanted.length) return [];
     const submit = createModelBatch({
       byok: this.byok,
@@ -2460,6 +2475,8 @@ export class AgentOrchestrator {
     });
     const tried = [];
     for (const slot of wanted) {
+      // The creator may turn this off, or pick another service, while a model is being made: the rest are not paid for.
+      if (this.byok.modelFillingProvider?.() !== provider) break;
       const label = slot.label || slot.id;
       try {
         this.reportProgress(projectId, 'model', `🧊 正在用三维生成服务制作「${label}」的模型…`);

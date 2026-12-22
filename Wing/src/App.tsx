@@ -303,6 +303,7 @@ export default function App() {
     customCliPaths: {},
     preferredImageProvider: 'auto',
     preferred3dProvider: 'auto',
+    autoFill3dModels: false,
     preferredAudioProvider: 'auto',
     providers: {}
   });
@@ -526,6 +527,7 @@ export default function App() {
       customCliPaths: { ...(status.customCliPaths || {}) },
       preferredImageProvider: status.preferredImageProvider || 'auto',
       preferred3dProvider: status.preferred3dProvider || 'auto',
+      autoFill3dModels: status.autoFill3dModels === true,
       preferredAudioProvider: status.preferredAudioProvider || 'auto',
       studioOn: status.studio?.on !== false,
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
@@ -3171,6 +3173,7 @@ export default function App() {
         customCliPaths: byokDraft.customCliPaths || {},
         preferredImageProvider: byokDraft.preferredImageProvider,
         preferred3dProvider: byokDraft.preferred3dProvider,
+        autoFill3dModels: byokDraft.autoFill3dModels === true,
         preferredAudioProvider: byokDraft.preferredAudioProvider,
         studio: byokDraft.studioOn !== false,
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
@@ -5598,6 +5601,15 @@ export default function App() {
                       ? '游戏可直接使用代码制作的模型。选择 Agent 建模可以先预览再替换静态网格，也可使用 3D 服务或上传 GLB。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
                       : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
+                  {projectIs3d && byokStatus?.modelService && (
+                    <div data-testid="slots-model-service" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      {`在 3D 槽位上点「生成 3D 模型」，${byokStatus.modelService.name} 会按描述做一个模型，用你在该服务的点数。${
+                        byokStatus.autoFill3dModels
+                          ? '已打开自动生成，做好或改完游戏后也会自动做。'
+                          : '不点就不会生成，也不会扣点。'
+                      }「还原默认」换回代码里建的模型。`}
+                    </div>
+                  )}
 
                   {newSlotOpen && (
                     <form
@@ -6484,7 +6496,7 @@ export default function App() {
                         })}
                       </div>
 
-                      {sparkIs3d && byokStatus && !byokStatus.modelService && (
+                      {sparkIs3d && byokStatus && (!byokStatus.modelService || byokStatus.autoFill3dModels) && (
                         <div
                           data-testid="spark-model-service"
                           style={{
@@ -6496,7 +6508,9 @@ export default function App() {
                           }}
                         >
                           <span style={{ flex: 1 }}>
-                            Agent 可直接用代码建模，按主体造型设计曲面、材质和动作。需要外部建模服务时可另行设置。
+                            {byokStatus.modelService
+                              ? `已打开自动生成：游戏做好后，${byokStatus.modelService.name} 会生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。`
+                              : 'Agent 可直接用代码建模，按主体造型设计曲面、材质和动作。需要外部建模服务时可另行设置。'}
                           </span>
                           <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
                             去设置
@@ -6913,6 +6927,7 @@ export default function App() {
                     preferredBrain: byokDraft.preferredBrain === 'local-cli' ? 'deepseek' : byokDraft.preferredBrain,
                     preferredImageProvider: 'auto',
                     preferred3dProvider: 'auto',
+                    autoFill3dModels: false,
                     preferredAudioProvider: 'auto'
                   })
                 }
@@ -7699,6 +7714,25 @@ export default function App() {
                             })`}
                           </option>
                         </select>
+                        {/* A cloud service makes models unasked only when the creator says so: each costs credits. */}
+                        {['auto', 'tripo', 'hunyuan3d', 'meshy', 'rodin'].includes(byokDraft.preferred3dProvider) && (
+                          <>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <input
+                                type="checkbox"
+                                data-testid="auto-fill-3d-models"
+                                checked={byokDraft.autoFill3dModels === true}
+                                onChange={e => setByokDraft({ ...byokDraft, autoFill3dModels: e.target.checked })}
+                              />
+                              自动生成 3D 模型
+                            </label>
+                            <span className="spark-choice-hint" data-testid="auto-fill-3d-models-hint">
+                              {byokDraft.autoFill3dModels === true
+                                ? '每次做好或改完 3D 游戏，Wing 会用上面的 3D 服务为没有模型文件的槽位生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。'
+                                : '默认关闭：Wing 只说明哪些槽位可以做，等你在美术面板逐个点「生成 3D 模型」才会使用你在 3D 服务的点数。'}
+                            </span>
+                          </>
+                        )}
                         {String(byokDraft.preferred3dProvider).endsWith('-cli') && (
                           <span className="spark-choice-hint">
                             用你在终端登录的账户点数：游戏做好后不自动扣点，在美术面板逐个点「生成 3D
