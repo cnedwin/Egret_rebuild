@@ -1554,6 +1554,9 @@ test("what Wing reads of a kind says the kit's version, what was altered and wha
     ]
   );
   assert.equal(entry.parts[0].positions, entry.parts[0].positions, 'worked out once');
+  const [part] = built(make(m => m.mesh('own', E.createSphereGeometry3D())).kind).parts;
+  for (const key of ['positions', 'normals', 'colors', 'uvs'])
+    assert.equal(typeof Object.getOwnPropertyDescriptor(part, key).get, 'function', `${key} only when Wing asks`);
 });
 
 test('shapes are as round as asked, up to limits the notes name, and what asked for less is as version 4 made it', () => {

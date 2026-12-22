@@ -3299,16 +3299,17 @@ class ModelKind {
         const uvs = once(() => read(data.uvs!, 2));
         // The colour under a texture is the material's, times the corners' where the material reads them.
         const tinted = once(() => read(colors, 3).map((value, i) => (tone ? tone[i % 3]! * (reads ? value : 1) : value)));
-        inspected.set(part, {
+        const seen = {
           get positions() {
             return positions();
           },
           get colors() {
             return tinted();
-          },
-          ...((part.smoothing || part.normals) && { get normals() { return normals(); } }),
-          ...(part.uvs && { get uvs() { return uvs(); } })
-        });
+          }
+        };
+        if (part.smoothing || part.normals) Object.defineProperty(seen, 'normals', { get: normals, enumerable: true });
+        if (part.uvs) Object.defineProperty(seen, 'uvs', { get: uvs, enumerable: true });
+        inspected.set(part, seen);
         start += part.points.length / 3;
       }
       const geometry = createGeometry3D({ ...rest, ...(reads && { colors }) });
