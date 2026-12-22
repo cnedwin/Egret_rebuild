@@ -576,6 +576,28 @@ test('lights beyond the packet keep their share of the light',async()=>{
     'point-light-limit','point-light-with-range']);
 });
 
+test('a point light without a range keeps it while it is one of the eight direct lights',async()=>{
+  const lit = (endless,ended,prepare) => open((scene,camera)=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    for (let i=0; i<endless+ended; i++)
+      scene.addChild(createPointLight3D({range:i<endless ? 0 : 6})).setPosition(i%7-3,2,3-i%5);
+    prepare?.(scene,camera);
+  });
+  const lamps = await lit(1,9);
+  assert.equal(lamps.frame().length,1);
+  assert.deepEqual(lamps.reports,[]);
+  const many = await lit(12,0);
+  assert.equal(many.frame().length,1);
+  assert.deepEqual(many.reports,['point-light-with-range']);
+  // The view in a mirror has eight direct lights of its own.
+  const mirrored = await lit(20,20,(scene,camera)=>{
+    camera.setPosition(0,9,8);
+    camera.lookAt(0,0,0);
+    scene.addChild(createWater3D({reflective:true}));
+  });
+  assert.equal(mirrored.frame().length,2);
+});
+
 test('images outside the packet leave without their surface',async()=>{
   const flipped = image(0);
   flipped.source.data.fill(255,0,16);

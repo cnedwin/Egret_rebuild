@@ -157,7 +157,7 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 | `particles-as-cpu-instances`<br>`crowd-as-posed-instances` | 内置 GPU 粒子在 CPU 上运动。使用烘焙动画的实例化人群停在第一段动画的第一个姿势。需要活动的角色请使用普通蒙皮网格。 |
 | `geometry-in-pieces` | 画面不变，分多次绘制。一次绘制容纳 16 MiB 顶点和 56 个活动关节。 |
 | `instance-limit`<br>`frame-limit` | 一个实例组显示 16,384 个实例。一帧容纳 128 种几何体共 64 MiB、4,096 次绘制、64 组共 24,576 个实例和 2,048 个公告板。占屏幕最小的对象先省略。 |
-| `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | 一帧容纳两盏方向光、264 盏点光源和一盏投影灯。超过八盏点光源时，每盏都有作用范围。 |
+| `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | 一帧容纳两盏方向光、264 盏点光源和一盏投影灯。最近最亮的八盏点光源保持原样，其余每盏都有作用范围。 |
 | `volume-as-distance-fog`<br>`single-planar-reflection`<br>`reflection-left-out`<br>`opaque-water-as-reflector` | 体积雾变成距离雾。只有一个平面产生反射，透明、实例化和蒙皮表面不显示它。含 `Lod3D` 对象的场景没有平面反射。 |
 
 重要内容出现替代名称时，请对照浏览器画面。这些名称表示替代效果，不是错误。因其他原因被拒绝的数据包（例如界面图层格式错误）仍会中止该帧。

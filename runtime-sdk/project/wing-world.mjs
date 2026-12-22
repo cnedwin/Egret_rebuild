@@ -1101,7 +1101,7 @@ function objectAdapter(report) {
 }
 
 // The packet lights with two suns, eight direct points, 256 more within their range, and one shadow.
-function adaptLights(scene,lights,camera,shadows,set,cleanup,report) {
+function adaptLights(scene,lights,camera,mirror,shadows,set,cleanup,report) {
   const suns = [], points = [];
   for (const light of lights) {
     if (!(light.intensity>0)) continue;
@@ -1126,15 +1126,17 @@ function adaptLights(scene,lights,camera,shadows,set,cleanup,report) {
     if (light.lightType === 'directional') suns.push(light);
     if (light.lightType === 'point') points.push(light);
   }
-  const eye = camera.matrixWorld;
-  const score = light => {
+  const scoreFrom = ({matrixWorld:eye}) => light => {
     const m = light.matrixWorld, distance = (m[12]-eye[12])**2+(m[13]-eye[13])**2+(m[14]-eye[14])**2;
     const strength = light.intensity*Math.max(...light.color);
-    return Number(light.castShadow || light.range<=0 || distance<=light.range**2)+strength/(1+distance)/(1+strength);
+    return Number(light.castShadow || light.range<=0 || distance<=light.range**2)+
+      Math.min(.999999,strength/(1+distance)/(1+strength));
   };
-  if (points.length>DIRECT_POINTS) {
-    for (const light of points) if (light.range===0) {
-      // Past the direct lights every point needs an end. Here a light without one is a hundredth of a candela.
+  const score = scoreFrom(camera);
+  if (points.length>DIRECT_POINTS) for (const view of mirror ? [camera,mirror] : [camera]) {
+    const rank = scoreFrom(view);
+    for (const light of points.slice().sort((a,b)=>rank(b)-rank(a)).slice(DIRECT_POINTS)) if (light.range===0) {
+      // Past the direct lights of a view every point needs an end. Here a light without one is a hundredth of a candela.
       report('point-light-with-range');
       set(light,'range',Math.min(1e6,10*Math.sqrt(light.intensity*Math.max(...light.color))) || 1);
     }
@@ -1348,7 +1350,7 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     if (changed) nodes = shownNodes(scene,set);
     const reflection = mirrorOf(snapshot);
     if (!reflection) snapshot.reflection=undefined;
-    const lead = adaptLights(scene,nodes.lights,camera,shadows,set,cleanup,report);
+    const lead = adaptLights(scene,nodes.lights,camera,reflection?.mirror.camera,shadows,set,cleanup,report);
     if (reflection && lead?.shadow.cascades > 1) {
       // Main-view cascades do not cover the reflected view.
       set(reflection.mirror,'shadows',false);
