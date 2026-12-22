@@ -249,474 +249,6 @@ function finite(...values: number[]): void {
   for (const value of values) if (!Number.isFinite(value)) fail('a size or a place is not a number');
 }
 
-/** Pushes a triangle. */
-function tri(out: number[], a: Vec3, b: Vec3, c: Vec3): void {
-  out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-}
-
-/** Pushes a quad of four corners in order round it. */
-function quad(out: number[], a: Vec3, b: Vec3, c: Vec3, d: Vec3): void {
-  tri(out, a, b, c);
-  tri(out, a, c, d);
-}
-
-/** Turns every triangle of a convex shape to face out from its middle. */
-function outward(points: number[]): number[] {
-  let cx = 0;
-  let cy = 0;
-  let cz = 0;
-  const corners = points.length / 3;
-  for (let i = 0; i < points.length; i += 3) {
-    cx += points[i]!;
-    cy += points[i + 1]!;
-    cz += points[i + 2]!;
-  }
-  cx /= corners;
-  cy /= corners;
-  cz /= corners;
-  for (let i = 0; i < points.length; i += 9) faceAway(points, i, [cx, cy, cz]);
-  return points;
-}
-
-/** Turns the triangle at `i` so that its normal points away from `from`, or along `towards` when it is given. */
-function faceAway(points: number[], i: number, from: Vec3, towards?: Vec3): void {
-  const ax = points[i]!;
-  const ay = points[i + 1]!;
-  const az = points[i + 2]!;
-  const ux = points[i + 3]! - ax;
-  const uy = points[i + 4]! - ay;
-  const uz = points[i + 5]! - az;
-  const vx = points[i + 6]! - ax;
-  const vy = points[i + 7]! - ay;
-  const vz = points[i + 8]! - az;
-  const nx = uy * vz - uz * vy;
-  const ny = uz * vx - ux * vz;
-  const nz = ux * vy - uy * vx;
-  const out = towards ?? [
-    (ax + points[i + 3]! + points[i + 6]!) / 3 - from[0],
-    (ay + points[i + 4]! + points[i + 7]!) / 3 - from[1],
-    (az + points[i + 5]! + points[i + 8]!) / 3 - from[2]
-  ];
-  if (nx * out[0] + ny * out[1] + nz * out[2] < 0) flip(points, i);
-}
-
-function flip(points: number[], i: number): void {
-  for (let k = 0; k < 3; k++) {
-    const kept = points[i + 3 + k]!;
-    points[i + 3 + k] = points[i + 6 + k]!;
-    points[i + 6 + k] = kept;
-  }
-}
-
-/** A ring of `sides` corners of radius `r` at height `y`, a flat side facing +z. */
-function ring(sides: number, r: number, y: number): Vec3[] {
-  const out: Vec3[] = [];
-  for (let i = 0; i < sides; i++) {
-    const angle = ((i + 0.5) * Math.PI * 2) / sides;
-    out.push([Math.sin(angle) * r, y, Math.cos(angle) * r]);
-  }
-  return out;
-}
-
-function frustum(bottom: number, top: number, height: number, sides: number): number[] {
-  const out: number[] = [];
-  const low = ring(sides, bottom, -height / 2);
-  const high = ring(sides, top, height / 2);
-  for (let i = 0; i < sides; i++) {
-    const j = (i + 1) % sides;
-    if (top > 0) quad(out, low[i]!, low[j]!, high[j]!, high[i]!);
-    else tri(out, low[i]!, low[j]!, [0, height / 2, 0]);
-    if (bottom > 0) tri(out, [0, -height / 2, 0], low[j]!, low[i]!);
-    if (top > 0) tri(out, [0, height / 2, 0], high[i]!, high[j]!);
-  }
-  return outward(out);
-}
-
-function cuboid(w: number, h: number, d: number, bevel: number): number[] {
-  const [x, y, z] = [w / 2, h / 2, d / 2];
-  const out: number[] = [];
-  const b = Math.max(0, Math.min(bevel, 0.45 * Math.min(w, h, d)));
-  if (b <= 0) {
-    const c = (sx: number, sy: number, sz: number): Vec3 => [sx * x, sy * y, sz * z];
-    for (const s of [-1, 1]) {
-      quad(out, c(s, -1, -1), c(s, 1, -1), c(s, 1, 1), c(s, -1, 1));
-      quad(out, c(-1, s, -1), c(1, s, -1), c(1, s, 1), c(-1, s, 1));
-      quad(out, c(-1, -1, s), c(1, -1, s), c(1, 1, s), c(-1, 1, s));
-    }
-    return outward(out);
-  }
-  // A box with every edge cut at 45°: each corner becomes three points, one on each of its faces.
-  const px = (sx: number, sy: number, sz: number): Vec3 => [sx * x, sy * (y - b), sz * (z - b)];
-  const py = (sx: number, sy: number, sz: number): Vec3 => [sx * (x - b), sy * y, sz * (z - b)];
-  const pz = (sx: number, sy: number, sz: number): Vec3 => [sx * (x - b), sy * (y - b), sz * z];
-  for (const s of [-1, 1]) {
-    quad(out, px(s, -1, -1), px(s, 1, -1), px(s, 1, 1), px(s, -1, 1));
-    quad(out, py(-1, s, -1), py(1, s, -1), py(1, s, 1), py(-1, s, 1));
-    quad(out, pz(-1, -1, s), pz(1, -1, s), pz(1, 1, s), pz(-1, 1, s));
-    for (const t of [-1, 1]) {
-      quad(out, px(s, t, -1), px(s, t, 1), py(s, t, 1), py(s, t, -1));
-      quad(out, py(-1, s, t), py(1, s, t), pz(1, s, t), pz(-1, s, t));
-      quad(out, px(s, -1, t), px(s, 1, t), pz(s, 1, t), pz(s, -1, t));
-      for (const u of [-1, 1]) tri(out, px(s, t, u), py(s, t, u), pz(s, t, u));
-    }
-  }
-  return outward(out);
-}
-
-const ICOSAHEDRON = (() => {
-  const t = (1 + Math.sqrt(5)) / 2;
-  const v: Vec3[] = [
-    [-1, t, 0],
-    [1, t, 0],
-    [-1, -t, 0],
-    [1, -t, 0],
-    [0, -1, t],
-    [0, 1, t],
-    [0, -1, -t],
-    [0, 1, -t],
-    [t, 0, -1],
-    [t, 0, 1],
-    [-t, 0, -1],
-    [-t, 0, 1]
-  ];
-  const f = [
-    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
-  ];
-  return f.map(face => face.map(i => v[i]!) as [Vec3, Vec3, Vec3]);
-})();
-
-function ball(radius: number, detail: number): number[] {
-  const unit = (p: Vec3): Vec3 => {
-    const l = Math.hypot(p[0], p[1], p[2]);
-    return [(p[0] / l) * radius, (p[1] / l) * radius, (p[2] / l) * radius];
-  };
-  const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-  let faces = ICOSAHEDRON;
-  for (let level = 0; level < detail; level++)
-    faces = faces.flatMap(([a, b, c]) => {
-      const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)];
-      return [
-        [a, ab, ca],
-        [b, bc, ab],
-        [c, ca, bc],
-        [ab, bc, ca]
-      ] as [Vec3, Vec3, Vec3][];
-    });
-  const out: number[] = [];
-  for (const [a, b, c] of faces) tri(out, unit(a), unit(b), unit(c));
-  return outward(out);
-}
-
-function dome(radius: number, sides: number): number[] {
-  const rings = Math.max(2, Math.round(sides / 3));
-  const out: number[] = [];
-  const at = (step: number): Vec3[] => {
-    const lift = (step / rings) * (Math.PI / 2);
-    return ring(sides, Math.cos(lift) * radius, Math.sin(lift) * radius - radius / 2);
-  };
-  for (let step = 0; step < rings; step++) {
-    const low = at(step);
-    const high = at(step + 1);
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      if (step + 1 === rings) tri(out, low[i]!, low[j]!, [0, radius / 2, 0]);
-      else quad(out, low[i]!, low[j]!, high[j]!, high[i]!);
-    }
-  }
-  const base = at(0);
-  for (let i = 0; i < sides; i++) tri(out, [0, -radius / 2, 0], base[(i + 1) % sides]!, base[i]!);
-  return outward(out);
-}
-
-function wedge(w: number, h: number, d: number, back: boolean): number[] {
-  const [x, y, z] = [w / 2, h / 2, d / 2];
-  const ridge = back ? -z : 0;
-  const out: number[] = [];
-  quad(out, [-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]);
-  quad(out, [-x, -y, z], [x, -y, z], [x, y, ridge], [-x, y, ridge]);
-  if (back) quad(out, [-x, -y, -z], [x, -y, -z], [x, y, -z], [-x, y, -z]);
-  else quad(out, [-x, -y, -z], [x, -y, -z], [x, y, ridge], [-x, y, ridge]);
-  for (const s of [-1, 1]) tri(out, [s * x, -y, -z], [s * x, -y, z], [s * x, y, ridge]);
-  return outward(out);
-}
-
-/** Sample each coordinate as a function of height. At a turn, stop the tangent before it overshoots. */
-function loftSection(rows: readonly LoftSection[], i: number, t: number): LoftSection {
-  const a = rows[i]!;
-  const b = rows[i + 1]!;
-  const dy = b[1] - a[1];
-  const curve = (k: 0 | 2 | 3 | 4): number => {
-    const slope = (p: LoftSection, q: LoftSection): number => (q[k] - p[k]) / (q[1] - p[1]);
-    const join = (u: number, v: number): number => u * v <= 0 ? 0 : 2 * u * v / (u + v);
-    const s = slope(a, b);
-    const left = i === 0 ? s : join(slope(rows[i - 1]!, a), s);
-    const right = i + 2 === rows.length ? s : join(s, slope(b, rows[i + 2]!));
-    return a[k] + t * t * (3 - 2 * t) * (b[k] - a[k]) + dy * t * (1 - t) * ((1 - t) * left - t * right);
-  };
-  return [curve(0), a[1] + t * dy, curve(2), curve(3), curve(4)];
-}
-
-/** Side triangles first, then the flat end faces. Reuse each ring's first point at the seam. */
-function loftSurface(rows: readonly LoftSection[], options: LoftOptions): { points: number[]; sideLength: number } {
-  const { sides = 16, steps = 3, caps = true, smooth = true, budget = 8192 } = options;
-  const integer = (n: number, low: number, high: number): boolean => Number.isInteger(n) && n >= low && n <= high;
-  if (!integer(sides, 3, 48) || !integer(steps, 1, 8)) fail('loft needs 3–48 sides and 1–8 steps per interval');
-  if (typeof caps !== 'boolean' || typeof smooth !== 'boolean') fail('loft caps and smooth must be booleans');
-  if (!integer(budget, 1, 8192)) fail('loft triangle budget must be an integer from 1 to 8192');
-  if (!Array.isArray(rows) || !integer(rows.length, 2, 32)) fail('loft needs 2–32 sections from bottom to top');
-  const last = rows.length - 1;
-  let tips = 0;
-  for (let i = 0; i <= last; i++) {
-    const row: LoftSection = rows[i]!;
-    if (!Array.isArray(row) || row.length !== 5) fail('loft sections are [x, y, z, radiusX, radiusZ]');
-    for (const v of row) if (!Number.isFinite(v) || !Number.isFinite(Math.fround(v))) fail('loft needs finite coordinates');
-    if (i && row[1] <= rows[i - 1]![1]) fail('loft sections must increase in y');
-    if ((i === 0 || i === last) && row[3] === 0 && row[4] === 0) tips++;
-    else if (row[3] <= 0 || row[4] <= 0) fail('loft radii must be positive or both zero at an end');
-  }
-  if (tips === rows.length) fail('loft needs at least one section with positive radii');
-  const triangles = sides * (2 * last * steps - tips + (caps ? 2 - tips : 0));
-  if (triangles > budget) fail(`loft needs ${triangles} triangles, over its budget of ${budget}: reduce sides or steps`);
-
-  const points: number[] = [];
-  const ellipse = ([x, y, z, rx, rz]: LoftSection): Vec3[] => Array.from({ length: sides }, (_, j) => {
-    const a = j * 2 * Math.PI / sides;
-    return [x + rx * Math.cos(a), y, z + rz * Math.sin(a)] as Vec3;
-  });
-  const bottom = ellipse(rows[0]!);
-  let low = bottom;
-  for (let i = 0; i < last; i++) {
-    for (let k = 1; k <= steps; k++) {
-      const high = ellipse(k === steps ? rows[i + 1]! : loftSection(rows, i, k / steps));
-      const startTip = i === 0 && k === 1 && rows[0]![3] === 0;
-      const endTip = i === last - 1 && k === steps && rows[last]![3] === 0;
-      for (let j = 0; j < sides; j++) {
-        const next = (j + 1) % sides;
-        if (!endTip) tri(points, low[j]!, high[j]!, high[next]!);
-        if (!startTip) tri(points, low[j]!, high[next]!, low[next]!);
-      }
-      low = high;
-    }
-  }
-  const sideLength = points.length;
-  if (caps) {
-    const [x, y, z, r] = rows[0]!;
-    const [tx, ty, tz, tr] = rows[last]!;
-    for (let j = 0; j < sides; j++) {
-      const next = (j + 1) % sides;
-      if (r) tri(points, [x, y, z], bottom[j]!, bottom[next]!);
-      if (tr) tri(points, [tx, ty, tz], low[next]!, low[j]!);
-    }
-  }
-  centred(points);
-  for (const v of points) if (!Number.isFinite(Math.fround(v))) fail('loft exceeds the coordinate range');
-  return { points, sideLength };
-}
-
-function lathe(profile: readonly (readonly [number, number])[], sides: number): number[] {
-  const rows = profile[0]![1] <= profile[profile.length - 1]![1] ? [...profile] : [...profile].reverse();
-  const out: number[] = [];
-  const rings = rows.map(([r, y]) => ring(sides, Math.max(0, r), y));
-  for (let k = 0; k + 1 < rows.length; k++) {
-    const [r0, y0] = rows[k]!;
-    const [r1, y1] = rows[k + 1]!;
-    // Out from the outline: its normal in the plane of radius and height, from the bottom to the top.
-    const [nr, ny] = [y1 - y0, -(r1 - r0)];
-    for (let i = 0; i < sides; i++) {
-      const j = (i + 1) % sides;
-      const start = out.length;
-      if (r0 <= 0 && r1 <= 0) continue;
-      if (r0 <= 0) tri(out, rings[k]![i]!, rings[k + 1]![j]!, rings[k + 1]![i]!);
-      else if (r1 <= 0) tri(out, rings[k]![i]!, rings[k]![j]!, rings[k + 1]![i]!);
-      else quad(out, rings[k]![i]!, rings[k]![j]!, rings[k + 1]![j]!, rings[k + 1]![i]!);
-      const angle = ((i + 1) * Math.PI * 2) / sides;
-      const toward: Vec3 = [Math.sin(angle) * nr, ny, Math.cos(angle) * nr];
-      for (let at = start; at < out.length; at += 9) faceAway(out, at, [0, 0, 0], toward);
-    }
-  }
-  const capped = (k: number, up: boolean): void => {
-    const [r, y] = rows[k]!;
-    if (r <= 0) return;
-    for (let i = 0; i < sides; i++) {
-      const start = out.length;
-      tri(out, [0, y, 0], rings[k]![i]!, rings[k]![(i + 1) % sides]!);
-      faceAway(out, start, [0, 0, 0], [0, up ? 1 : -1, 0]);
-    }
-  };
-  capped(0, false);
-  capped(rows.length - 1, true);
-  return out;
-}
-
-/** Triangles of a simple polygon by cutting off its ears; the polygon runs counter-clockwise. */
-function triangulate(outline: readonly (readonly [number, number])[]): [number, number, number][] {
-  const index = outline.map((_, i) => i);
-  const out: [number, number, number][] = [];
-  const cross = (a: number, b: number, c: number): number => {
-    const [ax, ay] = outline[a]!;
-    const [bx, by] = outline[b]!;
-    const [cx, cy] = outline[c]!;
-    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-  };
-  const inside = (p: number, a: number, b: number, c: number): boolean =>
-    cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
-  let guard = index.length * index.length;
-  while (index.length > 3 && guard-- > 0) {
-    let cut = false;
-    for (let k = 0; k < index.length; k++) {
-      const a = index[(k + index.length - 1) % index.length]!;
-      const b = index[k]!;
-      const c = index[(k + 1) % index.length]!;
-      const turn = cross(a, b, c);
-      if (turn === 0) {
-        // A corner on a straight edge adds nothing: it goes.
-        index.splice(k, 1);
-        cut = true;
-        break;
-      }
-      if (turn < 0) continue;
-      if (index.some(p => p !== a && p !== b && p !== c && inside(p, a, b, c))) continue;
-      out.push([a, b, c]);
-      index.splice(k, 1);
-      cut = true;
-      break;
-    }
-    if (!cut) break;
-  }
-  if (index.length === 3) out.push([index[0]!, index[1]!, index[2]!]);
-  return out;
-}
-
-function extrude(outline: readonly (readonly [number, number])[], depth: number): number[] {
-  let area = 0;
-  for (let i = 0; i < outline.length; i++) {
-    const [ax, ay] = outline[i]!;
-    const [bx, by] = outline[(i + 1) % outline.length]!;
-    area += ax * by - bx * ay;
-  }
-  const shape = area < 0 ? [...outline].reverse() : [...outline];
-  const z = depth / 2;
-  const out: number[] = [];
-  for (const [a, b, c] of triangulate(shape)) {
-    const [pa, pb, pc] = [shape[a]!, shape[b]!, shape[c]!];
-    tri(out, [pa[0], pa[1], z], [pb[0], pb[1], z], [pc[0], pc[1], z]);
-    tri(out, [pa[0], pa[1], -z], [pc[0], pc[1], -z], [pb[0], pb[1], -z]);
-  }
-  for (let i = 0; i < shape.length; i++) {
-    const [ax, ay] = shape[i]!;
-    const [bx, by] = shape[(i + 1) % shape.length]!;
-    const start = out.length;
-    quad(out, [ax, ay, -z], [bx, by, -z], [bx, by, z], [ax, ay, z]);
-    for (let at = start; at < out.length; at += 9) faceAway(out, at, [0, 0, 0], [by - ay, -(bx - ax), 0]);
-  }
-  return out;
-}
-
-/**
- * The solid whose corners are the outermost of `corners`: each face is a plane that every corner is on or behind, cut
- * into triangles round its own corners, so four corners on one face make one face of two triangles.
- */
-function hull(corners: readonly Vec3[]): number[] {
-  const points: Vec3[] = [];
-  const seen = new Set<string>();
-  for (const point of corners) {
-    const key = point.map(value => Math.round(value * 1e6)).join(',');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    points.push(point);
-  }
-  let size = 0;
-  for (const a of points)
-    for (const b of points) size = Math.max(size, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
-  const near = Math.max(1e-9, size * 1e-6);
-  const planes: { readonly n: Vec3; readonly d: number }[] = [];
-  const out: number[] = [];
-  for (let i = 0; i < points.length; i++)
-    for (let j = i + 1; j < points.length; j++)
-      for (let k = j + 1; k < points.length; k++) {
-        const [a, b, c] = [points[i]!, points[j]!, points[k]!];
-        const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        const v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let nx = u[1] * v[2] - u[2] * v[1];
-        let ny = u[2] * v[0] - u[0] * v[2];
-        let nz = u[0] * v[1] - u[1] * v[0];
-        const length = Math.hypot(nx, ny, nz);
-        if (length <= near * size) continue;
-        [nx, ny, nz] = [nx / length, ny / length, nz / length];
-        let d = nx * a[0] + ny * a[1] + nz * a[2];
-        let front = 0;
-        let back = 0;
-        for (const p of points) {
-          const side = nx * p[0] + ny * p[1] + nz * p[2] - d;
-          if (side > near) front++;
-          else if (side < -near) back++;
-          if (front && back) break;
-        }
-        if (front && back) continue;
-        if (!front && !back) fail('the corners of a hull lie on one plane: it has no inside');
-        if (front) [nx, ny, nz, d] = [-nx, -ny, -nz, -d];
-        if (planes.some(p => Math.abs(p.n[0] - nx) + Math.abs(p.n[1] - ny) + Math.abs(p.n[2] - nz) < 1e-6 && Math.abs(p.d - d) <= near))
-          continue;
-        planes.push({ n: [nx, ny, nz], d });
-        // The face: its corners round in order as seen from outside, in a frame of two sides along the plane.
-        const ul = Math.hypot(...u);
-        const e1: Vec3 = [u[0] / ul, u[1] / ul, u[2] / ul];
-        const e2: Vec3 = [ny * e1[2] - nz * e1[1], nz * e1[0] - nx * e1[2], nx * e1[1] - ny * e1[0]];
-        const flat = points
-          .filter(p => Math.abs(nx * p[0] + ny * p[1] + nz * p[2] - d) <= near)
-          .map(p => ({ p, x: p[0] * e1[0] + p[1] * e1[1] + p[2] * e1[2], y: p[0] * e2[0] + p[1] * e2[1] + p[2] * e2[2] }))
-          .sort((m, n) => m.x - n.x || m.y - n.y);
-        const turn = (o: { x: number; y: number }, m: { x: number; y: number }, n: { x: number; y: number }): number =>
-          (m.x - o.x) * (n.y - o.y) - (m.y - o.y) * (n.x - o.x);
-        const lower: typeof flat = [];
-        for (const q of flat) {
-          while (lower.length >= 2 && turn(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= near * size) lower.pop();
-          lower.push(q);
-        }
-        const upper: typeof flat = [];
-        for (const q of [...flat].reverse()) {
-          while (upper.length >= 2 && turn(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= near * size) upper.pop();
-          upper.push(q);
-        }
-        const round = [...lower.slice(0, -1), ...upper.slice(0, -1)];
-        for (let at = 1; at + 1 < round.length; at++) tri(out, round[0]!.p, round[at]!.p, round[at + 1]!.p);
-      }
-  if (planes.length < 4) fail('a hull needs four corners that are not on one plane');
-  return out;
-}
-
-/** Moves the points so that the middle of their box is at 0, 0, 0. */
-function centred(points: number[]): number[] {
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < points.length; i++) {
-    const k = i % 3;
-    min[k] = Math.min(min[k]!, points[i]!);
-    max[k] = Math.max(max[k]!, points[i]!);
-  }
-  for (let i = 0; i < points.length; i++) points[i] = points[i]! - (min[i % 3]! + max[i % 3]!) / 2;
-  return points;
-}
-
-/** A matrix of 3 × 3 in rows: turned about x, then y, then z, by angles in degrees. */
-function turning(x: number, y: number, z: number): number[] {
-  const [a, b, c] = [x, y, z].map(value => (value * Math.PI) / 180) as [number, number, number];
-  const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
-  // Rz · Ry · Rx
-  return [
-    cc * cb,
-    cc * sb * sa - sc * ca,
-    cc * sb * ca + sc * sa,
-    sc * cb,
-    sc * sb * sa + cc * ca,
-    sc * sb * ca - cc * sa,
-    -sb,
-    cb * sa,
-    cb * ca
-  ];
-}
-
 /**
  * A part of a model, or several parts moved as one. Every method that places, turns, sizes or names returns the
  * piece, to go on with.
@@ -1225,6 +757,474 @@ class ModelBuilder {
     }
     return this.group(...pieces);
   }
+}
+
+/** Pushes a triangle. */
+function tri(out: number[], a: Vec3, b: Vec3, c: Vec3): void {
+  out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+}
+
+/** Pushes a quad of four corners in order round it. */
+function quad(out: number[], a: Vec3, b: Vec3, c: Vec3, d: Vec3): void {
+  tri(out, a, b, c);
+  tri(out, a, c, d);
+}
+
+/** Turns every triangle of a convex shape to face out from its middle. */
+function outward(points: number[]): number[] {
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  const corners = points.length / 3;
+  for (let i = 0; i < points.length; i += 3) {
+    cx += points[i]!;
+    cy += points[i + 1]!;
+    cz += points[i + 2]!;
+  }
+  cx /= corners;
+  cy /= corners;
+  cz /= corners;
+  for (let i = 0; i < points.length; i += 9) faceAway(points, i, [cx, cy, cz]);
+  return points;
+}
+
+/** Turns the triangle at `i` so that its normal points away from `from`, or along `towards` when it is given. */
+function faceAway(points: number[], i: number, from: Vec3, towards?: Vec3): void {
+  const ax = points[i]!;
+  const ay = points[i + 1]!;
+  const az = points[i + 2]!;
+  const ux = points[i + 3]! - ax;
+  const uy = points[i + 4]! - ay;
+  const uz = points[i + 5]! - az;
+  const vx = points[i + 6]! - ax;
+  const vy = points[i + 7]! - ay;
+  const vz = points[i + 8]! - az;
+  const nx = uy * vz - uz * vy;
+  const ny = uz * vx - ux * vz;
+  const nz = ux * vy - uy * vx;
+  const out = towards ?? [
+    (ax + points[i + 3]! + points[i + 6]!) / 3 - from[0],
+    (ay + points[i + 4]! + points[i + 7]!) / 3 - from[1],
+    (az + points[i + 5]! + points[i + 8]!) / 3 - from[2]
+  ];
+  if (nx * out[0] + ny * out[1] + nz * out[2] < 0) flip(points, i);
+}
+
+function flip(points: number[], i: number): void {
+  for (let k = 0; k < 3; k++) {
+    const kept = points[i + 3 + k]!;
+    points[i + 3 + k] = points[i + 6 + k]!;
+    points[i + 6 + k] = kept;
+  }
+}
+
+/** A ring of `sides` corners of radius `r` at height `y`, a flat side facing +z. */
+function ring(sides: number, r: number, y: number): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 0; i < sides; i++) {
+    const angle = ((i + 0.5) * Math.PI * 2) / sides;
+    out.push([Math.sin(angle) * r, y, Math.cos(angle) * r]);
+  }
+  return out;
+}
+
+function frustum(bottom: number, top: number, height: number, sides: number): number[] {
+  const out: number[] = [];
+  const low = ring(sides, bottom, -height / 2);
+  const high = ring(sides, top, height / 2);
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    if (top > 0) quad(out, low[i]!, low[j]!, high[j]!, high[i]!);
+    else tri(out, low[i]!, low[j]!, [0, height / 2, 0]);
+    if (bottom > 0) tri(out, [0, -height / 2, 0], low[j]!, low[i]!);
+    if (top > 0) tri(out, [0, height / 2, 0], high[i]!, high[j]!);
+  }
+  return outward(out);
+}
+
+function cuboid(w: number, h: number, d: number, bevel: number): number[] {
+  const [x, y, z] = [w / 2, h / 2, d / 2];
+  const out: number[] = [];
+  const b = Math.max(0, Math.min(bevel, 0.45 * Math.min(w, h, d)));
+  if (b <= 0) {
+    const c = (sx: number, sy: number, sz: number): Vec3 => [sx * x, sy * y, sz * z];
+    for (const s of [-1, 1]) {
+      quad(out, c(s, -1, -1), c(s, 1, -1), c(s, 1, 1), c(s, -1, 1));
+      quad(out, c(-1, s, -1), c(1, s, -1), c(1, s, 1), c(-1, s, 1));
+      quad(out, c(-1, -1, s), c(1, -1, s), c(1, 1, s), c(-1, 1, s));
+    }
+    return outward(out);
+  }
+  // A box with every edge cut at 45°: each corner becomes three points, one on each of its faces.
+  const px = (sx: number, sy: number, sz: number): Vec3 => [sx * x, sy * (y - b), sz * (z - b)];
+  const py = (sx: number, sy: number, sz: number): Vec3 => [sx * (x - b), sy * y, sz * (z - b)];
+  const pz = (sx: number, sy: number, sz: number): Vec3 => [sx * (x - b), sy * (y - b), sz * z];
+  for (const s of [-1, 1]) {
+    quad(out, px(s, -1, -1), px(s, 1, -1), px(s, 1, 1), px(s, -1, 1));
+    quad(out, py(-1, s, -1), py(1, s, -1), py(1, s, 1), py(-1, s, 1));
+    quad(out, pz(-1, -1, s), pz(1, -1, s), pz(1, 1, s), pz(-1, 1, s));
+    for (const t of [-1, 1]) {
+      quad(out, px(s, t, -1), px(s, t, 1), py(s, t, 1), py(s, t, -1));
+      quad(out, py(-1, s, t), py(1, s, t), pz(1, s, t), pz(-1, s, t));
+      quad(out, px(s, -1, t), px(s, 1, t), pz(s, 1, t), pz(s, -1, t));
+      for (const u of [-1, 1]) tri(out, px(s, t, u), py(s, t, u), pz(s, t, u));
+    }
+  }
+  return outward(out);
+}
+
+const ICOSAHEDRON = (() => {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const v: Vec3[] = [
+    [-1, t, 0],
+    [1, t, 0],
+    [-1, -t, 0],
+    [1, -t, 0],
+    [0, -1, t],
+    [0, 1, t],
+    [0, -1, -t],
+    [0, 1, -t],
+    [t, 0, -1],
+    [t, 0, 1],
+    [-t, 0, -1],
+    [-t, 0, 1]
+  ];
+  const f = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+  ];
+  return f.map(face => face.map(i => v[i]!) as [Vec3, Vec3, Vec3]);
+})();
+
+function ball(radius: number, detail: number): number[] {
+  const unit = (p: Vec3): Vec3 => {
+    const l = Math.hypot(p[0], p[1], p[2]);
+    return [(p[0] / l) * radius, (p[1] / l) * radius, (p[2] / l) * radius];
+  };
+  const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  let faces = ICOSAHEDRON;
+  for (let level = 0; level < detail; level++)
+    faces = faces.flatMap(([a, b, c]) => {
+      const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)];
+      return [
+        [a, ab, ca],
+        [b, bc, ab],
+        [c, ca, bc],
+        [ab, bc, ca]
+      ] as [Vec3, Vec3, Vec3][];
+    });
+  const out: number[] = [];
+  for (const [a, b, c] of faces) tri(out, unit(a), unit(b), unit(c));
+  return outward(out);
+}
+
+function dome(radius: number, sides: number): number[] {
+  const rings = Math.max(2, Math.round(sides / 3));
+  const out: number[] = [];
+  const at = (step: number): Vec3[] => {
+    const lift = (step / rings) * (Math.PI / 2);
+    return ring(sides, Math.cos(lift) * radius, Math.sin(lift) * radius - radius / 2);
+  };
+  for (let step = 0; step < rings; step++) {
+    const low = at(step);
+    const high = at(step + 1);
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      if (step + 1 === rings) tri(out, low[i]!, low[j]!, [0, radius / 2, 0]);
+      else quad(out, low[i]!, low[j]!, high[j]!, high[i]!);
+    }
+  }
+  const base = at(0);
+  for (let i = 0; i < sides; i++) tri(out, [0, -radius / 2, 0], base[(i + 1) % sides]!, base[i]!);
+  return outward(out);
+}
+
+function wedge(w: number, h: number, d: number, back: boolean): number[] {
+  const [x, y, z] = [w / 2, h / 2, d / 2];
+  const ridge = back ? -z : 0;
+  const out: number[] = [];
+  quad(out, [-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]);
+  quad(out, [-x, -y, z], [x, -y, z], [x, y, ridge], [-x, y, ridge]);
+  if (back) quad(out, [-x, -y, -z], [x, -y, -z], [x, y, -z], [-x, y, -z]);
+  else quad(out, [-x, -y, -z], [x, -y, -z], [x, y, ridge], [-x, y, ridge]);
+  for (const s of [-1, 1]) tri(out, [s * x, -y, -z], [s * x, -y, z], [s * x, y, ridge]);
+  return outward(out);
+}
+
+/** Sample each coordinate as a function of height. At a turn, stop the tangent before it overshoots. */
+function loftSection(rows: readonly LoftSection[], i: number, t: number): LoftSection {
+  const a = rows[i]!;
+  const b = rows[i + 1]!;
+  const dy = b[1] - a[1];
+  const curve = (k: 0 | 2 | 3 | 4): number => {
+    const slope = (p: LoftSection, q: LoftSection): number => (q[k] - p[k]) / (q[1] - p[1]);
+    const join = (u: number, v: number): number => u * v <= 0 ? 0 : 2 * u * v / (u + v);
+    const s = slope(a, b);
+    const left = i === 0 ? s : join(slope(rows[i - 1]!, a), s);
+    const right = i + 2 === rows.length ? s : join(s, slope(b, rows[i + 2]!));
+    return a[k] + t * t * (3 - 2 * t) * (b[k] - a[k]) + dy * t * (1 - t) * ((1 - t) * left - t * right);
+  };
+  return [curve(0), a[1] + t * dy, curve(2), curve(3), curve(4)];
+}
+
+/** Side triangles first, then the flat end faces. Reuse each ring's first point at the seam. */
+function loftSurface(rows: readonly LoftSection[], options: LoftOptions): { points: number[]; sideLength: number } {
+  const { sides = 16, steps = 3, caps = true, smooth = true, budget = 8192 } = options;
+  const integer = (n: number, low: number, high: number): boolean => Number.isInteger(n) && n >= low && n <= high;
+  if (!integer(sides, 3, 48) || !integer(steps, 1, 8)) fail('loft needs 3–48 sides and 1–8 steps per interval');
+  if (typeof caps !== 'boolean' || typeof smooth !== 'boolean') fail('loft caps and smooth must be booleans');
+  if (!integer(budget, 1, 8192)) fail('loft triangle budget must be an integer from 1 to 8192');
+  if (!Array.isArray(rows) || !integer(rows.length, 2, 32)) fail('loft needs 2–32 sections from bottom to top');
+  const last = rows.length - 1;
+  let tips = 0;
+  for (let i = 0; i <= last; i++) {
+    const row: LoftSection = rows[i]!;
+    if (!Array.isArray(row) || row.length !== 5) fail('loft sections are [x, y, z, radiusX, radiusZ]');
+    for (const v of row) if (!Number.isFinite(v) || !Number.isFinite(Math.fround(v))) fail('loft needs finite coordinates');
+    if (i && row[1] <= rows[i - 1]![1]) fail('loft sections must increase in y');
+    if ((i === 0 || i === last) && row[3] === 0 && row[4] === 0) tips++;
+    else if (row[3] <= 0 || row[4] <= 0) fail('loft radii must be positive or both zero at an end');
+  }
+  if (tips === rows.length) fail('loft needs at least one section with positive radii');
+  const triangles = sides * (2 * last * steps - tips + (caps ? 2 - tips : 0));
+  if (triangles > budget) fail(`loft needs ${triangles} triangles, over its budget of ${budget}: reduce sides or steps`);
+
+  const points: number[] = [];
+  const ellipse = ([x, y, z, rx, rz]: LoftSection): Vec3[] => Array.from({ length: sides }, (_, j) => {
+    const a = j * 2 * Math.PI / sides;
+    return [x + rx * Math.cos(a), y, z + rz * Math.sin(a)] as Vec3;
+  });
+  const bottom = ellipse(rows[0]!);
+  let low = bottom;
+  for (let i = 0; i < last; i++) {
+    for (let k = 1; k <= steps; k++) {
+      const high = ellipse(k === steps ? rows[i + 1]! : loftSection(rows, i, k / steps));
+      const startTip = i === 0 && k === 1 && rows[0]![3] === 0;
+      const endTip = i === last - 1 && k === steps && rows[last]![3] === 0;
+      for (let j = 0; j < sides; j++) {
+        const next = (j + 1) % sides;
+        if (!endTip) tri(points, low[j]!, high[j]!, high[next]!);
+        if (!startTip) tri(points, low[j]!, high[next]!, low[next]!);
+      }
+      low = high;
+    }
+  }
+  const sideLength = points.length;
+  if (caps) {
+    const [x, y, z, r] = rows[0]!;
+    const [tx, ty, tz, tr] = rows[last]!;
+    for (let j = 0; j < sides; j++) {
+      const next = (j + 1) % sides;
+      if (r) tri(points, [x, y, z], bottom[j]!, bottom[next]!);
+      if (tr) tri(points, [tx, ty, tz], low[next]!, low[j]!);
+    }
+  }
+  centred(points);
+  for (const v of points) if (!Number.isFinite(Math.fround(v))) fail('loft exceeds the coordinate range');
+  return { points, sideLength };
+}
+
+function lathe(profile: readonly (readonly [number, number])[], sides: number): number[] {
+  const rows = profile[0]![1] <= profile[profile.length - 1]![1] ? [...profile] : [...profile].reverse();
+  const out: number[] = [];
+  const rings = rows.map(([r, y]) => ring(sides, Math.max(0, r), y));
+  for (let k = 0; k + 1 < rows.length; k++) {
+    const [r0, y0] = rows[k]!;
+    const [r1, y1] = rows[k + 1]!;
+    // Out from the outline: its normal in the plane of radius and height, from the bottom to the top.
+    const [nr, ny] = [y1 - y0, -(r1 - r0)];
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      const start = out.length;
+      if (r0 <= 0 && r1 <= 0) continue;
+      if (r0 <= 0) tri(out, rings[k]![i]!, rings[k + 1]![j]!, rings[k + 1]![i]!);
+      else if (r1 <= 0) tri(out, rings[k]![i]!, rings[k]![j]!, rings[k + 1]![i]!);
+      else quad(out, rings[k]![i]!, rings[k]![j]!, rings[k + 1]![j]!, rings[k + 1]![i]!);
+      const angle = ((i + 1) * Math.PI * 2) / sides;
+      const toward: Vec3 = [Math.sin(angle) * nr, ny, Math.cos(angle) * nr];
+      for (let at = start; at < out.length; at += 9) faceAway(out, at, [0, 0, 0], toward);
+    }
+  }
+  const capped = (k: number, up: boolean): void => {
+    const [r, y] = rows[k]!;
+    if (r <= 0) return;
+    for (let i = 0; i < sides; i++) {
+      const start = out.length;
+      tri(out, [0, y, 0], rings[k]![i]!, rings[k]![(i + 1) % sides]!);
+      faceAway(out, start, [0, 0, 0], [0, up ? 1 : -1, 0]);
+    }
+  };
+  capped(0, false);
+  capped(rows.length - 1, true);
+  return out;
+}
+
+/** Triangles of a simple polygon by cutting off its ears; the polygon runs counter-clockwise. */
+function triangulate(outline: readonly (readonly [number, number])[]): [number, number, number][] {
+  const index = outline.map((_, i) => i);
+  const out: [number, number, number][] = [];
+  const cross = (a: number, b: number, c: number): number => {
+    const [ax, ay] = outline[a]!;
+    const [bx, by] = outline[b]!;
+    const [cx, cy] = outline[c]!;
+    return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  };
+  const inside = (p: number, a: number, b: number, c: number): boolean =>
+    cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0;
+  let guard = index.length * index.length;
+  while (index.length > 3 && guard-- > 0) {
+    let cut = false;
+    for (let k = 0; k < index.length; k++) {
+      const a = index[(k + index.length - 1) % index.length]!;
+      const b = index[k]!;
+      const c = index[(k + 1) % index.length]!;
+      const turn = cross(a, b, c);
+      if (turn === 0) {
+        // A corner on a straight edge adds nothing: it goes.
+        index.splice(k, 1);
+        cut = true;
+        break;
+      }
+      if (turn < 0) continue;
+      if (index.some(p => p !== a && p !== b && p !== c && inside(p, a, b, c))) continue;
+      out.push([a, b, c]);
+      index.splice(k, 1);
+      cut = true;
+      break;
+    }
+    if (!cut) break;
+  }
+  if (index.length === 3) out.push([index[0]!, index[1]!, index[2]!]);
+  return out;
+}
+
+function extrude(outline: readonly (readonly [number, number])[], depth: number): number[] {
+  let area = 0;
+  for (let i = 0; i < outline.length; i++) {
+    const [ax, ay] = outline[i]!;
+    const [bx, by] = outline[(i + 1) % outline.length]!;
+    area += ax * by - bx * ay;
+  }
+  const shape = area < 0 ? [...outline].reverse() : [...outline];
+  const z = depth / 2;
+  const out: number[] = [];
+  for (const [a, b, c] of triangulate(shape)) {
+    const [pa, pb, pc] = [shape[a]!, shape[b]!, shape[c]!];
+    tri(out, [pa[0], pa[1], z], [pb[0], pb[1], z], [pc[0], pc[1], z]);
+    tri(out, [pa[0], pa[1], -z], [pc[0], pc[1], -z], [pb[0], pb[1], -z]);
+  }
+  for (let i = 0; i < shape.length; i++) {
+    const [ax, ay] = shape[i]!;
+    const [bx, by] = shape[(i + 1) % shape.length]!;
+    const start = out.length;
+    quad(out, [ax, ay, -z], [bx, by, -z], [bx, by, z], [ax, ay, z]);
+    for (let at = start; at < out.length; at += 9) faceAway(out, at, [0, 0, 0], [by - ay, -(bx - ax), 0]);
+  }
+  return out;
+}
+
+/**
+ * The solid whose corners are the outermost of `corners`: each face is a plane that every corner is on or behind, cut
+ * into triangles round its own corners, so four corners on one face make one face of two triangles.
+ */
+function hull(corners: readonly Vec3[]): number[] {
+  const points: Vec3[] = [];
+  const seen = new Set<string>();
+  for (const point of corners) {
+    const key = point.map(value => Math.round(value * 1e6)).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    points.push(point);
+  }
+  let size = 0;
+  for (const a of points)
+    for (const b of points) size = Math.max(size, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+  const near = Math.max(1e-9, size * 1e-6);
+  const planes: { readonly n: Vec3; readonly d: number }[] = [];
+  const out: number[] = [];
+  for (let i = 0; i < points.length; i++)
+    for (let j = i + 1; j < points.length; j++)
+      for (let k = j + 1; k < points.length; k++) {
+        const [a, b, c] = [points[i]!, points[j]!, points[k]!];
+        const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let nx = u[1] * v[2] - u[2] * v[1];
+        let ny = u[2] * v[0] - u[0] * v[2];
+        let nz = u[0] * v[1] - u[1] * v[0];
+        const length = Math.hypot(nx, ny, nz);
+        if (length <= near * size) continue;
+        [nx, ny, nz] = [nx / length, ny / length, nz / length];
+        let d = nx * a[0] + ny * a[1] + nz * a[2];
+        let front = 0;
+        let back = 0;
+        for (const p of points) {
+          const side = nx * p[0] + ny * p[1] + nz * p[2] - d;
+          if (side > near) front++;
+          else if (side < -near) back++;
+          if (front && back) break;
+        }
+        if (front && back) continue;
+        if (!front && !back) fail('the corners of a hull lie on one plane: it has no inside');
+        if (front) [nx, ny, nz, d] = [-nx, -ny, -nz, -d];
+        if (planes.some(p => Math.abs(p.n[0] - nx) + Math.abs(p.n[1] - ny) + Math.abs(p.n[2] - nz) < 1e-6 && Math.abs(p.d - d) <= near))
+          continue;
+        planes.push({ n: [nx, ny, nz], d });
+        // The face: its corners round in order as seen from outside, in a frame of two sides along the plane.
+        const ul = Math.hypot(...u);
+        const e1: Vec3 = [u[0] / ul, u[1] / ul, u[2] / ul];
+        const e2: Vec3 = [ny * e1[2] - nz * e1[1], nz * e1[0] - nx * e1[2], nx * e1[1] - ny * e1[0]];
+        const flat = points
+          .filter(p => Math.abs(nx * p[0] + ny * p[1] + nz * p[2] - d) <= near)
+          .map(p => ({ p, x: p[0] * e1[0] + p[1] * e1[1] + p[2] * e1[2], y: p[0] * e2[0] + p[1] * e2[1] + p[2] * e2[2] }))
+          .sort((m, n) => m.x - n.x || m.y - n.y);
+        const turn = (o: { x: number; y: number }, m: { x: number; y: number }, n: { x: number; y: number }): number =>
+          (m.x - o.x) * (n.y - o.y) - (m.y - o.y) * (n.x - o.x);
+        const lower: typeof flat = [];
+        for (const q of flat) {
+          while (lower.length >= 2 && turn(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= near * size) lower.pop();
+          lower.push(q);
+        }
+        const upper: typeof flat = [];
+        for (const q of [...flat].reverse()) {
+          while (upper.length >= 2 && turn(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= near * size) upper.pop();
+          upper.push(q);
+        }
+        const round = [...lower.slice(0, -1), ...upper.slice(0, -1)];
+        for (let at = 1; at + 1 < round.length; at++) tri(out, round[0]!.p, round[at]!.p, round[at + 1]!.p);
+      }
+  if (planes.length < 4) fail('a hull needs four corners that are not on one plane');
+  return out;
+}
+
+/** Moves the points so that the middle of their box is at 0, 0, 0. */
+function centred(points: number[]): number[] {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < points.length; i++) {
+    const k = i % 3;
+    min[k] = Math.min(min[k]!, points[i]!);
+    max[k] = Math.max(max[k]!, points[i]!);
+  }
+  for (let i = 0; i < points.length; i++) points[i] = points[i]! - (min[i % 3]! + max[i % 3]!) / 2;
+  return points;
+}
+
+/** A matrix of 3 × 3 in rows: turned about x, then y, then z, by angles in degrees. */
+function turning(x: number, y: number, z: number): number[] {
+  const [a, b, c] = [x, y, z].map(value => (value * Math.PI) / 180) as [number, number, number];
+  const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)];
+  // Rz · Ry · Rx
+  return [
+    cc * cb,
+    cc * sb * sa - sc * ca,
+    cc * sb * ca + sc * sa,
+    sc * cb,
+    sc * sb * sa + cc * ca,
+    sc * sb * ca - cc * sa,
+    -sb,
+    cb * sa,
+    cb * ca
+  ];
 }
 
 /** A colour as seen on screen, in the linear values the renderer lights. */

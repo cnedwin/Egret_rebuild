@@ -33,7 +33,9 @@ export const EARLIER_KIT_DIGESTS = new Set([
   // Kit version 3 before it kept the painting for Wing to draw the painted figure.
   'e185d76b9186fded498b20ff6807dbdf6635db1a3d9491114be77094347ef0f0',
   // Final version 3 with sheet painting, before lofts and smooth normals.
-  '9adbab7db2014460e53b99141e6da3a4f6fe3b1bd8ae6e6f7ad955cf21f19d8b'
+  '9adbab7db2014460e53b99141e6da3a4f6fe3b1bd8ae6e6f7ad955cf21f19d8b',
+  // Kit version 4: lofts, smooth normals and finishes, before a part could bring a geometry of its own.
+  'fe78e5101aa1177dabe0d54c30a20e8138749d3ef8176d680263b318e873bc6f'
 ]);
 
 /** The kit as Wing writes it into a game. */
