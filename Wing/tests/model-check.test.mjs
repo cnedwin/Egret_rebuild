@@ -191,6 +191,8 @@ test('what hovers in a hollow is loose; what rests on its wall, or is set into a
   const crowded = checkModel(model(crowd));
   assert.deepEqual(codes(crowded), []);
   assert.match(crowded.notes.join(), /2001 parts are more than Wing holds against each other/);
+  // Whether a side shows each of them takes no holding against the others.
+  assert.deepEqual(codes(checkModel(model(crowd), { seen: { 7: 'none' } })), [['HIDDEN', 'stone-7']]);
 });
 
 test('a part is called drawn twice only where its corners fall on the other ones', () => {
@@ -226,7 +228,7 @@ test('a part is called drawn twice only where its corners fall on the other ones
     ['tube', tube],
     ['bowl', bowl(1)]
   ]) {
-    const seen = { 0: 900, 1: 900 };
+    const seen = { 0: 'front', 1: 'front' };
     assert.deepEqual(codes(checkModel(model({ out: one, back: turnedOver(one) }), { seen })), [], name);
     assert.deepEqual(codes(checkModel(model({ out: one, twin: [...one] }), { seen })), [['HIDDEN', 'out']], name);
     // Where the material shows both sides of each, one of them is enough.
@@ -241,21 +243,54 @@ test('a part in a hollow is called hidden once no side has shown it, and is othe
   assert.deepEqual(codes(unseen), []);
   assert.match(unseen.notes.join(), /not looked at from its sides.*`pin`, within the outline of `helmet`/);
   assert.doesNotMatch(modelLines({ models: [unseen] }).join('\n'), /no side shows/);
-  const shown = checkModel(model(parts), { seen: { 1: 4 } });
+  const shown = checkModel(model(parts), { seen: { 1: 'front' } });
   assert.deepEqual([codes(shown), shown.notes], [[], []]);
-  const hidden = checkModel(model(parts), { seen: { 1: 3 } });
+  const hidden = checkModel(model(parts), { seen: { 1: 'none' } });
   assert.deepEqual(codes(hidden), [['HIDDEN', 'pin']]);
   assert.match(hidden.problems[0].message, /^`pin` lies inside `helmet` where no side shows it, so its 576 triangles/);
   assert.doesNotMatch(hidden.problems[0].message, /delete|remove/);
   // A kit that can say a part is meant to be inside is named; an older one, which cannot, is not.
   const named = version =>
-    checkModel(model(parts, { kit: 'helmet', version, floats: true }), { seen: { 1: 0 } }).problems[0].message;
+    checkModel(model(parts, { kit: 'helmet', version, floats: true }), { seen: { 1: 'none' } }).problems[0].message;
   assert.match(named(5), /`\.inside\(\)`/);
   assert.doesNotMatch(named(4), /inside\(\)/);
   assert.doesNotMatch(named(undefined), /inside\(\)/);
+  // Of what sank behind an open shell, a look from below still finds an edge.
+  const sunk = checkModel(model(parts), { seen: { 1: 'edge' } }).problems[0].message;
+  assert.match(sunk, /^`pin` lies inside `helmet` where no side shows more of it than an edge from below, so its 576/);
   // What stands behind glass is seen through it.
   const glass = { globe: { positions: ball(1, [0, 1, 0]), clear: true }, ship: ball(0.2, [0, 0.2, 0]) };
   assert.deepEqual(checkModel(model(glass)).notes, []);
+});
+
+test('a part several others cover and one turned the wrong way are hidden, each with its own words', () => {
+  const box = (w, h, d, x, y, z) => new kit.ModelBuilder().box(w, h, d, 0).at(x, y, z).partsOf()[0].points;
+  // Two crates with a brick pressed into the joint of them: neither holds it.
+  const parts = {
+    left: box(1, 1, 1, -0.5, 0.5, 0),
+    right: box(1, 1, 1, 0.5, 0.5, 0),
+    brick: box(0.4, 0.2, 0.2, 0, 0.5, 0)
+  };
+  const says = seen => checkModel(model(parts), { seen: { 0: 'front', 1: 'front', ...seen } });
+  assert.deepEqual([codes(says({ 2: 'front' })), says({ 2: 'front' }).notes], [[], []]);
+  // Nothing is said of it where no one looked.
+  assert.deepEqual([codes(says({})), says({}).notes], [[], []]);
+  assert.deepEqual(codes(says({ 2: 'none' })), [['HIDDEN', 'brick']]);
+  assert.equal(
+    says({ 2: 'none' }).problems[0].message,
+    'no side shows `brick`, as other parts cover it, so its 12 triangles are drawn for nothing'
+  );
+  assert.match(
+    says({ 2: 'edge' }).problems[0].message,
+    /^no side shows more of `brick` than an edge from below, as other/
+  );
+  const turnedRound = says({ 2: 'back' });
+  assert.deepEqual(codes(turnedRound), [['HIDDEN', 'brick']]);
+  assert.match(
+    turnedRound.problems[0].message,
+    /faces inwards: turn the order of their corners round, or .*side: 'double'/
+  );
+  assert.doesNotMatch(turnedRound.problems[0].message, /cover|for nothing/);
 });
 
 test('the budgets of a game are those its slots give, by role or in triangles', () => {

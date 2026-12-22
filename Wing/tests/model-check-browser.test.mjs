@@ -45,6 +45,22 @@ const PAGE = `<!doctype html><meta charset="utf-8">
       }
     return E.createGeometry3D({ positions, uvs, indices });
   };
+  /** A plate on the front of a ball that arc and turned make, bent as the ball is, its corners in order or turned round. */
+  window.plate = (centre, radius, round = false) => {
+    const at = (u, v) => {
+      const [turn, fall] = [(u - 0.5) * 0.6, 1 + v * 0.3];
+      return [Math.sin(turn) * Math.sin(fall), Math.cos(fall), Math.cos(turn) * Math.sin(fall)].map(
+        (value, k) => value * radius + (k === 1 ? centre : 0)
+      );
+    };
+    const positions = [];
+    for (let i = 0; i < 6; i++)
+      for (let j = 0; j < 4; j++) {
+        const [a, b, c, d] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => at(u / 6, v / 4));
+        for (const three of [[a, d, c], [a, c, b]]) positions.push(...(round ? three.toReversed() : three).flat());
+      }
+    return E.createGeometry3D({ positions });
+  };
   window.arc = (radius, from, to, steps = 24) =>
     Array.from({ length: steps + 1 }, (_, i) => {
       const turn = from + ((to - from) * i) / steps;
@@ -225,6 +241,129 @@ test('a part is hidden when no side shows it, not when its box lies in the box o
   assert.deepEqual([hiddenIn(byId.bowl), byId.bowl.notes], [[], []], 'the berry shows from above');
   assert.deepEqual([hiddenIn(byId.globe), byId.globe.notes], [[], []], 'glass hides nothing');
   assert.deepEqual([hiddenIn(byId.plain), byId.plain.notes], [[], []], 'the pin shows close up');
+  assert.deepEqual(page.problems, []);
+});
+
+test('a part sunk under an open shell or shut in by several is hidden, and one alike or that moves is not', {
+  skip
+}, async t => {
+  const page = await stage(t, () => {
+    const steel = E.createStandardMaterial3D({ color: 0x8899aa });
+    const glass = E.createStandardMaterial3D({ color: 0xffffff, opacity: 0.3 });
+    const red = E.createStandardMaterial3D({ color: 0xcc2222 });
+    const box = (name, [width, height, depth], at, material = steel) =>
+      mesh(name, E.createBoxGeometry3D({ width, height, depth }), material, at);
+    // A breastplate of two walls, open at its neck and below, with its name plate on it or sunk under it, and a dome
+    // open below, whose plate sank so deep that a look from there finds the edge of it.
+    const shell = turned([...arc(1, 0.4, Math.PI / 2), ...arc(0.98, Math.PI / 2, 0.4).map(([r, y]) => [r, y + 0.02])]);
+    const plates = radius => group(mesh('breastplate', shell, steel), mesh('name-plate', plate(1, radius), red));
+    const walls = (lid = steel) => [
+      box('floor', [1, 0.1, 1], [0, 0.05, 0]),
+      box('left', [0.1, 0.8, 1], [-0.45, 0.5, 0]),
+      box('right', [0.1, 0.8, 1], [0.45, 0.5, 0]),
+      box('front', [0.8, 0.8, 0.1], [0, 0.5, 0.45]),
+      box('back', [0.8, 0.8, 0.1], [0, 0.5, -0.45]),
+      box('lid', [1, 0.1, 1], [0, 0.95, 0], lid)
+    ];
+    const gem = x => box('gem', [0.2, 0.2, 0.2], [x, 0.2, 0], red);
+    // The lid on a hinge its game turns, and one that changes its shape.
+    const hinged = group(...walls().slice(0, 5), gem(0), group(walls()[5]));
+    const bending = walls()[5];
+    bending.geometry.setMorphTargets([
+      { name: 'open', position: new Float32Array(bending.geometry.getAttribute('position').count * 3) }
+    ]);
+    const chest = defineModel('test-chest', m => {
+      m.box(1, 0.1, 1, 0x885533).ground().name('floor');
+      for (const x of [-0.45, 0.45]) m.box(0.1, 0.8, 1, 0x885533).at(x, 0.5, 0).name('end');
+      for (const z of [-0.45, 0.45]) m.box(0.8, 0.8, 0.1, 0x885533).at(0, 0.5, z).name('side');
+      m.box(1, 0.1, 1, 0x885533).at(0, 0.95, 0).name('lid');
+      m.box(0.2, 0.2, 0.2, 0xcc2222).at(0, 0.2, 0).name('gem');
+      m.box(0.2, 0.2, 0.2, 0xcc2222).at(0.25, 0.2, 0).inside().name('heart');
+    });
+    const jointed = chest.object();
+    const lid = jointed.children.at(-1);
+    const hinge = new E.Object3D();
+    jointed.addChild(hinge);
+    hinge.addChild(lid);
+    show({
+      sunk: plates(0.96),
+      deep: group(mesh('dome', turned(arc(1, 0, Math.PI / 2)), steel), mesh('name-plate', plate(1, 0.9), red)),
+      worn: plates(1.01),
+      chest: group(...walls(), gem(0)),
+      vitrine: group(...walls(glass), gem(0)),
+      row: group(...walls(), gem(0), gem(0.8)),
+      bending: group(...walls().slice(0, 5), bending, gem(0)),
+      kit: chest.object(),
+      jointed,
+      hinged
+    });
+  });
+  const { models, omitted } = await checkModels(page);
+  assert.equal(omitted, undefined);
+  const byId = Object.fromEntries(models.map(model => [model.slotId, model]));
+  const told = id => byId[id].problems.find(({ code }) => code === 'HIDDEN')?.message;
+  assert.deepEqual([hiddenIn(byId.sunk), hiddenIn(byId.worn)], [['name-plate'], []]);
+  assert.match(told('sunk'), /^`name-plate` lies inside `breastplate` where no side shows it, so its 48 triangles/);
+  assert.match(told('deep'), /^`name-plate` lies inside `dome` where no side shows more of it than an edge from below/);
+  assert.deepEqual(hiddenIn(byId.chest), ['gem']);
+  assert.match(
+    told('chest'),
+    /^no side shows `gem`, as other parts cover it, so its 12 triangles are drawn for nothing$/
+  );
+  assert.deepEqual(hiddenIn(byId.kit), ['gem'], 'the heart is marked as meant to be there');
+  assert.deepEqual(hiddenIn(byId.vitrine), [], 'glass hides nothing');
+  assert.deepEqual(hiddenIn(byId.row), [], 'another gem of the row shows');
+  for (const id of ['bending', 'jointed', 'hinged']) assert.deepEqual(hiddenIn(byId[id]), [], `${id}: the lid opens`);
+  assert.deepEqual(page.problems, []);
+});
+
+test('a part whose triangles face inwards is told with the repair of that, and a lining is not', { skip }, async t => {
+  const page = await stage(t, () => {
+    const steel = E.createStandardMaterial3D({ color: 0x8899aa });
+    const red = E.createStandardMaterial3D({ color: 0xcc2222 });
+    const both = E.createStandardMaterial3D({ color: 0xcc2222, side: 'double' });
+    const body = () => mesh('body', turned(arc(1, 0, Math.PI)), steel);
+    const sheet = (z, round, wide = 1.2) => {
+      const [a, b, c, d] = [
+        [-wide / 2, 0, z],
+        [wide / 2, 0, z],
+        [wide / 2, 1.2, z],
+        [-wide / 2, 1.2, z]
+      ];
+      return E.createGeometry3D({ positions: (round ? [c, b, a, d, c, a] : [a, b, c, a, c, d]).flat() });
+    };
+    const back = (name, round) => {
+      const made = mesh(name, plate(1, 1.01, round), red);
+      made.setRotation(0, Math.PI, 0);
+      return made;
+    };
+    const slab = () => mesh('slab', E.createBoxGeometry3D({ width: 1, height: 1, depth: 0.1 }), steel, [0, 0.6, 0]);
+    show({
+      right: group(body(), mesh('plate', plate(1, 1.01), red)),
+      wrong: group(body(), mesh('plate', plate(1, 1.01, true), red)),
+      flat: group(slab(), mesh('notice', sheet(0.052, true, 0.6), red)),
+      doubled: group(body(), mesh('plate', plate(1, 1.01, true), both)),
+      // One of a pair, as an ear that was mirrored without its corners.
+      pair: group(body(), mesh('ear', plate(1, 1.01), red), back('ear', true)),
+      // A cloak behind a body, its outside and, in the same place, its lining, each drawn from its own side.
+      cloak: group(slab(), mesh('cloth', sheet(-0.1, true), red), mesh('lining', sheet(-0.1, false), steel)),
+      rug: group(mesh('poster', sheet(0, false), red))
+    });
+  });
+  const { models } = await checkModels(page);
+  const byId = Object.fromEntries(models.map(model => [model.slotId, model]));
+  for (const [id, part] of [
+    ['wrong', 'plate'],
+    ['flat', 'notice'],
+    ['pair', 'ear']
+  ]) {
+    assert.deepEqual(hiddenIn(byId[id]), [part], id);
+    assert.match(
+      byId[id].problems.find(({ code }) => code === 'HIDDEN').message,
+      /^hardly anything of `\w+` shows, as the side of its triangles that is drawn faces inwards: turn the order/
+    );
+  }
+  for (const id of ['right', 'doubled', 'cloak', 'rug']) assert.deepEqual(hiddenIn(byId[id]), [], id);
   assert.deepEqual(page.problems, []);
 });
 

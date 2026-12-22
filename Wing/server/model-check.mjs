@@ -7,8 +7,8 @@
 // that no side shows (`seenParts`), and draws every model from four sides in one picture (`drawModelSheet`), which the
 // agent sees with the playtest's other pictures. A model built with the game's modeling kit, `src/kit/model3d.ts`, is
 // read part by part, by the names the kit gave its parts; any other stand-in, mesh by mesh. What a check cannot see for
-// itself it does not say: a part within another's outline is called hidden once no side has shown it, and a model that
-// was not checked is named with the reason.
+// itself it does not say: a part is called hidden once no side has shown it, and a model that was not checked is named
+// with the reason.
 //
 // The checks follow a study of wrong-nebula/forma (GPL-3.0-or-later, commit e2c79480), a modeling engine for AI
 // agents: a geometric lint that says nothing of a clean model and names the part and the fix of one that is not, over
@@ -304,9 +304,9 @@ function namesOf(parts) {
 }
 
 /**
- * What the check finds in the parts of one model alone, before anyone has looked at it: its report, and the parts that
- * lie within another's outline (`suspects`), which `finished` names once it is known whether any side shows them. It is
- * the work of the check, so it holds only plain data and runs in a worker as well as here.
+ * What the check finds in the parts of one model alone, before anyone has looked at it: its report, and the parts to
+ * look for (`looks`), which `finished` names where no side shows them. It is the work of the check, so it holds only
+ * plain data and runs in a worker as well as here.
  */
 export function shapeOf(model) {
   const parts = (model.parts || [])
@@ -345,11 +345,11 @@ export function shapeOf(model) {
     notes: (model.notes || []).map(String),
     ...(model.file ? { file: true } : {})
   };
-  if (!parts.length) return { report, suspects: [] };
+  if (!parts.length) return { report, looks: [] };
   const box = boundsOf(parts.flatMap(part => [part.box.min, part.box.max]));
   report.size = [0, 1, 2].map(k => round(box.max[k] - box.min[k]));
   // A model loaded from a file was made elsewhere as one piece: what it costs is told, not how its parts meet.
-  const suspects = model.file ? [] : meetingOf(model, parts, box, report);
+  const looks = model.file ? [] : meetingOf(model, parts, box, report);
   if (triangles > report.budget && (!model.file || model.budget))
     report.problems.push({
       code: 'OVER_BUDGET',
@@ -362,20 +362,34 @@ export function shapeOf(model) {
       parts: [],
       message: `${report.meshes} separate meshes, each drawn on its own for every one of the ${report.count} on the stage`
     });
-  // Told apart by every corner and by what each part hides: things of one model are then looked at once.
-  const print = suspects.length ? crypto.createHash('sha1') : null;
+  // Told apart by every corner, by what each part hides and by what is looked for: things of one model are then looked
+  // at once.
+  const print = looks.length ? crypto.createHash('sha1').update(JSON.stringify([looks, model.moves])) : null;
   for (const { positions, clear, side } of print ? parts : [])
     print.update(`${clear} ${side} ${positions.length} `).update(Buffer.from(Float32Array.from(positions).buffer));
-  return { report, suspects, ...(print ? { print: print.digest('hex') } : {}) };
+  return { report, looks, ...(print ? { print: print.digest('hex') } : {}) };
 }
 
-/** Finds how the parts of a model meet, adding what is wrong to its report; returns the parts within others. */
+/** Finds how the parts of a model meet, adding what is wrong to its report; returns the parts to look for. */
 function meetingOf(model, parts, box, report) {
+  /**
+   * What `finished` needs to tell of a part no side shows, with the one it lies in (`outer`) where one holds it. A kit
+   * from version 5 on lets its author say that a part is meant to be inside another.
+   */
+  const lookFor = (part, holder) => ({
+    part: part.index,
+    name: part.name,
+    triangles: part.triangles,
+    markable: part.kit && model.version >= 5,
+    ...holder
+  });
+  // Light and smoke turn to the camera and hang where they are: that several parts cover them says nothing.
+  const isLight = part => part.apart && part.clear;
   if (parts.length > MOST_PARTS) {
     report.notes.push(
-      `its ${parts.length} parts are more than Wing holds against each other, ${MOST_PARTS}: gaps and hidden parts were not looked for`
+      `its ${parts.length} parts are more than Wing holds against each other, ${MOST_PARTS}: gaps and parts drawn twice were not looked for`
     );
-    return [];
+    return parts.filter(part => !part.inside && !isLight(part)).map(part => lookFor(part));
   }
   const size = Math.max(1e-6, Math.hypot(...report.size));
   const touch = TOUCH * size;
@@ -485,13 +499,13 @@ function meetingOf(model, parts, box, report) {
   });
 
   // Two parts whose corners all fall on each other are drawn twice in one place, unless they face against each other:
-  // each then shows on its own side. A part within another's outline may lie in its hollow, where a side shows it: it
-  // is only suspected here, and looked at in the page (`seenParts`).
-  const suspects = [];
+  // each then shows on its own side. Every other part is looked for in the page (`seenParts`), as only a look tells
+  // whether several parts hide it together, or whether one within another's outline shows in its hollow.
+  const looks = [];
   const doubled = new Set();
   for (const [i, inner] of parts.entries()) {
     if (inner.inside) continue;
-    let suspect = null;
+    let holder = null;
     for (const [j, outer] of parts.entries()) {
       // What is behind a clear part shows through it.
       if (i === j || outer.clear || !within(inner.box, outer.box, touch)) continue;
@@ -502,7 +516,7 @@ function meetingOf(model, parts, box, report) {
         sameCorners(inner.points, outer.points, size * 1e-4) &&
         !(inner.side !== 'double' && facesAgainst(inner, outer))
       ) {
-        suspect = null;
+        holder = null;
         if (doubled.has(j)) break;
         doubled.add(i);
         report.problems.push({
@@ -516,15 +530,14 @@ function meetingOf(model, parts, box, report) {
       const thinnest = Math.min(...[0, 1, 2].map(k => inner.box.max[k] - inner.box.min[k]));
       const margin = Math.max(1e-6, Math.min(touch * 0.25, thinnest * 0.05));
       const inHull = points => points.every(point => hullDistance([point], outer.points) <= margin);
-      if (suspect && !solid(outer)) continue;
+      if (holder && !solid(outer)) continue;
       if (!inHull(outermost(inner.points))) continue;
       // In a part that fills its hull, closed and seen from outside only, nothing shows whatever it is looked at from.
       const buried = outer.side !== 'back' && solid(outer) && inHull(inner.points);
-      if (!suspect || buried) suspect = { part: inner.index, name: inner.name, outer: outer.name, buried };
+      if (!holder || buried) holder = { outer: outer.name, buried };
       if (buried) break;
     }
-    // A kit from version 5 on lets its author say that a part is meant to be inside another.
-    if (suspect) suspects.push({ ...suspect, triangles: inner.triangles, markable: inner.kit && model.version >= 5 });
+    if (!doubled.has(i) && (holder || !isLight(inner))) looks.push(lookFor(inner, holder));
   }
 
   if (model.kit && !model.floats) {
@@ -543,7 +556,7 @@ function meetingOf(model, parts, box, report) {
         message: `its lowest point is ${round(foot)} above its base, y = 0: stand it with \`.ground()\`, or give the model \`{ floats: true }\` if it flies`
       });
   }
-  return suspects;
+  return looks;
 }
 
 /** The order a report names its problems in: gaps, nearest first, then what is hidden, how it stands, what it costs. */
@@ -551,31 +564,37 @@ const RANKS = { FLOATING: 0, CRACK: 0, HIDDEN: 1, NOT_GROUNDED: 2, OVER_BUDGET: 
 
 /**
  * The report of a model whose shape was read (`shapeOf`), with what looking at it showed: `seen` holds, for each part
- * looked for, the most pixels of it any side showed (`seenParts`). A suspected part that no side shows is hidden. One
- * that was not looked for is called hidden only when it is buried in a solid part; the others are a note, as an outline
- * does not tell what a hollow shows.
+ * looked for, 'front', 'edge', 'back' or 'none' (`seenParts`). A part that no side shows is hidden, by the one it lies
+ * in or by several together, or it is turned the wrong way, which another repair mends. Where no one looked, a part is
+ * called hidden only when it is buried in a solid one; the others within an outline are a note, as an outline does not
+ * tell what a hollow shows.
  */
-function finished({ report, suspects }, seen = null) {
+function finished({ report, looks }, seen = null) {
   const problems = [...report.problems];
   const notes = [...report.notes];
   const unseen = [];
-  for (const suspect of suspects) {
-    const pixels = seen?.[suspect.part];
-    if (Number.isFinite(pixels)) {
-      if (pixels > SEEN) continue;
-    } else if (!suspect.buried) {
-      unseen.push(suspect);
+  for (const { part, name, triangles, markable, outer, buried } of looks) {
+    const shown = seen?.[part];
+    if (shown === 'front') continue;
+    if (!shown && !buried) {
+      if (outer) unseen.push({ name, outer });
       continue;
     }
-    const why = Number.isFinite(pixels)
-      ? `lies inside ${quote(suspect.outer)} where no side shows it`
-      : `lies wholly inside ${quote(suspect.outer)}, a solid shape`;
+    const any = of => (shown === 'edge' ? `more of ${of} than an edge from below` : of);
+    const covered = !shown
+      ? `${quote(name)} lies wholly inside ${quote(outer)}, a solid shape`
+      : outer
+        ? `${quote(name)} lies inside ${quote(outer)} where no side shows ${any('it')}`
+        : `no side shows ${any(quote(name))}, as other parts cover it`;
+    const wasted = `${triangles > 1 ? `its ${triangles} triangles are` : 'it is'} drawn for ${shown === 'edge' ? 'next to ' : ''}nothing`;
+    const unless = markable ? ', unless it is meant to be there, as `.inside()` says' : '';
     problems.push({
       code: 'HIDDEN',
-      parts: [suspect.name],
-      message: `${quote(suspect.name)} ${why}, so ${suspect.triangles > 1 ? `its ${suspect.triangles} triangles are` : 'it is'} drawn for nothing${
-        suspect.markable ? ', unless it is meant to be there, as `.inside()` says' : ''
-      }`
+      parts: [name],
+      message:
+        shown === 'back'
+          ? `hardly anything of ${quote(name)} shows, as the side of its triangles that is drawn faces inwards: turn the order of their corners round, or give it a material that draws both sides (\`side: 'double'\`)`
+          : `${covered}, so ${wasted}${unless}`
     });
   }
   if (unseen.length)
@@ -591,8 +610,9 @@ function finished({ report, suspects }, seen = null) {
 /**
  * What is wrong with the shape of one model, read from its parts (`{ name, positions }`, positions being its
  * triangles' corners in the model's own space): parts floating loose or leaving a crack (`FLOATING`, `CRACK`), a part
- * no side shows or drawn twice (`HIDDEN`), a kit model that does not stand on y = 0 (`NOT_GROUNDED`), more triangles
- * than its budget (`OVER_BUDGET`) and a stand-in of many separate meshes (`MANY_MESHES`). Nothing when it is sound.
+ * no side shows, turned the wrong way or drawn twice (`HIDDEN`), a kit model that does not stand on y = 0
+ * (`NOT_GROUNDED`), more triangles than its budget (`OVER_BUDGET`) and a stand-in of many separate meshes
+ * (`MANY_MESHES`). Nothing when it is sound.
  * `seen` is what looking at it in a page showed (`seenParts`); `checkModels` does both.
  */
 export function checkModel(model, { seen = null } = {}) {
@@ -896,6 +916,8 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
       : 1;
     allowance.take(shown.reduce((sum, { count }) => sum + Math.floor(count / 3), 0) * many);
     const pose = posed(mesh, inverse, relative);
+    // Bones and morph targets give it other shapes than the one it has now.
+    if (pose.skinned || geometry.morphTargets?.length) model.moves = true;
     const normalOf = geometry.getAttribute('normal');
     // The normals of a posed skin are left out: the sheet then draws it by its faces where it cannot draw it itself.
     const normal = normalOf?.count === position.count && !pose.skinned ? numbers(normalOf) : null;
@@ -1138,9 +1160,12 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
         const name = typeof node.name === 'string' ? node.name : '';
         const called = name.startsWith('model3d:') ? name.slice(8) : null;
         const kind = called === null ? undefined : kit?.kinds?.get?.(called);
+        // What hangs on something within the model may turn with it, as a lid does on its hinge.
+        const drawn = kind || (node.geometry && node.material);
+        if (drawn && ![node, node.parent].includes(root) && node.parent !== own?.root) model.moves = true;
         if (kind) {
           const at = multiply(inverse, node.matrixWorld);
-          own = { meshes: readKit(node, called, kind, inverse, model, allowance), kind, at };
+          own = { root: node, meshes: readKit(node, called, kind, inverse, model, allowance), kind, at };
         } else if (node.geometry?.topology === 'triangles' && node.material && !own?.meshes.has(node))
           readMesh(node, name, inverse, model, allowance);
         // A kit model is read as it was built, though its game may have turned a joint of it. What hangs on the joint is
@@ -1181,25 +1206,35 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
   return result;
 }
 
-/** The most pixels of a part, of a model drawn 768 across, that still count as no side showing it. */
-const SEEN = 3;
-
 /**
- * Runs in the page: how much of each of the `parts` named of a model `readStandIns` kept its sides show, by the part's
- * place in the model: the most of its pixels in any of 26 pictures `size` across, eight turns about the model at three
- * heights, one from above and one from below. Each part is drawn in a flat colour of its own with neither light nor
- * smoothed edges, on the side or sides its material shows; one that shows what is behind it hides nothing. A part of
- * no more than `faint` pixels is looked at again from the same places, close up, in pictures `near` across, so that a
- * small part of a wide model is not called unseen for its size: 0 for one that no more than a sliver of shows there
- * either. Null when the page cannot draw, and no entry for a part there was no time for.
+ * Runs in the page: what the sides of the models `readStandIns` kept show of the parts looked for. `asked` holds the
+ * slot of each model and its `looks` (`shapeOf`). The answer has one entry for each, which holds by the part's place in
+ * the model: 'front' when a side shows it, 'edge' when only one from below does and shows no more than an edge, 'back'
+ * when it is turned the wrong way, and 'none' when other parts cover it. A part that is excused, or that there was no
+ * time for, has none. The answer is null when the page cannot draw, as is the entry of a model there was no time for.
  *
- * On the four kit models this was measured on, of 278 to 495 parts, 26 pictures 768 across told the 76 parts that show,
- * the least of them 6 pixels, from the 9 that do not, at 0; at 384 across three that show fell to 3 pixels or fewer,
- * and eight turns at one height lost two. A model takes 0.2 to 0.5 s on a graphics card and 0.7 to 1.3 s without one.
+ * Each part is drawn in a flat colour of its own with neither light nor smoothed edges, on the side or sides its
+ * material shows; one that shows what is behind it hides nothing. One picture shows all parts of a model at once. Nine
+ * from about it and above, `first` across, show nearly all there is to see. A part of which they show no more than
+ * `faint` pixels is looked for in pictures `size` across from 26 ways, eight turns about the model at three heights, one
+ * from above and one from below, and from `more` spread evenly, as one deep in a model shows through a gap from a few
+ * ways alone. One still not found is looked at from all of them close up, in pictures `near` across, where more than a
+ * `sliver` of it has to show, so that a small part of a wide model is not called unseen for its size.
+ *
+ * Of 278 models, with up to 495 parts, no part was called hidden that pictures 1,024 across from 80 ways showed. The 54
+ * models a game had on its stage took 0.5 s together on a graphics card and 1 s without one.
  */
-export function seenParts({ slotId, parts, size = 768, faint = 3, near = 256, sliver = 40, time = 8000 }) {
-  const model = (window.__wingModelSheetData || []).find(kept => kept.slotId === slotId && !kept.file);
-  if (!model) return null;
+export function seenParts({
+  asked,
+  first = 512,
+  size = 768,
+  faint = 3,
+  near = 256,
+  sliver = 40,
+  more = 54,
+  each = 8000,
+  time = 20000
+}) {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { antialias: false });
   if (!gl) return null;
@@ -1208,7 +1243,6 @@ export function seenParts({ slotId, parts, size = 768, faint = 3, near = 256, sl
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return null;
   };
-  const until = performance.now() + time;
   const shader = (type, source) => {
     const made = gl.createShader(type);
     gl.shaderSource(made, source);
@@ -1228,7 +1262,8 @@ export function seenParts({ slotId, parts, size = 768, faint = 3, near = 256, sl
     program,
     shader(
       gl.FRAGMENT_SHADER,
-      '#version 300 es\nprecision mediump float; flat in vec4 shown; out vec4 drawn;\nvoid main() { drawn = shown; }'
+      '#version 300 es\nprecision mediump float; flat in vec4 shown; uniform float backs; out vec4 drawn;\n' +
+        'void main() { drawn = vec4(shown.rgb, 1.0 - backs); }'
     )
   );
   gl.bindAttribLocation(program, 0, 'place');
@@ -1236,6 +1271,7 @@ export function seenParts({ slotId, parts, size = 768, faint = 3, near = 256, sl
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return none();
   gl.useProgram(program);
+  const buffers = [gl.createBuffer(), gl.createBuffer()];
   // Numbers read back from a picture of its own are the colours as they were given, whatever the canvas does to them.
   const frame = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
@@ -1248,95 +1284,27 @@ export function seenParts({ slotId, parts, size = 768, faint = 3, near = 256, sl
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, size, size);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError()) return none();
-
-  const boxOf = ({ positions }, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]) => {
-    for (let i = 0; i < positions.length; i++) {
-      if (positions[i] < box[i % 3]) box[i % 3] = positions[i];
-      if (positions[i] > box[(i % 3) + 3]) box[(i % 3) + 3] = positions[i];
-    }
-    return box;
-  };
-  const roundOf = box => ({
-    centre: [0, 1, 2].map(k => (box[k] + box[k + 3]) / 2),
-    radius: Math.max(1e-6, Math.hypot(...[0, 1, 2].map(k => box[k + 3] - box[k])) / 2)
-  });
-  const whole = roundOf(model.parts.reduce((box, part) => boxOf(part, box), undefined));
-
-  // The parts that hide what is behind them in one run of corners for each way they are cut by side, then each clear
-  // part looked for in a run of its own.
-  const wanted = new Set(parts);
-  const runs = [];
-  const solid = model.parts.map((part, at) => ({ part, at })).filter(({ part }) => !part.clear);
-  for (const side of ['front', 'back', 'double'])
-    runs.push({ side, solid: true, parts: solid.filter(({ part }) => (part.side || 'front') === side) });
-  for (const at of wanted)
-    if (model.parts[at]?.clear)
-      runs.push({ side: model.parts[at].side || 'front', at, parts: [{ part: model.parts[at], at }] });
-  const total = runs.reduce((sum, run) => sum + run.parts.reduce((s, { part }) => s + part.positions.length, 0), 0);
-  const places = new Float32Array(total);
-  const paints = new Uint8Array((total / 3) * 4);
-  let row = 0;
-  for (const run of runs) {
-    run.from = row;
-    for (const { part, at } of run.parts) {
-      places.set(part.positions, row * 3);
-      // The number of the part, from 1, in three bytes; a part no one asked for is black, as the ground is.
-      const id = wanted.has(at) ? at + 1 : 0;
-      for (let i = 0; i < part.positions.length / 3; i++, row++)
-        paints.set([id & 255, (id >> 8) & 255, (id >> 16) & 255, 255], row * 4);
-    }
-    run.count = row - run.from;
-  }
-  for (const [slot, data, width, type, share] of [
-    [0, places, 3, gl.FLOAT, false],
-    [1, paints, 4, gl.UNSIGNED_BYTE, true]
-  ]) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(slot);
-    gl.vertexAttribPointer(slot, width, type, share, 0, 0);
-  }
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LEQUAL);
+  gl.polygonOffset(0, 64);
   gl.clearColor(0, 0, 0, 1);
 
-  const ways = [];
-  for (const rise of [-0.1, 0.12, 0.6]) for (let k = 0; k < 8; k++) ways.push([(k * Math.PI) / 4, rise]);
-  ways.push([0, 1.5], [0, -1.4]);
-  const pixels = new Uint8Array(size * size * 4);
   const view = gl.getUniformLocation(program, 'view');
-  /** Sets the camera the whole model's distance from it, one of the ways, looking at a ball that fills the picture. */
-  const aim = ([turn, rise], { centre, radius }) => {
-    const back = [Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)];
-    const right = [Math.cos(turn), 0, -Math.sin(turn)];
-    const up = [
-      back[1] * right[2] - back[2] * right[1],
-      back[2] * right[0] - back[0] * right[2],
-      back[0] * right[1] - back[1] * right[0]
-    ];
-    const distance = whole.radius * 3.6;
-    const eye = back.map((v, k) => whole.centre[k] + v * distance);
-    // The camera stays where it saw the whole model and turns to the ball, as an eye does to a detail.
-    const to = centre.map((v, k) => v - eye[k]);
-    const along = axis => to[0] * axis[0] + to[1] * axis[1] + to[2] * axis[2];
-    const ahead = -along(back);
-    const reach = Math.max(1e-6, (radius * 1.08) / ahead);
-    const [sx, sy] = [along(right) / ahead, along(up) / ahead];
-    const [n, f] = [distance - whole.radius * 1.05, distance + whole.radius * 1.05];
-    const m = new Float32Array(16);
-    const rows = [
-      right.map((v, k) => (v + sx * back[k]) / reach),
-      up.map((v, k) => (v + sy * back[k]) / reach),
-      back.map(v => (-(f + n) / (f - n)) * v),
-      back.map(v => -v)
-    ];
-    rows.forEach((axis, r) => {
-      for (let k = 0; k < 3; k++) m[k * 4 + r] = axis[k];
-      m[12 + r] = -(axis[0] * eye[0] + axis[1] * eye[1] + axis[2] * eye[2]);
-    });
-    m[14] -= (2 * f * n) / (f - n);
-    gl.uniformMatrix4fv(view, false, m);
-  };
+  const backs = gl.getUniformLocation(program, 'backs');
+  // The ways to look from, each a turn and a rise: the first nine go round the model and over it.
+  const ways = [];
+  for (const [rise, last] of [
+    [0.12, 1.5],
+    [0.6, -1.4],
+    [-0.1, null]
+  ]) {
+    for (let k = 0; k < 8; k++) ways.push([(k * 3 * Math.PI) / 4, rise]);
+    if (last) ways.push([0, last]);
+  }
+  const sides = ways.length;
+  for (let k = 0; k < more; k++) ways.push([k * 2.4, Math.asin(1 - (2 * k + 1) / more)]);
+  const pixels = new Uint8Array(size * size * 4);
+  const ids = new Uint32Array(pixels.buffer);
   const cut = side => {
     if (side === 'double') gl.disable(gl.CULL_FACE);
     else {
@@ -1349,54 +1317,227 @@ export function seenParts({ slotId, parts, size = 768, faint = 3, near = 256, sl
     cut(run.side);
     gl.drawArrays(gl.TRIANGLES, run.from, run.count);
   };
-  const count = (edge, tell) => {
-    gl.readPixels(0, 0, edge, edge, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    for (let i = 0; i < edge * edge * 4; i += 4) {
-      const id = pixels[i] + pixels[i + 1] * 256 + pixels[i + 2] * 65536;
-      if (id) tell(id - 1);
-    }
+  /**
+   * Draws the backs of a run: the side of its triangles that its material leaves out. They stand a hair behind where
+   * they are, so that what lies on the face of another part, as the lining of a cloak does, stays covered by it.
+   */
+  const drawBacks = run => {
+    if (run.side === 'double') return;
+    gl.uniform1f(backs, 1);
+    gl.depthFunc(gl.LESS);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    draw({ ...run, side: run.side === 'back' ? 'front' : 'back' });
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.depthFunc(gl.LEQUAL);
+    gl.uniform1f(backs, 0);
   };
-  /** The pixels each part asked for shows from one side, with the solid parts alone, then with each clear one. */
-  const counted = (way, ball, edge, clears) => {
-    const found = new Map();
-    const add = at => found.set(at, (found.get(at) || 0) + 1);
-    gl.viewport(0, 0, edge, edge);
-    aim(way, ball);
-    for (const clear of [null, ...clears]) {
+  // The models have `time` together, and none more than `each`.
+  const until = performance.now() + time;
+  let last = until;
+  const late = () => performance.now() > last;
+  const boxOf = ({ positions }, box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]) => {
+    for (let i = 0; i < positions.length; i++) {
+      if (positions[i] < box[i % 3]) box[i % 3] = positions[i];
+      if (positions[i] > box[(i % 3) + 3]) box[(i % 3) + 3] = positions[i];
+    }
+    return box;
+  };
+  const roundOf = box => ({
+    centre: [0, 1, 2].map(k => (box[k] + box[k + 3]) / 2),
+    radius: Math.max(1e-6, Math.hypot(...[0, 1, 2].map(k => box[k + 3] - box[k])) / 2)
+  });
+
+  /** What the sides of one model show of its parts. */
+  const seenOf = ({ slotId, looks }) => {
+    const model = (window.__wingModelSheetData || []).find(kept => kept.slotId === slotId && !kept.file);
+    if (!model) return null;
+    const whole = roundOf(model.parts.reduce((box, part) => boxOf(part, box), undefined));
+
+    // The parts that hide what is behind them in one run of corners for each way they are cut by side, then each clear
+    // part looked for in a run of its own.
+    const wanted = new Set(looks.map(({ part }) => part));
+    const starts = [];
+    const runs = [];
+    const solid = model.parts.map((part, at) => ({ part, at })).filter(({ part }) => !part.clear);
+    for (const side of ['front', 'back', 'double'])
+      runs.push({ side, solid: true, parts: solid.filter(({ part }) => (part.side || 'front') === side) });
+    for (const at of wanted)
+      if (model.parts[at]?.clear)
+        runs.push({ side: model.parts[at].side || 'front', at, parts: [{ part: model.parts[at], at }] });
+    const total = runs.reduce((sum, run) => sum + run.parts.reduce((s, { part }) => s + part.positions.length, 0), 0);
+    const places = new Float32Array(total);
+    const paints = new Uint8Array((total / 3) * 4);
+    let row = 0;
+    for (const run of runs) {
+      run.from = row;
+      for (const { part, at } of run.parts) {
+        starts[at] = row;
+        places.set(part.positions, row * 3);
+        // The number of the part, from 1, in three bytes; a part no one asked for is black, as the ground is.
+        const id = wanted.has(at) ? at + 1 : 0;
+        for (let i = 0; i < part.positions.length / 3; i++, row++)
+          paints.set([id & 255, (id >> 8) & 255, (id >> 16) & 255, 255], row * 4);
+      }
+      run.count = row - run.from;
+    }
+    for (const [slot, data, width, type, share] of [
+      [0, places, 3, gl.FLOAT, false],
+      [1, paints, 4, gl.UNSIGNED_BYTE, true]
+    ]) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers[slot]);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(slot);
+      gl.vertexAttribPointer(slot, width, type, share, 0, 0);
+    }
+    // The parts are numbered from 1, as 0 is the ground; the numbers of their backs follow those of all parts.
+    const numbers = model.parts.length + 1;
+    const tally = new Uint32Array(numbers * 2);
+    /** Sets the camera the whole model's distance from it, one of the ways, looking at a ball that fills the picture. */
+    const aim = ([turn, rise], { centre, radius }) => {
+      const back = [Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)];
+      const right = [Math.cos(turn), 0, -Math.sin(turn)];
+      const up = [
+        back[1] * right[2] - back[2] * right[1],
+        back[2] * right[0] - back[0] * right[2],
+        back[0] * right[1] - back[1] * right[0]
+      ];
+      const distance = whole.radius * 3.6;
+      const eye = back.map((v, k) => whole.centre[k] + v * distance);
+      // The camera stays where it saw the whole model and turns to the ball, as an eye does to a detail.
+      const to = centre.map((v, k) => v - eye[k]);
+      const along = axis => to[0] * axis[0] + to[1] * axis[1] + to[2] * axis[2];
+      const ahead = -along(back);
+      const reach = Math.max(1e-6, (radius * 1.08) / ahead);
+      const [sx, sy] = [along(right) / ahead, along(up) / ahead];
+      const [n, f] = [distance - whole.radius * 1.05, distance + whole.radius * 1.05];
+      const m = new Float32Array(16);
+      const rows = [
+        right.map((v, k) => (v + sx * back[k]) / reach),
+        up.map((v, k) => (v + sy * back[k]) / reach),
+        back.map(v => (-(f + n) / (f - n)) * v),
+        back.map(v => -v)
+      ];
+      rows.forEach((axis, r) => {
+        for (let k = 0; k < 3; k++) m[k * 4 + r] = axis[k];
+        m[12 + r] = -(axis[0] * eye[0] + axis[1] * eye[1] + axis[2] * eye[2]);
+      });
+      m[14] -= (2 * f * n) / (f - n);
+      gl.uniformMatrix4fv(view, false, m);
+    };
+    const solids = runs.filter(run => run.solid);
+    /** One part as a run of its own. */
+    const alone = ({ part: at }) => {
+      const { side = 'front', positions } = model.parts[at];
+      return { side, from: starts[at], count: positions.length / 3 };
+    };
+    /**
+     * Draws `runs` and the backs of `turned` from one of the ways, `edge` across, and keeps in `most` the most pixels
+     * each part has shown so far, by its number, and after them those of its backs. The picture's own are in `tally`.
+     */
+    const look = (most, way, ball, edge, runs, turned = []) => {
+      gl.viewport(0, 0, edge, edge);
+      aim(way, ball);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      for (const run of runs) if (run.solid) draw(run);
-      if (clear) draw(clear);
-      count(edge, at => (clear ? at === clear.at : !model.parts[at].clear) && add(at));
+      runs.forEach(draw);
+      turned.forEach(drawBacks);
+      gl.readPixels(0, 0, edge, edge, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      tally.fill(0);
+      for (let i = 0; i < edge * edge; i++) tally[(ids[i] & 0xffffff) + (ids[i] >>> 24 ? 0 : numbers)]++;
+      for (let i = 0; i < tally.length; i++) if (tally[i] > most[i]) most[i] = tally[i];
+    };
+
+    const [high, low] = [new Uint32Array(tally.length), new Uint32Array(tally.length)];
+    const higher = ways.filter(([, rise]) => rise > 0);
+    const lower = ways.filter(([, rise]) => rise <= 0);
+    const lookAll = (way, edge, runs, turned) => look(way[1] > 0 ? high : low, way, whole, edge, runs, turned);
+    const above = ({ part }) => high[part + 1];
+    const front = ({ part }) => Math.max(high[part + 1], low[part + 1]);
+    const back = ({ part }) => high[part + 1 + numbers];
+    const isClear = ({ part }) => model.parts[part].clear;
+
+    // One of several alike, as a rivet of a row that a strap crosses, and what another pose may bring out are no fault
+    // where several parts cover them.
+    const names = new Set();
+    const excused = ({ name, outer }) => !outer && (model.moves || names.has(name));
+    const missing = among => {
+      for (const one of among) if (above(one) > faint) names.add(one.name);
+      return among.filter(one => above(one) <= faint && !excused(one));
+    };
+
+    // The whole model with the backs of all its parts, then without them, until every part has shown from above. The
+    // clear ones that have not are in a picture of their own, as they hide nothing.
+    for (const way of ways.slice(0, 9)) if (!late()) lookAll(way, first, solids, solids);
+    const reversed = looks.filter(one => back(one) > sliver && back(one) > above(one) * 3);
+    let left = missing(looks);
+    let looked = 0;
+    while (looked < (left.length ? ways.length : reversed.length ? sides : 0) && !late()) {
+      const way = ways[looked++];
+      if (looked > sides && way[1] <= 0 && left.every(one => front(one) > faint)) continue;
+      lookAll(way, size, solids);
+      const clear = left.filter(isClear);
+      if (clear.length) lookAll(way, size, [...solids, ...clear.map(alone)]);
+      left = missing(left);
     }
-    return found;
+    const doubtful = late() ? [] : [...new Set([...reversed, ...left])];
+    // Backs are looked for from above only: from below, a cape that straw covers shows its open inside, and is no fault.
+    const around = higher.slice(0, 17);
+    for (const way of doubtful.length ? around : []) if (!late()) lookAll(way, size, solids, doubtful.map(alone));
+    const out = {};
+    for (const one of looks) if (above(one) > faint) out[one.part] = 'front';
+
+    for (const one of doubtful) {
+      const { part, name, outer } = one;
+      const ball = roundOf(boxOf(model.parts[part]));
+      const own = [alone(one)];
+      const among = isClear(one) ? [...solids, ...own] : solids;
+      /** The most pixels of it close up from any of `ways`, until more than `enough` have shown. */
+      const close = (ways, enough, runs) => {
+        const found = new Uint32Array(tally.length);
+        for (const way of ways) if (found[part + 1] <= enough && !late()) look(found, way, ball, near, runs);
+        return found[part + 1];
+      };
+      /** The pixels of its backs in all the pictures from above together. */
+      const backsIn = runs => {
+        let sum = 0;
+        for (const way of late() ? [] : around) {
+          look([], way, ball, near, runs, own);
+          sum += tally[part + 1 + numbers];
+        }
+        return sum;
+      };
+      let told = 'back';
+      // What is turned the wrong way shows an edge of its front at most, and its backs from all about. Through the neck
+      // of a shell or the opening of a sleeve, what lies under it shows its backs as well, but from a few sides alone.
+      // As they were made, no part of 278 models showed less than a third of what its backs did.
+      const turned = back(one) > faint && back(one) > front(one) * 5;
+      if (!turned || backsIn(among) < backsIn([]) / 2) {
+        if (above(one) > faint || excused(one)) continue;
+        const full = close(ways.slice(0, sides), Infinity, own);
+        // A wire is seldom wider than a pixel even here: it is held to a share of what it shows with nothing before it.
+        const enough = Math.min(sliver, full / 4);
+        const over = close(higher, enough, among);
+        const edge = Math.max(enough, full / 8);
+        const under = over > enough ? 0 : close(lower, edge, among);
+        // Triangles without an area show nowhere, whatever covers them.
+        if (!full && !outer) continue;
+        if (over > enough) names.add(name);
+        told = over > enough || under > edge ? 'front' : under > enough ? 'edge' : 'none';
+      }
+      if (late()) break;
+      out[part] = told;
+    }
+    for (const one of left) if (/none|edge/.test(out[one.part]) && excused(one)) delete out[one.part];
+    return out;
   };
-  const clears = runs.filter(run => !run.solid && run.count);
-  const most = new Map([...wanted].map(at => [at, 0]));
-  let looked = 0;
-  for (const way of ways) {
-    if (performance.now() > until || [...most.values()].every(found => found > faint)) break;
-    for (const [at, found] of counted(way, whole, size, clears)) most.set(at, Math.max(most.get(at), found));
-    looked++;
-  }
-  const out = {};
-  for (const [at, found] of most) {
-    if (found > faint) {
-      out[at] = found;
-      continue;
-    }
-    const ball = roundOf(boxOf(model.parts[at]));
-    const own = clears.filter(run => run.at === at);
-    let close = 0;
-    let sides = looked === ways.length ? 0 : -1;
-    while (sides >= 0 && sides < ways.length && close <= sliver) {
-      if (performance.now() > until) sides = -1;
-      else close = Math.max(close, counted(ways[sides++], ball, near, own).get(at) || 0);
-    }
-    if (sides >= 0) out[at] = close > sliver ? close : 0;
-  }
-  const lost = gl.isContextLost() || Boolean(gl.getError());
+  // One context serves all models: where there is no graphics card, making one takes longer than looking.
+  const seen = asked.map(one => {
+    if (performance.now() > until || gl.isContextLost()) return null;
+    last = Math.min(until, performance.now() + each);
+    const out = seenOf(one);
+    return gl.isContextLost() || gl.getError() ? null : out;
+  });
   none();
-  return lost ? null : out;
+  return seen;
 }
 
 /**
@@ -2745,33 +2886,27 @@ async function readAndCheck(page, { budgets = {}, until: end = Infinity } = {}) 
   const shapes = await shapesOf(read, { signal: AbortSignal.any([gone.signal, ...late]) });
   page.off?.('close', leave);
   if (gone.signal.aborted) return { read: [], models: [], error: 'the page closed while its models were checked' };
+  // Models of one shape are looked at once. First come those with a part inside another, which is told of where no one
+  // looked.
+  const asked = new Map();
+  for (const [index, { print, looks }] of shapes.entries())
+    if (looks?.length && !asked.has(print)) asked.set(print, { slotId: read[index].slotId, looks });
+  const rank = ([, { looks }]) => (looks.some(({ outer }) => outer) ? 0 : 1);
+  const order = [...asked].toSorted((a, b) => rank(a) - rank(b));
+  const time = Math.min(LOOKS_TIME, end - Date.now());
+  const seen =
+    order.length && time > 0
+      ? await page.evaluate(seenParts, { asked: order.map(([, one]) => one), time }).catch(() => null)
+      : null;
+  const seenBy = new Map(order.map(([print], at) => [print, seen?.[at]]));
   const models = [];
-  const looked = new Map();
-  const until = Math.min(end, Date.now() + LOOKS_TIME);
   for (const [index, shape] of shapes.entries()) {
     const { slotId } = read[index];
     if (typeof shape === 'string') {
       reasons[slotId] = shape;
       continue;
     }
-    let seen = null;
-    if (shape.suspects.length) {
-      const key = shape.print;
-      if (!looked.has(key) && Date.now() < until)
-        looked.set(
-          key,
-          await page
-            .evaluate(seenParts, {
-              slotId,
-              parts: shape.suspects.map(({ part }) => part),
-              faint: SEEN,
-              time: Math.min(8000, end - Date.now())
-            })
-            .catch(() => null)
-        );
-      seen = looked.get(key) ?? null;
-    }
-    models.push(finished(shape, seen));
+    models.push(finished(shape, seenBy.get(shape.print)));
   }
   const omitted = Object.keys(reasons);
   return { read, models, ...(omitted.length ? { omitted, reasons } : {}) };
