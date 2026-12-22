@@ -305,7 +305,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
       <p>
         所选模型根据名称和描述写一段建模代码，由 Wing
         在断网的隔离页面里运行，再把检查结果和四视图发回给它看一次。本机没有 Edge 或
-        Chrome，或者代码两次都做不成模型时，改用部件参数拼装。精修会发送当前草稿的代码或参数、最初的描述和之前的修改要求。返回的内容不可用时，会让同一个模型改正一次。确认前游戏保持原样。
+        Chrome，或者代码做不成模型时，改用部件参数拼装。精修会发送当前草稿的代码或参数、最初的描述和之前的修改要求。返回的内容不可用时，会让同一个模型改正一次。确认前游戏保持原样。
       </p>
       {!draft && planner && (
         <p data-testid="model-planner">
@@ -345,7 +345,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
                 : draft.instead === 'browser'
                   ? '本机没有可用的 Edge 或 Chrome，这一稿用部件参数拼装。安装后重新生成，就能用代码建模。'
                   : draft.instead === 'code'
-                    ? '两次写出的代码都没能做成模型，这一稿改用部件参数拼装。'
+                    ? '写出的代码没能做成模型，这一稿改用部件参数拼装。'
                     : '这一稿用部件参数拼装。'}
           </p>
           {draft.corrected && <p data-testid="model-corrected">第一次返回的方案无效，这一稿由同一个模型改正。</p>}

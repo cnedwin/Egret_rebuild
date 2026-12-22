@@ -580,6 +580,15 @@ test('a module goes back once with its error, and parts take over after two or w
   assert.equal(parts.modelStats.lofts, 1);
   assert.equal(requests.length, 3);
   assert.match(requests[2].systemPrompt, /Return only JSON/);
+  // So they do when nothing came back for the correction, and only one module was written.
+  answers.push(
+    inBlock('broken'),
+    () => {
+      throw new Error('OpenAI API HTTP 500: private service text');
+    },
+    shape
+  );
+  assert.equal((await run('preview', { prompt: '青铜飞鱼' })).instead, 'code');
 
   // Without a browser no code is asked for; one that does not start costs the module alone.
   for (const [lacking, count] of [
@@ -1029,9 +1038,18 @@ test('the panel tells which way a model was made, and opens one made from code a
   const route = modal.getByTestId('model-route');
   const ready = modal.getByRole('button', { name: '应用此模型', disabled: false });
   await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844]
+  ]) {
+    await page.setViewportSize({ width, height });
+    const box = await modal.boundingBox();
+    assert.ok(Math.abs(width - 2 * box.x - box.width) < 2 && Math.abs(height - 2 * box.y - box.height) < 2, 'centred');
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await modal.getByRole('button', { name: '生成预览' }).click();
   await ready.waitFor();
-  assert.match(await route.innerText(), /两次写出的代码都没能做成模型，这一稿改用部件参数拼装/);
+  assert.match(await route.innerText(), /^写出的代码没能做成模型，这一稿改用部件参数拼装/);
   await modal.getByRole('button', { name: '重新生成' }).click();
   await route.getByText('这一稿由代码建成').waitFor();
   await modal.getByText(/1 件 · 1,024 个三角形/).waitFor();
