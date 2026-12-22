@@ -2307,11 +2307,11 @@ function exportSource(dir, named) {
   return { digest: editHash(fs.readFileSync(file)), changedAt: fs.statSync(file).mtimeMs };
 }
 
-/** What `slots.json` holds of the .glb `file` exported for the slot `id` (`exportRecord`). */
+/** What `slots.json` holds of the .glb exported for the slot `id` (`exportRecord`): of `file` alone, when it is given. */
 function keptExport(dir, id, file) {
   const slots = readJson(path.join(dir, 'slots.json'))?.slots;
   const exported = Array.isArray(slots) ? slots.find(slot => slot?.id === id)?.exported : null;
-  return exported?.file === file ? exported : null;
+  return exported && (!file || exported.file === file) ? exported : null;
 }
 
 /**
@@ -2463,7 +2463,10 @@ export async function settleStudioArt(dir, { previewId, drawn = [] }) {
       }
       slots.push({ ...slot, url: `/games-live/${previewId}/${name}` });
     } else {
-      slots.push({ ...slot, url: keptUrl(dir, slot.url, previewId) });
+      const url = keptUrl(dir, slot.url, previewId);
+      // Under a model the creator put in the slot, the file its agent exported stays the slot's default.
+      const exported = isModelSlot(slot) && (slot.glbUrl || url) ? keptExport(dir, slot.id) : null;
+      slots.push({ ...slot, url, ...(exported && { exported }) });
     }
   }
   fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });

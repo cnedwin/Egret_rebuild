@@ -782,6 +782,20 @@ test('restoring the default of a slot brings back the file its agent exported, a
   const glb = fs.readFileSync(path.join(dir, 'assets/boat.glb')).toString('base64');
   const chosen = await upload({ fileName: 'raft.glb', dataUrl: 'data:model/gltf-binary;base64,' + glb });
   assert.match(chosen.url, /boat-upload-\d+\.glb$/);
+  // An edit made while the creator's model stands there still knows the file.
+  const copy = tempDir(t, 'studio-restore-copy');
+  await prepareStudioEdit({
+    dir: copy,
+    source: dir,
+    previewId: 'copy',
+    projectId: 'boats',
+    mode: '3d',
+    request: '加一盏灯',
+    slots: [chosen]
+  });
+  const { slots } = applyStudioEdit({ dir: copy, target: dir, previewId: 'copy', projectId: 'boats' });
+  assert.equal(slots[0].url, chosen.url);
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }));
   const restored = await upload({ clear: true });
   assert.deepEqual([restored.url, restored.file], ['/games-live/boats/assets/boat.glb', 'assets/boat.glb']);
   assert.deepEqual(restored.exported, made.exported);
