@@ -58,14 +58,13 @@ async function bakeGallery() {
   console.log('Baked ' + group.children.length + ' static models (' + bytes.byteLength + ' bytes) to ' + target);
 }
 
-function countTriangles(W, made) {
+/** The triangles in a written .glb, each mesh counted for every node that draws it. */
+function countTriangles(bytes) {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    { nodes, meshes = [], accessors } = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
   let count = 0;
-  const add = geometry => (count += Math.floor(geometry.drawCount / 3));
-  if (made instanceof W.Geometry3D) add(made);
-  else
-    made.traverse(object => {
-      if (object instanceof W.Mesh3D && object.geometry.topology === 'triangles') add(object.geometry);
-    });
+  for (const { mesh } of nodes)
+    for (const { indices } of meshes[mesh]?.primitives ?? []) count += accessors[indices].count / 3;
   return count;
 }
 
@@ -94,13 +93,21 @@ export async function bakeModels(files, out) {
     }
     const animations = Object.values(rig?.clips ?? {});
     const bytes = W.exportGlb3D(made, { name, animations, onLoss: ({ message }) => lost.push(message) });
+    // A geometry has no material: its module names the surface it is drawn with beside it, and no file has a place for it.
+    if (module.surface !== undefined && made instanceof W.Geometry3D)
+      lost.push(
+        'The surface "' +
+          module.surface.surface +
+          '" of the model was left out: a shader draws it, which a .glb cannot hold. Give the loaded mesh ' +
+          'createSurfaceMaterial3D(surface).'
+      );
     const target = path.join(out, name + '.glb');
     fs.writeFileSync(target, bytes);
     report.push({
       file,
       glb: target,
       bytes: bytes.byteLength,
-      triangles: countTriangles(W, made),
+      triangles: countTriangles(bytes),
       clips: animations.length > 0 ? animations.map(clip => clip.name) : undefined,
       lost: lost.length > 0 ? lost : undefined,
       ms: Math.round(performance.now() - started)
