@@ -161,6 +161,8 @@ export function ring() {
   add('stone', createSphereGeometry3D({ radius: 0.05 }), 0.6);
   return root;
 }
+/** Its kind is a number, as a table of a game's levels may have it. */
+export const levels = { kind: 3, object: ring };
 `,
   'src/models/lone.ts': `export class Lone {}
 export const SPEED = 3;
@@ -583,6 +585,19 @@ test('a look with no time left for the model check says so, and is not lost', op
     whole.models[0].problems.filter(({ code }) => code === 'HIDDEN'),
     []
   );
+});
+
+test('a kind that is a number has the budget of the slot its file is named after', options, async () => {
+  const file = path.join(dir, 'wing.game.json');
+  try {
+    fs.writeFileSync(file, JSON.stringify({ slots: [{ id: 'ring', kind: 'model3d', budget: 100 }] }));
+    const seen = await look({ model: 'src/models/ring.ts', name: 'levels' }, { picture: false });
+    assert.equal(seen.ok, true, seen.error);
+    assert.equal(seen.models[0].name, '3');
+    assert.ok(seen.models[0].problems.some(({ code }) => code === 'OVER_BUDGET'));
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 });
 
 test('what a look leaves out of its lists it says, and only that', options, async () => {

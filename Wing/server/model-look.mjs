@@ -242,7 +242,7 @@ function slotBudgetsIn(dir) {
  * the `budget` of its slot, where one was found for it. What is not checked by `until` is told as a note.
  */
 async function findingsOf(page, index, { name }, budget, until) {
-  await page.evaluate(at => window.__wingLook.standIn(at), index);
+  await page.evaluate(([at, id]) => window.__wingLook.standIn(at, id), [index, name]);
   const { models, reasons, error } = await checkModels(page, { budgets: budget ? { [name]: budget } : {}, until });
   // A model of lines and points has nothing to check.
   const [found = { problems: [], notes: [] }] = models;
