@@ -33,6 +33,8 @@ const state = { E: null, models: [], clips: [], renderer: null };
 const plural = (count, one, many = one + 's') => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`;
 /** A length as an agent reads it: three figures that matter, whatever the model's scale. */
 const length = value => String(Number(value.toPrecision(3)));
+/** A point as an agent reads it, and may give it back as the point to look at. */
+const place = point => `(${point.map(length).join(', ')})`;
 const list = names =>
   names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
 
@@ -417,7 +419,6 @@ function inspect(model) {
   }
   if (!box) return;
   const size = Math.max(...sizeOf(box));
-  const place = point => `(${point.map(length).join(', ')})`;
   const measured = parts.reduce((sum, part) => sum + part.corners.length / 9, 0);
   if (measured > MEASURE_TRIANGLES)
     notes.push(`Over ${plural(MEASURE_TRIANGLES, 'triangle')}: loose pieces and thin places were not looked for.`);
@@ -657,24 +658,57 @@ function hslHex({ hue, saturation, lightness }) {
 const viewOf = view => (Array.isArray(view) ? view : VIEWS[view]);
 const viewName = view => (Array.isArray(view) ? `turn ${view[0]}°, rise ${view[1]}°` : view);
 
+/** Where a view round `centre` sees a corner: how far to the right of it, how far above it and how much nearer. */
+function seenFrom(view, centre) {
+  const [turn, rise] = viewOf(view).map(degrees => (degrees * Math.PI) / 180);
+  const [st, ct, sr, cr] = [Math.sin(turn), Math.cos(turn), Math.sin(rise), Math.cos(rise)];
+  return (list, i) => {
+    const [x, y, z] = [list[i] - centre[0], list[i + 1] - centre[1], list[i + 2] - centre[2]];
+    const along = st * x + ct * z;
+    return [ct * x - st * z, cr * y - sr * along, sr * y + cr * along];
+  };
+}
+
 /** How far from `centre` a camera must stand to hold every corner in all the views, so that all are at one scale. */
 function distanceFor(corners, centre, views) {
   const tan = Math.tan(((FOV / 2) * Math.PI) / 180) * 0.9;
   let distance = 1e-6;
   for (const view of views) {
-    const [turn, rise] = viewOf(view).map(degrees => (degrees * Math.PI) / 180);
-    const [st, ct, sr, cr] = [Math.sin(turn), Math.cos(turn), Math.sin(rise), Math.cos(rise)];
+    const seen = seenFrom(view, centre);
     for (const list of corners)
       for (let i = 0; i < list.length; i += 3) {
-        const [x, y, z] = [list[i] - centre[0], list[i + 1] - centre[1], list[i + 2] - centre[2]];
-        const along = st * x + ct * z;
-        const aside = Math.abs(ct * x - st * z);
-        const above = Math.abs(cr * y - sr * along);
-        const needed = sr * y + cr * along + Math.max(aside, above) / tan;
+        const [aside, above, nearer] = seen(list, i);
+        const needed = nearer + Math.max(Math.abs(aside), Math.abs(above)) / tan;
         if (needed > distance) distance = needed;
       }
   }
   return distance;
+}
+
+/** Whether any triangle is in the picture of a camera `distance` from `centre`, `tan` being the slope its lens opens to each side. */
+function inFrame(corners, view, { centre, distance, tan }) {
+  const seen = seenFrom(view, centre);
+  for (const list of corners)
+    for (let i = 0; i < list.length; i += 9) {
+      const own = [i, i + 3, i + 6].map(at => seen(list, at));
+      const behind = own.filter(([, , nearer]) => nearer >= distance).length;
+      if (behind === 3) continue;
+      // One that reaches past the camera has no outline to hold against the frame, and is taken to show.
+      if (behind) return true;
+      const [a, b, c] = own.map(([aside, above, nearer]) => {
+        const half = (distance - nearer) * tan;
+        return [aside / half, above / half];
+      });
+      // Two flat shapes are apart when they are so across a side of one of them: the frame's two ways, the triangle's three.
+      const apart = ([x, y]) => {
+        const along = [a, b, c].map(([u, v]) => u * x + v * y);
+        const reach = Math.abs(x) + Math.abs(y);
+        return Math.min(...along) > reach || Math.max(...along) < -reach;
+      };
+      const across = (from, to) => [from[1] - to[1], to[0] - from[0]];
+      if (![[1, 0], [0, 1], across(a, b), across(b, c), across(c, a)].some(apart)) return true;
+    }
+  return false;
 }
 
 /** A round number near a sixth of a length, for lines on the floor that give the scale. */
@@ -684,8 +718,11 @@ function floorStep(size) {
   return [1, 2, 5, 10].map(k => k * ten).find(step => step >= raw * 0.99);
 }
 
-/** The model on a turntable in the studio, ready to be drawn from any side. */
-function setUp(model, { draw, views, part }) {
+/**
+ * The model on a turntable in the studio, ready to be drawn from any side: the whole of it or the part it is `framed`
+ * to, `zoom` times as large as fits the picture, with the point `aim` in the middle, or else its own middle.
+ */
+function setUp(model, { draw, views, part, zoom, aim }) {
   const { E } = state;
   const scene = new E.Scene3D();
   const flat = draw === 'silhouette';
@@ -695,10 +732,13 @@ function setUp(model, { draw, views, part }) {
     max: [0.5, 1, 0.5]
   };
   const whole = model.box ?? box;
-  const centre = middleOf(box);
+  const centre = aim ?? middleOf(box);
   const radius = Math.max(1e-4, Math.hypot(...sizeOf(whole)) / 2);
   const corners = parts.length ? parts.map(item => item.corners) : [[...box.min, ...box.max]];
-  const distance = Math.max(distanceFor(corners, centre, views), radius * 1e-3);
+  // Looking elsewhere leaves the scale as it is. For a smaller one the camera steps back, and what lies round a part
+  // keeps its shape; for a larger one it takes a longer lens where it stands, as a few steps on it would be in the model.
+  const distance = Math.max(distanceFor(corners, middleOf(box), views), radius * 1e-3) / Math.min(zoom, 1);
+  const tan = Math.tan(((FOV / 2) * Math.PI) / 180) / Math.max(zoom, 1);
 
   const table = new E.Object3D();
   const middle = new E.Object3D();
@@ -787,7 +827,7 @@ function setUp(model, { draw, views, part }) {
     scene.addChild(floorOf(E, { radius, room, sunk: whole.min[1] < -0.02 * radius }));
   }
   const camera = E.createPerspectiveCamera3D({
-    fov: FOV,
+    fov: (Math.atan(tan) * 360) / Math.PI,
     near: Math.max(distance - radius * 4, distance / 200),
     far: distance + radius * 40
   });
@@ -795,6 +835,17 @@ function setUp(model, { draw, views, part }) {
   return {
     legend,
     step: flat ? null : floorStep(radius * 2),
+    /** What to say of views that show nothing of what they were to show; empty when each shows some of it. */
+    past() {
+      const missed = views.filter(view => !inFrame(corners, view, { centre, distance, tan }));
+      if (!missed.length) return '';
+      const what = model.framed === undefined ? model.name : `\`${model.framed}\``;
+      const where =
+        missed.length < views.length
+          ? ` in the view${missed.length === 1 ? '' : 's'} ${missed.map(viewName).join('; ')}`
+          : '';
+      return `The picture looks past ${what}${where}. It reaches from ${place(box.min)} to ${place(box.max)}.`;
+    },
     view(view) {
       const [turn, rise] = viewOf(view).map(degrees => (degrees * Math.PI) / 180);
       table.setRotation(0, -turn, 0);
@@ -887,7 +938,8 @@ function fitted(context, text, room) {
 /** The picture: every model's views in a grid with their names, what the model is in one line, and the parts' colours. */
 async function draw(request) {
   const { E } = state;
-  const { views, size, mode } = request;
+  const { views, size, mode, zoom, at: aim } = request;
+  const notes = [];
   const single = state.models.length === 1;
   const columns = single ? [1, 2, 2, 2, 3, 3][views.length - 1] : views.length;
   const rows = single ? Math.ceil(views.length / columns) : 1;
@@ -917,7 +969,9 @@ async function draw(request) {
   try {
     state.models.forEach((model, index) => {
       const top = index * (cell * rows + bar);
-      const stand = setUp(model, { draw: mode, views, part: request.part });
+      const stand = setUp(model, { draw: mode, views, part: request.part, zoom, aim });
+      const past = zoom > 1 || aim ? stand.past() : '';
+      if (past) notes.push(past);
       views.forEach((view, i) => {
         const [x, y] = [(i % columns) * cell, top + Math.floor(i / columns) * cell];
         const { scene, camera } = stand.view(view);
@@ -948,6 +1002,8 @@ async function draw(request) {
         model.name + (model.framed === undefined ? '' : `, part ${model.framed}`),
         model.box ? `${sizeOf(model.box).map(length).join(' × ')}` : '',
         plural(model.triangles, 'triangle'),
+        zoom === 1 ? '' : `zoom ${zoom}`,
+        aim ? `at ${place(aim)}` : '',
         stand.step === null ? '' : `floor lines every ${length(stand.step)}`,
         mode === 'lit' ? '' : mode
       ];
@@ -984,7 +1040,7 @@ async function draw(request) {
     renderer.dispose();
   }
   const blob = await new Promise(resolve => sheet.toBlob(resolve, 'image/jpeg', 0.88));
-  return { width: sheet.width, height: sheet.height, base64: await base64Of(blob) };
+  return { width: sheet.width, height: sheet.height, base64: await base64Of(blob), notes };
 }
 
 function base64Of(blob) {

@@ -71,7 +71,7 @@ function inGame(dir, value) {
  */
 export function readRequest(dir, request) {
   if (!request || typeof request !== 'object' || Array.isArray(request)) refuse('A look is asked for with an object.');
-  const known = ['model', 'name', 'args', 'views', 'part', 'draw', 'time', 'clip', 'size', 'export'];
+  const known = ['model', 'name', 'args', 'views', 'part', 'zoom', 'at', 'draw', 'time', 'clip', 'size', 'export'];
   const strange = Object.keys(request).filter(key => !known.includes(key));
   if (strange.length)
     refuse(
@@ -114,6 +114,9 @@ export function readRequest(dir, request) {
     if (!angles && !LOOK_VIEWS.includes(view))
       refuse(`A view is one of ${oneOf(LOOK_VIEWS)}, or [turn, rise] in degrees with the rise from -90 to 90.`);
   }
+  const at = request.at ?? undefined;
+  if (at !== undefined && !(Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)))
+    refuse("`at` is the point to look at, [x, y, z] in the model's own units.");
   const mode = request.draw ?? 'lit';
   if (!LOOK_DRAWS.includes(mode)) refuse(`\`draw\` is one of ${oneOf(LOOK_DRAWS)}.`);
   const size = Math.round(number('size', 160, 4096) ?? AGENT_PICTURE_SIDE);
@@ -125,10 +128,13 @@ export function readRequest(dir, request) {
     args,
     views,
     part: text('part'),
+    zoom: number('zoom', 0.25, 8) ?? 1,
+    at,
     mode,
     time: number('time', 0, 60),
     clip: text('clip'),
     size: Math.min(size, AGENT_PICTURE_SIDE),
+    wanted: size,
     export: into
   };
 }
@@ -338,7 +344,7 @@ function lateText(frames, where) {
 /** Has the bench's page make, check, export and draw the models, in this order: each step may be the last that works. */
 async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   const opened = Date.now();
-  const { name, args, part, time, clip, views, size, mode } = asked;
+  const { name, args, part, time, clip, views, zoom, at, size, mode } = asked;
   const made = await page.evaluate(request => window.__wingLook.make(request), {
     module: MODULE_URL,
     title: path.basename(asked.model).replace(/\.[^.]+$/, ''),
@@ -395,12 +401,24 @@ async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
       );
   }
   if (picture) {
-    const drawn = await page.evaluate(request => window.__wingLook.draw(request), { views, size, mode, part });
+    const drawn = await page.evaluate(request => window.__wingLook.draw(request), {
+      views,
+      size,
+      mode,
+      part,
+      zoom,
+      at
+    });
     const bytes = bytesOf(drawn?.base64, PICTURE_BYTES);
     const shape = bytes && jpegSize(bytes);
-    if (shape && Math.max(shape.width, shape.height) <= AGENT_PICTURE_SIDE)
+    if (shape && Math.max(shape.width, shape.height) <= AGENT_PICTURE_SIDE) {
       result.picture = { bytes, ...shape, mimeType: 'image/jpeg' };
-    else result.notes.push(`No picture could be drawn: ${tell(drawn)}`);
+      result.notes.push(...texts(drawn.notes, 6));
+      if (asked.wanted > size)
+        result.notes.push(
+          `The picture is ${size} pixels, the most there is, and not ${asked.wanted}: fewer views, a part or a zoom show more.`
+        );
+    } else result.notes.push(`No picture could be drawn: ${tell(drawn)}`);
   }
   result.notes.push(...around());
   result.said = said();

@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { openBench } from '../server/model-look-browser.mjs';
+import { LOOK_USAGE } from '../server/model-look-client.mjs';
 import { describeLook, jpegSize, lookAtModel } from '../server/model-look.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -145,6 +146,24 @@ export default function shut() {
   };
   add('chest', createBoxGeometry3D({ width: 1, height: 1, depth: 1 }), 0.5);
   add('ball', createSphereGeometry3D({ radius: 0.2, widthSegments: 48, heightSegments: 48 }), 0.5);
+  return root;
+}
+`,
+  'src/models/cube.ts': `import { createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+/** A white cube with a red plate on its side at +x, a blue one at +z and a green one below. */
+export function cube() {
+  const root = new Object3D();
+  const add = (name: string, color: number, at: [number, number, number], size: [number, number, number]) => {
+    const [width, height, depth] = size;
+    const mesh = new Mesh3D(createBoxGeometry3D({ width, height, depth }), createStandardMaterial3D({ color, roughness: 1 }));
+    mesh.name = name;
+    mesh.setPosition(...at);
+    root.addChild(mesh);
+  };
+  add('white', 0xffffff, [0, 0.5, 0], [0.98, 0.98, 0.98]);
+  add('red', 0xff0000, [0.49, 0.5, 0], [0.02, 0.9, 0.9]);
+  add('blue', 0x0000ff, [0, 0.5, 0.49], [0.9, 0.9, 0.02]);
+  add('green', 0x00ff00, [0, 0.01, 0], [0.9, 0.02, 0.9]);
   return root;
 }
 `,
@@ -449,6 +468,72 @@ test(
     );
   }
 );
+
+test(
+  'a picture is as large as zoom asks and looks where it is told, and says when it looks past the model',
+  options,
+  async () => {
+    /** The warm ball of the lamp seen from the front: how many pixels, and their middle as a share of the picture's width. */
+    const bulb = async request => {
+      const { picture, notes } = await look({ model: 'src/models/lamp.ts', views: ['front'], ...request });
+      assert.deepEqual(notes, []);
+      const { data, width, height } = await pixelsOf(picture.bytes);
+      let [found, across, down] = [0, 0, 0];
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const [r, , b] = data.subarray((y * width + x) * 4);
+          if (!(r > 150 && r - b > 60)) continue;
+          found++;
+          across += x / width;
+          down += y / width;
+        }
+      return { found, across: across / found, down: down / found };
+    };
+    const usual = await bulb({ at: [0, 0.9, 0] });
+    const close = await bulb({ at: [0, 0.9, 0], zoom: 2 });
+    const far = await bulb({ at: [0, 0.9, 0], zoom: 0.5 });
+    // Twice as large each way, and half: what lies nearer than the point is a little more so from nearby.
+    assert.ok(Math.abs(close.found / usual.found - 4) < 0.2, `${close.found} and ${usual.found}`);
+    assert.ok(Math.abs(usual.found / far.found - 4) < 0.6, `${usual.found} and ${far.found}`);
+    // The scale stays when the picture looks elsewhere, and what is below and to the right of the lamp is in its middle.
+    const aside = await bulb({ at: [0.4, 0.5, 0] });
+    assert.ok(Math.abs(aside.found / usual.found - 1) < 0.1, `${aside.found} and ${usual.found}`);
+    assert.ok(aside.across < usual.across - 0.15 && aside.down < usual.down - 0.15, JSON.stringify([aside, usual]));
+
+    const notes = async request => (await look({ model: 'src/models/cube.ts', ...request })).notes;
+    assert.deepEqual(await notes({ views: ['front', 'right', 'top'], at: [0, 0.5, -3], zoom: 2 }), [
+      'The picture looks past cube in the views right; top. It reaches from (-0.49, 0, -0.49) to (0.5, 0.99, 0.5).'
+    ]);
+    assert.match(
+      (await notes({ views: ['front'], part: 'red', at: [-3, 0.5, 0] })).join(),
+      /^The picture looks past `red`\. It reaches from \(0\.48, /
+    );
+    // So near that no corner is in it, a picture of a side still shows the side.
+    assert.deepEqual(await notes({ views: ['front'], zoom: 8 }), []);
+  }
+);
+
+test('a positive turn shows the side at +x, and a negative rise the model from below', options, async () => {
+  assert.match(LOOK_USAGE, /90:0 is right \(\+x\), 0:-30 the front from below/);
+  const { picture } = await look({
+    model: 'src/models/cube.ts',
+    views: [
+      [90, 0],
+      [0, -80]
+    ]
+  });
+  const pixels = await pixelsOf(picture.bytes);
+  const cell = Math.floor(picture.width / 2);
+  const middle = x => [x + cell / 2 - 40, cell / 2 - 40, x + cell / 2 + 40, cell / 2 + 40];
+  assert.equal(
+    countPixels(pixels, middle(0), (r, g, b) => r > 120 && g < 80 && b < 80),
+    6400
+  );
+  assert.equal(
+    countPixels(pixels, middle(cell), (r, g, b) => g > 60 && g > 2 * r && g > 2 * b),
+    6400
+  );
+});
 
 test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
   const lost = async name => {

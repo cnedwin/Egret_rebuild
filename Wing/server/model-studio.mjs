@@ -33,7 +33,7 @@ const WRITABLE =
 
 /** What the protocol says of looks, when Wing can show the model what it made. */
 const LOOK_ACTION = `
-- {"action": "look", "model": "src/models/knight.ts"}: shows a 3D model that a module makes: its numbers, what is wrong with it and, with your next request, a picture of it. Also takes "name" (one export of the module), "views" (up to 6 of front, back, left, right, top, three-quarter, back-left), "part" (come close to one part), "draw" (lit, clay, parts or silhouette), "time" and "clip" (seconds into a clip), "args" (for an exported function) and "export" (write it to "assets/<name>.glb"). Look at a model after you write it and after you change it.`;
+- {"action": "look", "model": "src/models/knight.ts"}: shows a 3D model that a module makes: its numbers, what is wrong with it and, with your next request, a picture of it. Also takes "name" (one export of the module), "views" (up to 6 of front, back, left, right, top, three-quarter, back-left, or [turn, rise] in degrees), "part" (come close to one part), "zoom" (0.25 to 8: 2 shows it twice as large), "at" (the point [x, y, z] to look at, not the middle), "draw" (lit, clay, parts or silhouette), "time" and "clip" (seconds into a clip), "args" (for an exported function) and "export" (write it to "assets/<name>.glb"). Look at a model after you write it and after you change it.`;
 
 /** What a model is told of the way it works; `look` when the build has a preview bench. */
 const protocol =

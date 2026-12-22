@@ -10,7 +10,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import test from 'node:test';
 import { benchBrowserOptions, openBench } from '../server/model-look-browser.mjs';
-import { askForLook, requestFrom } from '../server/model-look-client.mjs';
+import { LOOK_USAGE, askForLook, requestFrom } from '../server/model-look-client.mjs';
 import { answerMessage, lookServerConfig } from '../server/model-look-mcp.mjs';
 import { THIN_SHARE, looseIn, piecesOf, thinPlaces } from '../server/model-look-measure.mjs';
 import {
@@ -177,6 +177,9 @@ test('what a request asks is held to what the bench does, and told in words when
   assert.deepEqual(usual.views, ['front', 'three-quarter', 'right', 'back-left']);
   assert.equal(usual.mode, 'lit');
   assert.equal(usual.size, 960);
+  assert.deepEqual([usual.zoom, usual.at], [1, undefined]);
+  const near = readRequest(dir, { model, zoom: 0.25, at: [0, -1.5, 2] });
+  assert.deepEqual([near.zoom, near.at], [0.25, [0, -1.5, 2]]);
   // A larger picture than an agent is given is made as large as it is given, and no larger.
   assert.equal(readRequest(dir, { model, size: 4096 }).size, 960);
   assert.equal(readRequest(dir, { model, size: 320 }).size, 320);
@@ -199,7 +202,12 @@ test('what a request asks is held to what the bench does, and told in words when
     [{ args: 'red' }, /`args` is a list/],
     [{ args: Array(17).fill(1) }, /`args` is a list of at most 16/],
     [{ args: ['x'.repeat(20_000)] }, /`args` is a list/],
-    [{ wiews: ['front'] }, /does not know "wiews"\. It takes: model, name/]
+    [{ zoom: 9 }, /`zoom` is a number from 0\.25 to 8/],
+    [{ zoom: '2' }, /`zoom` is a number/],
+    [{ at: [0, 1] }, /`at` is the point to look at, \[x, y, z\]/],
+    [{ at: [0, 1, null] }, /`at` is the point/],
+    [{ at: 'head' }, /`at` is the point/],
+    [{ wiews: ['front'] }, /does not know "wiews"\. It takes: model, name, args, views, part, zoom, at,/]
   ])
     assert.throws(() => readRequest(dir, { model, ...request }), said, JSON.stringify(request).slice(0, 80));
 });
@@ -302,6 +310,31 @@ test('an agent reads the numbers, each finding once, what the file lost and what
   assert.match(long, /and 260 more parts with/);
   assert.match(long, /and 56 more$/m);
   assert.ok(long.split('\n').length < 40);
+});
+
+/** A bench whose page makes a model of so many milliseconds and answers a picture, as the bench's own page would. */
+const pageOf = (model, drawn = {}) => ({
+  run: async (_, work) => {
+    const page = {
+      async evaluate(asks) {
+        const text = String(asks);
+        if (typeof asks === 'string') return '[]';
+        if (text.includes('.make(')) return { models: [{ name: 'knight', ...model }] };
+        if (text.includes('.draw(')) return { base64: jpeg(960, 506).toString('base64'), ...drawn };
+        return undefined;
+      }
+    };
+    return { done: await work(page, { said: [], errors: [], refused: new Set(), absent: new Set(), quiet: 0 }) };
+  }
+});
+
+test('a picture larger than there is, or that shows nothing of the model, says so', async t => {
+  const dir = game(t);
+  const notes = async (request, bench) =>
+    (await lookAtModel(dir, { model: 'src/models/knight.ts', ...request }, { bench })).notes.join('\n');
+  assert.equal(await notes({ size: 960 }, pageOf({})), '');
+  assert.match(await notes({ size: 1200 }, pageOf({})), /The picture is 960 pixels, the most there is, and not 1200/);
+  assert.match(await notes({ at: [0, 9, 0] }, pageOf({}, { notes: ['It looks past knight.'] })), /^It looks past/);
 });
 
 test('the size of a JPEG is read from its header, and anything else is none', () => {
@@ -427,6 +460,7 @@ test('the script an agent runs asks over files and gets the text and the picture
   const answer = await runScript(
     dir,
     ...['src/models/knight.ts', '--name', 'knight', '--views', 'front,45:-20', '--part=helmet', '--draw', 'clay'],
+    ...['--zoom', '0.5', '--at', '-0.2,1.4,0'],
     ...['--size', '480', '--time', '0.5', '--clip', 'walk', '--args', '["red",2]', '--export', 'assets/knight.glb']
   );
   assert.equal(answer.code, 0, answer.stderr);
@@ -437,6 +471,8 @@ test('the script an agent runs asks over files and gets the text and the picture
       views: ['front', [45, -20]],
       part: 'helmet',
       draw: 'clay',
+      zoom: 0.5,
+      at: [-0.2, 1.4, 0],
       size: 480,
       time: 0.5,
       clip: 'walk',
@@ -479,7 +515,11 @@ test('a command line is read as it is meant, and what is wrong with it is said',
     [['a.ts', '--args', '{red}'], /--args is a JSON list/],
     [['a.ts', '--model', 'b.ts'], /There is no option --model/],
     [['a.ts', '--time', '1.5s'], /--time is a number, and not "1\.5s"/],
-    [['a.ts', '--size='], /--size is a number/]
+    [['a.ts', '--size='], /--size is a number/],
+    [['a.ts', '--zoom', '2x'], /--zoom is a number, and not "2x"/],
+    [['a.ts', '--at', '0,1'], /--at is a point x,y,z, and not "0,1"/],
+    [['a.ts', '--at='], /--at is a point/],
+    [['a.ts', '--at', '0,high,0'], /--at is a point/]
   ])
     assert.throws(() => requestFrom(args), said);
 });
@@ -619,6 +659,7 @@ test('looks go one at a time, no more than eight wait, and only the latest pictu
   const pictures = fs.readdirSync(folder).filter(name => name.endsWith('.jpg'));
   assert.equal(pictures.length, 12);
   assert.ok(pictures.includes('second-7.jpg') && !pictures.includes('first-0.jpg'));
+  assert.match(LOOK_USAGE, /The 12 newest pictures stay\./);
 });
 
 test('a build that ends while a look runs answers nothing more and leaves nothing', async t => {
@@ -706,8 +747,11 @@ test('the tool of Claude Code speaks the protocol a line at a time, gives the pi
   assert.equal(inputSchema.additionalProperties, false);
   assert.deepEqual(inputSchema.required, ['model']);
   assert.deepEqual(Object.keys(inputSchema.properties).sort(), [
-    ...['args', 'clip', 'draw', 'export', 'model', 'name', 'part', 'size', 'time', 'views']
+    ...['args', 'at', 'clip', 'draw', 'export', 'model', 'name', 'part', 'size', 'time', 'views', 'zoom']
   ]);
+  // The help of the script tells of the same.
+  for (const key of Object.keys(inputSchema.properties))
+    assert.ok(LOOK_USAGE.includes(key === 'model' ? '<module>' : `--${key} <`), key);
 
   const good = await call('tools/call', {
     name: 'look_at_model',

@@ -156,6 +156,7 @@ test('the picture of a look goes with the next request and with no later one', a
   assert.match(byok.requests[2].userPrompt, /### look src\/broken\.ts\nsrc\/broken\.ts:3:1: x is not defined/);
   assert.equal(notes[0], '查看模型的样子');
   assert.match(byok.requests[0].systemPrompt, /"action": "look"/);
+  assert.match(byok.requests[0].systemPrompt, /"zoom" \(0\.25 to 8: .*"at" \(the point \[x, y, z\] to look at/);
   assert.match(byok.requests[0].systemPrompt, /"action": "edit"/);
 });
 
