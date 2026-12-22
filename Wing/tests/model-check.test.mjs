@@ -523,6 +523,23 @@ test('models are checked in a thread of their own, with what their slots may hav
   assert.equal(await inspectModels(none, { outDir: '' }), null);
 });
 
+test('a model of hundreds of loose parts is told by the first of them and how many more there are', () => {
+  const leaves = Object.fromEntries(
+    Array.from({ length: 300 }, (_, i) => [
+      `mesh ${i + 1}`,
+      ball(0.05, [Math.sin(i * 7.1) * 9, 9 + Math.sin(i * 3.3) * 9, Math.cos(i * 5.7) * 9])
+    ])
+  );
+  const tree = checkModel(model(leaves, { budget: 200000 }));
+  assert.ok(tree.problems.length > 200, String(tree.problems.length));
+  const text = modelLines({ models: [tree] }).join('\n');
+  assert.ok(text.length < 3000, `${text.length} characters`);
+  const told = text.split('\n')[1].split('; ');
+  assert.match(told.pop(), /^and more like these: /);
+  const more = [...text.matchAll(/(\d+) (?:loose|with a gap)/g)].reduce((sum, [, count]) => sum + Number(count), 0);
+  assert.equal(told.length + more, tree.problems.length);
+});
+
 test('an agent is told what the models cost, what the kit noted and where to look, in few words', () => {
   const report = (slotId, more) => ({
     slotId,

@@ -2974,9 +2974,12 @@ export function compositionLines(report) {
   ];
 }
 
-/** The models whose cost, and the notes of the kit for one model, that are told at most. */
+/** The models whose cost, and the faults and the notes of one model, that are told at most. */
 const COSTS_SHOWN = 6;
+const FAULTS_SHOWN = 10;
 const NOTES_SHOWN = 4;
+/** What the faults left untold are called, by their codes. */
+const FAULT_NAMES = { FLOATING: 'loose', CRACK: 'with a gap', HIDDEN: 'hidden', NOT_GROUNDED: 'off the ground' };
 
 /** What the models cost to draw: the triangles of each times its copies on the stage, and the draws they take. */
 function costLine(models) {
@@ -3024,11 +3027,20 @@ export function modelLines(inspected) {
   const heavy = having(built, 'MANY_MESHES');
   const large = having(inspected.models, 'OVER_BUDGET');
   const all = built.length === 1 ? "the game's model" : `the game's ${built.length} models`;
-  // Parts of one name with one fault are told once, with how many they are.
+  // Parts of one name with one fault are told once, with how many they are. A tree of nine hundred loose leaves, each
+  // a mesh with a name of its own, is told by the first of them and how many more there are.
   const messages = model => {
     const times = new Map();
-    for (const { message } of shape(model)) times.set(message, (times.get(message) || 0) + 1);
-    return [...times].map(([message, count]) => (count > 1 ? `${message} (${count} such parts)` : message)).join('; ');
+    for (const { code, message } of shape(model))
+      times.set(message, { code, count: (times.get(message)?.count || 0) + 1 });
+    const all = [...times];
+    const told = all
+      .slice(0, FAULTS_SHOWN)
+      .map(([message, { count }]) => (count > 1 ? `${message} (${count} such parts)` : message));
+    const rest = {};
+    for (const [, { code, count }] of all.slice(FAULTS_SHOWN)) rest[code] = (rest[code] || 0) + count;
+    const more = Object.entries(rest).map(([code, count]) => `${counted(count)} ${FAULT_NAMES[code]}`);
+    return [...told, ...(more.length ? [`and more like these: ${more.join(', ')}`] : [])].join('; ');
   };
   const lines = [...gaps];
   if (built.length)
