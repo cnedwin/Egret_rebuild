@@ -29,7 +29,6 @@ import {
   TURNS_WINDING_3D,
   placeOf3D,
   showsOneSide3D,
-  standsMirrored3D,
   windingOf3D,
   windingSign3D
 } from '../../rendering/world3d/winding3D.js';
@@ -1907,7 +1906,7 @@ export class WebGPURenderer3D implements Renderer3D {
         skinned = mesh.skeleton !== undefined && gpu.skin !== undefined;
       const winding =
         kind !== 'depth' && (mesh.isInstanced || skinned) && showsOneSide3D(material, geometry.topology)
-          ? windingOf3D(mesh, skinned, standsMirrored3D)
+          ? windingOf3D(mesh, skinned, true)
           : KEEPS_WINDING_3D;
       const built = this.features(item, gpu, kind, flags, winding, draw, tone);
       const turned =

@@ -5,6 +5,7 @@ import type { AnimationTexture3D } from './AnimationTexture3D.js';
 import { SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
 import { GpuParticles3D } from './GpuParticles3D.js';
 import type { Material3D } from './Material3D.js';
+import { mat4Compose, mat4Multiply } from './math3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { activeInstances3D, instanceEdits3D, instanceStreamRevisions3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
@@ -15,6 +16,8 @@ export const KEEPS_WINDING_3D = 1;
 export const TURNS_WINDING_3D = 2;
 /** Some parts mirror and some do not: no front face is right for all of them. */
 export const MIXED_WINDING_3D = 3;
+/** The bit of parts that are flat but show, a card without thickness say: they are drawn as if they did not mirror. */
+const FLAT = 4;
 
 /** Above 0 where a matrix keeps the winding, below 0 where it mirrors, 0 where it is flat. */
 export function windingSign3D(m: ArrayLike<number>, o = 0): number {
@@ -25,20 +28,39 @@ export function windingSign3D(m: ArrayLike<number>, o = 0): number {
   );
 }
 
-/** Which kinds a run of matrices holds, one bit each. A flat matrix shows nothing and counts as neither. */
+/** Whether a flat matrix leaves a plane to see. One that leaves a line or a point, as scale 0 does, hides its part. */
+function spansPlane(m: ArrayLike<number>, o: number): boolean {
+  for (let column = 0; column < 3; column++) {
+    const a = o + column * 4,
+      b = o + ((column + 1) % 3) * 4;
+    if (
+      m[a + 1]! * m[b + 2]! !== m[a + 2]! * m[b + 1]! ||
+      m[a + 2]! * m[b]! !== m[a]! * m[b + 2]! ||
+      m[a]! * m[b + 1]! !== m[a + 1]! * m[b]!
+    )
+      return true;
+  }
+  return false;
+}
+/** Which kinds a run of matrices holds, one bit each. A part that is hidden counts as none. */
 function kinds(data: ArrayLike<number>, first: number, end: number, seen = 0): number {
-  for (let i = first; i < end && seen !== MIXED_WINDING_3D; i++) {
+  for (let i = first; i < end && (seen & MIXED_WINDING_3D) !== MIXED_WINDING_3D; i++) {
     const sign = windingSign3D(data, i * 16);
     if (sign > 0) seen |= KEEPS_WINDING_3D;
     else if (sign < 0) seen |= TURNS_WINDING_3D;
+    else if (sign === 0 && spansPlane(data, i * 16)) seen |= FLAT;
   }
   return seen;
 }
-/** The kinds that come of placing parts of one kind in parts of another: two mirrors make none. */
+/** The kinds that come of placing parts of some kinds in parts of others: two mirrors make none, flat stays flat. */
 function placed(a: number, b: number): number {
   if (!a || !b) return a || b;
-  if (a === MIXED_WINDING_3D || b === MIXED_WINDING_3D) return MIXED_WINDING_3D;
-  return a === b ? KEEPS_WINDING_3D : TURNS_WINDING_3D;
+  const other = ((b & KEEPS_WINDING_3D) << 1) | ((b & TURNS_WINDING_3D) >> 1);
+  return ((a | b) & FLAT) | (a & KEEPS_WINDING_3D ? b & MIXED_WINDING_3D : 0) | (a & TURNS_WINDING_3D ? other : 0);
+}
+/** Whether some of the kinds need the other front face and some do not. */
+function mixed(seen: number): boolean {
+  return (seen & TURNS_WINDING_3D) !== 0 && seen !== TURNS_WINDING_3D;
 }
 
 interface InstanceKinds {
@@ -61,7 +83,7 @@ function kindsOfInstances(mesh: InstancedMesh3D): number {
   if (known.count !== count || known.matrices !== matrices) {
     // One instance that moves among many is looked at alone.
     const edits =
-      known.count === count && known.seen !== MIXED_WINDING_3D
+      known.count === count && !mixed(known.seen)
         ? instanceEdits3D(revisions, known.matrices, known.colors)
         : undefined;
     if (edits) {
@@ -71,7 +93,7 @@ function kindsOfInstances(mesh: InstancedMesh3D): number {
       }
     }
     // What was seen before may have been the instance that changed.
-    if (!edits || known.seen === MIXED_WINDING_3D) known.seen = kinds(mesh.instanceMatrices, 0, count);
+    if (!edits || mixed(known.seen)) known.seen = kinds(mesh.instanceMatrices, 0, count);
     known.count = count;
     known.matrices = matrices;
   }
@@ -89,14 +111,23 @@ function kindsOfBones(skeleton: Skeleton3D): number {
   }
   return known.seen;
 }
-/** The same before the first frame, from which bones stand in a mirrored place. */
-function kindsOfRest(skeleton: Skeleton3D, mirrored: (bone: Object3D) => boolean): number {
-  let seen = 0;
-  skeleton.bones.forEach((bone, i) => {
-    const sign = windingSign3D(skeleton.inverseBindMatrices, i * 16);
-    if (sign !== 0) seen |= sign < 0 !== mirrored(bone) ? TURNS_WINDING_3D : KEEPS_WINDING_3D;
-  });
-  return seen;
+/** Where a node will stand, from the places above it: before its first frame its matrices may be out of date. */
+function placeAhead(node: Object3D): Float32Array {
+  const local = mat4Compose(new Float32Array(16), node.position, node.quaternion, node.scale) as Float32Array;
+  return node.parent ? (mat4Multiply(new Float32Array(16), placeAhead(node.parent), local) as Float32Array) : local;
+}
+/** The kinds of the bones before the first frame has posed them. */
+function kindsOfBonesAhead(skeleton: Skeleton3D): number {
+  const { bones, inverseBindMatrices } = skeleton,
+    matrices = new Float32Array(bones.length * 16);
+  bones.forEach((bone, i) =>
+    mat4Multiply(
+      matrices.subarray(i * 16, i * 16 + 16),
+      placeAhead(bone),
+      inverseBindMatrices.subarray(i * 16, i * 16 + 16)
+    )
+  );
+  return kinds(matrices, 0, bones.length);
 }
 
 const bakedKinds = new WeakMap<AnimationTexture3D, number>();
@@ -105,7 +136,7 @@ function kindsOfTable(table: AnimationTexture3D): number {
   if (seen === undefined) {
     seen = 0;
     // Frame 0 holds turning points, and the last matrix of a frame morph weights: neither is a pose.
-    for (let frame = 1; frame < table.frameCount && seen !== MIXED_WINDING_3D; frame++)
+    for (let frame = 1; frame < table.frameCount && (seen & MIXED_WINDING_3D) !== MIXED_WINDING_3D; frame++)
       seen = kinds(table.data, frame * table.stride, frame * table.stride + table.boneCount, seen);
     bakedKinds.set(table, seen);
   }
@@ -129,27 +160,21 @@ export function showsOneSide3D(material: Material3D, topology: string): boolean 
   );
 }
 
-/** Whether a node stands in a mirrored place, from the scales above it alone: its matrices may not be up to date. */
-export function standsMirrored3D(node: Object3D): boolean {
-  let mirrored = false;
-  for (let at: Object3D | undefined = node; at; at = at.parent)
-    if (at.scale[0]! * at.scale[1]! * at.scale[2]! < 0) mirrored = !mirrored;
-  return mirrored;
-}
-
 /**
  * Whether none, all or some of the instances and bones of a mesh mirror, besides its own matrix. `skinned` says that
- * the draw follows the skeleton, whose bones place it in the world. `mirrored` stands in for bones not yet posed.
+ * the draw follows the skeleton, whose bones place it in the world. `ahead` answers for a frame still to come, whose
+ * matrices are not worked out yet.
  */
-export function windingOf3D(mesh: Mesh3D, skinned: boolean, mirrored?: (bone: Object3D) => boolean): number {
+export function windingOf3D(mesh: Mesh3D, skinned: boolean, ahead = false): number {
   // The matrix slots of these particles hold other numbers, and a particle never mirrors.
   if (mesh instanceof GpuParticles3D) return KEEPS_WINDING_3D;
+  // In a flat place every part is flat.
+  if (!skinned && windingSign3D(ahead ? placeAhead(mesh) : mesh.matrixWorld) === 0) return KEEPS_WINDING_3D;
   let seen = mesh.isInstanced ? kindsOfInstances(mesh as InstancedMesh3D) : KEEPS_WINDING_3D;
   if (skinned) {
-    const skeleton = mesh.skeleton!,
-      bones = mirrored ? kindsOfRest(skeleton, mirrored) : kindsOfBones(skeleton);
-    seen = placed(seen, bones);
-    if (windingSign3D(mesh.bindMatrix) < 0) seen = placed(seen, TURNS_WINDING_3D);
+    const skeleton = mesh.skeleton!;
+    seen = placed(seen, ahead ? kindsOfBonesAhead(skeleton) : kindsOfBones(skeleton));
+    seen = placed(seen, kinds(mesh.bindMatrix, 0, 1));
   } else if (mesh instanceof SkinnedInstancedMesh3D) seen = placed(seen, kindsOfTable(mesh.animations));
-  return seen || KEEPS_WINDING_3D;
+  return mixed(seen) ? MIXED_WINDING_3D : seen === TURNS_WINDING_3D ? TURNS_WINDING_3D : KEEPS_WINDING_3D;
 }

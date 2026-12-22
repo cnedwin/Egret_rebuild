@@ -502,6 +502,49 @@ export async function verifyDrawSides(W, renderer) {
       }
   }
 
+  // A card without thickness shows the side it shows as a mesh, whatever mirrors beside it, in it or above it.
+  const sheet = own(W.createPlaneGeometry3D({ width: 1, height: 0.8 }));
+  for (const name of ['joints', 'weights'])
+    sheet.setAttribute(name, new W.Attribute3D(cone.getAttribute(name).data.slice(0, sheet.vertexCount * 4), 4));
+  const mirroredBody = rig(plain);
+  mirroredBody.bone.setScale(...mirrors['along x']);
+  const turnedTable = own(W.bakeAnimationTexture3D(mirroredBody.mesh, mirroredBody.mesh, [rest], { fps: 2 })),
+    thin = [1, 1, 0],
+    over = [-1, 1, 1];
+  for (const side of ['front', 'back']) {
+    const material = own(W.createUnlitMaterial3D({ color: 0xffffff, side, toneMapped: false })),
+      // Seen from the back, the cards that mirror nothing are not drawn, so an ordinary box stands beside them.
+      beside = () => new W.Mesh3D(cone, plain).setPosition(0, 0, 1);
+    for (const [name, scales, above, bone] of [
+      ['beside mirrored ones', [thin, over, thin, over], up, up],
+      ['alone', [thin, thin, thin, thin], up, up],
+      ['under a flat node', [over, over, over, over], thin, up],
+      ['over a mirrored bone', [thin, thin, over, thin], up, over]
+    ])
+      for (const crowd of bone === up ? [false, true] : [true]) {
+        const group = crowd
+            ? W.createSkinnedInstancedMesh3D(sheet, material, bone === up ? table : turnedTable, 4)
+            : new W.InstancedMesh3D(sheet, material, 4),
+          held = new W.Object3D(),
+          cards = new W.Object3D();
+        scales.forEach((scale, i) => {
+          group.setTransformAt(i, places[i], TURN, scale);
+          cards.addChild(
+            new W.Mesh3D(sheet, material)
+              .setPosition(...places[i])
+              .setScale(...scale.map((value, k) => value * bone[k]))
+          );
+        });
+        for (const each of [group, cards]) each.setScale(...above);
+        const still = new W.Object3D();
+        held.addChild(group);
+        held.addChild(beside());
+        still.addChild(cards);
+        still.addChild(beside());
+        await compare(['flat cards', name, crowd ? 'crowd' : 'instances', side].join(', '), held, still);
+      }
+  }
+
   const wire = own(W.createUnlitMaterial3D({ color: 0xffffff, wireframe: true, toneMapped: false })),
     edges = new W.InstancedMesh3D(cone, wire, 2);
   edges.setTransformAt(0, places[0]);
@@ -633,6 +676,22 @@ export async function verifyDrawSides(W, renderer) {
       smoke.setScale(...scale).setRotation(0, angle, 0);
       smoke.update(1);
       await compare(['particle, emitter ' + name, side].join(', '), smoke, new W.Mesh3D(cone, solid()));
+      const sparks = new W.ParticleEmitter3D({
+        capacity: 1,
+        rate: 0,
+        speed: 0,
+        lifetime: 100,
+        startSize: 1,
+        endOpacity: 1
+      });
+      own(sparks.geometry);
+      own(sparks.material);
+      sparks.geometry = cone;
+      sparks.material = solid();
+      sparks.setScale(...scale).setRotation(0, angle, 0);
+      sparks.burst(1);
+      sparks.update(0.1);
+      await compare(['particle on the CPU, emitter ' + name, side].join(', '), sparks, new W.Mesh3D(cone, solid()));
     }
   for (const each of owned) each.dispose?.();
   if (wrong.length) throw new Error('Draws differ from plain meshes: ' + wrong.join('; '));

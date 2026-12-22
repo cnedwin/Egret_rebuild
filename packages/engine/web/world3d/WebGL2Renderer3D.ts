@@ -22,7 +22,6 @@ import {
   TURNS_WINDING_3D,
   placeOf3D,
   showsOneSide3D,
-  standsMirrored3D,
   windingOf3D,
   windingSign3D
 } from '../../rendering/world3d/winding3D.js';
@@ -471,7 +470,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         pass !== 'shadow' &&
         (skinned || mesh.isInstanced) &&
         showsOneSide3D(material, geometry.topology) &&
-        windingOf3D(mesh, skinned, standsMirrored3D) === MIXED_WINDING_3D
+        windingOf3D(mesh, skinned, true) === MIXED_WINDING_3D
       )
         variant |= material.side === 'back' ? V.discardNear : V.discardFar;
       programs.push(this.programRequest(material, variant));

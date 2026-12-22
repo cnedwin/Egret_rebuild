@@ -10,6 +10,7 @@ import {
   GpuParticles3D,
   InstancedMesh3D,
   Mesh3D,
+  ParticleEmitter3D,
   RenderTarget3D,
   Scene3D,
   Skeleton3D,
@@ -30,12 +31,16 @@ import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
 
 const UPRIGHT = [1, 1, 1],
   MIRROR = [-1, 1, 1],
+  // No thickness, as a card may be scaled: it shows, and mirrors nothing.
+  FLAT = [1, 1, 0],
+  HIDDEN = [0, 0, 0],
   TURN = [0, 0, 0, 1];
 
 /** A WebGL2 context that keeps the state a draw depends on and records it with each draw call. */
 function glRecorder() {
   const constants = new Map(),
     draws = [],
+    linked = [],
     known = {
       drawingBufferWidth: 32,
       drawingBufferHeight: 32,
@@ -62,6 +67,7 @@ function glRecorder() {
       uniform1f: ({ program, name }, value) => void (program.values[name] = value),
       uniformMatrix4fv: ({ program, name }, _turned, value) => void (program.values[name] = Array.from(value)),
       uniformMatrix3fv: ({ program, name }, _turned, value) => void (program.values[name] = Array.from(value)),
+      linkProgram: program => void linked.push(program),
       useProgram: program => void (state.program = program),
       enable: name => void state.on.add(name),
       disable: name => void state.on.delete(name),
@@ -112,7 +118,7 @@ function glRecorder() {
       index: state.array.index?.data
     });
   known.canvas.getContext = () => gl;
-  return { canvas: known.canvas, draws };
+  return { canvas: known.canvas, draws, linked };
 }
 
 /** A WebGPU device that records the pipeline and the object block of every indexed draw. */
@@ -283,7 +289,14 @@ test('DS01 a draw shows the outside of instances that mirror: all of them, some 
   // Two mirrors make none, an instance scaled to nothing has no side, and a double-sided surface needs neither.
   await expect(group(front, MIRROR).setScale(...MIRROR), { ...KEPT, turned: true });
   await expect(group(front, UPRIGHT, UPRIGHT).setScale(...MIRROR), { ...KEPT, front: 'cw' });
-  await expect(group(front, UPRIGHT, [0, 0, 0]), KEPT);
+  await expect(group(front, UPRIGHT, HIDDEN), KEPT);
+  await expect(group(front, MIRROR, HIDDEN), { ...KEPT, front: 'cw', turned: true });
+  // A flat instance shows the side a flat mesh shows, whatever stands beside it.
+  await expect(group(front, UPRIGHT, FLAT), KEPT);
+  await expect(group(front, FLAT, MIRROR), { ...KEPT, cull: 'none', discards: 'far' });
+  await expect(group(front, FLAT, FLAT).setScale(...MIRROR), { ...KEPT, front: 'cw' });
+  await expect(group(front, MIRROR, MIRROR).setScale(...FLAT), KEPT);
+  await expect(group(front, UPRIGHT, MIRROR).setScale(...FLAT), KEPT);
   await expect(group(double, UPRIGHT, MIRROR), { ...KEPT, cull: 'none' });
 });
 
@@ -311,6 +324,10 @@ test('DS02 the sides of a draw follow later edits of its instances, its count an
     ['the only one mirrored', () => place(0, MIRROR), all],
     ['all drawn', () => (mesh.count = 3), all],
     ['written as an array', () => (mesh.instanceMatrices.fill(1, 0, 1), mesh.instanceVersion++), some],
+    ['mirrored again', () => place(0, MIRROR), all],
+    ['one flattened', () => place(1, FLAT), some],
+    ['all flattened', () => [0, 2].forEach(i => place(i, FLAT)), KEPT],
+    ['one mirrored among flat ones', () => place(2, MIRROR), some],
     ['seen from inside', () => (material.side = 'back'), { ...some, discards: 'near' }]
   ]) {
     edit();
@@ -336,6 +353,8 @@ test('DS03 bones and crowd members that mirror show their outside too', async t 
     ['no bone', UPRIGHT, UPRIGHT, UPRIGHT, KEPT],
     ['one bone of two', MIRROR, UPRIGHT, UPRIGHT, some],
     ['both bones', MIRROR, MIRROR, UPRIGHT, all],
+    ['a hidden bone beside a mirrored one', MIRROR, HIDDEN, UPRIGHT, all],
+    ['a flat bone beside a mirrored one', FLAT, MIRROR, UPRIGHT, some],
     ['the mesh', UPRIGHT, UPRIGHT, MIRROR, all],
     ['the mesh and both bones', MIRROR, MIRROR, MIRROR, KEPT]
   ]) {
@@ -358,7 +377,10 @@ test('DS03 bones and crowd members that mirror show their outside too', async t 
     for (const [name, scales, wanted] of [
       ['no member', [UPRIGHT, UPRIGHT], turned ? all : KEPT],
       ['one member', [UPRIGHT, MIRROR], some],
-      ['both members', [MIRROR, MIRROR], turned ? KEPT : all]
+      ['both members', [MIRROR, MIRROR], turned ? KEPT : all],
+      ['flat members', [FLAT, FLAT], KEPT],
+      ['a flat member beside a mirrored one', [FLAT, MIRROR], turned ? KEPT : some],
+      ['a flat member beside an ordinary one', [FLAT, UPRIGHT], turned ? some : KEPT]
     ]) {
       const crowd = createSkinnedInstancedMesh3D(body.geometry, material, table, 2);
       scales.forEach((scale, i) => crowd.setTransformAt(i, [i, 0, 0], TURN, scale));
@@ -387,19 +409,38 @@ test('DS05 the pipelines prepared for mirrored parts are the ones drawn with', a
     some = new InstancedMesh3D(geometry, material, 2),
     all = new InstancedMesh3D(geometry, back, 1),
     skin = rigged(createBoxGeometry3D({}), material, 2),
-    turned = rigged(createBoxGeometry3D({}), material);
+    turned = rigged(createBoxGeometry3D({}), material),
+    holding = rigged(createBoxGeometry3D({}), back, 2),
+    flat = new InstancedMesh3D(geometry, createUnlitMaterial3D({}), 2);
   some.setTransformAt(0, [0, 0, 0]);
   some.setTransformAt(1, [1, 0, 0], TURN, MIRROR);
   all.setTransformAt(0, [0, 0, 0], TURN, MIRROR);
   skin.bones[1].setScale(...MIRROR);
   turned.mesh.setScale(...MIRROR);
+  // A body that its bone mirrors, with a prop put away by scale 0.
+  holding.bones[0].setScale(...MIRROR);
+  holding.bones[1].setScale(...HIDDEN);
+  flat.setTransformAt(0, [0, 0, 0]);
+  flat.setTransformAt(1, [1, 0, 0], TURN, MIRROR);
+  flat.setScale(...FLAT);
   const smoke = new GpuParticles3D({ count: 2, space: 'world' });
   smoke.material.side = 'front';
   smoke.setScale(1, 1, -1);
   smoke.update(0.1);
-  const { scene, camera } = view(some, all, skin.mesh, turned.mesh, smoke),
+  const nodes = [some, all, skin.mesh, turned.mesh, holding.mesh, flat, smoke],
+    { scene, camera } = view(...nodes),
+    gl = glRecorder(),
     gpu = gpuRecorder(t),
+    first = createWebGL2Renderer3D({ canvas: gl.canvas, shadows: false }),
     renderer = await createWebGPURenderer3D({ canvas: gpu.canvas, device: gpu.device, shadows: false });
+  // The nodes stand where they will be drawn, but no frame has worked out their matrices yet.
+  await first.preparePrograms(nodes.map(mesh => ({ mesh, material: mesh.material })));
+  const ready = gl.linked.length;
+  assert.ok(ready > 0);
+  assert.equal(first.render(scene, camera), true);
+  assert.equal(gl.linked.length, ready);
+  assert.deepEqual(new Set(gl.draws.map(draw => draw.discards)), new Set(['', 'far']));
+  first.dispose();
   assert.equal(await renderer.preparePipelines(scene, camera), true);
   assert.equal(renderer.render(scene, camera), true);
   assert.deepEqual(gpu.made, []);
@@ -487,6 +528,52 @@ test('DS07 WebGPU turns over only the textures that are targets, each in its own
     assert.equal(source.includes('normalize(input.normal), input.uv);'), !reads);
     assert.ok(source.includes('customNormal(n, input.worldPosition, input.uv)'));
   }
+  // The two hooks share one module, so either may call what the other's source holds.
+  const peek = 'fn peek(at: vec2f) -> f32 { return textureSample(mapTexture, mapSampler, at).r; }',
+    through = 'fn height(at: vec2f) -> f32 { return peek(at); }',
+    fragment = body =>
+      'fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f { ' + body + ' }',
+    normal = body => 'fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f { ' + body + ' }',
+    given = /custom(Fragment|Normal)\([^;]*?(vec2f\(0\.0, 1\.0\) \+ )?input\.uv/g;
+  for (const [name, wgsl, wgslNormal, wanted] of [
+    [
+      'helpers beside the other hook',
+      [peek, through, fragment('return color;')],
+      [normal('return normal * height(uv);')],
+      { Fragment: false, Normal: true }
+    ],
+    [
+      'a helper beside the normal hook',
+      [fragment('return color * height(uv);')],
+      [peek, through, normal('return normal;')],
+      { Fragment: true, Normal: false }
+    ],
+    [
+      'a remark',
+      [fragment('/* mapTexture */ return color; // mapTexture')],
+      [normal('return normal;')],
+      { Fragment: false, Normal: false }
+    ],
+    [
+      'a longer name',
+      [fragment('let mapTextureless = uv; return vec4f(mapTextureless, 0.0, 1.0);')],
+      [normal('return normal;')],
+      { Fragment: false, Normal: false }
+    ]
+  ]) {
+    const hooked = createStandardMaterial3D({ map: target.texture });
+    hooked.shader = createCustomShader3D({
+      key: name.replaceAll(' ', '-'),
+      wgsl: wgsl.join('\n'),
+      wgslNormal: wgslNormal.join('\n')
+    });
+    const [{ source }] = (await drawn(t, new Mesh3D(geometry, hooked))).webgpu;
+    assert.deepEqual(
+      Object.fromEntries([...source.matchAll(given)].map(([, hook, over]) => [hook, over !== undefined])),
+      wanted,
+      name
+    );
+  }
   // The same material, given another texture without touch(), follows it.
   const material = createStandardMaterial3D({ emissiveMap: plain }),
     { scene, camera } = view(new Mesh3D(geometry, material)),
@@ -564,4 +651,51 @@ test('DS10 particles left in the world take neither the place nor the turn of th
       assert.deepEqual(faces(draw), { ...KEPT, front: kept ? 'ccw' : 'cw' }, backend + ', ' + space);
     }
   }
+});
+
+test('DS11 a shape of its own that an emitter leaves in the world does not follow it, and a sprite is as it was', async t => {
+  const upright = [2, 0, 0, 0, 2, 0, 0, 0, 2];
+  /** The rows a particle is drawn by: the matrix of the emitter times that of the particle. */
+  const stands = smoke => {
+    const [a, b] = [smoke.matrixWorld, smoke.instanceMatrices];
+    return [0, 1, 2].flatMap(column =>
+      [0, 1, 2].map(row => [0, 1, 2].reduce((sum, k) => sum + a[k * 4 + row] * b[column * 4 + k], 0))
+    );
+  };
+  for (const [scale, angle] of [
+    [UPRIGHT, 0],
+    [UPRIGHT, 2],
+    [[1, 1, -1], 0.5],
+    [[1, 3, 0.5], 1]
+  ])
+    for (const shaped of [true, false]) {
+      const smoke = new ParticleEmitter3D({ capacity: 2, rate: 0, speed: 0, lifetime: 100, startSize: 2 });
+      if (shaped) {
+        smoke.geometry = createBoxGeometry3D({});
+        smoke.material = createStandardMaterial3D({ side: 'front' });
+      }
+      smoke.setPosition(1, 2, 0);
+      smoke.setScale(...scale);
+      smoke.setRotation(0, angle, 0);
+      smoke.burst(1);
+      smoke.update(0.1);
+      const name = [shaped ? 'shape' : 'sprite', scale, angle].join(' ');
+      if (shaped) stands(smoke).forEach((value, i) => assert.ok(Math.abs(value - upright[i]) < 1e-5, name + ', ' + i));
+      else {
+        const size = Math.fround(2 / Math.max(...scale.map(Math.abs)));
+        assert.deepEqual(
+          [0, 5, 10].map(k => Math.abs(smoke.instanceMatrices[k] - size) < 1e-6),
+          [true, true, true],
+          name
+        );
+        assert.deepEqual(
+          [1, 2, 4, 6, 8, 9].map(k => smoke.instanceMatrices[k]),
+          [0, 0, 0, 0, 0, 0],
+          name
+        );
+        continue;
+      }
+      for (const [backend, [draw]] of Object.entries(await drawn(t, smoke)))
+        assert.deepEqual([draw.cull, draw.front, draw.discards], ['back', 'ccw', ''], backend + ', ' + name);
+    }
 });

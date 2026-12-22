@@ -294,6 +294,12 @@ export class ParticleEmitter3D extends InstancedMesh3D {
       if (mat4Invert(scratchInverse, this.matrixWorld)) inverse = scratchInverse;
       sizeScale = 1 / (mat4MaxScaleOnAxis(this.matrixWorld) || 1);
     }
+    // A shape of its own is drawn as its matrix says, so all of the node's transform is undone for it. A sprite faces
+    // the camera whatever the matrix turns, and takes only the size.
+    const upright = this.materialAt(0).billboard ? undefined : inverse,
+      [xx, xy, xz, yx, yy, yz, zx, zy, zz] = upright
+        ? [0, 1, 2, 4, 5, 6, 8, 9, 10].map(k => upright[k]!)
+        : [sizeScale, 0, 0, 0, sizeScale, 0, 0, 0, sizeScale];
     const sr = this.startColor[0]!,
       sg = this.startColor[1]!,
       sb = this.startColor[2]!;
@@ -314,18 +320,18 @@ export class ParticleEmitter3D extends InstancedMesh3D {
         x = ix;
         y = iy;
       }
-      const size = (this.startSize + (this.endSize - this.startSize) * k) * sizeScale;
-      matrices[m] = size;
-      matrices[m + 1] = 0;
-      matrices[m + 2] = 0;
+      const size = this.startSize + (this.endSize - this.startSize) * k;
+      matrices[m] = size * xx!;
+      matrices[m + 1] = size * xy!;
+      matrices[m + 2] = size * xz!;
       matrices[m + 3] = 0;
-      matrices[m + 4] = 0;
-      matrices[m + 5] = size;
-      matrices[m + 6] = 0;
+      matrices[m + 4] = size * yx!;
+      matrices[m + 5] = size * yy!;
+      matrices[m + 6] = size * yz!;
       matrices[m + 7] = 0;
-      matrices[m + 8] = 0;
-      matrices[m + 9] = 0;
-      matrices[m + 10] = size;
+      matrices[m + 8] = size * zx!;
+      matrices[m + 9] = size * zy!;
+      matrices[m + 10] = size * zz!;
       matrices[m + 11] = 0;
       matrices[m + 12] = x;
       matrices[m + 13] = y;

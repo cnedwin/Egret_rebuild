@@ -461,9 +461,24 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 function rows(fromTarget: boolean | undefined, at: string): string {
   return fromTarget ? 'vec2f(0.0, 1.0) + ' + at + ' * vec2f(1.0, -1.0)' : at;
 }
+/** Whether a hook reads the base map itself, in its own body or in a function it calls: the hooks share one module. */
+function readsBaseMap(f: ShaderFeatures3D, hook: string): boolean {
+  const source = [f.customWgsl, f.customNormalWgsl].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''),
+    [, ...parts] = source.split(/\bfn\s+([\p{L}\p{N}_]+)/u),
+    bodies = new Map<string, string>();
+  for (let i = 0; i < parts.length; i += 2) bodies.set(parts[i]!, parts[i + 1]!);
+  // A set goes on to the names added while it is walked.
+  const reached = new Set([hook]);
+  for (const name of reached)
+    for (const word of bodies.get(name)?.match(/[\p{L}\p{N}_]+/gu) ?? []) {
+      if (word === 'mapTexture') return true;
+      if (bodies.has(word)) reached.add(word);
+    }
+  return false;
+}
 /** What a hook is given: the coordinates, or, where it reads the base map itself, those of the picture it reads. */
 function hookRows(f: ShaderFeatures3D, hook: string): string {
-  return rows(f.map && f.mapFromTarget && /\bmapTexture\b/.test(hook), 'input.uv');
+  return rows(f.map && f.mapFromTarget && readsBaseMap(f, hook), 'input.uv');
 }
 
 function fragmentSource(f: ShaderFeatures3D): string {
@@ -483,7 +498,7 @@ fn fragmentMain(input: VertexOutput${oneSide ? ', @builtin(front_facing) frontFa
     ${f.map ? 'base *= textureSample(mapTexture, mapSampler, ' + rows(f.mapFromTarget, 'input.uv') + ');' : ''}
     ${oneSide ? 'let nearSide = frontFacing != (input.tangent.w > 32.0);\n    ' + oneSide : ''}
     ${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
-    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), " + hookRows(f, f.customWgsl) + ').a;' : ''}
+    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), " + hookRows(f, 'customFragment') + ').a;' : ''}
     ${f.alphaBlend ? 'if (base.a < 0.5) { discard; }' : ''}
 }
 `;
@@ -770,7 +785,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, f.customNormalWgsl) : 'vec2f(0.0)') + '));' : ''}
+    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
     s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
@@ -912,7 +927,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.customWgsl !== undefined
         ? /* wgsl */ `
-    let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), ${hookRows(f, f.customWgsl)});
+    let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), ${hookRows(f, 'customFragment')});
     color = customized.rgb;
     base.a = customized.a;
     ${f.transmission ? "// On a see-through material the hook's alpha is how much still passes: 0 covers what lies behind.\n    through *= clamp(customized.a, 0.0, 1.0);" : ''}`
