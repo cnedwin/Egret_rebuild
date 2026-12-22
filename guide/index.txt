@@ -24,7 +24,7 @@ Start a game with the cards `first-playable-world` and `choose-entry`, and the r
 - [changes](areas/changes.txt) · 1 card · 7.3 defaults, new names and the 7.3.2 KTX2 upgrade.
 - [input](areas/input.txt) · 16 cards · Touch, keys, gestures, phone screens, pause, UI callbacks, screen stacks, pick budgets, page buttons beside play and a turned table.
 - [perf](areas/perf.txt) · 14 cards · Frame budgets, loop pacing, a lost context, moving shapes, swarms, still backgrounds, resolution, automatic quality, texture residency, 3D draw cost and shader stalls.
-- [world3d](areas/world3d.txt) · 12 cards · Lights and shadows, cloth and rope, models in code, terrain, tile boards, toon figures, GLB levels, mirrors and instances.
+- [world3d](areas/world3d.txt) · 14 cards · Lights and shadows, cloth and rope, models in code, tails and thin parts, moving surfaces, terrain, tile boards, toon figures, GLB levels, mirrors and instances.
 - [render](areas/render.txt) · 10 cards · Many labels, wrapping, play's shapes, tints, changing pixels and a map under the camera.
 - [animation](areas/animation.txt) · 1 card · Frame walks from an atlas and markers on a sequence controller.
 - [physics](areas/physics.txt) · 1 card · Weights on rope joints in 2D, cutting them, and bodies that start held.

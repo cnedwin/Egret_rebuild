@@ -1,0 +1,40 @@
+---
+id: surface-stays-on-model
+title: Keep wood grain and other shader patterns on a model that moves
+applies: [world3d, play3d]
+triggers: [createSurfaceMaterial3D, SurfaceSpace3D, objectSpace, objectPosition, objectSlopeToWorld, "space: 'object'", "texture slides when moving", "pattern swims", "grain slides", "surface stays in the world", "procedural texture on a character", "triplanar object space", "木纹滑动", "纹理滑动", "花纹跟着模型", "图案不跟着走", "物体空间"]
+local: [crate, wall, moss, customFragment]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/SurfaceMaterial3D.ts, line: 7, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-app.md, line: 161, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
+engine: a726cc155ffef587145f8a1a2552abee6349d5c8
+---
+
+# Keep wood grain and other shader patterns on a model that moves
+
+`createSurfaceMaterial3D` lays wood, stone, cloth and the rest in the world, so a thrown crate slides through its own grain. Say `space: 'object'` for whatever moves. Engine 7.3.2 and older ignore the option: check that the build has the type `SurfaceSpace3D`.
+
+```js
+import { createCustomShader3D, createSurfaceMaterial3D } from '@egret/engine/world3d';
+
+const wall = createSurfaceMaterial3D({ surface: 'stone' });                  // one pattern across neighbours
+const crate = createSurfaceMaterial3D({ surface: 'wood', space: 'object' }); // the grain stays on the crate
+
+// Your own hook reads the same coordinates, under the same names in GLSL and WGSL.
+const moss = createCustomShader3D({
+  key: 'moss',
+  objectSpace: true,
+  glsl: 'vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) { return vec4(color.rgb * (0.8 + 0.2 * sin(objectPosition.y * 20.0)), color.a); }',
+  wgsl: 'fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f { return vec4f(color.rgb * (0.8 + 0.2 * sin(objectPosition.y * 20.0)), color.a); }'
+});
+```
+
+- `SurfaceMaterialOptions3D.space` is a `SurfaceSpace3D`: `'world'` (the default, unchanged) or `'object'`, the geometry's own coordinates before pose, instance and transform. It follows moved, turned, scaled, instanced, skinned and morphed models.
+- `scale` then counts per unit of the geometry: a mesh scaled by 2 has a grain twice as large.
+- Two meshes of one figure do not share a pattern where they meet. Merge the geometries or make the figure one distance field. Batches use the coordinates of the batch.
+- `CustomShader3D.objectSpace` gives your fragment and normal hooks `objectPosition`, `objectNormal` and `objectSlopeToWorld(slope, normal)` for relief. Vertex hooks have the local position already.
+- Native hosts without custom shaders draw the plain material in both spaces.
+
+**Replay.** Turn the model in front of a still camera. A stain near a corner must stay at that corner.
+
+会移动的模型用 `space: 'object'`，花纹固定在模型上。建筑保留默认的世界空间，相邻部件共用一片花纹。

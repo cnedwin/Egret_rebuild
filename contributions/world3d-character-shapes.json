@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/SdfSweep3D.ts",
+      "originRole": "First-party distance field of a round or flattened body swept along a curve. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/SdfField3D.ts",
+      "originRole": "First-party shape from an author's own distance function, tried on a grid when it is made. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/SdfCheck3D.ts",
+      "originRole": "First-party report of the parts of a distance field too thin for the grid of its mesh. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-sdf-forms.test.mjs",
+      "originRole": "First-party tests of sweeps, author's distance functions and the report of thin parts through the public World3D entry. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/sdf-tails-and-thin-parts.txt",
+      "originRole": "First-party guide card on curved bodies, author's distance functions and thin parts of models made in code. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/surface-stays-on-model.txt",
+      "originRole": "First-party guide card on surface materials and shader hooks in object space. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-character-shapes.md",
+      "originRole": "First-party English guide to shapes and surfaces for characters made in code. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-character-shapes.md",
+      "originRole": "First-party Chinese guide to shapes and surfaces for characters made in code. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/object-space-surfaces-20261222.json",
+      "originRole": "First-party record of the shader census, the renderer comparison and the shared suites run with object-space surfaces. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-character-shapes.json",
+      "originRole": "First-party bilingual changelog entry for character shapes and object-space surfaces. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-character-shapes.md",
+      "zh": "knowledge-base/Cns/docs/world3d-character-shapes.md"
+    }
+  ]
+}
