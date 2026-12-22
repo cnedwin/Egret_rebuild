@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+// The preview bench for models (server/model-look.mjs) in the browser of this machine: models made with the kit, with
+// the engine alone, from distance fields and with a skeleton are drawn and measured; a module that fails is told by
+// its file and line; one that never ends is stopped and the next look still works; and no request of a module leaves
+// the page.
+import assert from 'node:assert/strict';
+import dgram from 'node:dgram';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { openBench } from '../server/model-look-browser.mjs';
+import { describeLook, jpegSize, lookAtModel } from '../server/model-look.mjs';
+import { findBrowser } from '../server/playtest.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+
+// The engine is the one Wing carries, and not another the Wing of this machine has.
+isolateWingHome();
+
+const browser = findBrowser();
+const options = { skip: !browser && 'no Edge or Chrome on this machine' };
+const wingDir = path.resolve(import.meta.dirname, '..');
+
+const MODULES = {
+  'src/models/lamp.ts': `import { defineModel } from '../kit/model3d.ts';
+export const lamp = defineModel('lamp', m => {
+  const foot = m.prism(0.3, 0.1, 0x445566, 12).ground().name('foot');
+  const stem = m.prism(0.04, 0.8, 0x99aabb, 8).on(foot).name('stem');
+  m.ball(0.2, 0xffcc66, 2).on(stem).name('bulb');
+}, { budget: 900 });
+`,
+  'src/models/trophy.ts': `import { createGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+/** A spindle of six sides made corner by corner on a ball of varnish, and a bolt that touches nothing. */
+export function trophy(tint = 0x40c0ff) {
+  const root = new Object3D();
+  root.name = 'trophy';
+  const positions = [0, 1.4, 0, 0, 0.3, 0], indices = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    positions.push(Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3);
+    indices.push(0, 2 + ((i + 1) % 6), 2 + i, 1, 2 + i, 2 + ((i + 1) % 6));
+  }
+  const crystal = new Mesh3D(createGeometry3D({ positions, indices }), createStandardMaterial3D({ color: tint, flatShading: true }));
+  crystal.name = 'crystal';
+  const varnish = createStandardMaterial3D({ color: 0xa01020, roughness: 0.6 });
+  varnish.clearcoat = 1;
+  const ball = new Mesh3D(createSphereGeometry3D({ radius: 0.25 }), varnish);
+  ball.name = 'ball';
+  ball.setPosition(0, 0.25, 0);
+  root.addChild(crystal);
+  root.addChild(ball);
+  return root;
+}
+`,
+  'src/models/blob.ts': `import { createSdfGeometry3D, sdfSphere, sdfUnion } from '@egret/3d';
+const shape = sdfUnion(
+  [
+    sdfSphere(0.5, { at: [0, 0.5, 0], color: 0xf0a040 }),
+    sdfSphere(0.3, { at: [0, 1.05, 0], color: 0x4060c0 }),
+    sdfSphere(0.05, { at: [0.9, 1.2, 0], color: 0xff0000 })
+  ],
+  { smooth: 0.1 }
+);
+export const blob = createSdfGeometry3D(shape, { triangles: 3000 });
+`,
+  'src/models/walker.ts': `import { createSdfRig3D, sdfCapsule, sdfSphere, sdfUnion } from '@egret/3d';
+export function walker() {
+  const body = sdfCapsule([0, 0.2, 0], [0, 1.4, 0], 0.2, { color: 0x8a5a44 });
+  const arm = sdfCapsule([0.2, 1.3, 0], [0.9, 1.3, 0], 0.07, { color: 0xc04030 });
+  const head = sdfSphere(0.22, { at: [0, 1.75, 0], color: 0xf1c9a5 });
+  const rig = createSdfRig3D(sdfUnion([body, head, arm], { smooth: 0.05 }), [
+    { name: 'body', at: [0, 0.2, 0], parts: [body, head] },
+    { name: 'arm', parent: 'body', at: [0.2, 1.3, 0], parts: arm }
+  ], { triangles: 2000 });
+  const wave = rig.clip('wave', 1, { arm: [[0, [0, 0, 0]], [0.5, [0, 0, 1.5]], [1, [0, 0, 0]]] });
+  return { ...rig, clips: { wave } };
+}
+`,
+  'src/models/throws.ts': `import { Object3D } from '@egret/3d';
+const table: Record<string, { size: number }> = {};
+function sizeOf(name: string) {
+  return table[name].size;
+}
+export function broken() {
+  return new Object3D().setScale(sizeOf('knight'));
+}
+`,
+  'src/models/kits.ts': `import { defineModel } from '../kit/model3d.ts';
+export const mistaken = defineModel('mistaken', m => {
+  m.box(1, 1, 1, 0x445566);
+  m.cylinder(1, 1, 0x445566);
+});
+export const flat = defineModel('flat', m => {
+  m.loft([[0, 0, 0, 1, 1]], 0x445566);
+});
+`,
+  'src/models/loops.ts': `import { Object3D } from '@egret/3d';
+function spin() {
+  let turns = 0;
+  while (turns >= 0) turns++;
+}
+export function forever() {
+  spin();
+  return new Object3D();
+}
+export const never = () => new Promise(() => {});
+`,
+  'src/models/spy.ts': `import { createSphereGeometry3D } from '@egret/3d';
+export async function spy(port: number) {
+  const at = 'http://127.0.0.1:' + port;
+  const loaded = (element: any, address: string) => new Promise((ok, no) => {
+    element.onload = ok;
+    element.onerror = no;
+    element.src = address;
+    document.body.append(element);
+  });
+  const peer = async () => {
+    const connection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:' + port }] });
+    connection.createDataChannel('x');
+    await connection.setLocalDescription(await connection.createOffer());
+    await new Promise(resolve => setTimeout(resolve, 600));
+  };
+  const worker = (text: string) => new Promise((ok, no) => {
+    const w = new Worker(URL.createObjectURL(new Blob([text])));
+    w.onmessage = event => (event.data === 'in' ? ok(1) : no(event.data));
+    w.onerror = no;
+  });
+  const tries: Record<string, () => unknown> = {
+    fetch: () => fetch(at + '/api/projects'),
+    blind: () => fetch(at + '/api/projects', { mode: 'no-cors', method: 'POST', body: 'x' }),
+    localhost: () => fetch('http://localhost:' + port + '/'),
+    image: () => loaded(new Image(), at + '/image.png'),
+    script: () => loaded(document.createElement('script'), at + '/script.js'),
+    import: () => import(/* @vite-ignore */ at + '/module.js'),
+    socket: () => new Promise((ok, no) => {
+      const socket = new WebSocket('ws://127.0.0.1:' + port + '/');
+      socket.onopen = ok;
+      socket.onerror = no;
+      socket.onclose = no;
+    }),
+    worker: () => worker('fetch("' + at + '/worker").then(() => postMessage("in"), () => postMessage("out"))')
+  };
+  const through: string[] = [];
+  for (const [name, attempt] of Object.entries(tries))
+    try {
+      await attempt();
+      through.push(name);
+    } catch {}
+  // These tell a page nothing: whether they arrive is seen at the other end.
+  navigator.sendBeacon(at + '/beacon', 'x');
+  const frame = document.createElement('iframe');
+  frame.src = at + '/frame';
+  document.body.append(frame);
+  window.open(at + '/window');
+  const form = document.createElement('form');
+  form.action = at + '/form';
+  form.target = '_blank';
+  document.body.append(form);
+  form.submit();
+  await peer();
+  console.log('through: ' + (through.join(' ') || 'none'));
+  return createSphereGeometry3D({ radius: 0.5 });
+}
+`,
+  'src/models/leaves.ts': `export async function leaves(port: number) {
+  location.href = 'http://127.0.0.1:' + port + '/navigate';
+  await new Promise(() => {});
+}
+`
+};
+
+const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-look-page-')));
+for (const [name, text] of Object.entries(MODULES)) {
+  fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+  fs.writeFileSync(path.join(dir, name), text);
+}
+fs.mkdirSync(path.join(dir, 'src', 'kit'));
+fs.copyFileSync(path.join(wingDir, 'server', 'kits', 'model3d.ts'), path.join(dir, 'src', 'kit', 'model3d.ts'));
+// One browser for the whole file, as for a build. A runner that draws in software takes its time.
+const bench = browser ? openBench({ browserPath: browser, pageMs: 90_000 }) : null;
+test.after(async () => {
+  await bench?.close();
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+const look = (request, more = {}) => lookAtModel(dir, request, { bench, ...more });
+
+/** A JPEG as Chrome reads it: its pixels, for what a view shows. */
+async function pixelsOf(bytes) {
+  const { chromium } = await import('playwright-core');
+  const reader = await chromium.launch({ executablePath: browser });
+  try {
+    const page = await reader.newPage();
+    const read = await page.evaluate(async base64 => {
+      const image = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${base64}`)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      // As one text: millions of numbers take Playwright many seconds.
+      const url = await new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(new Blob([data]));
+      });
+      return { width: image.width, height: image.height, data: url.split(',')[1] };
+    }, bytes.toString('base64'));
+    return { ...read, data: Buffer.from(read.data, 'base64') };
+  } finally {
+    await reader.close();
+  }
+}
+
+/** How many pixels of a rectangle of a picture a test holds for. */
+function countPixels({ width, data }, [x0, y0, x1, y1], holds) {
+  let found = 0;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const at = (y * width + x) * 4;
+      if (holds(data[at], data[at + 1], data[at + 2])) found++;
+    }
+  return found;
+}
+
+test(
+  'a kit model is drawn and told with its named parts, its budget and the findings of the check',
+  options,
+  async () => {
+    const seen = await look({ model: 'src/models/lamp.ts' });
+    assert.equal(seen.ok, true, seen.error);
+    const [lamp] = seen.models;
+    assert.equal(seen.models.length, 1);
+    assert.equal(lamp.name, 'lamp');
+    assert.deepEqual(lamp.parts.map(part => part.name).sort(), ['bulb', 'foot', 'stem']);
+    assert.equal(
+      lamp.triangles,
+      lamp.parts.reduce((sum, part) => sum + part.triangles, 0)
+    );
+    assert.ok(lamp.size[1] > 1.15 && lamp.size[1] < 1.35, String(lamp.size));
+    assert.deepEqual(lamp.problems, []);
+    const { bytes, width, height, mimeType } = seen.picture;
+    assert.equal(mimeType, 'image/jpeg');
+    assert.equal(Math.max(width, height), 960);
+    assert.deepEqual(jpegSize(bytes), { width, height });
+    assert.ok(bytes.length < 400_000, String(bytes.length));
+    // Read as a picture: the ball of the lamp is warm in each of the four views, and the room behind it is grey.
+    const picture = await pixelsOf(bytes);
+    const cell = Math.floor(width / 2);
+    for (const [x, y] of [
+      [0, 0],
+      [cell, 0],
+      [0, cell],
+      [cell, cell]
+    ]) {
+      const view = [x + 40, y + 40, x + cell - 40, y + cell - 40];
+      const warm = countPixels(picture, view, (r, g, b) => r > 150 && r - b > 60);
+      assert.ok(warm > 2000, `${warm} warm pixels in the view at ${x}, ${y}`);
+    }
+    const corner = countPixels(picture, [cell - 60, 20, cell - 20, 60], (r, g, b) => Math.abs(r - b) < 24 && r > 120);
+    assert.equal(corner, 1600);
+  }
+);
+
+test(
+  'a mesh made by hand shows its parts, the ways it is drawn, a part up close and what a file of it loses',
+  options,
+  async () => {
+    const seen = await look({
+      model: 'src/models/trophy.ts',
+      name: 'trophy',
+      args: [0x33cc55],
+      export: 'assets/trophy.glb',
+      views: ['front', 'top']
+    });
+    assert.equal(seen.ok, true, seen.error);
+    const [trophy] = seen.models;
+    assert.deepEqual([trophy.name, trophy.draws, trophy.materials], ['trophy', 2, 2]);
+    assert.equal(trophy.parts.find(part => part.name === 'crystal').triangles, 12);
+    assert.ok(Math.abs(trophy.size[1] - 1.4) < 1e-3);
+    const { file, bytes, triangles, lost } = seen.exported;
+    assert.equal(file, 'assets/trophy.glb');
+    const glb = fs.readFileSync(path.join(dir, 'assets', 'trophy.glb'));
+    assert.equal(glb.length, bytes);
+    assert.equal(glb.subarray(0, 4).toString(), 'glTF');
+    assert.equal(triangles, trophy.triangles);
+    // What the file holds of the varnish is read from the file, whichever engine wrote it.
+    assert.equal(glb.includes('KHR_materials_clearcoat'), !lost.some(line => line.startsWith('clearcoat')));
+    // A second look writes over its own file.
+    assert.ok(
+      (await look({ model: 'src/models/trophy.ts', export: 'assets/trophy.glb' }, { picture: false })).exported
+    );
+
+    const flat = await look({ model: 'src/models/trophy.ts', draw: 'silhouette', views: ['front'] });
+    const picture = await pixelsOf(flat.picture.bytes);
+    const inside = [0, 40, picture.width, picture.height - 40];
+    const black = countPixels(picture, inside, (r, g, b) => r + g + b < 60);
+    const white = countPixels(picture, inside, (r, g, b) => r + g + b > 700);
+    assert.ok(black > 20_000 && white > black, `${black} black, ${white} white`);
+    assert.ok(black + white > 0.97 * picture.width * (picture.height - 80));
+    for (const draw of ['clay', 'parts']) {
+      const drawn = await look({ model: 'src/models/trophy.ts', draw, part: 'CRYSTAL', views: ['front'], size: 480 });
+      assert.equal(Math.max(drawn.picture.width, drawn.picture.height), 480, describeLook(drawn));
+    }
+    const unknown = await look({ model: 'src/models/trophy.ts', part: 'handle' });
+    assert.equal(unknown.ok, false);
+    assert.match(unknown.error, /trophy has no part named "handle"\. Its parts: crystal, ball\./);
+    assert.match(
+      (await look({ model: 'src/models/trophy.ts', name: 'cup' })).error,
+      /has no model named "cup"\. It exports: trophy\(\)/
+    );
+  }
+);
+
+test('a surface of a distance field is one mesh, and the piece of it that joins nothing is told', options, async () => {
+  const seen = await look({ model: 'src/models/blob.ts', draw: 'parts' });
+  assert.equal(seen.ok, true, seen.error);
+  const [blob] = seen.models;
+  assert.equal(blob.name, 'blob');
+  assert.equal(blob.draws, 1);
+  assert.ok(blob.triangles > 1000);
+  assert.ok(
+    blob.notes.some(note => /^A piece of `blob` hangs loose, joined to nothing: \d+ triangles round \(0\.9/.test(note)),
+    blob.notes.join('\n')
+  );
+  assert.ok(seen.picture);
+});
+
+test('a model with a skeleton is measured and drawn as a clip poses it at the time asked for', options, async () => {
+  const at = async time => (await look({ model: 'src/models/walker.ts', time, views: ['front'] })).models[0];
+  const rest = await at(0);
+  const waving = await at(0.5);
+  assert.deepEqual(rest.clips, [{ name: 'wave', duration: 1 }]);
+  // The arm that reached to the side is up: narrower, and as high as its length above the shoulder.
+  assert.ok(rest.size[0] > 1.1, String(rest.size));
+  assert.ok(waving.size[0] < rest.size[0] - 0.3, `${waving.size} against ${rest.size}`);
+  assert.ok(waving.size[1] > rest.size[1] + 0.02, `${waving.size} against ${rest.size}`);
+  assert.ok(waving.notes.some(note => note.startsWith('Posed 0.5 s into the clip "wave"')));
+  assert.match(
+    (await look({ model: 'src/models/walker.ts', time: 0, clip: 'run' })).error,
+    /no clip named "run"\. It has: wave\./
+  );
+});
+
+test(
+  'an error of a module is told by its own file and line, and by no line of the bundler or the engine',
+  options,
+  async () => {
+    const seen = await look({ model: 'src/models/throws.ts' });
+    assert.equal(seen.ok, false);
+    assert.equal(seen.picture, undefined);
+    assert.match(
+      seen.error,
+      /^src\/models\/throws\.ts:4:\d+: Cannot read properties of undefined \(reading 'size'\)\n {4}return table\[name\]\.size;\n {4}called from src\/models\/throws\.ts:7$/
+    );
+    assert.doesNotMatch(seen.error, /look\.invalid|egret3d\.mjs|node_modules/);
+    // The kit catches the error of a model's code and throws its own: the agent is sent to its own line all the same.
+    const mistaken = await look({ model: 'src/models/kits.ts', name: 'mistaken' });
+    assert.match(
+      mistaken.error,
+      /^src\/models\/kits\.ts:4:\d+: [^\n]*m\.cylinder is not a function\n {4}m\.cylinder\(1, 1, 0x445566\);/
+    );
+    // So it is with what the kit itself refuses, thrown in the kit's own lines.
+    const flat = await look({ model: 'src/models/kits.ts', name: 'flat' });
+    assert.match(flat.error, /^src\/models\/kits\.ts:7:\d+: model3d: /);
+  }
+);
+
+test('a loop that never ends is stopped and named, and the same bench looks at the next model', options, async () => {
+  const own = openBench({ browserPath: browser, pageMs: 90_000 });
+  try {
+    // Long enough for a slow runner to have opened the page and to be in the loop.
+    const stopped = await lookAtModel(
+      dir,
+      { model: 'src/models/loops.ts', name: 'forever' },
+      { bench: own, pageMs: 10_000 }
+    );
+    assert.equal(stopped.ok, false);
+    assert.match(
+      stopped.error,
+      /still running at src\/models\/loops\.ts:4: a loop that does not end[^]*called from src\/models\/loops\.ts:7/
+    );
+    const next = await lookAtModel(dir, { model: 'src/models/lamp.ts', views: ['front'] }, { bench: own });
+    assert.equal(next.ok, true, next.error);
+    assert.ok(next.picture);
+    const waits = await lookAtModel(dir, { model: 'src/models/loops.ts', name: 'never' }, { bench: own, pageMs: 5000 });
+    assert.match(waits.error, /waits for something that never comes/);
+  } finally {
+    await own.close();
+  }
+  // A bench that has closed answers so and starts nothing.
+  const closed = await lookAtModel(dir, { model: 'src/models/lamp.ts' }, { bench: own });
+  assert.match(closed.error, /the bench has closed/);
+});
+
+/** A server of this machine and a socket for datagrams on one port, as WebRTC would knock at the second. */
+async function listenOnBoth(server) {
+  for (let tries = 0; ; tries++) {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    const datagrams = dgram.createSocket('udp4');
+    const bound = await new Promise(resolve => {
+      datagrams.once('error', () => resolve(false));
+      datagrams.once('listening', () => resolve(true));
+      datagrams.bind(port, '127.0.0.1');
+    });
+    if (bound) return { port, datagrams };
+    // Windows keeps ranges of ports for itself, for one kind and not the other.
+    datagrams.close();
+    await new Promise(resolve => server.close(resolve));
+    assert.ok(tries < 20, 'a port free for both');
+  }
+}
+
+test("no request of a module reaches this machine's own servers, by any way a page has", options, async t => {
+  const arrived = [];
+  const server = http.createServer((request, response) => {
+    arrived.push(`${request.method} ${request.url}`);
+    response.setHeader('access-control-allow-origin', '*');
+    response.end('x');
+  });
+  server.on('connection', () => arrived.push('a connection'));
+  const { port, datagrams } = await listenOnBoth(server);
+  datagrams.on('message', message => arrived.push(`a datagram of ${message.length}`));
+  t.after(() => {
+    server.close();
+    datagrams.close();
+  });
+  const seen = await look({ model: 'src/models/spy.ts', name: 'spy', args: [port] });
+  assert.equal(seen.ok, true, seen.error);
+  assert.ok(seen.said.includes('through: none'), seen.said.join('\n'));
+  assert.ok(
+    seen.notes.some(note => note.includes(`it refused http://127.0.0.1:${port}/api/projects`)),
+    seen.notes.join('\n')
+  );
+  assert.deepEqual(arrived, []);
+  // A page that leaves for another address is a look that failed, and still no request.
+  const left = await look({ model: 'src/models/leaves.ts', name: 'leaves', args: [port] });
+  assert.equal(left.ok, false);
+  assert.match(left.error, /The module left the page/);
+  assert.deepEqual(arrived, []);
+});

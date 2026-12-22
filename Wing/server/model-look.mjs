@@ -1,0 +1,578 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * A preview bench: an agent looks at one model of the game it is building, at any stage of its work, in about a second.
+ *
+ * An agent that builds a model in code used to see it first in the playtest after its turn, small and among
+ * everything else, when it had stopped working on it. Here it names a module and gets a picture of the model from the
+ * sides it asks for, on a floor in a plain studio, with what a picture does not tell: its size, its triangles and draws,
+ * its parts, what Wing's model check finds, loose pieces and thin places. A module that fails is told with the file and
+ * the line of the first error.
+ *
+ * `lookAtModel` bundles the module (`model-look-bundle.mjs`), runs it in a page of a browser Wing starts outside the
+ * agent's sandbox (`model-look-browser.mjs`), and has the page make, measure and draw the model (`model-look-page.mjs`).
+ * `lendModelLook` lends that to the agent of one build over files in the game's folder, which work in every sandbox: a
+ * request is a file the agent's side writes, an answer one Wing writes. Codex runs a script for it
+ * (`model-look-client.mjs`, copied to `.wing/studio/look.mjs`), Claude Code, which has no shell, calls a tool
+ * (`model-look-mcp.mjs`), and a model by API answers with an action (`model-studio.mjs`).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { projectEngineDir } from './engine-versions.mjs';
+import { checkModel, readStandIns } from './model-check.mjs';
+import { assetsRead, openBench } from './model-look-browser.mjs';
+import { MODULE_URL, bundleModel, tellError } from './model-look-bundle.mjs';
+import { LOOK_FOLDER, LOOK_ID, LOOK_SCRIPT } from './model-look-client.mjs';
+import { publicModule, validSegment } from './project-modules.mjs';
+import { AGENT_PICTURE_SIDE } from './studio-pictures.mjs';
+
+export { LOOK_FOLDER, LOOK_SCRIPT };
+
+/** The sides a look names, and those it shows unless asked for others. */
+export const LOOK_VIEWS = ['front', 'back', 'left', 'right', 'top', 'three-quarter', 'back-left'];
+const USUAL_VIEWS = ['front', 'three-quarter', 'right', 'back-left'];
+export const LOOK_DRAWS = ['lit', 'clay', 'parts', 'silhouette'];
+/** How many pictures an agent gets in one turn: past them a look still answers with its numbers. */
+export const LOOKS_PER_TURN = 24;
+/** How many pictures stay in the folder; an agent looks at one as soon as it has it. */
+const PICTURES_KEPT = 12;
+/** How often Wing looks for requests, how many wait, and the largest request read. */
+const WATCH_MS = 100;
+const WAITING = 8;
+const REQUEST_BYTES = 64 * 1024;
+/** The largest picture and the largest .glb taken from the page. */
+const PICTURE_BYTES = 4 * 1024 * 1024;
+const GLB_BYTES = 48 * 1024 * 1024;
+/** Who writes the .glb files a look exports, as the file says: a look replaces no other file. */
+const GLB_WRITER = 'Egret Engine World3D';
+
+/** A request the bench cannot do, told in the words the agent reads. */
+class BadRequest extends Error {}
+
+const refuse = text => {
+  throw new BadRequest(text);
+};
+const oneOf = names => names.map(name => `"${name}"`).join(', ');
+
+/** A path of a request as the bench knows it: relative to the game's folder, with forward slashes. */
+function inGame(dir, value) {
+  const file = value.replaceAll('\\', '/');
+  // An agent often names a file by its whole path: one inside the game's folder is as good.
+  if (!path.isAbsolute(value)) return file.replace(/^(?:\.\/)+/, '');
+  const relative = path.relative(dir, value).replaceAll('\\', '/');
+  return relative.startsWith('../') || path.isAbsolute(relative) ? file : relative;
+}
+
+/**
+ * A request as the bench takes it, everything in it checked: it comes from an agent, by a file anyone who can write in
+ * the game's folder could have written. Throws `BadRequest` with what is wrong with it.
+ */
+export function readRequest(dir, request) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)) refuse('A look is asked for with an object.');
+  const known = ['model', 'name', 'args', 'views', 'part', 'draw', 'time', 'clip', 'size', 'export'];
+  const strange = Object.keys(request).filter(key => !known.includes(key));
+  if (strange.length)
+    refuse(
+      `A look does not know ${oneOf(strange.slice(0, 3).map(key => key.slice(0, 40)))}. It takes: ${known.join(', ')}.`
+    );
+  const text = (key, most = 120) => {
+    const value = request[key];
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'string' || !value.trim() || value.length > most)
+      refuse(`\`${key}\` is a text of at most ${most} characters.`);
+    return value;
+  };
+  const number = (key, least, most) => {
+    const value = request[key];
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'number' || !(value >= least && value <= most))
+      refuse(`\`${key}\` is a number from ${least} to ${most}.`);
+    return value;
+  };
+  const model = inGame(
+    dir,
+    text('model', 1000) ?? refuse('`model` names the module that makes the model, such as "src/models/knight.ts".')
+  );
+  if (!publicModule(dir, model))
+    refuse(
+      `There is no module ${JSON.stringify(model.slice(0, 200))} in the game's folder. \`model\` is a .ts, .mjs or .js file of the game, such as "src/models/knight.ts".`
+    );
+  const args = request.args ?? undefined;
+  if (args !== undefined && (!Array.isArray(args) || args.length > 16 || JSON.stringify(args).length > 16_384))
+    refuse('`args` is a list of at most 16 values for the exported function.');
+  let views = request.views ?? USUAL_VIEWS;
+  if (!Array.isArray(views)) views = [views];
+  if (!views.length || views.length > 6) refuse('`views` is a list of one to six views.');
+  for (const view of views) {
+    const angles =
+      Array.isArray(view) &&
+      view.length === 2 &&
+      view.every(value => typeof value === 'number' && Math.abs(value) <= 360) &&
+      Math.abs(view[1]) <= 90;
+    if (!angles && !LOOK_VIEWS.includes(view))
+      refuse(`A view is one of ${oneOf(LOOK_VIEWS)}, or [turn, rise] in degrees with the rise from -90 to 90.`);
+  }
+  const mode = request.draw ?? 'lit';
+  if (!LOOK_DRAWS.includes(mode)) refuse(`\`draw\` is one of ${oneOf(LOOK_DRAWS)}.`);
+  const size = Math.round(number('size', 160, 4096) ?? AGENT_PICTURE_SIDE);
+  const into = text('export', 1000) && inGame(dir, text('export', 1000));
+  if (into) exportFile(dir, into);
+  return {
+    model,
+    name: text('name'),
+    args,
+    views,
+    part: text('part'),
+    mode,
+    time: number('time', 0, 60),
+    clip: text('clip'),
+    size: Math.min(size, AGENT_PICTURE_SIDE),
+    export: into
+  };
+}
+
+/**
+ * Whether a folder of the game, there or yet to be made, is where its name says: through a link that leads out of the
+ * game, Wing would write somewhere else.
+ */
+function ownPlace(dir, relative) {
+  try {
+    let folder = path.join(fs.realpathSync.native(dir), ...relative.split('/'));
+    while (!fs.lstatSync(folder, { throwIfNoEntry: false })) folder = path.dirname(folder);
+    return fs.realpathSync.native(folder) === folder && fs.statSync(folder).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The .glb a look may write: under the game's own `assets/`, through no link, over no file of another origin. */
+function exportFile(dir, relative) {
+  const parts = relative.split('/');
+  if (parts.length < 2 || parts[0] !== 'assets' || !parts.every(validSegment) || !/\.glb$/i.test(relative))
+    refuse('`export` names a .glb file under assets/, such as "assets/knight.glb".');
+  if (!ownPlace(dir, path.dirname(relative))) refuse(`${relative} does not lie in the game's own assets/ folder.`);
+  const file = path.join(fs.realpathSync.native(dir), ...parts);
+  const there = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (there && !(there.isFile() && writtenByLook(file)))
+    refuse(`${relative} is there and was not written by the engine's exporter: give the model another name.`);
+  return { file };
+}
+
+/** Whether a .glb says the engine wrote it. */
+function writtenByLook(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(Math.min(1024 * 1024, fs.fstatSync(fd).size));
+    fs.readSync(fd, head, 0, head.length, 0);
+    return head.subarray(0, 4).toString('latin1') === 'glTF' && head.includes(`"generator":"${GLB_WRITER}`);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Writes a file whole or not at all: beside its place first, then into it. */
+function writeWhole(file, bytes) {
+  const beside = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    fs.writeFileSync(beside, bytes, { flag: 'wx' });
+    fs.renameSync(beside, file);
+  } catch (error) {
+    fs.rmSync(beside, { force: true });
+    throw error;
+  }
+}
+
+/** The width and height of a JPEG, from its frame header; null when it is not one. */
+export function jpegSize(bytes) {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  for (let at = 2; at + 9 < bytes.length; ) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+      return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  return null;
+}
+
+const words = (value, most) =>
+  String(value ?? '')
+    .replace(/[\x00-\x1f\x7f]+/g, ' ')
+    .slice(0, most);
+const count = value => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
+const extent = value => [0, 1, 2].map(k => (Number.isFinite(value?.[k]) ? Number(Number(value[k]).toPrecision(4)) : 0));
+const texts = (value, most, characters = 600) =>
+  (Array.isArray(value) ? value : []).slice(0, most).map(item => words(item, characters));
+
+/** What the page says of one model, in the shape and the size a look promises, whatever the module did to the page. */
+function modelTold(raw) {
+  return {
+    name: words(raw?.name, 80) || 'model',
+    size: extent(raw?.size),
+    triangles: count(raw?.triangles),
+    draws: count(raw?.draws),
+    materials: count(raw?.materials),
+    buildMs: count(raw?.buildMs),
+    parts: (Array.isArray(raw?.parts) ? raw.parts : []).slice(0, 200).map(part => ({
+      name: words(part?.name, 80),
+      triangles: count(part?.triangles),
+      size: extent(part?.size),
+      ...(count(part?.count) > 1 ? { count: count(part.count) } : {}),
+      ...(count(part?.pieces) > count(part?.count) ? { pieces: count(part.pieces) } : {})
+    })),
+    clips: (Array.isArray(raw?.clips) ? raw.clips : [])
+      .slice(0, 40)
+      .map(clip => ({ name: words(clip?.name, 80), duration: Number(clip?.duration) || 0 })),
+    problems: [],
+    notes: texts(raw?.notes, 20)
+  };
+}
+
+/**
+ * What Wing's model check finds in the model at `index`, as after a playtest: `{ problems, notes }`. The page keeps the
+ * colours and normals it read for a sheet of its own, which would cost more to send than the check takes.
+ */
+async function findingsOf(page, index) {
+  await page.evaluate(at => window.__wingLook.standIn(at), index);
+  // As one text: hundreds of thousands of numbers cross to Node several times faster than as a value.
+  const read = JSON.parse(
+    await page.evaluate(
+      `JSON.stringify((${readStandIns})().map(({ parts, ...model }) => ({ ...model, ...(parts ? { parts: parts.map(({ name, apart, positions }) => ({ name, apart, positions })) } : {}) })))`
+    )
+  );
+  const model = (Array.isArray(read) ? read : []).find(item => Array.isArray(item?.parts));
+  if (!model) return { problems: [], notes: ["It has too many triangles for Wing's model check, which left it out."] };
+  const { problems } = checkModel(model);
+  return {
+    problems: problems.map(({ code, parts, message }) => ({
+      code,
+      parts: texts(parts, 20, 80),
+      message: words(message, 600)
+    })),
+    notes: []
+  };
+}
+
+/** The bytes of a text the page gave, no more than `most`; null for anything else. */
+function bytesOf(base64, most) {
+  if (typeof base64 !== 'string' || base64.length > (most * 4) / 3 + 4) return null;
+  return Buffer.from(base64, 'base64');
+}
+
+/**
+ * Looks at a model of the game in `dir`: bundles the module `request.model`, makes its models in the bench's browser,
+ * measures and draws them. `request` is as `readRequest` takes it. Resolves with `{ ok, error, picture, models,
+ * exported, notes, said, ms }` and never rejects: what is wrong with the module or the request is `error`, in the words
+ * the agent reads. `bench` is a browser kept from look to look (`openBench`); without one, the look starts its own and
+ * ends it. `pageMs` is the time the page has, and `picture: false` leaves the picture out.
+ */
+export async function lookAtModel(dir, request, options = {}) {
+  const started = Date.now();
+  const failed = error => ({ ok: false, error, models: [], notes: [], said: [], ms: Date.now() - started });
+  let asked;
+  try {
+    asked = readRequest(dir, request);
+  } catch (error) {
+    return failed(error instanceof BadRequest ? error.message : `The request could not be read: ${error.message}`);
+  }
+  const own = options.bench ? null : openBench(options);
+  const bench = options.bench ?? own;
+  try {
+    const engineFile = path.join(options.engineDir ?? projectEngineDir(dir), 'egret3d', 'egret3d.mjs');
+    const bundle = await bundleModel({ dir, model: asked.model, engineFile });
+    if (bundle.error) return failed(`The module does not compile.\n${bundle.error}`);
+    const tell = failure =>
+      failure?.refused ? words(failure.refused, 1200) : tellError(failure?.error ?? {}, bundle.where);
+    const seen = await bench.run({ dir, engineFile, code: bundle.code, ms: options.pageMs }, (page, look) =>
+      seeIt(page, look, { dir, asked, tell, picture: options.picture !== false })
+    );
+    if (seen.missing)
+      return failed(
+        `The module compiles, but Wing cannot show or measure the model: ${seen.missing}. Read the code against the kit's own notes instead; the playtest cannot show it either.`
+      );
+    if (seen.crashed)
+      return failed('The page ran out of memory making the model: it has too much geometry or too large a texture.');
+    if (seen.left)
+      return failed(
+        'The module left the page it was running in, for another address. A module of models only makes them.'
+      );
+    if (seen.late) return failed(lateText(seen.frames, bundle.where));
+    return { ...seen.done, ms: Date.now() - started };
+  } catch (error) {
+    return failed(
+      error instanceof BadRequest ? error.message : `The look failed: ${words(error?.message ?? error, 400)}`
+    );
+  } finally {
+    await own?.close();
+  }
+}
+
+/** What the agent reads of a module that was not done in time: where it was running, when it was. */
+function lateText(frames, where) {
+  const places = frames
+    .filter(({ url }) => url.endsWith(MODULE_URL))
+    .map(({ line, column }) => where(line, column))
+    .filter(Boolean);
+  if (!places.length)
+    return `The model was not done in time and was stopped${frames.length ? '' : ': it waits for something that never comes, such as a promise that does not settle'}.`;
+  const [first, ...callers] = places;
+  return [
+    `The model was not done in time and was stopped, still running at ${first.file}:${first.line}: a loop that does not end, or far too much work.`,
+    ...(first.text ? [`    ${first.text.slice(0, 200)}`] : []),
+    ...(callers.length
+      ? [`    called from ${[...new Set(callers.map(place => `${place.file}:${place.line}`))].slice(0, 3).join(', ')}`]
+      : [])
+  ].join('\n');
+}
+
+/** Has the bench's page make, check, export and draw the models, in this order: each step may be the last that works. */
+async function seeIt(page, look, { dir, asked, tell, picture }) {
+  const opened = Date.now();
+  const { name, args, part, time, clip, views, size, mode } = asked;
+  const made = await page.evaluate(request => window.__wingLook.make(request), {
+    module: MODULE_URL,
+    title: path.basename(asked.model).replace(/\.[^.]+$/, ''),
+    name,
+    args,
+    part,
+    time,
+    clip
+  });
+  const said = () => look.said.map(line => words(line, 300));
+  const around = () => [
+    ...look.errors.map(error => `An error no one caught: ${tell({ error })}`),
+    ...(look.refused.size
+      ? [
+          `The bench lets a model load only the game's own files; it refused ${texts([...look.refused], 3, 160).join(', ')}.`
+        ]
+      : []),
+    ...(look.absent.size ? [`Not in the game's folder: ${texts([...look.absent], 5, 160).join(', ')}.`] : [])
+  ];
+  if (!Array.isArray(made?.models)) return { ok: false, error: tell(made), models: [], notes: around(), said: said() };
+  await assetsRead(look, opened);
+  const result = { ok: true, models: made.models.slice(0, 6).map(modelTold), notes: texts(made.notes, 10), said: [] };
+  for (const [index, model] of result.models.entries()) {
+    const found = await findingsOf(page, index);
+    model.problems = found.problems;
+    model.notes.push(...found.notes);
+  }
+  if (asked.export) {
+    // Looked at once more: seconds have gone by, and the agent writes in the same folders.
+    const { file } = exportFile(dir, asked.export);
+    const written = await page.evaluate(() => window.__wingLook.exportGlb());
+    const bytes = bytesOf(written?.base64, GLB_BYTES);
+    if (bytes?.subarray(0, 4).toString('latin1') === 'glTF') {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      writeWhole(file, bytes);
+      result.exported = {
+        file: asked.export,
+        bytes: bytes.length,
+        triangles: count(written.triangles),
+        lost: texts(written.lost, 30, 300)
+      };
+    } else
+      result.notes.push(
+        `Nothing was exported: ${written?.base64 === undefined ? tell(written) : 'the file is too large'}`
+      );
+  }
+  if (picture) {
+    const drawn = await page.evaluate(request => window.__wingLook.draw(request), { views, size, mode, part });
+    const bytes = bytesOf(drawn?.base64, PICTURE_BYTES);
+    const shape = bytes && jpegSize(bytes);
+    if (shape && Math.max(shape.width, shape.height) <= AGENT_PICTURE_SIDE)
+      result.picture = { bytes, ...shape, mimeType: 'image/jpeg' };
+    else result.notes.push(`No picture could be drawn: ${tell(drawn)}`);
+  }
+  result.notes.push(...around());
+  result.said = said();
+  return result;
+}
+
+const plural = (value, one) => `${value.toLocaleString('en-US')} ${one}${value === 1 ? '' : 's'}`;
+
+/** A part in the list of parts: `leg ×2 288`, or `skin 5,972 in 317 pieces` for a mesh whose triangles come apart. */
+const partText = part =>
+  `${part.name}${part.count ? ` ×${part.count}` : ''} ${part.triangles.toLocaleString('en-US')}${part.pieces ? ` in ${part.pieces} pieces` : ''}`;
+
+/** What the model check found, each thing said once with how often it was found, and no more than an agent reads. */
+function problemLines(problems) {
+  const times = new Map();
+  for (const { code, message } of problems) {
+    const line = `  - ${code}: ${message}`;
+    times.set(line, (times.get(line) ?? 0) + 1);
+  }
+  const lines = [...times].map(([line, found]) => (found > 1 ? `${line} (${found} times)` : line));
+  return lines.length > 24 ? [...lines.slice(0, 24), `  - and ${lines.length - 24} more`] : lines;
+}
+
+/** A look as the agent reads it: plain lines, the model's numbers first, then what was found. */
+export function describeLook(result) {
+  const lines = [];
+  if (result.error) lines.push(result.error);
+  for (const model of result.models ?? []) {
+    const [w, h, d] = model.size;
+    lines.push(
+      `${model.name}: ${w} wide, ${h} high, ${d} deep; ${plural(model.triangles, 'triangle')}, ${plural(model.draws, 'draw')}, ${plural(model.materials, 'material')}; made in ${model.buildMs} ms.`
+    );
+    if (model.parts.length > 1) {
+      const parts = [...model.parts].sort((a, b) => b.triangles - a.triangles);
+      const shown = parts.slice(0, 40);
+      const rest = parts.slice(40);
+      lines.push(
+        `  Parts, with their triangles: ${shown.map(partText).join(', ')}${
+          rest.length
+            ? ` and ${plural(rest.length, 'more part')} with ${rest.reduce((sum, part) => sum + part.triangles, 0).toLocaleString('en-US')}`
+            : ''
+        }.`
+      );
+    }
+    if (model.clips?.length)
+      lines.push(
+        `  Clips: ${model.clips.map(clip => `${clip.name} ${Number(clip.duration.toPrecision(3))} s`).join(', ')}.`
+      );
+    for (const note of model.notes) lines.push(`  - ${note}`);
+    if (model.problems.length) lines.push("  Wing's model check found:", ...problemLines(model.problems));
+  }
+  if (result.exported) {
+    const { file, bytes, triangles, lost } = result.exported;
+    lines.push(
+      `Exported ${file}: ${plural(triangles, 'triangle')}, ${(bytes / 1024).toLocaleString('en-US', { maximumFractionDigits: 0 })} KB. ${
+        lost.length ? `The file does not hold everything the model has. Lost: ${lost.join('; ')}.` : 'Nothing was lost.'
+      }`
+    );
+  }
+  for (const note of result.notes ?? []) lines.push(note);
+  if (result.said?.length) lines.push('The module printed:', ...result.said.map(line => `  ${line}`));
+  return lines.join('\n');
+}
+
+/**
+ * Lends the agent working in `dir` the bench for one build. Writes the script an agent with a shell runs
+ * (`LOOK_SCRIPT`) and answers the requests that come into `LOOK_FOLDER`, one at a time and in their order. Resolves with
+ * `{ look, turn, close }`: `look(request)` is a look for an agent that Wing itself speaks for, on the same allowance,
+ * and resolves with `{ result, text }`; `turn()` begins a new allowance of `LOOKS_PER_TURN` pictures; `close` ends the
+ * browser and removes the script and the folder, and may be called more than once. `look` in the options stands in for
+ * `lookAtModel` in tests.
+ */
+export async function lendModelLook(
+  dir,
+  { look = lookAtModel, bench = openBench(), looks = LOOKS_PER_TURN, watchMs = WATCH_MS } = {}
+) {
+  const folder = path.join(dir, ...LOOK_FOLDER.split('/'));
+  const script = path.join(dir, ...LOOK_SCRIPT.split('/'));
+  let left = looks;
+  let closed = null;
+  let waiting = 0;
+  // Looks go one after another: they share the browser, and an agent that sends many at once waits its turn.
+  let line = Promise.resolve();
+  const inLine = work => {
+    waiting++;
+    const mine = line.then(work).finally(() => waiting--);
+    line = mine.catch(() => {});
+    return mine;
+  };
+  const lookNow = async request => {
+    const picture = left > 0;
+    const result = await look(dir, request, { bench, picture });
+    if (result.picture) left--;
+    const text = [
+      describeLook(result),
+      ...(result.ok && !picture
+        ? [
+            `No picture: this turn's ${looks} pictures are used up. The numbers go on; the next turn has pictures again.`
+          ]
+        : [])
+    ].join('\n');
+    return { result, text };
+  };
+
+  const pictures = [];
+  const answer = async (id, request) => {
+    const { result, text } = await lookNow(request);
+    if (closed || !ownPlace(dir, LOOK_FOLDER)) return;
+    let picture = null;
+    if (result.picture) {
+      picture = `${LOOK_FOLDER}/${id}.jpg`;
+      writeWhole(path.join(folder, `${id}.jpg`), result.picture.bytes);
+      pictures.push(path.join(folder, `${id}.jpg`));
+      while (pictures.length > PICTURES_KEPT) fs.rmSync(pictures.shift(), { force: true });
+    }
+    respond(id, { ok: result.ok, text, picture, width: result.picture?.width, height: result.picture?.height });
+  };
+  const respond = (id, said) =>
+    writeWhole(path.join(folder, `${id}.answer.json`), `${JSON.stringify({ id, ...said })}\n`);
+
+  /** Takes the requests that have come: a request taken is removed, which tells its writer that Wing is there. */
+  const take = () => {
+    if (closed || !ownPlace(dir, LOOK_FOLDER) || !fs.existsSync(folder)) return;
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const id = /^(.*)\.request\.json$/.exec(entry.name)?.[1];
+      if (!id || !LOOK_ID.test(id)) continue;
+      const file = path.join(folder, entry.name);
+      let request;
+      let wrong = null;
+      try {
+        const { size, nlink } = fs.lstatSync(file);
+        // A name that is a link, or one of two of a file, may show Wing a file of the machine's owner.
+        if (!entry.isFile() || nlink > 1) wrong = 'A request is a plain file.';
+        else if (size > REQUEST_BYTES) wrong = 'The request is too long.';
+        else request = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) continue;
+        wrong = 'The request is not JSON.';
+      }
+      try {
+        fs.rmSync(file, { force: true, recursive: entry.isDirectory() });
+      } catch {
+        continue;
+      }
+      if (!wrong && waiting >= WAITING) wrong = `${WAITING} looks are waiting already: wait for their answers first.`;
+      if (wrong) respond(id, { ok: false, text: wrong, picture: null });
+      else
+        inLine(() => answer(id, request)).catch(error => {
+          // The agent waits for an answer: a picture that could not be written is one too.
+          if (!closed && ownPlace(dir, LOOK_FOLDER))
+            respond(id, { ok: false, text: `The look failed: ${words(error?.message ?? error, 400)}`, picture: null });
+        });
+    }
+  };
+
+  let timer = null;
+  try {
+    if (ownPlace(dir, LOOK_FOLDER)) {
+      fs.mkdirSync(folder, { recursive: true });
+      // What an earlier build left answers nothing.
+      for (const name of fs.readdirSync(folder)) fs.rmSync(path.join(folder, name), { recursive: true, force: true });
+      const source = fileURLToPath(new URL('./model-look-client.mjs', import.meta.url));
+      writeWhole(script, fs.readFileSync(source));
+      timer = setInterval(() => {
+        try {
+          take();
+        } catch {
+          // The folder is being cleared, or a file is still held: the next round sees it again.
+        }
+      }, watchMs);
+      timer.unref?.();
+    }
+  } catch {
+    // A folder Wing cannot write in lends nothing over files; an agent Wing speaks for can still look.
+  }
+
+  return {
+    look: request => inLine(() => lookNow(request)),
+    turn() {
+      left = looks;
+    },
+    close() {
+      closed ??= (async () => {
+        clearInterval(timer);
+        await bench.close();
+        await line;
+        if (!ownPlace(dir, LOOK_FOLDER)) return;
+        fs.rmSync(script, { force: true });
+        fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      })().catch(() => {});
+      return closed;
+    }
+  };
+}
