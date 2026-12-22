@@ -1039,6 +1039,9 @@ test('the panel tells which way a model was made, and opens one made from code a
     return { provider: 'fixture', text: answers.shift() };
   };
   const page = await browser.newPage();
+  // A model made from code is built and looked at in browsers of their own. The server gives them more than the usual
+  // 30 seconds, and a slow machine takes it.
+  page.setDefaultTimeout(120_000);
   await page.goto(app.url);
   await page.getByTestId('dock-tab-assets').click();
   const modal = page.getByRole('dialog', { name: /Agent 建模/ });
