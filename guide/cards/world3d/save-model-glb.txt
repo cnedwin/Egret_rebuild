@@ -40,7 +40,7 @@ const image = texture => {
 };
 ```
 
-Draw the picture; do not return the file `loadTexture3D` was given, whose rows run the other way. The call is synchronous: a noisy 2048 × 2048 picture takes one to two seconds, so export in a tool or on a loading screen, never during play.
+Draw the picture; do not return the file `loadTexture3D` was given, whose rows run the other way. A canvas forgets the colour under transparent pixels, which darkens the edges of a cut-out map: use `keepImageBytes` for those. The call is synchronous: a noisy 2048 × 2048 picture takes one to two seconds, so export in a tool or on a loading screen, never during play.
 
 `tools/bake-models.mjs` bakes a model module in a checkout; one that exports `rig` keeps its skin and clips.
 

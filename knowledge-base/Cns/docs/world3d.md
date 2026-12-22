@@ -400,7 +400,7 @@ World3D 在四个缓冲区和 `maxVertexBuffers` 两者的较小值内，为位�
 2. 解码该图所用的文件：给 `loadGltf3D` 或 `loadGltfFromUrl3D` 传入 `keepImageBytes: true` 时保留。默认关闭，因为文件会和图像一起留在内存中。加载后像素被改动的图不再等于原文件，此时写出它的像素。
 3. 由 `{ width, height, data }` 创建的纹理的像素，写成 PNG：256 色以内使用调色板，否则逐行选择过滤方式，按灰度或彩色、带或不带 Alpha 写出。对几乎无法压缩的数据，编码器在台式机上每一百万像素约需半秒。
 
-`image` 给出的图，第一行就是 `texture.source` 的第一行。`loadTexture3D` 解码时会上下翻转文件的行，直接返回那个文件的字节会得到倒置的图：把 `texture.source` 画到画布上，返回画布的像素。`texture.flipY` 会作用于像素；文件的字节无法翻转，这样的贴图会被省略并列出。贴图的 `colorSpace` 与 glTF 为该位置规定的不同时，像素会被转换。
+`image` 给出的图，第一行就是 `texture.source` 的第一行。`loadTexture3D` 解码时会上下翻转文件的行，直接返回那个文件的字节会得到倒置的图：把 `texture.source` 画到画布上，返回画布的像素。画布不保留透明像素下的颜色，镂空贴图的边缘会因此变暗；这样的 glTF 请改用 `keepImageBytes` 保留原文件。`texture.flipY` 会作用于像素；文件的字节无法翻转，这样的贴图会被省略并列出。贴图的 `colorSpace` 与 glTF 为该位置规定的不同时，像素会被转换。
 
 文件没有保存、或以其他形式保存的内容，都会告知 `options.onLoss(loss)`。`GlbLoss3D` 包含 `kind`（`node`、`mesh`、`attribute`、`morph`、`skin`、`material`、`texture` 或 `animation`）、对应内容的 `name`，以及可以直接显示的一句英文 `message`。其中包括：自定义着色器，卡通、Phong 和 matcap 光照，普通混合以外的混合方式，光照贴图，线和点，粒子、拖尾、雾等效果，`Lod3D` 的远处层级，其他名称的顶点数据，环境光和半球光，`userData`，核心无法读取且未提供的图像，以及隐藏的节点（`.glb` 会显示它们）。普通的标准材质模型不会产生任何一条。
 
