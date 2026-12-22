@@ -133,6 +133,26 @@ function upright(out: Float32Array, matrix: Float32Array): number {
   return -1;
 }
 
+/**
+ * The keys of a curve of rotations with every value made one long and its tangents divided by the same, and whether the
+ * values were equally long: the engine makes what it reads off a curve one long, so the curve is then the same one.
+ */
+function unitCurve(values: Float32Array): [values: Float32Array, even: boolean] {
+  let out = values,
+    least = Infinity,
+    most = 0;
+  for (let i = 0; i < values.length; i += 12) {
+    const length = Math.hypot(values[i + 4]!, values[i + 5]!, values[i + 6]!, values[i + 7]!);
+    least = Math.min(least, length);
+    most = Math.max(most, length);
+    if (Math.abs(length * length - 1) <= UNIT_ERROR || !Number.isFinite(length)) continue;
+    if (out === values) out = values.slice();
+    if (length > 1e-12) for (let c = i; c < i + 12; c++) out[c] = values[c]! / length;
+    else out[i + 7] = 1;
+  }
+  return [out, out === values || most - least <= UNIT_ERROR * most];
+}
+
 /** What a clip does to one node, as it is written. */
 interface Channel {
   readonly node: number;
@@ -770,7 +790,17 @@ class GlbExporter3D {
         if (track.size > targets)
           lose('moves ' + track.size + ' morph targets of "' + track.targetName + '", which has ' + targets + '.');
         values = this.#morphKeys(track, object as Mesh3D);
-      } else if (path === 'quaternion' && interpolation !== 'cubic') values = unit(values, 4, 4, [0, 0, 0, 1]);
+      } else if (path === 'quaternion' && interpolation === 'cubic') {
+        const [curve, even] = unitCurve(values);
+        values = curve;
+        if (!even)
+          lose(
+            'turns "' +
+              track.targetName +
+              '" by rotations of different lengths. A .glb holds them one long, so between its keys it turns a little ' +
+              'differently.'
+          );
+      } else if (path === 'quaternion') values = unit(values, 4, 4, [0, 0, 0, 1]);
       if (interpolation === 'cubic' && times.length === 1) {
         // A curve needs two keys. One key is one value, whatever its tangents.
         const size = values.length / 3;

@@ -35,6 +35,7 @@ import {
   exportGlb3D,
   linearToSrgb,
   loadGltf3D,
+  sampleAnimationTrack3D,
   sdfCapsule,
   sdfMirror,
   sdfSphere,
@@ -963,6 +964,28 @@ test('EG14 data a glTF would refuse is put right where nothing is lost by it', a
   assert.deepEqual(twice.lost, []);
   near(skinned(twice.find('skin'), 1), skinned(mesh, 1), 1e-5);
   twice.asset.dispose();
+  // The engine makes a turn on a curve one long as it plays it; a file has to hold it so.
+  const curve = values =>
+      createAnimationClip3D({
+        name: 'curve',
+        tracks: [{ targetName: 'knee', path: 'quaternion', interpolation: 'cubic', times: [0, 1], values }]
+      }),
+    still = [0, 0, 0, 0],
+    even = curve([...still, 0, 0, 0, 2, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, ...still]),
+    turned = await roundTrip(root, { animations: [even] });
+  assert.deepEqual(turned.lost, []);
+  for (const time of [0.2, 0.5, 0.8]) {
+    const [from, to] = [new Float32Array(4), new Float32Array(4)];
+    sampleAnimationTrack3D(even.tracks[0], time, from, { index: 0 });
+    sampleAnimationTrack3D(turned.asset.animations[0].tracks[0], time, to, { index: 0 });
+    near(to, from, 1e-6);
+  }
+  turned.asset.dispose();
+  const uneven = curve([...still, 0, 0, 0, 2, ...still, ...still, 0, 0, 1, 0, ...still]);
+  said(
+    (await roundTrip(root, { animations: [uneven] })).lost,
+    /"curve" turns "knee" by rotations of different lengths/
+  );
   // Without a listener nothing is thrown and nothing is written elsewhere; the bytes are the same.
   assert.deepEqual(exportGlb3D(root), exportGlb3D(root, { onLoss() {} }));
 });

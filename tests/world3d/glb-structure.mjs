@@ -327,7 +327,11 @@ export function checkGlb(bytes) {
       if (sampler.interpolation === 'CUBICSPLINE') assert.ok(times.length >= 2, 'a curve has two keys');
       assert.equal(output.accessor.type, path === 'weights' ? 'SCALAR' : path === 'rotation' ? 'VEC4' : 'VEC3');
       assert.equal(output.accessor.count, keys * per, 'a value for each key');
-      if (path === 'rotation' && sampler.interpolation !== 'CUBICSPLINE') unitLength(output.values, 4, 'rotation');
+      if (path === 'rotation') {
+        // On a curve every value stands between its two tangents.
+        const cubic = sampler.interpolation === 'CUBICSPLINE';
+        unitLength(cubic ? output.values.filter((_, i) => Math.floor(i / 4) % 3 === 1) : output.values, 4, 'rotation');
+      }
     }
     assert.equal(animation.samplers.length, new Set(animation.channels.map(channel => channel.sampler)).size);
   }
