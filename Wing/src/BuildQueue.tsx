@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BuildList } from './BuildPanel';
-import { EFFORT_NAMES, formatElapsed, spokenMinutes } from './BuildPanel';
+import { EFFORT_NAMES, formatElapsed, spokenMinutes, stageNameOf } from './BuildPanel';
 import { FilmOverlay, type FilmOpen, type FilmSummary } from './BuildFilm';
 
 /** A build as the queue lists it (`server/build-queue.mjs`). */
@@ -12,6 +12,8 @@ export interface QueueEntry {
   game: string;
   brief: string;
   projectId: string | null;
+  /** The page a `brief` build wrote, which the creator reads before their game is begun. */
+  briefId: string | null;
   openable: boolean;
   /** One of `KNOWN_STATES`, or a state a later Wing reports, shown by its name. */
   state: string;
@@ -48,6 +50,10 @@ export interface BuildNotice {
   title: string;
   body: string;
   projectId: string | null;
+  /** The page that waits for the creator, which the notice opens. */
+  briefId: string | null;
+  /** What the button that opens that page says. */
+  openLabel: string;
 }
 
 /** The states the queue tells in the creator's words, in the order its summary counts them. */
@@ -71,10 +77,14 @@ export function stateName(state: string) {
 const NOTIFIED_STATES = new Set(['done', 'failed', 'stalled', 'paused', 'interrupted']);
 /** The states a build does not leave: nothing it reaches after them is told. */
 const FINAL_STATES = new Set(['done', 'failed', 'stopped']);
+/** The kinds whose outcome the new-game window shows itself: a page, or a step of a guided creation. */
+const WINDOW_KINDS = new Set(['brief', 'guided']);
 
-/** Whether a build that was `was` and is now `state` is told to the creator. */
-export function worthTelling(was: string | undefined, state: string) {
+/** Whether a build that was `was` when the queue was last read is told to the creator as it is now. */
+export function worthTelling({ kind, state, briefId }: QueueEntry, was: string | undefined) {
   if (was === undefined || was === state || FINAL_STATES.has(was)) return false;
+  // Pictures are drawn for a page that says itself how they came out, and a page no AI was there to write is no page.
+  if (kind === 'looks' || (kind === 'brief' && state === 'done' && !briefId)) return false;
   // A state Wing does not know yet is told by its name; a build stopped on the creator's word is not.
   return NOTIFIED_STATES.has(state) || !STATE_NAMES[state];
 }
@@ -85,6 +95,8 @@ const REFRESH_MS = 2000;
 const POLL_MS = 15_000;
 /** How long a notice stays in the workbench. */
 const NOTICE_MS = 15_000;
+/** How long a page that is not in front leaves a notice to one that is, which reads the queue within `REFRESH_MS`. */
+const YIELD_MS = 3000;
 const ASKED_KEY = 'wing-build-notify-asked';
 const TOLD_KEY = 'wing-build-notices-told';
 
@@ -95,15 +107,32 @@ function shortName(text: string, length = 24) {
 
 /** What the creator is told when a build reaches `state`. */
 export function noticeOf(entry: QueueEntry, stallMinutes: number): BuildNotice {
-  const name = `《${shortName(entry.game)}》`;
+  // A build for a guided creation goes by what it wrote, which is no name of a game.
+  const name = entry.kind === 'guided' ? entry.game : `《${shortName(entry.game)}》`;
   const where = [
-    entry.stageName,
+    stageNameOf(entry),
     entry.step && entry.step.index > 0 ? `第 ${entry.step.index}/${entry.step.total} 步` : ''
   ]
     .filter(Boolean)
     .join(' · ');
   const took = entry.elapsedMs < 60_000 ? '不到 1 分钟' : spokenMinutes(Math.round(entry.elapsedMs / 60000));
-  const base = { key: `${entry.id}:${entry.state}`, id: entry.id, state: entry.state, projectId: entry.projectId };
+  const base = {
+    key: `${entry.id}:${entry.state}`,
+    id: entry.id,
+    state: entry.state,
+    projectId: entry.openable ? entry.projectId : null,
+    briefId: entry.briefId,
+    openLabel: entry.state !== 'done' ? '回去看看' : entry.kind === 'guided' ? '接着做' : '看说明'
+  };
+  // A page written is not a game made: it waits for its creator, who opens it from the notice.
+  if (entry.kind === 'brief' && entry.endedAt) {
+    return entry.state === 'done'
+      ? { ...base, title: `${name}的说明写好了`, body: '看一眼，点头就开工' }
+      : { ...base, title: `${name}的说明没写成`, body: entry.error || `停在${where || '准备'}` };
+  }
+  if (entry.kind === 'guided' && entry.state === 'done') {
+    return { ...base, title: `${name}准备好了`, body: '点「接着做」回到那个窗口' };
+  }
   switch (entry.state) {
     case 'done':
       return {
@@ -191,11 +220,13 @@ function toldElsewhere(key: string) {
 
 /**
  * Shows a notice through the system: the desktop shell's notifications, else the browser's when the creator allowed
- * them. Only while the workbench is not in front: in front, the notice in the workbench is enough.
+ * them. Only while no page of the workbench is in front: in front, the notice in the workbench is enough. `onOpen`
+ * goes to what the notice is about; the desktop shells do not tell of a click, so there it only brings Wing back.
  */
-async function systemNotify(notice: BuildNotice) {
-  if (typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()) return;
-  if (toldElsewhere(notice.key)) return;
+async function systemNotify(notice: BuildNotice, onOpen: () => void) {
+  const inFront = () => document.visibilityState === 'visible' && document.hasFocus();
+  if (!inFront()) await new Promise(resolve => window.setTimeout(resolve, YIELD_MS));
+  if (toldElsewhere(notice.key) || inFront()) return;
   const bridge = desktopBridge();
   if (bridge?.notify) {
     bridge.notify(notice.title, notice.body);
@@ -216,22 +247,35 @@ async function systemNotify(notice: BuildNotice) {
     shown.onclick = () => {
       window.focus();
       shown.close();
+      onOpen();
     };
   } catch {}
+}
+
+/** What the workbench knows of the pages written before their games are begun, which the notices of them go by. */
+interface BriefWatch {
+  /** Whether the window shows what came of `build`: its page, or why there is none. */
+  briefInView: (build: QueueEntry) => boolean;
+  /** Whether the game is begun as soon as `build` has written its page: nobody is asked to read it. */
+  briefUnattended: (build: QueueEntry) => boolean;
+  /** Opens the page of the draft `draftId`. */
+  onOpenBrief: (draftId: string) => void;
 }
 
 /**
  * The build queue, read from the server when the builds change (the event stream) and every fifteen seconds while a
  * build is under way, so that one that went quiet shows as stalled. A build that ends, fails or stops making progress
  * while the workbench is open is told as a notice in the workbench and, when the workbench is not in front, through
- * the system's notifications.
+ * the system's notifications. A page that waits for the creator opens from either notice (`onOpenBrief`).
  */
-export function useBuildQueue(builds: BuildList) {
+export function useBuildQueue(builds: BuildList, watch: BriefWatch) {
   const [queue, setQueue] = useState<BuildQueueData | null>(null);
   const [notices, setNotices] = useState<BuildNotice[]>([]);
   const states = useRef<Map<string, string> | null>(null);
   const lastRead = useRef(0);
   const timer = useRef<number | null>(null);
+  const brief = useRef(watch);
+  brief.current = watch;
 
   const dismiss = useCallback((key: string) => setNotices(list => list.filter(entry => entry.key !== key)), []);
 
@@ -243,18 +287,35 @@ export function useBuildQueue(builds: BuildList) {
       states.current = now;
       // The first reading only learns where each build is: what ended before the page opened is not told again.
       if (!before) return;
-      const fresh = data.builds
-        .filter(entry => worthTelling(before.get(entry.id), entry.state))
-        .map(entry => noticeOf(entry, data.stallMinutes));
-      if (!fresh.length) return;
-      setNotices(list => [...fresh, ...list.filter(entry => !fresh.some(one => one.id === entry.id))].slice(0, 4));
-      for (const notice of fresh) {
-        void systemNotify(notice);
+      const { briefInView, briefUnattended } = brief.current;
+      const fresh: BuildNotice[] = [];
+      for (const entry of data.builds) {
+        if (!worthTelling(entry, before.get(entry.id))) continue;
+        if (entry.kind === 'brief' && entry.state === 'done' && briefUnattended(entry)) continue;
+        const notice = noticeOf(entry, data.stallMinutes);
+        void systemNotify(notice, () => {
+          if (!notice.briefId) return;
+          dismiss(notice.key);
+          brief.current.onOpenBrief(notice.briefId);
+        });
+        // What is in view needs no notice beside it; a creator who left Wing for another window is told all the same.
+        if (WINDOW_KINDS.has(entry.kind) && briefInView(entry)) continue;
+        fresh.push(notice);
         window.setTimeout(() => dismiss(notice.key), NOTICE_MS);
       }
+      if (!fresh.length) return;
+      setNotices(list => [...fresh, ...list.filter(entry => !fresh.some(one => one.id === entry.id))].slice(0, 4));
     },
     [dismiss]
   );
+
+  // A page opened another way, from the topbar say, needs its notice no longer, which would lie over it.
+  useEffect(() => {
+    for (const { key, id } of notices) {
+      const build = queue?.builds.find(entry => entry.id === id);
+      if (build && WINDOW_KINDS.has(build.kind) && watch.briefInView(build)) dismiss(key);
+    }
+  });
 
   const refresh = useCallback(async () => {
     lastRead.current = Date.now();
@@ -275,7 +336,9 @@ export function useBuildQueue(builds: BuildList) {
   }, [builds, refresh]);
   useEffect(
     () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
+      if (timer.current === null) return;
+      window.clearTimeout(timer.current);
+      timer.current = null;
     },
     []
   );
@@ -295,15 +358,20 @@ export function useBuildQueue(builds: BuildList) {
   return { queue, notices, dismiss, refresh };
 }
 
-/** The notices of builds that ended or stopped making progress, in a corner of the workbench. */
+/**
+ * The notices of builds that ended or stopped making progress, in a corner of the workbench. The words of a page that
+ * waits for its creator open it.
+ */
 export function BuildNotices({
   notices,
   onDismiss,
+  onOpenBrief,
   onOpenProject,
   onOpenQueue
 }: {
   notices: BuildNotice[];
   onDismiss: (key: string) => void;
+  onOpenBrief: (draftId: string) => void;
   onOpenProject: (projectId: string) => void;
   onOpenQueue: () => void;
 }) {
@@ -316,10 +384,39 @@ export function BuildNotices({
           className={`queue-notice queue-state-${notice.state}`}
           data-testid={`build-notice-${notice.id}`}
         >
-          <strong>{notice.title}</strong>
-          {notice.body && <span>{notice.body}</span>}
+          {notice.briefId ? (
+            <button
+              type="button"
+              className="queue-notice-open"
+              data-testid={`build-notice-open-${notice.id}`}
+              onClick={() => {
+                onDismiss(notice.key);
+                onOpenBrief(notice.briefId!);
+              }}
+            >
+              <strong>{notice.title}</strong>
+              <span>{notice.body}</span>
+            </button>
+          ) : (
+            <>
+              <strong>{notice.title}</strong>
+              {notice.body && <span>{notice.body}</span>}
+            </>
+          )}
           <div className="queue-notice-actions">
-            {notice.state === 'done' && notice.projectId && (
+            {notice.briefId && (
+              <button
+                type="button"
+                data-testid={`build-notice-go-${notice.id}`}
+                onClick={() => {
+                  onDismiss(notice.key);
+                  onOpenBrief(notice.briefId!);
+                }}
+              >
+                {notice.openLabel}
+              </button>
+            )}
+            {notice.projectId && (
               <button
                 type="button"
                 onClick={() => {
@@ -477,7 +574,7 @@ export function BuildQueueView({
                     </span>
                   </div>
                   <div className="queue-row-meta" data-testid={`queue-stage-${entry.id}`}>
-                    {entry.stageName && <span>{entry.stageName}</span>}
+                    {entry.stageName && <span>{stageNameOf(entry)}</span>}
                     {entry.step && entry.step.index > 0 && (
                       <span>
                         第 {entry.step.index}/{entry.step.total} 步{entry.step.title ? `「${entry.step.title}」` : ''}

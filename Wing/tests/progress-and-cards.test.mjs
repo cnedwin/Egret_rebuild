@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the creator sees while AI works and in what it writes: the run view of a new game shows its steps, its clock and
-// what the local agent reports; a draft card shows its name and text whatever fields name them; and a 3D look with
-// fog written as a colour leaves the world in view.
+// what the local agent reports; the page an idea is read into waits until they agree to it; a draft card shows its name
+// and text whatever fields name them; and a 3D look with fog written as a colour leaves the world in view.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -85,8 +85,9 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   });
   await page.getByTestId('open-new-spark').click();
   await page.getByPlaceholder(/例如/).fill('一个海边开船捕鱼的游戏，有收集和成就系统');
-  await page.getByTestId('spark-options').click();
-  await page.getByTestId('spark-mode-quick').click();
+  // Made at once, without a page to read before it.
+  await page.getByTestId('spark-brief').uncheck();
+  await page.getByTestId('new-spark-submit').click();
 
   const run = page.getByTestId('spark-progress-banner');
   // Each state is waited for, not sampled: a slow machine sees the agent's events later, never in another order.
@@ -122,8 +123,11 @@ test('a new game shows its steps, clock and what the agent reports while it is w
   await page.waitForFunction(() => document.querySelector('[data-testid="project-select"]').value !== 'catch-the-moon');
 });
 
-/** A Codex stand-in that answers each step of a guided creation, drawing its pictures, and then writes the game. */
-function guidedCodex(t) {
+/**
+ * A Codex stand-in that answers each step of a guided creation, drawing its pictures, and then writes the game; `told`
+ * is what else it is told.
+ */
+function guidedCodex(t, told = {}) {
   const dir = tempDir(t, 'guided-agent');
   const game = path.join(dir, 'game.json');
   fs.writeFileSync(
@@ -137,7 +141,7 @@ function guidedCodex(t) {
       slots: [{ id: 'seal-hero', label: '主角', kind: 'sprite2d' }]
     })
   );
-  const env = { FAKE_AGENT_GAME: game, FAKE_AGENT_PICTURE_DIR: path.join(dir, 'pictures') };
+  const env = { FAKE_AGENT_GAME: game, FAKE_AGENT_PICTURE_DIR: path.join(dir, 'pictures'), ...told };
   const script = path.join(wingDir, 'tests', 'fixtures', 'fake-agent.mjs');
   if (process.platform === 'win32') {
     const bin = path.join(dir, 'codex.cmd');
@@ -161,16 +165,18 @@ test('a guided creation walks the creator through each pick and opens the game m
   });
   await page.getByTestId('open-new-spark').click();
   await page.getByPlaceholder(/例如/).fill('一个在海湾退潮时拾贝壳的小游戏，躲开涨潮的浪花');
-  await page.getByTestId('spark-options').click();
-  // The creator is asked how the game is made; the guided way starts with the design document.
-  await page.getByTestId('spark-modes').waitFor();
+  // The guided way starts with the design document.
   await page.getByTestId('spark-mode-guided').click();
   const title = page.getByTestId('guided-doc-title');
   await page.waitForFunction(() => document.querySelector('[data-testid="guided-doc-title"]')?.value === '海湾拾贝');
   await page.getByText('其他主要角色：老船长、寄居蟹王').waitFor();
 
-  // The creator's words rewrite the document.
+  // The creator's words rewrite the document. A page loaded anew before they are sent has both as they were left.
   await page.getByTestId('guided-notes').fill('加一个灯塔');
+  await page.reload();
+  await page.getByTestId('guided-sign').click();
+  assert.equal(await page.getByTestId('guided-notes').inputValue(), '加一个灯塔');
+  assert.equal(await title.inputValue(), '海湾拾贝');
   await page.getByTestId('guided-again').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="guided-doc-title"]')?.value === '灯塔海湾');
   assert.equal(await title.inputValue(), '灯塔海湾');
@@ -244,6 +250,144 @@ test('a guided creation walks the creator through each pick and opens the game m
   });
 });
 
+test('an idea is read into a page that waits, as the creator left it, until they agree to it', { skip }, async t => {
+  const read = {
+    title: '麦田守夜',
+    pitch: '夜里守一片麦田，冲进敌群一刀清一片，撑到天亮就赢。',
+    asks: [
+      {
+        question: '你说的割草是哪一种？',
+        options: [
+          { label: '冲进敌群', play: '一刀清一片' },
+          {
+            label: '真的割草',
+            play: '把草地修得整整齐齐',
+            pitch: '推着割草机，把一片片草地修整齐。',
+            first: '修完一块草地，看它变整齐',
+            scene: 'A gardener pushes a mower over a sunny lawn.'
+          }
+        ],
+        pick: 0
+      }
+    ],
+    decided: [{ what: '会输：倒下就重来', instead: '不会输' }],
+    first: { play: '守一夜：能撑到天亮，也会倒下', trial: '一刀扫倒一片时爽不爽' },
+    whole: { steps: '约 4 到 6 步', run: '约 5 分钟', all: '约 2 小时' },
+    later: ['首领'],
+    mode: '2d',
+    orientation: 'landscape',
+    start: 'survivors',
+    scene: 'A reaper stands in a moonlit wheat field, seen from above.',
+    looks: [1, 2, 3].map(n => ({ name: `画风${n}`, desc: `第 ${n} 种`, style: `Style number ${n}.` }))
+  };
+  const again = { ...read, title: '猫咪割草', asks: [], pitch: '一只猫开着割草机，把一片片草地修整齐。' };
+  const pages = path.join(tempDir(t, 'page-agent'), 'pages.json');
+  fs.writeFileSync(pages, JSON.stringify([read, again]));
+  const page = await openWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: guidedCodex(t, { FAKE_AGENT_BRIEF_FILE: pages }) }
+  });
+  await page.getByTestId('open-new-spark').click();
+  await page.setViewportSize({ width: 375, height: 600 });
+  await page.getByTestId('new-spark-textarea').fill('一个割草游戏');
+  const dialog = page.getByTestId('new-game');
+  const submit = page.getByTestId('new-spark-submit');
+  assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+  assert.ok(await submit.evaluate(el => el.getBoundingClientRect().bottom <= window.innerHeight));
+  await submit.focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await dialog.getByRole('button', { name: '关闭' }).evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.getByTestId('open-new-spark').click();
+  assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '一个割草游戏');
+  await page.getByTestId('new-spark-submit').click();
+
+  // Another answer than the one recommended makes it another game, and the page says so at once.
+  const pitch = page.getByTestId('brief-pitch');
+  await pitch.filter({ hasText: '冲进敌群一刀清一片' }).waitFor();
+  const other = page.getByTestId('brief-option-0-1').getByRole('radio');
+  await other.check();
+  await pitch.filter({ hasText: '把一片片草地修整齐' }).waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /一刀扫倒一片时爽不爽/);
+  // Its pictures waited for that answer.
+  const looks = page.locator('.brief-look');
+  await looks.nth(2).waitFor();
+  assert.equal(await looks.count(), 3);
+  await dialog.getByRole('button', { name: '查看画面 ↓' }).click();
+  assert.equal(await dialog.locator('.brief-side').evaluate(el => el === document.activeElement), true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Whoever clicks twice has it changed once.
+  await page.getByTestId('brief-swap-0').dblclick();
+  await page.getByTestId('brief-want-0').click();
+
+  // Nothing is built meanwhile: with the window closed it waits in the topbar, also after a reload.
+  await page.getByTestId('new-game').getByRole('button', { name: '关闭' }).click();
+  await page.getByTestId('brief-sign').filter({ hasText: '《麦田守夜》' }).waitFor();
+  await page.reload();
+  await page.getByTestId('brief-sign').click();
+  await pitch.filter({ hasText: '把一片片草地修整齐' }).waitFor();
+  assert.equal(await other.isChecked(), true);
+  await page.getByTestId('brief-decided-0').filter({ hasText: '已换成：不会输' }).waitFor();
+
+  // Back at their words they have what they picked for the game on the page, which is there to go on with.
+  await page.getByTestId('brief-shape-orientation').click();
+  await page.getByTestId('brief-back').click();
+  await page.getByTestId('spark-settings').filter({ hasText: '竖着玩' }).waitFor();
+  assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '一个割草游戏');
+  const reuse = page.getByTestId('spark-keep-decisions');
+  assert.equal(await reuse.isChecked(), true);
+  assert.match(await reuse.locator('..').innerText(), /真的割草.*不会输.*首领/);
+  await page.getByTestId('spark-begun-open').click();
+
+  // Words of theirs have the page written again before they agree to it.
+  await page.getByTestId('brief-notes').fill('让我的猫来开割草机');
+  await page.getByTestId('brief-rewrite').click();
+  await page.getByTestId('new-game-title').filter({ hasText: '《猫咪割草》' }).waitFor();
+  await page.getByTestId('brief-approve').click();
+  await page.getByTestId('new-game').waitFor({ state: 'detached', timeout: 60_000 });
+  await page.waitForFunction(() => {
+    const select = document.querySelector('[data-testid="project-select"]');
+    return select.value !== 'catch-the-moon' && select.selectedOptions[0]?.textContent.includes('猫咪割草');
+  });
+  assert.equal(await page.getByTestId('brief-sign').count(), 0);
+  // The words are a game now, and no longer in the window.
+  await page.getByTestId('open-new-spark').click();
+  assert.equal(await page.getByTestId('new-spark-textarea').inputValue(), '');
+});
+
+test('building the original page leaves an independently edited copy of its settings intact', { skip }, async t => {
+  const pages = path.join(tempDir(t, 'page-agent'), 'pages.json');
+  const brief = '月光下接住三颗月亮';
+  const read = {
+    title: '月下拾光',
+    pitch: brief,
+    first: { play: '接住一颗' },
+    mode: '2d',
+    orientation: 'landscape'
+  };
+  fs.writeFileSync(pages, JSON.stringify([read]));
+  const page = await openWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: guidedCodex(t, { FAKE_AGENT_BRIEF_FILE: pages }) }
+  });
+  const by = id => page.getByTestId(id);
+  await by('open-new-spark').click();
+  await by('new-spark-textarea').fill(brief);
+  await by('new-spark-submit').click();
+  await by('brief-back').click();
+  await by('spark-settings').click();
+  await by('spark-choice-orientation-portrait').click();
+  await by('spark-begun-open').click();
+  await by('brief-approve').click();
+  await by('new-game').waitFor({ state: 'detached', timeout: 60_000 });
+  await by('open-new-spark').click();
+  assert.equal(await by('new-spark-textarea').inputValue(), brief);
+  assert.match(await by('spark-settings').innerText(), /竖着玩/);
+});
+
 /** Opens a project on the main stage and resolves with the stage's body once its game runs. */
 async function runningStage(page, projectId) {
   await page.getByTestId('project-select').selectOption(projectId);
@@ -266,8 +410,12 @@ async function runningStage(page, projectId) {
 test('the creation form keeps explicit Spine separate from automatic 3D motion in both submission paths', {
   skip
 }, async t => {
-  const page = await openWing(t);
+  // With an AI to read the words first, the window leaves it to that whether they are of a 3D game.
+  const page = await openWing(t, { preferredBrain: 'builtin-synth' });
+  // Spine is a pick for professionals.
+  await page.getByTestId('mode-pro').click();
   await page.getByTestId('open-new-spark').click();
+  await page.getByTestId('spark-settings').click();
   const brief = page.getByTestId('new-spark-textarea');
   const spine = page.getByTestId('spark-choice-animation-spine');
   const hint = page.getByTestId('spark-animation-hint');
@@ -313,12 +461,12 @@ test('the creation form keeps explicit Spine separate from automatic 3D motion i
     page.waitForResponse('**/api/projects/spark-create'),
     page.getByTestId('new-spark-submit').click()
   ]);
-  await page.waitForFunction(() => !document.querySelector('[data-testid=new-spark-submit]')?.disabled);
   assert.equal(requests[0].animation, 'auto');
+  // The game was not made: the words are back in the window, and the picks with them.
+  await page.getByTestId('spark-settings').click();
   await page.getByTestId('spark-choice-dimension-2d').click();
   assert.equal(await spine.getAttribute('aria-checked'), 'true');
   assert.match(await hint.innerText(), /Spine/);
-  await page.getByTestId('spark-options').click();
   await Promise.all([page.waitForResponse('**/api/guided'), page.getByTestId('spark-mode-guided').click()]);
   assert.equal(requests[1].dimension, '2d');
   assert.equal(requests[1].animation, 'spine');
@@ -328,6 +476,7 @@ test('a 3D game is offered 3D picks and slots: no 2D frames or skeletons', { ski
   const page = await openWing(t, undefined, 'snow-shrine-3d');
   // The new-game window: picking 3D turns the main-character animation off and says why; 2D turns it back on.
   await page.getByTestId('open-new-spark').click();
+  await page.getByTestId('spark-settings').click();
   const spine = page.getByTestId('spark-choice-animation-bones');
   await page.getByTestId('spark-choice-dimension-3d').click();
   assert.equal(await spine.isDisabled(), true);

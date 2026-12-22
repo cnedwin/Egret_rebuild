@@ -128,6 +128,40 @@ test('an agent that exits with an error crashed, and one that is not signed in d
   assert.equal(refused.crashed, undefined);
 });
 
+test('each picture Codex draws is handed on as it comes, whether its event says where it is or not', async t => {
+  const previous = process.env.CODEX_HOME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+  });
+  for (const events of ['path', 'folder']) {
+    const home = tempDir(t, `codex-home-${events}`);
+    process.env.CODEX_HOME = home;
+    fs.writeFileSync(path.join(home, 'pages.json'), '[]');
+    const bin = agentAt(t, 'fake-agent.mjs', {
+      CODEX_HOME: home,
+      FAKE_AGENT_BRIEF_FILE: path.join(home, 'pages.json'),
+      FAKE_AGENT_LOG: path.join(home, 'log.jsonl'),
+      FAKE_AGENT_PICTURE_DIR: path.join(home, 'pictures'),
+      FAKE_AGENT_PICTURE_EVENTS: events
+    });
+    const seen = [];
+    let over = false;
+    const request = 'Draw 3 pictures for the creator of a game to choose from: each is the same screen.';
+    const answer = await tryRunLocalAgentCli(bin, 'codex', request, tempDir(t, `draw-${events}`), {
+      onPicture: (file, index) => seen.push({ file, index, there: fs.existsSync(file), over })
+    });
+    over = true;
+    assert.equal(answer.ok, true, answer.error);
+    assert.equal(answer.pictures.length, 3, events);
+    assert.deepEqual(
+      seen,
+      answer.pictures.map((file, index) => ({ file, index, there: true, over: false })),
+      events
+    );
+  }
+});
+
 test('an agent ends when the Wing that started it does', async t => {
   const dir = tempDir(t, 'wing-leaves');
   const beat = path.join(dir, 'agent.beat');
@@ -140,6 +174,35 @@ test('an agent ends when the Wing that started it does', async t => {
   const code = await new Promise(resolve => wing.on('exit', resolve));
   assert.equal(code, 0);
   assert.ok(await agent.ended(), 'the agent ended with Wing');
+});
+
+// `egret-wing` answers Ctrl-C by asking for the work to be waited for: its agents had been ended by then.
+test('told to stop, a Wing that stays keeps its agents, and one that leaves ends them', {
+  skip: windows && POSIX_SESSION
+}, async t => {
+  for (const leaves of ['asks', 'signalled']) {
+    const dir = tempDir(t, 'wing-told');
+    const beat = path.join(dir, 'agent.beat');
+    const bin = agentAt(t, 'lingering-agent.mjs', { LINGER_WAIT: beat });
+    const agent = beating(t, beat);
+    const script = path.join(wingDir, 'tests', 'fixtures', 'leaving-wing.mjs');
+    const wing = spawn(process.execPath, [script, bin, dir, beat, leaves], { stdio: ['ignore', 'pipe', 'inherit'] });
+    t.after(() => wing.kill('SIGKILL'));
+    const left = new Promise(resolve => wing.on('exit', (code, signal) => resolve(signal)));
+    let said = '';
+    wing.stdout.on('data', chunk => (said += chunk));
+    assert.ok(await eventually(() => said.includes('at work'), 20_000));
+    wing.kill('SIGINT');
+    if (leaves === 'asks') {
+      assert.ok(await eventually(() => said.includes('wait for the work')));
+      const pid = Number(fs.readFileSync(beat, 'utf8'));
+      await new Promise(resolve => setTimeout(resolve, 300));
+      assert.doesNotThrow(() => process.kill(pid, 0), 'the agent works on');
+      wing.kill('SIGTERM');
+    }
+    assert.equal(await left, leaves === 'asks' ? 'SIGTERM' : 'SIGINT');
+    assert.ok(await agent.ended(), 'the agent ended with Wing');
+  }
 });
 
 test("a program an agent left in the game's folder ends with its turn, and the folder can be moved", async t => {

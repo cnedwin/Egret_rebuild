@@ -4,13 +4,16 @@
 // in the creator's own words.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import test, { after } from 'node:test';
+import { text } from 'node:stream/consumers';
+import test from 'node:test';
 import { samePhysicalPath } from '../../tools/lib/file-identity.mjs';
 import { autoBones, motionDirection, motionLead, bindPortrait } from '../server/character-motion.mjs';
-import { creatorChoices } from '../server/agent-orchestrator.mjs';
+import { AgentOrchestrator, creatorChoices } from '../server/agent-orchestrator.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
+import { isGame3d } from '../server/creation-format.mjs';
 import {
   tryRunLocalAgentCli,
   agentFailure,
@@ -20,8 +23,10 @@ import {
 } from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { referenceGuard } from '../server/design-folder.mjs';
 import { createModelDesigns } from '../server/model-design.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
+import { isolateAgentDiscovery } from './wing-with-agent.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
 // Early single-file Wing games, kept as fixtures: a game the AI is said to have written, and a project to edit.
@@ -29,11 +34,7 @@ const fixtureGames = path.join(wingDir, 'tests', 'fixtures', 'games');
 const FISHING_BRIEF =
   '一个写实3D加二次元渲染的游戏，玩家在海边开船到处移动，海里随机出现一些鱼口，玩家下网有概率捞到鱼，鱼的种类很多，由低到高，还有收集系统和成就系统。';
 
-// No agent installed on this machine may run here: PATH and LOCALAPPDATA name an empty folder for the whole file.
-const emptyFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-ai-none-'));
-process.env.PATH = emptyFolder;
-process.env.LOCALAPPDATA = emptyFolder;
-after(() => fs.rmSync(emptyFolder, { recursive: true, force: true }));
+const emptyFolder = isolateAgentDiscovery();
 
 function tempDir(t, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `wing-${name}-`));
@@ -178,6 +179,112 @@ test('a game is named in the words of its description', () => {
     assert.equal(inferRichGameBlueprint(brief).shortTitle, title, brief);
   }
   assert.equal(inferRichGameBlueprint('').shortTitle, inferRichGameBlueprint('').theme.name);
+});
+
+test('a game is flat or solid as its description says, and what it is not says neither', () => {
+  for (const brief of ['一座 3D 的灯塔', '第一人称探洞', '立体的积木城堡']) assert.ok(isGame3d(brief), brief);
+  for (const brief of ['古风世界的恋爱故事', '山谷里的钓鱼小屋', '不要 3D，做成剪纸风格', '一本 2D 的立体书']) {
+    assert.ok(!isGame3d(brief), brief);
+  }
+  // What the creator picked decides.
+  // What stands before the 的 is ruled out, and what follows it is the game.
+  for (const brief of [
+    '不要太复杂的3D赛车',
+    '不用联网的 3D 割草',
+    'not a simple 3D racer',
+    '单机 不用联网 3D赛车',
+    '不要抽卡 3D 冒险',
+    '不需要登录 3D 解谜',
+    '没有血腥画面 3D射击'
+  ])
+    assert.ok(isGame3d(brief), brief);
+  for (const brief of [
+    '不需要3D的卡牌',
+    '没有 3D',
+    '别用三维',
+    '不要做成 3D 的',
+    'a card game, not in 3D',
+    'without any 3D'
+  ])
+    assert.ok(!isGame3d(brief), brief);
+  assert.ok(isGame3d('剪纸风格的灯塔', '3d'));
+  assert.ok(!isGame3d('一座 3D 的灯塔', '2d'));
+});
+
+test('a page the creator waits for is wanted by a time, and what nobody wrote is given back with why', async t => {
+  const slow = fakeAgent(t, 'hang');
+  const quick = fakeAgent(t, 'game', 'claude');
+  const codex = { id: 'codex', name: 'Codex', binaryPath: slow.bin };
+  const claude = { id: 'claude', name: 'Claude Code', binaryPath: quick.bin };
+  const write = (clis, minutes, more = { optional: true }) => {
+    const byok = {
+      loadRawConfig: () => ({}),
+      getPublicStatus: () => ({ preferredBrain: 'local-cli' }),
+      resolveLocalClis: () => clis,
+      pickAvailableLlm: () => null
+    };
+    const orchestrator = new AgentOrchestrator({ gamesRoot: tempDir(t, 'ai-page'), byok, resolveProjectDir: () => '' });
+    const until = Date.now() + minutes * 60_000;
+    return orchestrator.runDesignStep({ prompt: () => 'Write.', accept: () => null, label: '写说明', until, ...more });
+  };
+  // The time is the whole step's: with the first agent it ran out for the next too, which is not asked.
+  const late = await write([codex, claude], 0.02);
+  assert.deepEqual([late.parsed, late.late], [undefined, true]);
+  assert.deepEqual(
+    late.attempts.map(attempt => attempt.name),
+    ['Codex']
+  );
+  assert.ok(!fs.existsSync(path.join(path.dirname(quick.bin), 'log.jsonl')));
+  const written = await write([claude], 1);
+  assert.deepEqual([written.parsed.title, Boolean(written.late)], ['海边捕鱼图鉴', false]);
+  // A step that has no way on without an answer tells the creator who was asked and why nothing came of it.
+  await assert.rejects(
+    write([codex], 0.02, {}),
+    error => error.code === 'AI_GENERATION_FAILED' && /Codex/.test(error.message)
+  );
+});
+
+test('an AI there is nothing to ask of is passed over, and what came of the others is told', async t => {
+  // As when pictures are wanted, which only Codex can draw: what was wrong with it was lost once Wing turned to another.
+  const failing = fakeAgent(t, 'fail');
+  const other = fakeAgent(t, 'game', 'claude');
+  const asked = [];
+  const byok = {
+    loadRawConfig: () => ({}),
+    getPublicStatus: () => ({ preferredBrain: 'auto', providers: { openai: { name: 'OpenAI' } } }),
+    resolveLocalClis: () => [
+      { id: 'codex', name: 'Codex', binaryPath: failing.bin },
+      { id: 'claude', name: 'Claude Code', binaryPath: other.bin }
+    ],
+    pickAvailableLlm: () => 'openai',
+    async generateMultimodalText(request) {
+      asked.push(request);
+      throw new Error('连不上');
+    }
+  };
+  const orchestrator = new AgentOrchestrator({ gamesRoot: tempDir(t, 'ai-over'), byok, resolveProjectDir: () => '' });
+  const step = (...kinds) =>
+    orchestrator.runDesignStep({
+      prompt: kind => (kinds.includes(kind) ? 'Draw.' : ''),
+      accept: () => null,
+      label: '画图',
+      optional: true
+    });
+  const { parsed, attempts } = await step('codex');
+  assert.equal(parsed, undefined);
+  assert.deepEqual(
+    attempts.map(({ name, ran }) => [name, ran]),
+    [['Codex', true]]
+  );
+  assert.match(attempts[0].detail, /Usage limit reached/);
+  assert.ok(!fs.existsSync(path.join(path.dirname(other.bin), 'log.jsonl')), 'no agent is started for it');
+  assert.deepEqual(asked, []);
+  // A model that is asked goes by the name AI Center has for it.
+  const failed = await step('llm');
+  assert.deepEqual(
+    failed.attempts.map(({ name, detail }) => [name, detail]),
+    [['OpenAI', '请求失败：连不上']]
+  );
 });
 
 test('the chosen local agent writes the game from the creator description', async t => {
@@ -817,6 +924,9 @@ test('a game of the other dimension than the one picked is not shown', async t =
   assert.equal(refused.status, 502);
   assert.equal(refused.code, 'AI_GENERATION_FAILED');
   assert.match(refused.error, /你选择了 3D 游戏，写出来的却是 2D 游戏/);
+  // The AI was there and answered: told that it was not, a creator would look for what to put right in vain.
+  assert.match(refused.error, /AI 写的内容没能用上（OpenAI Codex CLI：.*）。换个说法再试一次。$/);
+  assert.doesNotMatch(refused.error, /AI 不可用/);
   const task = agent.given().specification;
   assert.ok(task.includes('3D 游戏：用 wingPlay3d 编写'));
   assert.match(task, /In 2D, draw/);
@@ -900,7 +1010,7 @@ test('a local agent that fails makes no game, and the API says why', async t => 
   const refused = await wing.call('/api/projects/spark-create', { brief: FISHING_BRIEF });
   assert.equal(refused.status, 502);
   assert.equal(refused.code, 'AI_GENERATION_FAILED');
-  assert.match(refused.error, /Usage limit reached/);
+  assert.match(refused.error, /因为 AI 不可用（[^）]*Usage limit reached/);
   assert.match(refused.error, /没有用离线模板代替你的描述/);
   assert.deepEqual(
     refused.attempts.map(attempt => [attempt.name, attempt.ran]),
@@ -1014,6 +1124,190 @@ test('with no AI at all the offline game says it is not the one described', asyn
   assert.equal(edit.status, 200);
   assert.match(edit.notice, /没有可用的 AI/);
   assert.equal(edit.assistantMessage.meta.offline, true);
+});
+
+/** A picture of `size` by `size` in one shade, clear but for its middle when `cut`, as a file and as a creator attaches it. */
+function picture(shade, { size = 2, cut = false } = {}) {
+  const rgba = Buffer.alloc(size * size * 4, shade);
+  if (cut) for (let at = 0; at < size * size; at++) rgba[at * 4 + 3] = at === (size * size + size) / 2 ? 255 : 0;
+  return encodeRgbaToPng(size, size, rgba);
+}
+const attached = (name, shade, use) => ({
+  name,
+  mimeType: 'image/png',
+  dataUrl: `data:image/png;base64,${picture(shade).toString('base64')}`,
+  ...(use ? { use } : {})
+});
+
+test('only the exact picture the creator uploads to a slot becomes approved art in this game', async t => {
+  const wing = await startWing(t);
+  const dir = path.join(wing.gamesRoot, 'catch-the-moon');
+  const design = path.join(dir, 'design');
+  fs.mkdirSync(design);
+  fs.writeFileSync(path.join(design, 'reference-1.png'), picture(90));
+  fs.writeFileSync(path.join(design, 'style-1.png'), picture(120));
+  assert.ok(referenceGuard(dir).matches(picture(90)));
+  const result = await wing.call('/api/projects/catch-the-moon/slots/seal-hero/upload', attached('moon.png', 90));
+  assert.equal(result.status, 200, result.error);
+  assert.equal(referenceGuard(dir).matches(picture(90)), false);
+  assert.ok(referenceGuard(dir).matches(picture(120)));
+});
+
+// A writer that answers in one message was handed the pictures under names its words gave to others, and no picture the
+// creator wanted in the game could reach any place but the main character's.
+test('a picture for the game goes into the slot its writer names, and one to go by stays out of it', async t => {
+  const hero = { id: 'seal-hero', label: '小海豹主角', kind: 'sprite2d', prompt: '一只海豹' };
+  const moon = { id: 'full-moon-emblem', label: '满月', kind: 'sprite2d', prompt: '一轮满月' };
+  const agent = fakeAgent(t, 'game', 'codex', { slots: [hero, { ...moon, picture: 'asset-1.png' }] });
+  const wing = await startWing(t, {
+    preferredBrain: 'local-cli',
+    preferredCli: 'codex',
+    customCliPaths: { codex: agent.bin }
+  });
+  const created = await wing.call('/api/projects/spark-create', {
+    brief: '海豹接月亮',
+    attachments: [attached('月亮.png', 90, 'asset'), attached('参考.png', 200), attached('画风.png', 120, 'style')]
+  });
+  assert.equal(created.status, 200, created.error);
+
+  // It is handed each picture by the name its words give it.
+  const given = agent.given();
+  const names = given.pictures.map(({ file }) => path.basename(file));
+  assert.deepEqual(names, ['style-1.png', 'asset-1.png', 'reference-1.png']);
+  names.forEach((name, at) => assert.ok(given.specification.includes(`\n${at + 1}. \`design/${name}\`: `), name));
+  assert.match(given.specification, /give that slot `"picture": "asset-1\.png"`/);
+  assert.equal(
+    fs.existsSync(path.dirname(path.dirname(given.pictures[0].file))),
+    false,
+    'they are gone once it is written'
+  );
+
+  const dir = path.join(wing.gamesRoot, created.project.id);
+  const slots = () => JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots;
+  const urls = () => slots().map(({ id, url }) => [id, url ? path.posix.basename(url) : '']);
+  assert.deepEqual(urls(), [
+    ['seal-hero', ''],
+    ['full-moon-emblem', 'asset-1.png']
+  ]);
+  assert.ok(slots().every(slot => !('picture' in slot)));
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'assets', 'asset-1.png')), picture(90));
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'design')).sort(), [...names].sort());
+  assert.ok(!fs.readdirSync(path.join(dir, 'assets')).some(name => /^(?:style|reference)-/.test(name)));
+  const reply = created.bundle.chat.at(-1).text;
+  assert.match(reply, /\*\*要放进游戏的图\*\*：放在「满月」里/);
+  assert.match(reply, /\*\*你附的图\*\*：AI 看着它们写的，没有直接放进游戏/);
+
+  // Made anew by a writer that names no slot, the picture goes to the main character.
+  const answer = JSON.parse(fs.readFileSync(agent.answerFile, 'utf8'));
+  fs.writeFileSync(agent.answerFile, JSON.stringify({ ...answer, slots: [hero, moon] }));
+  const again = (more = '') =>
+    wing.call(`/api/projects/${created.project.id}/iterate`, { prompt: `重新生成这个游戏${more}` });
+  const made = await again('，画面要暗黑风');
+  assert.equal(made.status, 200, made.error);
+  assert.deepEqual(urls(), [
+    ['seal-hero', 'asset-1.png'],
+    ['full-moon-emblem', '']
+  ]);
+  assert.match(made.assistantMessage.text, /\*\*要放进游戏的图\*\*：放在「小海豹主角」里/);
+  // A game written in one answer has no roadmap: the steps the creator put on the last one, or took off it, wait for
+  // the next one made anew.
+  const manifest = path.join(dir, 'wing.project.json');
+  const record = () => JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  const added = [{ title: '钓鱼', build: '在码头钓鱼' }];
+  const aside = [{ title: '联机', build: '两个人一起守夜' }];
+  fs.writeFileSync(manifest, JSON.stringify({ ...record(), plan: { milestones: [], added, aside } }));
+  assert.equal((await again()).status, 200);
+  assert.deepEqual([record().plan, record().roadmapWishes], [undefined, { added, aside }]);
+  // Unless the creator settled who the main character is: a hero cut out of its background keeps its place.
+  fs.writeFileSync(path.join(dir, 'design', 'hero.png'), picture(60, { size: 8, cut: true }));
+  assert.equal((await again()).status, 200);
+  // What they asked of the last one made anew holds for the next.
+  assert.match(agent.calls().at(-1).specification, /创作者之后提过这些修改，新版本也要做到：\n- 画面要暗黑风/);
+  assert.match(
+    agent.calls().at(-1).specification,
+    /创作者自己在路线图里加过这些，新版本也要做到：\n- 钓鱼：在码头钓鱼/
+  );
+  assert.match(agent.calls().at(-1).specification, /收了起来，新版本先不做：\n- 联机：两个人一起守夜/);
+  assert.deepEqual(urls(), [
+    ['seal-hero', 'seal-hero-design.png'],
+    ['full-moon-emblem', 'asset-1.png']
+  ]);
+});
+
+for (const [when, providers] of [
+  ['with no AI to be found', undefined],
+  ['of the templates alone, as the creator chose', { preferredBrain: 'builtin-synth' }]
+])
+  test(`a game made ${when} says that the pictures wait for one, and keeps them`, async t => {
+    const wing = await startWing(t, providers);
+    const created = await wing.call('/api/projects/spark-create', {
+      brief: '割草游戏',
+      attachments: [attached('参考.png', 200)]
+    });
+    assert.equal(created.status, 200, created.error);
+    assert.match(created.bundle.chat.at(-1).text, /\*\*你附的图\*\*：离线模板不看图，图留在工程里/);
+    const dir = path.join(wing.gamesRoot, created.project.id);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'design')), ['reference-1.png']);
+    // Nor does the game tell its player of them.
+    const scenes = path.join(dir, 'src', 'scenes');
+    for (const file of fs.readdirSync(scenes))
+      assert.doesNotMatch(fs.readFileSync(path.join(scenes, file), 'utf8'), /参考图/, file);
+  });
+
+// A model that reads only words was sent a request that told it to look at the pictures, and the creator was told that
+// it had written the game from them.
+test('a model that reads only words is told so, and the creator that their pictures were not looked at', async t => {
+  const asked = [];
+  let answer = {
+    title: '守夜的海豹',
+    summary: '写好了',
+    controls: '方向键移动',
+    tuning: { parameters: [] },
+    slots: [{ id: 'seal-hero', label: '小海豹主角', kind: 'sprite2d', prompt: '一只海豹' }],
+    gameMjs: fs.readFileSync(path.join(fixtureGames, 'catch-the-moon', 'game.mjs'), 'utf8')
+  };
+  const service = http.createServer(async (req, res) => {
+    asked.push(JSON.parse(await text(req)));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ choices: [{ message: { content: '```json\n' + JSON.stringify(answer) + '\n```' } }] }));
+  });
+  await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+  t.after(() => service.close());
+  const wing = await startWing(t, {
+    preferredBrain: 'deepseek',
+    deepseek: {
+      apiKey: 'test-key',
+      baseUrl: `http://127.0.0.1:${service.address().port}/v1`,
+      textModel: 'deepseek-flash'
+    }
+  });
+  const unseen = /\*\*你附的图\*\*：这次用的模型看不了图/;
+  const create = attachments => wing.call('/api/projects/spark-create', { brief: '守夜的海豹', attachments });
+  const created = await create([attached('参考.png', 200), attached('海豹.png', 90, 'asset')]);
+  assert.equal(created.status, 200, created.error);
+  assert.match(asked[0].messages.at(-1).content, /You read words only, and are shown no picture/);
+  const told = created.bundle.chat.at(-1).text;
+  assert.match(told, unseen);
+  assert.doesNotMatch(told, /AI 看着它们写的/);
+  // One that goes into the game as it is needs no looking at: Wing puts it there.
+  const own = await create([attached('海豹.png', 90, 'asset')]);
+  assert.doesNotMatch(own.bundle.chat.at(-1).text, unseen);
+  assert.match(own.bundle.chat.at(-1).text, /小海豹主角/);
+  // Without a picture, nothing is said of any.
+  const before = asked.length;
+  assert.doesNotMatch((await create([])).bundle.chat.at(-1).text, unseen);
+  assert.doesNotMatch(asked[before].messages.at(-1).content, /You read words only/);
+  // An edit with a picture says so too.
+  const { id } = created.project;
+  const [line] = fs.readFileSync(path.join(wing.gamesRoot, id, 'src', 'main.ts'), 'utf8').match(/^import .*$/m);
+  answer = { summary: '改好了', patches: [{ file: 'src/main.ts', search: line, replace: `// 海豹\n${line}` }] };
+  const edited = await wing.call(`/api/projects/${id}/iterate`, {
+    prompt: '海豹照这张图画',
+    attachments: [attached('参考.png', 200)]
+  });
+  assert.equal(edited.status, 200, edited.error);
+  assert.match(edited.assistantMessage.text, unseen);
+  assert.match(asked.at(-1).messages.at(-1).content, /You read words only/);
 });
 
 test('motion respects the creator, resolves written requests and never infers Spine from a mention', () => {

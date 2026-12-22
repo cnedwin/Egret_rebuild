@@ -110,13 +110,17 @@ export function playableProjectIs3d(projectDir, mode) {
   return false;
 }
 
-/** Bundle the reachable game modules for inline HTML or for the static site in the source ZIP. */
+/**
+ * Bundle the reachable game modules for inline HTML or for the static site in the source ZIP. With `start`, the bundle
+ * runs as the body of a function, where nothing may be exported: only what the game's entry does is kept.
+ */
 export async function bundlePlayableProject({
   projectDir,
   engineModulePath,
   sdkPath,
   externalEngineUrl,
-  native = false
+  native = false,
+  start = native
 }) {
   if (externalEngineUrl !== undefined && !sourceEngineUrls.has(externalEngineUrl)) {
     throw new TypeError('Unsupported source ZIP engine module URL');
@@ -152,7 +156,7 @@ export async function bundlePlayableProject({
         name: 'wing-playable-project',
         setup({ onResolve, onLoad }) {
           onResolve({ filter: /.*/ }, ({ path: specifier, importer, namespace, kind }) => {
-            if (kind === 'entry-point' && native) return { path: entry, namespace: 'wing-start' };
+            if (kind === 'entry-point' && start) return { path: entry, namespace: 'wing-start' };
             if (kind === 'entry-point' || namespace === 'wing-start') return { path: entry, namespace: 'wing-project' };
             if (namespace === 'wing-engine' && externalEngineUrl && specifier === externalEngineUrl) {
               return { path: externalEngineUrl, external: true };
@@ -185,8 +189,8 @@ export async function bundlePlayableProject({
             return local || { errors: [{ text: `Unsupported Wing export import ${JSON.stringify(specifier)}` }] };
           });
 
-          // Native startup needs only the module's side effects. Its exports
-          // belong to the game, not the surrounding per-session factory.
+          // Native startup and a mini-game need only the module's side effects. Its exports
+          // belong to the game, not the surrounding function.
           onLoad({ filter: /.*/, namespace: 'wing-start' }, () => ({
             contents: 'import ' + JSON.stringify(entry) + ';',
             loader: 'js'

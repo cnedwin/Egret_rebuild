@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useRef, useState } from 'react';
 import { workFetch } from '../WorkProgress';
+import { requestFailure } from './presentation';
 import type { ConfirmRequest } from '../ConfirmDialog';
 
 type Revision = { revision: number; summary: string };
@@ -20,14 +21,30 @@ interface Props {
   notify: (message: string) => void;
 }
 
+/** The files of a game a creator knows by what they hold; every other goes by its name. */
+const KNOWN: Record<string, string> = {
+  'plan.json': '搭建计划',
+  'design.md': '策划案',
+  'tables.json': '数据表',
+  'tuning.json': '手感参数',
+  'slots.json': '图片和声音的槽位',
+  'layout.json': '舞台布局',
+  'release.json': '商店页',
+  'wing.project.json': '游戏的介绍、路线图和版本记录',
+  '.wing/revisions.json': '各版本的存档',
+  '.wing/bible.md': '作品设定集',
+  '.wing/journal.md': '开发日志'
+};
+
 function Scope({ files, removed = [] }: { files: string[]; removed?: string[] }) {
+  const named = (file: string) => (KNOWN[file] ? `${KNOWN[file]}（${file}）` : file);
   return (
     <ul style={{ maxHeight: '26vh', overflow: 'auto', overflowWrap: 'anywhere', paddingLeft: 20 }}>
       {files.map(file => (
-        <li key={file}>{file}</li>
+        <li key={file}>{named(file)}</li>
       ))}
       {removed.map(file => (
-        <li key={file}>移除 {file}</li>
+        <li key={file}>移除 {named(file)}</li>
       ))}
     </ul>
   );
@@ -41,13 +58,13 @@ export function ProjectHistory(props: Props) {
   const verb = group?.direction === 'redo' ? '重做' : '撤销';
 
   async function request(route: string, body: object) {
-    const res = await workFetch('正在核对工程文件', `/api/projects/${encodeURIComponent(id)}/${route}`, {
+    const res = await workFetch('正在核对游戏文件', `/api/projects/${encodeURIComponent(id)}/${route}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-wing-project-key': owner },
       body: JSON.stringify(body)
     });
     const data = await res.json();
-    if (!res.ok) throw Object.assign(new Error(data.error || '未能核对工程状态。'), { code: data.code });
+    if (!res.ok) throw Object.assign(new Error(data.error || '没能核对游戏文件，请再试一次'), { code: data.code });
     return data;
   }
   async function run(operation: () => Promise<void>) {
@@ -57,7 +74,7 @@ export function ProjectHistory(props: Props) {
     try {
       await operation();
     } catch (error) {
-      if (current()) notify(error instanceof Error ? error.message : '操作未确认，请重新核对工程。');
+      if (current()) notify(requestFailure(error, '没能完成，请先看看游戏现在的样子，再试一次'));
     } finally {
       setWorking(false);
     }
@@ -70,7 +87,7 @@ export function ProjectHistory(props: Props) {
       !saved?.projectKey ||
       (data.autoForked ? saved.id !== data.projectId || saved.id === id : saved.id !== id || saved.projectKey !== owner)
     )
-      throw new Error('收到的结果与打开的工程不符，请重新核对。');
+      throw new Error('收到的结果不是这款游戏的，请刷新页面再看');
     props.saved(data);
   }
   async function preview(target: number) {
@@ -81,25 +98,29 @@ export function ProjectHistory(props: Props) {
     if (!current() || !scope.preview || !scope.baseline) return;
     const copy = scope.requiresCopy;
     confirm({
-      title: copy ? `在新副本中打开 r${target}` : `还原到 r${target}`,
+      title: copy ? `复制一份，打开 r${target}` : `回退到 r${target}`,
       body: (
         <>
           {copy
-            ? '只在独立副本中还原以下文件，当前工程保持不变。'
-            : '先备份当前工程，再还原以下文件。列表外的源码和资源保留。'}
+            ? `另外复制一份游戏，在那一份里把下面这些文件换回 r${target} 的样子。现在这一份不变。`
+            : `先备份现在的游戏，再把下面这些文件换回 r${target} 的样子。没列出来的文件不动。`}
+          {scope.roadmapStays && '这个旧版本没有存路线图，路线图保持现在的样子。'}
+          {scope.filesStay && '这个旧版本没有存测试、数据表和策划案，它们保持现在的样子。'}
+          {scope.stepsAdded && `你后来加的步骤还在路线图里，记为没做：${scope.stepsAdded.join('、')}。`}
+          {scope.stepsAside && `你收起来的步骤仍然收着：${scope.stepsAside.join('、')}。`}
           <Scope files={scope.restored} removed={scope.removed} />
         </>
       ),
       danger: !copy,
-      confirmLabel: copy ? '创建副本' : '备份并还原',
+      confirmLabel: copy ? '复制一份' : '备份并回退',
       onConfirm: () => run(() => apply('rollback', { revision: target, copy, baseline: scope.baseline }))
     });
   }
   return (
     <div className="section-card">
       <div className="section-title">
-        <span>可回溯版本历史</span>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>共 {revisions.length} 个快照</span>
+        <span>版本历史</span>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>共 {revisions.length} 个版本</span>
       </div>
       {group && (
         <button
@@ -112,11 +133,11 @@ export function ProjectHistory(props: Props) {
               title: verb + '上次 AI 修改',
               body: (
                 <>
-                  将一起{verb}下列文件的修改。内容发生冲突时会保留当前文件。
+                  {`下面这些文件一起回到 AI 修改${verb === '重做' ? '后' : '前'}的样子。这之后游戏又改过的话，什么都不会动。`}
                   <Scope files={group.files} />
                 </>
               ),
-              confirmLabel: verb + '这组修改',
+              confirmLabel: verb + '这次修改',
               danger: true,
               onConfirm: () =>
                 run(() =>

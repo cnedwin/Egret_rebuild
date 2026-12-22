@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "Wing/server/creator-requests.mjs",
+      "originRole": "First-party reading of what an Egret Wing creator types in the conversation: whether it asks for the next step of the game, for which one, and what else it says. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/design-folder.mjs",
+      "originRole": "First-party folder of what a creator settled before their Egret Wing game was built: the page, the design document and the pictures, each named for what it is for. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/edit-merge.mjs",
+      "originRole": "First-party merge of what an agent changed in its copy of an Egret Wing game with what the creator changed in the game meanwhile: controls, rows, picture slots and the store page; the creator's stands where both changed one. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/game-brief.mjs",
+      "originRole": "First-party page an Egret Wing creator sees before their game is built: an AI reads their sentence, asks at most two questions, says what it decided and offers pictures of the game, and the game is built from what the creator settled on it. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/project/regeneration.mjs",
+      "originRole": "First-party staging and transaction checks for replacing the generated files of an Egret Wing project without discarding concurrent edits. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/server/project/revision-files.mjs",
+      "originRole": "First-party record of the tests, tables, design and slots a revision of an Egret Wing game holds, so that going back to it brings them back and leaves what the creator made since. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/skeletons/open/skeleton.json",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/autoplay.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/data.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/main.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/rules.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/scenes/play.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/scenes/screens.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/stage.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/open/src/state.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/skeletons/survivors/src/wave.ts",
+      "originRole": "First-party studio in which a local agent writes a new Egret Wing game in a folder of its own, with the engine's knowledge, and Wing checks and playtests it."
+    },
+    {
+      "path": "Wing/server/step-cards.mjs",
+      "originRole": "First-party rules by which Egret Wing splits a game into steps, the card of each step, and what the request, the checks, the review and the hand-over of a step take from it. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/BegunIdeas.tsx",
+      "originRole": "First-party Egret Wing list, on the first screen, of the ideas a creator began and has not built yet, with the way back to each. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/BriefPage.tsx",
+      "originRole": "First-party Egret Wing window for the page a creator reads, answers and changes before their game is built, with the pictures to choose its look from. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/NewGameWindow.tsx",
+      "originRole": "First-party Egret Wing window that makes a new game: the idea, the page before the build, the guided creation, or the build under way. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/Pictures.tsx",
+      "originRole": "First-party Egret Wing pictures a creator adds to a new game, what each is for, and a close look at one. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/SparkForm.tsx",
+      "originRole": "First-party Egret Wing form for a new game: the sentence, its pictures, the choices left to the AI, and how the creator wants to go on. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/brief.ts",
+      "originRole": "First-party types and rules of the page before a build, shared by its window: answers, changes, and the words that follow from an answer. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/ideas.ts",
+      "originRole": "First-party store of the ideas a creator has begun in Egret Wing, kept in the browser and read as input that cannot be trusted. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/requests.ts",
+      "originRole": "First-party requests of the new-game window, each told apart as done, stopped or failed with its reason. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/src/creation/useNewGame.ts",
+      "originRole": "First-party state of the new-game window: one idea from its sentence to its page, its pictures and its build, picked up again after a reload. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/brief-routes.test.mjs",
+      "originRole": "First-party regression for the page before a build over Wing's HTTP interface, with a stand-in agent: read, drawn for, changed and built from, with its pictures in the game's design folder. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/creator-requests.test.mjs",
+      "originRole": "First-party regression for how Egret Wing tells a request for the next step from a question, a refusal and a request for something else. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/edit-merge.test.mjs",
+      "originRole": "First-party regression for the merge of an agent's changes with what the creator changed meanwhile. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/game-brief.test.mjs",
+      "originRole": "First-party regression for the page before a build: what an answer is cut to, what pictures are for, drawing while a creator answers, writing the page again, and what the game is built from; the AI and the picture service are stood in for. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/going-back.test.mjs",
+      "originRole": "First-party regression for going back to a revision of an Egret Wing game: what returns with it, what stays, and what an old revision says it does not hold. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/open-skeleton.test.mjs",
+      "originRole": "First-party regression for the blank 2D skeleton: both stage sizes, the engine's declarations and bundling, its rules apart from the engine, and a run from the title to a result and back on the real engine without a browser. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/screen-pictures.test.mjs",
+      "originRole": "First-party Wing stand-in service regressions for whole-screen target pictures (OpenAI, Gemini, fal, Volcengine Seedream, Alibaba Wan), checked against each service's public documentation as of 22 December 2026; no real service is called. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/skeleton-choices.test.mjs",
+      "originRole": "First-party regression for the tabletop and deduction skeletons of Egret Wing: a fair player clearly does better than a lazy one, run without a browser. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/skeleton-movement.test.mjs",
+      "originRole": "First-party regression for the level and survivors skeletons of Egret Wing: a fair player reaches the end and a lazy one stays short of half of it, how figures move, meet walls and are hit, and a new game starting clean, run without a browser. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/skeleton-restart.test.mjs",
+      "originRole": "First-party regression tests for starting a fresh session after returning to the title in Egret Wing starter games. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/step-by-step.test.mjs",
+      "originRole": "First-party regression for an Egret Wing game built step by step with a stand-in agent: each step's request, its record, the hand-over to the next and the roadmap taken back by undo and rollback. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/step-cards.test.mjs",
+      "originRole": "First-party regression for the cards of a game's steps: read from a plan, told to the builder, held to what a builder may change, and judged by what is built. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/step-outcomes.test.mjs",
+      "originRole": "First-party regression, with a stand-in agent, for how the build of a step ends: broken off half-way, meeting the creator's own changes, or failing after some steps are built. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/studio-replies.test.mjs",
+      "originRole": "First-party regression for what an Egret Wing creator is told of a game and of a change to it: what to do next, what was decided for them, and what Wing did not take of the plan. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/wing-with-agent.mjs",
+      "originRole": "First-party test helper that starts an Egret Wing server in a home of its own with a stand-in agent. Independently authored with AI assistance; Apache-2.0."
+    }
+  ]
+}

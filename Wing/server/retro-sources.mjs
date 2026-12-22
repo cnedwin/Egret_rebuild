@@ -405,7 +405,8 @@ export function commitSources(target, { files, added, bases = {} }, workspace, m
       summary,
       code,
       tuning,
-      sourceFiles: sources
+      sourceFiles: sources,
+      project: next
     });
     entries['.wing/revisions.json'] = { before, after };
     entries['wing.project.json'] = { before: metaBytes, after: projectJson(next) };

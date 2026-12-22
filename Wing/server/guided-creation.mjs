@@ -8,6 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { creatorChoices } from './agent-orchestrator.mjs';
 import { decodePngToRgba } from './atlas-baker.mjs';
+import { BRIEF_FILE, DESIGN_DOC_FILE, referenceFiles } from './design-folder.mjs';
+import { attachedPictures, briefMarkdown, pastDrafts, remove } from './game-brief.mjs';
 import { renderScoreWav } from './score-synth.mjs';
 
 /** The steps of a guided creation, in order. */
@@ -42,8 +44,6 @@ const STEP_LABELS = {
 
 /** The most reference pictures one request carries. */
 const MOST_REFERENCES = 6;
-
-const PICTURE_EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
 
 /** A request a guided creation cannot carry out, with the HTTP status and the code the workbench is answered with. */
 export class GuidedError extends Error {
@@ -90,22 +90,6 @@ export function hasTransparentEdges(file) {
   } catch {
     return false;
   }
-}
-
-/** The pictures among attachments the workbench sent, as `{ name, bytes, ext }`. */
-function attachedPictures(attachments) {
-  return (Array.isArray(attachments) ? attachments : [])
-    .map(attachment => {
-      const match = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(attachment?.dataUrl || '');
-      return match
-        ? {
-            name: text(attachment.name, 80) || '参考图',
-            bytes: Buffer.from(match[2], 'base64'),
-            ext: PICTURE_EXTENSIONS[match[1]]
-          }
-        : null;
-    })
-    .filter(Boolean);
 }
 
 /**
@@ -180,6 +164,7 @@ export class GuidedCreation {
       doc: draft.doc,
       docConfirmed: draft.steps.doc.confirmed,
       docNotes: draft.steps.doc.notes,
+      docUnseen: Boolean(draft.steps.doc.unseen),
       docUploads: draft.steps.doc.uploads.map(option),
       briefUploads: draft.briefUploads.map(option),
       steps,
@@ -208,6 +193,7 @@ export class GuidedCreation {
         dimension: picked.dimension,
         orientation: picked.orientation,
         animation: picked.animation,
+        build: picked.build,
         ...(picked.egs ? { egs: true } : {})
       },
       briefUploads: [],
@@ -220,15 +206,18 @@ export class GuidedCreation {
       },
       createdAt: new Date().toISOString()
     };
-    draft.briefUploads = this.keepPictures(draft, 'brief', attachments);
-    this.save(draft);
+    let written;
     try {
-      return await this.generate(id, 'doc', {});
+      draft.briefUploads = this.keepPictures(draft, 'brief', attachments);
+      this.save(draft);
+      written = await this.generate(id, 'doc', {});
     } catch (error) {
       // A creation whose document was never written has nothing to come back to.
       this.discard(id);
       throw error;
     }
+    this.prune();
+    return written;
   }
 
   /** Writes the pictures among attachments into a draft's files and returns them as options the creator may pick. */
@@ -239,7 +228,8 @@ export class GuidedCreation {
       const index = list.length + kept.length + 1;
       const name = `${step}-upload-${index}${picture.ext}`;
       fs.writeFileSync(path.join(this.filesDir(draft.id), name), picture.bytes);
-      kept.push({ id: `${step}-upload-${index}`, name: '我上传的图', desc: picture.name, image: name, upload: true });
+      const desc = picture.name || '参考图';
+      kept.push({ id: `${step}-upload-${index}`, name: '我上传的图', desc, image: name, upload: true });
     }
     return kept;
   }
@@ -249,7 +239,7 @@ export class GuidedCreation {
     this.checkStep(step);
     const draft = this.load(id);
     const kept = this.keepPictures(draft, step, attachments);
-    if (!kept.length) throw new GuidedError(400, 'GUIDED_UPLOAD_EMPTY', '没有收到图片：请上传 PNG、JPG、WebP 或 GIF');
+    if (!kept.length) throw new GuidedError(400, 'GUIDED_UPLOAD_EMPTY', '没有收到图片：请上传 PNG、JPG 或 WebP');
     draft.steps[step].uploads.push(...kept);
     this.save(draft);
     return this.view(draft);
@@ -449,6 +439,8 @@ export class GuidedCreation {
         label: STEP_LABELS[step]
       });
       state.round += 1;
+      // A model that reads only words wrote it by the words alone, whatever pictures the step goes by.
+      state.unseen = Boolean(written.blind);
       if (step === 'doc') {
         const parsed = written.parsed;
         const person = value => ({ name: text(value?.name, 40), desc: text(value?.desc, 300) });
@@ -603,9 +595,62 @@ export class GuidedCreation {
     return this.view(draft);
   }
 
+  /** The design document as the game keeps it: as the creator confirmed it, and the way to play they chose after it. */
+  settledDoc(draft) {
+    const { name, desc, rules, controls } = this.chosen(draft, 'mode');
+    const how = [rules && `- 规则：${rules}`, controls && `- 操作：${controls}`].filter(Boolean).join('\n');
+    return [draft.doc.text, '## 选定的核心玩法', `**${name}**：${desc}`, how].filter(Boolean).join('\n\n');
+  }
+
+  /**
+   * What was settled step by step, as the page that a game made from one brief keeps too (`briefMarkdown`): what was
+   * picked in a step answers its question. Whoever builds a later milestone is told this page and not the design
+   * document, so how the game is played is on it in full. `look` are the pictures that go with the game.
+   */
+  settledPage(draft, look) {
+    const { title, text: doc, hero, others } = draft.doc;
+    const questions = {
+      style: '用哪种画风？',
+      hero: `主角${hero.name}长什么样？`,
+      cast: `其他主要角色（${others.map(other => other.name).join('、')}）长什么样？`,
+      mode: '核心玩法怎么玩？',
+      music: '配什么音乐？'
+    };
+    const asks = OPTION_STEPS.flatMap(step => {
+      const picked = this.chosen(draft, step);
+      if (!picked) return [];
+      const { name, desc, palette, rules, controls } = picked;
+      const told = [
+        desc,
+        palette?.length && `配色：${palette.join(' ')}`,
+        rules && `规则：${rules}`,
+        controls && `操作：${controls}`
+      ];
+      const play = told.filter(Boolean).join(' ').replace(/\s+/g, ' ');
+      return [{ question: questions[step], options: [{ label: name, play }], pick: 0 }];
+    });
+    // The document opens with the game in a sentence, unless the creator took that out.
+    const [, opening = ''] = doc.split(/^#+\s*一句话卖点\s*$/m);
+    return briefMarkdown({
+      title,
+      words: draft.brief,
+      page: { pitch: opening.split(/^#/m)[0].trim(), asks },
+      answers: asks.map(() => ({ option: 0 })),
+      look,
+      approved: true
+    });
+  }
+
   /** Abandons a guided creation and removes its files. */
   discard(id) {
     fs.rmSync(this.folder(id), { recursive: true, force: true });
+  }
+
+  /** Removes the guided creations beyond the newest ten, but for those the AI is at work on. */
+  prune() {
+    pastDrafts(this.root, /^g-[0-9a-f]{12}$/, 'draft.json')
+      .filter(id => !this.busy.has(id))
+      .forEach(id => remove(this.folder(id)));
   }
 
   /**
@@ -630,22 +675,34 @@ export class GuidedCreation {
       const music = this.chosen(draft, 'music');
       const lines = [
         '创作者用分步创作确定了这款游戏的设定，必须按下面的设定编写，不要换成别的题材、角色或玩法：',
-        `游戏名：《${draft.doc.title}》，title 字段用这个名字。`,
+        `游戏名：《${draft.doc.title}》。`,
         this.settledFor(draft, 'build'),
         '画面中的形状、配色和氛围按已选定的美术风格来；主角和其他主要角色的外形、配色按设定图来。',
         transparentHero
-          ? '主角的设定图是透明背景的图：把主角作为 slots 中的第一个槽位（kind 为 sprite2d），在代码里用 wing.slot2d 使用它，Wing 会把这张设定图放进去。'
+          ? `主角的设定图是透明背景的图，它就是游戏里的主角：把主角作为第一个槽位（kind 为 sprite2d），在代码里用 wing.slot2d 使用它。你能打开游戏的文件夹时，把 \`design/hero${path.extname(heroFile)}\` 复制进 \`assets/\` 作为这个槽位的图，要做动作就照着它画出各个姿势；打不开时这个槽位不写图，Wing 会把设定图放进去。`
           : '',
         music?.audio
           ? '背景音乐：Wing 已把选定的音乐放进 theme-bgm 槽位，游戏打开后会自动循环播放；代码里不要再播放背景音乐，也不要声明 theme-bgm 槽位。'
           : ''
       ].filter(Boolean);
+      const picked = ['style', 'hero', 'cast', 'music'].flatMap(step => {
+        const file = fileOf(step);
+        return file ? [{ name: `${step}${path.extname(file)}`, file, step }] : [];
+      });
+      // The pictures the creator described the game with go with it too.
+      const given = referenceFiles(draft.briefUploads.map(upload => path.join(dir, upload.image)));
+      const look = [
+        ...picked
+          .filter(({ step }) => PICTURE_STEPS.includes(step))
+          .map(({ name, step }) => ({ name: this.chosen(draft, step).name, file: name, from: step })),
+        ...given.map(({ name }, index) => ({ name: draft.briefUploads[index].desc, file: name, from: 'creator' }))
+      ];
+      const doc = this.settledDoc(draft);
       const designFiles = [
-        { name: 'design-doc.md', text: `# 《${draft.doc.title}》\n\n${draft.doc.text}\n` },
-        ...['style', 'hero', 'cast', 'music'].flatMap(step => {
-          const file = fileOf(step);
-          return file ? [{ name: `${step}${path.extname(file)}`, file }] : [];
-        })
+        { name: BRIEF_FILE, text: this.settledPage(draft, look) },
+        { name: DESIGN_DOC_FILE, text: `# 《${draft.doc.title}》\n\n${doc}\n` },
+        ...picked.map(({ name, file }) => ({ name, file })),
+        ...given
       ];
       const created = await this.orchestrator.createProjectFromSpark({
         brief: draft.brief,
@@ -658,7 +715,7 @@ export class GuidedCreation {
           heroPicture: transparentHero,
           music: musicFile,
           musicName: music?.name,
-          doc: draft.doc.text,
+          doc,
           designFiles
         }
       });

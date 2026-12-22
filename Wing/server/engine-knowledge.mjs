@@ -279,6 +279,34 @@ export function genreRecipesFor(text, cards = readEngineCards()) {
   }));
 }
 
+/** The recipe of a kind of game Wing tells apart (`GENRES`) where the guide has it under another name, and of a 3D one. */
+const RECIPE_OF = {
+  action: 'side-scroller',
+  platformer: 'side-scroller',
+  strategy: 'tactics-strategy',
+  cards: 'match-cards',
+  story: 'story-sim',
+  romance: 'story-sim',
+  idle: 'management'
+};
+const RECIPE_OF_3D = { action: 'action-3d', shooter: 'action-3d' };
+
+/**
+ * The recipes that may suit a game, as cards, the surest first: those of its `kinds` (ids of Wing's genres or of
+ * recipes), in their order, then those whose words `brief` uses. A single word sends no flat game to a recipe for 3D
+ * alone: one of mowing down crowds had been sent to that of duels by its 打击感.
+ */
+export function recipesFor({ brief = '', mode = '2d', kinds = [] } = {}, cards = readEngineCards()) {
+  const named = kinds.map(kind => {
+    const name = (mode === '3d' && RECIPE_OF_3D[kind]) || RECIPE_OF[kind] || kind;
+    return cards.find(card => card.area === 'genre' && [name, `genre-${name}`].includes(card.id));
+  });
+  const read = genreRecipesFor(brief, cards)
+    .map(({ card }) => card)
+    .filter(card => mode === '3d' || card.applies.some(entry => !entry.endsWith('3d')));
+  return [...new Set([...named.filter(Boolean), ...read])];
+}
+
 /** What a workspace's `engine/README.md` says: what lies where, and how a game in Wing differs from the guide's. */
 function knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes }) {
   const areas = [...new Set(cards.map(card => card.area))];
@@ -297,7 +325,7 @@ ${
     : ''
 }- \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.${entryExamples.length ? ` Programs of the engine's entries, each a folder with its README: ${entryExamples.map(name => `\`${name}/\``).join(', ')}.` : ''}
 - The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes. A call the documents or cards name and they do not is newer than this game's engine.
-${recipes.length ? `\nThe recipes closest to this game: ${recipes.map(({ card }) => `\`guide/cards/genre/${card.name}\``).join(', ')}.\n` : ''}
+${recipes.length ? `\nRecipes that may suit this game: ${recipes.map(card => `\`guide/cards/genre/${card.name}\``).join(', ')}. Wing found them by its kind and its words: make sure that such a game plays like this one.\n` : ''}
 ## How a game in Wing differs from the guide
 
 - Import \`wingPlay\` (2D) or \`wingPlay3d\` (3D) from \`'@egret/wing/runtime'\`. They take the same options as \`play\` and \`play3d\` and give the same \`game\`; \`setup\` and \`update\` also receive \`wing\`, Wing's hooks. Engine classes and types come from \`'@egret/2d'\` or \`'@egret/3d'\`, or from the engine's own entries (below). \`play\` is where a game starts, not a limit: a game of commercial scale builds its screens, controls and world with the whole engine.
@@ -347,12 +375,13 @@ function workspaceGuide(file, copies) {
 
 /**
  * Writes what an AI can read of the engine under `dir` (`engine/` in a workspace): the llms.txt, the documents for
- * the game's dimension, the guide's cards and the example games. `brief` picks the recipes named in the index.
+ * the game's dimension, the guide's cards and the example games. The index names the first two of `recipes`
+ * (`recipesFor`).
  * Returns what was written; with no knowledge found, only the llms.txt and the index.
  */
 export function writeEngineKnowledge(
   dir,
-  { mode = '2d', brief = '', root = engineKnowledgeRoot(), engineDir = undefined } = {}
+  { mode = '2d', recipes = [], root = engineKnowledgeRoot(), engineDir = undefined } = {}
 ) {
   fs.mkdirSync(dir, { recursive: true });
   const written = [];
@@ -395,10 +424,9 @@ export function writeEngineKnowledge(
     fs.writeFileSync(path.join(dir, 'llms.txt'), workspaceGuide(guideFile, copies));
     written.push('llms.txt');
   }
-  const recipes = genreRecipesFor(brief, cards).slice(0, 2);
   fs.writeFileSync(
     path.join(dir, 'README.md'),
-    knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes })
+    knowledgeIndex({ mode, docs, entryDocs, examples, entryExamples, cards, recipes: recipes.slice(0, 2) })
   );
   written.push('README.md');
   return {
@@ -407,7 +435,7 @@ export function writeEngineKnowledge(
     examples,
     entryExamples,
     cards: cards.length,
-    recipes: recipes.map(({ card }) => card.id)
+    recipes: recipes.slice(0, 2).map(card => card.id)
   };
 }
 
@@ -450,8 +478,8 @@ const asksForLook = request =>
  */
 export function studioGuidance({ brief = '', request = '', genre = '', mode = '2d', animation, engineDir } = {}) {
   const cards = readEngineCards();
-  const explicit = cards.find(card => card.area === 'genre' && (card.id === genre || card.id === 'genre-' + genre));
-  const recipe = explicit || genreRecipesFor(brief, cards)[0]?.card || genreRecipesFor(request, cards)[0]?.card;
+  const recipe =
+    recipesFor({ brief, mode, kinds: [genre] }, cards)[0] || recipesFor({ brief: request, mode }, cards)[0];
   const tools = guideTools();
   const recommend = tools?.recommendPolish;
   // An edit is its own task. Search once with the project's dimension, keeping

@@ -142,6 +142,11 @@ export function environmentMessage(cause, { said = '', code = null, mode = 'auto
   }
 }
 
+/** `message` for work that no paused build can go on with, whose creator asks again instead of pressing a button. */
+export function withoutResume(message) {
+  return String(message).replace(/再?点「继续这次制作」/g, '再试一次');
+}
+
 /** What a turn that changed no file is told as, when it was asked to change the game. */
 export const NO_CHANGE = 'AI 没有改动任何文件';
 

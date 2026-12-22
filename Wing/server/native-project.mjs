@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'acorn';
+import { referenceGuard } from './design-folder.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { prepareEffects } from './native-effects.mjs';
 import { mobileSettings } from './mobile-project.mjs';
@@ -21,6 +22,7 @@ const portableName = value => value.split('/').every(part => validSegment(part) 
 // Direct imports (music banks, custom mesh data) may be absent from slots.
 // Package media and data files only. No links, editor backups or project code.
 function packagedAssets(root, entries) {
+  const guard = referenceGuard(root);
   const names = new Set();
   const assets = Object.create(null);
   const read = (dir, depth) => {
@@ -48,6 +50,7 @@ function packagedAssets(root, entries) {
       if (names.has(key.toLowerCase())) throw new Error('原生资源文件重名 ' + file);
       names.add(key.toLowerCase());
       entries[key] = fs.readFileSync(path.join(root, file));
+      guard.check(file, entries[key]);
       assets[file] = key;
       assets[key] = key;
     }
@@ -86,6 +89,10 @@ async function portableBoot(dir, id, version, assets, entries, mode, slots) {
   for (const slot of slots) {
     if (!slot.id || (!boot.slots[slot.id] && !slot.file)) continue;
     const file = resolve(boot.slots[slot.id]) ?? resolve(slot.file);
+    if (!file && /\.svg(?:[?#]|$)/i.test(boot.slots[slot.id] || slot.file))
+      throw new Error(
+        `「${slot.label || slot.id}」用的是 SVG 图，原生包放不进去。请在「美术与音效」里给它换一张 PNG。`
+      );
     if (!file) throw new Error('原生资源必须随包提供，请检查资源槽 ' + slot.id);
     boot.slots[slot.id] = file;
     if (/\.bones\.json$/i.test(file)) {

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isGame3d, requestedMotion } from '../server/creation-format.mjs';
 import { creature } from '../server/rig-subject.mjs';
 import { AboutWing } from './AboutWing';
 import { ProjectHistory } from './workbench/ProjectHistory';
@@ -23,7 +22,7 @@ import { GeneLab } from './GeneLab';
 import { MobileExport } from './MobileExport';
 import { PcExport } from './PcExport';
 import { WechatTestPanel } from './WechatTestPanel';
-import { EgsPanel, suggestsOnline, useEgs } from './EgsPanel';
+import { EgsPanel, useEgs } from './EgsPanel';
 import { ReleasePanel } from './ReleasePanel';
 import { BuildView, BuildsChip, BuildsList, EFFORT_NAMES, RUNNING_STATES } from './BuildPanel';
 import { ReplayCard } from './BuildFilm';
@@ -48,25 +47,22 @@ import {
   type SparkEntry,
   type CoDirectorCard,
   type SelectedEntity,
-  type AttachmentItem,
   type MarkPin,
   type StageMarks,
   NO_MARKS,
   type MarkedFrame,
   fileToAttachment,
+  readPictures,
+  takesFiles,
   type PendingBuild,
   type StageDraft,
   type BuildContext
 } from './workbench/documents';
-import {
-  type SparkChoices,
-  SPARK_CHOICE_GROUPS,
-  ANIMATION_HINTS,
-  type GuidedDraft,
-  GUIDED_STEPS,
-  GuidedWizard
-} from './creation/GuidedWizard';
-import { RoadmapEditor } from './creation/RoadmapEditor';
+import { IdeaSigns } from './creation/BegunIdeas';
+import { NewGameWindow } from './creation/NewGameWindow';
+import { PictureButton } from './creation/Pictures';
+import { RoadmapEditor, type RoadmapChange, type RoadmapMilestone } from './creation/RoadmapEditor';
+import { useNewGame } from './creation/useNewGame';
 import {
   plainText,
   newBuildId,
@@ -84,6 +80,18 @@ type WingMode = 'simple' | 'pro' | 'retro';
 // Unmount the active game and its tools while the retro editors own the preview.
 function StageAndDesk({ active, children }: { active: boolean; children: React.ReactNode }) {
   return active ? <main className="wing-main">{children}</main> : null;
+}
+
+/**
+ * A reply with the words its agent marked `**so**` in bold. The rest of it is plain text, whatever it looks like: code,
+ * `2**3`, and a `**` without its other half on the line stay as they are written.
+ */
+function replyWords(text: string) {
+  return text
+    .split(
+      /(```[^]*?```|`[^`\n]+`|\w\*\*(?!\w+\*\*(?!\w))(?=\w))|\*\*(?![\s*])((?:`[^`\n]+`|(?!\s?\*\*|`[^`\n]+`).)+)\*\*/
+    )
+    .map((part, index) => (index % 3 === 2 && part ? <strong key={index}>{part}</strong> : part));
 }
 
 export default function App() {
@@ -126,7 +134,6 @@ export default function App() {
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [profilerOpen, setProfilerOpen] = useState<boolean>(false);
   const [publishModal, setPublishModal] = useState<boolean>(false);
-  const [createModalTab, setCreateModalTab] = useState<'spark' | 'egret5'>('spark');
   const [tuningSubTab, setTuningSubTab] = useState<'sliders' | 'tables'>('sliders');
   const [referenceFile, setReferenceFile] = useState<string>();
   const [codeFileTab, setCodeFileTab] = useState<string>('src/main.ts');
@@ -248,41 +255,18 @@ export default function App() {
   const markFrameWaiters = useRef(new Map<string, (frame: Partial<MarkedFrame> & { error?: string }) => void>());
 
   // Modals
-  const [newSparkModal, setNewSparkModal] = useState<boolean>(false);
-  const [newSparkBrief, setNewSparkBrief] = useState<string>('');
-  const [newSparkFiles, setNewSparkFiles] = useState<AttachmentItem[]>([]);
-  const [sparkChoices, setSparkChoices] = useState<SparkChoices>({
-    dimension: 'auto',
-    orientation: 'auto',
-    animation: 'auto',
-    build: 'core'
-  });
-  // Remember the 2D pick when the creator switches dimensions. Never send it with a 3D request.
-  const sparkIs3d = isGame3d(newSparkBrief, sparkChoices.dimension);
   const egs = useEgs(notify);
-  const [onlineChoice, setOnlineChoice] = useState<boolean>();
-  const online = onlineChoice ?? suggestsOnline(newSparkBrief);
-  const creationChoices = {
-    ...sparkChoices,
-    ...(sparkIs3d ? { animation: 'auto' as const } : {}),
-    ...(online ? { egs: true } : {})
-  };
-  useEffect(() => {
-    if (!newSparkModal) setOnlineChoice(undefined);
-  }, [newSparkModal]);
-  const animationHint = useMemo(() => {
-    if (sparkIs3d) return '3D 角色优先使用 GLB / glTF 模型自带的动作。静态模型需要另做动画。';
-    const picked = sparkChoices.animation;
-    return ANIMATION_HINTS[picked === 'auto' ? (requestedMotion(newSparkBrief) ?? 'auto') : picked];
-  }, [sparkIs3d, sparkChoices.animation, newSparkBrief]);
-  const [sparkError, setSparkError] = useState<string>('');
-  const [creatingGame, setCreatingGame] = useState<boolean>(false);
-  // The new-game window: the description, then the choice of one-click or guided creation, then a guided creation.
-  const [sparkStage, setSparkStage] = useState<'form' | 'choose' | 'guided'>('form');
-  const [guidedDraft, setGuidedDraft] = useState<GuidedDraft | null>(null);
-  // What the creator waits for while the AI works on a guided creation; empty when it does not.
-  const [guidedWait, setGuidedWait] = useState<string>('');
-  const [guidedStartError, setGuidedStartError] = useState<string>('');
+  const newGame = useNewGame({
+    // Until Wing has told of its AIs, the creator is not told that there are none.
+    readers: !byokStatus || byokStatus.gameWriters?.length > 0,
+    confirm: request => setConfirmRequest(request),
+    notify,
+    onOnline: () => egs.prepare(),
+    onMade: openMade,
+    onFound: id => {
+      if (!deferProjectSwitch()) openProjectFromPanel(id);
+    }
+  });
 
   const [quickSparkOpen, setQuickSparkOpen] = useState<boolean>(false);
   const [quickSparkText, setQuickSparkText] = useState<string>('');
@@ -351,7 +335,13 @@ export default function App() {
   const [buildsOpen, setBuildsOpen] = useState(false);
   // Every build of this home, across projects, and the notices of those that ended or stopped making progress.
   const [queueOpen, setQueueOpen] = useState(false);
-  const buildQueue = useBuildQueue(builds);
+  const buildQueue = useBuildQueue(builds, newGame.watch);
+  // It tells what came of the new games whose AI was at work before this page was loaded.
+  useEffect(() => {
+    if (!newGame.follow(buildQueue.queue, builds.recent)) return;
+    const timer = window.setTimeout(() => void buildQueue.refresh(), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [buildQueue.queue]);
   const queueActive = buildQueue.queue?.builds.filter(entry => entry.active).length ?? builds.running.length;
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
   const closeConfirm = useCallback(() => setConfirmRequest(null), []);
@@ -402,14 +392,18 @@ export default function App() {
           60000
       )
     : 0;
-  const createTiming = `${
-    studioWriter
-      ? sparkChoices.build === 'whole'
-        ? '在工作室里分步搭建整款游戏、试玩并请独立评审，通常要几个小时。'
-        : '在工作室里先搭建核心玩法、试玩并请独立评审，通常要一小时左右；其余步骤之后在副导演台逐步搭建。'
-      : '按你的描述写出可以玩的版本，通常几分钟。'
-  }${madeMinutes ? `这台电脑上最近 ${Math.min(5, madeHere.length)} 次平均用了 ${madeMinutes >= 60 ? `${Math.floor(madeMinutes / 60)} 小时 ${madeMinutes % 60} 分` : `${madeMinutes} 分钟`}。` : ''}`;
-  const agentRunning = creatingGame || iterating || autoHealing || builds.running.length > 0;
+  const createTiming = studioWriter
+    ? {
+        core: 'AI 先做出核心玩法，自己试玩、找毛病、改好，一般要一小时左右。其余的等你玩过再做：点“搭建这一步”，或在输入框说“继续搭建”。',
+        whole: 'AI 一步步做完整款游戏，每一步都自己试玩、找毛病、改好，一般要几个小时。'
+      }
+    : byokStatus?.gameWriters?.length
+      ? { core: '按你的描述写出可以玩的版本，通常几分钟。', whole: '按你的描述写出可以玩的版本，通常几分钟。' }
+      : { core: '套用一种内置玩法，很快就能玩。', whole: '套用一种内置玩法，很快就能玩。' };
+  const createAverage = madeMinutes
+    ? `这台电脑上最近 ${Math.min(5, madeHere.length)} 次平均用了 ${madeMinutes >= 60 ? `${Math.floor(madeMinutes / 60)} 小时 ${madeMinutes % 60} 分` : `${madeMinutes} 分钟`}。`
+    : '';
+  const agentRunning = newGame.working || iterating || autoHealing || builds.running.length > 0;
   // While AI works, the run view's clocks move every second.
   useEffect(() => {
     if (!agentRunning) return;
@@ -698,19 +692,39 @@ export default function App() {
 
   /** Asks before a build is stopped: what is kept and what is not. */
   function requestStop(build: BuildSnapshot) {
+    // Whether a new game has more by now than the words it was begun with.
+    const written = newGame.ideas.some(idea => idea.work?.id === build.id && idea.draft);
+    const back = '停下后回到你的描述，什么都不会丢。';
+    // The pictures of a page may still be drawn while its game is made.
+    const making = builds.running.some(({ kind, title }) => kind === 'create' && title === build.title);
+    // A build that did not finish, taken up again, throws nothing away: what it had becomes a game before it goes on.
+    const again = builds.recent.some(({ resumedBy }) => resumedBy === build.id);
+    // Only a change has a game that stays as it was; these come before there is one.
+    const early: Partial<Record<BuildSnapshot['kind'], [string, string]>> = {
+      create: build.projectId
+        ? ['停止接着做？', '游戏已经建好，做完的步骤都在。没做完的这一步不会放进去，在路线图里可以再搭建。']
+        : again
+          ? ['停止接着做？', '做好的部分都在，随时可以再点「继续这次制作」。']
+          : ['停止做这款游戏？', '已经做好的部分会被丢弃，新游戏不会创建。开工前写的和选的都在，随时可以重新开工。'],
+      guided: ['停止准备这一步？', written ? '停下后回到这一步，前面选好的都在。' : back],
+      brief: ['停止写说明？', written ? '停下后这一页还是原来的样子。' : back],
+      looks: ['停止画图？', `停下后不再画，${making ? '游戏照样做' : '这一页还在'}。`]
+    };
+    const [title, body] = early[build.kind] ?? ['停止这次修改？', '这次的修改会被丢弃，游戏保持开始前的样子。'];
     setConfirmRequest({
-      title: '停止这次构建？',
-      body:
-        build.kind === 'create'
-          ? '已经做好的部分会被丢弃，新游戏不会创建。你可以随时用同一句话重新开始。'
-          : '这次的修改会被丢弃，游戏保持开始前的样子。',
-      confirmLabel: '停止构建',
+      title,
+      body,
+      confirmLabel: '停止',
       danger: true,
       onConfirm: async () => {
-        const res = await fetch(`/api/builds/${encodeURIComponent(build.id)}/stop`, { method: 'POST' });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.build) takeBuild(data.build);
-        else notify(data.error || '没能停止这次构建');
+        try {
+          const res = await fetch(`/api/builds/${encodeURIComponent(build.id)}/stop`, { method: 'POST' });
+          const data = await res.json().catch(() => ({}));
+          if (!data.build) throw new Error(data.error);
+          takeBuild(data.build);
+        } catch (err) {
+          notify(requestFailure(err, '没能停下来，请再试一次'));
+        }
       }
     });
   }
@@ -915,9 +929,21 @@ export default function App() {
   /** From the new-game window: the game being made on the stage, and the window out of the way. */
   function watchCreation(build: BuildSnapshot) {
     showDraft(build);
-    setNewSparkModal(false);
+    newGame.close();
     setProjectHubOpen(false);
     notify('舞台上是 AI 正在做的新游戏，切换只影响你看的画面，不打扰 AI；做好后会打开新游戏', 6000);
+  }
+
+  /** Adds the pictures among `files` to the director's desk, and says which files were not added. */
+  async function addChatPictures(files: File[]) {
+    composer.startReading();
+    try {
+      const { pictures, notice } = await readPictures(files);
+      setChatAttachments(prev => [...prev, ...pictures]);
+      if (notice && openBundle.current?.project?.projectKey === editorKey) notify(notice, 8000);
+    } finally {
+      composer.endReading();
+    }
   }
 
   /**
@@ -1038,7 +1064,7 @@ export default function App() {
       setActiveId(data.projectId);
       if (data.bundle?.geneLab?.trial) notify('试做副本已打开。对照试玩后，在「玩法基因」里记录取舍。');
       else if (data.filePath) notify('已打开 TypeScript 副本，原项目保持不变');
-      else notify('已自动为你克隆独立副本到个人工作区，内置官方模板完好无损！');
+      else notify('已自动为你克隆一份，改的是你自己的这份，官方模板没有动');
       return true;
     }
     return false;
@@ -2112,6 +2138,17 @@ export default function App() {
       }
     };
 
+    // What became of the builds while this window was cut off from Wing, which may have been started again meanwhile.
+    let connected = false;
+    const readBuilds = async () => {
+      try {
+        const { running, recent }: BuildList = await (await fetch('/api/builds', { cache: 'no-store' })).json();
+        if (!unmounted) for (const build of [...recent].reverse().concat(running)) takeBuild(build);
+      } catch {
+        // They are read again with the next connection.
+      }
+    };
+
     const connect = () => {
       if (unmounted) return;
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
@@ -2122,6 +2159,8 @@ export default function App() {
         if (unmounted) return;
         downloads = downloadWork();
         stageDelivery.current.subscribe();
+        if (connected) void readBuilds();
+        connected = true;
         if (activeIdRef.current) {
           ws.send(JSON.stringify({ event: 'active-project-sync', projectId: activeIdRef.current }));
         }
@@ -2184,7 +2223,9 @@ export default function App() {
           } else if (msg.event === 'project-updated' && msg.reason === 'renamed') {
             void refreshTitle(msg.projectId);
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
-            void loadProject(curId, msg.reason !== 'tuning-updated');
+            // The stage takes new tuning as it plays, and never reads the roadmap: loading it again would only drop
+            // what is marked and selected on it.
+            void loadProject(curId, !['tuning-updated', 'roadmap'].includes(msg.reason));
           } else if (msg.event === 'model-delivery' && msg.projectId === curId) {
             setBundle((prev: any) =>
               prev?.project?.id === curId
@@ -2208,12 +2249,15 @@ export default function App() {
             // earlier page started is told when it is made.
             const build: BuildSnapshot = msg.build;
             takeBuild(build);
-            const mine = Object.values(pendingRef.current).some(entry => entry?.id === build.id);
+            const mine =
+              newGame.awaits(build.id) || Object.values(pendingRef.current).some(entry => entry?.id === build.id);
             if (!RUNNING_STATES.has(build.state)) {
               setHealthKey(key => key + 1);
-              if (!mine && build.kind === 'create' && build.state === 'done' && build.projectId) {
+              // One that was gone on with is a project already, whatever came of the rest.
+              const made = build.state === 'done';
+              if (build.kind === 'create' && build.projectId && !(mine && made)) {
                 void loadBootstrap();
-                notify(`《${build.title || '新游戏'}》做好了，可以在项目主页打开`, 8000);
+                if (made) notify(`《${build.title || '新游戏'}》做好了，可以在项目主页打开`, 8000);
               }
             }
           }
@@ -2391,14 +2435,43 @@ export default function App() {
     );
   }
 
-  const directorCards = (bundle?.coDirectorCards || []).filter(
+  const directorCards: CoDirectorCard[] = (bundle?.coDirectorCards || []).filter(
     (card: CoDirectorCard) => !bundle?.geneLab || card.kind !== 'gene'
   );
+  // The game's roadmap: its steps, built and to come, those put aside, and the card of the next to build.
+  const roadmapSteps: RoadmapMilestone[] = bundle?.project?.plan?.milestones ?? [];
+  const stepsAside: RoadmapMilestone[] = bundle?.project?.plan?.aside ?? [];
+  const nextStep = directorCards.find(card => card.kind === 'milestone');
+  /** What to try in the step built last. */
+  const lastTrial = roadmapSteps.filter(step => step.done).at(-1)?.trial;
+
+  /**
+   * The button that builds the next step, wherever it is offered. The creator has just played the last one: what they
+   * wrote, marked and attached on the director's desk goes with it, and the button says so, calling what they wrote
+   * `words`. With nothing there it says `plain`.
+   */
+  function nextStepButton(testId: string, plain: string, words = '这句话', className = 'btn-outline') {
+    if (!nextStep) return null;
+    const { actionPrompt, milestone } = nextStep;
+    const taken = chatText.trim() ? words : hasMarks ? '批注' : chatAttachments.length > 0 ? '附图' : '';
+    return (
+      <button
+        type="button"
+        className={className}
+        data-testid={testId}
+        disabled={!editorKey || projectBusy || !!composer.reading}
+        onClick={() => void handleSendIterate(actionPrompt, undefined, undefined, milestone)}
+      >
+        {taken ? `带上${taken}，做第 ${milestone! + 1} 步` : plain}
+      </button>
+    );
+  }
 
   async function handleSendIterate(customPrompt?: string, sparkId?: string, geneId?: string, milestone?: number) {
     const prompt = (customPrompt ?? chatText).trim();
-    // The composer's own request carries the marks on the stage; a suggested or repairing one does not.
-    const direct = customPrompt === undefined;
+    const step = milestone !== undefined;
+    // The composer's own request and a step of the roadmap carry what is on the desk; a suggestion or a repair does not.
+    const direct = customPrompt === undefined || step;
     const withMarks = direct && hasMarks;
     if ((!prompt && !(withMarks && hasMarkNote)) || projectBusy || !editorKey || (direct && composer.reading)) return;
     const session = projectReads.current;
@@ -2422,7 +2495,7 @@ export default function App() {
           geneVersion: geneId ? bundle?.geneLab?.version : undefined,
           sparkId: sparkId || null,
           geneId: geneId || null,
-          ...(Number.isInteger(milestone) ? { milestone } : {}),
+          ...(step ? { milestone, words: chatText.trim() } : {}),
           ...(frame
             ? {
                 marks: {
@@ -2440,6 +2513,17 @@ export default function App() {
         })
       });
       const data = await res.json();
+      const target = data.bundle?.project;
+      const read =
+        res.ok &&
+        !!target?.projectKey &&
+        (data.autoForked
+          ? bundle.project.isTemplate && target.id === data.projectId && target.projectKey !== editorKey
+          : target.projectKey === editorKey);
+      // Wing may only answer, as that the step is not on the roadmap any more: the game and the desk stay as they are.
+      const made = read && !data.answered;
+      // Also when the creator has gone to another game meanwhile: what this one was made with is not sent again.
+      if (made && direct) composer.confirmed();
       if (!current()) return;
       if (wasStopped(res.status, data)) {
         notify('已停止，游戏保持修改前的样子');
@@ -2448,16 +2532,8 @@ export default function App() {
       if (res.status === 409 && geneId) await refreshGeneLab(activeId);
       if (!res.ok) throw new Error(data.error || '迭代请求失败');
       if (data.notice) notify(data.notice, 12000);
-      const target = data.bundle?.project;
-      if (
-        !target?.projectKey ||
-        (data.autoForked
-          ? !bundle.project.isTemplate || target.id !== data.projectId || target.projectKey === editorKey
-          : target.projectKey !== editorKey)
-      )
-        throw Error('无法核实迭代结果，输入已保留');
-      if (direct) composer.confirmed();
-      if (frame && sameMarks()) {
+      if (!read) throw Error('无法核实迭代结果，输入已保留');
+      if (made && frame && sameMarks()) {
         postToStage({ type: 'marks-clear' });
         setMarkNotes({});
       }
@@ -2467,9 +2543,15 @@ export default function App() {
         return;
       }
       setBundle(data.bundle);
+      if (!made) {
+        notify('这次没有动游戏，原因写在对话里');
+        return;
+      }
       setStageReloadToken(t => t + 1);
       if (data.notice) {
         // The notice about the missing AI stays on screen; the revision toast would replace it.
+      } else if (data.project.revision === bundle.project.revision) {
+        notify('AI 看过了，这次没有改动游戏');
       } else if (data.protectedKeys?.length) {
         notify(`已更新到 r${data.project.revision}，锁定的参数保持不变：${data.protectedKeys.join('、')}`);
       } else {
@@ -2483,115 +2565,19 @@ export default function App() {
     }
   }
 
-  /** Sends a request of a guided creation; given `wait`, shows the build's view until the AI has answered. */
-  async function guidedCall(route: string, body: unknown, wait?: string) {
-    const buildId = wait ? beginBuild('guided') : undefined;
-    if (wait) setGuidedWait(wait);
-    try {
-      const res = await fetch(route, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildId ? { ...(body as object), buildId } : body)
-      });
-      const data = await res.json();
-      if (wasStopped(res.status, data)) throw new Error('已停止');
-      if (!res.ok) throw new Error(data.error || '请求失败');
-      if (data.draft) setGuidedDraft(data.draft);
-      return data;
-    } finally {
-      if (wait) {
-        setGuidedWait('');
-        endBuild('guided');
-      }
-    }
-  }
-
-  async function startGuidedCreation() {
-    if (!newSparkBrief.trim() || guidedWait) return;
-    if (online) egs.prepare();
-    setSparkStage('guided');
-    setGuidedStartError('');
-    try {
-      await guidedCall(
-        '/api/guided',
-        { brief: newSparkBrief.trim(), attachments: newSparkFiles, choices: creationChoices },
-        GUIDED_STEPS[0].wait
-      );
-    } catch (err: any) {
-      setGuidedStartError(requestFailure(err, '设定文档没有写成'));
-    }
-  }
-
-  async function discardGuidedCreation() {
-    if (guidedDraft) {
-      await fetch(`/api/guided/${guidedDraft.id}`, { method: 'DELETE' }).catch(() => {});
-    }
-    setGuidedDraft(null);
-    setGuidedStartError('');
-    setSparkStage('form');
-  }
-
-  function finishGuidedCreation(data: any) {
+  /** Opens a game that was made in the new-game window. */
+  function openMade(data: any) {
     setProjects(data.projects || []);
-    setNewSparkModal(false);
-    setNewSparkBrief('');
-    setNewSparkFiles([]);
-    setGuidedDraft(null);
-    setSparkStage('form');
+    if (data.workspace) setWorkspaceCatalog(data.workspace);
     setProjectHubOpen(false);
     setFirstRun(false);
     if (deferProjectSwitch()) return;
     setActiveId(data.project.id);
     setHealthKey(key => key + 1);
-    notify(data.project.notice || `《${data.project.title}》已按你的设定做好`, data.project.notice ? 12000 : 4000);
-  }
-
-  async function handleCreateFromSpark() {
-    if (!newSparkBrief.trim() || creatingGame) return;
-    if (online) egs.prepare();
-    setCreatingGame(true);
-    setSparkError('');
-    const buildId = beginBuild('create');
-    try {
-      const res = await fetch('/api/projects/spark-create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          brief: newSparkBrief.trim(),
-          attachments: newSparkFiles,
-          choices: creationChoices,
-          buildId
-        })
-      });
-      const data = await res.json();
-      if (wasStopped(res.status, data)) {
-        // Stopped by the creator: the description stays, for another try.
-        setSparkStage('form');
-        notify('已停止，新游戏没有创建');
-        return;
-      }
-      if (!res.ok) throw new Error(data.error || '生成失败');
-      setProjects(data.projects || []);
-      if (data.workspace) setWorkspaceCatalog(data.workspace);
-      setNewSparkModal(false);
-      setNewSparkBrief('');
-      setNewSparkFiles([]);
-      setSparkStage('form');
-      setProjectHubOpen(false);
-      if (deferProjectSwitch()) return;
-      setActiveId(data.project.id);
-      setHealthKey(key => key + 1);
-      if (data.project.notice) {
-        notify(data.project.notice, 12000);
-      } else {
-        notify(`《${data.project.title}》做好了`);
-      }
-    } catch (err: any) {
-      // The window stays open with the description, and the reason stays beside it.
-      setSparkError(requestFailure(err, '生成失败'));
-    } finally {
-      setCreatingGame(false);
-      endBuild('create');
+    if (data.project.notice) {
+      notify(data.project.notice, 12000);
+    } else {
+      notify(`《${data.project.title}》做好了`);
     }
   }
 
@@ -2827,8 +2813,8 @@ export default function App() {
     }
   }
 
-  /** Changes the game's roadmap: a step skipped, moved or added. */
-  async function handleEditRoadmap(change: { action: string; index?: number; title?: string }) {
+  /** Changes the game's roadmap, and says where a step went that left the list it was in; whether it was changed. */
+  async function handleEditRoadmap(change: RoadmapChange) {
     try {
       const res = await fetch(`/api/projects/${encodeURIComponent(activeId)}/roadmap`, {
         method: 'POST',
@@ -2836,31 +2822,50 @@ export default function App() {
         body: JSON.stringify(change)
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '路线图没有改成');
-      if (syncAutoFork(data)) return;
+      if (data.code === 'ROADMAP_CHANGED') void loadProject(activeId);
+      if (!res.ok) throw new Error(data.error);
+      if (activeIdRef.current !== activeId || syncAutoFork(data)) return true;
       setBundle(data.bundle);
+      const { action, title } = change;
+      const steps: RoadmapMilestone[] = data.bundle.project.plan.milestones;
+      const moved = `挪到第 ${steps.findIndex(step => step.title === title) + 1} 步了`;
+      const became = {
+        up: moved,
+        down: moved,
+        skip: '先不做了，在「先不做的」里可以放回来',
+        restore: '放回路线图了',
+        add: '加到路线图了'
+      };
+      notify(`「${title}」${became[action]}`);
+      return true;
     } catch (err: any) {
-      notify(`${err?.message || '路线图没有改成'}`);
+      if (activeIdRef.current === activeId) notify(requestFailure(err, '路线图没有改成'));
+      return false;
     }
   }
 
   async function handleDismissCard(card: CoDirectorCard) {
-    const res = await fetch('/api/memory/taste', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'dismiss-card', projectId: activeId, title: card.title, geneId: card.geneId })
-    });
-    const data = await res.json();
-    setTasteProfile(data.tasteProfile);
-    setBundle((prev: any) =>
-      prev
-        ? {
-            ...prev,
-            coDirectorCards: (prev.coDirectorCards || []).filter((c: CoDirectorCard) => c.id !== card.id)
-          }
-        : prev
-    );
-    notify('已忽略该建议并记入排除记忆');
+    try {
+      const res = await fetch('/api/memory/taste', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'dismiss-card', projectId: activeId, title: card.title, geneId: card.geneId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setTasteProfile(data.tasteProfile);
+      setBundle((prev: any) =>
+        prev
+          ? {
+              ...prev,
+              coDirectorCards: (prev.coDirectorCards || []).filter((c: CoDirectorCard) => c.id !== card.id)
+            }
+          : prev
+      );
+      notify('收起来了，以后不再提这条建议');
+    } catch (err) {
+      notify(requestFailure(err, '没能忽略这条建议，请再试一次'));
+    }
   }
 
   async function undoModel(slotId: string, token: string) {
@@ -3265,7 +3270,7 @@ export default function App() {
     egs.opened ||
     quickSparkOpen ||
     aboutOpen ||
-    newSparkModal ||
+    newGame.open ||
     byokModal ||
     codeModal ||
     publishModal ||
@@ -3559,6 +3564,7 @@ export default function App() {
             now={clockNow}
             onOpen={() => setBuildsOpen(true)}
           />
+          <IdeaSigns game={newGame} />
         </div>
 
         <div className="topbar-actions">
@@ -3596,15 +3602,7 @@ export default function App() {
             </button>
           </div>
 
-          <button
-            type="button"
-            className="tb-button"
-            data-testid="open-new-spark"
-            onClick={() => {
-              setCreateModalTab('spark');
-              setNewSparkModal(true);
-            }}
-          >
+          <button type="button" className="tb-button" data-testid="open-new-spark" onClick={() => newGame.show()}>
             新建
           </button>
 
@@ -4707,8 +4705,8 @@ export default function App() {
         </section>
 
         {/* RIGHT: the co-director's desk (3 tabs in Simple Mode, 4 in Pro Mode) */}
-        <aside className="companion-dock" aria-label="副导演台" data-testid="codirector-desk">
-          <div className="dock-tabs" role="tablist" aria-label="副导演台">
+        <aside className="companion-dock" aria-label="工作面板" data-testid="codirector-desk">
+          <div className="dock-tabs" role="tablist" aria-label="工作面板">
             {(
               [
                 ['chat', '对话'],
@@ -4806,6 +4804,7 @@ export default function App() {
                 isTemplate={Boolean(bundle?.project?.isTemplate)}
                 refreshKey={`${healthKey}-${bundle?.project?.revision ?? 0}`}
                 busy={projectBusy}
+                nextStepButton={nextStepButton('health-next-step', '搭建下一步', '对话里写的话', 'link-button')}
                 onAsk={prompt => void handleSendIterate(prompt)}
                 onOpenPublish={() => setPublishModal(true)}
                 modelName={modelName}
@@ -4833,13 +4832,25 @@ export default function App() {
                   />
                 )}
                 {/* Proactive Co-Director Feed: keep active milestone visible; fold secondary taste tips into a compact 1-line drawer */}
-                {directorCards.length > 0 &&
+                {(directorCards.length > 0 || roadmapSteps.length > 0 || stepsAside.length > 0) &&
                   (() => {
-                    const allCards = directorCards as CoDirectorCard[];
-                    const milestoneCards = allCards.filter(card => card.kind === 'milestone');
-                    const suggestionCards = allCards.filter(card => card.kind !== 'milestone');
-                    const renderDirectorCard = (card: CoDirectorCard) => (
-                      <div key={card.id} className={`cd-card ${card.kind}`}>
+                    const suggestionCards = directorCards.filter(card => card !== nextStep);
+                    const { plan } = bundle.project;
+                    const roadmap = (roadmapSteps.length > 0 || stepsAside.length > 0) && (
+                      <RoadmapEditor
+                        key={bundle.project.id}
+                        projectId={bundle.project.id}
+                        milestones={roadmapSteps}
+                        aside={stepsAside}
+                        decided={plan.decided}
+                        later={plan.later}
+                        professional={uiMode === 'pro'}
+                        busy={projectBusy}
+                        onEdit={handleEditRoadmap}
+                      />
+                    );
+                    const cardBody = (card: CoDirectorCard) => (
+                      <>
                         <div className="cd-header">
                           <span className="cd-badge">{plainText(card.badge)}</span>
                           {/* A step of the game's own plan is not a taste to dismiss. */}
@@ -4854,7 +4865,7 @@ export default function App() {
                                 color: 'var(--text-muted)'
                               }}
                               onClick={() => handleDismissCard(card)}
-                              title="忽略并记入排除偏好"
+                              title="收起这条建议，以后不再提"
                             >
                               ✕ 忽略
                             </button>
@@ -4863,18 +4874,15 @@ export default function App() {
                         <div className="cd-title">{card.title}</div>
                         <div className="cd-reason">{card.reason}</div>
                         <div className="cd-actions">
-                          {card.actionPrompt && (
+                          {card.kind === 'milestone' && nextStepButton('build-next-milestone', '搭建这一步')}
+                          {card.kind !== 'milestone' && card.actionPrompt && (
                             <button
                               type="button"
                               className="btn-outline"
-                              style={{ padding: '4px 10px', fontSize: 11.5 }}
                               disabled={projectBusy}
-                              data-testid={card.kind === 'milestone' ? 'build-next-milestone' : undefined}
-                              onClick={() =>
-                                handleSendIterate(card.actionPrompt, card.sparkId, card.geneId, card.milestone)
-                              }
+                              onClick={() => handleSendIterate(card.actionPrompt, card.sparkId, card.geneId)}
                             >
-                              {card.kind === 'milestone' ? '搭建这一步' : '一键试做此建议'}
+                              一键试做此建议
                             </button>
                           )}
                           {card.pinSuggestion && (
@@ -4900,27 +4908,38 @@ export default function App() {
                             </button>
                           )}
                         </div>
-                        {card.kind === 'milestone' && Array.isArray(bundle?.project?.plan?.milestones) && (
-                          <RoadmapEditor
-                            milestones={bundle.project.plan.milestones}
-                            busy={projectBusy}
-                            onEdit={change => void handleEditRoadmap(change)}
-                          />
-                        )}
-                      </div>
+                      </>
                     );
                     return (
                       <>
-                        {milestoneCards.length > 0 && (
-                          <div className="codirector-box">{milestoneCards.map(renderDirectorCard)}</div>
+                        {/* With no step to offer, the roadmap stays: to read back, to add to and to bring steps back. */}
+                        {(nextStep || (roadmap && !bundle.project.isTemplate)) && (
+                          <div className="codirector-box">
+                            <div className="cd-card milestone">
+                              {nextStep ? (
+                                cardBody(nextStep)
+                              ) : (
+                                <div className="cd-title">
+                                  {roadmapSteps.length > 0 ? '路线图上的每一步都做完了' : '路线图上没有要做的一步了'}
+                                </div>
+                              )}
+                              {roadmap}
+                            </div>
+                          </div>
                         )}
                         {suggestionCards.length > 0 && (
                           <details className="codirector-drawer" data-testid="codirector-drawer">
                             <summary className="codirector-drawer-toggle">
-                              <strong>副导演建议（{suggestionCards.length}）</strong>
+                              <strong>AI 的建议（{suggestionCards.length}）</strong>
                               <span className="codirector-drawer-teaser">{suggestionCards[0].title}</span>
                             </summary>
-                            <div className="codirector-box">{suggestionCards.map(renderDirectorCard)}</div>
+                            <div className="codirector-box">
+                              {suggestionCards.map(card => (
+                                <div key={card.id} className={`cd-card ${card.kind}`}>
+                                  {cardBody(card)}
+                                </div>
+                              ))}
+                            </div>
                           </details>
                         )}
                       </>
@@ -4935,13 +4954,13 @@ export default function App() {
                     会改好并重新放上舞台。也可以点左下角「暂停并编辑画面」，在画面上圈画或钉上批注再写；
                     在「手感与配表」里锁定的参数，AI 修改时不会动。
                     {bundle?.project?.isTemplate
-                      ? '\n\n这是只读的官方模板：第一次修改时，Wing 会先克隆一份你自己的项目。'
+                      ? '\n\n这是只读的官方模板：第一次修改时，Wing 会先复制一份，改的是你自己的那份。'
                       : ''}
                   </div>
                 )}
                 {(bundle?.chat || []).map((m: any) => (
                   <div key={m.id} className={`chat-msg ${m.role}`}>
-                    <div>{m.text}</div>
+                    <div>{m.role === 'assistant' ? replyWords(m.text) : m.text}</div>
                     {m.role === 'assistant' && typeof m.meta?.buildId === 'string' && (
                       <ReplayCard
                         buildId={m.meta.buildId}
@@ -4963,7 +4982,7 @@ export default function App() {
                               else setReferenceFile(pf.file);
                               setCodeModal(true);
                             }}
-                            title="点击在多文件 TypeScript 模块编辑器中查看该模块"
+                            title="打开这个文件看代码"
                           >
                             {pf.file} ({pf.deltaSummary || `+${pf.addedLines}/-${pf.removedLines}`})
                           </button>
@@ -4989,7 +5008,13 @@ export default function App() {
               </div>
 
               {/* The director's desk: where the creator says what to change, with the marks on the stage. */}
-              <div className="chat-composer" role="group" aria-label="导播台" data-testid="director-desk">
+              <div
+                className="chat-composer"
+                role="group"
+                aria-label="导播台"
+                data-testid="director-desk"
+                {...takesFiles(files => void addChatPictures(files))}
+              >
                 <div className="desk-title" aria-hidden="true">
                   导播台
                 </div>
@@ -5027,6 +5052,7 @@ export default function App() {
                           {pin.entity && <span className="mark-pin-entity">{pin.entity.label}</span>}
                           <input
                             data-testid={`mark-note-${pin.n}`}
+                            aria-label={`钉 ${pin.n} 这里要改什么`}
                             value={markNotes[pin.id] || ''}
                             maxLength={300}
                             disabled={projectBusy}
@@ -5066,7 +5092,7 @@ export default function App() {
                 {selectedEntity && (
                   <div className="selected-entity-chip">
                     <span>
-                      已锁定舞台对象：<strong>{selectedEntity.label}</strong> ({selectedEntity.role})
+                      选中的对象：<strong>{selectedEntity.label}</strong> ({selectedEntity.role})
                     </span>
                     <button
                       type="button"
@@ -5088,6 +5114,7 @@ export default function App() {
                         {att.name}
                         <button
                           type="button"
+                          aria-label={`去掉附图 ${att.name}`}
                           style={{ padding: '0 4px', border: 'none', background: 'transparent' }}
                           onClick={() => setChatAttachments(list => list.filter((_, i) => i !== idx))}
                         >
@@ -5098,13 +5125,21 @@ export default function App() {
                   </div>
                 )}
 
+                {lastTrial && !projectBusy && (
+                  <div className="desk-next" data-testid="desk-next">
+                    <span role="status">先试这一下：{lastTrial}</span>
+                    {nextStepButton('desk-next-step', '做下一步')}
+                  </div>
+                )}
+
                 <div className="composer-input-row">
                   <textarea
                     data-testid="chat-input"
+                    aria-label="想改什么"
                     placeholder={
                       selectedEntity
                         ? `针对「${selectedEntity.label}」直接描述你想改的外观、动作或规则…`
-                        : '说一句修改想法，或记住一条跨项目习惯（如“以后所有游戏都不要开场弹窗”）…'
+                        : '说一句想改什么，也可以定一条每款游戏都照做的，如“以后所有游戏都不要开场弹窗”…'
                     }
                     value={chatText}
                     disabled={!editorKey || projectBusy}
@@ -5120,39 +5155,9 @@ export default function App() {
                     }}
                   />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                    <label
-                      style={{
-                        cursor: 'pointer',
-                        padding: '5px 9px',
-                        borderRadius: 7,
-                        fontSize: 11.5,
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border-subtle)',
-                        textAlign: 'center'
-                      }}
-                      title="附带参考图或短视频"
-                    >
+                    <PictureButton testId="chat-files" onFiles={files => void addChatPictures(files)}>
                       附图
-                      <input
-                        type="file"
-                        hidden
-                        accept="image/*,video/*"
-                        multiple
-                        onChange={async e => {
-                          const files = Array.from(e.target.files || []);
-                          e.target.value = '';
-                          composer.startReading();
-                          try {
-                            const items = await Promise.all(files.map(fileToAttachment));
-                            setChatAttachments(prev => [...prev, ...items]);
-                          } catch {
-                            if (openBundle.current?.project?.projectKey === editorKey) notify('读取附件失败');
-                          } finally {
-                            composer.endReading();
-                          }
-                        }}
-                      />
-                    </label>
+                    </PictureButton>
                     <button
                       type="button"
                       data-testid="chat-send"
@@ -6228,497 +6233,83 @@ export default function App() {
 
       {/* MODAL 1: Unified New Game / Import Egret 5 Launchpad */}
       {egs.opened && <EgsPanel service={egs} />}
-      {newSparkModal && (
-        <div className="modal-backdrop" onClick={() => setNewSparkModal(false)}>
-          <div
-            className="modal-card"
-            style={{ width: sparkStage === 'guided' ? 'min(1040px, 100%)' : 'min(680px, 100%)' }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="modal-header">
-              <h2>{sparkStage === 'guided' ? '分步创作新游戏' : '新建游戏'}</h2>
-              <button type="button" onClick={() => setNewSparkModal(false)}>
-                ✕
-              </button>
-            </div>
-
-            {sparkStage === 'guided' ? (
-              guidedDraft ? (
-                <GuidedWizard
-                  key={guidedDraft.id}
-                  draft={guidedDraft}
-                  busy={Boolean(guidedWait)}
-                  running={
-                    <BuildView
-                      testId="guided-progress"
-                      build={buildById(pendingBuilds.guided?.id)}
-                      startedAt={pendingBuilds.guided?.startedAt}
-                      now={clockNow}
-                      fallback="AI 正在工作…"
-                      hint={guidedWait}
-                      onStop={requestStop}
-                      onWatch={watchCreation}
-                      modelName={modelName}
-                    />
-                  }
-                  call={guidedCall}
-                  onBuilt={finishGuidedCreation}
-                  onDiscard={() => void discardGuidedCreation()}
+      {newGame.open && (
+        <NewGameWindow
+          game={newGame}
+          ai={byokStatus}
+          pro={uiMode === 'pro'}
+          stepwise={studioWriter}
+          timing={createTiming}
+          average={createAverage}
+          now={clockNow}
+          buildOf={buildById}
+          modelName={modelName}
+          onStop={requestStop}
+          onWatch={watchCreation}
+          onAiCenter={openByokSettings}
+          onModelService={openModelServiceSettings}
+          importer={
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
+                <code>.exml</code>，迁入原版贴图并在当前项目的引擎上试玩。
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  type="text"
+                  className="field-input"
+                  placeholder="输入本地白鹭 5 项目文件夹路径（如 D:\EgretProjects\StarFighter_v5）"
+                  value={migratePath}
+                  onChange={e => setMigratePath(e.target.value)}
                 />
-              ) : guidedWait ? (
-                <div className="guided" data-testid="guided">
-                  <div className="guided-head">
-                    <h3>{GUIDED_STEPS[0].title}</h3>
-                    <p>AI 先按你的描述写出游戏设定文档，之后你可以修改它，再一步步选择美术、角色、玩法和音乐。</p>
-                  </div>
-                  <BuildView
-                    testId="guided-progress"
-                    build={buildById(pendingBuilds.guided?.id)}
-                    startedAt={pendingBuilds.guided?.startedAt}
-                    now={clockNow}
-                    fallback="AI 正在工作…"
-                    hint={guidedWait}
-                    onStop={requestStop}
-                    modelName={modelName}
-                  />
-                </div>
-              ) : (
-                <div className="guided" data-testid="guided">
-                  <div className="guided-error" role="alert" data-testid="guided-error">
-                    {guidedStartError || '设定文档没有写成'}
-                  </div>
-                  <div className="guided-nav">
-                    <button type="button" onClick={() => setSparkStage('choose')}>
-                      ← 返回
-                    </button>
-                    <button type="button" className="btn-primary" onClick={() => void startGuidedCreation()}>
-                      重试
-                    </button>
-                  </div>
-                </div>
-              )
-            ) : (
-              <>
-                <div className="segmented" style={{ alignSelf: 'flex-start' }}>
-                  <button
-                    type="button"
-                    className={createModalTab === 'spark' ? 'active' : ''}
-                    onClick={() => setCreateModalTab('spark')}
-                  >
-                    描述新游戏
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="tab-import-egret5"
-                    className={createModalTab === 'egret5' ? 'active' : ''}
-                    onClick={() => setCreateModalTab('egret5')}
-                  >
-                    导入白鹭 5 项目
-                  </button>
-                </div>
-
-                {createModalTab === 'spark' ? (
-                  <>
-                    <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                      用一两句话描述你想做的游戏：玩法、题材、画面。也可以附上参考图。
-                    </p>
-                    <div
-                      data-testid="spark-writer"
-                      style={{
-                        display: 'flex',
-                        gap: 8,
-                        alignItems: 'center',
-                        fontSize: 12.5,
-                        lineHeight: 1.5,
-                        color: byokStatus?.gameWriters?.length ? 'var(--text-secondary)' : 'var(--gold-text)'
-                      }}
-                    >
-                      <span style={{ flex: 1 }}>
-                        {byokStatus?.gameWriters?.length
-                          ? `将由 ${byokStatus.gameWriters[0].name} 按你的描述编写${
-                              byokStatus.gameWriters.length > 1
-                                ? `；它不可用时依次改用 ${byokStatus.gameWriters
-                                    .slice(1)
-                                    .map((writer: { name: string }) => writer.name)
-                                    .join('、')}`
-                                : ''
-                            }。`
-                          : byokStatus?.preferredBrain === 'builtin-synth'
-                            ? '已选择离线模板：只会套用六种内置玩法之一，不会按你的描述编写。'
-                            : !byokStatus?.preferredBrain || byokStatus.preferredBrain === 'auto'
-                              ? '还没有连接 AI：只能套用六种内置玩法之一，生成的游戏不会是你描述的内容。'
-                              : '你在「AI 模型中心」选定的 AI 现在不可用，生成会失败。请安装它、填写它的路径或 API 密钥。'}
-                      </span>
-                      <button type="button" style={{ fontSize: 11.5 }} onClick={openByokSettings}>
-                        AI 模型中心
-                      </button>
-                    </div>
-                    <form
-                      onSubmit={e => {
-                        // Start directly with the creator's selections. Guided creation remains optional.
-                        e.preventDefault();
-                        if (sparkStage === 'form') void handleCreateFromSpark();
-                      }}
-                      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-                    >
-                      <textarea
-                        data-testid="new-spark-textarea"
-                        className="field-textarea"
-                        rows={4}
-                        placeholder="例如：做一款深海荧光潜艇游戏，发射声呐脉冲照亮深渊宝藏，同时震退偷袭的巨型赤焰乌贼！（加“3D”或“竖屏”可直出对应形态）"
-                        value={newSparkBrief}
-                        onChange={e => setNewSparkBrief(e.target.value)}
-                      />
-                      <label className="egs-choice">
-                        <input
-                          type="checkbox"
-                          data-testid="spark-egs"
-                          checked={online}
-                          onChange={e => setOnlineChoice(e.target.checked)}
-                        />
-                        联机游戏 · EGS
-                        {online && <small>创建时自动查找并准备本机服务</small>}
-                      </label>
-
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          style={{ fontSize: 11.5 }}
-                          onClick={() =>
-                            setNewSparkBrief(
-                              '深海荧光潜艇寻宝，贴近鱼雷触发极限擦弹，按空格释放超频声呐把敌弹完美弹反轰向深海克拉肯巨兽'
-                            )
-                          }
-                        >
-                          弹反首领战：深渊荧光潜艇
-                        </button>
-                        <button
-                          type="button"
-                          style={{ fontSize: 11.5 }}
-                          onClick={() =>
-                            setNewSparkBrief(
-                              '赛博棱镜魔法弹球破阵，接球瞬间按空格打出烈焰重扣引爆炸药晶砖，三选一分裂多球击败主核'
-                            )
-                          }
-                        >
-                          物理弹球破阵：赛博棱镜扣杀
-                        </button>
-                        <button
-                          type="button"
-                          style={{ fontSize: 11.5 }}
-                          onClick={() =>
-                            setNewSparkBrief('古风剑仙铸剑音律对决，三轨迎击星拍识破半空变轨假动作，攒满狂热双倍连斩')
-                          }
-                        >
-                          假动作音游：太虚剑律连斩
-                        </button>
-                        <button
-                          type="button"
-                          style={{ fontSize: 11.5 }}
-                          onClick={() =>
-                            setNewSparkBrief(
-                              '竖屏单手星际机甲幸存者，自动索敌配合环绕飞刃割草吸晶，升级三选一天降落雷决战母舰'
-                            )
-                          }
-                        >
-                          竖屏肉鸽割草：星际幸存者
-                        </button>
-                        <button
-                          type="button"
-                          style={{ fontSize: 11.5 }}
-                          onClick={() =>
-                            setNewSparkBrief(
-                              '夜色古堡侠盗潜行夺宝，躲入树丛隐身并投掷声波诱饵引开扇形视线守卫，夺取三枚秘宝逃脱'
-                            )
-                          }
-                        >
-                          视野潜行博弈：夜影声波盗宝
-                        </button>
-                        <button
-                          type="button"
-                          style={{ fontSize: 11.5 }}
-                          onClick={() =>
-                            setNewSparkBrief(
-                              '做一个 3D 熔炉剑卫立体圣域世界，无敌帧冲刺唤醒四座圣坛获赐福，迎战红圈蓄力曜石巨像首领'
-                            )
-                          }
-                        >
-                          3D 立体首领战：熔炉巨像圣域
-                        </button>
-                      </div>
-
-                      <div className="spark-choices" data-testid="spark-choices">
-                        {SPARK_CHOICE_GROUPS.map(group => {
-                          const off = group.key === 'animation' && sparkIs3d;
-                          return (
-                            <div
-                              key={group.key}
-                              className="spark-choice-row"
-                              role="radiogroup"
-                              aria-label={group.label}
-                              aria-describedby={group.key === 'animation' ? 'spark-animation-hint' : undefined}
-                            >
-                              <span className="spark-choice-label">{group.label}</span>
-                              <div className="spark-choice-options">
-                                {group.options.map(([value, text]) => (
-                                  <button
-                                    key={value}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={creationChoices[group.key] === value}
-                                    data-testid={`spark-choice-${group.key}-${value}`}
-                                    className={`spark-choice ${creationChoices[group.key] === value ? 'active' : ''}`}
-                                    disabled={creatingGame || off}
-                                    onClick={() => setSparkChoices(prev => ({ ...prev, [group.key]: value }))}
-                                  >
-                                    {off && value === 'auto' ? '模型动作' : text}
-                                  </button>
-                                ))}
-                                {group.key === 'dimension' &&
-                                  sparkChoices.dimension === 'auto' &&
-                                  newSparkBrief.trim() && (
-                                    <span
-                                      className="spark-choice-dimension"
-                                      data-testid="spark-dimension-hint"
-                                      aria-live="polite"
-                                    >
-                                      按描述选择 {sparkIs3d ? '3D' : '2D'}
-                                    </span>
-                                  )}
-                                {group.key === 'animation' && (
-                                  <span
-                                    id="spark-animation-hint"
-                                    className="spark-choice-hint"
-                                    data-testid="spark-animation-hint"
-                                    aria-live="polite"
-                                  >
-                                    {animationHint}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {sparkIs3d && byokStatus && (!byokStatus.modelService || byokStatus.autoFill3dModels) && (
-                        <div
-                          data-testid="spark-model-service"
-                          style={{
-                            display: 'flex',
-                            gap: 8,
-                            alignItems: 'center',
-                            fontSize: 12,
-                            color: 'var(--gold-text)'
-                          }}
-                        >
-                          <span style={{ flex: 1 }}>
-                            {byokStatus.modelService
-                              ? `已打开自动生成：游戏做好后，${byokStatus.modelService.name} 会生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。`
-                              : 'Agent 可直接用代码建模，按主体造型设计曲面、材质和动作。需要外部建模服务时可另行设置。'}
-                          </span>
-                          <button type="button" style={{ fontSize: 11.5 }} onClick={openModelServiceSettings}>
-                            去设置
-                          </button>
-                        </div>
-                      )}
-
-                      {newSparkFiles.length > 0 && (
-                        <div className="attachment-grid">
-                          {newSparkFiles.map((f, i) => (
-                            <span key={i} className="att-chip">
-                              {f.name}
-                              <button
-                                type="button"
-                                style={{ border: 'none', background: 'transparent', padding: '0 4px' }}
-                                onClick={() => setNewSparkFiles(list => list.filter((_, idx) => idx !== i))}
-                              >
-                                ✕
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {sparkError && !creatingGame && (
-                        <div
-                          data-testid="spark-error"
-                          role="alert"
-                          style={{
-                            fontSize: 12.5,
-                            lineHeight: 1.5,
-                            color: 'var(--rose-alert)',
-                            whiteSpace: 'pre-wrap'
-                          }}
-                        >
-                          {sparkError}
-                        </div>
-                      )}
-
-                      {creatingGame && (
-                        <BuildView
-                          testId="spark-progress-banner"
-                          build={buildById(pendingBuilds.create?.id)}
-                          startedAt={pendingBuilds.create?.startedAt}
-                          now={clockNow}
-                          fallback="正在读取你的描述和参考素材…"
-                          hint={`${createTiming}可以关掉这个窗口，构建会继续，顶栏会显示它的进度；写好后会自动打开新游戏。`}
-                          onStop={requestStop}
-                          onWatch={watchCreation}
-                          modelName={modelName}
-                        />
-                      )}
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <label
-                          style={{
-                            cursor: 'pointer',
-                            padding: '7px 12px',
-                            borderRadius: 8,
-                            fontSize: 12.5,
-                            background: 'var(--bg-elevated)',
-                            border: '1px solid var(--border-subtle)'
-                          }}
-                        >
-                          添加参考图 / 短视频（可选）
-                          <input
-                            type="file"
-                            hidden
-                            multiple
-                            accept="image/*,video/*"
-                            onChange={async e => {
-                              const files = Array.from(e.target.files || []);
-                              e.target.value = '';
-                              const read = await Promise.all(files.map(fileToAttachment));
-                              setNewSparkFiles(prev => [...prev, ...read]);
-                            }}
-                          />
-                        </label>
-
-                        {sparkStage === 'form' && (
-                          <button
-                            type="button"
-                            className="btn-outline"
-                            data-testid="spark-options"
-                            onClick={() => setSparkStage('choose')}
-                            disabled={creatingGame || !newSparkBrief.trim()}
-                          >
-                            更多方式
-                          </button>
-                        )}
-                        <button
-                          type="submit"
-                          data-testid="new-spark-submit"
-                          className="btn-primary"
-                          disabled={creatingGame || !newSparkBrief.trim() || sparkStage === 'choose'}
-                          style={{ padding: '8px 18px' }}
-                        >
-                          {creatingGame ? '正在制作…' : sparkChoices.build === 'whole' ? '生成完整游戏' : '先做可玩版'}
-                        </button>
-                      </div>
-
-                      {sparkStage === 'form' && !creatingGame && (
-                        <div data-testid="first-play-timing" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          {createTiming}
-                        </div>
-                      )}
-                      {sparkStage === 'choose' && !creatingGame && (
-                        <div className="spark-modes" data-testid="spark-modes" role="group" aria-label="生成方式">
-                          <button
-                            type="button"
-                            className="spark-mode"
-                            data-testid="spark-mode-quick"
-                            onClick={() => void handleCreateFromSpark()}
-                          >
-                            <strong>一键生成</strong>
-                            <span data-testid="spark-timing">{createTiming}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="spark-mode"
-                            data-testid="spark-mode-guided"
-                            onClick={() => void startGuidedCreation()}
-                          >
-                            <strong>分步选择</strong>
-                            <span>
-                              先出游戏设定文档，再依次选美术风格（5 张样图）、主角（3 版）、其他主要角色、核心玩法（3 到
-                              5 种）和音乐（3 首试听），最后按你的选择生成游戏。每一步都能补充文字或上传图片。
-                            </span>
-                          </button>
-                          <button type="button" className="spark-modes-back" onClick={() => setSparkStage('form')}>
-                            ← 返回修改描述
-                          </button>
-                        </div>
-                      )}
-                    </form>
-                  </>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                      自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
-                      <code>.exml</code>，迁入原版贴图并在当前项目的引擎上试玩。
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <input
-                        type="text"
-                        className="field-input"
-                        placeholder="输入本地白鹭 5 项目文件夹路径（如 D:\EgretProjects\StarFighter_v5）"
-                        value={migratePath}
-                        onChange={e => setMigratePath(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        disabled={migrating || !migratePath.trim()}
-                        onClick={async () => {
-                          await handleImportEgret5({ sourcePath: migratePath.trim() });
-                          setNewSparkModal(false);
-                        }}
-                        style={{ whiteSpace: 'nowrap' }}
-                      >
-                        {migrating ? '迁移中…' : '导入目录'}
-                      </button>
-                    </div>
-                    <div className="migrate-demo-grid">
-                      <button
-                        type="button"
-                        className="migrate-demo-card"
-                        disabled={migrating}
-                        onClick={async () => {
-                          await handleImportEgret5({ demoPreset: 'star-wing' });
-                          setNewSparkModal(false);
-                        }}
-                      >
-                        <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
-                          一键体验：《雷霆星翼》Egret 5.2 样板
-                        </strong>
-                        <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                          自动迁入原版战机贴图并升维为擦弹+完美弹反首领战
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        className="migrate-demo-card"
-                        disabled={migrating}
-                        onClick={async () => {
-                          await handleImportEgret5({ demoPreset: 'gold-claw' });
-                          setNewSparkModal(false);
-                        }}
-                      >
-                        <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>
-                          一键体验：《黄金星钩》EUI 样板
-                        </strong>
-                        <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                          剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={migrating || !migratePath.trim()}
+                  onClick={async () => {
+                    await handleImportEgret5({ sourcePath: migratePath.trim() });
+                    newGame.close();
+                  }}
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  {migrating ? '迁移中…' : '导入目录'}
+                </button>
+              </div>
+              <div className="migrate-demo-grid">
+                <button
+                  type="button"
+                  className="migrate-demo-card"
+                  disabled={migrating}
+                  onClick={async () => {
+                    await handleImportEgret5({ demoPreset: 'star-wing' });
+                    newGame.close();
+                  }}
+                >
+                  <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
+                    一键体验：《雷霆星翼》Egret 5.2 样板
+                  </strong>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                    自动迁入原版战机贴图并升维为擦弹+完美弹反首领战
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="migrate-demo-card"
+                  disabled={migrating}
+                  onClick={async () => {
+                    await handleImportEgret5({ demoPreset: 'gold-claw' });
+                    newGame.close();
+                  }}
+                >
+                  <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>一键体验：《黄金星钩》EUI 样板</strong>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                    剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告
+                  </span>
+                </button>
+              </div>
+            </div>
+          }
+        />
       )}
 
       {/* MODAL 2: Quick Spark Capsule (`Alt + Space`) + Instant Capsule Box */}
@@ -8312,10 +7903,7 @@ export default function App() {
                 }
               : null
           }
-          onNewGame={() => {
-            setCreateModalTab('spark');
-            setNewSparkModal(true);
-          }}
+          onNewGame={() => newGame.show()}
           onOpenProject={openProjectFromPanel}
           onFork={(id, title) => void handleForkProject(id, title)}
           onRename={renameProject}
@@ -8721,6 +8309,7 @@ export default function App() {
       <BuildNotices
         notices={buildQueue.notices}
         onDismiss={buildQueue.dismiss}
+        onOpenBrief={newGame.watch.onOpenBrief}
         onOpenProject={openProjectFromPanel}
         onOpenQueue={() => setQueueOpen(true)}
       />

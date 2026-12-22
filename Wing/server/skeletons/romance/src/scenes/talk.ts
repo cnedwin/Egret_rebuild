@@ -69,7 +69,7 @@ export function registerTalk(wing: WingContext): void {
       game.rect(W / 2, H / 2, W, H, 0x22223b);
       game.circle(W * 0.2, H * 0.4, 100, person?.color ?? 0x9a8c98);
       game.text(person?.name ?? '', { x: W * 0.2, y: H * 0.4 + 116, size: 26, align: 'center', bold: true });
-      affection = game.text('', { x: W * 0.2, y: H * 0.4 + 154, size: 16, align: 'center', color: 0xf2e9e4 });
+      affection = game.text('', { x: W * 0.2, y: H * 0.4 + 154, size: 16, align: 'center', color: 0xf2e9e4, retainLastText: true });
       game.rect(BOX_X, H * 0.24, 540, 150, 0x4a4e69);
       line = game.text('', { x: BOX_X - 250, y: H * 0.24 - 56, size: 22, color: 0xf2e9e4 });
     },

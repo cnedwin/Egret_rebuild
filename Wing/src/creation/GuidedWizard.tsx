@@ -1,64 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState, useEffect } from 'react';
-import { fileToAttachment } from '../workbench/documents';
-
-/** What the creator picks for a new game; `auto` leaves it to the description. */
-export interface SparkChoices {
-  dimension: 'auto' | '2d' | '3d';
-  orientation: 'auto' | 'landscape' | 'portrait';
-  animation: 'auto' | 'static' | 'frames' | 'bones' | 'spine';
-  /** The core of the game first, and the rest step by step from the co-director's desk; or the whole game at once. */
-  build: 'core' | 'whole';
-}
-
-/** The picks the new-game window offers, as groups of buttons. */
-export const SPARK_CHOICE_GROUPS: { key: keyof SparkChoices; label: string; options: [string, string][] }[] = [
-  {
-    key: 'dimension',
-    label: '维度',
-    options: [
-      ['auto', '自动'],
-      ['2d', '2D'],
-      ['3d', '3D']
-    ]
-  },
-  {
-    key: 'orientation',
-    label: '画面',
-    options: [
-      ['auto', '自动'],
-      ['landscape', '横屏 16:9'],
-      ['portrait', '竖屏 9:16']
-    ]
-  },
-  {
-    key: 'animation',
-    label: '主角动画',
-    options: [
-      ['auto', '自动'],
-      ['static', '静态图'],
-      ['frames', '四态序列帧'],
-      ['bones', '白鹭龙骨'],
-      ['spine', 'Spine（第三方）']
-    ]
-  },
-  {
-    key: 'build',
-    label: '搭建',
-    options: [
-      ['core', '先做核心玩法'],
-      ['whole', '一次做完整个游戏']
-    ]
-  }
-];
-
-export const ANIMATION_HINTS: Record<SparkChoices['animation'], string> = {
-  auto: '由 Agent 按玩法选择。动作丰富、需要换装或表情的角色，建议选白鹭龙骨。',
-  static: '主角使用一张静态图，适合只需平移、旋转或缩放的角色。',
-  frames: '按待机、移动等状态切换序列帧，适合逐帧绘制的角色。',
-  bones: '白鹭龙骨支持动作叠加、表情和换装，可在「复古」模式继续编辑。',
-  spine: 'Spine 4.3 使用独立播放器。请核对授权。RSDK 原生打包须另配游戏入口。'
-};
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { GuidedUnsent, SparkChoices } from './ideas';
+import { PictureButton, PicturesUnseen, PictureZoom } from './Pictures';
+import type { NewGame } from './useNewGame';
 
 /** The steps of a guided creation, as the workbench shows them; the last writes the game. */
 type GuidedStepKey = 'doc' | 'style' | 'hero' | 'cast' | 'mode' | 'music' | 'build';
@@ -81,6 +25,8 @@ interface GuidedStepState {
   uploads: GuidedOption[];
   picked: string | null;
   notes: string;
+  /** Whether an AI that reads only words offered the step, and so saw none of the pictures it goes by. */
+  unseen?: boolean;
 }
 
 interface GuidedPerson {
@@ -92,9 +38,14 @@ interface GuidedPerson {
 export interface GuidedDraft {
   id: string;
   brief: string;
+  choices: Partial<Pick<SparkChoices, 'dimension' | 'orientation' | 'animation'>> & {
+    build: SparkChoices['build'];
+    egs?: true;
+  };
   doc: { title: string; text: string; hero: GuidedPerson; others: GuidedPerson[] } | null;
   docConfirmed: boolean;
   docNotes: string;
+  docUnseen: boolean;
   docUploads: GuidedOption[];
   briefUploads: GuidedOption[];
   steps: Record<GuidedOptionStep, GuidedStepState>;
@@ -151,7 +102,7 @@ export const GUIDED_STEPS: { key: GuidedStepKey; label: string; title: string; h
     label: '生成游戏',
     title: '按你的选择生成游戏',
     hint: '确认下面的设定。AI 会按它们编写可玩的游戏，选定的图片和音乐都会用上。',
-    wait: 'AI 正在按你选定的设定编写游戏，通常要几分钟，复杂的可能二十多分钟；写好后会自动打开新游戏。'
+    wait: 'AI 正在按你选定的设定做游戏。'
   }
 ];
 
@@ -169,114 +120,124 @@ function guidedNeighbour(step: GuidedStepKey, draft: GuidedDraft, by: 1 | -1): G
   return GUIDED_ORDER[Math.max(0, Math.min(GUIDED_ORDER.length - 1, at))];
 }
 
+/** The options of a step, with the creator's own pictures; the document and the game have none. */
+const stateOf = (draft: GuidedDraft, step: GuidedStepKey) =>
+  step === 'doc' || step === 'build' ? null : draft.steps[step];
+
 /** The option a step has settled on, one of the creator's own pictures included. */
 function guidedChosen(draft: GuidedDraft, step: GuidedOptionStep) {
   const state = draft.steps[step];
   return [...state.options, ...state.uploads].find(option => option.id === state.picked) ?? null;
 }
 
+/** The writing of a design document: edits made on another one, by its name or its text, are of a document that is gone. */
+const writingOf = ({ title, text }: { title: string; text: string }) => `${title}\n${text}`;
+
+/** The step of a guided creation the creator is on: the one they left it on, or the first that is not settled. */
+export function guidedStepIn(draft: GuidedDraft, unsent: GuidedUnsent | null): GuidedStepKey {
+  const open = firstOpenGuidedStep(draft);
+  const left = GUIDED_ORDER.find(step => step === unsent?.view && !draft.skipped.includes(step));
+  return left && GUIDED_ORDER.indexOf(left) <= GUIDED_ORDER.indexOf(open) ? left : open;
+}
+
+/**
+ * What the creator has in hand on the step they are on: what they left unsent, so far as the creation still has it,
+ * and else what it holds. An option offered anew since, or a document written anew, is gone.
+ */
+function inHand(draft: GuidedDraft, unsent: GuidedUnsent | null) {
+  const view = guidedStepIn(draft, unsent);
+  const state = stateOf(draft, view);
+  const taken = [...(state?.options ?? []), ...(state?.uploads ?? [])].find(option => option.id === unsent?.selected);
+  // The words the AI offered the step by, which are no longer to be used.
+  const used = state?.notes ?? (view === 'doc' ? draft.docNotes : '');
+  const kept = draft.doc ?? { title: '', text: '' };
+  const { title, text } = unsent?.doc?.of === writingOf(kept) ? unsent.doc : kept;
+  return {
+    view,
+    state,
+    selected: taken?.id ?? state?.picked ?? null,
+    notes: unsent?.notes[view] ?? used,
+    used,
+    title,
+    text
+  };
+}
+
 /**
  * A guided creation, step by step: the design document, then a pick from what the AI offers for the art style, the
  * main character, the other main characters, the core play and the music, then the game. At each step the creator may
- * write what they want changed or add pictures and have the AI offer again. `call` sends a request, showing `running`
- * while the AI works when it is given what the creator waits for.
+ * write what they want changed or add pictures and have the AI offer again. What they have not sent is kept with the
+ * idea, so the window may be closed and the page reloaded at any step.
  */
 export function GuidedWizard({
+  game,
   draft,
-  busy,
-  running,
-  call,
-  onBuilt,
-  onDiscard
+  timing,
+  running
 }: {
+  game: NewGame;
   draft: GuidedDraft;
-  busy: boolean;
-  running: React.ReactNode;
-  call: (path: string, body: unknown, wait?: string) => Promise<any>;
-  onBuilt: (data: any) => void;
-  onDiscard: () => void;
+  /** How long the game takes to make. */
+  timing: string;
+  /** The AI at work, under what the creator waits for; null while it is not. */
+  running: ((wait: string) => ReactNode) | null;
 }) {
-  const opening = firstOpenGuidedStep(draft);
-  const [view, setView] = useState<GuidedStepKey>(opening);
-  const [selected, setSelected] = useState<string | null>(
-    opening === 'doc' || opening === 'build' ? null : draft.steps[opening].picked
-  );
-  const [notes, setNotes] = useState(
-    opening === 'doc' ? draft.docNotes : opening === 'build' ? '' : draft.steps[opening].notes
-  );
-  const [docTitle, setDocTitle] = useState(draft.doc?.title ?? '');
-  const [docText, setDocText] = useState(draft.doc?.text ?? '');
-  const [error, setError] = useState('');
+  const { id, unsent, failed } = game.idea!;
+  const { view, state, selected, notes, used, title, text } = inHand(draft, unsent);
+  // A pick is on its way to the server: a second click would go on from the next step.
+  const picking = useRef(false);
+  // The creator goes on with words the AI has not offered the step by: they are asked what becomes of them.
+  const [asking, setAsking] = useState(false);
   // A picture the creator opened to look at closely.
   const [zoomed, setZoomed] = useState<GuidedOption | null>(null);
-  useEffect(() => {
-    if (!zoomed) return;
-    const close = (e: KeyboardEvent) => e.key === 'Escape' && setZoomed(null);
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [zoomed]);
-  const base = `/api/guided/${draft.id}`;
+  const busy = running !== null;
   const step = GUIDED_STEPS.find(item => item.key === view)!;
-  const optionStep = view !== 'doc' && view !== 'build' ? (view as GuidedOptionStep) : null;
-  const state = optionStep ? draft.steps[optionStep] : null;
   const pictureStep = view === 'style' || view === 'hero' || view === 'cast';
+  const [anew, byWords] = view === 'doc' ? ['重写一遍', '按补充重写'] : ['换一批', '按补充重新生成'];
+  const again = notes.trim() ? byWords : anew;
   const furthest = GUIDED_ORDER.indexOf(firstOpenGuidedStep(draft));
+  // All below the title is replaced by another step, or by the AI at work: at the keyboard they go on from the title.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), [view, busy]);
 
-  // What a step shows when it is opened or offered anew: its pick, the creator's words and the document.
-  const show = (next: GuidedStepKey, from: GuidedDraft) => {
-    setView(next);
-    setSelected(next === 'doc' || next === 'build' ? null : from.steps[next].picked);
-    setNotes(next === 'doc' ? from.docNotes : next === 'build' ? '' : from.steps[next].notes);
-    setDocTitle(from.doc?.title ?? '');
-    setDocText(from.doc?.text ?? '');
-    setError('');
+  const keep = (by: Partial<GuidedUnsent>) =>
+    game.keepUnsent({ view, selected, notes: unsent?.notes ?? {}, doc: unsent?.doc ?? null, ...by });
+  const write = (words: string) => {
+    setAsking(false);
+    keep({ notes: { ...unsent?.notes, [view]: words } });
   };
-  const send = async (path: string, body: unknown, wait?: string) => {
-    setError('');
-    try {
-      return await call(path, body, wait);
-    } catch (err: any) {
-      setError(err?.message || '请求失败');
-      return null;
-    }
+  const edit = (by: { title?: string; text?: string }) =>
+    keep({ doc: { title, text, of: draft.doc ? writingOf(draft.doc) : '', ...by } });
+  const show = (next: GuidedStepKey) => {
+    setAsking(false);
+    keep({ view: next, selected: null });
   };
-  const offerAgain = async () => {
-    const doc = view === 'doc' ? { doc: { title: docTitle, text: docText } } : {};
-    const data = await send(`${base}/generate`, { step: view, notes, ...doc }, step.wait);
-    if (data) show(view, data.draft);
+  const offerAgain = () => {
+    setAsking(false);
+    game.offer({ step: view, notes, ...(view === 'doc' && { doc: { title, text } }) });
   };
   const goOn = async () => {
-    let next = draft;
-    if (view === 'doc') {
-      const data = await send(`${base}/pick`, { step: 'doc', doc: { title: docTitle, text: docText } });
-      if (!data) return;
-      next = data.draft;
-    } else if (optionStep) {
-      const data = await send(`${base}/pick`, { step: optionStep, option: selected });
-      if (!data) return;
-      next = data.draft;
-    }
+    if (picking.current) return;
+    picking.current = true;
+    const doc = view === 'doc';
+    const next = await game.pick(doc ? { step: view, doc: { title, text } } : { step: view, option: selected });
+    picking.current = false;
+    if (!next) return;
     const following = guidedNeighbour(view, next, 1);
-    show(following, next);
-    if (following !== 'build' && following !== 'doc' && !next.steps[following].options.length) {
-      const wait = GUIDED_STEPS.find(item => item.key === following)!.wait;
-      const data = await send(`${base}/generate`, { step: following }, wait);
-      if (data) show(following, data.draft);
-    }
+    // The step is settled: words to it that were not used are not asked after again.
+    const { [view]: _, ...others } = unsent?.notes ?? {};
+    setAsking(false);
+    keep({ view: following, selected: null, notes: others, ...(doc && { doc: null }) });
+    if (stateOf(next, following)?.options.length === 0) game.offer({ step: following });
   };
-  const addPictures = async (files: File[]) => {
-    if (!files.length) return;
-    const attachments = await Promise.all(files.map(fileToAttachment));
-    await send(`${base}/upload`, { step: view, attachments });
-  };
-  const build = async () => {
-    const data = await send(`${base}/build`, {}, step.wait);
-    if (data) onBuilt(data);
+  const confirm = () => {
+    if (notes.trim() && notes.trim() !== used.trim()) setAsking(true);
+    else void goOn();
   };
 
   const card = (option: GuidedOption) => {
     const active = selected === option.id;
-    const pick = () => !busy && setSelected(option.id);
+    const pick = () => keep({ selected: option.id });
     return (
       <div
         key={option.id}
@@ -337,7 +298,7 @@ export function GuidedWizard({
     );
   };
 
-  const summary = (label: string, chosen: GuidedOption | null, extra?: React.ReactNode) => (
+  const summary = (label: string, chosen: GuidedOption | null, extra?: ReactNode) => (
     <div className="guided-summary-row">
       <span className="guided-summary-label">{label}</span>
       {chosen?.imageUrl && <img src={chosen.imageUrl} alt={chosen.name} />}
@@ -363,7 +324,7 @@ export function GuidedWizard({
               key={item.key}
               className={`${item.key === view ? 'active' : ''} ${settled ? 'done' : ''} ${skipped ? 'skipped' : ''}`}
             >
-              <button type="button" disabled={!reachable} onClick={() => show(item.key, draft)}>
+              <button type="button" disabled={!reachable} onClick={() => show(item.key)}>
                 {skipped ? '–' : settled ? '✓' : index + 1} {item.label}
                 {skipped ? '（无）' : ''}
               </button>
@@ -373,30 +334,38 @@ export function GuidedWizard({
       </ol>
 
       <div className="guided-head">
-        <h3>{step.title}</h3>
-        <p>{step.hint}</p>
+        <h3 ref={heading} tabIndex={-1}>
+          {step.title}
+        </h3>
+        <p>
+          {step.hint}
+          {view === 'build' && !busy && timing}
+        </p>
       </div>
 
-      {busy ? (
-        running
+      {running ? (
+        running(step.wait)
       ) : (
         <>
+          {(state ? state.unseen : view === 'doc' && draft.docUnseen) && (
+            <PicturesUnseen what="这一步" again={`点「${again}」`} />
+          )}
           {view === 'doc' && draft.doc && (
             <div className="guided-doc">
               <input
                 data-testid="guided-doc-title"
                 className="field-input"
-                value={docTitle}
+                value={title}
                 maxLength={24}
-                onChange={e => setDocTitle(e.target.value)}
+                onChange={e => edit({ title: e.target.value })}
                 aria-label="游戏名"
               />
               <textarea
                 data-testid="guided-doc-text"
                 className="field-textarea"
                 rows={14}
-                value={docText}
-                onChange={e => setDocText(e.target.value)}
+                value={text}
+                onChange={e => edit({ text: e.target.value })}
                 aria-label="设定文档"
               />
               <div className="guided-cast-line">
@@ -467,27 +436,16 @@ export function GuidedWizard({
                     ? '补充要求（可选）：比如「加一个灯塔」「节奏再紧张一些」'
                     : '补充要求（可选）：比如「主角换成女孩」「颜色再明亮一些」'
                 }
+                aria-label="补充要求"
                 value={notes}
-                onChange={e => setNotes(e.target.value)}
+                onChange={e => write(e.target.value)}
               />
               <div className="guided-extra-actions">
-                <label className="guided-upload">
-                  上传参考图
-                  <input
-                    type="file"
-                    hidden
-                    multiple
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    data-testid="guided-upload"
-                    onChange={async e => {
-                      const files = Array.from(e.target.files || []);
-                      e.target.value = '';
-                      await addPictures(files);
-                    }}
-                  />
-                </label>
+                <PictureButton testId="guided-upload" onFiles={files => void game.addPictures(files, view)}>
+                  {game.readingPictures ? '正在读取图片…' : '上传参考图'}
+                </PictureButton>
                 <button type="button" data-testid="guided-again" onClick={offerAgain}>
-                  {view === 'doc' ? '按补充重写' : '按补充重新生成'}
+                  {again}
                 </button>
               </div>
             </div>
@@ -495,37 +453,36 @@ export function GuidedWizard({
         </>
       )}
 
-      {error && !busy && (
+      {failed && (
         <div className="guided-error" role="alert" data-testid="guided-error">
-          {error}
+          {failed.why}
+        </div>
+      )}
+      {asking && !busy && (
+        <div className="spark-ask" role="group" aria-label="你写的要求还没用上" data-testid="guided-ask">
+          <span>你写的要求还没用上。</span>
+          <button type="button" autoFocus data-testid="guided-ask-again" onClick={offerAgain}>
+            按它重做这一步
+          </button>
+          <button type="button" data-testid="guided-ask-next" onClick={() => void goOn()}>
+            不用了，下一步
+          </button>
         </div>
       )}
 
-      {zoomed?.imageUrl && (
-        <div
-          className="guided-zoom"
-          role="dialog"
-          aria-label={zoomed.name}
-          data-testid="guided-zoom"
-          onClick={() => setZoomed(null)}
-        >
-          <img src={zoomed.imageUrl} alt={zoomed.name} />
-          <span>
-            {zoomed.name}
-            {zoomed.desc ? `：${zoomed.desc}` : ''}（点击任意处或按 Esc 关闭）
-          </span>
-        </div>
-      )}
+      {zoomed?.imageUrl && <PictureZoom picture={zoomed} onClose={() => setZoomed(null)} />}
 
       <div className="guided-nav">
-        <button
-          type="button"
-          disabled={busy || view === 'doc'}
-          onClick={() => show(guidedNeighbour(view, draft, -1), draft)}
-        >
+        <button type="button" disabled={busy || view === 'doc'} onClick={() => show(guidedNeighbour(view, draft, -1))}>
           ← 上一步
         </button>
-        <button type="button" className="guided-discard" disabled={busy} onClick={onDiscard}>
+        <button
+          type="button"
+          className="guided-discard"
+          data-testid="guided-discard"
+          disabled={busy}
+          onClick={() => game.askToGiveUp(id)}
+        >
           放弃分步创作
         </button>
         {view === 'build' ? (
@@ -534,7 +491,7 @@ export function GuidedWizard({
             className="btn-primary"
             data-testid="guided-build"
             disabled={busy || !draft.ready}
-            onClick={build}
+            onClick={() => game.make()}
           >
             按这些设定生成游戏
           </button>
@@ -543,8 +500,8 @@ export function GuidedWizard({
             type="button"
             className="btn-primary"
             data-testid="guided-next"
-            disabled={busy || (view === 'doc' ? !docText.trim() : !selected)}
-            onClick={goOn}
+            disabled={busy || (view === 'doc' ? !text.trim() : !selected)}
+            onClick={confirm}
           >
             确认，下一步 →
           </button>

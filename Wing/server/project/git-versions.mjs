@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { referenceGuard } from '../design-folder.mjs';
 import {
   changed,
   decode,
@@ -144,6 +145,7 @@ async function state({ root, meta }) {
 }
 
 async function paths({ cwd, prefix }) {
+  const guard = referenceGuard(cwd);
   const seen = new Set();
   const check = measure();
   const selected = [];
@@ -155,6 +157,7 @@ async function paths({ cwd, prefix }) {
         const info = await maybeStat(target);
         if (info) {
           if (!info.isFile() || info.nlink !== 1 || (await fs.realpath(target)) !== target) throw unsafe();
+          if (guard.sizes.has(info.size)) guard.check(file, await fs.readFile(target));
         } else if (!xy.includes('D')) throw changed();
         return info?.size ?? 0;
       })

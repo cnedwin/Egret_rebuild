@@ -3,8 +3,8 @@
  * The pictures an agent is shown, made small. Codex keeps every picture a session is shown in the session's log: a
  * playtest's seven screenshots after every playtest, and the game's style picture (often a few megabytes of PNG) with
  * every request. The logs of December 2026's builds grew to between 130 and 577 MB, and Codex crashed with its stack
- * overflowed. An agent is now shown a JPEG of each picture, at most 960 pixels on its longer side, at quality 80; the
- * creator keeps the pictures as they were taken.
+ * overflowed. An agent is now shown a JPEG of each PNG, at most 960 pixels on its longer side, at quality 80, and a JPEG
+ * or a WebP as it is; the creator keeps the pictures as they were taken.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';

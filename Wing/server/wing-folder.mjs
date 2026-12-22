@@ -13,6 +13,7 @@
  * - `live/`, the players' reports (`live-insights.mjs`);
  * - `models/`, the code of the models made in the design dialog (`model-design.mjs`);
  * - `film/`, the pictures and clips of the game's last builds (`build-film.mjs`), which never ship;
+ * - `steps/`, what was asked for each milestone of the game and what came of it (`step-cards.mjs`), which never ships;
  * - `journal.md` (`game-studio.mjs`), `health.json` (`game-health.mjs`), `revisions.json` (`play-preview.mjs` and
  *   `memory-engine.mjs`) and the memory's `bible.md`, `chat.json`, `genes.json`, `pins.json` and `sparks.json`.
  *
@@ -25,7 +26,7 @@ import path from 'node:path';
 export const SCRATCH_DIR = '.wing/scratch';
 
 /** The folders of `.wing/` that are Wing's own. */
-export const WING_OWN_FOLDERS = ['studio', 'shots', 'backups', 'live', 'models', 'film'];
+export const WING_OWN_FOLDERS = ['studio', 'shots', 'backups', 'live', 'models', 'film', 'steps'];
 
 /** The files of `.wing/` that are Wing's own. */
 export const WING_OWN_FILES = [

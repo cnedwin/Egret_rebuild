@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { strToU8 } from 'fflate';
+import { referenceGuard } from './design-folder.mjs';
 import { pictureSize, projectOnly, shippedAssets } from './art-weight.mjs';
 import { decodePngToRgba, encodeRgbaToPng, packRgbaSpritesToAtlas, rasterizeSvgToRgba } from './atlas-baker.mjs';
 import { assignWechatStages } from './weapp-loading.mjs';
@@ -98,6 +99,7 @@ function modelFiles(source, bytes) {
 
 // Bake only the files that ship. No changes to the project, even when it is an installed template.
 export function wechatAssets(projectDir, slots, files, layout, convertedImages, available, loading) {
+  const guard = referenceGuard(projectDir);
   const shipped = shippedAssets(projectDir);
   const slotMap = Object.create(null);
   const refs = [];
@@ -123,6 +125,7 @@ export function wechatAssets(projectDir, slots, files, layout, convertedImages, 
     if (!available.has('assets/' + source) || projectOnly(source) || /^atlas-0\.(png|json)$/.test(source)) continue;
     let name = source;
     let bytes = fs.readFileSync(path.join(projectDir, 'assets', source));
+    guard.check('assets/' + source, bytes);
     let doc;
     if (/\.svg$/i.test(source)) {
       const sprite = rasterizeSvgToRgba(bytes.toString('utf8'), 128, 128);

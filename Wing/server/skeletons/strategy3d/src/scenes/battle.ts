@@ -54,7 +54,7 @@ export function registerBattle(wing: WingContext<Play3DGame>): void {
         align: 'center',
         bold: true
       });
-      const count = game.text('', { x: W / 2, y: 86, size: 22, align: 'center' });
+      const count = game.text('', { x: W / 2, y: 86, size: 22, align: 'center', retainLastText: true });
       const show = () => {
         count.text = `${attackers} : ${defenders}`;
         // Soldiers fall as the men they stand for do.

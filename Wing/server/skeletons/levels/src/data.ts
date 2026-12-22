@@ -12,7 +12,7 @@ const LEVELS: Level[] = [
       '#.####.####..#',
       '#..o....x....#',
       '#.##..e...##.#',
-      '#....o...o..G#',
+      '#....o...o.#G#',
       '##############'
     ]
   },
@@ -31,11 +31,15 @@ const LEVELS: Level[] = [
   }
 ];
 
-/** Fills the state from the tables, as a new game starts. */
+/**
+ * Fills the state from the tables, as a new game starts. A rule test hands it the rows and numbers written here:
+ * `loadData({ table: (_id, rows) => rows, tune: (_key, value) => value })`.
+ */
 export function loadData(wing: WingContext): void {
   state.levels = wing.table<Level>('levels', LEVELS).map(row => ({ ...row, map: [...row.map] }));
   state.level = 0;
   state.lives = wing.tune('lives', 3);
+  state.speed = wing.tune('speed', 4);
   state.score = 0;
   state.picked = 0;
   state.outcome = 'playing';

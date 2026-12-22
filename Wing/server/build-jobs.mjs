@@ -49,8 +49,8 @@ export class BuildEnded extends Error {
 
 /** Refused: a build already works on the project. */
 export class BuildBusy extends Error {
-  constructor(job) {
-    super(`这个项目正在构建（${job.title || '进行中'}），等它完成或先停止它`);
+  constructor(job, message = `这个项目正在构建（${job.title || '进行中'}），等它完成或先停止它`) {
+    super(message);
     this.name = 'BuildBusy';
     this.code = 'BUILD_RUNNING';
     this.job = job;
@@ -247,7 +247,14 @@ export function remainingMinutes({ index, through, firstAt, currentAt }, now) {
   return Math.max(1, Math.round(left / 60000));
 }
 
-const KINDS = { create: '新游戏', edit: '修改', guided: '分步创作', heal: '自愈修复' };
+const KINDS = {
+  create: '新游戏',
+  edit: '修改',
+  guided: '分步创作',
+  brief: '开工说明',
+  looks: '目标画面',
+  heal: '自愈修复'
+};
 /** The states of a build at work: it holds its project, and Wing keeps it running. */
 const RUNNING = new Set(['running', 'stopping', 'paused']);
 /** The states a new game's build may be resumed from, when its working folder is still there. */
@@ -336,12 +343,22 @@ export class BuildJobs {
       }
       this.jobs.set(job.id, job);
     }
+    // A build taken up by one that was cut off before the folder became a game is there to be taken up again. It had
+    // counted as carried on, and its folder, with every step built in it, was cleared away.
+    for (const job of this.jobs.values()) {
+      const by = this.jobs.get(job.resumedBy);
+      if (by?.state === 'interrupted' && !by.projectId) {
+        job.resumedBy = '';
+        changed = true;
+      }
+    }
     if (changed) this.save();
   }
 
   /**
    * Whether a new game's build may be taken up again: it was interrupted, stalled or failed, and the folder its agent
-   * worked in is still there with its plan and no project made of it.
+   * worked in is still there with no project made of it, and with its plan, in the folder or as Wing last held it: an
+   * agent writes the file anew by removing it first.
    */
   resumable(job) {
     const dir = job?.checkpoint?.kind === 'create' ? job.checkpoint.dir : null;
@@ -351,7 +368,7 @@ export class BuildJobs {
         !job.resumedBy &&
         dir &&
         studioFolder(dir) &&
-        fs.existsSync(path.join(dir, 'plan.json'))
+        (fs.existsSync(path.join(dir, 'plan.json')) || (job.checkpoint.plan && fs.existsSync(dir)))
     );
   }
 
@@ -429,6 +446,8 @@ export class BuildJobs {
       sessionBytes: 0,
       checkpoint: null,
       resumedBy: '',
+      // The page of a game not begun yet that this build wrote (`game-brief.mjs`), for a creator who went elsewhere.
+      briefId: '',
       shots: []
     });
     this.jobs.set(job.id, job);
@@ -472,7 +491,8 @@ export class BuildJobs {
           state: stopped ? 'stopped' : 'failed',
           error: stopped ? '' : plainLine(error?.message || String(error)).slice(0, 400)
         });
-        throw stopped && !(error instanceof BuildStopped) ? new BuildStopped() : error;
+        if (!stopped) throw error;
+        throw Object.assign(error instanceof BuildStopped ? error : new BuildStopped(), { build: this.snapshot(job) });
       }
     });
   }
@@ -594,7 +614,7 @@ export class BuildJobs {
     return 'build';
   }
 
-  finish(job, { state, error = '', projectId, title } = {}) {
+  finish(job, { state, error = '', projectId, title, briefId } = {}) {
     if (!RUNNING.has(job.state)) return;
     const at = this.now();
     job.state = state;
@@ -603,6 +623,7 @@ export class BuildJobs {
     job.error = error;
     if (projectId) job.projectId = projectId;
     if (title) job.title = plainLine(title).slice(0, 80);
+    if (briefId) job.briefId = briefId;
     if (state === 'done') {
       job.stage = 'finish';
       job.stages.finish ??= at;
@@ -789,6 +810,7 @@ export class BuildJobs {
       kind: job.kind,
       kindName: KINDS[job.kind] || job.kind,
       projectId: job.projectId,
+      briefId: job.briefId || null,
       title: job.title,
       state: job.state,
       startedAt: job.startedAt,

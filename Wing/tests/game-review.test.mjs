@@ -20,7 +20,8 @@ import {
 import { studioGuidance } from '../server/engine-knowledge.mjs';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
 import { reviewShot } from '../server/visual-review.mjs';
-import { runStudio } from '../server/game-studio.mjs';
+import { measuredLines, runStudio } from '../server/game-studio.mjs';
+import { playtestLine } from '../server/studio-replies.mjs';
 
 function folder(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-review-'));
@@ -81,6 +82,48 @@ test("a reviewer's answer is read, the most serious first, and the serious issue
   assert.match(prompt, /1\. \.wing\/a\.png: after the game played itself\n2\. \.wing\/b\.png: before any input/);
   assert.match(prompt, /- Not yet ready for players: 新手引导 \(no hints\)\./);
   assert.match(prompt, /Change nothing\./);
+});
+
+test('a reviewer is given what Wing measured, and what it cannot tell is told apart from what is wrong', () => {
+  // The rule tests, what they measured, the frames and the game playing itself: the numbers a card promises are held
+  // to them, and pictures alone had left most of those lines to guess at.
+  const measured = measuredLines(
+    {
+      files: ['tests/tide.test.ts'],
+      passed: 3,
+      failed: [{ name: '第三次涨潮更快' }],
+      balance: [{ policy: 'strong', runs: 1000, wins: 0.61 }],
+      slices: [{ policy: 'lazy', step: '拾贝壳', runs: 1000, wins: 0 }]
+    },
+    { fps: 58 }
+  );
+  assert.deepEqual(measured, [
+    'Rule tests: 3 passed, 1 failed (第三次涨潮更快).',
+    'They measured: {"policy":"strong","runs":1000,"wins":0.61}; {"policy":"lazy","step":"拾贝壳","runs":1000,"wins":0}.',
+    'Frames per second while Wing played: 58.'
+  ]);
+  // Of a long game, what was measured of the milestone under review comes first and is not cut off.
+  const slices = Array.from({ length: 30 }, (_, at) => ({ step: `第 ${at + 1} 步`, policy: 'lazy', runs: 9 }));
+  const [, told] = measuredLines({ files: ['x'], passed: 1, failed: [], slices }, null, { step: '第 30 步' });
+  assert.match(told, /^They measured: \{"step":"第 30 步"/);
+  assert.equal(told.match(/"policy"/g).length, 16);
+  assert.deepEqual(measuredLines({ error: '没有运行' }, null), ['The rule tests could not run: 没有运行']);
+  assert.deepEqual(measuredLines(null, null), []);
+  const asked = reviewPrompt({ brief: '拾贝壳', shots: [], measured });
+  assert.match(asked, /What Wing measured of this build:\n- Rule tests: 3 passed/);
+  assert.match(asked, /"untold": \["a line you were asked to check and have nothing to tell by/);
+  assert.match(recheckPrompt({ issues: [], shots: [], measured }), /What Wing measured of this build:/);
+  assert.doesNotMatch(reviewPrompt({ brief: '拾贝壳', shots: [] }), /What Wing measured of this build/);
+
+  const answer = { verdict: '能玩', issues: [], untold: ['最后一次涨潮有多快：没有拍到。', '', 7] };
+  const review = readReview('```json\n' + JSON.stringify(answer) + '\n```');
+  assert.deepEqual(review, { verdict: '能玩', issues: [], untold: ['最后一次涨潮有多快：没有拍到。'] });
+  assert.deepEqual(seriousIssues(review), []);
+  assert.equal(
+    reviewLine(review),
+    '- **独立评审**：能玩（没有发现问题）。还有 1 条说好的，手上的材料判断不了：最后一次涨潮有多快：没有拍到'
+  );
+  assert.equal('untold' in readReview('```json\n{ "verdict": "能玩", "issues": [] }\n```'), false);
 });
 
 test('the 3D composition reaches both reviews even with more pictures than fit', () => {
@@ -168,14 +211,14 @@ test('after its playtests a new game is reviewed, polished, played again and re-
   assert.match(reviews[0].prompt, /Not yet ready for players: 中英双语/);
   // The builder polished the blocker and the major, not the minors, and the game was played again to see it.
   const polish = asked.find(prompt => /^An independent reviewer/.test(prompt));
-  assert.ok(asked[0].endsWith(guidance.prototype.text));
+  assert.equal(asked[0], 'task', 'the turn that plans is sent no checks');
   assert.ok(asked.some(prompt => prompt.endsWith(guidance.delivery.text)));
   for (const prompt of [reviews[0].prompt, polish, reviews[1].prompt]) {
     assert.ok(prompt.endsWith(guidance.delivery.text));
     assert.match(prompt, /polish-[a-z-]+/);
     assert.match(prompt, /\*\*Replay\.\*\*/);
   }
-  assert.deepEqual(outcome.guideChecks, [...guidance.prototype.checks, ...guidance.delivery.checks]);
+  assert.deepEqual(outcome.guideChecks, guidance.delivery.checks);
   assert.match(polish, /The shop button does nothing/);
   assert.doesNotMatch(polish, /coin sound/);
   assert.deepEqual(plays, [1, 2]);
@@ -224,6 +267,130 @@ test('an edit that builds no milestone is not reviewed', async t => {
   assert.equal(outcome.ok, true, outcome.error);
   assert.equal(reviewed, 0);
   assert.equal(outcome.review, undefined);
+});
+
+for (const [round, asked, says] of [
+  ['playtest', /^PLAYTEST/, /AI 看过截图后去改，没有改成，已放回修改前的样子/],
+  ['polish', /^An independent reviewer/, /AI 按评审打磨到一半停了，已放回打磨之前的样子/]
+])
+  test(`a ${round} fix that broke off halfway is taken back, and the game is delivered as it was tested`, async t => {
+    const dir = folder(t);
+    const shot = path.join(dir, 'shot.png');
+    fs.writeFileSync(shot, 'png');
+    const main = path.join(dir, 'src', 'main.ts');
+    const whole = 'wingPlay({ setup() {} });\n';
+    let turns = 0;
+    const run = async prompt => {
+      if (!turns++) {
+        fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+        fs.writeFileSync(main, whole);
+        fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '集市', slots: [] }));
+        return { ok: true, text: '做好了', session: 's' };
+      }
+      if (!asked.test(prompt)) return { ok: true, text: 'DONE', session: 's' };
+      fs.writeFileSync(main, 'wingPlay({ setup() {');
+      fs.writeFileSync(path.join(dir, 'src', 'half.ts'), 'export const half =');
+      return { ok: false, error: '没有在限定时间内写完', session: 's' };
+    };
+    const said = [];
+    const outcome = await runStudio({
+      dir,
+      task: 'task',
+      kind: 'codex',
+      run,
+      report: (phase, message) => said.push(message),
+      review: async () => ({ ok: true, text: ANSWER }),
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ shots: [{ name: '4-autoplay.png', says: 'played', file: shot }], errors: [], fps: 60 }),
+      previewId: 'taken-back',
+      rounds: 1
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+    assert.equal(fs.readFileSync(main, 'utf8'), whole);
+    assert.ok(!fs.existsSync(path.join(dir, 'src', 'half.ts')));
+    assert.ok(said.some(line => /这一轮没有改成，已放回之前的样子：没有在限定时间内写完/.test(line)));
+    assert.match([playtestLine(outcome.playtests), reviewLine(outcome.review)].join('\n'), says);
+    // The reviewer's findings stand, for nothing was done about them.
+    assert.equal(outcome.review.issues.length, 4);
+    assert.equal(outcome.review.polished, undefined);
+  });
+
+test('a late fix that leaves a data file nobody can read is taken back, and the game is not lost to a comma', async t => {
+  const dir = folder(t);
+  const shot = path.join(dir, 'shot.png');
+  fs.writeFileSync(shot, 'png');
+  const main = path.join(dir, 'src', 'main.ts');
+  const table = JSON.stringify({ towns: { rows: [{ id: 't1', price: 3 }] } });
+  const whole = 'wingPlay({ setup(game) { game.table("towns"); } });\n';
+  let turns = 0;
+  const said = [];
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run: async prompt => {
+      if (!turns++) {
+        fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+        fs.writeFileSync(main, whole);
+        fs.writeFileSync(path.join(dir, 'tables.json'), table);
+        fs.writeFileSync(path.join(dir, 'wing.game.json'), JSON.stringify({ title: '集市', slots: [] }));
+        return { ok: true, text: '做好了', session: 's' };
+      }
+      if (!/^An independent reviewer/.test(prompt)) return { ok: true, text: 'DONE', session: 's' };
+      // It says that it is done, and it is not: one comma too many, and the whole game had been refused for it.
+      fs.writeFileSync(path.join(dir, 'tables.json'), '{ "towns": { "rows": [{ "id": "t1", "price": 5 },] } }');
+      return { ok: true, text: '价格调好了', session: 's' };
+    },
+    report: (phase, message) => said.push(message),
+    review: async () => ({ ok: true, text: ANSWER }),
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ shots: [{ name: '4-autoplay.png', says: 'played', file: shot }], errors: [], fps: 60 }),
+    previewId: 'one-comma',
+    rounds: 1
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  assert.equal(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'), table);
+  assert.ok(
+    said.some(line => /这一轮没有改成，已放回之前的样子：.*tables\.json/.test(line)),
+    said.join('\n')
+  );
+  assert.equal(outcome.review.polished, undefined);
+  assert.ok(!outcome.answers.includes('价格调好了'));
+});
+
+test('rows asked for to fill the plan are taken back when they leave a table nobody can read', async t => {
+  const dir = folder(t);
+  const table = JSON.stringify({ towns: { rows: [{ id: 't1' }] } });
+  const plan = { scale: { text: '三座城', counts: { towns: 3 } }, milestones: [{ title: '集市', build: '逛集市' }] };
+  const asked = [];
+  const outcome = await runStudio({
+    dir,
+    task: 'task',
+    kind: 'codex',
+    run: async prompt => {
+      asked.push(prompt);
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+      if (asked.length === 1) write('plan.json', JSON.stringify(plan));
+      else if (/plan\.json's scale says/.test(prompt))
+        write('tables.json', '{ "towns": { "rows": [{ "id": "t1" },] } }');
+      else if (/^MILESTONE 1/.test(prompt)) {
+        write('src/main.ts', 'wingPlay({ setup(game) { game.table("towns"); } });\n');
+        write('tables.json', table);
+        write('wing.game.json', JSON.stringify({ title: '集市', slots: [] }));
+      }
+      return { ok: true, text: 'DONE', session: 's' };
+    },
+    review: async () => ({ ok: true, text: ANSWER }),
+    checkEngine: async () => ({ problems: [], checked: true }),
+    playtest: async () => ({ skipped: true }),
+    previewId: 'three-towns',
+    rounds: 0
+  });
+  assert.equal(outcome.ok, true, outcome.error);
+  // It was asked to mend the table first, and did not.
+  assert.ok(asked.some(prompt => /^tables\.json is no longer valid JSON/.test(prompt)));
+  assert.equal(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8'), table);
 });
 
 for (const final of ['checked', 'skipped', 'unreadable'])
@@ -408,4 +575,18 @@ test('a fresh reviewer can compare the actual prior play and keep the cue named 
   assert.match(asked[1].prompt, /Check again: red sail/);
   for (const { prompt } of asked) assert.match(prompt, /沿海岸找灯塔/);
   assert.doesNotMatch(asked[1].prompt, /不看灯塔/);
+});
+
+test('an unreadable list of findings is not a clean review, and booleans are not issue numbers', () => {
+  assert.equal(readReview('{"issues":["the game freezes"]}'), null);
+  const issues = readReview(ANSWER).issues.slice(0, 1);
+  const checked = readRecheck('{"fixed":[true],"open":[]}', issues);
+  assert.deepEqual(checked.unsure, issues);
+  assert.doesNotMatch(reviewLine({ issues, recheck: checked, polished: 1 }), /重要问题都已解决/);
+  assert.equal(readRecheck('{"fixed":[1],"open":[],"new":["crash"]}', issues), null);
+  const conflict = readRecheck('{"fixed":[1],"open":[{"n":1,"why":"Still frozen."}]}', issues);
+  assert.deepEqual(conflict.fixed, []);
+  assert.equal(conflict.open[0].why, 'Still frozen.');
+  const many = [...Array(12).fill({ issue: 'cosmetic', severity: 'minor' }), issues[0]];
+  assert.equal(readReview(JSON.stringify({ issues: many })).issues[0].severity, 'blocker');
 });

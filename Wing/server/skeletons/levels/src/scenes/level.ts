@@ -1,126 +1,103 @@
-// A level: walls from the level's map, the player, pickups, hazards, patrolling enemies and the goal. The player moves
-// with the arrows, WASD or by holding the pointer. The core milestone makes the player, the enemies and the levels
-// the game's own: a jump and gravity for a platformer, shots for a shooter, pushes for a puzzle.
+// A level on the stage: its walls, the player, the pickups, hazards and enemies, and the goal, drawn from the board in
+// the state. It reads where the player heads, from the arrows, WASD or the pointer held, has the rules play the moment,
+// and shows and sounds what came of it. The core milestone makes the player, the enemies and the levels the game's own:
+// a jump and gravity for a platformer, shots for a shooter, pushes for a puzzle, each in the rules first, then drawn.
 import type { PlayGame, PlayText, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { steer } from '../autoplay.ts';
-import { hurt, pickUp, reachGoal } from '../rules.ts';
-import { currentLevel, state } from '../state.ts';
+import { loadData } from '../data.ts';
+import { startLevel, step } from '../rules.ts';
+import { currentLevel, state, type Thing } from '../state.ts';
 import { H, W } from '../stage.ts';
 
-interface Enemy {
-  body: Sprite;
-  dir: number;
-}
-
 export function registerLevel(wing: WingContext): void {
-  let player: Sprite | null = null;
-  let start = { x: 0, y: 0 };
-  let pickups: Sprite[] = [];
-  let hazards: Sprite[] = [];
-  let enemies: Enemy[] = [];
-  let goal: Sprite | null = null;
-  let walls: ReturnType<PlayGame['tiles']> | null = null;
-  let hud: PlayText | null = null;
-  let safeFor = 0;
+  // Where the board lies on the stage: its top left corner, and the size of a tile.
+  let left = 0;
+  let top = 0;
   let size = 32;
+  /** What shows each thing that moves or goes. */
+  let sprites = new Map<Thing, Sprite>();
+  let hud: PlayText | null = null;
 
   wing.scenes.register('level', {
     label: '关卡',
     icon: '🎮',
     setup(game: PlayGame, w: WingContext) {
+      // The creator may open this screen from Wing's list after a game has ended: the next one starts.
+      if (state.outcome !== 'playing') loadData(w);
       const level = currentLevel();
       if (!level) {
         void w.scenes.goto('end');
         return;
       }
-      pickups = [];
-      hazards = [];
-      enemies = [];
-      const rows = level.map;
-      const columns = Math.max(...rows.map(row => row.length));
-      size = Math.floor(Math.min(W / columns, (H - 56) / rows.length));
-      const left = (W - columns * size) / 2;
-      const top = 48 + (H - 48 - rows.length * size) / 2;
-      walls = game.tiles(
-        rows.map(row => row.replace(/[^#]/g, '.')),
+      startLevel();
+      const { map, player, pickups, hazards, enemies, goal } = state.board;
+      const columns = Math.max(...map.map(row => row.length));
+      size = Math.floor(Math.min(W / columns, (H - 56) / map.length));
+      left = (W - columns * size) / 2;
+      top = 48 + (H - 48 - map.length * size) / 2;
+      game.tiles(
+        map.map(row => row.replace(/[^#]/g, '.')),
         { size, x: left, y: top, colors: { '#': 0x3d405b } }
       );
-      rows.forEach((row, r) => {
-        [...row].forEach((cell, c) => {
-          const x = left + (c + 0.5) * size;
-          const y = top + (r + 0.5) * size;
-          if (cell === 'P') start = { x, y };
-          if (cell === 'o') pickups.push(game.circle(x, y, size * 0.2, 0xf2cc8f));
-          if (cell === 'x') hazards.push(game.rect(x, y, size * 0.7, size * 0.7, 0xe07a5f));
-          if (cell === 'e') enemies.push({ body: game.rect(x, y, size * 0.6, size * 0.6, 0x9b5de5), dir: 1 });
-          if (cell === 'G') goal = game.rect(x, y, size * 0.8, size * 0.8, 0x81b29a);
-        });
-      });
-      player = w.tag(game.rect(start.x, start.y, size * 0.6, size * 0.6, 0xf4f1de), {
-        id: 'player',
-        label: '主角',
-        role: 'player',
-        tunableKeys: ['speed']
-      });
-      hud = game.text('', { x: 16, y: 10, size: 20 });
+      const square = ({ x, y, half }: Thing, color: number) =>
+        game.rect(left + x * size, top + y * size, half * 2 * size, half * 2 * size, color);
+      for (const hazard of hazards) square(hazard, 0xe07a5f);
+      if (goal) square(goal, 0x81b29a);
+      sprites = new Map();
+      for (const pickup of pickups) {
+        const { x, y, half } = pickup;
+        sprites.set(pickup, game.circle(left + x * size, top + y * size, half * size, 0xf2cc8f));
+      }
+      for (const enemy of enemies) sprites.set(enemy, square(enemy, 0x9b5de5));
+      sprites.set(
+        player,
+        w.tag(square(player, 0xf4f1de), { id: 'player', label: '主角', role: 'player', tunableKeys: ['speed'] })
+      );
+      hud = game.text('', { x: 16, y: 10, size: 20, retainLastText: true });
       game.text(level.name, { x: W - 16, y: 10, size: 20, align: 'right' });
-      safeFor = 1;
     },
     update(seconds: number, game: PlayGame, w: WingContext) {
-      if (!player || !walls) return;
-      const speed = w.tune('speed', 4) * size;
+      const { player, enemies } = state.board;
+      state.speed = w.tune('speed', state.speed);
       let move = game.keys.axis();
       if (game.pointer.down) {
-        const dx = game.pointer.x - player.x;
-        const dy = game.pointer.y - player.y;
+        const dx = game.pointer.x - (left + player.x * size);
+        const dy = game.pointer.y - (top + player.y * size);
         const length = Math.hypot(dx, dy);
         if (length > 4) move = { x: dx / length, y: dy / length };
       }
-      // While Wing checks the game, it plays itself: toward the pickups, then the goal.
-      if (w.autoplay) move = steer(player, pickups.length ? pickups : goal ? [goal] : [], seconds, game);
-      player.x += move.x * speed * seconds;
-      const pushX = walls.pushOut(player);
-      if (pushX) player.x += pushX.x;
-      player.y += move.y * speed * seconds;
-      const pushY = walls.pushOut(player);
-      if (pushY) player.y += pushY.y;
+      // While Wing checks the game, it plays itself: to the pickups, then the goal.
+      if (w.autoplay) move = steer(state.board, () => game.random.next());
 
-      for (const enemy of enemies) {
-        enemy.body.x += enemy.dir * speed * 0.5 * seconds;
-        if (walls.pushOut(enemy.body)) {
-          enemy.dir = -enemy.dir;
-          enemy.body.x += enemy.dir * 2;
-        }
-      }
-      const picked = game.hits(player, pickups);
-      if (picked) {
-        pickups = pickups.filter(entry => entry !== picked);
-        game.burst(picked.x, picked.y, { color: 0xf2cc8f, count: 8 });
-        game.remove(picked);
+      const { picked, hurt, goal } = step(seconds, move);
+      for (const pickup of picked) {
+        const sprite = sprites.get(pickup);
+        if (!sprite) continue;
+        game.burst(sprite.x, sprite.y, { color: 0xf2cc8f, count: 8 });
+        game.remove(sprite);
         game.sfx.play('coin');
-        pickUp();
         w.emitEvent('hit', '拾取');
       }
-      safeFor -= seconds;
-      const danger = game.hits(player, [...hazards, ...enemies.map(enemy => enemy.body)]);
-      if (danger && safeFor <= 0) {
+      if (hurt) {
         game.flash(0xe07a5f);
         game.sfx.play('hurt');
         w.emitEvent('miss', '受伤');
-        safeFor = 1;
-        player.x = start.x;
-        player.y = start.y;
-        if (hurt()) void w.scenes.goto('end');
       }
-      if (goal && game.overlaps(player, goal) && w.scenes.current === 'level') {
+      if (goal) {
         game.sfx.play('win');
         w.emitEvent('milestone', '到达终点');
-        reachGoal();
-        goal = null;
-        void w.scenes.goto(state.outcome === 'won' ? 'end' : 'level');
+      }
+      for (const thing of [player, ...enemies]) {
+        const sprite = sprites.get(thing);
+        if (!sprite) continue;
+        sprite.x = left + thing.x * size;
+        sprite.y = top + thing.y * size;
       }
       if (hud) hud.text = `第 ${state.level + 1}/${state.levels.length} 关 · 命 ${state.lives} · 分 ${state.score}`;
+      // Last, as a change of screen ends the sprites of this one.
+      if (state.outcome !== 'playing') void w.scenes.goto('end');
+      else if (goal) void w.scenes.goto('level');
     }
   });
 }

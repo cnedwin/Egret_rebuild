@@ -747,6 +747,8 @@ function interruptedHome(t) {
   fs.utimesSync(dir, old, old);
   const copy = path.join(gamesRoot, 'studio-editcopy1');
   fs.mkdirSync(path.join(copy, 'src'), { recursive: true });
+  // The page the game was begun from (`game-brief.mjs`).
+  fs.mkdirSync(path.join(home, 'briefs', 'b-0123456789ab'), { recursive: true });
   const at = Date.now() - 60_000;
   fs.writeFileSync(
     path.join(home, 'builds.json'),
@@ -778,7 +780,8 @@ function interruptedHome(t) {
             skeleton: null,
             milestones: PLAN.milestones.map(milestone => milestone.title),
             through: 2,
-            built: ['海湾与拾贝']
+            built: ['海湾与拾贝'],
+            briefId: 'b-0123456789ab'
           }
         },
         {
@@ -828,6 +831,8 @@ test('a new game Wing was closed while building is taken up from its folder and 
   assert.equal(resumed.status, 200, resumed.error);
   assert.ok(resumed.bundle && resumed.workspace && Array.isArray(resumed.projects));
   const id = resumed.project.id;
+  // The page the game was begun from is gone with it, or the creator would be asked to look at it still.
+  assert.deepEqual(fs.readdirSync(path.join(home, 'briefs')), []);
   // The folder became the project, and the milestone left was built as 继续搭建 builds it.
   assert.equal(fs.existsSync(dir), false);
   assert.ok(fs.existsSync(path.join(wing.gamesRoot, id, 'wing.project.json')));
@@ -861,6 +866,89 @@ test('a new game Wing was closed while building is taken up from its folder and 
   const again = await wing.call('/api/builds/build-interrupted-create/resume', {});
   assert.equal(again.status, 409);
   assert.equal(again.code, 'BUILD_NOT_RESUMABLE');
+});
+
+test('a build cut off while it wrote is taken up with what can be read, and is a game whatever the next step comes to', async t => {
+  const { home, dir } = interruptedHome(t);
+  // Wing was killed while the second step wrote the table, with the plan taken away to be written anew.
+  const half = '{ "shells": { "label": "贝壳", "rows": [{ "id": "conch" }, { "id":';
+  fs.writeFileSync(path.join(dir, 'tables.json'), half);
+  fs.rmSync(path.join(dir, 'plan.json'));
+  fs.mkdirSync(path.join(dir, 'tests'));
+  fs.writeFileSync(
+    path.join(dir, 'tests', 'bay.test.ts'),
+    "import test from 'node:test';\ntest('the bay is wide', () => {});\n"
+  );
+  const kept = JSON.parse(fs.readFileSync(path.join(home, 'builds.json'), 'utf8'));
+  Object.assign(kept.builds[0].checkpoint, { plan: JSON.stringify(PLAN), building: '潮汐与结局' });
+  fs.writeFileSync(path.join(home, 'builds.json'), JSON.stringify(kept));
+  // Every turn from here on fails for the account's quota.
+  const wing = await startWing(t, STUDIO_CODEX(fakeAgent(t, 'codex', { FAKE_AGENT_MODE: 'fail' })), { home });
+
+  const resumed = await wing.call('/api/builds/build-interrupted-create/resume', {});
+  assert.equal(resumed.status, 502);
+  assert.match(resumed.error, /^游戏已经建好，做好了前 1 步。搭建第 2 步「潮汐与结局」没有完成，因为 AI 不可用/);
+  assert.doesNotMatch(resumed.error, /继续这次制作/);
+  const { recent } = await wing.call('/api/builds');
+  const job = recent.find(build => build.kind === 'create' && build.id !== 'build-interrupted-create');
+  assert.deepEqual([job.state, job.resumable], ['failed', false]);
+  assert.equal(recent.find(build => build.id === 'build-interrupted-create').resumable, false);
+
+  // The game is there, with its first step, and what of the table was written lies by for the step that puts it right.
+  const game = path.join(wing.gamesRoot, job.projectId);
+  const text = name => fs.readFileSync(path.join(game, name), 'utf8');
+  assert.equal(text('.wing/unread/tables.json'), half);
+  assert.deepEqual(JSON.parse(text('tables.json')), {});
+  assert.match(text(JOURNAL_FILE), /tables\.json could not be read as JSON[^\n]*\.wing\/unread/);
+  const opened = await wing.call(`/api/projects/${job.projectId}`);
+  assert.deepEqual(
+    opened.project.plan.milestones.map(step => [step.title, step.done, step.failed]),
+    [
+      ['海湾与拾贝', true, undefined],
+      ['潮汐与结局', false, '做到一半中断了']
+    ]
+  );
+  const told = opened.chat.find(message => message.role === 'assistant').text;
+  assert.match(told, /这部分只查过引擎接口、跑过规则测试，没有试玩，也没有请评审看过/);
+  assert.match(told, /tables\.json 中断时写坏了，读不出来，先空着/);
+  assert.match(told, /规则测试\*\*：1 个全部通过/);
+  const { health } = await wing.call(`/api/projects/${job.projectId}/health`);
+  assert.deepEqual([health.tests.passed, health.playtest, health.review], [1, null, null]);
+});
+
+test('a build taken up by one that Wing was closed during can be taken up again, unless it was a game by then', t => {
+  for (const projectId of [null, 'bay']) {
+    const { home, dir } = interruptedHome(t);
+    const file = path.join(home, 'builds.json');
+    const { builds } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const first = builds.find(({ id }) => id === 'build-interrupted-create');
+    const again = { ...first, id: 'build-again', projectId, checkpoint: null };
+    Object.assign(first, { state: 'interrupted', resumedBy: again.id });
+    fs.writeFileSync(file, JSON.stringify({ builds: [first, again] }));
+    const jobs = new BuildJobs({ file });
+    assert.equal(jobs.resumable(jobs.jobs.get(first.id)), !projectId);
+    // Its folder is no longer cleared away with every step built in it.
+    assert.equal(jobs.keptFolders().has(path.basename(dir)), !projectId);
+  }
+});
+
+test('stopping a build that goes on from an interrupted one stops the step, and leaves the game', async t => {
+  const { home } = interruptedHome(t);
+  const agent = fakeAgent(t, 'codex', { FAKE_AGENT_STUDIO_PAUSE_MS: '60000' });
+  const wing = await startWing(t, STUDIO_CODEX(agent), { home });
+  const resuming = wing.call('/api/builds/build-interrupted-create/resume', {});
+  assert.ok(await eventually(() => agent.calls().length));
+  const [running] = wing.app.jobs.list().running;
+  assert.ok(running.projectId, 'the game is there while its next step is built');
+  wing.app.jobs.stop(running.id);
+  const stopped = await resuming;
+  assert.deepEqual([stopped.status, stopped.code], [409, 'BUILD_STOPPED']);
+  assert.match(stopped.error, /^已停止。游戏已经建好，做完的步骤都在/);
+  const { project } = await wing.call(`/api/projects/${running.projectId}`);
+  assert.deepEqual(
+    project.plan.milestones.map(step => step.done),
+    [true, false]
+  );
 });
 
 test('the build panel shows a paused build with what to do, and 继续这次制作 takes it on', { skip }, async t => {

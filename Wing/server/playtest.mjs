@@ -1500,7 +1500,9 @@ export function feelOf(report, moved = 0) {
 /**
  * What an AI is told of a playtest, with the pictures named as `names` gives them (paths, or attachments). With `edit`
  * the pictures are compared with the change the creator asked for rather than with a new game's description. With
- * `built` and `of`, the game holds only its first `built` milestones of `of`, and is judged as that.
+ * `built` and `of`, the game holds only its first `built` milestones of `of`, and is judged as that. Words that promise
+ * what is not there are built only for a game that is to be whole now: a new one with every milestone, or an edit that
+ * builds the last (`completing`).
  */
 export function describePlaytest(
   report,
@@ -1510,21 +1512,27 @@ export function describePlaytest(
     height = 540,
     names = report.shots?.map(shot => shot.file) || [],
     edit = false,
+    completing = false,
     built = 0,
-    of = 0
+    of = 0,
+    cards = false
   } = {}
 ) {
-  // The stand-ins of later milestones say what will come there: their words are wrong only once the game is whole.
-  const promised = built && built < of ? [] : report.promised || [];
+  // A plan without cards has stand-ins for its later milestones, which say what will come there: their words are wrong
+  // only once the game is whole. With cards (`hasCards`), each milestone brings its own screens and leaves none empty.
+  const partial = Boolean(built && built < of);
+  const promised = partial && !cards ? [] : report.promised || [];
   return [
     `PLAYTEST, round ${round}. ${seenLines(report, { width, height, names }).join('\n')}`,
     ...(promised.length
       ? [
           `Words on the screen that still tell the player of work to come: ${promised
             .map(seen => `「${seen.words}」 (${pictureOf(report, seen.where)})`)
-            .join(
-              ', '
-            )}. The game is to be whole now: build what they promise, or take them out with what leads to them. Words of the game's own story are not meant.`
+            .join(', ')}. ${
+            partial || (edit && !completing)
+              ? 'The player is told nothing of what is not there yet: take them out with what leads to them, and do not build it now.'
+              : 'The game is to be whole now: build what they promise, or take them out with what leads to them.'
+          } Words of the game's own story are not meant.`
         ]
       : []),
     edit
@@ -1754,7 +1762,7 @@ function feelLines(feel) {
 }
 
 /** What a playtest saw while the game played itself, and which systems of the plan it saw at work. */
-function selfPlayLines(autoplay, systems = []) {
+export function selfPlayLines(autoplay, systems = []) {
   if (!autoplay) return [];
   const moved = Object.entries(autoplay.series || {})
     .slice(0, 16)

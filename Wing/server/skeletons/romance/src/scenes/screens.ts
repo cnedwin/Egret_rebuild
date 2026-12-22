@@ -14,6 +14,8 @@ export function registerScreens(wing: WingContext): void {
     label: '标题',
     icon: '💌',
     setup(game: PlayGame, w: WingContext) {
+      // Returning from the pause menu bypasses the end screen. Every route through the title starts a fresh run.
+      loadData(w);
       game.rect(W / 2, H / 2, W, H, 0x22223b);
       game.text('心动选修课', { x: W / 2, y: H * 0.22, size: 56, align: 'center', bold: true });
       game.text(`${state.days} 天后的星空祭之前，认识一个人，把心意告诉她`, {
@@ -69,7 +71,6 @@ export function registerScreens(wing: WingContext): void {
         color: 0x9a8c98
       });
       game.button('再来一次', { x: W / 2, y: H * 0.82, width: 200, height: 56, color: 0xc9184a }, () => {
-        loadData(w);
         void w.scenes.goto('title');
       });
     }

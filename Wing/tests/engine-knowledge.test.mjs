@@ -12,6 +12,7 @@ import {
   genreRecipesFor,
   packEngineKnowledge,
   readEngineCards,
+  recipesFor,
   STUDIO_GUIDE_LIMIT,
   studioGuidance,
   writeEngineKnowledge
@@ -35,7 +36,8 @@ test('Wing matches CLI triggers for every shared card in a checkout and a packag
   const packedGuide = path.join(app, 'vendor', 'egret-knowledge', 'guide');
   assert.equal(JSON.parse(fs.readFileSync(path.join(packedGuide, 'cases.json'), 'utf8')).projects.length, 38);
   const workspace = temporary(t);
-  const copy = packed.writeEngineKnowledge(workspace, { brief: '音游' });
+  const copy = packed.writeEngineKnowledge(workspace, { recipes: packed.recipesFor({ brief: '音游' }) });
+  assert.deepEqual(copy.recipes, ['genre-rhythm']);
   assert.ok(copy.written.includes('guide/cases.json'));
   assert.ok(copy.written.some(name => name.startsWith('guide/cards/polish/')));
   assert.deepEqual(
@@ -65,6 +67,31 @@ test('Wing matches CLI triggers for every shared card in a checkout and a packag
       expected
     );
   }
+});
+
+test('the recipes named to a game are of its kind, then those its words name, and none for 3D by a word alone', () => {
+  const names = (brief, kinds, mode) => recipesFor({ brief, kinds, mode }).map(card => card.id);
+  // Its kind counts over a word that comes first: 三国 had made a tower defence a strategy game.
+  assert.deepEqual(names('三国题材的塔防', ['tower-defence']), ['genre-tower-defence', 'genre-tactics-strategy']);
+  // Of the skeleton it starts from when its words say nothing.
+  assert.deepEqual(names('一个人割一大片怪，打击感要强', [undefined, 'genre-survivors']), ['genre-survivors']);
+  assert.deepEqual(names('一个人割一大片怪，打击感要强', []), []);
+  assert.deepEqual(names('打击感要强', [], '3d'), ['genre-action-3d']);
+  // Wing's own kinds go by other names in the guide.
+  assert.deepEqual(names('', ['strategy']), ['genre-tactics-strategy']);
+  assert.deepEqual(
+    [names('', ['action']), names('', ['action'], '3d')],
+    [['genre-side-scroller'], ['genre-action-3d']]
+  );
+  assert.deepEqual([names('', ['shooter']), names('', ['shooter'], '3d')], [[], ['genre-action-3d']]);
+  assert.deepEqual(names('', ['driving']), ['genre-driving']);
+  assert.deepEqual(names('', ['collecting', '没有这一类', '']), []);
+  // The checks a game is sent go by the same, and an edit by the kind the game was saved with.
+  assert.match(
+    studioGuidance({ brief: '三国', genre: 'cards' }).prototype.text,
+    /<egret_engine_card id="genre-match-cards">/
+  );
+  assert.doesNotMatch(studioGuidance({ brief: '打击感要强' }).prototype.text, /genre-action-3d/);
 });
 
 test('Wing rewrites the selected release guide to files supplied for each mode or to the release online', t => {

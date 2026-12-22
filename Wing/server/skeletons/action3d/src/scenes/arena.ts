@@ -41,7 +41,7 @@ export function registerArena(wing: WingContext<Play3DGame>): void {
         const body = foeModel(wave.hp > 6).add(game, { x: Math.cos(angle) * 10, z: Math.sin(angle) * 10 });
         foes.push({ body, hp: wave.hp });
       }
-      hud = game.text('', { x: 16, y: 12, size: 20 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
       game.text(wave.name, { x: W - 16, y: 12, size: 20, align: 'right' });
       cooldown = 0;
       hurtFor = 1;

@@ -118,7 +118,7 @@ test('a long file is read in parts, each saying where the next begins', async t 
   assert.match(wide, /Line 1 of 1, its first 60000 of 70000 characters/);
 });
 
-test('the picture of a look goes with the next request and with no later one', async t => {
+test('the pictures of a request go with every question to a model, and that of a look with the next alone', async t => {
   const dir = folder(t);
   const asked = [];
   const look = async request => {
@@ -144,9 +144,10 @@ test('the picture of a look goes with the next request and with no later one', a
   assert.equal(result.ok, true);
   assert.deepEqual(asked, [{ model: 'src/knight.ts', views: ['front'], draw: 'clay' }, { model: 'src/broken.ts' }]);
   const pictures = byok.requests.map(({ attachments }) => attachments.map(({ name, mimeType }) => [name, mimeType]));
-  assert.deepEqual(pictures, [[['reference.png', 'image/png']], [['knight-ts.jpg', 'image/jpeg']], [], []]);
+  const given = ['reference.png', 'image/png'];
+  assert.deepEqual(pictures, [[given], [given, ['knight-ts.jpg', 'image/jpeg']], [given], [given]]);
   assert.equal(
-    byok.requests[1].attachments[0].dataUrl,
+    byok.requests[1].attachments[1].dataUrl,
     `data:image/jpeg;base64,${Buffer.from('src/knight.ts').toString('base64')}`
   );
   assert.match(

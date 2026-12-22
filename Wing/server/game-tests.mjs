@@ -74,13 +74,20 @@ function rewriteImports(code, file, dir) {
  * (its tables, its tuning, its data). A module that cannot be read stays a SyntaxError naming its line.
  */
 function copyForTests(dir) {
-  // The read permission must name the same physical directory as the child's cwd, including macOS /private/var.
-  const copy = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-')));
   const files = [
     ...filesUnder(dir, 'src'),
     ...filesUnder(dir, 'tests'),
     ...fs.readdirSync(dir).filter(name => name.endsWith('.json') && fs.statSync(path.join(dir, name)).isFile())
   ];
+  // A .ts and a .mjs with the same stem otherwise overwrite each other and only one runs.
+  const owners = new Map();
+  for (const file of files) {
+    const target = copyName(file);
+    if (owners.has(target)) throw new Error(`转成 JavaScript 后文件同名：${owners.get(target)}、${file}`);
+    owners.set(target, file);
+  }
+  // The read permission must name the same physical directory as the child's cwd, including macOS /private/var.
+  const copy = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-game-tests-')));
   for (const file of files) {
     const target = path.join(copy, copyName(file));
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -109,6 +116,13 @@ function yamlText(value) {
 }
 
 /**
+ * How many measurements of a report are kept, and how many of a lazy way to play: each milestone's tests play one, and
+ * those of a long plan had pushed out the later ones, which a reply then told as never tried.
+ */
+const MOST_MEASURED = 8;
+const MOST_LAZY = 24;
+
+/**
  * Reads Node's TAP report: how many passed and failed, and each failed test with its message, what it expected and
  * got, and where it is (`at`), in the game's own files when `root` is the copy that ran and `names` maps the copy's
  * names back. A suite that failed only because a test inside it did is not reported again; a file that could not
@@ -125,24 +139,32 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
   const slices = [];
   let passed = 0;
   let failures = 0;
+  let skipped = 0;
+  let todo = 0;
   for (let i = 0; i < lines.length; i++) {
     const measured = /^\s*# (balance|slice) (\{.*\})\s*$/.exec(lines[i]);
     if (measured) {
       const kept = measured[1] === 'balance' ? balance : slices;
       try {
         const value = JSON.parse(measured[2]);
-        if (kept.length < 8 && value && typeof value === 'object' && !Array.isArray(value)) kept.push(value);
+        const lazy = value?.policy === 'lazy';
+        const most = lazy ? MOST_LAZY : MOST_MEASURED;
+        const room = kept.filter(entry => (entry.policy === 'lazy') === lazy).length < most;
+        if (room && value && typeof value === 'object' && !Array.isArray(value)) kept.push(value);
       } catch {}
       continue;
     }
-    const summary = /^# (pass|fail) (\d+)$/.exec(lines[i]);
+    const summary = /^# (pass|fail|skipped|todo) (\d+)$/.exec(lines[i]);
     if (summary) {
-      if (summary[1] === 'pass') passed = Number(summary[2]);
-      else failures = Number(summary[2]);
+      const value = Number(summary[2]);
+      if (summary[1] === 'pass') passed = value;
+      if (summary[1] === 'fail') failures = value;
+      if (summary[1] === 'skipped') skipped = value;
+      if (summary[1] === 'todo') todo = value;
       continue;
     }
     const result = /^(\s*)not ok \d+ - (.+)$/.exec(lines[i]);
-    if (!result) continue;
+    if (!result || / # TODO(?: |$)/.test(result[2])) continue;
     const pad = result[1].length + 2;
     const fields = {};
     if (lines[i + 1]?.trim() === '---') {
@@ -178,7 +200,9 @@ export function readTap(text, { root = '', names = new Map() } = {}) {
   }
   return {
     passed,
-    failed: failures || failed.length ? failed : [],
+    failed: failures && !failed.length ? [{ name: '测试报告未列出失败详情', detail: '' }] : failed,
+    ...(skipped ? { skipped } : {}),
+    ...(todo ? { todo } : {}),
     ...(balance.length ? { balance } : {}),
     ...(slices.length ? { slices } : {})
   };
@@ -264,7 +288,11 @@ export function runGameTests(dir, { timeoutMs = GAME_TESTS_TIMEOUT_MS, node = pr
           lines.includes('ok 1 - ' + only.name) &&
           lines.includes('# tests 1');
       }
-      if (!read.passed && !read.failed.length) {
+      if (code !== 0 && !read.failed.length) {
+        finish({ ...read, error: code === null ? '测试进程中断' : `测试进程异常退出（退出码 ${code}）` });
+      } else if (!read.passed && !read.failed.length && (read.skipped || read.todo)) {
+        finish({ ...read, error: `测试没有运行：${read.skipped || 0} 个跳过，${read.todo || 0} 个待实现` });
+      } else if (!read.passed && !read.failed.length) {
         const said = out.trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
         finish({ passed: 0, failed: [], error: '测试没有运行：' + (said || '没有输出') });
       } else finish(read);
@@ -283,13 +311,30 @@ the view or Wing's hooks: keep the rules in modules that import no \`@egret/*\` 
 runs the tests after each milestone, with the game's files to read and nothing else, and sends you what failed.
 
 One of them is a balance test of the whole game, once the game can be played to an end. It plays the full content
-(every stage, level or encounter, not the first few) over a dozen seeds through the pure rules, with two policies of
-the game's own AI or autoplay: a strong one, and a casual one that plays as a new player does. It asserts the targets
-design.md's 验收 sets (how long a run lasts, how often each side wins, how a resource grows) and that the strong policy
-wins more than the casual one. It prints what it measured, a line for each policy, which Wing shows the creator first:
-\`t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, minutes: 4.2 }))\`. A test that
-measures part of the game, one stage or one fight, prints \`slice\` in place of \`balance\`; Wing shows it after the
-whole game's.
+(every stage, level or encounter, not the first few) through the pure rules, with two policies of the game's own AI or
+autoplay: a strong one, and a casual one that plays as a new player does. It asserts the targets design.md's 验收 sets
+(how long a run lasts, how often each side wins, how a resource grows) and that the strong policy does better than the
+casual one. In a game with a loss it wins more: a dozen seeds show it, but a game of luck, such as one of cards, needs a
+thousand runs or more. In a game without a loss it scores more or meets new things sooner; add no loss for the test's
+sake. Where nothing can be done well or badly, as with a wheel to spin, there are no two policies: test what the game
+promises, such as that every slice comes as often. All the tests together have a minute: a long game is measured in
+parts, each a \`slice\`.
+
+It prints what it measured, a line for each policy, which Wing shows the creator first:
+\`t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, minutes: 4.2 }))\`. \`wins\` is the
+share of the runs it won and \`score\` its mean score, each left out of a game that has none; name what else it measured
+in short Chinese (\`拾到: 8\`), as the creator reads it. A test that measures part of the game, one stage or one fight,
+prints \`slice\` in place of \`balance\`; Wing shows it after the whole game's. Wing holds \`minutes\` against how long
+plan.json says a run lasts (\`minutes.run\`: one run, one chapter or one day). Give the mean of one run as plan.json
+counts it, not of all its levels or days together, where the test plays a whole run of what there is so far, with how a
+minute was counted in \`note\` (每回合按 15 秒算), and leave it out where it plays less than a run.
+
+The card of a milestone in plan.json may name how one gets furthest without doing what the game is about, and how far at
+most (\`lazy\`). Play it as a policy of its own in the same test as the strong one, over the same seeds through the same
+rules, and compare the two: the test fails when the lazy one gets further than the card lets it. In a game without a
+loss, assert what it never gets. Print it as a \`slice\` with \`policy: 'lazy'\` and the milestone's title in \`step\`: no
+player plays so, and no run's length is read from it. Such a player can be tested only where the rules run without a
+stage: in a game of movement keep how things move, hit and are hit in the pure rules too, from the first milestone.
 `;
 
 /** What the agent is told of a game's tests: none written, or the ones that failed with what they expected. */
@@ -312,8 +357,9 @@ export function testsPrompt(result, { final = false } = {}) {
   return [
     `Wing ran the game's tests with \`node --test\` (${result.files.join(', ')})${final ? ' once more' : ''}: ${result.passed} passed, ${result.failed.length} failed.`,
     ...failures,
-    'Fix the rules where the game is wrong; change a test only where it asks for what design.md does not say. Reply with',
-    'one line in Chinese.'
+    "Fix the rules where the game is wrong; change a test only where it asks for what neither design.md nor a milestone's",
+    'card in plan.json says. Where the lazy way to play got too far, change the rules or the numbers, not how far the card',
+    'lets it get. Reply with one line in Chinese.'
   ].join('\n');
 }
 
@@ -322,60 +368,87 @@ export function testsWanted(result) {
   return Boolean(result && (result.error || !result.files.length || result.failed.length));
 }
 
-/**
- * What the balance tests leave unmeasured, as advice in `language` ('zh' for the creator, 'en' for the agent): no
- * measurement of the whole game, only slices of it; or the whole game played with one policy, or with none named.
- * Empty when the whole game was measured with two policies or more, or nothing was measured.
- */
-export function balanceAdvice(result, language = 'en') {
+/** A test run's measurements of the whole game and of parts of it; the lazy way of playing is never the whole game's. */
+export function measured(result) {
+  const lazy = entry => entry?.policy === 'lazy';
+  if (result?.error) return { whole: [], slices: [] };
   const whole = result?.balance ?? [];
   const slices = result?.slices ?? [];
-  const zh = language === 'zh';
+  return {
+    whole: whole.filter(entry => !lazy(entry)),
+    slices: [...whole.filter(lazy), ...slices.filter(lazy), ...slices.filter(entry => !lazy(entry))]
+  };
+}
+
+/**
+ * What the balance tests leave unmeasured, as the agent is advised: no measurement of the whole game, only slices of
+ * it; or the whole game played with one policy, or with none named. Empty when the whole game was measured with two
+ * policies or more, or nothing was measured. The creator writes no tests, and is not told.
+ */
+export function balanceAdvice(result) {
+  const { whole, slices } = measured(result);
   if (!whole.length) {
-    if (!slices.length) return '';
-    return zh
-      ? '只测了游戏的片段，没有整局：建议写一个玩完全部内容的整局平衡测试'
-      : 'only slices of the game were measured, none of the whole game: a balance test that plays the full content is advised';
+    return slices.length
+      ? 'only slices of the game were measured, none of the whole game: a balance test that plays the full content is advised'
+      : '';
   }
   const policies = [
     ...new Set(whole.map(entry => entry.policy).filter(policy => typeof policy === 'string' && policy))
   ];
   if (policies.length >= 2) return '';
-  return zh
-    ? `整局只用了一种策略${policies.length ? `（${policies[0].slice(0, 20)}）` : '（没有标明 policy）'}：建议再用一种休闲策略玩整局，并断言强策略赢得更多`
-    : `the whole game was played with one policy only${policies.length ? ` (${policies[0].slice(0, 20)})` : ', or with none named'}: playing it with a casual policy too, and asserting that the strong one wins more, is advised`;
+  return `the whole game was played with one policy only${policies.length ? ` (${policies[0].slice(0, 20)})` : ', or with none named'}: playing it with a casual policy too, and asserting that the strong one does better, is advised`;
 }
 
-/** One balance measurement as the creator reads it: its policy first, then a few of its values. */
-function measurementText(entry) {
-  const policy = typeof entry.policy === 'string' && entry.policy ? [`policy ${entry.policy.slice(0, 20)}`] : [];
-  return [
-    ...policy,
+const inChinese = text => /\p{Script=Han}/u.test(text);
+
+/**
+ * One measurement as the creator reads it: of what part (`part`) and how it was played, over how many runs, what was
+ * won, scored and how long a run lasted, and what else the test named in Chinese. It had shown the names its code uses,
+ * `policy strong · runs 12 · wins 0.92`; one that says nothing in words is left out.
+ */
+function measurementText(entry, part) {
+  const has = key => typeof entry[key] === 'number' && Number.isFinite(entry[key]);
+  const round = value => Math.round(value * 100) / 100;
+  const policy = typeof entry.policy === 'string' ? entry.policy.slice(0, 20) : '';
+  const step = typeof entry.step === 'string' ? entry.step.trim().slice(0, 40) : '';
+  const who =
+    policy === 'lazy'
+      ? `${step ? `「${step}」的` : ''}偷懒玩法`
+      : `${part}${{ strong: '认真', casual: '随便' }[policy] ?? (inChinese(policy) ? `「${policy}」` : '')}`;
+  const said = [
+    // A share of the runs, or, above one, their number.
+    has('wins') && entry.wins >= 0
+      ? entry.wins === 0
+        ? '一局没赢'
+        : entry.wins > 1
+          ? `赢 ${round(entry.wins)} 局`
+          : `赢 ${Math.round(entry.wins * 100)}%`
+      : '',
+    has('score') ? `平均 ${round(entry.score)} 分` : '',
+    has('minutes') && entry.minutes > 0 ? `一局约 ${round(entry.minutes)} 分钟` : '',
     ...Object.entries(entry)
-      .filter(([key, value]) => key !== 'policy' && ['number', 'string', 'boolean'].includes(typeof value))
-      .slice(0, 6)
-      .map(
-        ([key, value]) =>
-          `${key} ${typeof value === 'number' ? Math.round(value * 100) / 100 : String(value).slice(0, 20)}`
-      )
-  ].join(' · ');
+      .filter(([key, value]) => inChinese(key) && ['number', 'string'].includes(typeof value))
+      .slice(0, 3)
+      .map(([key, value]) => `${key.slice(0, 12)} ${typeof value === 'number' ? round(value) : value.slice(0, 20)}`)
+  ].filter(Boolean);
+  if (!said.length) return '';
+  const note = typeof entry.note === 'string' && inChinese(entry.note) ? entry.note.trim().slice(0, 40) : '';
+  return `${who}打${has('runs') && entry.runs > 0 ? `了 ${entry.runs} 局` : ''}，${said.join('，')}${
+    note ? `（${note.replace(/[。．.；;，,\s]+$/u, '')}）` : ''
+  }`;
 }
 
 /**
- * What the balance tests measured, as the creator reads it: the whole game first, `runs 12 · wins 0.58 · minutes 4.2`,
- * then the slices of it, labelled, and advice when the whole game went unmeasured or was played with one policy
- * (`balanceAdvice`); empty without any measurement.
+ * What the balance tests measured, as the creator reads it: the whole game first, then the lazy way to play and other
+ * parts of it. Empty without a measurement they can read.
  */
 export function balanceLine(result) {
-  const whole = result?.balance ?? [];
-  const slices = result?.slices ?? [];
-  if (!whole.length && !slices.length) return '';
+  const { whole, slices } = measured(result);
   const parts = [
-    ...whole.slice(0, 3).map(entry => (slices.length ? `整局 ${measurementText(entry)}` : measurementText(entry))),
-    ...slices.slice(0, whole.length ? 2 : 3).map(entry => `片段 ${measurementText(entry)}`)
-  ];
-  const advice = balanceAdvice(result, 'zh');
-  return `- **数值平衡**：${parts.join('；')}${advice ? `（${advice}）` : ''}`;
+    ...whole.slice(0, 3).map(entry => measurementText(entry, '整局')),
+    ...slices.slice(0, whole.length ? 2 : 3).map(entry => measurementText(entry, '其中一段'))
+  ].filter(Boolean);
+  return parts.length ? `- **数值平衡**：${parts.join('；')}` : '';
 }
 
 /** What a test run reads as to the creator: `12 个全部通过`, or what failed or why none ran. */
@@ -384,10 +457,14 @@ export function testsLine(result) {
   if (result.error) return `- **规则测试**：${result.error}`;
   if (!result.files.length) return '- **规则测试**：游戏还没有规则测试';
   const total = result.passed + result.failed.length;
+  const pending = [result.skipped && `${result.skipped} 个跳过`, result.todo && `${result.todo} 个待实现`].filter(
+    Boolean
+  );
+  const more = pending.length ? '，' + pending.join('，') : '';
   return result.failed.length
     ? `- **规则测试**：${total} 个里有 ${result.failed.length} 个没有通过（${result.failed
         .slice(0, 3)
         .map(failure => failure.name)
-        .join('、')}）`
-    : `- **规则测试**：${total} 个全部通过（${result.files.length} 个文件）`;
+        .join('、')}）${more}`
+    : `- **规则测试**：${total} 个${more ? '通过' + more : '全部通过'}（${result.files.length} 个文件）`;
 }

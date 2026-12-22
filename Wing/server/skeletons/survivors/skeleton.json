@@ -1,15 +1,18 @@
 {
   "name": "survivors",
   "title": "A survivors-like",
+  "holds": "a field seen from above where weapons fire by themselves at foes that close in, wave by wave, with a shop between",
+  "recipe": "genre-survivors",
   "flow": "title → field (survive the wave's time while the foes close in from the edges and the hero's weapons fire by themselves; defeated foes drop pearls) → shop (weapons for pearls, a carried one bought again to its next level, new offers for a price) → field … → end (every wave survived, or the hero's health gone; the record kept)",
   "files": {
     "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
     "src/stage.ts": "The stage size.",
-    "src/state.ts": "The whole game's state (the weapons and waves, the weapons carried and their levels, the wave and its time, health, pearls, kills, the market's offers, the record) and what is reported to Wing.",
-    "src/data.ts": "The weapons and the waves as tables the creator can edit, loaded into the state; the seconds of a wave, the hero's health and the price of new offers are tuning.",
+    "src/state.ts": "The whole game's state (the weapons and waves, the weapons carried and their levels, the wave and its time, the field as it is fought with its hero, foes, bolts and pearls, health, kills, the market's offers, the record) and what is reported to Wing.",
+    "src/data.ts": "The weapons and the waves as tables the creator can edit, loaded into the state; the seconds of a wave, the hero's health and speed, the most foes on the field at once and the price of new offers are tuning.",
     "src/rules.ts": "A run and its waves, what a weapon does at its level, hurting the hero and defeating a foe, pearls, and the market: offers, buying, new offers and what a player would buy.",
+    "src/wave.ts": "A wave as it is fought, from moment to moment: stepWave() takes the way the hero heads and the seconds, brings the foes in and closes them in on the hero, fires the weapons (bolts, orbits, novas), drops the pearls and draws them in, hurts the hero, and returns what came of it. It asks nothing of the engine, so a rule test plays whole runs. Foes on the field at once are capped by the maxFoes tuning.",
     "src/scenes/screens.ts": "The title, the market between waves and the end with the record.",
-    "src/scenes/field.ts": "The field: the hero in a replaceable picture slot, foes that close in, weapons that fire by themselves (bolts, orbits, novas), and pearls drawn in as the hero comes near. Foes on the field at once are capped by the maxFoes tuning.",
-    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): steer() keeps the hero away from foes and takes pearls when none is near; at the market it buys what it can pay for and sails on."
+    "src/scenes/field.ts": "The field on the stage: the hero in a replaceable picture slot, and each foe, bolt, orbiting weapon and pearl where the state has it; it reads the keys, a finger or the mouse, has stepWave() play the moment, and shows and sounds what came of it.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): steer() moves the hero as a fair player would, clear of the foes and to the pearls between them; at the market it buys what it can pay for and sails on. A rule test plays with steer() too."
   }
 }

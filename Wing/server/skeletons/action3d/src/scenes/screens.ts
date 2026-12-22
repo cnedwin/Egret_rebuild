@@ -12,6 +12,8 @@ export function registerScreens(wing: WingContext<Play3DGame>): void {
     label: '标题',
     icon: '🗡️',
     setup(game: Play3DGame, w: WingContext<Play3DGame>) {
+      // Returning from the pause menu bypasses the end screen. Every route through the title starts a fresh run.
+      loadData(w);
       game.look('night');
       game.ground(30, 0x34495e);
       game.text('神殿试炼', { x: W / 2, y: H * 0.26, size: 56, align: 'center', bold: true });
@@ -39,7 +41,6 @@ export function registerScreens(wing: WingContext<Play3DGame>): void {
       game.text(won ? '试炼通过' : '试炼失败', { x: W / 2, y: H * 0.3, size: 56, align: 'center', bold: true });
       game.text(`得分 ${state.score} · 击倒 ${state.defeated}`, { x: W / 2, y: H * 0.3 + 76, size: 22, align: 'center', color: 0xdee2e6 });
       game.button('再来一次', { x: W / 2, y: H * 0.7, width: 200, height: 56, color: 0x6a4c93 }, () => {
-        loadData(w);
         void w.scenes.goto('title');
       });
     }

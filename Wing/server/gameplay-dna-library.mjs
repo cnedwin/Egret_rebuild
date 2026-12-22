@@ -168,18 +168,17 @@ export function inferRichGameBlueprint(brief, attachments = [], choices = {}) {
       ? Array.from(named).slice(0, 16).join('')
       : named.split(/\s+/).slice(0, 6).join(' ');
 
-  return { theme, is3D, isPortrait, archetype, shortTitle, hasImage, hasVideo, uploadedImgUrl };
+  return { theme, is3D, isPortrait, archetype, shortTitle, uploadedImgUrl };
 }
 
 export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices = {}) {
   const info = inferRichGameBlueprint(brief, attachments, choices);
-  const { theme, isPortrait, archetype, shortTitle, hasImage, hasVideo, uploadedImgUrl } = info;
+  const { theme, isPortrait, archetype, shortTitle, uploadedImgUrl } = info;
   const width = isPortrait ? 450 : 960;
   const height = isPortrait ? 800 : 540;
-  const mediaBadge = hasVideo ? '（已融合视频节拍）' : hasImage ? '（已挂载参考图色板）' : '';
 
   if (archetype === 'world3d-arena') {
-    return buildWorld3dBossArena({ brief, shortTitle, theme, mediaBadge, uploadedImgUrl });
+    return buildWorld3dBossArena({ brief, shortTitle, theme, uploadedImgUrl });
   }
   if (archetype === 'ricochet-prism') {
     return buildRicochetPrismBreaker({
@@ -189,7 +188,6 @@ export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices
       width,
       height,
       isPortrait,
-      mediaBadge,
       uploadedImgUrl
     });
   }
@@ -201,7 +199,6 @@ export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices
       width,
       height,
       isPortrait,
-      mediaBadge,
       uploadedImgUrl
     });
   }
@@ -213,20 +210,19 @@ export function synthesizeDeepPlayableFromSpark(brief, attachments = [], choices
       width,
       height,
       isPortrait,
-      mediaBadge,
       uploadedImgUrl
     });
   }
   if (archetype === 'stealth-sonar') {
-    return buildStealthSonarHeist({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl });
+    return buildStealthSonarHeist({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl });
   }
-  return buildCounterPulseArena({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl });
+  return buildCounterPulseArena({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl });
 }
 
 // ============================================================================
 // ARCHETYPE 1: Counter-Pulse Arena (Graze + Perfect Bullet Parry + 3-Choice Perk + Boss!)
 // ============================================================================
-function buildCounterPulseArena({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
+function buildCounterPulseArena({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — Deep Counter-Pulse & Boss Roguelite on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -318,8 +314,8 @@ await wingPlay({
     bossBar = game.bar({ x: W / 2 - 140, y: 50, width: 280, height: 12, value: 100, max: 100, color: ${theme.bossColor}, back: 0x1e293b });
     bossBar.visible = false;
 
-    hudTop = game.text('《${shortTitle}》 · 第 1 幕 · 得分 0', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true });
-    hudSub = game.text('移动走位擦弹充能，按【空格】释放${theme.skillNoun}——命中敌弹可【完美弹反】反杀！${mediaBadge}', {
+    hudTop = game.text('《${shortTitle}》 · 第 1 幕 · 得分 0', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudSub = game.text('移动走位擦弹充能，按【空格】释放${theme.skillNoun}——命中敌弹可【完美弹反】反杀！', {
       x: W / 2, y: H - 26, size: 12.5, color: 0x94a3b8, align: 'center'
     });
 
@@ -685,7 +681,7 @@ await wingPlay({
     height,
     controls:
       'WASD/方向键或触屏走位（贴近红弹触发极限擦弹），按【空格】释放脉冲——命中红弹触发【完美弹反】化作黄金追踪箭！',
-    summary: `已为你合成高可玩度《${shortTitle}》${mediaBadge}：\n1. **核心博弈**：极限擦弹缩减冷却 + 【空格完美弹反】敌方弹幕反杀；\n2. **三幕递进与肉鸽构筑**：突破第一幕弹出三选一觉醒卡（三重雷链 / 引力星璇 / 超频疾影）；\n3. **终幕首领战**：迎战「${theme.bossNoun}」，累计 3 次弹反触发破甲双倍伤害并冲击 SSS 评级！`,
+    summary: `已为你合成高可玩度《${shortTitle}》：\n1. **核心博弈**：极限擦弹缩减冷却 + 【空格完美弹反】敌方弹幕反杀；\n2. **三幕递进与肉鸽构筑**：突破第一幕弹出三选一觉醒卡（三重雷链 / 引力星璇 / 超频疾影）；\n3. **终幕首领战**：迎战「${theme.bossNoun}」，累计 3 次弹反触发破甲双倍伤害并冲击 SSS 评级！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,
@@ -739,16 +735,7 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 2: Ricochet Pinball Breaker (Power Smash + Explosive Bricks + Multi-Ball Perk + Core Boss!)
 // ============================================================================
-function buildRicochetPrismBreaker({
-  brief,
-  shortTitle,
-  theme,
-  width,
-  height,
-  isPortrait,
-  mediaBadge,
-  uploadedImgUrl
-}) {
+function buildRicochetPrismBreaker({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — Kinetic Ricochet Breaker & Core Boss on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -834,8 +821,8 @@ await wingPlay({
 
     bossBar = game.bar({ x: W / 2 - 130, y: 48, width: 260, height: 11, value: 180, max: 180, color: ${theme.bossColor}, back: 0x1e293b });
     bossBar.visible = false;
-    hudTop = game.text('《${shortTitle}》 · 第 1 阵 · 0 分 · ♥♥♥', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true });
-    hudSub = game.text('左右移动或触屏控拍，触球瞬间按【空格】打出烈焰重扣！引爆红砖触发十字清场${mediaBadge}', {
+    hudTop = game.text('《${shortTitle}》 · 第 1 阵 · 0 分 · ♥♥♥', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudSub = game.text('左右移动或触屏控拍，触球瞬间按【空格】打出烈焰重扣！引爆红砖触发十字清场', {
       x: W / 2, y: H - 22, size: 12.5, color: 0x94a3b8, align: 'center'
     });
     wing.juice.banner('🎯 第 1 阵 · 棱镜破阵', '瞄准红色爆裂晶砖可引发连锁殉爆！', '#38bdf8', 1.5);
@@ -1043,7 +1030,7 @@ await wingPlay({
     width,
     height,
     controls: '左右方向键 / 触屏滑动控制磁能战拍；接球瞬间按【空格】打出烈焰贯穿扣杀！',
-    summary: `已为你合成物理弹射爽游《${shortTitle}》${mediaBadge}，具备重力扣杀、炸药砖十字殉爆、破阵三选一（幻影三球/恒星烈焰/宽幅超导）及终幕首领核心战！`,
+    summary: `已为你合成物理弹射爽游《${shortTitle}》，具备重力扣杀、炸药砖十字殉爆、破阵三选一（幻影三球/恒星烈焰/宽幅超导）及终幕首领核心战！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,
@@ -1083,16 +1070,7 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 3: Telegraph Rhythm Clash (3-Lane Feints + Perfect/Great + Fever Mode + Encore Boss!)
 // ============================================================================
-function buildTelegraphRhythmClash({
-  brief,
-  shortTitle,
-  theme,
-  width,
-  height,
-  isPortrait,
-  mediaBadge,
-  uploadedImgUrl
-}) {
+function buildTelegraphRhythmClash({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — 3-Lane Telegraph Rhythm & Feint Clash on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -1156,8 +1134,8 @@ await wingPlay({
 
     hpBar = game.bar({ x: 18, y: 48, width: 160, height: 10, value: 100, max: 100, color: ${theme.heroColor}, back: 0x1e293b });
     feverBar = game.bar({ x: 192, y: 48, width: 160, height: 10, value: 0, max: 100, color: ${theme.accentColor}, back: 0x1e293b });
-    hudTop = game.text('《${shortTitle}》 · 第 1 乐章 · 0 分', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true });
-    hudSub = game.text('左右键或点击左/中/右轨道迎击星拍！警惕紫色【变轨假动作拍】${mediaBadge}', {
+    hudTop = game.text('《${shortTitle}》 · 第 1 乐章 · 0 分', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudSub = game.text('左右键或点击左/中/右轨道迎击星拍！警惕紫色【变轨假动作拍】', {
       x: W / 2, y: H - 24, size: 12.5, color: 0x94a3b8, align: 'center'
     });
     wing.juice.banner('🎵 第 1 乐章 · 序曲共鸣', '连击积攒右侧黄条触发 FEVER 狂热双倍时刻！', '#fde047', 1.5);
@@ -1307,7 +1285,7 @@ await wingPlay({
     width,
     height,
     controls: '左/右方向键或直接点击左、中、右三条星轨迎击星拍，提防紫色假动作变轨拍！',
-    summary: `已为你合成三轨节奏预判爽游《${shortTitle}》${mediaBadge}，支持 PERFECT/GREAT 精准飘字、紫色半空假动作变轨、FEVER 双倍狂热与乐章间三选一铭文构筑！`,
+    summary: `已为你合成三轨节奏预判爽游《${shortTitle}》，支持 PERFECT/GREAT 精准飘字、紫色半空假动作变轨、FEVER 双倍狂热与乐章间三选一铭文构筑！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,
@@ -1342,16 +1320,7 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 4: Survivor Bullet-Heaven (Auto-Aim + Orbit Blades + Level-Up 3-Card Draft + Boss!)
 // ============================================================================
-function buildSurvivorBulletHeaven({
-  brief,
-  shortTitle,
-  theme,
-  width,
-  height,
-  isPortrait,
-  mediaBadge,
-  uploadedImgUrl
-}) {
+function buildSurvivorBulletHeaven({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — Auto-Fire Bullet-Heaven Survivor & Boss on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -1426,8 +1395,8 @@ await wingPlay({
     rebuildBlades(game, bladeCount);
     hpBar = game.bar({ x: 16, y: 46, width: 150, height: 10, value: 100, max: 100, color: ${theme.heroColor}, back: 0x1e293b });
     xpBar = game.bar({ x: 178, y: 46, width: 170, height: 10, value: 0, max: xpNeed, color: ${theme.accentColor}, back: 0x1e293b });
-    hudTop = game.text('《${shortTitle}》 · Lv.1 · 0 分', { x: 16, y: 14, size: 17, color: 0xf8fafc, bold: true });
-    hudSub = game.text('单手走位自动索敌开火，吸取晶石升级三选一神装，Lv.3 迎战终幕首领！${mediaBadge}', {
+    hudTop = game.text('《${shortTitle}》 · Lv.1 · 0 分', { x: 16, y: 14, size: 17, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudSub = game.text('单手走位自动索敌开火，吸取晶石升级三选一神装，Lv.3 迎战终幕首领！', {
       x: W / 2, y: H - 24, size: 12, color: 0x94a3b8, align: 'center'
     });
     wing.state({ phase: 'playing', level, score, hp });
@@ -1647,7 +1616,7 @@ await wingPlay({
     width,
     height,
     controls: '方向键/WASD 或单手按住屏幕走位，角色自动开火与环绕切割，拾取蓝晶升级三选一神装！',
-    summary: `已为你合成高爽感肉鸽幸存者《${shortTitle}》${mediaBadge}，内置自动索敌主炮、环绕星刃、磁吸经验升级三选一构筑及 Lv.3 终幕首领战！`,
+    summary: `已为你合成高爽感肉鸽幸存者《${shortTitle}》，内置自动索敌主炮、环绕星刃、磁吸经验升级三选一构筑及 Lv.3 终幕首领战！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,
@@ -1688,7 +1657,7 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 5: Stealth Sonar Heist (Vision Cones + Decoy Lure + Bush Cover + Escape Climax!)
 // ============================================================================
-function buildStealthSonarHeist({ brief, shortTitle, theme, width, height, isPortrait, mediaBadge, uploadedImgUrl }) {
+function buildStealthSonarHeist({ brief, shortTitle, theme, width, height, isPortrait, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — Tactical Vision-Cone Stealth & Sonar Lure Heist on Egret Engine 7
 import { wingPlay } from '/runtime/wing-sdk.mjs';
@@ -1778,8 +1747,8 @@ await wingPlay({
     });
 
     alertBar = game.bar({ x: 18, y: 48, width: 190, height: 10, value: 0, max: 100, color: ${theme.hazardColor}, back: 0x1e293b });
-    hudTop = game.text('《${shortTitle}》 · 秘宝 0 / 3 · 警戒 0%', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true });
-    hudSub = game.text('避开红色扇形视线，躲入绿丛隐身；按【空格】投掷声波诱饵引开守卫！${mediaBadge}', {
+    hudTop = game.text('《${shortTitle}》 · 秘宝 0 / 3 · 警戒 0%', { x: 18, y: 15, size: 18, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudSub = game.text('避开红色扇形视线，躲入绿丛隐身；按【空格】投掷声波诱饵引开守卫！', {
       x: W / 2, y: H - 20, size: 12, color: 0x94a3b8, align: 'center'
     });
     wing.state({ phase: 'stealth', collected, alertVal: 0 });
@@ -1930,7 +1899,7 @@ await wingPlay({
     width,
     height,
     controls: 'WASD/方向键或触屏潜行，躲入绿色掩体隐身，按【空格】投掷声波诱饵把守卫视线引开！',
-    summary: `已为你合成战术潜行博弈游戏《${shortTitle}》${mediaBadge}，融合扇形视野锥检测、声东击西声波诱饵、掩体敛息隐身、三选一潜行秘技与夺宝紧急撤离终局！`,
+    summary: `已为你合成战术潜行博弈游戏《${shortTitle}》，融合扇形视野锥检测、声东击西声波诱饵、掩体敛息隐身、三选一潜行秘技与夺宝紧急撤离终局！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,
@@ -1963,7 +1932,7 @@ await wingPlay({
 // ============================================================================
 // ARCHETYPE 6: World3D Boss & Shrine Arena (Dash Invulnerability + 3-Choice Blessing + Multi-Part 3D Boss!)
 // ============================================================================
-function buildWorld3dBossArena({ brief, shortTitle, theme, mediaBadge, uploadedImgUrl }) {
+function buildWorld3dBossArena({ brief, shortTitle, theme, uploadedImgUrl }) {
   const gameMjs = `// SPDX-License-Identifier: Apache-2.0
 // 《${shortTitle}》 — 3D Dash Blessing & Giant Golem Boss Arena on Egret Engine 7 World3D
 import { wingPlay3d } from '/runtime/wing-sdk.mjs';
@@ -2042,8 +2011,8 @@ await wingPlay3d({
     energyBar = game.bar({ x: 20, y: 50, width: 190, height: 11, value: 100, max: 100, color: ${theme.heroColor}, back: 0x1e293b });
     bossBar = game.bar({ x: 350, y: 50, width: 260, height: 12, value: bossMaxHp, max: bossMaxHp, color: ${theme.bossColor}, back: 0x1e293b });
     bossBar.visible = false;
-    hudTitle = game.text('《${shortTitle}》 · 唤醒圣坛 0 / 4 · 0 分', { x: 20, y: 16, size: 19, color: 0xf8fafc, bold: true });
-    hudHint = game.text('WASD/触屏移动，按【空格】无敌冲刺！点亮 4 座圣坛召唤立体巨像首领战${mediaBadge}', { x: 20, y: 506, size: 13, color: 0x94a3b8 });
+    hudTitle = game.text('《${shortTitle}》 · 唤醒圣坛 0 / 4 · 0 分', { x: 20, y: 16, size: 19, color: 0xf8fafc, bold: true, retainLastText: true });
+    hudHint = game.text('WASD/触屏移动，按【空格】无敌冲刺！点亮 4 座圣坛召唤立体巨像首领战', { x: 20, y: 506, size: 13, color: 0x94a3b8 });
     wing.juice.banner('🧊 第 1 幕 · 唤醒四方圣坛', '空格冲刺期间自带无敌帧并可撞击首领弱点！', '#67e8f9', 1.6);
     wing.state({ phase: 'shrines', collected, score, energy: 100 });
   },
@@ -2198,7 +2167,7 @@ await wingPlay3d({
     width: 960,
     height: 540,
     controls: 'WASD / 方向键或触屏移动，按【空格】发动无敌帧脉冲闪击——既可穿越弹幕，又能在终幕直接重创巨像首领核心！',
-    summary: `已为你生成白鹭 7 World3D 深度动作战境《${shortTitle}》${mediaBadge}，包含四方圣坛唤醒、三选一立体战技赐福、以及带地面红圈蓄力预警的多部件立体首领对决！`,
+    summary: `已为你生成白鹭 7 World3D 深度动作战境《${shortTitle}》，包含四方圣坛唤醒、三选一立体战技赐福、以及带地面红圈蓄力预警的多部件立体首领对决！`,
     gameMjs,
     tuning: {
       schemaVersion: 1,

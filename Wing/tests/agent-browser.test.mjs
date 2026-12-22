@@ -55,6 +55,8 @@ test('a lent browser answers on this machine only, on a port it chooses, with a 
   assert.ok(args.includes('--mute-audio'));
   assert.equal(args.includes('--no-sandbox'), false);
   assert.ok(agentBrowserArgs('PROFILE', 'linux').includes('--no-sandbox'));
+  // A profile thrown away after the build asks nobody for the keychain of the Mac it runs on.
+  assert.ok(agentBrowserArgs('PROFILE', 'darwin').includes('--use-mock-keychain'));
 });
 
 test('without a browser the build goes on without one, and nothing is written for the agent', async t => {

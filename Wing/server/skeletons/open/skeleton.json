@@ -1,0 +1,16 @@
+{
+  "name": "open",
+  "title": "A 2D game of any kind, left blank",
+  "holds": "one screen, one action, a goal and a time, all of it to be replaced",
+  "flow": "title → play (one screen: a stand-in action, repeated to a goal against the time) → end (won or lost, with the record) → play again, or back to the title",
+  "files": {
+    "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",
+    "src/stage.ts": "The stage size.",
+    "src/state.ts": "The whole game's state (how far the run has come, the goal, the time left, how it ended, the record), saved as it is, and what is reported to Wing. The first three are stand-ins.",
+    "src/data.ts": "The content as tables the creator can edit, loaded into the state as a run starts: only the words of the screens so far, in both languages. The game's own tables go here; the goal and the seconds are tuning.",
+    "src/rules.ts": "What the player's action does, how time passes, when a run is won or lost. A stand-in: write the game's own.",
+    "src/scenes/screens.ts": "The title, with Wing's Continue, Settings and Credits along its foot, and the result of a run with the way to another.",
+    "src/scenes/play.ts": "The play, on one screen. A stand-in to take out: a dot to tap, by a finger or a key, until the bar is full.",
+    "src/autoplay.ts": "The game playing itself when Wing checks it (wing.autoplay): starts a run and presses the dot as a player would, to the result."
+  }
+}

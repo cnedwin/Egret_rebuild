@@ -43,8 +43,8 @@ export function registerWorld(wing: WingContext): void {
       }
       const here = place(state.place);
       hero = game.circle(here?.x || 0, (here?.y || 0) - 34, 12, 0xf2e8cf);
-      hud = game.text('', { x: 16, y: 12, size: 20 });
-      log = game.text('', { x: 16, y: H - 110, size: 15, color: 0xcad2c5 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
+      log = game.text('', { x: 16, y: H - 110, size: 15, color: 0xcad2c5, retainLastText: true });
     },
     update() {
       const here = place(state.place);

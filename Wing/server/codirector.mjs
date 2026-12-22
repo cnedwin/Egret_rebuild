@@ -109,9 +109,9 @@ export function evaluateCoDirectorCards({
       id: `cd-spark-${topSpark.id}`,
       kind: 'spark-recall',
       badge: '💡 灵感唤醒',
-      title: `将灵感胶囊「${topSpark.text.slice(0, 26)}${topSpark.text.length > 26 ? '…' : ''}」做成可玩高潮演出`,
-      reason: `发现你在【${topSpark.scene}】记下这条点子，与当前《${project.title}》核心循环高度契合`,
-      actionPrompt: `请把这条灵感胶囊融入当前游戏并保持现有锁定手感不变：${topSpark.text}`,
+      title: `把你记下的点子「${topSpark.text.slice(0, 26)}${topSpark.text.length > 26 ? '…' : ''}」做进游戏`,
+      reason: `你在【${topSpark.scene}】记下的，还没有用在《${project.title}》里`,
+      actionPrompt: `把我记下的这个点子做进游戏，锁定的手感参数不要动：${topSpark.text}`,
       sparkId: topSpark.id
     });
   }
@@ -123,31 +123,36 @@ export function evaluateCoDirectorCards({
         id: 'cd-audit-err',
         kind: 'diagnostic',
         badge: '🚨 运行异常',
-        title: `试玩探针捕获到 ${lastAudit.errors.length} 条运行期报错`,
+        title: `自动试玩时出了 ${lastAudit.errors.length} 个错`,
         reason: lastAudit.errors[0],
-        actionPrompt: `修复自动试玩捕获到的报错：${lastAudit.errors[0]}`
+        actionPrompt: `修好自动试玩时出的错：${lastAudit.errors[0]}`
       });
     } else {
       const idleRun = lastAudit.personas?.find(p => p.id === 'idle');
       const noviceRun = lastAudit.personas?.find(p => p.id === 'novice');
-      const agencyDelta = Number(lastAudit.agencyDelta ?? 1);
 
       if (noviceRun && noviceRun.firstFeedbackSeconds !== null && noviceRun.firstFeedbackSeconds > 1.8) {
         pushCard({
           id: 'cd-slow-opening',
           kind: 'feel',
-          badge: '⏱️ 首秒心流',
-          title: `新手首次获得正反馈耗时 ${noviceRun.firstFeedbackSeconds}s，建议压缩开场前摇`,
-          reason: '副导演盲测探针发现前 1.8 秒互动密度偏低，压缩首波节拍可显著拉升开局爽感',
-          actionPrompt: '加快开局第一轮预兆与互动出现速度，让玩家在 1 秒内获得清晰的打击/收集正反馈'
+          badge: '⏱️ 开局偏慢',
+          title: `新手等了 ${noviceRun.firstFeedbackSeconds} 秒才得到第一次回应，开局可以再快一点`,
+          reason: '开头 1.8 秒里什么回应都没有，玩家容易在这时走开',
+          actionPrompt: '让开局更快：玩家进来 1 秒内就有东西可以互动，并马上看到清楚的回应'
         });
       } else if (noviceRun) {
         pushCard({
           id: 'cd-audit-green',
           kind: 'praise',
-          badge: '✅ 四人格体检通过',
-          title: `四角色试玩通过（${lastAudit.fps || 60} FPS · 0 报错 · 操作收益差 +${agencyDelta}）`,
-          reason: `新手 ${noviceRun.firstFeedbackSeconds ?? 0.4}s 内获正反馈，挂机探针 (${idleRun?.eventsTriggered ?? 0} 事件) 未异常白嫖通关`
+          badge: '✅ 自动试玩通过',
+          // Only what was measured is told: a number put in for one that was not had read as one that was.
+          title: `四种玩家都试玩过，没有报错${lastAudit.fps ? `，每秒 ${lastAudit.fps} 帧` : ''}`,
+          reason: [
+            typeof noviceRun.firstFeedbackSeconds === 'number'
+              ? `新手 ${noviceRun.firstFeedbackSeconds} 秒内得到第一次回应`
+              : '没有测到新手多久得到第一次回应',
+            ...(idleRun ? [`一直不操作的玩家触发了 ${idleRun.eventsTriggered ?? 0} 次事件`] : [])
+          ].join('；')
         });
       }
     }
@@ -167,7 +172,7 @@ export function evaluateCoDirectorCards({
       id: `cd-pin-${unpinnedCore.key}`,
       kind: 'tip',
       badge: '📌 手感保护建议',
-      title: `调准手感后建议锁定「${unpinnedCore.label}」防止后续扩写漂移`,
+      title: `调好「${unpinnedCore.label}」以后可以把它锁住`,
       reason: '锁定后，之后无论让 AI 怎么改游戏，这个数值都保持你调好的样子',
       pinSuggestion: { key: unpinnedCore.key, value: unpinnedCore.value, label: unpinnedCore.label }
     });

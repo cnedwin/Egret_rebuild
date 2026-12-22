@@ -11,7 +11,7 @@ import path from 'node:path';
 import { artWeight } from './art-weight.mjs';
 import { designProblems } from './game-design.mjs';
 import { adviceItems } from './game-quality.mjs';
-import { balanceAdvice } from './game-tests.mjs';
+import { balanceAdvice, measured } from './game-tests.mjs';
 import { feelIsThin, LOW_END_FPS } from './playtest.mjs';
 import { ICON_SLOT, iconFile, readRelease } from './release-kit.mjs';
 
@@ -164,8 +164,9 @@ export const READINESS_ITEMS = [
 /**
  * How ready the game in `dir` is, item by item: `{ items: [{ id, label, ok, foundation, saw, fix, pending }], passed,
  * total }`. `known` gives what Wing found elsewhere: `tests` (a run of the rule tests), `designProblems` and `undrawn`
- * (pictures the design lists without a slot), `shell` (what a playtest's stage reported of the foundation) and
- * `names` (the names the game used while a playtest played it, `getUsedNames` of the runtime; also read from `shell`).
+ * (pictures the design lists without a slot), `shell` (what a playtest's stage reported of the foundation),
+ * `names` (the names the game used while a playtest played it, `getUsedNames` of the runtime; also read from `shell`)
+ * and `complete`, false while milestones of its plan are still to come.
  * A game may write a name in quotes or read it from its tables into a variable, as Wing's template standard asks: a
  * name it used while Wing played it counts as one written in quotes. An item that waits for a playtest to see such
  * names is `pending`, and not asked for before it.
@@ -325,24 +326,31 @@ export function readiness(dir, known = {}) {
   const tests = known.tests;
   add(
     'tests',
-    Boolean(tests && tests.files?.length && !tests.failed?.length && !tests.error),
-    tests ? `${tests.files?.length ?? 0} test files, ${tests.failed?.length ?? 0} failing` : 'not run',
+    Boolean(
+      tests?.files?.length && tests.passed > 0 && !tests.failed?.length && !tests.error && !tests.skipped && !tests.todo
+    ),
+    tests
+      ? tests.error ||
+          `${tests.files?.length ?? 0} test files, ${tests.failed?.length ?? 0} failing, ${tests.skipped || 0} skipped, ${tests.todo || 0} pending`
+      : 'not run',
     'Write `tests/<system>.test.ts` for the rules of each system and keep them passing (see Tests).'
   );
-  // A measurement of the whole game (`balance`) or of part of it (`slice`); what they leave unmeasured is advice.
-  const whole = tests?.balance ?? [];
-  const slices = tests?.slices ?? [];
+  // A measurement of the whole game (`balance`), or, while it is not whole yet, of part of it (`slice`). That a lazy way
+  // to play was tried says nothing of the balance: every milestone asks for it, and one had stood for the whole game's.
+  const { whole, slices } = measured(tests);
+  const lazy = slices.filter(entry => entry?.policy === 'lazy').length;
+  const parts = slices.length - lazy;
   const policies = [
     ...new Set(whole.map(entry => entry?.policy).filter(policy => typeof policy === 'string' && policy))
   ];
-  const balanceTip = balanceAdvice(tests, 'en');
+  const balanceTip = balanceAdvice(tests);
   add(
     'balance',
-    Boolean(whole.length || slices.length),
+    Boolean(whole.length || (parts && known.complete === false)),
     whole.length || slices.length
-      ? `${whole.length} balance measurement${whole.length === 1 ? '' : 's'} of the whole game${policies.length ? ` (policies: ${policies.slice(0, 4).join(', ')})` : ''}, ${slices.length} of slices${balanceTip ? `; advice: ${balanceTip}` : ''}`
+      ? `${whole.length} balance measurement${whole.length === 1 ? '' : 's'} of the whole game${policies.length ? ` (policies: ${policies.slice(0, 4).join(', ')})` : ''}, ${parts} of slices${lazy ? `, ${lazy} of a lazy way to play` : ''}${balanceTip ? `; advice: ${balanceTip}` : ''}`
       : 'no test prints a balance measurement',
-    "Write a balance test of the whole game (see Tests): it plays the full content, every stage, level or encounter rather than the first few, over a dozen seeds with two policies of the game's own AI, a strong one and a casual one, and asserts design.md's targets and that the strong policy wins more. It prints a line for each policy with `t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, ... }))`; a test of part of the game prints `slice` in place of `balance`."
+    "Write a balance test of the whole game (see Tests): it plays the full content, every stage, level or encounter rather than the first few, with two policies of the game's own AI, a strong one and a casual one, and asserts design.md's targets and that the strong policy does better: it wins more over a dozen seeds, or over a thousand runs or more where luck decides much of it. In a game without a loss it scores more or meets new things sooner, over as long as a visit to the game lasts; add no loss for the test's sake. It prints a line for each policy with `t.diagnostic('balance ' + JSON.stringify({ policy: 'strong', runs: 12, wins: 0.75, ... }))`, without `wins` where nothing is won; a test of part of the game prints `slice` in place of `balance`."
   );
   const unwritten = Array.isArray(known.designProblems)
     ? known.designProblems
@@ -447,14 +455,25 @@ export function readinessPrompt(missing) {
   ].join('\n');
 }
 
-/** The creator's line: how many items the game meets, those it misses or that wait for a playtest, and its advice. */
-export function readinessLine(result) {
+/**
+ * The creator's line: how many items the game meets, those it misses or that wait for a playtest, and its advice. While
+ * milestones are still to come (`complete` false) only what the game should have by now is counted as missing: a list of
+ * all the last milestone brings, under each of them, had read as work left undone.
+ */
+export function readinessLine(result, { complete = true } = {}) {
   if (!result) return '';
-  const missing = result.items
-    .filter(item => !item.ok && !item.advice)
-    .map(item => (item.pending ? `${item.label}（待试玩）` : item.label));
+  const lacking = result.items.filter(item => !item.ok && !item.advice);
+  const names = items => items.map(item => (item.pending ? `${item.label}（待试玩）` : item.label)).join('、');
   const advice = result.items.filter(item => !item.ok && item.advice).map(item => item.label);
-  return `- **上线准备**：${result.passed}/${result.total} 项${missing.length ? `（还差：${missing.join('、')}）` : '，全部具备'}${
-    advice.length ? `；建议检查：${advice.join('、')}` : ''
-  }`;
+  const checked = advice.length ? `；建议检查：${advice.join('、')}` : '';
+  if (!complete) {
+    const now = lacking.filter(item => item.foundation);
+    const later = lacking.length - now.length;
+    return `- **上线准备**：${now.length ? `现在还差${names(now)}` : '现在该有的都有了'}${
+      later ? `，另外 ${later} 项留给后面几步` : ''
+    }${checked}`;
+  }
+  return `- **上线准备**：${result.passed}/${result.total} 项${
+    lacking.length ? `（还差：${names(lacking)}）` : '，全部具备'
+  }${checked}`;
 }

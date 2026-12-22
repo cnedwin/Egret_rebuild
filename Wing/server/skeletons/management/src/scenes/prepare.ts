@@ -15,12 +15,12 @@ export function registerPrepare(wing: WingContext): void {
     setup(game: PlayGame, w: WingContext) {
       counts = [];
       game.rect(W / 2, H / 2, W, H, 0x2b2118);
-      hud = game.text('', { x: 16, y: 12, size: 20 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
       game.text('进货', { x: W * 0.3, y: 70, size: 26, align: 'center', bold: true });
       state.items.forEach((entry, index) => {
         const y = 130 + index * 70;
         game.rect(W * 0.3 - 150, y, 40, 40, entry.color);
-        counts.push({ id: entry.id, text: game.text('', { x: W * 0.3 - 120, y: y - 12, size: 18 }) });
+        counts.push({ id: entry.id, text: game.text('', { x: W * 0.3 - 120, y: y - 12, size: 18, retainLastText: true }) });
         game.button(`买 ${entry.cost}`, { x: W * 0.3 + 120, y, width: 110, height: 44, color: 0x3a6ea5 }, () => {
           game.sfx.play(buy(entry.id) ? 'coin' : 'hurt');
         });

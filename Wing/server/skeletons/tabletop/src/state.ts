@@ -17,7 +17,10 @@ export interface Suit {
 export interface Seat {
   id: string;
   name: string;
-  /** How a computer player chooses: 'careful' sheds its highest first, 'eager' plays at once, 'collector' keeps one suit. */
+  /**
+   * How a computer player chooses: 'careful' sheds its highest first, 'eager' plays at once, 'collector' keeps one
+   * suit. 'player' is the player's own seat, and how the game plays it when it plays itself.
+   */
   style: 'player' | 'careful' | 'eager' | 'collector';
   color: number;
 }

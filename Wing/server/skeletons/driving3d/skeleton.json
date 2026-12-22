@@ -1,6 +1,8 @@
 {
   "name": "driving3d",
   "title": "A 3D driving game",
+  "holds": "a car on a course of gates in 3D, lap after lap against the clock, with hazards",
+  "recipe": "genre-driving",
   "flow": "title → road (the car, in a model slot, driven through the gates of the course in order, lap after lap, slowed off the road and by hazards, against the clock) → end (every lap driven, or the time run out; the best time kept)",
   "files": {
     "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",

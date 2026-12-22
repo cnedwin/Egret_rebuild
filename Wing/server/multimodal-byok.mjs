@@ -5,7 +5,7 @@
  * Supported Ecosystems:
  *  - Code & Multimodal Vision Brains (6):
  *      Google Gemini · Anthropic Claude · OpenAI · DeepSeek · Alibaba Bailian Qwen · ByteDance Volcano Engine Doubao
- *  - 2D Game Sprites & Concept Art (5):
+ *  - 2D Game Sprites, Concept Art & Whole Game Screens (5):
  *      Google Gemini (Nano Banana 3) · OpenAI (gpt-image 2.5 / 2.6) · FAL.ai (FLUX / Recraft)
  *      · Alibaba Tongyi Wanxiang (Wan 2.7) · ByteDance Jimeng (Seedream 5.5)
  *  - 3D Mesh / GLB Modeling (4):
@@ -24,6 +24,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { unzipSync } from 'fflate';
 import { getUserWingHome } from './memory-engine.mjs';
+import { pictureHeader } from './build-film.mjs';
+import { throwIfStopped } from './build-jobs.mjs';
 import { readJsonChecked, writeJsonDurable } from './durable-file.mjs';
 import { AGENT_EFFORTS, AGENT_PHASES, agentChoice, agentModels, savedAgentChoices } from './agent-models.mjs';
 import { CODEX_SANDBOX_MODES, DEFAULT_STALL_MINUTES, codexSandboxMode } from './agent-environment.mjs';
@@ -258,16 +260,6 @@ const CATALOG_MAP = new Map(PROVIDER_CATALOG.map(item => [item.id, item]));
 // Use the same automatic order for the panel, the service badge and batch generation.
 const SLOT_MODEL_PROVIDERS = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
 
-/** Whether `model` of the service `provider` is shown the pictures of a request. */
-function seesPictures(provider, model) {
-  // Qwen's current Max, Plus and Flash and Doubao's Seed models see pictures themselves; a coder or reasoner does not.
-  return (
-    ['gemini', 'claude', 'openai'].includes(provider) ||
-    (provider === 'qwen' && !/coder|qwq|math/i.test(model)) ||
-    (provider === 'doubao' && /seed|vision/i.test(model))
-  );
-}
-
 function slotModelChoice(cfg, override) {
   const chosen = override && override !== 'auto' ? override : cfg.preferred3dProvider;
   return chosen && chosen !== 'auto' ? chosen : SLOT_MODEL_PROVIDERS.find(id => cfg[id]?.apiKey);
@@ -374,7 +366,7 @@ async function tencentAi3d({ baseUrl, apiKey, action, body }) {
   });
   // `fetch` sets the host itself from the address it is given.
   delete headers.Host;
-  const res = await fetch(url.origin + '/', { method: 'POST', headers, body: payload });
+  const res = await reach('腾讯云', url.origin + '/', { method: 'POST', headers, body: payload });
   const text = await res.text();
   try {
     return JSON.parse(text);
@@ -413,6 +405,428 @@ export function glbOf(bytes) {
     throw new Error('模型压缩包里没有 GLB 文件');
   }
   return bytes;
+}
+
+/** Whether the model `model` of a service that writes is shown the pictures of a request. */
+function modelSeesPictures(provider, model) {
+  // Qwen's current Max, Plus and Flash see pictures, its coders and reasoners do not; Doubao's Seed models do.
+  return (
+    ['gemini', 'claude', 'openai'].includes(provider) ||
+    (provider === 'qwen' && !/coder|qwq|math/i.test(model)) ||
+    (provider === 'doubao' && /seed|vision/i.test(model))
+  );
+}
+
+/** The services that draw pictures, in the order they are tried while the creator has picked none. */
+const PICTURE_PROVIDERS = ['openai', 'gemini', 'fal', 'doubao', 'qwen'];
+
+/** The picture service picked for one request, or else in AI Center: its id, `auto`, or `procedural-hd` for none. */
+function pictureChoice(cfg, override) {
+  return override && override !== 'auto' ? override : cfg.preferredImageProvider;
+}
+
+/** The services a picture is asked of, one after another: the one picked, if it has a key, or every one that has. */
+function pictureProviders(cfg, chosen) {
+  if (chosen === 'procedural-hd') return [];
+  if (PICTURE_PROVIDERS.includes(chosen) && cfg[chosen]?.apiKey) return [chosen];
+  return PICTURE_PROVIDERS.filter(id => cfg[id]?.apiKey);
+}
+
+/**
+ * How a sprite is asked of each service: a square picture of one subject, on a transparent background where the model
+ * draws one (`clear`) and on a clean dark one elsewhere. Each request for it is sent once (`tries`).
+ */
+const SPRITE_PICTURE = {
+  background: 'transparent',
+  tries: 1,
+  openai: {
+    size: '1024x1024',
+    words: (prompt, clear) =>
+      clear
+        ? `${prompt}. Clean 2D game sprite asset, crisp silhouette, high contrast, centered.`
+        : `${prompt}. Clean 2D game sprite asset on clean dark background, centered.`
+  },
+  gemini: {
+    ratio: '1:1',
+    words: (prompt, clear) =>
+      `Generate a high-craft game sprite illustration on ${
+        clear ? 'a transparent background' : 'dark clean background'
+      }: ${prompt}`
+  },
+  fal: {
+    size: 'square_hd',
+    ratio: '1:1',
+    words: prompt => `${prompt}, game asset icon sprite, centered, clean silhouette`
+  },
+  doubao: {
+    size: '1024x1024',
+    words: prompt => `${prompt}，高品质2D游戏角色/道具独立贴图，主体居中，轮廓清晰`
+  },
+  qwen: {
+    size: '1024*1024',
+    wanxSize: '1024*1024',
+    polls: 50,
+    words: prompt => `${prompt}，精美游戏精灵资产设定，干净深色背景，主体居中`
+  }
+};
+
+/**
+ * How a whole screen of a game is asked of each service, on its side or upright (`portrait`): opaque, and in the size
+ * nearest 16:9 or 9:16 that the service's documentation takes, as read on 22 December 2026:
+ * - OpenAI (developers.openai.com/api/docs/guides/image-generation): gpt-image 2.5 and 2.6 take edges that are
+ *   multiples of 16, as in the guide's own 1536x864; the standard 1536x1024 is only 3:2.
+ * - Gemini (ai.google.dev/api/generate-content): `imageConfig.aspectRatio` takes 16:9 and 9:16.
+ * - fal (fal.ai/models/<model>/llms.txt): `image_size` takes `landscape_16_9` and `portrait_16_9`, and FLUX 3.1's
+ *   `aspect_ratio` 16:9 and 9:16. Recraft V3 refuses a description of over 1000 characters.
+ * - Volcano Ark (docs.volcengine.com/docs/ark/image-generation-api): 2048x1152 and 1152x2048 are the 16:9 and 9:16 it
+ *   lists for Seedream 5.5 and 5.0, and in the range of 4.0, which an endpoint may serve.
+ * - Alibaba (help.aliyun.com/zh/model-studio/text-to-image): 1696*960 and 960*1696 are the 16:9 and 9:16 it lists for
+ *   Wan, and in the range of Wan 2.7, which draws a square when the size is only `1K` or `2K`; the older Wanx takes
+ *   edges of 512 to 1440. It suggests giving a task two minutes.
+ * Nothing stands in for a screen, so one that a service has taken up is asked for up to three times (`tries`) when a
+ * request for it goes astray.
+ */
+function screenPicture(portrait) {
+  const english = prompt =>
+    `Generate one whole screen of a game in the middle of play, ${
+      portrait ? 'portrait 9:16' : 'landscape 16:9'
+    }, filling the picture from edge to edge: no border, no device around it, no watermark.\n\n${prompt}`;
+  const chinese = prompt =>
+    `生成一整屏游戏画面，正在玩的样子，${
+      portrait ? '竖向 9:16' : '横向 16:9'
+    }，铺满整幅：不要边框，不要设备外壳，不要水印。\n\n${prompt}`;
+  return {
+    background: 'opaque',
+    tries: 3,
+    openai: { size: portrait ? '864x1536' : '1536x864', words: english },
+    gemini: { ratio: portrait ? '9:16' : '16:9', words: english },
+    fal: {
+      size: portrait ? 'portrait_16_9' : 'landscape_16_9',
+      ratio: portrait ? '9:16' : '16:9',
+      recraftV3Limit: 1000,
+      words: english
+    },
+    doubao: { size: portrait ? '1152x2048' : '2048x1152', words: chinese },
+    qwen: {
+      size: portrait ? '960*1696' : '1696*960',
+      wanxSize: portrait ? '720*1280' : '1280*720',
+      polls: 100,
+      words: chinese
+    }
+  };
+}
+
+/**
+ * What a service says of a request it did not serve, for the creator to read: on one line, cut short, and with the key
+ * it was asked with masked, as Google names a key it has suspended.
+ */
+function quoted(said, key) {
+  const secret = key.trim();
+  return String(said)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replaceAll(secret, () => maskSecret(secret))
+    .slice(0, 180);
+}
+
+/**
+ * What a service's reply says is wrong: OpenAI, Claude, Gemini and Volcano Ark say it in `error.message`, DashScope in
+ * `message`, fal in `detail`, as a text or as a list of `msg`, and ElevenLabs in `detail.message`. A gateway may say it
+ * in `error` itself.
+ */
+function problemIn({ error, message, detail }) {
+  const problems = Array.isArray(detail) ? detail.map(each => each?.msg).join('; ') : (detail?.message ?? detail);
+  return [error?.message, message, error, problems].find(each => typeof each === 'string' && each);
+}
+
+/** What is wrong by a reply that came as an answer: a gateway may so pass on what the service behind it refused. */
+const refusedIn = data => (data?.error ? problemIn(data) : undefined);
+
+/** Why a service refused a request, from its reply. */
+async function refusalOf(res, key) {
+  const text = await res.text().catch(() => '');
+  let said;
+  try {
+    said = problemIn(JSON.parse(text)) || text;
+  } catch {
+    // Not JSON, as a page from a proxy on the way is: only its words are passed on.
+    said = text.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ');
+  }
+  said = quoted(said, key);
+  return `HTTP ${res.status}${said && `：${said}`}`;
+}
+
+/** What `fetch` gives up with once a service it reached has said nothing for five minutes. */
+const NO_ANSWER = ['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'];
+
+/**
+ * Why a request brought no answer, in words that may go on to the creator's page and into its file, to stand after the
+ * name of the service. `fetch` gives the reason as the cause of its error. An error without one is of a request that
+ * could not be made, and its message may repeat the key, or the address with a password in it: it is not passed on.
+ */
+function unansweredWhy(error) {
+  if (error instanceof SyntaxError) return '的回复不是 JSON，请检查网关地址';
+  const why = error?.cause?.code || error?.cause?.message;
+  if (NO_ANSWER.includes(why)) return '等了 5 分钟没有回应';
+  return why
+    ? `连不上它的服务器（${why}），请检查网络、代理和网关地址`
+    : '请求发不出去，请检查「AI 模型中心」里填的密钥和网关地址';
+}
+
+/** What `fetch` resolves with for a request to a service, `name` to the creator, who may read why it brought none. */
+async function reach(name, url, options) {
+  try {
+    return await fetch(url, options);
+  } catch (error) {
+    throw new Error(`${name} ${unansweredWhy(error)}`);
+  }
+}
+
+/**
+ * What a service, `name` to the creator, answers to a request made with `key`, read as JSON. Throws in words they may
+ * read why it refused the request or did not answer it; one that was stopped by its `signal` throws what `fetch` does.
+ */
+async function answerOf(name, key, url, options) {
+  let problem;
+  try {
+    const res = await fetch(url, options);
+    if (res.ok) {
+      const data = await res.json();
+      const refused = refusedIn(data);
+      if (!refused) return data;
+      problem = `没有给出结果：${quoted(refused, key)}`;
+    } else problem = await refusalOf(res, key);
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    problem = unansweredWhy(error);
+  }
+  throw new Error(`${name} ${problem}`);
+}
+
+/**
+ * A service that draws pictures, with the model its settings name: its `name`, and `draw(prompt, picture)`, where
+ * `picture` is how that kind of picture is asked of each service (`SPRITE_PICTURE`, `screenPicture`). It resolves with
+ * `{ bytes, ext }`, or with `{ refused }`, why the service gave none; a request that does not reach the service, or an
+ * answer that is not JSON, throws.
+ */
+function pictureService(id, entry) {
+  const base = entry.baseUrl.replace(/\/$/, '');
+  const ask = (url, headers, body) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body)
+    });
+  const pause = () => new Promise(r => setTimeout(r, 1200));
+  // Asks for what a service has of a picture it took up: how its task stands, or the file. The picture is paid for by
+  // then, and asking for it draws no other, so a request that is lost on the way, or that the service is too busy for,
+  // is sent again, up to `tries` times in all.
+  const follow = async (url, options, tries, read) => {
+    for (let left = tries - 1; ; left--) {
+      try {
+        const res = await fetch(url, options);
+        if (!left || (res.status !== 429 && res.status < 500)) return await read(res);
+      } catch (error) {
+        if (!left) throw error;
+      }
+      await pause();
+    }
+  };
+  const download = (url, ext, tries) =>
+    follow(url, undefined, tries, async res => {
+      if (!res.ok) return { refused: `画好的图片下载失败（HTTP ${res.status}）` };
+      return { bytes: Buffer.from(await res.arrayBuffer()), ext };
+    });
+  const refusal = async res => ({ refused: await refusalOf(res, entry.apiKey) });
+  const nothing = why => ({ refused: `没有给出图片${why ? `：${quoted(why, entry.apiKey)}` : ''}` });
+
+  // 1. OpenAI's GPT image models, which answer in base64 by themselves; `response_format` was for the retired
+  // DALL·E models. OpenAI documents a transparent background for gpt-image 2.5; with another model the sprite is
+  // drawn on a clean dark background. An opaque one they all take.
+  if (id === 'openai') {
+    const model = entry.imageModel || 'gpt-image-2.5-flare';
+    return {
+      name: `OpenAI (${model})`,
+      async draw(prompt, { background, openai: { size, words } }) {
+        const takes = background === 'opaque' || /^gpt-image-2\.5/i.test(model);
+        const res = await ask(
+          `${base}/images/generations`,
+          { Authorization: `Bearer ${entry.apiKey}` },
+          { model, prompt: words(prompt, takes), size, ...(takes ? { background, output_format: 'png' } : {}) }
+        );
+        if (!res.ok) return refusal(res);
+        const data = await res.json();
+        const b64 = data?.data?.[0]?.b64_json;
+        return b64 ? { bytes: Buffer.from(b64, 'base64'), ext: 'png' } : nothing(refusedIn(data));
+      }
+    };
+  }
+
+  // 2. Google Gemini's image models (Nano Banana) through generateContent; Imagen was shut down in 2025 and 2026.
+  // Nano Banana 3, released on 8 December 2026, is the one that takes `imageConfig.background`: it draws the sprite
+  // on a transparent background, as a PNG; the others draw it on a dark one. A model may answer an opaque picture
+  // as a JPEG, which is kept as one.
+  if (id === 'gemini') {
+    const model = entry.imageModel || 'gemini-nano-banana-3';
+    return {
+      name: `Gemini (${model})`,
+      async draw(prompt, { background, gemini: { ratio, words } }) {
+        const takes = /^gemini-nano-banana-3(?:-|$)/i.test(model);
+        const res = await ask(
+          `${base}/models/${encodeURIComponent(model)}:generateContent`,
+          { 'x-goog-api-key': entry.apiKey },
+          {
+            contents: [{ parts: [{ text: words(prompt, takes) }] }],
+            generationConfig: {
+              responseModalities: ['TEXT', 'IMAGE'],
+              imageConfig: { aspectRatio: ratio, ...(takes ? { background: background.toUpperCase() } : {}) }
+            }
+          }
+        );
+        if (!res.ok) return refusal(res);
+        const data = await res.json();
+        const answer = data?.candidates?.[0];
+        // A picture among the model's thoughts is a try at the composition, not its answer.
+        const parts = (answer?.content?.parts || []).filter(part => !part.thought);
+        const drawn = parts.find(part => part.inlineData?.data || part.inline_data?.data);
+        const inline = drawn?.inlineData || drawn?.inline_data;
+        if (!inline) {
+          // Why is told in how the answer ended or in its words, or in the feedback when the prompt was blocked.
+          const said = parts
+            .map(part => part.text || '')
+            .join(' ')
+            .trim();
+          const ended = answer?.finishReason === 'STOP' ? '' : answer?.finishReason;
+          return nothing(answer?.finishMessage || said || data?.promptFeedback?.blockReason || ended);
+        }
+        const mime = String(inline.mimeType || inline.mime_type || '');
+        const ext = /^image\/jpe?g$/i.test(mime) ? 'jpg' : /^image\/webp$/i.test(mime) ? 'webp' : 'png';
+        return { bytes: Buffer.from(inline.data, 'base64'), ext };
+      }
+    };
+  }
+
+  // 3. FAL.ai: Recraft and FLUX.2 take `image_size`, and all answer `images[0].url`. Recraft V3 draws a realistic
+  // image unless told otherwise; a game's picture is a digital illustration. FLUX 3 and 3.1, which Black Forest Labs
+  // serves on fal under its own name, take `aspect_ratio` and `resolution` instead, and answer a JPEG unless asked
+  // for a PNG.
+  if (id === 'fal') {
+    const model = (entry.imageModel || 'fal-ai/recraft/v4.1/text-to-image').replace(/^\/+/, '');
+    const recraftV3 = /^fal-ai\/recraft(?:-v3|\/v3\/)/.test(model);
+    const flux3 = /^blackforestlabs\/flux-3/.test(model);
+    return {
+      name: `FAL.ai (${model})`,
+      async draw(prompt, { tries, fal: { size, ratio, recraftV3Limit, words } }) {
+        const res = await ask(
+          `${base}/${model}`,
+          { Authorization: `Key ${entry.apiKey}` },
+          {
+            prompt: words(prompt).slice(0, recraftV3 ? recraftV3Limit : undefined),
+            ...(flux3 ? { aspect_ratio: ratio, output_format: 'png' } : { image_size: size }),
+            ...(recraftV3 ? { style: 'digital_illustration' } : {})
+          }
+        );
+        if (!res.ok) return refusal(res);
+        const data = await res.json();
+        // A picture the safety checker of FLUX.1 flags comes back as a black one.
+        if (data?.has_nsfw_concepts?.[0] === true) return nothing('内容没有通过它的安全检查');
+        const url = data?.images?.[0]?.url;
+        if (!url) return nothing();
+        return download(url, url.includes('.svg') ? 'svg' : url.includes('.webp') ? 'webp' : 'png', tries);
+      }
+    };
+  }
+
+  // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to. Seedream
+  // 5.5 draws a sprite on a transparent background as a PNG (`background`, `output_format`); Seedream 5.0, which an
+  // endpoint (`ep-`) may serve, draws no transparent picture from text, so an endpoint is asked without them.
+  if (id === 'doubao') {
+    const model = entry.imageModel || 'doubao-seedream-5-5-261028';
+    return {
+      name: `字节即梦 Seedream (${model})`,
+      async draw(prompt, { background, tries, doubao: { size, words } }) {
+        const takes = /^doubao-seedream-5-5(?:-|$)/i.test(model);
+        const res = await ask(
+          `${base}/images/generations`,
+          { Authorization: `Bearer ${entry.apiKey}` },
+          {
+            model,
+            prompt: words(prompt),
+            size,
+            ...(takes ? { background, output_format: 'png' } : {}),
+            response_format: 'b64_json',
+            watermark: false
+          }
+        );
+        if (!res.ok) return refusal(res);
+        const data = await res.json();
+        const drawn = data?.data?.[0];
+        if (drawn?.b64_json) return { bytes: Buffer.from(drawn.b64_json, 'base64'), ext: 'png' };
+        if (drawn?.url) return download(drawn.url, 'png', tries);
+        return nothing(refusedIn(data) || drawn?.error?.message);
+      }
+    };
+  }
+
+  // 5. Alibaba Tongyi Wanxiang 2.7: an asynchronous image generation, asked in messages, whose picture comes back
+  // in the task's choices. Wanx 2.1, asked by prompt at text2image, retires in March 2027.
+  const model = entry.imageModel || 'wan2.7-image-pro';
+  const dashApiRoot = (entry.imageBaseUrl || 'https://dashscope.aliyuncs.com/api/v1').replace(/\/$/, '');
+  const wanx = /^wanx/i.test(model);
+  const key = { Authorization: `Bearer ${entry.apiKey}` };
+  return {
+    name: `阿里通义万相 (${model})`,
+    async draw(prompt, { tries, qwen: { size, wanxSize, polls, words } }) {
+      const text = words(prompt);
+      const res = await ask(
+        `${dashApiRoot}/services/aigc/${wanx ? 'text2image/image-synthesis' : 'image-generation/generation'}`,
+        { ...key, 'X-DashScope-Async': 'enable' },
+        wanx
+          ? { model, input: { prompt: text }, parameters: { size: wanxSize, n: 1 } }
+          : {
+              model,
+              input: { messages: [{ role: 'user', content: [{ text }] }] },
+              parameters: { size, n: 1, watermark: false }
+            }
+      );
+      if (!res.ok) return refusal(res);
+      const submitted = await res.json();
+      const taskId = submitted?.output?.task_id;
+      if (!taskId) return nothing(submitted?.message);
+      for (let attempt = 0; attempt < polls; attempt++) {
+        await pause();
+        const task = await follow(
+          `${dashApiRoot}/tasks/${encodeURIComponent(taskId)}`,
+          { headers: key },
+          tries,
+          pollRes => (pollRes.ok ? pollRes.json() : refusal(pollRes))
+        );
+        if (task?.refused) return task;
+        const output = task?.output;
+        if (output?.task_status === 'SUCCEEDED') {
+          const content = output.choices?.[0]?.message?.content;
+          const url =
+            (Array.isArray(content) ? content.find(part => part?.image)?.image : null) || output.results?.[0]?.url;
+          return url ? download(url, 'png', tries) : nothing(output.results?.[0]?.message);
+        }
+        if (['FAILED', 'CANCELED'].includes(output?.task_status)) {
+          return nothing(output.message || task.message || output.task_status);
+        }
+      }
+      return { refused: `等了 ${Math.round(polls * 1.2)} 秒还没有画完` };
+    }
+  };
+}
+
+/** Writes a picture into a game's `assets/` under a name of its own, and says where it lies and where it is served. */
+function keepPicture(projectDir, name, { bytes, ext }) {
+  const assetsDir = path.resolve(projectDir, 'assets');
+  const filename = `${name}-${Date.now()}.${ext}`;
+  // Joined, not resolved: a slot's id that is an absolute path would put the picture outside the game.
+  const file = path.join(assetsDir, filename);
+  fs.mkdirSync(assetsDir, { recursive: true });
+  fs.writeFileSync(file, bytes);
+  return { file, url: `/games-live/${path.basename(projectDir)}/assets/${filename}` };
 }
 
 export const LOCAL_CLI_CATALOG = [
@@ -1464,8 +1878,8 @@ export class MultimodalByokHub {
         const res = await fetch(url, { method: 'GET', signal, headers: { 'x-goog-api-key': apiKey } });
         const latencyMs = Date.now() - t0;
         if (!res.ok) {
-          const errTxt = (await res.text()).slice(0, 160);
-          return { ok: false, providerId, latencyMs, modelTested: textModel, message: `HTTP ${res.status}: ${errTxt}` };
+          const message = await refusalOf(res, apiKey);
+          return { ok: false, providerId, latencyMs, modelTested: textModel, message };
         }
         return {
           ok: true,
@@ -1498,7 +1912,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: textModel,
-            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`
+            message: await refusalOf(res, apiKey)
           };
         }
         return {
@@ -1535,7 +1949,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: textModel,
-            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`
+            message: await refusalOf(res, apiKey)
           };
         }
         return {
@@ -1590,7 +2004,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: model3d,
-            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+            message: await refusalOf(res, apiKey)
           };
         }
         const data = await res.json().catch(() => ({}));
@@ -1617,7 +2031,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: model3d,
-            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+            message: await refusalOf(res, apiKey)
           };
         }
         return {
@@ -1640,7 +2054,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: model3d,
-            message: `鉴权失败：${code} ${reply.Response.Error.Message || ''}`.trim()
+            message: `鉴权失败：${code} ${quoted(reply.Response.Error.Message || '', apiKey)}`.trim()
           };
         }
         return {
@@ -1665,7 +2079,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: model3d,
-            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+            message: await refusalOf(res, apiKey)
           };
         }
         const data = await res.json().catch(() => ({}));
@@ -1692,7 +2106,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: audioModel,
-            message: `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`
+            message: await refusalOf(res, apiKey)
           };
         }
         return {
@@ -1728,7 +2142,7 @@ export class MultimodalByokHub {
             providerId,
             latencyMs,
             modelTested: audioModel,
-            message: `MiniMax 鉴权错误: ${data.base_resp.status_msg}`
+            message: `MiniMax 鉴权错误: ${quoted(data.base_resp.status_msg, apiKey)}`
           };
         }
         return {
@@ -1746,7 +2160,12 @@ export class MultimodalByokHub {
         ok: false,
         providerId,
         latencyMs: Date.now() - t0,
-        message: `连接异常: ${err?.message || String(err)}`
+        message: signal.aborted
+          ? '9 秒内没有回应'
+          : err instanceof TypeError || err instanceof SyntaxError
+            ? unansweredWhy(err)
+            : // What Wing itself says of a key, such as that Tencent's has two halves.
+              quoted(err?.message || err, apiKey)
       };
     }
   }
@@ -1763,11 +2182,21 @@ export class MultimodalByokHub {
     return null;
   }
 
-  /** Whether a picture model is configured: one `generateSlotAsset` would draw a picture with, not a built-in shape. */
+  /**
+   * Whether the model that writes is shown the pictures of a request, that of `provider` or else of the service
+   * `pickAvailableLlm` picks. For a model that takes none, `generateMultimodalText` leaves them out.
+   */
+  seesPictures(provider = this.pickAvailableLlm()) {
+    return modelSeesPictures(provider, this.loadRawConfig()[provider]?.textModel);
+  }
+
+  /**
+   * Whether a picture model is configured: one `generateSlotAsset` would draw a picture with, not a built-in shape, and
+   * without which `generateScreenPicture` draws nothing.
+   */
   imageProviderAvailable() {
     const cfg = this.loadRawConfig();
-    if (cfg.preferredImageProvider === 'procedural-hd') return false;
-    return ['openai', 'gemini', 'fal', 'doubao', 'qwen'].some(id => cfg[id]?.apiKey);
+    return pictureProviders(cfg, cfg.preferredImageProvider).length > 0;
   }
 
   /**
@@ -1788,12 +2217,6 @@ export class MultimodalByokHub {
     if (['elevenlabs', 'minimax'].includes(chosen)) return cfg[chosen]?.apiKey ? chosen : null;
     if (!['auto', undefined].includes(chosen)) return null;
     return ['elevenlabs', 'minimax'].find(id => cfg[id]?.apiKey) || null;
-  }
-
-  /** Whether the model that answers is shown the pictures of a request. */
-  seesPictures() {
-    const provider = this.pickAvailableLlm();
-    return seesPictures(provider, provider ? this.loadRawConfig()[provider].textModel : '');
   }
 
   /**
@@ -1824,7 +2247,7 @@ export class MultimodalByokHub {
       // The key goes in its header, out of the address. Gemini 3.6 and later ignore a temperature, and Google says
       // later generations refuse one.
       const url = `${cfg.gemini.baseUrl.replace(/\/$/, '')}/models/${encodeURIComponent(cfg.gemini.textModel)}:generateContent`;
-      const res = await fetch(url, {
+      const data = await answerOf('Gemini API', cfg.gemini.apiKey, url, {
         method: 'POST',
         signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
@@ -1833,8 +2256,6 @@ export class MultimodalByokHub {
           contents: [{ role: 'user', parts }]
         })
       });
-      if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
-      const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
       return { provider: `Gemini (${cfg.gemini.textModel})`, text };
     }
@@ -1851,7 +2272,8 @@ export class MultimodalByokHub {
         }
       }
       content.push({ type: 'text', text: userPrompt });
-      const res = await fetch(`${cfg.claude.baseUrl.replace(/\/$/, '')}/messages`, {
+      const url = `${cfg.claude.baseUrl.replace(/\/$/, '')}/messages`;
+      const data = await answerOf('Claude API', cfg.claude.apiKey, url, {
         method: 'POST',
         signal,
         // Current models think before they answer, and the thinking counts toward `max_tokens`: 8192 could end a
@@ -1868,8 +2290,6 @@ export class MultimodalByokHub {
           messages: [{ role: 'user', content }]
         })
       });
-      if (!res.ok) throw new Error(`Claude API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
-      const data = await res.json();
       const text = (data?.content || [])
         .filter(block => block?.type === 'text')
         .map(block => block.text || '')
@@ -1882,9 +2302,8 @@ export class MultimodalByokHub {
       const pCfg = cfg[provider];
       const spec = CATALOG_MAP.get(provider);
       const modelId = pCfg.textModel;
-
       let userContent = userPrompt;
-      if (seesPictures(provider, modelId) && attachments.some(a => (a.dataUrl || '').startsWith('data:image/'))) {
+      if (attachments.some(a => (a.dataUrl || '').startsWith('data:image/')) && modelSeesPictures(provider, modelId)) {
         userContent = [{ type: 'text', text: userPrompt }];
         for (const att of attachments) {
           if ((att.dataUrl || '').startsWith('data:image/')) {
@@ -1904,7 +2323,8 @@ export class MultimodalByokHub {
         body.temperature = 0.35;
       }
 
-      const res = await fetch(`${pCfg.baseUrl.replace(/\/$/, '')}/chat/completions`, {
+      const url = `${pCfg.baseUrl.replace(/\/$/, '')}/chat/completions`;
+      const data = await answerOf(`${spec?.name || provider} API`, pCfg.apiKey, url, {
         method: 'POST',
         signal,
         headers: {
@@ -1913,9 +2333,6 @@ export class MultimodalByokHub {
         },
         body: JSON.stringify(body)
       });
-      if (!res.ok)
-        throw new Error(`${spec?.name || provider} API HTTP ${res.status}: ${(await res.text()).slice(0, 220)}`);
-      const data = await res.json();
       const text = data?.choices?.[0]?.message?.content || '';
       return { provider: `${spec?.name || provider} (${modelId})`, text };
     }
@@ -1965,8 +2382,8 @@ export class MultimodalByokHub {
     const name = { tripo: 'Tripo', meshy: 'Meshy', hunyuan3d: '腾讯混元 3D', rodin: 'Rodin' }[provider];
     if (!name) throw new Error(`Wing 还不能查询 ${provider} 的建模任务`);
     const read = async res => {
+      if (!res.ok) throw new Error(`${name} ${await refusalOf(res, entry.apiKey)}`);
       const text = await res.text();
-      if (!res.ok) throw new Error(`${name} HTTP ${res.status}: ${text.slice(0, 180)}`);
       try {
         return text ? JSON.parse(text) : {};
       } catch {
@@ -1974,7 +2391,9 @@ export class MultimodalByokHub {
       }
     };
     const call = async (pathname, body) =>
-      read(await fetch(base + pathname, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }));
+      read(
+        await reach(name, base + pathname, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers })
+      );
     const id = encodeURIComponent;
     if (provider === 'tripo') {
       const service = {
@@ -2086,7 +2505,7 @@ export class MultimodalByokHub {
         form.append('mesh_mode', 'Raw');
         form.append('quality', 'medium');
         const reply = await read(
-          await fetch(`${base}/rodin`, {
+          await reach(name, `${base}/rodin`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${entry.apiKey}` },
             body: form
@@ -2311,7 +2730,7 @@ export class MultimodalByokHub {
                   'eleven_text_to_sound_v3'
                 ];
 
-        const res = await fetch(endpoint, {
+        const res = await reach('ElevenLabs', endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -2320,7 +2739,7 @@ export class MultimodalByokHub {
           body: JSON.stringify(body)
         });
         if (!res.ok) {
-          throw new Error(`ElevenLabs HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+          throw new Error(`ElevenLabs ${await refusalOf(res, cfg.elevenlabs.apiKey)}`);
         }
         const buf = Buffer.from(await res.arrayBuffer());
         const filename = `${slotId}-${Date.now()}.mp3`;
@@ -2351,7 +2770,7 @@ export class MultimodalByokHub {
               audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 }
             };
 
-        const res = await fetch(endpoint, {
+        const res = await reach('MiniMax Audio', endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -2360,7 +2779,7 @@ export class MultimodalByokHub {
           body: JSON.stringify(payload)
         });
         if (!res.ok && !isMusic) {
-          throw new Error(`MiniMax Audio HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+          throw new Error(`MiniMax Audio ${await refusalOf(res, cfg.minimax.apiKey)}`);
         }
         const data = res.ok ? await res.json().catch(() => ({})) : {};
         const hexAudio = data?.data?.audio;
@@ -2488,251 +2907,14 @@ export class MultimodalByokHub {
     // =========================================================================
     // C. 2D SPRITE & CONCEPT ART SLOTS (`sprite2d`: OpenAI · Gemini · FAL · Wanxiang · Jimeng)
     // =========================================================================
-    const imageOrder = ['openai', 'gemini', 'fal', 'doubao', 'qwen'];
-    const targetImg = providerOverride && providerOverride !== 'auto' ? providerOverride : cfg.preferredImageProvider;
-
-    const candidateImgProviders =
-      targetImg === 'procedural-hd'
-        ? []
-        : imageOrder.includes(targetImg) && cfg[targetImg]?.apiKey
-          ? [targetImg]
-          : imageOrder.filter(id => cfg[id]?.apiKey);
-
-    for (const imgProvider of candidateImgProviders) {
-      // 1. OpenAI's GPT image models, which answer in base64 by themselves; `response_format` was for the retired
-      // DALL·E models. OpenAI documents a transparent background for gpt-image 2.5; with another model the sprite is
-      // drawn on a clean dark background.
-      if (imgProvider === 'openai') {
-        const model = cfg.openai.imageModel || 'gpt-image-2.5-flare';
-        const transparent = /^gpt-image-2\.5/i.test(model);
-        const body = transparent
-          ? {
-              model,
-              prompt: `${effectivePrompt}. Clean 2D game sprite asset, crisp silhouette, high contrast, centered.`,
-              size: '1024x1024',
-              background: 'transparent',
-              output_format: 'png'
-            }
-          : {
-              model,
-              prompt: `${effectivePrompt}. Clean 2D game sprite asset on clean dark background, centered.`,
-              size: '1024x1024'
-            };
-        const res = await fetch(`${cfg.openai.baseUrl.replace(/\/$/, '')}/images/generations`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.openai.apiKey}`
-          },
-          body: JSON.stringify(body)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const b64 = data?.data?.[0]?.b64_json;
-          if (b64) {
-            const filename = `${slotId}-${Date.now()}.png`;
-            fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(b64, 'base64'));
-            return {
-              provider: `OpenAI (${model})`,
-              url: `/games-live/${projectId}/assets/${filename}`
-            };
-          }
-        }
-      }
-
-      // 2. Google Gemini's image models (Nano Banana) through generateContent; Imagen was shut down in 2025 and 2026.
-      // Nano Banana 3, released on 8 December 2026, is the one that takes `imageConfig.background`: it draws the sprite
-      // on a transparent background, as a PNG; the others draw it on a dark one. A model may answer an opaque picture
-      // as a JPEG, which is kept as one.
-      if (imgProvider === 'gemini') {
-        const model = cfg.gemini.imageModel || 'gemini-nano-banana-3';
-        const base = cfg.gemini.baseUrl.replace(/\/$/, '');
-        const transparent = /^gemini-nano-banana-3(?:-|$)/i.test(model);
-        const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.gemini.apiKey },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `Generate a high-craft game sprite illustration on ${
-                      transparent ? 'a transparent background' : 'dark clean background'
-                    }: ${effectivePrompt}`
-                  }
-                ]
-              }
-            ],
-            generationConfig: {
-              responseModalities: ['TEXT', 'IMAGE'],
-              imageConfig: { aspectRatio: '1:1', ...(transparent ? { background: 'TRANSPARENT' } : {}) }
-            }
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const imgPart = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data || p.inline_data?.data);
-          const inline = imgPart?.inlineData || imgPart?.inline_data;
-          if (inline?.data) {
-            const mime = String(inline.mimeType || inline.mime_type || '');
-            const ext = /^image\/jpe?g$/i.test(mime) ? 'jpg' : /^image\/webp$/i.test(mime) ? 'webp' : 'png';
-            const filename = `${slotId}-${Date.now()}.${ext}`;
-            fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(inline.data, 'base64'));
-            return {
-              provider: `Gemini (${model})`,
-              url: `/games-live/${projectId}/assets/${filename}`
-            };
-          }
-        }
-      }
-
-      // 3. FAL.ai: Recraft and FLUX.2 take `image_size`, and all answer `images[0].url`. Recraft V3 draws a realistic
-      // image unless told otherwise; a game's sprite is a digital illustration. FLUX 3 and 3.1, which Black Forest Labs
-      // serves on fal under its own name, take `aspect_ratio` and `resolution` instead, and answer a JPEG unless asked
-      // for a PNG.
-      if (imgProvider === 'fal') {
-        const model = (cfg.fal.imageModel || 'fal-ai/recraft/v4.1/text-to-image').replace(/^\/+/, '');
-        const recraftV3 = /^fal-ai\/recraft(?:-v3|\/v3\/)/.test(model);
-        const flux3 = /^blackforestlabs\/flux-3/.test(model);
-        const res = await fetch(`${cfg.fal.baseUrl.replace(/\/$/, '')}/${model}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Key ${cfg.fal.apiKey}`
-          },
-          body: JSON.stringify({
-            prompt: `${effectivePrompt}, game asset icon sprite, centered, clean silhouette`,
-            ...(flux3 ? { aspect_ratio: '1:1', output_format: 'png' } : { image_size: 'square_hd' }),
-            ...(recraftV3 ? { style: 'digital_illustration' } : {})
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const remoteUrl = data?.images?.[0]?.url;
-          if (remoteUrl) {
-            const imgRes = await fetch(remoteUrl);
-            if (imgRes.ok) {
-              const buf = Buffer.from(await imgRes.arrayBuffer());
-              const ext = remoteUrl.includes('.svg') ? 'svg' : remoteUrl.includes('.webp') ? 'webp' : 'png';
-              const filename = `${slotId}-${Date.now()}.${ext}`;
-              fs.writeFileSync(path.join(assetsDir, filename), buf);
-              return {
-                provider: `FAL.ai (${model})`,
-                url: `/games-live/${projectId}/assets/${filename}`
-              };
-            }
-          }
-        }
-      }
-
-      // 4. ByteDance Jimeng / Volcano Ark Seedream 5.5, which marks its pictures "AI 生成" unless told not to. Seedream
-      // 5.5 draws a sprite on a transparent background as a PNG (`background`, `output_format`); Seedream 5.0, which an
-      // endpoint (`ep-`) may serve, draws no transparent picture from text, so an endpoint is asked without them.
-      if (imgProvider === 'doubao') {
-        const model = cfg.doubao.imageModel || 'doubao-seedream-5-5-261028';
-        const transparent = /^doubao-seedream-5-5(?:-|$)/i.test(model);
-        const res = await fetch(`${cfg.doubao.baseUrl.replace(/\/$/, '')}/images/generations`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${cfg.doubao.apiKey}`
-          },
-          body: JSON.stringify({
-            model,
-            prompt: `${effectivePrompt}，高品质2D游戏角色/道具独立贴图，主体居中，轮廓清晰`,
-            size: '1024x1024',
-            ...(transparent ? { background: 'transparent', output_format: 'png' } : {}),
-            response_format: 'b64_json',
-            watermark: false
-          })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const b64 = data?.data?.[0]?.b64_json;
-          const remoteUrl = data?.data?.[0]?.url;
-          if (b64) {
-            const filename = `${slotId}-${Date.now()}.png`;
-            fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(b64, 'base64'));
-            return {
-              provider: `字节即梦 Seedream (${model})`,
-              url: `/games-live/${projectId}/assets/${filename}`
-            };
-          } else if (remoteUrl) {
-            const imgRes = await fetch(remoteUrl);
-            if (imgRes.ok) {
-              const filename = `${slotId}-${Date.now()}.png`;
-              fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(await imgRes.arrayBuffer()));
-              return {
-                provider: `字节即梦 Seedream (${model})`,
-                url: `/games-live/${projectId}/assets/${filename}`
-              };
-            }
-          }
-        }
-      }
-
-      // 5. Alibaba Tongyi Wanxiang 2.7: an asynchronous image generation, asked in messages, whose picture comes back
-      // in the task's choices. Wanx 2.1, asked by prompt at text2image, retires in March 2027.
-      if (imgProvider === 'qwen') {
-        const model = cfg.qwen.imageModel || 'wan2.7-image-pro';
-        const dashApiRoot = (cfg.qwen.imageBaseUrl || 'https://dashscope.aliyuncs.com/api/v1').replace(/\/$/, '');
-        const prompt = `${effectivePrompt}，精美游戏精灵资产设定，干净深色背景，主体居中`;
-        const wanx = /^wanx/i.test(model);
-        const submitRes = await fetch(
-          `${dashApiRoot}/services/aigc/${wanx ? 'text2image/image-synthesis' : 'image-generation/generation'}`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${cfg.qwen.apiKey}`,
-              'X-DashScope-Async': 'enable'
-            },
-            body: JSON.stringify(
-              wanx
-                ? { model, input: { prompt }, parameters: { size: '1024*1024', n: 1 } }
-                : {
-                    model,
-                    input: { messages: [{ role: 'user', content: [{ text: prompt }] }] },
-                    parameters: { size: '1024*1024', n: 1, watermark: false }
-                  }
-            )
-          }
-        );
-        if (submitRes.ok) {
-          const submitted = await submitRes.json();
-          const taskId = submitted?.output?.task_id;
-          if (taskId) {
-            for (let attempt = 0; attempt < 50; attempt++) {
-              await new Promise(r => setTimeout(r, 1200));
-              const pollRes = await fetch(`${dashApiRoot}/tasks/${encodeURIComponent(taskId)}`, {
-                headers: { Authorization: `Bearer ${cfg.qwen.apiKey}` }
-              });
-              if (!pollRes.ok) break;
-              const pollData = await pollRes.json();
-              const status = pollData?.output?.task_status;
-              if (status === 'SUCCEEDED') {
-                const content = pollData?.output?.choices?.[0]?.message?.content;
-                const imgUrl =
-                  (Array.isArray(content) ? content.find(part => part?.image)?.image : null) ||
-                  pollData?.output?.results?.[0]?.url;
-                if (imgUrl) {
-                  const dl = await fetch(imgUrl);
-                  if (dl.ok) {
-                    const filename = `${slotId}-${Date.now()}.png`;
-                    fs.writeFileSync(path.join(assetsDir, filename), Buffer.from(await dl.arrayBuffer()));
-                    return {
-                      provider: `阿里通义万相 (${model})`,
-                      url: `/games-live/${projectId}/assets/${filename}`
-                    };
-                  }
-                }
-                break;
-              }
-              if (status === 'FAILED' || status === 'CANCELED') break;
-            }
-          }
-        }
-      }
+    const targetImg = pictureChoice(cfg, providerOverride);
+    for (const provider of pictureProviders(cfg, targetImg)) {
+      const service = pictureService(provider, cfg[provider]);
+      const drawn = await service.draw(effectivePrompt, SPRITE_PICTURE).catch(error => {
+        throw new Error(`${service.name} ${unansweredWhy(error)}`);
+      });
+      // A service that gave no picture leaves the sprite to the next, and the last one to a drawing in vectors.
+      if (drawn.bytes) return { provider: service.name, url: keepPicture(projectDir, slotId, drawn).url };
     }
 
     // Primary Brain Cross-Modal 2D Vector Art Compensation (e.g. when user ONLY has DeepSeek or Claude!)
@@ -2767,6 +2949,55 @@ export class MultimodalByokHub {
       provider: 'Wing Studio 内置高精矢量绘师',
       url: `/games-live/${projectId}/assets/${filename}`
     };
+  }
+
+  /**
+   * Draws one whole screen of a game as it is played, on its side or upright (`orientation`: `landscape` or
+   * `portrait`), for the creator to say what the game is to look like before it is built. `prompt` describes all of it,
+   * and `label` stands in for a missing one. Resolves with `{ file, url, provider }`, the picture written into the
+   * project's `assets/`. Nothing stands in for a picture that was not drawn, as the game would be built to look like
+   * it: without a picture service this throws, with the code `IMAGE_PROVIDER_UNAVAILABLE`, and when no service draws
+   * one it throws with what each of them said.
+   */
+  async generateScreenPicture({
+    id,
+    label = '',
+    prompt,
+    orientation = 'landscape',
+    projectDir,
+    providerOverride = null
+  }) {
+    const cfg = this.loadRawConfig();
+    const providers = pictureProviders(cfg, pictureChoice(cfg, providerOverride));
+    if (!providers.length) {
+      throw Object.assign(new Error('画目标画面要用画图服务，请先在「AI 模型中心」配置一个。'), {
+        code: 'IMAGE_PROVIDER_UNAVAILABLE'
+      });
+    }
+    const scene = String(prompt || label || '').trim();
+    if (!scene) throw new Error('还没有说目标画面要画什么。');
+    const picture = screenPicture(orientation === 'portrait');
+    const refusals = [];
+    for (const provider of providers) {
+      // Another would draw, and be paid for, a picture nobody waits for any more.
+      throwIfStopped();
+      const service = pictureService(provider, cfg[provider]);
+      let drawn;
+      try {
+        drawn = await service.draw(scene, picture);
+      } catch (error) {
+        // A service that cannot be reached leaves the picture to the next as well.
+        drawn = { refused: unansweredWhy(error) };
+      }
+      // An agent looks at a picture by its extension, and a service may answer another kind than it was asked for.
+      const kind = drawn.bytes && pictureHeader(drawn.bytes)?.kind;
+      if (kind) {
+        const ext = kind === 'jpeg' ? 'jpg' : kind;
+        return { ...keepPicture(projectDir, id, { bytes: drawn.bytes, ext }), provider: service.name };
+      }
+      refusals.push(`${service.name} ${drawn.refused || '给的不是 PNG、JPEG 或 WebP 图片'}`);
+    }
+    throw new Error(`目标画面没有画成。${refusals.join('；')}`);
   }
 
   /**

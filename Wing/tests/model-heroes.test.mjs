@@ -416,7 +416,7 @@ test('a round that a closed Wing left open is put back when the build is taken u
   await assert.rejects(stopped, BuildStopped);
   assert.notDeepEqual(filesOf(dir), before);
   const mounted = await AgentOrchestrator.prototype.adoptStudioFolder.call(
-    { studioDirs: new Map(), mountGame: async given => given },
+    { studioDirs: new Map(), mountGame: async given => given, reportProgress() {} },
     { dir, brief: '竞技场', mode: '3d', built: ['核心'] }
   );
   assert.match(mounted.spec.code, /wingPlay3d/);

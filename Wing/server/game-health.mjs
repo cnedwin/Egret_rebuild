@@ -66,6 +66,8 @@ export function testsSummary(tests) {
   return {
     files: (tests.files || []).map(file => String(file)),
     passed: Number(tests.passed) || 0,
+    ...(tests.skipped ? { skipped: tests.skipped } : {}),
+    ...(tests.todo ? { todo: tests.todo } : {}),
     failed: (tests.failed || []).map(failure => ({ name: String(failure?.name ?? failure ?? '') })).slice(0, 20),
     error: tests.error ? String(tests.error) : '',
     balance: (tests.balance || []).slice(0, 5),
@@ -118,6 +120,7 @@ export function reviewSummary(review) {
     verdict: review.verdict || '',
     unread: Boolean(review.unread),
     issues: (review.issues || []).map(issue),
+    ...(review.untold?.length ? { untold: review.untold } : {}),
     polished: Number(review.polished) || 0,
     recheck: review.recheck
       ? {
@@ -147,7 +150,12 @@ export function recordBuild(dir, { kind = 'edit', engineUsed = '', outcome = nul
   if (!outcome.tests) stale.push('tests');
   if (!last || outcome.playtests.at(-1)?.skipped || last.fixed) stale.push('playtest', 'shell');
   else if (!shell) stale.push('shell');
-  if (!outcome.review || outcome.consistency?.fixed || (outcome.review.polished && !outcome.review.recheck))
+  if (
+    !outcome.review ||
+    outcome.review.stale ||
+    outcome.consistency?.fixed ||
+    (outcome.review.polished && !outcome.review.recheck)
+  )
     stale.push('review');
   const record = {
     schemaVersion: 1,
@@ -171,6 +179,20 @@ export function recordBuild(dir, { kind = 'edit', engineUsed = '', outcome = nul
   return record;
 }
 
+/**
+ * Marks what the builds of the game in `dir` found as found of another version: the game went back to an earlier one,
+ * or a change was undone. The builder of the next step had been told to put right a test that was gone with it.
+ */
+export function outdateHealth(dir) {
+  const record = readHealthRecord(dir);
+  if (record) writeHealthRecord(dir, { ...record, stale: ['tests', 'playtest', 'shell', 'review'] });
+}
+
+/** Forgets what the builds of the game in `dir` found: the game was made anew. */
+export function forgetHealth(dir) {
+  fs.rmSync(path.join(dir, HEALTH_FILE), { force: true });
+}
+
 function currentRecord(record) {
   if (!record || !Array.isArray(record.stale)) return record;
   const current = { ...record };
@@ -186,15 +208,19 @@ function milestonesOf(project) {
   return { done: items.filter(entry => entry.done).length, total: items.length, items };
 }
 
-/** The game's readiness, item by item in Wing's order, with what each asks and whether a playtest must judge it. */
-function readinessOf(dir, record) {
+/**
+ * The game's readiness, item by item in Wing's order, with what each asks and whether a playtest must judge it. Whether
+ * the game is whole its plan says (`steps`), or, for one without, its last build.
+ */
+function readinessOf(dir, record, steps) {
   let result = { items: [] };
   try {
     result = readiness(dir, {
       tests: record?.tests || undefined,
       plan: readStudioPlan(dir),
       undrawn: record?.complete ? undrawnArt(dir) : [],
-      shell: record?.shell || undefined
+      shell: record?.shell || undefined,
+      complete: steps.total ? steps.done === steps.total : (record?.complete ?? true)
     });
   } catch {}
   const found = new Map(result.items.map(item => [item.id, item]));
@@ -241,9 +267,10 @@ export function gameHealth(dir, project = {}, record = readHealthRecord(dir)) {
       problems: state.problems
     };
   } catch {}
+  const steps = milestonesOf(project);
   return {
-    readiness: readinessOf(dir, record),
-    milestones: milestonesOf(project),
+    readiness: readinessOf(dir, record, steps),
+    milestones: steps,
     lastBuild: record?.at
       ? {
           at: record.at,
@@ -266,8 +293,8 @@ export function gameHealth(dir, project = {}, record = readHealthRecord(dir)) {
 /** What the project hub shows of a game: its steps, its readiness and when it was last built. */
 export function healthSummary(dir, project = {}) {
   const record = currentRecord(readHealthRecord(dir));
-  const ready = readinessOf(dir, record);
   const steps = milestonesOf(project);
+  const ready = readinessOf(dir, record, steps);
   const review = record?.review;
   const open = review
     ? review.recheck

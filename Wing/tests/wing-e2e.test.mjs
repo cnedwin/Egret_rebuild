@@ -513,7 +513,31 @@ test('Egret Wing end-to-end server, zero-template-wall synthesis, pin guard, mem
       'Must synthesize mid-run 3-choice roguelite build'
     );
     assert.ok(spark2d.bundle.code.includes('wing.juice.rankFromScore'), 'Must synthesize S/A/B rank endgame');
-    assert.ok(spark2d.bundle.slots[0].url?.includes('/assets/ref-1.png'));
+    // A picture the creator gave says what the game is to look like. It is kept beside the game, not put into it.
+    const sparkDir = path.join(tmpGames, spark2d.project.id);
+    assert.ok(fs.existsSync(path.join(sparkDir, 'design', 'reference-1.png')));
+    assert.ok(!spark2d.bundle.slots.some(slot => /reference-1|ref-1/.test(slot.url || '')));
+    assert.deepEqual(
+      fs.readdirSync(path.join(sparkDir, 'assets')).filter(name => name.endsWith('.png')),
+      []
+    );
+
+    // One they want in the game as it is stands as its main character. A video is refused, and they are told.
+    const attach = attachments =>
+      fetch(`${app.url}/api/projects/spark-create`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: '赛博弹球打砖块破阵，接球重扣引爆炸药砖', attachments })
+      });
+    const own = await (
+      await attach([{ name: 'my-cat.png', mimeType: 'image/png', dataUrl: fakePng, use: 'asset' }])
+    ).json();
+    assert.ok(own.bundle.slots.some(slot => slot.url?.endsWith('/assets/asset-1.png')));
+    const video = await attach([{ name: '试玩.mp4', mimeType: 'video/mp4', dataUrl: 'data:video/mp4;base64,AA==' }]);
+    assert.equal(video.status, 400);
+    const refusal = await video.json();
+    assert.equal(refusal.code, 'ATTACHMENT_UNSUPPORTED');
+    assert.match(refusal.error, /试玩\.mp4/);
 
     // Verify all remaining distinct genre DNA archetypes (Ricochet, Rhythm, Survivor, Stealth, 3D Boss)!
     const genreBriefs = [

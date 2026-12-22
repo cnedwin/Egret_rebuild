@@ -35,6 +35,13 @@ const WRITABLE =
 const LOOK_ACTION = `
 - {"action": "look", "model": "src/models/knight.ts"}: shows a 3D model that a module makes: its numbers, what is wrong with it and, with your next request, a picture of it. Also takes "name" (one export of the module), "views" (up to 6 of front, back, left, right, top, three-quarter, back-left, or [turn, rise] in degrees), "part" (come close to one part), "zoom" (0.25 to 8: 2 shows it twice as large), "at" (the point [x, y, z] to look at, not the middle), "draw" (lit, clay, parts or silhouette), "time" and "clip" (seconds into a clip), "args" (for an exported function) and "export" (write it to "assets/<name>.glb"). Look at a model after you write it and after you change it.`;
 
+/**
+ * What a model that reads only words (`seesPictures`) is told beside a request that sends whoever answers it to look at
+ * pictures: it had been told to look at each, and saw none.
+ */
+export const WORDS_ONLY =
+  'You read words only, and are shown no picture. Where a request says to look at one, go by what is said of it in words, and make up nothing of what it shows.';
+
 /** What a model is told of the way it works; `look` when the build has a preview bench. */
 const protocol =
   look => `You are a game developer working in a folder through Egret Wing, which does what you ask and tells you what came of it. Answer every time with exactly one \`\`\`json block holding a list of actions, and nothing else:
@@ -154,6 +161,9 @@ export async function performAction(dir, action, { look = null, pictures = [] } 
     }
     if (action.action === 'read') {
       if (!fs.existsSync(place.file) || !fs.statSync(place.file).isFile()) return `### ${name}\nNo such file.`;
+      // Read as text it was sixty thousand characters of noise, carried by every question after.
+      if (/\.(?:png|jpe?g|webp|gif)$/i.test(place.file))
+        return `### ${name}\nA picture, and no text to read. The pictures to look at come with each request, where you can be shown any.`;
       const { text, note } = partOf(fs.readFileSync(place.file, 'utf8'), action);
       return `### ${name}\n${text}${note ? `\n… (${note})` : ''}`;
     }
@@ -284,13 +294,15 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
       sessions.set(session, history);
       const suffix = guide && prompt.endsWith(guide) ? guide : '';
       history.push({ role: 'creator', text: suffix ? prompt.slice(0, -suffix.length) : prompt, guide: suffix });
-      let attachments = images
+      const shown = images
         .filter(file => PICTURE_TYPES[path.extname(file).toLowerCase()] && fs.existsSync(file))
         .map(file => ({
           name: path.basename(file),
           mimeType: PICTURE_TYPES[path.extname(file).toLowerCase()],
           dataUrl: `data:${PICTURE_TYPES[path.extname(file).toLowerCase()]};base64,${fs.readFileSync(file).toString('base64')}`
         }));
+      const blind = byok.seesPictures?.() === false;
+      let looked = [];
       let written = 0;
       let idle = 0;
       for (let round = 0; round < rounds; round++) {
@@ -299,12 +311,13 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
         let answer;
         try {
           answer = await byok.generateMultimodalText({
-            systemPrompt: protocol(Boolean(look)),
+            systemPrompt: blind ? `${protocol(Boolean(look))}\n\n${WORDS_ONLY}` : protocol(Boolean(look)),
             userPrompt: transcript(history),
-            attachments
+            // Each question to a model stands alone: shown the pictures with the first, it wrote the game without them.
+            attachments: blind ? [] : [...shown, ...looked]
           });
-          // A picture goes with one request: the model has seen it, and what it said of it is in the conversation.
-          attachments = [];
+          // The picture of a look goes with one question: the model has seen it, and what it said of it is in the conversation.
+          looked = [];
         } catch (error) {
           return { ok: false, error: '请求失败：' + String(error?.message || error).split('\n')[0] };
         }
@@ -332,8 +345,8 @@ export function createModelAgent({ byok, dir, onActivity = () => {}, rounds = MO
           const note = actionNote(action);
           onActivity({ chars: written, ...(note ? { note } : {}) });
         }
-        attachments = pictures.slice(-PICTURES_A_ROUND);
-        if (pictures.length > attachments.length)
+        looked = pictures.slice(-PICTURES_A_ROUND);
+        if (pictures.length > looked.length)
           results.push(
             `Only the last ${PICTURES_A_ROUND} pictures come with this message: look at fewer models in one answer.`
           );

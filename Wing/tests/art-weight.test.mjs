@@ -96,6 +96,17 @@ test('a heavy opaque PNG, a picture larger than any screen and the style picture
   assert.match(weight.findings.at(-1), /loads assets\/style\.\*/);
 });
 
+test('slimming never turns an exact reference copy into a different file before export checks', async t => {
+  const dir = game(t);
+  const file = path.join(dir, 'assets', 'bg.png');
+  const original = fs.readFileSync(file);
+  fs.mkdirSync(path.join(dir, 'design'));
+  fs.writeFileSync(path.join(dir, 'design', 'layout-1.png'), original);
+  const slimmed = await slimPictures(dir, () => assert.fail('reference converted to JPEG'));
+  assert.deepEqual(slimmed.jpegs, []);
+  assert.deepEqual(fs.readFileSync(file), original);
+});
+
 test('opaque pictures become JPEGs named everywhere, others are written again losslessly, and all can go back', async t => {
   const dir = game(t);
   const assets = path.join(dir, 'assets');

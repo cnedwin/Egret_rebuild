@@ -1,6 +1,7 @@
 // The rules, apart from the field that shows them: a run and its waves, what a weapon does at its level, hurting the
-// hero and defeating a foe, the pearls it drops, and the market between waves. A later system (forms of the hero,
-// treasures, two weapons fused into one, sea states) changes these rules here.
+// hero and defeating a foe, the pearls it drops, and the market between waves. How a wave is fought from moment to
+// moment is in wave.ts. A later system (forms of the hero, treasures, two weapons fused into one, sea states) changes
+// these rules here.
 import { note, type Owned, state, type Weapon, weaponOf } from './state.ts';
 
 /** Starts a run: full health, the first weapon, the first wave. */

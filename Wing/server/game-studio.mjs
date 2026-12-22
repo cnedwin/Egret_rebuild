@@ -23,7 +23,7 @@ import { encodeRgbaToPng } from './atlas-baker.mjs';
 import { firstLook } from './first-look.mjs';
 import { bonesGuide, describeBones } from './bones-guide.mjs';
 import { readRetroMotionSource } from './retro-project.mjs';
-import { studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
+import { recipesFor, studioGuidance, writeEngineKnowledge } from './engine-knowledge.mjs';
 import { projectEngine, projectEngineDir, STUDIO_EDIT_ENGINE_FILE } from './engine-versions.mjs';
 import {
   designProblems,
@@ -36,7 +36,7 @@ import {
   undrawnArt,
   undrawnArtPrompt
 } from './game-design.mjs';
-import { TESTS_SECTION, testsPrompt, testsWanted } from './game-tests.mjs';
+import { TESTS_SECTION, testsLine, testsPrompt, testsWanted } from './game-tests.mjs';
 import { readiness, readinessPrompt, readinessWanted } from './commercial-readiness.mjs';
 import {
   polishPrompt,
@@ -52,7 +52,7 @@ import {
 import { keepShots, mergeAgentRelease, RELEASE_FILE } from './release-kit.mjs';
 import { UI_PATTERNS } from './ui-design.mjs';
 import { gameKinds } from './gene-fit.mjs';
-import { classifyGenres, geneCatalogMarkdown, readGeneChoice } from './gameplay-genes.mjs';
+import { classifyGenres, geneCatalogMarkdown, genreId, readGeneChoice } from './gameplay-genes.mjs';
 import { MODEL_ROLE_BUDGETS, isModelSlot, sheetFaults } from './model-check.mjs';
 import { polishHeroes, shapeFaults } from './model-heroes.mjs';
 import { MODEL_KIT_FILE, newerKitSection, offerNewerKit, writeModelKit } from './model-kit.mjs';
@@ -64,6 +64,7 @@ import {
   describeLook,
   describePlaytest,
   journeyLines,
+  selfPlayLines,
   thumbnailOf,
   linkVisualRetest
 } from './playtest.mjs';
@@ -77,9 +78,50 @@ import {
   pauseMessage
 } from './agent-environment.mjs';
 import { pictureForAgent } from './studio-pictures.mjs';
-import { CONSISTENCY_REVIEW_DEFAULT, consistencyRound, consistencyWanted, LEFTOVERS_RULE } from './game-quality.mjs';
+import { mergeSince, mergeSlots, mergeTables, mergeTuning } from './edit-merge.mjs';
+import {
+  CONSISTENCY_REVIEW_DEFAULT,
+  consistencyRound,
+  consistencyWanted,
+  keepGame,
+  LEFTOVERS_RULE
+} from './game-quality.mjs';
 import { originalitySection } from './originality.mjs';
 import { cleanWingFolder, SCRATCH_RULE } from './wing-folder.mjs';
+import {
+  BRIEF_FILE,
+  DESIGN_DIR,
+  designPictures,
+  designPicturesText,
+  picturesInArt,
+  picturesShown,
+  readBrief,
+  referenceFiles,
+  writeDesignFiles
+} from './design-folder.mjs';
+import {
+  apart,
+  changedCards,
+  GROW_SECTION,
+  HANDOVER,
+  hasCards,
+  holdPlan,
+  milestonesOf,
+  openProblems,
+  PLAN_FILE,
+  planPutBack,
+  planText,
+  readCard,
+  readPlanNotes,
+  reviewScope,
+  SETTLED_PICTURES,
+  splitSection,
+  stepBlocks,
+  titledPlan,
+  titleOf,
+  titleText,
+  writeStepRecord
+} from './step-cards.mjs';
 import { AGENT_BROWSER_FILE } from './agent-browser.mjs';
 import { LOOKS_PER_TURN } from './model-look.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
@@ -103,6 +145,9 @@ export const DIRECT_LIGHT_GUIDE =
 
 /** How many times Wing plays a changed game and sends the agent what it saw. */
 export const STUDIO_EDIT_REVIEW_ROUNDS = 1;
+
+/** How many of the pictures the creator settled the game with a reviewer sees beside those of the playtest. */
+const REVIEW_AGREED = 2;
 
 /**
  * A program an agent starts and leaves running holds the game's folder: on Windows it cannot then be moved where the
@@ -130,6 +175,9 @@ const runningPrograms = agent =>
  * read first. It lies in `.wing/`, beside the studio folder Wing removes, and stays with the game for later edits.
  */
 export const JOURNAL_FILE = '.wing/journal.md';
+
+/** Where the data files lie that could not be read when a build was taken up, for the agent of the next step. */
+export const UNREAD_DIR = '.wing/unread';
 
 /** How large the journal grows before Wing keeps only its first section and its latest entries. */
 export const JOURNAL_MAX_BYTES = 40 * 1024;
@@ -290,6 +338,27 @@ export function appendJournal(dir, entry, max = JOURNAL_MAX_BYTES) {
   fs.writeFileSync(file, boundJournal(`${text.replace(/\s*$/, '')}\n\n${entry.trim()}\n`, max));
 }
 
+/**
+ * Puts by the data files of the game in `dir` that are there and cannot be read (`UNREAD_DIR`), and says so in its
+ * journal for whoever works on the game next: a build cut off in the middle of `tables.json` had been taken up with the
+ * table emptied, and what was in it was lost. Returns their names.
+ */
+export function putByUnreadable(dir) {
+  const broken = ['tables.json', 'tuning.json', 'wing.game.json'].filter(
+    name => fs.existsSync(path.join(dir, name)) && !readJson(path.join(dir, name))
+  );
+  if (!broken.length) return broken;
+  fs.mkdirSync(path.join(dir, UNREAD_DIR), { recursive: true });
+  for (const name of broken) fs.renameSync(path.join(dir, name), path.join(dir, UNREAD_DIR, name));
+  appendJournal(
+    dir,
+    `## ${journalTime()} · Wing · files that could not be read\n\n` +
+      `${broken.join(', ')} could not be read as JSON when Wing took up this build, and began empty again. ` +
+      `What was written is in \`${UNREAD_DIR}/\` under the same name: put it back, correct, before anything else. Wing clears it away once you have.`
+  );
+  return broken;
+}
+
 /** Wing's line in the journal for a turn: when, what it was asked, and how the turn ended. */
 export function journalLine(step, answer, when = new Date()) {
   const said = answer.ok ? answerLine(answer.text) : '';
@@ -309,7 +378,7 @@ const GLB_FILE = /\.glb$/i;
  */
 const SKELETONS = path.resolve(import.meta.dirname, 'skeletons');
 
-/** The skeleton of each kind of game that has one of its own; any other 2D game starts from `levels`. */
+/** The skeleton of each kind of game that has one of its own; a 2D game of another kind starts from `levels`. */
 const SKELETON_OF = {
   strategy: 'strategy',
   management: 'management',
@@ -330,14 +399,27 @@ const SKELETON_OF = {
  */
 const SKELETON_OF_3D = { strategy: 'strategy3d', driving: 'driving3d', shooter: 'shooter3d' };
 
+/** The skeletons of a dimension; those of 3D games say so in their names. */
+export function skeletonNames(mode = '2d') {
+  return fs
+    .readdirSync(SKELETONS, { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && entry.name.endsWith('3d') === (mode === '3d'))
+    .map(entry => entry.name)
+    .sort();
+}
+
 /**
- * The skeleton a game starts from: that of its leading kind, else `action3d` or `levels`. A kind further down, read
- * from a passing word, does not choose it: a survivors-like whose foes were 虾兵蟹将, and a first-person shooter of
- * 步枪兵, had started from the turn-based map of `strategy` and the hex map of `strategy3d` by their 兵.
+ * The skeleton a game starts from: `start`, when whoever read the creator's words chose one of the game's dimension;
+ * else that of its leading kind, else `action3d` or `levels`. A kind further down, read from a passing word, does not
+ * choose it: a survivors-like whose foes were 虾兵蟹将, and a first-person shooter of 步枪兵, had started from the
+ * turn-based map of `strategy` and the hex map of `strategy3d` by their 兵. A 2D game whose words name no kind starts
+ * from `open`, which holds a game's structure and no kind of play: a tapping toy and a desk pet had started from a
+ * platformer, and kept its jumps.
  */
-export function skeletonFor({ mode = '2d', genres = [] } = {}) {
-  const own = mode === '3d' ? SKELETON_OF_3D : SKELETON_OF;
-  return own[genres[0]] ?? (mode === '3d' ? 'action3d' : 'levels');
+export function skeletonFor({ mode = '2d', genres = [], start = '' } = {}) {
+  if (start && skeletonNames(mode).includes(start)) return start;
+  if (mode === '3d') return SKELETON_OF_3D[genres[0]] ?? 'action3d';
+  return SKELETON_OF[genres[0]] ?? (genres.length ? 'levels' : 'open');
 }
 
 /**
@@ -430,7 +512,13 @@ export function copyTemplateExample(dir, name, root = TEMPLATES, genres = [], br
     for (const file of TEMPLATE_FILES) {
       if (!fs.existsSync(path.join(from, file))) continue;
       fs.mkdirSync(to, { recursive: true });
-      fs.copyFileSync(path.join(from, file), path.join(to, file));
+      const plan = file === PLAN_FILE ? readJson(path.join(from, file)) : null;
+      if (plan?.milestones) {
+        // How that game was split into milestones stays behind: it was split by its kinds of work and by the clock,
+        // which this one is not to be, and an agent copies what it is shown.
+        const { milestones: _own, ...rest } = plan;
+        fs.writeFileSync(path.join(to, file), JSON.stringify(rest, null, 2) + '\n');
+      } else fs.copyFileSync(path.join(from, file), path.join(to, file));
     }
     return { id: entry.name, title: String(meta.title || entry.name) };
   }
@@ -445,11 +533,11 @@ function skeletonSection(skeleton, example = null) {
     .join('\n');
   const template = example
     ? `
-A whole game of this kind is in \`.wing/studio/engine/template/${example.id}/\`: Wing's official template
-${example.title}, grown from this skeleton and polished to Wing's template standard (its design, rules and tests, its
-foundation, feel and store page). Read its \`GUIDE.md\` first, then the modules it points to, for how a finished game of
-this kind is put together: how the skeleton grew, where each system lives, how content stays in tables and is tested.
-Write the creator's game, not the template: take none of its names, content, numbers or art.
+A whole game grown from this skeleton is in \`.wing/studio/engine/template/${example.id}/\`: Wing's official template
+${example.title}, polished to Wing's template standard (its design, rules and tests, its foundation, feel and store
+page). It may play otherwise than this game does. Read its \`GUIDE.md\` first, then the modules it points to, for how a
+finished game is put together: how the skeleton grew, where each system lives, how content stays in tables and is
+tested. Write the creator's game, not the template: take none of its names, content, numbers or art.
 `
     : '';
   return `## The skeleton
@@ -461,8 +549,9 @@ ${files}
 
 Build the game on it. Keep its structure: the state in one module, the screens as scenes, the content in tables, the
 rules apart from the view, the state reported to Wing every frame. Replace its stand-ins, names, numbers and shapes
-with the game's own; rename, remove or add scenes and modules as your plan needs. It is a start, not the game: a game
-that still looks like the skeleton is not done.
+with the game's own; rename, remove or add scenes and modules as your plan needs. When more than half of what it holds
+has no place in this game, clear that out first, and keep the state, the tables and the flow of its scenes. It is a
+start, not the game: a game that still looks like the skeleton is not done.
 ${template}`;
 }
 
@@ -855,8 +944,9 @@ ${
   将军, a win, a clue noticed): \`{ "id": "voice-<who>-<what>", "kind": "audio_voice", "label": "中文名", "line":
   "the words said, in the game's language", "prompt": "how the voice sounds: who, age, manner" }\`, and the code says
   it with \`wing.say('voice-<who>-<what>')\` where it happens, or with the id the line's row of tables.json holds. A
-  voice service the creator set up speaks the lines; until then a line is silent, so show it as text too. A line ends
-  with the screen that said it. A few short lines per character, not a script.
+  voice service the creator set up speaks the lines; until then a line is silent, so show it as text too, and for a
+  player who cannot read have the phone's own voice say it (card \`two-languages\`). A line ends with the screen that
+  said it. A few short lines per character, not a script.
 `;
 }
 
@@ -864,16 +954,20 @@ ${
 /** What a game ready for players has beyond its systems, and the pieces Wing gives every game for it. */
 const FOUNDATION_SECTION = `## The foundation
 
-A game ready for players has more than its systems, and Wing gives every game the pieces. Use them from the first
-milestone; Wing checks for each and asks for what is missing (see Checks).
+A game ready for players has more than its systems, and Wing gives every game the pieces. The words in two languages,
+the front, the pause and play by finger belong to the first milestone, as they cost little then and much later; the
+rest comes when the game needs it, at the latest with its last. Wing checks for each and asks for what is missing (see
+Checks).
 
 - **Two languages.** Every word the player reads is a row of tables.json's \`strings\` table,
   \`{ "id": "start", "zh": "开始游戏", "en": "Start" }\`, shown with \`wing.text('start')\`; \`{n}\` in a word is filled by
   \`wing.text('wave', { n: 3 })\`. Write the Chinese and the English of each. Names and lines of content may stay in data
-  tables, with a column per language, chosen by \`wing.language\`.
+  tables, with a column per language, chosen by \`wing.language\`. A language chosen in the pause menu sets no screen up
+  again: the words that stay on a playing screen are set in \`update\`, or they keep the language before.
 - **The front.** Register the title with \`{ pause: false, front: { resume } }\`. Wing adds Settings (volumes, language,
-  less shaking), Credits and, when a save exists, Continue, which calls \`resume(game, wing)\`. Fill tables.json's
-  \`credits\` table, rows \`{ role, name }\`. \`wing.ui.theme\` (see Interface) gives Wing's screens the game's look.
+  less shaking), Credits and, when a save exists, Continue, which calls \`resume(game, wing)\`. The names in the credits
+  are rows \`{ role, name }\` of tables.json's \`credits\` table, filled as the game is finished. \`wing.ui.theme\` (see
+  Interface) gives Wing's screens the game's look.
 - **Interface.** Every screen leads its player: one primary action, the largest and brightest, within a thumb's reach;
   the others secondary; words and controls large enough for a phone. Read \`.wing/studio/engine/ui-patterns.md\` before
   you build a screen. Give \`wing.ui.theme\` the game's tokens in setup, drawn from its art, and use
@@ -916,10 +1010,10 @@ thing attacks, is hit, dies, jumps or cheers, \`wing.tag(node, { id, label, role
 may point at, \`wing.state({ ... })\` every frame with what the game is doing, and
 \`wing.emitEvent('hit' | 'miss' | 'win' | 'fail' | 'milestone', label)\` at its moments.
 
-Wing sets the whole game up again for every screen (\`wing.scenes.goto\`), language and restart: \`setup\` runs again, and
-what the screen made through \`game\` goes with it, its timers, tweens, music and \`sfx.loop\` sounds, and the nodes it
-added to \`game.scene\`. Give \`wing.scenes.scope\` what a screen starts beside the engine, so that it ends with the
-screen: \`wing.scenes.scope.use({ dispose: stop })\` for its own audio or a timer of the page, and
+Wing sets the whole game up again for every screen (\`wing.scenes.goto\`), for a restart and for a language chosen in
+the settings of the front: \`setup\` runs again, and what the screen made through \`game\` goes with it, its timers,
+tweens, music and \`sfx.loop\` sounds, and the nodes it added to \`game.scene\`. Give \`wing.scenes.scope\` what a
+screen starts beside the engine, so that it ends with the screen: \`wing.scenes.scope.use({ dispose: stop })\` for its own audio or a timer of the page, and
 \`{ signal: wing.scenes.scope.signal }\` to \`wing.settings.onChange\`, \`wing.onTune\` and \`wing.onTable\` for a
 listener of the screen. \`game.scope\` lasts as long as the whole game.
 
@@ -929,7 +1023,8 @@ Wing checks a game by letting it play itself: it opens the stage with \`autoplay
 true. In that mode the game plays a whole run by itself, faster (\`game.timeScale\` of 3 or so): the title and the menus
 go on by themselves, and the player's side decides by a simple policy or by the game's own AI. It plays as a fair player
 would, by the player's rules and limits and with a player's mistakes: it may lose lives, miss notes or lose a battle,
-so that what the game asks of a player shows. Within about a minute of play it shows every system at work, and a short
+so that what the game asks of a player shows. The lazy way to play that a milestone's card names is for a rule test to
+play, never for this. Within about a minute of play it shows every system at work, and a short
 game reaches its end. Speed a long game up to get there, by
 \`game.timeScale\`, battles resolved at once or several turns a second; never make the game itself shorter for it. Keep
 it in one module, \`src/autoplay.ts\`, and keep it working as the game grows. Every frame, report with \`wing.state\`
@@ -1008,7 +1103,8 @@ function firstPlayCheck(example, brief) {
   const id = example?.id;
   if (!id || !Object.hasOwn(FIRST_PLAY_CHECKS, id)) return '';
   const source = readJson(path.join(TEMPLATES, id, 'wing.project.json'));
-  if (!source || !Number.isFinite(templateFit(source, classifyGenres(brief), String(brief || '').trim()))) return '';
+  // Only a game of the kind it leads with: an open world of swordsmen had been told of the leaks of a tower defence.
+  if (!source || templateFit(source, classifyGenres(brief), String(brief || '').trim()) > 0) return '';
   return (
     'A playtest analogy only where the action fits: ' +
     FIRST_PLAY_CHECKS[id] +
@@ -1025,11 +1121,16 @@ export function studioTask({
   choicesPrompt = '',
   guidedPrompt = '',
   memoryBrief = '',
-  references = [],
+  // What the creator settled the game's look with (`designPictures`).
+  pictures = [],
   build = 'core',
   skeleton = null,
   example = null,
   splitGuides = false,
+  // `'own'` when this computer runs an EGS project of the creator's own (`splitSection`).
+  network = '',
+  // Whether `guidedPrompt` holds the page the creator read before the build (`game-brief.mjs`).
+  page = false,
   // Each milestone in a session of its own, handed over through the journal (`JOURNAL_FILE`).
   journal = false,
   // Who builds it (`codex`, `claude` or `model`): each sees its work in a way of its own.
@@ -1038,18 +1139,18 @@ export function studioTask({
   const dimension = mode === '3d' ? '3D (`wingPlay3d`)' : '2D (`wingPlay`)';
   return `# Build this game in Egret Wing
 
-You are the game's developer. A creator described a game. Build it with Egret Engine 7, in this folder, as a game that
-grows: its core first, playable on its own and built on the skeleton of the whole game, then the rest a milestone at a
-time, until it is the whole game the description asks for, one that a player can start, play through and finish. Write
-the files yourself; do not answer with code.
+You are the game's developer. A creator described a game. Build it with Egret Engine 7, in this folder, a milestone at
+a time: first what decides whether anyone would play it twice, playable on its own, then the rest, until it is the
+whole game the description asks for, one that a player can start, play through and finish. Write the files yourself; do
+not answer with code.
 
 ## The creator's game
 
 ${brief}
-${choicesPrompt ? `\n${choicesPrompt}\n` : ''}${guidedPrompt ? `\n${guidedPrompt}\n` : ''}${references.length ? `\nReference pictures from the creator: ${references.map(file => `\`${file}\``).join(', ')}. Look at each one.\n` : ''}${memoryBrief ? `\nWhat Wing remembers of this creator's taste:\n${memoryBrief}\n` : ''}
+${choicesPrompt ? `\n${choicesPrompt}\n` : ''}${guidedPrompt ? `\n${guidedPrompt}\n` : ''}${pictures.length ? `\n${designPicturesText(pictures)}\n` : ''}${memoryBrief ? `\nWhat Wing remembers of this creator's taste:\n${memoryBrief}\n` : ''}
 The game is ${dimension}, on a stage ${width}×${height}.
 Current explicit requests take precedence over project art choices, which take precedence over optional past preferences. Respect locked values and runtime constraints. Where a reference conflicts, drop the conflicting suggestion.
-Choose one signature action. In design.md show how the player discovers it, the immediate response, a consequential choice and a fast retry. Keep those visible from the actual play camera.
+In the first milestone, finish one example of what it settles before anything else, from how the player comes upon it to a fast retry: the sequence that 【起手】, 【回应】 and 【余韵】 describe (see First playable shot). Keep it visible from the actual play camera.
 ${firstPlayCheck(example, brief)}
 
 ## First playable shot
@@ -1058,16 +1159,15 @@ ${firstLook({ intent: brief, mode })}
 
 ## What done means
 
-This is the game your plan leads to. Every milestone leaves it running, and the first already plays its core from start
-to a result.
+This is the game your plan leads to, and every milestone leaves it running.
 
-1. **A whole game, at the scale it calls for.** The player goes from the first screen to an end: a win and a loss, or
-   in a calm game a clear long goal. Every system of your plan works and the player can reach it. The scale is the
-   description's and, when it names a kind of game or a game, that of games of the kind: a grand strategy game has a
-   map of many places, many people each with a portrait and abilities of their own, and years of turns; a short arcade
-   game has a few levels. Reach that scale over the milestones; do not shrink the game to fit the first. One scene of
-   a bigger game is not done: a strategy game needs its map, its turns, its economy, its people and its battles, not a
-   battle alone; a role-playing game needs its quest, its growth and its fights, not one room.
+1. **A whole game, at the scale it calls for.** The player goes from the first screen to an end: a win and a loss, in a
+   calm game a clear long goal, in a toy what it was opened for. Every system of your plan works and the player can
+   reach it. The scale is the description's and, when it names a kind of game or a game, that of games of the kind: a
+   grand strategy game has a map of many places, many people each with a portrait and abilities of their own, and years
+   of turns; a short arcade game has a few levels. Reach that scale over the milestones: the first may hold a part of
+   it, and does not shrink what the game grows to. One scene of a bigger game is not done: a strategy game is not a
+   battle alone, nor a role-playing game one room.
 2. **A clear start.** The first screen shows what the player does, and the core loop begins within a few seconds.
 3. **A crafted world.** Places, maps, levels and their layouts are data in modules, framed by the camera. Not shapes
    scattered at random.
@@ -1080,8 +1180,8 @@ to a result.
    Characters and creatures are slot actors (\`${mode === '3d' ? 'wing.slot3d' : 'wing.slot2d'}\`, with \`wing.act(thing, 'attack')\` as
    they act), which Wing brings to life. Wing counts what the game does to answer its player while it plays itself, and
    looks at four moments of it a sixth of a second apart: a game of still pictures reads as unfinished.
-5. **Life.** The other side acts on its own, by the same rules as the player: rivals, enemies and the world have
-   behaviours or an AI of their own.
+5. **Life.** The other side, in a game that has one, acts on its own, by the same rules as the player: rivals, enemies
+   and the world have behaviours or an AI of their own. In a game of people against people, the other side is a person.
 ${
   mode === '3d'
     ? `6. **Art.** Every kind of character, creature and building in the world is a model with a slot (see Art), and
@@ -1093,51 +1193,41 @@ ${
 }
 7. **Sound.** Effects for the main actions, and music that fits the game.
 8. **Words the player reads are in Chinese**, unless the description says otherwise.
-9. **The game, and nothing laid on top.** The systems come from the description and, when it names a kind of game or
-   another game, from what games of that kind are made of. Mechanics that would only deepen it, such as a boss, waves,
-   pick-of-three cards, a combo system or a score rank, stay out unless the description names them: list the ones that
-   fit as genes (see Genes), and the creator adds them later. This is about mechanics: the motion, effects and sound
-   that answer the player (see Feel) belong to every game.
-10. **Ready for players.** Everything of The foundation, from the first milestone: two languages, a front with
-   settings and credits, pause, saves that continue, play by finger, a way in for a new player, music and sounds.
+9. **The game, and nothing laid on top.** What would only deepen it, and the description does not name, stays out (see How
+   to split the game). The motion, effects and sound that answer the player (see Feel) belong to every game.
+10. **Ready for players.** Everything of The foundation, by the last milestone.
 
 ## A game named in the description
 
 When the description names an existing game (仿…, 像…, like …), it names the kind of game the creator wants: its
 structure, its systems and its pace. Build an original game of that kind. Take no names, words, characters, pictures,
-music or data from that game; history, legend and the public domain are free to use.
+music or data from that game (see Its own names and words).
 
 ${originalitySection()}
-## Built to grow
-
-The creator may play the core of the game before the rest exists, and grow it later a milestone at a time. Build it so
-that each milestone adds to the game instead of rewriting it:
-
-- **The skeleton of the whole game, from the start.** The flow of its screens: a title, the main screens of the later
-  milestones as simple stand-ins that say what will come there, and an end. One module that holds the game's state:
-  everything later systems will read and change, such as the factions, cities, people and resources of a strategy
-  game. The game's content in tables, and its rules apart from its view.
-- **The core on that skeleton.** The first milestone is the heart of the game, playable on its own from start to a
-  result: in a strategy game, one whole battle whose armies come from the state and whose outcome goes back to it.
-- **Each later milestone plugs in.** It reads and changes the state and fills its stand-in screen. It does not rewrite
-  what works.
-
+${splitSection({ genres: creationGenres(brief), brief, network, page })}
+${GROW_SECTION}
 ## Your plan, and how Wing runs your work
 
 ${journal ? 'Wing runs the work in steps, each milestone in a new session of yours that starts from the files and the journal (see Journal):' : 'Wing runs the work in steps and continues your session for each:'}
 
-1. **Now: the design and the plan, and nothing else.** Read the engine's README and the recipe of this kind of game
-   (see The engine), then write \`design.md\` and \`plan.json\`, and reply PLANNED.
+1. **Now: the design and the plan, and nothing else.** Read the engine's README and, when the guide has one, the recipe
+   of this kind of game (see The engine), then write \`design.md\` and \`plan.json\`, and reply PLANNED.
 ${designTaskSection()}
-   \`plan.json\` is the design as Wing runs it: \`{ "kind": "<a genre id from .wing/studio/genes.md>", "scale": { "text": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
+   \`plan.json\` is the design as Wing runs it: \`{ "kind": "<the id of its kind of game, at the end of .wing/studio/genes.md; left out when none fits>", "scale": { "text": "一句话说明做完时的规模：地点、人物、势力、回合或关卡各有多少，按描述和这类游戏来定",
    "counts": { "<the id of a table in tables.json>": <how many rows it holds when the game is done> } },
+   "minutes": { "run": <how many minutes one run lasts, or one chapter or day>, "whole": <how many until the player has seen it all; left out of a game without an end> },
    "systems": [{ "name": "中文名", "what": "它在游戏里做什么", "connects": "它接在骨架的哪里，读写哪些状态",
-   "check": { "key": "<a value of the game's own state that only this system moves, such as gold, cities held or officers recruited: never a count of sounds, effects, scenes, steps or self-play decisions>", "expect": "increases" | "decreases" | "changes" } }],
-   "milestones": [{ "title": "中文标题", "build": "这一步做出什么，写给创作者看", "systems": ["<names of its systems>"] }] }\`.
-   Give as many milestones as the game's scale needs, each about twenty minutes of work
-   and each leaving a game that starts and runs. The first is the core, playable on its own, on the skeleton of the
-   whole game, and may hold a part of its world: one region, one battle, the first levels. The next ones add the other
-   systems and fill the world to its full scale; the last finishes the art, the sound, the first screen and the end.
+   "check": { "key": "<a value of the game's own state that only this system moves, such as gold, cities held or officers recruited: never a count of sounds, effects, scenes, steps or self-play decisions>", "expect": "increases" (above where it began at any moment of play) | "decreases" (below it) | "changes" } }],
+   "milestones": [{ "title": "玩家这时能做什么", "build": "怎么玩、屏幕上有什么", "systems": ["<names of its systems>"],
+   "pass": ["做到什么才算好，一条说一件"], "lazy": "不做这款游戏要人做的事，怎样走得最远，最多拿到认真玩的几成；没有好坏之分的不写", "trial": "请创作者试哪一下", "leave": "这一步不做什么" }],
+   "decided": [{ "what": "原话没说、你替创作者定的一件事", "instead": "不喜欢可以换成什么" }],
+   "later": ["同类里常见、这次没有做的"] }\`.
+   Split it into milestones as the section above says, each leaving a game that starts and runs. \`decided\` holds at
+   most six things that the creator would be surprised to find settled without them${
+     page
+       ? '; leave out what they or\n   the page settled.'
+       : ', such as whether one can lose and\n   whether it saves; leave out what they settled themselves.'
+   }
    The skeleton's numbers, such as its few regions and factions, are stand-ins, not a scale: \`counts\` is the game's
    own, and Wing compares it with \`tables.json\` once the milestones are built.${(() => {
      const named = briefNumbers(brief);
@@ -1154,13 +1244,12 @@ ${designTaskSection()}
    it with the next milestone.
 3. **Then the checks** (see Checks).
 
-If the game is too small for milestones, give one.
-
 ${skeletonSection(skeleton, example)}
 ${engineSection(mode)}
 The recipes and documents describe games built as engine projects of their own. In Wing, build with \`${mode === '3d' ? 'wingPlay3d' : 'wingPlay'}\`
 and the files below: their structure (data and rules apart from the view, an AI that uses the same rules as the
-player) applies; their commands, test runs and project layout do not.
+player) applies; their commands, test runs and project layout do not. Where a recipe says otherwise than this task or the
+skeleton, those count.
 
 ## Files
 
@@ -1184,7 +1273,7 @@ player) applies; their commands, test runs and project layout do not.
   Use only real rule limits. Mark informational fields readOnly. Replay one edited value through the rules.
 - \`wing.game.json\`, written with the first milestone and kept up to date:
   \`{ "title": "不超过 12 个字的中文名", "subtitle": "一句话", "controls": "操作说明", "summary": "一段话说明做了什么",
-  "genre": "<a genre id from .wing/studio/genes.md>", "genes": [{ "id": "...", "why": "..." }], "slots": [...] }\`.
+  "genre": "<the kind in plan.json>", "genes": [{ "id": "...", "why": "..." }], "slots": [...] }\`.
 - \`design.md\`: the game's design. It stays with the game: a milestone that takes the game another way changes it.
 - \`tests/\`: the game's rule tests (see Tests).
 - \`plan.json\`: your plan. It stays with the game, and the creator sees its milestones.
@@ -1197,8 +1286,9 @@ ${runningPrograms(agent)}
 ${journal ? `${JOURNAL_SECTION}\n` : ''}${splitGuides ? 'Before any implementation read .wing/studio/build.md (foundation, hooks, tests). Before planning art or changing pictures, models or lighting read .wing/studio/art.md. Apply both checklists to the finished milestone.' : FOUNDATION_SECTION + '\n' + artSection(mode, agent) + '\n' + HOOKS_SECTION + '\n' + TESTS_SECTION}
 ## Genes
 
-\`.wing/studio/genes.md\` lists Wing's gameplay genes. Only add a mechanic when the creator asks. List up to four relevant
-ideas in \`wing.game.json\`. Leave the list empty if none fit. Skip existing rules and missing controls.
+\`.wing/studio/genes.md\` lists Wing's gameplay genes. List in \`wing.game.json\` up to four that would suit this game, for
+the creator to add when they want them: none that the game already has, and none that its controls cannot do. Leave the
+list empty if none fit.
 
 ## Checks
 
@@ -1218,8 +1308,9 @@ const STUDIO_MAX_TABLES = 500;
 
 /**
  * The agent's plan, read from `plan.json`: its kind of game, its scale, its systems and its milestones, each with a
- * title, what it builds and the names of its systems. Null when there is no plan with at least one milestone; more
- * than `STUDIO_MAX_MILESTONES` are joined into the last.
+ * title, what it builds, the names of its systems and what else its card says (`readCard`), with the plan's other
+ * notes (`readPlanNotes`). Null when there is no plan with at least one milestone; more than `STUDIO_MAX_MILESTONES`
+ * are joined into the last.
  */
 export function readStudioPlan(dir) {
   const read = readJson(path.join(dir, 'plan.json'));
@@ -1246,16 +1337,19 @@ export function readStudioPlan(dir) {
     .slice(0, STUDIO_MAX_SYSTEMS);
   let milestones = (Array.isArray(read.milestones) ? read.milestones : [])
     .map(milestone => ({
-      title: text(milestone?.title, 40),
+      title: titleText(milestone?.title),
       build: text(milestone?.build, 600),
       systems: (Array.isArray(milestone?.systems) ? milestone.systems : [])
         .map(name => text(name, 40))
         .filter(Boolean)
-        .slice(0, STUDIO_MAX_SYSTEMS)
+        .slice(0, STUDIO_MAX_SYSTEMS),
+      ...readCard(milestone)
     }))
     .filter(milestone => milestone.title || milestone.build)
     .map((milestone, index) => ({ ...milestone, title: milestone.title || `第 ${index + 1} 步` }));
   if (!milestones.length) return null;
+  const titles = apart(milestones.map(milestone => milestone.title));
+  milestones = milestones.map((milestone, index) => ({ ...milestone, title: titles[index] }));
   if (milestones.length > STUDIO_MAX_MILESTONES) {
     const rest = milestones.slice(STUDIO_MAX_MILESTONES - 1);
     milestones = [
@@ -1281,9 +1375,10 @@ export function readStudioPlan(dir) {
       .slice(0, STUDIO_MAX_TABLES)
   );
   return {
-    kind: text(read.kind, 40),
+    kind: genreId(text(read.kind, 40)),
     scale: text(scale.text, 200),
     ...(Object.keys(counts).length ? { counts } : {}),
+    ...readPlanNotes(read),
     systems,
     milestones
   };
@@ -1431,36 +1526,58 @@ function planCheckPrompt(problems) {
 
 /**
  * What the last milestone is asked to finish, so that the game is complete, and to leave clean (`LEFTOVERS_RULE`): a
- * template's six generations of save migrations and its helpers named after milestones had come from its own build.
+ * template's six generations of save migrations and its helpers named after milestones had come from its own build. It
+ * says all of it here, since a later「继续搭建」has no task that says what done means. A game planned before each
+ * milestone brought its own screens may still have stand-ins that wait for them.
  */
-const LAST_MILESTONE = `This is the last milestone: finish the art, the sound, the first screen and the end, so that the game meets "What done means" with every system of plan.json and holds every picture, sound and screen of design.md. Fill every stand-in, and take out every word that tells the player of work to come: the game is whole now. ${LEFTOVERS_RULE}`;
+const LAST_MILESTONE = `This is the last milestone: with it the game is whole. Finish what is left of the sound, the way in for a new player, the first screen and the end, the names in the credits, the store page and the balance of the whole. Every system of plan.json works and can be reached, and every picture, sound and screen of design.md is there. Fill any stand-in that is left, and take out every word that tells the player of work to come. ${LEFTOVERS_RULE} Of plan.json the milestones, the scale and the minutes stay as they are: they are what the game was to be.`;
 
-/** The scale the game grows to, as each milestone is reminded of it; empty when the plan gives none. */
-function scaleLine(plan) {
+/**
+ * The scale the game grows to, as each milestone is reminded of it, and that it is the whole game's until the `last`:
+ * told to build toward it without a word of when, a first milestone filled its tables with everything. Empty when the
+ * plan gives none.
+ */
+function scaleLine(plan, last) {
   const counts = Object.entries(plan.counts || {}).map(([id, count]) => `${id} ${count}`);
   if (!plan.scale && !counts.length) return '';
-  return `The game's scale when it is done: ${[
-    plan.scale,
-    counts.length ? `tables.json holds ${counts.join(', ')}` : ''
-  ]
-    .filter(Boolean)
-    .join('; ')}. Build toward it; do not shrink it.`;
+  const scale = [plan.scale, counts.length ? `tables.json holds ${counts.join(', ')}` : ''].filter(Boolean).join('; ');
+  return `The game's scale when it is done: ${scale}. ${
+    last
+      ? 'It is reached with this milestone.'
+      : "That is the whole game's: bring the rows this milestone needs, and leave the others to the milestones that need them."
+  }`;
 }
+
+/** What a writer that answers with patches can do, for a milestone that may ask for more. */
+const PATCHES_ONLY =
+  'You can change the modules shown to you and the values of `tuning`, and nothing else: no new file, no table, no picture and no test. A new screen goes into a module that is there, and new rows stand in the code beside those that `wing.table` gives. Say at the end of `summary` what could not be done so.';
 
 /**
  * What the agent is asked for one milestone, with what Wing saw of the game after the one before (`look`). `through`
  * is how many milestones are built now: when it stops short of the plan, its last is the version the creator plays
  * first, and the rest come later. With `journal`, the milestone begins a session of its own, which reads the journal
- * first; with `retry`, a session before it began the milestone and ended before it was done.
+ * first; with `retry`, a session before it began the milestone and ended before it was done. `dir` is the game's
+ * folder, whose files say what design.md holds the milestone to and what is built (`stepBlocks`); `open` is what the
+ * last check left, and `putBack` what Wing put back of the plan (`planPutBack`).
  */
 export function milestonePrompt(
   plan,
   index,
-  { look = '', through = plan.milestones.length, journal = false, retry = false, shot = '' } = {}
+  {
+    look = '',
+    through = plan.milestones.length,
+    journal = false,
+    retry = false,
+    shot = '',
+    dir = '',
+    open = [],
+    putBack = []
+  } = {}
 ) {
   const milestone = plan.milestones[index];
   const count = plan.milestones.length;
   const last = index === Math.min(through, count) - 1;
+  const step = stepBlocks(plan, index, { dir, open });
   return [
     `MILESTONE ${index + 1} of ${count}: ${milestone.title}.`,
     journal
@@ -1472,19 +1589,25 @@ export function milestonePrompt(
     index === 0
       ? 'First leave a bootable slice of the requested game in src/main.ts. Make one real input cause visible feedback and a result the player can retry. Keep it playable while you finish this milestone, without waiting for approval.'
       : '',
-    milestone.build ? `Build: ${milestone.build}` : '',
-    milestone.systems.length ? `Its systems: ${milestone.systems.join(', ')}.` : '',
-    scaleLine(plan),
+    step.card,
+    step.systems,
+    scaleLine(plan, index === count - 1),
     index === 0 ? shot : '',
-    'Build to design.md: its rules and numbers, its screens, its content, the pictures of its 美术 and the sounds of its 声音 that this milestone brings, each meeting its 验收. Where the game takes another way, change design.md with it.',
-    'Write tests/<system>.test.ts for the rules this milestone brings (see Tests), and keep the earlier tests passing.',
+    step.pictures,
+    step.design,
+    step.held,
+    step.has,
+    step.open,
+    step.tests,
     index === 0
-      ? 'Write src/main.ts and the modules, tuning.json, the tables and wing.game.json, on the skeleton of the whole game (see "Built to grow" in AGENTS.md): the game must start and run when you are done.'
-      : 'Plug it into the skeleton as plan.json says, and keep everything the earlier milestones built working.',
+      ? 'Write src/main.ts and the modules, tuning.json, the tables and wing.game.json: the game must start and run when you are done.'
+      : 'Plug it into the game as plan.json says, and keep everything the earlier milestones built working.',
     last && index === count - 1 ? LAST_MILESTONE : '',
     last && index < count - 1
-      ? 'This is the version the creator plays first: make it playable on its own from start to a result, with its art, its sound and its first screen, and stand-ins for the screens of the later milestones. Do not build the later milestones now.'
+      ? 'This is the version the creator plays first: it plays on its own from its start to a result, with its art, its sound and its first screen. Leave the later milestones out of it: no empty screens for them, and no words about them.'
       : '',
+    index < count - 1 ? HANDOVER : '',
+    planPutBack(putBack),
     look,
     'Reply with one line in Chinese saying what the player can now do.'
   ]
@@ -1492,43 +1615,90 @@ export function milestonePrompt(
     .join('\n\n');
 }
 
-/** Why a change to a game's roadmap cannot be made: `ROADMAP_INVALID`, answered with 400. */
+/**
+ * Why a change to a game's roadmap cannot be made: `ROADMAP_INVALID`, answered with 400, or `ROADMAP_CHANGED`, with 409,
+ * when the step it is of is not there any more.
+ */
 export class RoadmapError extends Error {
-  constructor(message) {
+  constructor(message, status = 400) {
     super(message);
-    this.code = 'ROADMAP_INVALID';
-    this.status = 400;
+    this.code = status === 409 ? 'ROADMAP_CHANGED' : 'ROADMAP_INVALID';
+    this.status = status;
   }
 }
 
 /**
  * Changes a game's roadmap as the creator asks on the co-director's desk: `skip` takes a milestone not yet built out
- * of it, `up` and `down` move one past its neighbour not yet built, and `add` puts a new one at the end with its
- * `title` and what it builds (`build`). The project's record (`record`, its `plan`) and the game's `plan.json` change
- * together. Returns the new record; throws `RoadmapError` with why not.
+ * of it and keeps it in the record's `aside`, from where `restore` puts it back as it was (`index` counts there); `up`
+ * and `down` move one past its neighbour not yet built, and `add` puts in a new one with its `title` and what it
+ * builds (`build`), and takes it off what may come later. What comes in goes before the last when the last is still to
+ * finish the game, else at the end. The other three name the step by its `title` too, as the creator saw it: another
+ * window may have moved it since. The game's `plan.json` keeps each milestone as the agent wrote it, and the project's
+ * record (`record`, its `plan`) takes from it what the cards of the milestones say, and keeps in `added` what the
+ * creator put in. Returns the new record; throws `RoadmapError` with why not.
  */
 export function editRoadmap(dir, record, { action, index, title = '', build = '' } = {}) {
   if (!record?.milestones) throw new RoadmapError('这个游戏没有路线图');
-  const milestones = record.milestones.map(milestone => ({ ...milestone }));
-  const at = Number(index);
+  const file = path.join(dir, PLAN_FILE);
+  const written = readJson(file) || {};
+  // Each milestone as plan.json has it: a builder may have put its card right since the record was made.
+  const entries = new Map(milestonesOf(written).map((entry, at) => [titleOf(entry, at), entry]));
+  const read = new Map((readStudioPlan(dir)?.milestones ?? []).map(milestone => [milestone.title, milestone]));
+  const milestones = titledPlan(record).milestones.map(milestone => ({
+    ...milestone,
+    ...(milestone.done ? {} : read.get(milestone.title))
+  }));
+  let aside = Array.isArray(record.aside) ? record.aside : [];
+  let added = Array.isArray(record.added) ? record.added : [];
+  const named = action === 'add' ? '' : titleText(title);
+  const at = named
+    ? (action === 'restore' ? aside : milestones).findIndex(step => titleText(step.title) === named)
+    : Number(index);
+  if (named && at < 0) throw new RoadmapError(`路线图已经改过，「${named}」不在原来的位置了，请刷新后再试`, 409);
   const target = milestones[at];
   let dropped = [];
-  if (action === 'add') {
-    const name = String(title).trim().slice(0, 40);
-    if (!name) throw new RoadmapError('新的一步要有标题');
+  let returned = [];
+  // Whether an idea for later is now on the roadmap.
+  let taken = () => false;
+  const add = milestone => {
+    const name = milestone.title;
+    // What is built is known by its title.
+    if (milestones.some(milestone => milestone.title === name))
+      throw new RoadmapError('路线图里已经有同名的一步，换个名字');
     // A plan read with more steps joins the rest into its last, so a step added past the limit would merge into it.
     if (milestones.length >= STUDIO_MAX_MILESTONES) {
       throw new RoadmapError(`路线图最多 ${STUDIO_MAX_MILESTONES} 步；更多的改动可以直接用一句话告诉 AI`);
     }
-    milestones.push({ title: name, build: String(build).trim().slice(0, 600), systems: [], done: false });
+    const last = milestones.at(-1);
+    const finishes = milestones.length > 1 && last && !last.done && hasCards({ ...written, milestones });
+    milestones.splice(finishes ? -1 : milestones.length, 0, { ...milestone, done: false });
+  };
+  if (action === 'add') {
+    const name = String(title).trim().slice(0, 40);
+    if (!name) throw new RoadmapError('新的一步要有标题');
+    const what = String(build).trim().slice(0, 600);
+    add({ title: name, build: what, systems: [] });
+    added = [...added.filter(one => one.title !== name), { title: name, build: what }];
+    taken = idea => [idea, idea.slice(0, 40).trim()].some(text => text === name || text === what);
+  } else if (action === 'restore') {
+    const back = aside[at];
+    if (!back) throw new RoadmapError('没有这一步可以放回来');
+    const { parts = [], ...milestone } = back;
+    add(milestone);
+    aside = aside.filter(entry => entry !== back);
+    // The systems that left with it come back with it.
+    returned = parts.filter(part => !(record.systems || []).some(system => system.name === part.name));
   } else if (!target) {
     throw new RoadmapError('路线图里没有这一步');
   } else if (target.done) {
-    throw new RoadmapError('已经搭建的一步不能跳过或挪动');
+    throw new RoadmapError('这一步已经做好了，不能再挪动或收起来');
   } else if (action === 'skip') {
     milestones.splice(at, 1);
     // The systems only the skipped step built leave the plan with it: nothing will build them, nor judge them.
     dropped = (target.systems || []).filter(name => !milestones.some(other => (other.systems || []).includes(name)));
+    const { done, failed, ...milestone } = target;
+    const parts = (record.systems || []).filter(system => dropped.includes(system.name));
+    aside = [{ ...milestone, ...(parts.length ? { parts } : {}) }, ...aside.filter(one => one.title !== target.title)];
   } else if (action === 'up' || action === 'down') {
     const other = action === 'up' ? at - 1 : at + 1;
     if (!milestones[other] || milestones[other].done) throw new RoadmapError('这一步不能再往这个方向挪了');
@@ -1537,21 +1707,28 @@ export function editRoadmap(dir, record, { action, index, title = '', build = ''
     throw new RoadmapError('不认识的路线图操作');
   }
   const kept = systems =>
-    Array.isArray(systems) ? systems.filter(system => !dropped.includes(system?.name)) : systems;
+    Array.isArray(systems) ? [...systems.filter(system => !dropped.includes(system?.name)), ...returned] : systems;
   const next = { ...record, milestones, ...(record.systems ? { systems: kept(record.systems) } : {}) };
+  if (aside.length) next.aside = aside;
+  else delete next.aside;
+  if (added.length) next.added = added;
+  const still = ideas => ideas.filter(idea => !taken(String(idea?.what ?? idea).trim()));
+  if (next.later) next.later = still(next.later);
   // The game's own plan.json follows, keeping what else the agent wrote in it.
-  const file = path.join(dir, 'plan.json');
-  const written = readJson(file) || {};
   fs.writeFileSync(
     file,
     JSON.stringify(
       {
         ...written,
         ...(written.systems ? { systems: kept(written.systems) } : {}),
-        milestones: milestones.map(({ title: name, build: what, systems }) => ({
-          title: name,
-          build: what || '',
-          systems: systems || []
+        ...(Array.isArray(written.later) ? { later: still(written.later) } : {}),
+        milestones: milestones.map(milestone => ({
+          ...(entries.get(milestone.title) ?? {
+            build: milestone.build || '',
+            systems: milestone.systems || [],
+            ...readCard(milestone)
+          }),
+          title: milestone.title
         }))
       },
       null,
@@ -1563,33 +1740,52 @@ export function editRoadmap(dir, record, { action, index, title = '', build = ''
 
 /**
  * What the creator's request is when they ask for a later milestone of a game: an edit, made on a copy of the game
- * (`studioEditTask`) or by another writer, that plugs the milestone into the game's skeleton.
+ * (`studioEditTask`) or by another writer, that plugs the milestone into the game. It says what a milestone of a new
+ * game's build is told of it (`stepBlocks`): `dir` is the game's folder, and `open` what its last check left. The first
+ * milestone comes here when a build ended before it was done. A writer that answers with patches of the game's modules
+ * (`patch`) can write no other file, and is asked for none.
  */
-export function milestoneEditRequest(plan, index) {
+export function milestoneEditRequest(plan, index, { dir = '', open = [], patch = false } = {}) {
   const milestone = plan.milestones[index];
   const count = plan.milestones.length;
-  const systems = plan.systems.filter(system => milestone.systems.includes(system.name));
+  const last = index === count - 1;
+  const step = stepBlocks(plan, index, { dir, open, patch, later: true });
+  const ending = patch
+    ? last
+      ? 'This is the last milestone: take out every word that tells the player of work to come.'
+      : ''
+    : last
+      ? LAST_MILESTONE
+      : HANDOVER;
+  // A plan without cards laid out empty screens for its later milestones.
+  const screens = hasCards(plan)
+    ? 'bring the screens it needs'
+    : 'fill the stand-in that waits for it, or bring the screens it needs';
   return [
-    `Build milestone ${index + 1} of ${count} of plan.json: ${milestone.title}.`,
-    milestone.build ? `Build: ${milestone.build}` : '',
-    systems.length
-      ? `Its systems:\n${systems.map(system => `- ${system.name}: ${system.what}${system.connects ? ` (connects: ${system.connects})` : ''}`).join('\n')}`
-      : milestone.systems.length
-        ? `Its systems: ${milestone.systems.join(', ')}.`
-        : '',
-    scaleLine(plan),
-    'Plug it into the game as it is built: read and change the game state, fill the stand-in screen it belongs to, and keep everything the earlier milestones built working. Build the whole milestone, not a sketch of it.',
-    index === count - 1 ? LAST_MILESTONE : ''
+    `Build milestone ${index + 1} of ${count} of ${patch ? "the game's plan" : 'plan.json'}: ${milestone.title}.`,
+    patch ? PATCHES_ONLY : '',
+    step.card,
+    step.systems,
+    scaleLine(plan, last),
+    index === 0 && dir ? playerMoments(dir) : '',
+    step.design,
+    step.held,
+    step.has,
+    step.open,
+    step.tests,
+    `Plug it into the game as it is built: read and change the game state, ${screens}, and keep everything the earlier milestones built working. The creator may have changed the game since this was planned: what they changed or asked for since stands, and where the card says otherwise, theirs is what counts. Build the whole milestone, not a sketch of it.`,
+    ending
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
 /**
- * Prepares `dir` for an agent to write a new game in: the task, the engine's knowledge, the genes, the types, the
- * reference pictures and the game it starts from, the skeleton `skeleton` (`skeletonFor`) or, without one, a starting
- * entry. Returns the starting game as Wing bundles it (`starter`), to tell whether the agent wrote anything, and the
- * skeleton's name.
+ * Prepares `dir` for an agent to write a new game in: the task, the engine's knowledge, the genes, the types, what the
+ * creator settled the game with (`design`, files of its design folder, and the pictures they gave, `references`, with
+ * what they said each is for, `uses`) and the game it starts from, the skeleton `skeleton` (`skeletonFor`) or, without
+ * one, a starting entry. Returns the starting game as Wing bundles it (`starter`), to tell whether the agent wrote
+ * anything, and the skeleton's name.
  */
 export function prepareStudioWorkspace({
   dir,
@@ -1602,22 +1798,30 @@ export function prepareStudioWorkspace({
   guidedPrompt,
   memoryBrief,
   references = [],
+  uses = [],
+  design = [],
   build = 'core',
   skeleton = null,
   templates = TEMPLATES,
+  network = '',
+  page = false,
   journal = false,
   agent
 }) {
   const studio = path.join(dir, STUDIO_DIR);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
-  writeEngineKnowledge(path.join(studio, 'engine'), { mode, brief, engineDir: projectEngineDir(dir) });
+  const started = skeleton ? copySkeleton(dir, skeleton, { width, height }) : null;
+  if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
+  const engineDir = projectEngineDir(dir);
+  const recipes = recipesFor({ brief, mode, kinds: [creationGenres(brief)[0], started?.recipe] });
+  writeEngineKnowledge(path.join(studio, 'engine'), { mode, recipes, engineDir });
   writeStudioAnimations(studio, mode);
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
-  const copied = copyReferences(dir, references);
-  const started = skeleton ? copySkeleton(dir, skeleton, { width, height }) : null;
-  if (!started) fs.writeFileSync(path.join(dir, 'src', 'main.ts'), starterMain({ mode, width, height }));
+  // It lies in the game's own folder from the first turn: a build that is taken up again still has it.
+  writeDesignFiles(dir, [...referenceFiles(references, uses), ...design]);
+  const pictures = designPictures(dir);
   // The official template grown from the same skeleton, for the agent to read as a whole game of its kind.
   const example = started
     ? copyTemplateExample(path.join(studio, 'engine', 'template'), skeleton, templates, creationGenres(brief), brief)
@@ -1634,10 +1838,12 @@ export function prepareStudioWorkspace({
     choicesPrompt,
     guidedPrompt,
     memoryBrief,
-    references: copied,
+    pictures,
     build,
     skeleton: started,
     example,
+    network,
+    page,
     journal,
     agent
   });
@@ -1655,14 +1861,14 @@ export function prepareStudioWorkspace({
   );
   return {
     task,
-    guidance: studioGuidance({ mode, brief, animation, engineDir: projectEngineDir(dir) }),
+    guidance: studioGuidance({ mode, brief, genre: recipes[0]?.id, animation, engineDir }),
     starter: bundleModularTsProject(dir),
     skeleton: started ? skeleton : null,
-    references: copied.map(file => path.join(dir, file))
+    references: pictures.map(picture => picture.path).filter(file => !/\.svg$/i.test(file))
   };
 }
 
-/** Copies the creator's pictures into the folder, where any agent may read them; returns their paths in it. */
+/** Copies the pictures of a request into the folder, where any agent may read them; returns their paths in it. */
 function copyReferences(dir, references) {
   return references
     .filter(file => fs.existsSync(file))
@@ -1682,8 +1888,15 @@ export function studioEditTask({
   height = 540,
   brief = '',
   request,
+  topic = request,
+  // Whether the request builds a milestone of the plan, which brings its own art.
+  step = false,
   memoryBrief = '',
   references = [],
+  // What the creator settled the game with before it was built: its pictures (`designPictures`), and the page they read
+  // (`BRIEF_FILE`), whole: of a document it was only pointed to, an agent had left most unread.
+  pictures = [],
+  page = '',
   pinned = [],
   // The game's journal (`JOURNAL_FILE`), read first and added to, when Wing starts its sessions anew.
   journal = false,
@@ -1699,10 +1912,10 @@ with code.
 ## What the creator asks
 
 ${request}
-${references.length ? `\nPictures from the creator: ${references.map(file => `\`${file}\``).join(', ')}. Look at each one.\n` : ''}${brief ? `\nThe game was first described as: ${brief}\n` : ''}${memoryBrief ? `\nWhat Wing remembers of this creator and this game:\n${memoryBrief}\n` : ''}
+${references.length ? `\nPictures from the creator: ${references.map(file => `\`${file}\``).join(', ')}. Look at each one.\n` : ''}${brief ? `\nThe game was first described as: ${brief}\n` : ''}${page ? `\nThis page was written before the game was built (\`${DESIGN_DIR}/${BRIEF_FILE}\`), and its first lines say how far it counts against the creator's words. Keep to it as they say, unless the creator now asks otherwise:\n\n${page.trim().replace(/^/gm, '> ')}\n` : ''}${pictures.length ? `\n${designPicturesText(pictures)}\n` : ''}${memoryBrief ? `\nWhat Wing remembers of this creator and this game:\n${memoryBrief}\n` : ''}
 ## How to change it
 
-${firstLook({ intent: request, mode, edit: true })}
+${firstLook({ intent: topic, mode, edit: true, step })}
 
 1. **Read before you change.** Read the modules under \`src/\` to see how the game is built, and change it the way it is
    built.
@@ -1726,8 +1939,9 @@ ${engineSection(mode)}
   the change to it, and change it where the change takes the game another way.
 - \`tests/\`, when there are tests: the game's rule tests (see Tests). Keep them passing: a changed rule changes its
   test, and a new rule gets one.
-- \`plan.json\`, when there is one: the game's systems and the milestones it was built in. A change that adds a system
-  adds it there too.
+- \`plan.json\`, when there is one: the game's systems and the milestones it is built in. A change that adds a system
+  adds it there too, and one that makes the card of a milestone to come untrue puts that card right. Wing keeps the
+  milestones already built.
 - \`release.json\`, when there is one: the game's page for the stores. A change a player would read of there changes it
   too; the ids of WeChat and Douyin and the link of its store are the creator's, and Wing keeps them as they are.
 - Leave out \`.wing/\`${journal ? ` (but write the journal, \`${JOURNAL_FILE}\`)` : ''}, \`AGENTS.md\`, \`CLAUDE.md\`, \`game.mjs\` and \`types/\`: Wing looks after them.
@@ -1801,6 +2015,18 @@ const leftOutAtTop = name => EDIT_LEFT_OUT.has(name) || isAgentFile(name);
 /** The original slots, assets and table identity of the agent's working copy. */
 const EDIT_START_FILE = 'edit-start.json';
 
+/** What the creator calls the fields of the store page an agent writes too. */
+const STORE_PAGE_FIELDS = {
+  name: '名字',
+  version: '版本号',
+  summary: '简介',
+  description: '详细介绍',
+  keywords: '关键词'
+};
+
+/** The documents of a game that may change while an agent works in its copy, and are merged after (`edit-merge.mjs`). */
+const MERGED_DOCUMENTS = ['tuning.json', 'slots.json', 'tables.json', RELEASE_FILE];
+
 // Authority stays outside the writable candidate. Losing it can refuse a merge, never authorize a deletion.
 const editBases = new Map();
 const editHash = value => (value === null ? null : crypto.createHash('sha256').update(value).digest('hex'));
@@ -1836,7 +2062,7 @@ function editFiles(dir) {
     else if (entry.isFile()) files.push(entry.name);
   }
   if (fs.existsSync(path.join(dir, JOURNAL_FILE))) files.push(JOURNAL_FILE);
-  return files;
+  return [...files, ...filesUnder(dir, UNREAD_DIR)];
 }
 
 // A missing file is different from a file containing {}. Fingerprint exactly what was copied, before edits.
@@ -1847,7 +2073,7 @@ function tableIdentity(dir) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-function shouldApplyTables(dir, target, base) {
+function shouldApplyTables(dir, target, base, merge = () => false) {
   let edited, current;
   try {
     edited = tableIdentity(dir);
@@ -1858,7 +2084,7 @@ function shouldApplyTables(dir, target, base) {
   // A code-only edit leaves the creator's latest numbers alone, including a concurrent deletion.
   if (edited === current || edited === base) return false;
   // An older copy may have no recorded baseline. It cannot establish permission to overwrite a newer table.
-  if (edited === null || current !== base) {
+  if (edited === null || (current !== base && !(current !== null && merge()))) {
     throw Object.assign(new Error('配表已在其他地方更改或移除，无法安全应用本次修改。请重新载入后再试。'), {
       code: 'TABLES_CONFLICT'
     });
@@ -1892,6 +2118,10 @@ export async function prepareStudioEdit({
   height = 540,
   brief = '',
   request,
+  // What the request is about in a few words (`stepTopic`), when it holds more: the guides are looked up by it.
+  topic = request,
+  // Whether it builds a milestone of the plan.
+  step = false,
   memoryBrief = '',
   references = [],
   pinned = [],
@@ -1912,9 +2142,13 @@ export async function prepareStudioEdit({
         }
       });
     }
+    // What could not be read goes with the copy too: the journal tells the agent to put it back from there.
+    if (fs.existsSync(path.join(source, UNREAD_DIR)))
+      fs.cpSync(path.join(source, UNREAD_DIR), path.join(dir, UNREAD_DIR), { recursive: true });
     const files = new Map(editFiles(dir).map(name => [name, editHash(editBytes(dir, name))]));
     files.set(JOURNAL_FILE, editHash(editBytes(source, JOURNAL_FILE)));
-    return { files, inputProof, owner: editOwner(source) };
+    const documents = Object.fromEntries(MERGED_DOCUMENTS.map(name => [name, readJson(path.join(dir, name))]));
+    return { files, documents, inputProof, owner: editOwner(source) };
   });
   // The game's journal goes with the copy, and comes back with the change (`applyStudioEdit`).
   if (fs.existsSync(path.join(source, JOURNAL_FILE))) {
@@ -1932,13 +2166,19 @@ export async function prepareStudioEdit({
   );
   writeEngineKnowledge(path.join(studio, 'engine'), {
     mode,
-    brief: [brief, request].join('\n'),
+    recipes: recipesFor({ brief: [brief, topic].join('\n'), mode, kinds: [genre] }),
     engineDir: engine.dir
   });
   writeStudioAnimations(studio, mode, { dir: source, id: projectId }, slots);
   fs.writeFileSync(path.join(studio, 'engine', 'ui-patterns.md'), UI_PATTERNS);
   fs.writeFileSync(path.join(studio, 'genes.md'), geneCatalogMarkdown());
   const copied = copyReferences(dir, references);
+  // What the creator settled the game with goes along to be looked at, and does not come back (`EDIT_LEFT_OUT`).
+  const page = readBrief(source);
+  writeDesignFiles(dir, [
+    ...designPictures(source).map(picture => ({ name: path.basename(picture.file), file: picture.path })),
+    ...(page ? [{ name: BRIEF_FILE, text: `${page}\n` }] : [])
+  ]);
 
   // A slot whose address is a file of the game is named by that file; one shown from elsewhere keeps its address.
   const own = `/games-live/${projectId}/`;
@@ -1988,7 +2228,8 @@ export async function prepareStudioEdit({
     }
   }
   fs.writeFileSync(path.join(studio, 'art.json'), JSON.stringify({ used: [], cut }, null, 2));
-  await settleStudioArt(dir, { previewId });
+  const settled = await settleStudioArt(dir, { previewId });
+  base.pictures = new Map(settled.map(slot => [slot.id, urlInGame(slot.url, previewId, projectId)]));
 
   // A 3D game holds Wing's kit; one whose agent made the kit its own is given Wing's newer kit beside it.
   writeModelKit(dir, { mode });
@@ -2001,8 +2242,12 @@ export async function prepareStudioEdit({
       height,
       brief,
       request,
+      topic,
+      step,
       memoryBrief,
       references: copied,
+      pictures: designPictures(dir),
+      page,
       pinned,
       journal,
       agent
@@ -2012,7 +2257,7 @@ export async function prepareStudioEdit({
   ensureTsToolingFiles(dir);
   return {
     task,
-    guidance: studioGuidance({ mode, brief, request, genre, engineDir: engine.dir }),
+    guidance: studioGuidance({ mode, brief, request: topic, genre, engineDir: engine.dir }),
     references: copied.map(file => path.join(dir, file))
   };
 }
@@ -2036,6 +2281,12 @@ function filesUnder(dir, sub, leftOut = null) {
     .sort();
 }
 
+/** The address of a file of a copy, which is played as `previewId`, once it is in the game `projectId`. */
+function urlInGame(url, previewId, projectId) {
+  const from = `/games-live/${previewId}/`;
+  return typeof url === 'string' && url.startsWith(from) ? `/games-live/${projectId}/${url.slice(from.length)}` : url;
+}
+
 /** How many lines `after` adds to `before` and takes from it, line by line, whatever their order. */
 function lineDelta(before, after) {
   const left = new Map();
@@ -2057,11 +2308,12 @@ const TEXT_FILE = /\.(?:[cm]?[jt]s|json|txt|md|svg)$/i;
  * removed), the files of `assets/` (added and changed, and removed when the
  * copy began with them), `tuning.json`, `tables.json`, `plan.json`, `design.md` and the slots of `wing.game.json` when
  * the agent changed them. Returns each
- * changed file as the workbench lists it, and the copy's slots with their addresses moved from `previewId` to
- * `projectId`.
+ * changed file as the workbench lists it, the copy's slots with their addresses moved from `previewId` to
+ * `projectId`, and `yours`: what the creator changed meanwhile and the agent too, which is as the creator has it.
  */
 export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlots, agentIntent, verify }) {
   const changed = [];
+  const yours = new Set();
   const lines = file => {
     let text = fs.readFileSync(file, 'utf8');
     // A JSON file is counted as Wing writes it, whatever layout the agent gave it.
@@ -2075,6 +2327,25 @@ export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlo
   const base = editBases.get(editOwner(dir));
   if (base ? base.owner !== editOwner(target) : fs.existsSync(path.join(target, 'wing.project.json')))
     editConflict('wing.project.json');
+  // The documents merged with what the game holds now, by what that is: it is what they replace.
+  const met = new Map();
+  const begun = name => met.get(name) ?? base?.files.get(name) ?? null;
+  /** `edited` with what changed in the game's own `name` since the copy began (`merge` of three sides), or `edited`. */
+  const meet = (name, edited, merge) => {
+    const held = base?.documents[name];
+    const before = editBytes(target, name);
+    if (!held || !edited || !before || editHash(before) === begun(name)) return edited;
+    let now;
+    try {
+      now = JSON.parse(before.toString('utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      return edited;
+    }
+    const merged = merge(held, now, edited);
+    if (merged) met.set(name, editHash(before));
+    return merged || edited;
+  };
+  const told = label => label && yours.add(String(label));
   const changes = Object.create(null);
   const take = (name, remove = false) => {
     const from = path.join(dir, name);
@@ -2084,13 +2355,13 @@ export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlo
     if (!remove && !after) editConflict(name);
     if (editHash(after) === editHash(before)) return;
     if (name !== 'tables.json') {
-      const hash = base?.files.get(name) ?? null;
+      const hash = begun(name);
       if (!base && name !== RELEASE_FILE) return;
       if (editHash(after) === hash) return;
       if (base && editHash(before) !== hash) editConflict(name);
     }
     changes[name] = { before, after };
-    if (name === JOURNAL_FILE) return;
+    if (name.startsWith('.wing/')) return;
     if (remove) {
       changed.push({
         file: name,
@@ -2115,7 +2386,15 @@ export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlo
   };
   // Resolve the table edit before touching any other file. A conflict must not leave half the project updated.
   const start = readJson(path.join(dir, STUDIO_DIR, EDIT_START_FILE));
-  if (shouldApplyTables(dir, target, start && base ? base.tables : undefined)) take('tables.json');
+  const tables = readJson(path.join(dir, 'tables.json'));
+  const joined = () => {
+    const merged = meet('tables.json', tables, (held, now, edited) => mergeTables(held, now, edited, told));
+    if (!met.has('tables.json')) return false;
+    fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(merged, null, 2) + '\n');
+    projectTables(dir);
+    return true;
+  };
+  if (shouldApplyTables(dir, target, start && base ? base.tables : undefined, joined)) take('tables.json');
   // The modules, the rule tests and every other folder of the game's own, as the scripts a template keeps under
   // `tools/` and `checks/`, come back as the copy holds them, a file removed there removed here. A template's agent had
   // repaired the browser checks of its `checks/` folder in the copy, and the game kept the broken ones.
@@ -2125,6 +2404,9 @@ export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlo
   for (const name of base?.files.keys() ?? []) {
     if (name.includes('/') && name !== JOURNAL_FILE && !candidate.has(name)) take(name, true);
   }
+  const sliders = readJson(path.join(dir, 'tuning.json'));
+  const tuned = meet('tuning.json', sliders, (held, now, edited) => mergeTuning(held, now, edited, told));
+  if (tuned !== sliders) fs.writeFileSync(path.join(dir, 'tuning.json'), JSON.stringify(tuned, null, 2) + '\n');
   for (const name of ['tuning.json', 'plan.json', 'design.md']) {
     if (fs.existsSync(path.join(dir, name))) take(name);
   }
@@ -2149,45 +2431,67 @@ export function applyStudioEdit({ dir, target, previewId, projectId, finalizeSlo
       fs.readFileSync(path.join(dir, RELEASE_FILE), 'utf8'),
       fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8') : null
     );
-    fs.writeFileSync(path.join(dir, RELEASE_FILE), merged);
+    const page = readJsonText(merged);
+    const joinedPage = meet(RELEASE_FILE, page, (held, now, edited) =>
+      mergeSince(held, now, edited, { both: ([field]) => told(`商店页的${STORE_PAGE_FIELDS[field] || '内容'}`) })
+    );
+    fs.writeFileSync(
+      path.join(dir, RELEASE_FILE),
+      joinedPage === page ? merged : JSON.stringify(joinedPage, null, 2) + '\n'
+    );
     take(RELEASE_FILE);
   }
   if (fs.existsSync(path.join(dir, JOURNAL_FILE))) take(JOURNAL_FILE);
+  // What could not be read of a file goes once the agent has written that file: not every agent can remove one, and the
+  // next would have put the old rows back over what was added since.
+  for (const name of filesUnder(dir, UNREAD_DIR)) if (changes[path.posix.basename(name)]) take(name, true);
   let slots = [];
   try {
     slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8')).slots || [];
   } catch {}
-  const from = `/games-live/${previewId}/`;
   const prepared = {
     changed,
-    slots: slots.map(slot =>
-      typeof slot.url === 'string' && slot.url.startsWith(from)
-        ? { ...slot, url: `/games-live/${projectId}/` + slot.url.slice(from.length) }
-        : slot
-    )
+    yours: [],
+    slots: slots.map(slot => (slot.url ? { ...slot, url: urlInGame(slot.url, previewId, projectId) } : slot))
   };
   if (finalizeSlots) {
-    prepared.slots = finalizeSlots(prepared.slots);
+    prepared.slots = meet('slots.json', { slots: finalizeSlots(prepared.slots) }, (held, now, edited) => ({
+      slots: mergeSlots(held.slots ?? [], now.slots ?? [], edited.slots, told, base.pictures)
+    })).slots;
     const before = editBytes(target, 'slots.json');
-    if (editHash(before) !== (base?.files.get('slots.json') ?? null)) editConflict('slots.json');
+    if (editHash(before) !== begun('slots.json')) editConflict('slots.json');
     changes['slots.json'] = { before, after: Buffer.from(JSON.stringify({ slots: prepared.slots }, null, 2) + '\n') };
   }
   if (Object.keys(changes).length) {
     commitAgentEdit(target, { changes, kind: 'studio', agentIntent, inputProof: base?.inputProof ?? null, verify });
-    for (const [name, change] of Object.entries(changes)) base?.files.set(name, editHash(change.after));
+    for (const [name, change] of Object.entries(changes)) {
+      base?.files.set(name, editHash(change.after));
+      if (base && name !== 'tables.json' && MERGED_DOCUMENTS.includes(name))
+        base.documents[name] = readJsonText(change.after?.toString('utf8'));
+    }
   }
   // Only refresh derived store pictures after the file group commits.
   keepShots(dir, target);
   // What an agent left in the game's `.wing/` before, and more pictures or snapshots than the game keeps, go.
   cleanWingFolder(target);
 
+  prepared.yours = [...yours];
   return prepared;
 }
 
 /** A JSON file as an agent wrote it, with or without a byte order mark; undefined when it is missing or not JSON. */
 function readJson(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return readJsonText(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** What `readJson` reads of a file, of its text. */
+function readJsonText(text) {
+  try {
+    return JSON.parse(String(text ?? '').replace(/^\uFEFF/, ''));
   } catch {
     return undefined;
   }
@@ -2350,6 +2654,9 @@ export function readStudioResult(dir, { starter = '' } = {}) {
     return { problem: 'wing.game.json is missing, or it has no title.' };
   }
   const tuning = readJson(path.join(dir, 'tuning.json'));
+  // Taken for a game without sliders, one written with a comma too many had lost them all.
+  if (!tuning && fs.existsSync(path.join(dir, 'tuning.json')))
+    return { problem: 'tuning.json cannot be read as JSON.' };
   let tables;
   try {
     tables = projectTables(dir);
@@ -2372,7 +2679,7 @@ export function readStudioResult(dir, { starter = '' } = {}) {
       subtitle: String(meta.subtitle || '').trim(),
       controls: String(meta.controls || '').trim(),
       summary: String(meta.summary || '').trim(),
-      genre: typeof meta.genre === 'string' ? meta.genre.trim() : '',
+      genre: typeof meta.genre === 'string' ? genreId(meta.genre) : '',
       genes: readGeneChoice(meta.genes),
       tuning: tuning && Array.isArray(tuning.parameters) ? tuning : { schemaVersion: 1, parameters: [], presets: [] },
       tables,
@@ -2695,6 +3002,9 @@ export function judgeTurn(answer, { changed, quiet = false, mode = 'auto' }) {
   return { ...answer, ok: false, unchanged: true, error: `${NO_CHANGE}${said ? `（它的回复：“${said}”）` : ''}` };
 }
 
+/** Whether a milestone's builder says that an earlier milestone had brought all of it (`stepBlocks`). */
+const alreadyBuilt = text => /^[\s*_>#-]*前面已经做好/.test(String(text ?? ''));
+
 /**
  * Removes what only the agent needed: the task files, the studio folder, whose last playtest's pictures the game
  * keeps as its screenshots for a store, and the agent's scratch work and leftovers in `.wing/` (`cleanWingFolder`).
@@ -2769,7 +3079,10 @@ function answerLine(text) {
  * `checkEngine(dir)` and `playtest(round)` are Wing's checks.
  *
  * A new game whose agent wrote a plan in its first turn (`plan.json`) is then built a milestone a turn: the first
- * `through` milestones (at least one), the rest left for the creator to ask for, one at a time, as edits.
+ * `through` milestones (at least one), the rest left for the creator to ask for, one at a time, as edits. The request
+ * of each is written as its turn comes, from the plan as the milestone before left it: a builder may put right the
+ * cards of the milestones to come, and Wing holds the rest of the plan (`holdPlan`). What each was asked and answered
+ * is kept with the game (`writeStepRecord`), and `steps` returns those records.
  *
  * Resolves with `{ ok: true, spec, engineProblems, engineChecked, rounds, playtests, answers }`, where `answers` are
  * the agent's one-line answers that came with a change and each playtest says whether the agent changed the game
@@ -2814,10 +3127,17 @@ export async function runStudio({
   through = Infinity,
   built = null,
   completing = false,
+  // The title of the milestone an edit builds, '' for any other edit. Its turn has to change the game, and of the plan
+  // it may change only the cards of the milestones to come.
+  building = '',
+  // Who writes, as the creator is told, for the record of each milestone.
+  writer = '',
+  // Called before each milestone of a new game: a picture still being drawn when the build began may have come.
+  beforeMilestone = null,
   // Runs the game's rule tests (`runGameTests`); null runs none. A new game, or an edit that builds a milestone, is
   // asked to write them when it has none (`writeTests`); another edit only keeps those it has passing.
   runTests = null,
-  writeTests = !edit,
+  writeTests = !edit || Boolean(building),
   // A reviewer that did not build the game (`review(prompt, { images })`, a fresh session that only reads); null runs
   // no review.
   review = null,
@@ -2867,6 +3187,34 @@ export async function runStudio({
   // Turns in a row that failed for the environment rather than for the work.
   let environmentStreak = 0;
   const minutes = ms => Math.max(1, Math.round(ms / 60_000));
+  // What a turn may change of the plan (`holdPlan`), null while the plan is being written, and the plan's text as Wing
+  // last held it; `putBack` what Wing put back of it, by its kinds, until the next milestone's builder is told. What
+  // came of it is told to the creator: the milestones whose cards a builder put right, and what Wing did not take.
+  let hold = null;
+  let heldText = '';
+  let putBack = [];
+  const kept = { cards: new Map(), own: new Set(), putBack: new Set(), refused: null };
+  const holdTo = rule => {
+    hold = rule;
+    heldText = planText(dir);
+  };
+  const keepPlan = () => {
+    if (!hold) return;
+    const held = holdPlan(dir, heldText, hold);
+    putBack = [...new Set([...putBack, ...held.putBack])];
+    for (const kind of held.putBack) kept.putBack.add(kind);
+    if (held.refused) kept.refused = { title: hold.step, ...held.refused };
+    if (held.own) kept.own.add(hold.step);
+    // Of a change the creator asked for the agent says itself what it made of the plan. Any other turn may put a later
+    // card right, one that fills the scale or polishes the game as well as the one that builds: its first wording is
+    // kept, for the creator to hear what became of it.
+    for (const { title, card } of hold.free ? [] : held.changed) {
+      if (title !== hold.step && !kept.cards.has(title)) kept.cards.set(title, card);
+    }
+    heldText = planText(dir);
+  };
+  // The titles of the milestones built so far, in this run and before it.
+  const builtTitles = () => (edit ? built || [] : milestones.filter(entry => entry.done).map(entry => entry.title));
 
   /** Starts the journal for a session that takes over from one too large: what Wing knows was built so far. */
   const handOver = bytes => {
@@ -2908,8 +3256,10 @@ export async function runStudio({
       pictureForAgent(file, dir)
     );
     const before = record ? textHashes(dir) : null;
-    const was = turnFingerprint(dir);
     const phase = options.phase || 'fix';
+    // A milestone is built when the game changed, not when only its plan did.
+    const fingerprint = hold?.step && phase === 'build' ? workFingerprint : turnFingerprint;
+    const was = fingerprint(dir);
     // A session begun after the first is told where the work stands.
     const note = handoff ? LARGE_SESSION_NOTE : fresh && !continued && asked ? NEW_SESSION_NOTE : '';
     const request = [note && !prompt.includes(JOURNAL_FILE) ? note : '', aside, prompt].filter(Boolean).join('\n\n');
@@ -2939,9 +3289,18 @@ export async function runStudio({
       session = answered;
       drawn.push(...(answer.pictures || []));
       stripByteOrderMarks(dir);
+      keepPlan();
       await settleStudioArt(dir, { previewId, drawn });
-      answer = judgeTurn(answer, { changed: turnFingerprint(dir) !== was, quiet, mode: sandboxMode });
-    } else if (fresh) session = continued;
+      answer = judgeTurn(answer, {
+        changed: fingerprint(dir) !== was,
+        quiet: quiet || (Boolean(hold?.step) && alreadyBuilt(answer.text)),
+        mode: sandboxMode
+      });
+    } else {
+      // A turn that failed may have written to the plan as well.
+      keepPlan();
+      if (fresh) session = continued;
+    }
     // A turn that failed for the environment is done again, and told again.
     if (!answer.environment) aside = '';
     if (journaling) appendJournal(dir, journalLine(step || phase, answer));
@@ -3020,8 +3379,25 @@ export async function runStudio({
   // The pictures of a playtest as the agent reaches them in its folder: made small, as it is shown them.
   const agentNames = files =>
     files.map(file => path.relative(dir, pictureForAgent(file, dir)).split(path.sep).join('/'));
-  const start = workFingerprint(dir);
+  const start = turnFingerprint(dir);
   const startFiles = edit && heroBench ? textHashes(dir) : new Map();
+  // Pictures to go by that were in the game's art before this edit: the creator has been told of them.
+  const before = edit ? picturesInArt(dir).copied.map(picture => picture.file) : [];
+  // The pictures the creator settled the game with, shown again to whoever builds a milestone. An SVG is read as the
+  // file it is: no agent is handed one as a picture.
+  const settled = () =>
+    SEEING_AGENTS.includes(kind)
+      ? picturesShown(dir, SETTLED_PICTURES)
+          .map(picture => picture.path)
+          .filter(file => !/\.svg$/i.test(file))
+      : [];
+  if (edit) {
+    holdTo(
+      building
+        ? { step: building, done: builtTitles().filter(title => title !== building) }
+        : { free: true, done: builtTitles() }
+    );
+  }
   // An edit is asked to fix only the art problems it brings: the creator may keep a game whose slots Wing cannot read.
   // A model file behind its module is asked for in any case, once a run: the agent makes it again with one command.
   const knownArt = new Set(edit ? slotProblems(dir) : []);
@@ -3030,12 +3406,13 @@ export async function runStudio({
     const art = problems.filter(problem => !knownArt.has(problem));
     if (!art.length) return;
     report('check', `🎨 有 ${art.length} 处美术槽位和代码对不上，正在请 AI 修正…`);
-    await turn(slotRepairPrompt(art), { ...options, step: 'art slots' });
+    await touchUp(slotRepairPrompt(art), { ...options, step: 'art slots', checked: true });
     for (const problem of staleExports(dir)) knownArt.add(problem);
   };
+  // Only the plan comes of a new game's first turn, and the guide's checks are for what has been built.
   const first = await turn(task, {
-    guidePhase: edit ? 'content' : 'prototype',
-    images: references,
+    guidePhase: edit ? 'content' : '',
+    images: building ? [...references, ...settled()] : references,
     creative: !edit || references.length > 0,
     phase: edit ? 'build' : 'plan',
     begin: true,
@@ -3054,7 +3431,21 @@ export async function runStudio({
   // The session that built the game: the first, or the last milestone's; the playtests continue it.
   let buildSession = session;
   answers.push(...[answerLine(first.text)].filter(Boolean));
-  if (edit && workFingerprint(dir) === start) return { ok: true, unchanged: true, answers, rounds: 0, playtests: [] };
+  // The last milestone finishes the game. Of an agent that says an earlier one had brought it too, the whole game is
+  // checked all the same: taken at its word, a game had been called done with no test, no playtest and no review.
+  const broughtBefore = Boolean(building) && alreadyBuilt(first.text);
+  const finishing = broughtBefore && readStudioPlan(dir)?.milestones.at(-1)?.title === building;
+  if (edit && turnFingerprint(dir) === start && !finishing) {
+    return {
+      ok: true,
+      unchanged: true,
+      ...(broughtBefore ? { already: true } : {}),
+      said: first.text,
+      answers,
+      rounds: 0,
+      playtests: []
+    };
+  }
 
   // What a playtest saw of each system of the plan as it stands, while the game played itself. The systems of the
   // milestones not built yet are left for later: `done` is how many are built, or the titles of those built.
@@ -3077,8 +3468,9 @@ export async function runStudio({
         `🔧 引擎检查发现 ${checked.problems.length} 处调用与白鹭引擎 7 的接口不符，正在请 AI 修正（第 ${round} 轮）…`
       );
       const fix = await turn(checked.prompt, { begin: begin && round === 1, step: `engine check ${round}` });
-      if (!fix.ok) break;
+      // One that broke off may have changed the game too, which is told of as it is.
       checked = await engineCheck();
+      if (!fix.ok) break;
     }
     await repairArt(staleExports(dir));
     return checked;
@@ -3108,11 +3500,38 @@ export async function runStudio({
         begin: begin && round === 1,
         step: `rule tests ${round}`
       });
-      if (!fix.ok) break;
       result = await testRun();
+      if (!fix.ok) break;
     }
     tests = result;
     return result;
+  };
+
+  /** Why the game in the folder cannot be read, as a table with a comma too many; '' when it can. */
+  const unreadable = () => readStudioResult(dir, { starter }).problem ?? '';
+
+  /**
+   * Has the agent change the game that was built, by what Wing, a playtest or a reviewer found of it (`options` as of
+   * `turn`). A change that broke off halfway, or left a file of the game that cannot be read, is taken back: the game
+   * had been tested without it, and hours of building had been thrown away with the last touch to it. Half a change
+   * stays where the code and the rules are checked after it (`checked`). `mend` is what is asked before the game is
+   * read. Resolves with the answer, and whether the game is `changed`.
+   */
+  const touchUp = async (prompt, { checked = false, mend, ...options }) => {
+    const game = keepGame(dir);
+    const before = workFingerprint(dir);
+    try {
+      const answer = await turn(prompt, options);
+      if (answer.ok) await mend?.();
+      const changed = workFingerprint(dir) !== before;
+      const problem = answer.ok || checked ? unreadable() : answerLine(answer.error) || '中途断了';
+      if (!changed || !problem) return { answer, changed };
+      game.putBack();
+      report('check', `↩️ AI 这一轮没有改成，已放回之前的样子：${problem.slice(0, 120)}`);
+      return { answer, changed: false, takenBack: true };
+    } finally {
+      game.drop();
+    }
   };
 
   // A check that counts the game's feedback or the self-play's steps passes whether or not its system works: the
@@ -3138,7 +3557,8 @@ export async function runStudio({
 
   // A new game is built milestone by milestone, as the agent planned it, each in a turn of its own. Between two,
   // Wing checks the code and looks at the game, and the next milestone brings what it saw.
-  const plan = edit ? null : readStudioPlan(dir);
+  let plan = edit ? null : readStudioPlan(dir);
+  const steps = [];
   const plannedMoments = plan ? playerMoments(dir) : '';
   // How many milestones are built now: all of them, or the core alone with the rest left for the creator to ask for.
   const now = plan ? Math.max(1, Math.min(through, plan.milestones.length)) : 0;
@@ -3154,15 +3574,18 @@ export async function runStudio({
     const titles = plan.milestones.map(milestone => milestone.title);
     report(
       'plan',
-      now < titles.length
-        ? `📋 AI 把游戏分成 ${titles.length} 步：${titles.join(' → ')}。现在先做第 1 步「${titles[0]}」，其余的之后在副导演台逐步搭建`
-        : `📋 AI 把游戏分成 ${titles.length} 步来做：${titles.join(' → ')}`,
+      titles.length === 1
+        ? `📋 这款游戏一步就能做完：「${titles[0]}」`
+        : now < titles.length
+          ? `📋 AI 把游戏分成 ${titles.length} 步：${titles.join(' → ')}。现在先做第 1 步「${titles[0]}」，其余的之后一步一步加`
+          : `📋 AI 把游戏分成 ${titles.length} 步来做：${titles.join(' → ')}`,
       { milestones: titles }
     );
     // Where the build stands, for a build Wing is closed during to be taken up again: the plan, then each milestone.
     noteCheckpoint({ milestones: titles, through: now, built: [] });
     let look = '';
     let lookImages = [];
+    let open = [];
     // How long the steps built so far took tells the creator how long the rest may: a whole game took an hour or two.
     const begun = Date.now();
     for (let index = 0; index < now; index++) {
@@ -3173,6 +3596,10 @@ export async function runStudio({
         through: now
       });
       const step = `milestone ${index + 1}/${titles.length} 「${titles[index]}」`;
+      beforeMilestone?.();
+      holdTo({ step: titles[index], done: builtTitles() });
+      // A build Wing is closed during is taken up with the plan as Wing last held it, not as a turn half left it.
+      noteCheckpoint({ building: titles[index], plan: heldText });
       // With fresh sessions, each milestone is a session of its own, which its checks below continue.
       // An interrupted builder may already have saved a new art direction in design.md.
       const buildPrompt = (retry = false) =>
@@ -3181,12 +3608,17 @@ export async function runStudio({
           through: now,
           journal: fresh,
           retry,
+          dir,
+          open,
+          putBack,
           shot: index === 0 ? [firstShotBrief(dir), missingMoments(dir)].filter(Boolean).join('\n') : ''
         });
-      let answer = await turn(buildPrompt(), {
+      const request = buildPrompt();
+      putBack = [];
+      let answer = await turn(request, {
         creative: index === 0,
         guidePhase: index === 0 ? 'prototype' : 'content',
-        images: lookImages,
+        images: [...settled(), ...lookImages],
         label,
         phase: 'build',
         begin: true,
@@ -3198,7 +3630,7 @@ export async function runStudio({
         answer = await turn(buildPrompt(true), {
           creative: index === 0,
           guidePhase: index === 0 ? 'prototype' : 'content',
-          images: lookImages,
+          images: [...settled(), ...lookImages],
           label,
           phase: 'build',
           begin: true,
@@ -3211,7 +3643,23 @@ export async function runStudio({
         said: answer.ok ? answerLine(answer.text) : '',
         ...(answer.ok ? {} : { error: answer.error, ...(answer.crashed ? { crashed: true } : {}) })
       });
-      noteCheckpoint({ built: milestones.filter(milestone => milestone.done).map(milestone => milestone.title) });
+      noteCheckpoint({ built: builtTitles() });
+      // The cards as this milestone's builder left them. What the game is checked by, its systems and its scale, stays
+      // as it was planned.
+      plan = { ...plan, milestones: readStudioPlan(dir)?.milestones ?? plan.milestones };
+      steps.push(
+        writeStepRecord(dir, {
+          number: index + 1,
+          title: titles[index],
+          milestone: plan.milestones[index],
+          own: kept.own.has(titles[index]),
+          writer,
+          prompt: request,
+          answer: answer.text,
+          ok: answer.ok,
+          error: answer.error
+        })
+      );
       if (!answer.ok) {
         // One session's failure need not end the build: the next milestone begins anew, and this one is left for the
         // creator to ask for again. An agent that is not signed in builds nothing more.
@@ -3228,6 +3676,8 @@ export async function runStudio({
       if (index === now - 1 || readStudioResult(dir, { starter }).problem) continue;
       await repairEngine(1);
       await repairTests(1);
+      open = openProblems({ tests });
+      if (tests) steps.push(writeStepRecord(dir, { ...steps.pop(), checks: [testsLine(tests)] }));
       // No playtests at all (`rounds` 0) means no look between milestones either.
       if (!rounds) continue;
       report('playtest', `🎮 第 ${index + 1} 步完成，正在浏览器里看一眼…`);
@@ -3239,6 +3689,8 @@ export async function runStudio({
         report('playtest', `🖼️ 第 ${index + 1} 步的试玩截图会随下一步交给 AI`, { shots: shownShots(seen) });
       }
     }
+    holdTo({ done: builtTitles() });
+    noteCheckpoint({ building: '', plan: heldText });
   }
 
   // With fresh sessions, each check after the milestones begins a session of its own, which only its own repairs
@@ -3269,21 +3721,23 @@ export async function runStudio({
   const short = complete ? scaleProblems(dir, readStudioPlan(dir)) : [];
   if (short.length) {
     report('check', `📏 游戏还没有达到计划的规模（${short.length} 处），正在请 AI 补足…`);
-    await turn(scalePrompt(short), { begin: true, step: 'scale' });
     // So large a rewrite of the tables is read back: a table that is no longer JSON would be read as none.
-    const broken = jsonProblem(path.join(dir, 'tables.json'));
-    if (broken) {
-      await turn(
-        `tables.json is no longer valid JSON: ${broken}. Fix it, keeping its rows, and reply with one line in Chinese.`,
-        { step: 'tables.json' }
-      );
-    }
+    const mend = async () => {
+      const broken = jsonProblem(path.join(dir, 'tables.json'));
+      if (broken) {
+        await turn(
+          `tables.json is no longer valid JSON: ${broken}. Fix it, keeping its rows, and reply with one line in Chinese.`,
+          { step: 'tables.json' }
+        );
+      }
+    };
+    await touchUp(scalePrompt(short), { begin: true, step: 'scale', checked: true, mend });
   }
   // A whole game holds every picture its design lists: one round to draw those the game has no slot for.
   const undrawn = complete ? undrawnArt(dir) : [];
   if (undrawn.length) {
     report('check', `🎨 设计文档列出的 ${undrawn.length} 张图还没有做进游戏，正在请 AI 补上…`);
-    await turn(undrawnArtPrompt(undrawn), { begin: true, step: 'undrawn art' });
+    await touchUp(undrawnArtPrompt(undrawn), { begin: true, step: 'undrawn art', checked: true });
   }
   // A model or picture made for a slot shows only when the slot agrees with the code: one round to make them agree.
   await repairArt(slotProblems(dir), { begin: true });
@@ -3327,7 +3781,7 @@ export async function runStudio({
   // one. An edit that builds no milestone is not asked: the creator asked for something else.
   if (!edit || writeTests) {
     const missing = readinessWanted(
-      readiness(dir, { tests, plan: readStudioPlan(dir), undrawn: complete ? undrawnArt(dir) : [] }),
+      readiness(dir, { tests, plan: readStudioPlan(dir), undrawn: complete ? undrawnArt(dir) : [], complete }),
       { complete }
     );
     if (missing.length) {
@@ -3335,8 +3789,8 @@ export async function runStudio({
         'check',
         `🚀 离可以上线还差 ${missing.length} 项（${missing.map(item => item.label).join('、')}），正在请 AI 补上…`
       );
-      const asked = await turn(readinessPrompt(missing), { begin: true, step: 'readiness' });
-      if (asked.ok) {
+      const asked = await touchUp(readinessPrompt(missing), { begin: true, step: 'readiness' });
+      if (asked.changed) {
         engine = await repairEngine(1);
         await repairTests(1, { final: true });
       }
@@ -3357,21 +3811,26 @@ export async function runStudio({
     report('playtest', `🖼️ 第 ${round} 轮试玩截图已交给 AI，正在按截图修改…`, { shots: shownShots(seen) });
     // Codex is handed the pictures; Claude Code reads them from the folder by their paths.
     const names = agentNames((seen.shots || []).map(shot => shot.file));
-    const before = workFingerprint(dir);
-    const partial = plan && now < plan.milestones.length ? { built: now, of: plan.milestones.length } : {};
+    // How far the game is built on its plan: an edit had been asked to build what the words on the screen still promised.
+    const planned = plan ?? readStudioPlan(dir);
+    const partial = planned
+      ? { built: plan ? now : (built?.length ?? 0), of: planned.milestones.length, cards: hasCards(planned) }
+      : {};
     // The playtests continue the session that built the game, from one round to the next. An agent that finds nothing
     // to fix answers DONE and changes nothing.
-    const answer = await turn(describePlaytest(seen, { round, width, height, names, edit, ...partial }), {
-      guidePhase: 'delivery',
-      images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [],
-      phase: looksAlone(seen) ? 'build' : 'fix',
-      resume: buildSession,
-      step: `playtest ${round}`,
-      quiet: true
-    });
+    const { answer, changed, takenBack } = await touchUp(
+      describePlaytest(seen, { round, width, height, names, edit, completing, ...partial }),
+      {
+        guidePhase: 'delivery',
+        images: SEEING_AGENTS.includes(kind) ? (seen.shots || []).map(shot => shot.file) : [],
+        phase: looksAlone(seen) ? 'build' : 'fix',
+        resume: buildSession,
+        step: `playtest ${round}`,
+        quiet: true
+      }
+    );
     buildSession = session;
-    const changed = workFingerprint(dir) !== before;
-    if (!answer.ok && changed) return { ok: false, error: '试玩修改未完成，请核对改动后重试。' };
+    if (takenBack) playtests.at(-1).takenBack = true;
     if (!changed) break;
     playtests.at(-1).fixed = true;
     if (!/^\s*DONE\b/i.test(answer.text) && answerLine(answer.text)) answers.push(answerLine(answer.text));
@@ -3421,18 +3880,34 @@ export async function runStudio({
     const moments = plannedMoments || playerMoments(dir);
     const firstPictures = reviewPictures(lastSeen, moments);
     const first = shown(firstPictures);
+    // The reviewer judges the milestones built, by what the latest promised, and the screen the creator chose. What a
+    // whole game still needs is no fault of one whose later milestones are to come.
+    const scope = options =>
+      reviewScope(readStudioPlan(dir), builtTitles(), edit ? [building] : builtTitles(), [...kept.own], options);
+    const agreed = picturesShown(dir, REVIEW_AGREED).filter(picture => picture.judged);
+    const agreedNames = agreed.map(({ file, what }) => ({ file, what }));
+    const agreedImages = () =>
+      SEEING_AGENTS.includes(kind)
+        ? agreed.filter(({ file }) => !/\.svg$/i.test(file)).map(picture => pictureForAgent(picture.path, dir))
+        : [];
     const findings = [
-      ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen) })).map(
-        item => `Not yet ready for players: ${item.label} (${item.saw}).`
-      ),
+      ...readinessWanted(readiness(dir, { tests, plan: readStudioPlan(dir), shell: stageReport(lastSeen), complete }), {
+        complete
+      }).map(item => `Not yet ready for players: ${item.label} (${item.saw}).`),
       ...journeyLines(lastSeen.journey).slice(1)
     ];
     const asked = await reviewTurn(
-      reviewPrompt({ seen: lastSeen, findings, names: first.names, moments, pictures: firstPictures }) +
-        guideFor('delivery'),
-      {
-        images: first.images
-      }
+      reviewPrompt({
+        seen: lastSeen,
+        findings,
+        measured: measuredLines(tests, lastSeen, { step: building }),
+        names: first.names,
+        moments,
+        pictures: firstPictures,
+        scope: scope(),
+        agreed: agreedNames
+      }) + guideFor('delivery'),
+      { images: [...first.images, ...agreedImages()] }
     );
     throwIfStopped();
     reviewed = asked?.ok ? (readReview(asked.text) ?? { verdict: '', issues: [], unread: true }) : null;
@@ -3444,11 +3919,14 @@ export async function runStudio({
           ? `🛠️ 复核后还有 ${serious.length} 个问题没解决，正在请 AI 再打磨一轮…`
           : `🛠️ 评审提出 ${serious.length} 个重要问题，正在请 AI 按评审打磨…`
       );
-      const before = workFingerprint(dir);
       // Each polish is a session of its own, which its checks continue.
       const priorFixes = reviewed.recheck?.fixed || [];
       const protectedFixes = priorFixes.filter(issue => issue.keep);
-      const polished = await turn(
+      const {
+        answer: polished,
+        changed,
+        takenBack
+      } = await touchUp(
         polishPrompt(serious, { again: pass > 0, protectedCues: protectedFixes.map(issue => issue.keep) }),
         {
           guidePhase: 'delivery',
@@ -3457,8 +3935,8 @@ export async function runStudio({
           step: `polish ${pass + 1}`
         }
       );
-      if (workFingerprint(dir) === before) break;
-      if (!polished.ok) return { ok: false, error: '打磨未完成，请核对改动后重试。' };
+      if (takenBack) reviewed.takenBack = true;
+      if (!changed) break;
       const priorBuild = currentPlay();
       const previousCheck = reviewed.recheck;
       delete reviewed.recheck;
@@ -3475,11 +3953,18 @@ export async function runStudio({
       const pictures = recheckPictures(seen, priorBuild, moments);
       const again = shown(pictures);
       const checked = await reviewTurn(
-        recheckPrompt({ issues: recheckIssues, seen, names: again.names, said, moments, pictures }) +
-          guideFor('delivery'),
-        {
-          images: again.images
-        }
+        recheckPrompt({
+          issues: recheckIssues,
+          seen,
+          names: again.names,
+          said,
+          moments,
+          pictures,
+          measured: measuredLines(tests, seen, { step: building }),
+          scope: scope({ again: true }),
+          agreed: agreedNames
+        }) + guideFor('delivery'),
+        { images: [...again.images, ...agreedImages()] }
       );
       throwIfStopped();
       const recheck = checked?.ok ? readRecheck(checked.text, recheckIssues) : null;
@@ -3495,13 +3980,23 @@ export async function runStudio({
   }
   // Once the game is whole, the reviewer reads its documents, data and tests against its code, from what Wing found
   // of them, and the builder fixes what it lists: one review and one fix at most (`game-quality.mjs`).
+  // The fix of a whole game's documents may set the plan's words about its systems and its size right. Its milestones are
+  // built: one more would stand on the roadmap as never done.
+  if (complete) holdTo({ done: [...builtTitles(), building].filter(Boolean), sized: true });
   const consistency =
     review && consistencyWanted(consistencyReview, { edit, complete })
       ? await consistencyRound({
           dir,
           review,
           report,
-          fix: prompt => turn(prompt, { phase: 'build', begin: true, step: 'consistency' }),
+          unreadable,
+          // Every entry of the list may turn out to be wrong, or made already. What it says of a change to the plan
+          // that Wing did not take is not what became of the game.
+          fix: async prompt => {
+            putBack = [];
+            const answer = await turn(prompt, { phase: 'build', begin: true, step: 'consistency', quiet: true });
+            return { ...answer, refused: putBack.length > 0 };
+          },
           after: async () => {
             engine = await repairEngine(1);
             await repairTests(1, { final: true });
@@ -3509,7 +4004,6 @@ export async function runStudio({
         })
       : null;
   // A final consistency fix can also change rules or scene data after the independent review.
-  if (consistency?.partial) return { ok: false, error: '一致性修正未完成，请核对改动后重试。' };
   if (consistency?.fixed && reviewed) reviewed.stale = true;
   if (consistency?.fixed && currentPlay()) await replay('正在复测一致性修正后的游戏…', '已记录一致性修正后的试玩结果');
   // A build stopped during its last steps keeps nothing of them.
@@ -3518,9 +4012,17 @@ export async function runStudio({
   if (runTests && (playtests.some(round => round.fixed) || reviewed?.polished)) tests = await testRun();
   result = readStudioResult(dir, { starter });
   if (result.problem) return { ok: false, error: '没有写完游戏：' + result.problem };
+  // An edit asks nothing of the pictures the creator wanted in the game: they were told of those when it was made.
+  const theirs = picturesInArt(dir);
   return {
     ok: true,
+    // The checks of a last milestone that was there before left nothing to change either.
+    ...(finishing && turnFingerprint(dir) === start ? { unchanged: true, already: true } : {}),
     spec: result.spec,
+    art: {
+      ...theirs,
+      ...(edit ? { missing: [], copied: theirs.copied.filter(picture => !before.includes(picture.file)) } : {})
+    },
     guideChecks: [...requested].flatMap(phase => guidance[phase].checks),
     engineProblems: engine.problems,
     engineChecked: engine.checked,
@@ -3540,14 +4042,56 @@ export async function runStudio({
             tests,
             plan: readStudioPlan(dir),
             undrawn: complete ? undrawnArt(dir) : [],
-            shell: stageReport(currentPlay())
+            shell: stageReport(currentPlay()),
+            complete
           })
         }
       : {}),
     tests,
     complete: Boolean(complete),
-    ...(plan ? { plan, milestones } : {})
+    // The plan as the build left it: the milestones are those of `milestones`, in their order.
+    ...(plan ? { plan: readStudioPlan(dir) ?? plan, milestones, steps } : {}),
+    // What a milestone's builder put right in the cards of those to come, the milestones whose builder wrote how to tell
+    // that they are done, and what Wing did not take of the plan (`holdPlan`).
+    kept: {
+      cards: changedCards(dir, kept.cards),
+      own: [...kept.own],
+      putBack: [...kept.putBack],
+      ...(kept.refused ? { refused: kept.refused } : {})
+    },
+    // What an edit was answered in whole, for the record of the milestone it built.
+    ...(edit ? { said: first.text } : {})
   };
+}
+
+/** How many measurements of the rule tests a reviewer is given. */
+const MEASURED_FOR_REVIEW = 16;
+
+/**
+ * What Wing measured of a game, for a reviewer who holds it to the numbers its cards promise: its rule tests (`tests`)
+ * and what they measured, first of the milestone under review (`step`, its title), the game playing itself and the
+ * frames it drew (`seen`). A reviewer who was shown pictures alone had nothing to tell most of those lines by.
+ */
+export function measuredLines(tests, seen, { step = '' } = {}) {
+  const all = tests?.error ? [] : [...(tests?.balance ?? []), ...(tests?.slices ?? [])];
+  const ofStep = entry => Boolean(step) && titleText(entry.step) === titleText(step);
+  const measured = [...all.filter(ofStep), ...all.filter(entry => !ofStep(entry))].slice(0, MEASURED_FOR_REVIEW);
+  return [
+    tests?.error ? `The rule tests could not run: ${tests.error}` : '',
+    tests?.files?.length && !tests.error
+      ? `Rule tests: ${tests.passed} passed, ${tests.failed.length} failed${
+          tests.failed.length
+            ? ` (${tests.failed
+                .slice(0, 6)
+                .map(failure => failure.name)
+                .join('; ')})`
+            : ''
+        }${tests.skipped ? `, ${tests.skipped} skipped` : ''}${tests.todo ? `, ${tests.todo} pending` : ''}.`
+      : '',
+    measured.length ? `They measured: ${measured.map(entry => JSON.stringify(entry).slice(0, 240)).join('; ')}.` : '',
+    Number.isFinite(seen?.fps) ? `Frames per second while Wing played: ${seen.fps}.` : '',
+    ...selfPlayLines(seen?.autoplay, seen?.systems)
+  ].filter(Boolean);
 }
 
 /**

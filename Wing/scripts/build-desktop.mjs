@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { verifyBuiltHighlights } from './release-highlights.mjs';
 import { bundledEgs, hostEnvironment, stageBundledEgs } from '../server/egs-install.mjs';
 import { packEngineKnowledge } from '../server/engine-knowledge.mjs';
+import { templateCovers } from '../server/workspace-manager.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -71,6 +72,12 @@ export function verifyInstalledTemplates(installed, setup) {
     if (actual[index] !== name || !source.equals(fs.readFileSync(path.join(output, name)))) {
       throw new Error('Installed template differs: ' + name);
     }
+    gameBytes += source.length;
+  }
+  for (const [file, name] of templateCovers()) {
+    const source = fs.readFileSync(path.join(ROOT, file));
+    if (!source.equals(fs.readFileSync(path.join(installed, name))))
+      throw new Error('Installed cover differs: ' + name);
     gameBytes += source.length;
   }
   // Preserve the original shell allowance and account for the offline games separately.
@@ -143,6 +150,10 @@ export async function buildWindowsDesktopPackages() {
     copyDirRecursive(path.join(ROOT, folder), path.join(stageDir, folder), (file, ent) => {
       return ent.name !== '.wing' && (folder !== 'games' || isTemplateFile(path.relative(ROOT, file)));
     });
+  }
+  for (const [file, name] of templateCovers()) {
+    fs.mkdirSync(path.dirname(path.join(stageDir, name)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, file), path.join(stageDir, name));
   }
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(stageDir, 'package.json'));
 

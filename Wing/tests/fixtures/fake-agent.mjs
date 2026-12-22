@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // A stand-in for a local agent such as Codex or Claude Code. It records the arguments, the specification and the
-// pictures handed to each call, one line each, then does what FAKE_AGENT_MODE says: fails, says it is not signed in,
+// pictures handed to each call, one line each, then does what FAKE_AGENT_MODE says: fails, hangs, says it is not signed in,
 // answers with the game in FAKE_AGENT_GAME as plain text, or streams the events `codex exec --json` and Claude Code's
 // `--output-format stream-json` write. Asked to repair what Wing's engine check found, it answers with the patches in
 // FAKE_AGENT_FIX_FILE.
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 // Asked for its version, as Wing asks Claude Code before a session that may read or change files, it answers as Claude
 // Code does, with FAKE_AGENT_VERSION or a recent release. It reads nothing, logs no turn, and adds a line to
@@ -72,6 +73,9 @@ if (mode === 'sandbox-fail') {
   process.exit(1);
 }
 
+// An agent that says nothing until it is ended, for a request that is wanted by a time.
+if (mode === 'hang') await new Promise(resolve => setTimeout(resolve, 60_000));
+
 // Claude Code that is not signed in says so on standard output, not on standard error.
 if (mode === 'signed-out') {
   process.stdout.write('Not logged in · Please run /login\n');
@@ -80,12 +84,63 @@ if (mode === 'signed-out') {
 
 const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
 
+// Answers with `reply` as JSON and ends. Run as Codex, it first draws as many `pictures`, the subject on a transparent
+// background when it is `cutOut`, and reports each as `codex exec --json` does, by the file Codex kept it in; with
+// FAKE_AGENT_PICTURE_EVENTS=folder it says nothing of the file, which then lies only in the session's folder under
+// CODEX_HOME.
+async function answerWithPictures(reply, pictures, cutOut = false) {
+  const answer = '```json\n' + JSON.stringify(reply) + '\n```\n';
+  if (args[0] !== 'exec') {
+    process.stdout.write(answer);
+    process.exit(0);
+  }
+  const { encodeRgbaToPng } = await import('../../server/atlas-baker.mjs');
+  const thread = `thread-${process.pid}`;
+  emit({ type: 'thread.started', thread_id: thread });
+  emit({ type: 'turn.started' });
+  if (pictures) {
+    const inFolder = process.env.FAKE_AGENT_PICTURE_EVENTS === 'folder';
+    const dir = inFolder
+      ? `${process.env.CODEX_HOME}/generated_images/${thread}`
+      : `${process.env.FAKE_AGENT_PICTURE_DIR}/${thread}`;
+    fs.mkdirSync(dir, { recursive: true });
+    for (let index = 0; index < pictures; index++) {
+      const size = 8;
+      const rgba = Buffer.alloc(size * size * 4);
+      for (let at = 0; at < size * size; at++) {
+        const x = at % size;
+        const y = Math.floor(at / size);
+        const inside = x > 1 && x < 6 && y > 1 && y < 6;
+        rgba.set([40 * index, 120, 200, cutOut && !inside ? 0 : 255], at * 4);
+      }
+      const file = `${dir}/exec-${index + 1}.png`;
+      fs.writeFileSync(file, encodeRgbaToPng(size, size, rgba));
+      emit({ type: 'item.started', item: { id: `picture-${index}`, type: 'image_generation' } });
+      emit({
+        type: 'item.completed',
+        item: { id: `picture-${index}`, type: 'image_generation', ...(inFolder ? {} : { saved_path: file }) }
+      });
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+  }
+  emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: answer } });
+  const file = args[args.indexOf('--output-last-message') + 1];
+  if (args.includes('--output-last-message') && file) fs.writeFileSync(file, answer);
+  emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 2 } });
+  process.exit(0);
+}
+
 // Asked to work in its own folder, as Wing's studio asks Codex and Claude Code, it first writes a plan of two
 // milestones (none with FAKE_AGENT_PLAN=0, when it writes the game at once). For the first milestone it writes the game
 // in FAKE_AGENT_GAME as src/main.ts, an SVG with a script in it, wing.game.json, tuning and a table; for the second it
 // adds a line. Run as Codex with FAKE_AGENT_PICTURE_DIR, it also draws a picture on magenta that it does not save in
 // the folder. Continued with a playtest, it changes the game once when FAKE_AGENT_STUDIO_FIX is 1 and otherwise
 // answers DONE.
+// FAKE_AGENT_PLAN_FILE is a JSON file whose fields its plan has in place of its own: other milestones, with their
+// cards. With FAKE_AGENT_STEP_PLAN_FILE, it writes this file as plan.json whenever it builds a milestone, as an agent
+// that means to change the plan does.
+// FAKE_AGENT_TURN is a module whose default export may do a turn in its place: it is given the specification, and what
+// it returns is what the agent answers. A turn it returns nothing for is done as without it.
 // FAKE_AGENT_STUDIO=idle leaves the folder as it found it. FAKE_AGENT_STUDIO=signed-out says it is not logged in
 // when asked to work in a folder.
 const asCodex = args[0] === 'exec';
@@ -203,11 +258,17 @@ if (studio) {
     fs.writeFileSync(counter, String(seen + 1));
     return true;
   };
-  if (blocked()) {
-    reply = '本机工作区启动失败，无法打开工程。';
-  } else if (editing && !resumed && specification.includes('Build milestone 2 of 2 of plan.json')) {
-    // Asked for the next milestone of its plan, it adds it to the game.
-    fs.appendFileSync('src/main.ts', '// milestone 2: the tide\n');
+  // Asked for the next milestone of its plan, it adds it to the game.
+  const grown = editing && !resumed ? /Build milestone (\d+) of \d+ of plan\.json/.exec(specification) : null;
+  if (process.env.FAKE_AGENT_STEP_PLAN_FILE && (grown || /^MILESTONE \d+ of/.test(specification.trim()))) {
+    fs.copyFileSync(process.env.FAKE_AGENT_STEP_PLAN_FILE, 'plan.json');
+  }
+  const turn = process.env.FAKE_AGENT_TURN && (await import(pathToFileURL(process.env.FAKE_AGENT_TURN).href)).default;
+  const own = blocked() ? '本机工作区启动失败，无法打开工程。' : turn && (await turn(specification));
+  if (own) {
+    reply = own;
+  } else if (grown) {
+    fs.appendFileSync('src/main.ts', `// milestone ${grown[1]}: ${grown[1] === '2' ? 'the tide' : 'and on'}\n`);
     reply = '涨潮会把人赶回岸上';
   } else if (editing && !resumed) {
     reply = '这个改动不需要修改文件';
@@ -229,6 +290,9 @@ if (studio) {
       reply = '在岸边挂了一盏会发光的灯笼';
     }
   } else if (!resumed && process.env.FAKE_AGENT_STUDIO !== 'idle' && process.env.FAKE_AGENT_PLAN !== '0') {
+    const own = process.env.FAKE_AGENT_PLAN_FILE
+      ? JSON.parse(fs.readFileSync(process.env.FAKE_AGENT_PLAN_FILE, 'utf8'))
+      : {};
     fs.writeFileSync(
       'plan.json',
       JSON.stringify({
@@ -241,7 +305,8 @@ if (studio) {
         milestones: [
           { title: '海湾与拾贝', build: 'the bay and picking up shells', systems: ['拾贝'] },
           { title: '潮汐与结局', build: 'the tide, the win and the loss', systems: ['潮汐'] }
-        ]
+        ],
+        ...own
       })
     );
     // The design the plan is run from, whole, so that Wing asks nothing more of it.
@@ -389,10 +454,21 @@ if (studio) {
   process.exit(0);
 }
 
+// Asked to read a creator's idea before a game is built, it answers with a page of FAKE_AGENT_BRIEF_FILE, a JSON list:
+// with the first, and with the second when it is asked to write its page again. Run as Codex and asked for the screens
+// of that game, it draws them as it draws those of a guided step.
+const reads = specification.includes("You read a creator's idea for a game before anything is built");
+const screens = Number(/^Draw (\d+) pictures for the creator of a game to choose from/m.exec(specification)?.[1] ?? 0);
+if (process.env.FAKE_AGENT_BRIEF_FILE && (reads || (screens && asCodex))) {
+  const pages = JSON.parse(fs.readFileSync(process.env.FAKE_AGENT_BRIEF_FILE, 'utf8'));
+  await answerWithPictures(
+    reads ? pages[Number(specification.includes('【现在这一页】'))] : { drawn: screens },
+    screens
+  );
+}
+
 // A step of a guided creation: a design document, or options. Run as Codex, it draws a picture for each option of a
-// picture step and reports it as `codex exec --json` does, by the file Codex kept it in; with
-// FAKE_AGENT_PICTURE_EVENTS=folder it says nothing of the file, which then lies only in the session's folder under
-// CODEX_HOME. Run as any other agent, it writes each picture as an SVG with a script in it.
+// picture step (`answerWithPictures`). Run as any other agent, it writes each picture as an SVG with a script in it.
 const GUIDED_STEPS = {
   doc: 'write the game design document',
   style: 'propose 5 clearly different art styles',
@@ -403,8 +479,6 @@ const GUIDED_STEPS = {
 };
 const guidedStep = Object.keys(GUIDED_STEPS).find(step => specification.includes(GUIDED_STEPS[step]));
 if (guidedStep) {
-  const { encodeRgbaToPng } = await import('../../server/atlas-baker.mjs');
-  const asCodex = args[0] === 'exec';
   const count = { style: 5, hero: 3, cast: 3, mode: 4, music: 3 }[guidedStep] || 0;
   const pictured = ['style', 'hero', 'cast'].includes(guidedStep);
   const svg =
@@ -457,45 +531,7 @@ if (guidedStep) {
           ].slice(0, others)
         }
       : { options };
-  const answer = '```json\n' + JSON.stringify(reply) + '\n```\n';
-  if (!asCodex) {
-    process.stdout.write(answer);
-    process.exit(0);
-  }
-  const thread = `thread-${process.pid}`;
-  emit({ type: 'thread.started', thread_id: thread });
-  emit({ type: 'turn.started' });
-  if (pictured) {
-    const inFolder = process.env.FAKE_AGENT_PICTURE_EVENTS === 'folder';
-    const dir = inFolder
-      ? `${process.env.CODEX_HOME}/generated_images/${thread}`
-      : `${process.env.FAKE_AGENT_PICTURE_DIR}/${thread}`;
-    fs.mkdirSync(dir, { recursive: true });
-    for (let index = 0; index < count; index++) {
-      // The main character is drawn with a transparent background, as a 2D game's sprite needs.
-      const size = 8;
-      const rgba = Buffer.alloc(size * size * 4);
-      for (let at = 0; at < size * size; at++) {
-        const x = at % size;
-        const y = Math.floor(at / size);
-        const inside = x > 1 && x < 6 && y > 1 && y < 6;
-        rgba.set([40 * index, 120, 200, guidedStep === 'hero' && !inside ? 0 : 255], at * 4);
-      }
-      const file = `${dir}/exec-${index + 1}.png`;
-      fs.writeFileSync(file, encodeRgbaToPng(size, size, rgba));
-      emit({ type: 'item.started', item: { id: `picture-${index}`, type: 'image_generation' } });
-      emit({
-        type: 'item.completed',
-        item: { id: `picture-${index}`, type: 'image_generation', ...(inFolder ? {} : { saved_path: file }) }
-      });
-      await new Promise(resolve => setTimeout(resolve, 5));
-    }
-  }
-  emit({ type: 'item.completed', item: { id: 'answer', type: 'agent_message', text: answer } });
-  const file = args[args.indexOf('--output-last-message') + 1];
-  if (args.includes('--output-last-message') && file) fs.writeFileSync(file, answer);
-  emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 2 } });
-  process.exit(0);
+  await answerWithPictures(reply, pictured ? count : 0, guidedStep === 'hero');
 }
 
 const answer = 'Here is the game.\n\n```json\n' + fs.readFileSync(process.env.FAKE_AGENT_GAME, 'utf8') + '\n```\n';

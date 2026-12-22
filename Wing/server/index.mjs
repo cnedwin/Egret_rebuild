@@ -25,6 +25,8 @@ import {
 import { queryLanguage, closeLanguage } from './retro-language.mjs';
 import http from 'node:http';
 import {
+  BodyTooLarge,
+  PICTURES_LIMIT,
   getLanHosts,
   readBodyJson,
   retroPreview,
@@ -61,16 +63,20 @@ import { AgentOrchestrator, WingAiError } from './agent-orchestrator.mjs';
 import { BuildBusy, BuildEnded, BuildJobs, BuildStopped, DEFAULT_STALL_MINUTES, currentBuild } from './build-jobs.mjs';
 import { BuildFilms } from './build-film.mjs';
 import { buildQueue } from './build-queue.mjs';
-import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
+import { gameHealth, healthSummary, outdateHealth, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
 import * as modelCode from './model-code.mjs';
 import { createModelDesigns, ModelDesignError } from './model-design.mjs';
 import { reviewComposition } from './playtest.mjs';
 import { proposeTableValues, TableAdviceError } from './table-advice.mjs';
+import { BriefError, GameBriefs } from './game-brief.mjs';
 import { GuidedCreation, GuidedError } from './guided-creation.mjs';
-import { CanvasMarksError, readCanvasMarks } from './canvas-marks.mjs';
+import { AttachmentError, CanvasMarksError, checkAttachments, readCanvasMarks } from './canvas-marks.mjs';
 import { RoadmapError, editRoadmap } from './game-studio.mjs';
-import { regenerationOf, wantsRig } from './studio-replies.mjs';
+import { readBrief, referenceGuard } from './design-folder.mjs';
+import { readStepRecords } from './step-cards.mjs';
+import { regenerationOf } from './creator-requests.mjs';
+import { wantsRig } from './studio-replies.mjs';
 import {
   awaitSlotModel,
   modelDeliveryPending,
@@ -523,6 +529,7 @@ export async function createWingServer(options = {}) {
   // builds that can be taken up again.
   orchestrator.clearLeftWorkspaces(undefined, jobs.keptFolders());
   const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
+  const briefs = new GameBriefs({ root: path.join(homeDir, 'briefs'), orchestrator, byok });
   const audits = new Map();
 
   function wechatProject(id) {
@@ -600,6 +607,39 @@ export async function createWingServer(options = {}) {
       .fillModelSlots(projectId, { onSlot: slot => notifyModel(projectId, slot) })
       .then(results => reviewModels(projectId, results))
       .catch(() => orchestrator.reportProgress(projectId, 'model', '本轮未取得模型复查图，请在舞台确认。'));
+  }
+
+  /**
+   * Makes a new game with `create` as a build named `title`, keeps its first version as `baseline`, and answers with
+   * the game once it is there. Every way to a new game ends here: from a sentence, from its page, from a guided
+   * creation (`source`).
+   */
+  async function answerCreated(res, { buildId, title, source, baseline, create }) {
+    const job = jobs.start({ id: buildId, kind: 'create', title });
+    const created = await jobs.run(job, create, made => ({ projectId: made.id, title: made.title }));
+    await workspace.snapshotProject(created.id, baseline);
+    trackCreatedProject(source, created);
+    const catalog = workspace.listCatalog();
+    broadcast('project-created', { project: created });
+    sendJson(res, 200, {
+      buildId: job.id,
+      project: created,
+      bundle: loadProjectBundle(created.id),
+      workspace: catalog,
+      projects: catalog.allProjects
+    });
+    fillModels(created.id, created.mode);
+  }
+
+  /** Serves a picture an AI drew before its game was made; 404 for none. */
+  function serveDrawn(res, file) {
+    if (!file) {
+      res.writeHead(404).end();
+      return;
+    }
+    // What an AI drew is shown, never run: an SVG opened on its own gets no script and no origin.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox");
+    serveStaticFile(res, file);
   }
 
   function notifyModel(projectId, slot) {
@@ -1240,29 +1280,43 @@ export async function createWingServer(options = {}) {
         const job = jobs.start({ id: body.buildId, kind: 'create', title: earlier.title || '继续制作' });
         // Taken up once: a second request finds it taken, unless this one fails before the folder became a project.
         jobs.markResumed(id, job.id);
+        // The game is there before the next step is built, which may fail or be stopped.
+        const onAdopted = async project => {
+          await workspace.snapshotProject(project.id, '接管中断的制作');
+          trackCreatedProject('resume_create', project);
+          // The page the game was built from goes with it, unless another game is being built from it meanwhile.
+          const { briefId } = earlier.checkpoint;
+          if (briefId && !briefs.busy.has(briefId)) briefs.discard(briefId);
+          broadcast('project-created', { project });
+        };
         let out;
         try {
           out = await jobs.run(
             job,
-            () => orchestrator.resumeStudioBuild(earlier.checkpoint),
+            () => orchestrator.resumeStudioBuild(earlier.checkpoint, { onAdopted }),
             made => ({ projectId: made.project.id, title: made.project.title })
           );
         } catch (error) {
-          if (fs.existsSync(path.join(earlier.checkpoint.dir, 'plan.json'))) jobs.markResumed(id, '');
+          // A folder still there is no game yet.
+          if (fs.existsSync(earlier.checkpoint.dir)) jobs.markResumed(id, '');
           throw error;
         }
-        await workspace.snapshotProject(out.project.id, '接管中断的制作');
-        trackCreatedProject('resume_create', out.project);
+        if (out.lastEdit) {
+          await workspace.snapshotProject(out.project.id, `接着制作 r${out.project.revision}`);
+          broadcast('project-updated', {
+            projectId: out.project.id,
+            reason: 'iterated',
+            revision: out.project.revision
+          });
+        }
         // The panel observes completion through events. Avoid building and sending a second
         // copy of the project and catalog to a caller that requested only the result IDs.
         if (req.headers['x-wing-projection'] === 'receipt') {
-          broadcast('project-created', { project: out.project });
           res.setHeader('x-wing-projection', 'receipt');
           sendJson(res, 200, { buildId: job.id, resumedFrom: id, projectId: out.project.id });
           return;
         }
         const catalog = workspace.listCatalog();
-        broadcast('project-created', { project: out.project });
         sendJson(res, 200, {
           buildId: job.id,
           resumedFrom: id,
@@ -1356,6 +1410,7 @@ export async function createWingServer(options = {}) {
         const body = await readBodyJson(req);
         if (owner !== undefined) editorProject(workspace, projectId, owner);
         const renamed = workspace.renameProject({ projectId, newTitle: body.title });
+        memory.renameBible(projectId, renamed.title);
         broadcast('project-updated', { projectId, reason: 'renamed' });
         if (req.headers['x-wing-projection'] === 'title') {
           sendJson(res, 200, titleProjection(projectId, renamed));
@@ -1534,7 +1589,7 @@ export async function createWingServer(options = {}) {
       const importAssetsMatch = /^\/api\/projects\/([^/]+)\/assets\/import$/.exec(pathname);
       if (importAssetsMatch && req.method === 'POST') {
         const target = await ensureWritableTarget(importAssetsMatch[1]);
-        const body = await readBodyJson(req, 60 * 1024 * 1024);
+        const body = await readBodyJson(req, 60 * 1024 * 1024, { file: true });
         checkModelWrite(target, String(body.targetSlotId || ''));
         const imported = importLocalDroppedAssets({
           projectId: target.id,
@@ -1625,64 +1680,116 @@ export async function createWingServer(options = {}) {
       }
 
       if (pathname === '/api/projects/spark-create' && req.method === 'POST') {
-        const body = await readBodyJson(req);
+        const body = await readBodyJson(req, PICTURES_LIMIT);
         if (!body.brief || !String(body.brief).trim()) {
           sendJson(res, 400, { code: 'PROMPT_EMPTY', error: '请输入一句话游戏灵感或拖入参考素材' });
           return;
         }
-        const job = jobs.start({ id: body.buildId, kind: 'create', title: String(body.brief).trim() });
-        const created = await jobs.run(
-          job,
-          () =>
+        const attachments = checkAttachments(body.attachments);
+        await answerCreated(res, {
+          buildId: body.buildId,
+          title: String(body.brief).trim(),
+          source: 'spark',
+          baseline: '灵感新建基线',
+          create: () =>
             orchestrator.createProjectFromSpark({
               brief: String(body.brief).trim(),
-              attachments: Array.isArray(body.attachments) ? body.attachments : [],
+              attachments,
               choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
-            }),
-          made => ({ projectId: made.id, title: made.title })
-        );
-        await workspace.snapshotProject(created.id, '灵感新建基线');
-        trackCreatedProject('spark', created);
-        const catalog = workspace.listCatalog();
-        broadcast('project-created', { project: created });
-        sendJson(res, 200, {
-          buildId: job.id,
-          project: created,
-          bundle: loadProjectBundle(created.id),
-          workspace: catalog,
-          projects: catalog.allProjects
+            })
         });
-        fillModels(created.id, created.mode);
         return;
+      }
+
+      // The page a creator reads before their game is built: written, drawn for and written again, then built from.
+      if (pathname === '/api/briefs' && req.method === 'POST') {
+        const body = await readBodyJson(req, PICTURES_LIMIT);
+        body.attachments = checkAttachments(body.attachments);
+        const job = jobs.start({ id: body.buildId, kind: 'brief', title: String(body.brief || '').trim() });
+        const written = await jobs.run(
+          job,
+          async () => {
+            try {
+              return { draft: await briefs.start(body) };
+            } catch (error) {
+              // With no AI to ask there is no page, and no fault to tell: the game is made as it was before there was one.
+              if (error?.code === 'AI_UNAVAILABLE' && !error.attempts?.length)
+                return { draft: null, skipped: error.message };
+              throw error;
+            }
+          },
+          ({ draft }) => (draft ? { title: draft.page.title, briefId: draft.id } : {})
+        );
+        sendJson(res, 200, { ...written, buildId: job.id });
+        return;
+      }
+      const briefFile = /^\/api\/briefs\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
+      if (briefFile && req.method === 'GET') {
+        serveDrawn(res, briefs.file(briefFile[1], briefFile[2]));
+        return;
+      }
+      const briefMatch = /^\/api\/briefs\/([^/]+)(?:\/(looks|revise|build))?$/.exec(pathname);
+      if (briefMatch) {
+        const [, draftId, action] = briefMatch;
+        if (!action && req.method === 'GET') {
+          sendJson(res, 200, { draft: briefs.get(draftId) });
+          return;
+        }
+        if (!action && req.method === 'DELETE') {
+          briefs.discard(draftId);
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+        if (action && req.method === 'POST') {
+          const body = await readBodyJson(req, PICTURES_LIMIT);
+          body.attachments = checkAttachments(body.attachments);
+          // Asked for before a build is begun for it: a page that is gone, or being worked on, leaves no failed build.
+          const { title } = briefs.get(draftId).page;
+          briefs.checkBusy(draftId);
+          if (action === 'build') {
+            await answerCreated(res, {
+              buildId: body.buildId,
+              title,
+              source: 'spark',
+              baseline: '灵感新建基线',
+              create: () => briefs.build(draftId, body)
+            });
+            return;
+          }
+          const job = jobs.start({ id: body.buildId, kind: action === 'looks' ? 'looks' : 'brief', title });
+          const draft = await jobs.run(
+            job,
+            () => (action === 'looks' ? briefs.looks(draftId, body) : briefs.revise(draftId, body)),
+            made => ({ title: made.page.title, briefId: made.id })
+          );
+          sendJson(res, 200, { draft, buildId: job.id });
+          return;
+        }
       }
 
       // Guided creation: the design document, then a pick at each step, then the game written from what was picked.
       if (pathname === '/api/guided' && req.method === 'POST') {
-        const body = await readBodyJson(req, 60 * 1024 * 1024);
+        const body = await readBodyJson(req, PICTURES_LIMIT);
+        const attachments = checkAttachments(body.attachments);
         const job = jobs.start({ id: body.buildId, kind: 'guided', title: String(body.brief || '') });
-        const draft = await jobs.run(job, () =>
-          guided.start({
-            brief: body.brief,
-            attachments: Array.isArray(body.attachments) ? body.attachments : [],
-            choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
-          })
+        // The notice of it opens the draft, and a page read anew while it was written finds it.
+        const draft = await jobs.run(
+          job,
+          () =>
+            guided.start({
+              brief: body.brief,
+              attachments,
+              choices: body.choices && typeof body.choices === 'object' ? body.choices : {}
+            }),
+          // Named for what was written: by the game's name alone it was told as a game that is ready.
+          made => ({ ...(made.doc?.title ? { title: `《${made.doc.title}》的设定文档` } : {}), briefId: made.id })
         );
         sendJson(res, 200, { draft, buildId: job.id });
         return;
       }
       const guidedFile = /^\/api\/guided\/([^/]+)\/files\/([^/]+)$/.exec(pathname);
       if (guidedFile && req.method === 'GET') {
-        const file = guided.file(guidedFile[1], guidedFile[2]);
-        if (!file) {
-          res.writeHead(404).end();
-          return;
-        }
-        // What an AI drew is shown, never run: an SVG opened on its own gets no script and no origin.
-        res.setHeader(
-          'Content-Security-Policy',
-          "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox"
-        );
-        serveStaticFile(res, file);
+        serveDrawn(res, guided.file(guidedFile[1], guidedFile[2]));
         return;
       }
       const guidedMatch = /^\/api\/guided\/([^/]+)(?:\/(generate|upload|pick|build))?$/.exec(pathname);
@@ -1699,16 +1806,19 @@ export async function createWingServer(options = {}) {
           return;
         }
         if (action && req.method === 'POST') {
-          const body = await readBodyJson(req, 60 * 1024 * 1024);
-          const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+          const body = await readBodyJson(req, PICTURES_LIMIT);
+          const attachments = checkAttachments(body.attachments);
           if (action === 'generate') {
             const stepName =
               { doc: '设定文档', style: '美术风格', hero: '主角', cast: '其他角色', mode: '核心玩法', music: '音乐' }[
                 String(body.step)
               ] || String(body.step);
             const job = jobs.start({ id: body.buildId, kind: 'guided', title: `分步创作：${stepName}` });
-            const draft = await jobs.run(job, () =>
-              guided.generate(draftId, String(body.step), { notes: body.notes, attachments })
+            const draft = await jobs.run(
+              job,
+              // The design document as the creator edited it on the page, which a rewrite starts from.
+              () => guided.generate(draftId, String(body.step), { notes: body.notes, attachments, doc: body.doc }),
+              made => ({ briefId: made.id })
             );
             sendJson(res, 200, { draft, buildId: job.id });
           } else if (action === 'upload') {
@@ -1723,24 +1833,13 @@ export async function createWingServer(options = {}) {
                 return '';
               }
             })();
-            const job = jobs.start({ id: body.buildId, kind: 'create', title: named || '分步创作的游戏' });
-            const created = await jobs.run(
-              job,
-              () => guided.build(draftId),
-              made => ({ projectId: made.id, title: made.title })
-            );
-            await workspace.snapshotProject(created.id, '分步创作新建基线');
-            trackCreatedProject('guided', created);
-            const catalog = workspace.listCatalog();
-            broadcast('project-created', { project: created });
-            sendJson(res, 200, {
-              buildId: job.id,
-              project: created,
-              bundle: loadProjectBundle(created.id),
-              workspace: catalog,
-              projects: catalog.allProjects
+            await answerCreated(res, {
+              buildId: body.buildId,
+              title: named || '分步创作的游戏',
+              source: 'guided',
+              baseline: '分步创作新建基线',
+              create: () => guided.build(draftId)
             });
-            fillModels(created.id, created.mode);
           }
           return;
         }
@@ -1893,6 +1992,9 @@ export async function createWingServer(options = {}) {
           sendJson(res, 400, { code: 'ENGINE_VERSION', error: `不是可选的引擎版本：${wanted}` });
           return;
         }
+        // What is being built is checked against the engine it began with.
+        const busy = jobs.runningFor(engineMatch[1]);
+        if (busy) throw new BuildBusy(jobs.get(busy.id), '这款游戏正在搭建，等这一步做完再换引擎版本');
         if (isRelease(wanted)) {
           const record = engines.readyRecord(wanted);
           const compatibility = compatibilityOf(wanted, record);
@@ -1993,9 +2095,10 @@ export async function createWingServer(options = {}) {
 
       const iterateMatch = /^\/api\/projects\/([^/]+)\/iterate$/.exec(pathname);
       if (iterateMatch && req.method === 'POST') {
-        const body = await readBodyJson(req);
+        const body = await readBodyJson(req, PICTURES_LIMIT);
         // A request Wing refuses leaves a template as it was: it is checked before a template is copied to be changed.
         const marks = readCanvasMarks(body.marks);
+        const attachments = checkAttachments(body.attachments);
         const prompt = String(body.prompt || '').trim();
         if (!prompt && !marks?.pins.some(pin => pin.note)) {
           sendJson(res, 400, { code: 'PROMPT_EMPTY', error: '请写一句要改什么，或在批注钉旁写下说明。' });
@@ -2013,12 +2116,27 @@ export async function createWingServer(options = {}) {
           projectId: target.id,
           prompt,
           selectedEntity: body.selectedEntity || null,
-          attachments: Array.isArray(body.attachments) ? body.attachments : [],
+          attachments,
           sparkId: body.sparkId || null,
-          // A roadmap card builds the next milestone of the game's plan, by its index.
+          // A roadmap card builds the next milestone of the game's plan, by its index, and `words` is what the creator
+          // had written in the desk's field when they pressed it.
           milestone: Number.isInteger(body.milestone) ? body.milestone : null,
+          words: String(body.words || '').trim(),
           marks
         };
+        // One that asks for a step there is nothing to build of is answered without a build.
+        const told = orchestrator.askStep(request);
+        if (told) {
+          const { allProjects: projects } = workspace.listCatalog();
+          sendJson(res, 200, {
+            ...told,
+            projectId: target.id,
+            autoForked: target.autoForked,
+            bundle: loadProjectBundle(target.id),
+            projects
+          });
+          return;
+        }
         // A game made anew keeps the whole project as it was in a snapshot first.
         const job = jobs.start({ id: body.buildId, kind: 'edit', projectId: target.id, title: prompt || '按批注修改' });
         const out = await jobs.run(job, async () => {
@@ -2104,8 +2222,11 @@ export async function createWingServer(options = {}) {
       // The creator changes the game's roadmap: skips a milestone, moves one, or adds one at the end.
       const roadmapMatch = /^\/api\/projects\/([^/]+)\/roadmap$/.exec(pathname);
       if (roadmapMatch && req.method === 'POST') {
-        const target = await ensureWritableTarget(roadmapMatch[1]);
         const body = await readBodyJson(req);
+        // The build at work holds the plan as it read it: a change made meanwhile would be lost, or stop it at the end.
+        const busy = jobs.runningFor(roadmapMatch[1]);
+        if (busy) throw new BuildBusy(jobs.get(busy.id), '这款游戏正在搭建，等这一步做完再改路线图');
+        const target = await ensureWritableTarget(roadmapMatch[1]);
         const metaPath = path.join(target.dir, 'wing.project.json');
         const project = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
         const plan = editRoadmap(target.dir, project.plan, body);
@@ -2116,6 +2237,20 @@ export async function createWingServer(options = {}) {
           autoForked: target.autoForked,
           bundle: loadProjectBundle(target.id)
         });
+        return;
+      }
+
+      // What the AI was asked for a milestone and what came of it, for its card on the roadmap.
+      const stepsMatch = /^\/api\/projects\/([^/]+)\/steps$/.exec(pathname);
+      if (stepsMatch && req.method === 'GET') {
+        const { dir } = workspace.requireProject(stepsMatch[1]);
+        sendJson(res, 200, { records: readStepRecords(dir, parsedUrl.searchParams.get('title') || '') });
+        return;
+      }
+      // The page the creator and Wing settled before the game was built, as the game keeps it; empty for none.
+      const settledMatch = /^\/api\/projects\/([^/]+)\/brief$/.exec(pathname);
+      if (settledMatch && req.method === 'GET') {
+        sendJson(res, 200, { text: readBrief(workspace.requireProject(settledMatch[1]).dir) });
         return;
       }
 
@@ -2158,6 +2293,7 @@ export async function createWingServer(options = {}) {
         };
         const project = verify();
         const next = applyAgentChange(project.dir, body, verify);
+        outdateHealth(project.dir);
         broadcast('project-updated', { projectId, projectKey: owner, reason: 'agent-change' });
         sendJson(res, 200, { projectId, agentChange: next, bundle: loadProjectBundle(projectId) });
         return;
@@ -2165,12 +2301,17 @@ export async function createWingServer(options = {}) {
 
       const rollbackMatch = /^\/api\/projects\/([^/]+)\/rollback$/.exec(pathname);
       if (rollbackMatch && req.method === 'POST') {
-        const restored = await restoreHistory(workspace, memory, rollbackMatch[1], owner, await readBodyJson(req));
+        const body = await readBodyJson(req);
+        // Going back under a build had thrown away what it was making: its files were no longer those it began with.
+        const busy = body?.preview !== true && body?.copy !== true && jobs.runningFor(rollbackMatch[1]);
+        if (busy) throw new BuildBusy(jobs.get(busy.id), '这款游戏正在搭建，等这一步做完或先停止，再回退');
+        const restored = await restoreHistory(workspace, memory, rollbackMatch[1], owner, body);
         const { projectId, revision } = restored;
         if (restored.preview) {
           sendJson(res, 200, restored);
           return;
         }
+        outdateHealth(workspace.requireProject(projectId).dir);
         if (restored.autoForked) broadcast('project-created', { projectId });
         broadcast('project-updated', { projectId, reason: 'rollback', revision });
         sendJson(res, 200, { ...restored, bundle: loadProjectBundle(projectId) });
@@ -2469,7 +2610,7 @@ export async function createWingServer(options = {}) {
       const slotUploadMatch = /^\/api\/projects\/([^/]+)\/slots\/([^/]+)\/upload$/.exec(pathname);
       if (slotUploadMatch && req.method === 'POST') {
         const [, rawProjectId, slotId] = slotUploadMatch;
-        const body = await readBodyJson(req);
+        const body = await readBodyJson(req, undefined, { file: true });
         const target = await ensureWritableTarget(rawProjectId, { share: true });
         const projectId = target.id;
         const dir = target.dir;
@@ -2516,7 +2657,9 @@ export async function createWingServer(options = {}) {
           const assetsDir = path.join(dir, 'assets');
           fs.mkdirSync(assetsDir, { recursive: true });
           const fname = `${slotId}-upload-${Date.now()}.${ext}`;
-          fs.writeFileSync(path.join(assetsDir, fname), Buffer.from(m[2], 'base64'));
+          const bytes = Buffer.from(m[2], 'base64');
+          fs.writeFileSync(path.join(assetsDir, fname), bytes);
+          referenceGuard(dir).approve(bytes);
           slot.url = `/games-live/${projectId}/assets/${fname}`;
           if (slot.kind === 'model3d') slot.file = 'assets/' + fname;
         }
@@ -3404,7 +3547,10 @@ export async function createWingServer(options = {}) {
         err instanceof ModelDesignError ||
         err instanceof TableAdviceError ||
         err instanceof GuidedError ||
+        err instanceof BriefError ||
         err instanceof CanvasMarksError ||
+        err instanceof AttachmentError ||
+        err instanceof BodyTooLarge ||
         err instanceof RoadmapError
       ) {
         sendJson(res, err.status, {
@@ -3429,7 +3575,16 @@ export async function createWingServer(options = {}) {
         return;
       }
       if (err instanceof BuildStopped) {
-        sendJson(res, 409, { code: err.code, error: '已停止。游戏保持开始前的样子，新游戏不会创建。' });
+        const { kind, projectId } = err.build || {};
+        const becomes =
+          kind === 'create'
+            ? projectId
+              ? '游戏已经建好，做完的步骤都在；没做完的这一步没有放进去，在路线图里可以再搭建'
+              : '新游戏不会创建'
+            : kind === 'edit' || !kind
+              ? '游戏保持开始前的样子'
+              : '';
+        sendJson(res, 409, { code: err.code, error: `已停止${becomes ? `。${becomes}` : ''}。` });
         return;
       }
       if (err instanceof BuildBusy) {

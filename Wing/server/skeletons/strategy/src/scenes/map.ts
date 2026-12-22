@@ -31,7 +31,7 @@ export function registerMap(wing: WingContext): void {
       for (const entry of state.regions) {
         const dot = game.circle(entry.x, entry.y, 30, faction(entry.owner)?.color || 0x888888);
         w.tag(dot, { id: `region-${entry.id}`, label: entry.name, role: 'region' });
-        const text = game.text('', { x: entry.x, y: entry.y + 34, size: 16, align: 'center', layer: 'world' });
+        const text = game.text('', { x: entry.x, y: entry.y + 34, size: 16, align: 'center', layer: 'world', retainLastText: true });
         labels.push({ id: entry.id, text, dot, owner: entry.owner });
         game.onTap(dot, () => {
           const picked = state.selected ? region(state.selected) : undefined;
@@ -48,8 +48,8 @@ export function registerMap(wing: WingContext): void {
           else game.toast('只能派兵到相邻的地区，且至少要有 4 名士兵');
         });
       }
-      hud = game.text('', { x: 16, y: 12, size: 20 });
-      log = game.text('', { x: 16, y: H - 120, size: 15, color: 0xc9d3e0 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
+      log = game.text('', { x: 16, y: H - 120, size: 15, color: 0xc9d3e0, retainLastText: true });
       game.button('结束回合', { x: W - 100, y: H - 40, width: 160, height: 48, color: 0x3a6ea5 }, () => {
         endTurn(aiTurn);
         game.sfx.play('coin');
