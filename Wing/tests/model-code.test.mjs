@@ -260,11 +260,19 @@ test('a module reaches no network, storage, other window or worker', options, as
 });
 
 test('a module that never ends or grows without end is stopped, while Wing goes on', options, async () => {
-  let last = performance.now();
-  let held = 0;
+  // A module that eats a small runner's processors and memory leaves none for anybody, and a beat comes late without
+  // Wing's doing. Wing's own fault is the work its thread does between two beats, or a wait as long as a module runs.
+  const now = () => {
+    const { user, system } = process.threadCpuUsage();
+    return { time: performance.now(), work: (user + system) / 1000 };
+  };
+  let last = now();
+  let [worked, waited] = [0, 0];
   const beat = setInterval(() => {
-    held = Math.max(held, performance.now() - last - 20);
-    last = performance.now();
+    const next = now();
+    worked = Math.max(worked, next.work - last.work);
+    waited = Math.max(waited, next.time - last.time);
+    last = next;
   }, 20);
   const answers = value => `window.__wingLook.exportGlb = () => (${value});`;
   const exported = bytes => `({ base64: btoa(${bytes}), triangles: 1, lost: [] })`;
@@ -302,7 +310,9 @@ test('a module that never ends or grows without end is stopped, while Wing goes 
   } finally {
     clearInterval(beat);
   }
-  assert.ok(held < 1000, `Wing stood still for ${Math.round(held)} ms`);
+  assert.ok(worked < 1000, `Wing worked for ${Math.round(worked)} ms at a stretch`);
+  // The module without an end runs for 8 seconds.
+  assert.ok(waited < 6000, `Wing stood still for ${Math.round(waited)} ms`);
   // A creator who closes the dialog waits for no module.
   const turn = new AbortController();
   const started = Date.now();

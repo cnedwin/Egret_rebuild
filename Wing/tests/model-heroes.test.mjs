@@ -552,6 +552,8 @@ test('the rounds are chosen in AI Center and saved with its settings', {
 }, async t => {
   const app = await createWingServer({ gamesRoot: folder(t, {}), port: 0 });
   t.after(() => app.close());
+  // The studio's settings are in the view of the local agents, which a machine without one does not open by itself.
+  app.byok.saveConfig({ preferredBrain: 'local-cli' });
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE });
   t.after(() => browser.close());

@@ -901,7 +901,8 @@ test('after a restart, a build that can be taken up again is offered in the topb
       res => res.request().method() === 'POST' && res.url() === wing.app.url + '/api/builds/' + id + '/resume',
       { timeout: 30_000 }
     ),
-    page.getByTestId('build-recent-' + id + '-resume').click({ timeout: 10_000 })
+    // Wing runs in this process and starts the build at once, so the click is known to be done only after that.
+    page.getByTestId('build-recent-' + id + '-resume').click({ timeout: 30_000 })
   ]);
   assert.equal(response.request().headers()['x-wing-projection'], 'receipt');
   assert.equal(response.status(), 200);
