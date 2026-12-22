@@ -12,11 +12,13 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import {
   filesKeptAside,
+  lockOf,
   onStorageProblem,
   readJsonChecked,
   readJsonOr,
   removeDurable,
   updateJsonDurable,
+  withFileLock,
   writeFileDurable,
   writeJsonDurable
 } from '../server/durable-file.mjs';
@@ -398,6 +400,28 @@ updateJsonDurable(process.argv[1], { fallback: { items: [] } }, value => {
     value.items.push('this');
   });
   assert.deepEqual(readJsonOr(file, null).items, ['other', 'this']);
+});
+
+test('a process that changes a file without a break lets another one have its turn', async t => {
+  const file = path.join(tempDir(t, 'turns'), 'workspace.json');
+  // Each hold is as long as a write on a slow disk, and the next one follows at once.
+  const holder = child(
+    t,
+    `const { lockOf, withFileLock } = await import(${HELPER_URL});
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+for (let i = 0; i < 400; i++) {
+  withFileLock(lockOf(process.argv[1]), () => pause(150), { wait: 60000 });
+  if (i === 3) console.log('ready');
+}`,
+    [file]
+  );
+  await holder.ready;
+  // The two compete all the time, and the wait is far below the usual one.
+  for (let i = 0; i < 4; i++)
+    assert.equal(
+      withFileLock(lockOf(file), () => i, { wait: 2000 }),
+      i
+    );
 });
 
 test('a process that dies in the middle of an update holds up no later update', async t => {

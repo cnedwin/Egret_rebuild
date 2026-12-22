@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Two Wing processes that change one settings file each get their turn",
+    "body": "When one Wing process changed `workspace.json` many times in a row on a slow disk, another one, such as the MCP server, could wait the full five seconds and then fail with 另一个程序正在修改这个文件. The busy process now pauses now and then, and the waiting one looks more often, so it usually gets its turn within a fraction of a second."
+  },
+  "zh": {
+    "title": "两个 Wing 进程同时修改一个设置文件时，都能轮到",
+    "body": "磁盘较慢时，如果一个 Wing 进程接连多次修改 `workspace.json`，另一个进程（例如 MCP 服务）可能等满五秒仍轮不到，然后报错“另一个程序正在修改这个文件”。现在忙碌的一方会不时停一下，等待的一方也看得更勤，通常不到一秒就能轮到。"
+  }
+}
