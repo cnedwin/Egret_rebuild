@@ -67,6 +67,7 @@ const ALLOWED = {
   'mobile/ios.mjs': [2, 'Signed grants and build files of an iOS build, created exclusively.'],
   'model-check.mjs': [7, "Pictures of a model check in the check's output folder."],
   'model-cli.mjs': [1, "A turned picture written back into a game's assets."],
+  'model-code.mjs': [2, 'A module and the script that opens its model, in a temporary folder removed with them.'],
   'model-design.mjs': [2, "Exclusive creates of a design's pictures and its drafted model."],
   'model-heroes.mjs': [
     2,

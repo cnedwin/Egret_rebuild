@@ -268,7 +268,8 @@ function bytesOf(base64, most) {
  * measures and draws them. `request` is as `readRequest` takes it. Resolves with `{ ok, error, picture, models,
  * exported, notes, said, ms }` and never rejects: what is wrong with the module or the request is `error`, in the words
  * the agent reads. `bench` is a browser kept from look to look (`openBench`); without one, the look starts its own and
- * ends it. `pageMs` is the time the page has, and `picture: false` leaves the picture out.
+ * ends it. `pageMs` is the time the page has, `picture: false` leaves the picture out, and `budget` is the triangles the
+ * model may have, when the caller knows. `missing` in the result tells that there is no browser to look with.
  */
 export async function lookAtModel(dir, request, options = {}) {
   const started = Date.now();
@@ -288,12 +289,15 @@ export async function lookAtModel(dir, request, options = {}) {
     const tell = failure =>
       failure?.refused ? words(failure.refused, 1200) : tellError(failure?.error ?? {}, bundle.where);
     const seen = await bench.run({ dir, engineFile, code: bundle.code, ms: options.pageMs }, (page, look) =>
-      seeIt(page, look, { dir, asked, tell, picture: options.picture !== false })
+      seeIt(page, look, { dir, asked, tell, picture: options.picture !== false, budget: options.budget })
     );
     if (seen.missing)
-      return failed(
-        `The module compiles, but Wing cannot show or measure the model: ${seen.missing}. Read the code against the kit's own notes instead; the playtest cannot show it either.`
-      );
+      return {
+        ...failed(
+          `The module compiles, but Wing cannot show or measure the model: ${seen.missing}. Read the code against the kit's own notes instead; the playtest cannot show it either.`
+        ),
+        missing: true
+      };
     if (seen.crashed)
       return failed('The page ran out of memory making the model: it has too much geometry or too large a texture.');
     if (seen.left)
@@ -330,7 +334,7 @@ function lateText(frames, where) {
 }
 
 /** Has the bench's page make, check, export and draw the models, in this order: each step may be the last that works. */
-async function seeIt(page, look, { dir, asked, tell, picture }) {
+async function seeIt(page, look, { dir, asked, tell, picture, budget }) {
   const opened = Date.now();
   const { name, args, part, time, clip, views, size, mode } = asked;
   const made = await page.evaluate(request => window.__wingLook.make(request), {
@@ -359,8 +363,8 @@ async function seeIt(page, look, { dir, asked, tell, picture }) {
   const budgets = slotBudgetsIn(dir);
   const slot = path.basename(asked.model).replace(/\.[^.]+$/, '');
   for (const [index, model] of result.models.entries()) {
-    const budget = budgets[model.name] ?? (result.models.length === 1 ? budgets[slot] : undefined);
-    const found = await findingsOf(page, index, model, budget);
+    const own = budgets[model.name] ?? (result.models.length === 1 ? budgets[slot] : undefined);
+    const found = await findingsOf(page, index, model, budget ?? own);
     model.problems = found.problems;
     model.notes.push(...found.notes);
   }

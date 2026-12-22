@@ -62,7 +62,8 @@ async function serve() {
   const app = await createWingServer({
     gamesRoot: process.argv[3],
     port: 0,
-    protectTemplates: process.argv[5] !== 'project'
+    protectTemplates: process.argv[5] !== 'project',
+    modelModules: false
   });
   const delay = monitorEventLoopDelay({ resolution: 20 });
   delay.enable();

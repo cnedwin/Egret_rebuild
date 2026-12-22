@@ -402,7 +402,7 @@ test('the HTTP workbench reserves just the submitting model until its paid task 
     const slots = ['hero', 'tree'].map(id => ({ id, kind: 'model3d', prompt: id }));
     fs.writeFileSync(path.join(folder, 'slots.json'), JSON.stringify({ slots }));
   }
-  app = await createWingServer({ gamesRoot, port: 0 });
+  app = await createWingServer({ gamesRoot, port: 0, modelModules: false });
   const post = async (tail, body, id = 'island') => {
     const res = await fetch(app.url + '/api/projects/' + id + '/' + tail, {
       method: 'POST',

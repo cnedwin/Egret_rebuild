@@ -87,7 +87,7 @@ function issue(error) {
 
 // The service may return HTML, a truncated binary or a ZIP entry with the wrong content. Only a self-contained
 // GLB 2.0 with a mesh and bounded buffer views can replace an existing model. Rendering is reviewed separately.
-function checkModelFile(source) {
+export function checkModelFile(source) {
   const invalid = () => {
     throw new Error('Invalid GLB');
   };

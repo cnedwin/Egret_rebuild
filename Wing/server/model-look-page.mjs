@@ -1195,6 +1195,10 @@ async function exportGlb() {
     if (state.models.length !== 1)
       throw new Refusal(`the module makes ${state.models.length} models: name the one to export.`);
     const [model] = state.models;
+    // Engine 7.3.2 writes each group of a mesh as one without its name, those a single material draws whole included.
+    const grouped = new Set();
+    model.object.traverse(node => Array.isArray(node.material) && grouped.add(node.geometry));
+    model.object.traverse(node => grouped.has(node.geometry) || node.geometry?.clearGroups());
     // An engine after 7.3.2 writes textures, skins and the clips it is given, and tells each thing the file lacks. An
     // earlier one takes no notice of either, and what it left out is read from the file.
     const told = [];
