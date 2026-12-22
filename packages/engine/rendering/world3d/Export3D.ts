@@ -112,6 +112,27 @@ function unit(values: Float32Array, size: number, parts: number, fallback: reado
   return out;
 }
 
+/**
+ * Writes the matrix of an instance into `out`. Where it is flattened to nothing along one axis, that axis is made up as
+ * the one across the other two, without which the turn could not be told, and its number is returned; -1 otherwise.
+ */
+function upright(out: Float32Array, matrix: Float32Array): number {
+  out.set(matrix);
+  for (let axis = 0; axis < 3; axis++) {
+    const at = axis * 4;
+    if (matrix[at] !== 0 || matrix[at + 1] !== 0 || matrix[at + 2] !== 0) continue;
+    const a = ((axis + 1) % 3) * 4,
+      b = ((axis + 2) % 3) * 4;
+    for (let c = 0; c < 3; c++) {
+      const d = (c + 1) % 3,
+        e = (c + 2) % 3;
+      out[at + c] = matrix[a + d]! * matrix[b + e]! - matrix[a + e]! * matrix[b + d]!;
+    }
+    return axis;
+  }
+  return -1;
+}
+
 /** What a clip does to one node, as it is written. */
 interface Channel {
   readonly node: number;
@@ -452,6 +473,7 @@ class GlbExporter3D {
     const places = new Float32Array(count * 3),
       turns = new Float32Array(count * 4),
       sizes = new Float32Array(count * 3),
+      whole = new Float32Array(16),
       back = new Float32Array(16);
     let skewed = 0;
     for (let i = 0; i < count; i++) {
@@ -459,7 +481,9 @@ class GlbExporter3D {
         place = places.subarray(i * 3, i * 3 + 3),
         turn = turns.subarray(i * 4, i * 4 + 4),
         size = sizes.subarray(i * 3, i * 3 + 3);
-      mat4Decompose(matrix, place, turn, size);
+      const flat = upright(whole, matrix);
+      mat4Decompose(whole, place, turn, size);
+      if (flat >= 0) size[flat] = 0;
       // An instance shrunk to nothing, as a game hides one, has no turn.
       turn.set(unit(turn, 4, 4, [0, 0, 0, 1]));
       mat4Compose(back, place, turn, size);

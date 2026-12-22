@@ -748,6 +748,17 @@ test('EG10 instances, cameras and lights come back where they stood', async () =
   const other = await roundTrip(skewed);
   said(other.lost, /1 are skewed/);
   other.asset.dispose();
+
+  // Flattened along one axis, an instance still has the turn its other two show.
+  const flat = new InstancedMesh3D(createBoxGeometry3D(), createStandardMaterial3D(), 3),
+    aside = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+  flat.setTransformAt(0, [1, 0, 0], aside, [2, 3, 0]);
+  flat.setTransformAt(1, [0, 1, 0], aside, [0, 1, 2]);
+  flat.setTransformAt(2, [0, 0, 1], [0.5, 0.5, 0.5, 0.5], [2, 0, 1]);
+  const pressed = await roundTrip(named(flat, 'flat'));
+  assert.deepEqual(pressed.lost, []);
+  near(pressed.find('flat').instanceMatrices, flat.instanceMatrices, 1e-5);
+  pressed.asset.dispose();
 });
 
 test('EG11 a mesh is written as it is drawn: whole with one material, by its groups with a list', async () => {
