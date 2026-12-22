@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createHash } from 'node:crypto';
-import { revisionCoverage } from '../memory-engine.mjs';
+import { bibleWith, revisionCoverage, withAbout } from '../memory-engine.mjs';
+import { roadmapBack } from '../step-cards.mjs';
 import { historicalFormat, localDependency, readSource, sourceKind, sourceLocation } from './source-files.mjs';
 import { projectKey, editorProject } from '../retro-sources.mjs';
 import { commitProjectSync, projectBytes, projectJson, readProject } from './commit.mjs';
+import { filesBack as keptFilesBack } from './revision-files.mjs';
 import { RetroError } from '../retro-project.mjs';
 
 // A former module directory may now belong to a different game. Check the
@@ -47,7 +49,8 @@ function checkedSnapshot(memory, project, revision, copy) {
     rows.length !== 1 ||
     !complete ||
     !Array.isArray(snap.tuning?.parameters) ||
-    (snap.coverage !== undefined && snap.coverage !== revisionCoverage(snap))
+    (snap.coverage !== undefined && snap.coverage !== revisionCoverage(snap)) ||
+    (snap.kept !== undefined && !memory.revisionFiles(project.id, snap))
   )
     throw new RetroError(409, 'REVISION_INVALID', '历史内容不完整或校验失败，未更改原工程。');
   checkSourceTargets(project.dir, files);
@@ -56,6 +59,71 @@ function checkedSnapshot(memory, project, revision, copy) {
   return snap;
 }
 
+/**
+ * What going back to `snap`, a revision of `source`, changes of the game in `target`, the source itself or its copy:
+ * `files`, each name with its text then, or null for one to remove, and `record`, what the project's record says of it.
+ * Only what the history knows of is removed: the modules, tests and documents another revision brought. `told` is for
+ * the creator beforehand: what the revision did not keep and stays as it is, and the steps of theirs that stay.
+ */
+function filesBack(memory, source, target, snap, copy) {
+  const { dir, id } = target;
+  const rows = memory.getRevisions(source.id);
+  const text = name => projectBytes(dir, name)?.toString('utf8') ?? null;
+  const record = JSON.parse(text('wing.project.json'));
+  const files = new Map();
+  let modules = [];
+  if (snap.sourceFiles) {
+    for (const [name, content] of Object.entries(snap.sourceFiles))
+      if (!localDependency(name)) files.set(name, content);
+    files.set('game.mjs', "import './src/main.ts';\n");
+    const known = new Set(rows.flatMap(row => Object.keys(row.sourceFiles ?? {})));
+    modules = [...known].filter(
+      name =>
+        name.startsWith('src/') &&
+        !Object.hasOwn(snap.sourceFiles, name) &&
+        !localDependency(name) &&
+        sourceLocation(dir, name)?.info
+    );
+    for (const name of modules) files.set(name, null);
+  } else {
+    if (text('src/main.ts') !== null) {
+      if (!copy) throw new RetroError(409, 'REVISION_COPY_REQUIRED', '请在副本中恢复旧入口。');
+      files.set('src/main.ts', null);
+    }
+    files.set('game.mjs', snap.code);
+  }
+  files.set('tuning.json', projectJson(memory.enforcePinsOnTuning(id, snap.tuning).tuningDoc));
+  const planned = text('plan.json');
+  const remade = Boolean(snap.about) && snap.about.remadeAt !== record.remadeAt;
+  const roadmap = snap.roadmap && roadmapBack(snap.roadmap, { file: planned, plan: record.plan }, { remade });
+  if (roadmap && (roadmap.file !== null || planned !== null)) files.set('plan.json', roadmap.file);
+  const kept = memory.revisionFiles(source.id, snap);
+  if (kept) {
+    const known = new Set(rows.flatMap(row => Object.keys(row.kept ?? {})));
+    for (const [name, content] of keptFilesBack(dir, kept, known, { remade })) files.set(name, content);
+  }
+  const bible = text('.wing/bible.md');
+  if (snap.facts && bible !== null) {
+    const next = bibleWith(bible, snap.facts);
+    if (next !== bible) files.set('.wing/bible.md', next);
+  }
+  return {
+    files,
+    modules,
+    // What is built and what is to come: `undefined` leaves the plan out of the record.
+    record: { ...withAbout(record, snap.about), ...(roadmap ? { plan: roadmap.plan ?? undefined } : {}) },
+    told: {
+      // A revision saved by an earlier Wing leaves the game's roadmap, or its other files, as they are.
+      ...(!snap.roadmap && planned !== null ? { roadmapStays: true } : {}),
+      ...(!kept ? { filesStay: true } : {}),
+      ...(roadmap?.added.length ? { stepsAdded: roadmap.added } : {}),
+      ...(roadmap?.aside.length ? { stepsAside: roadmap.aside } : {})
+    }
+  };
+}
+
+const named = (files, removed) => [...files.keys()].filter(name => (files.get(name) === null) === removed);
+
 export async function restoreHistory(workspace, memory, id, owner, body) {
   const source = editorProject(workspace, id, owner);
   const sourceKey = projectKey(source);
@@ -63,13 +131,9 @@ export async function restoreHistory(workspace, memory, id, owner, body) {
   const copy = source.isTemplate || body?.copy === true;
   const { snap, scope } = readProject(source.dir, () => {
     const snap = checkedSnapshot(memory, source, revision, copy);
-    const removed = !snap.sourceFiles && projectBytes(source.dir, 'src/main.ts') !== null ? ['src/main.ts'] : [];
-    const restored = [
-      ...Object.keys(snap.sourceFiles ?? {}).filter(name => !localDependency(name)),
-      'game.mjs',
-      'tuning.json',
-      'wing.project.json'
-    ];
+    const { files, told } = filesBack(memory, source, source, snap, true);
+    const removed = named(files, true);
+    const restored = [...named(files, false), 'wing.project.json'];
     // Bind confirmation to the affected bytes. An unrelated new file never authorizes deleting it.
     const inputs = [...restored, ...removed].map(file => {
       const bytes = projectBytes(source.dir, file);
@@ -80,7 +144,10 @@ export async function restoreHistory(workspace, memory, id, owner, body) {
       .digest('hex');
     if (body?.baseline !== undefined && body.baseline !== baseline)
       throw new RetroError(409, 'REVISION_CHANGED', '确认期间工程已更改，请重新核对还原范围。');
-    return { snap, scope: { projectId: id, preview: true, requiresCopy: copy, revision, restored, removed, baseline } };
+    return {
+      snap,
+      scope: { projectId: id, preview: true, requiresCopy: copy, revision, restored, removed, ...told, baseline }
+    };
   });
   if (body?.preview === true) return scope;
   const fork = copy ? await workspace.duplicateProject({ sourceId: id, modular: false }) : null;
@@ -88,30 +155,16 @@ export async function restoreHistory(workspace, memory, id, owner, body) {
   const key = projectKey(target);
   const projectId = target.id;
   const dir = target.dir;
-  const changes = readProject(dir, () => {
+  const { changes, modules } = readProject(dir, () => {
     if (fork) checkSourceTargets(dir, snap.sourceFiles);
-    const previous = projectBytes(dir, 'wing.project.json');
-    const project = JSON.parse(previous);
-    const entries = Object.create(null);
-    const put = (file, after) => {
-      entries[file] = { before: projectBytes(dir, file), after };
+    const { files, record, modules } = filesBack(memory, source, target, snap, copy);
+    const changes = Object.create(null);
+    for (const [name, after] of files) changes[name] = { before: projectBytes(dir, name), after };
+    changes['wing.project.json'] = {
+      before: projectBytes(dir, 'wing.project.json'),
+      after: projectJson({ ...record, revision, updatedAt: new Date().toISOString() })
     };
-    if (snap.sourceFiles) {
-      for (const [name, content] of Object.entries(snap.sourceFiles)) if (!localDependency(name)) put(name, content);
-      put('game.mjs', "import './src/main.ts';\n");
-    } else {
-      if (projectBytes(dir, 'src/main.ts') !== null) {
-        if (!copy) throw new RetroError(409, 'REVISION_COPY_REQUIRED', '请在副本中恢复旧入口。');
-        put('src/main.ts', null);
-      }
-      put('game.mjs', snap.code);
-    }
-    put('tuning.json', projectJson(memory.enforcePinsOnTuning(projectId, snap.tuning).tuningDoc));
-    entries['wing.project.json'] = {
-      before: previous,
-      after: projectJson({ ...project, revision, updatedAt: new Date().toISOString() })
-    };
-    return entries;
+    return { changes, modules };
   });
   const restored = Object.keys(changes);
   const removed = restored.filter(name => changes[name].after === null);
@@ -123,7 +176,10 @@ export async function restoreHistory(workspace, memory, id, owner, body) {
       editorProject(workspace, id, sourceKey);
       editorProject(workspace, projectId, key);
       if (fork) checkSourceTargets(dir, snap.sourceFiles);
-      if (revisionCoverage(checkedSnapshot(memory, source, revision, copy)) !== revisionCoverage(snap))
+      if (
+        revisionCoverage(checkedSnapshot(memory, source, revision, copy)) !== revisionCoverage(snap) ||
+        modules.some(name => !sourceLocation(dir, name)?.info)
+      )
         throw new RetroError(409, 'REVISION_INVALID', '历史内容已更改。');
     }
   });

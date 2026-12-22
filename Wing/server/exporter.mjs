@@ -36,6 +36,7 @@ import { engineNotices } from './engine-notices.mjs';
 import { bonesModules, projectUsesBones } from './playable-bundle.mjs';
 import { SPINE_LICENSE_FILE, projectUsesSpine, spineLicense, spineRuntimeFiles } from './spine-runtime.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
+import { withoutPictures } from './design-folder.mjs';
 import {
   codeFacts,
   gameIcon,
@@ -318,7 +319,8 @@ function wechatModules(projectDir, engineModulePath, sdkPath) {
     "process.stdout.write(await bundlePlayableProject(JSON.parse(readFileSync(0, 'utf8'))));"
   ].join('\n');
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-    input: JSON.stringify({ projectDir, engineModulePath, sdkPath }),
+    // The game is run in an async function: a mini-game has no modules.
+    input: JSON.stringify({ projectDir, engineModulePath, sdkPath, start: true }),
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     encoding: 'utf8',
     windowsHide: true,
@@ -1422,12 +1424,15 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   files[engineArchivePath] = fs.readFileSync(engineModulePath);
 
   const biblePath = path.join(projectDir, '.wing', 'bible.md');
-  if (fs.existsSync(biblePath)) files['DESIGN.md'] = fs.readFileSync(biblePath);
+  // It had been `DESIGN.md`, and unpacked over `design.md` on a Mac or Windows, where the two are one name.
+  if (fs.existsSync(biblePath)) {
+    files['BIBLE.md'] = strToU8(withoutPictures(fs.readFileSync(biblePath, 'utf8')) + '\n');
+  }
 
   files['AGENTS.md'] = strToU8(
     `# ${project.title} (Egret Engine 7)\n\n` +
       `- Entry: \`game.mjs\`, built from the modules of \`src/\`; rule tests in \`tests/\`\n` +
-      `- Design: \`design.md\`; plan: \`plan.json\`\n` +
+      `- Design: \`design.md\`; plan: \`plan.json\`${files['BIBLE.md'] ? '; what the creator settled: \`BIBLE.md\`' : ''}\n` +
       `- Data tables: \`tables.json\`; feel parameters: \`tuning.json\`; level layout: \`layout.json\`\n` +
       `- Art and sound: \`assets/\`, each named by a slot of \`slots.json\`\n` +
       `- Store page, privacy note, icon and screenshots: \`store/\`; their source: \`release.json\`\n` +

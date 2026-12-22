@@ -2,11 +2,17 @@
 // The form and the project builder must agree before deciding whether 2D controls apply.
 export function isGame3d(brief, dimension = 'auto') {
   if (dimension === '3d' || dimension === '2d') return dimension === '3d';
-  const text = String(brief || '');
+  // 「不要 3D」and「不要做成 3D」name what the game is not. What a「不要」is of may stand between, and then the 3D is
+  // what it is:「不要太复杂的 3D 赛车」,「不要抽卡 3D 冒险」.
+  const text = String(brief || '').replace(
+    /(?:不要|不用|不需要|不想要?|不做|不是|不喜欢|不玩|没有|无需|拒绝|(?<!除)非|(?<![特分区个级类])别)(?:\s|再|太|真的?|全|那种|这种|什么|任何|要|做成?|弄成?|搞成?|变成|改成|用|上|是|有)*(?:[23]d|[二三]维|立体)|\b(?:no|not?|without|never|don't|do not)\s+(?:(?:an?|any|in|be|it|need|for|use|made?|make|to)\s+){0,4}[23]d\b/gi,
+    ' '
+  );
   const declared = /[23]d|[二三]维/i.exec(text);
   if (declared) return /3d|三维/i.test(declared[0]);
   if (/\b(?:glb|gltf)\b|第一人称|第三人称/i.test(text)) return true;
-  return /立体|山谷|世界/.test(text) && !requestedMotion(brief);
+  // A valley or a world is as often a flat one:「古风世界的恋爱故事」had been built in 3D.
+  return /立体/.test(text) && !requestedMotion(brief);
 }
 
 // Mentions of an interface image, compatibility or a comparison are not

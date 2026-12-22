@@ -86,6 +86,10 @@ async function portableBoot(dir, id, version, assets, entries, mode, slots) {
   for (const slot of slots) {
     if (!slot.id || (!boot.slots[slot.id] && !slot.file)) continue;
     const file = resolve(boot.slots[slot.id]) ?? resolve(slot.file);
+    if (!file && /\.svg(?:[?#]|$)/i.test(boot.slots[slot.id] || slot.file))
+      throw new Error(
+        `「${slot.label || slot.id}」用的是 SVG 图，原生包放不进去。请在「美术与音效」里给它换一张 PNG。`
+      );
     if (!file) throw new Error('原生资源必须随包提供，请检查资源槽 ' + slot.id);
     boot.slots[slot.id] = file;
     if (/\.bones\.json$/i.test(file)) {

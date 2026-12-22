@@ -551,7 +551,8 @@ export function createMcpDispatcher({
           revision,
           summary: args.summary || 'MCP 写入修订 r' + revision,
           code: args.gameMjs,
-          tuning: tuningDoc
+          tuning: tuningDoc,
+          project: next
         });
         changes['game.mjs'] = { before: base.code, after: args.gameMjs };
         changes['.wing/revisions.json'] = { before, after };

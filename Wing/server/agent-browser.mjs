@@ -49,6 +49,9 @@ export function agentBrowserArgs(profile, platform = process.platform) {
     // As Playwright starts it for Wing's playtests: Linux runners that forbid unprivileged user namespaces stop
     // Chrome's own sandbox from starting, and with it the browser.
     ...(platform === 'linux' ? ['--no-sandbox'] : []),
+    // Also as Playwright starts it: a profile thrown away after the build has no secret to keep, and macOS had asked
+    // the creator about their keychain when a build began.
+    ...(platform === 'darwin' ? ['--use-mock-keychain'] : []),
     `--user-data-dir=${profile}`,
     '--no-first-run',
     '--no-default-browser-check',

@@ -35,7 +35,19 @@ export const GENRES = [
   {
     id: 'puzzle',
     name: '益智解谜',
-    words: ['解谜', '益智', '消除', '拼图', '推箱子', '三消', 'puzzle', 'match-3', 'sokoban']
+    words: [
+      '解谜',
+      '益智',
+      '消除',
+      '拼图',
+      '推箱子',
+      '三消',
+      'puzzle',
+      'match-3',
+      'match-three',
+      'match three',
+      'sokoban'
+    ]
   },
   {
     id: 'physics-puzzle',
@@ -430,14 +442,35 @@ export function geneById(id) {
   return GENE_BY_ID.get(String(id));
 }
 
+/** The words that name a kind of game, the longest first, for a pattern; a single character is part of too many words. */
+const KIND_WORDS = [...new Set(GENRES.flatMap(genre => [...genre.words, ...(genre.names || [])]))]
+  .filter(word => word.length > 1)
+  .sort((a, b) => b.length - a.length)
+  .map(word => word.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|');
+
+/**
+ * The kinds of game a description rules out, as in「不要塔防」and「没有战斗和剧情」: only the kinds the「不要」is of, with
+ * nothing between but what it is said with. What follows them is what the game is, as in「不要剧情 割草」and「不是塔防是
+ * 割草」: it had gone with them, as far as the next stop, and the game was begun from an empty skeleton.
+ */
+const RULED_OUT = new RegExp(
+  '(?:(?<!有)没有|(?<![要需])不(?:想|需)?要|不想|不用|不做|(?<!是)不是|无需|避免|拒绝|(?<![特分区个级类])别)' +
+    `(?:\\s|再|太多?|任何|那种|什么|要|有|像|做成?|变成|弄成?|搞成?|玩)*(?:${KIND_WORDS})(?:(?:和|与|或者?|跟|以?及|、)(?:${KIND_WORDS}))*` +
+    `|\\b(?:no|not|without|never|avoid)\\s+(?:(?:an?|any|like)\\s+)*(?:${KIND_WORDS})`,
+  'g'
+);
+
 /**
  * The kinds of game a description names, the most named first. Each word of a kind counts as often as the
  * description says it (a single character once), and a word that names the kind outright (`麻将`, `塔防`, `推理`) as
  * ten. A mahjong game whose players 重防守 and 看准时机 was once taken for timing and tower defence, each word counting
- * once, and a detective game was taken for no kind at all.
+ * once, and a detective game was taken for no kind at all. What it rules out (`RULED_OUT`) names none.
  */
 export function classifyGenres(text) {
-  const said = String(text || '').toLowerCase();
+  const said = String(text || '')
+    .toLowerCase()
+    .replace(RULED_OUT, ' ');
   // One character, as 牌 or 兵, is part of too many words to count each time: it counts once.
   const times = word => Math.min(said.split(word.toLowerCase()).length - 1, word.length > 1 ? Infinity : 1);
   return GENRES.map(genre => ({
@@ -501,12 +534,23 @@ export function geneCatalogMarkdown() {
   const names = new Map(GENRES.map(genre => [genre.id, genre.name]));
   return `# Wing's gameplay genes
 
-Mechanics that deepen a game. Do NOT build them into the game you write unless the creator's description asks for one.
+Mechanics that deepen a game. Do NOT build one into the game unless the creator's description, the recipe of its kind or
+the skeleton has it, or its main action feels wrong without it (\`jump-grace\` where the jump is the game).
 Skip mechanics already in the game or missing an input or rule they depend on. Pick up to 4 that fit this game best and list them in \`wing.game.json\` as \`"genes": [{ "id": "...", "why": "一句中文：为什么适合这款游戏" }]\`.
 The workbench offers them to the creator, who decides which to add.
 
 | id | gene | fits | what it is |
 | --- | --- | --- | --- |
 ${GENES.map(gene => `| \`${gene.id}\` | ${gene.name} | ${gene.fits.map(id => names.get(id) || id).join('、')} | ${gene.about} |`).join('\n')}
+
+## Kinds of game
+
+The id of a game's kind, for \`kind\` in \`plan.json\` and \`genre\` in \`wing.game.json\`: ${GENRES.map(genre => `\`${genre.id}\` ${genre.name}`).join(', ')}.
 `;
+}
+
+/** The id of the kind of game `value` is of, where it is one's id or name; what else it says as it stands. */
+export function genreId(value) {
+  const said = String(value ?? '').trim();
+  return GENRES.find(genre => genre.id === said || genre.name === said)?.id ?? said;
 }

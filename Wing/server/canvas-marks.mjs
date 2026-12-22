@@ -7,6 +7,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pictureHeader } from './build-film.mjs';
+import { MARKED_FRAME } from './design-folder.mjs';
 
 /** How many pins one round of marks may hold. */
 export const MAX_MARK_PINS = 12;
@@ -21,6 +23,40 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 /** The picture types an edit's attachments may hand a local agent as files, by the extension each is written with. */
 const PICTURE_EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+
+/** The type of an attachment, as the request names it, else as its data says. */
+const typeOf = item => String(item?.mimeType || /^data:([^;,]+)/.exec(item?.dataUrl)?.[1] || '').toLowerCase();
+
+/** What a creator attached that no AI of Wing's looks at; the API answers 400 `ATTACHMENT_UNSUPPORTED`. */
+export class AttachmentError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AttachmentError';
+    this.code = 'ATTACHMENT_UNSUPPORTED';
+    this.status = 400;
+  }
+}
+
+/**
+ * The attachments of a request, each with the type its data is of: a picture saved from the web is often named for
+ * another. What is no picture of `PICTURE_EXTENSIONS` is refused (`AttachmentError`), naming the first: a video had
+ * been passed over in silence, and its creator was told nothing of a game made without it.
+ */
+export function checkAttachments(attachments) {
+  return (Array.isArray(attachments) ? attachments : []).map(item => {
+    const name = oneLine(item?.name, 60) || '附件';
+    if (/^video\//.test(typeOf(item)))
+      throw new AttachmentError(`现在还不能看视频，这次没有发出去。请去掉「${name}」，或从里面截几张图再发`);
+    const data = /^data:[^,]*;base64,(.*)$/s.exec(item?.dataUrl)?.[1] ?? '';
+    const mimeType = `image/${pictureHeader(Buffer.from(data, 'base64'))?.kind}`;
+    if (PICTURE_EXTENSIONS[mimeType]) return { ...item, mimeType, dataUrl: `data:${mimeType};base64,${data}` };
+    throw new AttachmentError(
+      /^image\/(?:png|jpe?g|webp)$/.test(typeOf(item))
+        ? `「${name}」打不开，这次没有发出去。请换一张图再试`
+        : `只能附 PNG、JPEG 或 WebP 图片，这次没有发出去。请去掉「${name}」再发`
+    );
+  });
+}
 
 /** Marks an edit request carries that Wing cannot use; the API answers 400 `MARKS_INVALID`. */
 export class CanvasMarksError extends Error {
@@ -136,21 +172,23 @@ export function markedPrompt(marks) {
 
 /**
  * The pictures of an edit, as files a local agent can be handed and as attachments a model can look at: the marked
- * frame first, then each picture the creator attached. The files lie in a folder of their own, which `dispose`
- * removes once the edit is written.
+ * frame first, then each picture the creator attached, with what they said it is for (`uses`, in step with `images`).
+ * The files lie in a folder of their own, which `dispose` removes once the edit is written.
  */
 export function prepareEditPictures({ marks = null, attachments = [] } = {}) {
   const given = Array.isArray(attachments) ? attachments : [];
-  const pictures = given.filter(item => PICTURE_EXTENSIONS[item?.mimeType] && typeof item?.dataUrl === 'string');
-  if (!marks && !pictures.length) return { images: [], attachments: given, dispose() {} };
+  const pictures = given.filter(item => PICTURE_EXTENSIONS[typeOf(item)] && typeof item?.dataUrl === 'string');
+  if (!marks && !pictures.length) return { images: [], uses: [], attachments: given, dispose() {} };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-edit-pictures-'));
   const images = [];
+  const uses = [];
   const extra = [];
   try {
     if (marks) {
       const file = path.join(dir, `marked-frame${marks.format === 'png' ? '.png' : '.jpg'}`);
       fs.writeFileSync(file, marks.bytes);
       images.push(file);
+      uses.push(MARKED_FRAME);
       const mimeType = marks.format === 'png' ? 'image/png' : 'image/jpeg';
       extra.push({
         name: path.basename(file),
@@ -161,9 +199,10 @@ export function prepareEditPictures({ marks = null, attachments = [] } = {}) {
     pictures.forEach((item, index) => {
       const data = /^data:[^;,]+;base64,(.*)$/s.exec(item.dataUrl);
       if (!data) return;
-      const file = path.join(dir, `attached-${index + 1}${PICTURE_EXTENSIONS[item.mimeType]}`);
+      const file = path.join(dir, `attached-${index + 1}${PICTURE_EXTENSIONS[typeOf(item)]}`);
       fs.writeFileSync(file, Buffer.from(data[1], 'base64'));
       images.push(file);
+      uses.push(typeof item.use === 'string' ? item.use : '');
     });
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -171,6 +210,7 @@ export function prepareEditPictures({ marks = null, attachments = [] } = {}) {
   }
   return {
     images,
+    uses,
     attachments: [...extra, ...given],
     dispose() {
       fs.rmSync(dir, { recursive: true, force: true });

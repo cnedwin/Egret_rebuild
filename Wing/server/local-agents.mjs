@@ -228,7 +228,7 @@ export function readAgentEvent(kind, event) {
       const saved = item.saved_path ?? item.savedPath ?? item.path;
       if (typeof saved === 'string' && saved) return { picture: { path: saved } };
       if (typeof item.result === 'string' && item.result.length > 100) return { picture: { base64: item.result } };
-      return {};
+      return { drew: true };
     }
     return {};
   }
@@ -546,7 +546,8 @@ function claudeVersionRefusal({ version, said }) {
  *
  * `images` are reference pictures the agent looks at: Codex receives them with its prompt, and any other agent is
  * told where they are (Claude Code may read their folders). The answer carries `pictures`, the files of the pictures
- * Codex drew with its image tool, in the order it drew them.
+ * Codex drew with its image tool, in the order it drew them. `onPicture(file, index)` is told of each as it is drawn,
+ * when its file is there by then: whoever waits for several sees the first a minute after another.
  *
  * With `write`, Codex or Claude Code works in `cwd` as a developer would: it reads and writes the files there and
  * answers in a line. Its session is kept, and the answer carries it as `session`; `resume` continues that session
@@ -580,6 +581,7 @@ export async function tryRunLocalAgentCli(
   {
     timeoutMs = AGENT_CLI_TIMEOUT_MS,
     onActivity,
+    onPicture,
     images = [],
     write = false,
     textOnly = false,
@@ -770,6 +772,20 @@ export async function tryRunLocalAgentCli(
         onActivity({ chars: written, ...(note ? { note } : {}), ...(plan ? { plan } : {}) });
       } catch {}
     };
+    // The pictures there are so far: where Codex said, or in its session's folder. One it carries comes at the end.
+    let shown = 0;
+    const showPictures = () => {
+      if (!onPicture || textOnly || interruption || settled) return;
+      const said = pictures.map(picture => picture.path);
+      if (said.includes(undefined)) return;
+      const files = said.length ? said : codexSessionPictures(threadId);
+      while (shown < files.length && fs.existsSync(files[shown])) {
+        try {
+          onPicture(files[shown], shown);
+        } catch {}
+        shown++;
+      }
+    };
     const streams = kind === 'codex' || kind === 'claude';
     const readLine = line => {
       // An event is a line holding one object with a `type`; a game written as one line of JSON is not one.
@@ -792,6 +808,7 @@ export async function tryRunLocalAgentCli(
         pictures.push(read.picture);
         report({ note: `画好第 ${pictures.length} 张图` });
       }
+      if (read.picture || read.drew) showPictures();
       if (read.final !== undefined) final = read.final;
       if (read.failure) failure = read.failure;
       // The end of a streamed answer is read for what it adds since the last thousand characters.
@@ -883,7 +900,9 @@ export async function tryRunLocalAgentCli(
       if (!exited) endAgentProcess(child);
     };
     timer = setTimeout(() => {
-      interrupt({ ok: false, timedOut: true, error: `没有在 ${Math.round(timeoutMs / 60000)} 分钟内完成` });
+      const within =
+        timeoutMs < 90_000 ? `${Math.ceil(timeoutMs / 1000)} 秒` : `${Math.round(timeoutMs / 60_000)} 分钟`;
+      interrupt({ ok: false, timedOut: true, error: `没有在 ${within}内完成` });
     }, timeoutMs);
     const stop = () => interrupt({ ok: false, stopped: true, error: '构建已停止' });
     leaveBuild = onBuildStop(stop);

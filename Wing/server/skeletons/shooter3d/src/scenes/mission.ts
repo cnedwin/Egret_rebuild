@@ -63,8 +63,8 @@ export function registerMission(wing: WingContext<Play3DGame>): void {
       // The camera is the player's eyes: it follows nothing, and is placed each frame.
       game.follow();
       game.text('+', { x: W / 2, y: H / 2, size: 28, align: 'center', baseline: 'middle', color: 0xffffff });
-      status = game.text('', { x: 16, y: 12, size: 18 });
-      task = game.text('', { x: W - 16, y: 12, size: 18, align: 'right', color: 0xffd54f });
+      status = game.text('', { x: 16, y: 12, size: 18, retainLastText: true });
+      task = game.text('', { x: W - 16, y: 12, size: 18, align: 'right', color: 0xffd54f, retainLastText: true });
       game.text('WASD 移动 · 鼠标看 · 点击或空格开火 · R 换弹', { x: W / 2, y: H - 30, size: 14, align: 'center', color: 0xcfd8dc });
     },
     update(seconds: number, game: Play3DGame, w: WingContext<Play3DGame>) {

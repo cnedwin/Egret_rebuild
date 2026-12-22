@@ -9,10 +9,10 @@
  */
 import crypto from 'node:crypto';
 import os from 'node:os';
-import { collectModularSrcFiles } from './memory-engine.mjs';
+import { bibleNow, bibleWith, collectModularSrcFiles } from './memory-engine.mjs';
 import { projectKey, writeJsonAtomic } from './workspace-manager.mjs';
-import { writeFileDurable } from './durable-file.mjs';
-import { commitAgentEdit } from './project/agent-undo.mjs';
+import { readJsonOr, writeFileDurable } from './durable-file.mjs';
+import { agentChange, commitAgentEdit } from './project/agent-undo.mjs';
 import { projectBytes, projectJson, readProject } from './project/commit.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,9 +40,11 @@ import { motionDirection, motionLead, characterActions, autoBones, bindPortrait 
 import { studioGuidance } from './engine-knowledge.mjs';
 import { projectEngineDir, projectEngineVersion } from './engine-versions.mjs';
 import { lessonBrief } from './gene-lab.mjs';
-import { GENES, readGeneChoice } from './gameplay-genes.mjs';
+import { GENES, genreId, readGeneChoice } from './gameplay-genes.mjs';
 import {
   JOURNAL_FILE,
+  UNREAD_DIR,
+  putByUnreadable,
   creationGenres,
   STUDIO_AGENTS,
   DIRECT_LIGHT_GUIDE,
@@ -60,16 +62,39 @@ import {
   stylePicture,
   runStudio
 } from './game-studio.mjs';
+import {
+  attachedPicturesText,
+  designPictures,
+  picturesInArt,
+  picturesShown,
+  referenceFiles,
+  settledDesign,
+  withoutPictures,
+  writeDesignFiles
+} from './design-folder.mjs';
+import {
+  contentChanges,
+  contentSnapshot,
+  holdPlan,
+  lazyLine,
+  lengthLine,
+  openProblems,
+  SETTLED_PICTURES,
+  STEPS_DIR,
+  stepTopic,
+  titledPlan,
+  writeStepRecord
+} from './step-cards.mjs';
 import { balanceLine, runGameTests, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
-import { releaseLine } from './release-kit.mjs';
+import { mergeAgentRelease, RELEASE_FILE, releaseLine } from './release-kit.mjs';
 import { insightPrompt, liveInsights } from './live-insights.mjs';
 import { reviewLine } from './game-review.mjs';
 import { consistencyLine } from './game-quality.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
-import { createModelAgent } from './model-studio.mjs';
+import { createModelAgent, WORDS_ONLY } from './model-studio.mjs';
 import { cliModelsNote } from './model-cli.mjs';
 import { playtestGame } from './playtest.mjs';
 import {
@@ -81,27 +106,35 @@ import {
   throwIfStopped,
   watchBuildFolder
 } from './build-jobs.mjs';
-import { codexSandboxMode, preflightCodexSandbox } from './agent-environment.mjs';
+import { codexSandboxMode, preflightCodexSandbox, withoutResume } from './agent-environment.mjs';
 import { lendAgentBrowser } from './agent-browser.mjs';
 import { namingJpegs, slimPicturesInBrowser } from './art-weight.mjs';
-import { recordBuild } from './game-health.mjs';
+import { mergeTuning } from './edit-merge.mjs';
+import { regenerateRequest, regenerationOf, stepAsked, stepRequest } from './creator-requests.mjs';
+import { forgetHealth, readHealthRecord, recordBuild } from './game-health.mjs';
 import {
+  artLines,
+  blindLine,
+  decidedLines,
   fallbackNotice,
+  keptLines,
   MODELS_MADE_AT_ONCE,
   modelMadeLine,
   modelSlotsLine,
   nextMilestone,
-  nextStepRequest,
+  planFacts,
   planLines,
   planRecord,
   playtestLine,
   refreshedPlan,
-  regenerateRequest,
-  regenerationOf,
   selfPlayLine,
+  stepChecks,
   studioEditReply,
   studioProjectLine,
+  trialLine,
+  uncheckedLine,
   workedLine,
+  yoursLine,
   designLine,
   VOICE_LINES_AT_ONCE,
   voiceLinesLine,
@@ -274,7 +307,7 @@ CRITICAL EGRET ${ENGINE_VERSION_MARK} & WING SDK RULES:
 2. Colours MUST be hex numbers (\`0xffd54f\`), NEVER CSS strings (\`'#ffd54f'\`) in Egret draw/shape calls.
 3. Declare all game state variables ABOVE \`await wingPlay({ ... })\` and initialize ALL of them inside \`setup(game, wing)\` so \`game.restart()\` resets cleanly.
 4. 2D \`wingPlay({ width, height, background, setup(game, wing), update(dt, game, wing) })\`:
-   - \`game.rect(x,y,w,h,color)\`, \`game.circle(x,y,r,color)\`, \`game.sprite(g => ...)\`, \`game.text(str, { x, y, size, color, align, bold })\`, \`game.button(label, { x, y, width, height, color }, onTap)\`, \`game.bar({ x, y, width, height, value, max, color, back })\`.
+   - \`game.rect(x,y,w,h,color)\`, \`game.circle(x,y,r,color)\`, \`game.sprite(g => ...)\`, \`game.text(str, { x, y, size, color, align, bold })\` (with \`retainLastText: true\` for a score, a clock or another readout that changes during play, or its words flicker), \`game.button(label, { x, y, width, height, color }, onTap)\`, \`game.bar({ x, y, width, height, value, max, color, back })\`.
    - Feel & audio: \`game.hitStop(sec)\`, \`game.shake(amp, sec)\`, \`game.flash(color, sec)\`, \`game.burst(x, y, { color, count, speed, life, size })\`, \`game.tween(node).to({ ... }, sec, 'quadOut'|'backOut')\`, \`game.sfx.play('coin'|'hit'|'hurt'|'jump'|'powerup'|'pop'|'explosion'|'win'|'lose', { pitch })\`, \`game.music.play({ mood: 'calm'|'mystery'|'tense'|'battle'|'triumph', tempo, seed })\`.
 5. 3D \`wingPlay3d({ width: 960, height: 540, setup(game, wing), update(dt, game, wing) })\`:
    - \`game.look({...})\`, \`game.weather('snow'|'rain')\`, \`game.ground(size, color)\`, \`game.box(w,h,d,color,{x,y,z})\`, \`game.sphere(r,color,{x,y,z})\`, \`game.cylinder(r,h,color,{x,y,z})\`, \`game.cone(r,h,color,{x,y,z})\`, \`game.group([...], {x,y,z})\`, \`game.lamp(color, {x,y,z}, {intensity, range})\`, \`game.follow(target, {x,y,z,smooth})\`.
@@ -370,6 +403,17 @@ function listSourceModules(dir) {
     .sort();
 }
 
+/**
+ * What the living bible says of how a game is made, one fact a line. It is told to whoever changes the game from then
+ * on: how far the game is built is read from its plan each time, and is none of these.
+ */
+const madeFacts = ({ dir, controls, record, engineUsed }) => [
+  `- **核心操作**：${controls}`,
+  ...planFacts(record),
+  `- **工程架构**：多模块 TypeScript (\`${listSourceModules(dir).join('`, `')}\`)`,
+  `- **生成引擎**：${engineUsed}`
+];
+
 function slugifyId(title, fallback = 'wing-spark') {
   const ascii = String(title || '')
     .toLowerCase()
@@ -414,6 +458,91 @@ function pictureAttachment(file) {
   };
 }
 
+/** A milestone of a game's roadmap as `plan.json` of the game in `dir` has it now; as the roadmap had it without one. */
+const milestoneOf = (dir, step) =>
+  readStudioPlan(dir)?.milestones.find(milestone => milestone.title === step.title) ?? step;
+
+/**
+ * Gives the game in `dir` the music a guided creation settled (`settled.music`), in a slot of its own: it plays where
+ * the game plays its music, or throughout a game that writes none.
+ */
+function giveTheme(slots, settled, dir, projectId) {
+  if (!settled?.music) return;
+  const name = `theme-bgm${path.extname(settled.music) || '.wav'}`;
+  fs.copyFileSync(settled.music, path.join(dir, 'assets', name));
+  const theme = {
+    id: 'theme-bgm',
+    label: '主题音乐',
+    kind: 'audio_bgm',
+    prompt: settled.musicName || '主题音乐',
+    url: `/games-live/${projectId}/assets/${name}`
+  };
+  const at = slots.findIndex(slot => slot.id === theme.id);
+  if (at >= 0) slots[at] = theme;
+  else slots.push(theme);
+}
+
+/**
+ * What the creator is told of a new game in `dir` that a model wrote that reads only words, when there were pictures to
+ * go by: '' without any. It can read an SVG, and one that goes into the game as it is needs no looking at.
+ */
+function unseenLine(dir) {
+  const unseen = ({ file, name }) => !/\.svg$/i.test(file) && !name.startsWith('asset-');
+  return designPictures(dir).some(unseen) ? blindLine('重新生成一次') : '';
+}
+
+/**
+ * What a writer that answers in one message is told of the pictures the creator wants in the game as they are: Wing puts
+ * each where the writer says. '' without any.
+ */
+function placingText(pictures) {
+  const own = pictures.find(({ name }) => name.startsWith('asset-'));
+  return own
+    ? `Wing puts each picture the creator wants in the game as it is into the slot that names it: beside its other fields, give that slot \`"picture": "${path.basename(own.file)}"\`. It is the main character's slot unless the picture, or the creator's words, say that it is something else, as a background or a logo is.`
+    : '';
+}
+
+/**
+ * Puts the pictures a creator wanted in the game as they are, which lie in the design folder of the game in `dir`,
+ * into its art, for a writer that answered in one message and could not: each into the slot whose `picture` names it
+ * (`placingText`). Where no slot of a 2D game names one, the first goes to the main character (`lead`), or else to the
+ * first picture slot that is empty; in a 3D game such a slot is of the interface. Returns what became of them, as
+ * `picturesInArt` does, each with the slot it went `into`. One that no slot took is not in the game.
+ */
+function placePictures(slots, lead, { dir, projectId, mode }) {
+  const own = designPictures(dir).filter(({ name }) => name.startsWith('asset-'));
+  const said = ({ picture }) => path.basename(String(picture ?? ''), path.extname(String(picture ?? ''))).toLowerCase();
+  const takes = own.map(({ name }) => slots.find(slot => slot.kind === 'sprite2d' && said(slot) === name));
+  if (mode === '2d' && own.length && !takes.some(Boolean)) {
+    takes[0] = lead && !lead.url ? lead : slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
+  }
+  own.forEach((picture, at) => {
+    if (!takes[at]) return;
+    const name = path.basename(picture.file);
+    fs.copyFileSync(picture.path, path.join(dir, 'assets', name));
+    takes[at].url = `/games-live/${projectId}/assets/${name}`;
+  });
+  for (const slot of slots) delete slot.picture;
+  return {
+    placed: own.map((picture, at) => ({ ...picture, into: takes[at] })).filter(({ into }) => into),
+    missing: own.filter((_, at) => !takes[at]),
+    copied: [],
+    byWing: true
+  };
+}
+
+/**
+ * Gives a 2D game's main character the picture a guided creation settled for it, drawn on a transparent background.
+ * With `kept`, a character that has a picture keeps it.
+ */
+function giveHero(slots, lead, file, dir, projectId, { kept = false } = {}) {
+  const hero = lead ?? slots.find(slot => slot.kind === 'sprite2d');
+  if (!hero || (kept && (hero.url || hero.file))) return;
+  const name = `${hero.id}-design${path.extname(file) || '.png'}`;
+  fs.copyFileSync(file, path.join(dir, 'assets', name));
+  Object.assign(hero, { url: `/games-live/${projectId}/assets/${name}`, lastProvider: '分步创作选定的主角设定' });
+}
+
 function validateGeneratedMjs(code) {
   if (typeof code !== 'string' || code.length < 180) return '生成的 game.mjs 过短';
   if (!code.includes('wingPlay')) return '生成的 game.mjs 未调用 wingPlay / wingPlay3d';
@@ -446,6 +575,9 @@ const LOCAL_AGENT_NAMES = {
   workbuddy: 'CodeBuddy'
 };
 
+/** A model service by the name AI Center gives it: `openai` is Wing's own word for one. */
+const serviceName = (status, id) => status.providers?.[id]?.name || id;
+
 /** The offline genres, as the reply names the one a brief fell into. */
 const OFFLINE_GENRE_NAMES = {
   'counter-pulse': '弹反擂台',
@@ -464,9 +596,10 @@ const OFFLINE_GENRE_NAMES = {
  * finds goes back to the same writer (`engine.prompt`), whose fix is applied (`engine.apply`), for up to
  * `ENGINE_REPAIR_ROUNDS` rounds; `engineProblems` is what remains.
  *
- * `cliPrompt` is the prompt of every local agent, or a function of the agent that gives its own. `images` are files
- * of reference pictures the local agents look at; `pictures` in the result are the files of pictures the agent that
- * answered drew.
+ * `cliPrompt` is the prompt of every local agent, or a function of the agent that gives its own; whoever is given an
+ * empty one, a model by `userPrompt`, is passed over. `images` are files of reference pictures the local agents look
+ * at; `pictures` in the result are the files of pictures the agent that answered drew, and `blind` says that a model
+ * wrote it that reads only words, and was shown none of `attachments`.
  *
  * A local agent works in `cwd`, a folder Wing made for it to read. Without one, each turn starts in a fresh empty
  * folder that is removed when the agent has answered: the prompt holds all it needs, and it reads nothing of the
@@ -488,9 +621,25 @@ async function runAiAttempts({
   engine = null,
   images = [],
   cliTried = false,
-  signedOut = null
+  signedOut = null,
+  // When the answer is wanted by, in milliseconds since the epoch: whoever is writing then is ended, and no other is
+  // asked. Nobody watches so short a step at work, and the agent is not asked to tell of it. 0 leaves each its time.
+  until = 0,
+  // The model and effort of a local agent, by its kind (`agentChoice`); without it an agent works with its own settings.
+  choice = null,
+  // Told of each picture Codex draws, as `tryRunLocalAgentCli` tells it.
+  onPicture = undefined
 }) {
   const attempts = [];
+  const late = () => until > 0 && Date.now() >= until;
+  // A model's request ends when the creator stops the build, or when the answer is no longer wanted.
+  const signal = () => {
+    const ends = [
+      currentBuild()?.controller.signal,
+      until ? AbortSignal.timeout(Math.max(1000, until - Date.now())) : null
+    ].filter(Boolean);
+    return ends.length ? { signal: AbortSignal.any(ends) } : {};
+  };
   // Agents that said not long ago that they are not logged in are left out while something else can write; they are
   // named only when nothing wrote.
   let skipped = [];
@@ -537,11 +686,16 @@ async function runAiAttempts({
     skipped = chosen.skipped;
   }
   for (const cli of clis) {
-    // A stopped build tries no other writer.
+    // A stopped build tries no other writer, and one whose time is up neither.
     throwIfStopped();
+    if (late()) break;
+    // One there is nothing to ask of, such as to draw when it cannot, is passed over.
+    const request = typeof cliPrompt === 'function' ? cliPrompt(cli) : cliPrompt;
+    if (!request) continue;
+    const works = choice ? choice(cli.id) : {};
     const runCli = async (prompt, label) => {
-      reportProgress('cli', label, { agent: cli.name });
-      const watched = cli.id === 'codex' || cli.id === 'claude';
+      reportProgress('cli', label, { agent: cli.name, ...works });
+      const watched = !until && (cli.id === 'codex' || cli.id === 'claude');
       const empty = cwd ? null : fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'wing-agent-message-'));
       try {
         return await tryRunLocalAgentCli(
@@ -551,8 +705,11 @@ async function runAiAttempts({
           cwd || empty,
           {
             images,
+            ...works,
+            ...(until ? { timeoutMs: Math.max(1000, until - Date.now()) } : {}),
             sandbox: codexSandboxMode(byok.loadRawConfig?.()),
-            onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity })
+            onActivity: activity => reportProgress('cli-activity', '', { agent: cli.name, ...activity }),
+            onPicture
           }
         );
       } finally {
@@ -563,7 +720,7 @@ async function runAiAttempts({
           } catch {}
       }
     };
-    const cliRes = await runCli(typeof cliPrompt === 'function' ? cliPrompt(cli) : cliPrompt, cliLabel(cli.name));
+    const cliRes = await runCli(request, cliLabel(cli.name));
     if (cliRes.stopped) throw new BuildStopped();
     if (!cliRes.ok) {
       if (cliRes.signedOut) signedOut?.add(cli);
@@ -586,32 +743,46 @@ async function runAiAttempts({
         });
         return { ...settled, engineUsed: '本机 ' + cli.name, attempts, pictures: cliRes.pictures || [] };
       }
-      attempts.push({ name: cli.name, ran: true, detail: problem });
+      // One that can work in the game's own folder needs no better one beside it.
+      const answered = STUDIO_AGENTS.includes(cli.id) ? 'studio' : 'message';
+      attempts.push({ name: cli.name, ran: true, answered, detail: problem });
     }
   }
   const picked = byok.pickAvailableLlm();
   if (!picked && brain !== 'auto' && brain !== 'local-cli') {
-    attempts.push({ name: brain, ran: false, detail: '没有配置 API 密钥' });
+    attempts.push({
+      name: serviceName(status, brain),
+      ran: false,
+      detail: '没有配置 API 密钥，请在「AI 模型中心」填写'
+    });
   }
-  if (picked) {
+  if (picked && userPrompt && !late()) {
     throwIfStopped();
-    reportProgress('llm', llmLabel(picked));
+    reportProgress('llm', llmLabel(serviceName(status, picked)));
+    // The service leaves the pictures out for a model that reads only words, and the request speaks of them.
+    const blind = attachments?.length > 0 && byok.seesPictures?.(picked) === false;
     try {
-      const llmRes = await byok.generateMultimodalText({ systemPrompt, userPrompt, attachments });
+      const llmRes = await byok.generateMultimodalText({
+        systemPrompt,
+        userPrompt: blind ? `${userPrompt}\n\n${WORDS_ONLY}` : userPrompt,
+        attachments: blind ? [] : attachments,
+        ...signal()
+      });
       // A model's answer that arrives after the build was stopped is not used.
       throwIfStopped();
       const parsed = extractJsonFence(llmRes?.text);
       const problem = parsed ? await accept(parsed) : '没有返回游戏代码 JSON';
       if (!problem) {
         const settled = await settle(parsed, {
-          name: `主模型 (${picked})`,
+          name: `主模型 (${serviceName(status, picked)})`,
           write: async (prompt, label) => {
             reportProgress('llm', label);
             try {
               const fixRes = await byok.generateMultimodalText({
                 systemPrompt: ENGINE_REPAIR_CONTRACT,
                 userPrompt: prompt,
-                attachments: []
+                attachments: [],
+                ...signal()
               });
               return fixRes?.text || null;
             } catch {
@@ -619,15 +790,21 @@ async function runAiAttempts({
             }
           }
         });
-        return { ...settled, engineUsed: llmRes.provider, attempts, pictures: [] };
+        return { ...settled, engineUsed: llmRes.provider, attempts, pictures: [], ...(blind ? { blind } : {}) };
       }
-      attempts.push({ name: llmRes?.provider || picked, ran: true, detail: problem });
+      attempts.push({ name: llmRes?.provider || picked, ran: true, answered: 'message', detail: problem });
     } catch (error) {
       if (error instanceof BuildStopped) throw error;
-      attempts.push({ name: picked, ran: true, detail: '请求失败：' + (error?.message || String(error)) });
+      // The stop ended the request.
+      throwIfStopped();
+      attempts.push({
+        name: serviceName(status, picked),
+        ran: true,
+        detail: late() ? '没有在时限内写完' : '请求失败：' + (error?.message || String(error))
+      });
     }
   }
-  return { attempts: [...skipped, ...attempts] };
+  return { attempts: [...skipped, ...attempts], ...(late() ? { late: true } : {}) };
 }
 
 /**
@@ -654,7 +831,7 @@ export function creatorChoices(choices = {}, brief = '') {
       '3D 游戏：用 wingPlay3d 编写；世界里的人物、生物和建筑用 model3d 槽位，通过 wing.slot3d 使用；界面上的头像、图标、地图和菜单底图是图片，用 sprite2d 槽位，通过 wing.asset 和 game.image 显示；不要 spine2d 槽位。',
     dimension === '2d' &&
       '2D 游戏：用 wingPlay 编写，不用 wingPlay3d；美术槽位用 sprite2d 或 spine2d，通过 wing.slot2d 使用；不要 model3d 槽位。',
-    orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16），操作和界面按单手竖持来设计。',
+    orientation === 'portrait' && '竖屏：舞台宽 450、高 800（9:16）。没有另说手机怎么拿时，操作按一只手竖着拿来设计。',
     orientation === 'landscape' && '横屏：舞台宽 960、高 540（16:9）。',
     animation === 'bones' &&
       `主角使用白鹭龙骨动画，${hero}。兼容槽位 kind 为 spine2d。MotionForge 生成 idle、move、attack、hit。用 wing.act(actor,'attack') 启动一次攻击，以 wing.onAnimationEvent(actor, event=>{...}) 的 attack / hit 标记同步接触特效。移动和待机自动切换，避免逐帧重启动作。需要换装时仅使用骨架中已知的插槽和附件键调用 wing.setAttachment(actor,slotName,key)，传 null 隐藏，省略 key 恢复动画控制。表情只调用角色已有定义，wing.setExpression(actor,name,seconds) 到时自动恢复，传 null 可立即清除。重定向或烘焙跟随后用 wing.act 播放已有动作。按当前工程类型定义，持续姿态用 wing.setAnimationState，局部叠加用 wing.setAnimationLayers 并限定 mask，实时 IK、角度限制或物理跟随用 wing.setBoneConstraints。用 null 释放覆盖。先检查角色实际拥有的动作和骨骼名，面向镜头检查动作轮廓、触地与收势。保留可玩占位与游戏规则，不依赖美术资源决定胜负。`,
@@ -681,16 +858,55 @@ function dimensionProblem(code, dimension) {
   return null;
 }
 
-/** Raises the error that tells the creator no AI wrote the game, when an AI was chosen or tried. */
+/**
+ * Raises the error that tells the creator no AI wrote the game, when an AI was chosen or tried. One that answered, with
+ * what Wing could not use, was there: told that it was not, a creator had nothing to put right, and tried in vain.
+ */
 function refuseWithoutAi(attempts, what) {
   if (!attempts.length) return;
+  // Only a new game's build whose folder is still there, with its plan, is gone on with by the button of that name.
+  const { dir, plan, built } = currentBuild()?.kind === 'create' ? (currentBuild().checkpoint ?? {}) : {};
+  const kept = dir && plan && fs.existsSync(dir);
+  const told = kept ? String : withoutResume;
   const ran = attempts.some(attempt => attempt.ran);
-  const reasons = attempts.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
+  const answered = attempts.filter(attempt => attempt.answered);
+  const reasons = attempts.map(attempt => `${attempt.name}：${told(attempt.detail).replace(/。$/, '')}`).join('；');
+  // An AI that built some of its steps was there, and they are there to go on from.
+  if (kept && built?.length) {
+    const left = `做好的 ${built.length} 步都留着，点「继续这次制作」接着做`;
+    throw new WingAiError('AI_GENERATION_FAILED', `${what}没有完成（${reasons}）。${left}。`, attempts);
+  }
   throw new WingAiError(
     ran ? 'AI_GENERATION_FAILED' : 'AI_UNAVAILABLE',
-    `${what}没有完成，因为 AI 不可用（${reasons}）。Wing 没有用离线模板代替你的描述；处理好后再试一次。`,
+    answered.length
+      ? `${what}没有完成，AI 写的内容没能用上（${reasons}）。换个说法再试一次${
+          answered.some(attempt => attempt.answered === 'studio')
+            ? ''
+            : '，或在「AI 模型中心」连上 Claude Code 或 Codex，它们能直接在游戏的文件夹里写'
+        }。`
+      : `${what}没有完成，因为 AI 不可用（${reasons}）。Wing 没有用离线模板代替你的描述；处理好后再试一次。`,
     attempts
   );
+}
+
+/** The copies of an agent's work that could not be joined with what the creator changed meanwhile, beside the games. */
+const CONFLICT_PREFIX = '.wing-conflict-';
+
+/** How many of them are kept, the latest. */
+const KEPT_CONFLICTS = 5;
+
+/** Keeps the copy `work` as `kept`, and removes those older than the latest few. */
+function keepConflict(work, kept) {
+  fs.renameSync(work, kept);
+  const now = new Date();
+  fs.utimesSync(kept, now, now);
+  const root = path.dirname(kept);
+  const copies = fs
+    .readdirSync(root)
+    .filter(name => name.startsWith(CONFLICT_PREFIX))
+    .map(name => ({ file: path.join(root, name), at: fs.statSync(path.join(root, name)).mtimeMs }))
+    .sort((a, b) => b.at - a.at);
+  for (const { file } of copies.slice(KEPT_CONFLICTS)) fs.rmSync(file, { recursive: true, force: true });
 }
 
 export class AgentOrchestrator {
@@ -796,9 +1012,14 @@ export class AgentOrchestrator {
    * Has the creator's AI answer one step of a guided creation: the design document, or the options of a step.
    * `prompt(kind)` is the request for a writer of that kind, `'codex'`, `'claude'`, another agent or `'llm'`, since
    * Codex draws pictures with its image tool and the others cannot. `images` are files of reference pictures. Returns
-   * what `runAiAttempts` returns; when no AI answered, the creator is told why.
+   * what `runAiAttempts` returns; when no AI answered, the creator is told why. With `until`, a time in milliseconds
+   * since the epoch, the step ends then, whoever is at it, and the agents work with the model and effort of a small
+   * fix: a page a creator waits for in front of the screen. With `optional`, a step no AI answered is given back as it
+   * is, without `parsed` and `late` when its time ran out, for the caller to say what to do without it. `onPicture` is
+   * told of each picture Codex draws, before the step is over (`tryRunLocalAgentCli`).
    */
-  async runDesignStep({ prompt, images = [], accept, label }) {
+  async runDesignStep({ prompt, images = [], accept, label, until = 0, optional = false, onPicture }) {
+    const raw = this.byok.loadRawConfig?.() || {};
     const written = await runAiAttempts({
       byok: this.byok,
       status: this.byok.getPublicStatus(),
@@ -810,17 +1031,24 @@ export class AgentOrchestrator {
       userPrompt: prompt('llm'),
       attachments: images.map(pictureAttachment).filter(Boolean),
       accept,
+      onPicture,
       signedOut: this.signedOut,
+      ...(until ? { until, choice: kind => agentChoice(raw, kind, 'fix') } : {}),
       cliLabel: name => `💻 正在由本机 ${name} ${label}…`,
       llmLabel: name => `✍️ 正在请主模型 (${name}) ${label}…`
     });
-    if (written.parsed) return written;
+    if (written.parsed || optional) return written;
     refuseWithoutAi(written.attempts, label);
     throw new WingAiError(
       'AI_UNAVAILABLE',
-      '分步创作要由 AI 完成，现在没有可用的 AI。请在「AI 模型中心」连接 Codex、Claude Code 或模型 API 后再试，也可以改用一键生成。',
+      '分步创作要由 AI 完成，现在没有可用的 AI。请在「AI 模型中心」连接 Codex、Claude Code 或模型 API 后再试，也可以回到「新建」直接开工。',
       []
     );
+  }
+
+  /** Whether `cli`, who writes in a game's folder, is a model that is shown no picture (`seesPictures`). */
+  readsOnlyWords(cli) {
+    return cli.kind === 'model' && this.byok.seesPictures?.() === false;
   }
 
   /**
@@ -848,8 +1076,9 @@ export class AgentOrchestrator {
     this.studioDirs.set(studioId, dir);
     const freshSessions = this.freshSessions(cli);
     // The folder is removed when the game is not made, unless Wing ended the build and its work may be resumed.
-    const discard = () => {
-      if (buildKeepsWork()) return;
+    // A build that failed with milestones built keeps its folder, for the creator to go on from (`resumable`).
+    const discard = ({ stopped = false } = {}) => {
+      if (buildKeepsWork() || (!progressId && !stopped && currentBuild()?.checkpoint?.built?.length)) return;
       try {
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
       } catch {}
@@ -869,10 +1098,16 @@ export class AgentOrchestrator {
         animation: picked.animation,
         guidedPrompt: guided?.prompt || '',
         memoryBrief,
-        references: [...uploads.images, ...(guided?.images || [])],
+        // The pictures the creator gave, and what they settled before this, lie in the game's design folder.
+        references: [...uploads.images, ...(guided?.designFiles?.length ? [] : guided?.images || [])],
+        uses: uploads.uses,
+        design: guided?.designFiles || [],
         build: picked.build,
         // The game starts from Wing's skeleton of its kind, which already runs and holds a whole game's structure.
-        skeleton: skeletonFor({ mode, genres: creationGenres(brief) }),
+        skeleton: skeletonFor({ mode, genres: creationGenres(brief), start: guided?.skeleton }),
+        // Rules of the creator's own run on this computer only when Wing was started with their project.
+        network: picked.egs && process.env.EGS_PROJECT ? 'own' : '',
+        page: Boolean(guided?.page),
         journal: freshSessions
       });
       const raw = this.byok.loadRawConfig?.() || {};
@@ -891,6 +1126,8 @@ export class AgentOrchestrator {
         kind: progressId ? 'regenerate' : 'create',
         dir,
         studioId,
+        // Nothing yet, whatever an agent that was asked before this one had built.
+        built: [],
         agent: cli.id,
         engineUsed: writerName(cli),
         brief,
@@ -904,7 +1141,9 @@ export class AgentOrchestrator {
         mode,
         width,
         height,
-        skeleton: prepared.skeleton || null
+        skeleton: prepared.skeleton || null,
+        // What a guided creation settled lies in the folder too, but for these.
+        ...(guided ? { settled: { title: guided.title || '', musicName: guided.musicName || '' } } : {})
       });
       unwatch = this.watchStudio(dir, studioId);
       lending = await lendAgentBrowser(dir, { game: this.studioPage(studioId) });
@@ -921,6 +1160,9 @@ export class AgentOrchestrator {
         height,
         // The core of the game first, unless the creator asked for the whole game at once.
         through: picked.build === 'whole' ? Infinity : 1,
+        writer: writerName(cli),
+        // A screen still being drawn when the creator said to start is used from the milestone it is there for.
+        beforeMilestone: () => writeDesignFiles(dir, guided?.arriving?.() || []),
         freshSessions,
         sandboxMode: codexSandboxMode(raw),
         ...this.studioRunners({
@@ -933,13 +1175,13 @@ export class AgentOrchestrator {
           writing:
             picked.build === 'whole'
               ? `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（整个游戏会分几步搭完，大一些的游戏可能要半小时以上）…`
-              : `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（这次先做核心玩法，其余的之后逐步搭建）…`
+              : `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（这次先做第 1 步，其余的之后一步一步加）…`
         })
       });
       unwatch();
       await lending.close();
       if (!outcome.ok) {
-        discard();
+        discard(outcome);
         return {
           ok: false,
           error: outcome.error,
@@ -948,13 +1190,26 @@ export class AgentOrchestrator {
           environment: outcome.environment
         };
       }
+      // What the last playtests and the reviewer saw belongs to the record of the milestone they were of.
+      const last = outcome.steps?.at(-1);
+      if (last) writeStepRecord(dir, { ...last, checks: stepChecks(outcome) });
       await this.slimStudioArt(dir, progressId);
       finishStudioWorkspace(dir);
-      return { ok: true, dir, studioId, ...outcome, skeleton: prepared.skeleton, engineUsed: writerName(cli) };
+      return {
+        ok: true,
+        dir,
+        studioId,
+        ...outcome,
+        ...(cli.kind === 'model' ? { unchecked: 'model' } : {}),
+        ...(this.readsOnlyWords(cli) ? { blind: true } : {}),
+        skeleton: prepared.skeleton,
+        engineUsed: writerName(cli)
+      };
     } catch (error) {
       unwatch();
-      discard();
-      if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
+      const stopped = error instanceof BuildStopped;
+      discard({ stopped });
+      if (stopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       await lending.close();
@@ -1154,7 +1409,7 @@ export class AgentOrchestrator {
     if ((this.byok.loadRawConfig?.() || {}).studio === false) return none;
     const brain = status.preferredBrain;
     const provider = brain === 'local-cli' ? null : this.byok.pickAvailableLlm();
-    const model = provider ? [{ id: 'model', kind: 'model', name: `主模型 (${provider})` }] : [];
+    const model = provider ? [{ id: 'model', kind: 'model', name: `主模型 (${serviceName(status, provider)})` }] : [];
     if (brain !== 'auto' && brain !== 'local-cli') return { ...none, clis: model };
     const all = localClis.filter(cli => STUDIO_AGENTS.includes(cli.id));
     const others = localClis.some(cli => !all.includes(cli)) || Boolean(this.byok.pickAvailableLlm());
@@ -1175,14 +1430,24 @@ export class AgentOrchestrator {
     dir,
     project,
     request,
+    topic,
     images,
     memoryBrief,
     pinned,
-    building = null,
+    // The milestone this builds, `{ number, title, … }`; null for any other edit.
+    step = null,
     agentIntent,
     verify
   }) {
-    let preserve = false;
+    // Where the copy is kept when its changes could not be joined with what the creator changed meanwhile.
+    let preserve = '';
+    const building = step?.title || '';
+    // How the work ended, for the record of the milestone; null until an agent was asked.
+    let ended = null;
+    const end = outcome => {
+      ended = outcome;
+      return outcome;
+    };
     const studioId = `studio-${crypto.randomUUID().slice(0, 12)}`;
     const work = path.join(this.getCreateRoot(), studioId);
     const mode = project.mode === '3d' ? '3d' : '2d';
@@ -1218,6 +1483,8 @@ export class AgentOrchestrator {
         request: /玩家数据|players' data/i.test(request)
           ? [request, insightPrompt(liveInsights(dir))].filter(Boolean).join('\n\n')
           : request,
+        ...(topic ? { topic } : {}),
+        step: Boolean(building),
         memoryBrief,
         references: images,
         pinned,
@@ -1233,6 +1500,7 @@ export class AgentOrchestrator {
       if (!ready.ok) return { ok: false, error: ready.message, environment: ready.cause };
       unwatch = this.watchStudio(work, studioId);
       lending = await lendAgentBrowser(work, { game: this.studioPage(studioId) });
+      ended = { ok: false, error: '没有放回游戏' };
       const outcome = await runStudio({
         dir: work,
         task: prepared.task,
@@ -1248,7 +1516,8 @@ export class AgentOrchestrator {
         freshSessions,
         sandboxMode: codexSandboxMode(raw),
         // An edit that builds a milestone writes the tests of its rules; another keeps the tests there are passing.
-        writeTests: Boolean(building),
+        building,
+        writer: writerName(cli),
         // The systems of milestones still to come are not judged when the game plays itself.
         built: Array.isArray(project.plan?.milestones)
           ? [
@@ -1275,21 +1544,23 @@ export class AgentOrchestrator {
       unwatch();
       await lending.close();
       if (!outcome.ok) {
-        return {
+        return end({
           ok: false,
           error: outcome.error,
           signedOut: outcome.signedOut,
           stopped: outcome.stopped,
           environment: outcome.environment
-        };
+        });
       }
       const engineUsed = writerName(cli);
-      if (outcome.unchanged) return { ...outcome, engineUsed, changed: [], slots };
+      if (outcome.unchanged) return end({ ...outcome, engineUsed, changed: [], slots });
       throwIfStopped();
       this.reportProgress(projectId, 'apply', '📦 正在把改动的文件放回游戏…');
       const converted = await this.slimStudioArt(work, projectId);
       throwIfStopped();
       verify?.();
+      // Told of the game as it is right before, with what the creator changed while the agent worked.
+      const content = building ? contentSnapshot(dir) : null;
       const applied = applyStudioEdit({
         dir: work,
         target: dir,
@@ -1308,28 +1579,57 @@ export class AgentOrchestrator {
         }
       });
       const named = applied.slots;
-      // An edit that finishes the game tells the creator what the stores still need of them.
-      return {
+      const changedContent = content ? contentChanges(content, contentSnapshot(dir), { held: pinned }) : '';
+      return end({
         ...outcome,
         ...applied,
         slots: named,
         engineUsed,
-        releaseNote: outcome.complete ? releaseLine(dir) : ''
-      };
+        // An edit that finishes the game tells the creator what the stores still need of them, and whether a run
+        // lasts as long as they were told.
+        releaseNote: outcome.complete ? releaseLine(dir) : '',
+        lengthNote: building ? lengthLine(readStudioPlan(dir), outcome.tests, { whole: outcome.complete }) : '',
+        lazyNote: step ? lazyLine(milestoneOf(dir, step), outcome.tests) : '',
+        // An agent of this computer reviews a milestone; an edit is not reviewed, whoever writes it.
+        ...(step && cli.kind === 'model' ? { unchecked: 'model' } : {}),
+        ...(images.length && this.readsOnlyWords(cli) ? { blind: true } : {}),
+        // What a milestone changed of the content that was there before it, which nobody asked it to.
+        changedContent
+      });
     } catch (error) {
-      if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
+      if (error instanceof BuildStopped) return end({ ok: false, stopped: true, error: error.message });
       // Retrying with another writer could overwrite the creator's intervening balance edit.
       if (error?.code === 'TABLES_CONFLICT' || error?.status === 409) {
-        preserve = true;
+        preserve = path.join(path.dirname(work), CONFLICT_PREFIX + studioId);
+        const kept = `AI 写好的那一份留在 ${preserve}（最多留最近 ${KEPT_CONFLICTS} 份）`;
+        error.message = `${error.message.replace(/。$/, '')}。${kept}`;
         throw error;
       }
-      return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
+      return end({ ok: false, error: '工作区出错：' + (error?.message || String(error)) });
     } finally {
       unwatch();
       await lending.close();
+      // What was asked for the milestone and what came of it stays with the game, however the work ended. That it is
+      // built is written once the project's record says so too (`writeEdit`).
+      if (step && ended) {
+        const record = {
+          number: step.number,
+          title: step.title,
+          milestone: milestoneOf(dir, step),
+          own: Boolean(ended.kept?.own.includes(step.title)),
+          writer: writerName(cli),
+          prompt: request,
+          answer: ended.said || ended.answers?.join('\n'),
+          ok: ended.ok,
+          error: ended.error,
+          checks: ended.ok ? stepChecks(ended) : []
+        };
+        if (ended.ok) ended.stepRecord = record;
+        else writeStepRecord(dir, record);
+      }
       // A browser or an agent that has just let go of the copy may keep it locked a moment on Windows.
       try {
-        if (preserve) fs.renameSync(work, path.join(path.dirname(work), '.wing-conflict-' + studioId));
+        if (preserve) keepConflict(work, preserve);
         else fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
       } catch {}
       this.studioDirs.delete(studioId);
@@ -1385,18 +1685,33 @@ export class AgentOrchestrator {
         detail: outcome.error,
         ...(outcome.signedOut ? { signedOut: true } : {})
       });
+      // What is built of the game stays, to be gone on with: the next agent had begun it anew.
+      if (!progressId && currentBuild()?.checkpoint?.built?.length)
+        refuseWithoutAi(studioAttempts, '按你的描述生成游戏');
     }
 
     // 2. Otherwise the other local agents, then a configured model, answer with the game in one message.
     let written = { attempts: [] };
     if (!spec) {
+      // The pictures reach a local agent as files, and a model as attachments. They are laid out as the game's design
+      // folder is to hold them: one had been handed over as the `reference-1.png` that the words gave to another.
+      const uploads = prepareEditPictures({ attachments });
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-new-game-'));
+      const files = [...referenceFiles(uploads.images, uploads.uses), ...(guided?.designFiles || [])];
+      const wanted = guided?.images && new Set([...uploads.images, ...guided.images]);
+      writeDesignFiles(
+        folder,
+        files.filter(({ file }) => file && (!wanted || wanted.has(file)))
+      );
+      const pictures = designPictures(folder).filter(({ file }) => PICTURE_TYPES[path.extname(file).toLowerCase()]);
       const fullUserPrompt = [
         memoryBrief,
         `创作者灵感简报：\n${brief}`,
         picked.prompt,
         motionDirection(studioMode, picked.animation, brief),
         guided?.prompt || '',
-        attachments.length ? `附带多模态参考素材：${attachments.length} 份` : '',
+        attachedPicturesText(pictures.map(({ file }) => ({ file }))),
+        placingText(pictures),
         '忠实实现创作者描述的题材、核心玩法、操作和其中提到的每个系统，做成一局能从开始玩到结束的小而完整的游戏；描述点名某类游戏或某款游戏时，做出这类游戏应有的系统（规模可以小），不要换成别的玩法，也不要另外叠加描述没有要求的机制（适合的玩法基因写进 genes，由创作者决定是否加入）。title 用创作者的语言给这款游戏起一个贴切的名字，不超过 12 个字。然后直接输出完整可玩的白鹭 ' +
           projectEngineVersion() +
           ' 游戏工程 JSON（含 title, subtitle, controls, summary, gameMjs, tuning, tables, slots, genre, genes）。'
@@ -1405,6 +1720,7 @@ export class AgentOrchestrator {
         .join('\n\n');
       const knowledge = studioGuidance({
         brief,
+        genre: creationGenres(brief)[0],
         mode: studioMode,
         animation: picked.animation,
         engineDir: projectEngineDir('')
@@ -1420,8 +1736,8 @@ export class AgentOrchestrator {
         cliPrompt: `${contract}\n\n${fullUserPrompt}`,
         systemPrompt: contract,
         userPrompt: fullUserPrompt,
-        attachments: [...attachments, ...(guided?.images || []).map(pictureAttachment).filter(Boolean)],
-        images: guided?.images || [],
+        attachments: pictures.map(picture => pictureAttachment(picture.path)).filter(Boolean),
+        images: pictures.map(picture => picture.path),
         accept: parsed =>
           validateGeneratedMjs(parsed.gameMjs) ||
           dimensionProblem(parsed.gameMjs, picked.dimension) ||
@@ -1431,6 +1747,9 @@ export class AgentOrchestrator {
         engine: gameMjsEngineReview(picked.dimension, knowledge),
         cliLabel: name => `💻 正在由本机 ${name} 按你的描述编写游戏（可能需要几分钟）…`,
         llmLabel: name => `✍️ 正在请求主模型 (${name}) 按你的描述编写游戏…`
+      }).finally(() => {
+        uploads.dispose();
+        fs.rmSync(folder, { recursive: true, force: true });
       });
       written.attempts = [...studioPick.skipped, ...studioAttempts, ...written.attempts];
       if (written.parsed) {
@@ -1444,12 +1763,12 @@ export class AgentOrchestrator {
     ]
       .filter(Boolean)
       .join('\n\n');
-    return { spec, studio, written, engineUsed, aiNotice };
+    return { spec, studio, written, engineUsed, aiNotice, blind: Boolean((studio || written).blind) };
   }
 
   async createProjectFromSpark({ brief, attachments = [], choices = {}, guided = null }) {
     const picked = creatorChoices(choices, brief);
-    this.reportProgress(null, 'memory', '🧠 正在读取跨项目品味图谱与多模态参考素材…');
+    this.reportProgress(null, 'memory', '🧠 正在看你以前定下的习惯和这次附的图…');
     this.memory.learnFromUserPrompt(brief);
     const memoryBrief = [
       this.memory.buildAgentMemoryBrief(null),
@@ -1490,7 +1809,9 @@ export class AgentOrchestrator {
       guided,
       engineUsed,
       notice: offlineNotice || aiNotice,
-      offline: Boolean(offlineNotice)
+      offline: Boolean(offlineNotice),
+      template: !made.spec,
+      blind: made.blind
     });
   }
 
@@ -1499,7 +1820,8 @@ export class AgentOrchestrator {
    * or a game written in one message (`spec`) becomes modules; then its `wing.project.json`, its slots with their
    * addresses under the project's id, tuning, tables, layout, the animation the creator picked, the living bible, the
    * first revision, its health and the reply. `adopted` is a studio folder taken up after its build was interrupted
-   * (`adoptStudioFolder`). Returns the project's description, with the notice the creator is given.
+   * (`adoptStudioFolder`), `template` a game of an offline template, which no AI wrote, and `blind` one of a model that
+   * reads only words. Returns the project's description, with the notice the creator is given.
    */
   async mountGame({
     spec,
@@ -1509,8 +1831,10 @@ export class AgentOrchestrator {
     picked,
     guided = null,
     engineUsed,
-    notice: given = '',
+    notice: said = '',
     offline = false,
+    template = false,
+    blind = false,
     adopted = false
   }) {
     this.reportProgress(
@@ -1526,23 +1850,25 @@ export class AgentOrchestrator {
     const projectId = slugifyId(spec.title, 'spark-game');
     const dir = path.join(this.getCreateRoot(), projectId);
     if (studio) {
-      // The agent's folder becomes the game's; the stage stops playing it under its working name.
-      await moveFolder(studio.dir, dir);
+      // The agent's folder becomes the game's; the stage stops playing it under its working name. A build Wing was ended
+      // during may have an agent at work yet, which writes on into the folder it was given: the game is a copy.
+      await moveFolder(studio.dir, dir, adopted ? { tries: 0 } : {});
       this.studioDirs.delete(studio.studioId);
     }
     fs.mkdirSync(path.join(dir, '.wing'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
 
-    const savedAttachments = [];
-    attachments.forEach((att, idx) => {
-      const m = /^data:(image\/(png|jpeg|webp));base64,(.+)$/s.exec(att.dataUrl || '');
-      if (m) {
-        const ext = m[2] === 'jpeg' ? 'jpg' : m[2];
-        const fname = `ref-${idx + 1}.${ext}`;
-        fs.writeFileSync(path.join(dir, 'assets', fname), Buffer.from(m[3], 'base64'));
-        savedAttachments.push(`/games-live/${projectId}/assets/${fname}`);
-      }
-    });
+    // What the creator settled before the game was built. A build taken up after it was interrupted has it in its own
+    // folder, where the music and the document are read back from.
+    const settled = adopted ? { ...settledDesign(dir), ...guided } : guided;
+    // It lies in the game's design folder, which nothing ships, as it was settled, whatever an agent did to its copy.
+    const uploads = prepareEditPictures({ attachments });
+    const given = referenceFiles(uploads.images, uploads.uses);
+    try {
+      writeDesignFiles(dir, [...given, ...(guided?.designFiles || [])]);
+    } finally {
+      uploads.dispose();
+    }
 
     // The code decides what the game is: a 3D game calls wingPlay3d, and its slots are what its code uses them as.
     const code = studio ? spec.code : spec.gameMjs;
@@ -1552,42 +1878,21 @@ export class AgentOrchestrator {
       : await drawnSlots(spec.slots, dir, projectId);
     const slots = reconcileSlots(declared, code, mode, spec.tables);
     const lead = mode === '2d' ? motionLead(slots, code, Boolean(picked.animation)) : undefined;
-    // Prefer the playable lead over decoration. Pictures do not replace 3D models.
-    const pictured = lead && !lead.url ? lead : slots.find(slot => slot.kind === 'sprite2d' && !slot.url);
-    if (pictured && savedAttachments[0]) pictured.url = savedAttachments[0];
     // A guided creation's main character, drawn on a transparent background, stands as a 2D game's main character
-    // unless an animation is to be made for it. An agent that wrote in its own folder was given it to draw from.
+    // unless an animation is to be made for it. An agent that wrote in its own folder copied it in itself, or drew the
+    // character in motion from it; the slot it left empty had stood as a placeholder in the finished game.
     if (
-      !studio &&
       guided?.heroPicture &&
       mode === '2d' &&
       picked.animation !== 'bones' &&
       picked.animation !== 'spine' &&
       picked.animation !== 'frames'
-    ) {
-      const hero = lead ?? slots.find(slot => slot.kind === 'sprite2d');
-      if (hero) {
-        const name = `${hero.id}-design${path.extname(guided.heroPicture) || '.png'}`;
-        fs.copyFileSync(guided.heroPicture, path.join(dir, 'assets', name));
-        Object.assign(hero, { url: `/games-live/${projectId}/assets/${name}`, lastProvider: '分步创作选定的主角设定' });
-      }
-    }
-    // The music a guided creation chose is the game's music, in a slot of its own: it plays where the game plays its
-    // music, or throughout a game that writes none.
-    if (guided?.music) {
-      const name = `theme-bgm${path.extname(guided.music) || '.wav'}`;
-      fs.copyFileSync(guided.music, path.join(dir, 'assets', name));
-      const theme = {
-        id: 'theme-bgm',
-        label: '主题音乐',
-        kind: 'audio_bgm',
-        prompt: guided.musicName || '主题音乐',
-        url: `/games-live/${projectId}/assets/${name}`
-      };
-      const at = slots.findIndex(slot => slot.id === theme.id);
-      if (at >= 0) slots[at] = theme;
-      else slots.push(theme);
-    }
+    )
+      giveHero(slots, lead, guided.heroPicture, dir, projectId, { kept: Boolean(studio) });
+    // A picture they gave is put into the game only when they said that it belongs there: a screenshot of another game
+    // had stood as the hero of every game made from one. An agent in its own folder copies those in itself.
+    const art = studio ? (studio.art ?? picturesInArt(dir)) : placePictures(slots, lead, { dir, projectId, mode });
+    giveTheme(slots, settled, dir, projectId);
 
     const projectMeta = {
       id: projectId,
@@ -1606,7 +1911,7 @@ export class AgentOrchestrator {
       genre: 'custom-spark',
       ...(picked.egs ? { egs: true } : {}),
       // The kind of game, and the gameplay genes the writer found fitting: the workbench offers them to the creator.
-      gameGenre: String(spec.genre || creationGenres(brief)[0] || ''),
+      gameGenre: genreId(spec.genre) || creationGenres(brief)[0] || '',
       genes: readGeneChoice(spec.genes),
       brief,
       controls: spec.controls || '方向键 / WASD 或触屏操作',
@@ -1633,8 +1938,10 @@ export class AgentOrchestrator {
     writeJsonAtomic(path.join(dir, 'layout.json'), { overrides: {}, props: [] });
     // Auto can bind one local lead. It never opts into the optional Spine
     // runtime, changes a running rig or replaces an approved reference.
+    // A character the creator drew or gave is theirs to have animated; the screen they chose says nothing of one.
+    const theirs = (guided?.designFiles || []).some(({ name }) => /^(?:hero|subject|asset|reference)\b/.test(name));
     const automatic =
-      !picked.animation && !adopted && !guided?.heroPicture && !savedAttachments.length && autoBones(lead, brief);
+      !picked.animation && !adopted && !guided?.heroPicture && !theirs && !given.length && autoBones(lead, brief);
     const animation = picked.animation ?? (automatic ? 'bones' : undefined);
     let animationNotice = '',
       animationLine = '';
@@ -1726,23 +2033,15 @@ export class AgentOrchestrator {
       upgradeProjectToModularTs(dir, projectMeta);
     }
 
-    // What a guided creation settled stays with the game: its document and the chosen pictures and music.
-    if (guided?.designFiles?.length) {
-      const designDir = path.join(dir, 'design');
-      fs.mkdirSync(designDir, { recursive: true });
-      for (const { name, file, text } of guided.designFiles) {
-        if (typeof text === 'string') fs.writeFileSync(path.join(designDir, name), text, 'utf8');
-        else if (file && fs.existsSync(file)) fs.copyFileSync(file, path.join(designDir, name));
-      }
-    }
-    const modules = studio
-      ? listSourceModules(dir).join('`, `')
-      : 'src/scenes`, `src/entities`, `src/ui`, `src/systems';
-    const planned = planLines(planRecord(studio));
-    const bibleFacts = `- **原始灵感**：${brief}\n- **核心操作**：${projectMeta.controls}\n${planned.map(line => line + '\n').join('')}- **工程架构**：多模块 TypeScript (\`${modules}\`)\n- **生成引擎**：${engineUsed}\n`;
+    const record = planRecord(studio);
+    const doc = withoutPictures(settled?.doc || '');
+    const facts = [
+      `- **原始灵感**：${brief}`,
+      ...madeFacts({ dir, controls: projectMeta.controls, record, engineUsed })
+    ];
     this.memory.saveBible(
       projectId,
-      `# 《${projectMeta.title}》作品活体设定集\n\n${guided?.doc ? `${guided.doc.trim()}\n\n---\n\n` : ''}${bibleFacts}`
+      `# 《${projectMeta.title}》作品活体设定集\n\n${doc ? `${doc}\n\n---\n\n` : ''}${facts.join('\n')}\n`
     );
     this.memory.saveRevisionSnapshot(projectId, {
       revision: 1,
@@ -1750,7 +2049,7 @@ export class AgentOrchestrator {
       code: bundleModularTsProject(dir),
       tuning: spec.tuning
     });
-    const notice = [given, animationNotice].filter(Boolean).join('\n\n');
+    const notice = [said, animationNotice].filter(Boolean).join('\n\n');
     // What a writer in its own folder went through: the playtests Wing ran and showed it, then what the last one saw,
     // a check of the agent's last change when it made one after the pictures.
     const played = (studio?.playtests || []).filter(round => !round.skipped);
@@ -1779,27 +2078,58 @@ export class AgentOrchestrator {
         [
           spec.summary || '首玩版本已生成。',
           '',
+          // What the creator does next comes first, then what they may want otherwise.
           ...[
-            `- **驱动内核**：${engineUsed}`,
-            workedLine(studio?.worked),
-            ...planned,
-            designLine(studio?.design),
-            testsLine(studio?.tests),
-            balanceLine(studio?.tests),
-            readinessLine(studio?.readiness),
-            studio?.complete ? releaseLine(dir) : '',
-            reviewLine(studio?.review),
-            consistencyLine(studio?.consistency),
-            studio
-              ? studioProjectLine(listSourceModules(dir).length, slots)
-              : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
+            `- **操作**：${projectMeta.controls}`,
+            trialLine(record),
+            // Of what a creator read on the page before the game was built, the plan says only what it took another way.
+            ...decidedLines(record),
+            ...planLines(record),
+            blind ? unseenLine(dir) : '',
+            // A writer that answered in one message was shown the pictures and could put none of them in.
+            !studio && !blind && given.some(({ name }) => !name.startsWith('asset-'))
+              ? template
+                ? '- **你附的图**：离线模板不看图，图留在工程里，换 AI 重新生成时会用到'
+                : '- **你附的图**：AI 看着它们写的，没有直接放进游戏。想让哪张当主角，在「美术与音效」里给主角点「本地上传」换上它'
+              : '',
+            ...artLines(art, slots),
             modelsLine,
             animationLine,
-            voicesLine,
-            playtested,
-            `- **操作**：${projectMeta.controls}`
+            voicesLine
           ].filter(Boolean)
-        ].join('\n')
+        ].join('\n'),
+        // What Wing saw of the game.
+        [
+          playtested,
+          reviewLine(studio?.review) || uncheckedLine(studio?.unchecked),
+          testsLine(studio?.tests),
+          balanceLine(studio?.tests),
+          studio?.plan ? lengthLine(studio.plan, studio.tests, { whole: Boolean(studio.complete) }) : '',
+          lazyLine(
+            (studio?.plan?.milestones || []).filter(({ title }) =>
+              studio.milestones?.some(milestone => milestone?.done && milestone.title === title)
+            ),
+            studio?.tests
+          ),
+          ...keptLines(studio?.kept),
+          consistencyLine(studio?.consistency),
+          readinessLine(studio?.readiness, { complete: Boolean(studio?.complete) }),
+          studio?.complete ? releaseLine(dir) : ''
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        // How it was made, for whoever looks for it.
+        [
+          ...planFacts(record),
+          designLine(studio?.design, record),
+          studio
+            ? studioProjectLine(listSourceModules(dir).length, slots)
+            : '- **模块化工程**：已自动生成 `src/{scenes,entities,ui,systems}/*.ts` + `types/egret7-wing.d.ts`',
+          `- **驱动内核**：${engineUsed}`,
+          workedLine(studio?.worked)
+        ]
+          .filter(Boolean)
+          .join('\n')
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -1825,13 +2155,21 @@ export class AgentOrchestrator {
    */
   async adoptStudioFolder(checkpoint) {
     const dir = checkpoint?.dir;
+    // The plan as Wing last held it: a milestone cut off in its middle may have left another.
+    if (dir && checkpoint.plan) {
+      holdPlan(dir, checkpoint.plan, { step: checkpoint.building || '', done: checkpoint.built || [] });
+    }
     const plan = dir ? readStudioPlan(dir) : null;
     if (!plan)
       throw new WingAiError('BUILD_NOT_RESUMABLE', '这次制作的工作文件夹已经不在，或者还没有计划，无法接着做', []);
     const picked = creatorChoices(checkpoint.choices || {}, checkpoint.brief);
+    // A file of the game that cannot be read is put by, and whoever builds the next step puts it right from there.
+    const broken = putByUnreadable(dir);
     const read = readStudioResult(dir);
     const mode = checkpoint.mode === '3d' ? '3d' : '2d';
-    // A build stopped before the game was written still has its skeleton, which runs: it is taken with its plan.
+    const own = name => readJsonOr(path.join(dir, name));
+    // A build stopped before the game was written still has its skeleton, which runs: it is taken with its plan, and
+    // with the tables, the sliders and the slots its folder has.
     const spec = read.spec ?? {
       title:
         String(checkpoint.brief || '')
@@ -1842,19 +2180,37 @@ export class AgentOrchestrator {
       summary: '',
       genre: '',
       genes: [],
-      tuning: { schemaVersion: 1, parameters: [], presets: [] },
-      tables: {},
-      slots: [],
+      tuning: Array.isArray(own('tuning.json')?.parameters)
+        ? own('tuning.json')
+        : { schemaVersion: 1, parameters: [], presets: [] },
+      tables: own('tables.json') ?? {},
+      slots: own('slots.json')?.slots ?? [],
       code: bundleModularTsProject(dir),
       mode
     };
     const built = new Set(checkpoint.built || []);
+    // What needs no AI is checked, before the creator is told of a game that nobody has looked at.
+    this.reportProgress(null, 'check', '🔎 正在检查接管的部分：引擎接口和规则测试…');
+    const engine = await checkProjectEngineUse(dir);
+    const tests = await runGameTests(dir);
+    throwIfStopped();
     const studio = {
       dir,
       studioId: checkpoint.studioId || path.basename(dir),
       spec,
       plan,
-      milestones: plan.milestones.map(milestone => ({ title: milestone.title, done: built.has(milestone.title) })),
+      // One the build did not come to is not one it failed.
+      milestones: plan.milestones.map(({ title }) =>
+        built.has(title)
+          ? { title, done: true }
+          : title === checkpoint.building
+            ? { title, done: false, error: '做到一半中断了' }
+            : null
+      ),
+      complete: plan.milestones.every(({ title }) => built.has(title)),
+      engineProblems: engine.problems,
+      engineChecked: engine.checked,
+      tests,
       rounds: 0,
       playtests: [],
       answers: [],
@@ -1864,14 +2220,22 @@ export class AgentOrchestrator {
     // The task files and the studio folder go, as when a build finishes; the journal stays with the game.
     finishStudioWorkspace(dir);
     this.studioDirs.set(studio.studioId, dir);
-    const done = studio.milestones.filter(milestone => milestone.done).length;
+    const looked = [engine.checked && '查过引擎接口', tests.files.length && '跑过规则测试'].filter(Boolean).join('、');
+    const notice = [
+      `ℹ️ 这款游戏的制作中途中断了，Wing 接管了工作文件夹里已经做好的部分（计划的 ${plan.milestones.length} 步里完成了 ${plan.milestones.filter(({ title }) => built.has(title)).length} 步）。`,
+      `这部分${looked ? `只${looked}，` : ''}没有试玩，也没有请评审看过。`,
+      broken.length
+        ? `${broken.join('、')} 中断时写坏了，读不出来，先空着；写坏的原文留在工程的 ${UNREAD_DIR} 里，搭下一步时 AI 会照着补回来。`
+        : ''
+    ].join('');
     return this.mountGame({
       spec,
       studio,
       brief: String(checkpoint.brief || ''),
       picked,
+      guided: checkpoint.settled || null,
       engineUsed: checkpoint.engineUsed || 'AI',
-      notice: `ℹ️ 这款游戏的制作中途中断了，Wing 接管了工作文件夹里已经做好的部分（计划的 ${plan.milestones.length} 步里完成了 ${done} 步）。`,
+      notice: [notice, engineNotice(studio)].filter(Boolean).join('\n\n'),
       adopted: true
     });
   }
@@ -1879,11 +2243,13 @@ export class AgentOrchestrator {
   /**
    * Takes up a new game's build that did not finish (`adoptStudioFolder`), then builds on, as 继续搭建 does, the
    * milestones the build was to build (`checkpoint.through`: the core, or the whole game) that are not built yet, one
-   * edit each. A milestone that is not built ends the run; the game keeps what was built. Returns the project.
+   * edit each. The game is the creator's from the moment it is taken up (`onAdopted`), whatever becomes of the steps
+   * after: one that is not built ends the run, and the game keeps what was built. Returns the project.
    */
-  async resumeStudioBuild(checkpoint) {
+  async resumeStudioBuild(checkpoint, { onAdopted = async () => {} } = {}) {
     const adopted = await this.adoptStudioFolder(checkpoint);
     setBuildProject(adopted.id, adopted.title);
+    await onAdopted(adopted);
     const through = Number.isFinite(checkpoint.through)
       ? checkpoint.through
       : creatorChoices(checkpoint.choices || {}).build === 'whole'
@@ -1895,7 +2261,14 @@ export class AgentOrchestrator {
       throwIfStopped();
       const next = nextMilestone(project.plan);
       if (next < 0 || next >= through) break;
-      const out = await this.iterateProject({ projectId: adopted.id, prompt: '继续搭建', milestone: next });
+      const out = await this.iterateProject({ projectId: adopted.id, prompt: '继续搭建', milestone: next }).catch(
+        error => {
+          if (error instanceof BuildStopped || !(error instanceof Error)) throw error;
+          const done = project.plan.milestones.filter(step => step.done).length;
+          error.message = `游戏已经建好${done ? `，做好了前 ${done} 步` : ''}。${error.message}`;
+          throw error;
+        }
+      );
       last = out;
       project = out.project;
       // A milestone the edit did not build is not asked for again in this run.
@@ -1905,27 +2278,61 @@ export class AgentOrchestrator {
   }
 
   /**
+   * Reads what `request`, one of the director's desk, asks for on the game's roadmap (`stepAsked`), and puts it there:
+   * the step to build, as its card does for「继续搭建」, or the edit it comes to when that step is built. When there is
+   * nothing to build, or nobody to build it, the creator is told so in the game's chat, and nothing is changed: resolves
+   * with what an edit does, `answered`. Null for a request to go on with, which is read once (`stepRead`).
+   */
+  askStep(request) {
+    if (request.stepRead) return null;
+    request.stepRead = true;
+    const { projectId, prompt, milestone = null, words = '', marks, selectedEntity, attachments } = request;
+    const dir = this.resolveDir(projectId);
+    const project = readJsonOr(path.join(dir, 'wing.project.json'), {});
+    const more = Boolean(marks || selectedEntity || attachments?.length);
+    const found = stepAsked(project.plan, { prompt, milestone, words, more });
+    if (found.prompt !== undefined) Object.assign(request, { prompt: found.prompt, words: '', milestone: null });
+    else if (found.milestone !== undefined) Object.assign(request, found);
+    const nobody =
+      found.milestone !== undefined && this.byok.getPublicStatus().preferredBrain === 'builtin-synth'
+        ? '搭建步骤要由 AI 来写代码，现在用的是内置模式，只能调手感，所以这次没有动游戏。请在「AI 模型中心」换成 Codex、Claude Code 或一个模型，再点「搭建这一步」。'
+        : '';
+    const answer = found.answer || nobody;
+    if (!answer) return null;
+    this.memory.appendChatMessage(projectId, { role: 'user', text: [prompt, words].filter(Boolean).join('\n') });
+    return {
+      project,
+      tuning: readJsonOr(path.join(dir, 'tuning.json'), {}),
+      assistantMessage: this.memory.appendChatMessage(projectId, { role: 'assistant', text: answer }),
+      protectedKeys: [],
+      learnedTraits: [],
+      patchedFiles: [],
+      engineUsed: '',
+      answered: true
+    };
+  }
+
+  /**
    * Changes a game as the creator asks. `marks` are what the creator drew on the paused stage (`readCanvasMarks`):
    * the AI is shown the marked frame and told what each pin says. The picture, and each picture the creator attached,
    * reach a local agent as files that are removed once the edit is written. A request such as「重新生成这个游戏」, with
    * nothing marked, picked or attached, makes the game anew (`regenerateProject`).
    */
-  async iterateProject({ attachments = [], marks = null, ...request }) {
+  async iterateProject(asked) {
+    const told = asked.geneTrial ? null : this.askStep(asked);
+    if (told) return told;
+    const { attachments = [], marks = null, ...request } = asked;
     const again = !request.geneTrial && regenerationOf({ ...request, marks, attachments });
     if (again) return this.regenerateProject({ projectId: request.projectId, prompt: request.prompt, ...again });
-    // 「继续搭建」asks for the next milestone of the game's plan, as its roadmap card does.
-    if (!request.geneTrial && !Number.isInteger(request.milestone) && !marks && nextStepRequest(request.prompt)) {
-      let plan = null;
-      try {
-        plan = JSON.parse(
-          fs.readFileSync(path.join(this.resolveDir(request.projectId), 'wing.project.json'), 'utf8')
-        ).plan;
-      } catch {}
-      if (nextMilestone(plan) >= 0) request.milestone = nextMilestone(plan);
-    }
     const pictures = prepareEditPictures({ marks, attachments });
     try {
-      return await this.writeEdit({ ...request, marks, attachments: pictures.attachments, images: pictures.images });
+      return await this.writeEdit({
+        ...request,
+        marks,
+        attachments: pictures.attachments,
+        images: pictures.images,
+        uses: pictures.uses
+      });
     } finally {
       pictures.dispose();
     }
@@ -1933,7 +2340,8 @@ export class AgentOrchestrator {
 
   /**
    * Writes an edit. With `milestone`, the index of a milestone of the game's plan not yet built, the request is that
-   * milestone as the plan describes it (`milestoneEditRequest`), and the plan records it as built once written.
+   * milestone as the plan describes it (`milestoneEditRequest`) with what the creator says of it (`words`), and the
+   * plan records it as built once written.
    */
   async writeEdit({
     projectId,
@@ -1942,18 +2350,26 @@ export class AgentOrchestrator {
     selectedEntity = null,
     attachments = [],
     images = [],
+    uses = [],
     sparkId = null,
     marks = null,
-    milestone = null
+    milestone = null,
+    words = ''
   }) {
     const dir = this.resolveDir(projectId);
     const isModular = fs.existsSync(path.join(dir, 'src', 'main.ts'));
 
-    this.reportProgress(projectId, 'memory', '🧠 正在加载四层活体记忆、作品设定集与 📌 锁定手感参数…');
+    this.reportProgress(projectId, 'memory', '🧠 正在看这个游戏定下的内容、最近的修改和你锁定的手感…');
     const identity = projectKey({ id: projectId, dir });
     const verify = () => {
       if (projectKey({ id: projectId, dir: this.resolveDir(projectId) }) !== identity)
         throw Object.assign(new Error('工作区已切换，未提交候选。'), { code: 'PROJECT_CONFLICT', status: 409 });
+      // Before any file of it goes back: another agent, over MCP, may have written the game anew since.
+      if ((JSON.parse(projectBytes(dir, 'wing.project.json')).revision || 1) !== baseline)
+        throw Object.assign(new Error('制作期间游戏换到了别的版本，未提交候选。'), {
+          code: 'PROJECT_CONFLICT',
+          status: 409
+        });
     };
     const initial = readProject(dir, () => ({
       meta: projectBytes(dir, 'wing.project.json'),
@@ -1962,39 +2378,41 @@ export class AgentOrchestrator {
       bundled: isModular ? bundleModularTsProject(dir) : null
     }));
     const project = JSON.parse(initial.meta);
+    if (project.plan) project.plan = titledPlan(project.plan);
     const currentTuning = JSON.parse(initial.tuning);
     const currentCode = initial.bundled ?? initial.code.toString('utf8');
 
     // A milestone of the game's plan is asked for as the plan describes it, from plan.json when the game has it.
     const step = Number.isInteger(milestone) ? project.plan?.milestones?.[milestone] : null;
+    const building = step && !step.done ? { ...step, number: milestone + 1 } : null;
+    // What the AI is asked: the milestone, the creator's words, then what the marks on the stage say. A writer that
+    // answers with patches is asked for less of a milestone (`milestoneEditRequest`), and what looks the guides and the
+    // modules up by words is given the few that say what it is about.
     let stepRequest = '';
-    if (step && !step.done) {
-      const written = readStudioPlan(dir);
-      const at = written ? written.milestones.findIndex(entry => entry.title === step.title) : -1;
-      stepRequest =
-        at >= 0
-          ? milestoneEditRequest(written, at)
-          : milestoneEditRequest(
-              {
-                systems: project.plan.systems || [],
-                milestones: project.plan.milestones.map(entry => ({
-                  title: entry.title,
-                  build: entry.build || '',
-                  systems: entry.systems || []
-                }))
-              },
-              milestone
-            );
+    let patchRequest = '';
+    let topic = '';
+    if (building) {
+      const read = readStudioPlan(dir);
+      const at = read ? read.milestones.findIndex(entry => entry.title === step.title) : -1;
+      const plan = at >= 0 ? read : { ...project.plan, systems: project.plan.systems || [] };
+      const index = at >= 0 ? at : milestone;
+      const open = openProblems(readHealthRecord(dir));
+      stepRequest = milestoneEditRequest(plan, index, { dir, open });
+      patchRequest = milestoneEditRequest(plan, index, { dir, open, patch: true });
+      topic = [stepTopic(plan.milestones[index]), words].filter(Boolean).join('\n');
     }
-    // What the AI is asked: the creator's words, then what the marks on the stage say.
-    const instruction = [stepRequest ? `${stepRequest}\n\nThe creator's words: ${prompt}` : prompt, markedPrompt(marks)]
-      .filter(Boolean)
-      .join('\n\n');
+    const said = building ? words : prompt;
+    const asked = [
+      building && said
+        ? `The creator played what is built and says this. Where the card says otherwise, it is what counts: ${said}`
+        : said,
+      markedPrompt(marks)
+    ];
+    const instruction = [stepRequest, ...asked].filter(Boolean).join('\n\n');
+    const patchInstruction = [patchRequest, ...asked].filter(Boolean).join('\n\n');
     const notes = markNotes(marks);
     // Generated suggestions do not describe the creator’s enduring preferences.
-    const learnedTraits = geneTrial
-      ? []
-      : this.memory.learnFromUserPrompt([prompt, ...notes].filter(Boolean).join('\n'));
+    const learnedTraits = geneTrial ? [] : this.memory.learnFromUserPrompt([said, ...notes].filter(Boolean).join('\n'));
     const memoryBrief = this.memory.buildAgentMemoryBrief(projectId);
 
     const existingRevs = this.memory.getRevisions(projectId);
@@ -2015,15 +2433,52 @@ export class AgentOrchestrator {
     const staged = Object.create(null);
     let stagedSources;
     let tuningBase = initial.tuning;
+    // What the creator changed while the AI worked and the AI changed too, which is as they have it.
+    let yours = [];
     let engineUsed = isModular ? 'Wing 模块化局部 Diff 补丁引擎' : 'Wing 实时因果增量引擎';
     const status = this.byok.getPublicStatus();
     const localClis = this.byok.resolveLocalClis();
     let aiNotice = '';
+    // Whether a model that reads only words answered in one message; one in its own folder says so in its reply.
+    let blind = false;
+    // The pictures the creator settled the game with, for a writer that is shown them and cannot open its folder.
+    const settledPictures = building
+      ? picturesShown(dir, SETTLED_PICTURES).filter(({ file }) => PICTURE_TYPES[path.extname(file).toLowerCase()])
+      : [];
+    const shown = {
+      images: [...images, ...settledPictures.map(picture => picture.path)],
+      attachments: [...attachments, ...settledPictures.map(picture => pictureAttachment(picture.path)).filter(Boolean)]
+    };
+    const picturesTold = attachedPicturesText([
+      ...images.map((file, at) => ({ file: path.basename(file), use: uses[at] })),
+      ...settledPictures.map(({ file }) => ({ file }))
+    ]);
 
     // 1. Codex and Claude Code change a copy of a modular game as developers do, and see it played.
     const studioPick = isModular ? this.studioClis(status, localClis) : { all: [], clis: [], skipped: [] };
     const studioAttempts = [];
     let studioEdit = null;
+    const work = building ? `搭建第 ${building.number} 步「${building.title}」` : '按你的要求修改游戏';
+    // A step written in patches is told what its way of writing leaves unchecked.
+    const unchecked = uncheckedLine('patch', {
+      off:
+        isModular &&
+        (this.byok.loadRawConfig?.() || {}).studio === false &&
+        localClis.some(cli => STUDIO_AGENTS.includes(cli.id))
+    });
+    /** Keeps what the writers that answer in one message were asked for a step none of them wrote. */
+    const keepAsked = attempts => {
+      if (!building || !attempts.length) return;
+      writeStepRecord(dir, {
+        number: building.number,
+        title: building.title,
+        milestone: milestoneOf(dir, building),
+        writer: attempts.at(-1).name,
+        prompt: patchInstruction,
+        ok: false,
+        error: attempts.map(attempt => `${attempt.name}：${attempt.detail}`).join('；')
+      });
+    };
     const agentIntent = {};
     const request = [
       instruction,
@@ -2042,10 +2497,11 @@ export class AgentOrchestrator {
         dir,
         project,
         request,
+        topic,
         images,
         memoryBrief,
         pinned: this.memory.getPins(projectId).map(pin => pin.key),
-        building: step && !step.done ? step.title : null
+        step: building
       });
       if (outcome.ok) {
         studioEdit = outcome;
@@ -2063,7 +2519,8 @@ export class AgentOrchestrator {
 
     if (studioEdit) {
       const code = bundleModularTsProject(dir);
-      if (!studioEdit.unchanged) {
+      // A last milestone that was there before changes nothing, and the whole game is checked all the same.
+      if (!studioEdit.unchanged || studioEdit.tests) {
         recordBuild(dir, { kind: 'edit', engineUsed: studioEdit.engineUsed, outcome: studioEdit });
       }
       let tuning = currentTuning;
@@ -2072,13 +2529,16 @@ export class AgentOrchestrator {
         tuning = JSON.parse(tuningBase);
       } catch {}
       patchedFiles = studioEdit.changed;
+      yours = studioEdit.yours || [];
       result = {
-        summary: studioEditReply(studioEdit),
+        summary: studioEditReply({ ...studioEdit, slots: readJsonOr(path.join(dir, 'slots.json'))?.slots }),
         revisionSummary: studioEdit.answers?.[0],
         tuning,
         gameMjs: code,
         keepBridge: true,
-        unchanged: Boolean(studioEdit.unchanged)
+        unchanged: Boolean(studioEdit.unchanged),
+        // An earlier milestone had brought all of this one: nothing changed, and it is built.
+        already: Boolean(studioEdit.already)
       };
       engineUsed = studioEdit.engineUsed;
       aiNotice = [fallbackNotice({ parsed: true, attempts: studioAttempts, engineUsed }), engineNotice(studioEdit)]
@@ -2101,7 +2561,7 @@ export class AgentOrchestrator {
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, content, { flag: 'wx' });
       }
-      const retrieved = retrieveRelevantModules(sandbox, instruction, selectedEntity || pinnedEntity(marks));
+      const retrieved = retrieveRelevantModules(sandbox, topic || instruction, selectedEntity || pinnedEntity(marks));
       this.reportProgress(
         projectId,
         'retrieve',
@@ -2115,13 +2575,14 @@ export class AgentOrchestrator {
         `检索命中的相关模块源码：\n` +
           retrieved.selectedFiles.map(f => `### ${f.path}\n\`\`\`ts\n${f.content}\n\`\`\``).join('\n\n'),
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
-        `用户迭代指令：\n${instruction}`
+        picturesTold,
+        `用户迭代指令：\n${patchInstruction}`
       ]
         .filter(Boolean)
         .join('\n\n');
 
       // An edit answers for what it changes: problems the project had before it are not its to repair.
-      const knowledge = editGuide(dir, project, instruction);
+      const knowledge = editGuide(dir, project, topic || instruction);
       const engineBefore = new Set((await checkProjectEngineUse(sandbox)).problems.map(engineProblemKey));
       const written = await runAiAttempts({
         byok: this.byok,
@@ -2134,8 +2595,7 @@ export class AgentOrchestrator {
         cwd: sandbox,
         systemPrompt: forEngine(MODULAR_PATCH_CONTRACT, dir) + knowledge,
         userPrompt: modularPrompt,
-        attachments,
-        images,
+        ...shown,
         accept: parsed => {
           if (!parsed?.patches?.length) return '没有返回模块补丁';
           const pOut = applySurgicalPatches(sandbox, parsed.patches);
@@ -2183,7 +2643,10 @@ export class AgentOrchestrator {
         result = {
           summary: [
             written.parsed.summary || `已局部热更新 ${files.join(', ')}`,
-            `Wing 已把补丁写进 ${files.length} 个模块（见下方）${written.engineChecked ? '，并按白鹭引擎 7 的类型声明检查过' : ''}；这种修改方式不会在浏览器里试玩。`
+            `Wing 已把补丁写进 ${files.length} 个模块（见下方）${written.engineChecked ? '，并按白鹭引擎 7 的类型声明检查过' : ''}${
+              // Of a milestone, the reply says what was not checked in a line of its own (`uncheckedLine`).
+              building ? '' : '；这种修改方式不会在浏览器里试玩'
+            }。`
           ].join('\n\n'),
           revisionSummary: written.parsed.summary,
           tuning: written.parsed.tuning || currentTuning,
@@ -2191,11 +2654,21 @@ export class AgentOrchestrator {
           keepBridge: true
         };
         engineUsed = `${written.engineUsed} (局部 Diff 补丁)`;
+        blind = Boolean(written.blind);
         aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
       } else {
         // A change the creator stopped is not applied, not even the built-in one.
         throwIfStopped();
-        refuseWithoutAi(written.attempts, '按你的要求修改游戏');
+        keepAsked(written.attempts);
+        refuseWithoutAi(written.attempts, work);
+        // A step of the roadmap is code to write: a number moved in its place had been told as the change made.
+        if (building) {
+          throw new WingAiError(
+            'AI_UNAVAILABLE',
+            '搭建这一步要由 AI 完成，现在没有可用的 AI。请在「AI 模型中心」连接 Codex、Claude Code 或模型 API 后再试。',
+            []
+          );
+        }
         if (geneTrial)
           throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
@@ -2231,13 +2704,14 @@ export class AgentOrchestrator {
         selectedEntity ? `用户在暂停的舞台上点选的目标对象：${JSON.stringify(selectedEntity)}` : '',
         `当前 tuning.json：\n${JSON.stringify(currentTuning, null, 2)}`,
         `当前 game.mjs：\n\`\`\`js\n${currentCode}\n\`\`\``,
-        `用户的修改与升维指令：\n${instruction}`,
+        picturesTold,
+        `用户的修改与升维指令：\n${patchInstruction}`,
         '只做用户要求的修改，不要顺手加入没有要求的机制；在不破坏已有核心循环与所有 @pinned 锁定参数的前提下完成修改，返回完整 JSON（包含 summary, gameMjs, tuning）。'
       ]
         .filter(Boolean)
         .join('\n\n');
 
-      const knowledge = editGuide(dir, project, instruction);
+      const knowledge = editGuide(dir, project, topic || instruction);
       const engineBefore = (await checkGameEngineUse(currentCode, { title: project.title, mode: project.mode }))
         .problems;
       const written = await runAiAttempts({
@@ -2250,8 +2724,7 @@ export class AgentOrchestrator {
         cliPrompt: `${forEngine(EGRET7_SYSTEM_CONTRACT, dir)}${knowledge}\n\n${editPrompt}`,
         systemPrompt: forEngine(EGRET7_SYSTEM_CONTRACT, dir) + knowledge,
         userPrompt: editPrompt,
-        attachments,
-        images,
+        ...shown,
         accept: parsed => validateGeneratedMjs(parsed.gameMjs),
         engine: gameMjsEngineReview(project.mode, knowledge, engineBefore),
         cliLabel: name => `💻 正在通过本机 ${name} 增量重构 game.mjs…`,
@@ -2260,11 +2733,21 @@ export class AgentOrchestrator {
       if (written.parsed) {
         result = written.parsed;
         engineUsed = written.engineUsed;
+        blind = Boolean(written.blind);
         aiNotice = [fallbackNotice(written), engineNotice(written)].filter(Boolean).join('\n\n');
       } else {
         // A change the creator stopped is not applied, not even the built-in one.
         throwIfStopped();
-        refuseWithoutAi(written.attempts, '按你的要求修改游戏');
+        keepAsked(written.attempts);
+        refuseWithoutAi(written.attempts, work);
+        // A step of the roadmap is code to write: a number moved in its place had been told as the change made.
+        if (building) {
+          throw new WingAiError(
+            'AI_UNAVAILABLE',
+            '搭建这一步要由 AI 完成，现在没有可用的 AI。请在「AI 模型中心」连接 Codex、Claude Code 或模型 API 后再试。',
+            []
+          );
+        }
         if (geneTrial)
           throw new WingAiError('AI_UNAVAILABLE', '试做玩法需要连接能改写代码的 Agent。可先复制试做说明。', []);
         this.reportProgress(projectId, 'surgical', '⚡ 没有可用的 AI，正在应用内置的参数调整…');
@@ -2281,7 +2764,17 @@ export class AgentOrchestrator {
       }
     }
 
-    this.reportProgress(projectId, 'guard', '🛡️ 正在执行 @pinned 锁定参数数学级保护与舞台热重载…');
+    this.reportProgress(projectId, 'guard', '🛡️ 正在放回你锁定的手感，并更新舞台…');
+
+    // A slider the creator moved while a patch was being written stays where they left it.
+    const sliders = projectBytes(dir, 'tuning.json');
+    if (!studioEdit && !sliders.equals(tuningBase)) {
+      const read = [tuningBase, sliders].map(bytes => JSON.parse(bytes));
+      const moved = new Set();
+      result.tuning = mergeTuning(...read, result.tuning || currentTuning, label => moved.add(label));
+      tuningBase = sliders;
+      yours = [...moved];
+    }
 
     // ENFORCE MATHEMATICAL @pinned GUARD!
     const { tuningDoc: guardedTuning, protectedKeys } = this.memory.enforcePinsOnTuning(
@@ -2291,13 +2784,17 @@ export class AgentOrchestrator {
 
     // An agent that changed no file makes no new revision. A milestone written by an AI is built; the plan follows what
     // the edit made of plan.json.
-    const built = Boolean(stepRequest) && !result.unchanged && !result.offline;
-    const plan = result.unchanged ? project.plan : refreshedPlan(dir, project.plan, built ? step.title : '');
+    const built = Boolean(building) && !result.offline && (!result.unchanged || result.already);
+    const plan = result.unchanged && !built ? project.plan : refreshedPlan(dir, project.plan, built ? step.title : '');
     const nextRev = result.unchanged ? baseline : this.memory.nextRevision(projectId, baseline);
+    // What the creator changed of the project meanwhile, as its name, stays: the milestone is in the game by now, and
+    // refused for a new name it was in the game and not on the roadmap.
+    const record = projectBytes(dir, 'wing.project.json');
+    const current = JSON.parse(record);
     const nextMeta = result.unchanged
-      ? project
+      ? { ...current, ...(plan ? { plan } : {}) }
       : {
-          ...project,
+          ...current,
           ...(plan ? { plan } : {}),
           revision: nextRev,
           updatedAt: new Date().toISOString()
@@ -2305,21 +2802,62 @@ export class AgentOrchestrator {
 
     if (!result.unchanged) {
       verify();
+      // The bible is told to whoever builds the next step, beside the plan: what it says of the game is as the plan is.
+      const bible = projectBytes(dir, '.wing/bible.md')?.toString('utf8');
+      const told =
+        bible &&
+        bibleNow(bible, {
+          title: nextMeta.title,
+          facts: madeFacts({
+            dir,
+            controls: nextMeta.controls,
+            record: nextMeta.plan,
+            engineUsed: nextMeta.synthesizedBy || engineUsed
+          })
+        });
       const { before, after } = this.memory.planRevisionSnapshot(projectId, {
         revision: nextRev,
         summary: result.revisionSummary || result.summary || (prompt || notes.join('；')).slice(0, 40),
         code: result.gameMjs,
         tuning: guardedTuning,
-        sourceFiles: stagedSources
+        sourceFiles: stagedSources,
+        project: nextMeta,
+        bible: told
       });
       const changes = {
         ...(!result.keepBridge ? { 'game.mjs': { before: initial.code, after: result.gameMjs } } : {}),
         ...staged,
         'tuning.json': { before: tuningBase, after: projectJson(guardedTuning) },
+        ...(told !== bible ? { '.wing/bible.md': { before: bible, after: told } } : {}),
         '.wing/revisions.json': { before, after },
-        'wing.project.json': { before: initial.meta, after: projectJson(nextMeta) }
+        'wing.project.json': { before: record, after: projectJson(nextMeta) }
       };
       commitAgentEdit(dir, { kind: 'iterate', agentIntent, changes, verify });
+    } else if (built) {
+      verify();
+      writeJsonAtomic(path.join(dir, 'wing.project.json'), nextMeta);
+    }
+    if (studioEdit?.stepRecord) writeStepRecord(dir, studioEdit.stepRecord);
+    // Patches are checked as code alone, and one may break a rule that an earlier step brought: the game's own tests
+    // tell, and need no AI.
+    let tests = null;
+    if (!studioEdit && !result.offline && isModular) {
+      this.reportProgress(projectId, 'check', '🧪 正在跑游戏自己的规则测试…');
+      tests = await runGameTests(dir);
+      recordBuild(dir, { kind: 'edit', engineUsed, outcome: { tests } });
+    }
+    const tested = tests?.files.length ? testsLine(tests) : '';
+    if (built && !studioEdit) {
+      writeStepRecord(dir, {
+        number: building.number,
+        title: building.title,
+        milestone: milestoneOf(dir, building),
+        writer: engineUsed,
+        prompt: patchInstruction,
+        answer: result.revisionSummary || result.summary,
+        ok: true,
+        checks: [tested, unchecked].filter(Boolean)
+      });
     }
 
     if (sparkId) {
@@ -2331,11 +2869,20 @@ export class AgentOrchestrator {
       // Where the game stands on its plan, and what comes next.
       extraNotes.push(
         [
-          `🧱 第 ${milestone + 1} 步「${step.title}」已搭建。`,
-          ...planLines(plan).filter(line => !line.startsWith('- **规模**') && !line.startsWith('- **系统**'))
-        ].join('\n')
+          `🧱 第 ${milestone + 1} 步「${step.title}」${result.unchanged ? '前面已经做好，这次没有改动，在路线图上记为做完。' : '已搭建。'}`,
+          trialLine(plan, step.title),
+          ...planLines(plan, {
+            // Undone in one go, the pictures, the tables and the roadmap go back with the code; a rollback leaves some.
+            undo: !result.unchanged && agentChange(dir)?.direction === 'undo'
+          }),
+          ...(studioEdit ? [] : [tested, unchecked])
+        ]
+          .filter(Boolean)
+          .join('\n')
       );
-    }
+    } else if (tested) extraNotes.push(tested);
+    if (yours.length) extraNotes.push(yoursLine(yours));
+    if (blind && images.length) extraNotes.push(blindLine('说一遍'));
     if (protectedKeys.length) {
       extraNotes.push(`🛡️ 已自动守护人工锁定参数不被改写：\`${protectedKeys.join(', ')}\``);
     }
@@ -2360,7 +2907,7 @@ export class AgentOrchestrator {
       text: [
         selectedEntity ? `[🎯 指向 ${selectedEntity.label}]` : '',
         marked,
-        [prompt, ...notes].filter(Boolean).join('\n')
+        [prompt, prompt.includes(words) ? '' : words, ...notes].filter(Boolean).join('\n')
       ]
         .filter(Boolean)
         .join(' ')
@@ -2559,13 +3106,30 @@ export class AgentOrchestrator {
       .getChatHistory(projectId)
       .filter(message => message.role === 'user')
       .map(message => String(message.text || '').trim())
-      .filter(text => text && text !== project.brief && !regenerateRequest(text) && !nextStepRequest(text))
+      // Of a request for the next step, what else they said is theirs; the step itself was the old plan's.
+      .map(text => stepRequest(text)?.words ?? regenerateRequest(text)?.extra ?? text)
+      .filter(text => text && text !== project.brief)
       .slice(-12);
+    // What they put on the roadmap of the old game, and what they took off it, they never said in the chat.
+    const { aside = [], added: put = [] } = project.plan ?? project.roadmapWishes ?? {};
+    const added = put.filter(step => !aside.some(one => one.title === step.title));
+    const ofRoadmap = (says, steps) =>
+      steps.length
+        ? `${says}：\n${steps
+            .slice(0, 12)
+            .map(
+              ({ title, build }) => `- ${title}${build && build !== title ? `：${String(build).slice(0, 200)}` : ''}`
+            )
+            .join('\n')}`
+        : '';
     const brief = [
       project.brief || project.title,
+      project.brief ? `这款游戏现在叫《${project.title}》，新版本沿用这个名字。` : '',
       asked.length
         ? `创作者之后提过这些修改，新版本也要做到：\n${asked.map(text => '- ' + text.slice(0, 200)).join('\n')}`
         : '',
+      ofRoadmap('创作者自己在路线图里加过这些，新版本也要做到', added),
+      ofRoadmap('创作者把路线图里的这些收了起来，新版本先不做', aside),
       extra ? `这次重新生成时，创作者补充：${extra}` : ''
     ]
       .filter(Boolean)
@@ -2576,7 +3140,9 @@ export class AgentOrchestrator {
       build: project.build
     });
 
-    const made = await this.writeNewGame({ brief, picked, memoryBrief, progressId: projectId });
+    // What the creator settled before the game was built holds for the new one too.
+    const settled = settledDesign(dir);
+    const made = await this.writeNewGame({ brief, picked, guided: settled, memoryBrief, progressId: projectId });
     if (!made.spec) {
       refuseWithoutAi(made.written.attempts, '重新生成游戏');
       throw new WingAiError(
@@ -2593,20 +3159,35 @@ export class AgentOrchestrator {
     fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
     let declared;
-    // The old game's plan goes with its modules; the new game brings its own, if it has one.
-    fs.rmSync(path.join(dir, 'plan.json'), { force: true });
+    // The old game's plan, design, tests and the record of its milestones go with its modules; the new game brings its
+    // own, if it has them. The old tests had stayed, and failed for modules that were no longer there.
+    for (const name of ['plan.json', 'design.md', 'tests', STEPS_DIR]) {
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    }
     if (studio) {
-      for (const name of ['src', 'assets', 'types']) {
+      for (const name of ['src', 'assets', 'types', 'tests', STEPS_DIR]) {
         if (fs.existsSync(path.join(studio.dir, name))) {
           fs.cpSync(path.join(studio.dir, name), path.join(dir, name), { recursive: true });
         }
       }
-      for (const name of ['tsconfig.json', 'game.mjs', 'wing.game.json', 'plan.json']) {
+      for (const name of ['tsconfig.json', 'game.mjs', 'wing.game.json', 'plan.json', 'design.md']) {
         if (fs.existsSync(path.join(studio.dir, name)))
           fs.copyFileSync(path.join(studio.dir, name), path.join(dir, name));
       }
-      // The journal of the old game goes with it; the new game brings its own, if it has one.
+      // The store page is the new game's; the ids and the link only the creator gives stay as they were.
+      const page = path.join(studio.dir, RELEASE_FILE);
+      if (fs.existsSync(page)) {
+        const kept = path.join(dir, RELEASE_FILE);
+        writeFileDurable(
+          kept,
+          mergeAgentRelease(fs.readFileSync(page, 'utf8'), fs.existsSync(kept) ? fs.readFileSync(kept, 'utf8') : null),
+          { keepPrevious: false }
+        );
+      }
+      // The journal of the old game goes with it, and what of it could not be read; the new game brings its own journal,
+      // if it has one.
       fs.rmSync(path.join(dir, JOURNAL_FILE), { force: true });
+      fs.rmSync(path.join(dir, UNREAD_DIR), { recursive: true, force: true });
       if (fs.existsSync(path.join(studio.dir, JOURNAL_FILE))) {
         fs.mkdirSync(path.dirname(path.join(dir, JOURNAL_FILE)), { recursive: true });
         fs.copyFileSync(path.join(studio.dir, JOURNAL_FILE), path.join(dir, JOURNAL_FILE));
@@ -2623,23 +3204,46 @@ export class AgentOrchestrator {
     const code = studio ? spec.code : spec.gameMjs;
     const mode = String(code).includes('wingPlay3d') ? '3d' : '2d';
     const slots = reconcileSlots(declared, code, mode, spec.tables);
+    // The pictures the creator settled the game with go into the new one as they went into the old.
+    let art = studio?.art;
+    if (!studio) {
+      const lead = mode === '2d' ? motionLead(slots, code, false) : undefined;
+      const hero = designPictures(dir).find(({ name }) => name === 'hero');
+      const { hasTransparentEdges } = await import('./guided-creation.mjs');
+      if (mode === '2d' && hero && hasTransparentEdges(hero.path)) giveHero(slots, lead, hero.path, dir, projectId);
+      art = placePictures(slots, lead, { dir, projectId, mode });
+    }
+    giveTheme(slots, settled, dir, projectId);
     const tables = spec.tables && typeof spec.tables === 'object' && !Array.isArray(spec.tables) ? spec.tables : {};
     const { tuningDoc, protectedKeys } = this.memory.enforcePinsOnTuning(
       projectId,
       spec.tuning ?? { schemaVersion: 1, parameters: [], presets: [] }
     );
     const nextRev = this.memory.nextRevision(projectId, project.revision);
-    const { plan: _oldPlan, ...kept } = project;
+    // The name and the engine are as the creator has them now: they may have changed them while the game was made anew.
+    const { plan: _oldPlan, roadmapWishes: _oldWishes, ...kept } = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    // What the creator put on the roadmap and took off it is theirs, and holds for the next game made of this one too.
+    const roadmap = planRecord(studio);
+    const plan = roadmap && {
+      ...roadmap,
+      ...(added.length ? { added } : {}),
+      ...(aside.length
+        ? { aside: aside.filter(step => !roadmap.milestones.some(({ title }) => title === step.title)) }
+        : {})
+    };
     const nextMeta = {
       ...kept,
       subtitle: spec.subtitle || project.subtitle,
       controls: spec.controls || project.controls,
       mode,
-      gameGenre: String(spec.genre || project.gameGenre || ''),
+      gameGenre: genreId(spec.genre) || project.gameGenre || '',
       genes: readGeneChoice(spec.genes),
       synthesizedBy: engineUsed,
       ...(studio ? { playtestRounds: studio.rounds } : {}),
-      ...(planRecord(studio) ? { plan: planRecord(studio) } : {}),
+      // A game written in one answer has no roadmap to hold them, and they wait for the next one made anew.
+      ...(plan ? { plan } : added.length || aside.length ? { roadmapWishes: { added, aside } } : {}),
+      // Going back to a revision from before takes back what was made anew: the plan, the layout and the store page too.
+      remadeAt: nextRev,
       revision: nextRev,
       updatedAt: new Date().toISOString()
     };
@@ -2650,6 +3254,14 @@ export class AgentOrchestrator {
     writeJsonAtomic(path.join(dir, 'layout.json'), { overrides: {}, props: [] });
     writeJsonAtomic(metaPath, nextMeta);
     if (!studio) upgradeProjectToModularTs(dir, nextMeta);
+    // What the bible says of how the game is made was the old game's; what the creator wrote in it stays.
+    this.memory.saveBible(
+      projectId,
+      bibleWith(
+        this.memory.getBible(projectId),
+        madeFacts({ dir, controls: spec.controls || project.controls, record: roadmap, engineUsed })
+      )
+    );
 
     this.memory.saveRevisionSnapshot(projectId, {
       revision: nextRev,
@@ -2657,15 +3269,23 @@ export class AgentOrchestrator {
       code: bundleModularTsProject(dir),
       tuning: tuningDoc
     });
+    forgetHealth(dir);
+    if (studio) recordBuild(dir, { kind: 'create', engineUsed, outcome: studio });
     const notice = made.aiNotice;
     const from = [
       '游戏最初的描述',
       asked.length ? `你之后提过的 ${asked.length} 条修改` : '',
+      added.length ? `你自己加的 ${added.length} 步` : '',
       extra ? '这次的补充' : ''
     ].filter(Boolean);
     const facts = [
       `- **重新生成**：${engineUsed}按${from.join('、')}从头写成，共 ${listSourceModules(dir).length} 个模块`,
-      ...planLines(planRecord(studio)),
+      trialLine(roadmap),
+      ...decidedLines(roadmap),
+      ...planLines(roadmap),
+      made.blind ? unseenLine(dir) : '',
+      ...artLines(art, slots),
+      ...keptLines(studio?.kept),
       studio ? playtestLine(studio.playtests) : '- **试玩**：这种写法不会在浏览器里试玩',
       `- **旧版本**：r${project.revision || 1} 留在修订历史里，重新生成前的整个工程另存了一份快照`,
       protectedKeys.length ? `- **锁定参数**：\`${protectedKeys.join(', ')}\` 保持你锁定的值` : ''

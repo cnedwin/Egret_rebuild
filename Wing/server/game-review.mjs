@@ -152,22 +152,40 @@ function playerReview(moments) {
     .join('\n');
 }
 
+/** The pictures the creator settled the game with, `{ file, what }`, for a reviewer to hold the game against. */
+const agreedLines = agreed =>
+  [
+    'The creator settled these pictures before the game was built. They are what was agreed, not the game as it is now:',
+    ...agreed.map(({ file, what }) => `- ${file}: ${what}.`),
+    'Hold the pictures of the game against them. Where the creator would say that this is not what they chose, say in an issue what differs.'
+  ].join('\n');
+
+/** What Wing measured of a build, as the reviewer is told of it, for the numbers it is to hold the game to. */
+const measuredBlock = measured =>
+  measured.length ? `What Wing measured of this build:\n${measured.map(line => `- ${line}`).join('\n')}\n` : null;
+
 /**
- * What the reviewer is asked: who it is, what to read, the pictures with what each shows, what Wing found, and the
- * answer as one JSON block. `names` are the pictures as the reviewer reaches them (paths in its folder).
+ * What the reviewer is asked: who it is, what to read, how far the game is built and what was promised of it (`scope`),
+ * the pictures with what each shows, those the creator settled the game with (`agreed`), what Wing measured and what it
+ * found, and the answer as one JSON block. `names` are the pictures as the reviewer reaches them (paths in its folder).
  */
 export function reviewPrompt({
   seen = null,
   findings = [],
+  measured = [],
   names = [],
   moments = '',
+  scope = '',
+  agreed = [],
   pictures = reviewPictures(seen, moments)
 } = {}) {
   return [
     'You are the lead designer and the QA lead of a game studio, reviewing a build before players see it. You did not build it. Judge it as a player who paid for it and as a publisher would: is it the game the creator described, is it clear how to play, does it feel good to play, does it look finished and in one style, does each screen lead the eye and the thumb to the one thing to do next (one primary action, the rest stepping back, words and buttons readable and pressable on a phone, every press and reward answering), is it fair and does it hold up for its length, does anything break.',
     '',
-    'Read what you need of this folder: the creator\'s description under "The creator\'s game" in AGENTS.md, design.md, plan.json, tables.json and the modules of src/. Change nothing.',
+    "Read what you need of this folder: the creator's description in AGENTS.md, design.md, plan.json, tables.json, the modules of src/ and the rule tests of tests/. Change nothing.",
     '',
+    scope ? `${scope}\n` : null,
+    measuredBlock(measured),
     pictures.length
       ? [
           'Wing played the game in a browser. Look at each of these pictures:',
@@ -175,6 +193,7 @@ export function reviewPrompt({
         ].join('\n')
       : 'Wing has no pictures of the game this time; judge it from its files.',
     '',
+    agreed.length ? `${agreedLines(agreed)}\n` : null,
     playerReview(moments),
     evidenceWarning(seen, pictures),
     ...compositionLines(seen && { ...seen, shots: pictures }),
@@ -186,7 +205,8 @@ export function reviewPrompt({
     '  "issues": [{ "severity": "blocker" | "major" | "minor", "area": "rules" | "feel" | "art" | "ui" | "onboarding" | "balance" | "audio" | "content" | "stability",',
     '               "issue": "what is wrong and where, in English", "fix": "what to change, in English",',
     '               "keep": "for a visual change, one existing cue to protect in the same shot",',
-    '               "zh": "the issue in one short line of Chinese, for the creator" }] }',
+    '               "zh": "the issue in one short line of Chinese, for the creator" }],',
+    '  "untold": ["a line you were asked to check and have nothing to tell by, and what is missing, in short Chinese; empty without any"] }',
     '```',
     'List at most 12 issues, the most serious first. A blocker stops a player or breaks the game; a major makes it feel unfinished, unclear or unfair; a minor is polish. Name screens, things and numbers; do not list what works.'
   ]
@@ -194,13 +214,27 @@ export function reviewPrompt({
     .join('\n');
 }
 
-/** The reviewer's answer, read: `{ verdict, issues }`, or null when it gave no JSON with issues. */
+/** The lines of a game's cards its reviewer had nothing to tell by, as it wrote them for the creator. */
+export function readUntold(untold) {
+  return (Array.isArray(untold) ? untold : [])
+    .map(line => (typeof line === 'string' ? line.trim().slice(0, 160) : ''))
+    .filter(Boolean)
+    .slice(0, 6);
+}
+
+/**
+ * The reviewer's answer, read: `{ verdict, issues, untold }`, or null when it gave no JSON with issues. What it had
+ * nothing to tell by (`untold`, absent without any) is kept apart from the issues: counted among them, it read as faults
+ * of the game.
+ */
 export function readReview(text) {
   const parsed = jsonAnswer(text, answer => Array.isArray(answer.issues));
   if (!parsed) return null;
+  const untold = readUntold(parsed.untold);
   return {
     verdict: typeof parsed.verdict === 'string' ? parsed.verdict.trim().slice(0, 200) : '',
-    issues: readIssues(parsed.issues, 12)
+    issues: readIssues(parsed.issues, 12),
+    ...(untold.length ? { untold } : {})
   };
 }
 
@@ -237,6 +271,9 @@ export function recheckPrompt({
   names = [],
   said = '',
   moments = '',
+  measured = [],
+  scope = '',
+  agreed = [],
   pictures = reviewPictures(seen, moments)
 } = {}) {
   return [
@@ -244,12 +281,15 @@ export function recheckPrompt({
       said ? ` and says: "${said}"` : ''
     }. Wing played the changed build again. Check it as a player would meet it, not by what the builder says: read what you need of this folder and change nothing.`,
     '',
+    ...(scope ? [scope, ''] : []),
+    ...(measured.length ? [measuredBlock(measured)] : []),
     pictures.length
       ? [
           'Look at each of these pictures of the changed build:',
           ...pictures.map((shot, at) => `${at + 1}. ${names[at] ?? shot.name}: ${shot.says ?? shot.label ?? ''}`)
         ].join('\n')
       : 'Wing has no pictures of the changed build; judge it from its files.',
+    ...(agreed.length ? [agreedLines(agreed)] : []),
     playerReview(moments),
     evidenceWarning(seen, pictures),
     pictures.some(p => p.reference)
@@ -302,12 +342,16 @@ export function readRecheck(text, issues) {
 
 /**
  * The creator's line: the reviewer's verdict, how many issues of each kind it first found, how often the builder
- * polished them, and what the last re-check found: the issues fixed, those still open, those it did not place.
+ * polished them, and what the last re-check found: the issues fixed, those still open, those it did not place. Then
+ * what of the promised it had nothing to tell by.
  */
 export function reviewLine(review) {
   if (!review) return '';
   if (review.stale) return '- **独立评审**：一致性修正后，最新版本待复核';
   if (review.unread) return '- **独立评审**：评审没有给出可读的结论';
+  const untold = review.untold?.length
+    ? `。还有 ${review.untold.length} 条说好的，手上的材料判断不了：${review.untold.map(line => line.replace(/[。；;\s]+$/u, '')).join('；')}`
+    : '';
   const count = severity => review.issues.filter(issue => issue.severity === severity).length;
   const counts = [
     count('blocker') ? `阻断 ${count('blocker')}` : '',
@@ -316,14 +360,17 @@ export function reviewLine(review) {
   ].filter(Boolean);
   const polished = Number(review.polished) || 0;
   const rounds = polished === 1 ? '一轮' : ` ${polished} 轮`;
+  const takenBack = review.takenBack
+    ? `。AI 按评审${polished ? '再' : ''}打磨到一半停了，已放回${polished ? '那一轮' : '打磨'}之前的样子`
+    : '';
   const recheck = review.recheck;
   if (recheck) {
     const left = recheck.open.length + recheck.fresh.length;
     return `- **独立评审**：${recheck.verdict || review.verdict || '已评审'}（首评 ${counts.join(' · ') || '没有问题'}；按评审打磨${rounds}后复核：修好 ${recheck.fixed.length} 个${
       left ? `，还有 ${left} 个没解决` : recheck.unsure.length ? '' : '，重要问题都已解决'
-    }${recheck.unsure.length ? `，${recheck.unsure.length} 个未确认` : ''}）`;
+    }${recheck.unsure.length ? `，${recheck.unsure.length} 个未确认` : ''}）${takenBack}${untold}`;
   }
   return `- **独立评审**：${review.verdict || '已评审'}${counts.length ? `（${counts.join(' · ')}）` : '（没有发现问题）'}${
     polished ? `，已按评审打磨${rounds}，最新版本待复核` : ''
-  }`;
+  }${takenBack}${untold}`;
 }

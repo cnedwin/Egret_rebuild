@@ -22,7 +22,7 @@ export function registerBattle(wing: WingContext): void {
       game.text(met.name, { x: W * 0.68, y: H * 0.42 - 100, size: 26, align: 'center', bold: true });
       const foeBar = game.bar({ x: W * 0.68 - 100, y: H * 0.42 + 76, width: 200, value: fight.hp, max: met.hp, color: 0xe63946 });
       const heroBar = game.bar({ x: 60, y: H - 130, width: 240, value: state.hero.hp, max: state.hero.maxHp, color: 0x2a9d8f });
-      const status = game.text('', { x: 60, y: H - 160, size: 18 });
+      const status = game.text('', { x: 60, y: H - 160, size: 18, retainLastText: true });
       const show = () => {
         foeBar.value = Math.max(0, state.fight?.hp ?? 0);
         heroBar.value = state.hero.hp;

@@ -34,7 +34,7 @@ export function registerDay(wing: WingContext): void {
         align: 'center',
         bold: true
       });
-      statsLine = game.text('', { x: W / 2, y: 62, size: 18, align: 'center', color: 0xedf2f4 });
+      statsLine = game.text('', { x: W / 2, y: 62, size: 18, align: 'center', color: 0xedf2f4, retainLastText: true });
       game.text('做点什么', { x: W * 0.25, y: 104, size: 20, align: 'center', color: 0x8d99ae });
       state.activities.forEach((activity, index) => {
         game.button(activity.name, { x: W * 0.25, y: 156 + index * 64, width: 220, height: 48, color: 0x5c677d }, () =>

@@ -1,6 +1,8 @@
 {
   "name": "shooter3d",
   "title": "A first-person shooter",
+  "holds": "through the player's eyes in 3D: move, aim, fire and reload, hold objectives against waves, reach the exit",
+  "recipe": "genre-action-3d",
   "flow": "title → mission (seen through the player's eyes: move, look with the mouse, fire where the sights are; foes come in waves near the objective ahead and fire back; each objective is held until it is done, then the exit) → end (the exit reached, or the player's health gone; the best time kept)",
   "files": {
     "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",

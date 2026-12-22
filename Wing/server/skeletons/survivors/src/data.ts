@@ -10,19 +10,24 @@ const WEAPONS: Weapon[] = [
 ];
 
 const WAVES: Wave[] = [
-  { name: '虾兵', count: 24, hp: 8, speed: 55, boss: false },
-  { name: '蟹将', count: 40, hp: 14, speed: 60, boss: false },
+  { name: '虾兵', count: 24, hp: 10, speed: 70, boss: false },
+  { name: '蟹将', count: 40, hp: 14, speed: 75, boss: false },
   { name: '夜叉', count: 40, hp: 18, speed: 70, boss: true },
   { name: '龙宫大军', count: 70, hp: 22, speed: 75, boss: true }
 ];
 
-/** Fills the state from the tables, as a new run starts; the record is kept across runs. */
+/**
+ * Fills the state from the tables, as a new run starts; the record is kept across runs. A rule test hands it the rows
+ * and numbers written here: `loadData({ table: (_id, rows) => rows, tune: (_key, value) => value })`.
+ */
 export function loadData(wing: WingContext): void {
   state.weapons = wing.table<Weapon>('weapons', WEAPONS).map(row => ({ ...row }));
   state.waves = wing.table<Wave>('waves', WAVES).map(row => ({ ...row }));
   state.starter = state.weapons[0]?.id ?? '';
   state.waveLength = wing.tune('waveSeconds', 15);
   state.maxHp = wing.tune('heroHp', 100);
+  state.speed = wing.tune('speed', 180);
+  state.maxFoes = wing.tune('maxFoes', 120);
   state.rerollPrice = wing.tune('rerollPrice', 2);
   state.outcome = 'playing';
   state.log = [];

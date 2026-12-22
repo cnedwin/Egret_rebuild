@@ -1,11 +1,14 @@
-// The game playing itself, when Wing checks it (`wing.autoplay`): the field moves the hero with `steer`, as a player
-// would, away from the foes closing in and to the pearls when none is near; at the market it buys what it can pay
-// for, a level of a carried weapon first, and sails on. A new system keeps it playing: its choices are made here too.
-import type { PlayGame, Sprite } from '@egret/2d';
+// The game playing itself, when Wing checks it (`wing.autoplay`): the field moves the hero with `steer`, as a fair
+// player would, clear of the foes and to the pearls between them; at the market it buys what it can pay for, a level of
+// a carried weapon first, and sails on. A rule test plays with `steer` and `choosePurchase` too, so they ask nothing of
+// the engine. A new system keeps the game playing: its choices are made here too.
+import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { choosePurchase, startRun } from './rules.ts';
 import { purchase, sail } from './scenes/screens.ts';
 import { H, W } from './stage.ts';
+import type { Field, Spot } from './state.ts';
+import { distance, within } from './wave.ts';
 
 let wait = 0;
 
@@ -26,37 +29,25 @@ export function autoplay(seconds: number, game: PlayGame, wing: WingContext): vo
   }
 }
 
+/** The ways a player may head: none, and sixteen round about. */
+const WAYS: Spot[] = [{ x: 0, y: 0 }];
+for (let i = 0; i < 16; i++) WAYS.push({ x: Math.cos((i * Math.PI) / 8), y: Math.sin((i * Math.PI) / 8) });
+
 /**
- * Where the hero heads while the game plays itself: away from the foes near it, the nearer the more, and to the
- * nearest pearl when no foe is close; a pull to the middle keeps it off the edges.
+ * Where a fair player heads: a direction of length 1, or none. It looks a little way off along each, and takes the one
+ * where the foes are farthest, the nearest of them counting by far the most, and the nearest pearl is close; with no
+ * pearl on the field it keeps to the middle.
  */
-export function steer(
-  hero: Sprite,
-  foes: readonly Sprite[],
-  pearls: readonly Sprite[]
-): { x: number; y: number } {
-  let x = (W / 2 - hero.x) / W;
-  let y = (H / 2 - hero.y) / H;
-  let threatened = false;
-  for (const foe of foes) {
-    const dx = hero.x - foe.x;
-    const dy = hero.y - foe.y;
-    const length = Math.hypot(dx, dy) || 1;
-    if (length > 170) continue;
-    if (length < 90) threatened = true;
-    x += (dx / length) * (170 / length);
-    y += (dy / length) * (170 / length);
+export function steer({ hero, foes, pearls }: Field): Spot {
+  const [aim = { x: W / 2, y: H / 2 }] = [...pearls].sort((a, b) => distance(a, hero) - distance(b, hero));
+  let best = WAYS[0];
+  let least = Infinity;
+  for (const way of WAYS) {
+    const there = within({ x: hero.x + way.x * 60, y: hero.y + way.y * 60 });
+    const risk = foes.reduce((sum, foe) => sum + (60 / (distance(foe, there) || 1)) ** 3, distance(aim, there) / 100);
+    if (risk >= least) continue;
+    least = risk;
+    best = way;
   }
-  if (!threatened) {
-    const pearl = [...pearls].sort(
-      (a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y)
-    )[0];
-    if (pearl) {
-      const length = Math.hypot(pearl.x - hero.x, pearl.y - hero.y) || 1;
-      x += ((pearl.x - hero.x) / length) * 2;
-      y += ((pearl.y - hero.y) / length) * 2;
-    }
-  }
-  const length = Math.hypot(x, y);
-  return length > 0.05 ? { x: x / length, y: y / length } : { x: 0, y: 0 };
+  return best;
 }

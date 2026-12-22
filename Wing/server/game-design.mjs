@@ -67,7 +67,8 @@ export function designTaskSection() {
     "   `design.md` is the game's design document, in Chinese, under these headings, each `## ` and in this order:",
     ...DESIGN_SECTIONS.map(section => `   - \`## ${section.heading}\`: ${section.what}.`),
     '   Write it for the whole game at its full scale, as a studio writes the document a commercial game is built from:',
-    '   every milestone builds to it, and Wing reads it against plan.json.'
+    '   every milestone builds to it, and Wing reads it against plan.json. What this game does not have, such as a loss',
+    '   or another side, is said in a line and not added for the sake of a heading.'
   ].join('\n');
 }
 

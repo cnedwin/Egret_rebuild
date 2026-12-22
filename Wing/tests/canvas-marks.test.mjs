@@ -7,10 +7,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import test from 'node:test';
 import { encodeRgbaToPng } from '../server/atlas-baker.mjs';
-import { MAX_MARK_PINS, markedPrompt, prepareEditPictures, readCanvasMarks } from '../server/canvas-marks.mjs';
+import {
+  MAX_MARK_PINS,
+  checkAttachments,
+  markedPrompt,
+  prepareEditPictures,
+  readCanvasMarks
+} from '../server/canvas-marks.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { PICTURES_LIMIT, readBodyJson } from '../server/workbench/http.mjs';
 import { startWorkbenchServer } from './workbench-server.mjs';
 import { retainedFrame, watchWorkbench } from './workbench-interaction.mjs';
 
@@ -200,6 +208,44 @@ test('the pictures of an edit are files while it is written and are gone after',
   assert.equal(fs.existsSync(folder), false);
 });
 
+test('a picture is taken for what its data is, and what cannot be looked at is refused by its name', () => {
+  // Saved from the web under another type's name, or sent with no type at all.
+  const [named, bare] = checkAttachments([
+    { name: '网上存的.jpg', mimeType: 'image/jpeg', dataUrl: PNG_URL.replace('image/png', 'image/jpeg'), use: 'style' },
+    { name: '没写类型', dataUrl: PNG_URL }
+  ]);
+  assert.deepEqual(named, { name: '网上存的.jpg', mimeType: 'image/png', dataUrl: PNG_URL, use: 'style' });
+  assert.equal(bare.mimeType, 'image/png');
+  assert.deepEqual(checkAttachments(undefined), []);
+  const refused = (item, said) =>
+    assert.throws(() => checkAttachments([item]), { code: 'ATTACHMENT_UNSUPPORTED', status: 400, message: said });
+  const data = Buffer.from('not a picture').toString('base64');
+  refused(
+    { name: '录像.mp4', mimeType: 'video/mp4', dataUrl: `data:video/mp4;base64,${data}` },
+    /还不能看视频.*「录像\.mp4」/
+  );
+  refused(
+    { name: '策划案.pdf', mimeType: 'application/pdf', dataUrl: `data:application/pdf;base64,${data}` },
+    /只能附 PNG、JPEG 或 WebP 图片.*「策划案\.pdf」/
+  );
+  refused({ name: '坏图.png', mimeType: 'image/png', dataUrl: `data:image/png;base64,${data}` }, /「坏图\.png」打不开/);
+  refused({ name: '空的.png', mimeType: 'image/png' }, /「空的\.png」打不开/);
+});
+
+test('a request that is too large says how much its route takes: of pictures, as they are on the computer', async () => {
+  const sent = (megabytes, limit, options) =>
+    readBodyJson(Readable.from(Array.from({ length: megabytes }, () => Buffer.alloc(1024 * 1024, 32))), limit, options);
+  // Pictures are sent as text, a third longer than their files: 60 MB of it are 45 MB of pictures.
+  await assert.rejects(sent(61, PICTURES_LIMIT), {
+    status: 413,
+    code: 'BODY_TOO_LARGE',
+    message: /图片一次最多能发 45 MB/
+  });
+  await assert.rejects(sent(3, 2 * 1024 * 1024), { status: 413, message: '内容太大，没有保存：一次最多 2 MB。' });
+  // So is a model or a piece of music put into a slot.
+  await assert.rejects(sent(26, undefined, { file: true }), { message: '文件太大，没有传上去：一次最多 18 MB。' });
+});
+
 test('an edit with marks hands Codex the marked frame and says what the pins say', async t => {
   const agent = fakeCodex(t);
   const wing = await startWing(t, agent);
@@ -234,6 +280,11 @@ test('an edit with marks hands Codex the marked frame and says what the pins say
   assert.match(call.specification, /整体节奏再快一点/);
   assert.match(call.specification, /① 位置 \(480, 400\)，钉在「马戏团小海豹」（game\.mjs:1）上：海豹换成企鹅/);
   assert.match(call.specification, /另有 1 笔圈画/);
+  // It cannot open the game's folder: which picture is the marked frame and which only shows a look, it is told.
+  assert.match(
+    call.specification,
+    /Pictures with this request, in this order:\n1\. `marked-frame\.png`: the frame of the game the creator marked[^\n]*\n2\. `attached-1\.png`: a picture the creator gave/
+  );
   // Written, the edit leaves no picture behind.
   assert.equal(fs.existsSync(path.dirname(call.pictures[0].file)), false);
 });

@@ -426,21 +426,27 @@ function endGroup(pid, signal) {
   }
 }
 
-/** Ends the groups still running when Wing exits or is told to stop, and then lets Wing stop as it would have. */
+/**
+ * Ends the groups still running when Wing exits or is told to stop, and then lets Wing stop as it would have. Where
+ * something else listens for the signal, that decides whether Wing stops: `egret-wing` asks for the work to be waited
+ * for, and one press of Ctrl-C had ended the agents doing it all the same.
+ */
 function guardGroups() {
   if (guarded) return;
   guarded = true;
-  process.once('exit', () => {
+  const endAll = () => {
     for (const pid of groups) endGroup(pid, 'SIGKILL');
-  });
+    groups.clear();
+  };
+  process.once('exit', endAll);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     const onSignal = () => {
-      for (const pid of groups) endGroup(pid, 'SIGKILL');
-      groups.clear();
-      // With no other listener, the signal does what it would have done without this one.
-      if (!process.listenerCount(signal)) process.kill(process.pid, signal);
+      if (process.listenerCount(signal) > 1) return;
+      endAll();
+      process.off(signal, onSignal);
+      process.kill(process.pid, signal);
     };
-    process.once(signal, onSignal);
+    process.on(signal, onSignal);
   }
 }
 

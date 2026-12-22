@@ -46,6 +46,7 @@ const { bundleModularTsProject } = await load('ts-modular.mjs');
 const { MemoryEngine } = await load('memory-engine.mjs');
 const { builtinEngineVersion } = await load('engine-versions.mjs');
 const { readGeneChoice } = await load('gameplay-genes.mjs');
+const { readCard, readPlanNotes } = await load('step-cards.mjs');
 
 const gamesRoot = path.join(path.resolve(home), 'games');
 const dir = path.join(gamesRoot, projectId);
@@ -100,10 +101,12 @@ const meta = {
     kind: plan.kind,
     scale: plan.scale,
     systems: plan.systems,
+    ...readPlanNotes(plan),
     milestones: (plan.milestones || []).map(milestone => ({
       title: milestone.title,
       build: milestone.build,
       systems: milestone.systems,
+      ...readCard(milestone),
       done: true
     }))
   },

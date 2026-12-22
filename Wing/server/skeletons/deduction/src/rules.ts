@@ -1,23 +1,31 @@
 // The rules, apart from the screens that show them: examining a clue, filling a blank with a word of its colour,
-// checking a page without saying which blank is wrong, hints that point but never answer, and closing a case.
+// checking a page without saying which blank is wrong, the page that the clues and the checks lead to, hints that point
+// but never answer, and closing a case. Nothing here is imported from the engine, so that a rule test can play every
+// case: by `deduce`, and again the lazy way, one word after another, which has to take more checks.
 import { openCase } from './data.ts';
-import { current, note, state } from './state.ts';
+import { type Clue, current, note, state } from './state.ts';
 
 /** Examines a clue: its word goes to the pouch, once. */
-export function examine(id: string): string | null {
+export function examine(id: string): Clue | null {
   const clue = current()?.clues.find(entry => entry.id === id);
   if (!clue) return null;
   if (!state.examined.includes(id)) state.examined.push(id);
   if (!state.pouch.some(entry => entry.word === clue.word)) {
     state.pouch.push({ word: clue.word, category: clue.category });
   }
-  return clue.word;
+  return clue;
 }
 
 /** The words of the pouch a blank may take: those of its colour. */
 export function wordsFor(blankId: string): string[] {
   const blank = current()?.blanks.find(entry => entry.id === blankId);
   return blank ? state.pouch.filter(entry => entry.category === blank.category).map(entry => entry.word) : [];
+}
+
+/** The words of its colour that the clues examined leave a blank: those that none of them rules out. */
+export function leftFor(blankId: string): string[] {
+  const seen = current()?.clues.filter(clue => state.examined.includes(clue.id)) ?? [];
+  return wordsFor(blankId).filter(word => !seen.some(clue => clue.rulesOut?.[blankId]?.includes(word)));
 }
 
 /** Puts a word of its colour in a blank; a word of another colour, or not in the pouch, does not go in. */
@@ -43,6 +51,12 @@ export function full(): boolean {
   return Boolean(current()?.blanks.every(blank => state.filled[blank.id]));
 }
 
+/** What a check says of a page, were `right` the right one: all right, two or fewer blanks wrong, or more. */
+function verdict(page: Record<string, string>, right: Record<string, string>): 'sealed' | 'near' | 'wrong' {
+  const wrong = Object.keys(right).filter(id => page[id] !== right[id]).length;
+  return wrong === 0 ? 'sealed' : wrong <= 2 ? 'near' : 'wrong';
+}
+
 /**
  * Checks the page: all right seals the case; two or fewer wrong, and more, are each said without saying which. A
  * sealed case closes, and the next opens or the game is won.
@@ -51,13 +65,28 @@ export function check(): typeof state.lastCheck {
   const open = current();
   if (!open || !full()) return '';
   state.checks += 1;
-  const wrong = open.blanks.filter(blank => state.filled[blank.id] !== blank.answer).length;
-  state.lastCheck = wrong === 0 ? 'sealed' : wrong <= 2 ? 'near' : 'wrong';
+  state.lastCheck = verdict(state.filled, Object.fromEntries(open.blanks.map(blank => [blank.id, blank.answer])));
   if (state.lastCheck === 'sealed') {
     state.closed += 1;
     note(`「${open.title}」结案`);
-  }
+  } else state.refused.push({ page: { ...state.filled }, said: state.lastCheck });
   return state.lastCheck;
+}
+
+/**
+ * The page a fair player checks next, worked out without the answers: each blank has a word the clues leave it, and
+ * were this page the right one, every check so far would have said what it did. It goes on from the words in `page`,
+ * and through the pages one by one: the clues of a larger case have to leave some thousands of them at most. Null when
+ * there is no such page: a blank has no word left, and there is more to find.
+ */
+export function deduce(page: Record<string, string> = {}): Record<string, string> | null {
+  const blank = current()?.blanks.find(entry => !page[entry.id]);
+  if (!blank) return state.refused.every(past => verdict(past.page, page) === past.said) ? page : null;
+  for (const word of leftFor(blank.id)) {
+    const found = deduce({ ...page, [blank.id]: word });
+    if (found) return found;
+  }
+  return null;
 }
 
 /** After a sealed case: the next case, or the end of the game. */

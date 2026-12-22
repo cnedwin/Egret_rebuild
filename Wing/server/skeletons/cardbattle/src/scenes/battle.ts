@@ -56,10 +56,10 @@ export function registerBattle(wing: WingContext): void {
       game.rect(W / 2, H / 2, W, H, 0x1c2833);
       const foe: Sprite = game.circle(W / 2, 168, 54, state.foe?.color ?? 0x7f8c8d);
       foe.alpha = 0.9;
-      foeLine = game.text('', { x: W / 2, y: 24, size: 26, align: 'center', bold: true });
+      foeLine = game.text('', { x: W / 2, y: 24, size: 26, align: 'center', bold: true, retainLastText: true });
       intentLine = game.text('', { x: W / 2, y: 62, size: 18, align: 'center', color: 0xf5b041 });
-      playerLine = game.text('', { x: 24, y: H - 190, size: 20, color: 0xd6eaf8 });
-      logLine = game.text('', { x: W / 2, y: 238, size: 16, align: 'center', color: 0xaab7b8 });
+      playerLine = game.text('', { x: 24, y: H - 190, size: 20, color: 0xd6eaf8, retainLastText: true });
+      logLine = game.text('', { x: W / 2, y: 238, size: 16, align: 'center', color: 0xaab7b8, retainLastText: true });
       game.button('结束回合', { x: W - 110, y: H - 178, width: 180, height: 48, color: 0x7d3c98 }, () =>
         endPlayerTurn(game)
       );

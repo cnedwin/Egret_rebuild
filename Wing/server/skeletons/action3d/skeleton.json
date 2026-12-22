@@ -1,6 +1,8 @@
 {
   "name": "action3d",
   "title": "A 3D action game",
+  "holds": "one arena in 3D, foes that chase in waves, a strike and a dash",
+  "recipe": "genre-action-3d",
   "flow": "title → arena, wave by wave (clearing one opens the next) → end (every wave cleared, or the hero falls)",
   "files": {
     "src/main.ts": "The entry (wingPlay3d): registers the scenes, loads the state once, reports it to Wing every frame.",

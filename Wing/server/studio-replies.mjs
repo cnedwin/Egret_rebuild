@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * What the creator is told of what the AI did: which AI wrote the game and why an earlier one did not, what Wing saw
- * when it played the game, the plan's steps, and the requests that ask for the next step or a game made anew.
+ * when it played the game, and the plan's steps.
  */
+import { withoutResume } from './agent-environment.mjs';
 import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { reviewLine } from './game-review.mjs';
@@ -10,6 +11,7 @@ import { consistencyLine } from './game-quality.mjs';
 import { feelIsThin } from './playtest.mjs';
 import { uiPart } from './ui-design.mjs';
 import { readStudioPlan } from './game-studio.mjs';
+import { readCard, titledPlan, unstopped } from './step-cards.mjs';
 
 /** How the creator is told who writes in the studio: a local agent by its name, a model by its provider. */
 export function writerName(cli) {
@@ -21,7 +23,9 @@ export function fallbackNotice(written) {
   // An agent left out because it said a while ago that it is not logged in is not reported again.
   const tried = (written.attempts || []).filter(attempt => attempt.ran || !attempt.signedOut);
   if (!written.parsed || !tried.length) return '';
-  const reasons = tried.map(attempt => `${attempt.name}：${attempt.detail}`).join('；');
+  const reasons = tried
+    .map(attempt => `${attempt.name}：${withoutResume(attempt.detail).replace(/。$/, '')}`)
+    .join('；');
   const remembered = tried.some(attempt => attempt.ran && attempt.signedOut)
     ? '接下来半小时，Wing 会先用其他 AI，不再每次先试没有登录的那个；登录后在「AI 模型中心」保存一次设置，就会立即再用它。'
     : '';
@@ -45,7 +49,9 @@ export function playtestLine(playtests = []) {
     ? 'AI 看过截图后又改了一次，Wing 再试玩了改后的版本：'
     : last.fixed
       ? '；AI 看过截图后又改了一次，改后的版本没有再试玩'
-      : '';
+      : last.takenBack
+        ? '；AI 看过截图后去改，没有改成，已放回修改前的样子'
+        : '';
   const line = last.checkOnly
     ? `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，${after}${seen}`
     : `- **试玩**：Wing 在浏览器里试玩并截图 ${shown} 轮，最后一轮${seen}${after}`;
@@ -178,10 +184,15 @@ export function studioProjectLine(modules, slots = []) {
   }`;
 }
 
-/** What the game's design document holds, from `designSummary`; empty when the game has none. */
-export function designLine(design) {
+/**
+ * What the game's design document holds, from `designSummary`, and that the steps still to come of its plan (`record`)
+ * are built to it; empty when the game has none.
+ */
+export function designLine(design, record = null) {
   if (!design) return '';
-  return `- **设计文档**：\`design.md\` 写了 ${design.sections} 节，美术 ${design.art} 项、声音 ${design.sounds} 项、验收 ${design.checks} 条，之后每一步都按它来做`;
+  return `- **设计文档**：\`design.md\` 写了 ${design.sections} 节，美术 ${design.art} 项、声音 ${design.sounds} 项、验收 ${design.checks} 条${
+    nextMilestone(record) >= 0 ? '，之后每一步都按它来做' : ''
+  }`;
 }
 
 /** At most how many model slots of a new 3D game the cloud 3D service makes at once (`fillModelSlots`). */
@@ -286,8 +297,9 @@ export function modelMadeLine(label, model) {
 const STEP_MARKS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 
 /**
- * What a project keeps of its plan (`plan.json`): the kind, the scale, the systems and each milestone with what it
- * builds, its systems and whether it is built. `built(index, milestone)` says whether a milestone is built, and
+ * What a project keeps of its plan (`plan.json`): the kind, the scale, how long it lasts, the systems, what was decided
+ * for the creator and what may come later, and each milestone with its card, its systems and whether it is built. What
+ * the plan does not say is not there. `built(index, milestone)` says whether a milestone is built, and
  * `failed(index)` why a milestone this build tried was not.
  */
 function planRecordOf(plan, built, failed = () => '') {
@@ -295,7 +307,10 @@ function planRecordOf(plan, built, failed = () => '') {
   return {
     kind: plan.kind,
     scale: plan.scale,
+    ...(plan.minutes ? { minutes: plan.minutes } : {}),
     systems: plan.systems,
+    ...(plan.decided?.length ? { decided: plan.decided } : {}),
+    ...(plan.later?.length ? { later: plan.later } : {}),
     milestones: plan.milestones.map((milestone, index) => {
       const done = Boolean(built(index, milestone));
       const why = done ? '' : failed(index);
@@ -303,6 +318,7 @@ function planRecordOf(plan, built, failed = () => '') {
         title: milestone.title,
         build: milestone.build,
         systems: milestone.systems,
+        ...readCard(milestone),
         done,
         ...(why ? { failed: why } : {})
       };
@@ -327,15 +343,22 @@ export function planRecord(studio) {
 
 /**
  * The game's plan after an edit: `plan.json` as the game now has it, which the edit may have changed, with the
- * milestones built before still built and `builtTitle`, the milestone this edit built, built too. Null without a plan.
+ * milestones built before still built and `builtTitle`, the milestone this edit built, built too. The steps the creator
+ * put off (`aside`) are still there to be put back, and those they added (`added`) still known. Null without a plan.
  */
-export function refreshedPlan(dir, previous, builtTitle = '') {
-  const done = new Set(
-    (previous?.milestones || []).filter(milestone => milestone.done).map(milestone => milestone.title)
-  );
+export function refreshedPlan(dir, record, builtTitle = '') {
+  const previous = titledPlan(record);
+  const done = new Set((previous?.milestones || []).filter(milestone => milestone.done).map(({ title }) => title));
   if (builtTitle) done.add(builtTitle);
   const read = readStudioPlan(dir);
-  if (read) return planRecordOf(read, (index, milestone) => done.has(milestone.title));
+  if (read) {
+    const aside = (previous?.aside || []).filter(entry => !read.milestones.some(one => one.title === entry.title));
+    return {
+      ...planRecordOf(read, (index, milestone) => done.has(milestone.title)),
+      ...(aside.length ? { aside } : {}),
+      ...(previous?.added?.length ? { added: previous.added } : {})
+    };
+  }
   if (!previous) return null;
   return {
     ...previous,
@@ -348,11 +371,120 @@ export function nextMilestone(plan) {
   return (plan?.milestones || []).findIndex(milestone => !milestone.done);
 }
 
+/** How many of a plan's decisions, and of its ideas for later, a reply names: the roadmap holds them all. */
+const MOST_TOLD = 6;
+
 /**
- * What the reply says of a game's plan: its scale, its systems, each milestone as built, not finished (with why) or
- * still to come, and the next one to ask for. Empty lines for a game without a plan.
+ * What the reply to a new game says was decided for its creator, and what was left out of it on purpose: they find out
+ * here rather than by playing. Empty for a plan that says neither.
  */
-export function planLines(record) {
+export function decidedLines(record) {
+  const told = (all, said, between) =>
+    all.slice(0, MOST_TOLD).map(said).join(between) +
+    (all.length > MOST_TOLD ? `${between}还有 ${all.length - MOST_TOLD} 件在路线图里` : '');
+  const decided = record?.decided || [];
+  const later = record?.later || [];
+  return [
+    decided.length
+      ? `- **替你定的**：${told(
+          decided,
+          ({ what, instead }) => `${unstopped(what)}${instead ? `（也可以：${unstopped(instead)}）` : ''}`,
+          '；'
+        )}。想换哪样，说一句就行`
+      : '',
+    later.length ? `- **这次先没做的**：${told(later, unstopped, '、')}。想要哪样，说一句就加` : ''
+  ].filter(Boolean);
+}
+
+/** What Wing saw of a milestone's work, for its record (`writeStepRecord`): the lines the creator is told. */
+export function stepChecks(outcome) {
+  return [
+    testsLine(outcome?.tests),
+    balanceLine(outcome?.tests),
+    playtestLine(outcome?.playtests),
+    reviewLine(outcome?.review)
+  ].filter(Boolean);
+}
+
+/** What a picture the creator gave to go by is, as a reply names it, by its name in the design folder without its number. */
+const GIVEN_AS = {
+  style: '画风参考图',
+  subject: '角色或东西的参考图',
+  layout: '玩法和布局的参考图',
+  reference: '参考图',
+  mood: '选来定感觉的画面'
+};
+
+/**
+ * What became of the pictures a creator gave (`picturesInArt`) in a game with these `slots`, where they would not
+ * know: a picture that was only to be gone by lies in the game and would ship with it, or one they wanted in the game
+ * is not there as they gave it. Of those that Wing put in itself (`byWing`), it says where.
+ */
+export function artLines(art, slots = []) {
+  if (!art) return [];
+  const { placed, missing, copied, byWing = false } = art;
+  const slotName = slot => `「${slot.label || slot.id}」`;
+  const bare = file =>
+    `/${String(file ?? '')
+      .replace(/[?#].*$/, '')
+      .replace(/\.\w+$/, '')}`;
+  const where = file => {
+    const slot = slots.find(slot => bare(slot.url ?? slot.file).endsWith(bare(file)));
+    return slot ? slotName(slot) : '游戏的图片';
+  };
+  const which = ({ number }) => (number ? `第 ${number} 张` : '');
+  const told = (pictures, one) => pictures.slice(0, 3).map(one).join('，');
+  const lost = !byWing
+    ? '没有原样出现在游戏里，可能改过大小，也可能还没用上。试玩时看一眼，没有就说一声要放在哪'
+    : slots.some(slot => slot.kind === 'sprite2d')
+      ? '还没有用上。在「美术与音效」里挑一个位置，点「本地上传」放进去'
+      : '还没有用上：这款游戏的画面都由代码画出来，没有放图片的位置';
+  return [
+    byWing && placed.length
+      ? `- **要放进游戏的图**：${told(placed, picture => `${which(picture)}放在${slotName(picture.into)}里`)}。放错了地方，在「美术与音效」里换`
+      : '',
+    missing.length ? `- **要放进游戏的图**：${missing.map(which).join('、')}${lost}` : '',
+    copied.length
+      ? `- **参考图进了游戏**：你给的${told(
+          copied,
+          picture => `${which(picture)}${GIVEN_AS[picture.name.replace(/-\d+$/, '')]}原样用在${where(picture.art)}里`
+        )}，会跟着游戏发布出去。不想这样，说一声就重新画`
+      : ''
+  ].filter(Boolean);
+}
+
+/**
+ * What the creator is told when a model that reads only words wrote from pictures of theirs; `again` is what to do for
+ * them to be looked at.
+ */
+export const blindLine = again =>
+  `- **你附的图**：这次用的模型看不了图，是只按文字做的。要照着图做，在「AI 模型中心」换一个能看图的模型，或连上 Claude Code、Codex，再${again}`;
+
+/** How large a game is to be and the systems it is made of, as its plan says; empty lines without a plan. */
+export function planFacts(record) {
+  if (!record) return [];
+  return [
+    record.scale ? `- **规模**：${record.scale}` : '',
+    record.systems?.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : ''
+  ].filter(Boolean);
+}
+
+/**
+ * What the creator is asked to try of the milestone just built (`just`, its title), or, of a game made in one go, of
+ * the first that says so: the one that would lose the player first. Empty when none does.
+ */
+export function trialLine(record, just = '') {
+  const built = (record?.milestones || []).filter(milestone => milestone.done);
+  const { trial } = (just ? built.find(milestone => milestone.title === just) : built.find(one => one.trial)) || {};
+  return trial ? `- **请你先试这一下**：${unstopped(trial)}` : '';
+}
+
+/**
+ * What the reply says of a game's plan: how to take the milestone just built back when the change can be undone in one
+ * go (`undo`), each milestone as built, not finished (with why) or still to come, and the next one to ask for. Empty
+ * for a game without a plan.
+ */
+export function planLines(record, { undo = false } = {}) {
   if (!record) return [];
   const mark = index => STEP_MARKS[index] || `${index + 1}.`;
   const steps = record.milestones.map(
@@ -365,24 +497,77 @@ export function planLines(record) {
     .filter(Boolean);
   const next = record.milestones[nextMilestone(record)];
   return [
-    record.scale ? `- **规模**：${record.scale}` : '',
-    record.systems.length ? `- **系统**：${record.systems.map(system => system.name).join('、')}` : '',
+    undo
+      ? '- **不满意这一步**：在「手感与配表」最下面点「撤销上次 AI 修改」，画面、数据和路线图一起退回去。之后又改过别的就不能这样撤销了，改用同一处的「版本历史」回到上一版'
+      : '',
     `- **搭建步骤**：${steps.join('  ')}`,
     failed.length ? `- **没有完成的步骤**：${failed.join('；')}。之后可以单独再搭建` : '',
     next
-      ? `- **下一步**：「${next.title}」。在副导演台点「搭建这一步」，或在导播台说「继续搭建」；游戏每一步都能玩，不满意可以回滚`
+      ? `- **下一步**：「${next.title}」。点「搭建这一步」，或直接说「继续搭建」，哪里不对也一起说${undo ? '' : '；游戏每一步都能玩，不满意可以回滚'}`
       : ''
   ].filter(Boolean);
 }
 
+/** Lines of a card as the creator reads them in a sentence, cut short with a mark of it. */
+function quotedLines(lines) {
+  const text = lines.map(unstopped).join('；');
+  return `“${text.length > 120 ? `${text.slice(0, 120)}…` : text}”`;
+}
+
 /**
- * Whether the creator asks for the next milestone of the game's plan in words, as in「继续搭建」or「做下一步」.
+ * What the creator is told of the plan once milestones were built (`kept`, from `holdPlan`): that a builder wrote itself
+ * how to tell that its milestone is done, which the plan had left out; the later cards it put right, with how the first
+ * two whose conditions changed read before and now; then what it wanted changed that Wing did not take. The one who builds had been able to make a milestone easier to pass without a word; and a card written
+ * with one field more had been told as steps put in another order. What it broke of the file, or of what is built,
+ * changed nothing and asks nothing of the creator: only the agent hears of that.
  */
-export function nextStepRequest(prompt) {
-  // 「继续做」alone asks for the next step;「继续做战斗特效」is an edit.
-  return /^\s*(?:请)?\s*(?:(?:继续|接着)\s*(?:搭建|往下做|下一步)|(?:继续|接着)\s*做(?:下去|下一步)?\s*[。.!！]?\s*$|(?:搭建|做)下一步|下一步\s*[。.!！]?\s*$)/.test(
-    String(prompt ?? '')
-  );
+export function keptLines(kept) {
+  const cards = kept?.cards || [];
+  const putBack = kept?.putBack || [];
+  const refused = kept?.refused;
+  const own = kept?.own || [];
+  return [
+    own.length
+      ? `- **怎样才算好**：计划里没写${own.map(title => `「${title}」`).join('')}的，是 AI 动手前自己定的，路线图里能看`
+      : '',
+    cards.length
+      ? [
+          `- **后面的步骤**：照现在的游戏改了${cards.map(card => `「${card.title}」`).join('')}的说明，路线图里能看`,
+          ...cards
+            .filter(card => card.was.length)
+            .slice(0, 2)
+            .map(({ title, was, now }) =>
+              now.length
+                ? `「${title}」怎样才算好，把${quotedLines(was)}改成了${quotedLines(now)}`
+                : `「${title}」怎样才算好，去掉了${quotedLines(was)}`
+            )
+        ].join('。')
+      : '',
+    putBack.includes('pass')
+      ? `- **怎样才算好**：AI 想${
+          refused?.was.length
+            ? `把「${refused.title}」的${quotedLines(refused.was)}${refused.now.length ? `改成${quotedLines(refused.now)}` : '去掉'}`
+            : '改掉这一步的说法'
+        }，Wing 没有收，仍按原来的查`
+      : '',
+    putBack.includes('steps') ? '- **计划**：AI 想改步骤的次序或数目，Wing 没有收。要增减步骤，在路线图里改' : '',
+    putBack.includes('size') ? '- **计划**：AI 想改这款游戏的规模或时长，Wing 没有收' : ''
+  ].filter(Boolean);
+}
+
+/**
+ * What was left unchecked of a game or a milestone for the way it was written: by a model reached by its API
+ * (`model`), which Wing cannot ask to review a game, or in patches of the modules (`patch`), which are checked as code
+ * and not played, and leave the cards of later milestones as they were. With `off`, the creator has an agent that would
+ * be, and turned off its working in a folder of its own. '' for an agent that worked in its own folder.
+ */
+export function uncheckedLine(writing, { off = false } = {}) {
+  const more = off ? '在「AI 模型中心」勾上「工作区」才会做' : '在「AI 模型中心」连上 Claude Code 或 Codex 才会做';
+  if (writing === 'model') return `- **独立评审**：没有做。模型 API 写的只过程序检查和自动试玩，${more}`;
+  if (writing === 'patch') {
+    return `- **没有做的检查**：这一步是用补丁写的，没有试玩，也没有独立评审，后面几步的说明没有跟着改。${more}`;
+  }
+  return '';
 }
 
 /**
@@ -391,8 +576,15 @@ export function nextStepRequest(prompt) {
  */
 export function studioEditReply(edit) {
   const [said, ...later] = edit.answers || [];
+  // An earlier milestone had brought all of this one: the reply says so by its number, and here only what the agent adds
+  // and, of the last milestone, what the checks of the whole game came to.
+  if (edit.already) {
+    const added = String(said ?? '').replace(/^\s*前面已经做好[\s，,。.;；:：]*/, '');
+    const checks = [...stepChecks(edit), readinessLine(edit.readiness, { complete: edit.complete })];
+    return [added, checks.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
+  }
   if (edit.unchanged) {
-    return `ℹ️ ${edit.engineUsed}看过游戏后没有改动任何文件，所以没有生成新版本。${said ? `它的回复：${said}` : ''}`;
+    return `ℹ️ ${edit.engineUsed.replace(/(?<=[\w)])$/, ' ')}看过游戏后没有改动任何文件，所以没有生成新版本。${said ? `它的回复：${said}` : ''}`;
   }
   const engine = !edit.engineChecked
     ? ''
@@ -400,14 +592,22 @@ export function studioEditReply(edit) {
       ? `- **引擎检查**：还有 ${edit.engineProblems.length} 处调用与引擎接口不符（见上方）`
       : '- **引擎检查**：按白鹭引擎 7 的类型声明检查通过';
   const words = [said || '已按你的要求修改。', ...later.map(line => `试玩后又改了：${line}`)].join('\n');
+  const played = (edit.playtests || []).some(round => !round.skipped);
   const facts = [
-    `- **改动**：${edit.engineUsed}在游戏的副本里改了 ${edit.changed.length} 个文件，检查和试玩之后放回游戏（见下方）`,
+    `- **改动**：${edit.engineUsed.replace(/(?<=[\w)])$/, ' ')}在游戏的副本里改了 ${edit.changed.length} 个文件，检查${played ? '和试玩' : ''}之后放回游戏（见下方）`,
     engine,
     testsLine(edit.tests),
     balanceLine(edit.tests),
-    readinessLine(edit.readiness),
+    readinessLine(edit.readiness, { complete: edit.complete }),
     edit.releaseNote || '',
-    reviewLine(edit.review),
+    // What a milestone changed of the game besides what it was asked for, and of the plan.
+    edit.changedContent ? `- **原有内容也变了**：${edit.changedContent}。不想变的，说一句就改回来` : '',
+    edit.lengthNote || '',
+    edit.lazyNote || '',
+    edit.blind ? blindLine('说一遍') : '',
+    ...artLines(edit.art, edit.slots),
+    ...keptLines(edit.kept),
+    reviewLine(edit.review) || uncheckedLine(edit.unchecked),
     consistencyLine(edit.consistency),
     playtestLine(edit.playtests)
   ]
@@ -417,28 +617,11 @@ export function studioEditReply(edit) {
 }
 
 /**
- * Whether the creator asks for the whole game anew, as in「重新生成这个游戏」or「重做一遍，节奏快一点」: `{ extra }`, what
- * they add, or null. A request to redo a part, as in「重新生成主角的图片」, is an edit.
+ * What of an edit the creator had changed as well while the AI worked (`yours` of `applyStudioEdit`), as the reply says
+ * it: the AI's own numbers and pictures for them are not in the game.
  */
-export function regenerateRequest(prompt) {
-  const text = String(prompt ?? '').trim();
-  const chinese =
-    /^(?:请|帮我|麻烦你?)?\s*(?:(?:把|将)\s*)?(?:这个|整个|这款)?(?:游戏|作品)?\s*(?:重新生成|重新制作|重新做|重做|重写|重新写|重新编写|推倒重来|从头(?:再)?(?:做|写|生成|开始|来过?))\s*(?:一[遍下次个版])?\s*(?:这个|整个|这款)?(?:游戏|作品)?\s*(?:吧|一下)?\s*(?:$|[，,。.!！;；:：\n]\s*([\s\S]*)$)/.exec(
-      text
-    );
-  const english =
-    /^(?:please\s+)?(?:regenerate|rebuild|remake|start over)(?:\s+(?:the|this)\s+game)?\s*(?:$|[,.;:!\n]\s*([\s\S]*)$)/i.exec(
-      text
-    );
-  const found = chinese || english;
-  return found ? { extra: String(found[1] || '').trim() } : null;
-}
-
-/**
- * Whether a request of the director's desk makes the game anew (`regenerateRequest`): only when nothing is marked on
- * the stage, picked on it or attached, which make it an edit of what they point at.
- */
-export function regenerationOf({ prompt, marks = null, selectedEntity = null, attachments = [] }) {
-  if (marks || selectedEntity || (Array.isArray(attachments) && attachments.length)) return null;
-  return regenerateRequest(prompt);
+export function yoursLine(yours) {
+  const named = yours.slice(0, MOST_TOLD).map(name => `「${name}」`);
+  const more = yours.length > MOST_TOLD ? `等 ${yours.length} 处` : '';
+  return `✋ AI 改动期间你也改过${named.join('')}${more}，按你改的留下了，AI 给它们的改动没有用上。`;
 }

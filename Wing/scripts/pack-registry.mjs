@@ -58,6 +58,16 @@ function admitted(name) {
   );
 }
 
+/** The files of the template in `dir` that the package holds. */
+export function templatePayload(dir) {
+  // Authored rule tests belong to editable games. Exclude playtest captures, caches and export output.
+  return files(dir).filter(
+    file =>
+      admitted(file) &&
+      (/^(?:assets|src|tests|tools|scripts|checks|store)\//.test(file) || /^[^/]+\.(?:json|md|mjs)$/.test(file))
+  );
+}
+
 function copy(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.copyFileSync(from, to);
@@ -76,7 +86,7 @@ export async function packSnapshot(source, provenance, output, stage) {
   const load = relative => import(pathToFileURL(path.join(wing, relative)).href);
   const { verifyBuiltHighlights } = await load('scripts/release-highlights.mjs');
   verifyBuiltHighlights(wing);
-  const { OFFICIAL_TEMPLATE_IDS } = await load('server/workspace-manager.mjs');
+  const { OFFICIAL_TEMPLATE_IDS, templateCovers } = await load('server/workspace-manager.mjs');
   const { packEngineKnowledge } = await load('server/engine-knowledge.mjs');
   const { verifyDesktopEngine } = await load('scripts/verify-desktop-engine.mjs');
   const engineVersion = read(path.join(wing, 'vendor/egret3d/package.json')).version;
@@ -139,12 +149,9 @@ export async function packSnapshot(source, provenance, output, stage) {
     fromWing('node_modules/' + component + '/LICENSE', 'licenses/' + component + '/LICENSE');
   }
   for (const id of OFFICIAL_TEMPLATE_IDS) {
-    // Authored rule tests belong to editable games. Exclude playtest captures, caches and export output.
-    folder(
-      'games/' + id,
-      file => /^(?:assets|src|tests|tools|scripts|checks|store)\//.test(file) || /^[^/]+\.(?:json|md|mjs)$/.test(file)
-    );
+    for (const file of templatePayload(path.join(wing, 'games', id))) fromWing('games/' + id + '/' + file);
   }
+  for (const [file, name] of templateCovers()) fromWing(file, name);
   packEngineKnowledge(path.join(stage, 'vendor/egret-knowledge'), source);
   verifyDesktopEngine(stage, engineVersion, true);
   const dependencies = { ...manifest.dependencies };

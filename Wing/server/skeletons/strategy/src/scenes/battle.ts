@@ -28,7 +28,7 @@ export function registerBattle(wing: WingContext): void {
       });
       const left = game.bar({ x: 80, y: H / 2, width: 300, value: attackers, max: attackers, color: faction(battle.attacker)?.color });
       const right = game.bar({ x: W - 380, y: H / 2, width: 300, value: defenders, max: Math.max(1, defenders), color: faction(battle.defender)?.color });
-      const count = game.text('', { x: W / 2, y: H / 2 - 4, size: 22, align: 'center' });
+      const count = game.text('', { x: W / 2, y: H / 2 - 4, size: 22, align: 'center', retainLastText: true });
       const show = () => {
         left.value = attackers;
         right.value = defenders;

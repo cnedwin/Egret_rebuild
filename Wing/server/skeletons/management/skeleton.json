@@ -1,6 +1,8 @@
 {
   "name": "management",
   "title": "A management game of days",
+  "holds": "the days of a shop: buy stock and upgrade, then serve customers who wait, up to a sum of money",
+  "recipe": "genre-management",
   "flow": "title → prepare (buy stock, upgrade) → shop (customers come; serving them earns money) → summary → prepare … → end (the goal met, or the days run out)",
   "files": {
     "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",

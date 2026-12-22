@@ -169,30 +169,32 @@ test('the balance report tells the whole game from slices of it, and advises two
     { policy: 'casual', runs: 12, wins: 0.42 }
   ];
   const slices = [{ stages: 2, runs: 12, wins: 12, seats: 6 }];
-  // Two policies of the whole game, first, then the slice: nothing to advise.
+  // Two policies of the whole game, first, then the slice, in the creator's words: nothing to advise.
   assert.equal(
     balanceLine({ balance: whole, slices }),
-    '- **数值平衡**：整局 policy strong · runs 12 · wins 0.92；整局 policy casual · runs 12 · wins 0.42；片段 stages 2 · runs 12 · wins 12 · seats 6'
+    '- **数值平衡**：整局认真打了 12 局，赢 92%；整局随便打了 12 局，赢 42%；其中一段打了 12 局，赢 12 局'
   );
   assert.equal(balanceAdvice({ balance: whole, slices }), '');
-  // Only slices: said in the reply and in the readiness item, which still passes.
-  assert.equal(
-    balanceLine({ slices }),
-    '- **数值平衡**：片段 stages 2 · runs 12 · wins 12 · seats 6（只测了游戏的片段，没有整局：建议写一个玩完全部内容的整局平衡测试）'
-  );
+  // Only slices: the agent is advised, and the creator, who writes no tests, is not. They are enough while the game is
+  // built in part, and not for a whole one.
+  assert.equal(balanceLine({ slices }), '- **数值平衡**：其中一段打了 12 局，赢 12 局');
   const dir = game(t, { 'src/main.ts': 'export {};' });
-  const sliced = item(readiness(dir, { tests: { files: ['x'], passed: 1, failed: [], slices } }), 'balance');
+  const tests = { files: ['x'], passed: 1, failed: [], slices };
+  const sliced = item(readiness(dir, { tests, complete: false }), 'balance');
   assert.equal(sliced.ok, true);
   assert.match(sliced.saw, /^0 balance measurements of the whole game, 1 of slices; advice: only slices of the game/);
+  assert.equal(item(readiness(dir, { tests }), 'balance').ok, false);
+  // That a lazy way to play was tried says nothing of the balance: every step asks for it.
+  const lazy = { policy: 'lazy', step: '涨潮会赶人', runs: 12, wins: 0 };
+  const tried = item(readiness(dir, { tests: { ...tests, slices: [lazy] }, complete: false }), 'balance');
+  assert.equal(tried.ok, false);
+  assert.match(tried.saw, /^0 balance measurements of the whole game, 0 of slices, 1 of a lazy way to play/);
+  assert.equal(balanceLine({ slices: [lazy] }), '- **数值平衡**：「涨潮会赶人」的偷懒玩法打了 12 局，一局没赢');
   // One policy of the whole game.
   const one = item(readiness(dir, { tests: { files: ['x'], passed: 1, failed: [], balance: [whole[0]] } }), 'balance');
   assert.match(
     one.saw,
     /\(policies: strong\), 0 of slices; advice: the whole game was played with one policy only \(strong\)/
-  );
-  assert.match(
-    balanceLine({ balance: [whole[0]] }),
-    /（整局只用了一种策略（strong）：建议再用一种休闲策略玩整局，并断言强策略赢得更多）$/
   );
   const two = item(readiness(dir, { tests: { files: ['x'], passed: 1, failed: [], balance: whole } }), 'balance');
   assert.doesNotMatch(two.saw, /advice/);
@@ -201,6 +203,9 @@ test('the balance report tells the whole game from slices of it, and advises two
   assert.equal(none.ok, false);
   assert.match(none.fix, /two policies of the game's own AI, a strong one and a casual one/);
   assert.match(none.fix, /prints `slice` in place of `balance`/);
+  // A toy has nothing to win, and luck decides most of a game of cards.
+  assert.match(none.fix, /over a thousand runs or more where luck decides much of it/);
+  assert.match(none.fix, /In a game without a loss it scores more or meets new things sooner.*add no loss/);
 });
 
 test('a voice or a picture whose name a row of the tables holds keeps its slot and is not asked to be written out', t => {

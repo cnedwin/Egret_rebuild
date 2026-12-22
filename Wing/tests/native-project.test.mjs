@@ -148,6 +148,12 @@ test('a legacy entry stays native and a missing slot or link never falls back to
   assert.equal((await build()).receipt.runtime, 'native');
   fs.rmSync(path.join(dir, 'assets', '镜.png'));
   await assert.rejects(build, /资源槽 icon/);
+  // Art written as SVG is in the project, and the creator is told what is wrong with it.
+  put('assets/icon.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
+  put('slots.json', { slots: [{ ...slots.slots[0], label: '镜子', url: '/games-live/mirror/assets/icon.svg' }] });
+  await assert.rejects(build, /「镜子」用的是 SVG 图，原生包放不进去。请在「美术与音效」里给它换一张 PNG。/);
+  put('slots.json', slots);
   put('assets/镜.png', 'art');
   fs.symlinkSync(dir, path.join(dir, 'assets', 'loop'), 'junction');
   await assert.rejects(build, /链接/);

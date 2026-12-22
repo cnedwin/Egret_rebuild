@@ -427,8 +427,12 @@ test('a consistency fix replays the changed game and keeps a skipped replay sepa
       }
     });
     if (skip === 'failed-write') {
-      assert.equal(outcome.ok, false);
-      assert.match(outcome.error, /未完成/);
+      // The game was made and tested before: what the fix left halfway is taken back, and the game is not lost to it.
+      assert.equal(outcome.ok, true, outcome.error);
+      assert.equal(outcome.consistency.takenBack, true);
+      assert.ok('ghosts' in JSON.parse(fs.readFileSync(path.join(dir, 'tables.json'), 'utf8')));
+      assert.match(consistencyLine(outcome.consistency), /AI 没有改成，已放回修改前的样子/);
+      assert.equal(plays, 1);
       continue;
     }
     assert.ok(outcome.ok, outcome.error);
@@ -445,6 +449,48 @@ test('a consistency fix replays the changed game and keeps a skipped replay sepa
       assert.equal(outcome.playtests[1].journey.phone.fps, 9);
       assert.equal(phone.ok, false);
     }
+  }
+});
+
+// Wing writes the slots anew after every turn and puts the plan's steps back: told by the times of the files, a fix that
+// changed nothing, as its request allows, counted as one that broke off, and the whole game was thrown away.
+test('a list that needs no fix, or only touches the steps of the plan, costs no game', async t => {
+  for (const wrote of ['nothing', 'the steps', 'a card', 'no answer']) {
+    const dir = folder(t, 'consistency-' + wrote.replace(/\s/g, '-'));
+    const outcome = await runStudio({
+      dir,
+      task: 'task',
+      kind: 'codex',
+      previewId: 'costs-nothing',
+      rounds: 0,
+      run: plannedRun(dir, [], prompt => {
+        if (!/^An editor who did not build the game/.test(prompt)) return null;
+        assert.match(prompt, /the milestones of plan\.json record what was built, and stay as they are/);
+        if (['the steps', 'a card'].includes(wrote)) {
+          const plan = JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8'));
+          for (const milestone of plan.milestones)
+            Object.assign(milestone, wrote === 'a card' ? { build: '四次' } : { done: true });
+          write(dir, { 'plan.json': plan });
+        }
+        // What was built is told as it was built: the change is put back, and what is said of it is not told.
+        if (wrote === 'a card') return { ok: true, text: '把每一步的说明改成四次', session: 's' };
+        if (wrote === 'no answer') return { ok: false, error: '连接断开了' };
+        return { ok: true, text: '看过了，都不用改', session: 's' };
+      }),
+      review: async () => ({ ok: true, text: LIST }),
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ skipped: 'none' })
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+    assert.deepEqual([outcome.consistency.fixed, outcome.consistency.takenBack], [false, undefined]);
+    assert.match(
+      consistencyLine(outcome.consistency),
+      wrote === 'no answer'
+        ? /发现 2 处不一致.*AI 没有改成，游戏还是修改前的样子/
+        : wrote === 'a card'
+          ? /发现 2 处不一致.*AI 看过后没有改动文件(?!：)/
+          : /发现 2 处不一致.*AI 看过后没有改动文件：看过了，都不用改/
+    );
   }
 });
 

@@ -296,6 +296,36 @@ test('the source package holds the whole game, installs on a phone, and carries 
   assert.match(readme, /## 中文[\s\S]*## English/);
 });
 
+// The bible had been packed as `DESIGN.md`: unpacked on a Mac or Windows, where that is one name with the game's own
+// `design.md`, one of the two was gone.
+test('the source package holds the design and the bible side by side, and nothing of the design folder', async t => {
+  const options = releasedGame(t);
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(options.projectDir, file)), { recursive: true });
+    fs.writeFileSync(path.join(options.projectDir, file), text);
+  };
+  put('design.md', '# 玩法');
+  put('design/subject-1.png', 'my cat');
+  put('design/brief.md', '# 开工前的一页说明');
+  put(
+    '.wing/bible.md',
+    '# 设定集\n\n## 画面\n\n- `design/subject-1.png`：照着画（我的猫.png）\n\n## 主角\n\n一只猫。\n'
+  );
+  const files = unzipSync(await exportProjectSourceZip(options));
+  const names = Object.keys(files);
+  assert.equal(new Set(names.map(name => name.toLowerCase())).size, names.length);
+  assert.equal(strFromU8(files['design.md']), '# 玩法');
+  // Nor does the bible name the creator's own files by their names on their computer.
+  assert.equal(strFromU8(files['BIBLE.md']), '# 设定集\n\n## 主角\n\n一只猫。\n');
+  assert.ok(!names.some(name => name.startsWith('design/')));
+  assert.match(strFromU8(files['AGENTS.md']), /plan: `plan\.json`; what the creator settled: `BIBLE\.md`\n/);
+  // A game without one, as a copy of a template, is not said to have it.
+  fs.rmSync(path.join(options.projectDir, '.wing', 'bible.md'));
+  const plain = unzipSync(await exportProjectSourceZip(options));
+  assert.equal(plain['BIBLE.md'], undefined);
+  assert.match(strFromU8(plain['AGENTS.md']), /plan: `plan\.json`\n/);
+});
+
 test('the publish panel reads the release, its icon, its screenshots and what is missing', t => {
   const { projectDir } = releasedGame(t);
   const state = releaseState(projectDir);

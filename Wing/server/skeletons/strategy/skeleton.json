@@ -1,6 +1,8 @@
 {
   "name": "strategy",
   "title": "A strategy game on a map",
+  "holds": "turns on a map of regions: income, orders, rival factions, battles in rounds",
+  "recipe": "genre-tactics-strategy",
   "flow": "title → map (turns: the player orders, the AI factions act, everyone's income) → battle → map … → end",
   "files": {
     "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",

@@ -1,6 +1,8 @@
 {
   "name": "romance",
   "title": "A dating sim",
+  "holds": "days in parts, activities that raise abilities, people met chapter by chapter, gifts, a confession at the end",
+  "recipe": "genre-story-sim",
   "flow": "title → day (a part of the day spent on an activity, or on a person found where she is now) → talk (her chapter's lines, a choice of how near to stand, a gift, and how she took it) → day … → end (the festival after the last day: a confession to the person known best, and her answer)",
   "files": {
     "src/main.ts": "The entry: registers the scenes, loads the state once, reports it to Wing every frame.",

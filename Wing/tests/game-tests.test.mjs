@@ -80,7 +80,12 @@ test("a game's rule tests run as TypeScript, with enums, extensionless imports a
     /^Wing ran the game's tests with `node --test` \(tests\/rules\.test\.ts\): 2 passed, 1 failed\./
   );
   assert.match(prompt, /- a tie goes to the defender \(the defender holds a tie/);
-  assert.match(prompt, /change a test only where it asks for what design\.md does not say/);
+  // How far a lazy way to play may get stands in the milestone's card: a test that fails for it is not to be loosened.
+  assert.match(
+    prompt,
+    /change a test only where it asks for what neither design\.md nor a milestone's\ncard in plan\.json says/
+  );
+  assert.match(prompt, /change the rules or the numbers, not how far the card\nlets it get/);
   assert.equal(testsLine(result), '- **规则测试**：3 个里有 1 个没有通过（a tie goes to the defender）');
   // The game's own folder is left as it was: the copy that ran is gone.
   assert.deepEqual(fs.readdirSync(dir).sort(), ['src', 'tables.json', 'tests']);
@@ -122,7 +127,7 @@ test('a balance test plays whole runs and what it measured reaches the creator',
       "test('the larger army wins about half the time over twelve seeds', t => {",
       '  let wins = 0;',
       '  for (let seed = 1; seed <= 12; seed++) if (clash(new Army(Side.Red, seed), new Army(Side.Blue, 6)) === Side.Red) wins++;',
-      "  t.diagnostic('balance ' + JSON.stringify({ runs: 12, redWins: wins / 12, note: 'red attacks' }));",
+      "  t.diagnostic('balance ' + JSON.stringify({ runs: 12, wins: wins / 12, 红方剩余: 3.456, side: 'red', note: '红方先攻。' }));",
       '  assert.ok(wins / 12 > 0.4 && wins / 12 < 0.7);',
       '});',
       "test('a second table', t => t.diagnostic('balance ' + JSON.stringify({ minutes: 4.25 })));",
@@ -134,15 +139,40 @@ test('a balance test plays whole runs and what it measured reaches the creator',
   });
   const result = await runGameTests(dir);
   assert.equal(result.passed, 4);
-  assert.deepEqual(result.balance, [{ runs: 12, redWins: 7 / 12, note: 'red attacks' }, { minutes: 4.25 }]);
+  assert.deepEqual(result.balance, [
+    { runs: 12, wins: 7 / 12, 红方剩余: 3.456, side: 'red', note: '红方先攻。' },
+    { minutes: 4.25 }
+  ]);
   assert.deepEqual(result.slices, [{ stages: 2, runs: 12, wins: 12 }]);
-  // The whole game first, then the slice, labelled; the whole game was played with no policy named, which is advised.
+  // The whole game first, then the slice, in words; what only the code has a name for is left out.
   assert.equal(
     balanceLine(result),
-    '- **数值平衡**：整局 runs 12 · redWins 0.58 · note red attacks；整局 minutes 4.25；片段 stages 2 · runs 12 · wins 12' +
-      '（整局只用了一种策略（没有标明 policy）：建议再用一种休闲策略玩整局，并断言强策略赢得更多）'
+    '- **数值平衡**：整局打了 12 局，赢 58%，红方剩余 3.46（红方先攻）；整局打，一局约 4.25 分钟；其中一段打了 12 局，赢 12 局'
   );
   assert.equal(balanceLine({ files: ['x'], passed: 1, failed: [] }), '');
+  assert.equal(balanceLine({ balance: [{ runs: 12, redWins: 0.5 }] }), '');
+});
+
+// Eight measurements were kept in all: of a plan of ten steps the later ones' lazy ways to play fell out, and the
+// creator was told that nobody had tried them.
+test('the lazy way to play of every step of a long plan is kept beside what was measured of fair play', async t => {
+  const dir = game(t, {
+    'src/rules.ts': RULES,
+    'tests/steps.test.ts': [
+      "import test from 'node:test';",
+      "import '../src/rules.ts';",
+      "test('each step, played well and lazily', t => {",
+      '  for (let step = 1; step <= 10; step++)',
+      "    for (const policy of ['fair', 'lazy']) t.diagnostic('slice ' + JSON.stringify({ step: `第 ${step} 步`, policy, runs: 9 }));",
+      '});',
+      ''
+    ].join('\n')
+  });
+  const { slices } = await runGameTests(dir);
+  const steps = policy => slices.filter(slice => slice.policy === policy).map(slice => slice.step);
+  assert.equal(steps('lazy').length, 10);
+  assert.equal(steps('lazy').at(-1), '第 10 步');
+  assert.equal(steps('fair').length, 8);
 });
 
 test('a game without tests is asked for them, and one whose tests cannot load says why', async t => {

@@ -108,6 +108,22 @@ test('source ZIP preserves module-local bindings and launches from its packaged 
   assertZipLaunch(root, await exportProjectSourceZip(options), '2d', [3, 7, 'function', 'function']);
 });
 
+// Such a game played in Wing and exported to the web; WeChat and Douyin alone answered 500, `Unexpected "export"`.
+test('a game whose entry exports something is packed for a mini-game, which has no modules', t => {
+  const { options } = makeProject(t);
+  const main = path.join(options.projectDir, 'src', 'main.ts');
+  fs.appendFileSync(main, 'export const level = left();\nexport default level;\n');
+  for (const platform of ['wechat', 'douyin']) {
+    const files = unzipSync(exportWechatMiniGameZip({ ...options, platform }));
+    const code = Object.entries(files)
+      .filter(([name]) => name.endsWith('.js'))
+      .map(([, bytes]) => Buffer.from(bytes).toString('utf8'))
+      .find(text => text.includes('wingExportResult'));
+    assert.ok(code, platform);
+    parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
+  }
+});
+
 test('browser exports infer 3D from a runtime import in the module graph', async t => {
   const { root, options } = makeProject(t);
   fs.writeFileSync(

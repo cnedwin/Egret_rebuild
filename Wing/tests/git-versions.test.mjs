@@ -40,7 +40,16 @@ test('history is read-only until the explicit first save and returns the origina
   put('assets/灯笼 [1].png', bytes);
   put('src/vendor/a.js', 'module.exports = 1');
   put('.wing/bible.md', '灯谜节');
+  // What was settled before the game was built is part of it; the pictures the creator gave stay on their computer.
+  put('design/brief.md', '猜灯谜');
+  put('design/look.png', 'drawn for this game');
+  put('src/reference-1.png', 'a file of the game');
   for (const name of [
+    'design/subject-1.png',
+    'design/style-2.jpg',
+    'design/layout-1.webp',
+    'design/reference-1.PNG',
+    'design/mood.png',
     '.env.local',
     'private/key.txt',
     'auth.json',
@@ -79,7 +88,10 @@ test('history is read-only until the explicit first save and returns the origina
   assert.deepEqual([...files.keys()].sort(), [
     '.wing/bible.md',
     'assets/灯笼 [1].png',
+    'design/brief.md',
+    'design/look.png',
     'src/main.ts',
+    'src/reference-1.png',
     'src/vendor/a.js',
     'tuning.json',
     'wing.project.json'

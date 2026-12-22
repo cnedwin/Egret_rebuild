@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import { accessSync, constants } from 'node:fs';
 import path from 'node:path';
 import { inputLimit } from '../workspace/budget.mjs';
+import { onlyToGoBy } from '../design-folder.mjs';
 import { validSegment } from '../project-modules.mjs';
 
 export const failure = (code, message, status = 409) => Object.assign(new Error(message), { code, status });
@@ -159,6 +160,8 @@ const local =
   /^(?:project\.private\.config\.json|(?:client[-_]?secret|service[-_]?account[-_]?key)(?:[-_.].*)?\.json|id_(?:rsa|ed25519|dsa)|(?:.*[.-])?(?:secret|secrets|credentials|auth|service[-_]?account|password|token|signing|local|local[-_]?config|private)\.(?:json|ya?ml|toml|ini|properties)|key\.properties)$/i;
 export function gamePath(file) {
   if (['.wing/bible.md', '.gitignore', '.gitattributes'].includes(file)) return true;
+  // A repository is often pushed where others see it: the creator's own pictures stay on their computer.
+  if (onlyToGoBy(file)) return false;
   if (!file.startsWith('assets/') && /\.(?:zip|tar|tgz|tgz\.gz|tar\.gz|7z|rar)$/i.test(file)) return false;
   const parts = file.split('/');
   if (

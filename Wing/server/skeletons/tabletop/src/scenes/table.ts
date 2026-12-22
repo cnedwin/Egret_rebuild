@@ -66,7 +66,7 @@ export function registerTable(wing: WingContext): void {
       drawn = [];
       shownPlays = shownDraws = -1;
       game.rect(W / 2, H / 2, W, H, 0x0f3b2e);
-      hud = game.text('', { x: 16, y: 12, size: 20 });
+      hud = game.text('', { x: 16, y: 12, size: 20, retainLastText: true });
       // The three computer players sit left, across and right of the player.
       const places = [
         { x: W / 2, y: H - 150 },
@@ -75,7 +75,7 @@ export function registerTable(wing: WingContext): void {
         { x: W - 110, y: H * 0.4 }
       ];
       seatsText = state.seats.map((seat, index) =>
-        game.text('', { x: places[index].x, y: places[index].y, size: 18, align: 'center', color: seat.color })
+        game.text('', { x: places[index].x, y: places[index].y, size: 18, align: 'center', color: seat.color, retainLastText: true })
       );
       thinking = 0.8;
     },

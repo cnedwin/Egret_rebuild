@@ -131,6 +131,9 @@ test('a build in the queue: its game or brief, its step with its title, its time
   assert.equal(stalled.active, true);
   assert.equal(stalled.quietMinutes, STALL_MINUTES);
   assert.equal(queueEntry(snapshot({ ...quiet, state: 'stopping' }), { now }).state, 'stopping');
+  // Ended by Wing for going quiet, it is under way no longer.
+  const given = queueEntry(snapshot({ ...quiet, state: 'stalled', endedAt: now - MINUTE }), { now });
+  assert.deepEqual([given.state, given.active], ['stalled', false]);
   assert.equal(queueEntry(snapshot(quiet), { now, stallMinutes: 30 }).state, 'running');
 
   // A build that ended took what it took; a project no longer there cannot be opened.
@@ -355,6 +358,16 @@ test('the queue is reached from the topbar and the hub, follows its builds and t
   const notice = page.getByTestId('build-notice-ui-edit-0001');
   await notice.waitFor();
   assert.match(await notice.innerText(), /完成了/);
+
+  // A page written waits for its creator, who opens it from the notice: no game was made yet.
+  const brief = app.jobs.start({ id: 'ui-brief-0001', kind: 'brief', title: '割草游戏' });
+  await queue.getByTestId('queue-row-ui-brief-0001').waitFor();
+  app.jobs.finish(brief, { state: 'done', title: '麦田守夜', briefId: 'b-0123456789ab' });
+  const written = page.getByTestId('build-notice-ui-brief-0001');
+  await written.waitFor();
+  assert.match(await written.innerText(), /《麦田守夜》的说明写好了/);
+  assert.doesNotMatch(await written.innerText(), /完成了/);
+  await page.getByTestId('build-notice-open-ui-brief-0001').waitFor();
 
   // The hub reaches the same queue.
   await page.getByTestId('build-queue-close').click();

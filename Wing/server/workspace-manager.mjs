@@ -48,7 +48,25 @@ export const FEATURED_TEMPLATE_IDS = [
 /** Every official template, in the order the hub lists them. */
 export const OFFICIAL_TEMPLATE_IDS = FEATURED_TEMPLATE_IDS;
 
-/** The picture of a template's play shown on its card: the first of the pictures its last playtest kept. */
+/** Where a package of Wing keeps a picture of each template's play, as `<id>.png`. */
+const COVERS = 'public/covers';
+
+/**
+ * The pictures of the templates' play that go into a package of Wing: each file with its name there, both from Wing's
+ * own folder. They lie beside what Wing serves: a package holds nothing of a game's `.wing/`, and an installed Wing
+ * refuses an update that does.
+ */
+export const templateCovers = () =>
+  OFFICIAL_TEMPLATE_IDS.map(id => [`games/${id}/.wing/shots/2-playing.png`, `${COVERS}/${id}.png`]);
+
+/** A picture of the template in `dir` being played: its last playtest's, or the one packaged with the templates. */
+export function templatePlay(dir) {
+  const own = path.join(dir, '.wing', 'shots', '2-playing.png');
+  const packaged = path.resolve(dir, '..', '..', COVERS, `${path.basename(dir)}.png`);
+  return [own, packaged].find(file => fs.existsSync(file)) ?? null;
+}
+
+/** The picture shown on a template's card: the first of the pictures its last playtest kept, else one of its play. */
 export function templateCover(dir) {
   const shots = path.join(dir, '.wing', 'shots');
   try {
@@ -56,10 +74,9 @@ export function templateCover(dir) {
       .readdirSync(shots)
       .filter(name => /\.png$/i.test(name))
       .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))[0];
-    return first ? path.join(shots, first) : null;
-  } catch {
-    return null;
-  }
+    if (first) return path.join(shots, first);
+  } catch {}
+  return templatePlay(dir);
 }
 
 /** A template's reading guide in each language, as Markdown; empty strings for a language it lacks. */
