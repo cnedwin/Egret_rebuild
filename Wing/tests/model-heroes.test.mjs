@@ -732,7 +732,7 @@ test('the studio improves the heroes after the game is built and before it is ch
     deadlines: { ...STUDIO_DEADLINES, pictures: 20 }
   });
   assert.equal(silent.outcome.heroes.models[0].rounds.length, 0);
-  assert.ok(silent.names.includes('playtest'));
+  assert.deepEqual(silent.names.slice(0, 2), ['task', 'engine']);
   // A game Wing has no bench for, or no reviewer, has none.
   for (const without of [{ heroBench: null }, { review: null }])
     assert.equal((await studio(t, without)).outcome.heroes, undefined);
