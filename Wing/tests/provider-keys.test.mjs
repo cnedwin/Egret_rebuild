@@ -53,6 +53,28 @@ test('a key from the environment is used and never written into the key file', t
   assert.equal(hub.loadRawConfig().deepseek.apiKey, ENV_KEY);
 });
 
+test('a 3D key from the environment makes no models unasked until the creator turns that on, and saves keep it', t => {
+  const home = tempDir(t, 'filling');
+  withEnv(t, { TRIPO_API_KEY: 'tsk_test_environment' });
+  const hub = new MultimodalByokHub(home);
+  assert.equal(hub.pick3dProvider(), 'tripo');
+  assert.equal(hub.modelFillingProvider(), null);
+  // Only a boolean is taken; anything else, and a save of other settings, leaves the choice as it was.
+  for (const autoFill3dModels of ['true', 1, {}, null])
+    assert.equal(hub.saveConfig({ autoFill3dModels }).autoFill3dModels, false);
+  assert.equal(hub.saveConfig({ autoFill3dModels: true }).autoFill3dModels, true);
+  hub.saveConfig({ preferredCli: 'codex' });
+  assert.equal(hub.saveConfig({ autoFill3dModels: 'false' }).autoFill3dModels, true);
+  assert.equal(new MultimodalByokHub(home).modelFillingProvider(), 'tripo');
+  // The agent's own models, or a service without a key, leave nothing to make them with.
+  for (const preferred3dProvider of ['agent', 'meshy', 'tripo-cli']) {
+    hub.saveConfig({ preferred3dProvider });
+    assert.equal(hub.modelFillingProvider(), null, preferred3dProvider);
+  }
+  assert.equal(hub.saveConfig({ autoFill3dModels: false }).autoFill3dModels, false);
+  assert.doesNotMatch(fs.readFileSync(path.join(home, 'providers.local.json'), 'utf8'), /tsk_test/);
+});
+
 test('a key file an earlier Wing wrote with an environment key is not rewritten on its own', t => {
   const home = tempDir(t, 'earlier');
   const file = path.join(home, 'providers.local.json');

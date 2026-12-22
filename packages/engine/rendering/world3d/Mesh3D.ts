@@ -18,6 +18,7 @@ import {
 } from './math3D.js';
 import { Object3D, afterClone3D, cloneSubtree3D } from './Object3D.js';
 import { createQuadGeometry3D } from './primitives3D.js';
+import { turnOf3D } from './turn3D.js';
 
 /** The most bones, instances and materials a mesh has. */
 export const MESH3D_LIMITS = Object.freeze({ maxBones: 1024, maxInstances: 1048576, maxMaterials: 64 } as const);
@@ -153,12 +154,7 @@ export class Mesh3D extends Object3D {
     if (!this.#exact || this.skeleton !== undefined || this.geometry.morphTargets.length > 0) return false;
     const version = this.worldVersion;
     if (version !== this.#windingWorld) {
-      const m = this.matrixWorld;
-      this.#winding =
-        m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) -
-          m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) +
-          m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!) >
-        0;
+      this.#winding = turnOf3D(this.matrixWorld) > 0;
       this.#windingWorld = version;
     }
     return this.#winding;

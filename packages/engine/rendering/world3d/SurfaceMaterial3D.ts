@@ -2,9 +2,9 @@
 // Materials with a surface drawn by the shader: wood grain, stone, brick courses, plaster, brushed metal, woven cloth
 // and bark, as fine as the pixels and not as the mesh. A model made in code carries its colours in its vertices, which
 // cannot hold a line finer than its triangles; these add the detail between them, in colour and in relief, with no
-// texture to load and no texture coordinates to lay out. The pattern is laid in world space and projected from the
-// three axes, so it suits models that stay where they are put (buildings, props, scenery): on one that moves, the
-// pattern stays in the world while the model moves through it.
+// texture to load and no texture coordinates to lay out. The pattern is projected from the three axes. Laid in the
+// world it runs on from one part of a building to the next, and suits what stays where it is put; laid in the model's
+// own coordinates (`space: 'object'`) it stays on a model that moves, turns, bends or is drawn many times.
 import { World3DError } from './core3D.js';
 import { createCustomShader3D, createStandardMaterial3D } from './Material3D.js';
 import type { Material3D, StandardMaterialOptions3D } from './Material3D.js';
@@ -12,10 +12,23 @@ import type { Material3D, StandardMaterialOptions3D } from './Material3D.js';
 /** The surfaces the shader can draw. */
 export type SurfaceKind3D = 'wood' | 'stone' | 'brick' | 'plaster' | 'metal' | 'cloth' | 'bark';
 
+/** Where a surface's pattern lies: in the world, or in the coordinates of the geometry it is drawn on. */
+export type SurfaceSpace3D = 'world' | 'object';
+
 /** A material with a surface: the standard material's options and how the surface looks. */
 export interface SurfaceMaterialOptions3D extends StandardMaterialOptions3D {
   readonly surface: SurfaceKind3D;
-  /** How many of the pattern's units fit in one world unit; each surface has its own unless given. */
+  /**
+   * Where the pattern lies. `'world'` (the default): in the scene, so that parts standing side by side share one
+   * pattern and a model that moves goes through it. `'object'`: in the coordinates of the mesh's geometry, so that the
+   * pattern moves, turns and grows with the mesh, with each instance, and with the skin of a rigged model as it was
+   * before the pose. Stretching a mesh by unequal scales stretches the pattern too.
+   */
+  readonly space?: SurfaceSpace3D;
+  /**
+   * How many of the pattern's units fit in one unit of its space, the world's or the geometry's; each surface has its
+   * own unless given.
+   */
   readonly scale?: number;
   /** How much the pattern darkens and lightens the colour, 0 to 1; 0.5 unless given. */
   readonly strength?: number;
@@ -84,14 +97,25 @@ fn egsFbm(p0: vec3f) -> f32 { var s = 0.0; var a = 0.5; var p = p0; for (var i =
 fn egsPlane(p: vec3f, n: vec3f) -> vec2f { let a = abs(n); if (a.x > a.y && a.x > a.z) { return p.zy; } if (a.z > a.y) { return p.xy; } return p.xz; }
 `;
 
-/** The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. */
-export function surfaceShaderSources3D(kind: SurfaceKind3D): {
+/**
+ * The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. Those for
+ * `'object'` read the geometry's own coordinates, so their shader is made with `objectSpace: true`.
+ */
+export function surfaceShaderSources3D(
+  kind: SurfaceKind3D,
+  space: SurfaceSpace3D = 'world'
+): {
   glsl: string;
   wgsl: string;
   glslNormal: string;
   wgslNormal: string;
 } {
   if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) throw new World3DError('WORLD3D_INPUT_INVALID', 'surface');
+  if (space !== 'world' && space !== 'object') throw new World3DError('WORLD3D_INPUT_INVALID', 'surface space');
+  // The place the height is taken at, the normal that lays it in a plane, and how its slope becomes one in the world.
+  const object = space === 'object',
+    at = object ? 'objectPosition' : 'worldPosition',
+    facing = object ? 'objectNormal' : 'normal';
   // custom[0]: scale, strength, bump. The slope of the height is taken across about a fiftieth of a pattern unit.
   const glslHeight = `${NOISE_GLSL}float egsHeight(vec3 p, vec3 n) { ${HEIGHT_GLSL[kind]} }\n`;
   const wgslHeight = `${NOISE_WGSL}fn egsHeight(p: vec3f, n: vec3f) -> f32 { ${HEIGHT_WGSL[kind]} }\n`;
@@ -99,33 +123,33 @@ export function surfaceShaderSources3D(kind: SurfaceKind3D): {
     glsl:
       glslHeight +
       `vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) {
-  float h = egsHeight(worldPosition * uCustom[0].x, normal);
+  float h = egsHeight(${at} * uCustom[0].x, ${facing});
   return vec4(color.rgb * mix(1.0 - 0.6 * uCustom[0].y, 1.0 + 0.15 * uCustom[0].y, h), color.a);
 }`,
     wgsl:
       wgslHeight +
       `fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f {
-  let h = egsHeight(worldPosition * material.custom[0].x, normal);
+  let h = egsHeight(${at} * material.custom[0].x, ${facing});
   return vec4f(color.rgb * mix(1.0 - 0.6 * material.custom[0].y, 1.0 + 0.15 * material.custom[0].y, h), color.a);
 }`,
     // The engine places the fragment hook before the normal hook in both languages, so the normal hook uses the
     // height and noise the fragment hook defines rather than defining them twice.
     glslNormal: `vec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv) {
   float s = uCustom[0].x; float e = 0.02;
-  vec3 p = worldPosition * s;
-  vec3 g = vec3(egsHeight(p + vec3(e, 0.0, 0.0), normal) - egsHeight(p - vec3(e, 0.0, 0.0), normal),
-                egsHeight(p + vec3(0.0, e, 0.0), normal) - egsHeight(p - vec3(0.0, e, 0.0), normal),
-                egsHeight(p + vec3(0.0, 0.0, e), normal) - egsHeight(p - vec3(0.0, 0.0, e), normal)) / (2.0 * e);
-  g -= normal * dot(g, normal);
+  vec3 p = ${at} * s;
+  vec3 g = vec3(egsHeight(p + vec3(e, 0.0, 0.0), ${facing}) - egsHeight(p - vec3(e, 0.0, 0.0), ${facing}),
+                egsHeight(p + vec3(0.0, e, 0.0), ${facing}) - egsHeight(p - vec3(0.0, e, 0.0), ${facing}),
+                egsHeight(p + vec3(0.0, 0.0, e), ${facing}) - egsHeight(p - vec3(0.0, 0.0, e), ${facing})) / (2.0 * e);
+  ${object ? 'g = objectSlopeToWorld(g, normal);' : 'g -= normal * dot(g, normal);'}
   return normal - g * (0.06 * uCustom[0].z);
 }`,
     wgslNormal: `fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f {
   let s = material.custom[0].x; let e = 0.02;
-  let p = worldPosition * s;
-  var g = vec3f(egsHeight(p + vec3f(e, 0.0, 0.0), normal) - egsHeight(p - vec3f(e, 0.0, 0.0), normal),
-                egsHeight(p + vec3f(0.0, e, 0.0), normal) - egsHeight(p - vec3f(0.0, e, 0.0), normal),
-                egsHeight(p + vec3f(0.0, 0.0, e), normal) - egsHeight(p - vec3f(0.0, 0.0, e), normal)) / (2.0 * e);
-  g = g - normal * dot(g, normal);
+  let p = ${at} * s;
+  var g = vec3f(egsHeight(p + vec3f(e, 0.0, 0.0), ${facing}) - egsHeight(p - vec3f(e, 0.0, 0.0), ${facing}),
+                egsHeight(p + vec3f(0.0, e, 0.0), ${facing}) - egsHeight(p - vec3f(0.0, e, 0.0), ${facing}),
+                egsHeight(p + vec3f(0.0, 0.0, e), ${facing}) - egsHeight(p - vec3f(0.0, 0.0, e), ${facing})) / (2.0 * e);
+  ${object ? 'g = objectSlopeToWorld(g, normal);' : 'g = g - normal * dot(g, normal);'}
   return normal - g * (0.06 * material.custom[0].z);
 }`
   };
@@ -133,14 +157,17 @@ export function surfaceShaderSources3D(kind: SurfaceKind3D): {
 
 /**
  * A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless
- * `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code.
+ * `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code, and
+ * `{ surface: 'wood', space: 'object' }` for one that will be thrown.
  */
 export function createSurfaceMaterial3D(options: SurfaceMaterialOptions3D): Material3D {
   if (options === null || typeof options !== 'object')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'surface options');
   const kind = options.surface;
   if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) throw new World3DError('WORLD3D_INPUT_INVALID', 'surface');
-  const defaults = KINDS[kind];
+  const defaults = KINDS[kind],
+    sources = surfaceShaderSources3D(kind, options.space),
+    objectSpace = options.space === 'object';
   const amount = (value: unknown, fallback: number, what: string, max = 1): number => {
     if (value === undefined) return fallback;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > max)
@@ -151,7 +178,7 @@ export function createSurfaceMaterial3D(options: SurfaceMaterialOptions3D): Mate
   if (scale === 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'surface scale');
   const strength = amount(options.strength, 0.5, 'surface strength'),
     bump = amount(options.bump, 0.5, 'surface bump');
-  const { surface: _surface, scale: _scale, strength: _strength, bump: _bump, ...rest } = options;
+  const { surface: _surface, space: _space, scale: _scale, strength: _strength, bump: _bump, ...rest } = options;
   const material = createStandardMaterial3D({
     roughness: defaults.roughness,
     metallic: defaults.metallic,
@@ -159,8 +186,9 @@ export function createSurfaceMaterial3D(options: SurfaceMaterialOptions3D): Mate
     ...rest
   });
   material.shader = createCustomShader3D({
-    key: 'surface-' + kind,
-    ...surfaceShaderSources3D(kind),
+    key: 'surface-' + kind + (objectSpace ? '-object' : ''),
+    ...sources,
+    objectSpace,
     uniforms: [scale, strength, bump, 0]
   });
   return material;

@@ -9,6 +9,7 @@ import { mat4Invert, mat4MaxScaleOnAxis } from './math3D.js';
 import { InstancedMesh3D } from './Mesh3D.js';
 import { createQuadGeometry3D } from './primitives3D.js';
 import type { Texture3D } from './Texture3D.js';
+import { turnOf3D } from './turn3D.js';
 
 /** The most particles an emitter holds, and the longest step it takes. */
 export const PARTICLES3D_LIMITS = Object.freeze({ maxParticles: 262144, maxStepSeconds: 0.25 } as const);
@@ -69,6 +70,14 @@ function range(
 
 const STRIDE = 8; // px, py, pz, vx, vy, vz, age, life
 const scratchInverse = new Float32Array(16);
+const facesCamera = (material: Material3D): boolean => material.billboard;
+/**
+ * Whether the particles of an emitter undo all of its place: those it leaves behind in the world, but for sprites,
+ * which face the camera whatever the matrix turns and take only the size.
+ */
+export function undoesPlace3D({ space, material }: ParticleEmitter3D): boolean {
+  return space === 'world' && !(Array.isArray(material) ? material.every(facesCamera) : facesCamera(material));
+}
 
 /** Emits particles on the CPU: burst some, update it each frame, or reset it. */
 export class ParticleEmitter3D extends InstancedMesh3D {
@@ -294,6 +303,18 @@ export class ParticleEmitter3D extends InstancedMesh3D {
       if (mat4Invert(scratchInverse, this.matrixWorld)) inverse = scratchInverse;
       sizeScale = 1 / (mat4MaxScaleOnAxis(this.matrixWorld) || 1);
     }
+    // A shape of its own is drawn as its matrix says, so all of the node's transform is undone for it. In a flat place
+    // it takes only the size, as a sprite does: nothing undoes one, and what rounding makes of its inverse is huge.
+    const upright = inverse && undoesPlace3D(this) && turnOf3D(this.matrixWorld) ? inverse : undefined,
+      xx = upright ? upright[0]! : sizeScale,
+      xy = upright ? upright[1]! : 0,
+      xz = upright ? upright[2]! : 0,
+      yx = upright ? upright[4]! : 0,
+      yy = upright ? upright[5]! : sizeScale,
+      yz = upright ? upright[6]! : 0,
+      zx = upright ? upright[8]! : 0,
+      zy = upright ? upright[9]! : 0,
+      zz = upright ? upright[10]! : sizeScale;
     const sr = this.startColor[0]!,
       sg = this.startColor[1]!,
       sb = this.startColor[2]!;
@@ -314,18 +335,18 @@ export class ParticleEmitter3D extends InstancedMesh3D {
         x = ix;
         y = iy;
       }
-      const size = (this.startSize + (this.endSize - this.startSize) * k) * sizeScale;
-      matrices[m] = size;
-      matrices[m + 1] = 0;
-      matrices[m + 2] = 0;
+      const size = this.startSize + (this.endSize - this.startSize) * k;
+      matrices[m] = size * xx;
+      matrices[m + 1] = size * xy;
+      matrices[m + 2] = size * xz;
       matrices[m + 3] = 0;
-      matrices[m + 4] = 0;
-      matrices[m + 5] = size;
-      matrices[m + 6] = 0;
+      matrices[m + 4] = size * yx;
+      matrices[m + 5] = size * yy;
+      matrices[m + 6] = size * yz;
       matrices[m + 7] = 0;
-      matrices[m + 8] = 0;
-      matrices[m + 9] = 0;
-      matrices[m + 10] = size;
+      matrices[m + 8] = size * zx;
+      matrices[m + 9] = size * zy;
+      matrices[m + 10] = size * zz;
       matrices[m + 11] = 0;
       matrices[m + 12] = x;
       matrices[m + 13] = y;

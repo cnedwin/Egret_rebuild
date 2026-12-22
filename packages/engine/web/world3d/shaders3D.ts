@@ -3,6 +3,7 @@
 // One vertex and one fragment source are specialized through #define lists,
 // so every material variant shares the same attribute and uniform contract.
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
+import { TURN_GLSL_3D } from '../../rendering/world3d/turn3D.js';
 
 /** Fixed vertex attribute locations shared by every program and vertex array. */
 export const ATTRIBUTE_LOCATIONS_3D = Object.freeze({
@@ -92,6 +93,7 @@ ${FRAME_BLOCK}
 uniform mat4 uModel;
 uniform mat3 uNormalMatrix;
 uniform mat3 uUvTransform;
+uniform float uLines;            // below 0 where the draw takes the other front face, 2 off 0 for lines and points
 #ifdef DEPTH_ONLY
 uniform mat4 uDepthViewProjection;
 #endif
@@ -178,6 +180,9 @@ uniform vec4 uCustom[4];
 #if defined(USE_INSTANCING) && !defined(GPU_PARTICLES)
 ${INSTANCE_NORMAL_3D.glsl}
 #endif
+#if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
+${TURN_GLSL_3D}
+#endif
 void main() {
     vec3 position = aPosition;
     #ifdef USE_NORMAL
@@ -249,12 +254,24 @@ void main() {
     spriteTurn = particleLook.z + particleLook.w * particleTime;
     #elif defined(USE_INSTANCING)
     model = model * aInstanceMatrix;
-    normalMatrix = normalMatrix * egretInstanceNormal(aInstanceMatrix);
+    normalMatrix = egretInstanceNormal(model);
     #endif
     #ifdef USE_SKIN_INSTANCING
     // Each instance is posed in its own space before its transform places it.
     model = model * (aWeights.x * bakedJoint(aJoints.x) + aWeights.y * bakedJoint(aJoints.y) + aWeights.z * bakedJoint(aJoints.z) + aWeights.w * bakedJoint(aJoints.w));
     normalMatrix = mat3(model);
+    #endif
+    // How the draw sets its front face: by the place of the node, turned once more where every part of the draw mirrors.
+    // A part with a matrix of its own is asked which way that turns. A flat one turns neither way: it is drawn, and lit,
+    // as the draw is set, as a flat mesh is.
+    float face = uLines < 0.0 ? -1.0 : 1.0, turn = face;
+    #if !defined(BILLBOARD) && (defined(USE_INSTANCING) || defined(USE_SKINNING) || defined(USE_SKIN_INSTANCING))
+    // Scaled by its longest column, so that the sides of very small and very large parts stay in reach. Those of a part
+    // scaled to nothing stay 0: triangles that join it to another part show, and take the normal of that one.
+    mat3 place = mat3(model), sides = egretCofactors(place) * (1.0 / max(egretLongest(place), 1.0e-36));
+    float own = egretTurn(place, sides);
+    if (own != 0.0) turn = own;
+    else normalMatrix = sides * face;
     #endif
     vec4 world = model * vec4(position, 1.0);
     #ifdef CUSTOM_VERTEX
@@ -295,12 +312,22 @@ void main() {
     vNormal = normalMatrix * normal;
     vUv = (uUvTransform * vec3(aUv, 1.0)).xy;
     vUv1 = aUv1;
-    #ifdef USE_TANGENT
+    // Where a part turns the other way than the draw is set for, the handedness is 64 more, which tells the fragment
+    // stage: far enough that no sample beside a triangle mistakes one for the other.
+    float winding = turn == face ? 0.0 : 64.0;
+    #if defined(USE_TANGENT) && defined(BILLBOARD) && !defined(SCREEN_SPACE)
+    // The tangent is laid out as the corners are.
+    vTangent = vec4(normalMatrix * vec3(c * aTangent.x - s * aTangent.y, s * aTangent.x + c * aTangent.y, aTangent.z), aTangent.w < 0.0 ? -1.0 : 1.0);
+    #elif defined(USE_TANGENT) && defined(SCREEN_SPACE) && !defined(USE_INSTANCING) && !defined(USE_SKINNING) && !defined(USE_SKIN_INSTANCING)
+    // The front face of a screen-space mesh may be set as that of a billboard is, whatever its matrix mirrors. That
+    // matrix turns the tangent all the same.
+    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0) + winding);
+    #elif defined(USE_TANGENT)
     // A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.
-    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * (determinant(mat3(model)) < 0.0 ? -1.0 : 1.0));
+    vTangent = vec4(mat3(model) * aTangent.xyz, (aTangent.w < 0.0 ? -1.0 : 1.0) * turn + winding);
     #else
-    vTangent = vec4(1.0, 0.0, 0.0, 1.0);
+    vTangent = vec4(1.0, 0.0, 0.0, 1.0 + winding);
     #endif
     vColor = vec4(1.0);
     #ifdef USE_VERTEX_COLOR
@@ -322,7 +349,9 @@ const FRAGMENT_SOURCE = /* glsl */ `
 ${FRAME_BLOCK}
 uniform vec4 uColor;             // linear rgb and opacity
 uniform vec3 uEmissive;
-uniform vec4 uSurface;           // metallic, roughness, normal scale, occlusion strength
+uniform vec4 uSurface;           // metallic, roughness, unused, occlusion strength
+uniform vec2 uNormalScale;       // along u and v; the sign along v says which way the map's green points
+uniform float uLines;            // 2 or -2 for lines and points, which have one side
 uniform vec4 uSpecular;          // rgb and shininess
 uniform float uAlphaCutoff;
 uniform vec2 uClearcoat;         // strength and roughness
@@ -381,15 +410,17 @@ const float PI = 3.141592653589793;
 // A depth pass compiles these too when it runs a fragment hook, so that the hook finds what the color pass gives it.
 #if !defined(DEPTH_ONLY) || defined(CUSTOM_FRAGMENT)
 vec3 surfaceNormal() {
+    // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
+    bool nearSide = abs(uLines) > 1.5 || gl_FrontFacing != (vTangent.w > 32.0);
     #if defined(FLAT_SHADED) || !defined(USE_NORMAL)
     // This normal faces the viewer: from behind, the side the tangents were made for is the other one.
     vec3 n = normalize(cross(dFdx(vWorldPosition), dFdy(vWorldPosition)));
-    float facing = gl_FrontFacing ? 1.0 : -1.0;
+    float facing = nearSide ? 1.0 : -1.0;
     #else
     vec3 n = normalize(vNormal);
     float facing = 1.0;
     #ifdef DOUBLE_SIDED
-    if (!gl_FrontFacing) {
+    if (!nearSide) {
         n = -n;
         facing = -1.0;
     }
@@ -397,26 +428,37 @@ vec3 surfaceNormal() {
     #endif
     #ifdef USE_NORMAL_MAP
     vec3 mapped = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;
-    mapped.xy *= uSurface.z;
-    #ifdef USE_TANGENT
-    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
-    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the
-    // derived frame gives it.
-    vec3 front = n * facing;
-    vec3 t = normalize(vTangent.xyz - front * dot(front, vTangent.xyz));
-    vec3 b = cross(front, t) * (vTangent.w < 0.0 ? -1.0 : 1.0);
-    n = normalize(mat3(t, b, front) * mapped) * facing;
-    #else
-    // Derive a cotangent frame from screen-space derivatives.
+    mapped.xy *= uNormalScale;
     vec3 dp1 = dFdx(vWorldPosition), dp2 = dFdy(vWorldPosition);
     vec2 duv1 = dFdx(vUv), duv2 = dFdy(vUv);
+    #ifdef USE_TANGENT
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to the normal of
+    // that side, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
+    // A part without a mapping, joined to others, has tangents of no length.
+    vec3 front = n * facing;
+    vec3 along = vTangent.xyz - front * dot(front, vTangent.xyz);
+    float extent = dot(along, along);
+    if (extent > 0.0) {
+        along *= inversesqrt(extent);
+        vec3 across = cross(front, along) * ((vTangent.w > 32.0 ? vTangent.w - 64.0 : vTangent.w) < 0.0 ? -1.0 : 1.0);
+        n = normalize(mat3(along, across, front) * mapped) * facing;
+    } else
+    #endif
+    {
+    // Derive a cotangent frame from screen-space derivatives. It lies the same way seen from either side, where a
+    // bump seen from behind is a dent: there the slopes are turned round, as with tangents.
+    mapped.xy *= nearSide ? 1.0 : -1.0;
     vec3 dp2perp = cross(dp2, n), dp1perp = cross(n, dp1);
     vec3 t = dp2perp * duv1.x + dp1perp * duv2.x;
     vec3 b = dp2perp * duv1.y + dp1perp * duv2.y;
-    float invmax = inversesqrt(max(dot(t, t), dot(b, b)));
+    // Coordinates that do not change across a face give it no relief. Perspective leaves a few rounding steps in them.
+    // Large ones are of a tiled map, which changes: its steps grow with them, and are not mistaken for none.
+    float reach = max(dot(t, t), dot(b, b));
+    bool changes = any(greaterThan(max(abs(duv1), abs(duv2)), min(abs(vUv), vec2(16.0)) * 5.0e-7));
+    float invmax = changes && reach > 0.0 ? inversesqrt(reach) : 0.0;
     t *= invmax; b *= invmax;
     n = normalize(mat3(t, b, n) * mapped);
-    #endif
+    }
     #endif
     return n;
 }
@@ -525,7 +567,7 @@ vec3 shade(Surface s, vec3 l, vec3 radiance) {
     return (s.albedo + uSpecular.rgb * specular) * radiance * nl;
     #else
     vec3 h = normalize(l + s.view);
-    float nv = max(dot(s.normal, s.view), 0.0001), nh = max(dot(s.normal, h), 0.0), vh = max(dot(s.view, h), 0.0);
+    float nv = max(dot(s.normal, s.view), 0.0001), nh = max(dot(s.normal, h), 0.0), vh = clamp(dot(s.view, h), 0.0, 1.0);
     float a = s.roughness * s.roughness, a2 = a * a;
     float d = nh * nh * (a2 - 1.0) + 1.0;
     float distribution = a2 / (PI * d * d);
@@ -575,6 +617,12 @@ vec3 encodeSrgb(vec3 color) {
 #endif
 
 void main() {
+    // Some instances or bones mirror and some do not, so no culling fits them all: the side not shown is left out here.
+    #if defined(DISCARD_FAR)
+    if (gl_FrontFacing == (vTangent.w > 32.0)) discard;
+    #elif defined(DISCARD_NEAR)
+    if (gl_FrontFacing != (vTangent.w > 32.0)) discard;
+    #endif
     #ifndef DEPTH_ONLY
     for (int i = 0; i < int(uClipInfo.x); i++) if (dot(vWorldPosition, uClipPlanes[i].xyz) + uClipPlanes[i].w < 0.0) discard;
     #endif
@@ -667,7 +715,7 @@ void main() {
     #ifdef USE_TRANSMISSION
     // Light that passes through replaces that share of the diffuse reflection.
     // What the surface reflects at this angle does not pass through it.
-    float through = uExtra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - max(dot(s.normal, s.view), 0.0), 5.0)));
+    float through = uExtra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)));
     vec3 passed = vec3(0.0);
     {
         vec3 bent = refract(-s.view, s.normal, 1.0 / max(uRefraction.x, 1.0));
@@ -700,7 +748,7 @@ void main() {
         vec4 at = uViewProjection * vec4(vWorldPosition, 1.0);
         vec2 where = at.xy / max(at.w, 0.0001) * 0.5 + 0.5;
         where = vec2(1.0 - where.x, where.y) + s.normal.xz * uReflection.y;
-        float facing = max(dot(s.normal, s.view), 0.0);
+        float facing = clamp(dot(s.normal, s.view), 0.0, 1.0);
         mirrored = texture(uReflectionMap, clamp(where, vec2(0.002), vec2(0.998))).rgb * (s.f0 + (1.0 - s.f0) * pow(1.0 - facing, 5.0)) * uReflection.x;
     }
     #endif
@@ -861,6 +909,56 @@ export interface ShaderSources3D {
   readonly vertex: string;
   readonly fragment: string;
 }
+// What a hook that declares it reads the geometry's own coordinates gets besides its arguments. The two values are
+// taken before the pose, the instance and the model's place, so a pattern laid by them stays on the model. They are
+// written into the source only for such hooks, two varyings and all, so every other program is what it was.
+const OBJECT_SPACE_VERTEX = {
+  declare: 'out vec3 vObjectPosition;\nout vec3 vObjectNormal;\n',
+  write: `
+    vObjectPosition = aPosition;
+    #ifdef USE_NORMAL
+    vObjectNormal = aNormal;
+    #else
+    // Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.
+    vObjectNormal = vec3(turn);
+    #endif`
+};
+const OBJECT_SPACE_FRAGMENT = {
+  declare: /* glsl */ `in vec3 vObjectPosition;
+in vec3 vObjectNormal;
+// The surface here in the coordinates of the geometry, and its normal there; hooks may read them.
+vec3 objectPosition;
+vec3 objectNormal;
+// How both places change from this pixel to its neighbours: together they tell how the geometry lies in the world.
+vec3 objectAcross, objectDown, worldAcross, worldDown;
+// The slope of a height over the geometry's coordinates, as a vector along the surface in the world: a hook takes it
+// from the normal to draw relief. It is as steep on a large model as on a small one.
+vec3 objectSlopeToWorld(vec3 slope, vec3 normal) {
+    vec3 a = cross(worldDown, normal), b = cross(normal, worldAcross);
+    float turn = dot(worldAcross, a), spread = length(cross(objectAcross, objectDown)), area = length(cross(worldAcross, worldDown));
+    if (area < 1.0e-30 || spread < 1.0e-30) return vec3(0.0);
+    // Where a smooth normal leans far from its facet the division would run away, so the lean counts to a quarter.
+    turn = (turn < 0.0 ? -1.0 : 1.0) * max(abs(turn), 0.25 * area);
+    return (a * dot(slope, objectAcross) + b * dot(slope, objectDown)) / turn * sqrt(area / spread);
+}
+`,
+  read: `
+    objectPosition = vObjectPosition;
+    objectAcross = dFdx(vObjectPosition); objectDown = dFdy(vObjectPosition);
+    worldAcross = dFdx(vWorldPosition); worldDown = dFdy(vWorldPosition);
+    #ifdef USE_NORMAL
+    objectNormal = vObjectNormal;
+    #else
+    objectNormal = cross(objectAcross, objectDown) * vObjectNormal.x;
+    #endif
+    objectNormal /= max(length(objectNormal), 1.0e-30);`
+};
+/** The text with more after the last place an anchor stands: hooks are written before it and may hold the same words. */
+function after(text: string, anchor: string, more: string): string {
+  const at = text.lastIndexOf(anchor) + anchor.length;
+  return text.slice(0, at) + more + text.slice(at);
+}
+
 /** Specialize the material shader pair with a list of preprocessor symbols. */
 export function buildMaterialShader3D(
   defines: readonly string[],
@@ -871,7 +969,7 @@ export function buildMaterialShader3D(
   const header =
     '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     defines.map(name => '#define ' + name + '\n').join('');
-  return {
+  const sources = {
     vertex: header + VERTEX_SOURCE.replace('/*CUSTOM_VERTEX*/', () => customVertex),
     fragment:
       header +
@@ -879,6 +977,19 @@ export function buildMaterialShader3D(
         '/*CUSTOM_NORMAL*/',
         () => customNormal
       )
+  };
+  if (!defines.includes('OBJECT_SPACE')) return sources;
+  const vertex = OBJECT_SPACE_VERTEX,
+    fragment = OBJECT_SPACE_FRAGMENT;
+  return {
+    vertex: after(sources.vertex, 'vWorldPosition = world.xyz;', vertex.write).replace(
+      '\nout vec4 vColor;\n',
+      line => line + vertex.declare
+    ),
+    fragment: after(sources.fragment, 'void main() {', fragment.read).replace(
+      '\nin vec4 vColor;\n',
+      line => line + fragment.declare
+    )
   };
 }
 

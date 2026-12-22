@@ -576,6 +576,72 @@ test('a draft card shows its name and text whichever fields hold them', { skip }
   assert.equal(shown.picked, 'luck');
 });
 
+test('AI Center has a 3D service make models unasked only once the creator says so, and says what it costs', {
+  skip
+}, async t => {
+  const page = await openWing(
+    t,
+    {
+      byokMode: 'specialist-matrix',
+      preferredBrain: 'openai',
+      openai: { apiKey: 'fixture' },
+      tripo: { apiKey: 'fixture' }
+    },
+    'snow-shrine-3d'
+  );
+  const saved = () =>
+    JSON.parse(fs.readFileSync(path.join(process.env.EGRET_WING_HOME, 'providers.local.json'), 'utf8'));
+  const panel = async () => {
+    await page.getByTestId('dock-tab-assets').click();
+    return page.getByTestId('slots-model-service').innerText();
+  };
+  const open = async () => {
+    await page.getByTestId('open-more-menu').click();
+    await page.getByTestId('open-byok-modal').click();
+    await page.getByTestId('mode-specialist-matrix').click();
+  };
+  const save = async () => {
+    const done = page.waitForResponse(r => r.url().endsWith('/api/byok') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: '保存模型设置' }).click();
+    assert.equal((await done).status(), 200);
+    await page.reload();
+  };
+  const automatic = page.getByTestId('auto-fill-3d-models');
+  const hint = page.getByTestId('auto-fill-3d-models-hint');
+  // The key alone promises nothing unasked, in the art panel or in AI Center.
+  assert.match(await panel(), /Tripo 3D 会按描述做一个模型.*不点就不会生成.*「还原默认」换回游戏自带的模型。$/);
+  await open();
+  assert.equal(await automatic.isChecked(), false);
+  assert.match(await hint.innerText(), /默认关闭/);
+  await automatic.check();
+  assert.match(await hint.innerText(), /最多 8 个模型.*用掉你在该服务的点数/);
+  // The choice can be made before any key is set, and does nothing until one is.
+  assert.match(await hint.innerText(), /配好密钥后/);
+  await save();
+  assert.equal(saved().autoFill3dModels, true);
+  assert.match(await panel(), /已打开自动生成/);
+  // A slot put back is a slot without a model file, which the next round makes and pays for again.
+  assert.match(await panel(), /「还原默认」换回游戏自带的模型，但下次改完游戏会再生成一次、再用点数/);
+  await open();
+  assert.equal(await automatic.isChecked(), true);
+  // A route that makes nothing by itself has no such choice.
+  for (const [route, count] of [
+    ['meshy', 1],
+    ['hunyuan3d', 1],
+    ['rodin', 1],
+    ['agent', 0],
+    ['tripo-cli', 0],
+    ['tripo', 1]
+  ]) {
+    await page.getByTestId('route-preferred-3d').selectOption(route);
+    assert.equal(await automatic.count(), count, route);
+  }
+  await automatic.uncheck();
+  await save();
+  assert.equal(saved().autoFill3dModels, false);
+  assert.match(await panel(), /不点就不会生成/);
+});
+
 // The studio's selects took the dialog's white text on the browser's white field: each read as an empty box.
 test("AI Center's studio settings show each agent's model and effort, phase by phase, readably", { skip }, async t => {
   // The studio's settings are in the view of the local agents.

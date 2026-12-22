@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/scripts/model-benchmark.mjs",
+      "originRole": "First-party Egret Wing comparison of ways to make 3D models: takes ready models or has a named local agent make them, measures and draws them alike on the preview bench, and writes blind sheets and a report. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/scripts/model-benchmark-judging.mjs",
+      "originRole": "First-party Egret Wing blind sheet, ballot checks, sign test and report for the comparison of 3D models. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/scripts/model-briefs.json",
+      "originRole": "First-party requests for twelve 3D models in English and Chinese, written for the comparison of 3D models. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-benchmark.test.mjs",
+      "originRole": "First-party Egret Wing checks of the model briefs, the shuffled order, the blind sheet, ballots, statistics and the refusal to start an agent that was not named. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-benchmark-browser.test.mjs",
+      "originRole": "First-party Egret Wing browser checks of the model comparison with ready models of each form, a filled blind sheet and stand-in agents. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/model-benchmark.md",
+      "originRole": "First-party bilingual method of the comparison of ways to make 3D models: briefs, runs, measuring, blind sheets and how to read the report. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/model-benchmark.md",
+      "originRole": "First-party bilingual method of the comparison of ways to make 3D models: briefs, runs, measuring, blind sheets and how to read the report. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/model-benchmark.md",
+      "zh": "knowledge-base/Cns/docs/model-benchmark.md"
+    }
+  ]
+}

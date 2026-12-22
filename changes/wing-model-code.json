@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing: the modelling button builds a model from code",
+    "body": "Agent modelling for a 3D slot now asks the selected model for a short piece of code that builds the asset with the whole engine, distance fields included, in place of a list of simple parts. Wing runs it in a sealed browser page with no network, storage or files and a limit of time and memory, checks and opens the .glb it gives, and sends what it measured back once for a correction, with four views for a model that can be shown a picture. The code of an applied model stays in the project's .wing folder, outside the game and its exports, so that opening the slot's modelling panel later shows the model and a change starts from its code. On a machine without Microsoft Edge or Google Chrome, or after two answers that make no model, the list of parts is used as before, and the panel says which way was taken.\n\nThe preview keeps the main actions in view on small screens. Drag or use the arrow keys to turn the model and press Home to reset the view. You can stop generation, return to the previous draft or retry a failed save in a personal project while the draft is valid. Wing shows the names of any animations in the new model. The default target is 3,000 triangles when the slot specifies neither a role nor a budget. A change of model in AI Center stops an automatic switch from code to parts."
+  },
+  "zh": {
+    "title": "Wing：Agent 建模改为用代码制作模型",
+    "body": "三维槽位的 Agent 建模现在请所选模型写一小段建模代码，可以使用整个引擎，包括距离场，不再只是填写一份简单部件的清单。Wing 在没有网络、存储和文件的隔离浏览器页面里运行这段代码，限制时间和内存，检查并打开得到的 .glb，再把测量结果发回去改正一次，能看图的模型还会收到四视图。应用后，代码留在项目的 .wing 文件夹里，不进入游戏和导出文件。以后打开这个槽位的建模面板，会看到正在使用的模型，修改就从它的代码开始。本机没有 Microsoft Edge 或 Google Chrome，或者两次的代码都做不成模型时，仍像以前一样使用部件清单，面板会写明用的是哪种方式。\n\n小窗口也能直接看到预览操作。拖动或按方向键旋转，按 Home 复位。可以停止生成、回到上一稿，或在个人项目保存失败后趁草稿有效时重试。新模型带有动作时会列出名称。没有指定角色和预算的槽位以 3,000 个三角形为目标。若中途在「AI 模型中心」切换模型，Wing 会停止从代码建模自动改用部件拼装。"
+  }
+}

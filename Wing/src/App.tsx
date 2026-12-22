@@ -287,6 +287,7 @@ export default function App() {
     customCliPaths: {},
     preferredImageProvider: 'auto',
     preferred3dProvider: 'auto',
+    autoFill3dModels: false,
     preferredAudioProvider: 'auto',
     providers: {}
   });
@@ -520,9 +521,11 @@ export default function App() {
       customCliPaths: { ...(status.customCliPaths || {}) },
       preferredImageProvider: status.preferredImageProvider || 'auto',
       preferred3dProvider: status.preferred3dProvider || 'auto',
+      autoFill3dModels: status.autoFill3dModels === true,
       preferredAudioProvider: status.preferredAudioProvider || 'auto',
       studioOn: status.studio?.on !== false,
       studioReviewRounds: status.studio?.reviewRounds ?? 2,
+      studioHeroRounds: status.studio?.heroRounds ?? 0,
       studioAutoplaySeconds: status.studio?.autoplaySeconds ?? 20,
       studioFreshSessions: status.studio?.freshSessions === true,
       studioStallMinutes: status.studio?.stallMinutes ?? 20,
@@ -3176,9 +3179,11 @@ export default function App() {
         customCliPaths: byokDraft.customCliPaths || {},
         preferredImageProvider: byokDraft.preferredImageProvider,
         preferred3dProvider: byokDraft.preferred3dProvider,
+        autoFill3dModels: byokDraft.autoFill3dModels === true,
         preferredAudioProvider: byokDraft.preferredAudioProvider,
         studio: byokDraft.studioOn !== false,
         studioReviewRounds: byokDraft.studioReviewRounds ?? 2,
+        studioHeroRounds: byokDraft.studioHeroRounds ?? 0,
         studioAutoplaySeconds: byokDraft.studioAutoplaySeconds ?? 20,
         studioFreshSessions: byokDraft.studioFreshSessions === true,
         studioStallMinutes: byokDraft.studioStallMinutes ?? 20,
@@ -5600,9 +5605,20 @@ export default function App() {
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                     {projectIs3d
-                      ? '游戏可直接使用代码制作的模型。选择 Agent 建模可以先预览再替换静态网格，也可使用 3D 服务或上传 GLB。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
+                      ? '游戏可直接使用代码制作的模型。选择 Agent 建模可以先预览再替换模型，也可使用 3D 服务或上传 GLB。同一类东西共用一个槽位，比如所有城池共用「城池」。界面上的头像、图标和地图是图片，可以重画或上传替换。'
                       : '每个角色、三维道具与音效先以 60FPS 程序化资产立即可玩，随时调用 13 家多模态模型（Flux / 即梦 / 万相 / 混元3D / Tripo / ElevenLabs / MiniMax 等）零重启热替换。'}
                   </div>
+                  {projectIs3d && byokStatus?.modelService && (
+                    <div data-testid="slots-model-service" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                      {`在 3D 槽位上点「生成 3D 模型」，${byokStatus.modelService.name} 会按描述做一个模型，用你在该服务的点数。${
+                        byokStatus.autoFill3dModels
+                          ? '已打开自动生成，做好或改完游戏后也会自动做。'
+                          : '不点就不会生成，也不会扣点。'
+                      }「还原默认」换回游戏自带的模型${
+                        byokStatus.autoFill3dModels ? '，但下次改完游戏会再生成一次、再用点数' : ''
+                      }。`}
+                    </div>
+                  )}
 
                   {newSlotOpen && (
                     <form
@@ -5776,7 +5792,9 @@ export default function App() {
                                   }}
                                 >
                                   {slot.animated
-                                    ? '四态动态帧运行中'
+                                    ? is3d
+                                      ? '带动作的模型'
+                                      : '四态动态帧运行中'
                                     : slot.url || slot.glbUrl
                                       ? isAudio
                                         ? '● 已替换音效'
@@ -5923,14 +5941,16 @@ export default function App() {
                                   }}
                                 >
                                   {slot.clips?.length
-                                    ? `已绑骨骼，带动作：${slot.clips.join('、')}`
+                                    ? `模型动作：${slot.clips.join('、')}`
                                     : `静态模型：没有绑上骨骼（${slot.rigProblem}）`}
                                 </div>
                               )}
 
                               {is3d && slot.modelStats && (
                                 <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                                  静态网格 · {slot.modelStats.parts} 件 · {slot.modelStats.lofts} 件曲面 ·{' '}
+                                  {slot.animated || slot.clips?.length ? '动态模型' : '静态网格'} ·{' '}
+                                  {slot.modelStats.parts} 件 ·{' '}
+                                  {slot.modelStats.lofts !== undefined && <>{slot.modelStats.lofts} 件曲面 · </>}
                                   {Number(slot.modelStats.triangles).toLocaleString()} 个三角形
                                 </div>
                               )}
@@ -6506,6 +6526,7 @@ export default function App() {
                     preferredBrain: byokDraft.preferredBrain === 'local-cli' ? 'deepseek' : byokDraft.preferredBrain,
                     preferredImageProvider: 'auto',
                     preferred3dProvider: 'auto',
+                    autoFill3dModels: false,
                     preferredAudioProvider: 'auto'
                   })
                 }
@@ -6770,6 +6791,26 @@ export default function App() {
                               </option>
                             ))}
                           </select>
+                        </label>
+                        <label>
+                          主角模型打磨（3D 游戏）
+                          <select
+                            data-testid="studio-hero-rounds"
+                            aria-describedby="wing-hero-cost"
+                            value={byokDraft.studioHeroRounds ?? 0}
+                            disabled={byokDraft.studioOn === false}
+                            onChange={e => setByokDraft({ ...byokDraft, studioHeroRounds: Number(e.target.value) })}
+                          >
+                            {[0, 1, 2].map(rounds => (
+                              <option key={rounds} value={rounds}>
+                                {rounds ? `最多 ${rounds} 轮` : '关闭（默认）'}
+                              </option>
+                            ))}
+                          </select>
+                          <small id="wing-hero-cost" style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>
+                            开启后会额外调用 AI，最多打磨两个主角。开始 45
+                            分钟后不再开新一轮。仅在评审明确选中新稿时替换。
+                          </small>
                         </label>
                         <label>
                           每次试玩让游戏自己玩
@@ -7190,7 +7231,7 @@ export default function App() {
                           <div className="routing-cell">
                             <label>3D 模型</label>
                             <span style={{ color: 'var(--text-secondary)' }}>
-                              工作室可制作带曲面和动作的代码模型。在美术面板选「Agent 建模」可生成静态
+                              工作室可制作带曲面和动作的代码模型。在美术面板选「Agent 建模」可生成
                               GLB，旋转查看后再应用。需要自动绑骨骼时可选择外部服务。
                             </span>
                           </div>
@@ -7276,7 +7317,7 @@ export default function App() {
                           onChange={e => setByokDraft({ ...byokDraft, preferred3dProvider: e.target.value })}
                         >
                           <option value="auto">自动优选（已配置的 3D 服务优先，其次用 Agent 建模）</option>
-                          <option value="agent">Agent 建模（导播台写代码，美术面板生成静态模型）</option>
+                          <option value="agent">Agent 建模（导播台写代码，美术面板预览后应用）</option>
                           <option value="tripo">Tripo 3D (v3.1，可绑骨骼配动作)</option>
                           <option value="hunyuan3d">腾讯混元生3D (极速版 / 专业版 3.1)</option>
                           <option value="meshy">Meshy AI (最新模型，可绑骨骼配动作)</option>
@@ -7292,6 +7333,25 @@ export default function App() {
                             })`}
                           </option>
                         </select>
+                        {/* A cloud service makes models unasked only when the creator says so: each costs credits. */}
+                        {['auto', 'tripo', 'hunyuan3d', 'meshy', 'rodin'].includes(byokDraft.preferred3dProvider) && (
+                          <>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <input
+                                type="checkbox"
+                                data-testid="auto-fill-3d-models"
+                                checked={byokDraft.autoFill3dModels === true}
+                                onChange={e => setByokDraft({ ...byokDraft, autoFill3dModels: e.target.checked })}
+                              />
+                              自动生成 3D 模型
+                            </label>
+                            <span className="spark-choice-hint" data-testid="auto-fill-3d-models-hint">
+                              {byokDraft.autoFill3dModels === true
+                                ? '3D 服务配好密钥后，每次做好或改完 3D 游戏，Wing 都会用它为没有模型文件的槽位生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。'
+                                : '默认关闭：Wing 只说明哪些槽位可以做，等你在美术面板逐个点「生成 3D 模型」才会使用你在 3D 服务的点数。'}
+                            </span>
+                          </>
+                        )}
                         {String(byokDraft.preferred3dProvider).endsWith('-cli') && (
                           <span className="spark-choice-hint">
                             用你在终端登录的账户点数：游戏做好后不自动扣点，在美术面板逐个点「生成 3D

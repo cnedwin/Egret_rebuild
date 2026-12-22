@@ -17,9 +17,11 @@
 // It may return a distance-field shape, a geometry (drawn with its vertex colours) or an object with meshes under it,
 // and may be async. The module is served from its own folder, so it can import its neighbours, and
 // @egret/engine/world3d resolves to this checkout's build. `--glb` also writes the model as a .glb, as exportGlb3D
-// gives it. Pictures are made with software rendering: they show shape, colour and proportion, not a device's speed.
+// gives it, and `lost` then says what of the model the file does not hold. Pictures are made with software rendering:
+// they show shape, colour and proportion, not a device's speed.
 // `notes` lists what the numbers show is likely wrong: a mesh in several pieces (a part floating loose or too thin to
-// join), a model sunk below y = 0 or floating above it, or one slow to make.
+// join), a part of a distance field too thin for the grid its mesh is made on, which the picture may not show at all, a
+// model sunk below y = 0 or floating above it, or one slow to make.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -48,6 +50,38 @@ export function previewImportMap() {
   return JSON.parse(match[1]);
 }
 
+/**
+ * What to say of the parts `checkSdfGeometry3D` found too thin for a mesh: how thin, where, and what would hold them.
+ * It is put into the page as it stands here, so it uses nothing from outside itself.
+ */
+export function thinNotes(name, report) {
+  const short = v => String(Number(v.toPrecision(2)));
+  const thick = short(report.cell * 1.5);
+  const notes = report.thin.slice(0, 3).map(part => {
+    const where = part.at.map(v => String(Math.round(v * 100) / 100)).join(', ');
+    const remedy =
+      part.resolution <= 192
+        ? 'give it resolution: ' + part.resolution + ' or make it ' + thick + ' thick'
+        : 'make it ' + thick + ' thick, or a mesh of its own';
+    return (
+      name +
+      ' loses or breaks up a part ' +
+      short(part.thickness) +
+      ' thick and ' +
+      short(part.length) +
+      ' long near [' +
+      where +
+      '], thinner than its cells of ' +
+      short(report.cell) +
+      ': ' +
+      remedy
+    );
+  });
+  const more = report.thin.length - notes.length;
+  if (more > 0) notes.push(name + ' has ' + more + ' more parts as thin');
+  return notes;
+}
+
 /** The page that makes the model and turns the camera round it. */
 export function previewPage(modelUrl) {
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -57,6 +91,7 @@ export function previewPage(modelUrl) {
 import * as W from '@egret/engine/world3d';
 import { createWorld3DApp } from '@egret/engine/webgl2/world3d';
 const report = (value) => { globalThis.__preview = value; };
+${thinNotes}
 try {
   const module = await import(${JSON.stringify(modelUrl)});
   if (typeof module.default !== 'function') throw new Error('the model module has no default export to make the model');
@@ -104,6 +139,14 @@ try {
     const counts = [...sizes.values()].sort((a, b) => b - a);
     if (counts.length > 1) loose.push({ mesh: o.name || 'mesh', pieces: counts.length, smallest: counts[counts.length - 1], largest: counts[0] });
   });
+  // Parts the grid of a distance field cannot hold: they are missing from the picture, not wrong in it.
+  const thin = [], looked = new Set();
+  model.traverse(o => {
+    if (!(o instanceof W.Mesh3D) || looked.has(o.geometry)) return;
+    looked.add(o.geometry);
+    const found = W.checkSdfGeometry3D(o.geometry);
+    if (found) thin.push(...thinNotes(o.name || 'mesh', found));
+  });
   const app = await createWorld3DApp(document.getElementById('c'), { dynamicResolution: false, quality: 'high' });
   const scene = new W.Scene3D();
   scene.background = [0.55, 0.62, 0.7];
@@ -132,9 +175,13 @@ try {
     camera.lookAt(centre[0], centre[1], centre[2]);
     await settle();
   };
-  globalThis.__glb = () => Array.from(W.exportGlb3D(model));
+  globalThis.__glb = () => {
+    const lost = [];
+    return { bytes: Array.from(W.exportGlb3D(model, { onLoss: ({ message }) => lost.push(message) })), lost };
+  };
   const height = max[1] - min[1], notes = [];
   for (const l of loose) notes.push(l.mesh + ' is in ' + l.pieces + ' pieces (the smallest ' + l.smallest + ' triangles): a part floats loose, is too thin to join, or a cut left a sliver');
+  notes.push(...thin);
   if (min[1] < -0.02 * height) notes.push('it reaches ' + (-min[1]).toFixed(3) + ' below y = 0: it sinks into the ground');
   if (min[1] > 0.02 * height) notes.push('its lowest point is ' + min[1].toFixed(3) + ' above y = 0: it floats');
   if (buildMs > 2000) notes.push('it took ' + Math.round(buildMs) + ' ms to make: bake it with tools/bake-models.mjs');
@@ -223,11 +270,13 @@ export async function previewModel({ chromium, PNG, model, out, glb }) {
       );
     }
     fs.writeFileSync(out, PNG.sync.write(sheet));
-    if (glb !== undefined) fs.writeFileSync(glb, Uint8Array.from(await page.evaluate(() => globalThis.__glb())));
+    const saved = glb === undefined ? undefined : await page.evaluate(() => globalThis.__glb());
+    if (saved) fs.writeFileSync(glb, Uint8Array.from(saved.bytes));
     return {
       ...result,
       picture: out,
-      ...(glb !== undefined ? { glb } : {}),
+      // What of the model its .glb does not hold, a sentence for each: such as a surface drawn by a shader.
+      ...(saved ? { glb, lost: saved.lost } : {}),
       ok: blank === 0,
       ...(blank ? { error: blank + ' views drew nothing' } : {}),
       logs

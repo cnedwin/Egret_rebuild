@@ -2,7 +2,7 @@
 // Materials whose surface (wood, stone, brick, plaster, metal, cloth, bark) is drawn by the shader in both languages.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSurfaceMaterial3D, surfaceShaderSources3D } from '@egret/engine/world3d';
+import { createCustomShader3D, createSurfaceMaterial3D, surfaceShaderSources3D } from '@egret/engine/world3d';
 
 const KINDS = ['wood', 'stone', 'brick', 'plaster', 'metal', 'cloth', 'bark'];
 
@@ -60,4 +60,50 @@ test('SU02 createSurfaceMaterial3D sets the shader, its parameters and the kind 
   assert.throws(() => createSurfaceMaterial3D({ surface: 'wood', scale: 0 }), bad);
   assert.throws(() => createSurfaceMaterial3D(null), bad);
   assert.throws(() => surfaceShaderSources3D('toString'), bad);
+});
+
+// Break caught: a pattern in the model's own coordinates that still reads the world in one language or one hook, so it
+// slides over a moving model there only; or a world pattern changed by the choice, on models that stand still.
+test('SU03 a surface in object space reads the model, and one in the world reads the world', () => {
+  for (const kind of KINDS) {
+    const world = surfaceShaderSources3D(kind),
+      object = surfaceShaderSources3D(kind, 'object');
+    assert.deepEqual(surfaceShaderSources3D(kind, 'world'), world, kind);
+    for (const [name, source] of Object.entries(object)) {
+      assert.match(source, /objectPosition \* /, kind + ' ' + name);
+      assert.match(source, /objectNormal\)/, kind + ' ' + name);
+      // The world's position is still handed to the hook, and no longer read there.
+      assert.equal(source.match(/worldPosition/g).length, 1, kind + ' ' + name);
+      assert.doesNotMatch(world[name], /object/, kind + ' ' + name);
+    }
+    for (const name of ['glslNormal', 'wgslNormal'])
+      assert.match(object[name], /g = objectSlopeToWorld\(g, normal\);/, kind + ' ' + name);
+  }
+});
+
+// Break caught: the two kinds of shader sharing one key, and so one program; or a flag that never reaches the renderer.
+test('SU04 space chooses the shader, says so to the renderer, and is refused when it is neither', () => {
+  const world = createSurfaceMaterial3D({ surface: 'wood' }).shader,
+    named = createSurfaceMaterial3D({ surface: 'wood', space: 'world' }).shader,
+    object = createSurfaceMaterial3D({ surface: 'wood', space: 'object', scale: 3 }).shader;
+  assert.equal(named.key, world.key);
+  assert.equal(named.glsl, world.glsl);
+  assert.ok(!('objectSpace' in world) && !('objectSpace' in named));
+  assert.equal(object.objectSpace, true);
+  assert.equal(object.key, 'surface-wood-object');
+  assert.equal(object.uniforms[0], 3);
+  const bad = { code: 'WORLD3D_INPUT_INVALID' };
+  for (const space of ['local', null, '', 1, 'World'])
+    assert.throws(() => createSurfaceMaterial3D({ surface: 'wood', space }), bad, String(space));
+  assert.throws(() => surfaceShaderSources3D('wood', 'view'), bad);
+  // The same flag is there for a shader of your own, off unless it is asked for.
+  const own = objectSpace =>
+    createCustomShader3D({
+      key: 'own',
+      glsl: 'vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) { return color; }',
+      objectSpace
+    });
+  assert.equal(own(true).objectSpace, true);
+  for (const off of [false, undefined]) assert.ok(!('objectSpace' in own(off)));
+  for (const wrong of ['object', 1, null]) assert.throws(() => own(wrong), bad, String(wrong));
 });

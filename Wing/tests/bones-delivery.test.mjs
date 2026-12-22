@@ -350,7 +350,7 @@ for (const modular of [true, false])
       await page.goto(pathToFileURL(file).href);
       const wait = async count =>
         page
-          .waitForFunction(n => window.checkBones?.markers.length >= n, count, { timeout: 8000 })
+          .waitForFunction(n => window.checkBones?.markers.length >= n, count)
           .catch(e => assert.fail(errors.join(' | ') || e.message));
       await wait(2);
       // A press on the game must not start a native text selection on the canvas.

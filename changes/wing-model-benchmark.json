@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing: ways of making 3D models can be compared",
+    "body": "A script in the repository compares agents, or versions of Wing's modelling kit and guides, by the 3D models they make. Codex or Claude Code makes twelve models from fixed requests, three times each unless told otherwise, or models that are ready are taken from a folder. All are measured and drawn alike on Wing's preview bench. Judges rate them on a page that does not tell who made which, and a report joins the ratings with time, triangles, draws and findings, and says when there are too few briefs to tell a difference from luck. Agent sessions spend the quota of your account: the script starts none until an agent is named, and first prints how many it will start.\n\nA timed-out run counts as a failed attempt. Wing saves the partial work but keeps it off the judging sheet. The script preserves earlier sheets and keeps the set of runs fixed after it writes the key."
+  },
+  "zh": {
+    "title": "Wing：可以比较制作 3D 模型的不同做法",
+    "body": "仓库里新增一个脚本，用做出来的 3D 模型比较不同的智能体，或不同版本的建模工具包和指南。由 Codex 或 Claude Code 按固定要求制作十二个模型，默认每个做三遍，也可以直接读取文件夹里现成的模型。所有模型都在 Wing 的预览台上用同样的方式测量和出图。评审在看不出谁做了哪个的页面上打分，报告再把评分与用时、三角形、绘制次数和检查出的问题放在一起，并在题目太少、分不清差别和运气时直接说明。智能体会话消耗你账号的额度：不指定智能体就不会启动，启动前会先打印次数。\n\n超时的一次制作记为失败，保留中间文件，半成品不进入盲评。脚本保留已有评分页，写出编号对应表后不再往该组结果里追加模型。"
+  }
+}

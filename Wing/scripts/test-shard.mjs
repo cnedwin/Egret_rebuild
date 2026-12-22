@@ -21,6 +21,12 @@ const FILE_SECONDS = {
   'game-foundation.test.mjs': 22,
   'model-kit.test.mjs': 55,
   'model-look.test.mjs': 28,
+  // Estimated from Windows runs with a graphics card, of 34 to 46, 23 to 32, 15 and 4 s: a runner draws in software.
+  'model-look-bench-browser.test.mjs': 60,
+  'model-look-studio.test.mjs': 45,
+  'model-benchmark-browser.test.mjs': 25,
+  'stand-in-clips-browser.test.mjs': 20,
+  'model-check-browser.test.mjs': 15,
   'workbench-ui.test.mjs': 88,
   'weapp-devtools.test.mjs': 45,
   'weapp-official.test.mjs': 33,
@@ -46,6 +52,8 @@ const FILE_SECONDS = {
   'agent-processes.test.mjs': 11,
   // Estimated from a Windows run of 31 s: stand-in agents, engine checks, a JPEG decoded and two builds in the browser.
   'studio-reliability.test.mjs': 30,
+  // Estimated from a Windows run of 80 s: modules in a browser, some of which run until they are stopped.
+  'model-code.test.mjs': 80,
   // Estimated from a Windows run of 42 s, of which 15 s compare packers on built packages, which a runner has not:
   // stand-in releases downloaded and packed, a stage and three exports on one, and the engine menu in the browser.
   'engine-versions.test.mjs': 27

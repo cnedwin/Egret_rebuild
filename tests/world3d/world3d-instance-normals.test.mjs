@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// An instance carries normals as the same transform drawn on its own would: by the inverse transpose of its matrix,
-// multiplied after the node's normal matrix, so non-uniform scale and mirroring shade alike on a single draw, an
+// An instance carries normals as the same transform drawn on its own would: by the inverse transpose of the matrix that
+// places it, its node's included, so non-uniform scale and mirroring shade alike on a single draw, an
 // authored InstancedMesh3D and a run of meshes the renderers fold into one instanced draw. Checked through the public
 // entries on the recording stand-ins of tests/fixtures/world3d-recording.mjs: the instanced material shaders of both
 // backends call one engine function for it. Pixels need a real browser; the function's arithmetic is checked against
@@ -42,8 +42,8 @@ async function shaders(t, build) {
   return sides;
 }
 
-const GL_CALL = 'normalMatrix = normalMatrix * egretInstanceNormal(aInstanceMatrix);';
-const GPU_CALL = 'normalMatrix = normalMatrix * egretInstanceNormal(instance);';
+const GL_CALL = 'normalMatrix = egretInstanceNormal(model);';
+const GPU_CALL = 'normalMatrix = egretInstanceNormal(model);';
 
 function check(sides) {
   const gl = sides.webgl2.filter(draw => draw.instanced),

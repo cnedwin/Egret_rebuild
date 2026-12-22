@@ -37,7 +37,8 @@ vec3 mappedNormal(vec3 n) {
     float length2 = max(dot(t,t), dot(bitangent,bitangent));
     if (length2 == 0.0) return n;
     vec3 sampleNormal = texture(normalMap, uv).xyz * 2.0 - 1.0;
-    vec2 xy = sampleNormal.xy * normalScale * inversesqrt(length2);
+    // The frame lies the same way from either side, where a bump seen from behind is a dent.
+    vec2 xy = sampleNormal.xy * normalScale * inversesqrt(length2) * (gl_FrontFacing ? 1.0 : -1.0);
     return normalize(t * xy.x + bitangent * xy.y + n * sampleNormal.z);
 }
 #endif
@@ -139,7 +140,7 @@ vec3 directLight(vec3 base, vec3 diffuse, float roughness, float metallic, vec3 
         vec3 h = normalize(towards + v);
         float nv = max(dot(n, v), 0.0001);
         float nh = max(dot(n, h), 0.0);
-        float vh = max(dot(v, h), 0.0);
+        float vh = clamp(dot(v, h), 0.0, 1.0);
         float a = roughness * roughness, a2 = a * a;
         float term = nh * nh * (a2 - 1.0) + 1.0;
         const float pi = 3.141592653589793;
@@ -203,7 +204,7 @@ void main() {
     vec4 viewPoint=waterInverseProjection*vec4(pixelUV*2.0-1.0,ndcDepth,1.0);
     sceneDistance=abs(viewPoint.w)>1e-20?-viewPoint.z/viewPoint.w:1e9;
     surfaceDistance=-(waterView*vec4(worldPosition,1.0)).z;
-    float through=waterRefraction.x*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-max(dot(n,v),0.0),5.0)));
+    float through=waterRefraction.x*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-clamp(dot(n,v),0.0,1.0),5.0)));
     vec3 bent=refract(-v,n,1.0/max(waterRefraction.y,1.0));
     vec4 here=viewProjection*vec4(worldPosition,1.0),there=viewProjection*vec4(worldPosition+bent*waterRefraction.z,1.0);
     vec2 at=pixelUV+(there.xy/max(there.w,0.0001)-here.xy/here.w)*0.5;
@@ -221,7 +222,7 @@ void main() {
     // Thin Standard glass owns no volume or scene depth. Its zero thickness
     // leaves the origin at the current pixel, while roughness spreads the same
     // spiral of twelve source taps used by Egret's browser Standard shader.
-    float thinThrough=thinTransmission*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-max(dot(n,v),0.0),5.0)));
+    float thinThrough=thinTransmission*(1.0-metallic)*(1.0-(0.04+0.96*pow(1.0-clamp(dot(n,v),0.0,1.0),5.0)));
     vec2 pixelUV=gl_FragCoord.xy/vec2(textureSize(thinSceneColor,0));
     vec4 here=viewProjection*vec4(worldPosition,1.0);
     float spread=roughness*roughness*0.25/max(here.w,1.0);
@@ -301,8 +302,7 @@ void main() {
         vec2 at = clip.xy / max(clip.w, 0.0001) * 0.5 + 0.5;
         at = vec2(1.0 - at.x, at.y) + n.xz * egretReflection.y;
         vec3 f0 = mix(vec3(0.04), base, metallic);
-        float facing = max(dot(n, v), 0.0);
-        vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - facing, 5.0);
+        vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
         reflected = texture(egretReflectionMap, clamp(at, vec2(0.002), vec2(0.998))).rgb
             * fresnel * egretReflection.x;
     }

@@ -38,6 +38,7 @@ const ENGINE_DOCS = {
     'play3d.md',
     'play.md',
     'world3d-app.md',
+    'world3d-character-shapes.md',
     'world3d-residency.md',
     'world3d-offline-lod.md',
     'world3d.md',
@@ -323,7 +324,7 @@ ${
         .join(', ')} describe its screens and controls, input, gamepads, fonts, text, video, resources and sequences.\n`
     : ''
 }- \`examples/\`: complete games: ${examples.map(name => `\`${name}\``).join(', ')}.${entryExamples.length ? ` Programs of the engine's entries, each a folder with its README: ${entryExamples.map(name => `\`${name}/\``).join(', ')}.` : ''}
-- The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes.
+- The project's \`types/egret/\` holds the engine's type declarations, and \`types/egret7-wing.d.ts\` Wing's runtime: they say exactly what each call takes. A call the documents or cards name and they do not is newer than this game's engine.
 ${recipes.length ? `\nRecipes that may suit this game: ${recipes.map(card => `\`guide/cards/genre/${card.name}\``).join(', ')}. Wing found them by its kind and its words: make sure that such a game plays like this one.\n` : ''}
 ## How a game in Wing differs from the guide
 
@@ -333,7 +334,7 @@ ${recipes.length ? `\nRecipes that may suit this game: ${recipes.map(card => `\`
 ${
   mode === '3d'
     ? `- What \`world3d.md\` imports from \`@egret/engine/world3d\` may be imported so, or from \`'@egret/3d'\`: one engine. Under \`play3d\` the world is already made: add what you build to \`game.scene\`, reach the renderer as \`game.app.renderer\` (its \`postProcess\` sets the mood after \`game.look\`), and call an animation mixer's \`update(dt)\` in \`update\`. \`findGridPath3D\` finds a way across a grid of tiles, for units that walk a map.
-- Build the world's models with Wing's modeling kit, \`src/kit/model3d.ts\`: the card on models in code names \`examples/models\` and \`tools/model-preview.mjs\`, which are not here, and Wing checks the kit's models after each playtest and shows you a sheet of them from four sides. For a smooth silhouette use the kit's curved lofts where available, or indexed geometry with normals or a distance field (\`createSdfGeometry3D\`). Keep hard edges deliberate and check the result at the actual camera distance.
+- Your task's section on art says what to build the world's models with and how to look at one while you work. \`examples/models\`, \`tools/model-preview.mjs\` and \`tools/bake-models.mjs\`, which the documents name, are not here.
 `
     : `- What a card, a recipe or a document imports from \`@egret/engine/camera\`, \`@egret/engine/tilemap\`, \`@egret/engine/particles\` or \`@egret/engine/physics2d\` may be imported so, or from \`'@egret/2d'\`, one engine: \`createCamera2D\`, \`createTileMap\` and \`importTiledMap\`, \`createParticleEmitter\`, \`createPhysicsWorld\`. \`game.view\`, \`game.tiles\` and \`game.burst\` are the short way to scroll, lay tiles and throw pieces; the entries are for a camera that follows, zooms and shakes, maps made in Tiled, emitters that keep running, and bodies that fall, bounce and collide. Their engine is \`game.engine\` and their scope \`game.scope\`; add what they make to \`game.world\`, and call their \`update(seconds)\` or \`step(seconds)\` in \`update\`.
 - \`play\` places \`game.world\` itself every frame, from \`game.view\`. Give a camera an empty \`game.sprite()\` as its \`world\`, with \`width: game.width, height: game.height\`, make the level inside that sprite, and leave \`game.view\` at 0.
@@ -460,6 +461,18 @@ function apiExcerpt(mode, engineDir) {
 }
 
 /**
+ * Whether an edit asks for something to look better in words that name no mechanism: "再精细一点", "more realistic". A
+ * clause about what is no model, such as a button, the sky, a movement or the story, does not count. 小丑 is a clown, so 丑 counts
+ * after 太, 很 or 好 alone.
+ */
+const BETTER_LOOK =
+  /精细|精致|细致|逼真|写实|[更再够太]真实|真实(?:一点|一些|感)|好看|漂亮|难看|[太很好]丑|粗糙|简陋|细节(?:再?多|更多|太少|不够|丰富)|(?:更多|加点|加些)细节|\b(?:finer|nicer|prettier|ugly|lifelike|more (?:real|realistic|refined|detail|detailed)|better[- ]looking|look(?:s|ing)? (?:better|nicer|finer|cheap|crude|rough|plain|too \w+))\b/i;
+const NO_MODEL =
+  /按钮|界面|菜单|标题|图标|文字|字体|写得|立绘|头像|图片|背景|天空|水面|海面|下雨|下雪|天气|昼夜|灯光|光照|阴影|特效|粒子|爆炸|动作|动画|声音|音效|音乐|镜头|剧情|故事|对话|台词|教程|排行|关卡设计|规则|玩法|难度|数值|手感|物理|\b(?:buttons?|menus?|ui|hud|titles?|icons?|fonts?|text|portraits?|backgrounds?|sky|weather|water|lighting|shadows?|effects?|particles?|explosions?|animations?|motion|sounds?|music|camera|story|plot|dialogues?|tutorials?|leaderboards?|level design|rules?|gameplay|difficulty|balance|controls|physics|ai)\b/i;
+const asksForLook = request =>
+  request.split(/[，,。.！!？?；;\n]/).some(clause => BETTER_LOOK.test(clause) && !NO_MODEL.test(clause));
+
+/**
  * Freeze the same delivery checks for the playtest, reviewer, polish and re-check. Keep the game's genre stable
  * through an edit. A symptom in a request can select a check even when there is no matching recipe.
  */
@@ -491,8 +504,18 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
   const wanted = motion ? cards.find(card => card.id === motion) : editCard;
   const task =
     wanted?.id === 'wing-bones' && (mode === '3d' || (animation && animation !== 'bones')) ? undefined : wanted;
+  // Of a 3D game such a request asks for better models, when no card answers its words.
+  const lookCard =
+    mode === '3d' && !wanted && asksForLook(edit) ? cards.find(card => card.id === 'model-in-code') : undefined;
   const guideFile = engineGuidePath(mode, engineDir);
   const version = guideFile && guideRevision(guideFile).match(/^v(.+)$/)?.[1];
+  const taskBlock = card => {
+    const notice = tools.projectNotice(card, {
+      engine: version,
+      summary: 'selected engine=' + (version || 'unconfirmed')
+    });
+    return '\n\n<egret_task_card id="' + card.id + '">\n' + notice + card.body + '\n</egret_task_card>';
+  };
   const api = apiExcerpt(mode, engineDir);
   const query = [request, brief].join('\n');
   const section = phase => {
@@ -506,11 +529,7 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
     }
     let taskText = '';
     if (task && !['polish', 'genre'].includes(task.area) && (mode === '3d' || !task.applies.includes('world3d'))) {
-      const notice = tools.projectNotice(task, {
-        engine: version,
-        summary: 'selected engine=' + (version || 'unconfirmed')
-      });
-      taskText = '\n\n<egret_task_card id="' + task.id + '">\n' + notice + task.body + '\n</egret_task_card>';
+      taskText = taskBlock(task);
       if (motion) {
         const look =
           mode === '3d'
@@ -550,6 +569,11 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
       }
     }
     if (text.length + taskText.length <= STUDIO_GUIDE_LIMIT) text += taskText;
+    if (lookCard) {
+      // A guess from general words takes no room from the recipe and its checks: beside them the card is only named.
+      const named = `\n\nFor the look of a model read the guide's card \`${lookCard.area}/${lookCard.name}\`, if you have its files.`;
+      text += [taskBlock(lookCard), named].find(part => text.length + part.length <= STUDIO_GUIDE_LIMIT) ?? '';
+    }
     return { text, checks };
   };
   return { prototype: section('prototype'), content: section('content'), delivery: section('delivery') };

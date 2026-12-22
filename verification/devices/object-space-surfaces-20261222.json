@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-22",
+  "sourceCommit": "a726cc15 with the change that adds object-space surfaces and hooks",
+  "scope": "Surface materials and custom shader hooks in object space: compilation of every enumerated shader variant, the comparison of the two World3D renderers with its new measures of a surface that stays on a moving model, and both shared suites, in one Edge on one computer. Not a phone, other-GPU, other-browser, native-host, performance or complete-engine result.",
+  "environment": {
+    "os": "Windows 11 x64",
+    "browser": "Installed Microsoft Edge 159.0.4402.72, default launch without extra flags; headed for the census, headless for the other runs",
+    "node": "v26.7.0",
+    "playwright": "1.65.0",
+    "webgpu": {
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "canvasFormat": "bgra8unorm",
+      "requiredFeatures": [
+        "texture-compression-bc"
+      ],
+      "limits": {
+        "maxVertexBuffers": 8,
+        "maxVertexAttributes": 16,
+        "maxBindGroups": 4,
+        "maxSampledTexturesPerShaderStage": 16
+      }
+    },
+    "webgl2": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+      "shadingLanguage": "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)",
+      "parallelCompile": true,
+      "limits": {
+        "maxTextureImageUnits": 16,
+        "maxCombinedTextureImageUnits": 32,
+        "maxVertexAttribs": 16,
+        "maxFragmentUniformVectors": 1024,
+        "maxVertexUniformVectors": 4095
+      }
+    },
+    "load": "Other work shared the computer during the runs."
+  },
+  "build": {
+    "meaning": "SHA-256 of the emitted files of packages/engine/dist that this change touches and these runs loaded.",
+    "files": {
+      "web/world3d/shaders3D.js": "44ecba1b68088d103d012555286b329265ce3a267a1779eb617933ccd1c63055",
+      "web/world3d/wgsl3D.js": "58e2aebfb3908c75ca0abc03ca1104084f881cbadd018ff0835d4978879b3810",
+      "web/world3d/WebGL2Renderer3D.js": "12d23c529b76f43833271fbe5826cf9b12d8a3a29f0e16e26e2c7205ee7e6f71",
+      "web/world3d/WebGPURenderer3D.js": "32e919e92d4c7ec16edf287ac0b31dafce06a6942fb8097b5f81d47d27032204",
+      "rendering/world3d/Material3D.js": "d9d778abb7c83b83674c8d802f38534e62f1dc715329e8f8758f931795284b48",
+      "rendering/world3d/SurfaceMaterial3D.js": "ebc1b26ee334c9076ad2f1a9757ce0b2550c2458667a1eb615ab466941a3daee"
+    }
+  },
+  "census": {
+    "command": "node tools/browser-verify.mjs --suite shader-variants --playwright <installed-playwright-module> --output <new-directory>",
+    "gate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "stable": true
+    },
+    "status": "PASS",
+    "milliseconds": 25217,
+    "identitiesStable": true,
+    "counts": {
+      "webgpu": {
+        "modules": 178,
+        "pipelines": 268,
+        "passed": 178,
+        "failed": 0,
+        "missing": 0
+      },
+      "webgl2": {
+        "programs": 156,
+        "passed": 156,
+        "failed": 0,
+        "missing": 0
+      },
+      "lint": {
+        "modules": 178,
+        "withFindings": 0
+      }
+    },
+    "withObjectSpace": {
+      "webgpu": 56,
+      "webgl2": 44
+    },
+    "design": {
+      "wgsl": {
+        "factors": 43,
+        "clauses": 74,
+        "rows": 180,
+        "byHow": {
+          "single": 96,
+          "pair": 36,
+          "maximal": 48
+        },
+        "unreachableValues": [],
+        "admittedPairs": 4355,
+        "heldAdmittedPairs": 4355
+      },
+      "glsl": {
+        "factors": 47,
+        "clauses": 43,
+        "rows": 157,
+        "byHow": {
+          "single": 100,
+          "pair": 21,
+          "maximal": 36
+        },
+        "unreachableValues": [],
+        "admittedPairs": 4832,
+        "heldAdmittedPairs": 4832
+      }
+    },
+    "uncaptured": [],
+    "deviceLost": null
+  },
+  "earlierPrograms": {
+    "meaning": "The enumeration of a726cc15 run on the generators of this build and compared with the sources a726cc15 itself generates, byte for byte.",
+    "webgpu": {
+      "modules": 163,
+      "changed": 0
+    },
+    "webgl2": {
+      "programs": 142,
+      "changed": 0
+    }
+  },
+  "world3dComparison": {
+    "command": "node tools/verify-world3d.mjs --playwright <installed-playwright-module> --output <new-directory> --channel msedge",
+    "pass": true,
+    "cases": 27,
+    "failures": 0,
+    "largestMeanDifference": 0.3075,
+    "objectSurface": {
+      "meaning": "Mean difference per channel, of 255 levels, between a box at rest with the surface in object space and the same box moved and turned together with its light and camera (moved), twice as large and seen from twice as far (grown), placed by an instance, a bone or a morph target instead of its own transform, without normals, and mirrored. unturned compares the two spaces on a box standing at the origin. worldMoved is moved for a surface laid in the world, which has to change.",
+      "webgl2": {
+        "wood": {
+          "moved": 0.0001171875,
+          "grown": 0,
+          "instance": 0,
+          "bone": 0,
+          "morph": 0.000029296875,
+          "withoutNormals": 0.00013671875,
+          "mirrored": 0.00001953125,
+          "unturned": 0.000009765625,
+          "worldMoved": 7.298447265625
+        },
+        "brick": {
+          "moved": 0.00015625,
+          "grown": 0,
+          "instance": 0,
+          "bone": 0,
+          "morph": 0.00005859375,
+          "withoutNormals": 0.000087890625,
+          "mirrored": 0.000078125,
+          "unturned": 0,
+          "worldMoved": 6.43712890625
+        },
+        "cloth": {
+          "moved": 0.00005859375,
+          "grown": 0,
+          "instance": 0,
+          "bone": 0,
+          "morph": 0.000029296875,
+          "withoutNormals": 0.000126953125,
+          "mirrored": 0.000029296875,
+          "unturned": 0,
+          "worldMoved": 4.239326171875
+        }
+      },
+      "webgpu": {
+        "wood": {
+          "moved": 0.00009765625,
+          "grown": 0,
+          "instance": 0,
+          "bone": 0,
+          "morph": 0.000009765625,
+          "withoutNormals": 0.000107421875,
+          "mirrored": 0.000029296875,
+          "unturned": 0,
+          "worldMoved": 7.278193359375
+        },
+        "brick": {
+          "moved": 0.000029296875,
+          "grown": 0,
+          "instance": 0,
+          "bone": 0,
+          "morph": 0.000029296875,
+          "withoutNormals": 0.00009765625,
+          "mirrored": 0.000068359375,
+          "unturned": 0.00001953125,
+          "worldMoved": 6.426826171875
+        },
+        "cloth": {
+          "moved": 0.00005859375,
+          "grown": 0,
+          "instance": 0,
+          "bone": 0,
+          "morph": 0.0000390625,
+          "withoutNormals": 0.000126953125,
+          "mirrored": 0.000029296875,
+          "unturned": 0,
+          "worldMoved": 4.2393359375
+        }
+      }
+    }
+  },
+  "sharedWebGPU": {
+    "command": "node tools/browser-verify.mjs --suite shared-webgpu --playwright <installed-playwright-module> --output <new-directory>",
+    "gate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "stable": true
+    },
+    "status": "PASS",
+    "headless": true,
+    "counts": {
+      "cases": 30,
+      "points": 321,
+      "controls": 11
+    },
+    "runs": 63,
+    "errors": 0,
+    "cleanupFailures": 0,
+    "identitiesStable": true
+  },
+  "sharedWebGL2": {
+    "command": "node tools/browser-verify.mjs --suite shared-webgl2 --playwright <installed-playwright-module> --output <new-directory>",
+    "gate": {
+      "status": "PASS",
+      "exitCode": 0,
+      "stable": true
+    },
+    "status": "PASS",
+    "headless": true,
+    "counts": {
+      "cases": 30,
+      "points": 321,
+      "channels": 1236,
+      "bleeds": 104,
+      "controls": 11
+    },
+    "runs": 63,
+    "errors": 0,
+    "cleanupFailures": 0,
+    "identitiesStable": true
+  },
+  "controls": {
+    "N09": "The World3D controls of both suites pin wgsl3D.js and shaders3D.js, which this change extends; their identities were renewed and their anchors and numeric references were not touched.",
+    "N10-GL-row-normalization-omitted": "It pinned an earlier WebGL2Host.js, a file this change leaves as it was; its identities were renewed for the current emission with the same anchor."
+  },
+  "findings": [
+    "Every variant compiles, and every program links and draws, those with object space included; the lint finds nothing.",
+    "No program that existed before the change has another source.",
+    "A surface in object space looks the same on a model that moves, grows, bends, is instanced or mirrored, on both renderers; one laid in the world does not.",
+    "Both shared suites pass."
+  ]
+}

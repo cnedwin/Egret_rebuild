@@ -12,11 +12,13 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import {
   filesKeptAside,
+  lockOf,
   onStorageProblem,
   readJsonChecked,
   readJsonOr,
   removeDurable,
   updateJsonDurable,
+  withFileLock,
   writeFileDurable,
   writeJsonDurable
 } from '../server/durable-file.mjs';
@@ -69,7 +71,7 @@ function problems(t) {
 /**
  * Starts `source` as an ES module in a process of its own with `args`. It may write `ready` on a line of its own and
  * wait for a line on its input, so that several start their work together. Resolves `done` with its exit, its output
- * lines and its errors.
+ * lines and its errors. `stop` ends it before it is done: a folder with a file it has open cannot be removed on Windows.
  */
 function child(t, source, args) {
   const proc = spawn(process.execPath, ['--input-type=module', '-e', source, ...args], { stdio: 'pipe' });
@@ -86,7 +88,8 @@ function child(t, source, args) {
   const done = new Promise(resolve =>
     proc.on('exit', (code, signal) => resolve({ code, signal, lines: out.split('\n').filter(Boolean), err }))
   );
-  return { ready, done, go: () => proc.stdin.end('go\n') };
+  const stop = () => (proc.kill('SIGKILL'), done);
+  return { ready, done, stop, go: () => proc.stdin.end('go\n') };
 }
 
 const HELPER_URL = JSON.stringify(pathToFileURL(helper).href);
@@ -398,6 +401,32 @@ updateJsonDurable(process.argv[1], { fallback: { items: [] } }, value => {
     value.items.push('this');
   });
   assert.deepEqual(readJsonOr(file, null).items, ['other', 'this']);
+});
+
+test('a process that changes a file without a break lets another one have its turn', async t => {
+  const file = path.join(tempDir(t, 'turns'), 'workspace.json');
+  // Each hold is as long as a write on a slow disk, and the next one follows at once.
+  const holder = child(
+    t,
+    `const { lockOf, withFileLock } = await import(${HELPER_URL});
+const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+for (let i = 0; i < 400; i++) {
+  withFileLock(lockOf(process.argv[1]), () => pause(150), { wait: 60000 });
+  if (i === 3) console.log('ready');
+}`,
+    [file]
+  );
+  await holder.ready;
+  // The two compete all the time, and the wait is far below the usual one.
+  try {
+    for (let i = 0; i < 4; i++)
+      assert.equal(
+        withFileLock(lockOf(file), () => i, { wait: 2000 }),
+        i
+      );
+  } finally {
+    await holder.stop();
+  }
 });
 
 test('a process that dies in the middle of an update holds up no later update', async t => {

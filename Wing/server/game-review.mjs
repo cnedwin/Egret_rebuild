@@ -39,7 +39,7 @@ function readIssues(list, max) {
 }
 
 /** The first JSON object of a reviewer's answer that `accept` takes, fenced or bare; null without one. */
-function jsonAnswer(text, accept) {
+export function jsonAnswer(text, accept) {
   const source = String(text || '');
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(source)?.[1];
   const candidates = [fenced, source.slice(source.indexOf('{'), source.lastIndexOf('}') + 1)].filter(Boolean);

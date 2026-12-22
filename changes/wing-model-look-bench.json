@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing: an agent looks at one 3D model while it makes it",
+    "body": "While Codex, Claude Code or a model with a key builds or changes a 3D game, Wing lends it a preview bench. It shows any model a module of the game exports, at any stage of the work and usually in a second or two: up to six labelled views in one picture, lit, in clay, with each part in its own colour or as a silhouette, of the whole model, one part or one moment of a clip, from near or far and round any point of it. With the picture come the size, triangles, draws, materials and parts, the textures and the memory they take on a graphics card, the findings of Wing's model check, loose pieces and surfaces that are too thin, and where the time goes in a model that is slow to make. An error is told by the module's own file and line, a module that never ends is stopped, and a model can be written to a .glb in assets/ with a list of what the file does not hold. The bench runs the module in a page that loads nothing but the game's own files and the engine. A model reached by its API can now also change one place of a file and read a long file in parts.\n\nA preview export stops if the file was edited while the model was being built, if the GLB is incomplete or if the preview ran out of time. Wing checks the generator in the GLB header metadata before replacing an earlier export."
+  },
+  "zh": {
+    "title": "Wing：Agent 制作 3D 模型时可以随时查看",
+    "body": "Codex、Claude Code 或配置了密钥的模型制作、修改 3D 游戏时，Wing 借给它一个模型预览台。在制作的任何阶段，它都能查看游戏里一个模块导出的模型，通常只要一两秒：一张图里最多六个带标注的视角，可以按灯光、白模、部件分色或剪影来画，可以画整个模型、一个部件或动作里的某一刻，可以拉近、拉远，也可以对准模型上的任意一点。随图给出尺寸、三角形、绘制次数、材质和各个部件，贴图的尺寸和占用的显存，Wing 模型检查的结果，悬空的碎块和过薄的表面；构建太慢的模型还会指出时间花在哪里。出错时直接给出模块自己的文件和行号，不会结束的模块会被停下，模型还可以写成 assets/ 里的 .glb，并列出文件里装不下的内容。运行模块的页面只能加载游戏自己的文件和引擎。通过 API 使用的模型现在还可以只修改文件中的一处，并分段读取长文件。\n\n预览导出遇到同名文件在建模期间被修改、GLB 不完整或预览超时，都会停止。替换已有导出文件前，Wing 还会核对 GLB 元数据中声明的生成工具。"
+  }
+}

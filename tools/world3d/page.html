@@ -39,7 +39,7 @@
   <script type="module">
     // Renders every case into a render target on one backend and publishes the pixels.
     import * as W from '/packages/engine/dist/rendering/world3d/index.js';
-    import { buildCases, verifyAutoInstancing, verifyDirectionalShadowReceiver, verifyObliquePostDepth, verifySoftDepthVisibility, verifySkinAfterFlippedUpload, verifyTextureSourceReplacement, verifyUntonedPost } from './cases.mjs';
+    import { buildCases, verifyAutoInstancing, verifyDirectionalShadowReceiver, verifyDrawSides, verifyNormalMapDirections, verifyNormalMapPlaces, verifyObjectSurface, verifyObliquePostDepth, verifySoftDepthVisibility, verifySkinAfterFlippedUpload, verifyTextureSourceReplacement, verifyUntonedPost } from './cases.mjs';
     const backend = new URL(location.href).searchParams.get('backend'), errors = [], images = {}, done = [];
     try {
       const mod = await import(backend === 'webgpu' ? '/packages/engine/dist/web/world3d/webgpu.js' : '/packages/engine/dist/web/world3d/index.js');
@@ -52,6 +52,9 @@
       await verifyUntonedPost(W, renderer, mod.captureCubeTexture3D);
       await verifyAutoInstancing(W, renderer);
       await verifyDirectionalShadowReceiver(W, renderer);
+      const objectSurface = await verifyObjectSurface(W, renderer);
+      const normalMaps = { ...(await verifyNormalMapDirections(W, renderer)), places: await verifyNormalMapPlaces(W, renderer) };
+      const drawSides = await verifyDrawSides(W, renderer);
       const softDepth = await verifySoftDepthVisibility(W, renderer);
       const target = new W.RenderTarget3D(320, 200);
       for (const [name, build] of Object.entries(buildCases(W, mod))) {
@@ -68,7 +71,7 @@
         done.push(name);
       }
       renderer.dispose();
-      globalThis.__world3dResult = { backend, done, errors, width: 320, height: 200, images, softDepth };
+      globalThis.__world3dResult = { backend, done, errors, width: 320, height: 200, images, softDepth, objectSurface, normalMaps, drawSides };
     } catch (cause) {
       globalThis.__world3dResult = { backend, done, errors, failure: String(cause?.stack ?? cause) };
     }

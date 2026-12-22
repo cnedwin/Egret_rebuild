@@ -45,6 +45,7 @@ function stage(text,hook){
 }
 function shaderStages(shader,metal){
   if(!shader||typeof shader.key!=='string'||!shader.key.length||shader.key.length>128||/[^!-~]|[|/]/.test(shader.key))refuse('invalid shader key');
+  if(shader.objectSpace)refuse('objectSpace hooks run in the browser renderers only');
   const raw=metal?[shader.msl,shader.mslNormal,shader.mslVertex]:[shader.glsl,shader.glslNormal,shader.glslVertex];
   const names=['customFragment','customNormal','customVertex'];
   const stages=raw.map((source,index)=>source===undefined?'':metal?validateMetalStage(source,names[index]):stage(source,names[index]));

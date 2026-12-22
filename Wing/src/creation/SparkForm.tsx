@@ -298,10 +298,12 @@ export function SparkForm({
               );
             })}
           </div>
-          {in3d && ai && !ai.modelService && (
+          {in3d && ai && (!ai.modelService || ai.autoFill3dModels) && (
             <div className="spark-writer missing" data-testid="spark-model-service">
               <span>
-                不用准备模型：AI 会直接用代码建模，造型、材质和动作都按你的描述做。想用别的建模服务，可以另外设置。
+                {ai.modelService
+                  ? `已打开自动生成：游戏做好后，${ai.modelService.name} 会生成最多 8 个模型，换掉代码里建的模型，并用掉你在该服务的点数。`
+                  : '不用准备模型：AI 会直接用代码建模，造型、材质和动作都按你的描述做。想用别的建模服务，可以另外设置。'}
               </span>
               <button type="button" onClick={onModelService}>
                 去设置

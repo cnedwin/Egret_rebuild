@@ -120,20 +120,24 @@ test('UNIT SV05 the covering designs hold every pair of values their clauses adm
     ['premultipliedAlpha', '!alphaBlend'],
     ['skinInstancing', 'skinning'],
     ['splat', 'map'],
-    ['fragmentHook=plain', 'pass=scene-depth']
+    ['fragmentHook=plain', 'pass=scene-depth'],
+    ['objectSpace', 'fragmentHook=none', '!normalHook']
   ])
     assert.equal(wgsl.solve(assumptions), undefined, assumptions.join(' '));
   for (const assumptions of [
     ['depthOnly', 'fog'],
     ['alphaToCoverage', 'alphaMode=blend'],
-    ['skinInstancing', 'tangent']
+    ['skinInstancing', 'tangent'],
+    ['objectSpace', 'depthOnly', 'fragmentHook=none']
   ])
     assert.equal(glsl.solve(assumptions), undefined, assumptions.join(' '));
   // Rows they do build, among them the skinned instanced draw.
   for (const assumptions of [
     ['skinning', 'instancing', 'instanceColor', 'tangent', 'vertexColor'],
     ['pass=depth', 'fragmentHook=discard', 'map', 'alphaMask'],
-    ['transmission', 'softDepth', 'pass=hdr-msaa']
+    ['transmission', 'softDepth', 'pass=hdr-msaa'],
+    ['objectSpace', 'pass=depth', 'fragmentHook=discard', 'skinning', 'morph'],
+    ['objectSpace', 'normalHook', 'fragmentHook=none', '!normal']
   ])
     assert.ok(wgsl.solve(assumptions), assumptions.join(' '));
 });

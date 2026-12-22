@@ -277,6 +277,7 @@ test('scene documents round-trip nodes, resources and skip what cannot be saved'
     map: embedded,
     normalMap: keyed,
     occlusionMap: embedded,
+    invertNormalMapY: true,
     roughness: 0.3
   });
   const geometry = createBoxGeometry3D({ width: 2 });
@@ -324,6 +325,8 @@ test('scene documents round-trip nodes, resources and skip what cannot be saved'
   assert.equal(copy.material.occlusionMap, copy.material.map);
   assert.equal(copy.material.occlusionMap.channel, 1, 'embedded UV1 survives save and reload');
   assert.equal(copy.material.normalMap, keyed);
+  assert.equal(copy.material.invertNormalMapY, true);
+  assert.equal(copy.material.clone().invertNormalMapY, true);
   const light = root.children.find(child => child.lightType === 'directional');
   assert.deepEqual([light.intensity, light.castShadow, light.shadow.cascades], [2, true, 3]);
   const restoredInstances = root.children.find(child => child instanceof InstancedMesh3D);

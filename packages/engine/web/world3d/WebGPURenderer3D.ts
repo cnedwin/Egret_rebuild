@@ -19,8 +19,21 @@ import {
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
-import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
+import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
+import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
+import {
+  KEEPS_WINDING_3D,
+  MIXED_WINDING_3D,
+  TURNS_WINDING_3D,
+  drawnFace3D,
+  placeOf3D,
+  placedNormal3D,
+  showsOneSide3D,
+  windingOf3D,
+  windingSign3D
+} from '../../rendering/world3d/winding3D.js';
 import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
 import {
@@ -31,7 +44,7 @@ import {
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
-import { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
+import { AutoBatchMesh3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import {
   CubeTexture3D,
@@ -307,6 +320,65 @@ async function requestDevice3D(powerPreference: GPUPowerPreference | undefined):
   }
 }
 
+/** The bones place a skin, and a billboard is laid out facing the camera, whatever the matrix of the mesh mirrors. */
+function turnsWinding(features: ShaderFeatures3D): boolean {
+  return !features.skinning && !features.billboard;
+}
+/** The textures in the order of their bindings. Ground layers borrow the slots of the maps they stand in for. */
+function materialSlots3D(material: Material3D): readonly (Texture3D | undefined)[] {
+  const splat = material.splat;
+  // A missing layer reads the first.
+  return splat
+    ? [
+        splat.layers[0],
+        material.normalMap,
+        splat.layers[3] ?? splat.layers[0],
+        splat.layers[2] ?? splat.layers[0],
+        splat.layers[1] ?? splat.layers[0],
+        splat.weights,
+        material.reflectionMap
+      ]
+    : [
+        material.map,
+        material.normalMap,
+        material.metallicRoughnessMap,
+        material.occlusionMap,
+        material.emissiveMap,
+        material.lightMap,
+        material.reflectionMap
+      ];
+}
+/** Which of those slots hold a target drawn before, one bit each. The mirror image has a place on screen instead. */
+function targetSlots3D(material: Material3D): number {
+  if (!material.splat)
+    return (
+      (material.map?.source instanceof RenderTarget3D ? 1 : 0) |
+      (material.normalMap?.source instanceof RenderTarget3D ? 2 : 0) |
+      (material.metallicRoughnessMap?.source instanceof RenderTarget3D ? 4 : 0) |
+      (material.occlusionMap?.source instanceof RenderTarget3D ? 8 : 0) |
+      (material.emissiveMap?.source instanceof RenderTarget3D ? 16 : 0) |
+      (material.lightMap?.source instanceof RenderTarget3D ? 32 : 0)
+    );
+  let bits = 0;
+  materialSlots3D(material).forEach((texture, slot) => {
+    if (slot < 6 && texture?.source instanceof RenderTarget3D) bits |= 1 << slot;
+  });
+  return bits;
+}
+/** The features that say so, for the maps this draw reads. */
+function readsTargets3D(features: ShaderFeatures3D, slots: number): Partial<ShaderFeatures3D> {
+  const splat = features.splat === true;
+  return {
+    ...(slots & 1 && (features.map || splat) ? { mapFromTarget: true } : {}),
+    ...(slots & 2 && features.normalMap ? { normalFromTarget: true } : {}),
+    ...(slots & 4 && (features.metallicRoughnessMap || splat) ? { metallicRoughnessFromTarget: true } : {}),
+    ...(slots & 8 && (features.occlusionMap || splat) ? { occlusionFromTarget: true } : {}),
+    ...(slots & 16 && (features.emissiveMap || splat || (features.shading === 'matcap' && !features.depthOnly))
+      ? { emissiveFromTarget: true }
+      : {}),
+    ...(slots & 32 && (features.lightMap || splat) ? { lightFromTarget: true } : {})
+  };
+}
 /** The same depth features without the fragment hook: what is drawn until, or unless, the hook's pipeline is made. */
 function withoutDepthHook3D(features: ShaderFeatures3D): ShaderFeatures3D {
   const { customWgsl: _hook, depthHook: _runsHook, customKey, ...rest } = features;
@@ -1729,16 +1801,10 @@ export class WebGPURenderer3D implements Renderer3D {
       by = c * map.repeat[1]!;
       ty = map.offset[1]!;
     }
-    // WebGPU stores rendered images top row first, so target textures are read with V flipped.
-    if (map?.source instanceof RenderTarget3D) {
-      ay = -ay;
-      by = -by;
-      ty = 1 - ty;
-    }
     data[20] = ax;
     data[21] = bx;
     data[22] = tx;
-    data[23] = 0;
+    data[23] = material.invertNormalMapY ? -material.normalScale : material.normalScale;
     data[24] = ay;
     data[25] = by;
     data[26] = ty;
@@ -1770,27 +1836,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: entry.buffer } }];
     let key = '';
     const adaptive = detailMaterial3D(material, this.#list);
-    // Ground layers borrow the slots of the maps they stand in for; a missing layer reads the first.
-    (splat
-      ? [
-          splat.layers[0],
-          material.normalMap,
-          splat.layers[3] ?? splat.layers[0],
-          splat.layers[2] ?? splat.layers[0],
-          splat.layers[1] ?? splat.layers[0],
-          splat.weights,
-          material.reflectionMap
-        ]
-      : [
-          material.map,
-          material.normalMap,
-          material.metallicRoughnessMap,
-          material.occlusionMap,
-          material.emissiveMap,
-          material.lightMap,
-          material.reflectionMap
-        ]
-    ).forEach((texture, i) => {
+    materialSlots3D(material).forEach((texture, i) => {
       const gpu = texture && !texture.isDisposed ? this.texture2d(texture, adaptive) : undefined;
       entries.push(
         { binding: 1 + i * 2, resource: gpu?.view ?? this.#white },
@@ -1858,11 +1904,19 @@ export class WebGPURenderer3D implements Renderer3D {
       if (geometry.isDisposed || material.isDisposed) continue;
       let gpu = inputs.get(geometry);
       if (!gpu) inputs.set(geometry, (gpu = preparationInputs(geometry)));
-      const built = this.features(item, gpu, kind, flags, draw, tone);
+      const { mesh } = item,
+        skinned = mesh.skeleton !== undefined && gpu.skin !== undefined;
+      const winding =
+        kind !== 'depth' && (mesh.isInstanced || skinned) && showsOneSide3D(material, geometry.topology)
+          ? windingOf3D(mesh, skinned, true)
+          : KEEPS_WINDING_3D;
+      const built = this.features(item, gpu, kind, flags, winding, draw, tone);
+      const turned =
+        (mirrored && turnsWinding(built) && placeOf3D(mesh) === mesh.matrixWorld) !== (winding === TURNS_WINDING_3D);
       const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
       const budget = this.surfaceBudget(item.mesh, gpu, item.mesh.isInstanced || draw.batch === true);
       const surfaces = surfaceLayouts3D(geometry, budget, surfaceHints3D(geometry)).map(layout => ({ layout }));
-      this.pipeline(built, item, gpu, surfaces, kind, mirrored && !built.skinning, wire, jobs);
+      this.pipeline(built, item, gpu, surfaces, kind, turned, wire, jobs);
     }
     await drain();
     check();
@@ -1909,6 +1963,7 @@ export class WebGPURenderer3D implements Renderer3D {
     gpu: PipelineInputs3D,
     kind: PassKind,
     frameFlags: { fog: boolean; environment: boolean },
+    winding: number,
     prepared?: PreparedDraw3D,
     tone = this.#frameToneMapping
   ): ShaderFeatures3D {
@@ -1929,7 +1984,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const baked = instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D;
     // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
     const depthHook = depthOnly && hookDiscards3D(material.shader?.wgsl);
-    return {
+    const targets = targetSlots3D(material);
+    const built: ShaderFeatures3D = {
       shading: material.shading,
       depthOnly,
       normal:
@@ -1956,7 +2012,7 @@ export class WebGPURenderer3D implements Renderer3D {
       billboard: material.billboard && !material.screenSpace,
       screenSpace: material.screenSpace,
       map: uv && material.map !== undefined && (!depthOnly || material.alphaMode !== 'opaque' || depthHook),
-      mapFromTarget: !depthOnly && uv && material.map?.source instanceof RenderTarget3D,
+      mapFromTarget: false,
       normalMap: lit && uv && material.normalMap !== undefined,
       metallicRoughnessMap: lit && uv && material.metallicRoughnessMap !== undefined && material.shading === 'standard',
       occlusionMap: lit && (uv || occlusionUv1) && material.occlusionMap !== undefined,
@@ -1976,6 +2032,8 @@ export class WebGPURenderer3D implements Renderer3D {
       premultipliedAlpha: !depthOnly && material.alphaMode === 'blend' && material.blending === 'premultiplied',
       flatShading: material.flatShading,
       doubleSided: material.side === 'double',
+      // No culling fits parts that turn both ways: the shader leaves out the side that is not shown.
+      ...(winding !== MIXED_WINDING_3D ? {} : material.side === 'back' ? { discardNear: true } : { discardFar: true }),
       receiveShadow: lit && mesh.receiveShadow && (prepared?.shadows ?? this.#shadowCount > 0),
       environment: lit && frameFlags.environment,
       fog: !depthOnly && frameFlags.fog && material.fog,
@@ -1989,10 +2047,17 @@ export class WebGPURenderer3D implements Renderer3D {
       ...(lit && material.shader?.wgslNormal !== undefined
         ? { customKey: material.shader.key, customNormalWgsl: material.shader.wgslNormal }
         : {}),
+      // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
+      ...(material.shader?.objectSpace === true &&
+      (((!depthOnly || depthHook) && material.shader.wgsl !== undefined) ||
+        (lit && material.shader.wgslNormal !== undefined))
+        ? { objectSpace: true }
+        : {}),
       reflectionMap: lit && material.shading === 'standard' && material.reflectionMap !== undefined,
       toneMapped: !depthOnly && tone !== 'none' && material.toneMapped,
       linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa'
     };
+    return targets === 0 ? built : { ...built, ...readsTargets3D(built, targets) };
   }
   /**
    * The pipeline for a draw, by its key. A depth pipeline that runs a fragment hook is made in the background where
@@ -2038,8 +2103,13 @@ export class WebGPURenderer3D implements Renderer3D {
             ? 'line-strip'
             : 'point-list';
     // Shadow maps draw both faces: closed and open meshes then cast alike.
+    const mixed = features.discardFar === true || features.discardNear === true;
     const cull: GPUCullMode =
-      shadow || material.side === 'double' || material.billboard ? 'none' : material.side === 'back' ? 'front' : 'back';
+      shadow || mixed || material.side === 'double' || material.billboard
+        ? 'none'
+        : material.side === 'back'
+          ? 'front'
+          : 'back';
     const blend = !depthOnly && material.alphaMode === 'blend' ? material.blending : 'off';
     // As in WebGL2, a material without depth test writes no depth either; shadow maps always test and write.
     const depthWrite = shadow || (material.depthWrite && material.depthTest),
@@ -2140,7 +2210,8 @@ export class WebGPURenderer3D implements Renderer3D {
                   color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
                   alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }
                 };
-    const needsFragment = !depthOnly || features.alphaMask || features.alphaBlend || features.depthHook === true;
+    const needsFragment =
+      !depthOnly || mixed || features.alphaMask || features.alphaBlend || features.depthHook === true;
     const filled = topology === 'triangle-list';
     const descriptor: GPURenderPipelineDescriptor = {
       label: key,
@@ -2189,7 +2260,15 @@ export class WebGPURenderer3D implements Renderer3D {
   }
 
   // ---- drawing -----------------------------------------------------------------
-  private writeObject(mesh: Mesh3D, gpu: GeometryGpu, skinned: boolean): number {
+  /** `face`: 1 for lines and points, which have one side, and -1 where every instance or bone mirrors. */
+  private writeObject(
+    mesh: Mesh3D,
+    gpu: GeometryGpu,
+    skinned: boolean,
+    turn: TangentTurn3D,
+    face: number,
+    sign: number
+  ): number {
     const index = this.#objectCount++,
       o = index * (OBJECT_BLOCK_BYTES_3D / 4),
       floats = this.#objectFloats,
@@ -2198,8 +2277,9 @@ export class WebGPURenderer3D implements Renderer3D {
       floats.set(IDENTITY4, o);
       floats.set(mesh.bindMatrix, o + 28);
     } else {
-      floats.set(mesh.matrixWorld, o);
-      const normal = mat3NormalFromMat4(this.#scratch9, mesh.matrixWorld) as Float32Array;
+      const place = placeOf3D(mesh);
+      floats.set(place, o);
+      const normal = placedNormal3D(this.#scratch9, place, sign);
       for (let column = 0; column < 3; column++) {
         floats[o + 16 + column * 4] = normal[column * 3]!;
         floats[o + 17 + column * 4] = normal[column * 3 + 1]!;
@@ -2209,6 +2289,9 @@ export class WebGPURenderer3D implements Renderer3D {
     if (gpu.morph) {
       writeObjectMorph3D(mesh, gpu, floats, ints, o);
     } else ints[o + 46] = 0;
+    floats[o + 19] = turn.red ? -1 : 1;
+    floats[o + 23] = turn.green ? -1 : 1;
+    floats[o + 27] = face;
     return index * OBJECT_BLOCK_BYTES_3D;
   }
   // Pass-local memo of the last bound state; consecutive draws that share it skip the redundant calls.
@@ -2265,11 +2348,18 @@ export class WebGPURenderer3D implements Renderer3D {
     const instances = instanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
     if (instances <= 0 || this.#objectCount >= this.#objectCapacity) return;
     const surfaces = this.surfaceStreams(mesh, geometry, gpu);
-    const world = mesh.matrixWorld;
-    const determinant =
-      world[0]! * (world[5]! * world[10]! - world[6]! * world[9]!) -
-      world[4]! * (world[1]! * world[10]! - world[2]! * world[9]!) +
-      world[8]! * (world[1]! * world[6]! - world[2]! * world[5]!);
+    const skinned = mesh.skeleton !== undefined && gpu.skin !== undefined;
+    // Shadow maps draw both faces, and the members of a folded batch never mirror.
+    const winding =
+      kind !== 'depth' &&
+      (instanced || skinned) &&
+      !(mesh instanceof AutoBatchMesh3D) &&
+      showsOneSide3D(material, geometry.topology)
+        ? windingOf3D(mesh, skinned)
+        : KEEPS_WINDING_3D;
+    // The bones place a skin, and a billboard is laid out facing the camera, whatever the matrix of the mesh mirrors.
+    const sign = skinned ? 1 : windingSign3D(mesh, placeOf3D(mesh));
+    const mirrored = (!(material.billboard && !material.screenSpace) && sign < 0) !== (winding === TURNS_WINDING_3D);
     const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
     // Everything that selects a pipeline besides the material and geometry themselves,
     // packed into one number so the common case is a single map lookup.
@@ -2288,7 +2378,7 @@ export class WebGPURenderer3D implements Renderer3D {
                   ? 65537
                   : 65536) |
       (wire ? 4 : 0) |
-      (determinant < 0 ? 8 : 0) |
+      (mirrored ? 8 : 0) |
       (instanced ? 16 : 0) |
       (instanced && (mesh as InstancedMesh3D).instanceColors ? 32 : 0) |
       (mesh.skeleton ? 64 : 0) |
@@ -2341,7 +2431,9 @@ export class WebGPURenderer3D implements Renderer3D {
       (material.softness > 0 && this.#softDepth ? 33554432 : 0) |
       (material.splat ? 67108864 : 0) |
       (material.transmission > 0 && this.#grabbed && material.shading === 'standard' ? 134217728 : 0);
-    const variantKey = surface * 131072 + bits;
+    // Rare enough to stand apart: maps drawn before, and parts that turn both ways. 45 bits are taken below them.
+    const rare = targetSlots3D(material) | (winding === MIXED_WINDING_3D ? 64 : 0);
+    const variantKey = rare * 35184372088832 + surface * 131072 + bits;
     let byGeometry = cache.variants.get(geometry.id);
     if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
     let variant = byGeometry.get(variantKey);
@@ -2353,15 +2445,14 @@ export class WebGPURenderer3D implements Renderer3D {
       variant.topology !== geometry.topology ||
       variant.strip !== strip
     ) {
-      const built = this.features(item, gpu, kind, frameFlags),
-        mirroredDraw = determinant < 0 && !built.skinning;
-      const made = this.pipeline(built, item, gpu, surfaces, kind, mirroredDraw, wire);
+      const built = this.features(item, gpu, kind, frameFlags, winding);
+      const made = this.pipeline(built, item, gpu, surfaces, kind, mirrored, wire);
       // Until the hook's depth pipeline is made, the same vertex inputs are drawn without the hook.
       variant = {
         features: built,
         pipeline:
           made.pipeline ??
-          this.pipeline(withoutDepthHook3D(built), item, gpu, surfaces, kind, mirroredDraw, wire).pipeline!,
+          this.pipeline(withoutDepthHook3D(built), item, gpu, surfaces, kind, mirrored, wire).pipeline!,
         topology: geometry.topology,
         strip,
         layoutVersion: gpu.inputVersion,
@@ -2386,7 +2477,18 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setBindGroup(1, materialGroup);
       this.#boundMaterial = materialGroup;
     }
-    pass.setBindGroup(2, this.#objectGroup, [this.writeObject(mesh, gpu, features.skinning)]);
+    // Baked instances are drawn without the tangents of their geometry.
+    const turn = features.normalMap && !features.tangent ? tangentsTurn3D(geometry, material.map) : NO_TURN3D;
+    pass.setBindGroup(2, this.#objectGroup, [
+      this.writeObject(
+        mesh,
+        gpu,
+        features.skinning,
+        turn,
+        drawnFace3D(mirrored, wire || geometry.topology !== 'triangles'),
+        sign
+      )
+    ]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame);
     if (skinGroup !== this.#boundSkin) {
       pass.setBindGroup(3, skinGroup);

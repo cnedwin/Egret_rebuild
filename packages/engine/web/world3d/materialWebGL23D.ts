@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import { TEXTURE_UNITS_3D } from './shaders3D.js';
@@ -31,7 +32,9 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   skinInstancing: 4194304,
   gpuParticles: 8388608,
   softDepth: 16777216,
-  alphaToCoverage: 33554432
+  alphaToCoverage: 33554432,
+  discardFar: 67108864,
+  discardNear: 134217728
 } as const);
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -65,6 +68,8 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
   if (has(MATERIAL_VARIANT_WEBGL2_3D.gpuParticles) && !depthOnly) defines.push('GPU_PARTICLES');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.softDepth)) defines.push('USE_SOFT_DEPTH');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.points)) defines.push('POINTS');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.discardFar)) defines.push('DISCARD_FAR');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.discardNear)) defines.push('DISCARD_NEAR');
   if (material.screenSpace) defines.push('SCREEN_SPACE');
   else if (material.billboard) defines.push('BILLBOARD');
   if (uv && material.map) {
@@ -126,7 +131,8 @@ export function applyMaterialWebGL23D(
   resources: GpuResources3D,
   scratch9: Float32Array,
   material: Material3D,
-  depthOnly: boolean
+  depthOnly: boolean,
+  turn: TangentTurn3D
 ): void {
   if (u['uColor'])
     gl.uniform4f(u['uColor'], material.color[0]!, material.color[1]!, material.color[2]!, material.opacity);
@@ -159,13 +165,12 @@ export function applyMaterialWebGL23D(
   if (u['uEmissive'])
     gl.uniform3f(u['uEmissive'], material.emissive[0]! * e, material.emissive[1]! * e, material.emissive[2]! * e);
   if (u['uClearcoat']) gl.uniform2f(u['uClearcoat'], material.clearcoat, material.clearcoatRoughness);
-  if (u['uSurface'])
-    gl.uniform4f(
-      u['uSurface'],
-      material.metallic,
-      material.roughness,
-      material.normalScale,
-      material.occlusionStrength
+  if (u['uSurface']) gl.uniform4f(u['uSurface'], material.metallic, material.roughness, 0, material.occlusionStrength);
+  if (u['uNormalScale'])
+    gl.uniform2f(
+      u['uNormalScale'],
+      turn.red ? -material.normalScale : material.normalScale,
+      material.invertNormalMapY !== turn.green ? -material.normalScale : material.normalScale
     );
   if (u['uSpecular'])
     gl.uniform4f(

@@ -24,6 +24,7 @@ import {
   environmentMessage
 } from './agent-environment.mjs';
 import { buildStopped, currentBuild, heartbeat, onBuildStall, onBuildStop } from './build-jobs.mjs';
+import { LOOK_TOOL_RULE, lookServerConfig } from './model-look-mcp.mjs';
 
 export { endAgentProcess };
 
@@ -155,6 +156,7 @@ export function describeAgentCommand(command) {
   if (wrapped) text = wrapped[2];
   const file = /([\w-]+(?:\.[\w-]+)*\.(?:md|txt|mjs|cjs|js|ts|json|html|css))(?=['"\s]|$)/i.exec(text)?.[1];
   const named = file && !/(?:^|[\\/])\.[\w-]+[\\/]/.test(text) ? `「${file}」` : '';
+  if (/\bnode\b[^|;&]*[\\/]studio[\\/]look\.mjs\b/i.test(text)) return '查看模型的样子';
   if (/\b(?:Get-Content|gc|cat|type|head|tail|more|less|sed)\b/i.test(text)) return '查阅资料' + named;
   if (/\b(?:rg|grep|Select-String|sls|findstr)\b/i.test(text)) return '搜索资料';
   if (/\b(?:Get-ChildItem|gci|ls|dir|find|tree)\b/i.test(text)) return '浏览文件夹';
@@ -168,6 +170,7 @@ function describeClaudeTool(block) {
   if (block.name === 'Bash' || block.name === 'PowerShell') return describeAgentCommand(input.command);
   if (block.name === 'Read') return describeAgentCommand(`cat "${input.file_path ?? ''}"`);
   if (block.name === 'Grep' || block.name === 'Glob') return '搜索资料';
+  if (block.name === LOOK_TOOL_RULE) return '查看模型的样子';
   if (block.name === 'WebSearch') return headline(input.query) ? '上网搜索：' + headline(input.query) : '上网搜索';
   if (block.name === 'WebFetch') return '查阅网页';
   return '使用工具';
@@ -450,9 +453,10 @@ export function claudeAbsoluteRule(tool, file, platform = process.platform, patt
  * given and as it resolves, never the home itself, where a studio folder may lie. They name the session's mode and turn
  * bypass mode off: these settings rank above the creator's user settings, which the session loads and whose
  * `defaultMode` may be `bypassPermissions`. Lists are not replaced: Claude Code adds the allow rules and the additional
- * directories of the creator's user settings to these, so those still apply to the session.
+ * directories of the creator's user settings to these, so those still apply to the session. With `look`, the session may
+ * call the one tool of the preview bench (`model-look-mcp.mjs`): nobody is there to answer when it asks.
  */
-function claudeLimits(mode) {
+function claudeLimits(mode, { look = false } = {}) {
   const home = process.env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   const homes = new Set([path.resolve(home)]);
   try {
@@ -468,6 +472,7 @@ function claudeLimits(mode) {
       disableBypassPermissionsMode: 'disable',
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
+      ...(look ? { allow: [LOOK_TOOL_RULE] } : {}),
       ...(deny.length ? { deny } : {})
     }
   };
@@ -570,6 +575,9 @@ function claudeVersionRefusal({ version, said }) {
  * Only a Codex refinement with `modelSheet` can receive Wing's fixed view sheet. Wing requests read-only
  * operation and disables features via CLI options. The tools actually available depend on the CLI version.
  *
+ * `look` says that Wing answers looks at the models of `cwd` while the agent works (`lendModelLook`). A writing Claude Code
+ * session then has the tool to ask for one; Codex runs the script that lies in the folder.
+ *
  * `sandbox` is the Codex sandbox mode of AI Center (`codexSandboxArgs`): on Windows every `codex exec` is passed it
  * unless it is `auto`. An answer carries `sessionBytes`, the size of its session's log, when Wing can find it.
  */
@@ -590,7 +598,8 @@ export async function tryRunLocalAgentCli(
     resume = '',
     model = '',
     effort = '',
-    sandbox = 'auto'
+    sandbox = 'auto',
+    look = false
   } = {}
 ) {
   if (textOnly && (write || resume || !Array.isArray(images) || images.length || !['claude', 'codex'].includes(kind))) {
@@ -626,7 +635,7 @@ export async function tryRunLocalAgentCli(
   return new Promise(resolve => {
     const stdinInstruction = write
       ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
-      : 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+      : 'Read the full specification from stdin and output ONLY the requested code block.';
     const lastMessageFile =
       kind === 'codex'
         ? path.join(
@@ -654,8 +663,9 @@ export async function tryRunLocalAgentCli(
         // project Wing did not write. Every session names its mode, as a `defaultMode` in the creator's user settings,
         // `bypassPermissions` among them, would otherwise choose it: a writing session's edits in its working
         // directories are accepted, and anything that would ask is refused, as nobody is there to answer. The allow
-        // rules of the creator's user settings still apply.
+        // rules of the creator's user settings still apply. The one server it may have is Wing's own look at a model.
         const mode = write ? 'acceptEdits' : 'dontAsk';
+        const looks = Boolean(look && write);
         args.push(
           '--permission-mode',
           mode,
@@ -664,8 +674,9 @@ export async function tryRunLocalAgentCli(
           '--setting-sources',
           'user',
           '--strict-mcp-config',
+          ...(looks ? ['--mcp-config', lookServerConfig(path.resolve(cwd))] : []),
           '--settings',
-          JSON.stringify(claudeLimits(mode))
+          JSON.stringify(claudeLimits(mode, { look: looks }))
         );
       }
       if (resume) args.push('--resume', resume);

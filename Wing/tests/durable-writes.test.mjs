@@ -67,9 +67,22 @@ const ALLOWED = {
   'mobile/ios.mjs': [2, 'Signed grants and build files of an iOS build, created exclusively.'],
   'model-check.mjs': [7, "Pictures of a model check in the check's output folder."],
   'model-cli.mjs': [1, "A turned picture written back into a game's assets."],
+  'model-code.mjs': [2, 'A module and the script that opens its model, in a temporary folder removed with them.'],
   'model-design.mjs': [2, "Exclusive creates of a design's pictures and its drafted model."],
+  'model-heroes.mjs': [
+    2,
+    "Pictures of a hero's versions and the mark of an open round, in the studio's own folder of a build."
+  ],
   'model-kit.mjs': [2, "The generated model kit source of a 3D game, written only when it is Wing's own earlier text."],
-  'model-studio.mjs': [1, "A model agent's file action within its working copy."],
+  'model-look-client.mjs': [
+    1,
+    'A request for a look at a model, through its own temporary file and rename, read once.'
+  ],
+  'model-look.mjs': [
+    1,
+    'Pictures, answers and exported models of a look, each through its own temporary file and rename.'
+  ],
+  'model-studio.mjs': [2, "A model agent's file actions within its working copy."],
   'motionforge-character.mjs': [1, 'Bytes written through a file it created exclusively.'],
   'motionforge/lib/job.mjs': [
     8,

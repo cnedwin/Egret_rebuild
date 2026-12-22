@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Wing · The agent chooses how to shape each 3D model, and may give a slot a file it exported",
+    "body": "The art section of a 3D task is about 30% shorter. It names three ways to a form, kit parts, a distance field or geometry of the agent's own, says what each is for, and leaves the choice to the agent. Codex, Claude Code and a model reached by its API each read only of their own way to look at a model while they build it, and those that run no programs are no longer told to connect to a browser.\n\nAn agent may export a model as a `.glb` for its slot. The stage shows the file, the model check counts it, an edit keeps it and the finished game carries it, while the code it was made from stays in the project. A file that cannot be shown is named to the agent with the reason, and so is one whose code has changed since the export. Restoring the slot's default brings the exported file back. A slot's `role` and `budget` are checked as well.\n\nA request such as “make the hero finer” or “more realistic” now brings the guide's card on models in code to a 3D game."
+  },
+  "zh": {
+    "title": "Wing · 3D 模型怎么做由 Agent 选择，槽位也能使用它导出的文件",
+    "body": "3D 任务的美术说明缩短了约三成。它列出三种造型方法：建模工具的零件、距离场、自己写的几何体，说明各自适合什么，由 Agent 自己选择。Codex、Claude Code 和通过 API 使用的模型，只会读到自己在制作时查看模型的方法；不能运行程序的 Agent 不再被要求连接浏览器。\n\nAgent 可以把模型导出成 `.glb` 放进槽位。舞台显示这个文件，模型检查计入它，修改游戏时保留它，成品游戏带着它，制作它的代码留在工程里。文件无法显示时，Wing 会告诉 Agent 原因；导出后代码又有改动，也会提醒重新导出。在槽位上点「还原默认」会换回导出的文件。槽位的 `role` 和 `budget` 同样会检查。\n\n在 3D 游戏里说「让主角更精细一些」「更真实一点」，现在会附上指南中代码建模的卡片。"
+  }
+}

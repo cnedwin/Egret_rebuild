@@ -93,12 +93,23 @@ try {
   }
 }
 fs.mkdirSync(output, { recursive: true });
-const summary = { browser: options.channel ?? 'bundled chromium', cases: [], failures: [], softDepth: {} };
+const summary = {
+  browser: options.channel ?? 'bundled chromium',
+  cases: [],
+  failures: [],
+  softDepth: {},
+  objectSurface: {},
+  normalMaps: {},
+  drawSides: {}
+};
 for (const backend of ['webgl2', 'webgpu']) {
   const result = results[backend];
   if (result.failure || result.errors.length)
     summary.failures.push({ backend, failure: result.failure, errors: result.errors });
   if (result.softDepth) summary.softDepth[backend] = result.softDepth;
+  if (result.objectSurface) summary.objectSurface[backend] = result.objectSurface;
+  if (result.normalMaps) summary.normalMaps[backend] = result.normalMaps;
+  if (result.drawSides) summary.drawSides[backend] = result.drawSides;
   for (const [name, data] of Object.entries(result.images ?? {})) {
     const png = new PNG({ width: result.width, height: result.height });
     png.data.set(data);

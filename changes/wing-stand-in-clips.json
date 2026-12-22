@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "A figure built in code plays its own clips in Wing",
+    "body": "`wing.slot3d` takes `clips`: the engine's `AnimationClip3D`s of the figure that `fallback` builds, such as those `rig.clip` of `createSdfRig3D` makes, or a function of the stand-in that returns them. While no loaded model takes the slot, the figure idles and walks as the game moves it, and `wing.act` plays its clip of the move, by the names, fades and longest times a loaded model has; `'die'` leaves it down until `'idle'`. A loaded model stops the clips while it stands in the figure's place. Wing moves only the bones: the place, turn and size of the figure stay the game's. A stand-in without `clips` is animated by its game, as before.\n\nBetween two clips, a loaded model no longer shows for a moment the pose it was built in, its arms held out, as it did when an attack ended, when a second move cut the first short and when a walk stopped and began again at once. Told to stand after a fall, it stands up whole, also where its other clips leave alone the bones the fall turned; and `'idle'` asked in every frame no longer holds it at the first frame of its idle.\n\nA project made by Wing 1.0.3 to 1.0.6 or 1.0.8 to 1.6.0 had kept that version's `types/egret7-wing.d.ts`. Wing brings it up to date again, unless its developer changed it.\n\nThe stage lists the loaded models that stand on it, with their addresses and the names of their clips, through `getSlotModels()` beside `getStandIns()`. The model check after a playtest takes from it how many things show each file."
+  },
+  "zh": {
+    "title": "在 Wing 中，用代码搭建的角色可以播放自己的动画片段",
+    "body": "`wing.slot3d` 新增 `clips`：`fallback` 所建角色的引擎 `AnimationClip3D` 数组（例如 `createSdfRig3D` 的 `rig.clip` 生成的片段），或接收替身并返回这些片段的函数。槽位没有载入模型时，角色随游戏对它的移动而待机和行走，`wing.act` 播放对应动作的片段，命名规则、过渡和最长时间与载入的模型相同；`'die'` 之后保持倒地，直到 `'idle'`。载入的模型占据位置期间，这些片段停止播放。Wing 只移动骨骼：角色的位置、朝向和大小仍由游戏决定。没有 `clips` 的替身仍由游戏自己制作动画，与以前一样。\n\n载入的模型在两个片段之间不再短暂露出建模时双臂张开的姿势；此前在攻击结束、后一个动作打断前一个动作，以及行走停下又立即开始时会出现这种情况。倒地后收到 `'idle'` 时，即使其他片段没有涉及倒地所转动的骨骼，模型也会完整站起；每帧都调用 `'idle'` 也不再使它停在待机片段的第一帧。\n\n由 Wing 1.0.3 至 1.0.6 或 1.0.8 至 1.6.0 创建的项目此前一直保留当时版本的 `types/egret7-wing.d.ts`。现在 Wing 会重新更新它，开发者自己改过的除外。\n\n舞台通过与 `getStandIns()` 并列的 `getSlotModels()` 列出当前在场的载入模型及其地址和片段名称。试玩后的模型检查从中得知每个文件有多少个物体在使用。"
+  }
+}

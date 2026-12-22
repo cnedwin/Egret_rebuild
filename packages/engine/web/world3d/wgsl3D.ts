@@ -3,6 +3,7 @@
 // no preprocessor, so each material variant is assembled from feature flags.
 // The lighting model mirrors the GLSL library in shaders3D.ts.
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
+import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
 
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -19,7 +20,14 @@ export interface ShaderFeatures3D {
   readonly billboard: boolean;
   readonly screenSpace: boolean;
   readonly map: boolean;
+  /** The base map is a target drawn before: its colours carry their alpha, and its first row is the top one. */
   readonly mapFromTarget: boolean;
+  /** The same rows for a target in the slot of another map, or of a ground layer that borrows it. */
+  readonly normalFromTarget?: boolean;
+  readonly metallicRoughnessFromTarget?: boolean;
+  readonly occlusionFromTarget?: boolean;
+  readonly emissiveFromTarget?: boolean;
+  readonly lightFromTarget?: boolean;
   readonly normalMap: boolean;
   readonly metallicRoughnessMap: boolean;
   readonly occlusionMap: boolean;
@@ -31,6 +39,9 @@ export interface ShaderFeatures3D {
   readonly premultipliedAlpha: boolean;
   readonly flatShading: boolean;
   readonly doubleSided: boolean;
+  /** Some instances or bones mirror, so culling is off and the shader leaves out the far side, or the near one. */
+  readonly discardFar?: boolean;
+  readonly discardNear?: boolean;
   readonly receiveShadow: boolean;
   readonly environment: boolean;
   readonly fog: boolean;
@@ -61,6 +72,8 @@ export interface ShaderFeatures3D {
   readonly splat?: boolean;
   /** A depth-only module that runs the fragment hook, for its discard. */
   readonly depthHook?: boolean;
+  /** The fragment or normal hook reads the geometry's own coordinates, carried in two varyings. */
+  readonly objectSpace?: boolean;
 }
 
 export const MAX_MORPH_INFLUENCES_WGSL_3D = 8;
@@ -131,14 +144,48 @@ var<private> sceneDistance: f32 = 1.0e9;
 var<private> surfaceDistance: f32 = 0.0;
 var<private> surfacePixel: vec2f = vec2f(0.0);
 `;
+// What a hook that declares it reads the geometry's own coordinates gets besides, taken before the pose, the instance
+// and the model's place, so a pattern laid by them stays on the model.
+const OBJECT_SPACE = /* wgsl */ `
+// The surface here in the coordinates of the geometry, and its normal there; hooks may read them.
+var<private> objectPosition: vec3f = vec3f(0.0);
+var<private> objectNormal: vec3f = vec3f(0.0, 0.0, 1.0);
+// How both places change from this pixel to its neighbours: together they tell how the geometry lies in the world.
+var<private> objectAcross: vec3f = vec3f(0.0);
+var<private> objectDown: vec3f = vec3f(0.0);
+var<private> worldAcross: vec3f = vec3f(0.0);
+var<private> worldDown: vec3f = vec3f(0.0);
+// The slope of a height over the geometry's coordinates, as a vector along the surface in the world: a hook takes it
+// from the normal to draw relief. It is as steep on a large model as on a small one.
+fn objectSlopeToWorld(slope: vec3f, normal: vec3f) -> vec3f {
+    let a = cross(worldDown, normal);
+    let b = cross(normal, worldAcross);
+    var turn = dot(worldAcross, a);
+    let spread = length(cross(objectAcross, objectDown));
+    let area = length(cross(worldAcross, worldDown));
+    if (area < 1.0e-30 || spread < 1.0e-30) { return vec3f(0.0); }
+    // Where a smooth normal leans far from its facet the division would run away, so the lean counts to a quarter.
+    turn = select(1.0, -1.0, turn < 0.0) * max(abs(turn), 0.25 * area);
+    return (a * dot(slope, objectAcross) + b * dot(slope, objectDown)) / turn * sqrt(area / spread);
+}
+`;
+/** The start of a fragment stage whose hooks read them: derivatives come before any branch. */
+const readObjectSpace = (f: ShaderFeatures3D): string => /* wgsl */ `
+    objectPosition = input.objectPosition;
+    objectAcross = dpdx(input.objectPosition);
+    objectDown = dpdy(input.objectPosition);
+    worldAcross = dpdx(input.worldPosition);
+    worldDown = dpdy(input.worldPosition);
+    objectNormal = ${f.normal ? 'input.objectNormal' : 'cross(objectDown, objectAcross) * input.objectNormal.x'};
+    objectNormal /= max(length(objectNormal), 1.0e-30);`;
 const SHARED = /* wgsl */ `
 struct Material {
     color: vec4f,
     emissive: vec4f,
-    surface: vec4f,      // metallic, roughness, normal scale, occlusion strength
+    surface: vec4f,      // metallic, roughness, normal scale along u, occlusion strength
     specular: vec4f,     // rgb and shininess
     params: vec4f,       // alpha cutoff, environment scale, clearcoat strength, clearcoat roughness
-    uvRow0: vec4f,       // uv' = (dot(uvRow0.xyz, (uv, 1)), dot(uvRow1.xyz, (uv, 1)))
+    uvRow0: vec4f,       // uv' = (dot(uvRow0.xyz, (uv, 1)), dot(uvRow1.xyz, (uv, 1))); uvRow0.w: normal scale along v
     uvRow1: vec4f,
     sprite: vec4f,       // rotation, size attenuation flag, mirror image distortion and strength
     custom: array<vec4f, 4>, // parameters of the optional fragment hook
@@ -165,9 +212,9 @@ struct Material {
 
 struct Object {
     model: mat4x4f,
-    normal0: vec4f,
-    normal1: vec4f,
-    normal2: vec4f,
+    normal0: vec4f,                  // w: -1 where tangents that the draw leaves out turn the red of a normal map
+    normal1: vec4f,                  // w: the same for its green
+    normal2: vec4f,                  // w: below 0 for the other front face; 2 or -2 for lines and points, which have one side
     bind: mat4x4f,
     morph: vec4i,                    // vertex count, channels per target, active count
     morphIndices: array<vec4i, 2>,
@@ -177,6 +224,11 @@ struct Object {
 @group(3) @binding(0) var<storage, read> bones: array<mat4x4f>;
 @group(3) @binding(1) var<storage, read> morphData: array<vec4f>;
 `;
+
+/** Whether the parts of a draw have matrices of their own, any of which may mirror. */
+function turnsParts(f: ShaderFeatures3D): boolean {
+  return !f.billboard && (f.skinning || f.instancing || f.skinInstancing === true);
+}
 
 function vertexSource(f: ShaderFeatures3D): string {
   const inputs = ['@location(0) position: vec3f', '@builtin(vertex_index) vertexIndex: u32'];
@@ -205,7 +257,7 @@ struct VertexInput {
     ${inputs.join(',\n    ')},
 }
 struct VertexOutput {
-    @builtin(position) clip: vec4f,
+    @builtin(position) clip: vec4f,${f.objectSpace ? '\n    @location(6) objectPosition: vec3f,\n    @location(7) objectNormal: vec3f,' : ''}
     @location(0) worldPosition: vec3f,
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
@@ -249,6 +301,7 @@ fn bakedJoint(joint: u32, a: vec4f, b: vec4f, look: vec4f) -> mat4x4f {
     : ''
 }
 ${f.instancing && !f.gpuParticles ? INSTANCE_NORMAL_3D.wgsl : ''}
+${turnsParts(f) ? TURN_WGSL_3D : ''}
 
 @vertex
 fn vertexMain(input: VertexInput) -> VertexOutput {
@@ -336,7 +389,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
         ? /* wgsl */ `
     let instance = mat4x4f(input.instance0, input.instance1, input.instance2, input.instance3);
     model = model * instance;
-    normalMatrix = normalMatrix * egretInstanceNormal(instance);`
+    normalMatrix = egretInstanceNormal(model);`
         : ''
     }
     ${
@@ -348,6 +401,24 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     model = model * (input.weights.x * bakedJoint(input.joints.x, first, second, input.instanceLook) + input.weights.y * bakedJoint(input.joints.y, first, second, input.instanceLook)
         + input.weights.z * bakedJoint(input.joints.z, first, second, input.instanceLook) + input.weights.w * bakedJoint(input.joints.w, first, second, input.instanceLook));
     normalMatrix = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);`
+        : ''
+    }
+    // How the draw sets its front face: by the place of the node, turned once more where every part of the draw mirrors.
+    // A part with a matrix of its own is asked which way that turns. A flat one turns neither way: it is drawn, and lit,
+    // as the draw is set, as a flat mesh is. No built-in function is called for it: a hook may have one of that name.
+    var face = 1.0;
+    if (object.normal2.w < 0.0) { face = -1.0; }
+    var turn = face;
+    ${
+      turnsParts(f)
+        ? /* wgsl */ `let place = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
+    // Scaled by its longest column, so that the sides of very small and very large parts stay in reach. Those of a part
+    // scaled to nothing stay 0: triangles that join it to another part show, and take the normal of that one.
+    var reach = egretLongest(place);
+    if (reach < 1.0e-36) { reach = 1.0e-36; }
+    let sides = egretCofactors(place) * (1.0 / reach);
+    let own = egretTurn(place, sides);
+    if (own != 0.0) { turn = own; } else { normalMatrix = sides * face; }`
         : ''
     }
     var world = model * vec4f(position, 1.0);
@@ -375,17 +446,23 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     ${f.screenSpace ? '// Positions are already in normalized device coordinates; depth is remapped below.\n    clip = vec4f(position.xy, -1.0, 1.0);' : ''}
     // Matrices follow OpenGL clip conventions; WebGPU depth spans [0, 1].
     output.clip = vec4f(clip.xy, (clip.z + clip.w) * 0.5, clip.w);
-    output.worldPosition = world.xyz;
+    output.worldPosition = world.xyz;${f.objectSpace ? `\n    output.objectPosition = input.position;\n    output.objectNormal = ${f.normal ? 'input.normal' : '// Without normals the facet gives one from derivatives: which way round depends on whether the model is mirrored.\n        vec3f(turn)'};` : ''}
     output.normal = normalMatrix * normal;
     let uv = vec3f(${f.uv ? 'input.uv' : 'vec2f(0.0)'}, 1.0);
     output.uv = vec2f(dot(material.uvRow0.xyz, uv), dot(material.uvRow1.xyz, uv));
+    // Where a part turns the other way than the draw is set for, the handedness is 64 more, which tells the fragment
+    // stage: far enough that no sample beside a triangle mistakes one for the other.
+    var winding = 0.0;
+    if (turn != face) { winding = 64.0; }
     ${
-      f.tangent
-        ? /* wgsl */ `// A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
+      f.tangent && f.billboard
+        ? /* wgsl */ `// The tangent is laid out as the corners are.
+    output.tangent = vec4f(normalMatrix * vec3f(c * input.tangent.x - s * input.tangent.y, s * input.tangent.x + c * input.tangent.y, input.tangent.z), select(1.0, -1.0, input.tangent.w < 0.0));`
+        : f.tangent
+          ? /* wgsl */ `// A model matrix that mirrors turns the surface over, and with it the bitangent the fragment stage builds from the
     // normal and the tangent: the handedness is turned too.
-    let tangentBasis = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);
-    output.tangent = vec4f(tangentBasis * input.tangent.xyz, select(1.0, -1.0, input.tangent.w < 0.0) * select(1.0, -1.0, determinant(tangentBasis) < 0.0));`
-        : 'output.tangent = vec4f(1.0, 0.0, 0.0, 1.0);'
+    output.tangent = vec4f((model * vec4f(input.tangent.xyz, 0.0)).xyz, select(1.0, -1.0, input.tangent.w < 0.0) * turn + winding);`
+          : 'output.tangent = vec4f(1.0, 0.0, 0.0, 1.0 + winding);'
     }
     output.color = ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'};
     output.uv1 = ${f.uv1 ? 'input.uv1' : 'vec2f(0.0)'};
@@ -404,17 +481,72 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 `;
 }
 
+/** WebGPU keeps the rows of a rendered image from the top down: a target is read with its coordinates turned over. */
+function rows(fromTarget: boolean | undefined, at: string): string {
+  return fromTarget ? 'vec2f(0.0, 1.0) + ' + at + ' * vec2f(1.0, -1.0)' : at;
+}
+/** WGSL without its remarks, which may hold remarks of their own; a blank stands where one was. */
+function withoutRemarks(source: string): string {
+  let text = '',
+    depth = 0;
+  for (let i = 0; i < source.length; i++) {
+    const two = source.slice(i, i + 2);
+    if (two === '/*' || (depth > 0 && two === '*/')) {
+      depth += two === '/*' ? 1 : -1;
+      text += ' ';
+      i++;
+    } else if (depth > 0) continue;
+    else if (two === '//') {
+      while (i < source.length && !/[\n\v\f\r\u0085\u2028\u2029]/.test(source[i]!)) i++;
+      text += '\n';
+    } else text += source[i];
+  }
+  return text;
+}
+/** A name in WGSL, with the sign of an attribute before it or the bracket of a call after it. */
+const WORDS = /(@[\s\u0085\u200e\u200f]*)?(\p{XID_Continue}+)([\s\u0085\u200e\u200f]*\()?/gu;
+/**
+ * Whether a hook reads the base map itself, in its own body or in a function it calls. The three hooks of a material
+ * share one module, so a function beside any of them is there for all.
+ */
+function readsBaseMap(f: ShaderFeatures3D, hook: string): boolean {
+  const source = withoutRemarks([f.customVertexWgsl, f.customWgsl, f.customNormalWgsl].join('\n')),
+    [, ...parts] = source.split(/\bfn[\s\u0085\u200e\u200f]+(\p{XID_Continue}+)/u),
+    bodies = new Map<string, string>();
+  for (let i = 0; i < parts.length; i += 2) bodies.set(parts[i]!, parts[i + 1]!);
+  // A set goes on to the names added while it is walked.
+  const reached = new Set([hook]);
+  for (const name of reached)
+    for (const [, sign, word, call] of bodies.get(name)?.matchAll(WORDS) ?? []) {
+      if (word === 'mapTexture') return true;
+      // A variable or an attribute may have the name of a function; only a call goes on to one.
+      if (sign === undefined && call !== undefined && bodies.has(word!)) reached.add(word!);
+    }
+  return false;
+}
+/** What a hook is given: the coordinates, or, where it reads the base map itself, those of the picture it reads. */
+function hookRows(f: ShaderFeatures3D, hook: string): string {
+  return rows(f.map && f.mapFromTarget && readsBaseMap(f, hook), 'input.uv');
+}
+
 function fragmentSource(f: ShaderFeatures3D): string {
+  // Some instances or bones mirror and some do not, so no culling fits them all.
+  const oneSide = f.discardFar
+    ? 'if (!nearSide) { discard; }'
+    : f.discardNear
+      ? 'if (nearSide) { discard; }'
+      : undefined;
   const lit = f.shading !== 'unlit' && f.shading !== 'matcap';
   if (f.depthOnly) {
     return /* wgsl */ `
 @fragment
-fn fragmentMain(input: VertexOutput) {
+fn fragmentMain(input: VertexOutput${oneSide ? ', @builtin(front_facing) frontFacing: bool' : ''}) {${f.objectSpace ? readObjectSpace(f) : ''}
     ${f.customWgsl !== undefined ? 'surfacePixel = input.clip.xy;' : ''}
     var base = material.color * input.color;
-    ${f.map ? 'base *= textureSample(mapTexture, mapSampler, input.uv);' : ''}
+    ${f.map ? 'base *= textureSample(mapTexture, mapSampler, ' + rows(f.mapFromTarget, 'input.uv') + ');' : ''}
+    ${oneSide ? 'let nearSide = frontFacing != (input.tangent.w > 32.0);\n    ' + oneSide : ''}
     ${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
-    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), input.uv).a;" : ''}
+    ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), " + hookRows(f, 'customFragment') + ').a;' : ''}
     ${f.alphaBlend ? 'if (base.a < 0.5) { discard; }' : ''}
 }
 `;
@@ -434,7 +566,8 @@ fn fragmentMain(input: VertexOutput) {
     let h = normalize(l + s.view);
     let nv = max(dot(s.normal, s.view), 0.0001);
     let nh = max(dot(s.normal, h), 0.0);
-    let vh = max(dot(s.view, h), 0.0);
+    // Rounding can take this above one, and the power of a negative number is no number.
+    let vh = clamp(dot(s.view, h), 0.0, 1.0);
     let a = s.roughness * s.roughness;
     let a2 = a * a;
     let d = nh * nh * (a2 - 1.0) + 1.0;
@@ -571,16 +704,18 @@ fn encodeSrgb(input: vec3f) -> vec3f {
 @fragment
 fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4f {
     // Implicit-derivative operations run first, before any non-uniform control flow.
-    surfacePixel = input.clip.xy;
+    surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
+    // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
+    let nearSide = object.normal2.w * object.normal2.w > 2.0 || frontFacing != (input.tangent.w > 32.0);
     let dpx = dpdx(input.worldPosition);
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);
     let duvy = dpdy(input.uv);
     var base = material.color * input.color;
     ${
-      f.mapFromTarget
+      f.map && f.mapFromTarget
         ? /* wgsl */ `
-    let mapColor = textureSample(mapTexture, mapSampler, input.uv);
+    let mapColor = textureSample(mapTexture, mapSampler, ${rows(true, 'input.uv')});
     // Target pixels carry alpha-weighted RGB. Material shading uses straight color.
     var straightColor = vec3f(0.0);
     if (mapColor.a > 0.0) { straightColor = mapColor.rgb / mapColor.a; }
@@ -594,11 +729,11 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         ? /* wgsl */ `
     {
         // Ground layers, each weighted by its channel of the weight map.
-        var share = textureSample(lightTexture, lightSampler, input.uv);
+        var share = textureSample(lightTexture, lightSampler, ${rows(f.lightFromTarget, 'input.uv')});
         let total = share.r + share.g + share.b + share.a;
         if (total > 0.0001) { share = share / total; } else { share = vec4f(1.0, 0.0, 0.0, 0.0); }
-        base = vec4f(base.rgb * (textureSample(mapTexture, mapSampler, input.uv * material.splat.x).rgb * share.r + textureSample(emissiveTexture, emissiveSampler, input.uv * material.splat.y).rgb * share.g
-            + textureSample(occlusionTexture, occlusionSampler, input.uv * material.splat.z).rgb * share.b + textureSample(metallicRoughnessTexture, metallicRoughnessSampler, input.uv * material.splat.w).rgb * share.a), base.a);
+        base = vec4f(base.rgb * (textureSample(mapTexture, mapSampler, ${rows(f.mapFromTarget, 'input.uv * material.splat.x')}).rgb * share.r + textureSample(emissiveTexture, emissiveSampler, ${rows(f.emissiveFromTarget, 'input.uv * material.splat.y')}).rgb * share.g
+            + textureSample(occlusionTexture, occlusionSampler, ${rows(f.occlusionFromTarget, 'input.uv * material.splat.z')}).rgb * share.b + textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ${rows(f.metallicRoughnessFromTarget, 'input.uv * material.splat.w')}).rgb * share.a), base.a);
     }`
         : ''
     }
@@ -615,20 +750,21 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, input.uv).xyz;' : ''}
-    ${f.metallicRoughnessMap ? 'let mrSample = textureSample(metallicRoughnessTexture, metallicRoughnessSampler, input.uv);' : ''}
-    ${f.occlusionMap ? 'let occlusionSample = textureSample(occlusionTexture, occlusionSampler, ' + (f.occlusionUv1 ? 'input.uv1' : 'input.uv') + ').r;' : ''}
-    ${f.lightMap ? 'let lightSample = textureSample(lightTexture, lightSampler, ' + (f.lightUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
-    ${f.emissiveMap ? 'let emissiveSample = textureSample(emissiveTexture, emissiveSampler, ' + (f.emissiveUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
+    ${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, ' + rows(f.normalFromTarget, 'input.uv') + ').xyz;' : ''}
+    ${f.metallicRoughnessMap ? 'let mrSample = textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ' + rows(f.metallicRoughnessFromTarget, 'input.uv') + ');' : ''}
+    ${f.occlusionMap ? 'let occlusionSample = textureSample(occlusionTexture, occlusionSampler, ' + rows(f.occlusionFromTarget, f.occlusionUv1 ? 'input.uv1' : 'input.uv') + ').r;' : ''}
+    ${f.lightMap ? 'let lightSample = textureSample(lightTexture, lightSampler, ' + rows(f.lightFromTarget, f.lightUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
+    ${f.emissiveMap ? 'let emissiveSample = textureSample(emissiveTexture, emissiveSampler, ' + rows(f.emissiveFromTarget, f.emissiveUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
     ${
       f.shading === 'matcap'
         ? /* wgsl */ `
     var matcapNormal = normalize(${f.normal ? 'input.normal' : 'cross(dpx, -dpy)'});
-    ${f.doubleSided ? 'if (!frontFacing) { matcapNormal = -matcapNormal; }' : ''}
+    ${f.normal && f.doubleSided ? 'if (!nearSide) { matcapNormal = -matcapNormal; }' : ''}
     let matcapView = normalize((frame.view * vec4f(matcapNormal, 0.0)).xyz);
-    let matcapSample = textureSampleLevel(emissiveTexture, emissiveSampler, matcapView.xy * 0.5 + 0.5, 0.0).rgb;`
+    let matcapSample = textureSampleLevel(emissiveTexture, emissiveSampler, ${rows(f.emissiveFromTarget, '(matcapView.xy * 0.5 + 0.5)')}, 0.0).rgb;`
         : ''
     }
+    ${oneSide ? '// Some instances or bones mirror and some do not, so no culling fits them all.\n    ' + oneSide : ''}
     ${
       f.alphaToCoverage
         ? /* wgsl */ `
@@ -651,39 +787,53 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
       f.flatShading || !f.normal
         ? 'var n = normalize(cross(dpy, dpx));'
         : /* wgsl */ `var n = normalize(input.normal);
-    ${f.doubleSided ? 'if (!frontFacing) { n = -n; }' : ''}`
+    ${f.doubleSided ? 'if (!nearSide) { n = -n; }' : ''}`
     }
     ${
       f.normalMap
         ? /* wgsl */ `
     var mapped = normalSample * 2.0 - 1.0;
-    mapped = vec3f(mapped.xy * material.surface.z, mapped.z);
+    // The sign of the scale along v says which way the map's green points.
+    mapped = vec3f(mapped.xy * vec2f(material.surface.z, material.uvRow0.w), mapped.z);
     ${
       f.tangent
         ? /* wgsl */ `
-    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to that side's
-    // normal, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round, as the
-    // derived frame gives it.
-    let facing = ${f.flatShading || !f.normal || f.doubleSided ? 'select(-1.0, 1.0, frontFacing)' : '1.0'};
+    // The frame is built on the side the tangents were made for: the tangent is made perpendicular to the
+    // normal of that side, and the bitangent follows the handedness. Seen from behind, the whole mapped normal is turned round.
+    let facing = ${f.flatShading || !f.normal || f.doubleSided ? 'select(-1.0, 1.0, nearSide)' : '1.0'};
     let front = n * facing;
-    let t = normalize(input.tangent.xyz - front * dot(front, input.tangent.xyz));
-    let b = cross(front, t) * select(1.0, -1.0, input.tangent.w < 0.0);
-    n = normalize(mat3x3f(t, b, front) * mapped) * facing;`
-        : /* wgsl */ `
+    let along = input.tangent.xyz - front * dot(front, input.tangent.xyz);
+    let extent = dot(along, along);
+    if (extent > 0.0) {
+        let handedness = select(input.tangent.w, input.tangent.w - 64.0, input.tangent.w > 32.0);
+        let unit = along * inverseSqrt(extent);
+        let across = cross(front, unit) * select(1.0, -1.0, handedness < 0.0);
+        n = normalize(mat3x3f(unit, across, front) * mapped) * facing;
+    // A part without a mapping, joined to others, has tangents of no length.
+    } else {`
+        : '{'
+    }
     // Derive a cotangent frame from screen-space derivatives. Framebuffer Y
-    // points down in WebGPU, so the Y derivatives are negated first.
+    // points down in WebGPU, so the Y derivatives are negated first. The frame lies the same way seen from either
+    // side, where a bump seen from behind is a dent: there the slopes are turned round, as with tangents. A mesh whose
+    // tangents could not be bound says which way they point the green.
+    mapped = vec3f(mapped.xy * select(-1.0, 1.0, nearSide) * vec2f(object.normal0.w, object.normal1.w), mapped.z);
     let dp2perp = cross(-dpy, n);
     let dp1perp = cross(n, dpx);
     var t = dp2perp * duvx.x - dp1perp * duvy.x;
     var b = dp2perp * duvx.y - dp1perp * duvy.y;
-    let invmax = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-12));
+    // Coordinates that do not change across a face give it no relief. Perspective leaves a few rounding steps in them.
+    // Large ones are of a tiled map, which changes: its steps grow with them, and are not mistaken for none.
+    let reach = max(dot(t, t), dot(b, b));
+    let changes = any(max(abs(duvx), abs(duvy)) > min(abs(input.uv), vec2f(16.0)) * 5.0e-7);
+    let invmax = select(0.0, inverseSqrt(reach), changes && reach > 0.0);
     t *= invmax;
     b *= invmax;
-    n = normalize(mat3x3f(t, b, n) * mapped);`
+    n = normalize(mat3x3f(t, b, n) * mapped);
     }`
         : ''
     }
-    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? 'input.uv' : 'vec2f(0.0)') + '));' : ''}
+    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
     s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
@@ -699,7 +849,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         ? /* wgsl */ `
     // Light that passes through replaces that share of the diffuse reflection.
     // What the surface reflects at this angle does not pass through it.
-    var through = material.extra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - max(dot(s.normal, s.view), 0.0), 5.0)));
+    var through = material.extra.y * (1.0 - s.metallic) * (1.0 - (0.04 + 0.96 * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)));
     var passed = vec3f(0.0);
     {
         let bent = refract(-s.view, s.normal, 1.0 / max(material.extra.z, 1.0));
@@ -735,7 +885,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let mirrorNdc = mirrorAt.xy / max(mirrorAt.w, 0.0001);
     let mirrorUv = vec2f(0.5 - mirrorNdc.x * 0.5, 0.5 - mirrorNdc.y * 0.5) + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
     let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb
-        * (s.f0 + (1.0 - s.f0) * pow(1.0 - max(dot(s.normal, s.view), 0.0), 5.0)) * material.sprite.w;`
+        * (s.f0 + (1.0 - s.f0) * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)) * material.sprite.w;`
         : ''
     }
     var diffuseAlbedo = s.albedo;
@@ -825,7 +975,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.customWgsl !== undefined
         ? /* wgsl */ `
-    let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), input.uv);
+    let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), ${hookRows(f, 'customFragment')});
     color = customized.rgb;
     base.a = customized.a;
     ${f.transmission ? "// On a see-through material the hook's alpha is how much still passes: 0 covers what lies behind.\n    through *= clamp(customized.a, 0.0, 1.0);" : ''}`
@@ -866,6 +1016,7 @@ export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
   return (
     (features.depthOnly ? DEPTH_FRAME + (features.customWgsl !== undefined ? DEPTH_HOOK : '') : FRAME) +
     SHARED +
+    (features.objectSpace ? OBJECT_SPACE : '') +
     (features.customVertexWgsl ?? '') +
     '\n' +
     vertexSource(features) +

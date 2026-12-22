@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-file-lock-turns.json",
+      "originRole": "Independently authored bilingual changelog entry on turns at Wing's file lock; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

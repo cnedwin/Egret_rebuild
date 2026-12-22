@@ -15,6 +15,7 @@ import { Light3D } from './Light3D.js';
 import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, MESH3D_LIMITS, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { Object3D } from './Object3D.js';
+import { keepEncodedImage3D } from './EncodedImages3D.js';
 import { isKtx23D, parseKtx23D } from './Ktx23D.js';
 import type { Ktx2Options3D } from './Ktx23D.js';
 import { Texture3D, isCompressedPixels3D } from './Texture3D.js';
@@ -42,6 +43,12 @@ export interface GltfLoadOptions3D {
   readonly transcodeKtx2?: Ktx2Options3D['transcode'];
   /** Select a stored mip for each KTX2 image before built-in decompression. */
   readonly maxKtx2Edge?: number;
+  /**
+   * Keep the bytes of each picture beside what is decoded from them, so that `exportGlb3D` writes the same files again
+   * without a loss. Off unless true: it takes the size of the files in memory for as long as the pictures live.
+   * Pictures that `decodeImage` fetches by itself, from a URI, are its own to keep.
+   */
+  readonly keepImageBytes?: boolean;
   /**
    * Decode one EXT_meshopt_compression buffer view into `count * stride`
    * bytes, with the view's filter already applied.
@@ -491,6 +498,7 @@ class GltfReader {
           ...(maxEdge === undefined ? {} : { maxEdge })
         });
         this.imageColorSpace.set(index, result.colorSpace);
+        if (this.options.keepImageBytes) keepEncodedImage3D(result.source, bytes);
         return result.source;
       })();
       this.imageCache.set(index, pending);
@@ -507,6 +515,13 @@ class GltfReader {
         : { index, mimeType: def.mimeType, bytes: undefined, uri: def.uri };
     } else fail('image source');
     pending = decode(request);
+    const { bytes } = request;
+    if (this.options.keepImageBytes && bytes)
+      pending = Promise.resolve(pending).then(source => {
+        // What a decoder returned wrongly is refused where the texture is made.
+        if (typeof source === 'object' && source !== null) keepEncodedImage3D(source, bytes);
+        return source;
+      });
     this.imageCache.set(index, pending);
     return pending;
   }
@@ -548,18 +563,30 @@ class GltfReader {
     if (transform) {
       if (Array.isArray(transform.offset)) texture.offset.set(transform.offset);
       if (Array.isArray(transform.scale)) texture.repeat.set(transform.scale);
-      if (typeof transform.rotation === 'number') texture.rotation = transform.rotation;
+      // glTF turns the coordinates counter-clockwise with v pointing down the picture, and `Texture3D` the other way
+      // round. The sample code in the extension's text turns them as `Texture3D` does; its words, its test model, the
+      // Khronos viewer and three.js do not (KhronosGroup/glTF issue 1563).
+      if (typeof transform.rotation === 'number') texture.rotation = -transform.rotation;
     }
     texture.channel = texCoord === 1 ? 1 : 0;
     this.textures.push(texture);
     this.textureCache.set(key, texture);
     return texture;
   }
-  private async material(index: number | undefined, vertexColors: boolean, flat: boolean): Promise<Material3D> {
-    const key = index + ':' + vertexColors + ':' + flat;
+  /** `tangents`: the primitive's own tangents give the directions of a normal map. */
+  private async material(
+    index: number | undefined,
+    vertexColors: boolean,
+    flat: boolean,
+    tangents: boolean
+  ): Promise<Material3D> {
+    const def: Json = index === undefined ? {} : (this.json.materials?.[index] ?? fail('material ' + index));
+    // The green of a glTF normal map points up the picture, and `v` runs down it. The tangents of a file say so with
+    // their handedness; without them the renderer takes the directions of the texture coordinates.
+    const up = def.normalTexture !== undefined && !tangents;
+    const key = index + ':' + vertexColors + ':' + flat + ':' + up;
     const cached = this.materialCache.get(key);
     if (cached) return cached;
-    const def: Json = index === undefined ? {} : (this.json.materials?.[index] ?? fail('material ' + index));
     const pbr: Json = def.pbrMetallicRoughness ?? {},
       extensions: Json = def.extensions ?? {};
     const material = new Material3D(extensions.KHR_materials_unlit ? 'unlit' : 'standard', { name: def.name ?? '' });
@@ -598,6 +625,7 @@ class GltfReader {
       material.sheenRoughness = sheen.sheenRoughnessFactor ?? 0;
     }
     material.normalScale = def.normalTexture?.scale ?? 1;
+    material.invertNormalMapY = up;
     material.occlusionStrength = def.occlusionTexture?.strength ?? 1;
     const [map, metallicRoughness, normal, occlusion, emissive] = await Promise.all([
       this.texture(pbr.baseColorTexture, 'srgb'),
@@ -675,7 +703,11 @@ class GltfReader {
       geometry.setAttribute(name, new Attribute3D(data, size));
     };
     add('NORMAL', 'normal', 3);
-    add('TANGENT', 'tangent', 4);
+    // Without normals a glTF has flat faces, and its tangents are to be ignored.
+    if (attributes.NORMAL !== undefined) add('TANGENT', 'tangent', 4);
+    // Tangents that all have no length, which glTF does not allow, say nothing: the mesh is as one without.
+    const tangents = geometry.getAttribute('tangent')?.data;
+    if (tangents && !tangents.some((value, i) => i % 4 < 3 && value !== 0)) geometry.removeAttribute('tangent');
     add('TEXCOORD_0', 'uv', 2);
     add('TEXCOORD_1', 'uv1', 2);
     add('WEIGHTS_0', 'weights', 4);
@@ -752,7 +784,8 @@ class GltfReader {
         const material = await this.material(
           primitive.material,
           geometry.getAttribute('color') !== undefined,
-          lit && !geometry.getAttribute('normal')
+          lit && !geometry.getAttribute('normal'),
+          geometry.getAttribute('tangent') !== undefined
         );
         const mesh = new Mesh3D(geometry, material);
         mesh.name = (def.name ?? 'mesh_' + index) + (primitives.length > 1 ? '_' + i : '');

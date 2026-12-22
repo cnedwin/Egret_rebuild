@@ -138,7 +138,7 @@ const face = sdfUnion([mouth, sdfMirror(sdfSphere(0.07, { at: [0.17, 0.68, 0.9],
 const critter = new Mesh3D(createSdfGeometry3D(face, { variation: { amount: 0.06 } }), createStandardMaterial3D({ vertexColors: true, roughness: 0.75 }));
 ```
 
-零件：`sdfSphere(radius)`、`sdfBox([w, h, d], { round })`、`sdfEllipsoid([rx, ry, rz])`、用于四肢、树枝和角的 `sdfCapsule(from, to, radius, { radiusEnd })`、`sdfCylinder(radius, height, { round })`、`sdfCone(bottom, top, height)` 和 `sdfTorus(radius, tube)`。每个零件都接受 `at`、`rotation`（欧拉角，弧度）、单一的 `scale` 和 `color`；没给颜色的零件取所在组的颜色。组合：`sdfUnion(parts, { smooth })` 在 `smooth` 的范围内把零件融成一体；`sdfSubtract(base, cuts, { smooth })` 挖掉一部分（带颜色的挖切会给挖出的面上色，比如嘴里）；`sdfIntersect(parts)` 只留共有部分（有颜色的零件给它上色，切出的面也一样；没有颜色的零件只负责切）；`sdfMirror(part, { axis })` 生成成对的眼睛、耳朵、腿。`sdfRound(shape, r)` 加厚并倒圆，`sdfShell(shape, t)` 掏空，`sdfDisplace(shape, { amount, frequency, seed })` 让石头、树皮、泥土表面起伏。组也接受同样的 `at`、`rotation`、`scale` 和 `color`，所以由几个零件组成的一条腿可以整体摆放。游戏运行时 `shape.distance(x, y, z)` 也有用，可以拿来对模型做命中判断。
+零件：`sdfSphere(radius)`、`sdfBox([w, h, d], { round })`、`sdfEllipsoid([rx, ry, rz])`、用于直的肢体的 `sdfCapsule(from, to, radius, { radiusEnd })`、用于尾巴、角和头发的 `sdfSweep(points, radius, { aspect, facing, colors })`、`sdfCylinder(radius, height, { round })`、`sdfCone(bottom, top, height)` 和 `sdfTorus(radius, tube)`；`sdfField(distance, bounds, { slope, clip })` 用自己写的公式做零件（参见[角色的形状](world3d-character-shapes.md)；7.3.2 及更早的引擎没有 `sdfSweep` 和 `sdfField`）。每个零件都接受 `at`、`rotation`（欧拉角，弧度）、单一的 `scale` 和 `color`；没给颜色的零件取所在组的颜色。组合：`sdfUnion(parts, { smooth })` 在 `smooth` 的范围内把零件融成一体；`sdfSubtract(base, cuts, { smooth })` 挖掉一部分（带颜色的挖切会给挖出的面上色，比如嘴里）；`sdfIntersect(parts)` 只留共有部分（有颜色的零件给它上色，切出的面也一样；没有颜色的零件只负责切）；`sdfMirror(part, { axis })` 生成成对的眼睛、耳朵、腿。`sdfRound(shape, r)` 加厚并倒圆，`sdfShell(shape, t)` 掏空，`sdfDisplace(shape, { amount, frequency, seed })` 让石头、树皮、泥土表面起伏。组也接受同样的 `at`、`rotation`、`scale` 和 `color`，所以由几个零件组成的一条腿可以整体摆放。游戏运行时 `shape.distance(x, y, z)` 也有用，可以拿来对模型做命中判断。
 
 网格选项：`resolution`（最长边上的格数，默认 64，范围 8 到 192）、`triangles`（三角形上限，默认 8000；0 表示全部保留）、`occlusion`（褶皱变暗的程度，默认 0.7）、`occlusionRadius`、`variation`（{ `amount`, `frequency`, `seed` }，亮度的起伏，让大块零件不是一整片纯色），以及给没有颜色的零件用的 `color`。`sharp: true` 让硬表面保持硬朗：每个顶点放在周围表面的平面交汇处（对偶轮廓法），面与面夹角超过 40 度（或给定角度）处拆分法线，所以木箱、墙、屋顶、武器和机械保留棱角，边缘的明暗也像边；动物和植物不要打开。模型在初始化时生成一次：默认设置下一个模型要几百毫秒。眼睛、纽扣这类不能融进底下的细节，单独放进一个 `smooth` 很小的组。
 
@@ -148,19 +148,19 @@ const critter = new Mesh3D(createSdfGeometry3D(face, { variation: { amount: 0.06
 
 `sdfPattern(shape, { kind, color, frequency, amount, axis, size, from, to, seed })` 在形状的颜色上画图案，不改变表面：`'spots'` 斑点（皮毛、毒蘑菇）、横跨 `axis` 的 `'stripes'` 条纹（老虎、木板、岩层）、`'noise'` 斑块（苔藓、泥土、斑驳的皮肤），以及沿 `axis` 从 `from` 到 `to` 的 `'gradient'` 渐变（颜色更深的脚、爬上墙的苔藓）。图案写在顶点颜色里，所以 `frequency` 保持在每单位几个以内。网格选项 `edges: { amount, color }` 让外侧边缘变亮，像磨旧的木头、掉漆的边；不给 `color` 时，每个零件的边缘取它自己颜色的浅色。减面时会考虑顶点颜色，所以减掉三角形后画出的色块边界依然整齐。
 
-`exportGlb3D(geometryOrObject)` 把模型写成 .glb 的字节：几何、顶点颜色、纹理坐标、材质分组、节点树和每个节点的位置、旋转、缩放，以及每个材质的颜色、不透明度、金属度和粗糙度（不包括贴图、蒙皮、变形目标和动画）。用代码做的模型可以存一次，之后用 `loadGltf3D` 加载，也可以在 Blender 里打开。
+`exportGlb3D(geometryOrObject)` 把模型写成 .glb 的字节：几何、材质及其贴图、蒙皮、变形目标、实例、相机、灯光和节点树，以及通过 `animations` 传入的动画片段。.glb 无法保存的内容（例如自定义着色器、线和粒子）会逐条告知 `onLoss`，参见[写出 .glb](world3d.md#写出-glb)。用代码做的模型可以存一次，之后用 `loadGltf3D` 加载，也可以在 Blender 里打开。
 
 在代码仓库里，`node tools/model-preview.mjs <Playwright index.mjs 的绝对路径> <model.mjs> <picture.png> [--glb <model.glb>]` 在无头浏览器里从四个方向画出模型，写成一张图，并给出三角形数、顶点数、尺寸和生成用时。模块的默认导出接收 `@egret/engine/world3d` 的导出，返回形状、几何体或对象；`export const meshOptions` 给出形状的网格选项。每次改完模型都看一下这张图：比例不对、某个零件颜色画错、细节融掉了，这些在图上一眼可见，在代码里看不出来。
 
-`examples/models` 里的模型范例库有二十四个这样的模型：动物、人物、建筑、植物和道具，每个都从四个方向检查过，并附有做它们时学到的经验。新模型从最接近的那个开始改。
+引擎源码仓库的 `examples/models` 里有模型范例库，共二十四个这样的模型：动物、人物、建筑、植物和道具，每个都从四个方向检查过，并附有做它们时学到的经验。新模型从最接近的那个开始改。
 
 `createSdfLod3D(shape, options)` 生成多级细节的模型：一个 `Lod3D`，镜头近时显示完整网格，远处显示更简单的网格，每一级由上一级减面而来。除非用 `levels`（[三角形数, 距离] 对）指定，否则超过模型尺寸 12 倍距离时用四分之一的三角形，超过 30 倍时用十六分之一。场景里有很多树或石头时，绘制的三角形会少得多。
 
-生成一个模型要几百毫秒。`node tools/bake-models.mjs <模型文件夹或 model.mjs ...> <新的输出文件夹>` 在 Node 里提前生成（不需要浏览器），每个模型写成一个 .glb：范例库的 24 个模型约 16 秒烘焙完，之后用 `loadGltf3D` 一共约 50 毫秒就能全部加载。带骨骼的模型在运行时生成。
+生成一个模型要几百毫秒。`node tools/bake-models.mjs <模型文件夹或 model.mjs ...> <新的输出文件夹>` 在 Node 里提前生成（不需要浏览器），每个模型写成一个 .glb：范例库的 24 个模型约 16 秒烘焙完，之后用 `loadGltf3D` 一共约 50 毫秒就能全部加载。导出了 `rig` 的模块会连同骨骼、蒙皮和动画片段一起写出：在 `asset.scene` 上用 `AnimationMixer3D` 播放 `asset.animations`。
 
-`createSurfaceMaterial3D({ surface, scale, strength, bump, ...标准材质选项 })` 在顶点之间画出表面的颜色和起伏：`'wood'`（木纹）、`'stone'`（石头）、`'brick'`（砖）、`'plaster'`（灰泥）、`'metal'`（拉丝金属）、`'cloth'`（布料）或 `'bark'`（树皮）。它是一个标准材质（默认开启顶点颜色，除非 `vertexColors: false`），着色器按世界坐标从三个轴向投影计算图案，所以不需要贴图和纹理坐标，细节精度取决于像素而不是三角形。`scale` 是每个世界单位里的图案单位数（每种表面各有默认值），`strength` 是明暗变化的强度（0.5），`bump` 是起伏看上去的深度（0.5）。图案固定在世界里：模型移动时会从图案中穿过，所以适合建筑、道具和场景。WebGL2 和 WebGPU 都能绘制。导出了 `surface` 的范例库模型（木箱、木桶、宝箱、路牌用木纹，小屋用灰泥，水井和瞭望塔用石头）在画廊和预览里会用它绘制。
+`createSurfaceMaterial3D({ surface, scale, strength, bump, space, ...标准材质选项 })` 在顶点之间画出表面的颜色和起伏：`'wood'`（木纹）、`'stone'`（石头）、`'brick'`（砖）、`'plaster'`（灰泥）、`'metal'`（拉丝金属）、`'cloth'`（布料）或 `'bark'`（树皮）。它是一个标准材质（默认开启顶点颜色，除非 `vertexColors: false`），着色器按位置从三个轴向投影计算图案，所以不需要贴图和纹理坐标，细节精度取决于像素而不是三角形。`scale` 是每个世界单位里的图案单位数（每种表面各有默认值），`strength` 是明暗变化的强度（0.5），`bump` 是起伏看上去的深度（0.5）。图案默认固定在世界里；写上 `space: 'object'`，图案就[固定在会移动的模型上](world3d-character-shapes.md#固定在模型上的表面space-object)，7.3.2 及更早的引擎会忽略这个选项。WebGL2 和 WebGPU 都能绘制。导出了 `surface` 的范例库模型（木箱、木桶、宝箱、路牌用木纹，小屋用灰泥，水井和瞭望塔用石头）在画廊和预览里会用它绘制。
 
-模型预览还会列出 `notes`：网格分成了几块（某个零件悬空、太细连不上，或里面封住了一个空腔）、模型陷到 y = 0 以下或浮在上面，以及生成太慢。范例库的每个模型都是一整块；这项检查发现过悬空的狗尾巴、门洞里松脱的门板，以及被一层盖子封住的水井。
+模型预览还会列出 `notes`：网格分成了几块（某个零件悬空、太细连不上，或里面封住了一个空腔）、比网格还细的零件和能容纳它们的 `resolution`、模型陷到 y = 0 以下或浮在上面，以及生成太慢。范例库的每个模型都是一整块；这项检查发现过悬空的狗尾巴、门洞里松脱的门板，以及被一层盖子封住的水井。
 
 ## 会动的模型
 

@@ -8,12 +8,13 @@ const MAX_PARTS = 64,
   MAX_TRIANGLES = 32768,
   PART_TRIANGLES = 8192;
 export const PARAMETRIC_MODEL_PROMPT = `Design a distinctive game-ready 3D asset. Return only JSON {"parts":[...]}, never code, URLs or commentary.
-Read the silhouette from the front, side and back. Give one large mass a clear gesture, add medium supporting forms and reserve small, high-contrast details for the focal point. Keep quieter areas and deliberate negative space. Carve the profile with a few well-placed loft sections. For a bevel put a narrower ring close to the rim. Terminate fins and trim in tapered tips or flush caps. Let roots penetrate the host slightly. Recess a seam or overlap a cuff at a joint. Avoid floating parts, coincident surfaces, buried details and uniform rows of primitives.
-Paint a coherent light-to-dark hierarchy. For a large surface use a cooler shadow below and a lighter plane above, or fade from root to tip. Use sparse material-specific detail like wood grain, enamel rims or mottled skin. Let light catch the bevels. Use roughness for matte/metal contrast and clearcoat for glazed surfaces. Keep emissive accents small. Check that the focal detail remains visible after rotating the model.
+Read the silhouette from the front, side and back. Give one large mass a clear gesture, add medium supporting forms and reserve small, high-contrast details for the focal point. Keep quieter areas and deliberate negative space. Carve the profile with a few well-placed loft sections. For a bevel put a narrower ring close to the rim. Terminate fins and trim in tapered tips or flush caps. Let roots penetrate the host slightly. Recess a seam or overlap a cuff at a joint. Avoid coincident surfaces, buried details and uniform rows of primitives. All parts must join into one whole: Wing moves a part, or a group of parts, that stands apart until it touches the rest, so give a hovering piece a thin support.
+Choose the parts before writing them: the face, hands or other focal point first, then the outline, then trim. Small repeated trim can be a painted band. Give a hard-edged subject planes and crisp edges with boxes, or with round shapes of few sides and "smooth":false. Swollen round lofts everywhere read as inflated.
+Paint a coherent light-to-dark hierarchy. For a large surface use a cooler shadow below and a lighter plane above, or fade from root to tip. Let light catch the bevels. Give each material its own finish. Skin, fur, cloth, leather, stone and raw wood are matte: metallic 0, roughness 0.7 to 1, no clearcoat. Keep metal, polish and clearcoat for what is metal, polished, wet or lacquered. One sheen over the whole model reads as plastic. Keep emissive accents small. Check that the focal detail remains visible after rotating the model.
 Example curved part:
-{"name":"fin","shape":"loft","sections":[[0,0,0,0.3,0.1],[0.12,0.45,0,0.26,0.08],[0.45,1,0,0,0]],"sides":16,"steps":3,"caps":true,"smooth":true,"rotation":[0,0,-65],"pos":[0.35,0.6,0],"color":"#2082ae","metallic":0.05,"roughness":0.48,"emissive":0,"clearcoat":0.25,"clearcoatRoughness":0.18,"paint":{"axis":"y","low":"#133b63","high":"#67c7da","pattern":"veins","accent":"#a6efdc","strength":0.35,"frequency":2}}
-Optional paint blends from low through color to high on existing vertices. Give low and/or high (#RRGGBB), or a pattern. Axis "height" (default) follows vertical after rotation, "x", "y", "z" follow local axes. Patterns "rim" (edges), "bands" (stripes), "veins" (flowing grain), "flecks" (spots) require accent (#RRGGBB), with optional strength 0..1 and integer frequency 1..8. Prefer 1–3 broad repeats on curved surfaces with enough rings. Boxes have only corners; use simple gradients there. clearcoat and clearcoatRoughness are optional 0..1.
-Use unique names, +Y up, +Z forward, base on y=0. Each shape is loft, sphere, cylinder, cone or box. Only use the fields shown and optional "scale":[1,1,1]. Primitives are centered unit shapes, so scale gives full dimensions. For a loft use 2–32 local elliptical sections [x,y,z,rx,rz] in increasing Y (minimum gap 0.0001), shifting x and z for bends. Both radii are positive except a pointed end can use two zeros. At least one ring must have width. Only loft accepts sections, steps (1–8) and caps. Round shapes accept sides (3–48) and smooth. Scale, then rotate about local origin in X, Y, Z order (degrees -360..360), then add pos. Coordinates within ±100, positive sizes 0.001..100, metallic, roughness and emissive 0..1, color #RRGGBB.
+{"name":"fin","shape":"loft","sections":[[0,0,0,0.3,0.1],[0.12,0.45,0,0.26,0.08],[0.45,1,0,0,0]],"sides":16,"steps":3,"caps":true,"smooth":true,"rotation":[0,0,-65],"pos":[0.35,0.6,0],"color":"#2082ae","metallic":0,"roughness":0.75,"emissive":0,"paint":{"axis":"y","low":"#133b63","high":"#67c7da"}}
+Optional paint blends from low through color to high on existing vertices. Give low and/or high (#RRGGBB), or a pattern. Axis "height" (default) follows vertical after rotation, "x", "y", "z" follow local axes. Patterns "rim" (both ends of the axis), "bands" (stripes across it), "veins" (flowing grain), "flecks" (spots) require accent (#RRGGBB), with optional strength 0..1 and integer frequency 1..8, for example {"pattern":"bands","accent":"#a6efdc","strength":0.35,"frequency":2}. Use a pattern where the material has one, with 1–3 broad repeats on curved surfaces with enough rings. Boxes have only corners; use simple gradients there. clearcoat and clearcoatRoughness are optional 0..1, and without them a part has no coat. Write metallic and roughness on every part: left out they are 0.15 and 0.65.
+Use unique names, +Y up, +Z forward, base on y=0. Each shape is loft, sphere, cylinder, cone or box. Only use the fields shown and optional "scale":[1,1,1]. Primitives are centered unit shapes, so scale gives full dimensions. For a loft use 2–32 local elliptical sections [x,y,z,rx,rz] in increasing Y (minimum gap 0.0001), shifting x and z for bends. Both radii are positive except a pointed end can use two zeros. At least one ring must have width. Only loft accepts sections, steps (1–8) and caps. Round shapes accept sides (3–48) and smooth. A box takes neither. Scale, then rotate about local origin in X, Y, Z order (degrees -360..360), then add pos. Coordinates within ±100, positive sizes 0.001..100, metallic, roughness and emissive 0..1, color #RRGGBB.
 Fit 1–${MAX_PARTS} parts and at most ${MAX_TRIANGLES} triangles total, ${PART_TRIANGLES} per part. A loft costs up to 2 × sides × (steps × (sections.length - 1) + 1). Use only as much detail as the subject needs.`;
 
 // Keep the recipe schema and user request identical for local and hosted planners.
@@ -24,8 +25,24 @@ export function modelDesignRequest(label, prompt) {
   };
 }
 
+// `reason` alone is what the creator is shown and what goes back to the model for a corrected plan.
 function check(ok, reason) {
-  if (!ok) throw Object.assign(new Error('无效的三维模型方案 · ' + reason), { code: 'MODEL_PLAN_INVALID' });
+  if (!ok) throw Object.assign(new Error('无效的三维模型方案 · ' + reason), { code: 'MODEL_PLAN_INVALID', reason });
+}
+// A model gets one chance to correct its plan, so the problems of all parts are told together rather than the first.
+function readAll(items, read) {
+  const problems = [];
+  const results = Array.from(items, (item, i) => {
+    try {
+      return read(item, i);
+    } catch (error) {
+      if (error?.code !== 'MODEL_PLAN_INVALID') throw error;
+      problems.push(error.reason);
+    }
+  });
+  const more = problems.length - 8;
+  check(!problems.length, problems.slice(0, 8).join('；') + (more > 0 ? '；另有 ' + more + ' 处问题' : ''));
+  return results;
 }
 function fields(obj, allowed, where) {
   check(
@@ -84,12 +101,21 @@ function readAnswer(answer) {
   let plan = answer;
   if (typeof answer === 'string') {
     check(answer.length <= 131072, 'JSON 超过长度限制');
+    // A sentence before or after the one fenced block is no part of the plan, and no reason to ask again. Two blocks,
+    // or words around bare JSON, leave it open which plan is meant.
     const text = answer.trim();
-    const fenced = text.startsWith('```') && text.endsWith('```');
+    const open = text.startsWith('{') ? -1 : text.indexOf('```');
+    const fenced = open >= 0 ? text.slice(open + 3, text.lastIndexOf('```')).replace(/^json/i, '') : '';
+    const json = fenced || text;
     try {
-      plan = JSON.parse(fenced ? text.slice(3, -3).replace(/^json/i, '') : text);
-    } catch {
-      check(false, '无法解析完整的 JSON');
+      plan = JSON.parse(json);
+    } catch (error) {
+      // The parser quotes the text it stopped at. The creator is told the place alone, or that the answer was cut off.
+      const at = Number(/ position (\d+)/.exec(error.message)?.[1] ?? NaN);
+      const unclosed = open >= 0 && text.lastIndexOf('```') === open;
+      const cut = unclosed || at >= json.length || /end of JSON/.test(error.message);
+      const where = cut ? '，内容在结尾前中断' : at >= 0 ? `，第 ${at + 1} 个字符附近有误` : '';
+      check(false, '无法解析完整的 JSON' + where);
     }
   }
   return plan;
@@ -127,7 +153,7 @@ function planOf(plan) {
   fields(plan, ['parts'], '方案');
   check(dataArray(plan.parts, 1, MAX_PARTS), 'parts 应为 1–' + MAX_PARTS + ' 个部件');
   const names = new Set();
-  return Array.from(plan.parts, (part, i) => {
+  return readAll(plan.parts, (part, i) => {
     const key = 'parts[' + i + ']';
     const shapeValue = part && Object.getOwnPropertyDescriptor(part, 'shape')?.value;
     fields(part, ['name', 'shape', ...editableFields(shapeValue)], key);
@@ -148,9 +174,15 @@ function planOf(plan) {
       caps = true,
       smooth = true
     } = part;
-    check(typeof name === 'string' && name.length <= 80 && name.trim() && !names.has(name), key + ' 需要唯一的部件名');
+    check(
+      typeof name === 'string' && name.length <= 80 && name.trim() && !names.has(name),
+      key + ' 需要唯一的部件名，最多 80 个字符'
+    );
     names.add(name);
-    check(['loft', 'box', 'sphere', 'cone', 'cylinder'].includes(shape), key + ' 的 shape 不受支持');
+    check(
+      ['loft', 'box', 'sphere', 'cone', 'cylinder'].includes(shape),
+      key + ' 的 shape 应为 loft、box、sphere、cone 或 cylinder'
+    );
     check(hexColor(color), name + ' color 应为 #RRGGBB');
     check(typeof caps === 'boolean' && typeof smooth === 'boolean', name + ' caps 和 smooth 应为布尔值');
     check(Number.isInteger(sides) && sides >= 3 && sides <= 48, name + ' sides 应为 3–48 的整数');
@@ -194,29 +226,39 @@ export function modelRecipe(answer) {
 export function refineRecipe(recipe, answer) {
   const update = readAnswer(answer);
   fields(update, ['edits'], '局部修改');
+  // No edit is the answer the model is told to give when none fits: a refusal, which asking again would not change.
+  if (dataArray(update.edits, 0))
+    throw Object.assign(new Error('没有适合的局部修改'), {
+      code: 'MODEL_PLAN_INVALID',
+      reason: '模型没有找到适合的局部修改',
+      declined: true
+    });
   check(dataArray(update.edits, 1, 16), '每次只可精修 1–16 个部件');
   const { parts, normalized: before } = recipeParts(recipe);
   const next = { parts };
   const remaining = new Map(before.map(({ name }, i) => [name, i]));
-  const touched = [];
-  for (const edit of update.edits) {
+  const touched = readAll(update.edits, edit => {
     fields(edit, ['name', 'set'], '部件修改');
+    check(typeof edit.name === 'string', '部件修改的 name 应为已有部件的名称');
+    const name = edit.name.slice(0, 80);
     const index = remaining.get(edit.name);
-    check(index !== undefined, '部件名不存在或重复');
+    check(index !== undefined, '部件名不存在或重复：' + name);
     remaining.delete(edit.name);
     const part = next.parts[index];
-    fields(edit.set, editableFields(part.shape), 'set');
-    check(Object.keys(edit.set).length > 0, 'set 不能为空');
+    fields(edit.set, editableFields(part.shape), name + ' 的 set');
+    check(Object.keys(edit.set).length > 0, name + ' 的 set 不能为空');
     next.parts[index] = { ...part, ...edit.set };
     if (edit.set.paint === null) delete next.parts[index].paint;
     else if (edit.set.paint !== undefined) {
-      fields(edit.set.paint, paintKeys, 'set.paint');
+      fields(edit.set.paint, paintKeys, name + ' 的 set.paint');
       next.parts[index].paint = { ...part.paint, ...edit.set.paint };
     }
-    touched.push(index);
-  }
+    return index;
+  });
   const after = planOf(next);
-  for (const index of touched) check(!isDeepStrictEqual(before[index], after[index]), '部件参数未改变');
+  // An edit that repeats a part's values does no harm beside one that changes something.
+  const same = touched.filter(index => isDeepStrictEqual(before[index], after[index]));
+  check(same.length < touched.length, '部件参数未改变：' + same.map(index => before[index].name).join('、'));
   return structuredClone(next);
 }
 
@@ -295,7 +337,7 @@ const sub = (a, b) => a.map((v, k) => v - b[k]);
 const cross = ([x, y, z], [u, v, w]) => [y * w - z * v, z * u - x * w, x * v - y * u];
 function unit(a) {
   const d = Math.hypot(...a);
-  check(d > 0 && Number.isFinite(d), '请增大过小的截面或部件尺寸');
+  check(d > 0 && Number.isFinite(d), '截面或部件尺寸过小，请增大');
   return a.map(v => v / d);
 }
 
@@ -430,8 +472,7 @@ function transform(part, point) {
 function prepare(answer) {
   const parts = planOf(readAnswer(answer));
   // Bound work and memory before tessellating any part or asking the contact solver to join the model.
-  let total = 0;
-  for (const part of parts) {
+  const costs = readAll(parts, part => {
     let triangles = 12;
     if (part.shape !== 'box') {
       const rings = ringsFor(part);
@@ -439,22 +480,60 @@ function prepare(answer) {
       const tips = Number(!rings[0][3]) + Number(!rings.at(-1)[3]);
       triangles = part.sides * (2 * (rings.length - 1) - tips + (part.caps ? 2 - tips : 0));
     }
-    check(triangles <= PART_TRIANGLES, part.name + ' 超过 ' + PART_TRIANGLES + ' 个三角形');
-    total += triangles;
-    check(total <= MAX_TRIANGLES, '模型超过 ' + MAX_TRIANGLES + ' 个三角形');
-  }
-  for (const part of parts) {
-    part.mesh = geometry(part);
+    check(
+      triangles <= PART_TRIANGLES,
+      part.name + ' 有 ' + triangles + ' 个三角形，每个部件最多 ' + PART_TRIANGLES + ' 个'
+    );
+    return { name: part.name, triangles };
+  });
+  const total = costs.reduce((sum, cost) => sum + cost.triangles, 0);
+  const largest = costs.sort((a, b) => b.triangles - a.triangles).slice(0, 5);
+  check(
+    total <= MAX_TRIANGLES,
+    '模型有 ' +
+      total +
+      ' 个三角形，最多 ' +
+      MAX_TRIANGLES +
+      ' 个，占得最多的是 ' +
+      largest.map(cost => cost.name + '（' + cost.triangles + '）').join('、')
+  );
+  const meshes = readAll(parts, part => {
+    try {
+      return geometry(part);
+    } catch (error) {
+      check(error?.code !== 'MODEL_PLAN_INVALID', part.name + '：' + error.reason);
+      throw error;
+    }
+  });
+  for (const [i, part] of parts.entries()) {
+    part.mesh = meshes[i];
     part.quat = quaternion(part.rotation);
     if (part.paint) part.mesh.paint = vertexPaint(part);
     // Flat faces repeat corners for shading. Test each source corner once for contact.
     part.contacts = Array.from(new Set(part.mesh.points), p => transform(part, p));
   }
-  const shifts = settleParts(parts.map(part => ({ points: part.contacts })));
+  // Joined first and grounded after, so that a part brought into contact can be told from a model set on the ground.
+  const shifts = settleParts(
+    parts.map(part => ({ points: part.contacts })),
+    { ground: false }
+  );
+  let base = Infinity;
+  for (const [i, part] of parts.entries())
+    for (const point of part.contacts) base = Math.min(base, point[1] + shifts[i][1]);
   for (const [i, part] of parts.entries()) {
-    part.pos = part.pos.map((n, k) => n + shifts[i][k]);
+    part.moved = shifts[i].some(shift => shift !== 0);
+    part.pos = part.pos.map((n, k) => n + shifts[i][k] - (k === 1 ? base : 0));
   }
   return parts;
+}
+
+/**
+ * Checks a recipe as `compileParametricModel` will, budgets, tessellation and contacts included, without writing a file.
+ * Throws `MODEL_PLAN_INVALID` with its `reason`. Gives the names of the parts that stood apart from the rest, alone or
+ * in a group, and that compiling moves into contact, for the creator to be told.
+ */
+export function checkParametricModel(recipe) {
+  return { moved: prepare(recipe).flatMap(part => (part.moved ? [part.name] : [])) };
 }
 
 export function settleParametricParts(parts = []) {

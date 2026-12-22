@@ -131,6 +131,43 @@ test("a 2D game takes the engine's camera, tile maps, emitters and bodies from '
   bodies.dispose();
 });
 
+test('a 3D stand-in takes the clips of a rig the engine makes, and nothing that is not a clip', t => {
+  const dir = scaffold(tempDir(t, 'project-types-clips'), "import { wingPlay3d } from '/runtime/wing-sdk.mjs';\n", {
+    id: 'probe',
+    title: 'Probe',
+    mode: '3d'
+  });
+  fs.writeFileSync(
+    path.join(dir, 'src', 'probe.ts'),
+    [
+      "import { wingPlay3d } from '@egret/wing/runtime';",
+      "import { createAnimationClip3D, createSdfRig3D, sdfSphere } from '@egret/3d';",
+      'await wingPlay3d({',
+      '  setup(game, wing) {',
+      "    const rig = createSdfRig3D(sdfSphere(1), [{ name: 'body', at: [0, 0, 0], parts: sdfSphere(1) }]);",
+      "    const idle = rig.clip('idle', 1, { body: [[0, [0, 0, 0]], [1, [0, 1, 0]]] });",
+      "    const attack = createAnimationClip3D({ name: 'attack', tracks: idle.tracks });",
+      '    const fallback = () => game.add(rig.root);',
+      "    const hero = wing.slot3d('hero', { fallback, clips: [idle, attack] });",
+      "    wing.act(hero, 'attack');",
+      "    wing.slot3d('foe', { fallback, clips: standIn => (standIn.halfY > 1 ? [idle] : null) });",
+      "    wing.slot3d('gate', { fallback });",
+      "    wing.slot3d('names', { fallback, clips: ['idle'] });",
+      "    wing.slot3d('map', { fallback, clips: { idle } });",
+      // Written out by hand, in plain arrays, it would not play.
+      "    const written = { targetName: 'body', path: 'position' as const, times: [0], values: [0, 0, 0] };",
+      "    wing.slot3d('written', { fallback, clips: [{ name: 'idle', duration: 1, tracks: [written] }] });",
+      '  }',
+      '});',
+      ''
+    ].join('\n')
+  );
+  assert.deepEqual(
+    typeCheck(dir).map(line => line.replace(/^.*(probe\.ts\(\d+).*(error TS\d+).*$/, '$1) $2')),
+    ['probe.ts(13) error TS2322', 'probe.ts(14) error TS2353', 'probe.ts(16) error TS2739']
+  );
+});
+
 test("an earlier Wing's type file and tsconfig are replaced, a developer's are kept", t => {
   const root = tempDir(t, 'project-types-migrate');
   const legacyTypes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'legacy-egret7-wing.d.ts'), 'utf8');
@@ -167,6 +204,9 @@ test("an earlier Wing's type file and tsconfig are replaced, a developer's are k
   assert.equal(written.types, EGRET7_WING_DTS);
   assert.deepEqual(JSON.parse(written.config), DEFAULT_TSCONFIG);
   assert.deepEqual(written.engine, ['egret2d.ambient.d.ts', 'egret2d.d.ts', 'egret3d.ambient.d.ts', 'egret3d.d.ts']);
+  // The file Wing 1.5.0 to 1.6.0 wrote, which has no `clips` for a stand-in.
+  const lastTypes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'wing-1.6.0-egret7-wing.d.ts'), 'utf8');
+  assert.equal(project('last', lastTypes, legacyConfig).types, EGRET7_WING_DTS);
   const edited = project(
     'edited',
     legacyTypes + '// mine\n',

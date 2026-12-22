@@ -568,7 +568,10 @@ export function mat4Orthographic(
   out[14] = (far + near) * d;
   return out;
 }
-/** 3x3 inverse transpose of the upper-left block, written as nine column-major floats. */
+/**
+ * 3x3 inverse transpose of the upper-left block, written as nine column-major floats. A flat block has no inverse: it
+ * gives the normal of the plane it leaves, not scaled, and zeros where it leaves a line or a point.
+ */
 export function mat3NormalFromMat4(out: NumericArray3D, m: ArrayLike<number>): NumericArray3D {
   const a00 = m[0]!,
     a01 = m[1]!,
@@ -583,7 +586,7 @@ export function mat3NormalFromMat4(out: NumericArray3D, m: ArrayLike<number>): N
     c01 = a12 * a20 - a10 * a22,
     c02 = a10 * a21 - a11 * a20;
   const determinant = a00 * c00 + a01 * c01 + a02 * c02;
-  const d = determinant !== 0 ? 1 / determinant : 0;
+  const d = determinant !== 0 ? 1 / determinant : 1;
   out[0] = c00 * d;
   out[1] = c01 * d;
   out[2] = c02 * d;

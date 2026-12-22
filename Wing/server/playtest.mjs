@@ -319,8 +319,10 @@ export async function playtestGame({
   checkComposition = true,
   // The game's style picture, which its 3D world is set beside after it plays itself.
   style = null,
-  // The 3D slots that are figures, whose pose is drawn for their model sheets (`server/model-check.mjs`).
+  // The 3D slots that are figures, whose pose is drawn for their model sheets, and the triangles its 3D slots may have,
+  // by their ids (`server/model-check.mjs`).
   figures = [],
+  budgets = {},
   // Where to record a clip of the game playing itself after the playtest (`recordClip`): `{ file, poster, seconds }`.
   clip = null
 }) {
@@ -438,7 +440,8 @@ export async function playtestGame({
             timeoutMs,
             art,
             style,
-            figures
+            figures,
+            budgets
           })
         : null;
     for (const pair of autoplay?.overlaps || [])
@@ -898,6 +901,7 @@ async function selfPlay(
     walk = true,
     style = null,
     figures = [],
+    budgets = {},
     followActors = false
   }
 ) {
@@ -906,9 +910,11 @@ async function selfPlay(
   const promised = new Map();
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(timeoutMs);
+  // While Wing draws the game's models in its page.
+  let drawing = false;
   page.on('pageerror', error => errors.push(String(error?.message || error)));
   page.on('console', message => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() === 'error' && !drawing) errors.push(message.text());
   });
   try {
     // The page's own frames, counted against the clock: the game's frame rate runs on its scaled time, three times as
@@ -1094,9 +1100,13 @@ async function selfPlay(
     const names = await usedNames(page);
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
-    const models = await inspectModels(page, { outDir, style, played: world || file, figures }).catch(error => ({
-      skipped: String(error?.message || error).split('\n')[0]
-    }));
+    // What the browser says as Wing draws the models is not the game's, as a material that asks for more than the
+    // picture gives; what the game throws meanwhile is, and is kept.
+    drawing = true;
+    const models = await inspectModels(page, { outDir, style, played: world || file, figures, budgets }).catch(
+      error => ({ skipped: String(error?.message || error).split('\n')[0] })
+    );
+    drawing = false;
     const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);

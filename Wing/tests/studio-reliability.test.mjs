@@ -7,6 +7,7 @@
 // closed. Every agent here is a stand-in: a function, or tests/fixtures/fake-agent.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -868,6 +869,41 @@ test('a new game Wing was closed while building is taken up from its folder and 
   assert.equal(again.code, 'BUILD_NOT_RESUMABLE');
 });
 
+test('a slow resume request cannot take a game a second request has already taken', async t => {
+  const { home } = interruptedHome(t);
+  const wing = await startWing(t, STUDIO_CODEX(fakeAgent(t, 'codex')), { home });
+  const id = 'build-interrupted-create';
+  const route = '/api/builds/' + id + '/resume';
+  const earlier = wing.app.jobs.jobs.get(id);
+  earlier.checkpoint.through = 1;
+  const received = Promise.withResolvers();
+  wing.app.server.once('request', req => req.once('data', received.resolve));
+  const slow = http.request(wing.app.url + route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  });
+  defer(t, () => slow.destroy());
+  const result = Promise.withResolvers();
+  slow.on('error', result.reject);
+  slow.on('response', res => {
+    const chunks = [];
+    res.on('data', chunk => chunks.push(chunk));
+    res.on('end', () => result.resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+    res.on('error', result.reject);
+  });
+  slow.write('{"buildId":"delayed-resume"');
+  await Promise.race([received.promise, result.promise]);
+  // The first request is still being read when the second one claims the same interrupted build.
+  const winner = await wing.call(route, { buildId: 'winning-resume' });
+  slow.end('}');
+  const late = await result.promise;
+  assert.equal(winner.status, 200, winner.error);
+  assert.equal(late.status, 409, late.text.slice(0, 150));
+  assert.equal(JSON.parse(late.text).code, 'BUILD_NOT_RESUMABLE');
+  assert.equal(earlier.resumedBy, 'winning-resume');
+  assert.equal(wing.app.jobs.jobs.has('delayed-resume'), false);
+});
+
 test('a build cut off while it wrote is taken up with what can be read, and is a game whatever the next step comes to', async t => {
   const { home, dir } = interruptedHome(t);
   // Wing was killed while the second step wrote the table, with the plan taken away to be written anew.
@@ -989,7 +1025,8 @@ test('after a restart, a build that can be taken up again is offered in the topb
       res => res.request().method() === 'POST' && res.url() === wing.app.url + '/api/builds/' + id + '/resume',
       { timeout: 30_000 }
     ),
-    page.getByTestId('build-recent-' + id + '-resume').click({ timeout: 10_000 })
+    // Wing runs in this process and starts the build at once, so the click is known to be done only after that.
+    page.getByTestId('build-recent-' + id + '-resume').click({ timeout: 30_000 })
   ]);
   assert.equal(response.request().headers()['x-wing-projection'], 'receipt');
   assert.equal(response.status(), 200);

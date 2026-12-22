@@ -7,7 +7,8 @@
 // `dontAsk`, and the settings Wing passes, which rank above the creator's user settings, name the same mode and turn
 // bypass mode off, so a `defaultMode` in the creator's settings cannot start one in another mode. Wing reads the version
 // of the creator's Claude Code first and starts no such session on a release older than the first that has these
-// limits. A session that answers in text only is unchanged. Each command line is asserted whole, as a stand-in agent
+// limits. A session that answers in text only is unchanged. A writing session of a build that has Wing's preview bench
+// (server/model-look.mjs) may call one tool of one server of Wing's own, and nothing else changes. Each command line is asserted whole, as a stand-in agent
 // received it; no real Claude Code is started.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,7 +24,7 @@ const windows = process.platform === 'win32';
 const REVIEW = 'You are the lead designer and the QA lead of this game. Play the build and list its issues.';
 const WRITE_INSTRUCTION =
   'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.';
-const READ_INSTRUCTION = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+const READ_INSTRUCTION = 'Read the full specification from stdin and output ONLY the requested code block.';
 const STREAM = ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 
 function tempDir(t, name) {
@@ -181,6 +182,69 @@ test('a continued session is held by the same limits, with the model and effort 
     'high'
   ]);
   assert.deepEqual(settings, limitsFor(home, 'acceptEdits'));
+});
+
+test('a session lent the preview bench has one more tool, of one server of Wing itself, and nothing else changes', async t => {
+  const home = wingHome(t);
+  const claude = claudeAt(t);
+  // Characters that end or join commands in cmd.exe, which the argument goes through twice on Windows.
+  const dir = path.join(tempDir(t, 'confined-look'), 'a & b (100%) ^ 狐狸');
+  fs.mkdirSync(dir);
+  for (const options of [
+    { write: true, look: true },
+    { write: true },
+    { write: false, look: true },
+    { write: false }
+  ]) {
+    const answer = await tryRunLocalAgentCli(claude.bin, 'claude', REVIEW, dir, options);
+    assert.equal(answer.ok, true, answer.error);
+  }
+  const [lent, plain, reviewLent, reviewPlain] = claude.calls().map(call => call.args);
+  const at = lent.indexOf('--mcp-config');
+  const { args, settings } = apart(lent);
+  assert.deepEqual(args.with(at + 1, '<servers>'), [
+    '-p',
+    WRITE_INSTRUCTION,
+    ...STREAM,
+    '--permission-mode',
+    'acceptEdits',
+    '--tools',
+    'Read,Write,Edit,Glob,Grep,TodoWrite',
+    '--setting-sources',
+    'user',
+    // Still no server of the creator's settings or of the folder: only the one named here.
+    '--strict-mcp-config',
+    '--mcp-config',
+    '<servers>',
+    '--settings',
+    '<settings>'
+  ]);
+  // The server is a file of Wing's own folder, which the session cannot write to, started on the game's folder.
+  assert.deepEqual(JSON.parse(lent[at + 1]), {
+    mcpServers: {
+      wing: {
+        type: 'stdio',
+        command: process.execPath,
+        args: [path.join(wingDir, 'server', 'model-look-mcp.mjs'), dir],
+        env: { ELECTRON_RUN_AS_NODE: '1' }
+      }
+    }
+  });
+  // Exactly the one tool is approved; every limit of a session without the bench stands.
+  const limits = limitsFor(home, 'acceptEdits');
+  assert.deepEqual(settings, {
+    ...limits,
+    permissions: { ...limits.permissions, allow: ['mcp__wing__look_at_model'] }
+  });
+  // Without the two arguments and the rule, the command line is byte for byte that of a session without the bench.
+  const { allow, ...others } = settings.permissions;
+  assert.deepEqual(allow, ['mcp__wing__look_at_model']);
+  const without = lent.toSpliced(at, 2);
+  without[without.indexOf('--settings') + 1] = JSON.stringify({ ...settings, permissions: others });
+  assert.deepEqual(without, plain);
+  assert.deepEqual(apart(plain).settings, limits);
+  // A session that only reads is never lent it.
+  assert.deepEqual(reviewLent, reviewPlain);
 });
 
 test('a Claude Code session that only reads has the same read limit and no tool that writes, runs or fetches', async t => {

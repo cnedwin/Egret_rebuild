@@ -407,12 +407,17 @@ test('the overview says which AI writes games and what each missing service leav
   assert.equal(failing.find(entry => entry.id === 'main').state, 'warn');
   assert.match(failing.find(entry => entry.id === 'main').effect, /401/);
   assert.equal(failing.find(entry => entry.id === 'models').state, 'ok');
+  assert.match(failing.find(entry => entry.id === 'models').effect, /逐个点「生成 3D 模型」.*不会自动扣点/);
   assert.equal(failing.find(entry => entry.id === 'voice').state, 'ok');
 
   // A 3D service's command-line tool makes a model when the creator asks in the art panel; the agent's own models
   // cost nothing. Neither is a missing service.
   const models = status =>
     servicesOverview({ gameWriters: [], modelService: null, ...status }, byok).find(entry => entry.id === 'models');
+  const unasked = models({ modelService: { id: 'tripo', name: 'Tripo 3D' }, autoFill3dModels: true });
+  assert.equal(unasked.state, 'ok');
+  assert.match(unasked.effect, /自动生成/);
+  assert.doesNotMatch(unasked.effect, /不会自动扣点/);
   const tripoCli = models({ preferred3dProvider: 'tripo-cli', modelClis: { 'tripo-cli': true, 'meshy-cli': false } });
   assert.equal(tripoCli.state, 'ok');
   assert.equal(tripoCli.value, 'Tripo CLI');

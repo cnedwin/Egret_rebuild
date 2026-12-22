@@ -27,6 +27,14 @@ import type { Texture3D } from './Texture3D.js';
  *   GLSL:  vec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv)
  *   WGSL:  fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f
  * The result is normalized for you.
+ *
+ * All of these are places in the world, so a pattern laid by them stays put while a model moves through it. With
+ * `objectSpace: true` the fragment and normal hooks can read the surface in the geometry's own coordinates too, before
+ * its pose, its instance and its place in the scene, under the same names in both languages:
+ *   `objectPosition`, `objectNormal` (vec3): where on the model this is, and its normal there; a geometry without
+ *   normals gives the facet's, towards the camera
+ *   `objectSlopeToWorld(slope, normal)`: the slope of a height over `objectPosition` as a vector along the surface in
+ *   the world, to take from the normal for relief that turns with the model
  */
 export interface CustomShader3D {
   /** Identifies the source; materials with the same key share compiled programs. */
@@ -41,6 +49,8 @@ export interface CustomShader3D {
   readonly glslNormal?: string;
   readonly mslNormal?: string;
   readonly wgslNormal?: string;
+  /** The fragment and normal hooks read the geometry's own coordinates, as described above. */
+  readonly objectSpace?: boolean;
   /** Four vec4 parameters, written by the application (time, colors, thresholds). */
   readonly uniforms: Float32Array;
 }
@@ -57,6 +67,7 @@ export function createCustomShader3D(input: {
   readonly glslNormal?: string;
   readonly mslNormal?: string;
   readonly wgslNormal?: string;
+  readonly objectSpace?: boolean;
   readonly uniforms?: ArrayLike<number>;
 }): CustomShader3D {
   if (!input || typeof input.key !== 'string' || input.key.length === 0 || /[\s|/]/.test(input.key))
@@ -73,6 +84,8 @@ export function createCustomShader3D(input: {
     input.wgslNormal === undefined
   )
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader source');
+  if (input.objectSpace !== undefined && typeof input.objectSpace !== 'boolean')
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'shader objectSpace');
   const uniforms = new Float32Array(16);
   if (input.uniforms) uniforms.set(Array.from(input.uniforms).slice(0, 16));
   return Object.freeze({
@@ -86,6 +99,7 @@ export function createCustomShader3D(input: {
     ...(input.wgslVertex === undefined ? {} : { wgslVertex: input.wgslVertex }),
     ...(input.glslNormal === undefined ? {} : { glslNormal: input.glslNormal }),
     ...(input.wgslNormal === undefined ? {} : { wgslNormal: input.wgslNormal }),
+    ...(input.objectSpace === true ? { objectSpace: true } : {}),
     uniforms
   });
 }
@@ -122,6 +136,8 @@ export interface MaterialOptions3D {
   readonly emissiveMap?: Texture3D;
   readonly normalMap?: Texture3D;
   readonly normalScale?: number;
+  /** The green of `normalMap` points against increasing `v`. See `Material3D.invertNormalMapY`. */
+  readonly invertNormalMapY?: boolean;
   readonly occlusionMap?: Texture3D;
   readonly occlusionStrength?: number;
   readonly flatShading?: boolean;
@@ -198,6 +214,14 @@ export class Material3D extends Resource3D {
   emissiveMap: Texture3D | undefined;
   normalMap: Texture3D | undefined;
   normalScale = 1;
+  /**
+   * Turns the green of `normalMap` round. false: green points along increasing `v`, which suits the usual map with green
+   * up the picture on the shapes made here, whose `v` runs up. true: against increasing `v`, for a map with green down
+   * the picture on those shapes, or with green up it where `v` runs down, as in glTF; `loadGltf3D` sets it. With the
+   * wrong one, bumps lit from above look like dents. On a geometry with a `tangent` attribute green follows the
+   * handedness in its `w`, and true turns that round.
+   */
+  invertNormalMapY = false;
   occlusionMap: Texture3D | undefined;
   occlusionStrength = 1;
   flatShading = false;
@@ -303,6 +327,7 @@ export class Material3D extends Resource3D {
     this.emissiveMap = options.emissiveMap;
     this.normalMap = options.normalMap;
     this.normalScale = options.normalScale ?? 1;
+    this.invertNormalMapY = options.invertNormalMapY ?? false;
     this.occlusionMap = options.occlusionMap;
     this.occlusionStrength = options.occlusionStrength ?? 1;
     this.flatShading = options.flatShading ?? false;

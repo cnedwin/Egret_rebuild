@@ -4,8 +4,9 @@
 // Makes models written in code once, ahead of time, and writes each as a .glb, so a game loads the finished mesh with
 // loadGltf3D in a few milliseconds instead of making it from its distance field while the player waits. A model module
 // is one whose default export makes the model from the exports of @egret/engine/world3d and whose `meshOptions` are
-// the options of createSdfGeometry3D, as in examples/models; a folder gives every such module in it. Runs in Node:
-// no browser is needed. A rig is not baked (a .glb of it would need its skin and clips); make rigs at run time.
+// the options of createSdfGeometry3D, as in examples/models; a folder gives every such module in it. A module that also
+// exports `rig`, a function that makes a createSdfRig3D rig with its `clips`, is written as that rig: its bones, its
+// skin and its clips, for an AnimationMixer3D on the loaded scene. Runs in Node: no browser is needed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -36,7 +37,7 @@ async function makeModel(W, module) {
   return model instanceof W.SdfShape3D ? W.createSdfGeometry3D(model, module.meshOptions ?? {}) : model;
 }
 
-/** Bake the gallery's static geometry in registry order. The live rigs keep their skin and clips in their modules. */
+/** Bake the gallery's static geometry in registry order. The gallery makes its rigs live, from their modules. */
 async function bakeGallery() {
   const W = await loadWorld3D();
   const { models } = await import('../examples/models/index.mjs');
@@ -57,7 +58,20 @@ async function bakeGallery() {
   console.log('Baked ' + group.children.length + ' static models (' + bytes.byteLength + ' bytes) to ' + target);
 }
 
-/** Makes each model and writes it as `<name>.glb` in `out`; returns what was written. */
+/** The triangles in a written .glb, each mesh counted for every node that draws it. */
+function countTriangles(bytes) {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+    { nodes, meshes = [], accessors } = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+  let count = 0;
+  for (const { mesh } of nodes)
+    for (const { indices } of meshes[mesh]?.primitives ?? []) count += accessors[indices].count / 3;
+  return count;
+}
+
+/**
+ * Makes each model and writes it as `<name>.glb` in `out`; returns what was written, with a sentence in `lost` for
+ * everything of the model that a .glb does not hold.
+ */
 export async function bakeModels(files, out) {
   const W = await loadWorld3D();
   fs.mkdirSync(out, { recursive: true });
@@ -69,19 +83,33 @@ export async function bakeModels(files, out) {
       continue;
     }
     const started = performance.now();
-    const made = await makeModel(W, module);
+    const name = path.basename(file, '.mjs'),
+      lost = [],
+      rig = typeof module.rig === 'function' ? await module.rig(W) : undefined,
+      made = rig === undefined ? await makeModel(W, module) : rig.root;
     if (!(made instanceof W.Geometry3D) && !(made instanceof W.Object3D)) {
       report.push({ file, skipped: 'made neither a shape, a geometry nor an object' });
       continue;
     }
-    const bytes = W.exportGlb3D(made, { name: path.basename(file, '.mjs') });
-    const target = path.join(out, path.basename(file, '.mjs') + '.glb');
+    const animations = Object.values(rig?.clips ?? {});
+    const bytes = W.exportGlb3D(made, { name, animations, onLoss: ({ message }) => lost.push(message) });
+    // A geometry has no material: its module names the surface it is drawn with beside it, and no file has a place for it.
+    if (module.surface !== undefined && made instanceof W.Geometry3D)
+      lost.push(
+        'The surface "' +
+          module.surface.surface +
+          '" of the model was left out: a shader draws it, which a .glb cannot hold. Give the loaded mesh ' +
+          'createSurfaceMaterial3D(surface).'
+      );
+    const target = path.join(out, name + '.glb');
     fs.writeFileSync(target, bytes);
     report.push({
       file,
       glb: target,
       bytes: bytes.byteLength,
-      triangles: made instanceof W.Geometry3D ? made.index.count / 3 : undefined,
+      triangles: countTriangles(bytes),
+      clips: animations.length > 0 ? animations.map(clip => clip.name) : undefined,
+      lost: lost.length > 0 ? lost : undefined,
       ms: Math.round(performance.now() - started)
     });
   }

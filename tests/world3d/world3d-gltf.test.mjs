@@ -3,7 +3,7 @@
 // assembled in memory.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AnimationMixer3D, Mesh3D, World3DError, loadGltf3D } from '@egret/engine/world3d';
+import { AnimationMixer3D, Mesh3D, World3DError, exportGlb3D, loadGltf3D } from '@egret/engine/world3d';
 import { loadGltfFromUrl3D } from '@egret/engine/webgl2/world3d';
 
 const near = (actual, expected, epsilon = 1e-5) => {
@@ -181,6 +181,8 @@ test('W3G01 a binary asset loads hierarchy, geometry, material, texture, camera 
   near([material.metallic, material.roughness, material.emissiveIntensity], [0.1, 0.7, 4]);
   const map = material.map;
   assert.equal(asset.textures.includes(map), true);
+  // The file turns by 0.1 as other programs do: the corner at u = 1 moves up the picture, to a smaller v.
+  near([map.rotation], [-0.1]);
   assert.deepEqual(
     [map.magFilter, map.wrapS, map.wrapT, map.colorSpace, map.flipY],
     ['nearest', 'clamp', 'mirror', 'srgb', false]
@@ -412,6 +414,47 @@ test('W3G09 texture coordinate selection accepts UV0 and rejects unsupported UV 
   }
 });
 
+test('W3G15 the green of a normal map points up the picture, as the tangents of the file say or else the material', async () => {
+  const bytes = createAsset(json => {
+    const [mesh] = json.meshes,
+      [bare] = mesh.primitives,
+      // The weights are four finite numbers for each vertex, which is all the loader asks of tangents.
+      own = { ...bare, attributes: { ...bare.attributes, TANGENT: bare.attributes.WEIGHTS_0 } },
+      { NORMAL: _, ...faces } = own.attributes,
+      { count } = json.accessors[bare.attributes.POSITION],
+      // An accessor without a view is zeros.
+      TANGENT = json.accessors.push({ componentType: 5126, count, type: 'VEC4' }) - 1,
+      zero = { ...bare, attributes: { ...bare.attributes, TANGENT } };
+    mesh.primitives = [bare, own, { ...own, attributes: faces }, { ...bare, material: 1 }, zero];
+    json.materials[0].normalTexture = { index: 0, scale: 0.5 };
+    json.materials.push({ name: 'plain' });
+    return json;
+  });
+  const asset = await loadGltf3D(bytes, { decodeImage }),
+    meshes = [];
+  asset.scene.traverse(node => {
+    if (node instanceof Mesh3D) meshes.push(node);
+  });
+  assert.deepEqual(
+    meshes.map(({ geometry, material }) => [
+      geometry.getAttribute('tangent') !== undefined,
+      material.invertNormalMapY,
+      material.flatShading,
+      material.normalScale
+    ]),
+    [
+      [false, true, false, 0.5],
+      [true, false, false, 0.5],
+      // Without normals a file has flat faces, and its tangents are ignored.
+      [false, true, true, 0.5],
+      [false, false, false, 1],
+      // Tangents of no length say nothing.
+      [false, true, false, 0.5]
+    ]
+  );
+  asset.dispose();
+});
+
 test('W3G08 the browser loader closes a decode completed after another image fails', async t => {
   const glb = createAsset(json => {
     json.textures.push({ source: 1 });
@@ -452,6 +495,34 @@ test('W3G08 the browser loader closes a decode completed after another image fai
     assert.equal(closes, 1);
   } finally {
     releaseBitmap({ close() {} });
+    if (originalDecoder) Object.defineProperty(globalThis, 'createImageBitmap', originalDecoder);
+    else delete globalThis.createImageBitmap;
+  }
+});
+
+test('W3G14 a picture beside the file is kept for exportGlb3D when asked, and only then', async t => {
+  const glb = createAsset(json => {
+    json.images[0] = { uri: 'skin.png' };
+    return json;
+  });
+  // A bitmap has no bytes the core could read, so a file that comes out again can only be the kept one.
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  t.mock.method(globalThis, 'fetch', async url => new Response(String(url).endsWith('skin.png') ? png : glb));
+  const originalDecoder = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', {
+    configurable: true,
+    value: async () => ({ width: 2, height: 2, close() {} })
+  });
+  try {
+    for (const keepImageBytes of [true, undefined]) {
+      const asset = await loadGltfFromUrl3D('https://fixture.invalid/asset.glb', { keepImageBytes }),
+        lost = [],
+        bytes = Buffer.from(exportGlb3D(asset.scene, { onLoss: loss => lost.push(loss.kind) }));
+      assert.equal(bytes.includes(png), keepImageBytes === true);
+      assert.equal(lost.includes('texture'), keepImageBytes !== true);
+      asset.dispose();
+    }
+  } finally {
     if (originalDecoder) Object.defineProperty(globalThis, 'createImageBitmap', originalDecoder);
     else delete globalThis.createImageBitmap;
   }

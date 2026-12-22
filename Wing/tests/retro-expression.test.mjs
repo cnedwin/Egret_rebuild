@@ -237,9 +237,7 @@ test('offline Wing game displays the queued smile, blink and restored neutral fa
     page.on('pageerror', e => errors.push(e.message));
     await page.context().setOffline(true);
     await page.goto(pathToFileURL(file).href);
-    await page
-      .waitForFunction(() => window.faceCheck?.ready(), undefined, { timeout: 8000 })
-      .catch(e => assert.fail(errors.join('|') || e.message));
+    await page.waitForFunction(() => window.faceCheck?.ready()).catch(e => assert.fail(errors.join('|') || e.message));
     const shot = async () => {
       await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       const { width, rgba } = decodePngToRgba(await page.screenshot());

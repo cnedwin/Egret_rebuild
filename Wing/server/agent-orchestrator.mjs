@@ -93,12 +93,14 @@ import { mergeAgentRelease, RELEASE_FILE, releaseLine } from './release-kit.mjs'
 import { insightPrompt, liveInsights } from './live-insights.mjs';
 import { reviewLine } from './game-review.mjs';
 import { consistencyLine } from './game-quality.mjs';
+import { heroesLine, heroRounds, putBackOpenRound } from './model-heroes.mjs';
 import { applyBuiltinSurgicalEdit } from './builtin-edit.mjs';
 import { PICTURE_TYPES, SignedOutAgents, tryRunLocalAgentCli } from './local-agents.mjs';
 import { agentChoice, choiceLabel, turnTimeoutMs } from './agent-models.mjs';
+import { slotBudgets } from './model-check.mjs';
 import { createModelAgent, WORDS_ONLY } from './model-studio.mjs';
 import { cliModelsNote } from './model-cli.mjs';
-import { playtestGame } from './playtest.mjs';
+import { findBrowser, playtestGame } from './playtest.mjs';
 import {
   BuildStopped,
   buildKeepsWork,
@@ -110,6 +112,7 @@ import {
 } from './build-jobs.mjs';
 import { codexSandboxMode, preflightCodexSandbox, withoutResume } from './agent-environment.mjs';
 import { lendAgentBrowser } from './agent-browser.mjs';
+import { lendModelLook } from './model-look.mjs';
 import { namingJpegs, slimPicturesInBrowser } from './art-weight.mjs';
 import { mergeTuning } from './edit-merge.mjs';
 import { regenerateRequest, regenerationOf, stepAsked, stepRequest } from './creator-requests.mjs';
@@ -121,6 +124,7 @@ import {
   fallbackNotice,
   keptLines,
   MODELS_MADE_AT_ONCE,
+  cloudModelsNote,
   modelMadeLine,
   modelSlotsLine,
   nextMilestone,
@@ -364,14 +368,25 @@ function studioSlots(dir, studioId, projectId) {
   );
 }
 
+/** The slots the file `name` of the game in `dir` holds; null when it holds none to read. */
+function slotsIn(dir, name) {
+  try {
+    const { slots } = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+    return Array.isArray(slots) ? slots : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The 3D slots of the game in `dir` that are figures (`wantsRig`): a playtest draws their poses for their sheets. */
 function figureSlots(dir) {
-  for (const name of ['slots.json', 'wing.game.json'])
-    try {
-      const slots = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')).slots;
-      if (Array.isArray(slots)) return slots.filter(wantsRig).map(slot => slot.id);
-    } catch {}
-  return [];
+  const slots = slotsIn(dir, 'slots.json') ?? slotsIn(dir, 'wing.game.json') ?? [];
+  return slots.filter(wantsRig).map(slot => slot.id);
+}
+
+/** The triangles the 3D slots of the game in `dir` may have: as its agent wrote them, or as Wing kept them. */
+export function modelBudgets(dir) {
+  return { ...slotBudgets(slotsIn(dir, 'slots.json')), ...slotBudgets(slotsIn(dir, 'wing.game.json')) };
 }
 
 /**
@@ -1087,8 +1102,10 @@ export class AgentOrchestrator {
       this.studioDirs.delete(studioId);
     };
     let unwatch = () => {};
-    // The browser lent to the agent for the build (`agent-browser.mjs`), ended with it.
+    // The browser and the preview bench lent to the agent for the build (`agent-browser.mjs`, `model-look.mjs`), ended
+    // with it. Only a 3D game has models to look at.
     let lending = { close: async () => {} };
+    let looks = null;
     try {
       const prepared = prepareStudioWorkspace({
         dir,
@@ -1110,7 +1127,8 @@ export class AgentOrchestrator {
         // Rules of the creator's own run on this computer only when Wing was started with their project.
         network: picked.egs && process.env.EGS_PROJECT ? 'own' : '',
         page: Boolean(guided?.page),
-        journal: freshSessions
+        journal: freshSessions,
+        agent: cli.id
       });
       const raw = this.byok.loadRawConfig?.() || {};
       const rounds = Number.isInteger(raw.studioReviewRounds)
@@ -1126,6 +1144,7 @@ export class AgentOrchestrator {
       // anew (`progressId`) is not resumed: its folder is removed with the build.
       noteCheckpoint({
         kind: progressId ? 'regenerate' : 'create',
+        heroRound: null,
         dir,
         studioId,
         // Nothing yet, whatever an agent that was asked before this one had built.
@@ -1149,6 +1168,7 @@ export class AgentOrchestrator {
       });
       unwatch = this.watchStudio(dir, studioId);
       lending = await lendAgentBrowser(dir, { game: this.studioPage(studioId) });
+      if (mode === '3d') looks = await lendModelLook(dir);
       const outcome = await runStudio({
         dir,
         task: prepared.task,
@@ -1174,6 +1194,7 @@ export class AgentOrchestrator {
           width,
           height,
           progressId,
+          looks,
           writing:
             picked.build === 'whole'
               ? `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（整个游戏会分几步搭完，大一些的游戏可能要半小时以上）…`
@@ -1181,7 +1202,7 @@ export class AgentOrchestrator {
         })
       });
       unwatch();
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       if (!outcome.ok) {
         discard(outcome);
         return {
@@ -1214,7 +1235,7 @@ export class AgentOrchestrator {
       if (stopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       uploads.dispose();
     }
   }
@@ -1282,9 +1303,10 @@ export class AgentOrchestrator {
   /**
    * How the studio runs an agent in `dir`, played on the stage as `studioId`, and checks its work: the agent's turns,
    * the engine check (leaving out the problems in `known`, which the game had before an edit) and the playtests.
-   * Progress is reported for `progressId`, the game being changed, or a new game when null.
+   * Progress is reported for `progressId`, the game being changed, or a new game when null. `looks` is the preview bench
+   * lent for the build of a 3D game (`lendModelLook`).
    */
-  studioRunners({ cli, studioId, dir, width, height, progressId = null, writing, known = new Set() }) {
+  studioRunners({ cli, studioId, dir, width, height, progressId = null, writing, known = new Set(), looks = null }) {
     const tell = (phase, detail, extra = {}) =>
       this.reportProgress(progressId, phase, detail, { agent: cli.name, ...extra });
     const raw = this.byok.loadRawConfig?.() || {};
@@ -1293,7 +1315,12 @@ export class AgentOrchestrator {
       : STUDIO_AUTOPLAY_SECONDS;
     const model =
       cli.kind === 'model'
-        ? createModelAgent({ byok: this.byok, dir, onActivity: activity => tell('cli-activity', '', activity) })
+        ? createModelAgent({
+            byok: this.byok,
+            dir,
+            onActivity: activity => tell('cli-activity', '', activity),
+            look: looks?.look
+          })
         : null;
     // The first turn writes the plan or the change; every later one works on what Wing found, in the session it
     // continues or in one of its own.
@@ -1307,6 +1334,8 @@ export class AgentOrchestrator {
         { resume = '', images = [], label = '', guide = '', phase = resume ? 'fix' : 'build', creative = false } = {}
       ) => {
         const later = turns++ > 0;
+        // Each turn has its own pictures of models to spend.
+        looks?.turn();
         const doing = label || (resume || later ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing);
         // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
         // model and effort of the phase.
@@ -1328,23 +1357,51 @@ export class AgentOrchestrator {
           ...choice,
           // Read at every turn: a mode the creator changes while a build is paused holds for the turns after.
           sandbox: codexSandboxMode(this.byok.loadRawConfig?.()),
+          look: Boolean(looks),
           timeoutMs: turnTimeoutMs(phase, choice.effort),
           onActivity: activity => tell('cli-activity', '', activity)
         });
       },
       // Whether the agent's environment works, checked without a model before a paused build goes on.
       checkEnvironment: () => this.checkAgentEnvironment(cli, dir),
-      review: (prompt, { images = [], label = '' } = {}) => {
-        // A model reached by its API has no tools to read the folder with: it is not asked to review.
-        if (cli.kind === 'model')
-          return Promise.resolve({ ok: false, error: 'no review by a model reached by its API' });
+      // What a hero is looked at with. A model reached by its API that sees no pictures cannot judge or improve one.
+      heroBench:
+        looks && (cli.kind !== 'model' || this.byok.seesPictures())
+          ? {
+              // Wing's own pictures are not of the allowance of a turn, which begins anew.
+              look: async request => {
+                looks.turn();
+                return (await looks.look(request)).result;
+              },
+              rounds: () => heroRounds(this.byok.loadRawConfig?.()),
+              missing: findBrowser() ? '' : '这台电脑上没有找到 Edge、Chrome 或 Chromium，看不到模型的样子'
+            }
+          : null,
+      // With `folder`, the reviewer is asked of the pictures that lie there and of nothing else.
+      review: async (prompt, { images = [], label = '', folder = '' } = {}) => {
+        // A model reached by its API has no tools to read the game with: it is asked of pictures alone.
+        if (cli.kind === 'model') {
+          if (!folder) return { ok: false, error: 'no review by a model reached by its API' };
+          tell('cli', label, { turn: 'build' });
+          try {
+            const answer = await this.byok.generateMultimodalText({
+              systemPrompt: DESIGN_PARTNER_ROLE,
+              userPrompt: prompt,
+              attachments: images.map(pictureAttachment)
+            });
+            return answer?.text ? { ok: true, text: answer.text } : { ok: false, error: '没有回答' };
+          } catch (error) {
+            return { ok: false, error: String(error?.message || error).split('\n')[0] };
+          }
+        }
         const choice = agentChoice(raw, cli.id, 'review', undefined, images.length > 0);
-        tell('review', label || `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
-          turn: 'review',
+        // A look at a model while the game is built is a part of building it, and not the review of the whole game.
+        tell(folder ? 'cli' : 'review', label || `🧐 正在由${writerName(cli)}作为独立评审试玩这一版…`, {
+          turn: folder ? 'build' : 'review',
           model: choice.model || '',
           effort: choice.effort || ''
         });
-        return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, dir, {
+        return tryRunLocalAgentCli(cli.binaryPath, cli.id, prompt, folder || dir, {
           write: false,
           images,
           ...choice,
@@ -1385,6 +1442,7 @@ export class AgentOrchestrator {
             style: stylePicture(dir),
             // Its figures, whose poses are drawn for the model sheets drawn of them.
             figures: figureSlots(dir),
+            budgets: modelBudgets(dir),
             clip: clip ? { file: clip.file, poster: clip.poster, seconds: clip.seconds } : null
           });
         } finally {
@@ -1458,8 +1516,10 @@ export class AgentOrchestrator {
     const freshSessions = this.freshSessions(cli);
     this.studioDirs.set(studioId, work);
     let unwatch = () => {};
-    // The browser lent to the agent for the build (`agent-browser.mjs`), ended with it.
+    // The browser and the preview bench lent to the agent for the build (`agent-browser.mjs`, `model-look.mjs`), ended
+    // with it. Only a 3D game has models to look at.
     let lending = { close: async () => {} };
+    let looks = null;
     try {
       // The copy is the edit's own: a build Wing is closed during removes it the next time, and the game stays as it was.
       noteCheckpoint({ kind: 'edit', dir: work, studioId, projectId });
@@ -1490,7 +1550,8 @@ export class AgentOrchestrator {
         memoryBrief,
         references: images,
         pinned,
-        journal: freshSessions
+        journal: freshSessions,
+        agent: cli.id
       });
       // An edit answers for what it changes: problems the game had before it are not its to repair.
       const known = new Set((await checkProjectEngineUse(work)).problems.map(engineProblemKey));
@@ -1502,6 +1563,7 @@ export class AgentOrchestrator {
       if (!ready.ok) return { ok: false, error: ready.message, environment: ready.cause };
       unwatch = this.watchStudio(work, studioId);
       lending = await lendAgentBrowser(work, { game: this.studioPage(studioId) });
+      if (mode === '3d') looks = await lendModelLook(work);
       ended = { ok: false, error: '没有放回游戏' };
       const outcome = await runStudio({
         dir: work,
@@ -1540,11 +1602,12 @@ export class AgentOrchestrator {
           height,
           progressId: projectId,
           known,
+          looks,
           writing: `💻 正在由${writerName(cli)} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
         })
       });
       unwatch();
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       if (!outcome.ok) {
         return end({
           ok: false,
@@ -1610,7 +1673,7 @@ export class AgentOrchestrator {
       return end({ ok: false, error: '工作区出错：' + (error?.message || String(error)) });
     } finally {
       unwatch();
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       // What was asked for the milestone and what came of it stays with the game, however the work ended. That it is
       // built is written once the project's record says so too (`writeEdit`).
       if (step && ended) {
@@ -2065,9 +2128,15 @@ export class AgentOrchestrator {
             .filter(Boolean)
             .join('\n')
       : '';
-    // A 3D game's model slots wait for a 3D service; without one, their stand-ins stay what the code built.
+    // A 3D game's models stay what the code built until the creator asks a 3D service for better ones, or lets one
+    // make them unasked.
+    const filling = this.byok.modelFillingProvider?.();
     const modelsLine =
-      mode === '3d' ? modelSlotsLine(slots, this.byok.modelFillingProvider?.() || this.byok.modelCliChoice?.()) : '';
+      mode === '3d'
+        ? modelSlotsLine(slots, filling || this.byok.pick3dProvider?.() || this.byok.modelCliChoice?.(), {
+            automatic: Boolean(filling)
+          })
+        : '';
     // A character's lines wait for a voice service; without one, the game shows them as text.
     const voicesLine = voiceLinesLine(slots, this.byok.voiceProvider?.());
     // What the build found is kept with the game, for its health to show after this reply has scrolled away.
@@ -2103,6 +2172,7 @@ export class AgentOrchestrator {
         // What Wing saw of the game.
         [
           playtested,
+          heroesLine(studio?.heroes),
           reviewLine(studio?.review) || uncheckedLine(studio?.unchecked),
           testsLine(studio?.tests),
           balanceLine(studio?.tests),
@@ -2157,6 +2227,13 @@ export class AgentOrchestrator {
    */
   async adoptStudioFolder(checkpoint) {
     const dir = checkpoint?.dir;
+    // A hero's model that was being changed when Wing was closed is put back as it was.
+    if (dir) {
+      putBackOpenRound(dir, checkpoint.heroRound, () => {
+        noteCheckpoint({ heroRound: null }, { required: true, earlier: checkpoint });
+        checkpoint.heroRound = null;
+      });
+    }
     // The plan as Wing last held it: a milestone cut off in its middle may have left another.
     if (dir && checkpoint.plan) {
       holdPlan(dir, checkpoint.plan, { step: checkpoint.building || '', done: checkpoint.built || [] });
@@ -2226,6 +2303,7 @@ export class AgentOrchestrator {
     const notice = [
       `ℹ️ 这款游戏的制作中途中断了，Wing 接管了工作文件夹里已经做好的部分（计划的 ${plan.milestones.length} 步里完成了 ${plan.milestones.filter(({ title }) => built.has(title)).length} 步）。`,
       `这部分${looked ? `只${looked}，` : ''}没有试玩，也没有请评审看过。`,
+      mode === '3d' && heroRounds(this.byok?.loadRawConfig?.()) ? '接管时没有额外打磨主角模型。' : '',
       broken.length
         ? `${broken.join('、')} 中断时写坏了，读不出来，先空着；写坏的原文留在工程的 ${UNREAD_DIR} 里，搭下一步时 AI 会照着补回来。`
         : ''
@@ -2944,10 +3022,12 @@ export class AgentOrchestrator {
   }
 
   /**
-   * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center (Tripo or
-   * Meshy): each is made from its prompt, waited for and kept in `assets/`, and `onSlot` is told as each arrives. At
-   * most eight, one after another, the slots of kinds first: a slot of a kind gives its model to every thing of the
-   * kind, so eight cover the kinds of most games. Without such a service nothing is done: the models stay as the game's code builds them.
+   * Fills the model slots of a 3D game that have no model, from the cloud 3D service set up in AI Center, when the
+   * creator turned that on there (`modelFillingProvider`): each is made from its prompt, waited for and kept in
+   * `assets/`, and `onSlot` is told as each arrives. At most eight, one after another, the slots of kinds first: a slot
+   * of a kind gives its model to every thing of the kind, so eight cover the kinds of most games. With a service the
+   * creator did not let work unasked, the progress says which slots it could make and nothing is asked of it: each
+   * model costs credits and takes the place of one the code built. Without a service nothing is done either.
    * The model of a figure (`wantsRig`) is rigged and given the moves of `wing.act` when the service can; the slot keeps
    * the body it was rigged as and the names of its clips, or why it stays still. Resolves with each slot it tried, with
    * its model or why it has none.
@@ -2969,7 +3049,8 @@ export class AgentOrchestrator {
       return [];
     }
     const provider = this.byok.modelFillingProvider?.();
-    if (!provider) return [];
+    const offered = provider || this.byok.pick3dProvider?.();
+    if (!offered) return [];
     const dir = this.resolveDir(projectId);
     const slotsFile = path.join(dir, 'slots.json');
     const read = () => {
@@ -2991,12 +3072,17 @@ export class AgentOrchestrator {
         : calls.some(call => slotReached(slot.id, call))
           ? 1
           : 2;
-    const wanted = (read().slots || [])
+    const waiting = (read().slots || [])
       .filter(unclaimed)
       .map((slot, index) => ({ slot, index, rank: rank(slot) }))
       .sort((a, b) => a.rank - b.rank || a.index - b.index)
-      .map(entry => entry.slot)
-      .slice(0, MODELS_MADE_AT_ONCE);
+      .map(entry => entry.slot);
+    if (!provider) {
+      const note = cloudModelsNote(offered, waiting);
+      if (note) this.reportProgress(projectId, 'model', note);
+      return [];
+    }
+    const wanted = waiting.slice(0, MODELS_MADE_AT_ONCE);
     if (!wanted.length) return [];
     const submit = createModelBatch({
       byok: this.byok,
@@ -3010,6 +3096,8 @@ export class AgentOrchestrator {
     });
     const tried = [];
     for (const slot of wanted) {
+      // The creator may turn this off, or pick another service, while a model is being made: the rest are not paid for.
+      if (this.byok.modelFillingProvider?.() !== provider) break;
       const label = slot.label || slot.id;
       try {
         this.reportProgress(projectId, 'model', `🧊 正在用三维生成服务制作「${label}」的模型…`);

@@ -4,6 +4,7 @@
 // the code and, with a browser, plays the game and sends them pictures of it. The genes they pick are offered to the
 // creator, ranked by what the creator adopted and dismissed.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -50,7 +51,7 @@ import {
   UNREAD_DIR
 } from '../server/game-studio.mjs';
 import { gameTestFiles } from '../server/game-tests.mjs';
-import { moveFolder } from '../server/agent-orchestrator.mjs';
+import { modelBudgets, moveFolder } from '../server/agent-orchestrator.mjs';
 import { nextStepRequest, regenerateRequest, regenerationOf, stepWords } from '../server/creator-requests.mjs';
 import {
   GENES,
@@ -62,6 +63,7 @@ import {
   readGeneChoice
 } from '../server/gameplay-genes.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { MODEL_ROLE_BUDGETS } from '../server/model-check.mjs';
 import { ENGINE_DECLARATIONS } from '../server/ts-modular.mjs';
 import { reconcileSlots, slotCalls } from '../server/play-preview.mjs';
 import {
@@ -90,6 +92,7 @@ import {
   artLine,
   designLine,
   modelMadeLine,
+  cloudModelsNote,
   modelSlotsLine,
   planLines,
   planRecord,
@@ -98,6 +101,14 @@ import {
   studioProjectLine,
   wantsRig
 } from '../server/studio-replies.mjs';
+import {
+  createPlaneGeometry3D,
+  createSphereGeometry3D,
+  createStandardMaterial3D,
+  exportGlb3D,
+  Mesh3D
+} from '../vendor/egret3d/egret3d.mjs';
+import { changeDocument } from './model-lod-fixture.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
 // The commit records and engine versions these tests write go to a Wing home of their own, removed at the end.
@@ -468,7 +479,7 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   prepareStudioWorkspace({ dir, mode: '3d', brief: '一款三国题材的回合制大战略游戏，写实 3D' });
   const outline = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
   assert.match(outline, /\.wing\/studio\/art\.md/);
-  assert.doesNotMatch(outline, /m\.loft/);
+  assert.doesNotMatch(outline, /m\.mesh/);
   const task = outline + '\n' + fs.readFileSync(path.join(dir, STUDIO_DIR, 'art.md'), 'utf8');
   // A 3D game reads what its world can hold beyond play3d, and how to reach it from a play3d game.
   const engine = path.join(dir, STUDIO_DIR, 'engine');
@@ -494,22 +505,361 @@ test("a 3D game's task asks for models of kinds in its world and pictures on its
   for (const guide of [task, studioEditTask({ mode: '3d', request: 'Refine a figure' })]) {
     assert.doesNotMatch(guide, /bones\.guide\.json/);
     assert.match(guide, /finished model in code/);
-    assert.match(guide, /m\.loft\(\[\[x, y, z, rx, rz\]/);
-    assert.match(guide, /\.smooth\(60\)/);
-    assert.match(guide, /createGeometry3D/);
-    assert.match(guide, /10-composition\.png/);
-    assert.match(guide, /budget: 18000/);
-    assert.match(guide, /16 sides/);
+    // The three ways to a form are said once, and one call joins them in a model.
+    assert.equal(guide.split('**Three ways to a form.**').length, 2);
+    assert.match(guide, /Kit parts \(`src\/kit\/model3d\.ts`\) for scenery, buildings and props/);
+    assert.match(guide, /`createSdfGeometry3D`\) for creatures and soft forms/);
+    assert.match(guide, /`createGeometry3D` from arrays/);
+    assert.match(guide, /`m\.mesh\(name, geometry, \{ color, material \}\)` makes any of them/);
+    // The budgets are those the model check holds a slot to.
+    for (const [role, budget] of Object.entries(MODEL_ROLE_BUDGETS))
+      assert.match(guide, new RegExp(`\`"${role}"\`\\s+\\(${budget.toLocaleString('en-US')}`), role);
     assert.match(guide, /Math\.PI/);
-    assert.match(guide, /clearcoatTexture/);
     assert.match(guide, /toneMapping: 'aces'/);
-    assert.match(guide, /roughness: 0\.28/);
+    assert.match(guide, /standing, arms apart from\s+its body, for a 3D service to rig/);
+    assert.match(guide, /"source": "src\/models\/<id>\.ts"/);
+    // A model in code stands on its base; the box that takes its place has its middle where the slot is put.
+    assert.match(guide, /are then the middle\s+of that box: a thing on the ground needs `y` at half its height/);
+    // The kit has had curves since its fifth version, and a model may be a file.
+    assert.doesNotMatch(guide, /Do not export it|before using them|Build them with the kit/);
     assert.doesNotMatch(guide, /makes a low-poly model|give the figure a stand-in|service .*makes the finished figure/);
   }
   assert.doesNotMatch(
     studioTask({ mode: '2d', brief: 'A walk' }),
-    /m\.loft|10-composition|clearcoatTexture|Three\.js r187/
+    /m\.mesh|Three ways to a form|look\.mjs|look_at_model|createSdfGeometry3D/
   );
+});
+
+test('each agent is told its own way to look at a model and to run programs, and no other', t => {
+  const ways = {
+    codex: /node \.wing\/studio\/look\.mjs src\/models\/<file>\.ts/,
+    claude: /Your tool `look_at_model`/,
+    model: /Your action `look`/
+  };
+  for (const agent of Object.keys(ways)) {
+    const dir = tempDir(t, 'studio-agent-' + agent);
+    prepareStudioWorkspace({ dir, mode: '3d', brief: '在海岛上探险', agent });
+    const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
+    const made = [read('AGENTS.md'), read(path.join(STUDIO_DIR, 'art.md'))].join('\n');
+    for (const task of [made, studioEditTask({ mode: '3d', request: '把船做得更真实', agent })]) {
+      for (const [name, way] of Object.entries(ways)) assert.equal(way.test(task), name === agent, agent + ': ' + name);
+      // The lent browser is a program an agent starts from its shell.
+      const shell = agent === 'codex';
+      assert.equal(task.includes(USE_THE_LENT_BROWSER), shell, agent);
+      assert.equal(task.includes(STOP_WHAT_YOU_START), shell, agent);
+      assert.equal(/You cannot run programs here/.test(task), !shell, agent);
+    }
+    assert.doesNotMatch(studioTask({ mode: '2d', brief: 'A walk', agent }), /look\.mjs|look_at_model|action `look`/);
+  }
+});
+
+/** A finished module of a model, and the file an agent exported from it into the slot `boat`. */
+function exportedBoat(dir, slot = {}, geometry = createSphereGeometry3D({ radius: 1 })) {
+  for (const name of ['src/models', 'assets']) fs.mkdirSync(path.join(dir, name), { recursive: true });
+  const main = "wingPlay3d({ setup(game, wing) { wing.slot3d('boat', { width: 2, height: 2, depth: 2 }); } });\n";
+  fs.writeFileSync(path.join(dir, 'src', 'main.ts'), main);
+  fs.writeFileSync(path.join(dir, 'src', 'models', 'boat.ts'), 'export const boat = 1;\n');
+  fs.writeFileSync(path.join(dir, 'assets', 'boat.glb'), exportGlb3D(new Mesh3D(geometry, createStandardMaterial3D())));
+  const declare = change =>
+    fs.writeFileSync(
+      path.join(dir, 'wing.game.json'),
+      JSON.stringify({
+        title: '小船',
+        slots: [
+          {
+            id: 'boat',
+            kind: 'model3d',
+            label: '船',
+            prompt: '褪色的木船，铁皮包角',
+            file: 'assets/boat.glb',
+            source: 'src/models/boat.ts',
+            ...slot,
+            ...change
+          }
+        ]
+      })
+    );
+  declare();
+  return declare;
+}
+
+test('a 3D slot shows the .glb its agent exported, and keeps its role, budget and source', async t => {
+  const dir = tempDir(t, 'studio-exported');
+  exportedBoat(dir, { file: './assets/boat.glb', role: 'hero', budget: 12000 });
+  assert.equal(readStudioResult(dir).spec.slots[0].file, 'assets/boat.glb');
+  const [slot] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+  assert.equal(slot.url, '/games-live/studio-boat/assets/boat.glb');
+  assert.deepEqual([slot.role, slot.budget, slot.source], ['hero', 12000, 'src/models/boat.ts']);
+  const digest = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(dir, 'src/models/boat.ts')))
+    .digest('hex');
+  assert.deepEqual(slot.exported, { file: 'assets/boat.glb', source: digest });
+  assert.deepEqual(modelBudgets(dir), { boat: 12000 });
+  assert.deepEqual(slotProblems(dir), []);
+  // Some agents call the kind of a slot its `type`.
+  exportedBoat(dir, { kind: undefined, type: 'model3d', role: 'hero' });
+  assert.equal((await settleStudioArt(dir, { previewId: 'studio-boat' }))[0].url, slot.url);
+  assert.deepEqual(modelBudgets(dir), { boat: 18000 });
+
+  // Only a 3D slot shows a model, and a model the creator chose stands before the agent's file.
+  exportedBoat(dir, { kind: 'sprite2d' });
+  assert.equal(readStudioResult(dir).spec.slots[0].file, undefined);
+  assert.equal((await settleStudioArt(dir, { previewId: 'studio-boat' }))[0].url, null);
+  exportedBoat(dir, { glbUrl: 'https://example.invalid/boat.glb' });
+  const [chosen] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+  assert.deepEqual([chosen.url, chosen.exported], [null, undefined]);
+  assert.deepEqual(slotProblems(dir), []);
+});
+
+test('a role, a budget or a model file Wing cannot use is named to the agent, and the slot shows its code', async t => {
+  const dir = tempDir(t, 'studio-bad-export');
+  const declare = exportedBoat(dir);
+  const shown = async change => {
+    declare(change);
+    const [slot] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+    const problems = slotProblems(dir);
+    assert.equal(problems.length, 1, problems.join('\n'));
+    return { url: slot.url, problem: problems[0] };
+  };
+  assert.match((await shown({ role: 'boss' })).problem, /`role` that is none of hero, figure, prop, scenery/);
+  assert.match((await shown({ role: 'toString' })).problem, /`role` that is none of/);
+  for (const budget of [0, -5, '9000', null])
+    assert.match((await shown({ budget })).problem, /`boat` has a `budget` that is no number of triangles/);
+
+  fs.writeFileSync(path.join(dir, 'assets', 'broken.glb'), 'glTF, or so it says');
+  fs.writeFileSync(
+    path.join(dir, 'assets', 'truncated.glb'),
+    fs.readFileSync(path.join(dir, 'assets/boat.glb')).subarray(0, 300)
+  );
+  // 201 by 500 squares of two triangles.
+  const heavy = createPlaneGeometry3D({ width: 1, height: 1, widthSegments: 201, heightSegments: 500 });
+  fs.writeFileSync(path.join(dir, 'assets', 'heavy.glb'), exportGlb3D(new Mesh3D(heavy, createStandardMaterial3D())));
+  fs.writeFileSync(path.join(dir, 'outside.glb'), fs.readFileSync(path.join(dir, 'assets/boat.glb')));
+  for (const [file, why] of Object.entries({
+    'assets/none.glb': /names the file `assets\/none\.glb`, which is not there\. Export it again/,
+    'assets/broken.glb': /which cannot be read as a \.glb/,
+    'assets/truncated.glb': /which is no glTF 2\.0 \.glb with a mesh/,
+    'assets/heavy.glb': /which has 201,000 triangles, and Wing takes at most 200,000/,
+    '../outside.glb': /which is no \.glb in `assets\/`/,
+    'assets/boat.obj': /which is no \.glb in `assets\/`/
+  })) {
+    const { url, problem } = await shown({ file });
+    assert.equal(url, null, file);
+    assert.match(problem, why);
+  }
+  const source = await shown({ source: 'src/models/raft.ts' });
+  assert.match(source.problem, /names the source `src\/models\/raft\.ts`, which is no module of the game/);
+  assert.equal(source.url, '/games-live/studio-boat/assets/boat.glb');
+});
+
+test('a model file spends its triangle budget on every instance, including one placed only by scale', async t => {
+  const dir = tempDir(t, 'studio-instanced');
+  exportedBoat(dir);
+  const plane = createPlaneGeometry3D({ width: 1, height: 1, widthSegments: 100, heightSegments: 100 });
+  const source = Buffer.from(exportGlb3D(new Mesh3D(plane, createStandardMaterial3D())));
+  const show = async (counts, extra = []) => {
+    const bytes = changeDocument(source, doc => {
+      const attributes = {};
+      const position = doc.meshes[0].primitives[0].attributes.POSITION;
+      for (const [mode, count] of extra) {
+        const index = doc.accessors.push({ ...doc.accessors[position], count }) - 1;
+        doc.meshes[0].primitives.push({ mode, attributes: { POSITION: index } });
+      }
+      for (const [name, count] of Object.entries(counts)) {
+        // Reuse the first few vectors of the plane as per-instance attributes.
+        const { bufferView, byteOffset, componentType, type } = doc.accessors[position];
+        attributes[name] = doc.accessors.push({ bufferView, byteOffset, componentType, type, count }) - 1;
+      }
+      doc.extensionsUsed = ['EXT_mesh_gpu_instancing'];
+      doc.nodes[0].extensions = { EXT_mesh_gpu_instancing: { attributes } };
+    });
+    fs.writeFileSync(path.join(dir, 'assets/boat.glb'), bytes);
+    const [slot] = await settleStudioArt(dir, { previewId: 'studio-boat' });
+    return slot.url;
+  };
+  assert.equal(await show({ TRANSLATION: 10, SCALE: 10 }), '/games-live/studio-boat/assets/boat.glb');
+  for (const counts of [{ TRANSLATION: 11 }, { SCALE: 11 }]) {
+    assert.equal(await show(counts), null);
+    assert.match(slotProblems(dir).join('\n'), /which has 220,000 triangles, and Wing takes at most 200,000/);
+  }
+  assert.equal(await show({ TRANSLATION: 10, SCALE: 11 }), null);
+  // No strip or fan of one corner can offset even a single triangle.
+  for (const mode of [5, 6]) {
+    assert.equal(
+      await show({ TRANSLATION: 10 }, [
+        [4, 3],
+        [mode, 1]
+      ]),
+      null
+    );
+    assert.match(slotProblems(dir).join('\n'), /200,010 triangles/);
+  }
+  assert.equal(await show({ TRANSLATION: 10 }, [[4, -3]]), null);
+});
+
+test('a model file that fell behind its module is asked for again, in the build and in a later edit', async t => {
+  const dir = tempDir(t, 'studio-stale-export');
+  const copy = tempDir(t, 'studio-stale-export-copy');
+  exportedBoat(dir);
+  const settle = (at = dir, previewId = 'boats') => settleStudioArt(at, { previewId });
+  const later = (at, name, bytes, seconds) => {
+    const file = path.join(at, name);
+    fs.writeFileSync(file, bytes);
+    const when = Date.now() / 1000 + seconds;
+    fs.utimesSync(file, when, when);
+  };
+  const behind =
+    /`src\/models\/boat\.ts` has changed since `assets\/boat\.glb` was exported from it, and the slot `boat`/;
+  await settle();
+  assert.deepEqual(slotProblems(dir), []);
+
+  later(dir, 'src/models/boat.ts', 'export const boat = 2;\n', 60);
+  await settle();
+  assert.equal(slotProblems(dir).length, 1);
+  assert.match(slotProblems(dir)[0], behind);
+  // Put back as it was, it is the module the file was made from.
+  later(dir, 'src/models/boat.ts', 'export const boat = 1;\n', 90);
+  await settle();
+  assert.deepEqual(slotProblems(dir), []);
+  later(dir, 'src/models/boat.ts', 'export const boat = 2;\n', 120);
+  later(dir, 'assets/boat.glb', fs.readFileSync(path.join(dir, 'assets/boat.glb')), 150);
+  const slots = await settle();
+  assert.deepEqual(slotProblems(dir), []);
+
+  // An edit works on a copy whose files are all new; what was exported from what stays known there.
+  fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify({ id: 'boats', mode: '3d', revision: 1 }));
+  const edit = to =>
+    prepareStudioEdit({
+      dir: to,
+      source: dir,
+      previewId: 'copy',
+      projectId: 'boats',
+      mode: '3d',
+      request: '加一盏灯',
+      slots
+    });
+  await edit(copy);
+  const [listed] = JSON.parse(fs.readFileSync(path.join(copy, 'wing.game.json'), 'utf8')).slots;
+  assert.deepEqual(
+    [listed.file, listed.source, listed.url, listed.exported],
+    ['assets/boat.glb', 'src/models/boat.ts', undefined, undefined]
+  );
+  const [kept] = JSON.parse(fs.readFileSync(path.join(copy, 'slots.json'), 'utf8')).slots;
+  assert.equal(kept.url, '/games-live/copy/assets/boat.glb');
+  assert.deepEqual(slotProblems(copy), []);
+  later(copy, 'src/models/boat.ts', 'export const boat = 3;\n', 180);
+  await settle(copy, 'copy');
+  assert.match(slotProblems(copy).join('\n'), behind);
+  const applied = applyStudioEdit({ dir: copy, target: dir, previewId: 'copy', projectId: 'boats' });
+  assert.equal(applied.slots[0].url, '/games-live/boats/assets/boat.glb');
+
+  // A model the creator put in the slot was made from no module of the game.
+  const upload = tempDir(t, 'studio-stale-export-upload');
+  fs.copyFileSync(path.join(dir, 'assets/boat.glb'), path.join(dir, 'assets/boat-upload-1.glb'));
+  Object.assign(slots[0], { url: '/games-live/boats/assets/boat-upload-1.glb', file: 'assets/boat-upload-1.glb' });
+  await edit(upload);
+  const [chosen] = JSON.parse(fs.readFileSync(path.join(upload, 'wing.game.json'), 'utf8')).slots;
+  assert.deepEqual([chosen.url, chosen.source, chosen.exported], [slots[0].url, undefined, undefined]);
+  assert.deepEqual(slotProblems(upload), []);
+});
+
+test('a model file a later turn left behind its module is asked for again before Wing plays the game', async t => {
+  const dir = tempDir(t, 'studio-behind-in-build');
+  exportedBoat(dir);
+  let now = Date.now() / 1000;
+  const write = (name, bytes) => {
+    fs.writeFileSync(path.join(dir, name), bytes);
+    now += 60;
+    fs.utimesSync(path.join(dir, name), now, now);
+  };
+  const file = fs.readFileSync(path.join(dir, 'assets/boat.glb'));
+  await settleStudioArt(dir, { previewId: 'boats' });
+  const asked = [];
+  /** An edit played twice, the agent changing the boat after each playtest: the turns that asked for its file. */
+  const studio = async exporting => {
+    asked.length = 0;
+    const outcome = await runStudio({
+      dir,
+      task: 'edit',
+      kind: 'codex',
+      run: async prompt => {
+        asked.push(prompt.split('\n')[0].slice(0, 21));
+        if (/export it again/.test(prompt)) {
+          if (exporting) write('assets/boat.glb', file);
+        } else write('src/models/boat.ts', `export const boat = ${now};\n`);
+        return { ok: true, text: '好了', session: 's' };
+      },
+      checkEngine: async () => ({ problems: [], checked: true }),
+      playtest: async () => ({ shots: [], errors: [] }),
+      previewId: 'boats',
+      rounds: 2,
+      edit: true
+    });
+    assert.equal(outcome.ok, true, outcome.error);
+  };
+  const [again, first, second] = ['Wing could not match ', 'PLAYTEST, round 1. Wi', 'PLAYTEST, round 2. Wi'];
+  await studio(true);
+  assert.deepEqual(asked, ['edit', again, first, again, second, again]);
+  assert.deepEqual(slotProblems(dir), []);
+  // An agent that leaves the file as it is is asked once, and once more when it is next at work on the game.
+  await studio(false);
+  assert.deepEqual(asked, ['edit', again, first, second]);
+  assert.equal(slotProblems(dir).length, 1);
+  await studio(false);
+  assert.deepEqual(asked, ['edit', again, first, second]);
+});
+
+test('a module written with a byte order mark is still the one its model file was exported from', async t => {
+  const dir = tempDir(t, 'studio-export-bom');
+  exportedBoat(dir);
+  const module = path.join(dir, 'src/models/boat.ts');
+  fs.writeFileSync(module, '\uFEFFexport const boat = 1;\n');
+  const before = Date.now() / 1000 - 60;
+  fs.utimesSync(module, before, before);
+  // As each turn ends: Wing takes the mark away, then settles the slots.
+  stripByteOrderMarks(dir);
+  await settleStudioArt(dir, { previewId: 'boats' });
+  assert.deepEqual(slotProblems(dir), []);
+});
+
+test('restoring the default of a slot brings back the file its agent exported, as its code has no model', async t => {
+  const wing = await startWing(t);
+  const dir = path.join(wing.gamesRoot, 'boats');
+  exportedBoat(dir);
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'boats', title: '小船', mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  const [made] = await settleStudioArt(dir, { previewId: 'boats' });
+  const upload = async body => {
+    const answer = await wing.call('/api/projects/boats/slots/boat/upload', body);
+    assert.equal(answer.status, 200, JSON.stringify(answer));
+    return answer.slots[0];
+  };
+  const glb = fs.readFileSync(path.join(dir, 'assets/boat.glb')).toString('base64');
+  const chosen = await upload({ fileName: 'raft.glb', dataUrl: 'data:model/gltf-binary;base64,' + glb });
+  assert.match(chosen.url, /boat-upload-\d+\.glb$/);
+  // An edit made while the creator's model stands there still knows the file.
+  const copy = tempDir(t, 'studio-restore-copy');
+  await prepareStudioEdit({
+    dir: copy,
+    source: dir,
+    previewId: 'copy',
+    projectId: 'boats',
+    mode: '3d',
+    request: '加一盏灯',
+    slots: [chosen]
+  });
+  const { slots } = applyStudioEdit({ dir: copy, target: dir, previewId: 'copy', projectId: 'boats' });
+  assert.equal(slots[0].url, chosen.url);
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots }));
+  const restored = await upload({ clear: true });
+  assert.deepEqual([restored.url, restored.file], ['/games-live/boats/assets/boat.glb', 'assets/boat.glb']);
+  assert.deepEqual(restored.exported, made.exported);
+  // Without the file there is nothing to bring back.
+  fs.rmSync(path.join(dir, 'assets/boat.glb'));
+  assert.equal((await upload({ clear: true })).url, null);
 });
 
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {
@@ -1684,10 +2034,12 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   // Fresh sessions are off until they are asked for; the consistency review runs after a whole build.
   const first = (await wing.call('/api/byok')).byokStatus.studio;
   assert.equal(first.freshSessions, false);
+  assert.equal(first.heroRounds, 0);
   assert.equal(first.consistencyReview, 'whole');
   const saved = await wing.call('/api/byok', {
     studio: false,
     studioReviewRounds: 3,
+    studioHeroRounds: 1,
     studioAutoplaySeconds: 40,
     studioFreshSessions: true,
     studioConsistencyReview: 'all'
@@ -1697,6 +2049,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   assert.deepEqual(studio, {
     on: false,
     reviewRounds: 3,
+    heroRounds: 1,
     autoplaySeconds: 40,
     freshSessions: true,
     stallMinutes: 20,
@@ -1709,6 +2062,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   const bounded = await wing.call('/api/byok', {
     studio: true,
     studioReviewRounds: 9,
+    studioHeroRounds: 9,
     studioAutoplaySeconds: 600,
     studioStallMinutes: 999,
     codexSandbox: 'unelevated',
@@ -1718,6 +2072,7 @@ test('AI Center keeps the studio settings, and a playtest picture is made small 
   assert.deepEqual(held, {
     on: true,
     reviewRounds: 4,
+    heroRounds: 2,
     autoplaySeconds: 60,
     freshSessions: true,
     stallMinutes: 240,
@@ -1953,9 +2308,10 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
     'GET /model.glb': glbWithClips(),
     'GET /animated.glb': glbWithClips(moves)
   });
-  // Settings an earlier Wing saved: the v2 address and a model Tripo retired.
+  // Settings an earlier Wing saved: the v2 address and a model Tripo retired. The creator lets Tripo work unasked.
   const wing = await startWing(t, {
     preferred3dProvider: 'tripo',
+    autoFill3dModels: true,
     tripo: { apiKey: 'test-key', baseUrl: tripo.base, model3d: 'v2.5-20250123' }
   });
   // The new-game window hears which service will make a new 3D game's models; one Wing cannot follow is none.
@@ -2019,6 +2375,83 @@ test("a 3D game's empty model slots are made by the cloud 3D service, its figure
   assert.ok(progress.includes('🦴「骑士」的模型绑好了骨骼，带 4 段动作：Idle、Walk、Slash、Jump'));
   // A slot with its model is not made again.
   assert.deepEqual(await wing.app.orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
+});
+
+test("with a 3D service's key alone a game's models wait, and a click in the art panel makes one with any service", async t => {
+  // Settings of a creator who had a key before the choice existed: nothing says Wing may spend its credits unasked.
+  const services = ['tripo', 'meshy', 'hunyuan3d', 'rodin'];
+  const wing = await startWing(t, {
+    preferred3dProvider: 'auto',
+    ...Object.fromEntries(services.map(id => [id, { apiKey: 'test-key', baseUrl: 'http://127.0.0.1:9' }]))
+  });
+  const dir = knightGame(wing);
+  const file = path.join(dir, 'slots.json');
+  const { byok, orchestrator } = wing.app;
+  const made = [];
+  byok.modelService = id => ({
+    make: async () => {
+      made.push(id);
+      return `${id}-task`;
+    }
+  });
+  byok.awaitModelTask = async ({ projectDir, slotId }) => {
+    fs.mkdirSync(path.join(projectDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(projectDir, 'assets', 'model.glb'), glbWithClips());
+    return { glbUrl: `/games-live/${slotId}/assets/model.glb` };
+  };
+  const progress = [];
+  orchestrator.reportProgress = (_, stage, text) => progress.push([stage, text]);
+
+  const before = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(await orchestrator.fillModelSlots('knight-3d', { pollMs: 10 }), []);
+  assert.deepEqual(made, [], 'nothing is asked of the service');
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'and the game stays as the code built it');
+  // The creator hears which slots could be made, the city every city shares first, by which service, and where.
+  assert.equal(progress.length, 1);
+  assert.equal(progress[0][0], 'model');
+  assert.match(
+    progress[0][1],
+    /可以用 Tripo 做 3 个模型槽位：「城池」「骑士」「旗」。.*美术面板逐个点「生成 3D 模型」.*「自动生成 3D 模型」/
+  );
+  const status = (await wing.call('/api/byok')).byokStatus;
+  assert.equal(status.autoFill3dModels, false);
+  assert.deepEqual(status.modelService, { id: 'tripo', name: 'Tripo 3D' });
+
+  // The click is now the way to a model: for the service of the route, and for each service the slot may pick.
+  const settled = async provider => {
+    for (let i = 0; i < 200; i++) {
+      const slot = JSON.parse(fs.readFileSync(file, 'utf8')).slots.find(entry => entry.id === 'hero');
+      if (slot.glbUrl && !slot.taskId) return slot;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return assert.fail(`no model from ${provider}`);
+  };
+  for (const provider of [undefined, ...services]) {
+    const answer = await wing.call('/api/projects/knight-3d/slots/hero/generate', provider ? { provider } : {});
+    assert.equal(answer.taskId, `${provider || 'tripo'}-task`, JSON.stringify(answer));
+    assert.match((await settled(provider)).glbUrl, /^\/games-live\/knight-3d\/assets\/hero-\d+\.glb$/);
+    // As the panel's「还原默认」does: the code's own model is back, and the slot waits again.
+    const cleared = await wing.call('/api/projects/knight-3d/slots/hero/upload', { clear: true });
+    assert.equal(cleared.status, 200, JSON.stringify(cleared));
+  }
+  assert.deepEqual(made, ['tripo', ...services]);
+  progress.length = 0;
+
+  // Turned on in AI Center, the service makes the models unasked; turned off meanwhile, the rest are not paid for.
+  await wing.call('/api/byok', { autoFill3dModels: true });
+  assert.match(orchestrator.byok.getPublicStatus().omniPlan.tasks.model3d.badge, /自动生成/);
+  made.length = 0;
+  const wait = byok.awaitModelTask;
+  byok.awaitModelTask = async options => {
+    await wing.call('/api/byok', { autoFill3dModels: false });
+    return wait(options);
+  };
+  const tried = await orchestrator.fillModelSlots('knight-3d', { pollMs: 10 });
+  assert.deepEqual(
+    tried.map(entry => entry.id),
+    ['city']
+  );
+  assert.deepEqual(made, ['tripo']);
 });
 
 test("a game's lines are voiced after it is made, and a line the code says without its words is told", async t => {
@@ -2107,6 +2540,7 @@ test('Meshy rigs a figure as a biped with five moves of its library, and a model
   });
   const wing = await startWing(t, {
     preferred3dProvider: 'meshy',
+    autoFill3dModels: true,
     meshy: { apiKey: 'test-key', baseUrl: meshy.base, model3d: 'meshy-5' }
   });
   const dir = knightGame(wing);
@@ -2461,8 +2895,9 @@ test('a model that opens a picture as text is told that it is one', async t => {
   const dir = tempDir(t, 'model-reads');
   fs.writeFileSync(path.join(dir, 'look.png'), Buffer.alloc(40_000, 0xe9));
   fs.writeFileSync(path.join(dir, 'lamp.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-  assert.match(performAction(dir, { action: 'read', path: 'look.png' }), /^### read look\.png\nA picture, and no text/);
-  assert.match(performAction(dir, { action: 'read', path: 'lamp.svg' }), /<svg /);
+  const read = path => performAction(dir, { action: 'read', path });
+  assert.match(await read('look.png'), /^### read look\.png\nA picture, and no text/);
+  assert.match(await read('lamp.svg'), /<svg /);
 });
 
 test('a long model session sends its earlier files by name, to be read again, and keeps the request whole', async t => {
@@ -3994,7 +4429,7 @@ test('the reply numbers every step, says which systems come later, and tells of 
     { id: 'rock', kind: 'model3d', url: '/games-live/g/assets/rock.glb' }
   ];
   assert.equal(
-    modelSlotsLine(models, 'tripo'),
+    modelSlotsLine(models, 'tripo', { automatic: true }),
     '- **3D 模型**：2 个模型槽位，接下来用 Tripo 按描述生成其中最多 8 个，先做同一类东西共用的槽位；其中 1 个是人物或动物，Tripo 能绑骨骼的会再配上待机、行走、攻击、受击、倒下的动作'
   );
   assert.match(
@@ -4003,14 +4438,34 @@ test('the reply numbers every step, says which systems come later, and tells of 
   );
   // Tencent's and Hyper3D's models are made, not rigged.
   assert.equal(
-    modelSlotsLine(models, 'rodin'),
+    modelSlotsLine(models, 'rodin', { automatic: true }),
     '- **3D 模型**：2 个模型槽位，接下来用 Rodin 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
   );
-  assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
+  assert.equal(modelSlotsLine(models.slice(2), 'meshy', { automatic: true }), '');
   assert.equal(
-    modelSlotsLine([{ id: 'city', kind: 'model3d' }], 'meshy'),
+    modelSlotsLine([{ id: 'city', kind: 'model3d' }], 'meshy', { automatic: true }),
     '- **3D 模型**：1 个模型槽位，接下来用 Meshy 按描述生成其中最多 8 个，先做同一类东西共用的槽位'
   );
+  // Unless the creator let the service work unasked, the reply says which slots it could make and waits for a click.
+  assert.equal(
+    modelSlotsLine(models, 'tripo'),
+    '- **3D 模型**：2 个模型槽位现在是 AI 在代码里建的模型：「hero」「city」。已配置 Tripo，为免自动扣点、换掉这些模型，不会自动去做：在美术面板逐个点「生成 3D 模型」，它会按描述生成；其中 1 个是人物或动物，Tripo 能绑骨骼的会再配上动作'
+  );
+  assert.match(modelSlotsLine(models, 'rodin'), /已配置 Rodin.*它会按描述生成$/);
+  assert.equal(modelSlotsLine(models.slice(2), 'meshy'), '');
+  // Ten slots, one with a name as long as a paragraph: eight are named, briefly.
+  const many = Array.from({ length: 10 }, (_, i) => ({
+    id: `m${i}`,
+    label: i ? '' : '塔\n'.repeat(99),
+    kind: 'model3d'
+  }));
+  const note = cloudModelsNote('hunyuan3d', many);
+  assert.match(
+    note,
+    /可以用 腾讯混元 3D 做 10 个模型槽位：「塔 [塔 ]+…」「m1」「m2」「m3」「m4」「m5」「m6」「m7」等。/
+  );
+  assert.ok(note.length < 300, note);
+  assert.equal(cloudModelsNote('tripo', []), '');
 });
 
 test('a figure is rigged as the game declares it or as its name says, and the creator hears what its model can do', () => {

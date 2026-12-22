@@ -43,6 +43,15 @@ const TEMPORARY_TAIL = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export const ASIDE_NAME = /^(.+)\.corrupt-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{8}$/;
 /** How long a change waits for another process that holds the same file's lock before it gives up (`FILE_BUSY`). */
 export const LOCK_WAIT_MS = 5000;
+/**
+ * Turns at a lock. No queue stands behind it: a process that changes a file again and again lets the lock go for a
+ * moment between two changes, and one that waits has to look in that moment. It looks every `LOCK_PAUSE_MS` (Windows
+ * makes about 16 of it), and a thread that has kept taking one lock for `LOCK_TURN_MS` leaves it alone for
+ * `LOCK_YIELD_MS`, long enough to be looked at.
+ */
+const LOCK_PAUSE_MS = 2;
+const LOCK_TURN_MS = 200;
+const LOCK_YIELD_MS = 40;
 /** SQLite's answers when another connection holds the database: `SQLITE_BUSY` and `SQLITE_LOCKED`. */
 const SQLITE_HELD = new Set([5, 6]);
 
@@ -50,6 +59,8 @@ const listeners = new Set();
 const swept = new Set();
 /** The locks this thread holds, by their file, each marked while a section of `withFileLock` runs inside it. */
 const locksHeld = new Map();
+/** The lock this thread let go last, when, and since when it had been taking that one without a break. */
+let lastTurn = { key: '', at: 0, since: 0 };
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 function pause(ms) {
@@ -72,17 +83,33 @@ function busy(file, cause, here = false) {
  * file is made when it is absent and never removed here; it holds no data. Waits up to `wait` milliseconds while another
  * process holds the lock, then throws `FILE_BUSY` (naming `file`, by default the lock itself); while an operation of
  * this thread holds it, throws `FILE_BUSY` with `here: true` at once, as waiting would only block the thread that would
- * let it go. This process must not open the lock file in any other way: on POSIX, closing any handle of a file lets go
- * of every lock the process holds on it.
+ * let it go. A thread that takes one lock again and again pauses now and then, so that another process gets its turn.
+ * This process must not open the lock file in any other way: on POSIX, closing any handle of a file lets go of every
+ * lock the process holds on it.
  */
 export function takeFileLock(lockFile, { wait = LOCK_WAIT_MS, file = lockFile } = {}) {
   const key = path.resolve(lockFile);
   if (locksHeld.has(key)) throw busy(file, undefined, true);
   fs.mkdirSync(path.dirname(key), { recursive: true });
+  const asked = performance.now();
+  let since = lastTurn.key === key && asked - lastTurn.at < LOCK_YIELD_MS ? lastTurn.since : asked;
+  if (wait > 0 && asked - since > LOCK_TURN_MS) {
+    pause(LOCK_YIELD_MS);
+    since = performance.now();
+  }
+  const until = performance.now() + wait;
   let db;
   try {
-    db = new DatabaseSync(key, { timeout: Math.max(0, Math.floor(wait)) });
-    db.exec('BEGIN EXCLUSIVE');
+    db = new DatabaseSync(key, { timeout: 0 });
+    for (;;) {
+      try {
+        db.exec('BEGIN EXCLUSIVE');
+        break;
+      } catch (error) {
+        if (!SQLITE_HELD.has(error?.errcode) || performance.now() >= until) throw error;
+        pause(LOCK_PAUSE_MS);
+      }
+    }
   } catch (error) {
     try {
       db?.close();
@@ -105,6 +132,7 @@ export function takeFileLock(lockFile, { wait = LOCK_WAIT_MS, file = lockFile } 
     } catch {
       /* The lock goes with the process at the latest. */
     }
+    lastTurn = { key, at: performance.now(), since };
   };
 }
 

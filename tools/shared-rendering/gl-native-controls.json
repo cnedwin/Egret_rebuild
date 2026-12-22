@@ -153,12 +153,12 @@
     "implementation": "Declare the vertex color varying of the World3D WebGL2 material shader flat in both stages, where the one builder assembles them, so every fragment of a triangle takes the provoking vertex color instead of the barycentric blend. GLSL ES 3.00 requires the two declarations to match. A WebGL2 context takes the last vertex as provoking, not the first as the WebGPU control does; vertices 0 and 2 of the near triangle share red code 32, so the assigned red witness and its margin of 91 hold either way.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 39984,
-      "sha256": "3f153abc7513adac6d143f2911985c9e6c9943d2ea1a572465faa98fe6a33c13"
+      "bytes": 46698,
+      "sha256": "b69773f75798cb02baa7902f715fe38ba3e43ace7fd6c57f4439768533038257"
     },
     "changed": {
-      "bytes": 40104,
-      "sha256": "72c6203233a9330793a7cb33328ddea8fc5dac3602cf92f1f4f8cbf973850558"
+      "bytes": 46818,
+      "sha256": "3de8324e3ab2c24110abb90b4ea4e5d534461a0440fb97b3f331b6eb7b7c737a"
     }
   },
   {
@@ -194,12 +194,12 @@
       "model": "The original A00 red point (52,8) reads transparent-clear top-left row247 if native bottom-left rows are not normalized; all A00 rectangles occupy y=[0,16)."
     },
     "original": {
-      "bytes": 129948,
-      "sha256": "19f338f06e8ccc080a9145fff9e914870b7c0c3225c9fbbef68a43e234b11391"
+      "bytes": 130015,
+      "sha256": "661b63bec48d160743cc79abb87d41c6b866470020f5fc6b67113ef522338aae"
     },
     "changed": {
-      "bytes": 129927,
-      "sha256": "45e33971fea8d39e57d4cc10fcae3a57934e33fe3f1b22b3203ae3ce68f2ff53"
+      "bytes": 129994,
+      "sha256": "ee73cedcba3d18f3fdd21067bf18239da7d0c683d929f471fd9d0bcd47f50720"
     }
   },
   {

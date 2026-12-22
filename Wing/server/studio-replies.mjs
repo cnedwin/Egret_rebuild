@@ -8,6 +8,7 @@ import { balanceLine, testsLine } from './game-tests.mjs';
 import { readinessLine } from './commercial-readiness.mjs';
 import { reviewLine } from './game-review.mjs';
 import { consistencyLine } from './game-quality.mjs';
+import { heroesLine } from './model-heroes.mjs';
 import { feelIsThin } from './playtest.mjs';
 import { uiPart } from './ui-design.mjs';
 import { readStudioPlan } from './game-studio.mjs';
@@ -256,13 +257,24 @@ const MODEL_SERVICES = {
   'meshy-cli': 'Meshy CLI'
 };
 
+/** The slots of `waiting` by the names the art panel shows, as many as Wing makes at once. */
+function slotNames(waiting) {
+  const names = waiting.slice(0, MODELS_MADE_AT_ONCE).map(slot => {
+    const name = String(slot.label || slot.id)
+      .replace(/\s+/g, ' ')
+      .trim();
+    return `「${name.length > 24 ? name.slice(0, 24) + '…' : name}」`;
+  });
+  return names.join('') + (waiting.length > names.length ? '等' : '');
+}
+
 /**
- * What the reply says of a 3D game's model slots that have no model yet: that `service` (`tripo`, `meshy`,
- * `hunyuan3d` or `rodin`) makes them next, and that Tripo and Meshy rig the figures among them with the moves of
- * `wing.act`; or that they stand in as shapes the code built until the creator picks a service. Empty when every slot
- * has its model.
+ * What the reply says of a 3D game's model slots that have no model yet: which of them `service` (`tripo`, `meshy`,
+ * `hunyuan3d` or `rodin`) could make, that it waits for the creator's click in the art panel, and that Tripo and Meshy
+ * rig the figures among them with the moves of `wing.act`. With `automatic`, as the creator may choose in AI Center,
+ * the service makes them next. Without a service they stay as the code built them. Empty when every slot has its model.
  */
-export function modelSlotsLine(slots = [], service = null) {
+export function modelSlotsLine(slots = [], service = null, { automatic = false } = {}) {
   const waiting = slots.filter(waitsForModel);
   if (!waiting.length) return '';
   const figures = waiting.filter(wantsRig).length;
@@ -270,6 +282,12 @@ export function modelSlotsLine(slots = [], service = null) {
   // A command-line tool spends the creator's own credits a slot at a time, when they ask in the art panel.
   if (/-cli$/.test(String(service)))
     return `- **3D 模型**：${waiting.length} 个模型槽位现在是 AI 在代码里建的模型；已选 ${name}，为免自动扣点不会自动去做：在美术面板逐个点「生成 3D 模型」，它会照游戏里这个模型的正面和背面来做`;
+  if (service && !automatic)
+    return `- **3D 模型**：${waiting.length} 个模型槽位现在是 AI 在代码里建的模型：${slotNames(waiting)}。已配置 ${name}，为免自动扣点、换掉这些模型，不会自动去做：在美术面板逐个点「生成 3D 模型」，它会按描述生成${
+      figures && ['tripo', 'meshy'].includes(service)
+        ? `；其中 ${figures} 个是人物或动物，${name} 能绑骨骼的会再配上动作`
+        : ''
+    }`;
   return service
     ? `- **3D 模型**：${waiting.length} 个模型槽位，接下来用 ${name} 按描述生成其中最多 ${MODELS_MADE_AT_ONCE} 个，先做同一类东西共用的槽位${
         figures && ['tripo', 'meshy'].includes(service)
@@ -279,6 +297,17 @@ export function modelSlotsLine(slots = [], service = null) {
     : `- **3D 模型**：${waiting.length} 个模型槽位由游戏代码建模，可继续在导播台精修；在「AI 模型中心」选用 Tripo、Meshy、腾讯混元 3D 或 Rodin 后，可以按 AI 写的描述生成模型${
         figures ? '，用 Tripo 或 Meshy 时人物和动物还能绑上骨骼、配上动作' : ''
       }`;
+}
+
+/**
+ * What the progress says once a 3D game is built or changed, when a cloud 3D service is set up and waits to be asked:
+ * which slots it could make, where the creator asks for each, and where they let Wing do it unasked. Empty when no
+ * slot waits.
+ */
+export function cloudModelsNote(service, waiting = []) {
+  if (!waiting.length) return '';
+  const name = MODEL_SERVICES[service] || service;
+  return `🧊 可以用 ${name} 做 ${waiting.length} 个模型槽位：${slotNames(waiting)}。为免自动扣点、换掉代码里建的模型，Wing 不会自己去做：在美术面板逐个点「生成 3D 模型」；想让 Wing 自动做，可在「AI 模型中心」的 3D 服务下打开「自动生成 3D 模型」`;
 }
 
 /** What the progress says of a model made for a slot: the moves it was given, or why it stays still. */
@@ -615,6 +644,7 @@ export function studioEditReply(edit) {
     edit.blind ? blindLine('说一遍') : '',
     ...artLines(edit.art, edit.slots),
     ...keptLines(edit.kept),
+    heroesLine(edit.heroes),
     reviewLine(edit.review) || uncheckedLine(edit.unchecked),
     consistencyLine(edit.consistency),
     playtestLine(edit.playtests)

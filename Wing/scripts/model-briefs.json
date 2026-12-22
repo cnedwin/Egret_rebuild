@@ -1,0 +1,63 @@
+[
+  {
+    "id": "fox",
+    "role": "hero",
+    "prompt": "A fox-spirit courier, the hero of a third-person adventure, often seen close. An anthropomorphic fox standing on two legs, slim and alert, about 1.5 units tall. Russet fur with a cream muzzle, chest and tail tip, large ears with dark backs, a full brushy tail that sweeps to one side. A layered indigo travelling cloak with a scalloped hem, clasped at the shoulder with a brass moon, over a wrapped tunic; a leather satchel with a strap, buckle and flap; one paw raises a lit paper lantern on a bent bamboo pole."
+  },
+  {
+    "id": "opera-warrior",
+    "role": "hero",
+    "prompt": "横版动作游戏的主角，一位京剧刀马旦装束的女侠，高约 1.7。盔头上缀着绒球，两根长翎子向后弯垂；身穿红底镶金边的硬靠，背后插着四面三角靠旗，腰束宽带，下身是开衩的靠腿，脚踩薄底靴。她右手握一柄长刀，刀头宽而略弯，刀背系着红缨。眉眼上挑，重心落在后脚，站姿挺拔。"
+  },
+  {
+    "id": "airship-mechanic",
+    "role": "hero",
+    "prompt": "A young airship mechanic, the player's character in an adventure game, about 1.6 units tall. She is short and sturdy, with rolled-up sleeves, heavy gloves, a padded waistcoat, baggy trousers held by braces and thick-soled boots. Round goggles are pushed up into short curly hair; her belt carries a wrench, a coil of wire and an oil can. She stands with her weight on one leg, a large spanner over one shoulder. Canvas, leather, brass and one bright yellow scarf."
+  },
+  {
+    "id": "heron",
+    "role": "figure",
+    "prompt": "守着荷塘的苍鹭，动作游戏里的敌人，高约 1.4。它单腿站立，另一条腿蜷在腹下；长颈弯成 S 形，又长又尖的喙指向前下方的水面。青灰色的羽毛，翅膀收拢，飞羽一层层露出深色的边；胸前垂着几缕细长的饰羽，头后拖着一根黑色冠羽，眼睛金黄。腿细而有关节，脚趾张开抓地。"
+  },
+  {
+    "id": "snail-stall",
+    "role": "figure",
+    "prompt": "A giant garden snail that carries a small market stall on its shell, a slow and friendly creature the player meets on the road, about 1.2 units tall. Its body is soft and wet, with a wavy skirt along the ground, two long eye stalks and two short feelers. The shell is a true spiral with growth lines, cream running into chestnut. On top of it, held by rope, sits a stall with a striped awning, two crates and a hanging scale."
+  },
+  {
+    "id": "stone-lion",
+    "role": "figure",
+    "prompt": "活过来的守门石狮，玩家的坐骑，肩高约 1.3，身长约 1.8。四肢粗壮，正迈出左前爪；头大嘴阔，露出牙齿，口中含着一颗石球；鬃毛是一个个螺旋发卷，脊背上有一排卷起的鬣，尾巴像一团竖起的火焰。青灰色的花岗石，凹处长着青苔，鼻头和爪背被摸得发亮，颈上系着褪色的红绸和一枚铜铃。"
+  },
+  {
+    "id": "helmet",
+    "role": "prop",
+    "budget": 18000,
+    "prompt": "An antique copper-and-brass deep-sea diving helmet, a treasure the player picks up and turns in the hand, so it is seen close from every side. A spun copper dome on a broad breastplate collar with brass studs along its rim; a round front window and two side windows of thick glass, each in a heavy bolted brass ring with a protective grille; an air-hose elbow at the back, a small exhaust valve with a knurled knob, a handle on top. Worn metal: bright edges, darker recesses, a little green patina. About 1 unit tall."
+  },
+  {
+    "id": "teapot",
+    "role": "prop",
+    "prompt": "茶馆经营游戏里的一把紫砂提梁壶，高约 0.3，会放大给玩家看。壶身圆而略扁，壶嘴短而挺；提梁是一截弯曲的梅枝，带着两处疤节和一朵贴在枝上的梅花；壶盖与壶口严丝合缝，盖钮是一颗小小的梅果。泥料暗红，有细砂感，提梁和壶肩被摸得温润发亮，壶身一侧刻着一枝疏梅。只做这把壶，不要托盘和茶杯。"
+  },
+  {
+    "id": "field-radio",
+    "role": "prop",
+    "prompt": "A worn field radio, picked up and tuned by the player in a mystery game, about 0.35 units tall. An olive steel case with rounded corners and a folding leather handle; on its front a round speaker behind a pressed grille, a lit dial with a thin needle, two ribbed knobs of different sizes and a row of three toggle switches; on its side a coiled cable that ends in a handset resting in a clip; a bent telescopic aerial. The paint is chipped to bare metal at the corners."
+  },
+  {
+    "id": "teahouse",
+    "role": "scenery",
+    "prompt": "江南城镇里的两层临水茶楼，高约 8，同一条街上会放好几座。底层一半架在水中的木桩上，朝水的一面是通长的美人靠；二层四面出檐，木格窗有两扇敞开；歇山顶铺青灰小瓦，檐角翘起，各挂一只红灯笼。侧面有一道带扶手的木楼梯，门口挑出一面写着“茶”字的布幌。"
+  },
+  {
+    "id": "lighthouse",
+    "role": "scenery",
+    "prompt": "A small lighthouse on a rock, a landmark seen from far across the sea, about 12 units tall with its rock. A tapered white tower with two faded red bands, a gallery with a railing under a glazed lantern room, a lamp inside and a small domed roof with a weather vane; narrow windows that follow the stair round the tower; a door with three steps, and a low keeper's cottage with a chimney leaning against its foot."
+  },
+  {
+    "id": "covered-bridge",
+    "role": "scenery",
+    "prompt": "山谷里的一座风雨桥，长约 14，既是远景，玩家也要能从廊下走过。两座石墩朝向来水的一面砌成尖角，墩上架着层层挑出的木梁；桥面铺木板，上面是一条有坡顶的长廊，中间和两端各升起一座重檐小亭，亭顶立着葫芦形的宝顶；廊柱之间是栏杆和长凳。木头晒得发灰，瓦是深灰色，桥头石阶两侧各有一盏石灯。"
+  }
+]

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 52 个入口、1750 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 52 个入口、1759 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -336,6 +336,7 @@
 | `CharacterControllerOptions3D` | 接口 | A character controller to make: its radius and height, where it starts, the steepest slope it climbs, and what it collides with. |
 | `CharacterMotor3D` | 类 | A walking, jumping character. |
 | `CharacterMotorOptions3D` | 接口 | How a character moves: its jump and gravity, the steps it climbs, its acceleration and air control, and its grace time to jump. |
+| `checkSdfGeometry3D` | 函数 | Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a cell of its grid, how thick they are and which `resolution` would hold them. |
 | `CircleGeometryOptions3D` | 接口 | A circle to make: its radius, segments and arc. |
 | `clamp` | 函数 | The value, kept between `min` and `max`. |
 | `Cloth3D` | 类 | A rectangular sheet. |
@@ -433,7 +434,7 @@
 | `createSprite3D` | 函数 | Makes a sprite: a picture that always faces the camera. |
 | `createSpriteMaterial3D` | 函数 | Camera-facing unlit quad material for Sprite3D. |
 | `createStandardMaterial3D` | 函数 | Physically based metallic-roughness model, matching glTF 2.0 materials. |
-| `createSurfaceMaterial3D` | 函数 | A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code. |
+| `createSurfaceMaterial3D` | 函数 | A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code, and `{ surface: 'wood', space: 'object' }` for one that will be thrown. |
 | `createTerrain3D` | 函数 | Makes terrain from a height field, drawn in chunks at levels of detail. |
 | `createTerrainMaterial3D` | 函数 | A standard material whose color is a blend of ground textures, such as sand, grass, rock and snow, painted by a weight map. |
 | `createTerrainStream3D` | 函数 | Makes terrain that loads and unloads tiles around a point. |
@@ -474,7 +475,7 @@
 | `DracoModule3D` | 接口 | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | 值 | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | 接口 | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
-| `exportGlb3D` | 函数 | The model as the bytes of a .glb file: a geometry alone (with a plain material that shows its vertex colours), or an object and everything under it. |
+| `exportGlb3D` | 函数 | The model as the bytes of a .glb file: a geometry alone (with a plain material that shows its vertex colours), or an object and everything under it, with its textures, skins and morph targets, and the clips in `animations`. |
 | `ExtrudeGeometryOptions3D` | 接口 | An extrusion to make: how deep, in how many steps, and along which path. |
 | `FatLine3D` | 类 | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | 接口 | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
@@ -498,7 +499,8 @@
 | `GizmoHandle3D` | 类型 | A single axis, a plane spanned by two axes, or 'xyz' for the center handle of the scale mode. |
 | `GizmoMode3D` | 类型 | Whether a gizmo moves, turns or scales what it is attached to. |
 | `GizmoSpace3D` | 类型 | Whether a gizmo's axes are the world's or the object's own. |
-| `GlbExportOptions3D` | 接口 | How a model is written. |
+| `GlbExportOptions3D` | 接口 | How a model is written: its name, its clips, the pictures of its textures, and who hears what was left out. |
+| `GlbLoss3D` | 接口 | Something of a model that its .glb does not hold, or holds in another form. |
 | `GltfAsset3D` | 接口 | A loaded glTF file: its scenes, animations, cameras, materials, textures and geometries. |
 | `GltfDracoRequest3D` | 接口 | Draco data a glTF file needs decoded: its bytes and the attributes and component types it holds. |
 | `GltfDracoResult3D` | 接口 | Decoded Draco data: its attributes by name and its indices. |
@@ -672,6 +674,9 @@
 | `SdfDisplaceOptions3D` | 接口 | What `sdfDisplace` does: how far, how fine and which noise. |
 | `sdfEllipsoid` | 函数 | A stretched ball with `radii` [x, y, z]: heads, bodies, eggs and stones. |
 | `sdfExtrude` | 函数 | A flat `outline` of points [x, y] in the xy plane, closed, pushed `depth` deep along z about its middle, its edges rounded by `round`: signs, gables, blades, stars, letters, tiles, cut-out shapes. |
+| `sdfField` | 函数 | A shape from a distance function of your own: negative inside, positive outside, in units of length, over `bounds` [minX, minY, minZ, maxX, maxY, maxZ] the shape must lie within. |
+| `SdfFieldOptions3D` | 接口 | What an author's distance function needs said about it, beside where the shape goes. |
+| `SdfGeometryReport3D` | 接口 | What `checkSdfGeometry3D` found. |
 | `SdfGroupOptions3D` | 接口 | A group of shapes: `smooth` is how far, in the model's units, the blend between them reaches. |
 | `sdfIntersect` | 函数 | What the shapes have in common; with `smooth`, its edges rounded. |
 | `sdfLathe` | 函数 | A shape turned about the y axis from its `profile`: points [radius, height] going round a closed outline, as a potter draws half a vase. |
@@ -689,6 +694,9 @@
 | `sdfShell` | 函数 | A hollow skin of the shape, `thickness` thick: bowls, pots, helmets, when cut open. |
 | `sdfSphere` | 函数 | A ball of `radius`. |
 | `sdfSubtract` | 函数 | `base` with `cut` taken away; with `smooth`, the edges of the hollow rounded. |
+| `sdfSweep` | 函数 | A body carried along a smooth curve through `points`, thick by `radius`: one number, one a point, or [start, end]; 0 comes to a point. |
+| `SdfSweepOptions3D` | 接口 | How a sweep's cross-section and colour change along its curve. |
+| `SdfThinPart3D` | 接口 | A part of a model its mesh loses or breaks up, since it is thinner than the cells of the grid. |
 | `sdfTorus` | 函数 | A ring lying flat: `radius` to the middle of the tube, `tube` the tube's radius. |
 | `sdfUnion` | 函数 | The shapes joined into one; with `smooth`, blended where they meet. |
 | `SERIALIZE3D_LIMITS` | 值 | The most nodes, embedded texture bytes and document bytes a scene document has. |
@@ -729,6 +737,7 @@
 | `SurfaceKind3D` | 类型 | The surfaces the shader can draw. |
 | `SurfaceMaterialOptions3D` | 接口 | A material with a surface: the standard material's options and how the surface looks. |
 | `surfaceShaderSources3D` | 函数 | The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. |
+| `SurfaceSpace3D` | 类型 | Where a surface's pattern lies: in the world, or in the coordinates of the geometry it is drawn on. |
 | `Terrain3D` | 类 | A height field drawn as a grid of chunk meshes. |
 | `TERRAIN3D_LIMITS` | 值 | The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. |
 | `TerrainLoadContext3D` | 接口 | Cooperative lifetime of one tile load. |

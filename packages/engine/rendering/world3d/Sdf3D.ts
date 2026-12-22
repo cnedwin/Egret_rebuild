@@ -34,6 +34,16 @@ export interface SdfGroupOptions3D extends SdfOptions3D {
   readonly smooth?: number;
 }
 
+type Within = (x: number, y: number, z: number, limit: number) => number;
+
+/**
+ * @internal The distance to a shape where it is less than `limit`; elsewhere any number from `limit` up. A group asks
+ * this of its parts, so that one with a quick way to see that it is far away, as a long sweep has, is not measured.
+ */
+export let distanceWithin: (shape: SdfShape3D, x: number, y: number, z: number, limit: number) => number;
+/** @internal Gives a shape its quick way to answer `distanceWithin`, in the shape's own coordinates. */
+export let answerWithin: (shape: SdfShape3D, within: Within) => void;
+
 /** A shape as a signed distance field: negative inside, positive outside, zero on the surface. */
 export abstract class SdfShape3D {
   /** The box the shape lies in, as [minX, minY, minZ, maxX, maxY, maxZ]. */
@@ -43,6 +53,19 @@ export abstract class SdfShape3D {
   readonly #inverse: Float64Array | undefined;
   readonly #at: Vec3;
   readonly #scale: number;
+  #within: Within | undefined;
+
+  static {
+    distanceWithin = (shape, x, y, z, limit) => {
+      const within = shape.#within;
+      if (within === undefined) return shape.distance(x, y, z);
+      const p = shape.#toLocal(x, y, z);
+      return within(p[0], p[1], p[2], limit / shape.#scale) * shape.#scale;
+    };
+    answerWithin = (shape, within) => {
+      shape.#within = within;
+    };
+  }
 
   /** @internal */
   constructor(options: SdfOptions3D | undefined, local: readonly number[]) {
@@ -101,26 +124,32 @@ export abstract class SdfShape3D {
 
 const ZERO: Vec3 = [0, 0, 0];
 
-function invalid(what: string): World3DError {
+// The checks and small sums marked internal are shared with the rest of the family: SdfSweep3D, SdfField3D, SdfCheck3D.
+/** @internal */
+export function invalid(what: string): World3DError {
   return new World3DError('WORLD3D_INPUT_INVALID', what);
 }
 
-function vec3(value: unknown, what: string): Vec3 {
+/** @internal */
+export function vec3(value: unknown, what: string): Vec3 {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(Number.isFinite)) throw invalid(what);
   return value as unknown as Vec3;
 }
 
-function positive(value: unknown, what: string): number {
+/** @internal */
+export function positive(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) throw invalid(what);
   return value;
 }
 
-function nonNegative(value: unknown, what: string): number {
+/** @internal */
+export function nonNegative(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw invalid(what);
   return value;
 }
 
-function linear(input: ColorInput3D, what: string): Float32Array {
+/** @internal */
+export function linear(input: ColorInput3D, what: string): Float32Array {
   const out = new Float32Array(3);
   if (typeof input === 'number') {
     if (!Number.isInteger(input) || input < 0 || input > 0xffffff) throw invalid(what);
@@ -201,8 +230,10 @@ const grow = (b: readonly number[], by: number): number[] => [
   b[5]! + by
 ];
 const len2 = (x: number, y: number): number => Math.sqrt(x * x + y * y);
-const len3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+/** @internal */
+export const len3 = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
+/** @internal */
+export const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // ---- primitives ---------------------------------------------------------------------------------------------------
 
@@ -561,7 +592,8 @@ function unionBounds(list: readonly SdfShape3D[]): number[] {
   return out;
 }
 
-const mix3 = (out: Float32Array, a: Float32Array, b: Float32Array, t: number): void => {
+/** @internal */
+export const mix3 = (out: Float32Array, a: Float32Array, b: Float32Array, t: number): void => {
   out[0] = a[0]! + (b[0]! - a[0]!) * t;
   out[1] = a[1]! + (b[1]! - a[1]!) * t;
   out[2] = a[2]! + (b[2]! - a[2]!) * t;
@@ -579,7 +611,8 @@ class Union extends SdfShape3D {
     const k = this.#k;
     let d = this.#items[0]!.distance(x, y, z);
     for (let i = 1; i < this.#items.length; i++) {
-      const e = this.#items[i]!.distance(x, y, z);
+      // A part further than the nearest by the blend's reach changes nothing, however much further it is.
+      const e = distanceWithin(this.#items[i]!, x, y, z, d + k);
       if (k === 0) d = Math.min(d, e);
       else {
         const h = clamp01(0.5 + (0.5 * (e - d)) / k);
@@ -595,10 +628,10 @@ class Union extends SdfShape3D {
     let d = this.#items[0]!.distance(x, y, z);
     for (let i = 1; i < this.#items.length; i++) {
       const item = this.#items[i]!,
-        e = item.distance(x, y, z);
-      item.colorAt(x, y, z, other, paint);
+        e = distanceWithin(item, x, y, z, d + k);
       // h is the share of what is joined so far; 1 - h that of this shape.
       const h = k === 0 ? (d <= e ? 1 : 0) : clamp01(0.5 + (0.5 * (e - d)) / k);
+      item.colorAt(x, y, z, other, paint);
       mix3(out, other, out, h);
       d = k === 0 ? Math.min(d, e) : e + (d - e) * h - k * h * (1 - h);
     }
@@ -932,7 +965,8 @@ export function sdfPattern(shape: SdfShape3D, options: SdfPatternOptions3D): Sdf
   return new Paint(base, color, share);
 }
 
-function requireNumber(value: unknown, what: string): number {
+/** @internal */
+export function requireNumber(value: unknown, what: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid(what);
   return value;
 }
@@ -1009,11 +1043,11 @@ const MAX_RESOLUTION = 192;
 export function createSdfGeometry3D(shape: SdfShape3D, options: SdfMeshOptions3D = {}): Geometry3D {
   if (!(shape instanceof SdfShape3D)) throw invalid('sdf shape');
   if (options === null || typeof options !== 'object') throw invalid('sdf mesh options');
-  const resolution = options.resolution === undefined ? 64 : options.resolution;
-  if (!Number.isInteger(resolution) || resolution < 8) throw invalid('sdf mesh resolution');
-  if (resolution > MAX_RESOLUTION) throw new World3DError('WORLD3D_BUDGET', 'sdf mesh resolution');
+  const resolution = resolutionOf(options);
   const occlusion = options.occlusion === undefined ? 0.7 : nonNegative(options.occlusion, 'sdf mesh occlusion');
   if (occlusion > 1) throw invalid('sdf mesh occlusion');
+  const occlusionRadius =
+    options.occlusionRadius === undefined ? undefined : positive(options.occlusionRadius, 'sdf mesh occlusionRadius');
   const variation = options.variation;
   let varAmount = 0,
     varFrequency = 3,
@@ -1041,46 +1075,10 @@ export function createSdfGeometry3D(shape: SdfShape3D, options: SdfMeshOptions3D
   if (!Number.isInteger(triangles) || triangles < 0) throw invalid('sdf mesh triangles');
   const base = options.color === undefined ? new Float32Array([1, 1, 1]) : linear(options.color, 'sdf mesh color');
 
-  const b = shape.bounds;
-  if (!b.every(Number.isFinite)) throw invalid('sdf shape bounds');
-  const size = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
-  if (!(size > 0)) throw invalid('sdf shape bounds');
-  const cell = size / resolution;
-  const radius =
-    options.occlusionRadius === undefined
-      ? Math.max(size * 0.1, cell * 2)
-      : positive(options.occlusionRadius, 'sdf mesh occlusionRadius');
-  // One cell of room on every side, so a surface touching the bounds is closed.
-  const ox = b[0] - cell * 1.5,
-    oy = b[1] - cell * 1.5,
-    oz = b[2] - cell * 1.5;
-  const nx = Math.ceil((b[3] - b[0]) / cell) + 3,
-    ny = Math.ceil((b[4] - b[1]) / cell) + 3,
-    nz = Math.ceil((b[5] - b[2]) / cell) + 3;
+  const { field, ox, oy, oz, cell, size, nx, ny, nz } = sampleSdf(shape, resolution);
   const sx = nx + 1,
     sxy = (nx + 1) * (ny + 1);
-  const field = new Float32Array(sxy * (nz + 1));
-  // Blocks of corners far from the surface take the distance at their centre: only its sign is read there, since a
-  // corner of a cell the surface crosses is never more than two cells from it.
-  const B = 4,
-    reach = (Math.sqrt(3) * B * cell) / 2 + cell * 2;
-  for (let bk = 0; bk <= nz; bk += B)
-    for (let bj = 0; bj <= ny; bj += B)
-      for (let bi = 0; bi <= nx; bi += B) {
-        const ek = Math.min(bk + B, nz + 1),
-          ej = Math.min(bj + B, ny + 1),
-          ei = Math.min(bi + B, nx + 1);
-        const centre = shape.distance(
-          ox + ((bi + ei - 1) / 2) * cell,
-          oy + ((bj + ej - 1) / 2) * cell,
-          oz + ((bk + ek - 1) / 2) * cell
-        );
-        const far = Math.abs(centre) > reach;
-        for (let k = bk; k < ek; k++)
-          for (let j = bj; j < ej; j++)
-            for (let i = bi; i < ei; i++)
-              field[i + j * sx + k * sxy] = far ? centre : shape.distance(ox + i * cell, oy + j * cell, oz + k * cell);
-      }
+  const radius = occlusionRadius ?? Math.max(size * 0.1, cell * 2);
 
   const at = (i: number, j: number, k: number): number => field[i + j * sx + k * sxy]!;
   const cellIndex = new Int32Array(nx * ny * nz).fill(-1);
@@ -1305,11 +1303,82 @@ export function createSdfGeometry3D(shape: SdfShape3D, options: SdfMeshOptions3D
     result = simplifyGeometry3D(geometry, { triangles }).geometry;
     geometry.dispose();
   }
-  if (crease === 0) return result;
-  const split = creaseNormals(result, crease);
-  result.dispose();
-  return split;
+  if (crease > 0) {
+    const split = creaseNormals(result, crease);
+    result.dispose();
+    result = split;
+  }
+  SOURCES.set(result, { shape, resolution });
+  return result;
 }
+
+/** @internal */
+export function resolutionOf(options: SdfMeshOptions3D): number {
+  const resolution = options.resolution === undefined ? 64 : options.resolution;
+  if (!Number.isInteger(resolution) || resolution < 8) throw invalid('sdf mesh resolution');
+  if (resolution > MAX_RESOLUTION) throw new World3DError('WORLD3D_BUDGET', 'sdf mesh resolution');
+  return resolution;
+}
+
+/** @internal The field at the corners of the grid a mesh is made on: nx by ny by nz cells from [ox, oy, oz]. */
+export interface SdfSamples3D {
+  readonly field: Float32Array;
+  readonly ox: number;
+  readonly oy: number;
+  readonly oz: number;
+  readonly cell: number;
+  readonly size: number;
+  readonly nx: number;
+  readonly ny: number;
+  readonly nz: number;
+}
+
+/** @internal The grid of `createSdfGeometry3D`, which `checkSdfGeometry3D` reads too: both see the same corners. */
+export function sampleSdf(shape: SdfShape3D, resolution: number): SdfSamples3D {
+  const b = shape.bounds;
+  if (!b.every(Number.isFinite)) throw invalid('sdf shape bounds');
+  const size = Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+  if (!(size > 0)) throw invalid('sdf shape bounds');
+  const cell = size / resolution;
+  // One cell of room on every side, so a surface touching the bounds is closed.
+  const ox = b[0] - cell * 1.5,
+    oy = b[1] - cell * 1.5,
+    oz = b[2] - cell * 1.5;
+  const nx = Math.ceil((b[3] - b[0]) / cell) + 3,
+    ny = Math.ceil((b[4] - b[1]) / cell) + 3,
+    nz = Math.ceil((b[5] - b[2]) / cell) + 3;
+  const sx = nx + 1,
+    sxy = (nx + 1) * (ny + 1);
+  const field = new Float32Array(sxy * (nz + 1));
+  // Blocks of corners far from the surface take the distance at their centre: only its sign is read there, since a
+  // corner of a cell the surface crosses is never more than two cells from it.
+  const B = 4,
+    reach = (Math.sqrt(3) * B * cell) / 2 + cell * 2;
+  for (let bk = 0; bk <= nz; bk += B)
+    for (let bj = 0; bj <= ny; bj += B)
+      for (let bi = 0; bi <= nx; bi += B) {
+        const ek = Math.min(bk + B, nz + 1),
+          ej = Math.min(bj + B, ny + 1),
+          ei = Math.min(bi + B, nx + 1);
+        const centre = shape.distance(
+          ox + ((bi + ei - 1) / 2) * cell,
+          oy + ((bj + ej - 1) / 2) * cell,
+          oz + ((bk + ek - 1) / 2) * cell
+        );
+        const far = Math.abs(centre) > reach;
+        for (let k = bk; k < ek; k++)
+          for (let j = bj; j < ej; j++)
+            for (let i = bi; i < ei; i++)
+              field[i + j * sx + k * sxy] = far ? centre : shape.distance(ox + i * cell, oy + j * cell, oz + k * cell);
+      }
+  return { field, ox, oy, oz, cell, size, nx, ny, nz };
+}
+
+/** What each mesh was made from, for `checkSdfGeometry3D`. A mesh the game drops takes its entry with it. */
+const SOURCES = new WeakMap<Geometry3D, { readonly shape: SdfShape3D; readonly resolution: number }>();
+
+/** @internal */
+export const sdfSourceOf = (geometry: Geometry3D) => SOURCES.get(geometry);
 
 /** The solution of a symmetric 3 x 3 system, or undefined when it has none to speak of. */
 function solve3(

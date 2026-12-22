@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-22",
+  "en": {
+    "title": "Rotated textures of a glTF file turn the way other programs turn them",
+    "body": "`loadGltf3D` followed the sample code in the text of `KHR_texture_transform`, which turns texture coordinates the wrong way: its words, its test model, the Khronos viewer and three.js all turn them the other way (KhronosGroup/glTF issue 1563). A map with a `rotation` in the file now lies on the model as in those programs, and `exportGlb3D` writes the sign they read. `Texture3D.rotation` itself keeps its meaning. A game that turned its files the wrong way to make up for this has to undo it."
+  },
+  "zh": {
+    "title": "glTF 文件里带旋转的贴图，方向改为与其他程序一致",
+    "body": "`loadGltf3D` 以前按 `KHR_texture_transform` 规范里的示例代码旋转贴图坐标，而那段代码的方向是反的：规范的文字说明、官方测试模型、Khronos 查看器和 three.js 都是另一个方向（见 KhronosGroup/glTF 的 issue 1563）。现在文件里带 `rotation` 的贴图，在模型上的方向与这些程序一致，`exportGlb3D` 写出的正负号也是它们读取的那种。`Texture3D.rotation` 本身的含义不变。如果游戏为了抵消这个问题特意把文件里的贴图反着转，需要改回来。"
+  }
+}

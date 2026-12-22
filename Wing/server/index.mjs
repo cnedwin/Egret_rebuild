@@ -65,6 +65,7 @@ import { BuildFilms } from './build-film.mjs';
 import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, outdateHealth, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
+import * as modelCode from './model-code.mjs';
 import { createModelDesigns, ModelDesignError } from './model-design.mjs';
 import { reviewComposition } from './playtest.mjs';
 import { proposeTableValues, TableAdviceError } from './table-advice.mjs';
@@ -163,7 +164,8 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
 /**
  * Egret Wing's server. Beyond its folders and port, `options.engineSources` names where the engine's releases are read
  * from (`engineSourcesFromEnvironment()` gives npm and GitHub); without it Wing reads none and offers the engine it
- * ships and the releases its home keeps, as Wing's tests run.
+ * ships and the releases its home keeps, as Wing's tests run. `options.modelModules: false` has the modelling button ask
+ * for parts and never for code, on a machine with a browser too.
  */
 export async function createWingServer(options = {}) {
   const gamesRoot = options.gamesRoot || path.join(ROOT_DIR, 'games');
@@ -409,7 +411,8 @@ export async function createWingServer(options = {}) {
     byok,
     resolveProject: id => workspace.resolveProject(id),
     // Only the requesting workbench switches to the new copy, after it receives the undo token.
-    ensureWritableTarget: id => workspace.ensureWritableTarget(id)
+    ensureWritableTarget: id => workspace.ensureWritableTarget(id),
+    modules: options.modelModules === false ? null : modelCode
   });
   const modelReviews = new Map();
   // AI Center's status with the overview of what Wing found to make games with.
@@ -584,9 +587,10 @@ export async function createWingServer(options = {}) {
   }
 
   /**
-   * Has a game's characters' lines spoken by the voice service and, in a 3D game, its empty model slots made by the
-   * cloud 3D service, after the game is shown: each file reaches the stage as it arrives. Nothing waits on it, and a
-   * failure leaves the lines as text and the game's own models.
+   * Has a game's characters' lines spoken by the voice service, after the game is shown: each file reaches the stage as
+   * it arrives. In a 3D game, says which empty model slots a 3D service could make, or has the cloud service make them
+   * when the creator turned that on in AI Center (`autoFill3dModels`). Nothing waits on it, and a failure leaves the
+   * lines as text and the game's own models.
    */
   function fillModels(projectId, mode) {
     const onSlot = slot =>
@@ -1263,7 +1267,10 @@ export async function createWingServer(options = {}) {
           return;
         }
         const earlier = jobs.jobs.get(id);
-        if (!earlier || !jobs.resumable(earlier)) {
+        const available = () => earlier && jobs.jobs.get(id) === earlier && jobs.resumable(earlier);
+        const body = available() ? await readBodyJson(req) : null;
+        // Another request may have taken this folder while the body arrived. Keep this check and claim synchronous.
+        if (!available()) {
           sendJson(res, 409, {
             code: 'BUILD_NOT_RESUMABLE',
             error: earlier?.resumedBy
@@ -1272,7 +1279,6 @@ export async function createWingServer(options = {}) {
           });
           return;
         }
-        const body = await readBodyJson(req);
         const job = jobs.start({ id: body.buildId, kind: 'create', title: earlier.title || '继续制作' });
         // Taken up once: a second request finds it taken, unless this one fails before the folder became a project.
         jobs.markResumed(id, job.id);
@@ -2637,7 +2643,11 @@ export async function createWingServer(options = {}) {
           ])
             delete slot[key];
         if (body.clear) {
-          slot.url = null;
+          // The default of a slot whose model the agent exported is that file: the code has no model for it to show.
+          const made = slot.kind === 'model3d' ? slot.exported?.file : null;
+          const kept = made && fs.existsSync(path.join(dir, made));
+          slot.url = kept ? `/games-live/${projectId}/${made}` : null;
+          if (kept) slot.file = made;
           slot.taskId = null;
         } else {
           const m = /^data:([^;]*);base64,(.+)$/s.exec(body.dataUrl || '');
@@ -3523,7 +3533,10 @@ export async function createWingServer(options = {}) {
       if (['MODEL_PLACEHOLDER_BLOCKED', 'MODEL_PROVIDER_UNAVAILABLE', 'MODEL_PLAN_INVALID'].includes(err?.code)) {
         sendJson(res, err.code === 'MODEL_PLAN_INVALID' ? 502 : 409, {
           code: err.code,
-          error: err.code === 'MODEL_PLAN_INVALID' ? '模型方案无效，请调整描述后重试。' : err.message
+          error:
+            err.code === 'MODEL_PLAN_INVALID'
+              ? `模型方案无效${err.reason ? '：' + err.reason : ''}。请调整描述后重试。`
+              : err.message
         });
         return;
       }

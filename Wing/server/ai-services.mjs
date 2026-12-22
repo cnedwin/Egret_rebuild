@@ -128,9 +128,9 @@ export function servicesOverview(status = {}, byok = null) {
 }
 
 /**
- * The row of a 3D game's models, by the way AI Center picked: a cloud service that makes them once the game is built, a
- * service's command-line tool the creator runs a slot at a time from the art panel, or the agent's own models in code,
- * which are also what a game keeps while nothing else makes its models.
+ * The row of a 3D game's models, by the way AI Center picked: a cloud service or a service's command-line tool, which
+ * the creator asks a slot at a time in the art panel; a cloud service they let make the models unasked once a game is
+ * built; or the agent's own models in code, which are also what a game keeps while nothing else makes its models.
  */
 function modelsRow(status) {
   const row = { id: 'models', label: '3D 模型', tab: 'specialist-matrix' };
@@ -140,7 +140,9 @@ function modelsRow(status) {
       ...row,
       state: 'ok',
       value: String(service.name || service.id),
-      effect: '3D 游戏做好后，按 AI 写的描述生成人物和建筑的模型'
+      effect: status.autoFill3dModels
+        ? '已打开自动生成：3D 游戏做好或改完后，按 AI 写的描述自动生成人物和建筑的模型，用你在该服务的点数'
+        : '在美术面板逐个点「生成 3D 模型」时，按 AI 写的描述生成模型，用你在该服务的点数，不会自动扣点'
     };
   }
   const route = String(status.preferred3dProvider || 'auto');
