@@ -11,7 +11,8 @@
     },
     {
       "path": "packages/engine/rendering/world3d/tangentSide3D.ts",
-      "originRole": "First-party helper that finds which way tangents point a normal map and joins parts with and without them; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party helper that finds which way tangents point a normal map and joins parts with and without them; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []
