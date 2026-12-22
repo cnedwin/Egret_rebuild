@@ -181,6 +181,8 @@ test('W3G01 a binary asset loads hierarchy, geometry, material, texture, camera 
   near([material.metallic, material.roughness, material.emissiveIntensity], [0.1, 0.7, 4]);
   const map = material.map;
   assert.equal(asset.textures.includes(map), true);
+  // The file turns by 0.1 as other programs do: the corner at u = 1 moves up the picture, to a smaller v.
+  near([map.rotation], [-0.1]);
   assert.deepEqual(
     [map.magFilter, map.wrapS, map.wrapT, map.colorSpace, map.flipY],
     ['nearest', 'clamp', 'mirror', 'srgb', false]

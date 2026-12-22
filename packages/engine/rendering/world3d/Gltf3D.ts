@@ -563,7 +563,10 @@ class GltfReader {
     if (transform) {
       if (Array.isArray(transform.offset)) texture.offset.set(transform.offset);
       if (Array.isArray(transform.scale)) texture.repeat.set(transform.scale);
-      if (typeof transform.rotation === 'number') texture.rotation = transform.rotation;
+      // glTF turns the coordinates counter-clockwise with v pointing down the picture, and `Texture3D` the other way
+      // round. The sample code in the extension's text turns them as `Texture3D` does; its words, its test model, the
+      // Khronos viewer and three.js do not (KhronosGroup/glTF issue 1563).
+      if (typeof transform.rotation === 'number') texture.rotation = -transform.rotation;
     }
     texture.channel = texCoord === 1 ? 1 : 0;
     this.textures.push(texture);

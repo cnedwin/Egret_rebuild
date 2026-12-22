@@ -150,6 +150,9 @@ test('EG01 every map of a material comes back with its pixels, sampler, transfor
   near(back.map.repeat, [2, 3]);
   near(back.map.offset, [0.25, -0.5]);
   near([back.map.rotation], [0.75]);
+  // In the file the turn has the sign other programs read.
+  const { baseColorTexture } = glb.json.materials[0].pbrMetallicRoughness;
+  near([baseColorTexture.extensions.KHR_texture_transform.rotation], [-0.75]);
   // Another reader moves each map by its own transform; the engine moves all of the first set by that of the colour.
   near(back.normalMap.repeat, [2, 3]);
   assert.equal(back.occlusionMap.hasTransform, false);

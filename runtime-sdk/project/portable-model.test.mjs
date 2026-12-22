@@ -92,7 +92,7 @@ test('v15 GLB preparation and loading admit only a finite authored base-color UV
     const map=model.materials.find(material=>material.map).map;
     assert.deepEqual(Array.from(map.offset),extension.offset);
     assert.deepEqual(Array.from(map.repeat),extension.scale);
-    assert.equal(map.rotation,extension.rotation);
+    assert.equal(map.rotation,-extension.rotation);
     assert.ok(model.pages.some(page=>page.source===map.source));
     const scene=new Scene3D(),camera=createPerspectiveCamera3D({aspect:1.5}).setPosition(0,0,4);
     scene.addChild(model.scene);

@@ -294,7 +294,8 @@ export class GlbMaterials3D {
       transform = {
         offset: [finite(m.map.offset[0]!), finite(m.map.offset[1]!)],
         scale: [finite(m.map.repeat[0]!), finite(m.map.repeat[1]!)],
-        rotation: finite(m.map.rotation)
+        // A file turns the other way round, as `loadGltf3D` says.
+        rotation: -finite(m.map.rotation)
       };
     }
     const slot = (
