@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "RSDK 1.2.1 for Engine 7.4.0",
+    "body": "The Android, iOS and HarmonyOS source kits pair with Engine 7.4.0. GLES and Metal fix normal maps on back faces. The updated Wing adapter can keep drawing the scene when an object exceeds the frame limits. Keep RSDK 1.2.0 with the default Engine 7.3.2 in Wing 1.6.0."
+  },
+  "zh": {
+    "title": "配套引擎 7.4.0 的 RSDK 1.2.1",
+    "body": "Android、iOS 和 HarmonyOS 源码套件配套引擎 7.4.0。GLES 和 Metal 修复双面材质背面的法线贴图方向。更新后的 Wing 适配层能在单个对象超出帧限制时继续绘制场景。使用 Wing 1.6.0 默认引擎 7.3.2 的项目请保留 RSDK 1.2.0。"
+  }
+}

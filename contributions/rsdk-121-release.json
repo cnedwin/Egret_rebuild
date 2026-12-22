@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/rsdk-121-release.json",
+      "originRole": "First-party bilingual release notes for the RSDK 1.2.1 source kits and their matching engine. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

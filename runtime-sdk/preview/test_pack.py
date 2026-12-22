@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -134,6 +134,11 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertIn("runtime-sdk/examples/shanhai/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/shanhai/materials.mjs", members)
                     self.assertIn("packages/engine/web/ktx2.ts", members)
+                    for module in ("EncodedImages3D", "GlbMaterials3D", "GlbWriter3D", "Png3D", "SdfCheck3D",
+                                   "SdfField3D", "SdfSweep3D", "tangentSide3D", "turn3D", "winding3D"):
+                        self.assertIn(f"packages/engine/rendering/world3d/{module}.ts", members)
+                    self.assertIn("runtime-sdk/native/src/world_standard.frag", members)
+                    self.assertEqual("runtime-sdk/ios/app/World.metal" in members, target == "ios")
                     self.assertNotIn("Wing/vendor/studio-engine.json", members)
                     self.assertFalse(any(name.startswith("runtime-sdk/desktop/") for name in members))
                     self.assertIn("runtime-sdk/examples/snowtemple/prepare-portable-duel.mjs", members)
@@ -171,7 +176,7 @@ class PreviewKitTest(unittest.TestCase):
                     self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
                 manifest = json.loads((kit / "kit.json").read_bytes())
-                self.assertEqual(manifest["engineVersion"], "7.3.2")
+                self.assertEqual(manifest["engineVersion"], "7.4.0")
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
                 for language in ("en", "Cns"):
