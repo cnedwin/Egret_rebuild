@@ -211,7 +211,10 @@ test('a module reaches no network, storage, other window or worker', options, as
     eval: () => (0, eval)('1'),
     wasm: () => must(globalThis.WebAssembly),
     frame: () => must(document.body.appendChild(document.createElement('iframe')).contentWindow.WebAssembly),
-    node: () => must(globalThis.process || globalThis.require)
+    node: () => must(globalThis.process || globalThis.require),
+    // Its offers ask the local network for names, by a multicast no proxy sees.
+    peer: () => must(globalThis.RTCPeerConnection || globalThis.webkitRTCPeerConnection),
+    transport: () => new WebTransport(at.replace('http', 'https')).ready
   };
   const through = [];
   for (const [name, attempt] of Object.entries(tries))
@@ -225,9 +228,6 @@ test('a module reaches no network, storage, other window or worker', options, as
   const form = Object.assign(document.createElement('form'), { action: at, target: '_blank' });
   document.body.append(form);
   form.submit();
-  const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${port}' }] });
-  peer.createDataChannel('a');
-  await peer.setLocalDescription(await peer.createOffer());
   await new Promise(resolve => setTimeout(resolve, 600));
   if (through.length) throw new Error('through: ' + through.join(' '));`),
     { pageMs }
@@ -257,6 +257,17 @@ test('a module that never ends or grows without end is stopped, while Wing goes 
       ["for (;;) console.log('x'.repeat(5e6), ...Array.from({ length: 50 }, () => ({})));", /far more data/],
       ['const all = []; for (;;) all.push(new Uint8Array(6e7).fill(1));', /ran out of memory/],
       ['const all = []; for (;;) all.push({ all: [all.length] });', /ran out of memory/],
+      // Pictures lie outside the heap: five of a gigabyte each.
+      [
+        `const all = [];
+  while (all.length < 5) {
+    const pen = new OffscreenCanvas(16000, 16000).getContext('2d', { willReadFrequently: true });
+    pen.fillRect(0, 0, 16000, 16000);
+    all.push(pen);
+  }
+  await new Promise(() => {});`,
+        /ran out of memory/
+      ],
       ['E.createGeometry3D({ positions: new Float32Array(9e7) });', /WORLD3D_BUDGET/],
       [
         'return new E.Mesh3D(E.createSphereGeometry3D({ widthSegments: 200, heightSegments: 100 }), E.createStandardMaterial3D());',
