@@ -19,6 +19,10 @@
       "originRole": "First-party page an Egret Wing creator sees before their game is built: an AI reads their sentence, asks at most two questions, says what it decided and offers pictures of the game, and the game is built from what the creator settled on it. Independently authored with AI assistance; Apache-2.0."
     },
     {
+      "path": "Wing/server/project/regeneration.mjs",
+      "originRole": "First-party staging and transaction checks for replacing the generated files of an Egret Wing project without discarding concurrent edits. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
       "path": "Wing/server/project/revision-files.mjs",
       "originRole": "First-party record of the tests, tables, design and slots a revision of an Egret Wing game holds, so that going back to it brings them back and leaves what the creator made since. Independently authored with AI assistance; Apache-2.0."
     },
@@ -137,6 +141,10 @@
     {
       "path": "Wing/tests/skeleton-movement.test.mjs",
       "originRole": "First-party regression for the level and survivors skeletons of Egret Wing: a fair player reaches the end and a lazy one stays short of half of it, how figures move, meet walls and are hit, and a new game starting clean, run without a browser. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/skeleton-restart.test.mjs",
+      "originRole": "First-party regression tests for starting a fresh session after returning to the title in Egret Wing starter games. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "Wing/tests/step-by-step.test.mjs",
