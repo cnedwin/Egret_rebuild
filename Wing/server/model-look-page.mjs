@@ -86,10 +86,15 @@ async function called(name, make, args) {
   return modelsIn(name, made).map(model => ({ ...model, ms }));
 }
 
+/** Whether a value is a class: called as a function it only throws. */
+const isClass = value => typeof value === 'function' && /^class\b/.test(Function.prototype.toString.call(value));
+
 /** The models of the module that the request asks for. */
 async function chosen(module, { name, args }) {
   const exported = Object.entries(module).sort(([a], [b]) => (b === 'default') - (a === 'default'));
-  const names = exported.map(([key, value]) => (typeof value === 'function' ? `${key}()` : key));
+  const names = exported.map(([key, value]) =>
+    isClass(value) ? `class ${key}` : typeof value === 'function' ? `${key}()` : key
+  );
   const seen = new Set();
   const ready = exported.flatMap(([key, value]) => {
     if (typeof value === 'function' || seen.has(value)) return [];
@@ -106,6 +111,10 @@ async function chosen(module, { name, args }) {
         `The module has no model named "${name}".${known.length ? ` It exports: ${list(known)}.` : ' It exports nothing.'}`
       );
     }
+    if (isClass(make))
+      throw new Refusal(
+        `${name} is a class, and a look makes nothing of one: export a function that returns its model, or an object made with new ${name}().`
+      );
     const models = await called(name, make, args);
     if (!models.length)
       throw new Refusal(
@@ -116,13 +125,14 @@ async function chosen(module, { name, args }) {
   // The default function makes the module's model. The others are asked only when nothing else is one, those that need
   // nothing: they may be the models, or only helpers that would do the work a second time.
   const models = [...ready];
-  if (typeof module.default === 'function') models.push(...(await called('default', module.default, args)));
+  if (typeof module.default === 'function' && !isClass(module.default))
+    models.push(...(await called('default', module.default, args)));
   const notes = [];
   const waiting = [];
   let failed = null;
   if (!models.length)
     for (const [key, value] of exported) {
-      if (typeof value !== 'function' || seen.has(value) || key === 'default') continue;
+      if (typeof value !== 'function' || isClass(value) || seen.has(value) || key === 'default') continue;
       seen.add(value);
       if (value.length) waiting.push(key);
       else
@@ -147,7 +157,7 @@ async function chosen(module, { name, args }) {
       `The module makes ${models.length} models; these are the first ${MODELS}. The others, by name: ${list(models.slice(MODELS).map(model => model.name))}.`
     );
   const uncalled = exported.filter(
-    ([key, value]) => typeof value === 'function' && key !== 'default' && !seen.has(value)
+    ([key, value]) => typeof value === 'function' && !isClass(value) && key !== 'default' && !seen.has(value)
   );
   if (uncalled.length)
     notes.push(

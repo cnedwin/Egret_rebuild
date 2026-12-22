@@ -106,6 +106,24 @@ export function forever() {
 }
 export const never = () => new Promise(() => {});
 `,
+  'src/models/classes.ts': `import { createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+export class Knight {
+  root = new Object3D();
+}
+export const SPEED = 3;
+export function crate() {
+  return new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
+}
+`,
+  'src/models/lone.ts': `export class Lone {}
+export const SPEED = 3;
+`,
+  'src/models/pauses.ts': `import { createBoxGeometry3D } from '@egret/3d';
+export function pauses() {
+  debugger;
+  return createBoxGeometry3D();
+}
+`,
   'src/models/moves.ts': `import { AnimationClip3D, AnimationMixer3D, createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
 function parts() {
   const root = new Object3D();
@@ -486,6 +504,17 @@ test(
     assert.match(flat.error, /^src\/models\/kits\.ts:7:\d+: model3d: /);
   }
 );
+
+test('a class is not called as a function, and a debugger line does not hold the look', options, async () => {
+  const crate = await look({ model: 'src/models/classes.ts' }, { picture: false });
+  assert.deepEqual([crate.ok, crate.models.length, crate.notes], [true, 1, []], describeLook(crate));
+  const knight = await look({ model: 'src/models/classes.ts', name: 'Knight' }, { picture: false });
+  assert.match(knight.error, /^Knight is a class, and a look makes nothing of one: export a function that returns/);
+  const lone = await look({ model: 'src/models/lone.ts' }, { picture: false });
+  assert.match(lone.error, /^The module makes no model of its own\. .* It exports: class Lone, SPEED\.$/);
+  const paused = await look({ model: 'src/models/pauses.ts' }, { picture: false, pageMs: 20_000 });
+  assert.equal(paused.ok, true, paused.error);
+});
 
 test('a loop that never ends is stopped and named, and the same bench looks at the next model', options, async () => {
   const own = openBench({ browserPath: browser, pageMs: 90_000 });
