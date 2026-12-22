@@ -516,7 +516,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 同一个对象还可以带顶点钩子 `glslVertex` 和 `wgslVertex`：名为 `customVertex` 的函数接收世界坐标、局部坐标、法线、UV 和顶点颜色，返回位移后的世界坐标。它在可见画面和每一张阴影图中都会执行，因此随风摆动的树叶和草，投下的阴影也会一起摆动。顶点钩子只能使用它的参数和自定义参数，因为绘制阴影时没有绑定相机数据。
 
-以上位置都在世界坐标里。用 `objectSpace: true` 创建的钩子还能读取几何体自己坐标中的表面，也就是摆姿势、实例化和变换之前的位置，这样图案会固定在移动的模型上。它的片元钩子和法线钩子可以使用 `objectPosition`、`objectNormal`（该处几何体的法线；没有法线时取三角面朝向相机一侧的法线）和 `objectSlopeToWorld(slope, normal)`。后者把高度在 `objectPosition` 上的坡度变成世界中沿表面的向量。这些名称在 GLSL 和 WGSL 中相同。只有这类钩子会让顶点阶段多传两个值，其他程序的生成方式不变。[表面材质](world3d-character-shapes.md#固定在模型上的表面space-object)的 `space: 'object'` 就用到它。
+以上位置都在世界坐标里。7.3.2 之后的引擎里，用 `objectSpace: true` 创建的钩子还能读取几何体自己坐标中的表面，也就是摆姿势、实例化和变换之前的位置，这样图案会固定在移动的模型上。它的片元钩子和法线钩子可以使用 `objectPosition`、`objectNormal`（该处几何体的法线；没有法线时取三角面朝向相机一侧的法线）和 `objectSlopeToWorld(slope, normal)`。后者把高度在 `objectPosition` 上的坡度变成世界中沿表面的向量。这些名称在 GLSL 和 WGSL 中相同。只有这类钩子会让顶点阶段多传两个值，其他程序的生成方式不变。[表面材质](world3d-character-shapes.md#固定在模型上的表面space-object)的 `space: 'object'` 就用到它。
 
 ## 点光源阴影、环境与视口
 

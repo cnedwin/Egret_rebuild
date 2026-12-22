@@ -75,6 +75,8 @@
 // - `.material('metal')` shines as brass or iron, `.material('gem')` as glass or ice, the rest is matte; add
 //   `{ roughness, metallic }` for a finish of your own, or give a Material3D with your maps or shader. Each finish is
 //   a mesh and a draw, so use few. `.glow()` shines with its own colour, as a lamp.
+// - A Material3D of your own shows colours, tints and `occlusion` with `{ vertexColors: true }` alone, and takes no
+//   `shade`. Its maps need `uvs`, which only `m.mesh` brings; for a normal map call `geometry.computeTangents()` first.
 // - Spend triangles where the camera looks, on the silhouette first: about 1500 for scenery, 3000 for a prop, 8000 for
 //   a figure and 18000 for a hero seen close. Wing's check expects 3000 unless told: `{ budget: 8000 }`.
 // - Take colour, form and light from the game's visual direction: read `assets/style.png`, if there is one, before

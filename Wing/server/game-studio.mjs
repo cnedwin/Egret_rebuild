@@ -787,6 +787,13 @@ ${
   \`createTorusGeometry3D\`, \`createLatheGeometry3D\`. \`m.mesh(name, geometry, { color, material })\` makes any of them a
   part of a kit model, so one model may mix all three and is placed, coloured and checked as one. The top of the kit's
   file lists its tools by subject: read it before the first model, as an older game's kit may have fewer.
+- **Painted surfaces for what is seen close.** Wear, weave, grime and stitches cost no triangles when textures made in
+  code hold them: \`new Texture3D({ width, height, data }, { colorSpace: 'srgb' })\`, RGBA bytes row by row from v = 0.
+  Lay forms of your own out in one picture by their \`uvs\`; kit shapes have none. Paint its colour (\`map\`), and as
+  \`'linear'\` its relief (\`normalMap\`) and finish (\`metallicRoughnessMap\`: roughness in green, metal in blue), for one
+  \`createStandardMaterial3D({ vertexColors: true, metallic: 1, roughness: 1, … })\`. A height h gives the relief
+  (−dh/du, −dh/dv, 1); call \`geometry.computeTangents()\` before \`m.mesh\`. \`vertexColors\` keeps the kit's occlusion.
+  A map of 2048 × 2048 holds 22 MB on the graphics card: make the finish half as large.
 - **Look while you build.** ${bench.look}
   Export each model so that it can be made without the running game, as in \`export const hero = defineModel(…)\`: the
   bench finds it so, as does Wing when it has the heroes of the game looked at and improved.

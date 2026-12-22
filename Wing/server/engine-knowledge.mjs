@@ -38,6 +38,7 @@ const ENGINE_DOCS = {
     'play3d.md',
     'play.md',
     'world3d-app.md',
+    'world3d-character-shapes.md',
     'world3d-residency.md',
     'world3d-offline-lod.md',
     'world3d.md',

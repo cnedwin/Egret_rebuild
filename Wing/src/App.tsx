@@ -5609,7 +5609,7 @@ export default function App() {
                         byokStatus.autoFill3dModels
                           ? '已打开自动生成，做好或改完游戏后也会自动做。'
                           : '不点就不会生成，也不会扣点。'
-                      }「还原默认」换回代码里建的模型${
+                      }「还原默认」换回游戏自带的模型${
                         byokStatus.autoFill3dModels ? '，但下次改完游戏会再生成一次、再用点数' : ''
                       }。`}
                     </div>
