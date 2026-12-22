@@ -199,15 +199,13 @@ export function tangentPieces3D(
   let bumps = false,
     red = false;
   for (let at = 0; at + 2 < count; at += 3) {
-    const here = start + at;
-    let into = first;
-    if (kept) {
-      const corners = [vertex(here), vertex(here + 1), vertex(here + 2)] as const;
-      if (corners.every(v => t[4 * v] === 0 && t[4 * v + 1] === 0 && t[4 * v + 2] === 0)) {
-        into = second;
-        bumps ||= corners.some(v => c[2 * v] !== c[2 * corners[0]] || c[2 * v + 1] !== c[2 * corners[0] + 1]);
-      }
-    } else {
+    const here = start + at,
+      corners = [vertex(here), vertex(here + 1), vertex(here + 2)] as const,
+      without = kept && corners.every(v => t[4 * v] === 0 && t[4 * v + 1] === 0 && t[4 * v + 2] === 0);
+    let into = without ? second : first;
+    if (without || !kept)
+      bumps ||= corners.some(v => c[2 * v] !== c[2 * corners[0]] || c[2 * v + 1] !== c[2 * corners[0] + 1]);
+    if (!kept) {
       const side = flatSide(data, here),
         turn = side === undefined ? undefined : turns[side + 1]!;
       into = turn === undefined ? neither : turn.green ? second : first;
@@ -225,11 +223,7 @@ export function tangentPieces3D(
       key: [kept, mirrored, other].join(':'),
       tangents: kept && !other,
       // Triangles without a mapping show no relief, and take the picture that the others need.
-      turn: kept
-        ? other && (bumps || first.length === 0)
-          ? NO_TURN3D
-          : undefined
-        : TURNS[(red ? 1 : 0) | (other ? 2 : 0)]!
+      turn: !bumps || (kept && !other) ? undefined : kept ? NO_TURN3D : TURNS[(red ? 1 : 0) | (other ? 2 : 0)]!
     });
   return [
     ...(first.length > 0 || second.length === 0 ? [part(first, false)] : []),
@@ -297,7 +291,7 @@ export function readTangents3D(geometry: Geometry3D): Float32Array | undefined {
 /**
  * Gives `geometry` tangents that follow its texture coordinates, as it is drawn without them: beside a part that has
  * its own it needs them too. A vertex that mirrored coordinates use both ways becomes two. One whose triangles have no
- * mapping gets a tangent of no length, and is drawn as without tangents.
+ * mapping gets a tangent of no length, and is drawn as without tangents, or as the corners beside it that have one.
  */
 function follow(geometry: Geometry3D): void {
   geometry.computeTangents();
@@ -315,6 +309,12 @@ function follow(geometry: Geometry3D): void {
       (uv[2 * k]! - uv[2 * i]!) * (uv[2 * j + 1]! - uv[2 * i + 1]!)
     )
       mapped[i] = mapped[j] = mapped[k] = 1;
+  }
+  // The handedness is one for a triangle, or its relief would turn over between two corners.
+  for (let at = 0; at + 2 < corners; at += 3) {
+    const three = [0, 1, 2].map(corner => (index ? index[at + corner]! : at + corner)),
+      from = three.find(v => mapped[v]);
+    if (from !== undefined) for (const v of three) if (!mapped[v]) tangent[v * 4 + 3] = tangent[from * 4 + 3]!;
   }
   for (let v = 0; v < mapped.length; v++) if (!mapped[v]) tangent.fill(0, v * 4, v * 4 + 3);
 }
