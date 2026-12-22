@@ -1256,7 +1256,13 @@ test('a stand-in of many meshes is told apart from its shape, and alike models a
   assert.equal(alike[0].count, 6);
   const lines = modelLines({ models: alike });
   assert.match(lines[0], /found nothing wrong/);
-  assert.match(lines[1], /`wall` \(10 meshes × 6\).*src\/kit\/model3d\.ts/);
+  assert.match(lines[1], /`wall` 120 triangles × 6 on the stage = 720, 60 draws/);
+  assert.match(lines[2], /`wall` \(10 meshes × 6\).*one geometry.*instances/);
+  assert.doesNotMatch(
+    lines.join(' '),
+    /model3d\.ts/,
+    'a model of its own meshes is not told to be built again with the kit'
+  );
   const measure = modelMeasure({ models: alike });
   assert.equal(measure.draws, 60);
   assert.deepEqual(measure.problems, { MANY_MESHES: 1 });
