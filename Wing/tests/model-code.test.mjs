@@ -3,6 +3,7 @@
 // make a model in the browser of this machine; and a module that means harm reaches nothing and nobody, ends in time and
 // never holds Wing up.
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -139,9 +140,13 @@ async function listen(t) {
   const datagrams = dgram.createSocket('udp4').on('message', () => arrived.push('a datagram'));
   t.after(() => (server.close(), datagrams.close()));
   for (let tries = 0; tries < 20; tries++) {
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address();
-    // Windows keeps ranges of ports for itself, for one kind and not the other.
+    // A port at random: the system gives them one after another, and Windows keeps rows of a hundred for itself, for
+    // one kind and not the other.
+    const port = crypto.randomInt(20_000, 60_000);
+    const free = await new Promise(resolve => {
+      server.once('error', () => resolve(false)).listen(port, '127.0.0.1', () => resolve(true));
+    });
+    if (!free) continue;
     const both = await new Promise(resolve => {
       datagrams.once('error', () => resolve(false)).bind(port, '127.0.0.1', () => resolve(true));
     });
