@@ -816,6 +816,17 @@ test('WB10 batches, builders and baked transforms keep the tangents of their par
     [...Array(3).fill([1, 1]), ...Array(3).fill([-1, -1])]
   );
   assert.ok(lies.subarray((parts.vertexCount - still.vertexCount) * 4).every((value, i) => value === +(i % 4 === 3)));
+  // Triangles without a mapping that share corners with mirrored ones are of the same handedness all over.
+  const strip = createGeometry3D({
+    positions: [-2, -1, 0, 0, -1, 0, 0, 1, 0, -2, 1, 0, 2, -1, 0, 2, 1, 0],
+    normals: Array(6).fill([0, 0, 1]).flat(),
+    uvs: [1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1],
+    indices: [0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2]
+  });
+  assert.deepEqual(handedness(createGeometryBuilder3D().add(strip).add(file).build()), [
+    ...Array(6).fill(-1),
+    ...handedness(file)
+  ]);
 
   // Joining such results again, or a loaded part with a shape made here, gives the second its own tangents.
   const again = mergeGeometries3D([file, createPlaneGeometry3D({}), file], true);

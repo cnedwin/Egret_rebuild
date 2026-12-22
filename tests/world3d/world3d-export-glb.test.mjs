@@ -40,6 +40,7 @@ import {
   exportGlb3D,
   linearToSrgb,
   loadGltf3D,
+  mergeGeometries3D,
   sampleAnimationTrack3D,
   sdfCapsule,
   sdfMirror,
@@ -423,6 +424,12 @@ test('EG15 the relief of a normal map comes back the same way up, with the tange
     beside((_, v) => [0.3, v], flat),
     [2, 2]
   );
+  // Nor do they in a group of their own.
+  for (const material of [smoothOne, flat]) {
+    const joined = mergeGeometries3D([point, ofFile], true),
+      { json } = checkGlb(exportGlb3D(new Mesh3D(joined, [material, material])));
+    assert.deepEqual([json.meshes[0].primitives.length, json.images.length], [2, 1]);
+  }
   // Many such faces, and tangents that no primitive needs.
   const wide = createSphereGeometry3D({ widthSegments: 320, heightSegments: 200 });
   wide.getAttribute('uv').data.fill(0.5);
