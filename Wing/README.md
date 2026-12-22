@@ -180,6 +180,8 @@ node Wing/scripts/compare-studio.mjs --a run1 --b run2 --briefs-a briefs.json --
 
 Give reviewers only `review.html` after checking that the briefs and images can be shared. Keep `private-key.json` separate until votes are in. It records whether the model receipts and declared budgets could be checked. Matched settings do not imply identical computation. Screenshots at the same test step can differ in timing. Verify controls and game feel by playing both versions.
 
+To compare ways of making single 3D models, such as Wing's modelling kit and geometry of the agent's own, use [model-benchmark.mjs](scripts/model-benchmark.mjs): it measures each model, puts the pictures on a page that does not say which is which, and joins the ratings with the numbers. The [method](../knowledge-base/en/docs/model-benchmark.md) says what it cannot tell.
+
 ## Theater capabilities
 
 ### 1. Project Hub & Copy-on-Write Template Isolation (P0-1)

@@ -24,7 +24,7 @@ import { parse } from 'acorn';
 import { transform } from 'sucrase';
 import { throwIfStopped } from './build-jobs.mjs';
 import { firstShotBrief } from './game-design.mjs';
-import { MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
+import { ADVICE, MODEL_ROLE_BUDGETS, slotBudgets, viewName } from './model-check.mjs';
 import { LOOK_SCRIPT } from './model-look-client.mjs';
 import { LOOK_TOOL } from './model-look-mcp.mjs';
 import { slotCalls, slotReached } from './play-preview.mjs';
@@ -44,11 +44,11 @@ const FOLDER = '.wing/studio/heroes';
 const COPY = `${FOLDER}/before`;
 const OPEN = `${FOLDER}/round-open`;
 
-/** What the model check says of a model's cost: advice, which makes no version worse than another. */
-const COSTS = ['OVER_BUDGET', 'MANY_MESHES'];
-
-/** How many things the model check finds wrong with the shape of a model, from its `problems`. */
-export const shapeFaults = problems => problems.filter(({ code }) => !COSTS.includes(code)).length;
+/**
+ * How many things the model check finds wrong with the shape of a model, from its `problems`: what it says of a cost is
+ * advice, which makes no version worse than another.
+ */
+export const shapeFaults = problems => problems.filter(({ code }) => !ADVICE.has(code)).length;
 
 /** The rounds AI Center allows now (`studioHeroRounds`), read again before every round. */
 export const heroRounds = raw =>

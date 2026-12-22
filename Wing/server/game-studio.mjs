@@ -789,6 +789,8 @@ ${
   part of a kit model, so one model may mix all three and is placed, coloured and checked as one. The top of the kit's
   file lists its tools by subject: read it before the first model, as an older game's kit may have fewer.
 - **Look while you build.** ${bench.look}
+  Export each model so that it can be made without the running game, as in \`export const hero = defineModel(…)\`: the
+  bench finds it so, as does Wing when it has the heroes of the game looked at and improved.
   A turn has ${LOOKS_PER_TURN} pictures. After it Wing plays the game and sends pictures of it and of each model, with what it found.
 - **Budgets by role.** Give the slot what its model is in the game: \`"role"\` \`"hero"\` (18,000 triangles), \`"figure"\`
   (8,000), \`"prop"\` (3,000) or \`"scenery"\` (1,500), or a \`"budget"\` in triangles. A model in code with neither is

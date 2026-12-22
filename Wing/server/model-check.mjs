@@ -2630,7 +2630,7 @@ export async function collectModels(page) {
 }
 
 /** The codes that advise on what a model costs, rather than say what is wrong with its shape. */
-const ADVICE = new Set(['OVER_BUDGET', 'MANY_MESHES']);
+export const ADVICE = new Set(['OVER_BUDGET', 'MANY_MESHES']);
 
 /** The parts of the kind a model sheet was laid on: a stand-in may hold others beside it. */
 const kitPartsOf = (read, { slotId, kit }) =>

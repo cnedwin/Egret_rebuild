@@ -181,6 +181,8 @@ node Wing/scripts/compare-studio.mjs --a run1 --b run2 --briefs-a briefs.json --
 
 确认题目和画面可以分享后，只给评审者 `review.html`。收齐评分前单独保管 `private-key.json`，其中记录模型回执和申报预算能否核验。设置相同也可能消耗不同的算力，同一试玩步骤的截图也可能有时间差。操作和手感需要实际玩两版再判断。
 
+要比较单个 3D 模型的不同做法，例如 Wing 的建模工具箱和 Agent 自己写的几何体，用[模型基准脚本](scripts/model-benchmark.mjs)。它测量每个模型，把图片排在一张不注明来源的页面上，再把评分和数字合在一起。它回答不了的问题见[方法说明](../knowledge-base/Cns/docs/model-benchmark.md)。
+
 ## 剧场能力
 
 ### 1. 🏠 项目主页（Project Hub）与母版只读隔离（P0-1）
