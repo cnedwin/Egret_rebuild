@@ -106,6 +106,105 @@ export function forever() {
 }
 export const never = () => new Promise(() => {});
 `,
+  'src/models/classes.ts': `import { createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+export class Knight {
+  root = new Object3D();
+}
+export const SPEED = 3;
+export function crate() {
+  return new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
+}
+`,
+  'src/models/many.ts': `import { createBoxGeometry3D, createGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+/** A strip of studs, each with a name of its own, and one ball at its end. */
+export function studs() {
+  const root = new Object3D();
+  const material = createStandardMaterial3D();
+  const box = createBoxGeometry3D({ width: 0.1, height: 0.1, depth: 0.1 });
+  for (let i = 0; i < 260; i++) {
+    const last = i === 259;
+    const stud = new Mesh3D(last ? createSphereGeometry3D({ radius: 0.1 }) : box, material);
+    stud.name = last ? 'knob' : 'stud ' + i;
+    stud.setPosition((i % 20) * 0.15, 0.1, Math.floor(i / 20) * 0.15);
+    root.addChild(stud);
+  }
+  return root;
+}
+export const line = () => new Mesh3D(createGeometry3D({ positions: [0, 0, 0, 1, 1, 1], topology: 'lines' }), createStandardMaterial3D());
+`,
+  'src/models/lone.ts': `export class Lone {}
+export const SPEED = 3;
+`,
+  'src/models/pauses.ts': `import { createBoxGeometry3D } from '@egret/3d';
+export function pauses() {
+  debugger;
+  return createBoxGeometry3D();
+}
+`,
+  'src/models/moves.ts': `import { AnimationClip3D, AnimationMixer3D, createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+function parts() {
+  const root = new Object3D();
+  const box = (name: string) => {
+    const mesh = new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
+    mesh.name = name;
+    root.addChild(mesh);
+    return mesh;
+  };
+  box('base');
+  const arm = box('arm');
+  const clip = (name: string, targetName: string, to: number[], seconds: number) =>
+    new AnimationClip3D(name, [{ targetName, path: 'position', times: [0, seconds], values: [0, 0, 0, ...to] }], seconds);
+  const clips: Record<string, AnimationClip3D> = {
+    slide: clip('slide', 'arm', [10, 0, 0], 2),
+    lift: clip('lift', 'arm', [0, 10, 0], 1),
+    lost: clip('lost', 'Arm', [0, 10, 0], 1)
+  };
+  return { root, arm, clips };
+}
+/** A rig whose play() takes a name, as a game writes one for itself. */
+export function named() {
+  const { root, clips } = parts();
+  const mixer = new AnimationMixer3D(root);
+  const play = (name: string) => {
+    mixer.stopAll();
+    mixer.clipAction(clips[name]!).reset().play();
+  };
+  play('slide');
+  return { root, mixer, clips, play, update: (seconds: number) => mixer.update(seconds) };
+}
+/** A thing that moves by its own update, with clips no mixer of its own plays. */
+export function breathes() {
+  const { root, arm, clips } = parts();
+  let time = 0;
+  return { root, clips, update: (seconds: number) => arm.setPosition(0, 0, (time += seconds)) };
+}
+`,
+  'src/models/shown.ts': `import { createBoxGeometry3D, createGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+const ball = createSphereGeometry3D({ radius: 0.4 });
+const painted = createGeometry3D({
+  positions: ball.getAttribute('position')!.data,
+  normals: ball.getAttribute('normal')!.data,
+  indices: ball.index!.data,
+  colors: Float32Array.from({ length: ball.getAttribute('position')!.count * 4 }, (_, i) => [1, 0, 0, 0.3][i % 4]!)
+});
+const of = (geometry: any, material: any, hidden = false) => {
+  const root = new Object3D();
+  const box = new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
+  box.setPosition(0, 0.5, 0);
+  root.addChild(box);
+  const mesh = new Mesh3D(geometry, createStandardMaterial3D(material));
+  mesh.visible = !hidden;
+  root.addChild(mesh);
+  return root;
+};
+export const plain = () => of(ball, {});
+export const hidden = () => of(createBoxGeometry3D(), {}, true);
+export const veil = () => of(painted, { vertexColors: true, alphaMode: 'blend' });
+export const facets = () => of(ball, { flatShading: true });
+export const facetted = () => of(createBoxGeometry3D(), { flatShading: true });
+export const unasked = () => of(painted, {});
+export const outline = () => of(ball, { side: 'back' });
+`,
   'src/models/spy.ts': `import { createSphereGeometry3D } from '@egret/3d';
 export async function spy(port: number) {
   const at = 'http://127.0.0.1:' + port;
@@ -311,6 +410,38 @@ test(
   }
 );
 
+test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
+  const lost = async name => {
+    const file = `assets/shown-${name}.glb`;
+    const seen = await look({ model: 'src/models/shown.ts', name, export: file }, { picture: false });
+    assert.ok(seen.exported, describeLook(seen));
+    return seen.exported.lost;
+  };
+  assert.deepEqual(await lost('plain'), []);
+  // A box has a normal for each of its faces: it looks the same with flat shading and without.
+  assert.deepEqual(await lost('facetted'), []);
+  assert.match((await lost('hidden')).join('; '), /its 12 triangles show in the file/);
+  // The engine's exporter of today writes none of these; the one that does is told nothing of them.
+  const glb = name => {
+    const bytes = fs.readFileSync(path.join(dir, 'assets', `shown-${name}.glb`));
+    return JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+  };
+  const primitives = name => glb(name).meshes.flatMap(mesh => mesh.primitives);
+  assert.equal(
+    (await lost('veil')).some(line => line.startsWith('see-through alpha (1 material)')),
+    !glb('veil').materials.some(material => material.alphaMode === 'BLEND')
+  );
+  assert.equal(
+    (await lost('facets')).some(line => line.startsWith('flat faces (1 mesh)')),
+    primitives('facets').every(primitive => primitive.attributes.NORMAL !== undefined)
+  );
+  assert.equal(
+    (await lost('unasked')).some(line => /^plain colour: .* of 1 mesh show in the file/.test(line)),
+    primitives('unasked').some(primitive => primitive.attributes.COLOR_0 !== undefined)
+  );
+  assert.match((await lost('outline')).join('; '), /drawing the back of the triangles only, .*\(1 material\)/);
+});
+
 test('a surface of a distance field is one mesh, and the piece of it that joins nothing is told', options, async () => {
   const seen = await look({ model: 'src/models/blob.ts', draw: 'parts' });
   assert.equal(seen.ok, true, seen.error);
@@ -342,6 +473,32 @@ test('a model with a skeleton is measured and drawn as a clip poses it at the ti
 });
 
 test(
+  'a clip is played as itself, to its end, whatever the rig of the module makes of play and update',
+  options,
+  async () => {
+    const at = async (name, time, clip) => {
+      const seen = await look({ model: 'src/models/moves.ts', name, time, clip }, { picture: false });
+      assert.equal(seen.ok, true, seen.error);
+      const [{ size, notes }] = seen.models;
+      return { size: size.map(value => Math.round(value * 10) / 10), notes: notes.join('\n') };
+    };
+    assert.deepEqual((await at('named', 1)).size, [6, 1, 1]);
+    assert.deepEqual((await at('named', 0.5, 'lift')).size, [1, 6, 1]);
+    assert.deepEqual((await at('breathes', 0.5)).size, [1, 1, 1.5]);
+    assert.deepEqual((await at('breathes', 0.5, 'lift')).size, [1, 6, 1]);
+    // The end of a clip is its last pose, and not the first of the next time round.
+    assert.deepEqual((await at('named', 2, 'slide')).size, [11, 1, 1]);
+    assert.deepEqual((await at('named', 1, 'lift')).size, [1, 11, 1]);
+    assert.deepEqual((await at('named', 2.5, 'slide')).size, [3.5, 1, 1]);
+    // The engine passes over a track whose node is not there; the agent is told of it.
+    const lost = await at('named', 0.5, 'lost');
+    assert.deepEqual(lost.size, [1, 1, 1]);
+    assert.match(lost.notes, /The clip "lost" moves Arm, and no node of the model has that name/);
+    assert.doesNotMatch((await at('named', 0.5, 'lift')).notes, /no node of the model/);
+  }
+);
+
+test(
   'an error of a module is told by its own file and line, and by no line of the bundler or the engine',
   options,
   async () => {
@@ -364,6 +521,31 @@ test(
     assert.match(flat.error, /^src\/models\/kits\.ts:7:\d+: model3d: /);
   }
 );
+
+test('what a look leaves out of its lists it says, and only that', options, async () => {
+  const seen = await look({ model: 'src/models/many.ts', name: 'studs' }, { picture: false });
+  assert.equal(seen.ok, true, seen.error);
+  const [studs] = seen.models;
+  assert.equal(studs.parts.length, 200);
+  // The largest are the ones that stay.
+  assert.ok(studs.parts.some(part => part.name === 'knob'));
+  assert.ok(studs.notes.includes('It has 260 parts with a name of their own: the 200 largest are listed.'));
+  const line = await look({ model: 'src/models/many.ts', name: 'line' }, { picture: false });
+  assert.equal(line.ok, true, line.error);
+  assert.equal(line.models[0].triangles, 0);
+  assert.doesNotMatch(describeLook(line), /too many triangles/);
+});
+
+test('a class is not called as a function, and a debugger line does not hold the look', options, async () => {
+  const crate = await look({ model: 'src/models/classes.ts' }, { picture: false });
+  assert.deepEqual([crate.ok, crate.models.length, crate.notes], [true, 1, []], describeLook(crate));
+  const knight = await look({ model: 'src/models/classes.ts', name: 'Knight' }, { picture: false });
+  assert.match(knight.error, /^Knight is a class, and a look makes nothing of one: export a function that returns/);
+  const lone = await look({ model: 'src/models/lone.ts' }, { picture: false });
+  assert.match(lone.error, /^The module makes no model of its own\. .* It exports: class Lone, SPEED\.$/);
+  const paused = await look({ model: 'src/models/pauses.ts' }, { picture: false, pageMs: 20_000 });
+  assert.equal(paused.ok, true, paused.error);
+});
 
 test('a loop that never ends is stopped and named, and the same bench looks at the next model', options, async () => {
   const own = openBench({ browserPath: browser, pageMs: 90_000 });

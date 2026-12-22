@@ -348,6 +348,43 @@ test('without a browser a module still compiles or not, and the agent is told pl
   assert.match(failed.error, /the browser did not start/);
 });
 
+test('a file is written where its folder is when it is written, not where it was when the look was asked for', async t => {
+  const dir = game(t, { 'assets/out/note.txt': 'the game' });
+  const outside = game(t);
+  const out = path.join(dir, 'assets', 'out');
+  let swap = null;
+  // A page that takes its time over the file, and an agent that puts a link in the folder's place meanwhile.
+  const page = {
+    async evaluate(work) {
+      if (typeof work === 'string') return '[]';
+      const asks = String(work);
+      if (asks.includes('exportGlb')) {
+        swap?.();
+        return { base64: Buffer.from('glTF of the page').toString('base64'), triangles: 1, lost: [] };
+      }
+      return asks.includes('standIn') ? undefined : { models: [{ name: 'knight' }] };
+    }
+  };
+  const bench = {
+    run: async (_, work) => ({
+      done: await work(page, { said: [], errors: [], refused: new Set(), absent: new Set(), pending: 0, quiet: 0 })
+    })
+  };
+  const request = { model: 'src/models/knight.ts', export: 'assets/out/knight.glb' };
+  const written = await lookAtModel(dir, request, { bench, picture: false });
+  assert.equal(written.exported?.file, 'assets/out/knight.glb', written.error);
+  fs.rmSync(path.join(out, 'knight.glb'));
+
+  swap = () => {
+    fs.renameSync(out, path.join(dir, 'assets', 'before'));
+    fs.symlinkSync(path.join(outside, 'src'), out, 'junction');
+  };
+  const led = await lookAtModel(dir, request, { bench, picture: false });
+  assert.deepEqual(fs.readdirSync(path.join(outside, 'src')), ['models']);
+  assert.equal(led.ok, false);
+  assert.match(led.error, /does not lie in the game's own assets\/ folder/);
+});
+
 test("the bench's browser keeps the page from this machine's own addresses, and keeps its sandbox where that can start", () => {
   for (const platform of ['win32', 'darwin', 'linux']) {
     const { args, proxy, headless, chromiumSandbox } = benchBrowserOptions(platform);
@@ -440,7 +477,9 @@ test('a command line is read as it is meant, and what is wrong with it is said',
     [['a.ts', 'b.ts'], /b\.ts is a second/],
     [['a.ts', '--draw'], /--draw needs a value/],
     [['a.ts', '--args', '{red}'], /--args is a JSON list/],
-    [['a.ts', '--model', 'b.ts'], /There is no option --model/]
+    [['a.ts', '--model', 'b.ts'], /There is no option --model/],
+    [['a.ts', '--time', '1.5s'], /--time is a number, and not "1\.5s"/],
+    [['a.ts', '--size='], /--size is a number/]
   ])
     assert.throws(() => requestFrom(args), said);
 });

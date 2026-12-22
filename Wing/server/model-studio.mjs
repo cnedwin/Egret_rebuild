@@ -124,7 +124,7 @@ function edited(text, search, replace) {
   if (search === replace) return { refused: 'the new text is the old one.' };
   // A model writes a line break as one character, and a file of a Windows editor has two.
   const windows = text.includes('\r\n') && !search.includes('\r') && !(search.includes('\n') && text.includes(search));
-  const [from, to] = windows ? [search, replace].map(part => part.replaceAll('\n', '\r\n')) : [search, replace];
+  const [from, to] = windows ? [search, replace].map(part => part.replace(/\r?\n/g, '\r\n')) : [search, replace];
   const at = text.indexOf(from);
   if (at < 0) return { refused: 'the search text is not in the file. Read the file again and copy it exactly.' };
   let found = 1;

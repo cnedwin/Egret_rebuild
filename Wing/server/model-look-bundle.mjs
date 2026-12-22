@@ -92,6 +92,8 @@ export async function bundleModel({ dir, model, engineFile }) {
       sourcemap: 'external',
       sourcesContent: false,
       legalComments: 'none',
+      // The bench follows the page with a debugger of its own, and such a line would stop the page for good.
+      drop: ['debugger'],
       logLevel: 'silent',
       tsconfigRaw: {},
       write: false,

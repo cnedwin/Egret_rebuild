@@ -86,10 +86,15 @@ async function called(name, make, args) {
   return modelsIn(name, made).map(model => ({ ...model, ms }));
 }
 
+/** Whether a value is a class: called as a function it only throws. */
+const isClass = value => typeof value === 'function' && /^class\b/.test(Function.prototype.toString.call(value));
+
 /** The models of the module that the request asks for. */
 async function chosen(module, { name, args }) {
   const exported = Object.entries(module).sort(([a], [b]) => (b === 'default') - (a === 'default'));
-  const names = exported.map(([key, value]) => (typeof value === 'function' ? `${key}()` : key));
+  const names = exported.map(([key, value]) =>
+    isClass(value) ? `class ${key}` : typeof value === 'function' ? `${key}()` : key
+  );
   const seen = new Set();
   const ready = exported.flatMap(([key, value]) => {
     if (typeof value === 'function' || seen.has(value)) return [];
@@ -106,6 +111,10 @@ async function chosen(module, { name, args }) {
         `The module has no model named "${name}".${known.length ? ` It exports: ${list(known)}.` : ' It exports nothing.'}`
       );
     }
+    if (isClass(make))
+      throw new Refusal(
+        `${name} is a class, and a look makes nothing of one: export a function that returns its model, or an object made with new ${name}().`
+      );
     const models = await called(name, make, args);
     if (!models.length)
       throw new Refusal(
@@ -116,13 +125,14 @@ async function chosen(module, { name, args }) {
   // The default function makes the module's model. The others are asked only when nothing else is one, those that need
   // nothing: they may be the models, or only helpers that would do the work a second time.
   const models = [...ready];
-  if (typeof module.default === 'function') models.push(...(await called('default', module.default, args)));
+  if (typeof module.default === 'function' && !isClass(module.default))
+    models.push(...(await called('default', module.default, args)));
   const notes = [];
   const waiting = [];
   let failed = null;
   if (!models.length)
     for (const [key, value] of exported) {
-      if (typeof value !== 'function' || seen.has(value) || key === 'default') continue;
+      if (typeof value !== 'function' || isClass(value) || seen.has(value) || key === 'default') continue;
       seen.add(value);
       if (value.length) waiting.push(key);
       else
@@ -147,7 +157,7 @@ async function chosen(module, { name, args }) {
       `The module makes ${models.length} models; these are the first ${MODELS}. The others, by name: ${list(models.slice(MODELS).map(model => model.name))}.`
     );
   const uncalled = exported.filter(
-    ([key, value]) => typeof value === 'function' && key !== 'default' && !seen.has(value)
+    ([key, value]) => typeof value === 'function' && !isClass(value) && key !== 'default' && !seen.has(value)
   );
   if (uncalled.length)
     notes.push(
@@ -189,16 +199,32 @@ function pose(model, { time, clip }) {
   model.clips = clipsOf(rig);
   if (time === undefined && clip === undefined) return;
   const seconds = time ?? 0;
-  const mixer = rig?.mixer instanceof E.AnimationMixer3D ? rig.mixer : new E.AnimationMixer3D(object);
-  const update = typeof rig?.update === 'function' ? s => rig.update(s) : s => mixer.update(s);
-  // In steps as a game takes them: an update may refuse to leap.
-  const advance = () => {
-    update(0);
-    for (let left = seconds; left > 1e-6; left -= 1 / 30) update(Math.min(left, 1 / 30));
+  const own = rig?.mixer instanceof E.AnimationMixer3D ? null : new E.AnimationMixer3D(object);
+  const mixer = own ?? rig.mixer;
+  const update = s => {
+    if (typeof rig?.update === 'function') rig.update(s);
+    else if (!own) mixer.update(s);
+    // The rig's update knows nothing of a mixer that is the bench's own.
+    own?.update(s);
   };
+  // In steps as a game takes them: an update may refuse to leap.
+  const advance = (to = seconds) => {
+    update(0);
+    for (let left = to; left > 1e-6; left -= 1 / 30) update(Math.min(left, 1 / 30));
+  };
+  // On the mixer itself: the play() of a rig may take a name, or do more than play.
   const play = wanted => {
-    if (typeof rig?.play === 'function') rig.play(wanted, 0);
-    else mixer.clipAction(wanted).reset().play();
+    mixer.stopAll();
+    mixer.clipAction(wanted).reset().play();
+    // A clip that repeats is at its beginning again when its time is up: its end is a moment before.
+    advance(seconds > 0 && Math.abs(seconds - wanted.duration) < 1e-6 ? Math.max(seconds - 1e-3, 0) : seconds);
+    const names = new Set();
+    mixer.root.traverse(node => names.add(node.name));
+    const missing = [...new Set(wanted.tracks.map(track => track.targetName))].filter(name => !names.has(name));
+    if (missing.length)
+      model.notes.push(
+        `The clip "${wanted.name}" moves ${list(missing)}, and no node of the model has ${missing.length === 1 ? 'that name' : 'those names'}: nothing moves there.`
+      );
   };
   const known = model.clips.map(item => item.name || 'a clip without a name');
   if (clip !== undefined) {
@@ -208,7 +234,6 @@ function pose(model, { time, clip }) {
         `The model has no clip named "${clip}".${known.length ? ` It has: ${list(known)}.` : ' It has no clips.'}`
       );
     play(wanted);
-    advance();
     model.notes.push(`Posed ${length(seconds)} s into the clip "${clip}", which lasts ${length(wanted.duration)} s.`);
     return;
   }
@@ -226,7 +251,6 @@ function pose(model, { time, clip }) {
     return;
   }
   play(first);
-  advance();
   model.notes.push(
     `Posed ${length(seconds)} s into the clip "${first.name}", which lasts ${length(first.duration)} s.${
       known.length > 1 ? ` Its clips: ${list(known)}.` : ''
@@ -459,7 +483,7 @@ function inspect(model) {
 }
 
 /** The parts as they are told: those of one name as one line, with how many they are. */
-function partsTold(parts) {
+function partsTold({ parts, notes }) {
   const told = new Map();
   for (const part of parts) {
     const known = told.get(part.name);
@@ -471,7 +495,11 @@ function partsTold(parts) {
       known.pieces += pieces;
     } else told.set(part.name, { name: part.name, triangles, size: sizeOf(part.box), count: 1, pieces });
   }
-  return [...told.values()];
+  if (told.size <= PARTS) return [...told.values()];
+  notes.push(
+    `It has ${told.size.toLocaleString('en-US')} parts with a name of their own: the ${PARTS} largest are listed.`
+  );
+  return [...told.values()].sort((a, b) => b.triangles - a.triangles).slice(0, PARTS);
 }
 
 /** What went wrong, for Wing to tell: the message, with where it was thrown and where each error behind it was. */
@@ -532,7 +560,7 @@ async function make(request) {
         draws: model.draws,
         materials: model.materials,
         buildMs: model.buildMs,
-        parts: partsTold(model.parts).slice(0, PARTS),
+        parts: partsTold(model),
         clips: model.clips.map(clip => ({ name: String(clip.name), duration: clip.duration })),
         notes: [...(model.kit?.notes ?? []).map(String), ...model.notes]
       })),
@@ -968,7 +996,24 @@ function base64Of(blob) {
   });
 }
 
-/** What the file does not hold of the model that was written to it: read from the file, whatever the engine's exporter writes. */
+/** Whether a geometry has normals that turn within a triangle, which flat shading does not follow. */
+function roundIn(geometry) {
+  const normal = geometry.getAttribute('normal');
+  if (!normal) return false;
+  const index = geometry.index?.data;
+  const { data, itemSize } = normal;
+  for (let i = 0; i + 2 < (index?.length ?? normal.count); i += 3) {
+    const [a, b, c] = [i, i + 1, i + 2].map(corner => (index ? index[corner] : corner) * itemSize);
+    for (let k = 0; k < 3; k++)
+      if (Math.abs(data[a + k] - data[b + k]) + Math.abs(data[a + k] - data[c + k]) > 1e-3) return true;
+  }
+  return false;
+}
+
+/**
+ * What the file does not hold of the model that was written to it, or shows otherwise: read from the file, whatever the
+ * engine's exporter writes.
+ */
 function lostIn(file, model, triangles) {
   const { E } = state;
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
@@ -977,6 +1022,8 @@ function lostIn(file, model, triangles) {
   const extensions = name => written.filter(material => material.extensions?.[name]).length;
   const primitives = (json.meshes ?? []).flatMap(mesh => mesh.primitives ?? []);
   const materials = new Set();
+  // The materials each geometry is drawn with: a file holds every such pair once, however many meshes show it.
+  const pairs = new Map();
   let [skins, morphs, coloured, lights, lines] = [0, 0, 0, 0, 0];
   model.object.traverse(node => {
     if (node instanceof E.Light3D) lights++;
@@ -986,6 +1033,7 @@ function lostIn(file, model, triangles) {
     if (node.geometry.morphTargets.length) morphs++;
     for (const material of materialsOf(node)) {
       materials.add(material);
+      pairs.set(node.geometry, (pairs.get(node.geometry) ?? new Set()).add(material));
       if (material.vertexColors && node.geometry.getAttribute('color')) coloured++;
     }
   });
@@ -995,6 +1043,8 @@ function lostIn(file, model, triangles) {
     if (kept < had) lost.push(`${what} (${plural(had - kept, unit, unit === 'mesh' ? 'meshes' : undefined)})`);
   };
   const having = test => own.filter(test).length;
+  const paired = test =>
+    [...pairs].reduce((sum, [geometry, drawn]) => sum + [...drawn].filter(m => test(m, geometry)).length, 0);
   const lit = values => values.some(value => value > 0);
   compare(
     'colour textures',
@@ -1067,11 +1117,38 @@ function lostIn(file, model, triangles) {
     written.filter(m => m.alphaMode === 'MASK').length
   );
   compare(
+    'see-through alpha',
+    having(m => m.isTransparent),
+    written.filter(m => m.alphaMode === 'BLEND').length
+  );
+  compare(
     'additive or multiply blending',
     having(m => m.isTransparent && m.blending !== 'normal'),
     0
   );
   compare('vertex colours', coloured ? 1 : 0, primitives.some(p => p.attributes?.COLOR_0 !== undefined) ? 1 : 0, 'set');
+  const colours = paired((m, geometry) => m.vertexColors && geometry.getAttribute('color'));
+  const unasked = Math.min(
+    paired((m, geometry) => !m.vertexColors && geometry.getAttribute('color')),
+    primitives.filter(p => p.attributes?.COLOR_0 !== undefined).length - colours
+  );
+  if (unasked > 0)
+    lost.push(
+      `plain colour: the vertex colours of ${plural(unasked, 'mesh', 'meshes')} show in the file, though the material does not draw them`
+    );
+  // A file without normals is drawn with flat faces.
+  const bare = paired((_, geometry) => !geometry.getAttribute('normal'));
+  compare(
+    'flat faces',
+    paired((m, geometry) => m.flatShading && roundIn(geometry)),
+    Math.max(0, primitives.filter(p => p.attributes?.NORMAL === undefined).length - bare),
+    'mesh'
+  );
+  compare(
+    'drawing the back of the triangles only, as the shell of an outline does: the file shows their front',
+    having(m => m.side === 'back'),
+    0
+  );
   compare(
     'skin: it is written in its rest shape, and its bones no longer move it',
     skins,
@@ -1082,6 +1159,10 @@ function lostIn(file, model, triangles) {
   compare('animation clips', model.clips.length, (json.animations ?? []).length, 'clip');
   if (lines) lost.push(`lines and points (${plural(lines, 'mesh', 'meshes')})`);
   if (lights) lost.push(`lights (${lights})`);
+  if (triangles > model.triangles)
+    lost.push(
+      `what is hidden now, or another level of detail: its ${plural(triangles - model.triangles, 'triangle')} show in the file`
+    );
   if (triangles < model.triangles)
     lost.push(
       `${plural(model.triangles - triangles, 'triangle')} of ${model.triangles.toLocaleString('en-US')}: copies of an instanced mesh, or meshes it cannot write`

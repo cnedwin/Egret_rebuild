@@ -241,7 +241,14 @@ async function findingsOf(page, index) {
     )
   );
   const model = (Array.isArray(read) ? read : []).find(item => Array.isArray(item?.parts));
-  if (!model) return { problems: [], notes: ["It has too many triangles for Wing's model check, which left it out."] };
+  if (!model) {
+    // A model of lines and points has nothing to check.
+    const omitted = Array.isArray(read) && read.some(item => item?.omitted);
+    return {
+      problems: [],
+      notes: omitted ? ["It has too many triangles for Wing's model check, which left it out."] : []
+    };
+  }
   const { problems } = checkModel(model);
   return {
     problems: problems.map(({ code, parts, message }) => ({
@@ -357,11 +364,12 @@ async function seeIt(page, look, { dir, asked, tell, picture }) {
     model.notes.push(...found.notes);
   }
   if (asked.export) {
-    // Looked at once more: seconds have gone by, and the agent writes in the same folders.
-    const { file } = exportFile(dir, asked.export);
     const written = await page.evaluate(() => window.__wingLook.exportGlb());
     const bytes = bytesOf(written?.base64, GLB_BYTES);
     if (bytes?.subarray(0, 4).toString('latin1') === 'glTF') {
+      // Looked at once more, and only now that nothing is waited for before the file is written: the page took its time,
+      // and the agent writes in the same folders.
+      const { file } = exportFile(dir, asked.export);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       writeWhole(file, bytes);
       result.exported = {
