@@ -24,7 +24,7 @@ const windows = process.platform === 'win32';
 const REVIEW = 'You are the lead designer and the QA lead of this game. Play the build and list its issues.';
 const WRITE_INSTRUCTION =
   'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.';
-const READ_INSTRUCTION = 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+const READ_INSTRUCTION = 'Read the full specification from stdin and output ONLY the requested code block.';
 const STREAM = ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 
 function tempDir(t, name) {

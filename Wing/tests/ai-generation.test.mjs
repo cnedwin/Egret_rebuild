@@ -20,6 +20,7 @@ import {
 } from '../server/local-agents.mjs';
 import { inferRichGameBlueprint } from '../server/gameplay-dna-library.mjs';
 import { createWingServer } from '../server/index.mjs';
+import { createModelDesigns } from '../server/model-design.mjs';
 import { findAppBundledCli } from '../server/multimodal-byok.mjs';
 
 const wingDir = path.resolve(import.meta.dirname, '..');
@@ -50,7 +51,7 @@ async function startWing(t, providers) {
     fs.writeFileSync(path.join(home, 'providers.local.json'), JSON.stringify({ studio: false, ...providers }));
   const gamesRoot = path.join(home, 'games');
   fs.cpSync(path.join(fixtureGames, 'catch-the-moon'), path.join(gamesRoot, 'catch-the-moon'), { recursive: true });
-  const app = await createWingServer({ gamesRoot, port: 0 });
+  const app = await createWingServer({ gamesRoot, port: 0, modelModules: false });
   t.after(async () => {
     await app.close();
     if (previousHome === undefined) delete process.env.EGRET_WING_HOME;
@@ -129,6 +130,15 @@ function fakeAgent(t, mode, name = 'codex', { gameMjs, fix, slots = [] } = {}) {
       .filter(Boolean)
       .map(line => JSON.parse(line));
   return { bin, calls, given: () => calls()[0], answerFile: game };
+}
+
+/** Four views, each with something in it, as the preview dialog draws them. */
+function fourViews() {
+  const rgba = Buffer.alloc(1000 * 720 * 4, 255);
+  for (let y = 0; y < 720; y++)
+    for (let x = 0; x < 1000; x++)
+      if (x % 500 > 200 && y % 360 > 100) rgba.fill(40, (y * 1000 + x) * 4, (y * 1000 + x) * 4 + 3);
+  return rgba.toString('base64');
 }
 
 test('the Codex and Claude apps install their agents where Wing finds the newest build', t => {
@@ -398,13 +408,8 @@ test('a local Codex corrects its own refinement once, in a fresh private folder 
   assert.equal(draft.canSeeViews, true);
   assert.equal(agent.calls().length, 1);
 
-  // Four views, each with something in it, as the preview dialog draws them.
-  const rgba = Buffer.alloc(1000 * 720 * 4, 255);
-  for (let y = 0; y < 720; y++)
-    for (let x = 0; x < 1000; x++)
-      if (x % 500 > 200 && y % 360 > 100) rgba.fill(40, (y * 1000 + x) * 4, (y * 1000 + x) * 4 + 3);
   fs.writeFileSync(agent.answerFile, JSON.stringify({ edits: [{ name: 'lamp', set: { roughness: 4 } }] }));
-  const refine = { action: 'refine', token: draft.token, prompt: '更粗糙', views: rgba.toString('base64') };
+  const refine = { action: 'refine', token: draft.token, prompt: '更粗糙', views: fourViews() };
   const refused = await wing.call(route, refine);
   assert.equal(refused.status, 502);
   assert.match(refused.error, /lamp roughness 应为 0 到 1 之间的有限数。已把原因发回同一个模型改正一次/);
@@ -428,6 +433,37 @@ test('a local Codex corrects its own refinement once, in a fresh private folder 
   }
   assert.equal((await wing.call(route, { action: 'restore', token: draft.token })).available, true);
   assert.deepEqual(fs.readFileSync(path.join(game, 'slots.json')), slots);
+});
+
+test('a local agent looks once at the model its code made, and only Codex is handed the picture', async t => {
+  const dir = fs.realpathSync.native(tempDir(t, 'model-code'));
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify({ slots: [{ id: 'hero', kind: 'model3d' }] }));
+  const project = () => ({ id: 'island', dir, isTemplate: false, storageSource: 'workspace' });
+  const views = fourViews();
+  const modelStats = { parts: 1, triangles: 12 };
+  const modules = {
+    canRun: () => true,
+    modelOfModule: async source => ({ source, model: Buffer.from('glTF'), modelStats, clips: [], report: 'R12', views })
+  };
+  for (const [id, pictures] of [
+    ['codex', 1],
+    ['claude', 0]
+  ]) {
+    const agent = fakeAgent(t, 'plain', id);
+    fs.writeFileSync(agent.answerFile, 'export default E => new E.Object3D();');
+    const byok = {
+      loadRawConfig: () => ({ preferredBrain: 'local-cli', preferredCli: id }),
+      resolveLocalClis: () => [{ id, binaryPath: agent.bin }]
+    };
+    const design = createModelDesigns({ byok, resolveProject: project, ensureWritableTarget: project, modules });
+    const draft = await design('island', 'hero', { action: 'preview', prompt: '一盏石灯' });
+    assert.equal(draft.route, 'code');
+    const [asked, look, ...more] = agent.calls();
+    assert.deepEqual(more, []);
+    assert.deepEqual(asked.pictures, []);
+    assert.match(look.specification, /"report":"R12"/);
+    assert.equal(look.pictures.length, pictures);
+  }
 });
 
 for (const [mode, message] of [

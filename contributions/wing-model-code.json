@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/model-code.mjs",
+      "originRole": "First-party Egret Wing models written as code: the prompts, and the worker that runs a module in a sealed page of the preview bench and checks the .glb it gives; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-code.test.mjs",
+      "originRole": "First-party Egret Wing regression of models written as code: the names the prompt gives, hostile and endless modules in a real browser, and where the code of an applied model lies; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

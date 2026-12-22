@@ -63,6 +63,7 @@ import { BuildFilms } from './build-film.mjs';
 import { buildQueue } from './build-queue.mjs';
 import { gameHealth, healthSummary, recheckHealth } from './game-health.mjs';
 import { servicesOverview } from './ai-services.mjs';
+import * as modelCode from './model-code.mjs';
 import { createModelDesigns, ModelDesignError } from './model-design.mjs';
 import { reviewComposition } from './playtest.mjs';
 import { proposeTableValues, TableAdviceError } from './table-advice.mjs';
@@ -157,7 +158,8 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
 /**
  * Egret Wing's server. Beyond its folders and port, `options.engineSources` names where the engine's releases are read
  * from (`engineSourcesFromEnvironment()` gives npm and GitHub); without it Wing reads none and offers the engine it
- * ships and the releases its home keeps, as Wing's tests run.
+ * ships and the releases its home keeps, as Wing's tests run. `options.modelModules: false` has the modelling button ask
+ * for parts and never for code, on a machine with a browser too.
  */
 export async function createWingServer(options = {}) {
   const gamesRoot = options.gamesRoot || path.join(ROOT_DIR, 'games');
@@ -403,7 +405,8 @@ export async function createWingServer(options = {}) {
     byok,
     resolveProject: id => workspace.resolveProject(id),
     // Only the requesting workbench switches to the new copy, after it receives the undo token.
-    ensureWritableTarget: id => workspace.ensureWritableTarget(id)
+    ensureWritableTarget: id => workspace.ensureWritableTarget(id),
+    modules: options.modelModules === false ? null : modelCode
   });
   const modelReviews = new Map();
   // AI Center's status with the overview of what Wing found to make games with.

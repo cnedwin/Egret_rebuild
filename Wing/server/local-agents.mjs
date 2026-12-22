@@ -633,7 +633,7 @@ export async function tryRunLocalAgentCli(
   return new Promise(resolve => {
     const stdinInstruction = write
       ? 'Read the full task from stdin, then do it in the current folder: read and write its files. Answer in one line.'
-      : 'Read the full specification from stdin and output ONLY the requested JSON code block.';
+      : 'Read the full specification from stdin and output ONLY the requested code block.';
     const lastMessageFile =
       kind === 'codex'
         ? path.join(

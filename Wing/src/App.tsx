@@ -5937,7 +5937,8 @@ export default function App() {
 
                               {is3d && slot.modelStats && (
                                 <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
-                                  静态网格 · {slot.modelStats.parts} 件 · {slot.modelStats.lofts} 件曲面 ·{' '}
+                                  静态网格 · {slot.modelStats.parts} 件 ·{' '}
+                                  {slot.modelStats.lofts !== undefined && <>{slot.modelStats.lofts} 件曲面 · </>}
                                   {Number(slot.modelStats.triangles).toLocaleString()} 个三角形
                                 </div>
                               )}

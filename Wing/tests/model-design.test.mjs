@@ -43,7 +43,7 @@ test('a draft previews actual GLB, protects a template, and cannot be replayed o
     const source = path.join(gamesRoot, 'cloudlight-watch');
     fs.cpSync(path.join(ROOT_DIR, 'games', 'cloudlight-watch'), source, { recursive: true });
     const initial = fs.readFileSync(path.join(source, 'slots.json'));
-    app = await createWingServer({ port: 0, gamesRoot, protectTemplates: true });
+    app = await createWingServer({ port: 0, gamesRoot, protectTemplates: true, modelModules: false });
     const call = async (body, id = 'cloudlight-watch', slot = 'enemy-boss') => {
       const res = await fetch(app.url + '/api/projects/' + id + '/slots/' + slot + '/model-design', {
         method: 'POST',
@@ -163,7 +163,7 @@ test('HTTP refinement changes only the named material and leaves drafts intact u
   const gamesRoot = path.join(root, 'games');
   const dir = path.join(gamesRoot, id);
   fs.cpSync(path.join(ROOT_DIR, 'tests', 'fixtures', 'games', id), dir, { recursive: true });
-  app = await createWingServer({ port: 0, gamesRoot });
+  app = await createWingServer({ port: 0, gamesRoot, modelModules: false });
   const settings = app.byok.loadRawConfig();
   app.byok.loadRawConfig = () => ({
     ...settings,
@@ -246,9 +246,9 @@ test('HTTP refinement changes only the named material and leaves drafts intact u
 
 /**
  * The design route over a game of one figure, with the main model as its planner: each request is kept and answered with
- * the next of `answers`, a text, a value sent as JSON, or a function of the request.
+ * the next of `answers`, a text, a value sent as JSON, or a function of the request. `modules` makes models from code.
  */
-function planning(t, answers) {
+function planning(t, answers, modules = null) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-plan-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
   const dir = path.join(root, 'island');
@@ -278,10 +278,11 @@ function planning(t, answers) {
   const design = createModelDesigns({
     byok,
     resolveProject: () => ({ ...project }),
-    ensureWritableTarget: () => ({ ...project, autoForked: false })
+    ensureWritableTarget: () => ({ ...project, autoForked: false }),
+    modules
   });
   const run = (action, body, signal) => design('island', 'hero', { action, ...body }, signal);
-  return { answers, requests, settings, manifest, run };
+  return { answers, requests, settings, manifest, run, dir, project };
 }
 const box = (name, more = {}) => ({ name, shape: 'box', ...more });
 const mast = (name, sides) => ({
@@ -477,6 +478,194 @@ test('the creator is told which parts were moved because they touched nothing', 
   assert.deepEqual((await run('preview', { prompt: '法杖' })).moved, []);
 });
 
+/** A module as a model answers with it, in a sentence and a code block, and its text alone. */
+const moduleText = word => `export default function (E) { return E.${word}(); }`;
+const inBlock = word => `Here it is.\n\`\`\`js\n${moduleText(word)}\n\`\`\`\nEnjoy.`;
+
+/**
+ * Stands in for `model-code.mjs`, whose own tests run modules: a module that calls `broken` makes no model, one that
+ * calls `moving` a model with a clip. `run` holds what was run.
+ */
+function stubModules({ browser = true, starts = true } = {}) {
+  const run = [];
+  return {
+    run,
+    canRun: () => browser,
+    async modelOfModule(source, { budget }) {
+      run.push({ source, budget });
+      if (!starts) throw Object.assign(new Error('No browser'), { code: 'MODEL_CODE_NO_BROWSER' });
+      if (source.includes('broken'))
+        throw Object.assign(new Error('invalid'), { code: 'MODEL_PLAN_INVALID', reason: 'E.broken is not a function' });
+      return {
+        source,
+        model: Buffer.from('glTF ' + source),
+        modelStats: { parts: 2, triangles: 900 },
+        clips: source.includes('moving') ? ['spin'] : [],
+        report: 'measured: ' + source,
+        views: Buffer.alloc(1000 * 720 * 4, 200).toString('base64')
+      };
+    }
+  };
+}
+const modelOf = draft => Buffer.from(draft.model.split(',')[1], 'base64');
+
+test('with a browser a model is asked for as code, and its author looks once at what came of it', async t => {
+  const modules = stubModules();
+  const { answers, requests, run, dir } = planning(t, [inBlock('first'), 'DONE'], modules);
+  const slots = JSON.parse(fs.readFileSync(path.join(dir, 'slots.json'), 'utf8'));
+  slots.slots[0].role = 'hero';
+  fs.writeFileSync(path.join(dir, 'slots.json'), JSON.stringify(slots));
+  const kept = await run('preview', { prompt: '青铜飞鱼' });
+  assert.equal(kept.route, 'code');
+  assert.equal(kept.instead, undefined);
+  assert.equal(kept.canRefine, true);
+  assert.deepEqual(kept.modelStats, { parts: 2, triangles: 900 });
+  assert.match(modelOf(kept).toString(), /E\.first/);
+  assert.deepEqual(modules.run, [{ source: moduleText('first'), budget: 18000 }]);
+  const [asked, look] = requests.splice(0);
+  assert.equal(requests.length, 0);
+  assert.match(asked.systemPrompt, /export default function \(E\)/);
+  assert.match(asked.systemPrompt, /18,000 triangles/);
+  assert.match(asked.userPrompt, /飞鱼.*青铜飞鱼/);
+  assert.deepEqual(asked.attachments, []);
+  // The look has the module, what Wing measured and the picture Wing took, from the same model.
+  assert.deepEqual(JSON.parse(look.userPrompt), {
+    request: asked.userPrompt,
+    source: moduleText('first'),
+    report: 'measured: ' + moduleText('first')
+  });
+  assert.equal(look.providerOverride, asked.providerOverride);
+  assert.equal(look.attachments.length, 1);
+  assert.match(look.attachments[0].dataUrl, /^data:image\/png;base64,iVBORw0KGgo/);
+  // A second version that works takes the place of the first, and one that does not leaves it.
+  for (const [answer, shown] of [
+    [inBlock('better'), 'better'],
+    [inBlock('broken'), 'first'],
+    ['No module at all.', 'first'],
+    [
+      () => {
+        throw new Error('OpenAI API HTTP 500: private service text');
+      },
+      'first'
+    ]
+  ]) {
+    answers.push(inBlock('first'), answer);
+    const draft = await run('preview', { prompt: '青铜飞鱼' });
+    assert.match(modelOf(draft).toString(), new RegExp(`E\\.${shown}\\(`));
+    assert.equal(draft.route, 'code');
+    assert.equal(requests.splice(0).length, 2);
+  }
+});
+
+test('a module goes back once with its error, and parts take over after two or without a browser', async t => {
+  const modules = stubModules();
+  const { answers, requests, run } = planning(t, [inBlock('broken'), inBlock('mended'), 'DONE'], modules);
+  const mended = await run('preview', { prompt: '青铜飞鱼' });
+  assert.equal(mended.route, 'code');
+  assert.equal(mended.corrected, true);
+  const [first, second] = requests.splice(0);
+  assert.ok(second.systemPrompt.startsWith(first.systemPrompt));
+  assert.equal(JSON.parse(second.userPrompt).problem, 'E.broken is not a function');
+  assert.match(JSON.parse(second.userPrompt).previousAnswer, /E\.broken/);
+
+  answers.push(inBlock('broken'), 'no code', shape);
+  const parts = await run('preview', { prompt: '青铜飞鱼' });
+  assert.equal(parts.route, 'parts');
+  assert.equal(parts.instead, 'code');
+  assert.equal(parts.modelStats.lofts, 1);
+  assert.equal(requests.length, 3);
+  assert.match(requests[2].systemPrompt, /Return only JSON/);
+
+  // Without a browser no code is asked for; one that does not start costs the module alone.
+  for (const [lacking, count] of [
+    [stubModules({ browser: false }), 1],
+    [stubModules({ starts: false }), 2]
+  ]) {
+    const { requests, run } = planning(t, count === 1 ? [shape] : [inBlock('first'), shape], lacking);
+    const draft = await run('preview', { prompt: '青铜飞鱼' });
+    assert.equal(draft.route, 'parts');
+    assert.equal(draft.instead, 'browser');
+    assert.equal(requests.length, count);
+  }
+  // A failure of the service is no invalid module, and costs no request for parts.
+  requests.length = 0;
+  answers.push(() => {
+    throw new Error('OpenAI API HTTP 401: private service text');
+  });
+  await assert.rejects(run('preview', { prompt: '青铜飞鱼' }), /HTTP 401/);
+  assert.equal(requests.length, 1);
+});
+
+test('a change to a model made from code changes its module, before and after the model is applied', async t => {
+  const modules = stubModules();
+  const { answers, requests, run, manifest, dir } = planning(t, [inBlock('first'), 'DONE'], modules);
+  const first = await run('preview', { prompt: '青铜飞鱼' });
+  const refine = async (token, prompt, answer) => {
+    requests.length = 0;
+    answers.push(answer);
+    const next = await run('refine', { token, prompt });
+    assert.equal(requests.length, 1, 'the creator sees the change at once');
+    return { next, sent: JSON.parse(requests[0].userPrompt) };
+  };
+  const one = await refine(first.token, '鳍加长', inBlock('longer'));
+  assert.deepEqual(one.sent, {
+    name: '飞鱼',
+    description: '青铜飞鱼',
+    earlierChanges: [],
+    source: moduleText('first'),
+    request: '鳍加长'
+  });
+  assert.equal(one.next.route, 'code');
+  // A change that makes no model leaves the draft, and tells the creator nothing of the code.
+  answers.push(inBlock('broken'), inBlock('broken'));
+  await assert.rejects(run('refine', { token: one.next.token, prompt: '换个颜色' }), error => {
+    assert.equal(error.status, 502);
+    assert.match(error.message, /没能做成模型，让同一个模型改正一次后仍然不行。当前草稿和原模型已保留/);
+    assert.doesNotMatch(error.message, /[a-z]/i);
+    return true;
+  });
+  assert.equal((await run('restore', { token: one.next.token })).available, true);
+
+  await run('apply', { token: one.next.token });
+  const [slot] = JSON.parse(manifest()).slots;
+  assert.deepEqual(slot.modelStats, { parts: 2, triangles: 900 });
+  assert.equal(slot.animated, false);
+  const name = path.basename(slot.file, '.glb');
+  const kept = path.join(dir, '.wing', 'models', name + '.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(kept, 'utf8')), {
+    source: moduleText('longer'),
+    description: '青铜飞鱼',
+    changes: ['鳍加长']
+  });
+  assert.doesNotMatch(manifest(), /E\.longer/);
+  // The dialog opened again shows the applied model, and a change starts from its module and all that was asked.
+  const opened = await run('open');
+  assert.equal(opened.description, '青铜飞鱼\n鳍加长');
+  assert.match(modelOf(opened).toString(), /E\.longer/);
+  const two = await refine(opened.token, '尾巴转起来', inBlock('moving'));
+  assert.equal(two.sent.source, moduleText('longer'));
+  assert.deepEqual(two.sent.earlierChanges, ['鳍加长']);
+  const applied = await run('apply', { token: two.next.token });
+  assert.deepEqual(JSON.parse(manifest()).slots[0].clips, ['spin']);
+  assert.equal(JSON.parse(manifest()).slots[0].animated, true);
+  await run('undo', { token: applied.undoToken });
+  assert.match(modelOf(await run('open')).toString(), /E\.longer/);
+  // Anything else in the place of the module is no draft.
+  for (const text of ['{', '{}', JSON.stringify({ source: 1, description: '', changes: [] })]) {
+    fs.writeFileSync(kept, text);
+    assert.deepEqual(await run('open'), {});
+  }
+  const lacking = planning(t, [], stubModules({ browser: false }));
+  fs.cpSync(dir, lacking.dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(lacking.dir, '.wing', 'models', name + '.json'),
+    JSON.stringify({ source: moduleText('longer'), description: '青铜飞鱼', changes: [] })
+  );
+  const token = (await lacking.run('open')).token;
+  await assert.rejects(lacking.run('refine', { token, prompt: '换个颜色' }), { status: 503 });
+  assert.equal(lacking.requests.length, 0);
+});
+
 function workspace(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-owner-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
@@ -630,7 +819,7 @@ test('the art panel rotates a compiled model and requests confirmation before re
     const source = path.join(gamesRoot, 'snow-shrine-3d');
     fs.cpSync(path.join(ROOT_DIR, 'tests', 'fixtures', 'games', 'snow-shrine-3d'), source, { recursive: true });
     const before = fs.readFileSync(path.join(source, 'slots.json'));
-    app = await createWingServer({ port: 0, gamesRoot, protectTemplates: false });
+    app = await createWingServer({ port: 0, gamesRoot, protectTemplates: false, modelModules: false });
     const settings = app.byok.loadRawConfig();
     app.byok.loadRawConfig = () => ({
       ...settings,
@@ -788,4 +977,75 @@ test('the art panel rotates a compiled model and requests confirmation before re
       }
     }
   }
+});
+
+test('the panel tells which way a model was made, and opens one made from code again to change it', {
+  skip: !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium'
+}, async t => {
+  const { chromium } = await import('playwright-core');
+  const old = process.env.EGRET_WING_HOME;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-model-panel-'));
+  process.env.EGRET_WING_HOME = path.join(root, 'home');
+  const gamesRoot = path.join(root, 'games');
+  const game = path.join(gamesRoot, 'snow-shrine-3d');
+  fs.cpSync(path.join(ROOT_DIR, 'tests', 'fixtures', 'games', 'snow-shrine-3d'), game, { recursive: true });
+  const app = await createWingServer({ port: 0, gamesRoot, protectTemplates: false });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
+  t.after(async () => {
+    await browser.close();
+    await app.close();
+    if (old === undefined) delete process.env.EGRET_WING_HOME;
+    else process.env.EGRET_WING_HOME = old;
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+  const settings = app.byok.loadRawConfig();
+  app.byok.loadRawConfig = () => ({
+    ...settings,
+    preferredBrain: 'openai',
+    openai: { apiKey: 'fixture' },
+    preferred3dProvider: 'agent'
+  });
+  const ball = color => `export default function (E) {
+  return new E.Mesh3D(E.createSphereGeometry3D({ radius: 0.5 }), E.createStandardMaterial3D({ color: ${color} }));
+}`;
+  const answers = ['no code', 'no code', JSON.stringify(shape), ball('0x3366aa'), 'DONE'];
+  const requests = [];
+  app.byok.generateMultimodalText = async input => {
+    requests.push(input);
+    return { provider: 'fixture', text: answers.shift() };
+  };
+  const page = await browser.newPage();
+  await page.goto(app.url);
+  await page.getByTestId('dock-tab-assets').click();
+  const modal = page.getByRole('dialog', { name: /Agent 建模/ });
+  const route = modal.getByTestId('model-route');
+  const ready = modal.getByRole('button', { name: '应用此模型', disabled: false });
+  await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  await modal.getByRole('button', { name: '生成预览' }).click();
+  await ready.waitFor();
+  assert.match(await route.innerText(), /两次写出的代码都没能做成模型，这一稿改用部件参数拼装/);
+  await modal.getByRole('button', { name: '重新生成' }).click();
+  await route.getByText('这一稿由代码建成').waitFor();
+  await modal.getByText(/1 件 · 1,024 个三角形/).waitFor();
+  assert.equal(await modal.getByText(/件曲面/).count(), 0);
+  await ready.click();
+  await modal.waitFor({ state: 'detached' });
+  await page.getByText(/静态网格 · 1 件 · 1,024 个三角形/).waitFor();
+
+  await page.getByTestId('btn-gen-lantern-bearer-3d').click();
+  await route.getByText('这是正在使用的模型，由代码建成').waitFor();
+  await modal.locator('canvas').waitFor();
+  assert.ok(await modal.getByRole('button', { name: '应用此模型' }).isDisabled(), 'the slot has this model already');
+  requests.length = 0;
+  answers.push(ball('0xcc8833'));
+  await modal.getByLabel('精修要求').fill('换成琥珀色');
+  await modal.getByRole('button', { name: '局部精修' }).click();
+  await ready.click();
+  await modal.waitFor({ state: 'detached' });
+  assert.equal(requests.length, 1);
+  assert.equal(JSON.parse(requests[0].userPrompt).source, ball('0x3366aa'));
+  const slot = JSON.parse(fs.readFileSync(path.join(game, 'slots.json'), 'utf8')).slots.find(
+    item => item.id === 'lantern-bearer-3d'
+  );
+  assert.match(slot.prompt, /\n换成琥珀色$/);
 });

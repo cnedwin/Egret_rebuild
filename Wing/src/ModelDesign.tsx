@@ -11,14 +11,19 @@ type Draft = {
   token: string;
   model: string;
   provider: string;
-  modelStats: { parts: number; triangles: number; lofts: number };
+  modelStats: { parts: number; triangles: number; lofts?: number };
+  /** Whether the model was written as code or put together from parts, and what stood in the way of code. */
+  route: 'code' | 'parts';
+  instead?: 'browser' | 'code';
+  /** The model the slot already has, opened again to be changed. */
+  applied?: boolean;
   /** Whether the model had to correct its first plan, and the parts Wing moved because they touched nothing. */
   corrected?: boolean;
   moved?: string[];
 };
 type Props = {
   project: string;
-  slot: { id: string; label: string; prompt: string; rig?: boolean; clips?: string[] };
+  slot: { id: string; label: string; prompt: string; rig?: boolean; clips?: string[]; glbUrl?: string | null };
   template: boolean;
   planner?: { model: string; effort: string };
   onClose: () => void;
@@ -204,6 +209,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
     live.current = true;
     const dialog = box.current!;
     dialog.showModal();
+    if (slot.glbUrl?.includes('/assets/design-')) void reopen();
     return () => {
       live.current = false;
       pending.current?.abort();
@@ -212,6 +218,23 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
       if (previous.current) discard(previous.current.token);
     };
   }, [url]);
+  // A model that was applied from here starts the panel when Wing kept its code; any other leaves it empty.
+  async function reopen() {
+    wait('open');
+    try {
+      const data = await request('open');
+      if (!live.current) discard(data.token);
+      else if (data.token) {
+        ticket.current = data.token;
+        describe(data.description);
+        update({ ...data, applied: true });
+      }
+    } catch {
+      // The slot keeps its model, and a new one can be made.
+    } finally {
+      if (live.current) wait('');
+    }
+  }
   async function restorePreview() {
     const prior = previous.current;
     if (!prior || busy) return;
@@ -280,12 +303,13 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
     >
       <h2 id="model-design-heading">Agent 建模 · {slot.label || slot.id}</h2>
       <p>
-        用所选创作模型根据名称和描述建模。精修时会发送当前草稿的部件参数、最初的描述和之前的修改要求。返回的方案无效时，会把原因和方案发回同一个模型改正一次。确认前游戏保持原样。
+        所选模型根据名称和描述写一段建模代码，由 Wing
+        在断网的隔离页面里运行，再把检查结果和四视图发回给它看一次。本机没有 Edge 或
+        Chrome，或者代码两次都做不成模型时，改用部件参数拼装。精修会发送当前草稿的代码或参数、最初的描述和之前的修改要求。返回的内容不可用时，会让同一个模型改正一次。确认前游戏保持原样。
       </p>
       {!draft && planner && (
         <p data-testid="model-planner">
-          沿用工作室「搭建」设置 · {planner.model || '命令行默认模型'} · {planner.effort || '默认强度'}
-          。本面板只请求部件参数，代码建模请使用导播台。
+          沿用工作室「搭建」设置 · {planner.model || '命令行默认模型'} · {planner.effort || '默认强度'}。
         </p>
       )}
       <label>
@@ -309,8 +333,20 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
                 请求 {draft.requested.model || '命令行默认模型'} · {draft.requested.effort || '默认强度'} ·{' '}
               </>
             )}
-            {draft.modelStats.parts} 件 · {draft.modelStats.lofts} 件曲面 ·{' '}
+            {draft.modelStats.parts} 件 ·{' '}
+            {draft.modelStats.lofts !== undefined && <>{draft.modelStats.lofts} 件曲面 · </>}
             {draft.modelStats.triangles.toLocaleString()} 个三角形
+          </p>
+          <p data-testid="model-route">
+            {draft.applied
+              ? '这是正在使用的模型，由代码建成。写下修改要求，会接着原来的代码改。'
+              : draft.route === 'code'
+                ? '这一稿由代码建成。'
+                : draft.instead === 'browser'
+                  ? '本机没有可用的 Edge 或 Chrome，这一稿用部件参数拼装。安装后重新生成，就能用代码建模。'
+                  : draft.instead === 'code'
+                    ? '两次写出的代码都没能做成模型，这一稿改用部件参数拼装。'
+                    : '这一稿用部件参数拼装。'}
           </p>
           {draft.corrected && <p data-testid="model-corrected">第一次返回的方案无效，这一稿由同一个模型改正。</p>}
           {!!draft.moved?.length && (
@@ -362,7 +398,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
           )}
           {draft.canRefine && draft.canSeeViews && (
             <p>
-              点击「按四视图精修」会把模型的正面、侧面、背面和斜视图随参数发给所选
+              点击「按四视图精修」会把模型的正面、侧面、背面和斜视图随代码或参数发给所选
               Codex。留空时自动检查轮廓、接缝和材质。
             </p>
           )}
@@ -411,7 +447,15 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
         <button
           type="button"
           className="btn-primary"
-          disabled={!!busy || !draft || draft.description !== prompt.trim() || !!edit.trim() || !ready || !!error}
+          disabled={
+            !!busy ||
+            !draft ||
+            draft.applied ||
+            draft.description !== prompt.trim() ||
+            !!edit.trim() ||
+            !ready ||
+            !!error
+          }
           onClick={() => void act('apply')}
         >
           {busy === 'apply' ? '应用中…' : '应用此模型'}
