@@ -164,6 +164,13 @@ export function ring() {
 /** Its kind is a number, as a table of a game's levels may have it. */
 export const levels = { kind: 3, object: ring };
 `,
+  'src/models/chatty.ts': `import { createBoxGeometry3D } from '@egret/3d';
+export default function chatty() {
+  console.warn('[.WebGL-0x2c4c0a30]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels');
+  console.warn('the box is too small');
+  return createBoxGeometry3D();
+}
+`,
   'src/models/lone.ts': `export class Lone {}
 export const SPEED = 3;
 `,
@@ -598,6 +605,11 @@ test('a kind that is a number has the budget of the slot its file is named after
   } finally {
     fs.rmSync(file, { force: true });
   }
+});
+
+test('what the browser says of its own drawing is not told as printed by the module', options, async () => {
+  const seen = await look({ model: 'src/models/chatty.ts' }, { picture: false });
+  assert.deepEqual(seen.said, ['warning: the box is too small']);
 });
 
 test('losses past those that are told are counted', options, async () => {

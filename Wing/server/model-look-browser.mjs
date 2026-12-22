@@ -256,7 +256,9 @@ function listen(page, look) {
       if (away) look.refused.add(away.slice(0, 160));
       return;
     }
-    if ((told && /^Failed to load resource|^Access to \w+ at /.test(text)) || !text.trim()) return;
+    // What the browser says of the time its drawing takes is no word of the module.
+    if (told && /^(?:Failed to load resource|Access to \w+ at |\[\.WebGL-\w+\]\s*GL Driver Message)/.test(text)) return;
+    if (!text.trim()) return;
     if (look.said.length < SAID_LINES)
       look.said.push(
         `${message.type() === 'log' ? '' : `${message.type()}: `}${text.replace(/\s+/g, ' ').slice(0, SAID_CHARACTERS)}`
