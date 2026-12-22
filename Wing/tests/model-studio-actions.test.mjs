@@ -78,6 +78,9 @@ test('an edit changes the one place it names, and nothing when the place is not 
   assert.equal(read('src/crlf.ts'), 'one\r\n2\r\nthree\r\n');
   assert.match(await edit('src/crlf.ts', '2\r\nthree', '2\r\n3'), /Changed at line 2/);
   assert.equal(read('src/crlf.ts'), 'one\r\n2\r\n3\r\n');
+  // One line looked for, and new lines given with the breaks the file has.
+  await edit('src/crlf.ts', '2', 'two\r\ntwo and a half');
+  assert.equal(read('src/crlf.ts'), 'one\r\ntwo\r\ntwo and a half\r\n3\r\n');
 });
 
 test('a long file is read in parts, each saying where the next begins', async t => {
