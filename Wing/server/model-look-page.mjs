@@ -189,16 +189,32 @@ function pose(model, { time, clip }) {
   model.clips = clipsOf(rig);
   if (time === undefined && clip === undefined) return;
   const seconds = time ?? 0;
-  const mixer = rig?.mixer instanceof E.AnimationMixer3D ? rig.mixer : new E.AnimationMixer3D(object);
-  const update = typeof rig?.update === 'function' ? s => rig.update(s) : s => mixer.update(s);
-  // In steps as a game takes them: an update may refuse to leap.
-  const advance = () => {
-    update(0);
-    for (let left = seconds; left > 1e-6; left -= 1 / 30) update(Math.min(left, 1 / 30));
+  const own = rig?.mixer instanceof E.AnimationMixer3D ? null : new E.AnimationMixer3D(object);
+  const mixer = own ?? rig.mixer;
+  const update = s => {
+    if (typeof rig?.update === 'function') rig.update(s);
+    else if (!own) mixer.update(s);
+    // The rig's update knows nothing of a mixer that is the bench's own.
+    own?.update(s);
   };
+  // In steps as a game takes them: an update may refuse to leap.
+  const advance = (to = seconds) => {
+    update(0);
+    for (let left = to; left > 1e-6; left -= 1 / 30) update(Math.min(left, 1 / 30));
+  };
+  // On the mixer itself: the play() of a rig may take a name, or do more than play.
   const play = wanted => {
-    if (typeof rig?.play === 'function') rig.play(wanted, 0);
-    else mixer.clipAction(wanted).reset().play();
+    mixer.stopAll();
+    mixer.clipAction(wanted).reset().play();
+    // A clip that repeats is at its beginning again when its time is up: its end is a moment before.
+    advance(seconds > 0 && Math.abs(seconds - wanted.duration) < 1e-6 ? Math.max(seconds - 1e-3, 0) : seconds);
+    const names = new Set();
+    mixer.root.traverse(node => names.add(node.name));
+    const missing = [...new Set(wanted.tracks.map(track => track.targetName))].filter(name => !names.has(name));
+    if (missing.length)
+      model.notes.push(
+        `The clip "${wanted.name}" moves ${list(missing)}, and no node of the model has ${missing.length === 1 ? 'that name' : 'those names'}: nothing moves there.`
+      );
   };
   const known = model.clips.map(item => item.name || 'a clip without a name');
   if (clip !== undefined) {
@@ -208,7 +224,6 @@ function pose(model, { time, clip }) {
         `The model has no clip named "${clip}".${known.length ? ` It has: ${list(known)}.` : ' It has no clips.'}`
       );
     play(wanted);
-    advance();
     model.notes.push(`Posed ${length(seconds)} s into the clip "${clip}", which lasts ${length(wanted.duration)} s.`);
     return;
   }
@@ -226,7 +241,6 @@ function pose(model, { time, clip }) {
     return;
   }
   play(first);
-  advance();
   model.notes.push(
     `Posed ${length(seconds)} s into the clip "${first.name}", which lasts ${length(first.duration)} s.${
       known.length > 1 ? ` Its clips: ${list(known)}.` : ''

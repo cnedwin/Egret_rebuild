@@ -106,6 +106,44 @@ export function forever() {
 }
 export const never = () => new Promise(() => {});
 `,
+  'src/models/moves.ts': `import { AnimationClip3D, AnimationMixer3D, createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+function parts() {
+  const root = new Object3D();
+  const box = (name: string) => {
+    const mesh = new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
+    mesh.name = name;
+    root.addChild(mesh);
+    return mesh;
+  };
+  box('base');
+  const arm = box('arm');
+  const clip = (name: string, targetName: string, to: number[], seconds: number) =>
+    new AnimationClip3D(name, [{ targetName, path: 'position', times: [0, seconds], values: [0, 0, 0, ...to] }], seconds);
+  const clips: Record<string, AnimationClip3D> = {
+    slide: clip('slide', 'arm', [10, 0, 0], 2),
+    lift: clip('lift', 'arm', [0, 10, 0], 1),
+    lost: clip('lost', 'Arm', [0, 10, 0], 1)
+  };
+  return { root, arm, clips };
+}
+/** A rig whose play() takes a name, as a game writes one for itself. */
+export function named() {
+  const { root, clips } = parts();
+  const mixer = new AnimationMixer3D(root);
+  const play = (name: string) => {
+    mixer.stopAll();
+    mixer.clipAction(clips[name]!).reset().play();
+  };
+  play('slide');
+  return { root, mixer, clips, play, update: (seconds: number) => mixer.update(seconds) };
+}
+/** A thing that moves by its own update, with clips no mixer of its own plays. */
+export function breathes() {
+  const { root, arm, clips } = parts();
+  let time = 0;
+  return { root, clips, update: (seconds: number) => arm.setPosition(0, 0, (time += seconds)) };
+}
+`,
   'src/models/shown.ts': `import { createBoxGeometry3D, createGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
 const ball = createSphereGeometry3D({ radius: 0.4 });
 const painted = createGeometry3D({
@@ -398,6 +436,32 @@ test('a model with a skeleton is measured and drawn as a clip poses it at the ti
     /no clip named "run"\. It has: wave\./
   );
 });
+
+test(
+  'a clip is played as itself, to its end, whatever the rig of the module makes of play and update',
+  options,
+  async () => {
+    const at = async (name, time, clip) => {
+      const seen = await look({ model: 'src/models/moves.ts', name, time, clip }, { picture: false });
+      assert.equal(seen.ok, true, seen.error);
+      const [{ size, notes }] = seen.models;
+      return { size: size.map(value => Math.round(value * 10) / 10), notes: notes.join('\n') };
+    };
+    assert.deepEqual((await at('named', 1)).size, [6, 1, 1]);
+    assert.deepEqual((await at('named', 0.5, 'lift')).size, [1, 6, 1]);
+    assert.deepEqual((await at('breathes', 0.5)).size, [1, 1, 1.5]);
+    assert.deepEqual((await at('breathes', 0.5, 'lift')).size, [1, 6, 1]);
+    // The end of a clip is its last pose, and not the first of the next time round.
+    assert.deepEqual((await at('named', 2, 'slide')).size, [11, 1, 1]);
+    assert.deepEqual((await at('named', 1, 'lift')).size, [1, 11, 1]);
+    assert.deepEqual((await at('named', 2.5, 'slide')).size, [3.5, 1, 1]);
+    // The engine passes over a track whose node is not there; the agent is told of it.
+    const lost = await at('named', 0.5, 'lost');
+    assert.deepEqual(lost.size, [1, 1, 1]);
+    assert.match(lost.notes, /The clip "lost" moves Arm, and no node of the model has that name/);
+    assert.doesNotMatch((await at('named', 0.5, 'lift')).notes, /no node of the model/);
+  }
+);
 
 test(
   'an error of a module is told by its own file and line, and by no line of the bundler or the engine',
