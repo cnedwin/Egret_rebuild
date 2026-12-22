@@ -120,13 +120,47 @@ Keep startup content local. Choose later media by project path in `native/ios/as
 
 ## Verify the game before distribution
 
-Test first input, sustained play, audio, background and resume, cold start and saves on each device. The native route supports Wing Play and Play3D programs. Arbitrary DOM, WebGL, browser plugins and live synthesized music need individual adapters. Wing bakes supported sound effects. Check the kit’s capabilities before shipping a game with Spine. Some effects differ on native targets. For example, spotlights can become point lights, volumetric fog becomes distance fog, reflections can share one plane, and unregistered shaders use the base material. The player evaluates supported GPU particle motion on the CPU and faces the resulting instances toward the main camera. Projected decals retain their geometric offset only. Devices without anisotropic sampling use the available filter. Inspect `game.adaptations` on the native session. Confirm the result visually.
+Test first input, sustained play, audio, background and resume, cold start and saves on each device. The native route supports Wing Play and Play3D programs. Arbitrary DOM, WebGL, browser plugins and live synthesized music need individual adapters. Wing bakes supported sound effects. Check the kit’s capabilities before shipping a game with Spine. Some effects differ on native targets. For example, spotlights can become point lights, volumetric fog becomes distance fog, reflections can share one plane, and unregistered shaders use the base material. The player evaluates supported GPU particle motion on the CPU and faces the resulting instances toward the main camera. Projected decals retain their geometric offset only. Devices without anisotropic sampling use the available filter. Inspect `game.adaptations` on the native session, and see [the substitutions](#substitutions-in-native-3d-scenes) for each name. Confirm the result visually.
 
 For damage numbers and scores, call `game.browser.createGlyphFont` once with up to 64 distinct characters. Native players measure and paint those characters into one shared bitmap page using the first requested family and platform font fallback. Check glyph coverage on each target. Dispose all counters before the page. For texture issues, compare the title, a playable scene and the same scene after leaving and returning to the app. A successful launch can still hide missing art.
 
 Packaged recordings can play together through `createInput`. Looping stems start on the same host tick, with separate volume envelopes. Use the original playback rate. A timing adjustment of up to half a PCM sample per loop accommodates duration rounding. The native mixer does not guarantee sample-accurate scheduling, pitch changes or the full Web Audio graph.
 
 Wing minifies application scripts and omits inline source maps in these native builds. The export ZIP contains readable project inputs. Keep it private. Use the game’s actual mechanics, assets, user experience and review notes to explain its value. Wing does not add random code or change behavior during review. Review [Apple’s guidelines](https://developer.apple.com/app-store/review/guidelines/) including 2.5.2, 4.2, 4.3 and the separate conditions in 4.7. A native build cannot guarantee approval.
+
+## Substitutions in native 3D scenes
+
+A native player draws a scene from a bounded packet. Content that a browser draws and the packet cannot carry is replaced by its closest look for that frame, or left out alone, and the rest of the scene is drawn. The game keeps its own materials, geometries and lights unchanged. Each replacement adds one name to `game.adaptations`.
+
+| Name | What the device shows |
+| --- | --- |
+| `clearcoat-as-roughness` | The base takes over the sharper highlight of its coat, in proportion to `clearcoat`. A metal keeps its own roughness. |
+| `sheen-as-base` | An even base color becomes a little lighter in the color of the sheen. A surface with a map or vertex colors keeps its color. |
+| `glass-as-thin` | Glass becomes one thin pane. It keeps the tint of its volume and loses refraction, reflections of a mirror and all maps. |
+| `glass-as-opacity` | A tinted, partly transparent surface. This applies to glass with a base map, glow map or vertex colors, to double-sided, skinned and instanced glass, and to glass past 256 panes. |
+| `toon-as-rough-standard`<br>`lambert-as-rough-standard`<br>`phong-as-standard` | A lit standard surface. The bands of a toon material become a smooth falloff. |
+| `matcap-as-lit-color`<br>`light-map-as-glow` | The average color of the image, as a lit color with some glow or as a glow. |
+| `ground-layers-as-one` | The terrain layer that covers the most ground keeps its detail. The color of all layers stays in the tint. |
+| `back-side-as-front` | The far faces, as in a browser. The triangles are turned over for the device. |
+| `tangents-from-uv` | A normal map follows its texture coordinates instead of the authored tangents. |
+| `wireframe-as-surface` | A faint transparent surface. |
+| `depth-always-tested`<br>`cutout-writes-depth`<br>`surface-after-water` | The object takes part in the ordinary depth order. One with `depthTest` off can be hidden by what stands in front of it. |
+| `unlit-hdr-as-emission`<br>`unlit-glow-as-color`<br>`trail-hdr-as-tint` | The same brightness, carried by the glow or the base color. |
+| `multiply-as-normal`<br>`hard-particle-edges`<br>`geometric-depth-offset` | Ordinary blending, particles with hard edges where they meet a surface, and decals held apart by their distance only. |
+| `unified-tone-mapping`<br>`custom-shader-base-material` | Tone mapping applies to every surface. An unregistered shader leaves its base material. |
+| `normalized-material`<br>`normalized-roughness`<br>`normalized-vertex-color`<br>`normalized-instance-color`<br>`normalized-light`<br>`normalized-shadow`<br>`normalized-scene`<br>`normalized-post-settings` | A value outside the supported range takes the nearest supported one. |
+| `image-left-out`<br>`second-uv-image-left-out`<br>`image-without-uv-left-out` | The surface without that image: it was disposed or has no readable pixels, it uses the second texture coordinates, or the geometry has no texture coordinates. |
+| `image-limit`<br>`texture-mip-budget`<br>`linear-color-to-srgb` | A scene holds 95 images, or 89 with an environment. Past that, occlusion and roughness maps go first and base maps last. Large images are reduced, and linear color images are converted. |
+| `environment-left-out`<br>`one-sky-image`<br>`sky-as-flat-color` | The sky and the environment share one cube image with square faces of at most 1,024 pixels, a power of two. |
+| `lines-and-points-left-out`<br>`screen-layer-left-out`<br>`clipping-planes-left-out`<br>`custom-particles-left-out` | Thin lines, points, flat screen layers and particles with an unknown shader are not shown, and clipping planes cut nothing. Use `createFatLine3D` for lines and the game interface for flat layers. |
+| `broken-geometry-left-out`<br>`broken-object-left-out`<br>`broken-instance-left-out`<br>`broken-rig-as-rigid` | An object with positions or a transform that are not finite, or an index past its vertices, is not shown until it is repaired. A skeleton without usable joints and weights moves nothing. |
+| `particles-as-cpu-instances`<br>`crowd-as-posed-instances` | Built-in GPU particles move on the CPU. An instanced crowd with baked clips stands in the first pose of its first clip. Use ordinary skinned meshes for figures that must move. |
+| `geometry-in-pieces` | The same picture, in several draws. A single draw holds 16 MiB of vertices and 56 active joints. |
+| `instance-limit`<br>`frame-limit` | A group shows 16,384 instances. A frame holds 128 different geometries, 64 MiB of them, 4,096 draws, 24,576 instances in 64 groups and 2,048 billboards. Objects that cover the least of the screen are left out. |
+| `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | A frame holds two directional lights, 264 point lights and one light with shadows. Past eight point lights each of them has a range. |
+| `volume-as-distance-fog`<br>`single-planar-reflection`<br>`reflection-left-out`<br>`opaque-water-as-reflector` | Volumetric fog becomes distance fog. One plane reflects, and transparent, instanced and skinned surfaces do not show it. A scene with `Lod3D` objects has no planar reflection. |
+
+Compare the native picture with the browser when a name appears for something important. The names describe replacements, not errors. A packet that is refused for another reason, such as a wrong interface layer, still stops the frame.
 
 ## Optional balance updates
 

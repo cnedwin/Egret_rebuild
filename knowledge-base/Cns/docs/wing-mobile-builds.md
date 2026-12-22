@@ -120,13 +120,47 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 ## 发布前验证
 
-逐端检查首次操作、持续游玩、音频、前后台切换、冷启动和存档。原生模式支持 Wing Play 和 Play3D 程序。任意 DOM、WebGL、浏览器插件和实时合成配乐需要单独适配。Wing 会预生成支持的音效。使用 Spine 的项目请先核对套件的对应能力。部分原生效果会简化，例如聚光灯可能以点光源近似，体积雾转为距离雾，多面反射可能共用一个平面，未注册的着色器使用基础材质。播放器在 CPU 上计算支持的 GPU 粒子运动，并使实例朝向主相机。投影贴花仅保留几何偏移。设备不支持各向异性采样时使用可用的过滤方式。可查看原生会话上的 `game.adaptations`，并对照实机画面。
+逐端检查首次操作、持续游玩、音频、前后台切换、冷启动和存档。原生模式支持 Wing Play 和 Play3D 程序。任意 DOM、WebGL、浏览器插件和实时合成配乐需要单独适配。Wing 会预生成支持的音效。使用 Spine 的项目请先核对套件的对应能力。部分原生效果会简化，例如聚光灯可能以点光源近似，体积雾转为距离雾，多面反射可能共用一个平面，未注册的着色器使用基础材质。播放器在 CPU 上计算支持的 GPU 粒子运动，并使实例朝向主相机。投影贴花仅保留几何偏移。设备不支持各向异性采样时使用可用的过滤方式。可查看原生会话上的 `game.adaptations`，各名称的含义见[替代效果](#原生-3d-场景的替代效果)，并对照实机画面。
 
 显示伤害数字和分数时，用最多 64 个互不重复的字符调用一次 `game.browser.createGlyphFont`。原生播放器使用首选字体和平台回退字体完成测量和绘制，多个计数器共享一张位图。逐端检查字符是否齐全，先销毁全部计数器，再释放共享页面。排查贴图问题时，对比标题、实际游玩和切回前台三处画面。即使启动成功，插画也可能缺失。
 
 使用 `createInput` 可以合奏包内录音。循环分轨在同一宿主时钟回调启动，各自控制音量变化。请使用录音原速，每个循环允许半个 PCM 采样点以内的时长舍入误差。原生混音器不保证采样级同步，也不支持变调和完整的 Web Audio 音频图。
 
 原生构建压缩应用脚本，默认不内嵌源码映射。工程 ZIP 内含可读的构建输入，请妥善保存。用实际玩法、资源、交互和审核备注说明产品价值。Wing 不添加随机代码或针对审核改变行为。核对 [Apple 审核指南](https://developer.apple.com/cn/app-store/review/guidelines/) 中的 2.5.2、4.2、4.3 和 4.7 的单独适用条件。使用原生包不能保证通过审核。
+
+## 原生 3D 场景的替代效果
+
+原生播放器从有界数据包绘制场景。浏览器能绘制而数据包无法承载的内容，在当帧换成最接近的效果，或只省略该对象，场景的其余部分照常绘制。游戏自己的材质、几何体和灯光保持不变。每种替代在 `game.adaptations` 中加入一个名称。
+
+| 名称 | 设备上的画面 |
+| --- | --- |
+| `clearcoat-as-roughness` | 底层按 `clearcoat` 的强度接过清漆较锐的高光。金属保留自己的粗糙度。 |
+| `sheen-as-base` | 纯色底色向绒光颜色略微提亮。带贴图或顶点颜色的表面保留原色。 |
+| `glass-as-thin` | 玻璃变成单层薄片。保留体积的染色，失去折射、镜面反射和全部贴图。 |
+| `glass-as-opacity` | 带染色的半透明表面。适用于带底色贴图、自发光贴图或顶点颜色的玻璃，双面、蒙皮和实例化的玻璃，以及超过 256 片之后的玻璃。 |
+| `toon-as-rough-standard`<br>`lambert-as-rough-standard`<br>`phong-as-standard` | 受光的标准表面。卡通材质的色阶变成平滑过渡。 |
+| `matcap-as-lit-color`<br>`light-map-as-glow` | 取图像的平均颜色，前者作为受光颜色并带少量自发光，后者作为自发光。 |
+| `ground-layers-as-one` | 覆盖面积最大的地形层保留细节，所有层的颜色保留在染色中。 |
+| `back-side-as-front` | 与浏览器一样显示远侧的面。设备上的三角形已翻转。 |
+| `tangents-from-uv` | 法线贴图按纹理坐标定向，不使用作者提供的切线。 |
+| `wireframe-as-surface` | 一层很淡的透明表面。 |
+| `depth-always-tested`<br>`cutout-writes-depth`<br>`surface-after-water` | 对象按普通深度顺序绘制。关闭 `depthTest` 的对象可能被前方物体遮挡。 |
+| `unlit-hdr-as-emission`<br>`unlit-glow-as-color`<br>`trail-hdr-as-tint` | 亮度不变，改由自发光或底色承载。 |
+| `multiply-as-normal`<br>`hard-particle-edges`<br>`geometric-depth-offset` | 使用普通混合，粒子与表面相交处为硬边，贴花只靠距离与表面分开。 |
+| `unified-tone-mapping`<br>`custom-shader-base-material` | 所有表面都应用色调映射。未注册的着色器只留下基础材质。 |
+| `normalized-material`<br>`normalized-roughness`<br>`normalized-vertex-color`<br>`normalized-instance-color`<br>`normalized-light`<br>`normalized-shadow`<br>`normalized-scene`<br>`normalized-post-settings` | 超出支持范围的数值取最近的可用值。 |
+| `image-left-out`<br>`second-uv-image-left-out`<br>`image-without-uv-left-out` | 表面不带该图像：图像已释放或没有可读像素、使用第二套纹理坐标，或几何体没有纹理坐标。 |
+| `image-limit`<br>`texture-mip-budget`<br>`linear-color-to-srgb` | 一个场景容纳 95 张图像，使用环境图时为 89 张。超出后先去掉遮蔽和粗糙度贴图，最后才去掉底色贴图。大图会缩小，线性颜色图会转换。 |
+| `environment-left-out`<br>`one-sky-image`<br>`sky-as-flat-color` | 天空和环境共用一张立方体图像，各面为正方形，边长是 2 的幂且不超过 1,024 像素。 |
+| `lines-and-points-left-out`<br>`screen-layer-left-out`<br>`clipping-planes-left-out`<br>`custom-particles-left-out` | 细线、点、平面屏幕图层和使用未知着色器的粒子不显示，裁剪平面不生效。线条请使用 `createFatLine3D`，平面图层请使用游戏界面。 |
+| `broken-geometry-left-out`<br>`broken-object-left-out`<br>`broken-instance-left-out`<br>`broken-rig-as-rigid` | 顶点位置或变换含非有限数值，或索引超出顶点范围的对象，修复之前不显示。没有可用关节和权重的骨架不产生运动。 |
+| `particles-as-cpu-instances`<br>`crowd-as-posed-instances` | 内置 GPU 粒子在 CPU 上运动。使用烘焙动画的实例化人群停在第一段动画的第一个姿势。需要活动的角色请使用普通蒙皮网格。 |
+| `geometry-in-pieces` | 画面不变，分多次绘制。一次绘制容纳 16 MiB 顶点和 56 个活动关节。 |
+| `instance-limit`<br>`frame-limit` | 一个实例组显示 16,384 个实例。一帧容纳 128 种几何体共 64 MiB、4,096 次绘制、64 组共 24,576 个实例和 2,048 个公告板。占屏幕最小的对象先省略。 |
+| `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | 一帧容纳两盏方向光、264 盏点光源和一盏投影灯。超过八盏点光源时，每盏都有作用范围。 |
+| `volume-as-distance-fog`<br>`single-planar-reflection`<br>`reflection-left-out`<br>`opaque-water-as-reflector` | 体积雾变成距离雾。只有一个平面产生反射，透明、实例化和蒙皮表面不显示它。含 `Lod3D` 对象的场景没有平面反射。 |
+
+重要内容出现替代名称时，请对照浏览器画面。这些名称表示替代效果，不是错误。因其他原因被拒绝的数据包（例如界面图层格式错误）仍会中止该帧。
 
 ## 可选的数值更新
 
