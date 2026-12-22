@@ -529,6 +529,8 @@ test('what an agent does is told in plain words, never as the command it runs', 
     ['rg -n "look(" src', '搜索资料'],
     ['Get-ChildItem -Recurse', '浏览文件夹'],
     ['node --check game.mjs', '试运行检查'],
+    ['bash -lc "node .wing/studio/look.mjs src/models/knight.ts --draw clay"', '查看模型的样子'],
+    ['cat .wing/studio/look.mjs', '查阅资料「look.mjs」'],
     ['whoami', '做一项准备工作']
   ]) {
     assert.equal(describeAgentCommand(command), told, command);
@@ -537,6 +539,13 @@ test('what an agent does is told in plain words, never as the command it runs', 
   assert.deepEqual(readAgentEvent('codex', { type: 'item.completed', item: { type: 'reasoning', text: '**Plan**' } }), {
     notes: ['正在构思玩法与画面']
   });
+  assert.deepEqual(
+    readAgentEvent('claude', {
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'mcp__wing__look_at_model', input: { model: 'src/a.ts' } }] }
+    }).notes,
+    ['查看模型的样子']
+  );
   assert.deepEqual(
     readAgentEvent('codex', { type: 'item.completed', item: { type: 'reasoning', text: '**设计鱼的稀有度**' } }),
     { notes: ['构思：设计鱼的稀有度'] }

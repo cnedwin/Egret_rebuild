@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/model-look.mjs",
+      "originRole": "First-party Egret Wing preview bench for the models of a 3D game: checks a request, has the model made, measured and drawn, says in words what came of it, and answers an agent's request files for the time of a build; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-look-browser.mjs",
+      "originRole": "First-party Egret Wing browser of the preview bench: one headless browser for a build, a page for each look that loads only the bench's own files, and the end of a page that does not; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-look-bundle.mjs",
+      "originRole": "First-party Egret Wing bundling of one module of a game for the preview bench, against the names the pinned engine has, with errors told by the module's own file and line; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-look-client.mjs",
+      "originRole": "First-party Egret Wing script lent to an agent to ask the preview bench for a look over files in the game's folder; plain Node, no dependency; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-look-mcp.mjs",
+      "originRole": "First-party Egret Wing server of the Model Context Protocol over standard input and output, with the one tool that asks the preview bench for a look; no dependency; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-look-measure.mjs",
+      "originRole": "First-party Egret Wing geometry of the preview bench: the pieces of a mesh, those that hang loose or are inside out, and the thin part of a surface; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/server/model-look-page.mjs",
+      "originRole": "First-party Egret Wing page of the preview bench: makes the models a module exports, poses, counts, draws and exports them with the engine's public entry; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-look-bench.test.mjs",
+      "originRole": "First-party Egret Wing regression of the preview bench without a browser: requests, limits, geometry, words, the script, the tool and the files they travel in; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-look-bench-browser.test.mjs",
+      "originRole": "First-party Egret Wing regression of the preview bench in a real browser: kit models, meshes, distance fields and rigs, errors, an endless loop and requests that must not leave the page; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-look-studio.test.mjs",
+      "originRole": "First-party Egret Wing regression with stand-in agents: which builds are lent the preview bench, with which arguments, and that nothing of it stays in the game; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/model-studio-actions.test.mjs",
+      "originRole": "First-party Egret Wing regression of the actions of a model reached by its API: a change of one place, a file read in parts, and a look whose picture goes with one request; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
