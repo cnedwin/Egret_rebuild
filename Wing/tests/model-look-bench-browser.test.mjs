@@ -106,6 +106,32 @@ export function forever() {
 }
 export const never = () => new Promise(() => {});
 `,
+  'src/models/shown.ts': `import { createBoxGeometry3D, createGeometry3D, createSphereGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
+const ball = createSphereGeometry3D({ radius: 0.4 });
+const painted = createGeometry3D({
+  positions: ball.getAttribute('position')!.data,
+  normals: ball.getAttribute('normal')!.data,
+  indices: ball.index!.data,
+  colors: Float32Array.from({ length: ball.getAttribute('position')!.count * 4 }, (_, i) => [1, 0, 0, 0.3][i % 4]!)
+});
+const of = (geometry: any, material: any, hidden = false) => {
+  const root = new Object3D();
+  const box = new Mesh3D(createBoxGeometry3D(), createStandardMaterial3D());
+  box.setPosition(0, 0.5, 0);
+  root.addChild(box);
+  const mesh = new Mesh3D(geometry, createStandardMaterial3D(material));
+  mesh.visible = !hidden;
+  root.addChild(mesh);
+  return root;
+};
+export const plain = () => of(ball, {});
+export const hidden = () => of(createBoxGeometry3D(), {}, true);
+export const veil = () => of(painted, { vertexColors: true, alphaMode: 'blend' });
+export const facets = () => of(ball, { flatShading: true });
+export const facetted = () => of(createBoxGeometry3D(), { flatShading: true });
+export const unasked = () => of(painted, {});
+export const outline = () => of(ball, { side: 'back' });
+`,
   'src/models/spy.ts': `import { createSphereGeometry3D } from '@egret/3d';
 export async function spy(port: number) {
   const at = 'http://127.0.0.1:' + port;
@@ -310,6 +336,38 @@ test(
     );
   }
 );
+
+test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
+  const lost = async name => {
+    const file = `assets/shown-${name}.glb`;
+    const seen = await look({ model: 'src/models/shown.ts', name, export: file }, { picture: false });
+    assert.ok(seen.exported, describeLook(seen));
+    return seen.exported.lost;
+  };
+  assert.deepEqual(await lost('plain'), []);
+  // A box has a normal for each of its faces: it looks the same with flat shading and without.
+  assert.deepEqual(await lost('facetted'), []);
+  assert.match((await lost('hidden')).join('; '), /its 12 triangles show in the file/);
+  // The engine's exporter of today writes none of these; the one that does is told nothing of them.
+  const glb = name => {
+    const bytes = fs.readFileSync(path.join(dir, 'assets', `shown-${name}.glb`));
+    return JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+  };
+  const primitives = name => glb(name).meshes.flatMap(mesh => mesh.primitives);
+  assert.equal(
+    (await lost('veil')).some(line => line.startsWith('see-through alpha (1 material)')),
+    !glb('veil').materials.some(material => material.alphaMode === 'BLEND')
+  );
+  assert.equal(
+    (await lost('facets')).some(line => line.startsWith('flat faces (1 mesh)')),
+    primitives('facets').every(primitive => primitive.attributes.NORMAL !== undefined)
+  );
+  assert.equal(
+    (await lost('unasked')).some(line => /^plain colour: .* of 1 mesh show in the file/.test(line)),
+    primitives('unasked').some(primitive => primitive.attributes.COLOR_0 !== undefined)
+  );
+  assert.match((await lost('outline')).join('; '), /drawing the back of the triangles only, .*\(1 material\)/);
+});
 
 test('a surface of a distance field is one mesh, and the piece of it that joins nothing is told', options, async () => {
   const seen = await look({ model: 'src/models/blob.ts', draw: 'parts' });

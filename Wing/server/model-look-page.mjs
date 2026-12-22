@@ -968,7 +968,24 @@ function base64Of(blob) {
   });
 }
 
-/** What the file does not hold of the model that was written to it: read from the file, whatever the engine's exporter writes. */
+/** Whether a geometry has normals that turn within a triangle, which flat shading does not follow. */
+function roundIn(geometry) {
+  const normal = geometry.getAttribute('normal');
+  if (!normal) return false;
+  const index = geometry.index?.data;
+  const { data, itemSize } = normal;
+  for (let i = 0; i + 2 < (index?.length ?? normal.count); i += 3) {
+    const [a, b, c] = [i, i + 1, i + 2].map(corner => (index ? index[corner] : corner) * itemSize);
+    for (let k = 0; k < 3; k++)
+      if (Math.abs(data[a + k] - data[b + k]) + Math.abs(data[a + k] - data[c + k]) > 1e-3) return true;
+  }
+  return false;
+}
+
+/**
+ * What the file does not hold of the model that was written to it, or shows otherwise: read from the file, whatever the
+ * engine's exporter writes.
+ */
 function lostIn(file, model, triangles) {
   const { E } = state;
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
@@ -977,6 +994,8 @@ function lostIn(file, model, triangles) {
   const extensions = name => written.filter(material => material.extensions?.[name]).length;
   const primitives = (json.meshes ?? []).flatMap(mesh => mesh.primitives ?? []);
   const materials = new Set();
+  // The materials each geometry is drawn with: a file holds every such pair once, however many meshes show it.
+  const pairs = new Map();
   let [skins, morphs, coloured, lights, lines] = [0, 0, 0, 0, 0];
   model.object.traverse(node => {
     if (node instanceof E.Light3D) lights++;
@@ -986,6 +1005,7 @@ function lostIn(file, model, triangles) {
     if (node.geometry.morphTargets.length) morphs++;
     for (const material of materialsOf(node)) {
       materials.add(material);
+      pairs.set(node.geometry, (pairs.get(node.geometry) ?? new Set()).add(material));
       if (material.vertexColors && node.geometry.getAttribute('color')) coloured++;
     }
   });
@@ -995,6 +1015,8 @@ function lostIn(file, model, triangles) {
     if (kept < had) lost.push(`${what} (${plural(had - kept, unit, unit === 'mesh' ? 'meshes' : undefined)})`);
   };
   const having = test => own.filter(test).length;
+  const paired = test =>
+    [...pairs].reduce((sum, [geometry, drawn]) => sum + [...drawn].filter(m => test(m, geometry)).length, 0);
   const lit = values => values.some(value => value > 0);
   compare(
     'colour textures',
@@ -1067,11 +1089,38 @@ function lostIn(file, model, triangles) {
     written.filter(m => m.alphaMode === 'MASK').length
   );
   compare(
+    'see-through alpha',
+    having(m => m.isTransparent),
+    written.filter(m => m.alphaMode === 'BLEND').length
+  );
+  compare(
     'additive or multiply blending',
     having(m => m.isTransparent && m.blending !== 'normal'),
     0
   );
   compare('vertex colours', coloured ? 1 : 0, primitives.some(p => p.attributes?.COLOR_0 !== undefined) ? 1 : 0, 'set');
+  const colours = paired((m, geometry) => m.vertexColors && geometry.getAttribute('color'));
+  const unasked = Math.min(
+    paired((m, geometry) => !m.vertexColors && geometry.getAttribute('color')),
+    primitives.filter(p => p.attributes?.COLOR_0 !== undefined).length - colours
+  );
+  if (unasked > 0)
+    lost.push(
+      `plain colour: the vertex colours of ${plural(unasked, 'mesh', 'meshes')} show in the file, though the material does not draw them`
+    );
+  // A file without normals is drawn with flat faces.
+  const bare = paired((_, geometry) => !geometry.getAttribute('normal'));
+  compare(
+    'flat faces',
+    paired((m, geometry) => m.flatShading && roundIn(geometry)),
+    Math.max(0, primitives.filter(p => p.attributes?.NORMAL === undefined).length - bare),
+    'mesh'
+  );
+  compare(
+    'drawing the back of the triangles only, as the shell of an outline does: the file shows their front',
+    having(m => m.side === 'back'),
+    0
+  );
   compare(
     'skin: it is written in its rest shape, and its bones no longer move it',
     skins,
@@ -1082,6 +1131,10 @@ function lostIn(file, model, triangles) {
   compare('animation clips', model.clips.length, (json.animations ?? []).length, 'clip');
   if (lines) lost.push(`lines and points (${plural(lines, 'mesh', 'meshes')})`);
   if (lights) lost.push(`lights (${lights})`);
+  if (triangles > model.triangles)
+    lost.push(
+      `what is hidden now, or another level of detail: its ${plural(triangles - model.triangles, 'triangle')} show in the file`
+    );
   if (triangles < model.triangles)
     lost.push(
       `${plural(model.triangles - triangles, 'triangle')} of ${model.triangles.toLocaleString('en-US')}: copies of an instanced mesh, or meshes it cannot write`
