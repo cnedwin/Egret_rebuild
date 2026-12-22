@@ -50,6 +50,340 @@ export async function verifyTextureSourceReplacement(W, renderer) {
 }
 
 /**
+ * Which way the green of a normal map leans a surface. A square is lit from above through a map that leans it all one
+ * way: up where `v` runs up it, as on the shapes made here, and down where `v` runs down it, as in a glTF, unless the
+ * material or tangents turn the green round. It is drawn by itself, with flat faces, saved as a .glb and loaded, as a
+ * crowd, in a batch, from the geometry builder and from behind. Leaning up it is bright and leaning down it is dark,
+ * whichever way it got there, and the other way round from behind. Returns the brightness of each.
+ */
+export async function verifyNormalMapDirections(W, renderer) {
+  const camera = W.createOrthographicCamera3D({ height: 1, aspect: 1, near: 0.1, far: 10 });
+  camera.setPosition(0, 0, 3).lookAt(0, 0, 0);
+  const output = new W.RenderTarget3D(16, 16);
+  const lean = new W.Texture3D(
+    { width: 1, height: 1, data: new Uint8Array([128, 204, 230, 255]) },
+    { colorSpace: 'linear', mipmaps: false }
+  );
+  const decodeImage = async ({ bytes }) => {
+    const image = await createImageBitmap(new Blob([bytes]), { colorSpaceConversion: 'none' });
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    return { width: image.width, height: image.height, data: new Uint8Array(context.getImageData(0, 0, 1, 1).data) };
+  };
+  const brightness = async mesh => {
+    const scene = new W.Scene3D(),
+      sun = W.createDirectionalLight3D({ intensity: 1 });
+    sun.setPosition(0, 3, 3).lookAt(0, 0, 0);
+    scene.addChild(sun);
+    scene.addChild(mesh);
+    if (!renderer.render(scene, camera, output)) throw new Error('Renderer lost during normal map directions');
+    const pixels = await renderer.readRenderTargetPixels(output);
+    mesh.removeFromParent();
+    return pixels[(8 * 16 + 8) * 4];
+  };
+  const seen = {},
+    wrong = [];
+  // Tangents follow the coordinates, or point the green against them as those of a glTF file with v down do.
+  for (let i = 0; i < 12; i++) {
+    const down = i > 5,
+      invertNormalMapY = i % 2 > 0,
+      tangents = ['', ', tangents', ', tangents of a file'][Math.floor(i / 2) % 3],
+      ofFile = tangents.endsWith('file');
+    const geometry = W.createPlaneGeometry3D({ width: 2, height: 2 });
+    if (down) {
+      const uv = geometry.getAttribute('uv').data;
+      for (let k = 1; k < uv.length; k += 2) uv[k] = 1 - uv[k];
+    }
+    if (tangents) geometry.computeTangents();
+    if (ofFile) {
+      const { data } = geometry.getAttribute('tangent');
+      for (let k = 3; k < data.length; k += 4) data[k] *= -1;
+    }
+    const count = geometry.vertexCount;
+    geometry.setAttribute('joints', new W.Attribute3D(new Uint16Array(count * 4), 4));
+    geometry.setAttribute(
+      'weights',
+      new W.Attribute3D(
+        Float32Array.from({ length: count * 4 }, (_, k) => +(k % 4 === 0)),
+        4
+      )
+    );
+    const material = W.createStandardMaterial3D({
+      normalMap: lean,
+      invertNormalMapY,
+      side: 'double',
+      toneMapped: false
+    });
+    const skinned = new W.Mesh3D(geometry, material),
+      bone = new W.Bone3D();
+    bone.name = 'bone';
+    skinned.addChild(bone);
+    skinned.bind(new W.Skeleton3D([bone]));
+    const rest = W.createAnimationClip3D({
+        name: 'rest',
+        tracks: [{ targetName: 'bone', path: 'quaternion', times: [0, 1], values: [0, 0, 0, 1, 0, 0, 0, 1] }]
+      }),
+      table = W.bakeAnimationTexture3D(skinned, skinned, [rest], { fps: 2 }),
+      crowd = W.createSkinnedInstancedMesh3D(geometry, material, table, 1),
+      batch = W.createBatchedMesh3D(material),
+      joined = W.createGeometryBuilder3D().add(geometry).build(),
+      flat = W.createStandardMaterial3D({ normalMap: lean, invertNormalMapY, toneMapped: false, flatShading: true });
+    crowd.setTransformAt(0, [0, 0, 0]);
+    batch.addGeometry(geometry);
+    const plain = () => new W.Mesh3D(geometry, material),
+      saved = [
+        await W.loadGltf3D(W.exportGlb3D(plain()), { decodeImage }),
+        await W.loadGltf3D(W.exportGlb3D(new W.Mesh3D(geometry, flat)), { decodeImage })
+      ],
+      [loaded, loadedFlat] = saved.map(asset => asset.scene.children[0]);
+    for (const mesh of [loaded, loadedFlat]) mesh.material.toneMapped = false;
+    const name = 'v ' + (down ? 'down' : 'up') + tangents + (invertNormalMapY ? ', inverted' : ''),
+      up = down === (ofFile ? !invertNormalMapY : invertNormalMapY),
+      values = (seen[name] = {});
+    for (const [way, mesh] of Object.entries({
+      mesh: plain(),
+      saved: loaded,
+      flat: new W.Mesh3D(geometry, flat),
+      'flat saved': loadedFlat,
+      crowd,
+      batch,
+      builder: new W.Mesh3D(joined, material)
+    })) {
+      values[way] = await brightness(mesh);
+      if (up ? values[way] < 200 : values[way] > 160) wrong.push(name + ', ' + way);
+    }
+    // Seen from behind, a bump is a dent.
+    for (const [way, mesh] of Object.entries({ behind: plain(), 'saved, behind': loaded })) {
+      mesh.setRotation(0, Math.PI, 0);
+      values[way] = await brightness(mesh);
+      if (up ? values[way] > 160 : values[way] < 200) wrong.push(name + ', ' + way);
+    }
+    for (const asset of saved) asset.dispose();
+    for (const owned of [table, batch, joined, flat, material, geometry]) owned.dispose?.();
+  }
+  lean.dispose();
+  output.dispose();
+  if (wrong.length) throw new Error('Normal maps lean the wrong way: ' + wrong.join('; ') + JSON.stringify(seen));
+  return seen;
+}
+
+/**
+ * The relief of a normal map stays on its side where an instance, a crowd entry, a bone or a node mirrors a surface,
+ * where the base map mirrors the coordinates, and on a billboard. A surface without a mapping, or a very small one, is
+ * lit like any other. The map leans along u with light from the right or along v with light from above.
+ */
+export async function verifyNormalMapPlaces(W, renderer) {
+  const camera = W.createOrthographicCamera3D({ height: 1, aspect: 1, near: 0.1, far: 10 }),
+    output = new W.RenderTarget3D(16, 16),
+    map = (r, g, b) =>
+      new W.Texture3D(
+        { width: 1, height: 1, data: new Uint8Array([r, g, b, 255]) },
+        { colorSpace: 'linear', mipmaps: false }
+      ),
+    leans = { u: map(204, 128, 230), v: map(128, 204, 230) };
+  camera.setPosition(0, 0, 3).lookAt(0, 0, 0);
+  const brightness = async (mesh, along) => {
+    const scene = new W.Scene3D(),
+      sun = W.createDirectionalLight3D({ intensity: 1 });
+    sun.setPosition(along === 'u' ? 3 : 0, along === 'u' ? 0 : 3, 3).lookAt(0, 0, 0);
+    scene.addChild(sun);
+    scene.addChild(mesh);
+    if (!renderer.render(scene, camera, output)) throw new Error('Renderer lost during normal map places');
+    const pixels = await renderer.readRenderTargetPixels(output);
+    mesh.removeFromParent();
+    return pixels[(8 * 16 + 8) * 4];
+  };
+  const seen = {},
+    wrong = [],
+    owned = [output, leans.u, leans.v],
+    expect = async (name, mesh, along, bright) => {
+      const value = (seen[name] = await brightness(mesh, along));
+      if (bright ? value < 200 : value > 160 || value < 40) wrong.push(name);
+    };
+  const geometryOf = tangents => {
+    const geometry = W.createPlaneGeometry3D({ width: 2, height: 2 }),
+      count = geometry.vertexCount;
+    if (tangents) geometry.computeTangents();
+    if (tangents === 'of a file') {
+      const { data } = geometry.getAttribute('tangent');
+      for (let k = 3; k < data.length; k += 4) data[k] *= -1;
+    }
+    geometry.setAttribute('joints', new W.Attribute3D(new Uint16Array(count * 4), 4));
+    geometry.setAttribute(
+      'weights',
+      new W.Attribute3D(
+        Float32Array.from({ length: count * 4 }, (_, k) => +(k % 4 === 0)),
+        4
+      )
+    );
+    owned.push(geometry);
+    return geometry;
+  };
+  for (const tangents of ['', 'along', 'of a file']) {
+    const geometry = geometryOf(tangents),
+      mirror = [-1, 1, 1],
+      rig = new W.Mesh3D(geometry, W.createStandardMaterial3D({})),
+      root = new W.Bone3D();
+    root.name = 'root';
+    rig.addChild(root);
+    rig.bind(new W.Skeleton3D([root]));
+    const rest = W.createAnimationClip3D({
+        name: 'rest',
+        tracks: [{ targetName: 'root', path: 'quaternion', times: [0, 1], values: [0, 0, 0, 1, 0, 0, 0, 1] }]
+      }),
+      table = W.bakeAnimationTexture3D(rig, rig, [rest], { fps: 2 });
+    owned.push(table);
+    for (const along of ['u', 'v'])
+      for (const flatShading of [false, true]) {
+        const material = W.createStandardMaterial3D({
+            normalMap: leans[along],
+            side: 'double',
+            toneMapped: false,
+            flatShading
+          }),
+          node = new W.Mesh3D(geometry, material),
+          group = new W.InstancedMesh3D(geometry, material, 1),
+          crowd = W.createSkinnedInstancedMesh3D(geometry, material, table, 1),
+          skinned = new W.Mesh3D(geometry, material),
+          bone = new W.Bone3D();
+        owned.push(material);
+        node.setScale(...mirror);
+        group.setTransformAt(0, [0, 0, 0], [0, 0, 0, 1], mirror);
+        crowd.setTransformAt(0, [0, 0, 0], [0, 0, 0, 1], mirror);
+        skinned.addChild(bone);
+        skinned.bind(new W.Skeleton3D([bone]));
+        bone.setScale(...mirror);
+        for (const [way, mesh] of Object.entries({ node, group, crowd, skinned }))
+          for (const behind of [false, true]) {
+            // Turned about the upright axis a lean to the right stays there, and a lean up points down. A mirror left
+            // to right does the opposite.
+            mesh.setRotation(0, behind ? Math.PI : 0, 0);
+            const bright = along === 'u' ? false : (tangents === 'of a file') === behind;
+            const name = [way, tangents || 'no tangents', along, flatShading && 'flat', behind && 'behind'];
+            await expect(name.filter(Boolean).join(', '), mesh, along, bright);
+          }
+        // The coordinates that the base map mirrors take the relief along. Tangents stay, and a crowd keeps to them.
+        if (flatShading) continue;
+        for (const [turn, repeat, rotation] of [
+          ['repeat -1 1', [-1, 1], 0],
+          ['repeat 1 -1', [1, -1], 0],
+          ['half a turn', [1, 1], Math.PI]
+        ]) {
+          const base = new W.Texture3D({ width: 1, height: 1, data: new Uint8Array(4).fill(255) }, { mipmaps: false }),
+            moved = W.createStandardMaterial3D({ map: base, normalMap: leans[along], toneMapped: false }),
+            many = W.createSkinnedInstancedMesh3D(geometry, moved, table, 1);
+          base.repeat.set(repeat);
+          base.rotation = rotation;
+          many.setTransformAt(0, [0, 0, 0]);
+          owned.push(base, moved);
+          const turned = rotation !== 0 || repeat[along === 'u' ? 0 : 1] < 0,
+            bright = tangents ? along === 'u' || tangents === 'along' : !turned;
+          for (const [way, mesh] of Object.entries({ mesh: new W.Mesh3D(geometry, moved), crowd: many }))
+            await expect([way, tangents || 'no tangents', along, turn].join(', '), mesh, along, bright);
+        }
+      }
+    // A billboard faces the camera, however its node is mirrored or turned.
+    for (const along of ['u', 'v']) {
+      const material = W.createStandardMaterial3D({ normalMap: leans[along], toneMapped: false });
+      material.billboard = true;
+      owned.push(material);
+      for (const [way, scale, angle] of [
+        ['billboard', [1, 1, 1], 0],
+        ['billboard, mirrored', mirror, 0],
+        ['billboard, turned', [1, 1, 1], 2]
+      ]) {
+        const card = new W.Mesh3D(geometry, material);
+        card.setScale(...scale);
+        card.setRotation(0, angle, 0);
+        await expect(
+          [way, tangents || 'no tangents', along].join(', '),
+          card,
+          along,
+          along === 'u' || tangents !== 'of a file'
+        );
+      }
+    }
+  }
+  // Without a mapping there is no relief: the surface is lit as if it had no normal map. Perspective leaves rounding
+  // steps in coordinates that are the same at every corner.
+  const material = W.createStandardMaterial3D({ normalMap: leans.v, toneMapped: false }),
+    plain = W.createStandardMaterial3D({ toneMapped: false }),
+    still = W.createPlaneGeometry3D({ width: 2, height: 2 });
+  still.getAttribute('uv').data.forEach((_, i, data) => (data[i] = i % 2 ? 0.7 : 0.3));
+  const joined = W.createGeometryBuilder3D()
+      .add(still)
+      .add(geometryOf('of a file'), { position: [9, 0, 0] })
+      .build(),
+    level = await brightness(new W.Mesh3D(still, plain), 'v');
+  owned.push(material, plain, still, joined);
+  for (const [way, geometry] of Object.entries({ 'no mapping': still, 'no mapping, joined': joined })) {
+    seen[way] = await brightness(new W.Mesh3D(geometry, material), 'v');
+    if (Math.abs(seen[way] - level) > 1) wrong.push(way);
+  }
+  const eye = W.createPerspectiveCamera3D({ fov: 40, aspect: 1, near: 0.1, far: 10 }),
+    seat = new W.Scene3D(),
+    lamp = W.createDirectionalLight3D({ intensity: 1 }),
+    bare = new W.Mesh3D(still, plain),
+    mapped = new W.Mesh3D(still, material),
+    look = async mesh => {
+      seat.addChild(mesh);
+      if (!renderer.render(seat, eye, output)) throw new Error('Renderer lost during normal map places');
+      const pixels = await renderer.readRenderTargetPixels(output);
+      mesh.removeFromParent();
+      return pixels;
+    };
+  eye.setPosition(1.3, 0.4, 2.1).lookAt(0, 0, 0);
+  lamp.setPosition(0, 3, 3).lookAt(0, 0, 0);
+  seat.addChild(lamp);
+  const without = await look(bare),
+    noise = (await look(mapped)).filter((value, i) => Math.abs(value - without[i]) > 2).length;
+  seen['no mapping, perspective'] = noise;
+  if (noise > 0) wrong.push('no mapping, perspective');
+  // A tiled map keeps its relief far from where its coordinates start, also from close by.
+  const tiled = W.createPlaneGeometry3D({ width: 2, height: 2 }),
+    far = tiled.getAttribute('uv').data;
+  far.forEach((value, i) => (far[i] = 2000 + value * 0.02));
+  owned.push(tiled);
+  seen['far tiles'] = await brightness(new W.Mesh3D(tiled, material), 'v');
+  if (seen['far tiles'] < level + 10) wrong.push('far tiles');
+  // Lines have one side, whatever mirrors them.
+  const wires = W.createStandardMaterial3D({ side: 'double', toneMapped: false }),
+    row = W.createGeometry3D({
+      positions: [-1, 0, 0, 1, 0, 0],
+      normals: [0, 0, 1, 0, 0, 1],
+      topology: 'lines'
+    }),
+    lines = new W.InstancedMesh3D(row, wires, 1);
+  owned.push(wires, row);
+  lines.setTransformAt(0, [0, 0, 0], [0, 0, 0, 1], [-1, 1, 1]);
+  const lit = async mesh => {
+    seat.addChild(mesh);
+    if (!renderer.render(seat, camera, output)) throw new Error('Renderer lost during normal map places');
+    const pixels = await renderer.readRenderTargetPixels(output);
+    mesh.removeFromParent();
+    return Math.max(...pixels.filter((_, i) => i % 4 === 0));
+  };
+  seen['lines, mirrored'] = await lit(lines);
+  if (seen['lines, mirrored'] < 100) wrong.push('lines, mirrored');
+  // The size on screen of a surface does not change its relief.
+  const near = W.createOrthographicCamera3D({ height: 1e-4, aspect: 1, near: 0.1, far: 10 }),
+    small = new W.Mesh3D(geometryOf(''), material),
+    scene = new W.Scene3D(),
+    sun = W.createDirectionalLight3D({ intensity: 1 });
+  near.setPosition(0, 0, 3).lookAt(0, 0, 0);
+  small.setScale(1e-4, 1e-4, 1e-4);
+  sun.setPosition(0, 3, 3).lookAt(0, 0, 0);
+  scene.addChild(sun);
+  scene.addChild(small);
+  if (!renderer.render(scene, near, output)) throw new Error('Renderer lost during normal map places');
+  seen.small = (await renderer.readRenderTargetPixels(output))[(8 * 16 + 8) * 4];
+  if (seen.small < 200) wrong.push('small');
+  for (const each of owned) each.dispose?.();
+  if (wrong.length) throw new Error('Normal maps are lit wrong: ' + wrong.join('; ') + JSON.stringify(seen));
+  return seen;
+}
+
+/**
  * A flipped image upload must not disturb the bone matrices uploaded after it:
  * the skinned picture before and after drawing a flipY texture has to be identical.
  */

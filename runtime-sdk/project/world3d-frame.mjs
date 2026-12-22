@@ -751,7 +751,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
         v.setUint32(offset + 96, texturePage(item.material.metallicRoughnessMap, item.geometry, dataPages, 'linear', composableSamplers), true);
         v.setUint32(offset + 100, texturePage(item.material.normalMap, item.geometry, dataPages, 'linear', composableSamplers), true);
         v.setUint32(offset + 104, palettes.get(item.mesh.skeleton) ?? 0, true);
-        vector(v, offset + 108, [item.material.normalScale, item.material.normalScale], 2);
+        const {normalScale,invertNormalMapY} = item.material;
+        vector(v, offset + 108, [normalScale, invertNormalMapY ? -normalScale : normalScale], 2);
         for (let lane = 0; lane < 3; lane++) {
           const emission = Math.fround(item.material.emissive[lane] * item.material.emissiveIntensity);
           if (!Number.isFinite(emission) || emission < 0) reject('invalid emissive color');

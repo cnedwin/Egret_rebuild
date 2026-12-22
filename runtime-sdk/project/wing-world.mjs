@@ -136,6 +136,7 @@ const packetBytes = geometry => 12+68*geometry.vertexCount+4*(geometry.index?.co
 function geometryAdapter(report) {
   const plans = new WeakMap(), morphs = new WeakMap(), flips = new WeakMap(), splits = new WeakMap();
   const poses = new WeakMap(), colors = new WeakMap(), plain = new WeakMap(), rigs = new WeakMap(), bare = new WeakMap();
+  const sides = new WeakMap();
   // Copies whose normals were computed here, because the authored geometry has none.
   const derived = new WeakSet();
 
@@ -219,6 +220,38 @@ function geometryAdapter(report) {
   const sameIndex = (held,index) => held && held.index === index && held.revision === index?.version;
   const unchanged = (held,source,gain) => held && held.gain===gain && held.layout===source.layoutVersion &&
     sameIndex(held,source.index) && held.streams.every(([attr,version])=>attr.version===version);
+
+  // Whether authored tangents point the green of a normal map against the texture coordinates, as those of a glTF file
+  // do. The native shader knows only the coordinates, so the material has to say it. Most of up to 2000 triangles decide.
+  function against(source) {
+    const tangent = source.getAttribute('tangent'), normal = source.getAttribute('normal');
+    const position = source.getAttribute('position'), uv = source.getAttribute('uv');
+    if (tangent?.itemSize !== 4 || !position || !uv) return false;
+    const held = sides.get(source);
+    if (held?.layout === source.layoutVersion && held.version === tangent.version && held.revision === uv.version &&
+        held.lit === normal?.version && held.dealt === source.index?.version && (held.votes || held.moved === position.version)) return held.votes<0;
+    const p = position.data, n = normal?.data, t = tangent.data, c = uv.data, index = source.index?.data;
+    const corners = index ? index.length : position.count, step = 3*Math.max(1,Math.ceil(corners/6000));
+    let votes = 0;
+    for (let at=0; at+2<corners; at+=step) {
+      const [i,j,k] = index ? index.subarray(at,at+3) : [at,at+1,at+2];
+      const u1 = c[2*j]-c[2*i], v1 = c[2*j+1]-c[2*i+1], u2 = c[2*k]-c[2*i], v2 = c[2*k+1]-c[2*i+1];
+      const area = u1*v2-u2*v1;
+      if (!area) continue;
+      // The direction of growing v along the triangle, and the bitangent at its first corner. Without normals the
+      // face has its own.
+      const [ax,ay,az] = [0,1,2].map(a=>p[3*j+a]-p[3*i+a]), [bx,by,bz] = [0,1,2].map(a=>p[3*k+a]-p[3*i+a]);
+      const down = [bx*u1-ax*u2,by*u1-ay*u2,bz*u1-az*u2].map(value=>value*Math.sign(area));
+      const [nx,ny,nz] = n ? n.subarray(3*i,3*i+3) : [ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx];
+      const [tx,ty,tz,w] = t.subarray(4*i,4*i+4);
+      const along = (ny*tz-nz*ty)*down[0]+(nz*tx-nx*tz)*down[1]+(nx*ty-ny*tx)*down[2];
+      votes += Math.sign(along)*(w<0 ? -1 : 1) || 0;
+    }
+    // Positions that move keep the answer. One that no triangle gave is asked for again when they do.
+    sides.set(source,{layout:source.layoutVersion,version:tangent.version,revision:uv.version,lit:normal?.version,
+      dealt:source.index?.version,moved:position.version,votes});
+    return votes<0;
+  }
 
   // The authored geometry itself when the packet can read it, otherwise a private view of it. Undefined when its
   // positions or indices cannot be drawn anywhere.
@@ -456,7 +489,7 @@ function geometryAdapter(report) {
   }
 
   return {
-    flip, rigid, split, pose, rig:jointAttributes,
+    flip, rigid, split, pose, against, rig:jointAttributes,
     // Undefined when the mesh has nothing a browser could draw correctly either.
     of(mesh,gain=1) {
       const source = mesh.geometry, targets = source.morphTargets;
@@ -958,8 +991,9 @@ function objectAdapter(report) {
     return child;
   }
 
-  // The last step for one plain draw: what this object, its shape and its material cannot have together.
-  function finish(mesh,shape,authored,state,set) {
+  // The last step for one plain draw: what this object, its shape and its material cannot have together. `frame` is how
+  // tangents left out of the shape point the green of a normal map: 'along' its texture coordinates or 'against' them.
+  function finish(mesh,shape,authored,state,set,frame) {
     if (!authored.visible) return leaveOut(mesh,set);
     let material = authored;
     const single = !mesh.skeleton && !(mesh instanceof InstancedMesh3D), needs = [];
@@ -982,8 +1016,20 @@ function objectAdapter(report) {
         if (before>=7) needs.push('copy '+Math.floor(before/7));
       }
     }
+    const behind = material.side==='back' && !material.billboard && !water;
+    if (material.normalMap && !needs.includes('image')) {
+      // The host follows the coordinates as the base map moves them. Tangents do not move with it.
+      const map = frame && material.map?.hasTransform ? material.map : undefined, turn = map ? Math.cos(map.rotation) : 1;
+      // It takes a face turned over for a front, on which the slopes lie the other way.
+      const across = behind !== (turn*(map?.repeat[0] ?? 1)<0);
+      const up = (behind !== (frame==='against')) !== (turn*(map?.repeat[1] ?? 1)<0);
+      if (across) needs.push('mirrored relief');
+      if (across !== up) needs.push('relief');
+    }
     if (needs.length) {
       material = variant(authored,needs.join());
+      if (needs.includes('mirrored relief')) material.normalScale=-material.normalScale;
+      if (needs.includes('relief')) material.invertNormalMapY=!material.invertNormalMapY;
       if (needs.includes('image')) {
         report('image-without-uv-left-out');
         if (material.emissiveMap) material.emissiveIntensity=0;
@@ -998,7 +1044,7 @@ function objectAdapter(report) {
       }
     }
     if (water) state.water.add(material);
-    if (material.side==='back' && !material.billboard && !water) shape=geometry.flip(shape);
+    if (behind) shape=geometry.flip(shape);
     set(mesh,'geometry',shape);
     set(mesh,'material',material);
     if (mesh instanceof InstancedMesh3D) rows(mesh,material.alphaMode==='blend',set);
@@ -1068,8 +1114,11 @@ function objectAdapter(report) {
       return leaveOut(node,set);
     }
     if (crowd) report('crowd-as-posed-instances');
-    // The direction of a normal map follows its texture coordinates. Tangents authored in another direction are lost.
-    if (bumps && source.getAttribute('tangent')) report('tangents-from-uv');
+    // The direction of a normal map follows its texture coordinates. Tangents authored in another direction are lost,
+    // but not the side they give its green.
+    const authored = bumps && source.getAttribute('tangent') !== undefined;
+    const frame = authored ? (geometry.against(source) ? 'against' : 'along') : undefined;
+    if (authored) report('tangents-from-uv');
     // An instance group has no bones, and a rig without weights or with missing bones moves nothing.
     const bones = node.skeleton?.bones.length ?? 0, rig = geometry.rig(shape);
     const skinned = !grouped && bones>0 && rig?.active>0 && rig.highest<bones;
@@ -1083,13 +1132,14 @@ function objectAdapter(report) {
       ({start,count,slot:node.material.indexOf(node.materialAt(materialIndex))}));
     const pieces = geometry.split(shape,groups,skinned ? bones : 0);
     const list = pieces ?? [{slot:0,whole:true}];
-    if (!crowd && list.length===1 && list[0].whole) return finish(node,shape,node.materialAt(list[0].slot),state,set);
+    if (!crowd && list.length===1 && list[0].whole)
+      return finish(node,shape,node.materialAt(list[0].slot),state,set,frame);
     if (list.length>1 && !groups.length) report('geometry-in-pieces');
     const made = list.map((item,i)=>{
       const material = node.materialAt(item.slot), own = item.whole ? shape : item.geometry;
       return [piece(node,i,own,material,cleanup),own,material];
     });
-    for (const item of made) finish(...item,state,set);
+    for (const item of made) finish(...item,state,set,frame);
     if (crowd) set(node,'beforeRender',undefined);
     leaveOut(node,set);
   }

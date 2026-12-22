@@ -9,6 +9,8 @@ import { World3DError } from './core3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import { colorFromHex, mat3NormalFromMat4, mat4Compose, quatFromEuler, srgbToLinear } from './math3D.js';
 import type { ColorInput3D } from './Material3D.js';
+import { followTangents3D, placeTangents3D, readTangents3D } from './tangentSide3D.js';
+import type { TangentPart3D } from './tangentSide3D.js';
 
 /** One geometry added to a builder: where, turned and scaled how, and its color. */
 export interface GeometryPart3D {
@@ -35,7 +37,10 @@ export interface GeometryBuilder3D {
   readonly vertexCount: number;
   /** Adds a placed, coloured copy of `geometry`; the geometry itself is not changed. */
   add(geometry: Geometry3D, part?: GeometryPart3D): this;
-  /** One geometry with position, normal, uv (when every part has one) and colour; the builder is emptied. */
+  /**
+   * One geometry with position, normal, uv (when every part has one) and colour; the builder is emptied. It has
+   * tangents when a part has them and every part has normals and uv: the other parts get some that follow their uv.
+   */
   build(): Geometry3D;
 }
 
@@ -43,6 +48,7 @@ interface Piece {
   positions: Float32Array;
   normals: Float32Array | undefined;
   uvs: Float32Array | undefined;
+  tangents: Float32Array | undefined;
   colors: Float32Array;
   indices: Uint32Array;
 }
@@ -164,19 +170,29 @@ export function createGeometryBuilder3D(): GeometryBuilder3D {
           indices[i + 1] = indices[i + 2]!;
           indices[i + 2] = a;
         }
-      pieces.push({ positions, normals, uvs, colors, indices });
+      const framed = readTangents3D(geometry),
+        tangents = framed && new Float32Array(framed.length);
+      if (tangents) placeTangents3D(tangents, 0, framed!, m, det < 0);
+      pieces.push({ positions, normals, uvs, tangents, colors, indices });
       vertices += count;
       return builder;
     },
     build(): Geometry3D {
       if (pieces.length === 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'no parts');
       const withNormals = pieces.every(piece => piece.normals),
-        withUvs = pieces.every(piece => piece.uvs);
+        withUvs = pieces.every(piece => piece.uvs),
+        withTangents = withNormals && withUvs && pieces.some(piece => piece.tangents);
+      if (withTangents) {
+        for (const piece of pieces)
+          if (!piece.tangents) piece.colors = followTangents3D(piece as TangentPart3D, piece.colors)!;
+        vertices = pieces.reduce((sum, piece) => sum + piece.positions.length / 3, 0);
+      }
       const indexTotal = pieces.reduce((sum, piece) => sum + piece.indices.length, 0);
       const positions = new Float32Array(vertices * 3),
         colors = new Float32Array(vertices * 3),
         normals = withNormals ? new Float32Array(vertices * 3) : undefined,
         uvs = withUvs ? new Float32Array(vertices * 2) : undefined,
+        tangents = withTangents ? new Float32Array(vertices * 4) : undefined,
         indices = vertices > 65535 ? new Uint32Array(indexTotal) : new Uint16Array(indexTotal);
       let v = 0,
         k = 0;
@@ -185,6 +201,7 @@ export function createGeometryBuilder3D(): GeometryBuilder3D {
         colors.set(piece.colors, v * 3);
         if (normals) normals.set(piece.normals!, v * 3);
         if (uvs) uvs.set(piece.uvs!, v * 2);
+        if (tangents) tangents.set(piece.tangents!, v * 4);
         for (let i = 0; i < piece.indices.length; i++) indices[k + i] = piece.indices[i]! + v;
         v += piece.positions.length / 3;
         k += piece.indices.length;
@@ -193,6 +210,7 @@ export function createGeometryBuilder3D(): GeometryBuilder3D {
       geometry.setAttribute('position', new Attribute3D(positions, 3));
       if (normals) geometry.setAttribute('normal', new Attribute3D(normals, 3));
       if (uvs) geometry.setAttribute('uv', new Attribute3D(uvs, 2));
+      if (tangents) geometry.setAttribute('tangent', new Attribute3D(tangents, 4));
       geometry.setAttribute('color', new Attribute3D(colors, 3));
       geometry.setIndex(indices);
       if (!normals) geometry.computeNormals();

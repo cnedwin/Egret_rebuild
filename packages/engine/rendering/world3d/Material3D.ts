@@ -136,6 +136,8 @@ export interface MaterialOptions3D {
   readonly emissiveMap?: Texture3D;
   readonly normalMap?: Texture3D;
   readonly normalScale?: number;
+  /** The green of `normalMap` points against increasing `v`. See `Material3D.invertNormalMapY`. */
+  readonly invertNormalMapY?: boolean;
   readonly occlusionMap?: Texture3D;
   readonly occlusionStrength?: number;
   readonly flatShading?: boolean;
@@ -212,6 +214,14 @@ export class Material3D extends Resource3D {
   emissiveMap: Texture3D | undefined;
   normalMap: Texture3D | undefined;
   normalScale = 1;
+  /**
+   * Turns the green of `normalMap` round. false: green points along increasing `v`, which suits the usual map with green
+   * up the picture on the shapes made here, whose `v` runs up. true: against increasing `v`, for a map with green down
+   * the picture on those shapes, or with green up it where `v` runs down, as in glTF; `loadGltf3D` sets it. With the
+   * wrong one, bumps lit from above look like dents. On a geometry with a `tangent` attribute green follows the
+   * handedness in its `w`, and true turns that round.
+   */
+  invertNormalMapY = false;
   occlusionMap: Texture3D | undefined;
   occlusionStrength = 1;
   flatShading = false;
@@ -317,6 +327,7 @@ export class Material3D extends Resource3D {
     this.emissiveMap = options.emissiveMap;
     this.normalMap = options.normalMap;
     this.normalScale = options.normalScale ?? 1;
+    this.invertNormalMapY = options.invertNormalMapY ?? false;
     this.occlusionMap = options.occlusionMap;
     this.occlusionStrength = options.occlusionStrength ?? 1;
     this.flatShading = options.flatShading ?? false;

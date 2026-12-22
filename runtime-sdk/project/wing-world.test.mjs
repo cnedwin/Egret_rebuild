@@ -51,7 +51,7 @@ function drawTable(packet) {
     return {shape:word(at), place:floats(at+52,3), color:floats(at+68,3), roughness:view.getFloat32(at+80,true),
       metallic:view.getFloat32(at+84,true), map:word(at+88), double:Boolean(flags&1), colored:Boolean(flags&2),
       blend:Boolean(flags&4), mask:Boolean(flags&8), unlit:Boolean(flags&16), alpha:(flags>>>8)/0xffffff,
-      normalMap:word(at+100), skinned:word(at+104)>0, glow:floats(at+116,3), group:word(at+128)};
+      normalMap:word(at+100), relief:floats(at+108,2), skinned:word(at+104)>0, glow:floats(at+116,3), group:word(at+128)};
   });
 }
 
@@ -204,6 +204,99 @@ test('toon and matcap surfaces become lit ones, and authored tangents give way t
   assert.ok(bumped.draw.normalMap>0);
   assert.deepEqual(bumped.reports,['tangents-from-uv']);
   assert.ok(geometry.getAttribute('tangent'));
+});
+
+test('a normal map keeps the way its green points, whether the material or the tangents say it',async()=>{
+  const relief = async (options,geometry=box()) =>
+    (await one(standard({normalMap:image(128,{colorSpace:'linear'}),normalScale:.5,...options}),geometry)).draw.relief;
+  assert.deepEqual(await relief(),[.5,.5]);
+  assert.deepEqual(await relief({invertNormalMapY:true}),[.5,-.5]);
+  // Tangents computed here agree with the coordinates. Those of a glTF file have the other handedness.
+  const turned = () => {
+    const geometry = box().computeTangents(), {data} = geometry.getAttribute('tangent');
+    for (let i=3; i<data.length; i+=4) data[i]=-data[i];
+    return geometry;
+  };
+  assert.deepEqual(await relief({},box().computeTangents()),[.5,.5]);
+  assert.deepEqual(await relief({},turned()),[.5,-.5]);
+  assert.deepEqual(await relief({invertNormalMapY:true},turned()),[.5,.5]);
+  const bare = turned();
+  bare.removeAttribute('normal');
+  assert.deepEqual(await relief({},bare),[.5,-.5],'without normals each face has its own');
+  // The base map moves the coordinates that the host follows. The tangents stay.
+  const moved = change => {
+    const map = image(255);
+    change(map);
+    return {map};
+  };
+  const across = moved(map=>map.repeat.set([-1,1])), along = moved(map=>map.repeat.set([1,-1]));
+  const half = moved(map=>{map.rotation=Math.PI;});
+  assert.deepEqual(await relief(across,turned()),[-.5,-.5]);
+  assert.deepEqual(await relief(along,turned()),[.5,.5]);
+  assert.deepEqual(await relief(half,turned()),[-.5,.5]);
+  assert.deepEqual(await relief(half),[.5,.5],'without tangents the host is right by itself');
+  // A far side is sent as the near side of a shape turned over, where the slopes lie the other way.
+  assert.deepEqual(await relief({side:'back'}),[-.5,-.5]);
+  assert.deepEqual(await relief({side:'back'},turned()),[-.5,.5]);
+  assert.deepEqual(await relief({side:'double'},turned()),[.5,-.5]);
+  // One material on both kinds of mesh keeps each side, frame after frame, and is given back as it was.
+  const material = standard({normalMap:image(128,{colorSpace:'linear'})});
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),material));
+    scene.addChild(new Mesh3D(turned(),material)).setPosition(1.5,0,0);
+    scene.addChild(new Mesh3D(turned(),[material,standard()])).setPosition(-1.5,0,0).geometry.addGroup(0,18,0);
+  });
+  const sides = draws => draws.filter(draw=>draw.normalMap).map(draw=>draw.relief[1]).sort();
+  const first = sides(game.frame());
+  assert.deepEqual(first,[-1,-1,1]);
+  assert.deepEqual(sides(game.frame()),first);
+  assert.equal(material.invertNormalMapY,false);
+  assert.equal(material.normalScale,1);
+  // Two shapes can share their coordinates and tangents and still differ, by the way their normals point.
+  const front = turned(), back = new Geometry3D();
+  for (const [name,attribute] of front.attributes) back.setAttribute(name,attribute);
+  back.setIndex(front.index.data);
+  back.setAttribute('normal',new Attribute3D(front.getAttribute('normal').data.map(value=>-value),3));
+  assert.deepEqual(await relief({},front),[.5,-.5]);
+  assert.deepEqual(await relief({},back),[.5,.5]);
+  const pair = await open(scene=>{
+    scene.addChild(new Mesh3D(front,material));
+    scene.addChild(new Mesh3D(back,material)).setPosition(1.5,0,0);
+  });
+  assert.deepEqual(sides(pair.frame()),[-1,1]);
+  // So does an index that is filled later.
+  const dealt = turned(), index = dealt.index, order = index.data.slice();
+  index.data.fill(0);
+  const filling = await open(scene=>{scene.addChild(new Mesh3D(dealt,material));});
+  filling.frame();
+  index.data.set(order);
+  index.touch();
+  assert.deepEqual(sides(filling.frame()),[-1]);
+  // Normals that change in place are asked again.
+  const changing = await open(scene=>{scene.addChild(new Mesh3D(back,material));});
+  assert.deepEqual(sides(changing.frame()),[1]);
+  const normals = back.getAttribute('normal');
+  normals.data.forEach((value,i)=>{normals.data[i]=-value;});
+  normals.touch();
+  assert.deepEqual(sides(changing.frame()),[-1]);
+  // A crowd stands in one pose, with the same side.
+  const {geometry:rig} = limb(3), signs = rig.computeTangents().getAttribute('tangent').data;
+  const still = Float32Array.from({length:16*4*3},(_,i)=>i%16%5===0 ? 1 : 0);
+  const clips = new AnimationTexture3D(3,30,still,[{name:'rest',start:1,frames:1,duration:1/30}]);
+  const crowd = await open(scene=>{scene.addChild(new SkinnedInstancedMesh3D(rig,material,clips,2));});
+  assert.deepEqual(sides(crowd.frame()),[1]);
+  for (let i=3; i<signs.length; i+=4) signs[i]=-signs[i];
+  rig.getAttribute('tangent').touch();
+  assert.deepEqual(sides(crowd.frame()),[-1]);
+  // Faces without an area say nothing. The answer comes with the positions, and stays with its own geometry.
+  const late = turned(), position = late.getAttribute('position'), whole = position.data.slice();
+  position.data.fill(0);
+  const growing = await open(scene=>{scene.addChild(new Mesh3D(late,material));});
+  growing.frame();
+  position.data.set(whole);
+  position.touch();
+  late.invalidateBounds();
+  assert.deepEqual(sides(growing.frame()),[-1]);
 });
 
 test('a far-side surface shows the far faces and keeps its authored normals',async()=>{

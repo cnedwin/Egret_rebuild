@@ -159,6 +159,7 @@ const MATERIAL_SCALARS = [
   'visible',
   'emissiveIntensity',
   'normalScale',
+  'invertNormalMapY',
   'occlusionStrength',
   'flatShading',
   'wireframe',

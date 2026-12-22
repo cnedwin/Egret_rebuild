@@ -21,6 +21,8 @@ import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat3NormalFromMat4, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
+import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
 import {
@@ -307,6 +309,10 @@ async function requestDevice3D(powerPreference: GPUPowerPreference | undefined):
   }
 }
 
+/** The bones place a skin, and a billboard is laid out facing the camera, whatever the matrix of the mesh mirrors. */
+function turnsWinding(features: ShaderFeatures3D): boolean {
+  return !features.skinning && !features.billboard;
+}
 /** The same depth features without the fragment hook: what is drawn until, or unless, the hook's pipeline is made. */
 function withoutDepthHook3D(features: ShaderFeatures3D): ShaderFeatures3D {
   const { customWgsl: _hook, depthHook: _runsHook, customKey, ...rest } = features;
@@ -1738,7 +1744,7 @@ export class WebGPURenderer3D implements Renderer3D {
     data[20] = ax;
     data[21] = bx;
     data[22] = tx;
-    data[23] = 0;
+    data[23] = material.invertNormalMapY ? -material.normalScale : material.normalScale;
     data[24] = ay;
     data[25] = by;
     data[26] = ty;
@@ -1862,7 +1868,7 @@ export class WebGPURenderer3D implements Renderer3D {
       const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
       const budget = this.surfaceBudget(item.mesh, gpu, item.mesh.isInstanced || draw.batch === true);
       const surfaces = surfaceLayouts3D(geometry, budget, surfaceHints3D(geometry)).map(layout => ({ layout }));
-      this.pipeline(built, item, gpu, surfaces, kind, mirrored && !built.skinning, wire, jobs);
+      this.pipeline(built, item, gpu, surfaces, kind, mirrored && turnsWinding(built), wire, jobs);
     }
     await drain();
     check();
@@ -2195,7 +2201,7 @@ export class WebGPURenderer3D implements Renderer3D {
   }
 
   // ---- drawing -----------------------------------------------------------------
-  private writeObject(mesh: Mesh3D, gpu: GeometryGpu, skinned: boolean): number {
+  private writeObject(mesh: Mesh3D, gpu: GeometryGpu, skinned: boolean, turn: TangentTurn3D, lines: boolean): number {
     const index = this.#objectCount++,
       o = index * (OBJECT_BLOCK_BYTES_3D / 4),
       floats = this.#objectFloats,
@@ -2215,6 +2221,9 @@ export class WebGPURenderer3D implements Renderer3D {
     if (gpu.morph) {
       writeObjectMorph3D(mesh, gpu, floats, ints, o);
     } else ints[o + 46] = 0;
+    floats[o + 19] = turn.red ? -1 : 1;
+    floats[o + 23] = turn.green ? -1 : 1;
+    floats[o + 27] = lines ? 1 : 0;
     return index * OBJECT_BLOCK_BYTES_3D;
   }
   // Pass-local memo of the last bound state; consecutive draws that share it skip the redundant calls.
@@ -2360,7 +2369,7 @@ export class WebGPURenderer3D implements Renderer3D {
       variant.strip !== strip
     ) {
       const built = this.features(item, gpu, kind, frameFlags),
-        mirroredDraw = determinant < 0 && !built.skinning;
+        mirroredDraw = determinant < 0 && turnsWinding(built);
       const made = this.pipeline(built, item, gpu, surfaces, kind, mirroredDraw, wire);
       // Until the hook's depth pipeline is made, the same vertex inputs are drawn without the hook.
       variant = {
@@ -2392,7 +2401,11 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setBindGroup(1, materialGroup);
       this.#boundMaterial = materialGroup;
     }
-    pass.setBindGroup(2, this.#objectGroup, [this.writeObject(mesh, gpu, features.skinning)]);
+    // Baked instances are drawn without the tangents of their geometry.
+    const turn = features.normalMap && !features.tangent ? tangentsTurn3D(geometry, material.map) : NO_TURN3D;
+    pass.setBindGroup(2, this.#objectGroup, [
+      this.writeObject(mesh, gpu, features.skinning, turn, wire || geometry.topology !== 'triangles')
+    ]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame);
     if (skinGroup !== this.#boundSkin) {
       pass.setBindGroup(3, skinGroup);

@@ -58,8 +58,11 @@ function mediaType(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** `pixels` with its rows turned over, its values taken from one colour space to the other, or both. */
-function redrawn(pixels: GlbPixels3D, flip: boolean, to: TextureColorSpace3D | undefined): Uint8Array {
+/**
+ * `pixels` with its rows turned over, its values taken from one colour space to the other, the green of a normal map
+ * pointing the other way, or any of these.
+ */
+function redrawn(pixels: GlbPixels3D, flip: boolean, to: TextureColorSpace3D | undefined, turn: boolean): Uint8Array {
   const { width, height, data } = pixels,
     out = new Uint8Array(data.length),
     stride = width * 4;
@@ -73,6 +76,7 @@ function redrawn(pixels: GlbPixels3D, flip: boolean, to: TextureColorSpace3D | u
     );
     for (let i = 0; i < out.length; i++) if (i % 4 !== 3) out[i] = table[out[i]!]!;
   }
+  if (turn) for (let i = 1; i < out.length; i += 4) out[i] = 255 - out[i]!;
   return out;
 }
 
@@ -89,7 +93,7 @@ export class GlbMaterials3D {
   readonly #ask: GlbImageSource3D | undefined;
   readonly #materials = new Map<Material3D | null, Map<string, number>>();
   readonly #pictures = new Map<object, Picture>();
-  readonly #textures = new Map<Texture3D, Map<TextureColorSpace3D, number | undefined>>();
+  readonly #textures = new Map<Texture3D, Map<string, number | undefined>>();
   readonly #textureKeys = new Map<string, number>();
   readonly #images = new Map<string, number | undefined>();
   readonly #files = new Map<string, { readonly bytes: Uint8Array; readonly index: number }[]>();
@@ -144,18 +148,21 @@ export class GlbMaterials3D {
     same.push({ bytes, index });
     return index;
   }
-  /** The number of a texture's picture as a slot in `colorSpace` reads it, or undefined when it cannot be written. */
-  #image(texture: Texture3D, colorSpace: TextureColorSpace3D): number | undefined {
+  /**
+   * The number of a texture's picture as a slot in `colorSpace` reads it, with its green the other way round when
+   * `turn` is true, or undefined when it cannot be written.
+   */
+  #image(texture: Texture3D, colorSpace: TextureColorSpace3D, turn: boolean): number | undefined {
     const source = texture.source,
       other = texture.colorSpace !== colorSpace,
-      key = this.#id(source) + ':' + texture.flipY + ':' + (other ? colorSpace : '');
+      key = this.#id(source) + ':' + texture.flipY + ':' + (other ? colorSpace : '') + ':' + turn;
     if (this.#images.has(key)) return this.#images.get(key);
     const { file, pixels } = this.#picture(texture),
       called = glbCalled('texture', texture.name),
       lose = (message: string): void => this.#lose('texture', texture.name, called + message);
     let index: number | undefined;
     const type = file && mediaType(file);
-    if (type !== undefined && ((!texture.flipY && !other) || pixels === undefined)) {
+    if (type !== undefined && ((!texture.flipY && !other && !turn) || pixels === undefined)) {
       if (texture.flipY)
         lose(
           ' was left out: flipY turns its rows over, which cannot be done to the bytes of a file. Give its pixels ' +
@@ -171,12 +178,19 @@ export class GlbMaterials3D {
               colorSpace +
               ', so its colours differ.'
           );
+        if (turn)
+          lose(
+            ' was written as its file has it, though the green of its normals points the other way in a .glb, so its ' +
+              'relief is upside down. Give its pixels through the image option.'
+          );
         if (type === 'image/ktx2' && new DataView(file!.buffer, file!.byteOffset).getUint32(12, true) !== 0)
           lose(' was written as a KTX2 file without Basis Universal data, which few other programs read.');
       }
     } else if (pixels !== undefined) {
       const data =
-        texture.flipY || other ? redrawn(pixels, texture.flipY, other ? colorSpace : undefined) : pixels.data;
+        texture.flipY || other || turn
+          ? redrawn(pixels, texture.flipY, other ? colorSpace : undefined, turn)
+          : pixels.data;
       index = this.#file(encodePng3D(pixels.width, pixels.height, data), 'image/png');
     } else
       lose(
@@ -207,11 +221,12 @@ export class GlbMaterials3D {
     if (index === undefined) this.#samplers.set(key, (index = this.#out.samplers.push(entry) - 1));
     return index;
   }
-  #texture(texture: Texture3D, colorSpace: TextureColorSpace3D): number | undefined {
+  #texture(texture: Texture3D, colorSpace: TextureColorSpace3D, turn: boolean): number | undefined {
+    const use = colorSpace + ':' + turn;
     let known = this.#textures.get(texture);
     if (known === undefined) this.#textures.set(texture, (known = new Map()));
-    if (known.has(colorSpace)) return known.get(colorSpace);
-    const image = this.#image(texture, colorSpace);
+    if (known.has(use)) return known.get(use);
+    const image = this.#image(texture, colorSpace, turn);
     let index: number | undefined;
     if (image !== undefined) {
       const sampler = this.#sampler(texture),
@@ -235,19 +250,20 @@ export class GlbMaterials3D {
           glbCalled('texture', texture.name) + ' was written without its anisotropic filtering.'
         );
     }
-    known.set(colorSpace, index);
+    known.set(use, index);
     return index;
   }
 
   // ---- materials -----------------------------------------------------------------
   /**
-   * The number of a material as a mesh with (`uv`, `uv1`) or without its two sets of texture coordinates draws it; null
-   * is the plain material of a geometry written alone.
+   * The number of a material as a mesh with (`uv`, `uv1`) or without its two sets of texture coordinates draws it, with
+   * the green of its normal map the other way round when `turn` is true; null is the plain material of a geometry
+   * written alone.
    */
-  index(material: Material3D | null, uv: boolean, uv1: boolean): number {
+  index(material: Material3D | null, uv: boolean, uv1: boolean, turn: boolean): number {
     let known = this.#materials.get(material);
     if (known === undefined) this.#materials.set(material, (known = new Map()));
-    const key = uv + ':' + uv1;
+    const key = uv + ':' + uv1 + ':' + turn;
     let index = known.get(key);
     if (index !== undefined) return index;
     const entry =
@@ -256,15 +272,15 @@ export class GlbMaterials3D {
             name: 'vertex colours',
             pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.8 }
           }
-        : this.#material(material, uv, uv1);
-    // Meshes with other coordinates share the material unless a map makes the difference.
+        : this.#material(material, uv, uv1, turn);
+    // Meshes with other vertex data share the material unless a map makes the difference.
     const text = JSON.stringify(entry),
       same = [...known.values()].find(other => JSON.stringify(this.#out.materials[other]) === text);
     index = same ?? this.#out.materials.push(entry) - 1;
     known.set(key, index);
     return index;
   }
-  #material(m: Material3D, uv: boolean, uv1: boolean): GlbEntry3D {
+  #material(m: Material3D, uv: boolean, uv1: boolean, turnGreen: boolean): GlbEntry3D {
     const called = glbCalled('material', m.name),
       standard = m.shading === 'standard',
       extensions: Record<string, GlbEntry3D> = {},
@@ -301,7 +317,8 @@ export class GlbMaterials3D {
     const slot = (
       texture: Texture3D | undefined,
       colorSpace: TextureColorSpace3D,
-      second = false
+      second = false,
+      turn = false
     ): GlbEntry3D | undefined => {
       if (texture === undefined) return undefined;
       const onSecond = second && uv1 && texture.channel === 1;
@@ -309,7 +326,7 @@ export class GlbMaterials3D {
         unmapped = true;
         return undefined;
       }
-      const index = this.#texture(texture, colorSpace);
+      const index = this.#texture(texture, colorSpace, turn);
       if (index === undefined) return undefined;
       if (onSecond) return { index, texCoord: 1 };
       if (transform === undefined) return { index };
@@ -329,7 +346,7 @@ export class GlbMaterials3D {
       strength = Math.max(0, finite(m.emissiveIntensity)) * strongest,
       glows = m.shading !== 'matcap' && strength > 0 && glow.some(value => value > 0);
     if (glows && strength !== 1) extend('KHR_materials_emissive_strength', { emissiveStrength: strength });
-    const normal = slot(m.normalMap, 'linear'),
+    const normal = slot(m.normalMap, 'linear', false, turnGreen),
       occlusion = slot(m.occlusionMap, 'linear', true),
       entry: GlbEntry3D = {
         name: m.name || undefined,

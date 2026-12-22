@@ -54,6 +54,8 @@ World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯�
 
 `Material3D` 是带 `shading` 模型的单一类：无光照、Lambert、Blinn-Phong 或金属度-粗糙度标准材质。它包含基础色与不透明度、基础色贴图、法线、金属度-粗糙度、遮蔽和自发光贴图，以及面向、Alpha 模式（不透明、遮罩、混合）、混合方式、深度测试与写入、顶点色、平直着色、线框和多边形偏移。标量和颜色修改在下一帧生效。增加贴图或改变 Alpha 模式等会影响着色器特性的修改，需要调用 `touch()`。两个后端对 `depthTest: false` 的理解都与 WebGL2 相同：绘制该材质时既不做深度测试也不写入深度，与 `depthWrite` 的值无关。阴影贴图不读取这两个标志，投射者在阴影贴图中始终进行深度测试并写入深度。7.3 之前，WebGPU 仍会为这样的材质写入深度，而 WebGL2 允许它在阴影贴图中关闭深度测试，使它投射不出阴影。
 
+`normalMap` 的绿色通道指向 `v` 增加的方向。图片上传时翻转（`loadTexture3D` 就是这样）后，内置形状的 `v` 朝图片上方，因此适合绿色指向图片上方的贴图，多数工具都这样输出。`invertNormalMapY: true` 会翻转绿色通道，适用于两种情况：绿色指向图片下方的贴图（DirectX 风格）；或贴图的绿色指向上方，但坐标的 `v` 朝下。几何体带切线时，绿色的方向由切线的手性决定，这个选项同样会把它翻转。切线不会跟着基础贴图的变换转动：基础贴图有旋转或负的重复值时，不要给几何体加切线。方向不对时，光从上方照来，凸起看起来像凹坑。从表面的背面看，凸起就是凹坑。
+
 `alphaMode: 'mask'` 的材质在 alpha 低于 `alphaCutoff` 处被裁掉。颜色通道为多重采样时（即开启 `antialias` 的画布，这是默认值，以及开启 `postProcess.msaa` 的后处理场景），两个渲染器都以 alpha to coverage 绘制这一裁剪：边缘在裁剪阈值附近展开到约一个像素宽，通道按这一比例覆盖每个像素的采样点，因此树叶和栅栏得到平滑的边缘，而不是锯齿。形状内部深处和外部远处的结果与原来的硬裁剪相同。材质只通过透明模式及其阈值表达透明测试，它们说明表面在哪里结束，而不说明边缘如何绘制，因此这一做法自动用于所有遮罩材质，不另设选项。阴影贴图、深度通道、渲染目标和其他单采样通道保持硬裁剪。边缘像素写入的颜色以覆盖比例作为 alpha，这只在以 `alpha: true` 创建的画布上可见。
 
 `Texture3D` 封装自有 RGBA8 像素或不透明的宿主图像，带环绕、过滤、多级渐远、色彩空间、各向异性和 UV 变换。`CubeTexture3D` 接受六个面。`RenderTarget3D` 是离屏颜色目标，其 `texture` 可用作材质贴图。一个通道不能读取它正在绘制的目标：WebGPU 会拒绝整个通道，WebGL2 会把这次绘制当作反馈环拒绝。因此渲染器绘制某个目标时，采样该目标的材质改为读取透明黑色，这一帧的所有通道都是如此，包括阴影和深度通道；绘制到画布或其他目标时，同一材质照常读取该目标。显示自身相机画面的屏幕因此仍能绘制，只是在那幅画面中显示为黑色。`createGradientCubeTexture3D(zenith, horizon, ground)` 用三个 sRGB 颜色生成程序化天空，颜色以字节（0 到 255）给出；九个数都不超过 1 时按小数（0 到 1）理解。过去小数会被当成字节，天空几乎是黑的——《茶马古道》在软件渲染下看到的黑色天空盒就是这个原因，不是渲染器的问题。
@@ -132,7 +134,7 @@ function showFeet(renderHeight: number) {
 
 层级也可以改按组在屏幕上的大小选择，这样视野变窄或放大时，精细层级会在更远处保留：`lod.addScreenLevel(high, 1).addScreenLevel(mid, 0.25).addScreenLevel(low, 0.08)` 在组覆盖的视图高度比例不超过各自数值时显示对应层级。这一比例是以组原点为中心、半径为 `lod.radius`（组自身单位）的球的高度，除以视图在组所在距离处显示的高度；`radius` 为 undefined（默认）时，取以原点为中心、包住第一级网格的最小球。正交视图从任何距离看组的大小都相同，由视图高度和缩放决定。`lod.screenSizeFor(x, y, z, camera)` 给出相机在该位置时的比例，`levelFor` 和 `select` 的第四个参数是相机，渲染器会传入。一个组的层级要么全部按距离添加，要么全部按屏幕大小添加。`lod.hysteresis` 是每个阈值周围的一段区间，以阈值的比例表示，取 0 到 1，在区间内 `select` 保持上次显示的层级，因此停在阈值附近的组不会在两级之间闪烁：取 0.1 时，从 20 单位开始的层级在超过 21 时才切换过去，回到 19 以内才切换回来。屏幕层级默认取 0.1，距离层级默认不设区间，因此切换方式与原来完全相同；两种层级都可以设置任意区间。`levelFor` 给出不含区间的层级。克隆和保存的场景会保留比例、半径和区间。
 
-成群的动画角色可以一次绘制。`bakeAnimationTexture3D(root, mesh, clips, {fps})` 把每个动画片段采样到骨架上，按帧保存蒙皮网格每根骨骼的矩阵以及前 16 个变形目标的权重；烘焙结束后骨架恢复原状。`createSkinnedInstancedMesh3D(geometry, material, baked, capacity)` 随后不用骨架就能绘制蒙皮几何体的多个副本。每个实例有自己的变换和颜色；`setClipAt(index, clip, {time, speed, loop, fade})` 设置片段，其中 `fade` 从正在播放的片段交叉淡入；`setBlendAt(index, clip, weight, {sync})` 可以再按权重混入第二个片段，比如从走到跑。`lookBone` 指定一根骨骼，`setBoneRotationAt(index, x, y, z, w)` 让它在每个实例上绕自己的关节转动，比如头部。每帧调用一次 `crowd.update(deltaSeconds)`。只有在能覆盖所有使用的蒙皮、变形目标和骨骼姿态时，才设置以实例原点为中心的正 `crowd.cullRadius`。`cullPadding` 扩大这个半径。有可靠半径且不投射阴影时，相机视锥可剔除实例。开启 `cullInstances` 可启用剔除。未提供姿态包围半径或投射阴影的人群保留全部实例。`count` 及其别名 `total` 都是活动实例数，`drawCount` 报告已准备绘制的数量。原始 `instanceMatrices` 和 `instanceColors` 保留实例编号顺序，`instanceAnimation` 保持原有四值布局。剔除时使用单独的绘制数组。顶点阶段在烘焙表中查找姿态，这张表在 WebGL2 上是浮点纹理，在 WebGPU 上是存储缓冲区；最多应用八个变形目标；阴影使用同样的姿态。一个实例最多混合两个片段，被转动的骨骼不会带动它下面的骨骼；烘焙实例不使用切线、顶点颜色和第二套纹理坐标。两个后端都不使用它们，以便绘制出相同的人群；WebGPU 一次绘制的四个顶点缓冲区现在已经容得下它们（见“WebGPU 顶点缓冲区”）。两帧之间的姿态按矩阵逐个混合，在默认每秒 30 帧时足够准确，低帧率下的快速旋转会有偏差。克隆会保留正在进行的淡入。绘制列表按批次节点原点排序。
+成群的动画角色可以一次绘制。`bakeAnimationTexture3D(root, mesh, clips, {fps})` 把每个动画片段采样到骨架上，按帧保存蒙皮网格每根骨骼的矩阵以及前 16 个变形目标的权重；烘焙结束后骨架恢复原状。`createSkinnedInstancedMesh3D(geometry, material, baked, capacity)` 随后不用骨架就能绘制蒙皮几何体的多个副本。每个实例有自己的变换和颜色；`setClipAt(index, clip, {time, speed, loop, fade})` 设置片段，其中 `fade` 从正在播放的片段交叉淡入；`setBlendAt(index, clip, weight, {sync})` 可以再按权重混入第二个片段，比如从走到跑。`lookBone` 指定一根骨骼，`setBoneRotationAt(index, x, y, z, w)` 让它在每个实例上绕自己的关节转动，比如头部。每帧调用一次 `crowd.update(deltaSeconds)`。只有在能覆盖所有使用的蒙皮、变形目标和骨骼姿态时，才设置以实例原点为中心的正 `crowd.cullRadius`。`cullPadding` 扩大这个半径。有可靠半径且不投射阴影时，相机视锥可剔除实例。开启 `cullInstances` 可启用剔除。未提供姿态包围半径或投射阴影的人群保留全部实例。`count` 及其别名 `total` 都是活动实例数，`drawCount` 报告已准备绘制的数量。原始 `instanceMatrices` 和 `instanceColors` 保留实例编号顺序，`instanceAnimation` 保持原有四值布局。剔除时使用单独的绘制数组。顶点阶段在烘焙表中查找姿态，这张表在 WebGL2 上是浮点纹理，在 WebGPU 上是存储缓冲区；最多应用八个变形目标；阴影使用同样的姿态。一个实例最多混合两个片段，被转动的骨骼不会带动它下面的骨骼；烘焙实例不使用切线、顶点颜色和第二套纹理坐标；法线贴图的绿色通道仍保留切线规定的方向。两个后端都不使用它们，以便绘制出相同的人群；WebGPU 一次绘制的四个顶点缓冲区现在已经容得下它们（见“WebGPU 顶点缓冲区”）。两帧之间的姿态按矩阵逐个混合，在默认每秒 30 帧时足够准确，低帧率下的快速旋转会有偏差。克隆会保留正在进行的淡入。绘制列表按批次节点原点排序。
 
 
 ## 动画
@@ -381,6 +383,8 @@ World3D 在四个缓冲区和 `maxVertexBuffers` 两者的较小值内，为位�
 
 `KHR_draco_mesh_compression` 和 Basis Universal 纹理（`KHR_texture_basisu`）仍然需要官方的 WebAssembly 解码器，引擎不附带它们。应用自行加载解码模块，再用适配函数包装：`decodeDraco: createDracoDecoder3D(dracoModule)`，`transcodeKtx2: createBasisTranscoder3D(basisModule, (format, colorSpace) => renderer.supportsCompressedFormat(format, colorSpace))`。Basis 适配函数按纹理最终使用的色彩空间询问设备：调用 `parseKtx23D` 或 `loadTexture3D` 时用 `colorSpace` 指定的色彩空间，没有指定时用文件自己的。它选择设备在该色彩空间下支持的最佳压缩格式，都不支持时退回普通 RGBA。只有 Basis Universal 载荷（vkFormat 0）交给解码模块；用 Zstandard 或 zlib 包装的已知块格式或 RGBA8，按 `parseKtx23D` 不带转码器时的方式读取；交给适配函数的未知格式以 `WORLD3D_GLTF_UNSUPPORTED` 拒绝。这个适配函数与 [2D KTX2 图片](compressed-textures-2d.md)共用转码步骤。2026-12-19 在测试套件之外，于 Node 里用官方转码器 2.50 对有透明和无透明的 UASTC、ETC1S 文件各运行过一次：设备提供 ASTC、BC7 或 ETC2 时，分别得到 ASTC 4x4、BC7 或 ETC2（无透明为 RGB8，有透明为 RGBA8）；三者都不提供时，得到图片原尺寸的 RGBA，相对原图的 PSNR 为 31 到 40 dB。文件要求 Draco 而没有提供钩子时，以 `WORLD3D_GLTF_UNSUPPORTED` 拒绝。Draco 适配函数按官方模块的公开接口编写，目前只用替身模块测试过，还没有在真实模块上运行。
 
+glTF 法线贴图的绿色指向图片上方，而 `v` 朝下。文件里的切线用手性表达这一点。网格没有切线时，读取器会打开 `invertNormalMapY`；如果有切线和没有切线的网格共用一个材质，读入后会变成两个材质。没有法线时，按 glTF 的要求忽略切线。这个选项只对当时的贴图有效，给材质换另一张贴图时要重新设置；由于 `v` 朝下，新贴图要用 `flipY: false` 载入。引擎 7.3.2 及更早版本会把没有切线的文件显示成凹凸颠倒；用这些版本的 `serializeScene3D` 保存的场景会一直如此，直到重新载入它的 glTF。
+
 表面扩展 `KHR_materials_transmission`、`KHR_materials_ior`、`KHR_materials_volume`、`KHR_materials_clearcoat` 和 `KHR_materials_sheen` 按各自的数值系数读取；这些扩展可能附带的纹理不会被使用。
 
 ### 写出 .glb
@@ -389,7 +393,7 @@ World3D 在四个缓冲区和 `maxVertexBuffers` 两者的较小值内，为位�
 
 - **几何体**：位置、法线、切线、两套纹理坐标、顶点色和索引。只有一个材质的网格写成一个图元；带材质列表的网格，或单独写出的几何体，按分组各写一个。共享几何体及其材质的节点共享网格。只有材质绘制顶点色（`vertexColors`）时才写顶点色，因为其他读取器会绘制它读到的顶点色。平面着色的网格不写法线，glTF 就是这样表示的。
 - **材质**：颜色、不透明度、金属度、粗糙度、自发光颜色及其强度、Alpha 模式与裁剪阈值、双面、无光照、法线强度、遮蔽强度、透射及其折射率和体积、清漆和绒光，通过读取器支持的 `KHR_materials_*` 扩展写出。
-- **纹理**：基础色、法线、金属度-粗糙度、遮蔽和自发光贴图，包括环绕方式、过滤方式、纹理变换，以及遮蔽和自发光贴图的第二套坐标。渲染器用基础色贴图的变换移动第一套坐标上的所有贴图，所以这个变换会写到其中每张贴图上。文件里的旋转方向与其他 glTF 程序一致，和 `Texture3D.rotation` 相反，导出器和加载器会转换正负号。无论多少纹理使用同一张图，图只写一次。
+- **纹理**：基础色、法线、金属度-粗糙度、遮蔽和自发光贴图，包括环绕方式、过滤方式、纹理变换，以及遮蔽和自发光贴图的第二套坐标。渲染器用基础色贴图的变换移动第一套坐标上的所有贴图，所以这个变换会写到其中每张贴图上。文件里的旋转方向与其他 glTF 程序一致，和 `Texture3D.rotation` 相反，导出器和加载器会转换正负号。网格在文件里没有切线时，法线贴图的绿色通道会按需翻转，这要用到贴图的像素；有切线时，`invertNormalMapY` 写进切线。如果只有文件的字节，就原样写出并给出提示。平直着色的几何体如果合并了绿色方向相反的部分，会写成两个图元。无论多少纹理使用同一张图，图只写一次。
 - **蒙皮与变形目标**：关节、权重和逆绑定矩阵，网格的绑定矩阵已计入其中；变形目标及其名称，以及每个网格当前的权重。
 - **动画片段**：由 `options.animations` 传入，因为对象并不知道自己的片段。轨道支持阶跃、线性和三次插值，作用于第一个同名节点。片段比关键帧更长时，最后的值保持到结尾。
 - **节点**：名称、变换、相机、方向光、点光源和聚光灯，以及通过 `EXT_mesh_gpu_instancing` 写出的实例。节点保持写出时的姿势。
@@ -530,7 +534,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 ## 合批与宽线
 
-`createBatchedMesh3D(material)` 把共用一个材质的多个不同几何体合并成一次绘制。`addGeometry(geometry, matrix)` 返回一个 id；之后可以用 `setMatrixAt`、`setVisibleAt`、`setColorAt` 和 `deleteGeometry` 修改单个条目。合并后的缓冲只在有改动时重建，适合很少移动的摆设。
+`createBatchedMesh3D(material)` 把共用一个材质的多个不同几何体合并成一次绘制。`addGeometry(geometry, matrix)` 返回一个 id；之后可以用 `setMatrixAt`、`setVisibleAt`、`setColorAt` 和 `deleteGeometry` 修改单个条目。合并后的缓冲只在有改动时重建，适合很少移动的摆设。切线会保留，`createGeometryBuilder3D` 也是如此：只要有一个几何体带切线，其他几何体也会得到按自己纹理坐标定向的切线。
 
 `createFatLine3D(points, {width, screenSpace, closed, color})` 把折线绘制成始终朝向相机的带状网格，拐角处做斜接。宽度以世界单位计；开启 `screenSpace` 并把 `resolutionHeight` 设为输出高度后，以像素计。
 

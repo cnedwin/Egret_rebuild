@@ -457,7 +457,8 @@ fn worldFragment(in: WorldVaryings, @builtin(front_facing) front: bool) -> @loca
             let bitangent = x * a.y + y * b.y;
             let magnitude = max(dot(tangent, tangent), dot(bitangent, bitangent));
             if (magnitude > 0.0) {
-                let xy = normalTexel.xy * p.normalScale * inverseSqrt(magnitude);
+                // The frame lies the same way from either side, where a bump seen from behind is a dent.
+                let xy = normalTexel.xy * p.normalScale * inverseSqrt(magnitude) * select(-1.0, 1.0, front);
                 n = normalize(tangent * xy.x + bitangent * xy.y + n * normalTexel.z);
             }
         }

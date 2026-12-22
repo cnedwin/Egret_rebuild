@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import { TEXTURE_UNITS_3D } from './shaders3D.js';
@@ -126,7 +127,8 @@ export function applyMaterialWebGL23D(
   resources: GpuResources3D,
   scratch9: Float32Array,
   material: Material3D,
-  depthOnly: boolean
+  depthOnly: boolean,
+  turn: TangentTurn3D
 ): void {
   if (u['uColor'])
     gl.uniform4f(u['uColor'], material.color[0]!, material.color[1]!, material.color[2]!, material.opacity);
@@ -159,13 +161,12 @@ export function applyMaterialWebGL23D(
   if (u['uEmissive'])
     gl.uniform3f(u['uEmissive'], material.emissive[0]! * e, material.emissive[1]! * e, material.emissive[2]! * e);
   if (u['uClearcoat']) gl.uniform2f(u['uClearcoat'], material.clearcoat, material.clearcoatRoughness);
-  if (u['uSurface'])
-    gl.uniform4f(
-      u['uSurface'],
-      material.metallic,
-      material.roughness,
-      material.normalScale,
-      material.occlusionStrength
+  if (u['uSurface']) gl.uniform4f(u['uSurface'], material.metallic, material.roughness, 0, material.occlusionStrength);
+  if (u['uNormalScale'])
+    gl.uniform2f(
+      u['uNormalScale'],
+      turn.red ? -material.normalScale : material.normalScale,
+      material.invertNormalMapY !== turn.green ? -material.normalScale : material.normalScale
     );
   if (u['uSpecular'])
     gl.uniform4f(

@@ -24,10 +24,12 @@ import {
   createAnimationClip3D,
   createBoxGeometry3D,
   createCustomShader3D,
+  createGeometryBuilder3D,
   createGlassMaterial3D,
   createMatcapMaterial3D,
   createPhongMaterial3D,
   createSdfRig3D,
+  createSphereGeometry3D,
   createSprite3D,
   createStandardMaterial3D,
   createToonMaterial3D,
@@ -211,6 +213,153 @@ test('EG02 a picture is written once, with its rows and its values as the engine
   assert.deepEqual([linear[3], linear[15]], [255, 100]);
   assert.equal(find('light').material.map.source.data[2], Math.round(linearToSrgb(128 / 255) * 255));
   asset.dispose();
+});
+
+test('EG15 the relief of a normal map comes back the same way up, with the tangents of the model or without', async () => {
+  const picture = paint(3, 2, (x, y) => [10 + x * 60, 30 + y * 90 + x, 200, 90]),
+    turned = Uint8Array.from(picture.data, (value, i) => (i % 4 === 1 ? 255 - value : value)),
+    root = new Object3D(),
+    // One texture for all: its picture is written once each way.
+    normalMap = new Texture3D(picture, { name: 'bumps', colorSpace: 'linear' }),
+    smooth = createBoxGeometry3D(),
+    framed = createBoxGeometry3D().computeTangents(),
+    add = (name, geometry, options) =>
+      root.addChild(named(new Mesh3D(geometry, createStandardMaterial3D({ normalMap, ...options })), name));
+  add('down', smooth);
+  add('up', smooth, { invertNormalMapY: true });
+  add('framed down', framed);
+  add('framed up', framed, { invertNormalMapY: true });
+  // Flat faces take the tangents out of the file with the normals. Those of a file point the green the other way.
+  add('flat', framed, { flatShading: true });
+  const [ofFile, bare] = [0, 1].map(() => createBoxGeometry3D().computeTangents()),
+    other = attribute => {
+      for (let i = 3; i < attribute.data.length; i += 4) attribute.data[i] *= -1;
+      attribute.touch();
+    };
+  other(ofFile.getAttribute('tangent'));
+  other(bare.getAttribute('tangent'));
+  bare.removeAttribute('normal');
+  add('flat of a file', ofFile, { flatShading: true });
+  add('flat of a file up', ofFile, { flatShading: true, invertNormalMapY: true });
+  add('of a file, no normals', bare);
+  const one = add('one', smooth);
+  root.addChild(named(new Mesh3D(framed, one.material), 'same material'));
+  const { glb, asset, find, lost } = await roundTrip(root);
+  assert.deepEqual(lost, []);
+  assert.equal(glb.json.images.length, 2);
+  for (const [name, up, pixels] of [
+    ['down', true, turned],
+    ['up', true, picture.data],
+    ['framed down', false, picture.data],
+    ['framed up', false, picture.data],
+    ['flat', true, turned],
+    ['flat of a file', true, picture.data],
+    ['flat of a file up', true, turned],
+    ['of a file, no normals', true, picture.data],
+    ['one', true, turned],
+    ['same material', false, picture.data]
+  ]) {
+    const { material } = find(name);
+    assert.equal(material.invertNormalMapY, up, name);
+    assert.deepEqual(material.normalMap.source.data, new Uint8Array(pixels), name);
+  }
+  // Tangents that are written carry the option themselves.
+  const side = name => find(name).geometry.getAttribute('tangent')?.data[3];
+  assert.deepEqual(['framed down', 'framed up', 'same material', 'flat', 'down'].map(side), [
+    1,
+    -1,
+    1,
+    undefined,
+    undefined
+  ]);
+  asset.dispose();
+
+  // A flat file cannot say that red lies the other way: that is told.
+  const told = async (geometry, map) => {
+      const back = await roundTrip(
+        new Mesh3D(geometry, createStandardMaterial3D({ normalMap, flatShading: true, ...(map && { map }) }))
+      );
+      back.asset.dispose();
+      return back.lost.filter(({ message }) => /relief/.test(message)).map(({ kind }) => kind);
+    },
+    both = createGeometryBuilder3D()
+      .add(framed)
+      .add(ofFile, { position: [3, 0, 0] })
+      .build(),
+    across = new Texture3D(picture);
+  assert.deepEqual(await told(both), []);
+  // Parts whose tangents point the green both ways stand apart, each with its own picture.
+  const flat = createStandardMaterial3D({ normalMap, flatShading: true, vertexColors: true }),
+    apart = async geometry => {
+      const back = await roundTrip(new Mesh3D(geometry, flat)),
+        { json } = back.glb;
+      back.asset.dispose();
+      assert.deepEqual(back.lost, []);
+      return json.meshes[0].primitives.map(({ indices, material }) => {
+        const { index } = json.materials[material].normalTexture;
+        return [
+          back.glb.accessor(indices),
+          Buffer.compare(back.glb.image(json.textures[index].source), back.glb.image(0)) === 0
+        ];
+      });
+    };
+  const [first, second, ...others] = await apart(both);
+  assert.equal(others.length, 0);
+  assert.notEqual(first[1], second[1]);
+  assert.ok(first[0].length === 36 && first[0].every(vertex => vertex < framed.vertexCount));
+  assert.ok(second[0].length === 36 && second[0].every(vertex => vertex >= framed.vertexCount));
+  // However small a part is beside another.
+  const small = createGeometryBuilder3D()
+    .add(createSphereGeometry3D({ widthSegments: 64, heightSegments: 32 }).computeTangents())
+    .add(ofFile)
+    .build();
+  assert.deepEqual(
+    (await apart(small)).map(([corners]) => corners.length > 36),
+    [true, false]
+  );
+
+  // A tangent of no length has no word in a file. Triangles that have only such do without.
+  const still = createBoxGeometry3D();
+  still.getAttribute('uv').data.fill(0.5);
+  const partly = createGeometryBuilder3D()
+      .add(still)
+      .add(framed, { position: [3, 0, 0] })
+      .build(),
+    written = await roundTrip(new Mesh3D(partly, createStandardMaterial3D({ normalMap, vertexColors: true })));
+  written.asset.dispose();
+  assert.deepEqual(written.lost, []);
+  const [withThem, without] = written.glb.json.meshes[0].primitives,
+    directions = written.glb.accessor(withThem.attributes.TANGENT),
+    normals = written.glb.accessor(withThem.attributes.NORMAL);
+  assert.equal(without.attributes.TANGENT, undefined);
+  assert.ok(written.glb.accessor(without.indices).every(vertex => vertex < still.vertexCount));
+  assert.ok(written.glb.accessor(withThem.indices).every(vertex => vertex >= still.vertexCount));
+  // Programs that read all vertices find unit vectors across the normals.
+  for (let v = 0; v < partly.vertexCount; v++) {
+    const [x, y, z] = directions.slice(v * 4, v * 4 + 3),
+      [nx, ny, nz] = normals.slice(v * 3, v * 3 + 3);
+    assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-5 && Math.abs(x * nx + y * ny + z * nz) < 1e-5);
+  }
+  across.repeat.set([-1, 1]);
+  assert.deepEqual(await told(framed, across), ['attribute']);
+  assert.deepEqual(await told(smooth, across), [], 'without tangents the file is right by itself');
+  across.repeat.set([1, -1]);
+  assert.deepEqual(await told(framed, across), []);
+
+  // The bytes of a file are written as they are, which is right for a map that came from a glTF and told for another.
+  const file = new Uint8Array(
+      PNG.sync.write(Object.assign(new PNG({ width: 3, height: 2 }), { data: Buffer.from(picture.data) }))
+    ),
+    given = async options => {
+      const texture = new Texture3D(picture, { name: 'bumps', colorSpace: 'linear' }),
+        material = createStandardMaterial3D({ normalMap: texture, ...options }),
+        back = await roundTrip(new Mesh3D(smooth, material), { image: () => file });
+      back.asset.dispose();
+      assert.deepEqual(back.glb.image(0), file);
+      return back.lost;
+    };
+  assert.deepEqual(await given({ invertNormalMapY: true }), []);
+  said(await given({}), /The texture "bumps" was written as its file has it.*its relief is upside down/);
 });
 
 test('EG03 the PNG encoder keeps every pixel of any picture and makes small files', () => {

@@ -1,0 +1,33 @@
+---
+id: normal-map-direction
+title: Turn a normal map the right way up when bumps look like dents
+applies: [world3d, play3d]
+triggers: [normalMap, normalScale, invertNormalMapY, "bumps look like dents", "normal map inverted", "normal map upside down", "relief inside out", "flip green channel", "OpenGL normal map", "DirectX normal map", "法线贴图反了", "凹凸反了", "凸起变凹陷", "绿色通道"]
+local: [brick, material, normals, height]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d.md, line: 24, commit: a726cc155ffef587145f8a1a2552abee6349d5c8, pin: a726cc155ffef587145f8a1a2552abee6349d5c8 }
+engine: a726cc155ffef587145f8a1a2552abee6349d5c8
+---
+
+# Turn a normal map the right way up when bumps look like dents
+
+Red says how far a surface leans along `u`, green how far along `v`. Tools write green in two ways: up the picture (OpenGL, Blender, Substance's OpenGL preset, glTF) or down it (DirectX, Unreal). Light from the side looks right either way; light from above shows bumps as dents.
+
+```js
+import { createStandardMaterial3D } from '@egret/engine/world3d';
+
+const brick = createStandardMaterial3D({ map, normalMap, normalScale: 0.8 });       // green up the picture
+const fromUnreal = createStandardMaterial3D({ map, normalMap: other, invertNormalMapY: true }); // green down it
+```
+
+- **Built-in shapes and `loadTexture3D`:** `v` runs up the picture, so a map with green up it needs nothing. In a KTX2 file, with `flipY: false` or with pixels given from the top row, `v` runs down it.
+- **A `v` that runs down the picture**, also in coordinates copied out of a glTF, needs `Material3D.invertNormalMapY` for a map with green up it.
+- **Loaded glTF files:** `loadGltf3D` sets it where the file has a normal map and the mesh no tangents. Leave it alone. Engine 7.3.2 and older do not, and show the relief of such files upside down: check that a `Material3D` has the field.
+- **Another map on a loaded mesh:** load it with `loadTexture3D(url, { colorSpace: 'linear', flipY: false })`, because `v` runs down there, and set the option for it. A mesh with a `tangent` attribute from its file wants `false` for green up the picture, one without wants `true`.
+- **A map painted in code from a height** `h(u, v)`: store `normalize(-dh/du, -dh/dv, 1)` as `n * 0.5 + 0.5`, with `colorSpace: 'linear'`, and leave the option off. On a mesh with tangents from a glTF turn it on.
+- **The option is on every material maker:** `MaterialOptions3D.invertNormalMapY`, and with it `StandardMaterialOptions3D.invertNormalMapY`, `PhongMaterialOptions3D.invertNormalMapY`, `MaterialPresetOptions3D.invertNormalMapY`, `SurfaceMaterialOptions3D.invertNormalMapY`, `TerrainMaterialOptions3D.invertNormalMapY` and `SpriteMaterialOptions3D.invertNormalMapY`.
+- **With `geometry.computeTangents()`** the same rules hold, unless the base `map` is rotated or has a negative `repeat`: tangents do not turn with it.
+
+**Replay.** Put one light above the model and look at one bump. Its upper side must be the bright one.
+
+凸起看起来像凹坑时，先确认贴图的绿色朝上还是朝下，再决定是否打开 `invertNormalMapY`。从 glTF 载入的模型不用设置。

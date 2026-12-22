@@ -414,6 +414,41 @@ test('W3G09 texture coordinate selection accepts UV0 and rejects unsupported UV 
   }
 });
 
+test('W3G15 the green of a normal map points up the picture, as the tangents of the file say or else the material', async () => {
+  const bytes = createAsset(json => {
+    const [mesh] = json.meshes,
+      [bare] = mesh.primitives,
+      // The weights are four finite numbers for each vertex, which is all the loader asks of tangents.
+      own = { ...bare, attributes: { ...bare.attributes, TANGENT: bare.attributes.WEIGHTS_0 } },
+      { NORMAL: _, ...faces } = own.attributes;
+    mesh.primitives = [bare, own, { ...own, attributes: faces }, { ...bare, material: 1 }];
+    json.materials[0].normalTexture = { index: 0, scale: 0.5 };
+    json.materials.push({ name: 'plain' });
+    return json;
+  });
+  const asset = await loadGltf3D(bytes, { decodeImage }),
+    meshes = [];
+  asset.scene.traverse(node => {
+    if (node instanceof Mesh3D) meshes.push(node);
+  });
+  assert.deepEqual(
+    meshes.map(({ geometry, material }) => [
+      geometry.getAttribute('tangent') !== undefined,
+      material.invertNormalMapY,
+      material.flatShading,
+      material.normalScale
+    ]),
+    [
+      [false, true, false, 0.5],
+      [true, false, false, 0.5],
+      // Without normals a file has flat faces, and its tangents are ignored.
+      [false, true, true, 0.5],
+      [false, false, false, 1]
+    ]
+  );
+  asset.dispose();
+});
+
 test('W3G08 the browser loader closes a decode completed after another image fails', async t => {
   const glb = createAsset(json => {
     json.textures.push({ source: 1 });
