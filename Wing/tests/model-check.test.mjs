@@ -2,6 +2,7 @@
 // What the model check after a playtest measures and says without a browser: how far apart parts are by their surfaces,
 // what it reads of a stand-in, what it leaves unsaid, what a slot may cost, and the lines an agent is told.
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import os from 'node:os';
@@ -23,6 +24,7 @@ const {
   checkModels,
   hullDistance,
   inspectModels,
+  mergeAlike,
   MODEL_ROLE_BUDGETS,
   modelLines,
   readStandIns,
@@ -136,6 +138,34 @@ test('two surfaces are as far apart as their nearest triangles, and a point is i
   assert.equal(partsApart(shell, surfaceOf(ball(0.5, [3, 1, 0])), 0, { left: 3 }), null);
 });
 
+test('models of one size and as many triangles are told once only when they have the same faults', () => {
+  const box = (width, height, x, y) =>
+    new kit.ModelBuilder().box(width, height, 0.2, 0).at(x, y, 0).partsOf()[0].points;
+  const gate = (slotId, bell) =>
+    checkModel(
+      model(
+        {
+          left: box(0.2, 2, -1, 1),
+          right: box(0.2, 2, 1, 1),
+          beam: box(2.2, 0.2, 0, 1.9),
+          bell: box(0.3, 0.3, 0, bell)
+        },
+        { slotId, count: 2 }
+      )
+    );
+  const merged = mergeAlike([gate('north', 1.7), gate('south', 0.9), gate('west', 0.9), gate('east', 1.7)]);
+  assert.deepEqual(
+    merged.map(({ slotId, alike, count, problems }) => [slotId, alike, count, problems.map(({ code }) => code)]),
+    [
+      ['north', ['east'], 4, []],
+      ['south', ['west'], 4, ['FLOATING']]
+    ]
+  );
+  // What a slot may have or how many stand on the stage is no other shape.
+  const dear = { ...gate('dear', 1.7), problems: [{ code: 'OVER_BUDGET', parts: [], message: '48 of 40' }] };
+  assert.equal(mergeAlike([gate('north', 1.7), dear]).length, 1);
+});
+
 test('what hovers in a hollow is loose; what rests on its wall, or is set into a solid, is not', () => {
   for (const [name, hollow, bottom] of [
     ['one wall', bowl(1), 0],
@@ -184,6 +214,25 @@ test('a part is called drawn twice only where its corners fall on the other ones
   const sheet = [0, 0, 0, 1, 0, 0, 0, 1, 0];
   const lined = { front: sheet, back: { positions: [...sheet], side: 'back' } };
   assert.deepEqual(codes(checkModel(model(lined))), []);
+  // So are the two sheets of a card, or the two walls of a tube, each turned to its own side: neither is one too many.
+  const turnedOver = points =>
+    points.map((_, i) => points[Math.floor(i / 9) * 9 + [0, 6, 3][Math.floor((i % 9) / 3)] + (i % 3)]);
+  const tube = turned([
+    [0.5, 1],
+    [0.5, 0]
+  ]);
+  for (const [name, one] of [
+    ['card', [...sheet, 1, 0, 0, 1, 1, 0, 0, 1, 0]],
+    ['tube', tube],
+    ['bowl', bowl(1)]
+  ]) {
+    const seen = { 0: 900, 1: 900 };
+    assert.deepEqual(codes(checkModel(model({ out: one, back: turnedOver(one) }), { seen })), [], name);
+    assert.deepEqual(codes(checkModel(model({ out: one, twin: [...one] }), { seen })), [['HIDDEN', 'out']], name);
+    // Where the material shows both sides of each, one of them is enough.
+    const both = { out: { positions: one, side: 'double' }, back: { positions: turnedOver(one), side: 'double' } };
+    assert.deepEqual(codes(checkModel(model(both), { seen })), [['HIDDEN', 'out']], name);
+  }
 });
 
 test('a part in a hollow is called hidden once no side has shown it, and is otherwise a note', () => {
@@ -314,6 +363,44 @@ test('all that stands in a slot is read: what hangs on a kit model, several kind
             p[i + 2] * (p[i + 3] * p[i + 7] - p[i + 4] * p[i + 6])) /
           6;
     close(volume, 1, 'the mirrored box faces out');
+  });
+});
+
+test('what hangs on a joint its game turned is read where the joint was built', () => {
+  const man = kit.defineModel('check-man', m => {
+    m.box(0.5, 1, 0.4, 0x885522).ground().name('body');
+    m.box(0.9, 0.15, 0.15, 0x223344).at(0.65, 0.9, 0).glow().name('arm');
+  });
+  /** The man with the mesh of his arm on a joint at the shoulder, turned so far, and a sword so high over the arm. */
+  const holding = (turn, height) => {
+    const root = man.object();
+    const shoulder = new E.Object3D();
+    shoulder.setPosition(0.25, 0.9, 0);
+    const arm = root.children[1];
+    arm.setPosition(-0.25, -0.9, 0);
+    root.addChild(shoulder);
+    shoulder.addChild(arm);
+    shoulder.setRotation(0, 0, turn);
+    const sword = boxMesh(0.2);
+    sword.name = 'sword';
+    sword.setPosition(0.8, height, 0);
+    shoulder.addChild(sword);
+    return root;
+  };
+  inPage({ still: holding(0, 0), raised: holding(1.2, 0), lowered: holding(-1.1, 0), loose: holding(1.2, 0.5) }, () => {
+    const read = readStandIns();
+    assert.deepEqual(
+      read.map(one => [one.slotId, one.parts.length, codes(checkModel(one))]),
+      [
+        ['still', 3, []],
+        ['raised', 3, []],
+        ['lowered', 3, []],
+        ['loose', 3, [['FLOATING', 'sword']]]
+      ]
+    );
+    for (const { parts } of read.slice(0, 3))
+      for (const [i, value] of boxOf(parts[2]).entries())
+        close(value, [0.95, 0.8, -0.1, 1.15, 1, 0.1][i], 'the sword lies on the arm as it was built', 1e-5);
   });
 });
 
@@ -475,6 +562,49 @@ test('models are checked in a thread of their own, with what their slots may hav
   assert.equal(await inspectModels(none, { outDir: '' }), null);
 });
 
+test('a model of hundreds of loose parts is told by the first of them and how many more there are', () => {
+  const leaves = Object.fromEntries(
+    Array.from({ length: 300 }, (_, i) => [
+      `mesh ${i + 1}`,
+      ball(0.05, [Math.sin(i * 7.1) * 9, 9 + Math.sin(i * 3.3) * 9, Math.cos(i * 5.7) * 9])
+    ])
+  );
+  const tree = checkModel(model(leaves, { budget: 200000 }));
+  assert.ok(tree.problems.length > 200, String(tree.problems.length));
+  const text = modelLines({ models: [tree] }).join('\n');
+  assert.ok(text.length < 3000, `${text.length} characters`);
+  const told = text.split('\n')[1].split('; ');
+  assert.match(told.pop(), /^and more like these: /);
+  const more = [...text.matchAll(/(\d+) (?:loose|with a gap)/g)].reduce((sum, [, count]) => sum + Number(count), 0);
+  assert.equal(told.length + more, tree.problems.length);
+});
+
+test('a page that closes ends the check of its models', async () => {
+  // Hundreds of beads in a solid ball: many seconds of work, which no one waits for once the page is gone.
+  const beads = Object.fromEntries(
+    Array.from({ length: 400 }, (_, i) => [
+      'bead ' + i,
+      turned(arc(0.05, 0, Math.PI).toReversed(), {
+        at: [Math.sin(i * 7.1) / 2, 1 + Math.sin(i * 3.3) / 2, Math.cos(i * 5.7) / 2],
+        sides: 20
+      })
+    ])
+  );
+  const read = ['one', 'two', 'three', 'four'].map(slotId =>
+    model({ ball: turned(arc(1, 0, Math.PI, 20).toReversed(), { sides: 40 }), ...beads }, { slotId })
+  );
+  const page = Object.assign(new EventEmitter(), {
+    evaluate: async step => (step.name === 'readStandIns' ? read : null)
+  });
+  const started = performance.now();
+  setTimeout(() => page.emit('close'), 300);
+  assert.deepEqual(await checkModels(page), { models: [], error: 'the page closed while its models were checked' });
+  assert.ok(performance.now() - started < 5000, 'the check does not go on without its page');
+  assert.equal(page.listenerCount('close'), 0);
+  assert.deepEqual(await checkModels(Object.assign(page, { evaluate: async () => [] })), { models: [] });
+  assert.equal(page.listenerCount('close'), 0);
+});
+
 test('an agent is told what the models cost, what the kit noted and where to look, in few words', () => {
   const report = (slotId, more) => ({
     slotId,
@@ -511,7 +641,7 @@ test('an agent is told what the models cost, what the kit noted and where to loo
   assert.match(text, /`fox`: `fur` lies inside `tail` where no side shows it \(3 such parts\)\./);
   assert.match(text, /from files, so only their cost was checked: `ship`/);
   assert.match(text, /`fox` 59,752 triangles, 3 draws; `crate` 1,200 triangles × 40 on the stage = 48,000, 40 draws/);
-  assert.match(text, /`fox` \(59,752 of 18,000\).*`role` or `budget`/);
+  assert.match(text, /`fox` \(59,752 of 18,000\).*`role` or `budget` \("role" "hero" for 18,000, "figure" for 8,000,/);
   assert.match(text, /`fox`: ball asked for detail 5 and was made with 4\./);
   assert.match(text, /`views\/fox-large\.png` is `fox` alone.*`views\/<slot>-front\.png` and `-back\.png`/);
   assert.doesNotMatch(text, /undefined|NaN|model3d\.ts/);

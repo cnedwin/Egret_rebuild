@@ -10,6 +10,7 @@ import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { checkModels, inspectModels, modelLines } from '../server/model-check.mjs';
+import { playtestGame } from '../server/playtest.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to look at models in Chromium';
 const wingDir = path.resolve(import.meta.dirname, '..');
@@ -365,6 +366,51 @@ test('a model from a file is told by its cost and drawn, and one still loading i
   const [r, g] = middle(path.join(folder, 'file', 'views', 'ship-front.png'));
   assert.ok(r > g * 1.5, 'the ship is drawn from its file');
   assert.match(modelLines(seen).join('\n'), /from files, so only their cost was checked: `ship`/);
+});
+
+test('what a game throws while its models are drawn is told, and what the browser says of the drawing is not', {
+  skip
+}, async t => {
+  // A page with one leaf for a model. As the sheet asks for the engine, the game's own timer throws and the browser
+  // complains.
+  const game = `<!doctype html><canvas width="320" height="180"></canvas><script>
+    const position = { data: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), itemSize: 3, count: 3 };
+    const thing = {
+      matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      children: [],
+      traverse() {},
+      geometry: { topology: 'triangles', getAttribute: name => (name === 'position' ? position : undefined) },
+      material: {}
+    };
+    window.__wingController = {
+      runtime: { rawGame: {}, errors: [], latestState: {}, mode: '3d' },
+      wing: {},
+      getStandIns: () => [{ slotId: 'leaf', thing, count: 1 }]
+    };
+  </script>`;
+  const engine = `console.error('a complaint of the drawing');
+    setTimeout(() => { throw new Error('the game broke meanwhile'); });
+    await new Promise(resolve => setTimeout(resolve, 100));`;
+  const host = http.createServer((request, response) => {
+    const script = request.url.startsWith('/vendor/egret/');
+    response.writeHead(200, { 'content-type': script ? 'text/javascript' : 'text/html' }).end(script ? engine : game);
+  });
+  await new Promise(resolve => host.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    host.closeAllConnections();
+    host.close();
+  });
+  const seen = await playtestGame({
+    url: `http://127.0.0.1:${host.address().port}/`,
+    outDir: outDir('thrown'),
+    autoplaySeconds: 1,
+    browserPath: process.env.WING_TEST_BROWSER_EXE,
+    checkComposition: false,
+    timeoutMs: 30000
+  });
+  assert.equal(seen.skipped, undefined);
+  assert.equal(seen.autoplay.models.models[0].slotId, 'leaf');
+  assert.deepEqual(seen.autoplay.errors, ['the game broke meanwhile']);
 });
 
 test('without WebGL nothing is said to be hidden that was not looked at', { skip }, async t => {

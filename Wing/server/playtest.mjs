@@ -910,9 +910,11 @@ async function selfPlay(
   const promised = new Map();
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(timeoutMs);
+  // While Wing draws the game's models in its page.
+  let drawing = false;
   page.on('pageerror', error => errors.push(String(error?.message || error)));
   page.on('console', message => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() === 'error' && !drawing) errors.push(message.text());
   });
   try {
     // The page's own frames, counted against the clock: the game's frame rate runs on its scaled time, three times as
@@ -1098,13 +1100,13 @@ async function selfPlay(
     const names = await usedNames(page);
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).
-    const own = errors.length;
+    // What the browser says as Wing draws the models is not the game's, as a material that asks for more than the
+    // picture gives; what the game throws meanwhile is, and is kept.
+    drawing = true;
     const models = await inspectModels(page, { outDir, style, played: world || file, figures, budgets }).catch(
       error => ({ skipped: String(error?.message || error).split('\n')[0] })
     );
-    // What the browser said as Wing drew the models is not the game's, as a material that asks for more than the
-    // picture gives; what the game's own steps threw meanwhile is among the runtime's errors below.
-    errors.splice(own);
+    drawing = false;
     const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
     const elapsed = Math.round((Date.now() - started) / 1000);

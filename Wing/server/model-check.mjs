@@ -135,6 +135,32 @@ function sameCorners(a, b, slack) {
   return allOn(a, grid(b)) && allOn(b, grid(a));
 }
 
+/**
+ * Whether two parts with corners in the same places face against each other, as the front and the back of a card made
+ * of two sheets: the sum of what their triangles cover along each axis, and of how far they face out from the middle
+ * of the part, then has the other sign. A closed shape covers as much one way as the other, and a card has no inside.
+ */
+function facesAgainst(a, b) {
+  const facing = ({ positions, box }) => {
+    const middle = [0, 1, 2].map(k => (box.min[k] + box.max[k]) / 2);
+    const sum = [0, 0, 0, 0];
+    if (positions.length % 9) return sum;
+    for (let i = 0; i < positions.length; i += 9) {
+      const [p, q, r] = [0, 3, 6].map(at => sub(positions.slice(i + at, i + at + 3), middle));
+      const [u, v] = [sub(q, p), sub(r, p)];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const out = dot(p, n);
+      if (!Number.isFinite(out)) continue;
+      for (let k = 0; k < 3; k++) sum[k] += n[k];
+      sum[3] += out;
+    }
+    return sum;
+  };
+  const [one, other] = [facing(a), facing(b)];
+  const size = Math.max(1e-6, Math.hypot(...sub(a.box.max, a.box.min)));
+  return dot(one, other) + (one[3] * other[3]) / (size * size) < 0;
+}
+
 function boundsOf(points) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -455,8 +481,9 @@ function meetingOf(model, parts, box, report) {
         };
   });
 
-  // Two parts whose corners all fall on each other are drawn twice in one place. A part within another's outline may
-  // lie in its hollow, where a side shows it: it is only suspected here, and looked at in the page (`seenParts`).
+  // Two parts whose corners all fall on each other are drawn twice in one place, unless they face against each other:
+  // each then shows on its own side. A part within another's outline may lie in its hollow, where a side shows it: it
+  // is only suspected here, and looked at in the page (`seenParts`).
   const suspects = [];
   const doubled = new Set();
   for (const [i, inner] of parts.entries()) {
@@ -469,7 +496,8 @@ function meetingOf(model, parts, box, report) {
         !inner.clear &&
         inner.side === outer.side &&
         within(outer.box, inner.box, touch) &&
-        sameCorners(inner.points, outer.points, size * 1e-4)
+        sameCorners(inner.points, outer.points, size * 1e-4) &&
+        !(inner.side !== 'double' && facesAgainst(inner, outer))
       ) {
         suspect = null;
         if (doubled.has(j)) break;
@@ -654,9 +682,19 @@ export function settleParts(parts, { ground = true } = {}) {
   return shifts;
 }
 
-/** What tells one model from another: two of one kit, of as many parts and triangles and one size are one shape. */
+/**
+ * What tells one model from another: two of one kit, of as many parts and triangles, one size and the same faults are
+ * one shape. A gate whose bell hangs loose is as large as the one whose bell is tied, and is told apart.
+ */
 const signatureOf = report =>
-  `${report.kit} ${Boolean(report.file)} ${report.parts} ${report.triangles} ${report.size.join(',')}`;
+  JSON.stringify([
+    report.kit,
+    Boolean(report.file),
+    report.parts,
+    report.triangles,
+    report.size,
+    report.problems.filter(({ code }) => !ADVICE.has(code)).map(({ message }) => message)
+  ]);
 
 /**
  * The reports of models, with those of one shape kept once: things given slots of their own names, as each turbine of
@@ -1001,6 +1039,25 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
     return own;
   };
 
+  /** Whether a mesh of a kit model keeps its corners where the kind has them, in the model's space. */
+  const inPlace = (mesh, kind) => {
+    const attribute = mesh.geometry.getAttribute('position');
+    const at = numbers(attribute);
+    return [0, attribute.count >> 1, attribute.count - 1].every(row => {
+      const [x, y, z] = [0, 1, 2].map(k => at(row, k));
+      return kind.parts.some(({ positions }) => {
+        for (let i = 0; i < positions.length; i += 3)
+          if (
+            Math.abs(positions[i] - x) < 1e-4 &&
+            Math.abs(positions[i + 1] - y) < 1e-4 &&
+            Math.abs(positions[i + 2] - z) < 1e-4
+          )
+            return true;
+        return false;
+      });
+    });
+  };
+
   /** A copy of the stand-in to draw later, sharing its geometry, materials and pictures; null when it has none. */
   const copyOf = root => {
     try {
@@ -1074,19 +1131,27 @@ export function readStandIns({ limit = 80, maxTriangles = 200000, maxTotal = 600
     };
     try {
       root.updateWorldMatrices?.(true);
-      const inverse = invert(root.matrixWorld);
-      const visit = (node, own) => {
+      const visit = (node, own, inverse) => {
         const name = typeof node.name === 'string' ? node.name : '';
         const called = name.startsWith('model3d:') ? name.slice(8) : null;
         const kind = called === null ? undefined : kit?.kinds?.get?.(called);
-        if (kind) own = readKit(node, called, kind, inverse, model, allowance);
-        else if (node.geometry?.topology === 'triangles' && node.material && !own?.has(node))
+        if (kind) {
+          const at = multiply(inverse, node.matrixWorld);
+          own = { meshes: readKit(node, called, kind, inverse, model, allowance), kind, at };
+        } else if (node.geometry?.topology === 'triangles' && node.material && !own?.meshes.has(node))
           readMesh(node, name, inverse, model, allowance);
+        // A kit model is read as it was built, though its game may have turned a joint of it. What hangs on the joint is
+        // read where it was before the turn, as a sword is still in the hand of the arm that is raised.
+        if (own && !kind) {
+          const mesh = [node, ...(node.children || [])].find(each => own.meshes.has(each));
+          if (mesh && inPlace(mesh, own.kind)) inverse = multiply(own.at, invert(mesh.matrixWorld));
+        }
         // Of a model's levels of detail the first is the one seen up close, whichever the camera asks for now.
         const levels = Array.isArray(node.levels) && node.levels[0]?.object ? [node.levels[0].object] : null;
-        for (const child of levels ?? node.children ?? []) if (levels || child.visible !== false) visit(child, own);
+        for (const child of levels ?? node.children ?? [])
+          if (levels || child.visible !== false) visit(child, own, inverse);
       };
-      visit(root, null);
+      visit(root, null, invert(root.matrixWorld));
       if (!model.parts.length) {
         empty.set(slotId, 'it holds no triangles to read');
         continue;
@@ -2590,9 +2655,10 @@ const LOOKS_TIME = 20000;
 /**
  * The shapes of models (`shapeOf`), worked out in a worker, as a model of a hundred thousand triangles would hold up
  * everything else Wing does for a second or more. Where no worker starts they are worked out here, one between other
- * things. A shape that could not be worked out, or not in time, is the reason in words.
+ * things. A shape that could not be worked out, or not in time, is the reason in words. `signal` ends the work early,
+ * as no one waits for the shapes of a page that has gone.
  */
-async function shapesOf(models, time = SHAPES_TIME) {
+async function shapesOf(models, { time = SHAPES_TIME, signal } = {}) {
   const plain = models.map(({ parts, ...model }) => ({
     ...model,
     parts: parts.map(({ colors, ...part }) => part)
@@ -2638,9 +2704,11 @@ async function shapesOf(models, time = SHAPES_TIME) {
     });
     worker.on('error', failed);
     worker.on('exit', () => failed(new Error('it ended early')));
+    signal?.addEventListener('abort', done, { once: true });
   });
   if (!started)
     for (const [index, model] of plain.entries()) {
+      if (signal?.aborted) break;
       try {
         shapes[index] = shapeOf(model);
       } catch (error) {
@@ -2679,7 +2747,12 @@ async function readAndCheck(page, { budgets = {} } = {}) {
     for (const id of omitted) reasons[id] = why[id] || '';
   }
   for (const model of read) model.budget = Math.max(model.budget || 0, budgetOf(budgets, model.slotId));
-  const shapes = await shapesOf(read);
+  const gone = new AbortController();
+  const leave = () => gone.abort();
+  page.once?.('close', leave);
+  const shapes = await shapesOf(read, { signal: gone.signal });
+  page.off?.('close', leave);
+  if (gone.signal.aborted) return { read: [], models: [], error: 'the page closed while its models were checked' };
   const models = [];
   const looked = new Map();
   const until = Date.now() + LOOKS_TIME;
@@ -2936,9 +3009,19 @@ export function compositionLines(report) {
   ];
 }
 
-/** The models whose cost, and the notes of the kit for one model, that are told at most. */
+/** The models whose cost, and the faults and the notes of one model, that are told at most. */
 const COSTS_SHOWN = 6;
+const FAULTS_SHOWN = 10;
 const NOTES_SHOWN = 4;
+/** What the faults left untold are called, by their codes. */
+const FAULT_NAMES = { FLOATING: 'loose', CRACK: 'with a gap', HIDDEN: 'hidden', NOT_GROUNDED: 'off the ground' };
+
+/** The roles a slot may give, as `wing.game.json` writes them, and the triangles each allows. */
+const ROLES_TOLD =
+  '"role" ' +
+  Object.entries(MODEL_ROLE_BUDGETS)
+    .map(([role, budget]) => `"${role}" for ${counted(budget)}`)
+    .join(', ');
 
 /** What the models cost to draw: the triangles of each times its copies on the stage, and the draws they take. */
 function costLine(models) {
@@ -2986,11 +3069,20 @@ export function modelLines(inspected) {
   const heavy = having(built, 'MANY_MESHES');
   const large = having(inspected.models, 'OVER_BUDGET');
   const all = built.length === 1 ? "the game's model" : `the game's ${built.length} models`;
-  // Parts of one name with one fault are told once, with how many they are.
+  // Parts of one name with one fault are told once, with how many they are. A tree of nine hundred loose leaves, each
+  // a mesh with a name of its own, is told by the first of them and how many more there are.
   const messages = model => {
     const times = new Map();
-    for (const { message } of shape(model)) times.set(message, (times.get(message) || 0) + 1);
-    return [...times].map(([message, count]) => (count > 1 ? `${message} (${count} such parts)` : message)).join('; ');
+    for (const { code, message } of shape(model))
+      times.set(message, { code, count: (times.get(message)?.count || 0) + 1 });
+    const all = [...times];
+    const told = all
+      .slice(0, FAULTS_SHOWN)
+      .map(([message, { count }]) => (count > 1 ? `${message} (${count} such parts)` : message));
+    const rest = {};
+    for (const [, { code, count }] of all.slice(FAULTS_SHOWN)) rest[code] = (rest[code] || 0) + count;
+    const more = Object.entries(rest).map(([code, count]) => `${counted(count)} ${FAULT_NAMES[code]}`);
+    return [...told, ...(more.length ? [`and more like these: ${more.join(', ')}`] : [])].join('; ');
   };
   const lines = [...gaps];
   if (built.length)
@@ -3019,7 +3111,7 @@ export function modelLines(inspected) {
         .map(({ slotId, triangles, budget }) => `${quote(slotId)} (${counted(triangles)} of ${counted(budget)})`)
         .join(
           ', '
-        )}. One seen close, or once on the stage, may well hold more: give its slot the \`role\` or \`budget\` it has in wing.game.json. Where frames are slow, keep the silhouette and what the eye rests on, and simplify what is hidden, far or repeated first.`
+        )}. One seen close, or once on the stage, may well hold more: its slot in wing.game.json can say so with a \`role\` or \`budget\` (${ROLES_TOLD}, or "budget" with a number of triangles). Where frames are slow, keep the silhouette and what the eye rests on, and simplify what is hidden, far or repeated first.`
     );
   if (heavy.length)
     lines.push(
