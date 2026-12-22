@@ -83,6 +83,7 @@ import {
 } from './build-jobs.mjs';
 import { codexSandboxMode, preflightCodexSandbox } from './agent-environment.mjs';
 import { lendAgentBrowser } from './agent-browser.mjs';
+import { lendModelLook } from './model-look.mjs';
 import { namingJpegs, slimPicturesInBrowser } from './art-weight.mjs';
 import { recordBuild } from './game-health.mjs';
 import {
@@ -856,8 +857,10 @@ export class AgentOrchestrator {
       this.studioDirs.delete(studioId);
     };
     let unwatch = () => {};
-    // The browser lent to the agent for the build (`agent-browser.mjs`), ended with it.
+    // The browser and the preview bench lent to the agent for the build (`agent-browser.mjs`, `model-look.mjs`), ended
+    // with it. Only a 3D game has models to look at.
     let lending = { close: async () => {} };
+    let looks = null;
     try {
       const prepared = prepareStudioWorkspace({
         dir,
@@ -908,6 +911,7 @@ export class AgentOrchestrator {
       });
       unwatch = this.watchStudio(dir, studioId);
       lending = await lendAgentBrowser(dir, { game: this.studioPage(studioId) });
+      if (mode === '3d') looks = await lendModelLook(dir);
       const outcome = await runStudio({
         dir,
         task: prepared.task,
@@ -930,6 +934,7 @@ export class AgentOrchestrator {
           width,
           height,
           progressId,
+          looks,
           writing:
             picked.build === 'whole'
               ? `💻 正在由${writerName(cli)} 阅读引擎文档与案例，为游戏定计划：要有哪些系统、分几步做（整个游戏会分几步搭完，大一些的游戏可能要半小时以上）…`
@@ -937,7 +942,7 @@ export class AgentOrchestrator {
         })
       });
       unwatch();
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       if (!outcome.ok) {
         discard();
         return {
@@ -957,7 +962,7 @@ export class AgentOrchestrator {
       if (error instanceof BuildStopped) return { ok: false, stopped: true, error: error.message };
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       uploads.dispose();
     }
   }
@@ -1025,9 +1030,10 @@ export class AgentOrchestrator {
   /**
    * How the studio runs an agent in `dir`, played on the stage as `studioId`, and checks its work: the agent's turns,
    * the engine check (leaving out the problems in `known`, which the game had before an edit) and the playtests.
-   * Progress is reported for `progressId`, the game being changed, or a new game when null.
+   * Progress is reported for `progressId`, the game being changed, or a new game when null. `looks` is the preview bench
+   * lent for the build of a 3D game (`lendModelLook`).
    */
-  studioRunners({ cli, studioId, dir, width, height, progressId = null, writing, known = new Set() }) {
+  studioRunners({ cli, studioId, dir, width, height, progressId = null, writing, known = new Set(), looks = null }) {
     const tell = (phase, detail, extra = {}) =>
       this.reportProgress(progressId, phase, detail, { agent: cli.name, ...extra });
     const raw = this.byok.loadRawConfig?.() || {};
@@ -1036,7 +1042,12 @@ export class AgentOrchestrator {
       : STUDIO_AUTOPLAY_SECONDS;
     const model =
       cli.kind === 'model'
-        ? createModelAgent({ byok: this.byok, dir, onActivity: activity => tell('cli-activity', '', activity) })
+        ? createModelAgent({
+            byok: this.byok,
+            dir,
+            onActivity: activity => tell('cli-activity', '', activity),
+            look: looks?.look
+          })
         : null;
     // The first turn writes the plan or the change; every later one works on what Wing found, in the session it
     // continues or in one of its own.
@@ -1050,6 +1061,8 @@ export class AgentOrchestrator {
         { resume = '', images = [], label = '', guide = '', phase = resume ? 'fix' : 'build', creative = false } = {}
       ) => {
         const later = turns++ > 0;
+        // Each turn has its own pictures of models to spend.
+        looks?.turn();
         const doing = label || (resume || later ? `🔧 正在由${writerName(cli)} 按检查结果修改游戏…` : writing);
         // A model reached by its API works through Wing's actions; a local agent with its own tools, and with the
         // model and effort of the phase.
@@ -1071,6 +1084,7 @@ export class AgentOrchestrator {
           ...choice,
           // Read at every turn: a mode the creator changes while a build is paused holds for the turns after.
           sandbox: codexSandboxMode(this.byok.loadRawConfig?.()),
+          look: Boolean(looks),
           timeoutMs: turnTimeoutMs(phase, choice.effort),
           onActivity: activity => tell('cli-activity', '', activity)
         });
@@ -1191,8 +1205,10 @@ export class AgentOrchestrator {
     const freshSessions = this.freshSessions(cli);
     this.studioDirs.set(studioId, work);
     let unwatch = () => {};
-    // The browser lent to the agent for the build (`agent-browser.mjs`), ended with it.
+    // The browser and the preview bench lent to the agent for the build (`agent-browser.mjs`, `model-look.mjs`), ended
+    // with it. Only a 3D game has models to look at.
     let lending = { close: async () => {} };
+    let looks = null;
     try {
       // The copy is the edit's own: a build Wing is closed during removes it the next time, and the game stays as it was.
       noteCheckpoint({ kind: 'edit', dir: work, studioId, projectId });
@@ -1233,6 +1249,7 @@ export class AgentOrchestrator {
       if (!ready.ok) return { ok: false, error: ready.message, environment: ready.cause };
       unwatch = this.watchStudio(work, studioId);
       lending = await lendAgentBrowser(work, { game: this.studioPage(studioId) });
+      if (mode === '3d') looks = await lendModelLook(work);
       const outcome = await runStudio({
         dir: work,
         task: prepared.task,
@@ -1269,11 +1286,12 @@ export class AgentOrchestrator {
           height,
           progressId: projectId,
           known,
+          looks,
           writing: `💻 正在由${writerName(cli)} 在游戏副本里修改：阅读模块、按你的要求改写、需要时绘制素材…`
         })
       });
       unwatch();
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       if (!outcome.ok) {
         return {
           ok: false,
@@ -1326,7 +1344,7 @@ export class AgentOrchestrator {
       return { ok: false, error: '工作区出错：' + (error?.message || String(error)) };
     } finally {
       unwatch();
-      await lending.close();
+      await Promise.all([lending.close(), looks?.close()]);
       // A browser or an agent that has just let go of the copy may keep it locked a moment on Windows.
       try {
         if (preserve) fs.renameSync(work, path.join(path.dirname(work), '.wing-conflict-' + studioId));

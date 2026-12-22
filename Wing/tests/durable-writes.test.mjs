@@ -77,7 +77,7 @@ const ALLOWED = {
     1,
     'Pictures, answers and exported models of a look, each through its own temporary file and rename.'
   ],
-  'model-studio.mjs': [1, "A model agent's file action within its working copy."],
+  'model-studio.mjs': [2, "A model agent's file actions within its working copy."],
   'motionforge-character.mjs': [1, 'Bytes written through a file it created exclusively.'],
   'motionforge/lib/job.mjs': [
     8,
