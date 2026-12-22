@@ -4217,7 +4217,9 @@ function createWingController(mode, initialConfig, kit = null) {
   function clipsOfStandIn(slotId, standIn, given) {
     const list = typeof given === 'function' ? given(standIn) : given;
     if (list === undefined || list === null) return null;
-    const isClip = clip => typeof clip?.name === 'string' && Array.isArray(clip.tracks);
+    // The engine gives each track its `size`. One written out by hand has none, and the mixer cannot read it.
+    const isClip = clip =>
+      typeof clip?.name === 'string' && Array.isArray(clip.tracks) && clip.tracks.every(track => track?.size > 0);
     const clips = Array.isArray(list) ? list.filter(isClip) : [];
     if (!Array.isArray(list) || clips.length < list.length) {
       warnOnce(`wing.slot3d('${slotId}') 的 clips 要引擎的 AnimationClip3D 数组，其余内容没有采用`);
@@ -4232,8 +4234,8 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   /**
-   * The nodes under `root` that the clips move, each with the pose it was built in. The stand-in's own node is not one
-   * of them: where a thing stands, how it is turned and how large it is stay the game's.
+   * The nodes under `root` that the clips move, each with the pose it was built in. The root itself, a stand-in's own
+   * node, is not one of them: where a thing stands, how it is turned and how large it is stay the game's.
    */
   function restOf(root, clips) {
     const named = new Map();
@@ -4241,7 +4243,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (node !== root && node.name && !named.has(node.name)) named.set(node.name, node);
     });
     const rest = new Map();
-    for (const { targetName, path } of clips.flatMap(clip => clip.tracks)) {
+    for (const { targetName, path } of clips.flatMap(clip => clip.tracks ?? [])) {
       const node = named.get(targetName);
       const part = path === 'weights' ? 'morphWeights' : path;
       if (node?.[part]?.length) rest.set(`${targetName} ${part}`, { node, part, values: node[part].slice() });
@@ -4250,8 +4252,9 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   /**
-   * Puts what a stand-in's clips move back as it was built. A clip written in code names only the bones it moves, so the
-   * arm that an attack alone lifts, or the legs of a fall, would stay where they were once the idle plays.
+   * Puts what the clips move back as it was built. A clip written in code names only the bones it moves, and so does one
+   * of a file whose exporter left out what stays still: the arm that an attack alone lifts, or the hips a fall alone
+   * lays down, would stay where they were once the idle plays.
    */
   function takeRest(motion) {
     for (const { node, part, values } of motion.rest) {
@@ -4294,7 +4297,7 @@ function createWingController(mode, initialConfig, kit = null) {
       fallen: holder.fallen,
       pose: RESTING,
       own,
-      /** What the clips of a stand-in's own move, as it was built (`restOf`). */
+      /** What the clips move, as it was built (`restOf`). */
       rest: [],
       /** Whether a stand-in with no clip of a fall has fallen: its clips stay as they are, and the game does the rest. */
       still: false,
@@ -4309,8 +4312,8 @@ function createWingController(mode, initialConfig, kit = null) {
     const clips = Array.isArray(given) ? given.filter(Boolean) : [];
     if (!clips.length || !runtime.AnimationMixer3D || !root || typeof root !== 'object') return motion;
     try {
-      if (own) motion.rest = restOf(root, clips);
-      else if (root !== asset.scene && runtime.Skeleton3D) rebindSkins(asset.scene, root);
+      if (!own && root !== asset.scene && runtime.Skeleton3D) rebindSkins(asset.scene, root);
+      motion.rest = restOf(root, clips);
       motion.mixer = new runtime.AnimationMixer3D(root);
       motion.clips = clips;
       // A clip of no move it names, such as `Take 001`, is how a loaded model stands. One written in code was named by
@@ -4422,6 +4425,8 @@ function createWingController(mode, initialConfig, kit = null) {
     m.walk += ((moving && !m.fallen ? 1 : 0) - m.walk) * Math.min(1, step * 8);
     m.phase += step * 10;
     if (m.mixer && !m.still) {
+      // A loaded model is put back only where nothing it stands or walks in plays yet, as when it gets up from a fall.
+      const reset = m.own || !m.base;
       const base = moving && m.walking ? m.walking : m.idle;
       if (!m.acting && !m.fallen && base !== m.base) {
         if (base) {
@@ -4436,7 +4441,7 @@ function createWingController(mode, initialConfig, kit = null) {
         }
       }
       try {
-        takeRest(m);
+        if (reset) takeRest(m);
         m.mixer.update(step);
       } catch {}
     }
@@ -4470,6 +4475,8 @@ function createWingController(mode, initialConfig, kit = null) {
     const m = holder.motion;
     if (!m || kind === 'walk') return;
     if (kind === 'idle') {
+      // A game may say so in every frame: with no move or fall to end, what plays goes on and does not begin again.
+      if (!m.move && !m.fallen && !m.acting) return;
       m.move = null;
       m.fallen = false;
       m.still = false;
@@ -4508,8 +4515,12 @@ function createWingController(mode, initialConfig, kit = null) {
           return;
         }
         hold(one);
-        if (m.base) fadeTo(m, one, m.base, 0.2);
-        else one.fadeOut(0.2);
+        if (m.base) {
+          // It may have been a move itself, cut short and held (`hold`): it goes round again.
+          m.base.loop = 'repeat';
+          m.base.timeScale = 1;
+          fadeTo(m, one, m.base, 0.2);
+        } else one.fadeOut(0.2);
       };
     } catch (err) {
       warnOnce(`模型的动作 ${action} 没有播放: ${err?.message || err}`);

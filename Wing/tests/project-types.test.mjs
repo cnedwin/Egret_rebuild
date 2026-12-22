@@ -154,6 +154,9 @@ test('a 3D stand-in takes the clips of a rig the engine makes, and nothing that 
       "    wing.slot3d('gate', { fallback });",
       "    wing.slot3d('names', { fallback, clips: ['idle'] });",
       "    wing.slot3d('map', { fallback, clips: { idle } });",
+      // Written out by hand, in plain arrays, it would not play.
+      "    const written = { targetName: 'body', path: 'position' as const, times: [0], values: [0, 0, 0] };",
+      "    wing.slot3d('written', { fallback, clips: [{ name: 'idle', duration: 1, tracks: [written] }] });",
       '  }',
       '});',
       ''
@@ -161,7 +164,7 @@ test('a 3D stand-in takes the clips of a rig the engine makes, and nothing that 
   );
   assert.deepEqual(
     typeCheck(dir).map(line => line.replace(/^.*(probe\.ts\(\d+).*(error TS\d+).*$/, '$1) $2')),
-    ['probe.ts(13) error TS2322', 'probe.ts(14) error TS2353']
+    ['probe.ts(13) error TS2322', 'probe.ts(14) error TS2353', 'probe.ts(16) error TS2739']
   );
 });
 
@@ -201,6 +204,9 @@ test("an earlier Wing's type file and tsconfig are replaced, a developer's are k
   assert.equal(written.types, EGRET7_WING_DTS);
   assert.deepEqual(JSON.parse(written.config), DEFAULT_TSCONFIG);
   assert.deepEqual(written.engine, ['egret2d.ambient.d.ts', 'egret2d.d.ts', 'egret3d.ambient.d.ts', 'egret3d.d.ts']);
+  // The file Wing 1.5.0 to 1.6.0 wrote, which has no `clips` for a stand-in.
+  const lastTypes = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'wing-1.6.0-egret7-wing.d.ts'), 'utf8');
+  assert.equal(project('last', lastTypes, legacyConfig).types, EGRET7_WING_DTS);
   const edited = project(
     'edited',
     legacyTypes + '// mine\n',

@@ -443,6 +443,10 @@ test('clips that cannot play are told of, and leave the figure as it is', async 
     wing.slot3d('none', { fallback: placed, clips: () => null });
     wing.slot3d('map', { fallback: placed, clips: { idle: IDLE } });
     wing.slot3d('names', { fallback: placed, clips: ['idle'] });
+    // Written out by hand, in plain arrays, which the engine's mixer cannot read.
+    const written = { targetName: 'head', path: 'quaternion', times: [0, 1], values: [...turned(0), ...turned(60)] };
+    wing.slot3d('written', { fallback: placed, clips: [{ name: 'idle', duration: 1, tracks: [written] }] });
+    wing.slot3d('empty', { fallback: placed, clips: [{ name: 'idle', duration: 1, tracks: [null] }] });
     // The clip of another rig, and one that moves only the figure as a whole.
     wing.slot3d('other', { fallback: placed, clips: [clip('idle', 1, { spine: [[0, 0]] })] });
     wing.slot3d('whole', { fallback: placed, clips: [clip('idle', 1, { figure: [[0, 0]] })] });
@@ -450,7 +454,8 @@ test('clips that cannot play are told of, and leave the figure as it is', async 
   world.run(3);
   assert.equal(world.mixers.length, 0);
   const said = world.warnings();
-  for (const slot of ['map', 'names']) assert.match(said, new RegExp(`slot3d\\('${slot}'\\).*AnimationClip3D`));
+  for (const slot of ['map', 'names', 'written', 'empty'])
+    assert.match(said, new RegExp(`slot3d\\('${slot}'\\).*AnimationClip3D`));
   for (const slot of ['other', 'whole']) assert.match(said, new RegExp(`slot3d\\('${slot}'\\).*没有对上`));
   assert.doesNotMatch(said, /'none'/);
 });
@@ -523,6 +528,98 @@ for (const kind of ['a loaded model', 'a figure built in code'])
       least(`going and stopping every ${pace} frames`, 40);
     }
   });
+
+// Told by its words, a clip such as `Standing Attack` is both how a figure stands and its blow.
+for (const kind of ['a loaded model', 'a figure built in code'])
+  test(`${kind} goes on standing or walking by the clip of a move that was cut short`, async t => {
+    const sway = (name, bone) =>
+      clip(name, 0.5, {
+        [bone]: [
+          [0, 0],
+          [0.25, 40],
+          [0.5, 0]
+        ]
+      });
+    const clips = [sway('Standing Attack', 'arm'), sway('Run Cheer', 'leg'), sway('Hit', 'head')];
+    const own = figure();
+    const loaded = figure();
+    const isLoaded = kind === 'a loaded model';
+    let hero;
+    const world = await stage(
+      t,
+      (game, wing) => {
+        hero = wing.slot3d('hero', { fallback: () => game.add(own.root), ...(isLoaded ? {} : { clips }) });
+      },
+      isLoaded ? { slots: { hero: '/m/hero.glb' }, models: { '/m/hero.glb': { root: loaded.root, clips } } } : {}
+    );
+    const hips = isLoaded ? [...world.things].at(-1).node.children[0] : own.bones.hips;
+    const bone = name => hips.children.find(each => each.name === name);
+    const cutShort = (move, name) => {
+      world.run(40);
+      world.wing.act(hero, move);
+      world.run(8);
+      world.wing.act(hero, 'hit');
+      world.run(60);
+      const [low, high] = swing(world, 60, bone(name));
+      assert.ok(low < 3 && high > 37, `after a ${move} cut short the ${name} goes from ${low} to ${high}`);
+    };
+    cutShort('attack', 'arm');
+    world.move = () => {
+      hero.x += 0.1;
+    };
+    cutShort('cheer', 'leg');
+  });
+
+test('a loaded model stands up whole, whatever its other clips leave alone', async t => {
+  // The file's fall alone turns the hips, as an exporter that leaves out what does not move writes it.
+  for (const clips of [
+    [IDLE, DIE],
+    [WALK, DIE]
+  ]) {
+    const loaded = figure();
+    let hero;
+    const world = await stage(
+      t,
+      (game, wing) => {
+        hero = wing.slot3d('hero', {});
+      },
+      { slots: { hero: '/m/hero.glb' }, models: { '/m/hero.glb': { root: loaded.root, clips } } }
+    );
+    const hips = [...world.things].at(-1).node.children[0];
+    world.run(10);
+    world.wing.act(hero, 'die');
+    world.run(60);
+    close(turnOf(hips), 80, 'it lies');
+    world.wing.act(hero, 'idle');
+    world.run(1);
+    close(turnOf(hips), 0, `it stands, with ${clips[0].name}`);
+  }
+});
+
+test('told to stand in every frame, a figure that stands goes on with its idle', async t => {
+  const { root, bones } = figure();
+  let hero;
+  const world = await stage(t, (game, wing) => {
+    hero = wing.slot3d('hero', { fallback: () => game.add(root), clips: CLIPS });
+  });
+  // As a game that names how its figure is, each time it moves it.
+  world.move = () => world.wing.act(hero, 'idle');
+  const nod = swing(world, 70, bones.head);
+  assert.ok(nod[1] > 19, `it nods: ${nod}`);
+  // It ends a move still, and a fall.
+  world.move = () => {};
+  for (const [move, bone] of [
+    ['attack', bones.arm],
+    ['die', bones.hips]
+  ]) {
+    world.wing.act(hero, move);
+    world.run(12);
+    assert.ok(turnOf(bone) > 20, move);
+    world.wing.act(hero, 'idle');
+    world.run(1);
+    close(turnOf(bone), 0, `${move} ended`);
+  }
+});
 
 test('the controller lists the loaded models on the stage, one entry a slot', async t => {
   const city = figure();

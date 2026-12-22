@@ -57,7 +57,8 @@ export const ENGINE_DECLARATIONS = [
  * SHA-256 of every `types/egret7-wing.d.ts` an earlier Wing wrote. A project's copy that still has one of them is
  * Wing's and is replaced; one a developer changed is left alone. Add the digest of the version being replaced here
  * whenever the file changes: five versions had been left out, and a project written with one of them kept its old
- * declarations, so that an agent declared `wing.ui` itself and the next Wing refused the game's code.
+ * declarations, so that an agent declared `wing.ui` itself and the next Wing refused the game's code. Seven more were
+ * later, those of Wing 1.0.3 to 1.0.6 and 1.0.8 to 1.6.0 among them: `git log -- <the file>` names every version.
  */
 const WRITTEN_WING_DTS = new Set([
   '3a02e651d894b316b9c8b7cf57514f39f754d01888f809dddbc2ffadfdadbfc5',
@@ -76,7 +77,14 @@ const WRITTEN_WING_DTS = new Set([
   'b01c31522056d50f66219942cc4a15f77406c40d165207e66deec15be628a4c6',
   '266ac40daf84192de840aa3affe5953015d7598c22a9d5bf8f60fdbbaeeb0ae7',
   'ccb60fd31ff6c423353e2e7172d6aadb4264cf81540748f370ee9420409d622c',
-  '2d25b578c711a5ca9d3b26460d368e989ee7c01829598444820b4163a9f511e3'
+  '2d25b578c711a5ca9d3b26460d368e989ee7c01829598444820b4163a9f511e3',
+  'a2097d26e898d4d1b3413dba09296c8b74dc38053c816397ddc8a1fa2bbdd569',
+  'd490796c6639b9202697341966d1c8539b1e749e618dfaf14db32d83faf81b20',
+  '13a34afaa537d192f701061da56819d40099352471b8589af716d9ad2fc184c0',
+  '6f8f919c0399e784497ec2aa1c8929b6b6e9f1dfc80ba2293b45360d6235992d',
+  'ebe42f30d2a28a0f9aea0326ea6f3787e9588f18c41985c095049cd9edf4896d',
+  '751ac6a206d785b792ab4a13b92d679944dd8784fb0a84a8f407ee5a5cae5a63',
+  'c54c4645d4922a51a88dff7670bc1a46972741763c8e87d24117e8a6a2a1a344'
 ]);
 
 /** The `tsconfig.json` earlier Wing versions wrote, replaced on the same terms. */
