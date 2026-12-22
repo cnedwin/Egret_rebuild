@@ -761,6 +761,31 @@ test('a module written with a byte order mark is still the one its model file wa
   assert.deepEqual(slotProblems(dir), []);
 });
 
+test('restoring the default of a slot brings back the file its agent exported, as its code has no model', async t => {
+  const wing = await startWing(t);
+  const dir = path.join(wing.gamesRoot, 'boats');
+  exportedBoat(dir);
+  fs.writeFileSync(
+    path.join(dir, 'wing.project.json'),
+    JSON.stringify({ id: 'boats', title: '小船', mode: '3d', width: 960, height: 540, revision: 1 })
+  );
+  const [made] = await settleStudioArt(dir, { previewId: 'boats' });
+  const upload = async body => {
+    const answer = await wing.call('/api/projects/boats/slots/boat/upload', body);
+    assert.equal(answer.status, 200, JSON.stringify(answer));
+    return answer.slots[0];
+  };
+  const glb = fs.readFileSync(path.join(dir, 'assets/boat.glb')).toString('base64');
+  const chosen = await upload({ fileName: 'raft.glb', dataUrl: 'data:model/gltf-binary;base64,' + glb });
+  assert.match(chosen.url, /boat-upload-\d+\.glb$/);
+  const restored = await upload({ clear: true });
+  assert.deepEqual([restored.url, restored.file], ['/games-live/boats/assets/boat.glb', 'assets/boat.glb']);
+  assert.deepEqual(restored.exported, made.exported);
+  // Without the file there is nothing to bring back.
+  fs.rmSync(path.join(dir, 'assets/boat.glb'));
+  assert.equal((await upload({ clear: true })).url, null);
+});
+
 test("a game's art slots are checked against its code, and what does not match is said to the agent", t => {
   const dir = tempDir(t, 'studio-slot-check');
   fs.mkdirSync(path.join(dir, 'src', 'scenes'), { recursive: true });
