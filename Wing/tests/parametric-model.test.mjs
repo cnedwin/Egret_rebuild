@@ -7,6 +7,7 @@ import test from 'node:test';
 import { loadGltf3D } from '../public/vendor/egret/egret3d.mjs';
 import { MultimodalByokHub } from '../server/multimodal-byok.mjs';
 import {
+  checkParametricModel,
   compileParametricModel,
   modelDesignRequest,
   PARAMETRIC_MODEL_PROMPT,
@@ -361,6 +362,94 @@ test('refinement accepts 16 distinct names, rejecting empty, duplicate, unknown 
   assert.throws(() => modelRecipe(JSON.stringify(JSON.stringify(recipe))), invalid);
   assert.throws(() => modelRecipe({ parts: [{ shape: 'box', script: true }] }), invalid);
   assert.throws(() => modelRecipe({ parts: [{ shape: 'box' }, { shape: 'box', name: 'part_0' }] }), invalid);
+});
+
+test('an invalid plan names every part that is wrong, and what is over a budget by how much', () => {
+  const reason = answer => {
+    try {
+      checkParametricModel(answer);
+    } catch (error) {
+      assert.equal(error.code, 'MODEL_PLAN_INVALID');
+      return error.reason;
+    }
+    return assert.fail('expected a refusal');
+  };
+  const box = (name, more) => ({ name, shape: 'box', ...more });
+  assert.equal(
+    reason({ parts: [box('a', { color: 'red' }), box('b'), box('c', { emissive: 3 }), box('b')] }),
+    'a color 应为 #RRGGBB；c emissive 应为 0 到 1 之间的有限数；parts[3] 需要唯一的部件名，最多 80 个字符'
+  );
+  const many = Array.from({ length: 30 }, (_, i) => box('p' + i, { color: 'red' }));
+  assert.match(reason({ parts: many }), /^p0 .*；p7 color 应为 #RRGGBB；另有 22 处问题$/);
+  const rings = Array.from({ length: 17 }, (_, i) => [0, i, 0, 1, 1]);
+  const mast = (name, sides) => ({ name, shape: 'loft', sides, steps: 8, sections: rings });
+  assert.equal(reason({ parts: [mast('hair', 33), box('b')] }), 'hair 有 8514 个三角形，每个部件最多 8192 个');
+  assert.match(
+    reason({ parts: [...['a', 'b', 'c', 'd'].map(name => mast(name, 31)), mast('tail', 8)] }),
+    /^模型有 34056 个三角形，最多 32768 个，占得最多的是 a（7998）、b（7998）、c（7998）、d（7998）、tail（2064）$/
+  );
+  for (const cut of ['{"parts":[{"shape":"box"', '{"parts":[{"shape":"bo', ''])
+    assert.equal(reason(cut), '无法解析完整的 JSON，内容在结尾前中断');
+  assert.equal(reason('Sorry.'), '无法解析完整的 JSON');
+  assert.match(reason('{"parts":[{"shape":"box",}]}'), /^无法解析完整的 JSON，第 \d+ 个字符附近有误$/);
+});
+
+test('one fenced block is read whatever is said around it, and two leave no plan to guess', () => {
+  const plan = { parts: [{ name: 'a`b', shape: 'box' }] };
+  const block = '```json\n' + JSON.stringify(plan) + '\n```';
+  for (const answer of [block, 'Here is the crate:\n\n' + block, block + '\n\nIt has one part.'])
+    assert.deepEqual(modelRecipe(answer), plan);
+  for (const answer of [block + '\n' + block, 'Here is the crate: ' + JSON.stringify(plan), block.slice(0, -3), '```'])
+    assert.throws(() => modelRecipe(answer), { code: 'MODEL_PLAN_INVALID' });
+});
+
+test('an edit that changes nothing is let be beside one that does, and no edit at all is a refusal', () => {
+  const recipe = { parts: [curved, { name: 'gem', shape: 'sphere', color: '#ffffff' }] };
+  const same = { name: 'gem', set: { color: '#ffffff' } };
+  const refined = refineRecipe(recipe, { edits: [same, { name: 'wing', set: { roughness: 0.9 } }] });
+  assert.equal(refined.parts[0].roughness, 0.9);
+  assert.deepEqual(refined.parts[1], recipe.parts[1]);
+  assert.throws(() => refineRecipe(recipe, { edits: [same] }), { reason: '部件参数未改变：gem' });
+  assert.throws(() => refineRecipe(recipe, { edits: [] }), { code: 'MODEL_PLAN_INVALID', declined: true });
+  assert.throws(
+    () =>
+      refineRecipe(recipe, {
+        edits: [
+          { name: 'gone', set: { color: '#ffffff' } },
+          { name: 'gem', set: { steps: 2 } }
+        ]
+      }),
+    {
+      reason: '部件名不存在或重复：gone；gem 的 set 包含不支持的字段 steps'
+    }
+  );
+});
+
+test('parts that touch nothing are moved into contact by name, and a model in the air is grounded whole', () => {
+  const staff = { name: 'staff', shape: 'box', scale: [0.1, 2, 0.1], pos: [0, 5, 0] };
+  const orb = { name: 'orb', shape: 'sphere', pos: [0, 6.4, 0] };
+  assert.deepEqual(checkParametricModel({ parts: [staff, orb] }), { moved: [] });
+  const apart = { parts: [staff, { ...orb, pos: [0, 8, 0] }] };
+  assert.deepEqual(checkParametricModel(apart), { moved: ['orb'] });
+  const { doc } = unpack(compileParametricModel(apart).glb);
+  const [low, high] = doc.nodes.map(node => node.translation[1]);
+  assert.ok(Math.abs(low - 1) < 1e-6);
+  assert.ok(high > 2 && high < 2.51, String(high));
+});
+
+test('the example shown to every model is a valid matte part, with no polish to copy onto fur or cloth', () => {
+  const example = JSON.parse(PARAMETRIC_MODEL_PROMPT.match(/^\{"name".*$/m)[0]);
+  assert.equal(checkParametricModel({ parts: [example] }).moved.length, 0);
+  assert.equal(example.metallic, 0);
+  assert.ok(example.roughness >= 0.7);
+  assert.equal(example.clearcoat, undefined);
+  const { doc } = unpack(compileParametricModel({ parts: [example] }).glb);
+  assert.equal(doc.extensionsUsed, undefined);
+  const pattern = JSON.parse(PARAMETRIC_MODEL_PROMPT.match(/\{"pattern".*?\}/)[0]);
+  assert.equal(
+    checkParametricModel({ parts: [{ ...example, paint: { ...example.paint, ...pattern } }] }).moved.length,
+    0
+  );
 });
 
 test('paint tints existing vertices in Egret, retaining UV seams and the exact unpainted geometry budget', async () => {
