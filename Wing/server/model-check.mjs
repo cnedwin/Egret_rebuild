@@ -682,9 +682,19 @@ export function settleParts(parts, { ground = true } = {}) {
   return shifts;
 }
 
-/** What tells one model from another: two of one kit, of as many parts and triangles and one size are one shape. */
+/**
+ * What tells one model from another: two of one kit, of as many parts and triangles, one size and the same faults are
+ * one shape. A gate whose bell hangs loose is as large as the one whose bell is tied, and is told apart.
+ */
 const signatureOf = report =>
-  `${report.kit} ${Boolean(report.file)} ${report.parts} ${report.triangles} ${report.size.join(',')}`;
+  JSON.stringify([
+    report.kit,
+    Boolean(report.file),
+    report.parts,
+    report.triangles,
+    report.size,
+    report.problems.filter(({ code }) => !ADVICE.has(code)).map(({ message }) => message)
+  ]);
 
 /**
  * The reports of models, with those of one shape kept once: things given slots of their own names, as each turbine of

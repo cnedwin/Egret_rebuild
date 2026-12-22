@@ -23,6 +23,7 @@ const {
   checkModels,
   hullDistance,
   inspectModels,
+  mergeAlike,
   MODEL_ROLE_BUDGETS,
   modelLines,
   readStandIns,
@@ -134,6 +135,34 @@ test('two surfaces are as far apart as their nearest triangles, and a point is i
   assert.equal(inSolid(surfaceOf(thickBowl(1, 0.1)), [0.01, 0.05, 0.02]), true, 'within its wall');
   // Out of comparisons, nothing is said: the check then goes by the hulls.
   assert.equal(partsApart(shell, surfaceOf(ball(0.5, [3, 1, 0])), 0, { left: 3 }), null);
+});
+
+test('models of one size and as many triangles are told once only when they have the same faults', () => {
+  const box = (width, height, x, y) =>
+    new kit.ModelBuilder().box(width, height, 0.2, 0).at(x, y, 0).partsOf()[0].points;
+  const gate = (slotId, bell) =>
+    checkModel(
+      model(
+        {
+          left: box(0.2, 2, -1, 1),
+          right: box(0.2, 2, 1, 1),
+          beam: box(2.2, 0.2, 0, 1.9),
+          bell: box(0.3, 0.3, 0, bell)
+        },
+        { slotId, count: 2 }
+      )
+    );
+  const merged = mergeAlike([gate('north', 1.7), gate('south', 0.9), gate('west', 0.9), gate('east', 1.7)]);
+  assert.deepEqual(
+    merged.map(({ slotId, alike, count, problems }) => [slotId, alike, count, problems.map(({ code }) => code)]),
+    [
+      ['north', ['east'], 4, []],
+      ['south', ['west'], 4, ['FLOATING']]
+    ]
+  );
+  // What a slot may have or how many stand on the stage is no other shape.
+  const dear = { ...gate('dear', 1.7), problems: [{ code: 'OVER_BUDGET', parts: [], message: '48 of 40' }] };
+  assert.equal(mergeAlike([gate('north', 1.7), dear]).length, 1);
 });
 
 test('what hovers in a hollow is loose; what rests on its wall, or is set into a solid, is not', () => {
