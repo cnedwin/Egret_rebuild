@@ -691,7 +691,10 @@ test('the art panel rotates a compiled model and requests confirmation before re
     await modal.getByRole('button', { name: '重新生成' }).click();
     await modal.getByText(/请求 fixture.*ultra/).waitFor();
     assert.match(await modal.getByTestId('model-corrected').innerText(), /由同一个模型改正/);
-    assert.match(await modal.getByTestId('model-moved').innerText(), /^2 个没有接触的部件已移到相接处：左耳、orb。/);
+    assert.match(
+      await modal.getByTestId('model-moved').innerText(),
+      /^2 个没有与主体相接的部件已移到相接处：左耳、orb。/
+    );
     await modal.getByRole('button', { name: '应用此模型', disabled: false }).waitFor();
     await page.unroute('**/model-design');
     await modal.getByRole('button', { name: '侧面' }).click();

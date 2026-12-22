@@ -12,7 +12,7 @@ type Draft = {
   model: string;
   provider: string;
   modelStats: { parts: number; triangles: number; lofts: number };
-  /** Whether the model had to correct its first plan, and the parts Wing moved because they touched nothing. */
+  /** Whether the model had to correct its first plan, and the parts Wing moved because they stood apart. */
   corrected?: boolean;
   moved?: string[];
 };
@@ -315,7 +315,7 @@ export function ModelDesign({ project, slot, template, planner, onApply, onClose
           {draft.corrected && <p data-testid="model-corrected">第一次返回的方案无效，这一稿由同一个模型改正。</p>}
           {!!draft.moved?.length && (
             <p data-testid="model-moved">
-              {draft.moved.length} 个没有接触的部件已移到相接处：{draft.moved.slice(0, 6).join('、')}
+              {draft.moved.length} 个没有与主体相接的部件已移到相接处：{draft.moved.slice(0, 6).join('、')}
               {draft.moved.length > 6 ? ' 等' : ''}。需要悬浮的部件请加细支撑，或回到导播台用代码建模。
             </p>
           )}
