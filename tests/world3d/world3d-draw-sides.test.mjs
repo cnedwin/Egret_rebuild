@@ -10,6 +10,7 @@ import {
   GpuParticles3D,
   InstancedMesh3D,
   Mesh3D,
+  Object3D,
   ParticleEmitter3D,
   RenderTarget3D,
   Scene3D,
@@ -23,8 +24,11 @@ import {
   createPerspectiveCamera3D,
   createSkinnedInstancedMesh3D,
   createSolidTexture3D,
+  createSpriteMaterial3D,
   createStandardMaterial3D,
-  createUnlitMaterial3D
+  createUnlitMaterial3D,
+  mat4Compose,
+  mat4Multiply
 } from '@egret/engine/world3d';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
@@ -34,7 +38,14 @@ const UPRIGHT = [1, 1, 1],
   // No thickness, as a card may be scaled: it shows, and mirrors nothing.
   FLAT = [1, 1, 0],
   HIDDEN = [0, 0, 0],
-  TURN = [0, 0, 0, 1];
+  TURN = [0, 0, 0, 1],
+  // Turns that leave rounding of either sign where the determinant of a flat part should be 0.
+  TURNS = [0, 1, 2, 3, 4, 5].map(k => {
+    const axis = [1, 0.4 * k - 1, 0.7],
+      half = 0.2 + 0.23 * k,
+      length = Math.hypot(...axis);
+    return [...axis.map(value => (value / length) * Math.sin(half)), Math.cos(half)];
+  });
 
 /** A WebGL2 context that keeps the state a draw depends on and records it with each draw call. */
 function glRecorder() {
@@ -249,8 +260,8 @@ async function drawn(t, ...nodes) {
 const faces = ({ cull, front, turned, discards }) => ({ cull, front, turned, discards });
 const KEPT = { cull: 'back', front: 'ccw', turned: false, discards: '' };
 
-/** A box that `bones` bones hold, all its vertices by the first. */
-function rigged(geometry, material, bones = 1) {
+/** A box that `bones` bones hold, all its vertices by the first, which rests turned or mirrored where it is told to. */
+function rigged(geometry, material, bones = 1, { turn = TURN, scale = UPRIGHT } = {}) {
   const count = geometry.vertexCount;
   geometry.setAttribute('joints', new Attribute3D(new Uint16Array(count * 4), 4));
   geometry.setAttribute(
@@ -263,6 +274,7 @@ function rigged(geometry, material, bones = 1) {
   const mesh = new Mesh3D(geometry, material),
     held = Array.from({ length: bones }, (_, i) => Object.assign(new Bone3D(), { name: 'bone' + i }));
   for (const bone of held) mesh.addChild(bone);
+  held[0].setQuaternion(...turn).setScale(...scale);
   mesh.bind(new Skeleton3D(held));
   return { mesh, bones: held };
 }
@@ -297,6 +309,21 @@ test('DS01 a draw shows the outside of instances that mirror: all of them, some 
   await expect(group(front, FLAT, FLAT).setScale(...MIRROR), { ...KEPT, front: 'cw' });
   await expect(group(front, MIRROR, MIRROR).setScale(...FLAT), KEPT);
   await expect(group(front, UPRIGHT, MIRROR).setScale(...FLAT), KEPT);
+  // Whichever way it is flat, and also where turns before and after the flat scale leave rounding in place of 0.
+  for (const flat of [FLAT, [0, 1, 1], [1, 0, 1]]) {
+    await expect(group(front, UPRIGHT, flat), KEPT);
+    await expect(group(front, flat, MIRROR), { ...KEPT, cull: 'none', discards: 'far' });
+    for (const turn of TURNS) {
+      const beside = [UPRIGHT, MIRROR].map(scale => group(front, UPRIGHT, scale)),
+        matrix = scale => mat4Compose(new Float32Array(16), [0, 0, 0], turn, scale),
+        pressed = mat4Multiply(new Float32Array(16), matrix(flat), matrix(UPRIGHT));
+      for (const mesh of beside) mesh.setMatrixAt(0, mat4Multiply(new Float32Array(16), matrix(UPRIGHT), pressed));
+      await expect(beside[0], KEPT);
+      await expect(beside[1], { ...KEPT, cull: 'none', discards: 'far' });
+    }
+  }
+  // A long thin part is not flat.
+  await expect(group(front, [-20, 0.02, 0.02], [-1, 1, 1e-3]), { ...KEPT, front: 'cw', turned: true });
   await expect(group(double, UPRIGHT, MIRROR), { ...KEPT, cull: 'none' });
 });
 
@@ -364,6 +391,24 @@ test('DS03 bones and crowd members that mirror show their outside too', async t 
     mesh.setScale(...own);
     await expect(name, mesh, wanted);
   }
+  // Files have bones that rest turned, so the bind pose leaves rounding where a flat scale should leave 0.
+  for (const turn of TURNS)
+    for (const [name, first, second, above, wanted] of [
+      ['a flat bone', FLAT, UPRIGHT, UPRIGHT, KEPT],
+      ['a flat bone beside a mirrored one', FLAT, MIRROR, UPRIGHT, some],
+      ['a figure pressed flat', UPRIGHT, UPRIGHT, FLAT, KEPT],
+      ['a figure pressed flat with a mirrored bone', UPRIGHT, MIRROR, FLAT, KEPT]
+    ]) {
+      const { mesh, bones } = rigged(createBoxGeometry3D({}), material, 2, { turn }),
+        holder = new Object3D();
+      bones[0].setScale(...first);
+      bones[1].setScale(...second);
+      holder.addChild(mesh.setQuaternion(...turn));
+      holder.setScale(...above);
+      await expect(name + ' that rests turned ' + turn, holder, wanted);
+    }
+  // A bone that rests mirrored and stands as it rests mirrors nothing.
+  await expect('a bone at a mirrored rest', rigged(createBoxGeometry3D({}), material, 1, { scale: MIRROR }).mesh, KEPT);
 
   for (const own of [UPRIGHT, MIRROR]) {
     const { mesh: body, bones: held } = rigged(createBoxGeometry3D({}), material);
@@ -387,6 +432,29 @@ test('DS03 bones and crowd members that mirror show their outside too', async t 
       await expect(name + (turned ? ', a baked bone mirrored' : ''), crowd, wanted);
     }
   }
+  /** Two members of a crowd posed from a table that is baked from a clip of the scale of the first bone. */
+  const members = (scales, values, turn) => {
+    const { mesh: body } = rigged(createBoxGeometry3D({}), material, 2, { turn }),
+      clip = createAnimationClip3D({
+        name: 'grow',
+        tracks: [{ targetName: 'bone0', path: 'scale', times: [0, 1], values: values.flat(), interpolation: 'step' }]
+      }),
+      crowd = createSkinnedInstancedMesh3D(
+        body.geometry,
+        material,
+        bakeAnimationTexture3D(body, body, [clip], { fps: 2 }),
+        2
+      );
+    scales.forEach((scale, i) => crowd.setTransformAt(i, [i, 0, 0], turn ?? TURN, scale));
+    return crowd;
+  };
+  // The table answers for all its frames, whichever is shown.
+  await expect('a bone that mirrors later', members([UPRIGHT, UPRIGHT], [UPRIGHT, MIRROR]), some);
+  for (const turn of TURNS) {
+    await expect('a flat baked bone, ' + turn, members([UPRIGHT, UPRIGHT], [FLAT, FLAT], turn), KEPT);
+    await expect('a flat member, ' + turn, members([FLAT, UPRIGHT], [UPRIGHT, UPRIGHT], turn), KEPT);
+    await expect('a flat member and a mirrored one, ' + turn, members([FLAT, MIRROR], [UPRIGHT, UPRIGHT], turn), some);
+  }
 });
 
 test('DS04 what a soft surface fades against leaves out the far side of mirrored parts too', async t => {
@@ -403,50 +471,109 @@ test('DS04 what a soft surface fades against leaves out the far side of mirrored
 });
 
 test('DS05 the pipelines prepared for mirrored parts are the ones drawn with', async t => {
-  const material = createStandardMaterial3D({}),
-    back = createStandardMaterial3D({ side: 'back' }),
-    geometry = createBoxGeometry3D({}),
-    some = new InstancedMesh3D(geometry, material, 2),
-    all = new InstancedMesh3D(geometry, back, 1),
-    skin = rigged(createBoxGeometry3D({}), material, 2),
-    turned = rigged(createBoxGeometry3D({}), material),
-    holding = rigged(createBoxGeometry3D({}), back, 2),
-    flat = new InstancedMesh3D(geometry, createUnlitMaterial3D({}), 2);
-  some.setTransformAt(0, [0, 0, 0]);
-  some.setTransformAt(1, [1, 0, 0], TURN, MIRROR);
-  all.setTransformAt(0, [0, 0, 0], TURN, MIRROR);
-  skin.bones[1].setScale(...MIRROR);
-  turned.mesh.setScale(...MIRROR);
-  // A body that its bone mirrors, with a prop put away by scale 0.
-  holding.bones[0].setScale(...MIRROR);
-  holding.bones[1].setScale(...HIDDEN);
-  flat.setTransformAt(0, [0, 0, 0]);
-  flat.setTransformAt(1, [1, 0, 0], TURN, MIRROR);
-  flat.setScale(...FLAT);
-  const smoke = new GpuParticles3D({ count: 2, space: 'world' });
-  smoke.material.side = 'front';
-  smoke.setScale(1, 1, -1);
-  smoke.update(0.1);
-  const nodes = [some, all, skin.mesh, turned.mesh, holding.mesh, flat, smoke],
-    { scene, camera } = view(...nodes),
-    gl = glRecorder(),
+  /** The nodes of one renderer: a frame of another would have worked out their matrices already. */
+  const stage = () => {
+    const material = createStandardMaterial3D({}),
+      back = createStandardMaterial3D({ side: 'back' }),
+      geometry = createBoxGeometry3D({}),
+      some = new InstancedMesh3D(geometry, material, 2),
+      all = new InstancedMesh3D(geometry, back, 1),
+      skin = rigged(createBoxGeometry3D({}), material, 2),
+      turned = rigged(createBoxGeometry3D({}), material),
+      holding = rigged(createBoxGeometry3D({}), back, 2),
+      flat = new InstancedMesh3D(geometry, createUnlitMaterial3D({}), 2);
+    some.setTransformAt(0, [0, 0, 0]);
+    some.setTransformAt(1, [1, 0, 0], TURN, MIRROR);
+    all.setTransformAt(0, [0, 0, 0], TURN, MIRROR);
+    skin.bones[1].setScale(...MIRROR);
+    turned.mesh.setScale(...MIRROR);
+    // A body that its bone mirrors, with a prop put away by scale 0.
+    holding.bones[0].setScale(...MIRROR);
+    holding.bones[1].setScale(...HIDDEN);
+    flat.setTransformAt(0, [0, 0, 0]);
+    flat.setTransformAt(1, [1, 0, 0], TURN, MIRROR);
+    flat.setScale(...FLAT);
+    const nodes = [some, all, skin.mesh, turned.mesh, holding.mesh, flat];
+    // Bones that rest turned, pressed flat, on their own and in a crowd.
+    for (const turn of TURNS) {
+      const card = rigged(createBoxGeometry3D({}), material, 1, { turn }),
+        clip = createAnimationClip3D({
+          name: 'rest',
+          tracks: [{ targetName: 'bone0', path: 'position', times: [0, 1], values: [0, 0, 0, 0, 0, 0] }]
+        }),
+        crowd = createSkinnedInstancedMesh3D(
+          card.mesh.geometry,
+          createUnlitMaterial3D({}),
+          bakeAnimationTexture3D(card.mesh, card.mesh, [clip], { fps: 2 }),
+          1
+        );
+      card.bones[0].setScale(...FLAT);
+      crowd.setTransformAt(0, [0, 0, 0], turn, FLAT);
+      nodes.push(card.mesh, crowd);
+    }
+    const smoke = new GpuParticles3D({ count: 2, space: 'world' });
+    smoke.material.side = 'front';
+    smoke.setScale(1, 1, -1);
+    smoke.update(0.1);
+    nodes.push(smoke);
+    // Emitters with a solid shape, one of them mirrored, before their first particle.
+    const emitters = [UPRIGHT, MIRROR].flatMap(scale =>
+      ['world', 'local'].map(space => {
+        const sparks = new ParticleEmitter3D({ capacity: 2, rate: 0, speed: 0, lifetime: 100, space });
+        sparks.geometry = geometry;
+        sparks.material = createStandardMaterial3D({ side: 'front' });
+        return sparks.setScale(...scale);
+      })
+    );
+    nodes.push(...emitters);
+    const begin = () => {
+      for (const sparks of emitters) {
+        sparks.burst(1);
+        sparks.update(0.1);
+      }
+    };
+    return { nodes, begin, ...view(...nodes) };
+  };
+  const gl = glRecorder(),
     gpu = gpuRecorder(t),
     first = createWebGL2Renderer3D({ canvas: gl.canvas, shadows: false }),
-    renderer = await createWebGPURenderer3D({ canvas: gpu.canvas, device: gpu.device, shadows: false });
+    second = await createWebGPURenderer3D({ canvas: gpu.canvas, device: gpu.device, shadows: false });
   // The nodes stand where they will be drawn, but no frame has worked out their matrices yet.
-  await first.preparePrograms(nodes.map(mesh => ({ mesh, material: mesh.material })));
+  const one = stage();
+  await first.preparePrograms(one.nodes.map(mesh => ({ mesh, material: mesh.material })));
   const ready = gl.linked.length;
   assert.ok(ready > 0);
-  assert.equal(first.render(scene, camera), true);
+  one.begin();
+  assert.equal(first.render(one.scene, one.camera), true);
   assert.equal(gl.linked.length, ready);
+  assert.equal(gl.draws.length, one.nodes.length);
   assert.deepEqual(new Set(gl.draws.map(draw => draw.discards)), new Set(['', 'far']));
   first.dispose();
-  assert.equal(await renderer.preparePipelines(scene, camera), true);
-  assert.equal(renderer.render(scene, camera), true);
+  const other = stage();
+  assert.equal(await second.preparePipelines(other.scene, other.camera), true);
+  other.begin();
+  assert.equal(second.render(other.scene, other.camera), true);
   assert.deepEqual(gpu.made, []);
+  assert.equal(gpu.draws.length, other.nodes.length);
   assert.deepEqual(new Set(gpu.draws.map(draw => draw.label)), new Set(gpu.prepared));
   assert.ok(gpu.draws.some(draw => draw.discards === 'far') && gpu.draws.some(draw => draw.turned));
-  renderer.dispose();
+  second.dispose();
+  // Each on its own, where no pipeline of another serves it.
+  for (let i = 0; i < other.nodes.length; i++) {
+    const { nodes, begin } = stage(),
+      { scene, camera } = view(nodes[i]),
+      alone = gpuRecorder(t),
+      renderer = await createWebGPURenderer3D({ canvas: alone.canvas, device: alone.device, shadows: false });
+    assert.equal(await renderer.preparePipelines(scene, camera), true);
+    begin();
+    assert.equal(renderer.render(scene, camera), true);
+    assert.deepEqual(
+      [alone.made, alone.draws.map(draw => draw.label)],
+      [[], alone.prepared],
+      'node ' + i + ' of ' + nodes.length
+    );
+    renderer.dispose();
+  }
 });
 
 test('DS06 a wireframe of instances draws the edges at every instance and leaves the filled draw its index', async t => {
@@ -535,7 +662,7 @@ test('DS07 WebGPU turns over only the textures that are targets, each in its own
       'fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f { ' + body + ' }',
     normal = body => 'fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f { ' + body + ' }',
     given = /custom(Fragment|Normal)\([^;]*?(vec2f\(0\.0, 1\.0\) \+ )?input\.uv/g;
-  for (const [name, wgsl, wgslNormal, wanted] of [
+  for (const [name, wgsl, wgslNormal, wanted, wgslVertex] of [
     [
       'helpers beside the other hook',
       [peek, through, fragment('return color;')],
@@ -559,13 +686,66 @@ test('DS07 WebGPU turns over only the textures that are targets, each in its own
       [fragment('let mapTextureless = uv; return vec4f(mapTextureless, 0.0, 1.0);')],
       [normal('return normal;')],
       { Fragment: false, Normal: false }
+    ],
+    [
+      'a variable named like a helper of the other hook',
+      [fragment('let height = worldPosition.y; return vec4f(uv, height, 1.0);')],
+      [peek, through, normal('return normal * height(uv);')],
+      { Fragment: false, Normal: true }
+    ],
+    [
+      'a parameter named like one',
+      ['fn tint(height: f32) -> vec4f { return vec4f(height); }', fragment('return tint(uv.y);')],
+      [peek, through, normal('return normal * height (uv);')],
+      { Fragment: false, Normal: true }
+    ],
+    [
+      'a remark in a remark',
+      [fragment('/* once /* at first */ mapTexture */ return color;')],
+      [normal('/*/ mapTexture /*/ return normal;')],
+      { Fragment: false, Normal: false }
+    ],
+    [
+      'an old hook kept in a remark',
+      [peek, fragment('return color * peek(uv);'), '/* fn customFragment() { /* nothing */ return color; } */'],
+      [normal('return normal;')],
+      { Fragment: true, Normal: false }
+    ],
+    [
+      'remarks inside and beside names',
+      [peek.replace('fn peek', 'fn/* a look */peek'), fragment('return color * peek/* here */(uv);')],
+      [normal('return normal; // peek(uv)')],
+      { Fragment: true, Normal: false }
+    ],
+    [
+      'names that differ in a combining mark',
+      [
+        peek.replace('peek', '\u0915\u093f'),
+        'fn \u0915\u0940(at: vec2f) -> f32 { return at.y; }',
+        fragment('return color * \u0915\u093f(uv);')
+      ],
+      [normal('return normal * \u0915\u0940(uv);')],
+      { Fragment: true, Normal: false }
+    ],
+    [
+      'a helper beside the vertex hook',
+      [fragment('return color * height(uv);')],
+      [normal('return normal;')],
+      { Fragment: true, Normal: false },
+      [
+        peek,
+        through,
+        'fn customVertex(worldPosition: vec3f, localPosition: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec3f' +
+          ' { return worldPosition; }'
+      ]
     ]
   ]) {
     const hooked = createStandardMaterial3D({ map: target.texture });
     hooked.shader = createCustomShader3D({
       key: name.replaceAll(' ', '-'),
       wgsl: wgsl.join('\n'),
-      wgslNormal: wgslNormal.join('\n')
+      wgslNormal: wgslNormal.join('\n'),
+      ...(wgslVertex === undefined ? {} : { wgslVertex: wgslVertex.join('\n') })
     });
     const [{ source }] = (await drawn(t, new Mesh3D(geometry, hooked))).webgpu;
     assert.deepEqual(
@@ -697,5 +877,41 @@ test('DS11 a shape of its own that an emitter leaves in the world does not follo
       }
       for (const [backend, [draw]] of Object.entries(await drawn(t, smoke)))
         assert.deepEqual([draw.cull, draw.front, draw.discards], ['back', 'ccw', ''], backend + ', ' + name);
+    }
+});
+
+test('DS12 a flat place undoes nothing for the shape an emitter leaves in the world', () => {
+  const solid = () => createStandardMaterial3D({ side: 'front' });
+  for (const [press, material, upright] of [
+    [0, solid(), false],
+    [Math.cos(Math.PI / 2), solid(), false],
+    [1e-4, solid(), true],
+    [1e-2, solid(), true],
+    // One shape in a list stands upright as it does alone.
+    [0.5, [createSpriteMaterial3D(), solid()], true],
+    [0.5, [solid(), solid()], true],
+    [0.5, createSpriteMaterial3D(), false]
+  ])
+    for (const turn of TURNS) {
+      const above = new Object3D(),
+        lid = new Object3D(),
+        sparks = new ParticleEmitter3D({ capacity: 1, rate: 0, speed: 0, lifetime: 100, startSize: 2 });
+      sparks.geometry = createBoxGeometry3D({});
+      sparks.material = material;
+      above.setQuaternion(...turn).addChild(lid.setScale(1, press, 1));
+      lid.addChild(sparks.setQuaternion(...turn));
+      sparks.burst(1);
+      sparks.update(0.1);
+      const name = [press, turn, upright].join(' '),
+        [a, b] = [sparks.matrixWorld, sparks.instanceMatrices],
+        shown = [0, 1, 2].flatMap(column =>
+          [0, 1, 2].map(row => [0, 1, 2].reduce((sum, k) => sum + a[k * 4 + row] * b[column * 4 + k], 0))
+        );
+      if (upright)
+        shown.forEach((value, i) =>
+          assert.ok(Math.abs(value - (i % 4 ? 0 : 2)) < 0.01, name + ', ' + i + ': ' + value)
+        );
+      // No side of it is longer than the particle is large.
+      else for (const column of [0, 3, 6]) assert.ok(Math.hypot(...shown.slice(column, column + 3)) < 2.001, name);
     }
 });

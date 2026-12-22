@@ -502,7 +502,7 @@ export async function verifyDrawSides(W, renderer) {
       }
   }
 
-  // A card without thickness shows the side it shows as a mesh, whatever mirrors beside it, in it or above it.
+  // A card without thickness shows the side it shows as a mesh, whatever mirrors beside it or in it.
   const sheet = own(W.createPlaneGeometry3D({ width: 1, height: 0.8 }));
   for (const name of ['joints', 'weights'])
     sheet.setAttribute(name, new W.Attribute3D(cone.getAttribute(name).data.slice(0, sheet.vertexCount * 4), 4));
@@ -543,6 +543,63 @@ export async function verifyDrawSides(W, renderer) {
         still.addChild(beside());
         await compare(['flat cards', name, crowd ? 'crowd' : 'instances', side].join(', '), held, still);
       }
+  }
+  // Files have bones that rest turned: the product of a bone, a flat scale and the bind pose is flat but for rounding.
+  // Such a card shows what it shows with the least thickness.
+  const least = [1, 1, 1e-3],
+    turn = (k, angle) => {
+      const axis = [1, 0.5 * k - 1, 0.6],
+        length = Math.hypot(...axis);
+      return [...axis.map(value => (value / length) * Math.sin(angle / 2)), Math.cos(angle / 2)];
+    },
+    /** A card held by a bone that rests turned, beside a bone that holds nothing. */
+    armed = (material, k) => {
+      const mesh = new W.Mesh3D(sheet, material),
+        bones = ['root', 'other'].map(name => Object.assign(new W.Bone3D(), { name }));
+      for (const bone of bones) mesh.addChild(bone);
+      bones[0].setQuaternion(...turn(k, 0.3 + 0.1 * k));
+      mesh.bind(new W.Skeleton3D(bones));
+      return { mesh, bones };
+    };
+  for (const side of ['front', 'back']) {
+    const material = own(W.createUnlitMaterial3D({ color: 0xffffff, side, toneMapped: false })),
+      shown = (pose, scale) => {
+        const all = new W.Object3D();
+        all.addChild(new W.Mesh3D(cone, plain).setPosition(0, 0, 1).setScale(0.5, 0.5, 0.5));
+        places.forEach((place, k) => all.addChild(pose(k, scale).setPosition(...place)));
+        return all;
+      };
+    for (const [name, pose] of Object.entries({
+      'a flat bone': (k, scale) => {
+        const { mesh, bones } = armed(material, k);
+        bones[0].setScale(...scale);
+        return mesh;
+      },
+      'a flat bone beside a mirrored one': (k, scale) => {
+        const { mesh, bones } = armed(material, k);
+        bones[0].setScale(...scale);
+        bones[1].setScale(...mirrors['along x']);
+        return mesh;
+      },
+      'a figure pressed flat': (k, scale) => {
+        const holder = new W.Object3D().setScale(...scale);
+        holder.addChild(armed(material, k).mesh.setQuaternion(...turn(k, 0.4)));
+        return holder;
+      },
+      'a flat member of a crowd beside a mirrored one': (k, scale) => {
+        const { mesh } = armed(material, k),
+          crowd = W.createSkinnedInstancedMesh3D(
+            sheet,
+            material,
+            own(W.bakeAnimationTexture3D(mesh, mesh, [rest], { fps: 2 })),
+            2
+          );
+        crowd.setTransformAt(0, [0, 0, 0], turn(k, 0.4), scale);
+        crowd.setTransformAt(1, [0, 0, -40], TURN, mirrors['along x']);
+        return crowd;
+      }
+    }))
+      await compare([name + ' that rests turned', side].join(', '), shown(pose, thin), shown(pose, least));
   }
 
   const wire = own(W.createUnlitMaterial3D({ color: 0xffffff, wireframe: true, toneMapped: false })),
