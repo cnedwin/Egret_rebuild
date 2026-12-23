@@ -797,6 +797,25 @@ const coin = ui.picture({ in: root, x: 360, y: 400, picture: 'coin', anchor: [24
 coin.own(() => turning.stop()); // 硬币没了，它也停
 ```
 
+从旁边滑进来的部件，用它自己的 `anchorOffsetX` 或 `anchorOffsetY` 来动：从偏开一段动到 0。盒子不看这两个值，所以旁边的部件不会跟着动；动到一半盒子重新排了一次，部件最后仍停在该在的地方。部件的位置只看 `anchor`：
+
+```ts
+// 列表的各行一个接一个浮上来。
+const rows = ui.box({ in: root, left: 40, right: 40, top: 500, layout: 'column', gap: 12 }),
+  names = ['Hedgehog', 'Fox', 'Badger'].map(text => ui.label({ in: rows, size: 28, text }));
+void ui
+  .motion(
+    names.map((name, i) => {
+      name.alpha = 0;
+      name.anchorOffsetY = -40;
+      return [name, [{ wait: i * 0.06 }, { to: { alpha: 1, anchorOffsetY: 0 }, seconds: 0.25, ease: 'cubicOut' }]];
+    })
+  )
+  .play();
+```
+
+盒子里的东西随盒子一起结束：别的部件，还有游戏自己的精灵，例如 `game.sprite`、`game.text` 建的。要留下的，先从盒子里拿出来。
+
 ## 触摸怎么算
 
 - **点中**是手指按在控件上，又在它上面抬起。中间可以滑出去再滑回来。在别处抬起不算，来电之类被系统打断的也不算。
@@ -839,7 +858,7 @@ coin.own(() => turning.stop()); // 硬币没了，它也停
 | --- | --- |
 | `horizontalCenter`、`verticalCenter` | `centerX`、`centerY` |
 | `percentWidth`、`width="50%"` | `width: '50%'` |
-| `anchorOffsetX`、`anchorOffsetY` | `anchor: [x, y]` |
+| `anchorOffsetX`、`anchorOffsetY` | `anchor: [x, y]`。直接写在部件上，是把它临时挪开，动画就这样用 |
 | `includeInLayout="false"` | `loose: true` |
 | `includeIn="a"` | `visible` 加 `collapse: true`，在 `show` 里切换 |
 | `touchThrough="false"` 的容器 | `solid: true`。盒子本来就让触摸透过去，和 `touchThrough="true"` 一样 |

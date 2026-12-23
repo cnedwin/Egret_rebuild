@@ -797,6 +797,25 @@ const coin = ui.picture({ in: root, x: 360, y: 400, picture: 'coin', anchor: [24
 coin.own(() => turning.stop()); // it ends with the coin
 ```
 
+A part that comes from the side is moved by its `anchorOffsetX` or `anchorOffsetY`, from some way off to nothing. No box goes by these two: the neighbours stay, and a box that is arranged in the middle of the motion leaves the part where it ends. The place of a part is that of `anchor`:
+
+```ts
+// The rows of a list rise into place one after another.
+const rows = ui.box({ in: root, left: 40, right: 40, top: 500, layout: 'column', gap: 12 }),
+  names = ['Hedgehog', 'Fox', 'Badger'].map(text => ui.label({ in: rows, size: 28, text }));
+void ui
+  .motion(
+    names.map((name, i) => {
+      name.alpha = 0;
+      name.anchorOffsetY = -40;
+      return [name, [{ wait: i * 0.06 }, { to: { alpha: 1, anchorOffsetY: 0 }, seconds: 0.25, ease: 'cubicOut' }]];
+    })
+  )
+  .play();
+```
+
+What a box holds ends with it: other parts, and sprites of the game such as those of `game.sprite` or `game.text`. Take a sprite out first where it should stay.
+
 ## How touches are read
 
 - **A tap** is a finger that comes down on a control and is lifted over it. In between it may leave and come back. Lifted elsewhere it is no tap, and neither is one that the system takes away, as when a call comes in.
@@ -839,7 +858,7 @@ coin.own(() => turning.stop()); // it ends with the coin
 | --- | --- |
 | `horizontalCenter`, `verticalCenter` | `centerX`, `centerY` |
 | `percentWidth`, `width="50%"` | `width: '50%'` |
-| `anchorOffsetX`, `anchorOffsetY` | `anchor: [x, y]` |
+| `anchorOffsetX`, `anchorOffsetY` | `anchor: [x, y]`. Written on the part itself they move it aside, as a motion does |
 | `includeInLayout="false"` | `loose: true` |
 | `includeIn="a"` | `visible` with `collapse: true`, changed in `show` |
 | A group with `touchThrough="false"` | `solid: true`. A box lets touches through, as `touchThrough="true"` does |

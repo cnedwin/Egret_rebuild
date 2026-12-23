@@ -4,6 +4,7 @@
 import type { DisplayObject, Sprite } from '@egret/engine';
 import { edgesOf, measureLayout, placeLayout, type SkinLayout, type Things } from './layout.js';
 import {
+  endForeign,
   lengthIn,
   merge,
   SkinPart,
@@ -135,6 +136,7 @@ export class SkinBox extends SkinPart {
   /** Ends everything in it. */
   clear(): void {
     this.together(() => {
+      endForeign(this);
       for (let i = this.numChildren - 1; i >= 0; i--) this.getChildAt(i).dispose();
     });
   }

@@ -6,7 +6,7 @@ import type { DisplayObject } from '@egret/engine';
 import { SkinBox, type SkinBoxOptions, type SkinNatural } from './box.js';
 import type { SkinAmong, SkinPressState, Skin } from './button.js';
 import { edgesOf, measureLayout, placeLayout, type SkinLayout, type Spot, type Things } from './layout.js';
-import { merge, within, type SkinPart, type SkinPlace, type SkinSize } from './part.js';
+import { merge, SkinPart, within, type SkinPlace, type SkinSize } from './part.js';
 import { SkinScroll } from './scroll.js';
 import { whenTaken } from './touch.js';
 import type { SkinUi } from './ui.js';
@@ -485,8 +485,11 @@ export class SkinList<
   private cornerIn(area: SkinScroll | undefined): [x: number, y: number] {
     let [x, y] = [0, 0];
     for (let on: DisplayObject | undefined = this; on !== undefined && on !== area?.content; on = on.parent) {
-      x += on.x - on.anchorOffsetX * on.scaleX;
-      y += on.y - on.anchorOffsetY * on.scaleY;
+      // Where a box has put it, also while a motion holds it aside.
+      const corner =
+        on instanceof SkinPart ? on.frame() : { x: -on.anchorOffsetX * on.scaleX, y: -on.anchorOffsetY * on.scaleY };
+      x += on.x + corner.x;
+      y += on.y + corner.y;
     }
     return [x, y];
   }

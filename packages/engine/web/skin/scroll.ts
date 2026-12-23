@@ -184,10 +184,10 @@ export class SkinScrollBar extends SkinBox {
       place = at <= 0 ? 0 : at >= most ? length - size : ((length - own) * at) / most;
     if (this.vertical) {
       thumb.fit(undefined, size);
-      thumb.moveTo(thumb.x - thumb.anchorOffsetX, place);
+      thumb.moveTo(thumb.x + thumb.frame().x, place);
     } else {
       thumb.fit(size);
-      thumb.moveTo(place, thumb.y - thumb.anchorOffsetY);
+      thumb.moveTo(place, thumb.y + thumb.frame().y);
     }
   }
 }

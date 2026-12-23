@@ -2,7 +2,7 @@
 // What stands in a box: a sprite that knows how large it is and where it wants to be. The boxes around it place it, and
 // place it again whenever it, or they, change size.
 import type { PlayGame } from '../play/BrowserPlay.js';
-import { Sprite, Stage } from '@egret/engine';
+import { DisplayObjectContainer, Sprite, Stage, type DisplayObject } from '@egret/engine';
 import type { SkinMeasureText } from './text.js';
 import type { Time } from './moves.js';
 
@@ -148,6 +148,19 @@ export const said = <Options extends object>(
   Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)) as {
     [Key in keyof Options]: Exclude<Options[Key], undefined>;
   };
+
+/**
+ * Ends what a part holds that is no part. A sprite of `game.sprite` belongs to the scope of the game, so a container only
+ * takes it out when it ends: what moved the sprite would go on, and reach for parts that are gone.
+ */
+export function endForeign(from: DisplayObjectContainer): void {
+  for (let i = from.numChildren; i-- > 0; ) {
+    const child: DisplayObject = from.getChildAt(i);
+    if (child instanceof SkinPart) continue;
+    if (child instanceof DisplayObjectContainer) endForeign(child);
+    child.dispose();
+  }
+}
 
 /** A sprite with a place in a box. Every piece of the interface is one, so it moves, fades and is tweened like any sprite. */
 export abstract class SkinPart extends Sprite {
@@ -385,11 +398,16 @@ export abstract class SkinPart extends Sprite {
     const { scaleX, scaleY, rotation, skewX, skewY } = this;
     return Math.abs(scaleX) === 1 && Math.abs(scaleY) === 1 && rotation === 0 && skewX === 0 && skewY === 0;
   }
-  /** The room it takes as it is scaled and turned, from its point. */
+  /**
+   * The room it takes as it is scaled and turned, from its point. The point is that of `anchor`. An `anchorOffsetX` that
+   * is written by itself moves the part aside for the time being, and no box goes by it: arranged again in the middle of
+   * a motion, the part still ends where it belongs.
+   */
   frame({ width, height }: SkinSize = this.area): { x: number; y: number; width: number; height: number } {
-    const { anchorOffsetX, anchorOffsetY, scaleX, scaleY, rotation, skewX, skewY } = this,
-      left = -anchorOffsetX * scaleX,
-      top = -anchorOffsetY * scaleY,
+    const { scaleX, scaleY, rotation, skewX, skewY } = this,
+      [across, down] = this.spot.anchor ?? [0, 0],
+      left = -across * scaleX,
+      top = -down * scaleY,
       wide = width * scaleX,
       high = height * scaleY;
     if (rotation === 0 && skewX === 0 && skewY === 0)
@@ -505,6 +523,7 @@ export abstract class SkinPart extends Sprite {
   override dispose(): void {
     const { parent } = this;
     for (let end = this.#ends.pop(); end !== undefined; end = this.#ends.pop()) end();
+    if (!this.isDisposed) endForeign(this);
     super.dispose();
     if (parent instanceof SkinPart && !parent.isDisposed) parent.childChanged(this);
   }

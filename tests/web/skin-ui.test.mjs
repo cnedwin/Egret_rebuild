@@ -1140,6 +1140,73 @@ test('SK35 the round corners of a shape fade over one pixel of the canvas', asyn
     close([x, width], [-0.25, 60.5]);
   }));
 
+test('SK36 a part that a motion holds aside ends where it belongs, however often its box is arranged meanwhile', async () =>
+  fixture(async ({ ui, root, pass }) => {
+    const area = ui.scroll({ in: root, width: 300, height: 200 }),
+      list = ui.list({
+        ...{ in: area, width: '100%', items: [1, 2, 3] },
+        item: (ui, root) => {
+          root.natural({ minWidth: 100, minHeight: 50 });
+          return { update() {} };
+        }
+      });
+    pass(FRAME);
+    const row = list.row(1),
+      place = [row.x, row.y];
+    row.anchorOffsetY = -90;
+    assert.deepEqual([row.x, row.y], place, 'it is moved aside from its place');
+    list.refresh();
+    pass(FRAME);
+    assert.deepEqual([row.x, row.y], place);
+    // The point that a part is placed by is that of `anchor`, whatever a motion makes of the offset.
+    const box = ui.box({ in: root, width: 400, height: 300 }),
+      part = ui.shape({ in: box, right: 0, centerY: 0, width: 100, height: 50, anchor: [50, 25] });
+    assert.deepEqual([part.x, part.y, part.anchorOffsetX], [350, 150, 50]);
+    part.anchorOffsetX = 210;
+    box.place({ width: 500 });
+    assert.deepEqual([part.x, part.y], [450, 150]);
+    part.anchorOffsetX = 50;
+    part.scaleX = 2;
+    assert.deepEqual([part.x, part.y], [400, 150]);
+    // The rows in sight are those that are seen once the area is back in its place.
+    const page = ui.box({ in: root, width: 300, height: 100 }),
+      inner = ui.scroll({ in: page, width: 300, height: 100 }),
+      long = ui.list({
+        ...{ in: inner, width: '100%', items: Array.from({ length: 40 }, (_, i) => i) },
+        item: (ui, root) => {
+          root.natural({ minWidth: 100, minHeight: 50 });
+          return { update() {} };
+        }
+      });
+    pass(FRAME);
+    long.anchorOffsetY = 400;
+    long.refresh();
+    pass(FRAME);
+    long.anchorOffsetY = 0;
+    assert.ok([0, 1].every(index => long.row(index) !== undefined));
+  }));
+
+test('SK37 what a box holds ends with it, whoever made it', async () =>
+  fixture(async ({ game, ui, root }) => {
+    // As `game.sprite` makes them: they belong to the scope of the game.
+    const sprite = into => into.addChild(game.scope.use(new Sprite())),
+      box = ui.box({ in: root }),
+      [direct, plain, part] = [sprite(box), box.addChild(new Sprite()), ui.box({ in: box })],
+      all = [direct, sprite(direct), sprite(plain), sprite(part), ui.shape({ in: sprite(part), width: 5, height: 5 })],
+      moved = sprite(box);
+    root.addChild(moved);
+    box.dispose();
+    assert.deepEqual(
+      all.map(one => one.isDisposed),
+      all.map(() => true)
+    );
+    assert.equal(moved.isDisposed, false, 'what was taken elsewhere before stays');
+    const other = ui.box({ in: root }),
+      inside = sprite(other.addChild(new Sprite()));
+    other.clear();
+    assert.equal(inside.isDisposed, true, 'and one that is cleared ends what it held');
+  }));
+
 test('SK27 a strict consumer compiles, and the entry is part of the kit alone', async () => {
   const { entryMap } = await import('../../tools/entry-map.mjs');
   const { includes } = entryMap(),
