@@ -189,7 +189,7 @@ function openProgram({ ts }, project) {
   const isOwn = source =>
     !source.isDeclarationFile &&
     isWithin(owner, source.fileName) &&
-    !/\/(?:libs|node_modules|bin-debug|bin-release|scripts|template)\//.test('/' + key(source.fileName));
+    !/^(?:libs|node_modules|bin-debug|bin-release|scripts|template)\//.test(key(source.fileName));
   const own = program.getSourceFiles().filter(isOwn),
     ownFiles = new Set(own);
 

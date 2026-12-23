@@ -27,7 +27,7 @@ const notDelivered = new Set([
   'egretProperties.json',
   'wingProperties.json'
 ]);
-const litter = /^(?:\.|Thumbs\.db$|desktop\.ini$)/i;
+export const litter = /^(?:\.|Thumbs\.db$|desktop\.ini$)/i;
 /** What version control keeps in the folders of a project. */
 const history = /^\.(?:git|svn|hg)$/i;
 export const external = key => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(key);

@@ -237,7 +237,8 @@ test('a file that no list and no code names is left behind and told, and one tha
       'resource/default.res.json': list([
         { name: 'lamp_png', type: 'image', url: 'assets/lamp.png' },
         { name: 'lost_png', type: 'image', url: 'assets/lost.png' },
-        { name: 'far_png', type: 'image', url: 'https://example.com/far.png' }
+        { name: 'far_png', type: 'image', url: 'https://example.com/far.png' },
+        { name: 'nowhere_json', type: 'json' }
       ])
     },
     { mentions: "RES.getResByUrl('resource/assets/named.png', this.onPicture, this);" }
@@ -249,6 +250,67 @@ test('a file that no list and no code names is left behind and told, and one tha
   assert.deepEqual(assets.left, ['resource/assets/forgotten.png']);
   assert.match(problems.join('\n'), /lost_png: resource\/assets\/lost\.png is not in the project/);
   assert.match(problems.join('\n'), /another server.*far_png/);
+  assert.match(problems.join('\n'), /default\.res\.json gives no address for nowhere_json/);
+});
+
+test('files whose names the game puts together, or only its data writes, come along with what these name', async t => {
+  const { assets } = await bring(
+    t,
+    {
+      'resource/level/1.json': { ground: 'moss.png', rows: [[1, 2]] },
+      'resource/level/2.json': { ground: 'none', rows: [[3]] },
+      'resource/ground/moss.png': draw(['bb']),
+      'resource/ground/sand.png': draw(['cc']),
+      'resource/goods/oil.png': draw(['ab']),
+      'resource/sound/ring_1.mp3': 'a bell',
+      'resource/sound/ring_2.mp3': 'another',
+      'resource/sound/rain.mp3': 'never heard',
+      'resource/sound/.DS_Store': 'what the Finder keeps',
+      'resource/config/goods.json': [{ id: 1, picture: 'goods/oil.png' }],
+      'resource/default.res.json': list([{ name: 'goods_json', type: 'json', url: 'config/goods.json' }])
+    },
+    { mentions: "RES.getResByUrl('resource/level/' + id + '.json', open, this); play(`resource/sound/ring_${n}.mp3`);" }
+  );
+  assert.deepEqual(
+    assets.slots.map(slot => slot.id),
+    ['oil_png', '1_json', '2_json', 'ring_1_mp3', 'ring_2_mp3', 'moss_png']
+  );
+  // Nothing in the game leads to these.
+  assert.deepEqual(assets.left, ['resource/ground/sand.png', 'resource/sound/rain.mp3']);
+});
+
+test('files of one name in several folders, and one file under two names, each have a slot of their own', async t => {
+  const { out, assets } = await bring(
+    t,
+    {
+      'resource/map/1/ground.png': draw(['ab']),
+      'resource/map/2/ground.png': draw(['ba']),
+      'resource/assets/lamp.png': draw(['aa']),
+      'resource/skins/lamp.png': draw(['bb']),
+      'resource/sound/ring.mp3': 'a bell',
+      'resource/default.res.json': list([
+        { name: 'lamp_png', type: 'image', url: 'assets/lamp.png' },
+        { name: 'ring_mp3', type: 'sound', url: 'sound/ring.mp3' },
+        { name: 'open_mp3', type: 'sound', url: 'sound/ring.mp3' }
+      ])
+    },
+    { mentions: "'resource/map/' + id + '/ground.png'", wanted: ['resource/skins/lamp.png'] }
+  );
+  const content = Object.fromEntries(
+    assets.slots.map(({ id, file }) => {
+      const at = path.join(out, file);
+      return [id, file.endsWith('.png') ? lettersOf(at)[0] : fs.readFileSync(at, 'utf8')];
+    })
+  );
+  assert.deepEqual(content, {
+    lamp_png: 'aa',
+    resource_skins_lamp_png: 'bb',
+    ring_mp3: 'a bell',
+    open_mp3: 'a bell',
+    ground_png: 'ab',
+    resource_map_2_ground_png: 'ba'
+  });
+  assert.equal(assets.slots.length, 6);
 });
 
 test('a sheet that does not fit its picture is told with the parts that it lacks', async t => {
@@ -287,7 +349,10 @@ test('fonts, films and plain data keep their pictures and numbers, by the names 
       { name: 'notes_txt', type: 'text', url: 'config/notes.txt' }
     ])
   });
-  assert.deepEqual(assets.fonts, { digits_fnt: { picture: 'digits_png', data: fnt } });
+  const digit = { x: 0, y: 0, w: 4, h: 2, offX: 0, offY: 0, sourceW: 4, sourceH: 2 };
+  assert.deepEqual(assets.fonts, {
+    digits_fnt: { picture: 'digits_png', data: { file: 'digits.png', frames: { 0: digit } } }
+  });
   assert.deepEqual(assets.clips, { glow_json: { picture: 'glow_png', ...film } });
   assert.deepEqual(assets.data, [
     { name: 'lamps_json', value: [{ id: 1, name: 'Dusk' }], from: 'resource/config/lamps.json' }
@@ -296,16 +361,53 @@ test('fonts, films and plain data keep their pictures and numbers, by the names 
   assert.equal(resources.items.get('digits_fnt').holds, 'font');
 });
 
+test('a bitmap font stands as Egret 5 showed it, whatever else its file says of lines and pairs', async t => {
+  const text = [
+      'info face="digits" size=8',
+      'common lineHeight=40 base=30 scaleW=8 scaleH=4 pages=1',
+      'page id=0 file="big digits.png?v=2"',
+      'chars count=3',
+      'char id=-1 x=0 y=0 width=4 height=2 xoffset=0 yoffset=0 xadvance=4 page=0 chnl=15',
+      'char id=49 x=0 y=0 width=4 height=2 xoffset=1.6 yoffset=3 xadvance=9 page=0 chnl=15',
+      'char id=50 x=4 y=0 width=4 height=4 xoffset=0 yoffset=0 xadvance=0 page=0 chnl=15',
+      'kernings count=1',
+      'kerning first=49 second=50 amount=-3'
+    ].join('\n'),
+    frame = { x: 0, y: 0, w: 4, h: 4 };
+  const { assets, problems } = await bring(t, {
+    'resource/font/digits.fnt': text,
+    'resource/font/big digits.png': draw(['aabbaabb', 'aabbaabb', '....aabb', '....aabb']),
+    'resource/font/signs.fnt': JSON.stringify({ file: 'signs.png', frames: { '+': frame, plus: frame } }),
+    'resource/font/signs.png': draw(['aaaa', 'aaaa', 'aaaa', 'aaaa']),
+    'resource/default.res.json': list([
+      { name: 'digits_fnt', type: 'font', url: 'font/digits.fnt' },
+      { name: 'signs_fnt', type: 'font', url: 'font/signs.fnt' }
+    ])
+  });
+  assert.deepEqual(problems, []);
+  // A line is as high as its tallest character, and a character as wide as it says, or as its picture.
+  assert.deepEqual(assets.fonts.digits_fnt.data.frames, {
+    1: { x: 0, y: 0, w: 4, h: 2, offX: 1, offY: 3, sourceW: 9, sourceH: 5 },
+    2: { x: 4, y: 0, w: 4, h: 4, offX: 0, offY: 0, sourceW: 4, sourceH: 4 }
+  });
+  assert.deepEqual(assets.fonts.signs_fnt.data, { file: 'signs.png', frames: { '+': frame } });
+});
+
 test('the addresses of a list are read from the folder that the game loads it with, which may lie above it', async t => {
   const { assets, resources, problems } = await bring(t, {
     'resource/assets/lamp.png': draw(['ab']),
+    'resource/assets/ui.png': draw(['ba']),
+    'resource/assets/ui.json': { file: 'ui.png?v=3', frames: { oil_png: { x: 0, y: 0, w: 2, h: 1 } } },
     'resource/stall/stall.res.json': list(
-      [{ name: 'lamp_png', type: 'image', url: 'assets/lamp.png?v=3' }],
+      [
+        { name: 'lamp_png', type: 'image', url: 'assets/lamp.png?v=3' },
+        { name: 'ui_json', type: 'sheet', url: 'assets/ui.json?v=3' }
+      ],
       [{ name: 'preload', keys: 'lamp_png,,ghost' }]
     )
   });
   assert.deepEqual(problems, []);
-  assert.deepEqual([resources.lists[0].base, assets.slots.length], ['resource', 1]);
+  assert.deepEqual([resources.lists[0].base, assets.slots.length], ['resource', 2]);
   assert.deepEqual(resources.lists[0].groups, [{ name: 'preload', keys: ['lamp_png', 'ghost'] }]);
 });
 
@@ -449,6 +551,38 @@ test('a skeleton that lacks its atlas or its picture is told, and the others com
   assert.equal(problems.length, 3);
   for (const [index, folder] of ['one', 'two', 'three'].entries())
     assert.match(problems[index], new RegExp(`${folder}/moth`));
+});
+
+test('an atlas that does not say its size is as large as its picture', async t => {
+  const { width, height, ...plain } = wings,
+    { actors, problems } = await bring(t, {
+      'resource/bones/moth_ske.json': moth(),
+      'resource/bones/moth_tex.json': plain,
+      'resource/bones/moth_tex.png': sheet,
+      'resource/default.res.json': list(
+        ['ske', 'tex'].map(kind => ({ name: `moth_${kind}`, type: 'json', url: `bones/moth_${kind}.json` }))
+      )
+    });
+  assert.deepEqual([actors.length, problems], [1, []]);
+});
+
+test('atlases whose skeletons cannot be read are told, for neither they nor their pictures come along', async t => {
+  const { assets, problems } = await bring(t, {
+    'resource/bones/moth_ske.dbbin': 'a skeleton in the binary form',
+    'resource/bones/moth_tex.json': wings,
+    'resource/bones/moth_tex.png': sheet,
+    'resource/default.res.json': list([
+      { name: 'moth_ske', type: 'bin', url: 'bones/moth_ske.dbbin' },
+      { name: 'moth_tex', type: 'json', url: 'bones/moth_tex.json' },
+      { name: 'moth_png', type: 'image', url: 'bones/moth_tex.png' }
+    ])
+  });
+  assert.deepEqual(
+    assets.slots.map(slot => slot.id),
+    ['moth_ske']
+  );
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^1 atlases .*: resource\/bones\/moth_tex\.json\./);
 });
 
 test('words that may name a picture which the game drew itself are found in code and data, and known ones are left out', () => {

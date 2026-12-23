@@ -104,10 +104,15 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
     }
     return undefined;
   };
-  /** The library that gave the page a name, or nothing. */
+  /** The libraries by the names that they give to the page. */
+  const givers = new Map([...libraries.values()].flatMap(home => [...(home.names ?? [])].map(name => [name, home])));
+  /** The library that gave the page a name, or nothing. That name may be declared elsewhere than beside the library. */
   const libraryOf = symbol => {
     const [declaration] = symbol?.declarations ?? [],
-      home = declaration && libraries.get(path.resolve(declaration.getSourceFile().fileName));
+      home =
+        declaration &&
+        (libraries.get(path.resolve(declaration.getSourceFile().fileName)) ??
+          (isTold(declaration) || (isOurs(declaration) && !homeOf(symbol)) ? givers.get(symbol.name) : undefined));
     if (!home) return undefined;
     const outer = ts.isVariableDeclaration(declaration) ? declaration.parent.parent : declaration;
     // The declarations of a library may be a module: that itself stands in nothing.
@@ -125,16 +130,17 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
    * looked for, so such a use asks `window` as well.
    */
   const hangs = new Set(),
-    isHung = symbol =>
-      hangs.has(symbol?.name) &&
-      Boolean(symbol.declarations?.length) &&
+    /** Whether the game only declares a variable: then it is one that the page has. */
+    isOfPage = symbol =>
+      Boolean(symbol?.declarations?.length) &&
       symbol.declarations.every(
         one =>
           ts.isVariableDeclaration(one) &&
           isAmbient(one.parent.parent) &&
           ts.isSourceFile(one.parent.parent.parent) &&
           (isOurs(one) || isTold(one))
-      );
+      ),
+    isHung = symbol => hangs.has(symbol?.name) && isOfPage(symbol);
   for (const source of sources)
     (function look(node) {
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
@@ -156,6 +162,8 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
           !checker.getSymbolAtLocation(holder)?.declarations?.some(isOurs)
         )
           hangs.add(name.text);
+        // A script sets a variable of the page by its bare name, which no module can.
+        if (ts.isIdentifier(left) && isOfPage(checker.getSymbolAtLocation(left))) hangs.add(left.text);
       }
       ts.forEachChild(node, look);
     })(source);
@@ -240,6 +248,17 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
 
   const made = [];
   for (const source of sources) {
+    // A source that is a module already, and says by itself what it takes from others, stays as it is.
+    const asked = source.statements.flatMap(one => one.moduleSpecifier ?? []);
+    if (asked.length) {
+      const homes = asked.map(one => checker.getSymbolAtLocation(one)?.valueDeclaration);
+      made.push({
+        ...{ file: pathOf(source), from: source.fileName, text: source.text.replace(/\r\n?/g, '\n'), already: true },
+        ...{ engine: [], told: [], hung: [], objects: [], needs: [], early: [], libraries: [] },
+        uses: homes.filter(one => one && files.has(path.resolve(one.fileName))).map(pathOf)
+      });
+      continue;
+    }
     const text = source.text,
       edits = [],
       imports = new Map(),
@@ -308,7 +327,8 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
       return true;
     };
     let decorated = false;
-    const early = new Set(),
+    const objects = [],
+      early = new Set(),
       values = new Set(),
       wholes = new Map(),
       borrowed = new Map(),
@@ -320,14 +340,25 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
       // A library that is a module says itself what the page calls it.
       const said = checker.getSymbolAtLocation(node),
         one = said?.declarations?.some(ts.isNamespaceExportDeclaration) ? said : symbol,
-        { name } = one,
-        home = libraryOf(one);
+        name = one?.name ?? node.text,
+        // What nobody declares is still what the page had under that name.
+        home = one ? libraryOf(one) : givers.get(name);
       if (!home) return false;
       if (home.file === undefined) engine.push({ name, line: lineOf(node.getStart(source)) });
       else {
         const names = borrowed.get(home.file) ?? borrowed.set(home.file, new Map()).get(home.file);
         names.set(name, names.get(name) || !isType(node));
       }
+      return true;
+    };
+    /** Notes a namespace that is used as an object, for there is none any more, and where its members stand. */
+    const lose = (node, symbol) => {
+      if (!spaces.has(symbol) || isType(node)) return false;
+      objects.push({
+        name: checker.getFullyQualifiedName(symbol),
+        line: lineOf(node.getStart(source)),
+        files: symbol.declarations.map(one => files.get(path.resolve(one.getSourceFile().fileName))).filter(Boolean)
+      });
       return true;
     };
     /** Notes the declarations of the game's own in which a name is told. */
@@ -429,7 +460,8 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
             return;
           }
           if (first && spaces.has(first)) {
-            let thing = isThing(first) ? [at, at] : undefined;
+            let thing = isThing(first) ? [at, at] : undefined,
+              space = first;
             for (const one of chain) {
               const name = ts.isQualifiedName(one) ? one.right : one.name,
                 symbol = real(checker.getSymbolAtLocation(name));
@@ -437,17 +469,19 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
                 return void replace(one.getStart(source), one.getEnd(), wholeName(symbol, one));
               if (symbol && spaces.has(symbol)) {
                 thing = isThing(symbol) ? [one, name] : undefined;
+                space = symbol;
                 continue;
               }
               if (use(one, name)) return;
+              space = undefined;
               break;
             }
-            if (thing && use(...thing)) return;
+            if ((thing && use(...thing)) || lose(node, space)) return;
           }
           if (ENGINE.has(at.text) && !(first?.declarations?.length && first.declarations.every(isOurs))) {
             const whole = chain.at(-1).getText(source).replace(/\s+/g, '');
             engine.push({ name: whole.split('.').slice(0, 3).join('.'), line: lineOf(at.getStart(source)) });
-          } else if (first && !spaces.has(first) && !borrow(at, first)) outer(at, first);
+          } else if (!spaces.has(first) && !borrow(at, first)) outer(at, first);
         }
       } else if (ts.isIdentifier(node)) {
         const { parent } = node,
@@ -478,7 +512,7 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
         } else if (symbol && elsewhere(symbol)) {
           const name = wholeName(symbol, node);
           if (name !== node.text) replace(node.getStart(source), node.getEnd(), name);
-        } else if (!use(node, node) && symbol && !borrow(node, symbol)) outer(node, symbol);
+        } else if (!use(node, node) && !lose(node, symbol) && !borrow(node, symbol)) outer(node, symbol);
         return;
       }
       decorated ||= ts.isDecorator(node);
@@ -536,6 +570,13 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
           ts.isVariableStatement(node);
         if (names && !exported(node) && !isAmbient(node))
           replace(node.getStart(source), node.getStart(source), 'export ');
+        // What a namespace exports is its own, though it only says the type of it.
+        if (ts.isVariableStatement(node) && exported(node) && isAmbient(node))
+          replace(
+            node.modifiers.find(one => one.kind === ts.SyntaxKind.DeclareKeyword).getStart(source),
+            node.declarationList.declarations[0].getStart(source),
+            'let '
+          );
         acts ||=
           ts.isExpressionStatement(node) ||
           ts.isIfStatement(node) ||
@@ -638,6 +679,7 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
       engine,
       told: [...told],
       hung: [...hung],
+      objects,
       decorated,
       acts,
       uses: [...new Set([...imports.keys(), ...[...wholes.keys()].map(symbol => whole.get(symbol))])].map(pathOf),
@@ -656,22 +698,24 @@ export function toModules({ ts, program, files, libraries = new Map() }) {
 }
 
 /**
- * A field that only said its type was nothing in the older scripts. In a module it is made empty once the class before it
- * is done, over what that one put there. `declare` keeps such a field out of it.
+ * A field that only said its type was nothing in the older scripts. In a module it is there and empty, and over what the
+ * class before it put there. `declare` keeps such a field out of it.
  */
 export function quietFields(ts, text) {
   const source = ts.createSourceFile('kept.ts', text, ts.ScriptTarget.Latest, true),
-    { StaticKeyword, AbstractKeyword, DeclareKeyword, ExtendsKeyword } = ts.SyntaxKind,
-    places = [];
+    { StaticKeyword, AbstractKeyword, DeclareKeyword } = ts.SyntaxKind,
+    has = (node, ...kinds) => node.modifiers?.some(one => kinds.includes(one.kind)),
+    edits = [];
   (function look(node) {
-    if (
-      ts.isPropertyDeclaration(node) &&
-      !node.initializer &&
-      node.parent.heritageClauses?.some(one => one.token === ExtendsKeyword) &&
-      !node.modifiers?.some(one => [StaticKeyword, AbstractKeyword, DeclareKeyword].includes(one.kind))
-    )
-      places.push(node.name.getStart(source));
+    // What is declared says nothing but types already.
+    if (has(node, DeclareKeyword)) return;
+    if (ts.isPropertyDeclaration(node) && !node.initializer && !has(node, StaticKeyword, AbstractKeyword)) {
+      const { name, exclamationToken: mark } = node;
+      edits.push([name.getStart(source), name.getStart(source), 'declare ']);
+      // `!` promises what `declare` leaves open, and may not stand beside it.
+      if (mark) edits.push([mark.getStart(source), mark.getEnd(), '']);
+    }
     ts.forEachChild(node, look);
   })(source);
-  return places.reduceRight((made, at) => `${made.slice(0, at)}declare ${made.slice(at)}`, text);
+  return edits.reduceRight((made, [from, to, words]) => made.slice(0, from) + words + made.slice(to), text);
 }

@@ -174,6 +174,17 @@ test(
   }
 );
 
+test('a folder of `src` may be called like one beside it, and its sources are read all the same', compiles, async t => {
+  const { 'src/Score.ts': score, ...others } = project,
+    source = folder(t, { ...others, 'src/libs/Score.ts': score, 'libs/Other.ts': 'class Other { }\n' }),
+    out = path.join(folder(t), 'study');
+  await studyProject({ source, out, typescript: compiler });
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')).units.map(one => one.id),
+    ['src/Main.ts', 'src/libs/Score.ts']
+  );
+});
+
 test('a ledger to fill in leaves out what only fits the engine to a platform', () => {
   const { units } = blankLedger([
     {

@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { filesUnder, isFile, readClassicProject } from '../classic-project.mjs';
+import { deliveredFiles, filesUnder, isFile, isFolder, readClassicProject } from '../classic-project.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
 import { takeAssets } from './assets.mjs';
@@ -101,16 +101,20 @@ function openProgram(ts, project) {
     ...parsed.options,
     ...{ noEmit: true, skipLibCheck: true, allowJs: false, types: [], outDir: undefined, outFile: undefined }
   });
-  const own = program
-    .getSourceFiles()
-    .filter(one => !one.isDeclarationFile)
-    .map(one => path.resolve(one.fileName))
-    .filter(
+  const sources = program
+      .getSourceFiles()
+      .filter(one => !one.isDeclarationFile)
+      .map(one => path.resolve(one.fileName)),
+    isInside = one => one.startsWith(owner + path.sep);
+  return {
+    program,
+    own: sources.filter(
       one =>
-        one.startsWith(owner + path.sep) &&
-        !/\/(?:libs|node_modules|bin-debug|bin-release|scripts|template)\//.test('/' + posix(path.relative(owner, one)))
-    );
-  return { program, own };
+        isInside(one) &&
+        !/^(?:libs|node_modules|bin-debug|bin-release|scripts|template)\//.test(posix(path.relative(owner, one)))
+    ),
+    outside: sources.filter(one => !isInside(one))
+  };
 }
 
 /** Each script library of the project as a module of its own in `src/sdk`. */
@@ -180,7 +184,8 @@ function takeLibraries({ ts, program, project, write, say, problems }) {
     if (said.length) write(`src/sdk/${id}.d.ts`, said.join('\n'));
     before.push(id);
     const home = { file: `src/sdk/${id}.js`, names: new Set(names) };
-    for (const file of beside) byDeclaration.set(path.resolve(file), home);
+    // One without declarations beside it is known by its script.
+    for (const file of beside.length ? beside : list.map(one => one.from)) byDeclaration.set(path.resolve(file), home);
     libraries.push({ name, from: posix(path.relative(project.owner, list[0].from)), file: home.file, names });
   }
   return { libraries, byDeclaration };
@@ -358,7 +363,7 @@ async function begin(options, out) {
       'The sources are read with TypeScript 5. Run `npm install --save-dev typescript@5.9.3`, or pass --typescript with an installed package.'
     );
   const { ts } = compiler,
-    { program, own } = openProgram(ts, project),
+    { program, own, outside } = openProgram(ts, project),
     sources = new Map(own.map(file => [file, posix(path.relative(owner, file))])),
     // What a page leaves out, the engine says. What a script puts together is known only from the page that ran.
     written = project.page?.settings ?? {},
@@ -409,6 +414,17 @@ async function begin(options, out) {
   const resources = readResources(owner),
     { skins, nameOf, themeOf } = readSkins(owner, problems);
   problems.push(...resources.problems);
+  /** The first of many names, for a line that tells of them. */
+  const firstOf = names => names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '');
+  if (outside.length) {
+    const names = firstOf(outside.map(file => posix(path.relative(owner, file))));
+    problems.push(
+      say(
+        `\`tsconfig.json\` takes in ${outside.length} sources from outside the project, which were not read: ${names}. Put them into \`src\` of the original and begin anew, or write them anew by hand.`,
+        `\`tsconfig.json\` 还引入了工程外面的 ${outside.length} 份源码，这里没有读：${names}。请把它们放进原工程的 \`src\` 再重新开始，或者照着手写。`
+      )
+    );
+  }
   const mentions = [...own.map(readText), ...[...skins.values()].map(skin => JSON.stringify(skin)), html].join('\n');
   /** What the original says once of all its words. Said of `eui.Label`, as in some games, it changes nothing: the engine asks `TextField`. */
   const said = name => {
@@ -444,6 +460,22 @@ async function begin(options, out) {
   });
   problems.push(...assets.problems);
   const idOf = name => assets.ids.get(name) ?? name;
+  // A browser asks for the icon by itself. A name without an ending, as `OK`, is a word more often than a file.
+  const beside = (project.page ? deliveredFiles(project, own.map(readText)).copies : [])
+    .map(({ from, key }) => (isFolder(from) ? `${key}/` : key))
+    .filter(
+      (key, _, all) =>
+        /[./]/.test(key) &&
+        !/^(?:resource\/$|libs\/modules\/|favicon\.ico$)/.test(key) &&
+        !all.some(one => one !== key && one.endsWith('/') && key.startsWith(one))
+    );
+  if (beside.length)
+    problems.push(
+      say(
+        `The page or the sources of the original name files beside \`resource\`, which did not come along: ${beside.join(', ')}. Put what the game needs into \`assets\`, with an entry in \`slots.json\` and the same in \`wing.game.json\`, and scripts into \`src/sdk\`.`,
+        `原作的页面或源码还提到 \`resource\` 以外的文件，没有带来：${beside.join('、')}。游戏要用的放进 \`assets\`，在 \`slots.json\` 里登记，并在 \`wing.game.json\` 里写同样的一项；脚本放进 \`src/sdk\`。`
+      )
+    );
 
   const actors = takeSkeletons({ owner, resources, assets, projectId, say, problems });
 
@@ -571,15 +603,19 @@ async function begin(options, out) {
       `export const FONTS: Readonly<Record<string, { readonly picture: string; readonly data: string | object }>> = ${valueText(Object.fromEntries(Object.entries(assets.fonts).map(([name, one]) => [idOf(name), one])))};`
     ].join('\n')
   );
+  // The editor calls the first armature of every file the same.
+  const namesakes = Map.groupBy(actors, one => one.armature),
+    actorName = ({ armature, id }) => (namesakes.get(armature).length > 1 ? id.replace(/^actor-/, '') : armature);
   if (actors.length)
     write(
       'src/data/actors.ts',
       [
         '/**',
-        ' * The characters with bones, by the names of their armatures: the slot of each, its clips with how often each plays,',
-        ' * 0 for ever, what a part of it can show instead of what it shows at first, and the marks that stand in its clips.',
+        ' * The characters with bones, each by the name of its armature, or of its slot where several have one name: its slot,',
+        ' * its clips with how often each plays, 0 for ever, what a part of it can show instead of what it shows at first, and',
+        ' * the marks that stand in its clips.',
         ' */',
-        `export const ACTORS = ${valueText(Object.fromEntries(actors.map(one => [one.armature, one.sums])))} as const;`
+        `export const ACTORS = ${valueText(Object.fromEntries(actors.map(one => [actorName(one), one.sums])))} as const;`
       ].join('\n')
     );
   if (Object.keys(assets.clips).length)
@@ -710,7 +746,7 @@ async function begin(options, out) {
   /** The sources as modules, and those of them that need nothing but one another. */
   const readSources = () => {
     const modules = toModules({ ts, program, files, libraries: byDeclaration }),
-      pure = new Set(modules.filter(one => !one.engine.length && !one.decorated).map(one => one.file));
+      pure = new Set(modules.filter(one => !one.engine.length && !one.decorated && !one.already).map(one => one.file));
     for (let before = -1; before !== pure.size; ) {
       before = pure.size;
       for (const one of modules)
@@ -731,6 +767,28 @@ async function begin(options, out) {
       say(
         `The original hangs ${hung.map(one => `\`${one}\``).join(', ')} on \`window\` and calls it by its bare name. A mini game does not find that: write \`window.${hung[0]}\`, as the sources in \`design/original\` do now.`,
         `原作把 ${hung.map(one => `\`${one}\``).join('、')} 挂在 \`window\` 上，用的时候直接写名字。小游戏里这样写找不到，要写 \`window.${hung[0]}\`；\`design/original\` 里的源码已经改成这样。`
+      )
+    );
+  const already = modules.filter(one => one.already).map(one => `\`${one.file}.ts\``);
+  if (already.length)
+    problems.push(
+      say(
+        `${already.length} sources are modules with imports of their own. They stand in \`design/original\` as they were, and those that never touch the engine can go to \`src\` from there: ${firstOf(already)}`,
+        `有 ${already.length} 份源码本来就是自己写 import 的模块，都原样放在 \`design/original\`，其中与引擎无关的可以直接搬进 \`src\`：${firstOf(already)}`
+      )
+    );
+  // A namespace is modules now, and what used it as an object has none.
+  const objects = new Map();
+  for (const one of modules)
+    for (const { name, line, files } of one.objects) {
+      const used = objects.get(name) ?? objects.set(name, { files, places: new Set() }).get(name);
+      used.places.add(`${posix(path.relative(owner, one.from))}:${line}`);
+    }
+  for (const [name, { files, places }] of objects)
+    problems.push(
+      say(
+        `The original uses the namespace \`${name}\` as an object, at ${firstOf([...places])}. It is modules now, and there is no such object: write one with the members that are needed there. They stand in ${files.length} files: ${firstOf(files.map(file => `\`${file}.ts\``))}`,
+        `原作把命名空间 \`${name}\` 当成一个对象来用：${firstOf([...places])}。它已经拆成模块，没有这个对象了，那里要用到的成员请自己列成一个对象。它们分在 ${files.length} 个文件里：${firstOf(files.map(file => `\`${file}.ts\``))}`
       )
     );
   const borrowed = new Set(modules.flatMap(one => one.libraries));

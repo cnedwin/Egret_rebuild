@@ -30,13 +30,15 @@ function atlasOf(one, resources, owner) {
  */
 export function takeSkeletons({ owner, resources, assets, projectId, say, problems }) {
   const actors = [],
-    ids = new Set(assets.slots.map(one => one.id));
+    ids = new Set(assets.slots.map(one => one.id)),
+    taken = new Set();
   for (const one of assets.armatures) {
     const atlas = atlasOf(one, resources, owner);
     if (!atlas) {
       problems.push(say(`${one.file}: no atlas was found for this skeleton.`, `${one.file}：没有找到这份骨架的图集。`));
       continue;
     }
+    taken.add(atlas.file);
     const tex = readJson(path.join(owner, atlas.file)),
       picture = path.posix.join(
         path.posix.dirname(atlas.file),
@@ -108,6 +110,18 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
         notes: Object.fromEntries(Object.entries(actor.notes).map(([kind, list]) => [kind, [...list]]))
       });
     }
+  }
+  const spare = [...resources.items.values()]
+    .filter(one => one.holds === 'bones-atlas' && !taken.has(one.file))
+    .map(one => one.file);
+  if (spare.length) {
+    const names = spare.slice(0, 5).join(', ') + (spare.length > 5 ? ' …' : '');
+    problems.push(
+      say(
+        `${spare.length} atlases of armatures have no skeleton that could be read, and neither they nor their pictures came along: ${names}. What is read is JSON from the resource list, a skeleton with one atlas. Export those that are binary, packed or use several atlases anew.`,
+        `有 ${spare.length} 份龙骨图集没有找到能读的骨架，图集和图片都没有带来：${names}。能读的是资源清单里的 JSON 骨架，一份配一张图集；二进制的、打在压缩包里的、用了几张图集的，请重新导出。`
+      )
+    );
   }
   return actors;
 }

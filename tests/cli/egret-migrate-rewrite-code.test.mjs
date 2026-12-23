@@ -16,7 +16,7 @@ import {
   libraryModule,
   needsClassicEngine
 } from '../../tools/egret-migrate/rewrite/libraries.mjs';
-import { toModules } from '../../tools/egret-migrate/rewrite/modules.mjs';
+import { quietFields, toModules } from '../../tools/egret-migrate/rewrite/modules.mjs';
 import { toTables } from '../../tools/egret-migrate/rewrite/tables.mjs';
 
 const compiler = process.env.EGRET_MIGRATE_TYPESCRIPT;
@@ -220,6 +220,25 @@ class Night {
   assert.deepEqual(now, before);
 });
 
+test('a variable of a namespace that only says its type is one that the others can fill', compiles, async t => {
+  const { before, now } = await bothWays(t, {
+    'src/Platform.ts': `namespace shop {
+    export interface Platform { login(): string }
+    export declare let platform: Platform;
+    export function begin(): void { platform = { login: () => 'guest' }; }
+}
+`,
+    'src/Probe.ts': `function probe() {
+    const before = typeof shop.platform;
+    shop.begin();
+    return [before, shop.platform.login()];
+}
+`
+  });
+  assert.deepEqual(before, ['undefined', 'guest']);
+  assert.deepEqual(now, before);
+});
+
 test('a class or an enum with a namespace of the same name keeps both', compiles, async t => {
   const { before, now } = await bothWays(t, {
     'src/Mood.ts': `enum Mood { Calm, Merry }
@@ -337,6 +356,40 @@ function ask() { return platform.login(); }
   assert.doesNotMatch(text['src/Platform'], /(?:let|var|const) platform\b/);
 });
 
+test('a script that fills a name of the page without saying `window` says it as a module', compiles, t => {
+  const { text } = modulesOf(t, {
+    'src/Page.ts': `declare var stallName: string;
+class Page { open() { stallName = 'Dusk'; } }
+`,
+    'src/Probe.ts': 'function probe() { return stallName; }\n'
+  });
+  assert.match(text['src/Page'], /open\(\) \{ window\.stallName = 'Dusk'; \}/);
+  assert.match(text['src/Probe'], /return window\.stallName;/);
+});
+
+test('a field that only says its type is nothing that an object has, as in the older scripts', compiles, async t => {
+  const ts = createRequire(import.meta.url)(compiler),
+    text = quietFields(
+      ts,
+      `export class Lamp {
+  public oil: number;
+  public wick!: string;
+  public price = 3;
+}
+declare global {
+  class Page { title: string; }
+}
+`
+    ),
+    dir = folder(t, { 'src/Lamp.ts': text });
+  assert.equal(complaints(dir), '');
+  const { outputText } = ts.transpileModule(text, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
+  });
+  add(dir, { 'Lamp.mjs': outputText });
+  assert.deepEqual(Object.keys(new (await load(dir, 'Lamp.mjs')).Lamp()), ['price']);
+});
+
 test('a script library is a module with the names it gave the page, however it put them there', async t => {
   const styles = {
       Glide: 'var Glide = { ease: function (n) { return n * n; } };',
@@ -370,6 +423,20 @@ test('a script library is a module with the names it gave the page, however it p
   assert.equal(new Tally().add(2).add(3).sum, 5);
   const { trouble } = libraryModule({ title: 'Broken', scripts: ['var a = 010;'], names: ['a'] });
   assert.match(trouble, /Broken/);
+});
+
+test('two libraries in one script each keep their name, though both hand themselves over whole', async t => {
+  const script = `!function (make) {
+  if (typeof exports == 'object' && typeof module != 'undefined') module.exports = make();
+  else window.Pack = make();
+}(function () { return function (words) { this.words = words; }; });
+var saveAs = saveAs || (function () { return function (words) { return 'saved ' + words; }; })();
+if (typeof module !== 'undefined' && module.exports) module.exports = saveAs;
+`,
+    { text, trouble } = libraryModule({ title: 'pack', scripts: [script], names: ['Pack', 'saveAs'] }),
+    { Pack, saveAs } = await load(folder(t, { 'pack.mjs': text }), 'pack.mjs');
+  assert.equal(trouble, undefined);
+  assert.deepEqual([new Pack('two').words, saveAs('two')], ['two', 'saved two']);
 });
 
 test('a library that adds to the classic engine is told from one that only mentions it', () => {
@@ -418,6 +485,7 @@ test('the data of a game reads back as it was, whatever its shape, and its rows 
       shelf_json: { top: { id: 7, wide: 3 }, low: { id: 8, wide: 4 } },
       hours_json: { 18: { open: true }, 6: { open: false } },
       setting_json: { speed: 0.25, words: 'line one\r\nline "two" \\ end', steps: [1, [2, 3], {}], none: null },
+      signs_json: { 'one\rtwo': 1, "it's\nso": { 'a\\b': 2 }, '\u2028': 3 },
       large_json: [{ id: 2 ** 60 }],
       empty_json: [],
       one_json: 5

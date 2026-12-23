@@ -21,8 +21,7 @@ const singular = word =>
     .replace(/(?<=[sxz]|ch|sh)es$/, '')
     .replace(/(?<=[^s])s$/, '');
 
-const keyText = key =>
-  /^[A-Za-z_$][\w$]*$/.test(key) ? key : `'${key.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
+const keyText = key => (/^[A-Za-z_$][\w$]*$/.test(key) ? key : valueText(key));
 
 /** A value of a data file as code. Short lists and objects stand on one line. */
 export function valueText(value, indent = '') {

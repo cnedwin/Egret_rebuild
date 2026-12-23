@@ -518,7 +518,10 @@ test(
           'declare class Tally { sum: number; }\nexport = Tally;\nexport as namespace Tally;\n'
         ],
         // It never says `var`, which the script of a page may leave out and a module may not.
-        chime: ['Chime = { notes: Bell.ring(1) };', 'declare var Chime: { notes: number };\n']
+        chime: ['Chime = { notes: Bell.ring(1) };', 'declare var Chime: { notes: number };\n'],
+        // Nobody declares the one. The other is told of where the tool of Egret 5 keeps its copies.
+        drum: ['var Drum = { beats: 4 };'],
+        flute: ['var Flute = { holes: 6 };']
       },
       names = Object.keys(libraries),
       { report, out } = await begin(
@@ -529,17 +532,20 @@ test(
             modules: [{ name: 'egret' }, ...names.map(name => ({ name, path: `./libs/${name}` }))]
           },
           ...Object.fromEntries(names.map(name => [`libs/${name}/${name}.js`, libraries[name][0]])),
-          ...Object.fromEntries(names.map(name => [`libs/${name}/${name}.d.ts`, libraries[name][1]])),
+          ...Object.fromEntries(
+            names.filter(name => libraries[name][1]).map(name => [`libs/${name}/${name}.d.ts`, libraries[name][1]])
+          ),
+          'libs/modules/flute/flute.d.ts': 'declare var Flute: { holes: number };\n',
           'src/Hours.ts':
-            'class Hours { late(hour: number) { return [Bell.ring(hour - 20), new Tally().sum, Chime.notes]; } }\n'
+            'class Hours { late(hour: number) { return [Bell.ring(hour - 20), new Tally().sum, Chime.notes, Drum.beats, Flute.holes]; } }\n'
         },
         alone
       );
     assert.deepEqual([report.modules.kept, report.problems], [['src/Hours.ts'], []]);
     // What the libraries of another test left on the page must not help here.
-    for (const name of ['Glide', 'Bell', 'Tally', 'Chime']) delete globalThis[name];
+    for (const name of ['Glide', 'Bell', 'Tally', 'Chime', 'Drum', 'Flute']) delete globalThis[name];
     const { Hours } = await import(pathToFileURL(path.join(out, 'src/Hours.ts')));
-    assert.deepEqual(new Hours().late(23), [10, 5, 2]);
+    assert.deepEqual(new Hours().late(23), [10, 5, 2, 4, 6]);
   }
 );
 
@@ -571,6 +577,103 @@ test(
     assert.equal(new Set(names.map(name => name.toLowerCase())).size, names.length);
   }
 );
+
+test(
+  'a folder of `src` may be called like one beside it, and sources from outside of the project are told',
+  compiles,
+  async () => {
+    const dir = folder({
+        ...Object.fromEntries(Object.entries(small('5.4.1')).map(([name, content]) => [`game/${name}`, content])),
+        'game/tsconfig.json': { compilerOptions: { target: 'es5' }, include: ['src', 'libs', '../shared'] },
+        'game/src/libs/Oil.ts': 'class Oil { static half(drops: number): number { return drops / 2; } }\n',
+        'game/src/template/Hours.ts': 'class Hours { late(hour: number): number { return Oil.half(hour); } }\n',
+        'shared/Rules.ts': 'class Rules { }\n'
+      }),
+      { report } = await begin({}, { ...alone, source: path.join(dir, 'game') });
+    assert.deepEqual(report.modules.kept, ['src/libs/Oil.ts', 'src/template/Hours.ts']);
+    assert.equal(report.problems.length, 1);
+    assert.match(report.problems[0], /\.\.\/shared\/Rules\.ts/);
+  }
+);
+
+test('files that the game names beside `resource` are told, for they do not come along', compiles, async () => {
+  const { 'index.html': page, ...files } = small('5.4.1'),
+    { report } = await begin(
+      {
+        ...files,
+        'index.html': page.replace('</body>', '<script src="pay.js"></script></body>'),
+        'pay.js': 'var pay = 1;',
+        'remote/cloud.png': paint(2, 2),
+        'notes/plan.txt': 'What nobody asks for.',
+        'src/Main.ts': "class Main extends egret.Sprite { sky = 'remote/cloud.png'; }\n"
+      },
+      alone
+    );
+  assert.equal(report.problems.length, 1);
+  assert.match(report.problems[0], /did not come along: pay\.js, remote\/\./);
+});
+
+test('sources that are modules already stand as they were, and are told', compiles, async () => {
+  const rules = "import { half } from './tools';\nexport class Rules { late(hour: number) { return half(hour); } }\n",
+    { read, report } = await begin(
+      {
+        ...small('5.4.1'),
+        'src/tools.ts': 'export function half(drops: number): number { return drops / 2; }\n',
+        'src/Rules.ts': rules
+      },
+      alone
+    );
+  assert.equal(read('design/original/src/Rules.ts'), rules);
+  assert.deepEqual(report.modules.kept, ['src/tools.ts']);
+  assert.equal(report.problems.length, 1);
+  assert.match(report.problems[0], /design\/original.*: `src\/Rules\.ts`$/);
+});
+
+test('a namespace that the game used as an object is told, for there is none any more', compiles, async () => {
+  const { report } = await begin(
+    {
+      ...small('5.4.1'),
+      'src/Oil.ts': 'namespace shop.goods { export class Oil { } }\n',
+      'src/Wick.ts': 'namespace shop.goods { export class Wick { } }\n',
+      'src/Main.ts': `class Main extends egret.Sprite {
+  one: shop.goods.Oil;
+  all(): any[] { return Object.keys(shop.goods); }
+}
+`
+    },
+    alone
+  );
+  assert.equal(report.problems.length, 1);
+  assert.match(report.problems[0], /`shop\.goods` as an object, at src\/Main\.ts:3\. .* 2 files: `src\/Oil/);
+});
+
+test('characters whose armatures share a name are each there for the game', compiles, async () => {
+  const skeletons = ['moth', 'bat'].flatMap(name =>
+      Object.entries(moth).map(([file, content]) => [file.replace('moth', name), content])
+    ),
+    { out } = await begin(
+      {
+        ...small('5.4.1'),
+        ...Object.fromEntries(skeletons),
+        'resource/bones/bat_tex.json': { ...moth['resource/bones/moth_tex.json'], imagePath: 'bat_tex.png' },
+        'resource/default.res.json': {
+          groups: [],
+          resources: ['moth', 'bat'].flatMap(name =>
+            ['ske', 'tex'].map(kind => ({
+              ...{ name: `${name}_${kind}_json`, type: 'json' },
+              url: `bones/${name}_${kind}.json`
+            }))
+          )
+        }
+      },
+      alone
+    ),
+    { ACTORS } = await import(pathToFileURL(path.join(out, 'src/data/actors.ts')));
+  assert.deepEqual(
+    Object.values(ACTORS).map(one => one.slot),
+    ['actor-Moth', 'actor-bat-Moth']
+  );
+});
 
 test('what is written anew has a place that no file of the new project takes', compiles, async () => {
   const { out, read } = await begin(

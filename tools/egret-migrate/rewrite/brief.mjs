@@ -158,7 +158,7 @@ export function briefText({
     '| --- | --- | --- | --- |',
     ...rows,
     ...list(
-      say('Not used, and not brought along', '没有用到、没有带来的文件'),
+      say('Not brought along: no source and no data names them', '没有带来的文件：源码和数据里都没有提到它们'),
       left.map(one => `\`${one}\``)
     ),
     ...list(say('Different from the original on purpose', '有意和原作不同的地方'), different),

@@ -1442,6 +1442,8 @@ export function convertFiles(
   const data = readDragonBones(ske),
     image = decodePng(png),
     files = new Map();
+  // An atlas that does not say its size is as large as its picture.
+  tex = { ...tex, width: tex.width || image.width, height: tex.height || image.height };
   if (image.width !== tex.width || image.height !== tex.height)
     throw Error(
       say(

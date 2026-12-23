@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isFile, isFolder, withoutQuery } from '../classic-project.mjs';
+import { isFile, isFolder, litter, withoutQuery } from '../classic-project.mjs';
 import { createNames, readPicture, takePictures } from './pictures.mjs';
 import { jsonKind, keysUnder, pictureKind, pictureSize } from './resources.mjs';
 
@@ -26,16 +26,46 @@ function secondsOf(file) {
 
 /** Names that Wing takes for a slot, each once. */
 function createIds() {
-  const taken = new Map();
+  const taken = new Set();
   return name => {
     let base = name.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').replace(/^\.+|[. ]+$/g, '') || 'file';
     // Wing plays the first slot of such a name by itself, and no other.
     if (/-bgm$/i.test(base)) base += '-music';
     let made = base;
-    for (let i = 2; taken.has(made) && taken.get(made) !== name; i++) made = `${base}-${i}`;
-    taken.set(made, name);
+    for (let i = 2; taken.has(made); i++) made = `${base}-${i}`;
+    taken.add(made);
     return made;
   };
+}
+
+/**
+ * The beginnings of addresses that a text puts together with something else: `'resource/level/' + id`, a template, or
+ * `resource/level/{0}.json`. A whole name of a file is none.
+ */
+const beginningsIn = text =>
+  (text.match(/(?<![^\s"'`{}()$\\])(?:[^\s"'`{}()$\\/]*\/)+[^\s"'`{}()$\\/]*(?=["'`]|\$?\{)/g) ?? [])
+    .map(one => one.replace(/^(?:\w+:\/\/[^/]*)?[./]*\//, ''))
+    .filter(one => !/\.\w+$/.test(one));
+
+/**
+ * A bitmap font as Egret 5 reads it. Its text form becomes frames: whole numbers, no kerning, and lines as high as their
+ * tallest character, whatever the file says of a line. A frame whose name is no single character stands for none.
+ */
+function fontData(text, file) {
+  if (/^\s*\{/.test(text)) {
+    const { frames, ...font } = JSON.parse(text);
+    if (!frames) return font;
+    return { ...font, frames: Object.fromEntries(Object.entries(frames).filter(([name]) => [...name].length === 1)) };
+  }
+  const frames = {};
+  for (const [line] of text.matchAll(/^[ \t]*char\s.*$/gm)) {
+    const number = name => Number(new RegExp(`\\s${name}="?(-?\\d+)`).exec(line)?.[1] ?? 0),
+      [id, x, y, w, h] = ['id', 'x', 'y', 'width', 'height'].map(number),
+      [offX, offY, advance] = ['xoffset', 'yoffset', 'xadvance'].map(number);
+    if (id > 0)
+      frames[String.fromCharCode(id)] = { x, y, w, h, offX, offY, sourceW: advance || offX + w, sourceH: offY + h };
+  }
+  return Object.keys(frames).length ? { file, frames } : text;
 }
 
 /** A picture of one clear dot. */
@@ -45,7 +75,7 @@ const EMPTY = Buffer.from(
 );
 
 /**
- * `mentions` is the text of all sources, skins and data, in which the names of files are looked for that no list holds.
+ * `mentions` is the text of all sources and skins, in which the names of files are looked for that no list holds.
  * `wanted` are the pictures that skins ask for, and `drawn` those that the running original gave, as `{ name, file,
  * size }`. Files go to `assets` below `out`.
  */
@@ -163,6 +193,12 @@ export async function takeAssets({
       from: `drawn/${name}`
     });
   }
+  /** What a file is called that no list holds: as the file, or by its whole address where something else has that name. */
+  const nameOf = file => {
+    const name = file.replace(/\./g, '_'),
+      short = path.posix.basename(name);
+    return ids.has(short) || resources.items.has(short) ? name : short;
+  };
   /** The slot of a picture beside a data file, which may be in a list under a name of its own. */
   const besides = (from, picture) => {
     const file = path.posix.join(inFolder(from), picture),
@@ -181,7 +217,7 @@ export async function takeAssets({
         path.posix.basename(file).replace(/\.\w+$/, ''),
         pictureKind(fs.readFileSync(path.join(owner, file))) ?? path.extname(file).toLowerCase()
       ),
-      name = path.posix.basename(file).replace(/\./g, '_'),
+      name = listed?.name ?? nameOf(file),
       [width, height] = pictureSize(path.join(owner, file)) ?? [0, 0];
     copy(file, at);
     const id = addSlot({
@@ -260,7 +296,7 @@ export async function takeAssets({
   const armatures = [],
     atlases = [];
   for (const one of resources.items.values()) {
-    if (one.missing || one.outside || carried.has(one.file)) continue;
+    if (one.missing || one.outside) continue;
     const { name, file } = one,
       at = path.join(owner, file);
     if (one.size || (one.holds === 'sheet' && !taken.whole.has(name))) continue;
@@ -276,10 +312,12 @@ export async function takeAssets({
     } else if (one.type === 'sound' || SOUND.test(file)) sound(name, file, one.soundType);
     else if (one.holds === 'font') {
       const text = readText(at),
-        page = /^\s*\{/.test(text) ? JSON.parse(text).file : /\bfile="?([^"\s]+)/.exec(text)?.[1],
-        picture = page && besides(file, page);
+        page = /^\s*\{/.test(text)
+          ? JSON.parse(text).file
+          : /\bfile="([^"]*)"|\bfile=(\S+)/.exec(text)?.slice(1).find(Boolean),
+        picture = page && besides(file, withoutQuery(page));
       carried.add(file);
-      if (picture) fonts[name] = { picture, data: /^\s*\{/.test(text) ? JSON.parse(text) : text };
+      if (picture) fonts[name] = { picture, data: fontData(text, page) };
       else
         problems.push(
           say(`${file} names no picture that could be found.`, `${file} 没有写明用哪张图，或者那张图不在工程里。`)
@@ -301,31 +339,43 @@ export async function takeAssets({
       carried.add(file);
     } else plainFile(name, file);
   }
-  // Files that the game asks for by their address, without a list.
-  const left = [];
-  for (const key of isFolder(path.join(owner, 'resource')) ? keysUnder(path.join(owner, 'resource')) : []) {
-    const file = `resource/${key}`;
-    if (
-      carried.has(file) ||
-      byFile.has(file) ||
-      /\.(?:exml|thm\.json|res\.json)$/.test(key) ||
-      resources.lists.some(one => one.file === file)
-    )
-      continue;
-    const base = path.posix.basename(file);
-    if (!mentions.includes(base)) {
-      left.push(file);
-      continue;
-    }
-    const name = base.replace(/\./g, '_');
-    if (ids.has(name)) continue;
-    if (SOUND.test(file)) sound(name, file);
-    else if (PICTURE.test(file)) besides(file, base);
-    else plainFile(name, file);
+  // Files that the game asks for by their address, without a list. Data may name them as well, and one of them another.
+  const shared = ['', 'resource/', ...resources.lists.map(one => `${one.base}/`)];
+  let left = (isFolder(path.join(owner, 'resource')) ? keysUnder(path.join(owner, 'resource')) : [])
+    .map(key => `resource/${key}`)
+    .filter(
+      file =>
+        !carried.has(file) &&
+        !byFile.has(file) &&
+        !litter.test(path.posix.basename(file)) &&
+        !/\.(?:exml|thm\.json|res\.json)$/.test(file) &&
+        !resources.lists.some(one => one.file === file)
+    );
+  let text = [mentions, ...data.map(one => JSON.stringify(one.value)), ...Object.values(texts)].join('\n');
+  while (text) {
+    const beginnings = [...new Set(beginningsIn(text))].filter(one => !shared.includes(one)),
+      asked = new Set(
+        left.filter(
+          file => text.includes(path.posix.basename(file)) || beginnings.some(one => `/${file}`.includes(`/${one}`))
+        )
+      );
+    left = left.filter(file => !asked.has(file));
+    for (const file of asked)
+      if (SOUND.test(file)) sound(nameOf(file), file);
+      else if (PICTURE.test(file)) besides(file, path.posix.basename(file));
+      else plainFile(nameOf(file), file);
+    text = [...asked]
+      .filter(file => /\.(?:json|fnt|atlas)$/i.test(file) || TEXT.test(file))
+      .map(file => readText(path.join(owner, file)))
+      .join('\n');
   }
-  for (const [file, one] of byFile)
-    if (one.missing)
-      problems.push(say(`${one.name}: ${file} is not in the project.`, `${one.name}：${file} 不在工程里。`));
+  for (const { name, missing, url, file, list } of resources.items.values())
+    if (missing)
+      problems.push(
+        url
+          ? say(`${name}: ${file} is not in the project.`, `${name}：${file} 不在工程里。`)
+          : say(`${list} gives no address for ${name}.`, `${list} 没有写 ${name} 的地址。`)
+      );
   const outside = [...resources.items.values()].filter(one => one.outside).map(one => one.name);
   if (outside.length)
     problems.push(

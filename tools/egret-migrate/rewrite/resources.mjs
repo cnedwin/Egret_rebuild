@@ -105,7 +105,7 @@ export function readResources(owner) {
       };
       if (external(url)) one.outside = true;
       else {
-        const at = path.join(base, withoutQuery(url));
+        const at = path.join(base, withoutQuery(url ?? ''));
         one.file = path.relative(owner, at).split(path.sep).join('/');
         if (!isFile(at)) one.missing = true;
         else if (/\.(?:png|jpe?g|webp|gif)$/i.test(at)) one.size = pictureSize(at);
@@ -116,7 +116,7 @@ export function readResources(owner) {
             one.holds = kind;
             const parts = kind === 'sheet' || kind === 'frames' ? Object.keys(value.frames ?? value.res) : [];
             if (parts.length) one.parts = parts;
-            if (value.file) one.picture = path.posix.join(path.posix.dirname(one.file), value.file);
+            if (value.file) one.picture = path.posix.join(path.posix.dirname(one.file), withoutQuery(value.file));
           } catch (error) {
             problems.push(`${one.file}: ${error.message}`);
           }
