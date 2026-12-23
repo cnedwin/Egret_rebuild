@@ -459,6 +459,8 @@ test('the stage page frames an object where it is, and the mouse takes it along'
       expected.every((value, i) => Math.abs(actual[i] - value) <= 1),
       `${what}: ${actual}, not ${expected}`
     );
+  // The cover of the start fades out over the button, and a picture taken through it shows a part of the button alone.
+  await page.locator('#egret-boot-splash').waitFor({ state: 'detached' });
   const before = await seen();
   // 300 and 600 units in, less half of 160 by 50, where a unit is 390 / 720 and 139 of them lie above the design.
   close(before, [119, 387, 87, 27], 'the button');
