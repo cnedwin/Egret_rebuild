@@ -6,15 +6,15 @@ RSDK **1.2.1** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 ## 1.2.1 包含的内容
 
-三个平台套件采用[引擎 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) 的源码。请核对 `kit.json` 中的 `"engineVersion": "7.4.0"` 和记录 RSDK 构建提交的 `sourceCommit`。Wing 1.6.0 默认使用引擎 7.3.2，配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。Wing 1.5.1 默认使用引擎 7.3.1，配套 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
+三个平台套件采用[引擎 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) 的源码。Wing 1.7.0 内置同一版引擎。请核对 `kit.json` 中的 `"engineVersion": "7.4.0"` 和记录 RSDK 构建提交的 `sourceCommit`。Wing 1.6.0 默认使用引擎 7.3.2，配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。Wing 1.5.1 默认使用引擎 7.3.1，配套 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
 
 GLES 和 Metal 现在能正确显示双面材质背面的凹凸方向。若法线贴图采用相反的绿色通道方向，原生帧会保留材质的 `invertNormalMapY` 设置。直接光照、水面折射、薄层透射和平面反射的菲涅耳计算会把余弦值限制在 0 到 1 之间。
 
-套件中的 `wing-world.mjs` 会为超出原生帧限制的对象选择近似效果，必要时只省略该对象，保留场景的其余部分。要让已有游戏采用这项处理，请用更新后的适配层重新导出。Wing 1.6.0 尚未内置这项改动。使用 `objectSpace` 的自定义着色器钩子仍限浏览器。
+套件中的 `wing-world.mjs` 会为超出原生帧限制的对象选择近似效果，必要时只省略该对象，保留场景的其余部分。要让已有游戏采用这项处理，请用更新后的适配层重新导出。Wing 1.7.0 已内置更新后的适配层。使用 `objectSpace` 的自定义着色器钩子仍限浏览器。
 
 共用游戏入口会根据宿主提供的键鼠能力和文字像素密度调整输入与图集。三个套件都带有 `browser-bundle.mjs`，可用同一份游戏入口准备浏览器对照页面。引擎的 2D KTX2 入口面向浏览器。原生纹理支持范围请按目标宿主核对。
 
-Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面宿主原型单独发行。使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 时，请选用 `desktop-host-v0.1.1` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0)。移动端 ZIP 和 npm 包均不含桌面二进制文件。Wing 1.6.0 可搭配完整引擎源码在本机打包 PC 版。
+Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面宿主原型单独发行。使用 [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) 时，请选用 `desktop-host-v0.1.1` 标签对应的完整源码，或核对源码摘要与 `desktop-host.json` 一致。与旧版摘要匹配的项目请继续使用 [桌面宿主 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0)。移动端 ZIP 和 npm 包均不含桌面二进制文件。Wing 1.7.0 可搭配完整引擎源码在本机打包 PC 版。
 
 ### 沿用 1.1.0 的功能
 

@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/wing-mobile-builds.md)
 
-This guide covers [Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0). Use [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) with the bundled Engine 7.3.2. If you select Engine 7.4.0 for the project, use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1). Keep [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for projects pinned to Engine 7.3.1. Check that `engineVersion` in `kit.json` matches your project. If several kits are installed, set `EGRET_RSDK_ROOT` to the extracted platform directory containing that file.
+This guide covers [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0). Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) with the bundled Engine 7.4.0. Keep [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for projects pinned to Engine 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for Engine 7.3.1. Check that `engineVersion` in `kit.json` matches your project. If several kits are installed, set `EGRET_RSDK_ROOT` to the extracted platform directory containing that file.
 
 Use **发布与测试 → 移动应用** with a saved game you trust. **原生发行** is the default in the panel and CLI. Wing bundles the selected entry, modules, layout, assets, tuning and tables into a portable RSDK game. iOS uses JavaScriptCore and Metal, Android uses V8 and OpenGL ES, and HarmonyOS uses JSVM and OpenGL ES. A failed native build stops with an error. It never switches to a web view automatically.
 
@@ -49,7 +49,7 @@ To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. U
 
 ## PC packages (prototype)
 
-**PC 版** in **发布与测试**, below the mobile section, is a prototype in Wing 1.6.0. Set `EGRET_RSDK_ROOT` to the full matching engine checkout containing `runtime-sdk/desktop` and build it as described above. The mobile kits omit the desktop tools. For [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1), use the full `desktop-host-v0.1.1` checkout or match the source digest in `desktop-host.json`. Keep [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) for its matching sources. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. `runtime-sdk/desktop/steam.mjs` stages that folder, alone or with the packages of other systems, for a separate upload with SteamCMD and prints the depot, launch and Auto-Cloud settings Steamworks needs. The CLI does the same as **本机构建**:
+**PC 版** in **发布与测试**, below the mobile section, is a prototype in Wing 1.7.0. Set `EGRET_RSDK_ROOT` to the full matching engine checkout containing `runtime-sdk/desktop` and build it as described above. The mobile kits omit the desktop tools. For [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1), use the full `desktop-host-v0.1.1` checkout or match the source digest in `desktop-host.json`. Keep [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) for its matching sources. **本机构建** packages the saved game for the system Wing runs on: a folder with the game's executable, its scene and the host's third-party notices, or an app bundle on macOS. `runtime-sdk/desktop/steam.mjs` stages that folder, alone or with the packages of other systems, for a separate upload with SteamCMD and prints the depot, launch and Auto-Cloud settings Steamworks needs. The CLI does the same as **本机构建**:
 
 ```sh
 egret-wing mobile doctor pc --format folder
@@ -130,7 +130,7 @@ Wing minifies application scripts and omits inline source maps in these native b
 
 ## Substitutions in native 3D scenes
 
-This section describes the native adapter in the current Wing source tree. Wing 1.6.0 predates these substitutions. To use them with an existing native host, export the game again with the updated adapter.
+Wing 1.7.0 includes these substitutions in its native adapter. To use them with an existing native host, export the game again with the updated adapter.
 
 A native player draws a scene from a bounded packet. Content that a browser draws and the packet cannot carry is replaced by its closest look for that frame, or left out alone, and the rest of the scene is drawn. The game keeps its own materials, geometries and lights unchanged. Each replacement adds one name to `game.adaptations`.
 

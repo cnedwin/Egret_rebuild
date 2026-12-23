@@ -13,12 +13,14 @@ const windows = process.platform === 'win32';
 const executable = windows ? 'egs.exe' : 'egs';
 const checkout = fileURLToPath(new URL('../../GameServer/', import.meta.url));
 export const bundledEgs = Object.freeze({
-  version: '0.8.0',
-  integrity: 'sha512-ar4YvvdxKgOn4c2QR1P66cJhVO8dSSt9XrmCWHzinNiAOzvr3HGPsSAKYxc/HfyaQsGDOLCbPOS66iWfwB2JcQ=='
+  version: '0.8.2',
+  integrity: 'sha512-4dW6t5J/RlID/qFjhVJubOuw8E95j895iUH5NCFBDFRB8om2OAaEMaArtXHZHhdEk+i3vSV3Vfb0js80T0ygSw=='
 });
 // An in-app update keeps the original Windows runtime, including the offline hosts from Wing 1.5.x.
 const knownIntegrity = new Map([
   [bundledEgs.version, bundledEgs.integrity],
+  ['0.8.1', 'sha512-grStzjRI3nVrMAuLjdQDejv5YlY+mpVi/a7d3DfF+WylzOFq0nfxqRP182ec1c4jtrLEDKyh0Vlwc+ZLlne3zQ=='],
+  ['0.8.0', 'sha512-ar4YvvdxKgOn4c2QR1P66cJhVO8dSSt9XrmCWHzinNiAOzvr3HGPsSAKYxc/HfyaQsGDOLCbPOS66iWfwB2JcQ=='],
   ['0.7.0', 'sha512-oscq7OVU+P/DEbvJKDE7QmqVJbMQz8M2ERXDcShwsOMiulli5JZOVVciGHh7qiXJNUgw0C13/OvwdDFmXn6FoQ=='],
   ['0.6.0', 'sha512-0G/nocVih37X3ZiCm/O4ulJx880baweurzarFI1VGjXVh4sudEoPwRE7rGOBiKS6NwcvBYzPzUKezHeauOAIig==']
 ]);

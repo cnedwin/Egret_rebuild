@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Wing 1.7.0 lets you play the core mechanic first and build 3D models in code",
+    "body": "Review the brief before work starts. Preview a model from several angles, export GLB and animate code-built characters with clips. Automatic cloud modelling now requires opt-in, even with a saved key. The 12 templates use Engine 7.4.0 with RSDK 1.2.1 for native mobile exports. The full Windows installer includes EGS 0.8.2. Existing projects keep their pinned engine."
+  },
+  "zh": {
+    "title": "Wing 1.7.0 支持先试玩核心玩法，再用代码制作 3D 模型",
+    "body": "开工前确认游戏说明，先试玩最关键的一步。3D 模型可多角度预览、导出 GLB，代码角色也能使用动画片段。云端自动建模默认关闭，已有密钥也需主动开启。12 款模板使用引擎 7.4.0，原生移动导出配套 RSDK 1.2.1。Windows 完整安装包内置 EGS 0.8.2，旧项目保留已锁定的引擎。"
+  }
+}

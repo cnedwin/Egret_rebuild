@@ -32,8 +32,9 @@ test('only an explicit creation choice opts the agent in and preserves offline p
 });
 
 test('EGS accepts stable 0.6, 0.7 and 0.8 releases only', () => {
-  assert.equal(bundledEgs.version, '0.8.0');
-  for (const v of ['0.6.0', '0.6.12', '0.7.0', '0.7.10', '0.8.0', '0.8.10']) assert.equal(compatible(v), true, v);
+  assert.equal(bundledEgs.version, '0.8.2');
+  for (const v of ['0.6.0', '0.6.12', '0.7.0', '0.7.10', '0.8.0', '0.8.1', '0.8.2', '0.8.10'])
+    assert.equal(compatible(v), true, v);
   for (const v of [
     '0.5.1',
     '0.6.0-rc.1',
@@ -71,12 +72,23 @@ test('the registry must match all pinned CLI releases and provide SHA-512 for la
   for (const { version, integrity } of [
     { version: '0.6.0', integrity: legacy },
     { version: '0.7.0', integrity: previous },
-    bundledEgs
+    {
+      version: '0.8.0',
+      integrity: 'sha512-ar4YvvdxKgOn4c2QR1P66cJhVO8dSSt9XrmCWHzinNiAOzvr3HGPsSAKYxc/HfyaQsGDOLCbPOS66iWfwB2JcQ=='
+    },
+    {
+      version: '0.8.1',
+      integrity: 'sha512-grStzjRI3nVrMAuLjdQDejv5YlY+mpVi/a7d3DfF+WylzOFq0nfxqRP182ec1c4jtrLEDKyh0Vlwc+ZLlne3zQ=='
+    },
+    {
+      version: '0.8.2',
+      integrity: 'sha512-4dW6t5J/RlID/qFjhVJubOuw8E95j895iUH5NCFBDFRB8om2OAaEMaArtXHZHhdEk+i3vSV3Vfb0js80T0ygSw=='
+    }
   ]) {
     await assert.rejects(lookup(version, other), /SHA-512/);
     assert.deepEqual(await lookup(version, integrity), { version, integrity });
   }
-  for (const version of ['0.6.1', '0.7.1', '0.8.1']) {
+  for (const version of ['0.6.1', '0.7.1', '0.8.3']) {
     assert.deepEqual(await lookup(version, other), { version, integrity: other });
     for (const invalid of [undefined, [other], 'sha1-AAAA', 'sha512-short'])
       await assert.rejects(lookup(version, invalid), /SHA-512/);
@@ -133,14 +145,23 @@ test('an offline Wing update finds the original Windows host and checks the vers
   assert.deepEqual(await resolveHost(options), previous);
   prepare(runtime, '0.8.0', '0.7.0');
   assert.deepEqual(await resolveHost(options), previous);
-  const current = prepare(runtime, '0.8.0');
-  assert.deepEqual(await resolveHost(options), current);
+  const original = prepare(runtime, '0.8.0');
+  assert.deepEqual(await resolveHost(options), original);
   const managed = prepare(options.root, '0.6.12');
   assert.deepEqual(await resolveHost({ ...options, env: {} }), managed);
+  assert.deepEqual(await resolveHost(options), original);
+  const patch = prepare(options.root, '0.8.1');
+  assert.deepEqual(await resolveHost(options), patch);
+  const current = prepare(runtime, '0.8.2');
   assert.deepEqual(await resolveHost(options), current);
+  assert.deepEqual(await resolveHost({ ...options, env: {} }), patch);
   assert.deepEqual(await resolveHost({ ...options, update: bundledEgs }), current);
-  prepare(options.root, '0.8.1', 'broken');
+  prepare(options.root, '0.8.3', 'broken');
   assert.deepEqual(await resolveHost(options), current);
+  prepare(runtime, '0.8.2', 'invalid');
+  assert.deepEqual(await resolveHost(options), patch);
+  prepare(options.root, '0.8.1', 'invalid');
+  assert.deepEqual(await resolveHost(options), original);
   prepare(runtime, '0.8.0', 'invalid');
   assert.deepEqual(await resolveHost(options), previous);
   const broken = prepare(runtime, '0.7.0', 'invalid');
@@ -151,7 +172,7 @@ test('an offline Wing update finds the original Windows host and checks the vers
 
 test('automatic installation and updates check the CLI archive before extracting anything', async t => {
   const options = installOptions(t);
-  const url = 'https://registry.npmjs.org/@egret/egs/-/egs-0.8.0.tgz';
+  const url = 'https://registry.npmjs.org/@egret/egs/-/egs-0.8.2.tgz';
   const requests = [];
   t.mock.method(globalThis, 'fetch', async address => {
     requests.push(address);
@@ -162,7 +183,7 @@ test('automatic installation and updates check the CLI archive before extracting
   await assert.rejects(resolveHost({ ...options, update: bundledEgs }), mismatch);
   const future = { version: '0.9.0', integrity: 'sha512-' + Buffer.alloc(64).toString('base64') };
   await assert.rejects(resolveHost({ ...options, lookup: async () => future }), mismatch);
-  for (const version of ['0.6.0', '0.7.0', '0.8.0'])
+  for (const version of ['0.6.0', '0.7.0', '0.8.0', '0.8.1', '0.8.2'])
     await assert.rejects(resolveHost({ ...options, update: { ...future, version } }), /SHA-512/);
   assert.deepEqual(requests, [url, url, url]);
   assert.deepEqual(fs.readdirSync(options.root), []);
@@ -170,7 +191,7 @@ test('automatic installation and updates check the CLI archive before extracting
 
 test('installer staging ignores a custom binary and refuses a changed local archive or a reused directory', async t => {
   const options = installOptions(t);
-  const archive = path.join(path.dirname(options.root), 'egret-egs-0.8.0.tgz');
+  const archive = path.join(path.dirname(options.root), 'egret-egs-0.8.2.tgz');
   fs.writeFileSync(archive, 'wrong CLI bytes');
   const env = { EGS_BIN: 'ignore-this', WING_EGS_ARCHIVE: archive };
   const stage = () => resolveHost({ ...options, staging: true, env });
@@ -308,8 +329,8 @@ test('real binary, version discovery, local seats, reconnection and process disp
   assert.equal(first.protocol, 1);
   assert.equal(first.source, 'custom');
   assert.ok(compatible(first.version));
-  assert.equal(first.latest, '0.8.0');
-  assert.equal(first.update, /^0\.[67]\./.test(first.version));
+  assert.equal(first.latest, '0.8.2');
+  assert.equal(first.update, /^0\.(?:[67]\.|8\.[01]$)/.test(first.version));
   assert.equal(first.warning, '');
   await s.start();
   assert.equal(first.port, s.status().port);

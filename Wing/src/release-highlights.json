@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.7.0",
+    "points": [
+      {
+        "zh": "开工前先看游戏说明，调整玩法和画风。先试玩最关键的一步，再决定接下来做什么。",
+        "en": "Review the game brief and choose a style before building. Play the core mechanic first, then decide what to add."
+      },
+      {
+        "zh": "用代码制作 3D 模型，多角度预览后导出 GLB。云端 3D 生成默认关闭，已有密钥也要手动开启自动生成。",
+        "en": "Build 3D models in code, preview multiple angles and export GLB. Automatic cloud generation stays off until you opt in, even with a saved key."
+      },
+      {
+        "zh": "用 wing.slot3d 的 clips 配动作，用 controller.getSlotModels() 查看场上模型和动画片段名。",
+        "en": "Give code-built characters their own clips with wing.slot3d. Use controller.getSlotModels() to see models on stage and their clip names."
+      },
+      {
+        "zh": "12 款模板使用引擎 7.4.0，原生移动导出配套 RSDK 1.2.1。已锁定版本的项目保留原引擎。",
+        "en": "All 12 templates use Engine 7.4.0. Use RSDK 1.2.1 for native mobile exports. Pinned projects keep their chosen engine."
+      },
+      {
+        "zh": "Windows 完整安装包内置 EGS 0.8.2，可离线试玩双人游戏。应用内更新会保留原来的离线服务端。",
+        "en": "The full Windows installer includes EGS 0.8.2 for offline multiplayer tests. In-app updates keep the existing offline host."
+      }
+    ]
+  },
+  {
     "version": "1.6.0",
     "points": [
       {
@@ -72,31 +97,6 @@
       {
         "en": "Follow the bundled engine guide to the exact source revision used for the 2D and 3D engines.",
         "zh": "内置引擎指南中的链接指向 2D 和 3D 引擎所用的同一版源码。"
-      }
-    ]
-  },
-  {
-    "version": "1.4.0",
-    "points": [
-      {
-        "en": "Start from any of the twelve templates with Engine 7.3.0 and matching TypeScript declarations.",
-        "zh": "12 款模板统一使用白鹭引擎 7.3.0 和配套的 TypeScript 类型声明。"
-      },
-      {
-        "en": "Draw transparent sprites with Nano Banana 3 or Seedream 5.5, and voice lines with Eleven v4 or MiniMax on its Chinese platform.",
-        "zh": "用 Nano Banana 3 或 Seedream 5.5 绘制透明背景精灵，用 Eleven v4 或 MiniMax 国内站为台词配音。"
-      },
-      {
-        "en": "Make 3D models with Tripo's P series, Meshy's command-line tool 1.0 or Rodin's top tiers. Saved retired text models move to their successors.",
-        "zh": "用 Tripo P 系列、Meshy 命令行工具 1.0 或 Rodin 最高档生成 3D 模型，已下线的文本模型换成后继型号。"
-      },
-      {
-        "en": "Review dense game animations and keep deliberate accents and holds when whole-body motion is corrected.",
-        "zh": "可审查密集的游戏动作，修正整体动作时保留有意设计的重音和停顿。"
-      },
-      {
-        "en": "Settings and deleted projects survive a failed write. Agents reach only their working folders and need Claude Code 2.1.314 or later.",
-        "zh": "写入失败时设置和已删除的项目不会丢失；智能体只能访问工作目录，需要 Claude Code 2.1.314 或更高版本。"
       }
     ]
   }

@@ -10,7 +10,7 @@
 
 EGS 0.8.2 的两个客户端包都固定依赖 `@egret/engine@7.4.0`。新工程使用同版 2D 模块，原生移动端配套 RSDK 1.2.1。使用引擎 7.3.2 的工程请保留 [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) 客户端和 RSDK 1.2.0。[EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) 对应引擎 7.3.1。安装客户端需要访问公共 npm。
 
-Wing 1.6.0 的 Windows 完整安装包仍随附 EGS 0.8.0。使用 0.8.2 时，可将 `EGS_BIN` 指向新版可执行文件。使用 Wing 1.5.1 时，请在独立终端运行 0.8.2 CLI。
+Wing 1.7.0 的 Windows 完整安装包随附 EGS 0.8.2。应用内更新会保留原有宿主。使用 Wing 1.6.0 随附的 EGS 0.8.0 时，请将 `EGS_BIN` 设为 0.8.2 可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 0.8.2 CLI。
 
 请参阅 [0.8.2 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2)，从同一渠道安装 CLI 和客户端。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
 
