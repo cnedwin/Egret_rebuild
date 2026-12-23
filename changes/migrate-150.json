@@ -2,10 +2,10 @@
   "date": "2026-12-23",
   "en": {
     "title": "Egret Migrate 1.5.0 ports Egret 5 games without rewriting them",
-    "body": "The new `port` command keeps an Egret 5.1 to 5.4 web project as it is, with its code, skins, resources and classic modules, and has Egret 7 draw the stage through WebGL 2 or WebGPU. It takes projects and published web builds, needs neither the classic compiler nor the launcher, and lists everything that stands in the way at once. The new `compare` command plays the original and the port under one controlled clock and reports every picture, value, sound and error that differs. The agent skill now uses both by default, with a step list, a definition of done and limits. `convert` keeps working as before and points to `port` when it refuses a project. Every error code is explained in the new diagnostics guide."
+    "body": "The new `port` command keeps an Egret 5.1 to 5.4 web project as it is, with its code, skins, resources and classic modules, and has Egret 7 draw the stage through WebGL 2 or WebGPU. It takes projects and published web builds, needs neither the classic compiler nor the launcher, and lists everything that stands in the way at once. A port goes on after the browser took its graphics device away, where the original stays blank. The new `compare` command plays the original and the port under one controlled clock and reports every picture, value, sound and error that differs. The agent skill now uses both by default, with a step list, a definition of done and limits. `convert` keeps working as before and points to `port` when it refuses a project. Every error code is explained in the new diagnostics guide."
   },
   "zh": {
     "title": "Egret Migrate 1.5.0 不经改写即可移植白鹭 5 游戏",
-    "body": "新命令 `port` 保留白鹭 5.1 到 5.4 网页工程的代码、皮肤、资源和原有模块，由白鹭 7 通过 WebGL 2 或 WebGPU 画出舞台。它接受工程目录和已发布的网页版，不需要白鹭 5 的编译器和 Launcher，并一次列出全部障碍。新命令 `compare` 让原版和移植版在同一个可控时钟下运行，报告每一处不同的画面、数值、声音和错误。Agent 技能默认使用这两个命令，并写明步骤、完成标准和次数上限。`convert` 的行为不变，拒收工程时会指向 `port`。新增的诊断码说明解释了全部报错代码。"
+    "body": "新命令 `port` 保留白鹭 5.1 到 5.4 网页工程的代码、皮肤、资源和原有模块，由白鹭 7 通过 WebGL 2 或 WebGPU 画出舞台。它接受工程目录和已发布的网页版，不需要白鹭 5 的编译器和 Launcher，并一次列出全部障碍。浏览器收回图形设备后，原版从此一片空白，移植版可以恢复。新命令 `compare` 让原版和移植版在同一个可控时钟下运行，报告每一处不同的画面、数值、声音和错误。Agent 技能默认使用这两个命令，并写明步骤、完成标准和次数上限。`convert` 的行为不变，拒收工程时会指向 `port`。新增的诊断码说明解释了全部报错代码。"
   }
 }

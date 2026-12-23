@@ -12,6 +12,7 @@ const IDLE_FRAMES = 300;
 export function createReadback(context) {
   let sheets = [],
     direct = [],
+    latest = [],
     frame = 0,
     reads = 0,
     pixels = 0;
@@ -39,6 +40,11 @@ export function createReadback(context) {
     const gl = context.context;
     gl.deleteFramebuffer(sheet.framebuffer);
     gl.deleteTexture(sheet.texture);
+  }
+
+  /** Tells what was read last that its pixels may be nothing but zeros. */
+  function doubt() {
+    for (const into of latest) into.lost = true;
   }
 
   /** The next free place of a sheet, in rows from its lower left corner. */
@@ -82,6 +88,7 @@ export function createReadback(context) {
     /** Reads what was copied since the last frame. */
     finish() {
       frame++;
+      latest = [];
       if (direct.length === 0 && sheets.length === 0) return;
       const gl = context.context,
         bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
@@ -103,6 +110,7 @@ export function createReadback(context) {
           into.bytes = bytes;
           into.stride = sheet.wide;
           into.first = y * sheet.wide + x;
+          latest.push(into);
         }
         sheet.parts = [];
         sheet.x = sheet.y = sheet.row = sheet.wide = 0;
@@ -111,8 +119,10 @@ export function createReadback(context) {
         into.bytes = read(framebuffer, width, height);
         into.stride = width;
         into.first = 0;
+        latest.push(into);
       }
       direct = [];
+      if (gl.isContextLost()) doubt();
       gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
       // One sheet that holds a whole frame is read faster than several: keep the largest.
       const largest = Math.max(...sheets.map(one => one.edge));
@@ -122,6 +132,8 @@ export function createReadback(context) {
         return false;
       });
     },
+    /** The device is away, maybe since before the last frame was read. */
+    doubt,
     /** The device lost what it held. */
     reset() {
       sheets = [];

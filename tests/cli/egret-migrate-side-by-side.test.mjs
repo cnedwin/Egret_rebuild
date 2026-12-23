@@ -87,6 +87,12 @@ class Main extends egret.DisplayObjectContainer {
     badge.filters = [new egret.DropShadowFilter(6, 45, 0x000000, 0.5, 6, 6, 1)];
     this.addChild(badge);
 
+    // Kept as a bitmap that only the graphics device holds.
+    const sign = new egret.Sprite();
+    sign.addChild(this.box(0x2e86ab, 74, 60, 14));
+    sign.x = 546; sign.y = 310; sign.cacheAsBitmap = true;
+    this.addChild(sign);
+
     const words = new egret.TextField();
     words.x = 30; words.y = 390; words.width = 560; words.size = 26; words.lineSpacing = 8; words.textColor = 0x20364a;
     words.textFlow = [{ text: 'Same tile, ' }, { text: 'three ways', style: { textColor: 0xe4572e, bold: true } }, { text: ' - and a line that is long enough to wrap at the edge of its box.' }];
@@ -130,6 +136,34 @@ const steps = `export default async player => {
   await player.step(50);
   await player.shot('after the second tap');
   await player.state('taps', () => window.game.taps);
+};
+`;
+
+/** Only the port loses its graphics devices here. The original would stay blank from then on. */
+const losing = `export default async player => {
+  await player.step(30);
+  await player.evaluate(async () => {
+    const devices = window.egret7
+      ? [document.querySelector('canvas').getContext('webgl2'), egret.web.WebGLRenderContext.getInstance().context]
+      : [];
+    window.devices = devices.map(gl => ({ canvas: gl.canvas, way: gl.getExtension('WEBGL_lose_context') }));
+    window.hear = name =>
+      Promise.all(window.devices.map(({ canvas }) => new Promise(done => canvas.addEventListener(name, done, { once: true }))));
+    const lost = window.hear('webglcontextlost');
+    for (const { way } of window.devices) way.loseContext();
+    await lost;
+  });
+  // The game goes on meanwhile. A browser gives nothing back before everybody has heard that it is lost.
+  await player.step(8);
+  await player.evaluate(async () => {
+    const restored = window.hear('webglcontextrestored');
+    for (const { way } of window.devices) way.restoreContext();
+    await restored;
+  });
+  await player.step(2);
+  await player.shot('drawn by the classic renderer');
+  await player.step(150);
+  await player.shot('drawn by Egret 7');
 };
 `;
 
@@ -195,6 +229,12 @@ test('a ported game looks and answers as the original, also where the classic re
     assert.equal(found.renderer.covered, 0);
     assert.equal(found.states.compared, 1);
   }
+  // After its graphics device was lost and given back, both renderers draw what they drew before.
+  fs.writeFileSync(path.join(dir, 'losing.mjs'), losing);
+  const { pictures, renderer } = await compare('lost', { steps: path.join(dir, 'losing.mjs') });
+  assert.ok(renderer.covered > 0);
+  assert.equal(pictures.covered, 1);
+  assert.equal(pictures.same + pictures.close, 1, JSON.stringify(pictures, null, 1));
   // Without WebGL 2 the classic renderer goes on. The canvas below it still takes the input at any size.
   fs.writeFileSync(path.join(ported, 'web/js/egret7-engine.js'), 'export {};\n');
   const covered = await compare('covered');

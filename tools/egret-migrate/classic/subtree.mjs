@@ -23,7 +23,11 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
   /** The parts on the hidden canvas that are not on a sheet yet. None of them touch. */
   let shots = [],
     drawn = 0;
+  context.surface.addEventListener('webglcontextlost', () => readback.doubt());
   context.surface.addEventListener('webglcontextrestored', () => readback.reset());
+
+  /** Whether what was read is still what the classic renderer would draw. */
+  const isGood = source => !source.pixels.lost && source.pictures.every(isKept);
 
   /** Copies the parts on the hidden canvas to a sheet. */
   function develop() {
@@ -54,7 +58,7 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
       return undefined;
     }
     let kept = byFirst.get(first);
-    if (kept !== undefined && !(sameDescription(kept.now, now) && kept.source.pictures.every(isKept))) {
+    if (kept !== undefined && !(sameDescription(kept.now, now) && isGood(kept.source))) {
       for (const one of kept.source.pictures) pages.forget(one);
       kept = undefined;
     }
@@ -141,7 +145,7 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
         kept.version === version &&
         kept.width === width &&
         kept.height === height &&
-        kept.pictures.every(isKept)
+        isGood(kept)
       )
         return kept;
       if (kept !== undefined) for (const one of kept.pictures) pages.forget(one);
@@ -162,7 +166,7 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
         return undefined;
       }
       let kept = byTarget.get(bitmapData);
-      if (kept !== undefined && kept.version === version && kept.pictures.every(isKept)) return kept;
+      if (kept !== undefined && kept.version === version && isGood(kept)) return kept;
       if (kept !== undefined) for (const one of kept.pictures) pages.forget(one);
       kept = createPixelSource(width, height);
       kept.version = version;
@@ -174,6 +178,12 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
       context.popBuffer();
       readTarget(buffer.rootRenderTarget, width, height, kept.pixels);
       return kept;
+    },
+    /** What was last read of a render target that did not change since. */
+    pixelsOf(target) {
+      const kept = byTarget.get(target);
+      if (kept === undefined || kept.version !== (target.$egret7Version | 0) || !kept.pixels.bytes) return undefined;
+      return kept.width === target.width && kept.height === target.height ? kept.pixels : undefined;
     },
     /** Reads what this frame needs. Call it once the whole stage was walked. */
     finish() {

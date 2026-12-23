@@ -69,6 +69,8 @@ The project's own renderer still puts frames on the screen in four cases. It sho
 3. for a frame with more than 64 MiB of pictures, and for a second or more while the graphics device is restored or after a frame Egret 7 could not draw;
 4. while Egret 7 needs much longer than a frame. A filter over the whole screen with something moving below it is the usual reason on a phone. Egret 7 goes on once the stage is quiet.
 
+A browser can take the graphics device away, for example from a page in the background. An original game stays blank from then on. The port makes its pictures again once the device is back, and the game goes on.
+
 Read `window.egret7.status` in the browser console: `shown` is `egret7` or `classic`, `frames` counts the frames Egret 7 drew, `covered` the ones the classic renderer showed, and `rests` how often case 4 happened.
 
 ## Options of `port`
@@ -151,4 +153,5 @@ A save stays readable when the game keeps its address, because `localStorage` be
 - 5.0 projects need 5.1 to 5.4 modules. 4.x and older are not supported.
 - WebGPU rounds an edge that lies exactly on the middle of a pixel row in another way, so single pixels can differ from the original. WebGL 2 does not.
 - A page with `renderMode: "canvas"` looks the same to a player, but not down to the pixel. Soft edges differ by a few values of 255, more where a picture is shrunk or turned, and in Safari some letters by part of a pixel. Two things look different: the classic canvas renderer draws a mesh that is only moved in the wrong place, so it is mostly not seen, and an object whose position is not a number where the one before it was. Egret 7 draws the first where it belongs and leaves the second out.
+- After a lost graphics device, a `RenderTexture` that was only ever shown inside a filter or a mask is empty until the game draws it again. One that was shown on the stage itself comes back.
 - Pixel equality was measured on an Apple computer, in Microsoft Edge and in the WebKit engine of macOS. Phones and Windows were not measured. Run `compare` on the computers you support, and play the port on your phones.

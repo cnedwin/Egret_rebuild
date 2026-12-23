@@ -11,6 +11,8 @@ import { createImages, createPagePainter, createPixelSource } from '../../tools/
 import { sameDescription } from '../../tools/egret-migrate/classic/parts.mjs';
 import { cellsOf, onlyColour, repeatsOf } from '../../tools/egret-migrate/classic/repeats.mjs';
 import { forgetClassic, markForClassic, versionOf } from '../../tools/egret-migrate/classic/node-version.mjs';
+import { createReadback } from '../../tools/egret-migrate/classic/readback.mjs';
+import { createRecovery } from '../../tools/egret-migrate/classic/recovery.mjs';
 import { createRootPass } from '../../tools/egret-migrate/classic/root-pass.mjs';
 import { createScene } from '../../tools/egret-migrate/classic/scene.mjs';
 
@@ -498,6 +500,155 @@ test('a change of a node reaches both renderers, whichever reads it first', () =
   markForClassic(node);
   assert.equal(node.dirtyRender, true);
   assert.equal(node.$texture, null);
+});
+
+/** As much of the classic renderer as its recovery touches, on a device that only remembers what it was given. */
+function classicOnDevice() {
+  let hashes = 0;
+  const bound = new Map(),
+    drawn = [],
+    indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
+  let orders = [];
+  const gl = {
+    ARRAY_BUFFER: 'vertices',
+    ELEMENT_ARRAY_BUFFER: 'indices',
+    TEXTURE_2D: 'texture',
+    away: false,
+    createBuffer: () => ({}),
+    make: () => (gl.away ? null : {}),
+    bindBuffer: (target, buffer) => bound.set(target, buffer),
+    bindTexture: (target, texture) => bound.set(target, texture),
+    bufferData: (target, data) => (bound.get(target).data = data),
+    pixelStorei: (name, value) => assert.equal(value, false),
+    texSubImage2D: (target, level, x, y, width, height, format, type, pixels) =>
+      Object.assign(bound.get(target), { width, height, pixels })
+  };
+  class WebGLRenderTarget {
+    constructor(name) {
+      this.name = name;
+      this.hashCode = ++hashes;
+    }
+    initFrameBuffer() {
+      if (this.frameBuffer) return;
+      this.texture = gl.make();
+      this.frameBuffer = gl.make();
+    }
+  }
+  class DisplayList {
+    static create(root) {
+      return Object.assign(new DisplayList(), { root, hashCode: ++hashes });
+    }
+  }
+  const context = {
+    context: gl,
+    surface: new EventTarget(),
+    indexBuffer: gl.createBuffer(),
+    vao: { clear() {} },
+    drawCmdManager: {
+      clear: () => (orders = []),
+      pushActivateBuffer: buffer => orders.push({ buffer })
+    },
+    returns: 0,
+    initWebGL() {
+      context.surface.addEventListener('webglcontextrestored', () => {
+        assert.ok(++context.returns <= 100, 'Each return is handled again and again.');
+        context.initWebGL();
+      });
+    },
+    setGlobalCompositeOperation: blend => orders.push({ blend }),
+    drawImage: image => orders.push({ image }),
+    $drawWebGL() {
+      for (const { buffer, image } of orders.splice(0))
+        if (image) drawn.push([image, context.active, bound.get('indices').data]);
+        else if (buffer) {
+          context.active = buffer;
+          // Only here does the classic renderer give the device the indices all its images use.
+          if (!context.bindIndices) gl.bufferData('indices', indices);
+          context.bindIndices = true;
+        }
+    }
+  };
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, context.indexBuffer);
+  context.initWebGL();
+  return { gl, context, drawn, indices, egret: { sys: { DisplayList }, web: { WebGLRenderTarget } } };
+}
+
+test('the classic renderer goes on where it was once its device is back', () => {
+  const { gl, context, drawn, indices, egret } = classicOnDevice(),
+    recovery = createRecovery({ egret }),
+    shown = { bytes: new Uint8Array(4 * 4 * 3).map((_, i) => i), stride: 4, first: 5, width: 2, height: 2 };
+  const target = name => new egret.web.WebGLRenderTarget(name),
+    stage = target('stage'),
+    photo = target('photo'),
+    card = {},
+    plain = {},
+    image = { hashCode: -1, webGLTexture: {} };
+  photo.initFrameBuffer();
+  for (const one of [card, plain]) one.$displayList = egret.sys.DisplayList.create(one);
+  plain.$displayList = null;
+  recovery.uploading(image);
+  recovery.watch(context, one => (one === photo ? shown : undefined));
+  context.currentBuffer = stage;
+  context.drawCmdManager.pushActivateBuffer(stage);
+  context.drawImage('first');
+  context.$drawWebGL();
+  assert.deepEqual(drawn.splice(0), [['first', stage, indices]]);
+
+  const lost = new Event('webglcontextlost', { cancelable: true });
+  context.surface.dispatchEvent(lost);
+  assert.equal(lost.defaultPrevented, true, 'The browser gives a device back only to a page that asks for it.');
+  gl.away = true;
+  const late = target('late');
+  late.initFrameBuffer();
+  assert.equal(late.frameBuffer, null);
+  context.drawImage('from before');
+  gl.away = false;
+  context.surface.dispatchEvent(new Event('webglcontextrestored'));
+
+  // The stage was the buffer in use all the time. What is drawn next needs it and the indices on the new device.
+  context.drawImage('from after');
+  context.$drawWebGL();
+  assert.deepEqual(drawn, [['from after', stage, indices]]);
+  assert.equal(image.webGLTexture, null);
+  assert.equal(stage.frameBuffer, undefined);
+  assert.ok(late.frameBuffer);
+  assert.equal(late.texture.pixels, undefined);
+  assert.deepEqual([...photo.texture.pixels], [...shown.bytes.subarray(20, 28), ...shown.bytes.subarray(36, 44)]);
+  assert.equal(card.$cacheDirty, true);
+  assert.equal(plain.$cacheDirty, undefined);
+
+  // A phone may take the device away each time the page goes to the background.
+  for (let i = 0; i < 9; i++) {
+    context.surface.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    context.surface.dispatchEvent(new Event('webglcontextrestored'));
+  }
+  assert.equal(context.returns, 10);
+  assert.equal(Object.hasOwn(context.surface, 'addEventListener'), false);
+  context.drawImage('after ten times');
+  context.$drawWebGL();
+  assert.deepEqual(drawn.at(-1), ['after ten times', stage, indices]);
+});
+
+test('what was read from a device that went away is read again', () => {
+  const gl = { away: false, getParameter() {}, bindFramebuffer() {}, readPixels() {}, isContextLost: () => gl.away },
+    readback = createReadback({ context: gl });
+  const read = () => {
+    const into = {};
+    readback.whole({}, 2, 2, into);
+    readback.finish();
+    assert.equal(into.bytes.length, 16);
+    return into;
+  };
+  const before = read();
+  gl.away = true;
+  assert.equal(read().lost, true);
+  gl.away = false;
+  const last = read();
+  assert.equal(last.lost, undefined);
+  // The page hears of it only after the frame that already read nothing but zeros.
+  readback.doubt();
+  assert.equal(last.lost, true);
+  assert.equal(before.lost, undefined);
 });
 
 /** Pages whose pictures are only counted: nothing is painted. */

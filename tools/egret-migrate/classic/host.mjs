@@ -103,7 +103,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         subtrees = createCanvasSubtrees({ egret, renderer, stageBuffer: this, pages });
       } else {
         subtrees = createSubtrees({ egret, renderer, stageBuffer: this, pages });
-        recovery.watch(this.context);
+        recovery.watch(this.context, subtrees.pixelsOf);
       }
       const heavy = new Set(),
         pace = createPace(),
