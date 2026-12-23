@@ -21,10 +21,12 @@ import {
 import { spawnSync } from 'node:child_process';
 import {
   coloursAlike,
+  driver,
   gameChecks,
   keyOf,
   pictureChange,
   pictureStats,
+  quarterTurn,
   stagePlace,
   verifyGame
 } from '../../tools/verify-game.mjs';
@@ -199,6 +201,21 @@ test("SF06 a script plays in the stage's own units, with the names a game asks i
   assert.deepEqual(stagePlace(box, 480, 320, 0, 0), [120, 0]);
   assert.deepEqual(stagePlace(box, 480, 320, 240, 160), [480, 240]);
   assert.deepEqual(stagePlace(box, 480, 320, 480, 320), [840, 480]);
+  // A canvas the engine shows turned: as wide as the stage is high. Clockwise the stage's corner is at the right, and
+  // its far side, which a press would miss, is given a hundredth of a pixel in.
+  assert.deepEqual(
+    ['none', '', undefined, 'matrix(2, 0, 0, 2, 0, 0)', 'matrix(0, 1, -1, 0, 5, -6)'].map(quarterTurn),
+    [0, 0, 0, 0, 90]
+  );
+  assert.equal(quarterTurn('matrix(0, -1, 1, 0, 0, 0)'), -90);
+  const clockwise = { x: 10, y: 20, w: 320, h: 480, turn: 90 },
+    other = { ...clockwise, turn: -90 };
+  assert.deepEqual(stagePlace(clockwise, 960, 640, 0, 0), [329.99, 20]);
+  assert.deepEqual(stagePlace(clockwise, 960, 640, 960, 640), [10, 500]);
+  assert.deepEqual(stagePlace(clockwise, 960, 640, 240, 160), [250, 140]);
+  assert.deepEqual(stagePlace(other, 960, 640, 0, 0), [10, 499.99]);
+  assert.deepEqual(stagePlace(other, 960, 640, 960, 640), [330, 20]);
+  assert.deepEqual(stagePlace(other, 960, 640, 240, 160), [90, 380]);
   assert.deepEqual(
     ['left', 'Right', 'up', 'down', 'space', 'enter', 'escape', 'shift', 'a', 'W', '7', 'KeyQ'].map(keyOf),
     [
@@ -219,6 +236,35 @@ test("SF06 a script plays in the stage's own units, with the names a game asks i
   assert.ok(coloursAlike(0x3b82f6, 0x3a80f8));
   assert.ok(!coloursAlike(0x3b82f6, 0x3b82d0));
   assert.ok(!coloursAlike(0xffffff, 0xf0f0f0, 6));
+});
+
+// Break caught: a script pressing or reading a turned game where it would be upright, or one without a stage, which has
+// its places from the page, turning them once more.
+test('SF06b a script plays a turned game as it is seen, and by the page when it names no stage', async () => {
+  const pressed = [],
+    picture = { width: 340, height: 510, data: Buffer.alloc(340 * 510 * 4) },
+    paint = (x, y, color) => picture.data.writeUIntBE(color, (y * picture.width + x) * 4, 3);
+  paint(250, 140, 0x3b82f6);
+  paint(250, 180, 0xe5484d);
+  const tab = {
+    evaluate: async () => [
+      { x: 0, y: 0, w: 8, h: 8, transform: 'none' },
+      { x: 10, y: 20, w: 320, h: 480, transform: 'matrix(0, 1, -1, 0, 5, -6)' }
+    ],
+    screenshot: async () => picture,
+    mouse: { move: async (x, y) => pressed.push([x, y]) }
+  };
+  const seen = [];
+  for (const stage of [{ width: 960, height: 640 }, undefined]) {
+    const player = driver(tab, { sync: { read: value => value } }, '.', stage);
+    await player.move(240, 160);
+    seen.push((await player.look())(240, 160));
+  }
+  assert.deepEqual(pressed, [
+    [250, 140],
+    [250, 180]
+  ]);
+  assert.deepEqual(seen, [0x3b82f6, 0xe5484d]);
 });
 
 // Frozen browser observations exercise the real runner without starting a browser or measuring a device.

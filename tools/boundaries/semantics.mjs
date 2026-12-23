@@ -84,12 +84,18 @@ const semanticImports = {
   'web/semantics.ts': ['./platform/BrowserSemantics.js', './platform/BrowserSemantics.js'],
   'dist/web/semantics.js': ['./platform/BrowserSemantics.js'],
   'dist/web/semantics.d.ts': ['./platform/BrowserSemantics.js', './platform/BrowserSemantics.js'],
+  // The shared module says how the engine shows the canvas, so that the elements over it turn with it.
   'web/platform/BrowserSemantics.ts': [
     '@egret/runtime',
     '../screen/screenControlReportState.js',
+    '../shared/canvasTurn.js',
     '@egret/engine/ui/semantics'
   ],
-  'dist/web/platform/BrowserSemantics.js': ['@egret/runtime', '../screen/screenControlReportState.js'],
+  'dist/web/platform/BrowserSemantics.js': [
+    '@egret/runtime',
+    '../screen/screenControlReportState.js',
+    '../shared/canvasTurn.js'
+  ],
   'dist/web/platform/BrowserSemantics.d.ts': ['@egret/engine/ui/semantics'],
   'web/screen/screenControlReportState.ts': [],
   'dist/web/screen/screenControlReportState.js': [],

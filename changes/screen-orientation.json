@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A game made for one orientation is turned on a phone held the other way",
+    "body": "`play` and `createBrowserGame` take `orientation: 'landscape'` or `'portrait'`, as an Egret 5 page has `data-orientation`. On a phone held the other way, the game is shown a quarter turned and fills the screen, for the player to turn the phone. Beside a mouse it stays upright in the middle of the window, in the shape of its design. `'any'` is the default: the game fills a window of any shape, as before.\n\nEverything that belongs to the game is turned with it: touches, the mouse and hover, `game.screen` and the safe part, sticks, buttons, views and text fields, the elements a screen reader reads, and the stats panel. The page's own HTML and the phone's keyboard are not turned. `play3d`, `createWorld3DApp` and `createWorld3DOverlay` refuse the option. In a WeChat mini game the option changes nothing, because the export sets the orientation.\n\n[A game made for one orientation](docs/screen-fit.md#a-game-made-for-one-orientation) tells what is shown on each device."
+  },
+  "zh": {
+    "title": "只为一个方向做的游戏，手机拿反时会转过来显示",
+    "body": "`play` 和 `createBrowserGame` 新增 `orientation: 'landscape'` 或 `'portrait'`，相当于白鹭 5 页面里的 `data-orientation`。手机拿反时，画面转 90 度铺满屏幕，玩家把手机转过来玩。用鼠标时不转，游戏按设计的长宽比放在窗口中间。默认值 `'any'` 和以前一样，游戏铺满任何形状的窗口。\n\n属于游戏的东西都跟着转：触摸、鼠标和悬停，`game.screen` 和安全区，摇杆、按钮、视图和输入框，读屏软件读到的元素，以及统计面板。页面自己的 HTML 和手机的键盘不转。`play3d`、`createWorld3DApp` 和 `createWorld3DOverlay` 拒绝这个选项。在微信小游戏里，方向由导出命令设定，写了这个选项也不改变任何东西。\n\n各种设备上怎样显示，见[只为一个方向做的游戏](docs/screen-fit.md#只为一个方向做的游戏)。"
+  },
+  "guide": [
+    "screen-orientation"
+  ]
+}

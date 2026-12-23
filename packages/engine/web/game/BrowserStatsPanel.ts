@@ -3,6 +3,8 @@
 // frames, what a frame holds, and how busy the Host is. It reads what it is given; it starts no timer of its own.
 import { EgretError } from '@egret/runtime';
 import type { SharedRenderFrame2D } from '@egret/engine';
+import { canvasTurn, pageCorner, turnTransform } from '../shared/canvasTurn.js';
+import type { CanvasTurn } from '../shared/canvasTurn.js';
 
 /** What a game knows at one frame of the display. Every part may be left out; its line then shows a dash. */
 export interface BrowserStatsSample {
@@ -106,6 +108,7 @@ export function createBrowserStatsPanel(options: BrowserStatsPanelOptions): Brow
     seen = 0,
     longest = 0,
     shown = false;
+  let turn: CanvasTurn = 0;
   let commands = -1,
     triangles = -1,
     geometries = -1,
@@ -142,9 +145,16 @@ export function createBrowserStatsPanel(options: BrowserStatsPanelOptions): Brow
       skipped: Math.max(0, skipped),
       drawCalls: Math.max(0, drawCalls)
     });
-    const box = canvas.getBoundingClientRect();
-    element.style.left = box.left + 'px';
-    element.style.top = box.top + 'px';
+    // At the stage's top left corner, and over a canvas the engine has turned, turned with it.
+    const shownAs = canvasTurn(canvas),
+      corner = pageCorner(canvas.getBoundingClientRect(), shownAs);
+    element.style.left = corner.x + 'px';
+    element.style.top = corner.y + 'px';
+    if (shownAs !== turn) {
+      turn = shownAs;
+      element.style.transformOrigin = '0 0';
+      element.style.transform = shownAs === 0 ? 'none' : turnTransform(shownAs);
+    }
     element.textContent =
       (label === undefined ? '' : label + '\n') +
       'fps ' +

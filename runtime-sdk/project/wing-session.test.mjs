@@ -616,3 +616,26 @@ test('a host with a keyboard and a mouse sends keys and clicks to Play and start
   assert.equal(phone.pointed,'touch');
   assert.deepEqual(phone.events,['pointerdown:touch','pointerup:touch']);
 });
+
+// Break caught: a native player that shows a game made for one orientation turned, or refuses it. The app sets how its
+// screen is held; the game is drawn, and pressed, as one that says nothing of it.
+test('a game made for one orientation is drawn and pressed as the native host holds the screen',async()=>{
+  const run = async given => {
+    let active;
+    const {open,elapse} = fixture('2d',async({play})=>{
+      active = await play({...design,...given,setup(game){game.rect(60,50,72,48,0xe85a31);}});
+    });
+    const game = await open();
+    try {
+      const bytes = encode(game,0);
+      game.input({type:'down',id:7,x:220,y:50,dx:0,dy:0});
+      elapse(50);game.capture(1);
+      const {screen,safe,orientation,pointer:{x,y}} = active;
+      return {bytes,screen:{...screen},safe:{...safe},orientation,pointer:{x,y}};
+    } finally {await game.close();}
+  };
+  const plain = await run({});
+  assert.deepEqual([plain.orientation,plain.pointer],['landscape',{x:220,y:50}]);
+  assert.ok(plain.bytes.length>24);
+  for (const orientation of ['any','landscape','portrait']) assert.deepEqual(await run({orientation}),plain,orientation);
+});

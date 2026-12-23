@@ -58,6 +58,13 @@ createBrowserGame({canvas});
 createBrowserGame({canvas,width:1,height:1,backend:'canvas'});
 // @ts-expect-error a fit is one of four words
 createBrowserGame({canvas,width:1,height:1,fit:'fill'});
+// An orientation is one of three words, for a 2D game: a 3D picture is not turned.
+const held:BrowserGameOptions={canvas,width:1280,height:720,fit:'expand',orientation:'landscape',portrait:{width:720,height:1280}};void held;
+const flat:import('@egret/engine/play').PlayOptions={width:720,height:1280,orientation:'portrait'};void flat;
+// @ts-expect-error an orientation is one of three words
+createBrowserGame({canvas,width:1,height:1,fit:'contain',orientation:'square'});
+// @ts-expect-error a 3D game takes no orientation
+const deep:import('@egret/engine/webgl2/world3d').Play3DOptions={width:1280,height:720,orientation:'landscape'};void deep;
 // @ts-expect-error what the game made is read, not replaced
 game.backend='webgl2';
 // @ts-expect-error a motion moves numbers the object has

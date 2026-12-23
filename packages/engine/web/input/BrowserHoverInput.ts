@@ -2,6 +2,8 @@
 import { EgretError } from '@egret/runtime';
 import { createHoverInput } from '@egret/engine/input/hover';
 import type { HoverInput, HoverInputOptions, HoverLeaveReason, WheelUnit } from '@egret/engine/input/hover';
+import { canvasTurn, isTurnTransform, stagePoint } from '../shared/canvasTurn.js';
+import type { CanvasTurn } from '../shared/canvasTurn.js';
 
 /**
  * Whether a wheel over the canvas also scrolls the page: only when nothing consumed it, never
@@ -31,6 +33,8 @@ interface Rectangle {
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  /** How the engine itself shows the canvas, where the game has an orientation the page has not. */
+  readonly turn: CanvasTurn;
 }
 /** Why the page cannot be mapped now. CSS the adapter cannot map is told; a canvas with no box is an ordinary state. */
 interface Unmapped {
@@ -47,7 +51,7 @@ const ownedSurfaces = new WeakSet<object>();
 const units: readonly WheelUnit[] = ['pixel', 'line', 'page'];
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const same = (a: Rectangle, b: Rectangle): boolean =>
-  a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+  a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height && a.turn === b.turn;
 /** What a browser game does with the adapter it made: take it over for its rendering host, and release it. */
 const gameHosts = new WeakMap<HoverInput, { take(): void; release(): void }>();
 /**
@@ -65,9 +69,9 @@ export function releaseBrowserHoverHost(input: HoverInput): void {
 }
 
 /**
- * Hover and wheel of the page for the canvas of a started Engine, in the same connected,
- * untransformed profile as the pointer adapter. It captures no pointer and sets no style, so it
- * shares the canvas with that adapter.
+ * Hover and wheel of the page for the canvas of a started Engine, in the same connected
+ * profile as the pointer adapter, untransformed but for the engine's own turn. It captures no
+ * pointer and sets no style, so it shares the canvas with that adapter.
  */
 export function createBrowserHoverInput(options: BrowserHoverInputOptions): HoverInput {
   if (options === null || typeof options !== 'object' || Array.isArray(options))
@@ -121,9 +125,11 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
     function profile(): Rectangle | Unmapped {
       if (typeof surface?.getBoundingClientRect !== 'function') throw new EgretError('HOVER_INPUT_SURFACE_INVALID');
       if (surface.ownerDocument !== page || surface.isConnected !== true) return refused(undefined, false);
+      const turn = canvasTurn(surface);
       let current: Node | null = surface,
         depth = 0;
-      // Ordinary ancestors only: a turn, a skew, a mirror or a zoom would need a mapping this adapter does not have.
+      // Ordinary ancestors only: a turn, a skew, a mirror or a zoom would need a mapping this adapter does not have. It
+      // has that of the quarter turn the engine itself gives a canvas.
       while (current !== page) {
         if (current === null || current.nodeType !== 1 || ++depth > 64) return refused();
         const style = win.getComputedStyle(current as Element),
@@ -132,16 +138,18 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
         const matrix = /^matrix\(([^)]*)\)$/.exec(read('transform'))?.[1]?.split(',').map(Number),
           scale = read('scale');
         if (
-          (read('transform') !== 'none' &&
-            !(
-              matrix !== undefined &&
-              matrix.length === 6 &&
-              matrix.every(Number.isFinite) &&
-              matrix[0]! > 0 &&
-              matrix[3]! > 0 &&
-              matrix[1] === 0 &&
-              matrix[2] === 0
-            )) ||
+          (current === surface && turn !== 0
+            ? !isTurnTransform(read('transform'), turn)
+            : read('transform') !== 'none' &&
+              !(
+                matrix !== undefined &&
+                matrix.length === 6 &&
+                matrix.every(Number.isFinite) &&
+                matrix[0]! > 0 &&
+                matrix[3]! > 0 &&
+                matrix[1] === 0 &&
+                matrix[2] === 0
+              )) ||
           read('rotate') !== 'none' ||
           read('perspective') !== 'none' ||
           (scale !== 'none' && !scale.split(/\s+/).every(part => Number(part) > 0))
@@ -179,7 +187,7 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
     function measure(): Rectangle | undefined {
       const { left, top, width: wide, height: high } = surface.getBoundingClientRect();
       if (!finite(left) || !finite(top) || !finite(wide) || !finite(high) || wide <= 0 || high <= 0) return undefined;
-      return { left, top, width: wide, height: high };
+      return { left, top, width: wide, height: high, turn: canvasTurn(surface) };
     }
     const mapped = (value: Rectangle | Unmapped): value is Rectangle => !('error' in value);
     // Creation is strict: a page that cannot be mapped now is refused.
@@ -271,8 +279,7 @@ export function createBrowserHoverInput(options: BrowserHoverInputOptions): Hove
         sized = now !== undefined && finite(now.width) && finite(now.height) && now.width > 0 && now.height > 0;
       const width = sized ? now.width : givenWidth,
         height = sized ? now.height : givenHeight;
-      const globalX = ((event.clientX - rect.left) * width) / rect.width,
-        globalY = ((event.clientY - rect.top) * height) / rect.height;
+      const { x: globalX, y: globalY } = stagePoint(rect, rect.turn, width, height, event.clientX, event.clientY);
       return globalX >= 0 && globalY >= 0 && globalX < width && globalY < height ? { globalX, globalY } : undefined;
     }
     function identify(

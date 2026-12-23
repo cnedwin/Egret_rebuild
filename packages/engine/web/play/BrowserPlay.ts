@@ -57,6 +57,7 @@ import { pointerTapActivation, semanticTapActivation } from './playActivation.js
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
 import { boundsOf } from '../internal/stageQueries.js';
+import { canvasTurn, pageRect, stageMove, uprightSize } from '../shared/canvasTurn.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 
 /** The size on the screen that play's views keep: at least `min` and at most `max` CSS pixels a unit of theirs. */
@@ -111,6 +112,16 @@ export interface PlayOptions {
    * window's shape, and `arrange` is called when it turns.
    */
   readonly portrait?: { readonly width: number; readonly height: number };
+  /**
+   * The orientation the game is made for. `'any'` unless given: the game fills the window whatever its shape. With
+   * `'landscape'` or `'portrait'`, a window of the other shape shows the game a quarter turned on a phone or a tablet,
+   * where the main pointer is a finger: it fills the screen, and the player turns the device. `game.screen`,
+   * `game.safe`, the pointer, touch controls, views and text fields are turned with it; elements of the page's own over
+   * the game are not. Beside a mouse the game stays upright, in the largest box of its design's shape in the middle of
+   * the window. While text is typed the game stays turned, or not turned, as it was. In a mini-game the host turns the
+   * screen, and this changes nothing; nor does it with `canvas`, which the page places itself.
+   */
+  readonly orientation?: 'any' | 'portrait' | 'landscape';
   /**
    * What covers the edges of the window, in CSS pixels: a notch, rounded corners, a home bar. The page's own
    * `safe-area-inset` values unless given, which a page has when its viewport meta tag says `viewport-fit=cover`.
@@ -274,7 +285,7 @@ export interface PlayPointer {
   over(node: DisplayObject): boolean;
   /**
    * How far the mouse moved since the last update, in pixels of the screen: for looking about with the mouse. It
-   * goes on counting at the edge of the screen while the pointer is locked.
+   * goes on counting at the edge of the screen while the pointer is locked. To the right and down as the game is seen.
    */
   readonly dx: number;
   readonly dy: number;
@@ -562,7 +573,10 @@ export interface PlayGame {
   /** The size of the design: `width` × `height` as given, or the portrait size while the window is taller than wide. */
   readonly width: number;
   readonly height: number;
-  /** `'portrait'` while the window is taller than it is wide, `'landscape'` otherwise. */
+  /**
+   * `'portrait'` while the window is taller than it is wide, `'landscape'` otherwise. Shown turned, as the option
+   * `orientation` has it, the game is what the player sees: a landscape game says `'landscape'` in an upright window.
+   */
   readonly orientation: 'landscape' | 'portrait';
   /**
    * What the window shows, in the game's units: `(0, 0, width, height)` with `fit: 'contain'`; with `'expand'` it
@@ -969,6 +983,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       options.portrait.height <= 0)
   )
     throw invalid('portrait is { width, height } of whole numbers above 0');
+  const { orientation = 'any' } = options;
+  if (orientation !== 'any' && orientation !== 'portrait' && orientation !== 'landscape')
+    throw invalid("orientation is 'any', 'portrait' or 'landscape'");
   if (
     options.insets !== undefined &&
     (options.insets === null ||
@@ -1029,13 +1046,14 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   if (canvas === undefined) {
     if (page === undefined) throw invalid('play needs a drawing surface');
     holder = page.createElement('div');
-    const parent = options.parent;
+    const parent = options.parent,
+      shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
     holder.style.cssText =
       parent === undefined
         ? 'position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden'
         : 'position:relative;width:100%;overflow:hidden;' +
           // A parent with no height of its own is given the stage's shape.
-          (parent.clientHeight > 0 ? 'height:100%' : `aspect-ratio:${width}/${height}`);
+          (parent.clientHeight > 0 ? 'height:100%' : `aspect-ratio:${shape.width}/${shape.height}`);
     holder.style.background = options.transparent === true ? 'transparent' : '#000';
     canvas = page.createElement('canvas');
     canvas.style.cssText = 'display:block;touch-action:none';
@@ -1064,7 +1082,9 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       autoStart: false,
       renderMode,
       keyboard: false,
-      ...(holder === undefined ? {} : { fit: fitAsked, fitTo: holder, ...(wholeScale ? { wholeScale } : {}) }),
+      ...(holder === undefined
+        ? {}
+        : { fit: fitAsked, fitTo: holder, orientation, ...(wholeScale ? { wholeScale } : {}) }),
       ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
       ...(options.insets === undefined ? {} : { insets: options.insets }),
       ...(options.backend === undefined ? {} : { backend: options.backend }),
@@ -1467,12 +1487,17 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   let pointerKind: string | undefined;
   const ownsLock = (): boolean => page?.pointerLockElement === surface;
   const mouse = playMouseButtons(surface, ownsLock);
+  // What the pointer moved by, along the stage's axes: on a turned canvas they are the page's the other way about.
+  const addMove = (event: PointerEvent): void => {
+    const by = stageMove(canvasTurn(surface), event.movementX, event.movementY);
+    if (finite(by.x)) point.dx += by.x;
+    if (finite(by.y)) point.dy += by.y;
+  };
   const moved = (event: PointerEvent): void => {
     touch.move(event);
     mouse.move(event);
     if (event.pointerType === 'mouse' && ownsLock()) {
-      if (finite(event.movementX)) point.dx += event.movementX;
-      if (finite(event.movementY)) point.dy += event.movementY;
+      addMove(event);
       seenMove = true;
       place(event);
       return;
@@ -1483,10 +1508,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         : event.pointerType === 'touch' || event.buttons !== 0
     )
       return;
-    if (seenMove || page?.pointerLockElement === surface) {
-      if (finite(event.movementX)) point.dx += event.movementX;
-      if (finite(event.movementY)) point.dy += event.movementY;
-    }
+    if (seenMove || page?.pointerLockElement === surface) addMove(event);
     seenMove = true;
     place(event);
   };
@@ -1604,16 +1626,11 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     toldControls = 0;
     try {
       const box = surface.getBoundingClientRect(),
-        across = box.width / shown.width,
-        down = box.height / shown.height;
+        turn = canvasTurn(surface);
       const canvas = { x: box.left, y: box.top, width: box.width, height: box.height };
       if (!(canvas.width > 0 && canvas.height > 0)) return;
-      const page = (r: { x: number; y: number; width: number; height: number }) => ({
-        x: box.left + r.x * across,
-        y: box.top + r.y * down,
-        width: r.width * across,
-        height: r.height * down
-      });
+      const page = (r: { x: number; y: number; width: number; height: number }) =>
+        pageRect(box, turn, shown.width, shown.height, r);
       const registered = new Set(tappable);
       const claims = options.semantics?.snapshot.nodes;
       const controls = collectNativeScreenControls({
@@ -1907,7 +1924,10 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     if (typeof ResizeObserver === 'function') {
       // An observer's first notice tells the size the canvas already had, after the first frame may have been drawn
       // at it. A draw is asked for when the size is another than the last one known; unknown, it is.
-      const box = typeof surface.getBoundingClientRect === 'function' ? surface.getBoundingClientRect() : undefined;
+      const box =
+        typeof surface.getBoundingClientRect === 'function'
+          ? uprightSize(surface.getBoundingClientRect(), canvasTurn(surface))
+          : undefined;
       let knownWidth = box?.width ?? Number.NaN,
         knownHeight = box?.height ?? Number.NaN;
       resizeObserver = new ResizeObserver(entries => {
@@ -2951,7 +2971,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       return { x: at.x - shown.designRect.x, y: at.y - shown.designRect.y };
     },
     cssScale() {
-      const box = surface.getBoundingClientRect();
+      const box = uprightSize(surface.getBoundingClientRect(), canvasTurn(surface));
       return { x: box.width / browser.frame.width, y: box.height / browser.frame.height };
     },
     allowFloating: () => !disposed && !paused && !widgets.asking && !views.modalActive,

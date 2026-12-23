@@ -81,6 +81,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | `wholeScale` | `true` for pixel art: a unit is a whole number of device pixels, drawn at `pixelRatio` 1 and enlarged sharply. Only for a canvas of `play`'s own | `false` |
 | `uiScale` | `{ min, max }`: the CSS pixels a unit that the views of `game.show`, `confirm`, `hints` and `loading` keep, apart from the game. A large design on a small phone gets larger views, a phone design on a desktop smaller ones; `game.uiScale` says how much, and a view with `uiScale: false` keeps the game's scale. See [Views at their own size](ui-views.md#views-at-their-own-size) | The game's own scale |
 | `portrait` | `{ width, height }`: the stage while the window is taller than wide | `width` × `height` either way |
+| `orientation` | `'landscape'` or `'portrait'` for a game made for one of them. A phone held the other way shows the game a quarter turned, filling the screen; beside a mouse it stays upright, in the middle. See [A game made for one orientation](screen-fit.md#a-game-made-for-one-orientation) | `'any'` |
 | `insets` | `{ top, right, bottom, left }` in CSS pixels: what a notch, rounded corners or a home bar cover | The page's `safe-area-inset` values |
 | `arrange(game)` | Places what depends on the screen: called after `setup` and whenever the window changes size or turns | Nothing moves |
 
@@ -142,6 +143,8 @@ setup(g) {
 
 The same arithmetic, for a game of its own, is `pinBox` in [Fitting a stage to a screen](screen-fit.md#pinning-a-box-to-the-edges).
 
+**A game that works one way only** takes `orientation: 'landscape'` or `'portrait'` in place of a second design. On a phone held the other way it is shown a quarter turned, and the player turns the phone. `game.screen`, `game.safe`, the pointer, the sticks, buttons, views and text fields are turned with it, and `arrange` is called; HTML of the page's own over the game is not turned. [A game made for one orientation](screen-fit.md#a-game-made-for-one-orientation) has the rules.
+
 `game.orientation` is `'portrait'` or `'landscape'`, and `game.width` and `game.height` are the design that applies now. Boxes of words, menus, notices and the touch stick are placed in `game.safe` on their own. A page gives `safe-area-inset` values only when its viewport meta tag says `viewport-fit=cover`; `insets` gives them where a page or a host knows better. [Fitting a stage to a screen](screen-fit.md) has the arithmetic, for a game that fits its own stage.
 
 ## Embedding a game alongside page controls
@@ -152,7 +155,7 @@ A game can explicitly claim a browser shortcut for gameplay: `const release = ga
 
 An embedded canvas with no `tabindex` gets `0` while the game is open. An explicit value such as `-1` is respected. For a decorative stage whose interaction is entirely in HTML, mark its container `inert`. With `transparent: true`, both the rendered surface and the engine-created holder let the page show through. A caller-provided canvas keeps its own styles.
 
-For a fixed-ratio game, use `fit: 'contain'` and pass the logical stage width and height to `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` from `@egret/engine/web/semantics`. The projection measures the fitted canvas inside the letterbox. Positive axis-aligned CSS scaling and translation on its ancestors are supported. Call `projection.sync()` after changing an ancestor’s CSS transform without resizing it. Rotated, skewed, reflected and perspective surfaces are refused.
+For a fixed-ratio game, use `fit: 'contain'` and pass the logical stage width and height to `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` from `@egret/engine/web/semantics`. The projection measures the fitted canvas inside the letterbox. Positive axis-aligned CSS scaling and translation on its ancestors are supported. Call `projection.sync()` after changing an ancestor’s CSS transform without resizing it. Surfaces that the page rotates, skews, reflects or shows in perspective are refused. A canvas that the engine turns for [`orientation`](screen-fit.md#a-game-made-for-one-orientation) is followed.
 
 Run `pnpm example:browser --port 4173` and open `/examples/play/index.html?game=semantic-letterbox` on the local server for the fixed-ratio workshop example in `examples/play/semantic-letterbox.mjs`. The sample uses a 640 × 360 stage and a 480 × 270 drawing buffer. In `play3d`, `pixelRatio` controls the foreground UI. The 3D background uses its own quality settings.
 

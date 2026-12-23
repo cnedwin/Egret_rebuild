@@ -1,5 +1,7 @@
 import { EgretError } from '@egret/runtime';
 import { bindPointerSurface, createPointerInput } from '#egret-pointer-input';
+import { canvasTurn, isTurnTransform, stagePoint } from '../shared/canvasTurn.js';
+import type { CanvasTurn } from '../shared/canvasTurn.js';
 import type {
   PointerInput,
   PointerInputOptions,
@@ -17,6 +19,8 @@ interface Rectangle {
   readonly top: number;
   readonly width: number;
   readonly height: number;
+  /** How the engine itself shows the canvas, where the game has an orientation the page has not. */
+  readonly turn: CanvasTurn;
 }
 /** Why the page cannot be mapped now. CSS the adapter cannot map is told; a canvas with no box is an ordinary state. */
 interface Unmapped {
@@ -45,7 +49,7 @@ function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 function sameRectangle(a: Rectangle, b: Rectangle): boolean {
-  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height && a.turn === b.turn;
 }
 
 /** Private Play control arbitration on the existing browser pointer surface. */
@@ -68,7 +72,7 @@ export function releaseBrowserPointerHost(input: PointerInput): void {
 }
 export type { PointerCancelReason, PointerSample, PointerSession } from '#egret-pointer-input';
 
-/** Pointer Events adapter for the explicit connected, untransformed Canvas profile. */
+/** Pointer Events adapter for the explicit connected Canvas profile, untransformed but for the engine's own turn. */
 export function createBrowserPointerInput(options: PointerInputOptions): PointerInput {
   if (options === null || typeof options !== 'object' || Array.isArray(options))
     throw new EgretError('POINTER_INPUT_OPTIONS_INVALID');
@@ -258,8 +262,10 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       )
         return refused('the canvas is not in this page: add it to the document before starting input', false);
       let current: unknown = surface;
-      const seen = new Set<unknown>();
-      // Ordinary ancestors only: shadow roots and anything that turns, skews or mirrors the canvas are refused.
+      const seen = new Set<unknown>(),
+        turn = canvasTurn(surface);
+      // Ordinary ancestors only: shadow roots and anything that turns, skews or mirrors the canvas are refused, but for
+      // the quarter turn the engine itself gives the canvas.
       while (current !== document) {
         if (
           current === null ||
@@ -274,7 +280,8 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         seen.add(current);
         const style = dom(computedStyle as Operation, win, [current]);
         const where = current === surface ? 'the canvas' : 'an element around the canvas';
-        if (!upright(css(style, 'transform')))
+        const transform = css(style, 'transform');
+        if (current === surface && turn !== 0 ? !isTurnTransform(transform, turn) : !upright(transform))
           return refused(
             where +
               ' has a CSS transform that rotates, skews or mirrors it; only moving and positive scaling are supported'
@@ -318,7 +325,7 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
           'the canvas has no size on the page: give it or the element around it a width and a height',
           false
         );
-      return { left, top, width, height };
+      return { left, top, width, height, turn };
     }
     const mapped = (value: Rectangle | Unmapped): value is Rectangle => !('error' in value);
     // Creation is strict: a page that cannot be mapped now is refused, with the rule it broke.
@@ -466,15 +473,17 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         return undefined;
       }
       // Map CSS coordinates once. Device pixel ratio belongs to rendering only.
-      const stage = stageSize();
+      const stage = stageSize(),
+        point = stagePoint(rect, rect.turn, stage.width, stage.height, x, y);
       return {
-        globalX: ((x - rect.left) * stage.width) / rect.width,
-        globalY: ((y - rect.top) * stage.height) / rect.height,
+        globalX: point.x,
+        globalY: point.y,
         buttons: heldButtons,
         timestamp: time,
         pressure: p,
-        width: w,
-        height: h
+        // The contact is as wide on a turned stage as it is high on the page.
+        width: rect.turn === 0 ? w : h,
+        height: rect.turn === 0 ? h : w
       };
     }
     function acquireNative(id: number, session: PointerSession): void {

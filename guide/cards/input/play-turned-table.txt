@@ -2,7 +2,7 @@
 id: play-turned-table
 title: Turn a landscape table on a tall screen without turning play's canvas
 applies: [play]
-triggers: [POINTER_INPUT_SURFACE_INVALID, play, "rotate", "portrait", "landscape only", "turn the screen", "force landscape", "rotated canvas", "竖屏", "横屏", "旋转画面", "强制横屏", "landscape table on a portrait phone", "rotated element", "竖屏手机横着玩"]
+triggers: [POINTER_INPUT_SURFACE_INVALID, play, "rotate", "portrait", "rotated canvas", "竖屏", "横屏", "旋转画面", "landscape table on a portrait phone", "rotated element", "转动桌面", "牌桌旋转"]
 local: [fit, buildEngine, root, tall]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/view.mjs, line: 64, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -12,6 +12,8 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 ---
 
 # Turn a landscape table on a tall screen without turning play's canvas
+
+A whole game that is only played wide takes `orientation: 'landscape'` in engines after 7.4.0: see `screen-orientation`. This card turns one table and leaves the rest of the page upright.
 
 Keep the canvas and its ancestors upright. A CSS transform that rotates, skews or mirrors them can trigger `POINTER_INPUT_SURFACE_INVALID` even if the game never reads a pointer. Inspect `error.cause` for the offending element.
 

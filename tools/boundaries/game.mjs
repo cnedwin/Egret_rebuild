@@ -72,6 +72,8 @@ const gameEntries = [
   '../internal/stageQueries.js',
   // The check of the game's ktx2 option.
   '../ktx2/ktx2Textures.js',
+  // Where a point of the page is on a canvas shown a quarter turned.
+  '../shared/canvasTurn.js',
   '@egret/runtime',
   '@egret/engine',
   '@egret/engine/text'
@@ -183,10 +185,18 @@ const gameImports = {
     '../shared/staticGraphicsTexture.js',
     '../ktx2/ktx2Textures.js'
   ],
-  // How the game's canvas fills its element; it reads only the screen plan's types.
-  'web/game/browserGameScreen.ts': ['../screen.js'],
-  'dist/web/game/browserGameScreen.js': [],
+  // How the game's canvas fills its element; it reads only the screen plan's types, and shows the canvas turned.
+  'web/game/browserGameScreen.ts': ['../screen.js', '../shared/canvasTurn.js', './browserGameOrientation.js'],
+  'dist/web/game/browserGameScreen.js': ['../shared/canvasTurn.js', './browserGameOrientation.js'],
   'dist/web/game/browserGameScreen.d.ts': ['../screen.js'],
+  // Whether a game made for one orientation is shown turned; it asks the page, and holds the answer while text is typed.
+  'web/game/browserGameOrientation.ts': ['../shared/canvasTurn.js', '../screen.js'],
+  'dist/web/game/browserGameOrientation.js': ['../shared/canvasTurn.js'],
+  'dist/web/game/browserGameOrientation.d.ts': ['../shared/canvasTurn.js', '../screen.js'],
+  // The quarter turn a canvas is shown with, and where the points of the page then are on its stage.
+  'web/shared/canvasTurn.ts': [],
+  'dist/web/shared/canvasTurn.js': [],
+  'dist/web/shared/canvasTurn.d.ts': [],
   // What the game's frames hold of a frame's images, and its frame warnings; it reads a frame's type and errors' codes.
   'web/game/browserGameFrameUsage.ts': ['@egret/runtime', '@egret/engine'],
   'dist/web/game/browserGameFrameUsage.js': ['@egret/runtime'],
@@ -197,8 +207,8 @@ const gameImports = {
   'web/shared/browserStaticLayers.ts': ['@egret/runtime', '@egret/contracts'],
   'dist/web/shared/browserStaticLayers.js': ['@egret/runtime'],
   'dist/web/shared/browserStaticLayers.d.ts': ['@egret/contracts'],
-  'web/game/BrowserStatsPanel.ts': ['@egret/runtime', '@egret/engine'],
-  'dist/web/game/BrowserStatsPanel.js': ['@egret/runtime'],
+  'web/game/BrowserStatsPanel.ts': ['@egret/runtime', '@egret/engine', '../shared/canvasTurn.js'],
+  'dist/web/game/BrowserStatsPanel.js': ['@egret/runtime', '../shared/canvasTurn.js'],
   'dist/web/game/BrowserStatsPanel.d.ts': ['@egret/engine']
 };
 for (const [file, expected] of Object.entries(gameImports)) {
@@ -225,6 +235,20 @@ for (const [file, expected] of Object.entries(gameImports)) {
     const wait = /\btimer = setTimeout\(late, WEBGPU_WAIT_MS\);/g;
     if ([...body.matchAll(wait)].length !== 1) throw new Error('Browser game: bounded WebGPU wait changed: ' + file);
     automatic = body.replace(wait, '');
+  }
+  // A game with an orientation, on a phone that was turned while text is typed, is turned once the typing ends. A field
+  // that is taken out of the page tells nobody, so the game looks again until then; that one timer, cleared when the game
+  // ends, is the only one admitted here.
+  if (file === 'web/game/browserGameOrientation.ts' || file === 'dist/web/game/browserGameOrientation.js') {
+    const look = file.endsWith('.ts')
+        ? /\bwaiting \?\?= view\.setTimeout!\(\(\) => \{\s*waiting = undefined;\s*if \(typed\(\)\) onceTyped\(\);\s*else decideAgain\(\);\s*\}, 250\);/g
+        : /\bwaiting \?\?= view\.setTimeout\(\(\) => \{\s*waiting = undefined;\s*if \(typed\(\)\)\s*onceTyped\(\);\s*else\s*decideAgain\(\);\s*\}, 250\);/g,
+      ending = file.endsWith('.ts')
+        ? /if \(waiting !== undefined\) view\.clearTimeout!\(waiting\);/g
+        : /if \(waiting !== undefined\)\s*view\.clearTimeout\(waiting\);/g;
+    if ([...body.matchAll(look)].length !== 1 || [...body.matchAll(ending)].length !== 1)
+      throw new Error('Browser game: the look for the end of typing changed: ' + file);
+    automatic = body.replace(look, '');
   }
   if (
     new RegExp(
@@ -322,6 +346,38 @@ const gameAllowed = {
   ],
   'web/game/browserGameScreen.js': ['web/game/BrowserGame.ts'],
   'dist/web/game/browserGameScreen.js': ['dist/web/game/BrowserGame.js'],
+  'web/game/browserGameOrientation.js': ['web/game/browserGameScreen.ts'],
+  'dist/web/game/browserGameOrientation.js': ['dist/web/game/browserGameScreen.js'],
+  // Every module that measures the canvas, or lays an element over it, reads how it is shown here.
+  'web/shared/canvasTurn.js': [
+    'web/game/BrowserGame.ts',
+    'web/game/BrowserStatsPanel.ts',
+    'web/game/browserGameOrientation.ts',
+    'web/game/browserGameScreen.ts',
+    'web/input/BrowserHoverInput.ts',
+    'web/input/BrowserInputActions.ts',
+    'web/input/BrowserPointerInput.ts',
+    'web/input/MouseInput.ts',
+    'web/platform/BrowserSemantics.ts',
+    'web/play/BrowserPlay.ts',
+    'web/text/BrowserTextEditor.ts',
+    'web/text/BrowserTextInput.ts'
+  ],
+  'dist/web/shared/canvasTurn.js': [
+    'dist/web/game/BrowserGame.js',
+    'dist/web/game/BrowserStatsPanel.js',
+    'dist/web/game/browserGameOrientation.js',
+    'dist/web/game/browserGameOrientation.d.ts',
+    'dist/web/game/browserGameScreen.js',
+    'dist/web/input/BrowserHoverInput.js',
+    'dist/web/input/BrowserInputActions.js',
+    'dist/web/input/BrowserPointerInput.js',
+    'dist/web/input/MouseInput.js',
+    'dist/web/platform/BrowserSemantics.js',
+    'dist/web/play/BrowserPlay.js',
+    'dist/web/text/BrowserTextEditor.js',
+    'dist/web/text/BrowserTextInput.js'
+  ],
   'web/game/browserGameFrameUsage.js': ['web/game/BrowserGame.ts'],
   'dist/web/game/browserGameFrameUsage.js': ['dist/web/game/BrowserGame.js', 'dist/web/game/BrowserGame.d.ts'],
   'web/shared/browserStaticLayers.js': ['web/game/BrowserGame.ts'],

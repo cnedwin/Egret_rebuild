@@ -877,7 +877,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Play3DAttachedOptions` | interface | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | interface |  |
 | `Play3DGame` | interface | Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. |
-| `Play3DOptions` | interface | A small 3D game to start: its setup and update, and the options of a 2D play game. |
+| `Play3DOptions` | interface | A small 3D game to start: its setup and update, and the options of a 2D play game but `orientation`. |
 | `PLAY_LOOKS_3D` | value | The looks every game is given, by name. |
 | `PlayBurst3D` | interface | A burst of particles: its color and count, how fast and how long they fly, their size and gravity. |
 | `PlayCamera3D` | interface | The camera: where it is and what it looks at, by plain numbers. |
@@ -1260,7 +1260,7 @@ For which entry to import from, see [What to import](entry-points.md).
 
 | Name | Kind | What the sources say |
 | --- | --- | --- |
-| `createBrowserPointerInput` | function | Pointer Events adapter for the explicit connected, untransformed Canvas profile. |
+| `createBrowserPointerInput` | function | Pointer Events adapter for the explicit connected Canvas profile, untransformed but for the engine's own turn. |
 | `PointerInput` | interface | Scope-owned input for an explicitly supplied logical host stream. |
 | `PointerInputOptions` | interface | Pointer input to make: its engine and scope, the surface's size, its limits, and what is called. |
 
@@ -1527,7 +1527,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | Name | Kind | What the sources say |
 | --- | --- | --- |
 | `BrowserHoverInputOptions` | interface | Browser hover input to make: its canvas, how far a page of wheel scrolls, and what is called on an error. |
-| `createBrowserHoverInput` | function | Hover and wheel of the page for the canvas of a started Engine, in the same connected, untransformed profile as the pointer adapter. |
+| `createBrowserHoverInput` | function | Hover and wheel of the page for the canvas of a started Engine, in the same connected profile as the pointer adapter, untransformed but for the engine's own turn. |
 | `WheelPagePolicy` | type | Whether a wheel over the canvas also scrolls the page: only when nothing consumed it, never (the canvas owns the wheel), or always (the listener is passive and cannot hold the page). |
 
 ## `@egret/engine/input/gamepad`

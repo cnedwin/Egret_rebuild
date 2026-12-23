@@ -21,6 +21,14 @@ test('Attached Play3D refuses invalid factories and setup before touching a page
     await assert.rejects(play3dAttached(options), { code: 'PLAY_OPTIONS_INVALID' });
 });
 
+test('Attached Play3D takes no orientation: the picture under it is not turned', async () => {
+  for (const orientation of ['landscape', 'portrait', 'any'])
+    await assert.rejects(
+      webgl2.play3dAttached({ width: 128, height: 96, world() {}, orientation }),
+      error => error.code === 'PLAY_OPTIONS_INVALID' && /play3dAttached takes no orientation/.test(error.message)
+    );
+});
+
 test('Attached Play3D validates the Play timing callback before touching a page', async () => {
   await assert.rejects(
     webgl2.play3dAttached({ width: 128, height: 96, world() {}, onFrameTiming: 7 }),

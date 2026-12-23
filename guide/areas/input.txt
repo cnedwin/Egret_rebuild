@@ -13,6 +13,7 @@
 - [gestures](../cards/input/gestures.txt) · play engine web · Hold, swipe, pinch and drag into slots.
 - [pick-budget](../cards/input/pick-budget.txt) · engine web · The node budget and measured cost of a pointer or hover pick.
 - [play-page-controls](../cards/input/play-page-controls.txt) · play · Page buttons beside an embedded play, its keys and a clear canvas.
+- [screen-orientation](../cards/input/screen-orientation.txt) · play web · A landscape-only or portrait-only game on a phone held the other way.
 - [play-turned-table](../cards/input/play-turned-table.txt) · play · A landscape table turned on a tall phone without turning play's canvas.
 - [floating-stick-area](../cards/input/floating-stick-area.txt) · play web · Reserve the pause control inside a floating stick region.
 - [embedded-focus](../cards/input/embedded-focus.txt) · play web · Return keyboard control to an embedded game.

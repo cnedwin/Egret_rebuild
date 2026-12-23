@@ -143,6 +143,10 @@ export async function createWorld3DOverlay(
       options.webgl2Sampling !== 'hardware')
   )
     throw new EgretError('WORLD3D_OVERLAY_OPTIONS_INVALID');
+  if ((options as { readonly orientation?: unknown }).orientation !== undefined)
+    throw new EgretError('WORLD3D_OVERLAY_OPTIONS_INVALID', {
+      cause: 'an overlay takes no orientation: it lies over a 3D picture, which is not turned'
+    });
   const fit = options.fit ?? 'stretch';
   if (!(OVERLAY_FITS as readonly unknown[]).includes(fit)) throw new EgretError('WORLD3D_OVERLAY_OPTIONS_INVALID');
   // With a fit that fills the 3D canvas, the 2D game plans its own stage in an element laid exactly over it.

@@ -1,5 +1,7 @@
 import { EgretError } from '@egret/runtime';
 import { createMouseInputWithNative } from '#egret-mouse-input';
+import { canvasTurn, isTurnTransform, stagePoint } from '../shared/canvasTurn.js';
+import type { CanvasTurn } from '../shared/canvasTurn.js';
 import type {
   MouseInputNativeFactory,
   MouseInputNativeKind,
@@ -125,9 +127,16 @@ const browserPorts: MouseInputNativeFactory = (surface, width, height, assertLiv
     if (typeof value !== 'string') throw new EgretError('MOUSE_INPUT_SURFACE_INVALID');
     return value.trim();
   }
-  function profile(): { readonly left: number; readonly top: number; readonly width: number; readonly height: number } {
+  function profile(): {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+    readonly turn: CanvasTurn;
+  } {
     let current: unknown = surface;
-    const seen = new Set<unknown>();
+    const seen = new Set<unknown>(),
+      turn = canvasTurn(surface as object);
     // MI1 control: inspect the complete ordinary CSS ancestor chain, not just the canvas.
     while (current !== document) {
       assertLive();
@@ -143,6 +152,11 @@ const browserPorts: MouseInputNativeFactory = (surface, width, height, assertLiv
       );
       const zoom = canonical(style, 'zoom');
       assertLive();
+      // The one transform there may be is the quarter turn the engine itself gives the canvas.
+      if (current === surface && turn !== 0) {
+        if (!isTurnTransform(transforms[0]!, turn)) throw new EgretError('MOUSE_INPUT_SURFACE_INVALID');
+        transforms[0] = 'none';
+      }
       if (transforms.some(value => value !== 'none') || (zoom !== 'normal' && zoom !== '1'))
         throw new EgretError('MOUSE_INPUT_SURFACE_INVALID');
       if (current === surface) {
@@ -171,7 +185,7 @@ const browserPorts: MouseInputNativeFactory = (surface, width, height, assertLiv
     assertLive();
     if (!finite(x) || !finite(y) || !finite(w) || !finite(h) || w <= 0 || h <= 0)
       throw new EgretError('MOUSE_INPUT_SURFACE_INVALID');
-    return Object.freeze({ left: x, top: y, width: w, height: h });
+    return Object.freeze({ left: x, top: y, width: w, height: h, turn });
   }
   profile();
   const pair = (
@@ -228,8 +242,7 @@ const browserPorts: MouseInputNativeFactory = (surface, width, height, assertLiv
       assertLive();
       if (!finite(x) || !finite(y)) throw new EgretError('MOUSE_INPUT_EVENT_INVALID');
       // MI1 control: fresh CSS rectangle maps to logical coordinates without DPR.
-      const globalX = ((x - rect.left) * width) / rect.width;
-      const globalY = ((y - rect.top) * height) / rect.height;
+      const { x: globalX, y: globalY } = stagePoint(rect, rect.turn, width, height, x, y);
       if (!finite(globalX) || !finite(globalY)) throw new EgretError('MOUSE_INPUT_EVENT_INVALID');
       return Object.freeze({ x: globalX, y: globalY });
     }

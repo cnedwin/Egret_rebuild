@@ -1,0 +1,36 @@
+---
+id: screen-orientation
+title: Show a game made for one orientation on a phone held the other way
+applies: [play, web]
+triggers: [PlayOptions.orientation, "force landscape", "force portrait", "landscape only", "portrait only", "landscape game", "portrait game", "lock orientation", "screen orientation", "data orientation", "turn the screen", "rotate the canvas", "egret.OrientationMode", "强制横屏", "强制竖屏", "横屏游戏", "竖屏游戏", "只支持横屏", "只支持竖屏", "锁定横屏", "锁定竖屏", "屏幕方向", "屏幕旋转", "竖屏手机横着玩"]
+local: [egret]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/browserGameOrientation.ts, line: 49, commit: 7b350f6872e9cfeea92528a57c8aceb370a412f8, pin: 7b350f6872e9cfeea92528a57c8aceb370a412f8 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/shared/canvasTurn.ts, line: 59, commit: 7b350f6872e9cfeea92528a57c8aceb370a412f8, pin: 7b350f6872e9cfeea92528a57c8aceb370a412f8 }
+engine: 7b350f6872e9cfeea92528a57c8aceb370a412f8
+---
+
+# Show a game made for one orientation on a phone held the other way
+
+Say which way the game is played, as `data-orientation` does in an Egret 5 page. Engines after 7.4.0 take it as `PlayOptions.orientation`, and as `BrowserGameOptions.orientation` in `createBrowserGame`.
+
+```js
+await play({ width: 1280, height: 720, fit: 'expand', orientation: 'landscape', setup, arrange });
+```
+
+A phone held the other way shows the game a quarter turned, filling the screen, and the player turns the phone. Beside a mouse the game stays upright, in the middle of the window. `'any'`, the default, fills a window of any shape.
+
+- Write nothing for the turn. `game.screen`, `game.safe`, `game.orientation`, the pointer, `game.touchStick`, `game.touchButton`, `game.show` and text fields are turned with the game, and `arrange` is called.
+- Do not turn the canvas or its parents with CSS of your own: input refuses that with `POINTER_INPUT_SURFACE_INVALID`.
+- HTML that the page lays over the canvas is not turned. Draw the HUD and the menus in the game.
+- The phone's keyboard stays as the phone is held. While a text field has the focus, the game does not turn.
+- It has no effect with `fit: 'none'`, or with a `canvas` given to `play`. `play3d` and the World3D entries refuse it.
+- In a WeChat mini game the option changes nothing. Export with `--orientation landscape`.
+
+For a game that plays both ways, give a `portrait` design instead (card `mobile-viewport`). To turn one table and leave the rest upright, see `play-turned-table`.
+
+Check a landscape game at 390 × 844 with touch emulation: press a button in each corner, drag, type in a text field, then turn the window there and back.
+
+横屏或竖屏游戏写上 `orientation: 'landscape'` 或 `'portrait'`：手机拿反时画面转 90 度铺满屏幕，用鼠标时正着放在中间。触摸、安全区、摇杆、按钮和输入框都跟着转，不用自己换算坐标；页面自己盖在画布上的 HTML 不会转。3D 入口不支持。
+
+[Fitting a stage to a screen](../../../knowledge-base/en/docs/screen-fit.md)

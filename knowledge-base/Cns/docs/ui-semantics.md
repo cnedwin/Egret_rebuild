@@ -293,7 +293,7 @@ const projection = createBrowserSemantics({ semantics, canvas, width: 480, heigh
 
 - **键盘仍属于画布。**画布获得 `role="application"`、标签，以及指向容器的 `aria-owns`，于是这些节点被读作画布内部的内容。`focused` 的节点由 `aria-activedescendant` 指明。投射中的元素都不是 Tab 停靠点：原生按钮从创建时起就带有 `tabindex="-1"`，无论它能做什么；普通元素只有在可以应请求获得焦点时才带有它。应用原有的按键照常工作，过了最后一个停靠点，Tab 会离开画布。
 - **元素。**`button`、`checkbox`、`switch`、`radio`、`option`、`tab`、`menuitem`、`gridcell`、`columnheader` 和 `treeitem` 是带有相应角色的原生按钮，其余是带角色的普通元素，`text`、`heading`、`status` 和 `alert` 则是它们的文字。状态写成对应的 ARIA 属性：`aria-checked`、`aria-selected`、`aria-expanded`、`aria-disabled`、`aria-modal`、`aria-multiline`、`aria-multiselectable`、`aria-valuenow` 及其上下限、`aria-orientation`、`aria-controls`、`aria-posinset` 和 `aria-setsize`，网格中还有 `aria-rowcount`、`aria-colcount`、`aria-rowindex`、`aria-colindex` 和 `aria-sort`，树的项目和标题还有 `aria-level`。最外层的 `inert` 元素带有 `inert` 属性，页面会让它内部的一切对所有用户都不可达。
-- **几何。**每个元素都覆盖在它所描述的控件上，读屏软件的高亮和触摸探索能在控件绘制的位置找到它。容器内部使用逻辑单位，由一个缩放映射到画布的矩形。它跟随窗口缩放、滚动和可视视口的变化；没有事件的布局变化之后可以调用 `projection.sync()` 重新测量。画布没有尺寸时，投射被隐藏。
+- **几何。**每个元素都覆盖在它所描述的控件上，读屏软件的高亮和触摸探索能在控件绘制的位置找到它。容器内部使用逻辑单位，由一个缩放映射到画布的矩形。引擎因 [`orientation`](screen-fit.md#只为一个方向做的游戏) 把画布转过来时，容器跟着转。它跟随窗口缩放、滚动和可视视口的变化；没有事件的布局变化之后可以调用 `projection.sync()` 重新测量。画布没有尺寸时，投射被隐藏。
 - **指针穿透。**容器不接收指针，鼠标和手指仍然落在画布上。
 - **请求。**以无障碍接口的方式对元素发出的点击执行 `activate`；请求聚焦某个元素执行 `focus`，随后页面焦点交还给画布。
 
