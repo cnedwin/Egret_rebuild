@@ -95,11 +95,12 @@ function writePremultiplied(target, pageWidth, picture, pixels) {
 function extend(target, pageWidth, picture) {
   const words = new Uint32Array(target.buffer, target.byteOffset, target.byteLength / 4);
   const { x, y, width, height, open } = picture;
-  if (!open?.left)
-    for (let row = 0; row < height; row++) words[(y + row) * pageWidth + x - 1] = words[(y + row) * pageWidth + x];
-  if (!open?.right)
-    for (let row = 0; row < height; row++)
-      words[(y + row) * pageWidth + x + width] = words[(y + row) * pageWidth + x + width - 1];
+  // The rows above and below are part of this where the source goes on there.
+  for (let row = open?.top ? -1 : 0; row < height + (open?.bottom ? 1 : 0); row++) {
+    const first = (y + row) * pageWidth + x;
+    if (!open?.left) words[first - 1] = words[first];
+    if (!open?.right) words[first + width] = words[first + width - 1];
+  }
   const from = x - 1,
     to = x + width + 1;
   if (!open?.top) words.copyWithin((y - 1) * pageWidth + from, y * pageWidth + from, y * pageWidth + to);

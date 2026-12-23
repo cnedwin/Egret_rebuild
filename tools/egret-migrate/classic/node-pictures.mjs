@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { versionOf } from './node-version.mjs';
+import { onlyColour, repeatsOf } from './repeats.mjs';
 
 /** Text and shapes the stage draws larger than their own size are painted at the first of these that is enough. */
 const STRETCHES = [1, 1.5, 2, 3, 4, 6, 8];
@@ -12,12 +13,14 @@ export function createNodeSources({ egret, drawings, maxEdge = 16384 }) {
   const DisplayList = egret.sys.DisplayList;
   let painter;
 
-  function drawing(node, width, height, scaleX, scaleY, render) {
+  function drawing(node, width, height, scaleX, scaleY, render, plain) {
     const shiftX = node.x * scaleX,
       shiftY = node.y * scaleY;
     const source = drawings.make({
       width,
       height,
+      owner: node,
+      ...plain?.({ kx: scaleX, ky: scaleY, dx: -shiftX, dy: -shiftY }),
       slow: node.$egret7Kept?.slow,
       onSlow() {
         if (node.$egret7Kept) node.$egret7Kept.slow = true;
@@ -74,7 +77,12 @@ export function createNodeSources({ egret, drawings, maxEdge = 16384 }) {
           tall = Math.ceil(height * scaleY);
         const kx = scaleX * (wide / (width * scaleX)),
           ky = scaleY * (tall / (height * scaleY));
-        return drawing(node, wide, tall, kx, ky, (by, of, context) => by.renderGraphics(of, context));
+        const plain = map => {
+          const repeats = repeatsOf(node.drawData, map, wide, tall),
+            whole = repeats?.across.length === 1 && repeats.down.length === 1;
+          return { repeats, colour: whole ? onlyColour(node.drawData) : undefined };
+        };
+        return drawing(node, wide, tall, kx, ky, (by, of, context) => by.renderGraphics(of, context), plain);
       });
     }
   };

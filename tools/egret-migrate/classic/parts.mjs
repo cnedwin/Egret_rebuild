@@ -191,7 +191,11 @@ export function reachOfNode(node, a, b, c, d, tx, ty, reach) {
   };
   if (node.vertices) for (let i = 0; i + 1 < node.vertices.length; i += 2) at(node.vertices[i], node.vertices[i + 1]);
   else if (node.sourceX !== undefined) box(node.drawX, node.drawY, node.drawW, node.drawH);
-  else for (let i = 0; i + 7 < node.drawData.length; i += 8) box(...node.drawData.slice(i + 4, i + 8));
+  else if (node.image === undefined && node.width !== undefined) {
+    // Text is measured from the corner of its object, a shape from its own.
+    const text = node.fontFamily !== undefined;
+    box(node.x, node.y, node.width - (text ? node.x : 0), node.height - (text ? node.y : 0));
+  } else for (let i = 0; i + 7 < node.drawData.length; i += 8) box(...node.drawData.slice(i + 4, i + 8));
   return reach;
 }
 

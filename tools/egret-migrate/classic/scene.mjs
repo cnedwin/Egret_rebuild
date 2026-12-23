@@ -7,9 +7,46 @@ const linear = Float32Array.from({ length: 256 }, (_, code) => {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 });
 
-export function createScene(sdk, stage) {
+/** The steps of a pixel a device tells apart. */
+const STEPS = 256;
+const isMiddle = row => (row & (STEPS - 1)) === STEPS / 2;
+
+/**
+ * Where a device puts a corner of the classic renderer: at the nearest step, after the single precision of its shader.
+ * Each backend counts in its own way, so a corner that lies between two steps would go to either of them. `half` is
+ * half the size of the stage, negative for rows, which the classic shader counts from the bottom.
+ */
+function stepOf(place, half) {
+  const size = Math.abs(half) * STEPS;
+  const at = Math.round(Math.fround(Math.fround(place / half) - Math.sign(half)) * size + size);
+  return (half > 0 ? at : 2 * size - at) / STEPS;
+}
+
+/**
+ * A pixel whose middle an edge meets belongs to one side of the edge. Rows count up in WebGL and down in WebGPU, so a
+ * level edge that runs through such middles gives them to its other side there. This marks the corners of those edges,
+ * which then go down by one step. Other corners stay where they are, as a step would turn the edges that meet there.
+ */
+function markLevel({ vertex, vertices, index, indices }, { points, indices: source }, marks) {
+  const row = k => Math.round(points[(vertex + k) * 4 + 1] * STEPS);
+  let some = false;
+  for (let k = 0; k < vertices; k++) {
+    marks[k] = 0;
+    some ||= isMiddle(row(k));
+  }
+  if (!some) return;
+  for (let k = index; k < index + indices; k += 3)
+    for (let side = 0; side < 3; side++) {
+      const from = source[k + side],
+        to = source[k + ((side + 1) % 3)];
+      if (row(from) === row(to) && isMiddle(row(from))) marks[from] = marks[to] = 1;
+    }
+}
+
+export function createScene(sdk, stage, { rowsDown = false } = {}) {
   const slots = [],
-    materials = new Map();
+    materials = new Map(),
+    level = new Uint8Array(rowsDown ? MESH_VERTICES : 0);
   let shown = 0,
     rebuilt = 0;
 
@@ -38,7 +75,7 @@ export function createScene(sdk, stage) {
     });
   }
 
-  function fill(slot, list, first, last, page, wanted, vertices, indices) {
+  function fill(slot, list, first, last, page, wanted, vertices, indices, across, down) {
     let changed = slot.vertices !== vertices || slot.indices !== indices || slot.page !== page;
     if (slot.positions.length < vertices * 2) {
       const room = Math.max(64, vertices + (vertices >> 1));
@@ -65,10 +102,11 @@ export function createScene(sdk, stage) {
         green = linear[(draw.tint >> 8) & 255],
         blue = linear[(draw.tint >> 16) & 255];
       const base = v;
+      if (rowsDown) markLevel(draw, list, level);
       let at = draw.vertex * 4;
       for (let k = 0; k < draw.vertices; k++, at += 4, v++) {
-        const x = points[at],
-          y = points[at + 1],
+        const x = stepOf(points[at], across),
+          y = stepOf(points[at + 1], -down) + (rowsDown && level[k] === 1 ? 1 / STEPS : 0),
           strength = round(alpha * covers[draw.vertex + k]),
           u = round((picture.x + points[at + 2]) / page.width),
           w = round((picture.y + points[at + 3]) / page.height);
@@ -123,7 +161,7 @@ export function createScene(sdk, stage) {
 
   return {
     /** Sets the meshes of a frame. Every page the list reads must be ready. */
-    show(list) {
+    show(list, width, height) {
       let slot = 0,
         first = 0;
       rebuilt = 0;
@@ -151,7 +189,8 @@ export function createScene(sdk, stage) {
           indices += next.indices;
           last++;
         }
-        fill(slotOf(slot++), list, first, last, page, material(head.blend, head.smooth), vertices, indices);
+        const wanted = material(head.blend, head.smooth);
+        fill(slotOf(slot++), list, first, last, page, wanted, vertices, indices, width / 2, height / 2);
         first = last;
       }
       for (let i = slot; i < shown; i++) {

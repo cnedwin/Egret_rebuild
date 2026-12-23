@@ -8,6 +8,8 @@ import { createBoardSource, isKept, isLive } from './pictures.mjs';
  */
 export function createCanvasSubtrees({ egret, renderer, stageBuffer, pages }) {
   const byFirst = new WeakMap();
+  const TEXT = new egret.sys.TextNode().type,
+    GRAPHICS = new egret.sys.GraphicsNode().type;
   let drawn = 0,
     looked = 0;
 
@@ -59,7 +61,9 @@ export function createCanvasSubtrees({ egret, renderer, stageBuffer, pages }) {
         start(context, part);
         context.$offsetX = part.ox;
         context.$offsetY = part.oy;
-        if (node.vertices) renderer.renderMesh(node, context);
+        if (node.type === TEXT) renderer.renderText(node, context);
+        else if (node.type === GRAPHICS) renderer.renderGraphics(node, context);
+        else if (node.vertices) renderer.renderMesh(node, context);
         else if (node.sourceX !== undefined) renderer.renderNormalBitmap(node, context);
         else renderer.renderBitmap(node, context);
         context.$offsetX = context.$offsetY = 0;

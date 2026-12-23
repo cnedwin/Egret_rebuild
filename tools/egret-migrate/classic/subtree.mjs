@@ -14,6 +14,8 @@ const SHARED_TARGET = 512 * 512;
 export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
   const context = egret.web.WebGLRenderContext.getInstance();
   const readback = createReadback(context);
+  const TEXT = new egret.sys.TextNode().type,
+    GRAPHICS = new egret.sys.GraphicsNode().type;
   const byTarget = new WeakMap(),
     byFirst = new WeakMap();
   /** The parts on the hidden canvas that are not on a sheet yet. None of them touch. */
@@ -91,7 +93,9 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
       buffer.globalTintColor = tint;
       buffer.$offsetX = ox;
       buffer.$offsetY = oy;
-      if (node.vertices) renderer.renderMesh(node, buffer);
+      if (node.type === TEXT) renderer.renderText(node, buffer);
+      else if (node.type === GRAPHICS) renderer.renderGraphics(node, buffer);
+      else if (node.vertices) renderer.renderMesh(node, buffer);
       else if (node.sourceX !== undefined) renderer.renderNormalBitmap(node, buffer);
       else renderer.renderBitmap(node, buffer);
     }

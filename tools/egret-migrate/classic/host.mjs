@@ -30,7 +30,18 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
   const web = egret.web,
     sys = egret.sys;
   const { WebGLRenderBuffer, CanvasRenderBuffer, WebGLRenderer } = web;
-  const status = { state: 'loading', frames: 0, covered: 0, behind: 0, errors: 0, calls: 0, passMs: 0, showMs: 0 };
+  const status = {
+    state: 'loading',
+    /** Which renderer the player sees now. */
+    shown: 'classic',
+    frames: 0,
+    covered: 0,
+    behind: 0,
+    errors: 0,
+    calls: 0,
+    passMs: 0,
+    showMs: 0
+  };
   let renderer, classicRender, stageBuffer, subtrees, images;
 
   const recovery = createRecovery({ egret });
@@ -95,29 +106,29 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
         return [...pictures];
       };
       /**
-       * Images that take more than one frame may hold are drawn by the classic renderer, which gives back no more
-       * than what shows. First the ones of which the least shows. Returns whether the stage must be walked again.
+       * Images and drawings that take more than one frame may hold are drawn by the classic renderer, which gives back
+       * no more than what shows. First the ones that gain the most. Returns whether the stage must be walked again.
        */
       const relieve = pictures => {
         let bytes = 0;
-        const images = new Map();
+        const owners = new Map();
         for (const picture of pictures) {
           const size = (picture.width + 2) * (picture.height + 2) * 4;
           bytes += size;
-          if (picture.owner !== undefined) images.set(picture.owner, (images.get(picture.owner) ?? 0) + size);
+          if (picture.owner !== undefined) owners.set(picture.owner, (owners.get(picture.owner) ?? 0) + size);
         }
-        if (bytes <= FRAME_BYTES || images.size === 0) return false;
+        if (bytes <= FRAME_BYTES || owners.size === 0) return false;
         for (let i = 0; i < list.length; i++) {
           const { picture } = list.draws[i];
           if (picture.owner !== undefined)
-            images.set(
+            owners.set(
               picture.owner,
-              images.get(picture.owner) - Math.min(list.areaOf(i), this.width * this.height) * 4
+              owners.get(picture.owner) - Math.min(list.areaOf(i), this.width * this.height) * 4
             );
         }
-        for (const [image, gain] of [...images].sort((one, other) => other[1] - one[1])) {
+        for (const [owner, gain] of [...owners].sort((one, other) => other[1] - one[1])) {
           if (bytes <= FRAME_BYTES) break;
-          heavy.add(image);
+          heavy.add(owner);
           bytes -= Math.max(gain, 0);
         }
         relieved = pages.frame;
@@ -142,10 +153,12 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
           above.style.cssText = coverStyle + ';pointer-events:none';
         }
         covering = true;
+        status.shown = 'classic';
         status.covered++;
         return this.classicFrame(root, matrix);
       };
       const uncover = () => {
+        status.shown = 'egret7';
         if (!covering) return;
         covering = false;
         this.classic().surface.remove();
@@ -156,7 +169,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       };
       const show = () => {
         const from = performance.now();
-        scene.show(list);
+        scene.show(list, this.width, this.height);
         owed = false;
         try {
           if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) {
@@ -265,7 +278,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
           });
           sdk = loaded;
           game = made;
-          scene = createScene(sdk, game.stage);
+          scene = createScene(sdk, game.stage, { rowsDown: game.backend === 'webgpu' });
           status.state = 'running';
           status.game = game;
         })

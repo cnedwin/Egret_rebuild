@@ -4,14 +4,16 @@ import { createSoftEdges } from './soft-edges.mjs';
 
 const OPEN_WHITE = 0xffffff;
 const near = value => Math.abs(value - Math.round(value)) < 1 / 512;
+/** How much of a texel is read where one of them is drawn over many pixels. */
+const THIN = 1 / 1024;
 /** A canvas gives the pixel whose middle an edge meets to what lies left of the edge or above it. */
 const past = value => (near(value - 0.5) ? value + 1 / 256 : value);
 
 /**
  * Walks the classic display tree as its own renderer does and writes what the stage shows into a draw list. Plain
  * pictures, meshes, text, shapes and rectangular clips are drawn here. What needs a picture of a whole subtree first,
- * such as a filter over a group or a mask of another object, is asked of `classic`. So are the images in `heavy`,
- * which take more of the frame than what shows of them, and the nodes in `odd`. With `still` the stage looks as the
+ * such as a filter over a group or a mask of another object, is asked of `classic`. So are the images and drawings in
+ * `heavy`, which take more of the frame than what shows of them, and the nodes in `odd`. With `still` the stage looks as the
  * classic canvas renderer paints it: that function gives pictures of text and shapes, and images get soft edges.
  */
 export function createRootPass({ egret, list, images, nodes, classic, heavy, still }) {
@@ -108,10 +110,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       !turned &&
       b === 0 &&
       c === 0 &&
-      near(X - u) &&
-      near(Y - v) &&
-      Math.abs(ax - w) < 1 / 512 &&
-      Math.abs(cy - h) < 1 / 512;
+      (w === THIN || (near(X - u) && Math.abs(ax - w) < 1 / 512)) &&
+      (h === THIN || (near(Y - v) && Math.abs(cy - h) < 1 / 512));
     const fine = smooth && !exact;
     calls++;
     if (
@@ -243,8 +243,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
   /** Draws `u, v, w, h` of a source at `x, y`, from as many pictures as it takes. */
   function blit(source, u, v, w, h, x, y, kx, ky, smooth) {
     if (!look(u, v, x, y, kx, ky) || !(s1 > u && t1 > v && s0 < u + w && t0 < v + h)) return;
-    const pieces = source.pieces(u, v, w, h, s0, t0, s1, t1);
-    if (pieces.length === 1) {
+    const small = value => Math.abs(value) < 1e-9,
+      straight = (small(b) && small(c)) || (small(a) && small(d)),
+      pieces = source.pieces(u, v, w, h, s0, t0, s1, t1, straight);
+    if (pieces.length === 1 && pieces[0].picture === undefined) {
       const piece = pieces[0];
       if (piece.left <= u && piece.top <= v && piece.left + piece.width >= u + w && piece.top + piece.height >= v + h) {
         place(piece, u - piece.left, v - piece.top, w, h, x, y, kx, ky, false, smooth);
@@ -252,24 +254,28 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       }
     }
     for (const piece of pieces) {
-      const u0 = Math.max(u, piece.left),
-        v0 = Math.max(v, piece.top),
-        u1 = Math.min(u + w, piece.left + piece.width),
-        v1 = Math.min(v + h, piece.top + piece.height);
-      if (u1 > u0 && v1 > v0)
-        place(
-          piece,
-          u0 - piece.left,
-          v0 - piece.top,
-          u1 - u0,
-          v1 - v0,
-          x + (u0 - u) * kx,
-          y + (v0 - v) * ky,
-          kx,
-          ky,
-          false,
-          smooth
-        );
+      const { left, top, picture = piece, across = piece.width, down = piece.height } = piece;
+      const u0 = Math.max(u, left),
+        v0 = Math.max(v, top),
+        u1 = Math.min(u + w, left + across),
+        v1 = Math.min(v + h, top + down);
+      if (!(u1 > u0 && v1 > v0)) continue;
+      // Where one column or row stands for many, its middle is read all over.
+      const wide = across !== picture.width,
+        tall = down !== picture.height;
+      place(
+        picture,
+        wide ? 0.5 : u0 - left,
+        tall ? 0.5 : v0 - top,
+        wide ? THIN : u1 - u0,
+        tall ? THIN : v1 - v0,
+        x + (u0 - u) * kx,
+        y + (v0 - v) * ky,
+        wide ? (kx * (u1 - u0)) / THIN : kx,
+        tall ? (ky * (v1 - v0)) / THIN : ky,
+        false,
+        smooth
+      );
     }
   }
 
@@ -279,14 +285,13 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
    */
   function bands(from, length, size) {
     const made = [],
-      end = from + length,
-      thin = 1 / 1024;
+      end = from + length;
     if (still !== undefined) {
       const first = Math.max(from, 0),
         taken = Math.min(end, size) - first;
       return taken > 0 ? [{ at: first, length: taken, read: first, taken }] : [];
     }
-    if (from < 0) made.push({ at: from, length: Math.min(end, 0) - from, read: 0.5, taken: thin });
+    if (from < 0) made.push({ at: from, length: Math.min(end, 0) - from, read: 0.5, taken: THIN });
     if (end > 0 && from < size) {
       const first = Math.max(from, 0),
         taken = Math.min(end, size) - first;
@@ -294,7 +299,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     }
     if (end > size) {
       const first = Math.max(from, size);
-      made.push({ at: first, length: end - first, read: size - 0.5, taken: thin });
+      made.push({ at: first, length: end - first, read: size - 0.5, taken: THIN });
     }
     return made;
   }
@@ -535,6 +540,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
         break;
       case TEXT:
       case GRAPHICS: {
+        if (heavy.has(node)) {
+          recoloured(node);
+          break;
+        }
         if (still !== undefined && settled(node)) break;
         const larger = still === undefined ? 1 : stretch(),
           source = node.type === TEXT ? nodes.text(node, larger) : nodes.graphics(node, larger);
