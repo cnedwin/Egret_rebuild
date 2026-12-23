@@ -400,8 +400,9 @@ export class SkinUi implements Shared {
   /**
    * Calls `run` when a finger comes down on a thing and is lifted from it, however far it went in between: any part, and any
    * other display object, takes taps as a button does. `game.onTap` gives up after 12 units, a millimetre or two of a phone.
-   * Of a thing in another the inner one is told first, and `event.stopPropagation()` keeps the tap from the outer one. Gives
-   * back a function that ends it.
+   * Of a thing in another the inner one is told first, and `event.stopPropagation()` keeps the tap from the outer one. It
+   * is the finger's `end` event that is stopped then: an outer thing that listens for `end` itself does not hear it either.
+   * Gives back a function that ends it.
    */
   onTap(node: DisplayObject, run: (event: Event<PointerContact>) => void): () => void {
     const { pointer, stage } = this.game.browser,
