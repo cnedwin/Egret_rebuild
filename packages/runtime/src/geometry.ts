@@ -325,16 +325,17 @@ export class Matrix {
   public deltaTransformPoint(point: { readonly x: number; readonly y: number }): Point {
     return new Point(this.a * point.x + this.c * point.y, this.b * point.x + this.d * point.y);
   }
-  /** Sets it to scale, then turn by an angle in radians, then move. */
+  /** Sets it to turn by an angle in radians, then scale, then move, in the order in which Egret 5 did. */
   public createBox(scaleX: number, scaleY: number, rotation = 0, tx = 0, ty = 0): void {
     const cos = Math.cos(rotation),
       sin = Math.sin(rotation);
     // Adding 0 makes a zero that came out negative an ordinary one.
-    this.setTo(scaleX * cos + 0, scaleX * sin + 0, -scaleY * sin + 0, scaleY * cos + 0, tx, ty);
+    this.setTo(scaleX * cos + 0, scaleY * sin + 0, -scaleX * sin + 0, scaleY * cos + 0, tx, ty);
   }
   /**
-   * Sets it to the matrix `beginGradientFill` takes for a box of a width and height at `tx`, `ty`, turned by an
-   * angle in radians: the gradient's own square of 1638.4 units fitted to the box.
+   * Sets it to the matrix `beginGradientFill` takes for a box of a width and height at `tx`, `ty`: the gradient's own
+   * square of 1638.4 units is turned by an angle in radians and then fitted to the box. A linear gradient turned by a
+   * quarter runs down the whole height of the box, however wide that is.
    */
   public createGradientBox(width: number, height: number, rotation = 0, tx = 0, ty = 0): void {
     this.createBox(width / 1638.4, height / 1638.4, rotation, tx + width / 2, ty + height / 2);
