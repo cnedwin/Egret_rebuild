@@ -123,21 +123,26 @@ export function wingBrowser({screen, createAtlasLabel, labels, usage}) {
 }
 
 const waiting = new Map();
-let users = 0, serial = 0;
-const requestAnimationFrame = callback => { waiting.set(++serial, callback); return serial; };
-const cancelAnimationFrame = id => { waiting.delete(id); };
+let users = 0, serial = 0, tell;
+const given = {
+  requestAnimationFrame(callback) { waiting.set(++serial, callback); return serial; },
+  cancelAnimationFrame(id) { waiting.delete(id); },
+  reportError(error) { tell(error); }
+};
 
 /**
- * The frames of a page, while a session is open. A menu moves by them when the clock of its game stands still. A player
- * that runs in a page has them already.
+ * The frames of a page, while a session is open, and its `reportError`. A menu moves by the first when the clock of its
+ * game stands still, and the engine tells the second of a mistake that stops nothing, such as one in an observer of
+ * touches. A player that runs in a page has them already.
  */
-export function pageFrames() {
-  if (globalThis.requestAnimationFrame !== undefined && globalThis.requestAnimationFrame !== requestAnimationFrame)
+export function pageFrames(report) {
+  if (globalThis.requestAnimationFrame !== undefined && globalThis.requestAnimationFrame !== given.requestAnimationFrame)
     return {draw() {}, dispose() {}};
-  if (users++ === 0) Object.assign(globalThis, {requestAnimationFrame, cancelAnimationFrame});
+  tell = report;
+  if (users++ === 0) for (const name in given) globalThis[name] ??= given[name];
   let isOpen = true;
   return {
-    draw(now, report) {
+    draw(now) {
       for (const [id, callback] of [...waiting]) {
         if (!waiting.delete(id)) continue;
         try { callback(now); } catch (error) { report(error); }
@@ -148,8 +153,7 @@ export function pageFrames() {
       isOpen = false;
       if (--users > 0) return;
       waiting.clear();
-      delete globalThis.requestAnimationFrame;
-      delete globalThis.cancelAnimationFrame;
+      for (const name in given) if (globalThis[name] === given[name]) delete globalThis[name];
     }
   };
 }

@@ -171,7 +171,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   const desk = host.keyboardAndMouse === true;
   const {surface,input,key,pause,resume,resizeSurface,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
   hostPorts.canvas = surface;
-  const pump = framePump(services,hostPorts), page = pageFrames();
+  const pump = framePump(services,hostPorts), page = pageFrames(report);
   const design = {width,height};
   let active, attachedSun, setupFailure, drawn, fitStage, requested = false, closed = false;
   // Native atlas labels rasterize at the host's text density, two unless
@@ -306,7 +306,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
       update(now) {
         if (setupFailure) throw setupFailure.error;
         pump.update(now);
-        page.draw(now,report);
+        page.draw(now);
         textInputs.frame(now-(drawn ?? now));
         drawn = now;
       }, close,

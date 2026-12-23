@@ -142,14 +142,15 @@ test('the engine has the frames of a page while a game is open',async()=>{
     try {
       requestAnimationFrame(()=>{throw Error('A menu failed');});
       first.frame();
+      reportError(Error('An observer failed'));
     } finally {console.error = error;}
     assert.equal(drawn.length,1);
     assert.equal(typeof drawn[0],'number');
-    assert.match(String(errors),/A menu failed/);
+    assert.match(String(errors),/A menu failed.*An observer failed/);
     second.frame();
     assert.equal(drawn[1],'next');
     requestAnimationFrame(()=>drawn.push('late'));
   }
-  assert.deepEqual([globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame],[undefined,undefined]);
+  assert.deepEqual([globalThis.requestAnimationFrame,globalThis.cancelAnimationFrame,globalThis.reportError],[undefined,undefined,undefined]);
   assert.equal(drawn.length,2);
 });
