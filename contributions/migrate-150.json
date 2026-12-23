@@ -443,6 +443,15 @@
     {
       "path": "tools/egret-migrate/skill/rewrite.zh-CN.md",
       "originRole": "First-party Chinese reference for writing the behaviour of an Egret 5 game anew for Egret 7: a small common layer, the rules of a Wing project, tables from the old code to the new, and limits. Behaviour of the old engine was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-rewrite-kit.test.mjs",
+      "originRole": "First-party checks of the motions, timers and clips that `rewrite` puts into a new project, on a genuine engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/egret5-motion.json",
+      "originRole": "First-party programs of motions, clips and timers with the values that Egret 5.4.1 showed for them after every frame, measured in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": [

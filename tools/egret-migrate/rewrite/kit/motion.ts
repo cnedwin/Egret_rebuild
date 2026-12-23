@@ -96,7 +96,7 @@ interface Owned {
 export interface MoveOptions extends Owned {
   /** Begins again at the end, for ever, from the values of the first time. */
   readonly loop?: boolean;
-  /** Stops what else moves the same thing. */
+  /** Stops what else moves the same thing. What only belongs to it goes on. */
   readonly replace?: boolean;
   /** Hears of every frame in which it moved, for what is no number of the thing itself. */
   readonly onChange?: () => void;
@@ -123,7 +123,7 @@ export function move<Target extends object>(
   type Numbers = Record<string, number>;
   const { loop = false, replace = false, owner, onChange } = options,
     { moves } = clockOf(game);
-  if (replace) stopMoves(game, target);
+  if (replace) for (const [run, [moved]] of moves) if (moved === target) moves.delete(run);
   const told = steps.map(step => ('to' in step ? step.to : 'set' in step ? step.set : {})) as Numbers[],
     names = [...new Set(told.flatMap(Object.keys))].filter(name => typeof (target as Numbers)[name] === 'number'),
     // Each part of the time, with every number before and after it. A call and a set take no time.
@@ -167,6 +167,8 @@ export function move<Target extends object>(
         if (start > at || (length > 0 ? start === at || start + length <= before : start <= before)) continue;
         if (act !== undefined) {
           tell();
+          // What it tells may remove the thing as well.
+          if (gone()) return;
           act();
           if (gone()) return;
           continue;
@@ -201,7 +203,7 @@ export function stopMoves(game: PlayGame, target?: object): void {
 /** How often a timer calls, and what. */
 export interface RepeatOptions extends Owned {
   readonly seconds: number;
-  /** For ever unless given. */
+  /** For ever unless given, or when it is 0, as for the Timer of Egret 5. */
   readonly times?: number;
   readonly call: (count: number) => void;
 }
@@ -209,7 +211,7 @@ export interface RepeatOptions extends Owned {
  * Calls again and again, once a frame at most and never sooner than `seconds` after the last call, as the Timer of
  * Egret 5: 0.036 comes to 0.05 at 60 frames a second. Call what it returns to stop.
  */
-export function repeat(game: PlayGame, { seconds, times = Infinity, owner, call }: RepeatOptions): () => void {
+export function repeat(game: PlayGame, { seconds, times = 0, owner, call }: RepeatOptions): () => void {
   const { others } = clockOf(game);
   const interval = Math.round(seconds * 1000);
   let since = 0,
@@ -219,7 +221,8 @@ export function repeat(game: PlayGame, { seconds, times = Infinity, owner, call 
     since += passed;
     if (since < interval) return;
     since = 0;
-    if (++count >= times) others.delete(run);
+    count++;
+    if (times > 0 && count >= times) others.delete(run);
     call(count);
   };
   others.add(run);
@@ -264,7 +267,10 @@ export interface Clip {
   readonly frames: number;
   /** Frames a second. */
   rate: number;
-  /** Plays from a frame, a label or where it is: `times` times, or for ever when that is -1. A label is played to its own end. */
+  /**
+   * Plays from a frame, a label or where it is: `times` times, or for ever when that is -1. Without `times` it plays as
+   * often as the last call left it to, and once when nothing is left, as in Egret 5. A label is played to its own end.
+   */
   play(from?: number | string, times?: number): void;
   /** Stands still at a frame, a label or where it is. */
   stop(at?: number | string): void;
@@ -344,8 +350,8 @@ export function clip(game: PlayGame, given: ClipOptions): Clip {
     set rate(value) {
       rate = value;
     },
-    play(from, times = left || -1) {
-      left = times;
+    play(from, times = 0) {
+      left = times || left || 1;
       others.add(run);
       go(from);
     },
