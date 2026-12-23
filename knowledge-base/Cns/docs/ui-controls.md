@@ -223,7 +223,7 @@ const name = createTextFieldControl({
 这个控件保存应用所绘文本框的文字，它自己不输入任何东西。在 `target` 上完成一次按下，或由按键、[辅助技术](ui-semantics.md)调用 `edit()`，控件就请 `editor` 在 `field()` 指明的位置上方显示一个输入框，此时控件处于 `editing`。[平台文字输入](text-input.md)原样就是这样一个编辑器，因此输入法、手机的屏幕键盘、粘贴和选择都由平台提供。玩家就是这样在自绘的文本框里输入中文的。
 
 - **`field()`** 在每次开始编辑时被调用，返回文本框在舞台上的矩形，以及编辑器请求还接受的其他内容：字体、颜色、对齐。控件补上文字、`multiline`、`password`、`maxLength`、`placeholder` 和 `label`。
-- **`value`** 是已提交的文字。输入框打开期间，`draft` 是目前已输入的内容，`composing` 表示输入法是否仍持有未确定的文字，`onInput` 报告这两者。提交编辑时草稿成为值；`onChange(value, previous)` 在 `onEditingChange(false)` 之后调用，并且只在文字确实变化时调用。
+- **`value`** 是已提交的文字。输入框打开期间，`draft` 是目前已输入的内容，`composing` 表示输入法是否仍持有未确定的文字，`onInput` 报告这两者。提交编辑时草稿成为值；`onChange(value, previous)` 在 `onEditingChange(false)` 之后调用，并且只在文字确实变化时调用。在 `onEditingChange(false)` 里，新文字是 `draft`；此时调用 `setValue`（例如名字不能为空，要放回原来的名字）会保留设置的文字。
 - **结束。**编辑由编辑器结束：单行按回车、点击别处、按 Esc。应用可以用 `commit()` 和 `cancel()` 结束它。取消的编辑不改变文字。禁用或销毁控件会取消正在进行的编辑。
 - **一个编辑器，多个文本框。**编辑器一次只显示一个输入框。打开第二个文本框时，第一个按编辑器的方式结束，每个控件只听到自己那次会话。
 - **`setValue(text)`** 不经编辑直接设置文字，并替换已打开输入框中的文字。`maxLength` 按码点计数，一个汉字或一个表情算一个；超出的部分被截掉。
