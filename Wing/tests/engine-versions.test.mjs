@@ -408,8 +408,8 @@ test('a third-party package the engine needs and Wing lacks comes from npm, chec
   );
 });
 
-test('a release predating the optional background layer still runs in Wing', async t => {
-  const served = await sources(t, [['7.9.5', { drop: ['@egret/engine/web/background'] }]]);
+test('a release predating the background layer and the skins still runs in Wing', async t => {
+  const served = await sources(t, [['7.9.5', { drop: ['@egret/engine/web/background', '@egret/engine/web/skin'] }]]);
   const engines = new EngineVersions({ root: tempDir(t, 'engines'), sources: served.sources });
   const release = await engines.prepare('7.9.5');
   assert.deepEqual(release.missingEntries, []);

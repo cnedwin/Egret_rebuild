@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 52 entries, 1759 exports; 73 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 53 entries, 1947 exports; 73 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1776,6 +1776,105 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TextTableWords` | type | The words of one language, by key. |
 | `writeAssetBundle` | function | One file holding every input, in the order given, each starting at a multiple of four bytes. |
 
+## `@egret/engine/web/skin`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `createSkinUi` | function | The interface of a game. |
+| `Skin` | type | Puts parts in a box, and gives back by name those that the control, or the game, has to know. |
+| `SkinAlign` | type | `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. |
+| `SkinAmong` | type | Parts that a control knows, among others that only the game knows. |
+| `SkinArt` | type | A loaded picture. |
+| `SkinBar` | class | Shows how much there is of something. |
+| `SkinBarLook` | interface | How a bar shows its value. |
+| `SkinBarOptions` | interface | With what a bar is made. |
+| `SkinBarParts` | interface | What a skin gives a bar. |
+| `SkinBox` | class | A part that holds others and places them. |
+| `SkinBoxOptions` | interface | With what a box is made. |
+| `SkinButton` | class | Something to tap. |
+| `SkinButtonLook` | interface | What a button shows and whether it can be tapped. |
+| `SkinButtonOptions` | interface | With what a button is made. |
+| `SkinButtonParts` | interface | What a skin gives a button or a switch. |
+| `SkinControls` | interface | What controls wear that are given no skin of their own. |
+| `SkinDigits` | class | Words in a bitmap font, whose characters are pictures. |
+| `SkinDigitsLook` | interface | What digits show, and how. |
+| `SkinDigitsOptions` | interface | With what digits are made. |
+| `SkinField` | class | Words that are typed, without a frame. |
+| `SkinFieldLook` | interface | What a field shows. |
+| `SkinFieldOptions` | interface | With what a field is made. |
+| `SkinFontData` | interface | A bitmap font whose description comes with the code of the game. |
+| `SkinGroup` | class | Several radio buttons of which one is on. |
+| `SkinInput` | class | A box to type in, with a frame. |
+| `SkinInputLook` | interface | What a box to type in shows and takes. |
+| `SkinInputOptions` | interface | With what a box to type in is made. |
+| `SkinInputParts` | interface | What a skin gives a box to type in. |
+| `SkinLabel` | class | Words. |
+| `SkinLabelLook` | interface | What a label says, and how. |
+| `SkinLabelOptions` | interface | With what a label is made. |
+| `SkinLayout` | interface | How a box places the parts in it. |
+| `SkinLength` | type | A length in stage units, or a share of the box around it such as `'50%'`. |
+| `SkinList` | class | Rows, one for each item. |
+| `SkinListContent` | interface | What a list shows, and what is selected. |
+| `SkinListLook` | interface | What a tap on a row does. |
+| `SkinListOptions` | interface | With what a list is made. |
+| `SkinListWork` | interface | What a game does with the items of a list. |
+| `SkinMeasureText` | type | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
+| `SkinMotion` | class | Several parts that move together, as a skin describes them. |
+| `SkinMotionStep` | interface | One step of a motion: to some values over seconds, or at once without them; or a wait. |
+| `SkinMotionTrack` | type | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinNatural` | interface | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
+| `SkinPages` | class | Holds pages, each a part in it, and shows one of them. |
+| `SkinPagesLook` | interface | Which page is seen. |
+| `SkinPagesOptions` | interface | With what pages are made. |
+| `SkinPart` | class | A sprite with a place in a box. |
+| `SkinPartOptions` | interface | Where a part is put, and with what it begins. |
+| `SkinPicture` | class | A picture. |
+| `SkinPictureLook` | interface | Which picture is shown, and how. |
+| `SkinPictureOptions` | interface | With what a picture is made. |
+| `SkinPlace` | interface | Where a part stands in its box, and how large it is. |
+| `SkinPopup` | class | A window: put parts in its `body`. |
+| `SkinPopupMove` | interface | Where a window comes from, or goes to, against its place in the end, and how long that takes. |
+| `SkinPopupOptions` | interface | With what one window is opened. |
+| `SkinPopups` | class | The windows of a screen. |
+| `SkinPopupStyle` | interface | How windows look and move. |
+| `SkinPressState` | type | `'down'` while a finger holds it, and `'disabled'` while it takes no taps. |
+| `SkinRadio` | class | One of several of which one is on. |
+| `SkinRadioOptions` | interface | With what a radio button is made. |
+| `SkinRangeLook` | interface | The numbers of a bar or a slider. |
+| `SkinRow` | class | One row, which shows one item after another. |
+| `SkinRowParts` | interface | What a skin gives a row of a list. |
+| `SkinScreenOptions` | interface | With what a box as large as the window is made. |
+| `SkinScroll` | class | A window onto something larger: what is put in it is scrolled by a finger or a wheel. |
+| `SkinScrollBar` | class | The bar of a scroll area: its thumb shows where the content is. |
+| `SkinScrollBarOptions` | interface | With what a scroll bar is made. |
+| `SkinScrollBarParts` | interface | What a skin gives a scroll bar. |
+| `SkinScrollLook` | interface | How a finger scrolls an area. |
+| `SkinScrollOptions` | interface | With what a scroll area is made. |
+| `SkinScrollParts` | interface | What a skin gives a scroll area. |
+| `SkinShape` | class | A rectangle in one colour. |
+| `SkinShapeLook` | interface | How a shape is filled and outlined. |
+| `SkinShapeOptions` | interface | With what a shape is made. |
+| `SkinSize` | interface | How large something is. |
+| `SkinSlice` | type | How far the borders of a picture reach inwards. |
+| `SkinSlider` | class | Sets a number with a thumb that is dragged. |
+| `SkinSliderLook` | interface | The numbers of a slider and whether it can be dragged. |
+| `SkinSliderOptions` | interface | With what a slider is made. |
+| `SkinSliderParts` | interface | What a skin gives a slider. |
+| `SkinTabs` | class | A row of tabs of which one is always selected. |
+| `SkinTabsOptions` | interface | With what tabs are made. |
+| `SkinTextStyle` | interface | How a stretch of words looks. |
+| `SkinToastOptions` | interface | How toasts look, where they stand and how long they stay. |
+| `SkinToasts` | class | Short notes that come up over everything, take no touch and go by themselves. |
+| `SkinToggle` | class | A switch, or a box to tick. |
+| `SkinToggleLook` | interface | What a switch shows. |
+| `SkinToggleOptions` | interface | With what a switch is made. |
+| `SkinTyping` | interface | What can be typed. |
+| `SkinUi` | class | Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. |
+| `SkinUiOptions` | interface | What an interface needs to know of its game. |
+| `SkinWordOptions` | interface | Words, their style and how they fill lines. |
+| `TextRun` | interface | A stretch of words in a style of its own. |
+| `textRuns` | function | Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. |
+
 ## `@egret/engine/web/kit`
 
 | Name | Kind | What the sources say |
@@ -1804,6 +1903,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BundleCache` | interface | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
 | `createBrowserImageTextureProvider` | function | An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the `ktx2` option, which is checked here. |
 | `createBrowserWakeLock` | function | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
+| `createSkinUi` | function | The interface of a game. |
 | `createTouchButton` | function | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | function | A stick that appears where a finger lands in its zone of `element` and follows it. |
 | `decodeBrowserImage` | function | Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. |
@@ -1816,7 +1916,100 @@ For which entry to import from, see [What to import](entry-points.md).
 | `openIndexedDBSaveStorage` | function | A save storage over IndexedDB. |
 | `pickBrowserTextFile` | function | Show the platform's single-file chooser from a fresh user activation. |
 | `prefersReducedMotion` | function | Whether the player has asked the system for less motion (`prefers-reduced-motion: reduce`): then leave out shakes, flashes, parallax and large moves that are only for show. |
+| `Skin` | type | Puts parts in a box, and gives back by name those that the control, or the game, has to know. |
+| `SkinAlign` | type | `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. |
+| `SkinAmong` | type | Parts that a control knows, among others that only the game knows. |
+| `SkinArt` | type | A loaded picture. |
+| `SkinBar` | class | Shows how much there is of something. |
+| `SkinBarLook` | interface | How a bar shows its value. |
+| `SkinBarOptions` | interface | With what a bar is made. |
+| `SkinBarParts` | interface | What a skin gives a bar. |
+| `SkinBox` | class | A part that holds others and places them. |
+| `SkinBoxOptions` | interface | With what a box is made. |
+| `SkinButton` | class | Something to tap. |
+| `SkinButtonLook` | interface | What a button shows and whether it can be tapped. |
+| `SkinButtonOptions` | interface | With what a button is made. |
+| `SkinButtonParts` | interface | What a skin gives a button or a switch. |
+| `SkinControls` | interface | What controls wear that are given no skin of their own. |
+| `SkinDigits` | class | Words in a bitmap font, whose characters are pictures. |
+| `SkinDigitsLook` | interface | What digits show, and how. |
+| `SkinDigitsOptions` | interface | With what digits are made. |
+| `SkinField` | class | Words that are typed, without a frame. |
+| `SkinFieldLook` | interface | What a field shows. |
+| `SkinFieldOptions` | interface | With what a field is made. |
+| `SkinFontData` | interface | A bitmap font whose description comes with the code of the game. |
+| `SkinGroup` | class | Several radio buttons of which one is on. |
+| `SkinInput` | class | A box to type in, with a frame. |
+| `SkinInputLook` | interface | What a box to type in shows and takes. |
+| `SkinInputOptions` | interface | With what a box to type in is made. |
+| `SkinInputParts` | interface | What a skin gives a box to type in. |
+| `SkinLabel` | class | Words. |
+| `SkinLabelLook` | interface | What a label says, and how. |
+| `SkinLabelOptions` | interface | With what a label is made. |
+| `SkinLayout` | interface | How a box places the parts in it. |
+| `SkinLength` | type | A length in stage units, or a share of the box around it such as `'50%'`. |
+| `SkinList` | class | Rows, one for each item. |
+| `SkinListContent` | interface | What a list shows, and what is selected. |
+| `SkinListLook` | interface | What a tap on a row does. |
+| `SkinListOptions` | interface | With what a list is made. |
+| `SkinListWork` | interface | What a game does with the items of a list. |
+| `SkinMeasureText` | type | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
+| `SkinMotion` | class | Several parts that move together, as a skin describes them. |
+| `SkinMotionStep` | interface | One step of a motion: to some values over seconds, or at once without them; or a wait. |
+| `SkinMotionTrack` | type | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinNatural` | interface | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
+| `SkinPages` | class | Holds pages, each a part in it, and shows one of them. |
+| `SkinPagesLook` | interface | Which page is seen. |
+| `SkinPagesOptions` | interface | With what pages are made. |
+| `SkinPart` | class | A sprite with a place in a box. |
+| `SkinPartOptions` | interface | Where a part is put, and with what it begins. |
+| `SkinPicture` | class | A picture. |
+| `SkinPictureLook` | interface | Which picture is shown, and how. |
+| `SkinPictureOptions` | interface | With what a picture is made. |
+| `SkinPlace` | interface | Where a part stands in its box, and how large it is. |
+| `SkinPopup` | class | A window: put parts in its `body`. |
+| `SkinPopupMove` | interface | Where a window comes from, or goes to, against its place in the end, and how long that takes. |
+| `SkinPopupOptions` | interface | With what one window is opened. |
+| `SkinPopups` | class | The windows of a screen. |
+| `SkinPopupStyle` | interface | How windows look and move. |
+| `SkinPressState` | type | `'down'` while a finger holds it, and `'disabled'` while it takes no taps. |
+| `SkinRadio` | class | One of several of which one is on. |
+| `SkinRadioOptions` | interface | With what a radio button is made. |
+| `SkinRangeLook` | interface | The numbers of a bar or a slider. |
+| `SkinRow` | class | One row, which shows one item after another. |
+| `SkinRowParts` | interface | What a skin gives a row of a list. |
+| `SkinScreenOptions` | interface | With what a box as large as the window is made. |
+| `SkinScroll` | class | A window onto something larger: what is put in it is scrolled by a finger or a wheel. |
+| `SkinScrollBar` | class | The bar of a scroll area: its thumb shows where the content is. |
+| `SkinScrollBarOptions` | interface | With what a scroll bar is made. |
+| `SkinScrollBarParts` | interface | What a skin gives a scroll bar. |
+| `SkinScrollLook` | interface | How a finger scrolls an area. |
+| `SkinScrollOptions` | interface | With what a scroll area is made. |
+| `SkinScrollParts` | interface | What a skin gives a scroll area. |
+| `SkinShape` | class | A rectangle in one colour. |
+| `SkinShapeLook` | interface | How a shape is filled and outlined. |
+| `SkinShapeOptions` | interface | With what a shape is made. |
+| `SkinSize` | interface | How large something is. |
+| `SkinSlice` | type | How far the borders of a picture reach inwards. |
+| `SkinSlider` | class | Sets a number with a thumb that is dragged. |
+| `SkinSliderLook` | interface | The numbers of a slider and whether it can be dragged. |
+| `SkinSliderOptions` | interface | With what a slider is made. |
+| `SkinSliderParts` | interface | What a skin gives a slider. |
+| `SkinTabs` | class | A row of tabs of which one is always selected. |
+| `SkinTabsOptions` | interface | With what tabs are made. |
+| `SkinTextStyle` | interface | How a stretch of words looks. |
+| `SkinToastOptions` | interface | How toasts look, where they stand and how long they stay. |
+| `SkinToasts` | class | Short notes that come up over everything, take no touch and go by themselves. |
+| `SkinToggle` | class | A switch, or a box to tick. |
+| `SkinToggleLook` | interface | What a switch shows. |
+| `SkinToggleOptions` | interface | With what a switch is made. |
+| `SkinTyping` | interface | What can be typed. |
+| `SkinUi` | class | Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. |
+| `SkinUiOptions` | interface | What an interface needs to know of its game. |
+| `SkinWordOptions` | interface | Words, their style and how they fill lines. |
 | `sniffBrowserImageFormat` | function | The picture format the bytes start with, or undefined when they start like none of them. |
+| `TextRun` | interface | A stretch of words in a style of its own. |
+| `textRuns` | function | Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. |
 | `textureFromCanvas` | function | Reads a canvas, image or bitmap as a texture of straight RGBA bytes, scaled down when it is larger than the limits. |
 | `TouchControl` | interface | Touch controls on the page: their elements; dispose of them to take them off. |
 | `TouchStickOptions` | interface | A touch stick to put on the page: its binding, radius, the zone it appears in and its class. |

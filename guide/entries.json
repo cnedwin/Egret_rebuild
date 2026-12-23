@@ -95,7 +95,18 @@
     "@egret/engine/web/input": [],
     "@egret/engine/web/keyboard": [],
     "@egret/engine/web/kit": [
-      "@egret/engine/kit"
+      "@egret/engine",
+      "@egret/engine/bitmapfont",
+      "@egret/engine/input/hover",
+      "@egret/engine/kit",
+      "@egret/engine/paragraph",
+      "@egret/engine/ui",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session",
+      "@egret/engine/web/hover",
+      "@egret/engine/web/skin",
+      "@egret/engine/web/text-input",
+      "@egret/engine/web/wechat-text-input"
     ],
     "@egret/engine/web/ktx2": [],
     "@egret/engine/web/loop": [],
@@ -106,6 +117,18 @@
     ],
     "@egret/engine/web/screen": [],
     "@egret/engine/web/semantics": [],
+    "@egret/engine/web/skin": [
+      "@egret/engine",
+      "@egret/engine/bitmapfont",
+      "@egret/engine/input/hover",
+      "@egret/engine/paragraph",
+      "@egret/engine/ui",
+      "@egret/engine/ui/view",
+      "@egret/engine/ui/view-session",
+      "@egret/engine/web/hover",
+      "@egret/engine/web/text-input",
+      "@egret/engine/web/wechat-text-input"
+    ],
     "@egret/engine/web/text": [],
     "@egret/engine/web/text-input": [],
     "@egret/engine/web/video": [
@@ -181,6 +204,8 @@
       "@egret/engine/play",
       "@egret/engine/web/game",
       "@egret/engine/web/gestures",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
@@ -193,6 +218,8 @@
     "@egret/engine/bitmapfont": [
       "@egret/engine/play",
       "@egret/engine/web/game",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
@@ -206,6 +233,8 @@
       "@egret/engine/play",
       "@egret/engine/web/game",
       "@egret/engine/web/hover",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
@@ -222,6 +251,8 @@
       "@egret/engine/ui/view-session",
       "@egret/engine/web/editing",
       "@egret/engine/web/game",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/web/view",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
@@ -241,6 +272,8 @@
     ],
     "@egret/engine/ui": [
       "@egret/engine/play",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/web/view",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
@@ -249,6 +282,8 @@
       "@egret/engine/play",
       "@egret/engine/ui",
       "@egret/engine/ui/view-session",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/web/view",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
@@ -256,6 +291,8 @@
     "@egret/engine/ui/view-session": [
       "@egret/engine/play",
       "@egret/engine/ui",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/web/view",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
@@ -286,6 +323,8 @@
     "@egret/engine/web/hover": [
       "@egret/engine/play",
       "@egret/engine/web/game",
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
@@ -319,11 +358,22 @@
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
     ],
+    "@egret/engine/web/skin": [
+      "@egret/engine/web/kit"
+    ],
     "@egret/engine/web/text": [
       "@egret/engine/play",
       "@egret/engine/web/game",
       "@egret/engine/webgl2/world3d",
       "@egret/engine/webgpu/world3d"
+    ],
+    "@egret/engine/web/text-input": [
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin"
+    ],
+    "@egret/engine/web/wechat-text-input": [
+      "@egret/engine/web/kit",
+      "@egret/engine/web/skin"
     ],
     "@egret/engine/webgl2": [
       "@egret/engine/play",

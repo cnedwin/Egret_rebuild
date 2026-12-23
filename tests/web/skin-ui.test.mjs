@@ -1,0 +1,1161 @@
+// SPDX-License-Identifier: Apache-2.0
+// Interfaces that wear skins, through the built public entries. The Engine, its clock and textures, the display objects
+// and the pointer input are genuine. The game object is the test's own: it holds the members that an interface reads,
+// and stands a sprite for every piece of words. Every character is measured half as wide as it is high, so that these
+// cases can say where a line breaks. No global is replaced: what a browser draws, and typing into its fields, need
+// evidence of their own.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  createAssetRef,
+  createAssetType,
+  createEngine,
+  createImageData2D,
+  createTexture,
+  isTexture,
+  Sprite
+} from '@egret/engine';
+import { createPointerInput } from '@egret/engine/input';
+import { createSkinUi, textRuns } from '@egret/engine/web/skin';
+import { createWechatTextInput } from '@egret/engine/web/wechat-text-input';
+import { flush, host } from '../helpers/engine.mjs';
+
+const FRAME = 1 / 60;
+/** An interface on a stage of 720 by 1280, with a finger and a clock that move only when a case says so. */
+async function fixture(run, { options = {}, width = 720, height = 1280 } = {}) {
+  const engine = await createEngine({ host: host().adapter }),
+    scope = engine.createScope(),
+    layer = engine.stage.addChild(scope.use(new Sprite())),
+    pointer = createPointerInput({ engine, scope, width, height }),
+    pictures = createAssetType('test-pictures', isTexture),
+    watchers = new Set(),
+    errors = [];
+  // A picture is as large as its name says: `card 40x30`.
+  engine.assets.register(pictures, {
+    async load({ id }) {
+      const [, wide, high] = /(\d+)x(\d+)/.exec(id) ?? [];
+      if (wide === undefined) throw new Error('404');
+      const size = { width: Number(wide), height: Number(high) };
+      return createTexture(
+        createImageData2D({ ...size, pixels: new Uint8Array(size.width * size.height * 4).fill(255) }),
+        { x: 0, y: 0, ...size }
+      );
+    },
+    dispose: texture => texture.dispose()
+  });
+  const game = {
+    ...{ engine, scope, ui: layer, fontFamily: 'Test', canvas: { width, height } },
+    ...{ screen: { x: 0, y: 0, width, height }, safe: { x: 0, y: 40, width, height: height - 60 } },
+    onTap: node => void (node.touchEnabled = true),
+    browser: {
+      ...{ pointer, stage: engine.stage, frame: { width, height }, unitsPerCssPixel: 1 },
+      loadTexture: name => engine.assets.acquire(createAssetRef(pictures, name)),
+      onScreenChange(callback) {
+        watchers.add(callback);
+        return () => watchers.delete(callback);
+      },
+      async createAtlasLabel(look) {
+        const display = new Sprite();
+        display.look = look;
+        return {
+          display,
+          ready: Promise.resolve(),
+          set: next => (display.look = next),
+          dispose: () => display.dispose()
+        };
+      }
+    }
+  };
+  const ui = createSkinUi(game, {
+    ...{ locale: 'zh-CN', onError: error => errors.push(error.message) },
+    measureText: (text, font) => ({
+      width: [...text].length * (Number.parseFloat(/([\d.]+)px/.exec(font)[1]) / 2),
+      actualBoundingBoxAscent: 0
+    }),
+    ...options
+  });
+  let seconds = 0;
+  engine.advanceTime(0);
+  /** Lets time pass, a frame at a time. */
+  const pass = duration => {
+    for (const end = seconds + duration; seconds < end - 1e-9; )
+      engine.advanceTime((seconds = Math.min(end, seconds + FRAME)));
+  };
+  /** A finger: `down`, `to` and `up` at places of the stage, a frame apart. */
+  const finger = (id = 1) => {
+    let contact;
+    const sample = (x, y) => ({ globalX: x, globalY: y, buttons: 1, timestamp: seconds * 1000 });
+    return {
+      down(x, y) {
+        contact = pointer.begin({ pointerId: id, pointerType: 'touch', ...sample(x, y) });
+        pass(FRAME);
+      },
+      to(x, y) {
+        pointer.move(contact, sample(x, y));
+        pass(FRAME);
+      },
+      up(x, y) {
+        pointer.end(contact, sample(x, y));
+        pass(FRAME);
+      },
+      cancel: () => pointer.cancel(contact, 'pointercancel')
+    };
+  };
+  const tap = (x, y) => {
+    const one = finger();
+    one.down(x, y);
+    one.up(x, y);
+  };
+  const resize = (wide, high) => {
+    Object.assign(game.screen, { width: wide, height: high });
+    for (const told of [...watchers]) told();
+  };
+  try {
+    await run({ engine, game, ui, errors, pass, finger, tap, resize, watchers, root: ui.screen() });
+    assert.deepEqual(errors, []);
+  } finally {
+    scope.dispose();
+    await engine.dispose();
+  }
+}
+/** Where a part stands in its box and how large it is. */
+const at = part => [part.x, part.y, part.area.width, part.area.height];
+
+/** The words that a label shows, line by line as they stand below each other. */
+function linesOf(label) {
+  const lines = new Map();
+  for (let i = 0; i < label.numChildren; i++) {
+    const child = label.getChildAt(i);
+    if (child.look !== undefined) lines.set(child.y, (lines.get(child.y) ?? '') + child.look.text);
+  }
+  return [...lines.entries()].sort(([a], [b]) => a - b).map(([, text]) => text);
+}
+
+test('SK01 a part stands by the edges, the middle and a share of its box, and is as large as its content unless told', async () =>
+  fixture(async ({ ui, root }) => {
+    const box = ui.box({ in: root, left: 40, right: 40, top: 100, height: '50%' });
+    assert.deepEqual(at(box), [40, 100, 640, 640]);
+    const dot = place => at(ui.shape({ in: box, width: 60, height: 20, ...place }));
+    assert.deepEqual(dot({ right: 10, bottom: 5 }), [570, 615, 60, 20]);
+    assert.deepEqual(dot({ centerX: 0, centerY: -4 }), [290, 306, 60, 20]);
+    assert.deepEqual(dot({ left: '10%', width: '25%', top: 0, height: undefined, minHeight: 12 }), [64, 0, 160, 12]);
+    assert.deepEqual(
+      dot({ x: 100, y: 50, anchor: [30, 10] }),
+      [100, 50, 60, 20],
+      'x and y place the point of the anchor'
+    );
+    const { clip } = { clip: ui.box({ in: box, x: 7, y: 9 }) };
+    ui.shape({ in: clip, x: 30, y: 40, width: 50, height: 50 });
+    assert.deepEqual(at(clip), [7, 9, 80, 90], 'a box without a size is as large as what it holds');
+  }));
+
+test('SK02 a row, a column and a grid place what they hold one after another, and again when it changes', async () =>
+  fixture(async ({ ui, root }) => {
+    const row = ui.box({ in: root, layout: 'row', gap: 10, padding: [5, 10, 5, 10], align: 'center' }),
+      [a, b, c] = [
+        [40, 40],
+        [60, 20],
+        [80, 60]
+      ].map(([width, height]) => ui.shape({ in: row, width, height }));
+    assert.deepEqual([a, b, c].map(at), [
+      [10, 15, 40, 40],
+      [60, 25, 60, 20],
+      [130, 5, 80, 60]
+    ]);
+    assert.deepEqual(at(row), [0, 0, 220, 70]);
+    b.set({ width: 100 });
+    assert.deepEqual([c.x, row.area.width], [170, 260]);
+    a.visible = false;
+    assert.equal(b.x, 60, 'what is hidden keeps its room');
+    a.place({ collapse: true });
+    assert.deepEqual([b.x, row.area.width], [10, 210], 'and gives it up where it collapses');
+    b.dispose();
+    assert.equal(c.x, 10);
+
+    const column = ui.box({ in: root, width: 200, layout: 'column', align: 'stretch', gap: 4 }),
+      [one, two] = [30, 50].map(height => ui.shape({ in: column, height }));
+    assert.deepEqual([one, two].map(at), [
+      [0, 0, 200, 30],
+      [0, 34, 200, 50]
+    ]);
+
+    const spread = ui.box({ in: root, width: 300, height: 40, layout: 'row', justify: 'between' }),
+      ends = [60, 60, 60].map(width => ui.shape({ in: spread, width, height: 40 }));
+    assert.deepEqual(
+      ends.map(part => part.x),
+      [0, 120, 240]
+    );
+
+    const grid = ui.box({ in: root, width: 340, layout: 'grid', columns: 3, cell: [100, 50], gap: 20 }),
+      cells = Array.from({ length: 5 }, () => ui.shape({ in: grid, width: '100%', height: '100%' }));
+    assert.deepEqual(cells.map(at), [
+      [0, 0, 100, 50],
+      [120, 0, 100, 50],
+      [240, 0, 100, 50],
+      [0, 70, 100, 50],
+      [120, 70, 100, 50]
+    ]);
+    assert.equal(grid.area.height, 120);
+  }));
+
+test('SK03 a screen box follows the window, and one for the safe area leaves the notch free', async () =>
+  fixture(async ({ ui, root, resize, watchers, game }) => {
+    const safe = ui.screen({ area: 'safe' }),
+      corner = ui.shape({ in: root, right: 20, bottom: 20, width: 50, height: 50 });
+    assert.deepEqual(
+      [at(root), at(safe)],
+      [
+        [0, 0, 720, 1280],
+        [0, 40, 720, 1220]
+      ]
+    );
+    assert.deepEqual([corner.x, corner.y], [650, 1210]);
+    game.safe.height = 700;
+    resize(900, 800);
+    assert.deepEqual([at(root), at(safe), corner.x, corner.y], [[0, 0, 900, 800], [0, 40, 720, 700], 830, 730]);
+    const count = watchers.size;
+    safe.dispose();
+    assert.equal(watchers.size, count - 1, 'a box that is gone listens no more');
+  }));
+
+test('SK04 words break where their room ends, and keep Latin words and marks together when asked', async () =>
+  fixture(async ({ ui, root }) => {
+    const shown = async options => {
+      const label = ui.label({ in: root, size: 20, ...options });
+      await label.ready;
+      return linesOf(label);
+    };
+    assert.deepEqual(await shown({ text: '一二三四五六七八九十', width: 65 }), ['一二三四五六', '七八九十']);
+    assert.deepEqual(await shown({ text: 'over the hills', width: 65 }), ['over t', 'he hil', 'ls']);
+    assert.deepEqual(await shown({ text: 'over the hills', width: 65, wordWrap: true }), ['over ', 'the ', 'hills']);
+    assert.deepEqual(await shown({ text: '一二三四五六，七', width: 60, wordWrap: true }), ['一二三四五', '六，七']);
+    assert.deepEqual(await shown({ text: '一二三四五六七', width: 60, maxLines: 1 }), ['一二三四五六']);
+    const label = ui.label({ in: root, size: 20, text: ['共 ', { text: '3', size: 40 }, ' 盏'] });
+    await label.ready;
+    assert.deepEqual(
+      [label.area.width, label.area.height],
+      [20 + 20 + 20, 40],
+      'a line is as high as its largest letters'
+    );
+    label.text = '';
+    assert.deepEqual([label.area.width, label.area.height], [0, 0]);
+  }));
+
+test('SK05 words may begin a line with a digit where the interface says so', async () => {
+  const lines = async options => {
+    let seen;
+    await fixture(
+      async ({ ui, root }) => {
+        const label = ui.label({ in: root, size: 20, width: 60, wordWrap: true, text: '一二三四五六7，八' });
+        await label.ready;
+        seen = linesOf(label);
+      },
+      { options }
+    );
+    return seen;
+  };
+  assert.deepEqual(await lines({}), ['一二三四五', '六7，八']);
+  assert.deepEqual(await lines({ neverFirst: /[，。]/ }), ['一二三四五六', '7，八']);
+});
+
+test('SK06 textRuns reads marked words', () => {
+  assert.deepEqual(
+    textRuns('a<b>b</b><font color="#ff0000" size=\'12\'>c<i>d</i></font>&lt;<br/><a href="event:go">e</a>'),
+    [
+      { text: 'a' },
+      { bold: true, text: 'b' },
+      { color: 0xff0000, size: 12, text: 'c' },
+      { color: 0xff0000, size: 12, italic: true, text: 'd' },
+      { text: '<' },
+      { text: '\n' },
+      { link: 'go', text: 'e' }
+    ]
+  );
+});
+
+test('SK07 a button is held down until its finger comes up, and is tapped only if that is on it', async () =>
+  fixture(async ({ ui, root, finger, tap, pass }) => {
+    const heard = [],
+      button = ui.button({
+        in: root,
+        x: 100,
+        y: 100,
+        width: 200,
+        height: 80,
+        text: 'Go',
+        onTap: () => heard.push('tap')
+      }),
+      one = finger();
+    ui.sound = () => heard.push('sound');
+    assert.equal(button.state, 'up');
+    one.down(150, 140);
+    assert.deepEqual([button.state, button.pressed], ['down', true]);
+    one.to(500, 140);
+    assert.equal(button.state, 'down', 'it stays down while the finger is held, wherever it goes');
+    one.up(500, 140);
+    assert.deepEqual([button.state, heard], ['up', []]);
+    one.down(150, 140);
+    one.to(500, 140);
+    one.to(160, 140);
+    one.up(160, 140);
+    assert.deepEqual(heard.splice(0), ['sound', 'tap']);
+    one.down(150, 140);
+    one.cancel();
+    assert.deepEqual([button.state, heard], ['up', []], 'a touch that the system takes away is no tap');
+
+    const below = ui.button({
+        in: root,
+        x: 100,
+        y: 300,
+        width: 200,
+        height: 80,
+        onTap: () => heard.push('below'),
+        sound: false
+      }),
+      above = ui.button({ in: root, x: 100, y: 300, width: 200, height: 80, onTap: () => heard.push('above') });
+    above.enabled = false;
+    assert.equal(above.state, 'disabled');
+    tap(150, 340);
+    above.tap();
+    assert.deepEqual(heard.splice(0), ['below'], 'one that is not enabled lets touches through');
+    below.tap();
+    assert.deepEqual(heard.splice(0), ['below']);
+
+    button.onHold = () => heard.push('hold');
+    one.down(150, 140);
+    pass(0.5);
+    one.up(150, 140);
+    assert.deepEqual(heard.splice(0), ['hold'], 'a button that was held is not tapped');
+    one.down(150, 140);
+    one.to(180, 140);
+    pass(0.5);
+    one.up(180, 140);
+    assert.deepEqual(heard, ['sound', 'tap'], 'a finger that strays does not hold');
+  }));
+
+test('SK08 a skin is told of the state once each time it changes, and gives a control its words and its icon', async () =>
+  fixture(async ({ ui, root, finger }) => {
+    const told = [],
+      Plain = name => (ui, root) => {
+        root.natural({ width: 120, height: 60 });
+        return {
+          label: ui.label({ in: root, text: 'Own', size: 20 }),
+          icon: ui.picture({ in: root, picture: 'own 10x10' }),
+          show: (state, on) => told.push([name, state, on])
+        };
+      };
+    const button = ui.button({ in: root, x: 0, y: 0, skin: Plain('a') });
+    assert.deepEqual(
+      [button.parts.label.text, button.parts.icon.picture],
+      ['Own', 'own 10x10'],
+      'what was never said is left to the skin'
+    );
+    button.set({ text: 'Go', icon: 'star 20x20' });
+    assert.deepEqual(
+      [button.parts.label.text, button.parts.icon.picture, button.area.width],
+      ['Go', 'star 20x20', 120]
+    );
+    button.icon = undefined;
+    assert.equal(button.parts.icon.picture, undefined, 'an icon can be taken away');
+    const one = finger();
+    one.down(10, 10);
+    one.up(10, 10);
+    button.enabled = false;
+    button.enabled = false;
+    assert.deepEqual(
+      told.splice(0).map(([, state]) => state),
+      ['up', 'down', 'up', 'disabled']
+    );
+    button.skin = Plain('b');
+    assert.deepEqual(
+      [told, button.parts.label.text],
+      [[['b', 'disabled', false]], 'Go'],
+      'another skin shows the same words and the same state'
+    );
+  }));
+
+test('SK09 a switch turns with each tap, and one of a group is chosen at a time', async () =>
+  fixture(async ({ ui, root, tap }) => {
+    const heard = [],
+      music = ui.toggle({
+        in: root,
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 60,
+        on: true,
+        onChange: on => heard.push(on),
+        onTap: () => heard.push('tap')
+      });
+    tap(20, 20);
+    assert.deepEqual([music.isOn, heard.splice(0)], [false, [false, 'tap']]);
+    music.isOn = true;
+    assert.deepEqual(heard, [], 'a value that the game sets is not told');
+    const speeds = [0, 1, 2].map(value =>
+        ui.radio({ in: root, x: value * 200, y: 100, width: 100, height: 60, group: 'speed', value, on: value === 1 })
+      ),
+      group = ui.group('speed');
+    group.onChange = value => heard.push(value);
+    assert.equal(group.value, 1);
+    tap(420, 120);
+    tap(420, 120);
+    assert.deepEqual(
+      [group.value, speeds.map(one => one.isOn), heard.splice(0)],
+      [2, [false, false, true], [2]],
+      'the one that is chosen stays chosen'
+    );
+    group.value = 0;
+    assert.deepEqual([speeds.map(one => one.isOn), heard], [[true, false, false], []]);
+  }));
+
+test('SK10 a slider follows a finger in whole steps and tells of each value once', async () =>
+  fixture(async ({ ui, root, finger, pass }) => {
+    const heard = [],
+      skin = (ui, root) => {
+        root.natural({ width: 440, height: 40 });
+        return {
+          track: ui.shape({ in: root, width: '100%', height: 40, color: 1 }),
+          thumb: ui.shape({ in: root, width: 40, height: 40, color: 2 })
+        };
+      },
+      slider = ui.slider({
+        in: root,
+        x: 100,
+        y: 100,
+        skin,
+        max: 100,
+        step: 5,
+        value: 50,
+        onStart: () => heard.push('start'),
+        onChange: value => heard.push(value),
+        onEnd: value => heard.push(['end', value])
+      }),
+      { thumb } = slider.parts;
+    assert.equal(thumb.x, 200);
+    const one = finger();
+    one.down(320, 120);
+    one.to(340, 120);
+    one.to(341, 120);
+    one.to(900, 120);
+    one.up(900, 120);
+    assert.deepEqual([slider.value, thumb.x, heard.splice(0)], [100, 400, ['start', 55, 100, ['end', 100]]]);
+    slider.value = 32;
+    assert.deepEqual(
+      [slider.value, heard],
+      [30, []],
+      'a value that the game sets goes to the nearest step and is not told'
+    );
+    slider.enabled = false;
+    one.down(240, 120);
+    one.to(400, 120);
+    one.up(400, 120);
+    pass(0.5);
+    assert.deepEqual([slider.value, heard], [30, []]);
+  }));
+
+test('SK11 a bar walks to its value at the speed of its whole length', async () =>
+  fixture(async ({ ui, root, pass }) => {
+    const bar = ui.bar({
+      in: root,
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 20,
+      value: 20,
+      words: (value, max) => `${value} of ${max}`
+    });
+    assert.equal(bar.shown, 20, 'it begins where it is told');
+    bar.value = 60;
+    pass(0.1);
+    assert.ok(bar.shown > 20 && bar.shown < 60, `${bar.shown}`);
+    pass(0.12);
+    assert.equal(bar.shown, 60, 'two fifths of the length take two fifths of half a second');
+    bar.set({ max: 40 });
+    assert.deepEqual([bar.value, bar.shown], [40, 40]);
+    const still = ui.bar({ in: root, seconds: 0, max: 1, value: 0.25 });
+    still.value = 0.75;
+    assert.equal(still.shown, 0.75);
+  }));
+
+test('SK12 an area scrolls with a finger past a short distance, gives way at its ends and comes back', async () =>
+  fixture(async ({ ui, root, finger, tap, pass }) => {
+    const heard = [],
+      area = ui.scroll({
+        in: root,
+        x: 0,
+        y: 0,
+        width: 300,
+        height: 400,
+        horizontal: false,
+        layout: 'column',
+        gap: 10,
+        onStart: () => heard.push('start'),
+        onEnd: () => heard.push('end')
+      }),
+      buttons = Array.from({ length: 10 }, (_, i) =>
+        ui.button({ in: area, width: 300, height: 90, onTap: () => heard.push(i) })
+      );
+    assert.deepEqual([area.maxX, area.maxY], [0, 590]);
+    tap(100, 40);
+    assert.deepEqual(heard.splice(0), [0]);
+    const one = finger();
+    one.down(100, 300);
+    one.to(100, 297);
+    assert.deepEqual([area.scrollY, buttons[3].state], [0, 'down'], 'a finger that hardly moves holds the button');
+    one.to(100, 200);
+    assert.deepEqual(
+      [buttons[3].state, heard.splice(0)],
+      ['up', ['start']],
+      'an area that scrolls takes the finger from the button'
+    );
+    const before = area.scrollY;
+    one.to(100, 150);
+    assert.equal(area.scrollY - before, 50);
+    pass(0.3);
+    one.up(100, 150);
+    pass(1);
+    assert.deepEqual(
+      [area.moving, heard.splice(0)],
+      [false, ['end']],
+      'it rests where a finger that stood still leaves it, and nothing was tapped'
+    );
+    area.scrollY = 0;
+    one.down(100, 100);
+    one.to(100, 120);
+    one.to(100, 200);
+    assert.ok(area.scrollY < 0 && area.scrollY > -80, 'past its end it goes slower than the finger');
+    one.up(100, 200);
+    pass(1);
+    assert.equal(area.scrollY, 0);
+    area.scrollTo({ y: 5000 }, 0.2);
+    pass(0.1);
+    assert.ok(area.scrollY > 0 && area.scrollY < 590);
+    pass(0.2);
+    assert.equal(area.scrollY, 590);
+    area.enabled = false;
+    one.down(100, 100);
+    one.to(100, 200);
+    one.up(100, 200);
+    assert.equal(area.scrollY, 590);
+  }));
+
+test('SK13 an area that is thrown runs on, and a finger stops it without a tap', async () =>
+  fixture(async ({ ui, root, finger, pass }) => {
+    const heard = [],
+      area = ui.scroll({ in: root, x: 0, y: 0, width: 300, height: 400, horizontal: false, layout: 'column' });
+    for (let i = 0; i < 100; i++) ui.button({ in: area, width: 300, height: 90, onTap: () => heard.push(i) });
+    const one = finger(),
+      fling = () => {
+        one.down(100, 300);
+        for (let y = 280; y >= 100; y -= 30) one.to(100, y);
+        one.up(100, 100);
+      };
+    fling();
+    const left = area.scrollY;
+    pass(0.2);
+    assert.ok(area.moving && area.scrollY > left + 50, `${left} to ${area.scrollY}`);
+    one.down(100, 200);
+    const caught = area.scrollY;
+    pass(0.2);
+    assert.equal(area.scrollY, caught);
+    one.up(100, 200);
+    fling();
+    pass(5);
+    assert.equal(area.moving, false);
+    assert.ok(area.scrollY <= area.maxY);
+  }));
+
+test('SK14 a list makes the rows that are seen, wears them again, and keeps its place and its choice', async () =>
+  fixture(async ({ ui, root, tap, finger, pass }) => {
+    const heard = [],
+      Row = (ui, root) => {
+        root.natural({ height: 50 });
+        const name = ui.label({ in: root, size: 20 });
+        return {
+          name,
+          buy: ui.button({ in: root, right: 0, width: 60, height: 50, sound: false }),
+          update: item => void (name.text = item.name),
+          show: (state, selected) => void (root.alpha = selected ? 1 : 0.5)
+        };
+      },
+      items = Array.from({ length: 1000 }, (_, i) => ({ name: `item ${i}` })),
+      area = ui.scroll({ in: root, x: 0, y: 0, width: 300, height: 400, horizontal: false }),
+      list = ui.list({
+        in: area,
+        item: Row,
+        items,
+        gap: 10,
+        onTap: (item, index, onButton) => heard.push([item.name, index, onButton]),
+        onSelect: index => heard.push(index)
+      });
+    assert.equal(area.maxY, 1000 * 60 - 10 - 400);
+    assert.ok(list.numChildren < 12, `${list.numChildren} rows`);
+    tap(20, 70);
+    assert.deepEqual(
+      [list.selected, list.selectedItem.name, heard.splice(0)],
+      [1, 'item 1', [['item 1', 1, false], 1]]
+    );
+    tap(280, 130);
+    assert.deepEqual(heard.splice(0), [['item 2', 2, true], 2]);
+    assert.deepEqual([list.row(2).alpha, list.row(1).alpha], [1, 0.5]);
+
+    list.scrollToItem(500);
+    assert.equal(area.scrollY, 500 * 60);
+    assert.deepEqual([list.row(500).parts.name.text, list.row(2)], ['item 500', undefined]);
+    assert.ok(list.numChildren < 12);
+    list.scrollToItem(500, 0, 'center');
+    assert.equal(area.scrollY, 500 * 60 + 25 - 200);
+    list.scrollToItem(0);
+    assert.equal(list.row(2).alpha, 1);
+
+    list.splice(0, 1);
+    assert.deepEqual([list.selected, list.selectedItem.name, list.row(0).parts.name.text], [1, 'item 2', 'item 1']);
+    list.splice(0, 0, { name: 'new' });
+    assert.deepEqual([list.selected, list.row(0).parts.name.text], [2, 'new']);
+    items[0].name = 'other';
+    list.items[0].name = 'renamed';
+    list.refresh(0);
+    assert.equal(list.row(0).parts.name.text, 'renamed');
+    list.selected = 3;
+    assert.deepEqual(heard, [], 'a choice that the game makes is not told');
+    const one = finger();
+    one.down(20, 130);
+    one.to(20, 100);
+    one.up(20, 100);
+    assert.deepEqual([list.selected, heard], [3, []], 'a finger that scrolls chooses nothing');
+    list.items = items.slice(0, 2);
+    pass(1);
+    assert.deepEqual([list.row(1).visible, list.row(2), area.maxY, area.scrollY], [true, undefined, 0, 0]);
+  }));
+
+test('SK15 a list may choose several, may need a choice, and may give each item a skin of its own', async () =>
+  fixture(async ({ ui, root, tap }) => {
+    const row = height => (ui, root) => (root.natural({ width: 100, height }), {}),
+      several = ui.list({ in: root, x: 0, y: 0, item: row(50), items: ['a', 'b', 'c'], several: true });
+    tap(10, 10);
+    tap(10, 110);
+    assert.deepEqual(several.allSelected, [0, 2]);
+    tap(10, 10);
+    assert.deepEqual(several.allSelected, [2]);
+    const needs = ui.list({ in: root, x: 200, y: 0, item: row(50), items: ['a', 'b'], needsSelection: true });
+    assert.equal(needs.selected, 0);
+    const [low, high] = [row(30), row(80)],
+      mixed = ui.list({ in: root, x: 400, y: 0 });
+    mixed.fill([1, 2, 3], { itemFor: item => (item === 2 ? high : low) });
+    assert.deepEqual(
+      [0, 1, 2].map(i => mixed.row(i).y),
+      [0, 30, 110]
+    );
+  }));
+
+test('SK16 tabs and pages turn together', async () =>
+  fixture(async ({ ui, root, tap }) => {
+    const heard = [],
+      tabs = ui.tabs({ in: root, x: 0, y: 0, item: (ui, root) => (root.natural({ width: 100, height: 50 }), {}) }),
+      pages = ui.pages({ in: root, x: 0, y: 100, onTurn: index => heard.push(index) }),
+      made = ['one', 'two', 'three'].map(name => ui.shape({ in: pages, name, width: 50, height: 50 }));
+    tabs.pages = pages;
+    assert.deepEqual(
+      [[...tabs.items], tabs.selected, made.map(page => page.visible)],
+      [['one', 'two', 'three'], 0, [true, false, false]]
+    );
+    tap(250, 20);
+    assert.deepEqual([pages.selected, made.map(page => page.visible), heard.splice(0)], [2, [false, false, true], [2]]);
+    pages.selected = 1;
+    assert.equal(tabs.selected, 1);
+  }));
+
+test('SK17 a window comes in over a shade, holds touches back, and gives its answer when it has gone', async () =>
+  fixture(async ({ ui, root, tap, pass }) => {
+    const heard = [];
+    ui.button({ in: root, width: '100%', height: '100%', onTap: () => heard.push('below') });
+    const popups = ui.popups(),
+      open = options =>
+        popups.open({
+          width: 300,
+          height: 200,
+          onOpened: () => heard.push('opened'),
+          onClosed: result => heard.push(['closed', result]),
+          ...options
+        }),
+      popup = open();
+    let answer = 'none';
+    popup.closed.then(result => (answer = result));
+    const corner = () => {
+      const { x, y } = popup.body.localToGlobal(0, 0);
+      return [Math.round(x), Math.round(y)];
+    };
+    assert.ok(corner()[0] > 210 && corner()[1] > 540, 'it comes in smaller than it is');
+    pass(0.4);
+    assert.deepEqual([corner(), heard.splice(0)], [[210, 540], ['opened']]);
+    tap(360, 640);
+    assert.equal(popups.stack.length, 1, 'a tap in the window does not close it');
+    popup.close('yes');
+    popup.close('no');
+    pass(0.3);
+    await flush();
+    assert.deepEqual(
+      [popups.stack.length, popup.body.isDisposed, answer, heard.splice(0)],
+      [0, true, 'yes', [['closed', 'yes']]]
+    );
+
+    open();
+    pass(0.4);
+    tap(20, 20);
+    pass(0.3);
+    assert.deepEqual(
+      [popups.stack.length, heard.splice(0)],
+      [0, ['opened', ['closed', undefined]]],
+      'a tap beside it does, and does not reach what lies below'
+    );
+    open({ tapOutside: false });
+    pass(0.4);
+    tap(20, 20);
+    assert.deepEqual(
+      [popups.stack.length, popups.back()],
+      [1, true],
+      'one that asks for an answer keeps the back key for itself'
+    );
+    assert.equal(popups.stack.length, 1);
+    popups.closeAll();
+    pass(0.3);
+    assert.deepEqual([popups.stack.length, popups.back()], [0, false]);
+    heard.length = 0;
+    tap(20, 20);
+    assert.deepEqual(heard, ['below']);
+  }));
+
+test('SK18 the newest toast stands at the top line, and the oldest gives way', async () =>
+  fixture(async ({ ui, pass }) => {
+    const toasts = ui.toasts({ most: 2, seconds: 1 }),
+      seen = [];
+    for (const text of ['one', 'two', 'three']) {
+      seen.push(toasts.show(text));
+      pass(0.4);
+    }
+    assert.deepEqual(seen.map(toast => toast?.isDisposed ?? 'none').length, 3);
+    pass(3);
+  }));
+
+test('SK19 parts move each on their own track', async () =>
+  fixture(async ({ ui, root, pass }) => {
+    const [a, b] = [0, 1].map(() => ui.shape({ in: root, x: 0, y: 0, width: 10, height: 10 })),
+      heard = [],
+      motion = ui.motion([
+        [a, [{ to: { x: 100 }, seconds: 0.5 }]],
+        [b, [{ wait: 0.2 }, { to: { alpha: 0 } }]]
+      ]);
+    motion.onEnd = () => heard.push('end');
+    motion.play();
+    pass(0.1);
+    assert.ok(a.x > 0 && a.x < 100 && b.alpha === 1);
+    pass(0.2);
+    assert.equal(b.alpha, 0);
+    pass(0.3);
+    assert.deepEqual([a.x, heard.splice(0)], [100, ['end']]);
+    a.x = 0;
+    motion.play();
+    pass(0.1);
+    motion.stop();
+    const there = a.x;
+    pass(0.6);
+    assert.deepEqual([a.x, heard], [there, []]);
+  }));
+
+test('SK20 words are typed into what the game gives for it', async () => {
+  const told = { input: new Set(), confirm: new Set(), complete: new Set() };
+  let shown;
+  const keyboard = {
+    showKeyboard: options => void (shown = { ...options, value: options.defaultValue }),
+    hideKeyboard: () => void (shown = undefined),
+    updateKeyboard: ({ value }) => void (shown.value = value),
+    onKeyboardInput: listener => told.input.add(listener),
+    onKeyboardConfirm: listener => told.confirm.add(listener),
+    onKeyboardComplete: listener => told.complete.add(listener)
+  };
+  const tell = (name, value) => told[name].forEach(listener => listener({ value }));
+  await fixture(
+    async ({ ui, root, tap }) => {
+      const heard = [],
+        input = ui.input({
+          in: root,
+          x: 0,
+          y: 0,
+          width: 300,
+          height: 60,
+          text: '1',
+          prompt: 'Your age',
+          maxLength: 3,
+          restrict: '0-9',
+          onFocus: () => heard.push('focus'),
+          onInput: text => heard.push(text),
+          onBlur: text => heard.push(['blur', text])
+        });
+      tap(20, 20);
+      assert.deepEqual(
+        [input.editing, shown.defaultValue, shown.maxLength, heard.splice(0)],
+        [true, '1', 3, ['focus']]
+      );
+      tell('input', '1a2');
+      assert.deepEqual([shown.value, input.text], ['12', '12'], 'characters that it does not take go again');
+      tell('input', '123');
+      tell('confirm', '123');
+      assert.deepEqual([input.editing, input.text, heard.splice(0)], [false, '123', ['123', ['blur', '123']]]);
+      input.text = '7';
+      assert.deepEqual([input.text, heard], ['7', []], 'what the game writes is not told');
+      input.enabled = false;
+      tap(20, 20);
+      assert.equal(input.editing, false);
+    },
+    { options: { textInput: createWechatTextInput({ keyboard }) } }
+  );
+});
+
+test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {
+  const told = [];
+  await fixture(
+    async ({ ui, root, tap, pass, game, watchers }) => {
+      const events = game.browser.pointer.events,
+        count = () => Object.values(events).map(event => event.listenerCount ?? 0);
+      const before = [count(), watchers.size, root.numChildren];
+      const view = ui.view(
+        (ui, root) => ({
+          list: ui.list({ in: ui.scroll({ in: root, width: 300, height: 300 }), items: [1, 2, 3] }),
+          slider: ui.slider({ in: root, y: 400 }),
+          input: ui.toggle({ in: root, y: 500, text: 'On' })
+        }),
+        { in: root }
+      );
+      view.root.dispose();
+      assert.deepEqual([count(), watchers.size, root.numChildren], before);
+      ui.button({ in: root, x: 0, y: 0, width: 100, height: 100, onTap: () => assert.fail('oops') });
+      tap(10, 10);
+      tap(10, 10);
+      pass(0.1);
+      assert.deepEqual(told, ['oops', 'oops']);
+    },
+    { options: { onError: error => told.push(error.message) } }
+  );
+});
+
+test('SK22 a part that is scaled or turned is placed again by the box around it', async () =>
+  fixture(async ({ ui, root }) => {
+    const box = ui.box({ in: root, width: 400, height: 300 }),
+      part = ui.shape({ in: box, centerX: 0, bottom: 20, width: 100, height: 50, anchor: [50, 25] });
+    assert.deepEqual([part.x, part.y], [200, 255]);
+    part.scaleX = part.scaleY = 2;
+    assert.deepEqual([part.x, part.y], [200, 230], 'its bottom stays where it was');
+    part.rotation = 90;
+    assert.deepEqual([part.x, part.y], [200, 180]);
+    const row = ui.box({ in: root, layout: 'row' }),
+      [first, second] = [0, 1].map(() => ui.shape({ in: row, width: 50, height: 50 }));
+    first.scaleX = 3;
+    assert.deepEqual([second.x, row.area.width], [150, 200]);
+  }));
+
+test('SK26 a place that is set outright holds, whatever edge the part was held to', async () =>
+  fixture(async ({ ui, root }) => {
+    const box = ui.box({ in: root, width: 400, height: 300 }),
+      part = ui.shape({ in: box, centerX: 0, bottom: 20, width: 100, height: 50 }),
+      wide = ui.shape({ in: box, left: 10, right: 30, top: 0, bottom: 100 });
+    part.x = 12;
+    part.y = 34;
+    wide.x = 20;
+    box.place({ width: 500, height: 600 });
+    assert.deepEqual([part.x, part.y], [12, 34]);
+    assert.deepEqual(
+      [wide.x, wide.area.width, wide.y, wide.area.height],
+      [20, 360, 0, 500],
+      'it keeps its width, and its height is still that of the box'
+    );
+    part.place({ centerX: 0, x: undefined });
+    assert.equal(part.x, 200);
+  }));
+
+test('SK23 an area whose content becomes shorter while it is thrown ends at the new end', async () =>
+  fixture(async ({ ui, root, finger, pass }) => {
+    const heard = [],
+      area = ui.scroll({
+        in: root,
+        x: 0,
+        y: 0,
+        width: 300,
+        height: 400,
+        horizontal: false,
+        layout: 'column',
+        onEnd: () => heard.push('end')
+      }),
+      parts = Array.from({ length: 60 }, () => ui.shape({ in: area, width: 300, height: 90 })),
+      one = finger();
+    const fling = () => {
+      one.down(100, 300);
+      for (let y = 280; y >= 100; y -= 30) one.to(100, y);
+      one.up(100, 100);
+    };
+    fling();
+    assert.ok(area.scrollY < 300);
+    for (const part of parts.splice(8)) part.dispose();
+    assert.equal(area.maxY, 320);
+    pass(3);
+    assert.deepEqual(
+      [area.scrollY, area.moving, heard.splice(0)],
+      [320, false, ['end']],
+      'it goes on as far as there is something'
+    );
+    area.scrollY = 0;
+    fling();
+    for (const part of parts.splice(5)) part.dispose();
+    assert.ok(area.scrollY > area.maxY);
+    pass(3);
+    assert.deepEqual([area.scrollY, area.moving], [50, false], 'and comes back where that is not so far');
+    area.scrollTo({ y: 50 }, 0.5);
+    for (const part of parts.splice(1)) part.dispose();
+    pass(2);
+    assert.equal(area.scrollY, 0);
+  }));
+
+test('SK24 words stand on whole pixels of the canvas, also when it gets others', async () =>
+  fixture(async ({ ui, root, game, pass }) => {
+    game.canvas.width = 300;
+    const label = ui.label({ in: root, x: 0, y: 0, width: 101, size: 21, align: 'center', text: 'abc' });
+    await label.ready;
+    game.canvas.width = 1080;
+    pass(FRAME);
+    const { x, y } = label.getChildAt(0);
+    for (const at of [x, y]) assert.ok(Math.abs(at * 1.5 - Math.round(at * 1.5)) < 1e-9, `${at}`);
+  }));
+
+test('SK25 the game is told of each view and its parts by name', async () => {
+  const told = [];
+  await fixture(
+    async ({ ui }) => {
+      const view = ui.view(
+        (ui, root) => ({
+          title: ui.label({ in: root, text: 'Shop' }),
+          buy: ui.button({ in: root, y: 100, text: 'Buy' }),
+          show: () => {}
+        }),
+        { name: 'Shop' }
+      );
+      assert.deepEqual(told, [[view.root, { title: view.title, buy: view.buy }]]);
+      assert.deepEqual([view.root.name, view.title.name, view.buy.name], ['Shop', 'title', 'buy']);
+      view.title.color = 0xff0000;
+      view.title.size = 40;
+      view.buy.label.color = 0x00ff00;
+      assert.deepEqual(
+        [view.title.color, view.title.size, view.buy.label.text, view.buy.label.color],
+        [0xff0000, 40, 'Buy', 0x00ff00]
+      );
+    },
+    { options: { onView: (root, parts) => told.push([root, parts]) } }
+  );
+});
+
+// Break caught: a row whose words changed as its list wrote it, and then something else in it, went on showing its old words, because the
+// second change, which needed no more room, took the row for one that had been laid out.
+test('SK28 of many changes made at once, a later one does not leave an earlier one undrawn', async () =>
+  fixture(async ({ ui, root }) => {
+    const outer = ui.box({ in: root });
+    ui.shape({ in: outer, width: 400, height: 100 });
+    // As large as the picture beside it, whatever it would need by itself.
+    const inner = ui.box({ in: outer, left: 0, right: 0, top: 0, bottom: 0 }),
+      label = ui.label({ in: inner, text: 'old' }),
+      dot = ui.shape({ in: inner, y: 50, width: 60, height: 20 });
+    await label.ready;
+    assert.deepEqual(linesOf(label), ['old']);
+    outer.together(() => {
+      label.text = 'other words';
+      dot.place({ x: 30 });
+    });
+    assert.deepEqual([linesOf(label), dot.x], [['other words'], 30]);
+  }));
+
+test('SK29 any part is tapped as a button is, however far the finger went between', async () =>
+  fixture(async ({ engine, game, ui, root, finger, tap }) => {
+    const told = [],
+      box = ui.box({ in: root, x: 100, y: 100, width: 200, height: 100 }),
+      dot = ui.shape({ in: box, x: 10, y: 10, width: 40, height: 40 }),
+      stop = ui.onTap(box, ({ target }) => told.push(target === box ? 'box' : 'within'));
+    tap(250, 150);
+    assert.deepEqual(told, ['box'], 'a part that holds others is tapped in its whole room');
+    let one = finger();
+    one.down(110, 110);
+    one.to(290, 190);
+    one.to(120, 120);
+    one.up(120, 120);
+    assert.equal(told.length, 2, 'it may go far and come back');
+    one = finger();
+    one.down(150, 150);
+    one.up(500, 500);
+    assert.equal(told.length, 2, 'lifted elsewhere it is no tap');
+    one = finger();
+    one.down(500, 500);
+    one.up(150, 150);
+    assert.equal(told.length, 2, 'nor where it came down elsewhere');
+    one = finger();
+    one.down(150, 150);
+    one.cancel();
+    assert.equal(told.length, 2, 'nor where the system took the finger');
+    ui.onTap(dot, event => {
+      told.push('dot');
+      event.stopPropagation();
+    });
+    tap(120, 120);
+    assert.deepEqual(told.slice(2), ['dot'], 'the inner one is told first, and may keep it');
+    stop();
+    tap(250, 150);
+    assert.equal(told.length, 3, 'and it ends when it is told to');
+    // A sprite of the game itself is no part, and takes taps all the same.
+    const sprite = game.ui.addChild(engine.createScope().use(new Sprite()));
+    sprite.hitArea = { x: 400, y: 400, width: 50, height: 50 };
+    ui.onTap(sprite, () => told.push('sprite'));
+    tap(420, 420);
+    assert.equal(told.at(-1), 'sprite');
+    // In an area that scrolls, the finger that scrolls it taps nothing.
+    const area = ui.scroll({ in: root, x: 0, y: 600, width: 300, height: 200 }),
+      long = ui.box({ in: area, width: 300, height: 800 });
+    ui.onTap(long, () => told.push('long'));
+    one = finger();
+    one.down(100, 700);
+    one.to(100, 660);
+    one.to(100, 700);
+    one.up(100, 700);
+    assert.equal(told.at(-1), 'sprite', 'a finger that scrolled is no tap');
+    tap(100, 700);
+    assert.equal(told.at(-1), 'long');
+  }));
+
+test('SK30 a screen in another one stands where the window is, once', async () =>
+  fixture(async ({ game, ui, resize }) => {
+    // The window is wider than the design: its left edge lies at -160.
+    Object.assign(game.screen, { x: -160, width: 1040 });
+    const outer = ui.screen(),
+      inner = ui.screen({ layer: outer }),
+      place = part => {
+        const { x, y } = part.localToGlobal(0, 0);
+        return [x, y, part.area.width, part.area.height];
+      };
+    assert.deepEqual(place(outer), [-160, 0, 1040, 1280]);
+    assert.deepEqual(place(inner), [-160, 0, 1040, 1280]);
+    const safe = ui.screen({ layer: outer, area: 'safe' });
+    assert.deepEqual(place(safe), [0, 40, 720, 1220]);
+    Object.assign(game.screen, { x: -40 });
+    resize(800, 1280);
+    assert.deepEqual(place(inner), [-40, 0, 800, 1280], 'and follows it');
+  }));
+
+test('SK31 a button shows a picture that the game holds as its icon', async () =>
+  fixture(async ({ ui, root }) => {
+    await ui.load('coin 30x20');
+    const art = ui.pictures.art('coin 30x20'),
+      button = ui.button({
+        ...{ in: root, icon: art },
+        skin: (ui, root) => ({ icon: ui.picture({ in: root, x: 5, y: 5 }) })
+      });
+    assert.equal(button.icon, art);
+    assert.deepEqual([button.area.width, button.area.height], [35, 25]);
+    button.icon = 'coin 30x20';
+    assert.equal(button.icon, 'coin 30x20');
+  }));
+
+test('SK32 what does not come is asked for three times more', async () =>
+  fixture(async ({ game, ui }) => {
+    const { loadTexture } = game.browser;
+    let left = 3,
+      asked = 0;
+    game.browser.loadTexture = async name => {
+      asked++;
+      if (left-- > 0) throw new Error('the network is gone');
+      return loadTexture(name);
+    };
+    const shares = [];
+    await ui.load(['card 40x30'], [], share => shares.push(share));
+    assert.deepEqual([asked, shares], [4, [0.5, 1]]);
+    left = 4;
+    asked = 0;
+    await assert.rejects(ui.load('other 40x30'), /other 40x30/);
+    assert.equal(asked, 4, 'and then it is told');
+    left = 0;
+    await ui.load('other 40x30');
+    assert.notEqual(ui.pictures.art('other 40x30'), undefined, 'it may be asked for again');
+  }));
+
+test('SK33 what a skin or a bar throws is told, and the game goes on', async () => {
+  const told = [];
+  let ticks = 0;
+  await fixture(
+    async ({ engine, ui, root, pass, tap }) => {
+      const fails = name => () => {
+        throw new Error(name);
+      };
+      engine.clock.onTick(engine.createScope(), () => void ticks++);
+      ui.button({ in: root, x: 0, y: 0, width: 100, height: 100, skin: () => ({ show: fails('show') }) });
+      ui.bar({ in: root, y: 200, max: 10, value: 1, words: fails('words') });
+      ui.list({ in: root, y: 300, items: [1], item: ui => ({ update: fails('update'), show() {} }) });
+      tap(50, 50);
+      pass(0.1);
+      assert.ok(ticks > 4, 'the clock runs');
+    },
+    { options: { onError: error => told.push(error.message) } }
+  );
+  assert.deepEqual([...new Set(told)].sort(), ['show', 'update', 'words']);
+});
+
+test('SK34 a list is given fewer items and another size at once', async () =>
+  fixture(async ({ ui, root, pass }) => {
+    const area = ui.scroll({ in: root, width: 300, height: 200 }),
+      list = ui.list({
+        ...{ in: area, width: '100%', items: Array.from({ length: 30 }, (_, i) => i) },
+        item: (ui, root) => {
+          root.natural({ minWidth: 100, minHeight: 50 });
+          return { update() {} };
+        }
+      });
+    pass(FRAME);
+    list.together(() => {
+      list.items = [1, 2];
+      list.place({ width: 200 });
+    });
+    pass(FRAME);
+    assert.deepEqual([list.area.width, list.area.height], [200, 200], 'it is as high as the area that shows it');
+    assert.equal(area.maxY, 0, 'and there is nothing to scroll');
+  }));
+
+test('SK35 the round corners of a shape fade over one pixel of the canvas', async () =>
+  fixture(async ({ game, ui, root, pass }) => {
+    const reach = look => {
+        const { x, y, width, height } = ui.shape({ in: root, width: 60, height: 40, ...look }).getBounds();
+        return [x, y, width, height];
+      },
+      close = (told, wanted) =>
+        told.forEach((value, i) => assert.ok(Math.abs(value - wanted[i]) < 1e-3, `${told} is not ${wanted}`));
+    close(reach({}), [0, 0, 60, 40]);
+    close(reach({ radius: 10 }), [-0.5, -0.5, 61, 41]);
+    close(reach({ radius: 10, stroke: 4 }), [-0.5, -0.5, 61, 41]);
+    const shape = ui.shape({ in: root, width: 60, height: 40, radius: 10 });
+    game.canvas.width = 1440;
+    pass(FRAME);
+    const { x, width } = shape.getBounds();
+    close([x, width], [-0.25, 60.5]);
+  }));
+
+test('SK27 a strict consumer compiles, and the entry is part of the kit alone', async () => {
+  const { entryMap } = await import('../../tools/entry-map.mjs');
+  const { includes } = entryMap(),
+    entry = '@egret/engine/web/skin';
+  assert.deepEqual(Object.keys(await import(entry)).sort(), ['createSkinUi', 'textRuns']);
+  assert.deepEqual(
+    Object.keys(includes).filter(name => includes[name].includes(entry)),
+    ['@egret/engine/web/kit']
+  );
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    ['node_modules/typescript/bin/tsc', '--project', 'tests/types/skin-ui.json', '--pretty', 'false'],
+    {
+      cwd: new URL('../..', import.meta.url),
+      encoding: 'utf8'
+    }
+  );
+  assert.equal(status, 0, stdout + stderr);
+});

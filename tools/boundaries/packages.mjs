@@ -5,7 +5,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { files, root } from './common.mjs';
-import { m15ClauseKey, m15DeepClauses, m32ParagraphDeepClauses, nativeEditingDeepClauses } from './named-imports.mjs';
+import {
+  m15ClauseKey,
+  m15DeepClauses,
+  m32ParagraphDeepClauses,
+  nativeEditingDeepClauses,
+  skinEntries
+} from './named-imports.mjs';
 
 const expected = {
   contracts: [],
@@ -181,6 +187,7 @@ for (const [name, allowed] of Object.entries(expected)) {
     }
     if ((web ? /\b(?:process|Buffer|require)\b|["']node:/ : forbidden).test(ambientCode))
       throw new Error(path.relative(root, file) + ': host ambient dependency');
+    const packageRelative = path.relative(dir, file).split(path.sep).join('/');
     // Consume complete ordinary quoted strings before recognizing import clauses.
     // This bounded lexical scan retains the existing import policies and reasons.
     for (const match of code.matchAll(
@@ -233,6 +240,12 @@ for (const [name, allowed] of Object.entries(expected)) {
           )
             throw new Error(`${file}: paragraph provider imported outside its optional barrel`);
         }
+      } else if (
+        name === 'engine' &&
+        /^(?:dist\/)?web\/skin\//.test(packageRelative) &&
+        skinEntries.includes(imported)
+      ) {
+        // Interfaces that wear skins are built on public entries alone. ./skin.mjs holds them to it.
       } else if (
         [
           '@egret/contracts/resources',

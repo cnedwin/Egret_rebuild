@@ -51,6 +51,7 @@ Every factory is named `create...` and returns an object with `dispose()`.
 | Styled, multilingual paragraphs | `createParagraph`, `createParagraphCache` | `@egret/engine/paragraph` |
 | ... shaped by CanvasKit | `createCanvasKitParagraphProvider`, `createCanvasKitFontSetProvider` | `@egret/engine/web/paragraph` |
 | A platform text field over the stage | `createBrowserTextInput` | `@egret/engine/web/text-input` |
+| Buttons, lists, windows and text boxes that wear the game's own pictures | [`createSkinUi`](skin-ui.md) | `@egret/engine/web/skin` |
 | Buttons, toggles, sliders, lists, scrolling, popups, themes | `createUiRoot`, `createActionControl`, `createToggleControl`, `createRangeControl`, `createScrollControl`, `createSelectionGroup`, `createUiLayerManager`, `createUiTheme` | `@egret/engine/ui` |
 | Rows and columns | `planLinearLayout` | `@egret/engine/layout` |
 | Text editing inside managed UI | `createUiTextEditor` | `@egret/engine/ui/editing` |

@@ -74,6 +74,7 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/web/resources',
   '@egret/engine/web/screen',
   '@egret/engine/web/semantics',
+  '@egret/engine/web/skin',
   '@egret/engine/web/text',
   '@egret/engine/web/text-input',
   '@egret/engine/web/video',
@@ -311,6 +312,7 @@ async function main(args) {
     ['physics2d', ['@egret/engine/physics2d']],
     ['gestures', ['@egret/engine/web/gestures']],
     ['semantics', ['@egret/engine/ui/semantics', '@egret/engine/web/semantics']],
+    ['skin', ['@egret/engine/web/skin']],
     [
       'migrate-full',
       [
@@ -329,7 +331,7 @@ async function main(args) {
   const selected = options.with === undefined ? [] : options.with.split(',');
   if (new Set(selected).size !== selected.length || selected.some(name => !optional.has(name)))
     throw new TypeError(
-      '--with accepts a comma-separated selection of background, bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, migrate-full, or studio.'
+      '--with accepts a comma-separated selection of background, bitmapfont, text-input, particles, camera, tilemap, physics2d, gestures, semantics, skin, migrate-full, or studio.'
     );
   const extraEntries = [...new Set(selected.flatMap(name => optional.get(name)))];
   const out = path.resolve(options.out);

@@ -38,4 +38,5 @@ await import('./boundaries/gamepad.mjs');
 await import('./boundaries/audio.mjs');
 await import('./boundaries/semantics.mjs');
 await import('./boundaries/editing.mjs');
+await import('./boundaries/skin.mjs');
 await import('./boundaries/engine-layers.mjs');

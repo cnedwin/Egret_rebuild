@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 52 个入口、1759 个导出，其中 73 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 53 个入口、1947 个导出，其中 73 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1776,6 +1776,105 @@
 | `TextTableWords` | 类型 | The words of one language, by key. |
 | `writeAssetBundle` | 函数 | One file holding every input, in the order given, each starting at a multiple of four bytes. |
 
+## `@egret/engine/web/skin`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `createSkinUi` | 函数 | The interface of a game. |
+| `Skin` | 类型 | Puts parts in a box, and gives back by name those that the control, or the game, has to know. |
+| `SkinAlign` | 类型 | `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. |
+| `SkinAmong` | 类型 | Parts that a control knows, among others that only the game knows. |
+| `SkinArt` | 类型 | A loaded picture. |
+| `SkinBar` | 类 | Shows how much there is of something. |
+| `SkinBarLook` | 接口 | How a bar shows its value. |
+| `SkinBarOptions` | 接口 | With what a bar is made. |
+| `SkinBarParts` | 接口 | What a skin gives a bar. |
+| `SkinBox` | 类 | A part that holds others and places them. |
+| `SkinBoxOptions` | 接口 | With what a box is made. |
+| `SkinButton` | 类 | Something to tap. |
+| `SkinButtonLook` | 接口 | What a button shows and whether it can be tapped. |
+| `SkinButtonOptions` | 接口 | With what a button is made. |
+| `SkinButtonParts` | 接口 | What a skin gives a button or a switch. |
+| `SkinControls` | 接口 | What controls wear that are given no skin of their own. |
+| `SkinDigits` | 类 | Words in a bitmap font, whose characters are pictures. |
+| `SkinDigitsLook` | 接口 | What digits show, and how. |
+| `SkinDigitsOptions` | 接口 | With what digits are made. |
+| `SkinField` | 类 | Words that are typed, without a frame. |
+| `SkinFieldLook` | 接口 | What a field shows. |
+| `SkinFieldOptions` | 接口 | With what a field is made. |
+| `SkinFontData` | 接口 | A bitmap font whose description comes with the code of the game. |
+| `SkinGroup` | 类 | Several radio buttons of which one is on. |
+| `SkinInput` | 类 | A box to type in, with a frame. |
+| `SkinInputLook` | 接口 | What a box to type in shows and takes. |
+| `SkinInputOptions` | 接口 | With what a box to type in is made. |
+| `SkinInputParts` | 接口 | What a skin gives a box to type in. |
+| `SkinLabel` | 类 | Words. |
+| `SkinLabelLook` | 接口 | What a label says, and how. |
+| `SkinLabelOptions` | 接口 | With what a label is made. |
+| `SkinLayout` | 接口 | How a box places the parts in it. |
+| `SkinLength` | 类型 | A length in stage units, or a share of the box around it such as `'50%'`. |
+| `SkinList` | 类 | Rows, one for each item. |
+| `SkinListContent` | 接口 | What a list shows, and what is selected. |
+| `SkinListLook` | 接口 | What a tap on a row does. |
+| `SkinListOptions` | 接口 | With what a list is made. |
+| `SkinListWork` | 接口 | What a game does with the items of a list. |
+| `SkinMeasureText` | 类型 | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
+| `SkinMotion` | 类 | Several parts that move together, as a skin describes them. |
+| `SkinMotionStep` | 接口 | One step of a motion: to some values over seconds, or at once without them; or a wait. |
+| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinNatural` | 接口 | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
+| `SkinPages` | 类 | Holds pages, each a part in it, and shows one of them. |
+| `SkinPagesLook` | 接口 | Which page is seen. |
+| `SkinPagesOptions` | 接口 | With what pages are made. |
+| `SkinPart` | 类 | A sprite with a place in a box. |
+| `SkinPartOptions` | 接口 | Where a part is put, and with what it begins. |
+| `SkinPicture` | 类 | A picture. |
+| `SkinPictureLook` | 接口 | Which picture is shown, and how. |
+| `SkinPictureOptions` | 接口 | With what a picture is made. |
+| `SkinPlace` | 接口 | Where a part stands in its box, and how large it is. |
+| `SkinPopup` | 类 | A window: put parts in its `body`. |
+| `SkinPopupMove` | 接口 | Where a window comes from, or goes to, against its place in the end, and how long that takes. |
+| `SkinPopupOptions` | 接口 | With what one window is opened. |
+| `SkinPopups` | 类 | The windows of a screen. |
+| `SkinPopupStyle` | 接口 | How windows look and move. |
+| `SkinPressState` | 类型 | `'down'` while a finger holds it, and `'disabled'` while it takes no taps. |
+| `SkinRadio` | 类 | One of several of which one is on. |
+| `SkinRadioOptions` | 接口 | With what a radio button is made. |
+| `SkinRangeLook` | 接口 | The numbers of a bar or a slider. |
+| `SkinRow` | 类 | One row, which shows one item after another. |
+| `SkinRowParts` | 接口 | What a skin gives a row of a list. |
+| `SkinScreenOptions` | 接口 | With what a box as large as the window is made. |
+| `SkinScroll` | 类 | A window onto something larger: what is put in it is scrolled by a finger or a wheel. |
+| `SkinScrollBar` | 类 | The bar of a scroll area: its thumb shows where the content is. |
+| `SkinScrollBarOptions` | 接口 | With what a scroll bar is made. |
+| `SkinScrollBarParts` | 接口 | What a skin gives a scroll bar. |
+| `SkinScrollLook` | 接口 | How a finger scrolls an area. |
+| `SkinScrollOptions` | 接口 | With what a scroll area is made. |
+| `SkinScrollParts` | 接口 | What a skin gives a scroll area. |
+| `SkinShape` | 类 | A rectangle in one colour. |
+| `SkinShapeLook` | 接口 | How a shape is filled and outlined. |
+| `SkinShapeOptions` | 接口 | With what a shape is made. |
+| `SkinSize` | 接口 | How large something is. |
+| `SkinSlice` | 类型 | How far the borders of a picture reach inwards. |
+| `SkinSlider` | 类 | Sets a number with a thumb that is dragged. |
+| `SkinSliderLook` | 接口 | The numbers of a slider and whether it can be dragged. |
+| `SkinSliderOptions` | 接口 | With what a slider is made. |
+| `SkinSliderParts` | 接口 | What a skin gives a slider. |
+| `SkinTabs` | 类 | A row of tabs of which one is always selected. |
+| `SkinTabsOptions` | 接口 | With what tabs are made. |
+| `SkinTextStyle` | 接口 | How a stretch of words looks. |
+| `SkinToastOptions` | 接口 | How toasts look, where they stand and how long they stay. |
+| `SkinToasts` | 类 | Short notes that come up over everything, take no touch and go by themselves. |
+| `SkinToggle` | 类 | A switch, or a box to tick. |
+| `SkinToggleLook` | 接口 | What a switch shows. |
+| `SkinToggleOptions` | 接口 | With what a switch is made. |
+| `SkinTyping` | 接口 | What can be typed. |
+| `SkinUi` | 类 | Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. |
+| `SkinUiOptions` | 接口 | What an interface needs to know of its game. |
+| `SkinWordOptions` | 接口 | Words, their style and how they fill lines. |
+| `TextRun` | 接口 | A stretch of words in a style of its own. |
+| `textRuns` | 函数 | Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. |
+
 ## `@egret/engine/web/kit`
 
 | 名字 | 种类 | 说明 |
@@ -1804,6 +1903,7 @@
 | `BundleCache` | 接口 | Where fetched bundle entries are kept between visits; used as `cache` of `openBrowserAssetBundle`. |
 | `createBrowserImageTextureProvider` | 函数 | An asset provider that reads bytes with `readBytes` and decodes them with the browser, or KTX2 bytes with the `ktx2` option, which is checked here. |
 | `createBrowserWakeLock` | 函数 | Keeps a page's screen awake while it is asked to: for an idle game, a replay or a long scene that the player watches without touching. |
+| `createSkinUi` | 函数 | The interface of a game. |
 | `createTouchButton` | 函数 | Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. |
 | `createTouchStick` | 函数 | A stick that appears where a finger lands in its zone of `element` and follows it. |
 | `decodeBrowserImage` | 函数 | Decodes PNG, JPEG, WebP, GIF or AVIF bytes with the browser and returns a texture of them. |
@@ -1816,7 +1916,100 @@
 | `openIndexedDBSaveStorage` | 函数 | A save storage over IndexedDB. |
 | `pickBrowserTextFile` | 函数 | Show the platform's single-file chooser from a fresh user activation. |
 | `prefersReducedMotion` | 函数 | Whether the player has asked the system for less motion (`prefers-reduced-motion: reduce`): then leave out shakes, flashes, parallax and large moves that are only for show. |
+| `Skin` | 类型 | Puts parts in a box, and gives back by name those that the control, or the game, has to know. |
+| `SkinAlign` | 类型 | `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. |
+| `SkinAmong` | 类型 | Parts that a control knows, among others that only the game knows. |
+| `SkinArt` | 类型 | A loaded picture. |
+| `SkinBar` | 类 | Shows how much there is of something. |
+| `SkinBarLook` | 接口 | How a bar shows its value. |
+| `SkinBarOptions` | 接口 | With what a bar is made. |
+| `SkinBarParts` | 接口 | What a skin gives a bar. |
+| `SkinBox` | 类 | A part that holds others and places them. |
+| `SkinBoxOptions` | 接口 | With what a box is made. |
+| `SkinButton` | 类 | Something to tap. |
+| `SkinButtonLook` | 接口 | What a button shows and whether it can be tapped. |
+| `SkinButtonOptions` | 接口 | With what a button is made. |
+| `SkinButtonParts` | 接口 | What a skin gives a button or a switch. |
+| `SkinControls` | 接口 | What controls wear that are given no skin of their own. |
+| `SkinDigits` | 类 | Words in a bitmap font, whose characters are pictures. |
+| `SkinDigitsLook` | 接口 | What digits show, and how. |
+| `SkinDigitsOptions` | 接口 | With what digits are made. |
+| `SkinField` | 类 | Words that are typed, without a frame. |
+| `SkinFieldLook` | 接口 | What a field shows. |
+| `SkinFieldOptions` | 接口 | With what a field is made. |
+| `SkinFontData` | 接口 | A bitmap font whose description comes with the code of the game. |
+| `SkinGroup` | 类 | Several radio buttons of which one is on. |
+| `SkinInput` | 类 | A box to type in, with a frame. |
+| `SkinInputLook` | 接口 | What a box to type in shows and takes. |
+| `SkinInputOptions` | 接口 | With what a box to type in is made. |
+| `SkinInputParts` | 接口 | What a skin gives a box to type in. |
+| `SkinLabel` | 类 | Words. |
+| `SkinLabelLook` | 接口 | What a label says, and how. |
+| `SkinLabelOptions` | 接口 | With what a label is made. |
+| `SkinLayout` | 接口 | How a box places the parts in it. |
+| `SkinLength` | 类型 | A length in stage units, or a share of the box around it such as `'50%'`. |
+| `SkinList` | 类 | Rows, one for each item. |
+| `SkinListContent` | 接口 | What a list shows, and what is selected. |
+| `SkinListLook` | 接口 | What a tap on a row does. |
+| `SkinListOptions` | 接口 | With what a list is made. |
+| `SkinListWork` | 接口 | What a game does with the items of a list. |
+| `SkinMeasureText` | 类型 | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
+| `SkinMotion` | 类 | Several parts that move together, as a skin describes them. |
+| `SkinMotionStep` | 接口 | One step of a motion: to some values over seconds, or at once without them; or a wait. |
+| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinNatural` | 接口 | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
+| `SkinPages` | 类 | Holds pages, each a part in it, and shows one of them. |
+| `SkinPagesLook` | 接口 | Which page is seen. |
+| `SkinPagesOptions` | 接口 | With what pages are made. |
+| `SkinPart` | 类 | A sprite with a place in a box. |
+| `SkinPartOptions` | 接口 | Where a part is put, and with what it begins. |
+| `SkinPicture` | 类 | A picture. |
+| `SkinPictureLook` | 接口 | Which picture is shown, and how. |
+| `SkinPictureOptions` | 接口 | With what a picture is made. |
+| `SkinPlace` | 接口 | Where a part stands in its box, and how large it is. |
+| `SkinPopup` | 类 | A window: put parts in its `body`. |
+| `SkinPopupMove` | 接口 | Where a window comes from, or goes to, against its place in the end, and how long that takes. |
+| `SkinPopupOptions` | 接口 | With what one window is opened. |
+| `SkinPopups` | 类 | The windows of a screen. |
+| `SkinPopupStyle` | 接口 | How windows look and move. |
+| `SkinPressState` | 类型 | `'down'` while a finger holds it, and `'disabled'` while it takes no taps. |
+| `SkinRadio` | 类 | One of several of which one is on. |
+| `SkinRadioOptions` | 接口 | With what a radio button is made. |
+| `SkinRangeLook` | 接口 | The numbers of a bar or a slider. |
+| `SkinRow` | 类 | One row, which shows one item after another. |
+| `SkinRowParts` | 接口 | What a skin gives a row of a list. |
+| `SkinScreenOptions` | 接口 | With what a box as large as the window is made. |
+| `SkinScroll` | 类 | A window onto something larger: what is put in it is scrolled by a finger or a wheel. |
+| `SkinScrollBar` | 类 | The bar of a scroll area: its thumb shows where the content is. |
+| `SkinScrollBarOptions` | 接口 | With what a scroll bar is made. |
+| `SkinScrollBarParts` | 接口 | What a skin gives a scroll bar. |
+| `SkinScrollLook` | 接口 | How a finger scrolls an area. |
+| `SkinScrollOptions` | 接口 | With what a scroll area is made. |
+| `SkinScrollParts` | 接口 | What a skin gives a scroll area. |
+| `SkinShape` | 类 | A rectangle in one colour. |
+| `SkinShapeLook` | 接口 | How a shape is filled and outlined. |
+| `SkinShapeOptions` | 接口 | With what a shape is made. |
+| `SkinSize` | 接口 | How large something is. |
+| `SkinSlice` | 类型 | How far the borders of a picture reach inwards. |
+| `SkinSlider` | 类 | Sets a number with a thumb that is dragged. |
+| `SkinSliderLook` | 接口 | The numbers of a slider and whether it can be dragged. |
+| `SkinSliderOptions` | 接口 | With what a slider is made. |
+| `SkinSliderParts` | 接口 | What a skin gives a slider. |
+| `SkinTabs` | 类 | A row of tabs of which one is always selected. |
+| `SkinTabsOptions` | 接口 | With what tabs are made. |
+| `SkinTextStyle` | 接口 | How a stretch of words looks. |
+| `SkinToastOptions` | 接口 | How toasts look, where they stand and how long they stay. |
+| `SkinToasts` | 类 | Short notes that come up over everything, take no touch and go by themselves. |
+| `SkinToggle` | 类 | A switch, or a box to tick. |
+| `SkinToggleLook` | 接口 | What a switch shows. |
+| `SkinToggleOptions` | 接口 | With what a switch is made. |
+| `SkinTyping` | 接口 | What can be typed. |
+| `SkinUi` | 类 | Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. |
+| `SkinUiOptions` | 接口 | What an interface needs to know of its game. |
+| `SkinWordOptions` | 接口 | Words, their style and how they fill lines. |
 | `sniffBrowserImageFormat` | 函数 | The picture format the bytes start with, or undefined when they start like none of them. |
+| `TextRun` | 接口 | A stretch of words in a style of its own. |
+| `textRuns` | 函数 | Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. |
 | `textureFromCanvas` | 函数 | Reads a canvas, image or bitmap as a texture of straight RGBA bytes, scaled down when it is larger than the limits. |
 | `TouchControl` | 接口 | Touch controls on the page: their elements; dispose of them to take them off. |
 | `TouchStickOptions` | 接口 | A touch stick to put on the page: its binding, radius, the zone it appears in and its class. |

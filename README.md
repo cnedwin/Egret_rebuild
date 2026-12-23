@@ -52,6 +52,7 @@ Pick one of 12 games and play offline. You only need a coding agent for assisted
 | --- | --- |
 | Make a 2D game | [`play`](knowledge-base/en/docs/play.md) sets up the canvas and game loop. Try input, collisions and sound in the [examples](examples/README.md). |
 | Combine 3D and UI | Use [`play3d`](knowledge-base/en/docs/play3d.md) for a playable scene. Explore [World3D](knowledge-base/en/docs/world3d.md) for glTF models, lighting and shadows. |
+| Build menus from your own pictures | [Skin UI](knowledge-base/en/docs/skin-ui.md) has buttons, scrolling lists, windows and text boxes that look the way you draw them. It is in the engines after 7.4.0. |
 | Animate a character | [Pose a character in Wing](Wing/README.md#pose-a-character-and-use-it-in-a-scene), then [play the exported animation](Bones/README.md) with `@egret/bones` and Egret Mesh2D. |
 | Refine a 3D asset | [Preview and edit a model in Wing](Wing/README.md#shape-and-check-a-3d-model). For eligible static GLB files, [prepare a second level of detail](knowledge-base/en/docs/world3d-offline-lod.md) for distant views. |
 | Work with a coding agent | Start a game with [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.4.0) or add [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.4.0) to an existing project. See the [offline guide](knowledge-base/en/docs/agent-guide.md#offline-projects-without-wing), [llms.txt](llms.txt) and [first playable interaction](guide/cards/game/first-playable-world.txt). |

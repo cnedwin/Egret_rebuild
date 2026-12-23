@@ -120,7 +120,7 @@ Edges are not smoothed, and a curve is drawn as straight pieces. See the [graphi
 | Egret 5 | Now | Notes |
 | --- | --- | --- |
 | `eui.Button`, `eui.ToggleButton`, `eui.HSlider`, `eui.Scroller`, `eui.List` | Controls of `@egret/engine/ui`: `createActionControl`, `createToggleControl`, `createRangeControl`, `createScrollControl`, lists | See [UI controls](ui-controls.md). Controls give behaviour; you draw their look |
-| EXML skins, `eui.Skin`, data binding | Not there | Build the tree in code |
+| EXML skins, `eui.Skin`, `eui.Group` with its layouts, `eui.List`, `eui.ViewStack` | `createSkinUi` from `@egret/engine/web/skin`: controls wear skins, and boxes place what they hold | See [the skin UI](skin-ui.md#coming-from-eui) for what each control and attribute becomes. There is no data binding: write a value where it changes |
 | `eui.Group` with `HorizontalLayout`, `VerticalLayout` | `planLinearLayout` from `@egret/engine/layout` | |
 | `eui.UILayer`, popups | `createUiLayerManager` | See [UI layers](ui-layers.md) |
 | `egret.Sound`, `SoundChannel` | `createAudioMixer` from `@egret/engine/audio`, played by `createBrowserAudio` from `@egret/engine/web/audio` | See [audio](audio.md) |

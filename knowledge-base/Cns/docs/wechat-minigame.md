@@ -31,7 +31,7 @@
 
 标签（`game.text`、`createLabel`）画在 2D 画布上。段落使用不需要 WebAssembly 的画布提供者：在小游戏里，`chooseParagraphProvider` 会选它。CanvasKit 需要 WebAssembly，体积也超过 4 MB 主包，因此不会加载。见[不需要 WebAssembly 的提供者](readonly-paragraph-sdk.md#不需要-webassembly-的提供者)。游戏自带的字体用 `wx.loadFont` 注册，使用它返回的字体族名。不注册时用手机自带的字体。
 
-网页的文本框在小游戏里显示不出来。`@egret/engine/web/wechat-text-input` 的 `createWechatTextInput` 给出与 `createBrowserTextInput` 相同的对象，文字输入到微信的键盘里。见[在微信小游戏里输入文字](text-input.md#在微信小游戏里)。
+网页的文本框在小游戏里显示不出来。`@egret/engine/web/wechat-text-input` 的 `createWechatTextInput` 给出与 `createBrowserTextInput` 相同的对象，文字输入到微信的键盘里。[皮肤界面](skin-ui.md#输入框)的输入框会自动用它。见[在微信小游戏里输入文字](text-input.md#在微信小游戏里)。
 
 ## 导出
 

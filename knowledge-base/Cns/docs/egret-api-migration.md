@@ -120,7 +120,7 @@
 | 白鹭 5 | 现在 | 说明 |
 | --- | --- | --- |
 | `eui.Button`、`eui.ToggleButton`、`eui.HSlider`、`eui.Scroller`、`eui.List` | `@egret/engine/ui` 的控件：`createActionControl`、`createToggleControl`、`createRangeControl`、`createScrollControl`、列表 | 见 [UI 控件](ui-controls.md)。控件提供行为，外观由你绘制 |
-| EXML 皮肤、`eui.Skin`、数据绑定 | 没有 | 用代码构建界面树 |
+| EXML 皮肤、`eui.Skin`、`eui.Group` 和它的布局、`eui.List`、`eui.ViewStack` | `@egret/engine/web/skin` 的 `createSkinUi`：控件穿皮肤，盒子负责摆放 | 见[皮肤界面](skin-ui.md#从-eui-改写)，每个控件和属性现在怎么写都在那里。没有数据绑定：值在哪里改，就在哪里写 |
 | 带 `HorizontalLayout`、`VerticalLayout` 的 `eui.Group` | `@egret/engine/layout` 的 `planLinearLayout` | |
 | `eui.UILayer`、弹窗 | `createUiLayerManager` | 见 [UI 层](ui-layers.md) |
 | `egret.Sound`、`SoundChannel` | `@egret/engine/audio` 的 `createAudioMixer`，由 `@egret/engine/web/audio` 的 `createBrowserAudio` 播放 | 见[音频](audio.md) |

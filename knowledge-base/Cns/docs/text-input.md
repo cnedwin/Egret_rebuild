@@ -134,6 +134,8 @@ const input =
 input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: name => (player.name = name) });
 ```
 
+[皮肤界面](skin-ui.md#输入框)的输入框会自己选：在小游戏里弹出的就是微信的键盘。
+
 - 请求的检查方式与网页输入相同。其中的值、`multiline`、`maxLength` 和 `enterKeyHint` 会交给键盘。输入框由微信自己绘制，所以位置和外观不使用，`move`、`resize` 和 `sync` 也没有东西可放置。
 - 每次变化都会告诉 `onChange`，`composing` 总是 false：微信告知的是输入框里的文字，不告知组字过程。
 - 键盘的确认键提交，`multiline` 会话也一样。玩家用别的方式收起键盘时，按 `blur` 结束会话：除非是 `'cancel'`，否则提交。`commit()` 和 `cancel()` 会收起键盘。

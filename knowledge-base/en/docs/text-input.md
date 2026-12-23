@@ -134,6 +134,8 @@ const input =
 input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: name => (player.name = name) });
 ```
 
+The text boxes of the [skin UI](skin-ui.md#text-boxes) choose by themselves: in a mini game they open WeChat's keyboard.
+
 - The request is checked as the browser input checks it. Its value, `multiline`, `maxLength` and `enterKeyHint` reach the keyboard. WeChat draws its own field, so the place and the look are not used, and `move`, `resize` and `sync` have nothing to place.
 - `onChange` is told of each change, with `composing` always false: WeChat tells of the field's text, not of a composition.
 - The keyboard's confirm key commits, for a `multiline` session too. A keyboard the player closes another way ends the session as `blur` says: committed unless it is `'cancel'`. `commit()` and `cancel()` close the keyboard.

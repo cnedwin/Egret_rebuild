@@ -31,7 +31,7 @@ Among those names are the classes of a canvas's 2D drawing (`CanvasRenderingCont
 
 Labels (`game.text`, `createLabel`) draw on 2D canvases. Paragraphs use the canvas provider, which needs no WebAssembly: `chooseParagraphProvider` gives it in a mini game. CanvasKit needs WebAssembly and is larger than the 4 MB main package, and it is not loaded. See [a provider without WebAssembly](readonly-paragraph-sdk.md#a-provider-without-webassembly). A font the game ships is registered with `wx.loadFont`, whose returned family name is the one to use. Otherwise the phone's own fonts draw.
 
-A page's text field cannot be shown in a mini game. `createWechatTextInput` of `@egret/engine/web/wechat-text-input` gives the object of `createBrowserTextInput` and types into WeChat's keyboard. See [text input in a WeChat mini game](text-input.md#in-a-wechat-mini-game).
+A page's text field cannot be shown in a mini game. `createWechatTextInput` of `@egret/engine/web/wechat-text-input` gives the object of `createBrowserTextInput` and types into WeChat's keyboard. The text boxes of the [skin UI](skin-ui.md#text-boxes) use it without being told. See [text input in a WeChat mini game](text-input.md#in-a-wechat-mini-game).
 
 ## Export
 

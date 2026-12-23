@@ -1,0 +1,42 @@
+---
+id: skin-windows
+title: Windows, toasts, text boxes, bars and sliders in the skin UI
+applies: [play, web]
+triggers: [SkinToasts, SkinInput, SkinSlider, "window from a panel picture", "pause menu stands still", "slide-in panel", "toast message", "text box for a name", "type a name", "chinese input box", "health bar picture", "volume slider", "progress bar picture", "做一个弹窗", "暂停菜单不动", "弹出窗口", "弹出一个窗口", "侧边栏滑入", "飘字提示", "吐司", "输入框", "输入名字", "血条", "音量滑条", "进度条图片"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/skin-ui.md, line: 655, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/skin-ui.test.mjs, line: 1, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+---
+
+# Windows, toasts, text boxes, bars and sliders in the skin UI
+
+These are parts of `createSkinUi` from `@egret/engine/web/skin`; `skin-ui` has the start. A window waits for its answer, and typing uses the player's own keyboard.
+
+```js
+const root = ui.screen(),
+  name = ui.input({ in: root, centerX: 0, top: 200, width: 400, prompt: 'Name your garden', maxLength: 12, onBlur: value => game.save('name', value) }),
+  volume = ui.slider({ in: root, centerX: 0, top: 320, width: 400, max: 1, value: 0.6, onChange: value => console.log(value) }),
+  water = ui.bar({ in: root, left: 20, top: 20, width: 300, max: 50, value: 50 });
+water.value = 20;
+const popups = ui.popups({ dim: 0.7 }), toasts = ui.toasts();
+async function leave() {
+  const popup = popups.open({ layout: 'column', align: 'center', gap: 30, padding: 44, minWidth: 460 });
+  ui.picture({ in: popup.body, loose: true, width: '100%', height: '100%', picture: 'panel' });
+  ui.label({ in: popup.body, maxWidth: 480, size: 30, wordWrap: true, text: 'Leave the garden?' });
+  ui.button({ in: popup.body, text: 'Leave', onTap: () => popup.close(true) });
+  if (await popup.closed) toasts.show('See you tomorrow');
+}
+```
+
+Rules:
+
+- Make `popups` and `toasts` after the screens: what is made later lies above.
+- `popup.closed` gives what `close` was given once the window is gone, and `undefined` after a press beside it. `tapOutside: false` leaves only its own buttons. Join a phone's back key and Escape to `popups.back()`.
+- `enter` and `leave` say how a window comes and goes: `{ x: 300, seconds: 0.3, ease: 'cubicOut' }` slides in from the right.
+- Input methods, paste and undo work in `ui.input`; in a WeChat mini game its keyboard opens by itself. A phone shows a keyboard only after a tap. `onBlur` gives the finished text and cannot tell Enter from a press elsewhere, so give a message its own Send button.
+- `bar.value` slides there, `seconds: 0` jumps. A slider calls `onChange` on the way and `onEnd` when let go.
+- The UI goes by its own time: a menu opens and scrolls while `game.pause()` holds the game. Move parts of it with `ui.motion([[part, [{ to: { alpha: 1 }, seconds: 0.2 }]]]).play()` or in each frame with `ui.time.follow(seconds => …)`; `game.tween` stands still with the game.
+
+Types: `SkinPopup`, `SkinPopupMove`, `SkinPopupOptions`, `SkinPopupStyle`, `SkinPopups`, `SkinToastOptions`, `SkinToasts`, `SkinInput`, `SkinInputLook`, `SkinInputOptions`, `SkinInputParts`, `SkinField`, `SkinFieldLook`, `SkinFieldOptions`, `SkinTyping`, `SkinBar`, `SkinBarLook`, `SkinBarOptions`, `SkinBarParts`, `SkinSlider`, `SkinSliderLook`, `SkinSliderOptions`, `SkinSliderParts`, `SkinRangeLook`, `SkinMotion`, `SkinMotionStep`, `SkinMotionTrack`.
