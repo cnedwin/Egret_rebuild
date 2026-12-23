@@ -33,7 +33,7 @@
         "resources": 97,
         "keptModuleBytes": 3848790,
         "egret7Bytes": 1056478,
-        "rendererBytes": 157580,
+        "rendererBytes": 160049,
         "gameScriptBytes": 171123,
         "notes": []
       },
@@ -47,7 +47,7 @@
         "resources": 97,
         "keptModuleBytes": 892201,
         "egret7Bytes": 1056478,
-        "rendererBytes": 69661,
+        "rendererBytes": 70805,
         "gameScriptBytes": 100582,
         "notes": []
       },
@@ -206,7 +206,7 @@
         "resources": 221,
         "keptModuleBytes": 3864404,
         "egret7Bytes": 1056478,
-        "rendererBytes": 157580,
+        "rendererBytes": 160049,
         "gameScriptBytes": 1266717,
         "notes": [
           "PORT_THEME_LIST"
@@ -222,7 +222,7 @@
         "resources": 221,
         "keptModuleBytes": 893754,
         "egret7Bytes": 1056478,
-        "rendererBytes": 69661,
+        "rendererBytes": 70805,
         "gameScriptBytes": 617713,
         "notes": [
           "PORT_THEME_LIST"
@@ -417,15 +417,15 @@
         "lines": 235275,
         "view": "960x540@1",
         "pictures": {
-          "same": 25,
-          "close": 0,
+          "same": 24,
+          "close": 1,
           "different": 0,
           "unsteady": 0,
           "covered": 0
         },
-        "largestDifference": 3,
+        "largestDifference": 7,
         "soundsPlayed": 19,
-        "status": "same"
+        "status": "close"
       },
       {
         "project": "public project c",
@@ -600,6 +600,37 @@
       }
     ]
   },
+  "recovery": {
+    "how": "Before each picture in turn, the port loses both of its graphics devices, goes on for 8 frames and gets them back. The original loses nothing and takes the same number of frames. Both are compared 3 frames after the return, when the classic renderer usually shows the stage, and 150 frames later. The losses of one route were spread over several runs.",
+    "runs": [
+      {
+        "game": "Night Lantern",
+        "route": "every panel",
+        "runs": 3,
+        "pictures": {
+          "same": 34,
+          "close": 0,
+          "different": 0,
+          "unsteady": 0,
+          "covered": 50
+        }
+      },
+      {
+        "game": "Windisle Post",
+        "route": "every panel",
+        "runs": 4,
+        "pictures": {
+          "same": 115,
+          "close": 0,
+          "different": 2,
+          "unsteady": 0,
+          "covered": 248
+        }
+      }
+    ],
+    "different": "Both pictures of one screen of Windisle Post, the stamp editor. The game draws some of its icons once into render textures and shows them only inside filters and masks. They are empty after the loss.",
+    "original": "An original game stays blank after its device was lost."
+  },
   "cost": {
     "how": "Release builds with the real clock at 60 Hz. Main thread time is the task time the browser reports, divided by the frames of the interval.",
     "scenes": [
@@ -661,7 +692,7 @@
   "limits": [
     "One computer and one browser engine. Phones, Windows, Firefox and other graphics devices were not measured.",
     "The sounds are compared as calls with file, loop and volume, not as audio.",
-    "The public projects ran without their servers, so only what they show offline was compared.",
+    "The public projects ran without their servers, so only what they show offline was compared. Where modulesUsed differs from declaredEngine, the repository has no engine modules, and both sides ran with the official modules named there.",
     "Frame times were measured with the real clock in a headless browser on this computer."
   ]
 }
