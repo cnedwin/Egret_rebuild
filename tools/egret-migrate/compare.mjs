@@ -361,7 +361,7 @@ export async function comparePort(options) {
     began = Date.now(),
     until = began + (options.seconds ?? 120) * 1000;
   if (fs.existsSync(out)) refuse('COMPARE_INPUT', 'The output folder exists. Name a new one.');
-  const query = new URLSearchParams(options.query ?? '');
+  const query = new URLSearchParams([options.query ?? []].flat().join('&'));
   if (options.backend) query.set('egret7-backend', options.backend);
   const seed = options.seed ?? 7,
     shared = {

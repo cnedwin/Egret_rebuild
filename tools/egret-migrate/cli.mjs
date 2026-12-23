@@ -443,6 +443,7 @@ const commands = {
       ...['old', 'steps', 'turns', 'view', 'density', 'language', 'query', 'storage', 'backend', 'seed', 'seconds'],
       ...['raster', 'playwright', 'executable']
     ],
+    several: ['query'],
     booleans: ['headed', 'online']
   },
   port: {
@@ -545,7 +546,10 @@ export async function runCli([command, ...args]) {
   const { values } = parseArgs({
     args,
     options: Object.fromEntries([
-      ...[...syntax.need, ...syntax.extra].map(name => [name, { type: 'string' }]),
+      ...[...syntax.need, ...syntax.extra].map(name => [
+        name,
+        { type: 'string', multiple: syntax.several?.includes(name) === true }
+      ]),
       ...(syntax.booleans ?? []).map(name => [name, { type: 'boolean' }])
     ])
   });

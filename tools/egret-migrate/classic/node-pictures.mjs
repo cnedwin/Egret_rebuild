@@ -99,7 +99,8 @@ export function createNodeSources({ egret, drawings, maxEdge = 16384 }) {
           ky = scaleY * (tall / (height * scaleY));
         const plain = map => {
           const repeats = repeatsOf(node.drawData, map, wide, tall),
-            whole = repeats?.across.length === 1 && repeats.down.length === 1;
+            // A last row that the shape covers in part is not like the others.
+            whole = repeats !== undefined && [repeats.across, repeats.down].every(([part, more]) => !more && part.flat);
           return { vector: true, repeats, colour: whole ? onlyColour(node.drawData) : undefined };
         };
         return drawing(node, wide, tall, kx, ky, (by, of, context) => by.renderGraphics(of, context), plain);

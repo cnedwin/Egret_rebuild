@@ -4,6 +4,8 @@ import { createCanvasEdges } from './canvas-edges.mjs';
 
 const OPEN_WHITE = 0xffffff;
 const near = value => Math.abs(value - Math.round(value)) < 1 / 512;
+/** Where a device has a corner: it knows 256 places along a pixel. */
+const placed = value => Math.round(Math.fround(value) * 256) / 256;
 /** How much of a texel is read where one of them is drawn over many pixels. */
 const THIN = 1 / 1024;
 
@@ -281,6 +283,17 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     const { imageWidth, imageHeight } = node,
       turned = node.rotated === true,
       smooth = node.smoothing !== false;
+    if (!smooth && still === undefined && b === 0 && c === 0 && a !== 0 && d !== 0) {
+      // A pixel between two texels reads one of them. Which one depends on where the device puts the corners, so the
+      // parts that are left of an image after a clip are measured from there.
+      const left = placed((ox + dx) * a + tx),
+        top = placed((oy + dy) * d + ty);
+      dw = (placed((ox + dx + dw) * a + tx) - left) / a;
+      dh = (placed((oy + dy + dh) * d + ty) - top) / d;
+      dx = (left - tx) / a - ox;
+      dy = (top - ty) / d - oy;
+      if (dw === 0 || dh === 0) return;
+    }
     let rx, ry;
     if (still !== undefined) {
       const full = source,
@@ -669,13 +682,16 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       return;
     }
     if (straight) {
-      // A stencil keeps the pixels whose centre the rectangle covers.
+      // A stencil keeps the pixels whose centre the rectangle covers. Of those on its edge it keeps the ones on the left
+      // and, as its rows count upwards, at the bottom.
+      const column = value => Math.ceil(placed(value) - 0.5),
+        row = value => Math.floor(placed(value) + 0.5);
       clip = clipTo(
         clip,
-        Math.ceil(Math.min(x0, x2) - 0.5),
-        Math.ceil(Math.min(y0, y2) - 0.5),
-        Math.ceil(Math.max(x0, x2) - 0.5),
-        Math.ceil(Math.max(y0, y2) - 0.5)
+        column(Math.min(x0, x2)),
+        row(Math.min(y0, y2)),
+        column(Math.max(x0, x2)),
+        row(Math.max(y0, y2))
       );
       return;
     }
