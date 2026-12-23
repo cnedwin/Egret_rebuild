@@ -43,6 +43,8 @@ await play3d({
 
 Those of [`play`](play.md#options), without `canvas`: `play3d` makes its two canvases itself. `width` and `height` are the units of the interface and the shape of the picture. `background` is the colour of the sky. `backend: 'webgpu'` draws both with WebGPU; without it both are WebGL2.
 
+There is no `frameRate` either: `play3d` draws its world on every frame of the display.
+
 ## Things
 
 | Call | Gives |
@@ -155,6 +157,8 @@ console.assert(session.view?.renderer === renderer);
 ```
 
 All ordinary `PlayOptions` (except `transparent`, which is always true) are accepted. The optional `setup` runs first, followed by the async `world` factory; `arrange` and `update` keep their usual Play roles. `world` receives the same `PlayGame` that `session.game` returns. The factory gives [World3DView options](world3d-app.md), including `autoResize`, `maxPixelRatio`, `mixers`, `controls`, `updateParticles`, `onUpdate`, `onFrameTiming` and `onError`. `autoResize: false` keeps a caller-managed drawing size and projection. The companion neither applies quality presets nor adds lights or changes the scene or camera's chosen projection parameters.
+
+The world is drawn as the game steps, so [`frameRate`](play.md#fewer-frames-a-second) holds for both.
 
 The optional `webgl2PageBatching: 'single-page'` applies only to the foreground Play WebGL2 surface; it never changes the borrowed 3D renderer or the world's quality settings. It omits the multi-page program rather than compiling it after the title. The default remains multi-page; compare 2D draws and startup timing on the actual device.
 

@@ -59,6 +59,13 @@ export interface BrowserFrameLoopOptions<F> {
    * jumping. A tab that comes back from being hidden still loses the time it was hidden beyond this.
    */
   readonly catchUpSeconds?: number;
+  /**
+   * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+   * sets how often the game steps, not how fast it goes: a callback of the display that comes before a frame is due does
+   * nothing at all, and the next step is as long as the time that has passed. Without it, or with undefined, every
+   * callback is a frame. `loop.frameRate` changes it later.
+   */
+  readonly frameRate?: number | undefined;
   /** Opt-in CPU timings on the browser time origin. Observer exceptions do not affect the loop. */
   readonly onFrameTiming?: (sample: BrowserFrameTiming) => void;
   /** Told once of what stopped the loop. Without it the failure is thrown from the display's callback, where the console shows it. */
@@ -82,9 +89,14 @@ export interface BrowserFrameLoopSnapshot {
   /** Number of render failures explicitly accepted for retry, present only with a configured policy. */
   readonly recoveredRenderFailures?: number;
 }
-/** Steps the Engine and draws a frame on each animation frame of the browser. */
+/** Steps the Engine and draws a frame on each animation frame of the browser, or on as many as `frameRate` allows. */
 export interface BrowserFrameLoop {
   readonly state: BrowserFrameLoopState;
+  /**
+   * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+   * It can be set at any time and stays through `stop` and `start`. A number outside 10 to 1000 is refused.
+   */
+  frameRate: number | undefined;
   /** Starts, or starts again after `stop`. The time spent stopped is not played back. */
   start(): void;
   stop(): void;
@@ -99,9 +111,9 @@ const backpressure = (error: unknown): boolean => {
 };
 
 /**
- * The frame loop of a game in a page. On each frame the display shows, it advances the Engine's clock, which moves
- * tweens and sequences, calls `update`, and draws one frame. It keeps a step short after the page was hidden, and it
- * skips a frame, without failing, while the Host has not finished the frames it holds.
+ * The frame loop of a game in a page. On each frame the display shows, or on as many as `frameRate` allows, it advances
+ * the Engine's clock, which moves tweens and sequences, calls `update`, and draws one frame. It keeps a step short after
+ * the page was hidden, and it skips a frame, without failing, while the Host has not finished the frames it holds.
  */
 export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): BrowserFrameLoop {
   if (options === null || typeof options !== 'object') throw invalid();
@@ -168,11 +180,64 @@ export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): 
     frames = 0,
     skipped = 0,
     failure: unknown;
+  // For `frameRate`, all in milliseconds of the display's callbacks: how far apart frames fall due and when the next one
+  // does; when the last callback came and how far apart they come; what the longest step left out of the last frame.
+  let frameRate: number | undefined,
+    interval = 0,
+    due = 0,
+    seen = 0,
+    pace = 0,
+    cut = 0;
+  const longest = Math.max(catchUp, maxStep) * 1000;
+  /**
+   * Whether a callback comes before the next frame is due, and is left out. Frames fall due evenly, and the callback
+   * nearest to that takes the frame, or the later of two that are about as near: at 60 a second on 90 Hz every other
+   * frame falls due right between two callbacks, and a millisecond early or late must not change which one it is.
+   */
+  const isEarly = (now: number): boolean => {
+    // The first callback after a start is a frame, and so is one whose time went back.
+    if (last === undefined || now < seen) {
+      seen = now;
+      due = now + interval;
+      cut = 0;
+      return false;
+    }
+    // Single callbacks come some milliseconds early or late, so the display's pace is an average over about eight.
+    const gap = Math.min(now - seen, interval);
+    pace = pace === 0 ? gap : pace + (gap - pace) / 8;
+    seen = now;
+    const late = now - due;
+    if (late < -0.4 * pace) return true;
+    // What a frame is late comes off the wait for the next one, which keeps the average at the rate asked for. Half a
+    // display frame of it at most: a display a little slower than a multiple of the rate, as 59.94 Hz is for 30, falls
+    // behind all the time, and would now and then give a frame a callback too soon to catch up. More of it where the rate
+    // is near the display's own, as 50 is for 60 Hz: no frame can come sooner than the next callback there. A frame that
+    // is later still had its callback missed, as after a stall, and nothing is made up for.
+    const most = Math.max(pace / 2, 2 * pace - interval);
+    due = now + interval - (late > most + pace / 4 ? 0 : Math.min(late, most));
+    // A frame may last a little longer than the longest step, as at 10 a second. What that leaves out goes into the step
+    // after it, so that the game keeps its speed; a stall loses its time as ever.
+    last -= cut;
+    cut = now - last - longest;
+    if (cut < 0 || cut > 2 * pace) cut = 0;
+    return false;
+  };
   const currentTick = (): boolean => state === 'running' && handle === undefined;
   const isClosed = (): boolean => state === 'closed';
   const tick = (milliseconds: number): void => {
     handle = undefined;
     if (state !== 'running') return;
+    if (frameRate !== undefined && isEarly(milliseconds)) {
+      try {
+        handle = request(tick);
+      } catch (error) {
+        state = 'failed';
+        failure = error;
+        if (onError === undefined) throw error;
+        onError(error);
+      }
+      return;
+    }
     const started = onFrameTiming === undefined ? 0 : performance.now();
     const durations =
       onFrameTiming === undefined
@@ -326,6 +391,25 @@ export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): 
     get state() {
       return state;
     },
+    get frameRate() {
+      return frameRate;
+    },
+    set frameRate(value: number | undefined) {
+      if (value === frameRate) return;
+      if (value !== undefined && !(typeof value === 'number' && value >= 10 && value <= 1000))
+        throw new EgretError('FRAME_LOOP_OPTIONS_INVALID', {
+          cause: new Error('frameRate is a number from 10 to 1000 frames a second, or undefined for no limit')
+        });
+      if (frameRate === undefined) {
+        // Every callback was a frame until now.
+        seen = last ?? 0;
+        cut = 0;
+      }
+      frameRate = value;
+      if (value === undefined) return;
+      interval = 1000 / value;
+      due = (last ?? 0) + interval;
+    },
     start(): void {
       if (state === 'closed') throw new EgretError('FRAME_LOOP_CLOSED');
       if (state === 'running') return;
@@ -352,5 +436,6 @@ export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): 
       state = 'closed';
     }
   };
+  loop.frameRate = options.frameRate;
   return Object.freeze(loop);
 }

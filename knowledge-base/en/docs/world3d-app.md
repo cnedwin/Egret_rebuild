@@ -29,7 +29,7 @@ scene.addChild(camera);
 app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 ```
 
-`app.show` replaces what was shown and starts the loop. `app.stop()` and `app.start()` pause and resume it. `app.dispose()` ends the loop, the view, the renderer and the Engine.
+`app.show` replaces what was shown and starts the loop, which draws on every frame of the display: an app takes no `frameRate`, unlike [`play`](play.md#fewer-frames-a-second). `app.stop()` and `app.start()` pause and resume it. `app.dispose()` ends the loop, the view, the renderer and the Engine.
 
 ## Backend
 

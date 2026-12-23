@@ -1,0 +1,39 @@
+---
+id: frame-rate
+title: Take 30 frames a second where a phone runs warm
+applies: [play, engine, web]
+triggers: [frameRate, "game.frameRate", "frame rate", "frames a second", "frames per second", "30 fps", "60 fps", "fps limit", "limit fps", "cap fps", "120 Hz", "high refresh rate", "battery", "phone gets hot", "overheating", "data frame rate", "stage.frameRate", "限制帧率", "帧率", "30 帧", "60 帧", "120 赫兹", "高刷", "手机发烫", "发热", "省电", "耗电"]
+local: [frameRate, nativeFrameRate]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/platform/BrowserFrameLoop.ts, line: 197, commit: 9768838eb9ff6caf9549a7fef10e0eb034404c48, pin: 9768838eb9ff6caf9549a7fef10e0eb034404c48 }
+  - { repo: cnedwin/Egret_rebuild, path: tests/web/play-frame-rate-browser.mjs, line: 2, commit: 9768838eb9ff6caf9549a7fef10e0eb034404c48, pin: 9768838eb9ff6caf9549a7fef10e0eb034404c48 }
+engine: 9768838eb9ff6caf9549a7fef10e0eb034404c48
+---
+
+# Take 30 frames a second where a phone runs warm
+
+`play` and `createBrowserGame` update and draw on every frame of the display, 120 times a second on a 120 Hz phone. Engines after 7.4.0 take `frameRate`, the most updates and frames a second, a number from 10 to 1000:
+
+```js
+const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update });
+game.frameRate = game.load('frameRate', 30); // 30 or 60, a setting of the player; undefined is no limit
+```
+
+- The game goes as fast as before: `update(seconds)` is given the time since the update before, and tweens, timers, skeletons and sound keep their pace. Move things by `speed * seconds`. A fixed amount an update goes half as fast at 30 as at 60.
+- It is a setting: `game.restart()` keeps it. It is the most, not a promise: a slow phone draws what it can, and nothing is drawn to catch up.
+- Presses and drags are handled as they come. Menus of `createSkinUi` keep their pace too.
+- For a screen that stands still, `renderMode: 'on-demand'` saves more. Both can be given.
+- `play3d` and `createWorld3DApp` take none: they draw their world on every frame of the display. A world of `play3dAttached` is drawn as the game steps, and `Play3DAttachedOptions.frameRate` holds for both.
+- A native player of the Runtime SDK goes by `nativeFrameRate` in the project's manifest: 30, 60, 90 or 120. There `game.frameRate` keeps what it is given and changes nothing.
+
+| Where | Given at the start | Read and set later |
+| --- | --- | --- |
+| `play` | `PlayOptions.frameRate` | `PlayGame.frameRate` |
+| `createBrowserGame` | `BrowserGameOptions.frameRate` | `BrowserGame.frameRate` |
+| `createBrowserFrameLoop` | `BrowserFrameLoopOptions.frameRate` | `BrowserFrameLoop.frameRate` |
+
+In Egret 5 this was `data-frame-rate` in `index.html` and `stage.frameRate`.
+
+`frameRate: 30` 让游戏每秒最多更新并绘制 30 次，手机更省电，也不容易发烫；`update(seconds)` 给的是实际经过的时间，游戏快慢不变。`game.frameRate` 随时可改，重开一局后保留，`undefined` 表示不限制。
+
+[How frames are chosen](../../../knowledge-base/en/docs/frame-loop.md#fewer-frames-a-second)

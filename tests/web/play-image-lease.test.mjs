@@ -7,11 +7,16 @@
 // still holds is not, so the server's count of requests tells which. One case also draws a frame on those ports as the
 // loop draws one, to show that a picture still shown kept its texture. No browser runs: the browser's own fetch cache
 // and the GPU textures are not observed.
+//
+// The last cases are about `frameRate` in Play. They are here because this file alone may start a Play session without a
+// page. Their loop is the engine's own, through its public entry, on a display that the test presents.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { Sprite } from '@egret/engine';
 import { createBrowserGame } from '@egret/engine/web/game';
+import { createBrowserFrameLoop } from '@egret/engine/web/loop';
+import { createSkinUi } from '@egret/engine/web/skin';
 import { createPlaySession } from '../../packages/engine/dist/web/play/BrowserPlay.js';
 import { controlledFixture, STRUCTURAL_RGBA } from '../resources/browser-png-fixture.mjs';
 import { glPorts } from '../fixtures/gl-shared-rendering.mjs';
@@ -27,8 +32,8 @@ function stand(t, globals) {
   }
 }
 
-/** A Play session that the test steps, and how often the server was asked for each picture. */
-async function imageGame(t) {
+/** A Play session on a page stand-in, whose frames come from the loop that `createLoop` gives; `heard` gets its listeners. */
+async function playSession(t, createLoop, options = {}, heard = {}) {
   const fixture = controlledFixture();
   const document = { body: { appendChild() {} }, createElement: () => fixture.makeCanvas() };
   stand(t, {
@@ -38,18 +43,8 @@ async function imageGame(t) {
       close() {}
     }
   });
-  const asked = new Map();
-  const server = createServer((request, response) => {
-    asked.set(request.url, (asked.get(request.url) ?? 0) + 1);
-    response.end(Buffer.from(STRUCTURAL_RGBA));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => {
-    server.closeAllConnections();
-    return new Promise(resolve => server.close(resolve));
-  });
   const { canvas } = glPorts();
-  canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 128, height: 64 });
   const browser = await createBrowserGame({
     canvas,
     width: 128,
@@ -60,47 +55,67 @@ async function imageGame(t) {
     pointer: false,
     keyboard: false
   });
-  // The host's surface and window: nothing comes from them.
+  // The host's surface and window: nothing comes from them but what a test gives to their listeners.
   const surface = {
     width: 128,
     height: 64,
     clientWidth: 128,
     clientHeight: 64,
     getBoundingClientRect: () => ({ x: 0, y: 0, left: 0, top: 0, right: 128, bottom: 64, width: 128, height: 64 }),
-    addEventListener() {},
+    addEventListener: (type, listener) => void (heard[type] = listener),
     removeEventListener() {}
   };
   const saved = new Map();
-  let hooks,
-    state = 'idle',
-    seconds = 0;
   const game = await createPlaySession(
-    { width: 128, height: 64 },
+    { width: 128, height: 64, ...options },
     {
       game: browser,
       surface,
       events: surface,
       storage: { getItem: name => saved.get(name) ?? null, setItem: (name, value) => saved.set(name, value) },
-      createLoop(given) {
-        hooks = given;
-        return {
-          get state() {
-            return state;
-          },
-          start() {
-            if (state !== 'closed') state = 'running';
-          },
-          stop() {
-            if (state !== 'closed') state = 'idle';
-          },
-          dispose() {
-            state = 'closed';
-          }
-        };
-      }
+      createLoop
     }
   );
   t.after(() => game.dispose());
+  return game;
+}
+
+/** A Play session that the test steps, and how often the server was asked for each picture. */
+async function imageGame(t, options) {
+  const asked = new Map();
+  const server = createServer((request, response) => {
+    asked.set(request.url, (asked.get(request.url) ?? 0) + 1);
+    response.end(Buffer.from(STRUCTURAL_RGBA));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  });
+  let hooks,
+    state = 'idle',
+    seconds = 0;
+  const game = await playSession(
+    t,
+    given => {
+      hooks = given;
+      return {
+        get state() {
+          return state;
+        },
+        start() {
+          if (state !== 'closed') state = 'running';
+        },
+        stop() {
+          if (state !== 'closed') state = 'idle';
+        },
+        dispose() {
+          state = 'closed';
+        }
+      };
+    },
+    options
+  );
   assert.equal(state, 'running');
   return {
     game,
@@ -266,4 +281,196 @@ test('PI10 the pictures left when the game ends end with it, off the stage too',
     [shown, kept, ...pictures].map(node => node.isDisposed),
     [true, true, true, true, true]
   );
+});
+
+/** A Play session whose display shows 60 frames a second, one after another as the test asks for them. */
+async function limitedGame(t, options) {
+  const steps = [],
+    outcomes = [],
+    heard = {},
+    waiting = new Map();
+  let handle = 0,
+    now = 0;
+  /** As a page does it: whoever asks is called back once, in the order they asked. */
+  const requestFrame = callback => {
+    waiting.set(++handle, callback);
+    return handle;
+  };
+  const game = await playSession(
+    t,
+    given => createBrowserFrameLoop({ ...given, requestFrame, cancelFrame: asked => waiting.delete(asked) }),
+    {
+      update: seconds => steps.push(+seconds.toFixed(3)),
+      onFrameTiming: sample => outcomes.push(sample.outcome),
+      ...options
+    },
+    heard
+  );
+  return {
+    game,
+    outcomes,
+    heard,
+    requestFrame,
+    /** Shows some frames of the display, and gives the seconds of each update they made. */
+    show(count) {
+      steps.length = outcomes.length = 0;
+      for (let i = 0; i < count; i++) {
+        const callbacks = [...waiting.values()];
+        waiting.clear();
+        now += 1000 / 60;
+        for (const callback of callbacks) callback(now);
+      }
+      return [...steps];
+    }
+  };
+}
+
+// Break caught: the option stops at Play, a restart takes the setting back, or a frame left out takes its time with it.
+test('PI11 a game of play takes fewer frames with frameRate, at the same speed, and a restart keeps what it was set to', async t => {
+  const { game, outcomes, show } = await limitedGame(t, { frameRate: 30 });
+  assert.deepEqual([game.frameRate, game.browser.frameRate, game.browser.loop.frameRate], [30, 30, 30]);
+  // Three frames; the first has no time behind it, and is no update.
+  assert.deepEqual([show(5), outcomes.length], [[0.033, 0.033], 3]);
+  // Ten seconds of the display are ten seconds of the game, of its timers and of its tweens.
+  const box = game.rect(0, 0, 8, 8, 0xffffff),
+    start = game.time;
+  let ticks = 0;
+  game.every(0.49, () => ticks++);
+  void game.tween(box).to({ x: 99 }, 9.9).start();
+  assert.equal(show(300).length, 150);
+  assert.ok(Math.abs(game.time - start - 5) < 0.001, String(game.time - start));
+  assert.ok(Math.abs(box.x - 50) < 0.01, String(box.x));
+  assert.equal(show(300).length, 150);
+  assert.deepEqual([ticks, box.x], [20, 99]);
+  // Set as a settings panel sets it, and kept by a restart, which takes back what belongs to a round.
+  game.frameRate = 60;
+  game.timeScale = 0.5;
+  await game.restart();
+  assert.deepEqual([game.frameRate, game.timeScale, show(4).length], [60, 1, 4]);
+  game.frameRate = undefined;
+  await game.restart();
+  assert.deepEqual([game.frameRate, show(4).length], [undefined, 4]);
+  game.browser.frameRate = 20;
+  assert.deepEqual([game.frameRate, show(6)], [20, [0.05, 0.05]]);
+  for (const bad of [9, 1001, NaN, Infinity, '30', null]) {
+    const refused = error =>
+      error.code === 'PLAY_OPTIONS_INVALID' && /frameRate is a number from 10 to 1000/.test(error.message);
+    assert.throws(() => (game.frameRate = bad), refused, String(bad));
+    assert.throws(() => (game.browser.frameRate = bad), refused, String(bad));
+  }
+  assert.equal(game.frameRate, 20);
+});
+
+test('PI12 frameRate goes with pauses, slow motion, hit stops and frames drawn on demand', async t => {
+  const { game, outcomes, show } = await limitedGame(t, { frameRate: 30, renderMode: 'on-demand' });
+  const box = game.rect(0, 0, 8, 8, 0xffffff);
+  show(3);
+  assert.deepEqual(show(6), [0.033, 0.033, 0.033]);
+  assert.deepEqual(outcomes, ['retained', 'retained', 'retained'], 'nothing has changed, so nothing is drawn');
+  box.x = 9;
+  show(4);
+  assert.deepEqual(outcomes, ['submitted', 'retained']);
+  game.timeScale = 0.5;
+  assert.deepEqual(show(4), [0.017, 0.017]);
+  game.timeScale = 1;
+  let { time } = game;
+  game.pause();
+  assert.deepEqual(show(60), []);
+  assert.equal(game.time, time);
+  game.resume();
+  assert.deepEqual(show(4), [0.033, 0.033], 'what passed in the pause is not in the first step');
+  // A hit stop of 0.1 s holds three steps of a thirtieth of a second.
+  ({ time } = game);
+  game.hitStop(0.1);
+  show(6);
+  assert.equal(game.time, time);
+  show(6);
+  assert.ok(Math.abs(game.time - time - 0.1) < 0.001, String(game.time - time));
+  // Stopped and started, the loop takes the first frame it is shown.
+  game.browser.loop.stop();
+  game.browser.loop.start();
+  assert.deepEqual([game.frameRate, show(3), outcomes.length], [30, [0.033], 2]);
+});
+
+// The native hosts step a game in every frame of their display. The setting is kept there, so that a panel shows it.
+test('PI13 with a host whose loop knows no limit, frameRate reads back what was set and changes nothing', async t => {
+  const { game, step } = await imageGame(t, { frameRate: 30 });
+  assert.equal(game.frameRate, 30);
+  const { time } = game;
+  step();
+  step();
+  assert.ok(game.time > time);
+  game.frameRate = 60;
+  assert.deepEqual([game.frameRate, game.browser.frameRate], [60, 60]);
+});
+
+// Break caught: a frame of the page that `frameRate` leaves out was taken for a game that stands still, so that menus went
+// half as fast again as they should while the game went on.
+test('PI14 an interface keeps its pace where frameRate leaves out frames, whatever the game does', async t => {
+  const { game, show, requestFrame } = await limitedGame(t, { frameRate: 30 });
+  stand(t, { requestAnimationFrame: requestFrame });
+  const { loop } = game.browser,
+    { time } = createSkinUi(game, { measureText: () => ({ width: 1, actualBoundingBoxAscent: 0 }) });
+  let seconds = 0;
+  /** A second of the display is one of the interface, but for the frame under way as the game changes its ways. */
+  const checkSecond = what => {
+    seconds = 0;
+    show(60);
+    assert.ok(Math.abs(seconds - 1) < 0.035, `${what}: ${seconds}`);
+  };
+  // The page calls the loop first, and then the interface first.
+  for (const who of ['loop', 'interface']) {
+    if (who === 'interface') loop.stop();
+    const move = time.follow(step => (seconds += step));
+    loop.start();
+    show(6);
+    checkSecond(who + ', played');
+    game.timeScale = 0.5;
+    checkSecond(who + ', slowed down');
+    game.timeScale = 1;
+    game.hitStop(0.5);
+    checkSecond(who + ', held for half of it');
+    game.pause();
+    checkSecond(who + ', paused');
+    game.frameRate = undefined;
+    checkSecond(who + ', paused without a limit');
+    game.resume();
+    checkSecond(who + ', played without a limit');
+    game.frameRate = 30;
+    loop.stop();
+    checkSecond(who + ', stopped');
+    loop.start();
+    move.stop();
+    show(6);
+  }
+});
+
+// Break caught: a finger that waits for the next frame, or a press that begins and ends between two frames and is lost.
+test('PI15 a finger is followed at once where frameRate leaves out frames, and a short press is in the next update', async t => {
+  const seen = [];
+  const { game, heard, show } = await limitedGame(t, {
+    frameRate: 10,
+    update: (_, { pointer }) => seen.push([pointer.pressed, pointer.released, pointer.down])
+  });
+  const event = (clientX, clientY, buttons) => ({
+    ...{ pointerId: 1, pointerType: 'touch', button: 0, buttons, clientX, clientY },
+    preventDefault() {}
+  });
+  const { pointer } = game,
+    now = () => [pointer.down, pointer.x, pointer.y];
+  // One callback in six is a frame. The finger comes, moves and goes before the next one.
+  show(8);
+  seen.length = 0;
+  heard.pointerdown(event(40, 20, 1));
+  assert.deepEqual(now(), [true, 40, 20]);
+  heard.pointermove(event(50, 30, 1));
+  assert.deepEqual(now(), [true, 50, 30]);
+  show(1);
+  heard.pointerup(event(52, 30, 0));
+  assert.deepEqual([now(), seen], [[false, 52, 30], []]);
+  show(12);
+  assert.deepEqual(seen, [
+    [true, true, false],
+    [false, false, false]
+  ]);
 });

@@ -15,6 +15,9 @@ sample.id=0;
 }};
 const loop:BrowserFrameLoop=createBrowserFrameLoop(options);
 const live:BrowserFrameLoop=createBrowserFrameLoop({engine,frame:()=>frame});void live;
+// The limit is given as a number or not at all, and is read and set later.
+const limited:BrowserFrameLoop=createBrowserFrameLoop({engine,frame,frameRate:30}),free=createBrowserFrameLoop({engine,frame,frameRate:undefined});
+const rate:number|undefined=limited.frameRate;free.frameRate=rate;limited.frameRate=undefined;
 loop.start();loop.stop();
 const picture:BrowserFrameLoopSnapshot=loop.snapshot(),state:BrowserFrameLoopState=loop.state,drawn:number=picture.frames+picture.skipped+picture.steps;void state;void drawn;
 loop.dispose();
@@ -26,6 +29,11 @@ createBrowserFrameLoop({engine,frame:{width:'wide'}});
 loop.state='running';
 // @ts-expect-error a snapshot is read, not written
 picture.frames=0;
+
+// @ts-expect-error a limit is a number of frames a second
+createBrowserFrameLoop({engine,frame,frameRate:'30'});
+// @ts-expect-error no limit is written as undefined
+loop.frameRate=null;
 
 // @ts-expect-error the frame-end hook needs a synchronous callback
 createBrowserFrameLoop({engine,frame,afterFrame:1});

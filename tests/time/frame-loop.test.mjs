@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
 import { createBrowserFrameLoop } from '@egret/engine/web/loop';
 import { host } from '../helpers/engine.mjs';
+import { random } from '../helpers/seeded-random.mjs';
 
 const coded = code => error => error?.code === code;
 /** A display whose frames the test presents one by one, at the milliseconds it names. */
@@ -303,7 +304,9 @@ test('FL05 an update may stop or dispose the loop; a disposed loop takes nothing
     { ...good, maxStepSeconds: NaN },
     { ...good, engine: { ...recorder(), clock: {} } },
     { ...good, requestFrame: 1 },
-    { ...good, cancelFrame: 'x' }
+    { ...good, cancelFrame: 'x' },
+    { ...good, frameRate: 9.9 },
+    { ...good, frameRate: null }
   ])
     assert.throws(() => createBrowserFrameLoop(bad), coded('FRAME_LOOP_OPTIONS_INVALID'));
 });
@@ -1013,4 +1016,282 @@ test('afterFrame also follows a direct backpressure refusal; invalid options and
   screen.present(16);
   assert.equal(Object.hasOwn(samples.at(-1), 'afterFrameMs'), false);
   loop.dispose();
+});
+
+/**
+ * The callbacks of a display in milliseconds, for so many seconds: each up to `jitter` early or late, and as whole
+ * milliseconds where a browser gives no more.
+ */
+function* callbacks(hz, seconds, { jitter = 0, whole = false, seed = 1 } = {}) {
+  const dice = random(seed);
+  for (let i = 0; i < hz * seconds; i++) {
+    const at = 1000 + (i * 1000) / hz + jitter * (dice.below(2001) / 1000 - 1);
+    yield whole ? Math.round(at) : at;
+  }
+}
+/** What a loop with a limit makes of these callbacks: which were frames, when, and the seconds they gave the game. */
+function paced(frameRate, times, options = {}) {
+  const screen = display(),
+    taken = [],
+    at = [];
+  let index = 0,
+    now = 0,
+    played = 0;
+  const loop = createBrowserFrameLoop({
+    engine: recorder(),
+    frame: FRAME,
+    frameRate,
+    update(delta) {
+      played += delta;
+      if (taken.at(-1) === index) return;
+      taken.push(index);
+      at.push(now);
+    },
+    ...options,
+    ...screen
+  });
+  loop.start();
+  for (now of times) {
+    screen.present(now);
+    index++;
+  }
+  loop.dispose();
+  const gaps = at.slice(1).map((time, i) => time - at[i]);
+  return {
+    played,
+    gaps,
+    elapsed: (now - at[0]) / 1000,
+    // Callbacks of the display from one frame to the next.
+    strides: [...new Set(taken.slice(1).map((mine, i) => mine - taken[i]))],
+    average: (1000 * gaps.length) / (at.at(-1) - at[0])
+  };
+}
+
+test('FL13 a callback that comes before a frame is due does nothing at all, and the next step has its time', () => {
+  const screen = display(),
+    calls = [],
+    heard = name => () => void calls.push(name),
+    steps = [];
+  const loop = createBrowserFrameLoop({
+    engine: { clock: { maxDeltaSeconds: 0.5 }, advanceTime: heard('time'), renderSharedFrame: heard('draw') },
+    frame: () => (heard('frame')(), FRAME),
+    host: { getStatus: () => (heard('host')(), { pendingFrames: 0 }) },
+    update: delta => (heard('update')(), steps.push(+delta.toFixed(3))),
+    shouldRender: () => (heard('wanted')(), true),
+    beforeRender: heard('prepare'),
+    afterFrame: heard('after'),
+    onFrameTiming: heard('timing'),
+    frameRate: 30,
+    ...screen
+  });
+  const whole = ['time', 'update', 'wanted', 'host', 'prepare', 'frame', 'draw', 'after', 'timing'];
+  loop.start();
+  // 60 frames a second: every other one is left out.
+  for (const [now, expected] of [
+    [0, whole],
+    [16.7, []],
+    [33.3, whole],
+    [50, []],
+    [66.7, whole]
+  ]) {
+    calls.length = 0;
+    const before = loop.snapshot();
+    screen.present(now);
+    assert.deepEqual(calls, expected, 'at ' + now);
+    assert.equal(screen.waiting, true, 'the next callback is asked for either way');
+    if (expected.length === 0) assert.deepEqual(loop.snapshot(), before);
+  }
+  assert.deepEqual(steps, [0, 0.033, 0.033]);
+  assert.deepEqual([loop.snapshot().steps, loop.snapshot().frames, loop.snapshot().skipped], [3, 3, 0]);
+  loop.dispose();
+});
+
+// Break caught: halve the rate where a callback comes a moment early, or let frames through above it.
+test('FL14 on any display, however uneven its callbacks, a limit is kept on the average and never leaves a long gap', () => {
+  // 62.5 is a page that a tool steps by 16 ms.
+  for (const hz of [59.94, 60, 60.02, 62.5, 75, 90, 120, 144])
+    for (const frameRate of [10, 30, 45, 50, 60])
+      for (const noise of [{}, { whole: true }, { jitter: 1 }, { jitter: 2 }]) {
+        const { average, gaps } = paced(frameRate, callbacks(hz, 40, noise)),
+          told = `${frameRate} on ${hz} Hz with ${JSON.stringify(noise)}: `,
+          most = Math.min(frameRate, hz),
+          off = noise.jitter ?? (noise.whole ? 0.5 : 0),
+          [frame, step] = [1000 / hz, 1000 / most];
+        assert.ok(average <= frameRate + 0.05, told + average);
+        assert.ok(average >= most * (1 - 0.005 - 0.01 * off), told + average);
+        assert.ok(Math.max(...gaps) <= step + frame + 2 * off + 1e-6, told + Math.max(...gaps));
+        assert.ok(Math.min(...gaps) >= step - frame - 2 * off - 1e-6, told + Math.min(...gaps));
+      }
+});
+
+// Break caught: now and then a frame a callback too soon and the next one too late. Two callbacks of 59.94 Hz take a
+// little longer than a frame at 30, so such a display falls behind all the time.
+test('FL15 a limit the display holds a whole number of times takes every callback, every other one, or every third', () => {
+  for (const [hz, frameRate, stride] of [
+    [60, 60, 1],
+    [59.94, 60, 1],
+    [60, 30, 2],
+    [59.94, 30, 2],
+    [120, 60, 2],
+    [120, 30, 4],
+    [90, 45, 2],
+    [90, 30, 3],
+    [144, 48, 3]
+  ])
+    for (const noise of [
+      {},
+      { whole: true },
+      { jitter: 1 },
+      ...(hz < 100 ? [{ jitter: 2 }, { jitter: 2, seed: 7 }] : [])
+    ])
+      assert.deepEqual(
+        paced(frameRate, callbacks(hz, 60, noise)).strides,
+        [stride],
+        `${frameRate} on ${hz} Hz with ${JSON.stringify(noise)}`
+      );
+  // Frames 16.6 ms apart are a little more than 60 a second: 60 of them are taken, and one is left out now and then.
+  for (const noise of [{}, { jitter: 2 }]) {
+    const { average, strides } = paced(60, callbacks(1000 / 16.6, 60, noise));
+    assert.ok(average > 59.9 && average <= 60.05, String(average));
+    assert.deepEqual(strides.sort(), [1, 2]);
+  }
+});
+
+test('FL16 a loop that has fallen behind goes on at its pace, with nothing drawn to make up for it', () => {
+  for (const away of [70, 700, 60000]) {
+    // Four seconds, with nothing shown for a while after the second.
+    const { gaps, played } = paced(
+      30,
+      [...callbacks(60, 4)].map(time => (time < 3000 ? time : time + away))
+    );
+    const late = gaps.findIndex(gap => gap > 40);
+    assert.ok(late >= 58 && gaps[late] >= away && gaps[late] < away + 40, away + ' ms: ' + gaps[late]);
+    assert.ok(
+      [...gaps.slice(0, late), ...gaps.slice(late + 1)].every(gap => Math.abs(gap - 1000 / 30) < 1e-6),
+      away + ' ms: ' + gaps
+    );
+    // It is one step of the longest length, as without a limit.
+    assert.ok(
+      Math.abs(played - (gaps.length - 1) / 30 - Math.min(0.1, gaps[late] / 1000)) < 0.01,
+      away + ' ms: ' + played
+    );
+  }
+});
+
+// Break caught: a game that asks for fewer steps goes slower, by what the longest step cuts off each of them.
+test('FL17 the game goes at its own speed at every rate, at 10 a second on 75 Hz too', () => {
+  for (const [frameRate, hz, jitter, options] of [
+    [10, 60, 2, {}],
+    [10, 75, 2, {}],
+    [10, 144, 0.5, {}],
+    [30, 60, 2, { maxStepSeconds: 1 / 30 }],
+    [30, 60, 2, { maxStepSeconds: 1 / 60, catchUpSeconds: 0.1 }],
+    [45, 60, 2, {}],
+    // A tool that steps a page by 16 ms of its own clock, however fast it goes about it.
+    [30, 62.5, 0, {}],
+    [60, 62.5, 0, {}]
+  ])
+    for (const noise of [{}, { whole: true }, { jitter }]) {
+      const { played, elapsed } = paced(frameRate, callbacks(hz, 60, noise), options);
+      // All but the frame that is under way, and what one display frame more leaves for it.
+      assert.ok(
+        elapsed - played < 1 / frameRate + 0.03 && played <= elapsed + 1e-6,
+        `${frameRate} on ${hz} Hz ${JSON.stringify({ ...options, ...noise })}: ${played} of ${elapsed} s`
+      );
+    }
+});
+
+test('FL18 the limit is read and set at any time, stays through stop and start, and what is no rate is refused', () => {
+  const screen = display(),
+    steps = [];
+  let now = 0,
+    during;
+  const loop = createBrowserFrameLoop({
+    engine: recorder(),
+    frame: FRAME,
+    update(delta) {
+      steps.push(+delta.toFixed(3));
+      during?.();
+    },
+    ...screen
+  });
+  /** Some callbacks of a display of 100 Hz, and the steps they made. */
+  const after = count => {
+    steps.length = 0;
+    for (let i = 0; i < count; i++) screen.present((now += 10));
+    return [...steps];
+  };
+  assert.equal(loop.frameRate, undefined);
+  loop.start();
+  assert.deepEqual(after(4), [0, 0.01, 0.01, 0.01]);
+  loop.frameRate = 50;
+  assert.equal(loop.frameRate, 50);
+  assert.deepEqual(after(6), [0.02, 0.02, 0.02], 'the first is due from the last frame drawn');
+  loop.frameRate = undefined;
+  assert.deepEqual(after(4), [0.01, 0.01, 0.01, 0.01]);
+  // Set by the game in its own step. Set again to what it is, it neither holds frames back nor lets more through.
+  during = () => (loop.frameRate = 75);
+  assert.equal(after(1).length, 1);
+  assert.equal(after(400).length, 300);
+  loop.frameRate = 20;
+  during = undefined;
+  assert.deepEqual(after(10), [0.05, 0.05]);
+  loop.stop();
+  loop.start();
+  now += 5000;
+  assert.deepEqual(
+    [loop.frameRate, after(6)],
+    [20, [0, 0.05]],
+    'the first callback is a frame, and no time stopped is played'
+  );
+  // A display whose time goes back makes a step of zero, as ever, and is followed from there.
+  now -= 3000;
+  assert.deepEqual(after(6), [0, 0.05]);
+  const refused = error =>
+    error.code === 'FRAME_LOOP_OPTIONS_INVALID' &&
+    error.cause.message === 'frameRate is a number from 10 to 1000 frames a second, or undefined for no limit' &&
+    error.message.includes('from 10 to 1000');
+  for (const bad of [0, 9.99, 1000.1, -30, NaN, Infinity, '30', null, true, {}]) {
+    assert.throws(() => (loop.frameRate = bad), refused, String(bad));
+    assert.equal(loop.frameRate, 20, 'and changes nothing');
+    assert.throws(
+      () => createBrowserFrameLoop({ engine: recorder(), frame: FRAME, frameRate: bad, ...display() }),
+      refused
+    );
+  }
+  for (const good of [10, 29.97, 1000]) assert.equal(((loop.frameRate = good), loop.frameRate), good);
+  loop.dispose();
+  loop.frameRate = undefined;
+  assert.deepEqual([loop.state, loop.frameRate], ['closed', undefined]);
+});
+
+test('FL19 a display that fails on a callback left out ends the loop as on any other, and it can be started again', () => {
+  const fault = new Error('no more frames'),
+    screen = display();
+  for (const isTold of [false, true]) {
+    const told = [];
+    let broken = false;
+    const loop = createBrowserFrameLoop({
+      engine: recorder(),
+      frame: FRAME,
+      frameRate: 30,
+      ...(isTold && { onError: error => told.push(error) }),
+      cancelFrame: screen.cancelFrame,
+      requestFrame(callback) {
+        if (broken) throw fault;
+        return screen.requestFrame(callback);
+      }
+    });
+    loop.start();
+    screen.present(0);
+    broken = true;
+    if (isTold) screen.present(16);
+    else assert.throws(() => screen.present(16), fault);
+    assert.deepEqual([loop.state, loop.snapshot().failure, told], ['failed', fault, isTold ? [fault] : []]);
+    broken = false;
+    loop.start();
+    screen.present(5000);
+    assert.deepEqual([loop.state, loop.snapshot().steps, loop.snapshot().seconds], ['running', 2, 0]);
+    loop.dispose();
+  }
 });

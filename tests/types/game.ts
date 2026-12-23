@@ -46,6 +46,9 @@ if(cache){
   cache.setPlacements([]);layer.dispose();
 }
 game.loop.start();
+// The most frames a second, given or left out, read and set.
+const slower:BrowserGameOptions={...options,frameRate:30},unlimited:BrowserGameOptions={...options,frameRate:undefined};void slower;void unlimited;
+const rate:number|undefined=game.frameRate;game.frameRate=60;game.frameRate=undefined;game.loop.frameRate=rate;
 // The panel, by the game or by hand.
 const panelOptions:BrowserStatsPanelOptions={canvas,label:'mine',intervalMs:250};
 const panel:BrowserStatsPanel=game.stats??createBrowserStatsPanel(panelOptions);
@@ -56,6 +59,8 @@ await game.dispose();
 createBrowserGame({canvas});
 // @ts-expect-error a backend is one of three words
 createBrowserGame({canvas,width:1,height:1,backend:'canvas'});
+// @ts-expect-error a limit is a number of frames a second
+createBrowserGame({canvas,width:1,height:1,frameRate:'30'});
 // @ts-expect-error a fit is one of four words
 createBrowserGame({canvas,width:1,height:1,fit:'fill'});
 // @ts-expect-error what the game made is read, not replaced
@@ -94,3 +99,18 @@ declare const previousStatus: Pick<LoaderStatus, 'source' | 'provider'>;
 const loaderStatus: LoaderStatus = previousStatus;
 const ktx2Jobs: number | undefined = loaderStatus.ktx2?.current.jobs;
 void ktx2Jobs;
+
+// A game of play takes the most frames a second as well. One of play3d does not: its world is drawn in every frame.
+const flat: import('@egret/engine/play').PlayOptions = { width: 1, height: 1, frameRate: 30 };
+declare const played: import('@egret/engine/play').PlayGame;
+const kept: number | undefined = (played.frameRate = flat.frameRate);
+played.frameRate = undefined;
+void kept;
+// @ts-expect-error play3d has no such option
+const deep: import('@egret/engine/webgl2/world3d').Play3DOptions = { width: 1, height: 1, frameRate: 30 };
+void deep;
+declare const world: import('@egret/engine/webgl2/world3d').Play3DGame;
+// @ts-expect-error and its game no such setting
+world.frameRate = 30;
+const attached: Partial<import('@egret/engine/webgl2/world3d').Play3DAttachedOptions> = { frameRate: 30 };
+void attached;

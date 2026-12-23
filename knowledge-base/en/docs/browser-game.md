@@ -137,6 +137,7 @@ This opt-in path needs `@egret/engine/bitmapfont` in the import map. The control
 | `portrait`, `insets` | With a fit other than `'none'`, `'cover'` and `'stretch'`: the stage's size while the element is taller than wide, and what covers its edges in CSS pixels. See [Fitting a stage to a screen](screen-fit.md) | `width` × `height`, and the page's `safe-area-inset` values |
 | `wholeScale` | With the same fits: a unit is a whole number of device pixels, the canvas is drawn at a pixel a unit and enlarged sharply, and the rest is bars | `false` |
 | `autoStart` | `false` leaves the loop for `game.loop.start()` to start | The loop starts at once |
+| `frameRate` | The most steps and frames a second, from 10 to 1000, in engines after 7.4.0; `game.frameRate` reads and changes it later. See [the frame loop](frame-loop.md#fewer-frames-a-second) | Every frame of the display |
 
 What is not a valid option is refused with `BROWSER_GAME_OPTIONS_INVALID` before anything is made.
 

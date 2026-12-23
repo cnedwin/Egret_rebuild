@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A game can take fewer frames than the screen shows",
+    "body": "`play`, `createBrowserGame` and `createBrowserFrameLoop` take `frameRate`, the most updates and frames a second, from 10 to 1000. `game.frameRate` and `loop.frameRate` read it and change it while the game runs, for a choice of 30 or 60 in its settings; `undefined` is no limit. Until now a game drew every frame of the display, 120 a second on a 120 Hz phone. The game goes as fast as before: `update(seconds)` is given the time that has passed, and tweens, timers, sound and the menus of `createSkinUi` keep their pace. Frames are spread evenly, also where the callbacks of the display come a little early or late. Presses and drags are handled as they come. This takes the place of `data-frame-rate` and `stage.frameRate` of Egret 5. Without the option nothing changes. `play3d` has none yet. See [fewer frames a second](knowledge-base/en/docs/play.md#fewer-frames-a-second)."
+  },
+  "zh": {
+    "title": "游戏可以少画几帧，不必跟满屏幕",
+    "body": "`play`、`createBrowserGame` 和 `createBrowserFrameLoop` 多了选项 `frameRate`：每秒最多更新几次、画几帧，10 到 1000。运行中用 `game.frameRate`、`loop.frameRate` 读取和修改，游戏的设置里就可以给出 30 帧、60 帧两档；`undefined` 表示不限制。以前屏幕每显示一帧，游戏就画一次，120 赫兹的手机每秒画 120 次。游戏的快慢不变：`update(seconds)` 收到的是实际经过的时间，补间、计时器、声音和 `createSkinUi` 的菜单都保持原来的速度。屏幕回调稍有早晚时，帧的间隔仍然均匀。按下和拖动照旧立即处理。它对应白鹭 5 的 `data-frame-rate` 和 `stage.frameRate`。不写这个选项，一切和以前一样。`play3d` 暂时没有。见[限制帧率](knowledge-base/Cns/docs/play.md#限制帧率)。"
+  },
+  "guide": [
+    "frame-rate"
+  ]
+}

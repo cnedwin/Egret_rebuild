@@ -87,7 +87,10 @@ test('BG01 what is not a game is refused before a Host is made', async () => {
     { ...good, insets: { top: 0, right: 0, bottom: 0 } },
     { ...good, webgl2PageBatching: 'bogus' },
     { ...good, webgl2Sampling: 'bogus' },
-    { ...good, webgl2Sampling: null }
+    { ...good, webgl2Sampling: null },
+    { ...good, frameRate: 5 },
+    { ...good, frameRate: '30' },
+    { ...good, frameRate: null }
   ])
     await assert.rejects(createBrowserGame(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
   // The message says what the code means.
@@ -2001,6 +2004,54 @@ test('BG22 a listener that throws while onError throws too is told to the page, 
     // onError is told of each, and the page of each with what onError threw.
     assert.deepEqual(told, [failure, failure]);
     assert.deepEqual(page, [failure, again, failure, again]);
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: the option stops at the game, a frame drawn on demand is taken on a callback that is left out, or a
+// setting the loop refuses is refused with the loop's code.
+test('a game takes frameRate, drawn on demand too, and lets it be read and set while it runs', async t => {
+  const steps = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    renderMode: 'on-demand',
+    frameRate: 30,
+    update: seconds => steps.push(+seconds.toFixed(3))
+  });
+  try {
+    assert.deepEqual([game.frameRate, game.loop.frameRate], [30, 30]);
+    const box = game.stage.getChildAt(0);
+    let now = 0;
+    /** Some callbacks of a display of 60 Hz: what each step was given, and what became of its frame. */
+    const after = count => {
+      steps.length = outcomes.length = 0;
+      for (let i = 0; i < count; i++) step((now += 1000 / 60));
+      return [[...steps], [...outcomes]];
+    };
+    game.loop.start();
+    assert.deepEqual(after(3), [
+      [0, 0.033],
+      ['submitted', 'retained']
+    ]);
+    // What changes is drawn when the next frame is due, not before.
+    box.x = 5;
+    assert.deepEqual(after(1), [[], []]);
+    assert.deepEqual(after(3), [
+      [0.033, 0.033],
+      ['submitted', 'retained']
+    ]);
+    game.frameRate = undefined;
+    assert.deepEqual(after(3)[0], [0.017, 0.017, 0.017]);
+    game.frameRate = 20;
+    assert.deepEqual([game.loop.frameRate, after(6)[0]], [20, [0.05, 0.05]]);
+    for (const bad of [9, 1001, NaN, '30', null])
+      assert.throws(
+        () => (game.frameRate = bad),
+        error => coded('BROWSER_GAME_OPTIONS_INVALID')(error) && error.message.includes('from 10 to 1000'),
+        String(bad)
+      );
+    assert.equal(game.frameRate, 20);
+    assert.deepEqual(errors, []);
   } finally {
     await game.dispose();
   }

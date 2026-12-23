@@ -147,6 +147,7 @@ score.text = '37/100'; // 使用同一张图页
 | `portrait`、`insets` | 在 `'none'`、`'cover'`、`'stretch'` 以外的模式下：元素高大于宽时的舞台大小，以及挡住边缘的部分（CSS 像素）。见[把舞台适配到屏幕](screen-fit.md) | `width` × `height`，以及页面的 `safe-area-inset` 值 |
 | `wholeScale` | 同样的模式下：每个单位是整数个设备像素，画布按每单位一个像素绘制并清晰放大，其余部分是黑边 | `false` |
 | `autoStart` | 给 `false` 则由 `game.loop.start()` 启动循环 | 循环立即启动 |
+| `frameRate` | 每秒最多走几步、画几帧，10 到 1000，7.4.0 之后的引擎才有；之后用 `game.frameRate` 读取和修改。见[帧循环](frame-loop.md#限制帧率) | 屏幕的每一帧 |
 
 无效的选项在创建任何东西之前就以 `BROWSER_GAME_OPTIONS_INVALID` 被拒绝。
 

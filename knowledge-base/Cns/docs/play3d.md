@@ -43,6 +43,8 @@ await play3d({
 
 与 [`play`](play.md#选项) 相同，但没有 `canvas`：`play3d` 自己创建两块画布。`width` 和 `height` 是界面的单位，也决定画面的比例。`background` 是天空的颜色。`backend: 'webgpu'` 让两者都用 WebGPU 绘制；不指定时都用 WebGL2。
 
+也没有 `frameRate`：屏幕每显示一帧，`play3d` 就画一次它的世界。
+
 ## 物体
 
 | 调用 | 得到 |
@@ -155,6 +157,8 @@ console.assert(session.view?.renderer === renderer);
 ```
 
 支持普通的 `PlayOptions`（`transparent` 除外，界面始终透明）。可选的 `setup` 先运行，再等待异步 `world` 工厂；`arrange` 和 `update` 保留 Play 原有职责。`world` 收到的正是 `session.game` 返回的同一 `PlayGame`。工厂返回 [World3DView 的选项](world3d-app.md)，包括 `autoResize`、`maxPixelRatio`、`mixers`、`controls`、`updateParticles`、`onUpdate`、`onFrameTiming` 和 `onError`。`autoResize: false` 保留调用方管理的绘制尺寸与投影。入口不会应用画质预设、增添灯光或者修改场景和相机选定的投影参数。
+
+游戏每走一步画一次世界，所以 [`frameRate`](play.md#限制帧率) 对两者都有效。
 
 可选的 `webgl2PageBatching: 'single-page'` 仅控制前景 Play WebGL2 画布，不改变借用的 3D 渲染器与世界画质。它直接省去多页着色程序，而不是等到标题出现后再编译。默认仍为多页批处理；请在目标设备上对照 2D 提交次数与启动耗时。
 
