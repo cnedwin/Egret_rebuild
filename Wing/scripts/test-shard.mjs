@@ -2,7 +2,7 @@
 /**
  * Runs one part of Wing's tests: `node scripts/test-shard.mjs 2/4`. CI runs the parts at once, each on a runner of its
  * own; within a part the test files run one at a time, as `npm test` runs them all. A part holds whole test files and,
- * from the studio's file, its long browser tests one by one, shared out by how long each took on the Ubuntu runner so
+ * from the studio's file, its long browser tests one by one, shared out by how long each took on CI runners so
  * that the parts end at about the same time. A test that none of the named ones matches runs with the rest of its file,
  * so that a renamed or new test still runs once.
  *
@@ -73,7 +73,7 @@ const RENDER_JOURNEYS = new Set([
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The long browser tests of the studio's file, each with the seconds it takes, and what the rest of the file takes. */
-function studioTests() {
+function studioTests(total) {
   const skeletons = fs
     .readdirSync(path.join(wing, 'server', 'skeletons'), { withFileTypes: true })
     .filter(entry => entry.isDirectory())
@@ -86,7 +86,13 @@ function studioTests() {
       // A 3D skeleton draws more: the Windows runner, which draws in software, showed it at 8 to 16 frames a second.
       seconds: name.endsWith('3d') ? 40 : 32
     })),
-    { name: 'replays', pattern: '^a game real Codex wrote is replayed through the studio', seconds: 96 },
+    // The Windows replay took 501 to 725 s on the same tree. At about 1.8 Windows seconds
+    // per estimated second, budget 400 on the six-runner plan. Keep the Ubuntu estimate.
+    {
+      name: 'replays',
+      pattern: '^a game real Codex wrote is replayed through the studio',
+      seconds: total === 6 ? 400 : 96
+    },
     { name: 'studio playtests', pattern: '^Wing plays the game an agent wrote, sends it the pictures', seconds: 80 },
     { name: 'edit playtest', pattern: '^Wing plays the changed copy of a game', seconds: 55 }
   ];
@@ -101,7 +107,7 @@ export function planParts(total, files = fs.readdirSync(path.join(wing, 'tests')
       units.push({ name: file, file, seconds: FILE_SECONDS[file] ?? OTHER_FILE_SECONDS });
       continue;
     }
-    for (const one of studioTests()) units.push({ ...one, file });
+    for (const one of studioTests(total)) units.push({ ...one, file });
     units.push({ name: `${file} (the rest)`, file, rest: true, seconds: STUDIO_REST_SECONDS });
   }
   // The longest first, each to the part that has the least so far.
@@ -158,7 +164,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
   }
   const part = parts[index - 1];
   console.log(
-    `Part ${index} of ${total}, about ${part.seconds}s on the Ubuntu runner: ${part.units.map(unit => unit.name).join(', ')}`
+    `Part ${index} of ${total}, estimated weight ${part.seconds}: ${part.units.map(unit => unit.name).join(', ')}`
   );
   let failed = false;
   for (const run of partRuns(parts, index - 1)) {
