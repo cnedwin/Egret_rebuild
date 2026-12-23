@@ -39,7 +39,7 @@ export class TexturedPreparationBudget2D implements PreparationBudget2D {
       maxSourceTriangles: limit(limits.maxSourceTriangles, 65_536),
       maxPreparedVertices: limit(limits.maxPreparedVertices, 1_048_576),
       maxClipEdgeTests: limit(limits.maxClipEdgeTests, 4_194_304),
-      maxTupleComparisons: limit(limits.maxTupleComparisons, 1_048_576)
+      maxTupleComparisons: limit(limits.maxTupleComparisons, 4_194_304)
     });
   }
   public admitSourceTriangles(count: number): void {

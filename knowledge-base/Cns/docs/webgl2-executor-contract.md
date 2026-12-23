@@ -72,7 +72,7 @@ RGB 乘数范围为 0 至 4，默认 `[1, 1, 1]`。RGB 加数范围为 0 至 1�
 | maxBackingPixels | 16,777,216 |
 | maxCommands / maxClipRectangles | 65,536 / 262,144 |
 | maxPreparedVertices / maxClipEdgeTests | 1,048,576 / 4,194,304 |
-| maxSourceTriangles / maxTupleComparisons | 65,536 / 1,048,576 |
+| maxSourceTriangles / maxTupleComparisons | 65,536 / 4,194,304 |
 | maxUploadBytes / maxPendingUploadBytes | 33,554,432 / 67,108,864 |
 | maxFrameGeometryBytes / maxPendingGeometryBytes | 16,777,216 / 33,554,432 |
 | maxPendingFrames / maxReadbackBytes | 2 / 67,108,864 |

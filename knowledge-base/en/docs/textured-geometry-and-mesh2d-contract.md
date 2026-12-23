@@ -187,7 +187,7 @@ Capture-column limits below are implemented CPU admission rules. The host column
 | Prepared vertices / maxPreparedVertices | — | 1,048,576 | Shared rect/image/mesh; 3*(corners-2) before fan append. |
 | Robust predicates / maxClipEdgeTests | — | 4,194,304 | Every preparation/packing orientation invocation, including old rect/image work. |
 | Mesh polygon corners | — | 64 fixed | Before clipping append; old rect/image cap remains 1,024. |
-| Mesh tuple comparisons / maxTupleComparisons | — | 1,048,576 | Each XY/full-attribute pair test, including early mismatch/nested scans. |
+| Mesh tuple comparisons / maxTupleComparisons | — | 4,194,304 | Each XY/full-attribute pair test, including early mismatch/nested scans. |
 | Upload / maxUploadBytes | — | 33,554,432 | Prepared rect*24 + image*16 + mesh*32 +16 per prepared nonempty image/mesh draw. |
 | Pending upload / maxPendingUploadBytes | — | 67,108,864 | Same admitted upper bound per pending submission/replay. |
 | Pending geometry / maxPendingGeometryBytes | — | 33,554,432 | Unique emitted logical bytes per submission, charged separately across pending frames. |

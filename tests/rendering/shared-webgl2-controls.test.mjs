@@ -677,6 +677,36 @@ test('GL G03 contained clips preserve packed attributes and exact tuple admissio
     }
   }));
 
+// Break caught: shapes inside clips used up the tuple comparisons of a frame at 13,000 triangles, a quarter of what the
+// predicates beside them allow, and the game stopped.
+test('GL G26 a frame of 24,000 triangles inside two clips is within the limits of a Host', async () =>
+  author(async ({ sprite, frame }) => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas });
+    sprite.graphics.clear();
+    // All of the discs are inside the clips and the picture.
+    for (let i = 0; i < 4000; i++)
+      sprite.graphics
+        .beginFill(0x203040 + i)
+        .drawCircle(2 + (i % 50) * 0.05, 2 + Math.floor(i / 50) * 0.03, 1.5)
+        .endFill();
+    sprite.clipRect = { x: 0, y: 0, width: 7, height: 7 };
+    sprite.parent.clipRect = { x: 0, y: 0, width: 7.5, height: 7.5 };
+    try {
+      await h.start();
+      const drawn = frame();
+      assert.equal(
+        drawn.geometries.reduce((sum, { triangleCount }) => sum + triangleCount, 0),
+        24000
+      );
+      h.renderSharedFrame(drawn);
+      await h.whenIdle();
+      assert.equal(h.getStatus().lastSerial, 1);
+    } finally {
+      await h.close();
+    }
+  }));
+
 test('GL attachment validation follows owned targets and resets after context restoration', async () =>
   author(async a => {
     const f = glPorts(),

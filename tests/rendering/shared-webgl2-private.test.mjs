@@ -61,7 +61,7 @@ const DEFAULTS = Object.freeze({
   maxSourceTriangles: 65536,
   maxFrameGeometryBytes: 16777216,
   maxPendingGeometryBytes: 33554432,
-  maxTupleComparisons: 1048576,
+  maxTupleComparisons: 4194304,
   outputAlpha: 'premultiplied',
   restoreTimeoutMs: 10000,
   maxFrameRegions: 4096,

@@ -14,7 +14,7 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 Before decorating a scrolling level, keep the player, a nearby obstacle and the first reward on stage. Add the next section as it approaches and detach distant scenery. Compare the starting view, a successful first action with overlapping effects, and a second action after release.
 
-A 2D frame capture allows 65,536 mesh triangles, including a Play3D HUD on that stage. Reusing a mesh saves storage but each occurrence still contributes triangles. `FRAME_BUDGET_EXCEEDED` also covers other limits. Read the full error and stack. If the failing budget is triangles, compare the geometry attached before the action with the geometry attached when it succeeds. For a WebGL2 preparation failure see `hud-geometry-budget`.
+A 2D frame capture allows 65,536 mesh triangles, including a Play3D HUD on that stage. Reusing a mesh saves storage but each occurrence still contributes triangles. `FRAME_BUDGET_EXCEEDED` also covers other limits. Read the full error and stack. If the failing budget is triangles, compare the geometry attached before the action with the geometry attached when it succeeds. Triangles inside clips spend a second budget as they are prepared: see `hud-geometry-budget`.
 
 Through Engine 7.4.0 a radial gradient smaller than its shape was cut without end: it spent up to 16,384 triangles in one place and left the rest with wrong colours. In Windlamp Post, three radial fills made up 33,124 of the distant station's 33,593 triangles, and the first lantern's new glow added 16,384. Later engines cut a glow of one colour that fades out into 32 to 100 triangles, two strong colours into 540 to 740 and three into about 1,500, wherever the gradient lies in its shape.
 

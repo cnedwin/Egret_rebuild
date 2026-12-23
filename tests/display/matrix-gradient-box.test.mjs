@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix } from '@egret/engine';
 
-const near = (value, expected, tolerance = 1e-9) => assert.ok(Math.abs(value - expected) <= tolerance, `${value} is not near ${expected}`);
+const near = (value, expected, tolerance = 1e-9) =>
+  assert.ok(Math.abs(value - expected) <= tolerance, `${value} is not near ${expected}`);
 const nearPoint = (point, x, y) => (near(point.x, x), near(point.y, y));
 const HALF = 819.2;
 
