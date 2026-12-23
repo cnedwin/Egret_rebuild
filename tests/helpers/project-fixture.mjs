@@ -90,7 +90,8 @@ export function prepareTypeFixture({root}) {
     const target=path.join(root,relative);
     ownerRelativePath(root,target);
     mkdirSync(path.dirname(target),{recursive:true});
-    cpSync(path.join(repository,relative),target,{recursive:true});
+    // What was installed beside a tool, as the formatter in tools/format, is no input of the repository.
+    cpSync(path.join(repository,relative),target,{recursive:true,filter:source=>path.basename(source)!=='node_modules'});
   };
   copy('tests/types');
   for(const relative of ['packages/engine/tests/geometry-contract-types.ts','package.json','pnpm-lock.yaml','tsconfig.base.json'])copy(relative);
@@ -100,6 +101,7 @@ export function prepareTypeFixture({root}) {
   const toolFiles=[];
   function inspectTools(relative){
     for(const entry of readdirSync(path.join(repository,relative),{withFileTypes:true})){
+      if(entry.name==='node_modules')continue;
       assert.equal(entry.isSymbolicLink(),false,'Tool fixture input must not be a link: '+relative+'/'+entry.name);
       const file=relative+'/'+entry.name;
       if(entry.isDirectory())inspectTools(file);else{assert.equal(entry.isFile(),true,'Regular tool fixture input required: '+file);toolFiles.push(file);}
