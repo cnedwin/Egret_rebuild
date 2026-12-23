@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 export type Size = { width: number; height: number };
 export type Position = { x: number; y: number };
+/** What the canvas shows, from 0, 0 unless it says where from. */
+export type Area = Size & Partial<Position>;
 export type Rect = Size & { left: number; top: number };
 export type Style = { text?: string; fontSize?: number; color?: string; backgroundColor?: string };
 export type Widget = Position &
@@ -77,31 +79,33 @@ export function widgetName(kind: string) {
   return components.find(entry => entry.kind === kind)?.title ?? kind;
 }
 
-export function fitWidget(item: Widget, size: Size): Widget {
+/** A widget that is all in sight: in the middle, unless it has a place. */
+export function fitWidget(item: Omit<Widget, keyof Position> & Partial<Position>, area: Area): Widget {
+  const { x: left = 0, y: top = 0 } = area;
   const defaults = components.find(c => c.kind === item.kind);
   const popup = item.kind === 'popup-panel';
   const width = Math.min(
     Math.max(item.width || defaults?.width || 144, popup ? 180 : 16),
-    Math.max(16, size.width - 20)
+    Math.max(16, area.width - 20)
   );
   const height = Math.min(
     Math.max(item.height || defaults?.height || 44, popup ? 128 : 12),
-    Math.max(12, size.height - 20)
+    Math.max(12, area.height - 20)
   );
-  const clamp = (n: number, limit: number, span: number) => {
+  const clamp = (n: number | undefined, first: number, limit: number, span: number) => {
     const margin = Math.min(limit / 2, (span * (item.scale || 1)) / 2 + 6);
-    return Math.round(Math.max(margin, Math.min(n, limit - margin)));
+    return Math.round(Math.max(first + margin, Math.min(n ?? first + limit / 2, first + limit - margin)));
   };
   return {
     ...item,
     width,
     height,
-    x: clamp(item.x ?? size.width / 2, size.width, width),
-    y: clamp(item.y ?? size.height / 2, size.height, height)
+    x: clamp(item.x, left, area.width, width),
+    y: clamp(item.y, top, area.height, height)
   };
 }
 
-export function newWidget(kind: string, size: Size, sceneId?: string, point?: Position): Widget {
+export function newWidget(kind: string, area: Area, sceneId?: string, point?: Position): Widget {
   const { title, ...preset } = components.find(entry => entry.kind === kind)!;
   return fitWidget(
     {
@@ -110,13 +114,12 @@ export function newWidget(kind: string, size: Size, sceneId?: string, point?: Po
       sceneId: sceneId || null,
       anchor: 'free',
       badge: '',
-      x: point?.x ?? size.width / 2,
-      y: point?.y ?? size.height / 2,
+      ...point,
       ...(kind === 'popup-panel' ? { bodyText: '每日登录，点亮一颗星', buttonText: '知道了' } : {}),
       ...(kind === 'panel' ? { backgroundColor: '#1b3345' } : {}),
       ...(kind === 'label' ? { color: '#ffffff', fontSize: 24 } : {})
     },
-    size
+    area
   );
 }
 
@@ -148,7 +151,7 @@ export function withEdit(box: Box, patch: Override): Box {
 // Editing one node is a patch. Preserve every other scene, unknown field and game-authored prop.
 export function patchLayout(
   layout: Layout,
-  size: Size,
+  area: Area,
   scene: string | undefined,
   id: string,
   patch: Partial<Widget> & Override,
@@ -161,7 +164,7 @@ export function patchLayout(
     const moves = patch.x != null || patch.y != null;
     const next = { ...target, ...patch, ...(moves ? { anchor: 'free' } : {}) };
     const fitted =
-      moves || patch.width != null || patch.height != null || patch.scale != null ? fitWidget(next, size) : next;
+      moves || patch.width != null || patch.height != null || patch.scale != null ? fitWidget(next, area) : next;
     return { ...layout, uiWidgets: items.map(item => (item === target ? fitted : item)) };
   }
   if (!box?.editable || box.id !== id || box.isUiWidget || box.isSpawnedProp) return layout;
@@ -237,17 +240,18 @@ export function removeWidget(widgets: Widget[], id: string) {
     .filter(w => w.id !== id)
     .map(w => (w.popupId === id ? { ...w, popupId: undefined, action: 'none' } : w));
 }
-export function placeCopy(source: Widget, widgets: Widget[], size: Size, scene?: string, box?: Box) {
+export function placeCopy(source: Widget, widgets: Widget[], area: Area, scene?: string, box?: Box) {
+  const { x, y } = box?.props ?? fitWidget(source, area);
   const copy = fitWidget(
     {
       ...source,
-      id: newWidget('label', size).id,
+      id: newWidget('label', area).id,
       sceneId: scene || null,
-      x: (box?.props.x ?? source.x ?? size.width / 2) + 16,
-      y: (box?.props.y ?? source.y ?? size.height / 2) + 16,
+      x: x + 16,
+      y: y + 16,
       ...(box ? { anchor: 'free' } : {})
     },
-    size
+    area
   );
   if (copy.popupId && !popupTargets(widgets, scene).some(w => w.id === copy.popupId)) {
     copy.popupId = undefined;

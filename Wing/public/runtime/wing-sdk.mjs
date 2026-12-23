@@ -3479,11 +3479,9 @@ function createWingController(mode, initialConfig, kit = null) {
       for (const { container, spec } of spawnedUiWidgets) {
         const next = byId.get(spec.id);
         Object.assign(spec, { x: next.x, y: next.y, scale: next.scale });
-        const point = resolveUiWidgetCoords(spec);
-        container.x = point.x;
-        container.y = point.y;
         container.scaleX = container.scaleY = next.scale ?? 1;
       }
+      placeUiWidgets();
       return;
     }
     for (const { container, spec } of spawnedUiWidgets) {
@@ -6419,13 +6417,14 @@ function createWingController(mode, initialConfig, kit = null) {
   // =========================================================================
   // COMMERCIAL SUBSYSTEM 5: Visual 2D UI / HUD Prefab Builder (Scale9 + Red-Dot + Safe-Area Anchor)
   // =========================================================================
+  /** Where a widget of Wing's own stands: docked to a side of the screen, or where it was put, all of it in sight. */
   function resolveUiWidgetCoords(spec) {
     const scale = Math.abs(spec.scale || 1);
     const w = (Number(spec.width) || 140) * scale;
     const h = (Number(spec.height) || 44) * scale;
-    const dw = runtime.designWidth || 960;
-    const dh = runtime.designHeight || 540;
-    const narrow = dw < 620;
+    const { x: left, y: top, width: dw, height: dh } = shownRect();
+    const narrow = runtime.designWidth < 620;
+    const at = (x, y) => ({ x: Math.round(left + x), y: Math.round(top + y) });
     const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || {
       top: 0,
       right: 0,
@@ -6436,12 +6435,12 @@ function createWingController(mode, initialConfig, kit = null) {
     if (anchor === 'top-left-safe') {
       const marginX = narrow ? 12 : 18;
       const marginY = narrow ? 14 : 16;
-      return { x: Math.round(marginX + insets.left + w * 0.5), y: Math.round(marginY + insets.top + h * 0.5) };
+      return at(marginX + insets.left + w * 0.5, marginY + insets.top + h * 0.5);
     }
     if (anchor === 'top-center-safe') {
       // On narrow portrait screens (e.g. 450x800), stack top-center below the left currency pill & right capsule row so HUD bars never collide.
       const rowY = narrow ? 66 + Math.max(insets.top, 4) : 16 + insets.top;
-      return { x: Math.round(dw * 0.5), y: Math.round(rowY + h * 0.5) };
+      return at(dw * 0.5, rowY + h * 0.5);
     }
     if (anchor === 'top-right-capsule-safe') {
       // Automatically avoids WeChat / Douyin Mini-Game top-right 87x32 capsule button while keeping clear of top-left HUD on portrait screens!
@@ -6449,42 +6448,43 @@ function createWingController(mode, initialConfig, kit = null) {
         const rightEdge = dw - 102;
         const minLeft = 166 + insets.left;
         if (rightEdge - w >= minLeft) {
-          return { x: Math.round(rightEdge - w * 0.5), y: Math.round(14 + Math.max(insets.top, 4) + h * 0.5) };
+          return at(rightEdge - w * 0.5, 14 + Math.max(insets.top, 4) + h * 0.5);
         }
-        return {
-          x: Math.round(dw - 14 - insets.right - w * 0.5),
-          y: Math.round(66 + Math.max(insets.top, 4) + h * 0.5)
-        };
+        return at(dw - 14 - insets.right - w * 0.5, 66 + Math.max(insets.top, 4) + h * 0.5);
       }
-      return { x: Math.round(dw - 116 - w * 0.5), y: Math.round(16 + Math.max(insets.top, 6) + h * 0.5) };
+      return at(dw - 116 - w * 0.5, 16 + Math.max(insets.top, 6) + h * 0.5);
     }
     if (anchor === 'bottom-left-safe') {
       const marginX = narrow ? 12 : 20;
-      return { x: Math.round(marginX + insets.left + w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      return at(marginX + insets.left + w * 0.5, dh - 18 - insets.bottom - h * 0.5);
     }
     if (anchor === 'bottom-right-safe') {
       const marginX = narrow ? 12 : 20;
-      return { x: Math.round(dw - marginX - insets.right - w * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      return at(dw - marginX - insets.right - w * 0.5, dh - 18 - insets.bottom - h * 0.5);
     }
     if (anchor === 'bottom-center-safe') {
-      return { x: Math.round(dw * 0.5), y: Math.round(dh - 18 - insets.bottom - h * 0.5) };
+      return at(dw * 0.5, dh - 18 - insets.bottom - h * 0.5);
     }
     if (anchor === 'left-center-safe' || anchor === 'right-center-safe') {
       const gap = (narrow ? 12 : 20) + w * 0.5;
       const x = anchor === 'left-center-safe' ? gap + insets.left : dw - gap - insets.right;
-      return { x: Math.round(x), y: Math.round(dh * 0.5) };
+      return at(x, dh * 0.5);
     }
     if (anchor === 'center') {
-      return { x: Math.round(dw * 0.5), y: Math.round(dh * 0.5) };
+      return at(dw * 0.5, dh * 0.5);
     }
-    const clamp = (value, limit, span) => {
+    const clamp = (value, first, limit, span) => {
       const margin = Math.min(limit / 2, span / 2 + 6);
-      return Math.round(Math.max(margin, Math.min(limit - margin, Number(value ?? limit / 2))));
+      const last = first + limit - margin;
+      return Math.round(Math.max(first + margin, Math.min(last, Number(value ?? first + limit / 2))));
     };
-    return {
-      x: clamp(spec.x, dw, w),
-      y: clamp(spec.y, dh, h)
-    };
+    return { x: clamp(spec.x, left, dw, w), y: clamp(spec.y, top, dh, h) };
+  }
+
+  /** Puts Wing's own widgets in their places on the screen as it is now. */
+  function placeUiWidgets() {
+    for (const { container, spec } of spawnedUiWidgets)
+      if (!container.isDisposed && !container.removed) Object.assign(container, resolveUiWidgetCoords(spec));
   }
 
   function hitTestUiWidget(uw, px, py) {
@@ -7822,6 +7822,7 @@ function createWingController(mode, initialConfig, kit = null) {
     wing,
     cleanupJuiceOverlays,
     spawnSavedLevelProps,
+    placeUiWidgets,
     beginRound,
     finishRound,
     frameEnded,
@@ -7834,28 +7835,25 @@ function createWingController(mode, initialConfig, kit = null) {
     stageOnPage,
     /**
      * The object that a click in the page means: the smallest of those under it, eight pixels around each included,
-     * and of two as large, as a box and the one thing in it are, the upper one. While something takes the touches of
-     * the whole stage, as the shade of an open panel does, what lies over that comes first.
+     * and of two as large, as a box and the one thing in it are, the upper one. A widget of Wing's own hides what is
+     * under it. While something takes the touches of the whole stage, as the shade of an open panel does, what lies
+     * over that comes first.
      */
     pickEntity(clientX, clientY) {
       const stage = stageOnPage();
       if (!stage) return null;
       const x = clientX - stage.rect.left;
       const y = clientY - stage.rect.top;
-      const hits = getEntityScreenBoxes().filter(
-        b =>
-          b.role !== 'backdrop' &&
-          x >= b.left - 8 &&
-          x <= b.left + b.width + 8 &&
-          y >= b.top - 8 &&
-          y <= b.top + b.height + 8
-      );
+      const near = (b, by) =>
+        x >= b.left - by && x <= b.left + b.width + by && y >= b.top - by && y <= b.top + b.height + by;
+      const hits = getEntityScreenBoxes().filter(b => b.role !== 'backdrop' && near(b, 8));
+      const hides = b => b.isUiWidget && near(b, 0);
       const order = b => drawOrder(entities.get(b.id).node);
       const size = b => Math.round(b.width * b.height);
       const shade = drawOrder(stageCover());
       const over = hits.filter(b => compareOrder(order(b), shade) >= 0);
       const [first = null] = (over.length ? over : hits).sort(
-        (a, b) => size(a) - size(b) || compareOrder(order(b), order(a))
+        (a, b) => hides(b) - hides(a) || size(a) - size(b) || compareOrder(order(b), order(a))
       );
       return first;
     },
@@ -8448,6 +8446,7 @@ export async function wingPlay(options) {
     }
   });
 
+  rawGame.browser?.onScreenChange?.(ctrl.placeUiWidgets);
   ctrl.runtime.stepOne = stepOne;
   ctrl.runtime.semantics = playOptions.semantics ?? null;
   ctrl.runtime.semanticsProjection = projectSemantics(

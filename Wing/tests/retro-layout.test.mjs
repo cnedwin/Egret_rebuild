@@ -89,6 +89,13 @@ test('old safe-area widgets keep their behavior until moved, and a free widget s
   assert.equal(old.anchor, 'top-right-capsule-safe');
   const narrow = fitWidget({ ...old, width: 400, height: 300, scale: 2 }, { width: 120, height: 100 });
   assert.deepEqual([narrow.width, narrow.height, narrow.x, narrow.y], [100, 80, 60, 50]);
+  // Break caught: a widget of a page that shows more of the design's height held inside the design.
+  const taller = { x: 0, y: -140, width: 720, height: 1560 };
+  const low = patchLayout(moved, taller, 'intro', old.id, { x: 360, y: 1380 });
+  assert.deepEqual([low.uiWidgets[0].x, low.uiWidgets[0].y], [360, 1374]);
+  assert.equal(patchLayout(moved, taller, 'intro', old.id, { y: -999 }).uiWidgets[0].y, -94);
+  const inMiddle = fitWidget({ ...old, x: undefined, y: undefined }, taller);
+  assert.deepEqual([inMiddle.x, inMiddle.y], [360, 640]);
   const popup = newWidget('popup-panel', size, 'intro');
   assert.equal(popup.sceneId, 'intro');
   assert.equal(popup.action, 'close-popup');

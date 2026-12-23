@@ -59,6 +59,7 @@ async function play(t, { design = [720, 1280], page, fit = 'fixedWidth', layout 
       draw?.(sprite.graphics);
       return sprite;
     },
+    text: (words, { layer }) => layer.addChild(new sdk.Sprite()),
     remove: sprite => sprite.dispose(),
     browser: {
       stage: engine.stage,
@@ -280,6 +281,50 @@ test('a prop is put where the page was clicked, in the world that the camera has
   });
   assert.deepEqual([edge.box('edge').props.x, edge.box('edge').props.y], [0, 0]);
   assert.equal(game.world.numChildren, 1);
+});
+
+// Break caught: a widget docked to an edge of the design, which the page may not show, one put below the design that went
+// back into it when the game was opened again, and a click on a widget that meant something small under it.
+test('a widget docks to an edge of the page, and one put beside the design stays there', async t => {
+  const button = { kind: 'scale9-btn', width: 140, height: 44, text: 'Bag' };
+  const places = game => ['docked', 'free'].map(id => [game.box(id).props.x, game.box(id).props.y]);
+  const tall = await play(t, {
+    page: [390, 844],
+    setup({ ui }, wing) {
+      card(wing, ui, 'under', { x: 630, y: 1379, size: [40, 20] });
+      card(wing, ui, 'beside', { x: 550, y: 1379, size: [16, 16] });
+    },
+    layout: {
+      uiWidgets: [
+        { ...button, id: 'docked', anchor: 'bottom-right-safe' },
+        { ...button, id: 'free', anchor: 'free', x: 360, y: 900 }
+      ]
+    }
+  });
+  const { stageX, stageY } = tall.box('free');
+  tall.controller.moveEntity('free', stageX, stageY + 480, false);
+  // The page shows the design from 139 units above it to 139 below.
+  const there = [
+    [720 - 20 - 70, 1419 - 18 - 22],
+    [360, 1380]
+  ];
+  assert.deepEqual(places(tall), there);
+  const pick = id => tall.controller.pickEntity(CORNER.left + tall.box(id).cx, CORNER.top + tall.box(id).cy)?.id;
+  assert.deepEqual(['under', 'beside'].map(pick), ['docked', 'beside']);
+  assert.deepEqual(places(await play(t, { page: [390, 844], layout: tall.controller.getLayout(), setup() {} })), there);
+  tall.resize(720, 1280);
+  assert.deepEqual(places(tall), [
+    [630, 1280 - 18 - 22],
+    [360, 1280 - 22 - 6]
+  ]);
+  tall.resize(390, 844);
+  assert.deepEqual(places(tall), there);
+  const narrow = await play(t, {
+    ...{ design: [1280, 720], page: [900, 600], fit: 'fixedHeight', setup() {} },
+    layout: { uiWidgets: [{ ...button, id: 'docked', anchor: 'bottom-left-safe' }] }
+  });
+  // The page shows the design from 100 units in.
+  assert.deepEqual([narrow.box('docked').props.x, narrow.box('docked').props.y], [100 + 20 + 70, 720 - 18 - 22]);
 });
 
 const noSkins = !sdk.createSkinUi && 'The engine that Wing ships has no interfaces that wear skins yet';

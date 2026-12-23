@@ -130,6 +130,7 @@ export function RetroLayout({
   const frame =
     raw &&
     (!device ? raw : { ...raw, rect: projectRect(raw.rect), boxes: raw.boxes.map(b => ({ ...b, ...projectRect(b) })) });
+  const shown = frame ? screenOf(frame) : size;
   const masks = sets[scene || ''] ?? {};
   function setMask(ids: string[], changes: LayerFlag) {
     const next = { ...masks };
@@ -276,18 +277,18 @@ export function RetroLayout({
   }
   function patch(values: Partial<Widget> & Override) {
     if (!editable || blocked(selected) || locked) return;
-    commit(patchLayout(history.draft, size, scene, selected, values, box));
+    commit(patchLayout(history.draft, shown, scene, selected, values, box));
   }
   function add(kind: string, point?: Position) {
     if (locked || !components.some(c => c.kind === kind)) return;
-    const entry = newWidget(kind, size, scene, point);
+    const entry = newWidget(kind, shown, scene, point);
     commit({ ...draft, uiWidgets: [...widgets, entry] });
     select(entry.id);
     filter('');
   }
   function reuse(source: Widget, clicked?: Box) {
     if (locked) return;
-    const copy = placeCopy(source, widgets, size, scene, clicked);
+    const copy = placeCopy(source, widgets, shown, scene, clicked);
     commit({ ...draft, uiWidgets: [...widgets, copy] });
     select(copy.id);
     filter('');
@@ -464,7 +465,7 @@ export function RetroLayout({
             Math.max(-target.top, Math.min(dy, start.rect.height - target.top - target.height)),
             snap
           );
-    action.next = patchLayout(history.draft, size, scene, target.id, values, target);
+    action.next = patchLayout(history.draft, screen, scene, target.id, values, target);
     show(action.next);
   }
   function finish(event: React.PointerEvent, cancel = false) {
