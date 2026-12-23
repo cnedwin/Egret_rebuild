@@ -331,17 +331,22 @@ export function wingFrames(services, {publish, currentPages, report}) {
     /** What is shown before the game has drawn anything: the empty stage. */
     begin(empty) { result = empty; },
     /**
-     * The frame that `capture` gives for a tick, made for the player. Where it holds too much, the last one stays, as in
-     * a page.
+     * The frame that `capture` gives for a tick, with the draws that `shade` makes of its own, made for the player. Where
+     * it holds too much, the last one stays, as in a page.
      */
-    draw(tick, capture) {
+    draw(tick, capture, shade = frame => frame) {
       if (tick === shown && result !== undefined) return result;
       try {
-        adapt(capture());
+        const captured = capture();
+        try {
+          adapt(shade(captured));
+        } catch (cause) {
+          if (!frames.blend.leave(cause?.code)) throw cause;
+          adapt(shade(captured));
+        }
         told.clear();
       } catch (cause) {
         const code = cause?.code;
-        if (code === 'FRAME_IMAGE_BUDGET' && frames.blend.leave()) return frames.draw(tick, capture);
         if (TOO_MUCH[code] === undefined) throw cause;
         look();
         const {width, height} = services.views.frame;

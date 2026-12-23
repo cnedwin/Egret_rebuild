@@ -40,15 +40,6 @@ export function brightnessOf(image, rect) {
   const [red, green, blue, cover] = partsOf(image, rect).subarray(WHOLE);
   return cover === 0 ? 0 : (red + green + blue) / 3 / cover;
 }
-/** How much of each code a part of a picture adds as light: the mean, in which more counts for more. */
-export function strengthOf(image, rect) {
-  const parts = partsOf(image, rect), sum = [0, 0, 0], squares = [0, 0, 0];
-  for (let i = 0; i < WHOLE; i++) if (i % 4 < 3) {
-    sum[i % 4] += parts[i];
-    squares[i % 4] += parts[i] ** 2;
-  }
-  return squares.map((value, i) => value / sum[i]);
-}
 /**
  * The box of a mesh, and the mean of the colours in it. A mesh that moves by itself is a new one with every frame, so
  * none is looked at until it comes again.

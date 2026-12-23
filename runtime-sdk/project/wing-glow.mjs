@@ -1,40 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 // Light that is added. A page that mixes colours by their codes adds the code of a glow to the code that is there, and
 // a player adds light to light. So a glow that fades out softly over a dark ground in a page is a wide haze in a
-// player, and one over a bright ground is fainter there. Which light does what a page does depends on the ground. So
-// a glow gets a picture of the light that does it on a ground much like the one under it, and what is left between the
-// two is made up by a tint.
+// player, and one over a bright ground is fainter there. What a page adds is, within a few levels of 255, a part of
+// two pictures together: one of the light that the codes stand for, which is all of it over black, and one whose light
+// is as strong as the codes are, of which there is more the brighter the ground. So a player gets these two for every
+// glow, each with its part as a tint. The parts are different for the three codes, as the ground is.
 import {createImageData2D, isImageData2D} from '@egret/engine';
-import {dotsOf, groundOf, strengthOf} from './wing-ground.mjs';
+import {dotsOf, groundOf} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
+/** The light that a page adds with a code over a ground of another, all from 0 to 1. */
+export const lightAdded = (code, ground) => Math.min(1, toLight(ground + code) - toLight(ground));
 
-const add = (code, ground) => Math.min(1, toLight(ground + code) - toLight(ground));
-const ADDED = {'add-accumulate':add, 'add-preserve':add,
-  screen:(code, ground) => (toLight(ground + code * (1 - ground)) - toLight(ground)) / (1 - toLight(ground))};
-/** The light that a player adds for a code that a page adds over a ground of a code, all from 0 to 1. */
-export const lightAdded = (blend, code, ground) => ADDED[blend](code, ground);
-
-// The grounds for which pictures are made. A brighter one is as good as the last: there a page has no more to add.
-const GROUNDS = [0, .15, .3, .5, .75], BRIGHTEST = GROUNDS.at(-1);
+// What adds light, and how much of its codes a page adds over a ground.
+const ADDS = {'add-accumulate':() => 1, 'add-preserve':() => 1, screen:ground => 1 - ground};
+// Over a brighter ground a page has hardly more to add. Which ground there is, is told too roughly to add nothing.
+const BRIGHTEST = .75;
 // A larger picture is added as it is, as told in dots.
 const LARGEST = 1024 * 1024;
-const tables = new Map();
-/** The same function in steps, for what has many colours. `dots` takes the product of a colour and its alpha, over 16. */
-function tablesOf(blend, ground) {
-  const key = [blend, ground].join();
-  let made = tables.get(key);
+// A tint below this shows nothing.
+const FAINT = 1 / 1024;
+
+const parts = [];
+/** How much of a glow's light, and how much of light as strong as its codes, a page adds with a part of the codes. */
+function partsOf(part, ground) {
+  const key = Math.round(255 * part) << 6 | Math.round(64 * ground);
+  let made = parts[key];
   if (made === undefined) {
-    const steps = (count, valueOf) => Float32Array.from({length:count + 1}, (_, i) => valueOf(i / count));
-    const added = code => ADDED[blend](code, ground), part = code => added(code / 2) / added(.5);
-    const dots = Uint8Array.from(steps(255 * 255 >> 4, value => 255 * toCode(added(value))), Math.round);
-    // What is left of the light when a page adds a part of its code, and a part of a colour.
-    tables.set(key, made = {dots, code:steps(1023, toCode), light:steps(1023, added), part:steps(1023, part), tint:steps(1023, value => part(toCode(value)))});
+    // Up to the code with which a page reaches white, and at half of it, the two are what the page adds.
+    const under = (key & 63) / 64, opacity = (key >> 6) / 255, most = Math.min(1, (1 - under) / opacity), half = most / 2;
+    const all = lightAdded(opacity * most, under), some = lightAdded(opacity * half, under);
+    const light = Math.max(0, Math.min(1, (some - all / 2) / (toLight(half) - toLight(most) / 2)));
+    parts[key] = made = [light, Math.max(0, (some - light * toLight(half)) / half)];
   }
   return made;
 }
-const at = (table, value) => table[Math.round(value * 1023)];
+
+const steps = valueOf => Float32Array.from({length:1024}, (_, i) => valueOf(i / 1023));
+const CODES = steps(toCode), LIGHTS = steps(toLight), at = (table, value) => table[Math.round(1023 * value)];
+// The codes of the dots of the two pictures, by the product of a colour and its alpha over 16.
+const dots = [value => value, toCode].map(codeOf =>
+  Uint8Array.from({length:(255 * 255 >> 4) + 1}, (_, i) => Math.round(255 * codeOf(16 * i / (255 * 255)))));
 
 /** What `make` gives for an object and a key, once. */
 function once(all, object, key, make) {
@@ -43,49 +50,84 @@ function once(all, object, key, make) {
   if (!made.has(key)) made.set(key, make());
   return made.get(key);
 }
-
 const pictures = new WeakMap(), meshes = new WeakMap();
-/** A part of a picture with the light that it adds over black, since nothing is seen through light. */
-function pictureOf(image, {x, y, width, height}, blend, ground) {
-  return once(pictures, image, [blend, ground, x, y, width, height].join(), () => {
-    const from = dotsOf(image), pixels = new Uint8Array(4 * width * height), {dots} = tablesOf(blend, ground);
+/** A part of a picture as one of the two, over black, since nothing is seen through light. */
+function pictureOf(image, {x, y, width, height}, which) {
+  return once(pictures, image, [which, x, y, width, height].join(), () => {
+    const from = dotsOf(image), pixels = new Uint8Array(4 * width * height), codes = dots[which];
     for (let row = 0, to = 0; row < height; row++) {
       for (let i = 4 * ((y + row) * image.width + x), end = i + 4 * width; i < end; i += 4, to += 4) {
         const alpha = from[i + 3];
         if (alpha === 0) continue;
-        pixels[to] = dots[from[i] * alpha >> 4];
-        pixels[to + 1] = dots[from[i + 1] * alpha >> 4];
-        pixels[to + 2] = dots[from[i + 2] * alpha >> 4];
+        pixels[to] = codes[from[i] * alpha >> 4];
+        pixels[to + 1] = codes[from[i + 1] * alpha >> 4];
+        pixels[to + 2] = codes[from[i + 2] * alpha >> 4];
         pixels[to + 3] = 255;
       }
     }
     return createImageData2D({width, height, pixels});
   });
 }
-/** A mesh whose corners tell how much light of a picture they add. */
-function tintedMesh(mesh, blend, ground) {
-  const {lightColors:colors} = mesh;
-  if (colors.every(value => value === 1)) return mesh;
-  return once(meshes, mesh, [blend, ground].join(), () => {
-    const {tint, part} = tablesOf(blend, ground);
-    return {...mesh, lightColors:Float32Array.from(colors, (value, i) => at(i % 4 === 3 ? part : tint, value))};
+/** A mesh whose corners add the light of one of the two. */
+function meshOf(mesh, which) {
+  if (mesh.lightColors.every(value => value === 1)) return mesh;
+  return once(meshes, mesh, which, () => {
+    const cut = finer(mesh), {lightColors:colors} = cut, lightColors = new Float32Array(colors.length).fill(1);
+    for (let i = 0; i < colors.length; i++) if (i % 4 < 3) {
+      const code = at(CODES, colors[i]) * colors[i - i % 4 + 3];
+      lightColors[i] = which === 0 ? at(LIGHTS, code) : code;
+    }
+    return {...cut, lightColors};
   });
 }
-/** A mesh whose corners tell how much light their own colours add, and how much of each code that is, as `strengthOf`. */
-function plainMesh(mesh, blend, ground) {
-  return once(meshes, mesh, ['plain', blend, ground].join(), () => {
-    const {lightColors:colors} = mesh, lightColors = new Float32Array(colors.length).fill(1), {code, light} = tablesOf(blend, ground);
-    const sum = [0, 0, 0], squares = [0, 0, 0];
-    for (let i = 0; i < colors.length; i++) {
-      const channel = i % 4;
-      if (channel === 3) continue;
-      const added = at(code, colors[i]) * colors[i - channel + 3];
-      lightColors[i] = at(light, added);
-      sum[channel] += added;
-      squares[channel] += added ** 2;
+
+// How far apart the opacities of two corners may be, and the way in units along which a change is seen as it goes. Over
+// a shorter one, as at the soft edge of a shape, only its two ends are.
+const APART = .125, SEEN = 4;
+const edge = (a, b) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
+/**
+ * A mesh with more corners between those whose opacities are far apart. A player draws a line between two corners, and
+ * what looks there as it does in a page is a curve. An edge is cut the same way in both triangles that have it.
+ */
+export function finer(mesh) {
+  const {positions:p, uvs, lightColors, darkColors, indices} = mesh, whole = new Set();
+  let isSeen = false;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+    const u = lightColors[4 * b + 3] - lightColors[4 * a + 3], v = lightColors[4 * c + 3] - lightColors[4 * a + 3];
+    const change = Math.max(Math.abs(u), Math.abs(v), Math.abs(u - v));
+    if (change <= APART) continue;
+    const x = p[2 * b] - p[2 * a], y = p[2 * b + 1] - p[2 * a + 1], s = p[2 * c] - p[2 * a], t = p[2 * c + 1] - p[2 * a + 1];
+    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) isSeen = true;
+    else whole.add(edge(a, b)).add(edge(b, c)).add(edge(c, a));
+  }
+  if (!isSeen) return mesh;
+  const lanes = [[p, 2], [uvs, 2], [lightColors, 4], ...(darkColors ? [[darkColors, 3]] : [])].map(([from, count]) => ({all:[...from], count}));
+  const light = lanes[2].all, middles = new Map(), order = [];
+  const apart = (a, b) => whole.has(edge(a, b)) ? 0 : Math.abs(light[4 * a + 3] - light[4 * b + 3]);
+  let vertexCount = mesh.vertexCount;
+  function middle(a, b) {
+    const key = edge(a, b);
+    if (!middles.has(key)) {
+      for (const {all, count} of lanes) for (let i = 0; i < count; i++) all.push((all[a * count + i] + all[b * count + i]) / 2);
+      middles.set(key, vertexCount++);
     }
-    return {mesh:{...mesh, lightColors}, strength:squares.map((value, i) => value / sum[i])};
-  });
+    return middles.get(key);
+  }
+  function cut(a, b, c) {
+    const most = Math.max(apart(a, b), apart(b, c), apart(c, a));
+    if (most <= APART) order.push(a, b, c);
+    else if (apart(a, b) < most) cut(b, c, a);
+    else {
+      const between = middle(a, b);
+      cut(a, between, c);
+      cut(between, b, c);
+    }
+  }
+  for (let i = 0; i < indices.length; i += 3) cut(indices[i], indices[i + 1], indices[i + 2]);
+  const [positions, textures, lights, darks] = lanes.map(({all}) => Float32Array.from(all));
+  return {...mesh, vertexCount, indexCount:order.length, triangleCount:order.length / 3, positions, uvs:textures, lightColors:lights,
+    ...(darks && {darkColors:darks}), indices:Uint32Array.from(order)};
 }
 
 /**
@@ -96,14 +138,14 @@ export function wingGlow() {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
   const made = new WeakMap();
   let last, result, hasRoom = true;
-  function glow(frame, authored = frame) {
+  function glow(frame, authored) {
     if (frame === last) return result;
     last = result = frame;
-    const adds = ({materialIndex}) => materialIndex !== undefined && ADDED[frame.materials[materialIndex].blend] !== undefined;
-    const final = hasRoom && frame.outputAlpha === 'opaque' && frame.materials.some(({blend}) => ADDED[blend] !== undefined)
+    const adds = ({materialIndex}) => materialIndex !== undefined && ADDS[frame.materials[materialIndex].blend] !== undefined;
+    const final = hasRoom && frame.outputAlpha === 'opaque' && frame.materials.some(({blend}) => ADDS[blend] !== undefined)
       ? frame.commands.findLastIndex(adds) : -1;
     if (final < 0) return frame;
-    const next = {...frame}, places = new Map(), stage = groundOf(authored, toCode);
+    const next = {...frame, commands:[]}, places = new Map(), stage = groundOf(authored, toCode);
     /** Where an entry is in a table of this frame. What was not captured with the frame is put at the end. */
     function place(table, key, entry) {
       if (!places.has(key)) {
@@ -112,67 +154,78 @@ export function wingGlow() {
       }
       return places.get(key);
     }
-    let groups = 0;
-    next.commands = frame.commands.map((command, i) => {
-      if (i > final) return command;
-      const {kind, reason, opacity, materialIndex, regionIndex, geometryIndex} = command;
-      if (kind === 'barrier') {
-        groups += (reason === 'effect-enter') - (reason === 'effect-exit');
-        return command;
+    /** One of the draws that a glow becomes, with this tint. */
+    function drawn(command, index, material, light, look) {
+      const all = made.get(command) ?? [], kept = all[index];
+      made.set(command, all);
+      const same = kept !== undefined && kept.source === material && kept.material.light.every((value, channel) => value === light[channel]);
+      const tinted = same ? kept.material : Object.freeze({...material, blend:'add-accumulate', light:Object.freeze(light)});
+      look = {...look, opacity:1, materialIndex:place('materials', tinted, tinted)};
+      if (!same || Object.keys(look).some(key => kept.command[key] !== look[key]))
+        all[index] = {source:material, material:tinted, command:{...command, ...look}};
+      return all[index].command;
+    }
+    // The second pictures of glows that follow each other come after the first ones, so that draws of one picture stay together.
+    let groups = 0, second = [];
+    frame.commands.forEach((command, i) => {
+      const {kind, reason, opacity, materialIndex, regionIndex, geometryIndex} = command, material = frame.materials[materialIndex];
+      const part = kind === 'barrier' ? undefined : ADDS[material.blend];
+      if (part === undefined || i > final) {
+        next.commands.push(...second, command);
+        second = [];
+        if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
+        else if (i < final && material.blend === 'normal') stage.cover(authored.commands[i]);
+        return;
       }
-      const material = frame.materials[materialIndex], {blend, samplingDomain, dark} = material;
-      if (blend === 'normal') stage.cover(authored.commands[i]);
+      const {samplingDomain, light, dark} = material, region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
+      const box = samplingDomain === 'page' ? {x:0, y:0, width:page?.source.width, height:page?.source.height} : region?.packed;
       // In the group of an effect there is nothing under a glow yet. It covers like any picture.
-      if (groups > 0 || opacity === 0 || ADDED[blend] === undefined || dark.some(value => value !== 0)) return command;
-      const ground = stage.under(command).map(code => Math.min(BRIGHTEST, code)), brightest = Math.max(...ground);
-      const like = GROUNDS.find(code => code >= brightest - .01), {tint, part} = tablesOf(blend, like);
-      const look = {opacity:1};
-      let {light} = material, mesh, strength;
+      if (groups > 0 || opacity === 0 || dark.some(value => value !== 0) ||
+          (region && page.builtin === undefined && (!isImageData2D(page.source) || box.width * box.height > LARGEST))) {
+        next.commands.push(command);
+        return;
+      }
+      const ground = stage.under(command).map(code => Math.min(BRIGHTEST, code));
+      const opacities = ground.map((under, channel) => opacity * light[3] * toCode(light[channel]) * part(under));
       if (kind === 'rect') {
-        const {fillColor, fillAlpha} = command;
-        look.fillAlpha = 1;
-        look.fillColor = [16, 8, 0].reduce((sum, shift, channel) => sum +
-          (Math.round(255 * toCode(ADDED[blend]((fillColor >>> shift & 255) / 255 * fillAlpha * opacity, ground[channel]))) << shift), 0);
-      } else {
-        const region = frame.regions[regionIndex], {source, builtin} = frame.pages[region.pageIndex];
-        if (builtin === undefined) {
-          if (!isImageData2D(source)) return command;
-          const isWhole = samplingDomain === 'page', box = isWhole ? {x:0, y:0, width:source.width, height:source.height} : region.packed;
-          if (box.width * box.height > LARGEST) return command;
-          const picture = pictureOf(source, box, blend, like), pageIndex = place('pages', picture, {source:picture});
-          look.regionIndex = place('regions', [regionIndex, blend, like, isWhole].join(),
-            {...region, pageIndex, ...(!isWhole && {packed:{x:0, y:0, width:box.width, height:box.height}})});
-          strength = strengthOf(source, box);
+        const {fillColor, fillAlpha} = command, code = channel => (fillColor >>> 16 - 8 * channel & 255) / 255 * fillAlpha;
+        const color = ground.reduce((sum, under, channel) => sum << 8 | Math.round(255 * toCode(lightAdded(code(channel) * opacities[channel], under))), 0);
+        next.commands.push(drawn(command, 0, material, [1, 1, 1, 1], {fillColor:color, fillAlpha:1}));
+        return;
+      }
+      const shares = ground.map((under, channel) => partsOf(opacities[channel], under));
+      let index = 0;
+      for (const which of [0, 1]) {
+        const tints = shares.map(share => share[which]), most = Math.max(...tints);
+        if (most < FAINT) continue;
+        const look = {regionIndex};
+        if (page.builtin === undefined) {
+          const picture = pictureOf(page.source, box, which), pageIndex = place('pages', picture, {source:picture});
+          look.regionIndex = place('regions', [regionIndex, which, samplingDomain].join(),
+            {...region, pageIndex, ...(samplingDomain !== 'page' && {packed:{x:0, y:0, width:box.width, height:box.height}})});
         }
         if (kind === 'mesh') {
-          const authoredMesh = frame.geometries[geometryIndex];
-          if (builtin === undefined) mesh = tintedMesh(authoredMesh, blend, like);
-          else ({mesh, strength} = plainMesh(authoredMesh, blend, like));
-          if (mesh !== authoredMesh) look.geometryIndex = place('geometries', mesh, mesh);
+          const mesh = frame.geometries[geometryIndex], lit = meshOf(mesh, which);
+          look.geometryIndex = lit === mesh ? geometryIndex : place('geometries', lit, lit);
         }
-        light = light.map((value, channel) => {
-          if (channel === 3) return at(part, value);
-          // Of a code that it does not add, nothing is to be made up.
-          const code = strength[channel] || .5;
-          return at(tint, value) * Math.min(1, ADDED[blend](code * opacity, ground[channel]) / ADDED[blend](code, like));
-        });
+        // A tint goes up to all of a picture. More of it is drawn twice.
+        const times = Math.ceil(most);
+        for (let i = 0; i < times; i++) (which === 0 ? next.commands : second).push(
+          drawn(command, index++, material, [...tints.map(tint => tint / times), 1], look));
       }
-      let kept = made.get(command);
-      const same = kept !== undefined && kept.source === material && kept.material.light.every((value, channel) => value === light[channel]);
-      const tinted = same ? kept.material : light === material.light ? material : Object.freeze({...material, light:Object.freeze(light)});
-      look.materialIndex = tinted === material ? materialIndex : place('materials', tinted, tinted);
-      if (!same || kept.mesh !== mesh || Object.keys(look).some(key => kept.command[key] !== look[key]))
-        made.set(command, kept = {source:material, material:tinted, mesh, command:{...command, ...look}});
-      return kept.command;
     });
+    next.commands.push(...second);
     return result = next;
   }
-  /** From now on a glow is added as it is. Tells whether that needs fewer pictures than before. */
-  glow.leave = () => {
-    const had = hasRoom;
-    hasRoom = false;
-    last = undefined;
-    return had;
+  /**
+   * Adds the light of the last frame as it is, and of every other where there is no room for its pictures. Tells whether
+   * a frame that was refused with this code holds less without.
+   */
+  glow.leave = code => {
+    if (result === last || (code !== 'FRAME_IMAGE_BUDGET' && code !== 'FRAME_BUDGET_EXCEEDED')) return false;
+    if (code === 'FRAME_IMAGE_BUDGET') hasRoom = false;
+    result = last;
+    return true;
   };
   return glow;
 }

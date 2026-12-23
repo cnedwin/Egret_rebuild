@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {copyImageData2DPixels} from '@egret/engine';
-import {design,encode,fixture} from './wing-session.fixture.mjs';
+import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {opacityInLight} from './wing-blend.mjs';
 
 const toLight = code => code <= .04045 ? code/12.92 : ((code+.055)/1.055)**2.4;
@@ -23,9 +23,10 @@ async function open(build,options={}) {
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
     await play({...design,...options,setup:game=>build({game,egret})});
   });
+  draws(host);
   const session = await start();
   let tick = 0;
-  return {session,frame(){elapse(20);encode(session,++tick);return session.capture(tick);},async [Symbol.asyncDispose](){await session.close();}};
+  return {session,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},async [Symbol.asyncDispose](){await session.close();}};
 }
 /** A shape that a game draws, on the stage. */
 function shape({game,egret},draw) {
@@ -93,6 +94,41 @@ test('the corners of a shape that cover nothing or all stay, and those between a
   assert.equal(mesh(view.frame()),mesh(frame));
   made.visible = false;
   assert.equal(opacities(view.frame()).length,2);
+});
+
+test('a gradient looks in a player as in a page all along it, and not at its two ends only',async()=>{
+  const wide = 256, codeOf = {fades:0,glows:1};
+  for (const [kind,code] of Object.entries(codeOf)) for (const blendSpace of ['srgb','linear']) {
+    await using view = await open(scene=>{
+      const across = new scene.egret.Matrix();
+      across.createGradientBox(wide,100,0,0,0);
+      shape(scene,graphics=>graphics.beginFill(0x405068).drawRect(0,0,320,200).endFill());
+      const made = shape(scene,graphics=>graphics.beginGradientFill('linear',[code*0xffffff,code*0xffffff],[0,.8],[0,255],across).drawRect(0,0,wide,100).endFill());
+      if (kind==='glows') made.sharedMaterial = scene.egret.createSharedMaterial2D({blend:'add-accumulate'});
+    },{blendSpace});
+    // What a shape is drawn over is known once it comes again.
+    view.frame();
+    const {commands,materials,geometries} = view.frame();
+    const shown = (x,y)=>{
+      let light = toLight(0x50/255);
+      for (const {kind,geometryIndex,materialIndex,opacity} of commands) if (kind==='mesh') {
+        const {positions:p,indices,lightColors} = geometries[geometryIndex], {blend,light:tint} = materials[materialIndex];
+        for (let i=0;i<indices.length;i+=3) {
+          const [a,b,c] = indices.slice(i,i+3), area = (p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]);
+          const u = ((p[2*b]-x)*(p[2*c+1]-y)-(p[2*c]-x)*(p[2*b+1]-y))/area, v = ((p[2*c]-x)*(p[2*a+1]-y)-(p[2*a]-x)*(p[2*c+1]-y))/area;
+          if (Math.min(u,v,1-u-v)<0) continue;
+          const [green,alpha] = [1,3].map(j=>u*lightColors[4*a+j]+v*lightColors[4*b+j]+(1-u-v)*lightColors[4*c+j]);
+          light = blend==='normal' ? green*alpha*opacity+light*(1-alpha*opacity) : light+green*tint[1]*alpha*opacity;
+        }
+      }
+      return 255*toCode(Math.min(1,light));
+    };
+    const off = Math.max(...Array.from({length:60},(_,i)=>{
+      const x = 4.2*i+1.3, alpha = .8*x/wide, page = kind==='glows' ? Math.min(255,0x50+255*alpha) : 0x50*(1-alpha);
+      return Math.abs(shown(x,40.7)-page);
+    }));
+    assert.ok(blendSpace==='srgb' ? off<8 : off>15,[kind,blendSpace,off].join());
+  }
 });
 
 test('a picture that is half there, and the soft dots of one, get the opacity for linear light',async()=>{

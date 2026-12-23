@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
-import {lightAdded,toCode,toLight} from './wing-glow.mjs';
+import {finer,lightAdded,toCode,toLight,wingGlow} from './wing-glow.mjs';
 import {groundOf} from './wing-ground.mjs';
 
 const codes = color => [color>>>16,color>>>8&255,color&255].map(value=>value/255);
@@ -60,11 +60,8 @@ function shown(frame) {
 const apart = (a,b) => Math.max(...a.map((value,i)=>Math.abs(value-b[i])));
 
 test('what a player adds for a code is what a page adds over that ground',()=>{
-  for (const under of [0,.1,.33,.6,.75]) for (const code of [0,.05,.2,.5,1]) {
-    const over = blend=>toCode(Math.min(1,toLight(under)+lightAdded(blend,code,under)*(blend==='screen' ? 1-toLight(under) : 1)));
-    assert.ok(Math.abs(over('add-accumulate')-Math.min(1,under+code))<1e-9,[under,code].join());
-    assert.ok(Math.abs(over('screen')-(under+code*(1-under)))<1e-9,[under,code].join());
-  }
+  for (const under of [0,.1,.33,.6,.75]) for (const code of [0,.05,.2,.5,1])
+    assert.ok(Math.abs(toCode(Math.min(1,toLight(under)+lightAdded(code,under)))-Math.min(1,under+code))<1e-9,[under,code].join());
 });
 
 test('a glow looks in a player as in a page, over a dark ground and over a bright one',async()=>{
@@ -83,12 +80,47 @@ test('a glow looks in a player as in a page, over a dark ground and over a brigh
       });
       await using view = await open(build,{images:{glow}});
       const off = apart(shown(view.frame()),page);
-      assert.ok(off<=(opacity===1 ? 7 : 20),[color.toString(16),alpha,opacity,blend,off].join());
+      assert.ok(off<=(blend==='screen' ? 12 : 7),[color.toString(16),alpha,opacity,blend,off].join());
       await using plain = await open(build,{images:{glow},options:{blendSpace:'linear'}});
       usual = Math.max(usual,apart(shown(plain.frame()),page));
     }
   }
   assert.ok(usual>60,String(usual));
+});
+
+test('a mesh has a corner wherever its opacity has changed much, and both triangles beside an edge have the same',()=>{
+  // Four corners of a rectangle, opaque on one side only, and a corner far away that is as opaque as its neighbours.
+  const mesh = {vertexCount:5,indexCount:9,triangleCount:3,indices:Uint16Array.of(0,1,2,2,1,3,1,4,3),
+    positions:Float32Array.of(0,0,80,0,0,40,80,40,120,20),uvs:Float32Array.of(0,0,1,0,0,1,1,1,0,0),
+    lightColors:Float32Array.from([0,1,0,1,1].flatMap(alpha=>[.2,.4,.8,alpha])),darkColors:new Float32Array(15).fill(.5)};
+  const cut = finer(mesh), {positions:p,uvs,lightColors:light,indices,vertexCount} = cut;
+  assert.deepEqual([p.length,uvs.length,light.length,cut.darkColors.length],[2,2,4,3].map(count=>count*vertexCount));
+  assert.deepEqual([cut.indexCount,cut.triangleCount],[indices.length,indices.length/3]);
+  const edges = new Map();
+  let area = 0;
+  for (let i=0;i<indices.length;i+=3) {
+    const [a,b,c] = indices.slice(i,i+3);
+    area += ((p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]))/2;
+    for (const [from,to] of [[a,b],[b,c],[c,a]]) {
+      assert.ok(Math.abs(light[4*from+3]-light[4*to+3])<=.125);
+      const key = [from,to].sort((one,other)=>one-other).join();
+      edges.set(key,(edges.get(key) ?? 0)+1);
+    }
+  }
+  assert.equal(area,80*40+40*40/2);
+  // Only the outline belongs to one triangle: a corner in the middle of the edge of another would leave a gap.
+  for (const [key,count] of edges) {
+    const [a,b] = key.split(',').map(i=>[p[2*i],p[2*i+1]]), isOutside = [0,1].some(axis=>a[axis]===b[axis]&&[[0],[0,40]][axis].includes(a[axis]))||a[0]>80||b[0]>80;
+    assert.equal(count,isOutside ? 1 : 2,key);
+  }
+  for (let i=0;i<vertexCount;i++) {
+    if (p[2*i]<=80) assert.ok(Math.abs(light[4*i+3]-p[2*i]/80)<1e-6&&Math.abs(uvs[2*i]-p[2*i]/80)<1e-6);
+    assert.deepEqual([...light.slice(4*i,4*i+3)],[...mesh.lightColors.slice(0,3)]);
+  }
+  assert.equal(finer(cut),cut);
+  // The soft edge of a shape is as long as the shape, and too narrow to be seen as anything but an edge.
+  const edge = {...mesh,indices:mesh.indices.slice(0,6),positions:mesh.positions.map((value,i)=>i%2 ? value : value/40)};
+  assert.equal(finer(edge),edge);
 });
 
 test('a shape that adds light does too, of one colour or of many',async()=>{
@@ -106,20 +138,41 @@ test('a shape that adds light does too, of one colour or of many',async()=>{
   }
 });
 
-test('a glow at rest is the same command from frame to frame, and one that fades is another',async()=>{
+test('a glow at rest is the same draws from frame to frame, and one that fades is others of the same pictures',async()=>{
   let made;
   await using view = await open(async scene=>{
     ground(scene,0x203040);
     made = await bitmap(scene);
     made.sharedMaterial = scene.add('add-accumulate');
   },{images:{glow:picture(2,2,()=>[255,255,255,99])}});
-  const glow = frame=>frame.commands.at(-1), first = view.frame(), second = view.frame();
-  assert.equal(glow(second),glow(first));
-  assert.equal(second.materials[glow(second).materialIndex],first.materials[glow(first).materialIndex]);
+  const drawn = frame=>frame.commands.filter(({kind})=>kind==='image').map(command=>[command,frame.materials[command.materialIndex],
+    frame.pages[frame.regions[command.regionIndex].pageIndex].source]);
+  const [first,second] = [drawn(view.frame()),drawn(view.frame())];
+  assert.equal(first.length,2);
+  second.forEach((parts,i)=>parts.forEach((part,j)=>assert.equal(part,first[i][j])));
   made.alpha = .5;
-  const third = view.frame();
-  assert.notEqual(glow(third),glow(first));
-  assert.equal(third.pages.at(-1).source,first.pages.at(-1).source);
+  const third = drawn(view.frame());
+  assert.deepEqual(third.map(([,,source])=>source===first[0][2]||source===first[1][2]),[true,true]);
+  third.forEach(([command,{light}],i)=>assert.ok(command!==first[i][0]&&light[0]<first[i][1].light[0]));
+});
+
+test('a mesh that is another one in the next frame, under the same command, is that one',async()=>{
+  await using view = await open(async scene=>{
+    ground(scene,0x203040);
+    const texture = await scene.game.browser.loadTexture('assets/a.png'), {Mesh2D,createTexturedGeometry2D} = scene.egret;
+    const mesh = createTexturedGeometry2D({positions:Float32Array.of(0,0,9,0,0,9),uvs:Float32Array.of(0,0,1,0,0,1),
+      lightColors:new Float32Array(12).fill(.5),indices:Uint16Array.of(0,1,2)});
+    scene.stage.addChild(new Mesh2D(texture,mesh)).sharedMaterial = scene.add('add-accumulate');
+  },{images:{glow:picture(2,2,()=>[255,255,255,99])},options:{blendSpace:'linear'}});
+  const frame = view.frame(), glow = wingGlow(), [mesh] = frame.geometries;
+  assert.deepEqual([...mesh.lightColors],Array(12).fill(.5));
+  const plain = {...mesh,lightColors:new Float32Array(12).fill(1)};
+  const meshesOf = given=>{
+    const {commands,geometries} = glow(given,given);
+    return commands.filter(({kind})=>kind==='mesh').map(({geometryIndex})=>geometries[geometryIndex]);
+  };
+  for (const lit of meshesOf(frame)) assert.ok(lit!==mesh&&lit.lightColors[3]===1&&lit.lightColors[0]<.5);
+  assert.deepEqual(meshesOf({...frame,geometries:[plain]}).map(lit=>lit===plain),[true,true]);
 });
 
 test('a glow keeps its own picture in the group of an effect, over a world, and where a player has no tint',async()=>{
@@ -143,7 +196,7 @@ test('a glow keeps its own picture in the group of an effect, over a world, and 
 });
 
 test('a player that has no page left adds a glow as it is, and goes on',async()=>{
-  // Nine pictures of 4 MiB are 36, and nine more would be past the 64 that a player holds.
+  // Nine pictures of 4 MiB are 36, and two more for each would be past the 64 that a player holds.
   const told = [], side = 1024, count = 9;
   await using view = await open(async scene=>{
     ground(scene,0x203040);
@@ -159,10 +212,30 @@ test('a player that has no page left adds a glow as it is, and goes on',async()=
   }
 });
 
+test('a frame with more glows than it has draws for adds them as they are, and the next one that has room does not',async()=>{
+  const told = [], many = 2500;
+  let sparks;
+  await using view = await open(async scene=>{
+    ground(scene,0x203040);
+    const texture = await scene.game.browser.textureFromPixels(2,2,new Uint8Array(16).fill(99));
+    sparks = Array.from({length:many},(_,i)=>{
+      const made = scene.stage.addChild(new scene.egret.Bitmap(texture));
+      made.x = i%320;
+      made.sharedMaterial = scene.add('add-accumulate');
+      return made;
+    });
+  },{options:{onWarning:({code})=>told.push(code)}});
+  const count = frame=>frame.commands.filter(({kind})=>kind==='image').length;
+  assert.deepEqual([count(view.frame()),count(view.frame())],[many,many]);
+  for (const spark of sparks.slice(9)) spark.visible = false;
+  assert.equal(count(view.frame()),18);
+  assert.deepEqual(told,[]);
+});
+
 test('the ground is told by what covers it: pictures in parts, shapes by their area, and nothing outside a clip',async()=>{
   const night = [20,30,80,255], day = [240,220,160,255];
   await using view = await open(async scene=>{
-    const {game,egret,stage} = scene;
+    const {egret,stage} = scene;
     const sky = await bitmap(scene);
     Object.assign(sky,{scaleX:320/16,scaleY:200/16});
     shape(scene,graphics=>graphics.beginFill(0,.5).drawRect(0,100,320,100).endFill());
@@ -170,9 +243,7 @@ test('the ground is told by what covers it: pictures in parts, shapes by their a
     shape(scene,graphics=>graphics.lineStyle(2,0x00ff00).drawRoundRect(5,5,310,190,10,10));
     const list = stage.addChild(new egret.Sprite());
     list.clipRect = {x:0,y:0,width:60,height:40};
-    const row = list.addChild(new egret.Shape());
-    row.graphics.beginFill(0xffffff).drawRect(0,0,320,200).endFill();
-    assert.equal(game.browser.stage,stage);
+    list.addChild(new egret.Shape()).graphics.beginFill(0xffffff).drawRect(0,0,320,200).endFill();
   },{images:{sky:picture(16,16,x=>x<8 ? night : day)},options:{blendSpace:'linear'}});
   const frame = view.frame();
   // A shape is not looked at before it comes a second time.

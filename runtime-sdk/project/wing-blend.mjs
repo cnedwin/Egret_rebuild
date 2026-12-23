@@ -6,7 +6,7 @@
 // and for others about as near as one opacity comes over all of them.
 import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
-import {toCode, toLight, wingGlow} from './wing-glow.mjs';
+import {finer, toCode, toLight, wingGlow} from './wing-glow.mjs';
 import {brightnessOf} from './wing-ground.mjs';
 
 /** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark under it. */
@@ -20,7 +20,7 @@ const meshes = new WeakMap();
 function lit(mesh) {
   let found = meshes.get(mesh);
   if (found === undefined) {
-    const {lightColors:colors, vertexCount} = mesh;
+    const cut = finer(mesh), {lightColors:colors, vertexCount} = cut;
     let copy, most = 0, main = 0, mean = 0, red, green, blue;
     for (let i = 0; i < 4 * vertexCount; i += 4) {
       const opacity = colors[i + 3];
@@ -32,7 +32,7 @@ function lit(mesh) {
       if (opacity > most) [most, main] = [opacity, mean];
       if (opacity < 1) (copy ??= colors.slice())[i + 3] = opacityInLight(mean, opacity);
     }
-    meshes.set(mesh, found = {mesh:copy === undefined ? mesh : {...mesh, lightColors:copy}, most, main});
+    meshes.set(mesh, found = {mesh:copy === undefined ? mesh : {...cut, lightColors:copy}, most, main});
   }
   return found;
 }
@@ -66,11 +66,12 @@ function softened(page) {
 
 /**
  * Makes the frames of a game look in a player as they do in a page that mixes colours by their codes. `pages` does so
- * for its pictures. Light that is added needs more pictures: `leave` does without, and tells whether there were any.
+ * for its pictures. Light that is added takes a player that draws tints, and more pictures and draws: `leave` does without
+ * them in a frame that was refused, and tells whether there were any.
  */
-export function wingBlend() {
+export function wingBlend(hasTints) {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
-  const made = new WeakMap(), glow = wingGlow();
+  const made = new WeakMap(), glow = hasTints ? wingGlow() : Object.assign(frame => frame, {leave:() => false});
   let last, result, lastPages, givenPages;
   function again(command, mesh, lookOf) {
     let kept = made.get(command);
