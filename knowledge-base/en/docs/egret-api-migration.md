@@ -49,7 +49,7 @@ Five things change in every file. Knowing them saves most of the guessing.
 | `touchEnabled`, `touchChildren` | The same names | A touch enabled object is hit on what it draws: its shapes' triangles, its rectangles, its bitmap's rectangle. `hitArea`, when set, is used instead |
 | `hitTestPoint` | `stage.hitTest(x, y)` | |
 | `localToGlobal`, `globalToLocal` | The same names | They return `{ x, y }` |
-| `egret.Point`, `egret.Rectangle`, `egret.Matrix` | `Point`, `Rectangle`, `Matrix` from `@egret/engine` | Their methods as before: `clone`, `distance`, `polar`, `contains`, `intersection`, `union`, `concat`, `invert`, `rotate`, `transformPoint`, `createGradientBox` and the rest. Angles in radians. Each is also a plain object the engine takes, `{ x, y }`, `{ x, y, width, height }` or `{ a, b, c, d, tx, ty }`, so it can be passed where one is asked for |
+| `egret.Point`, `egret.Rectangle`, `egret.Matrix` | `Point`, `Rectangle`, `Matrix` from `@egret/engine` | Their methods as before: `clone`, `distance`, `polar`, `contains`, `intersection`, `union`, `concat`, `invert`, `rotate`, `transformPoint`, `createGradientBox` and the rest. Only `append` and `prepend` of a matrix have changed places: `append` now adds a change after the ones that are there, as `concat` does, and `prepend` adds it before them. Angles in radians. Each is also a plain object the engine takes, `{ x, y }`, `{ x, y, width, height }` or `{ a, b, c, d, tx, ty }`, so it can be passed where one is asked for |
 
 ## Drawing
 

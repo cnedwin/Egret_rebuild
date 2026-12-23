@@ -757,10 +757,28 @@ test('SK19 parts move each on their own track', async () =>
     a.x = 0;
     motion.play();
     pass(0.1);
+    // Held, it waits as long as it is left to, and then goes on from there.
+    motion.pause();
+    const held = a.x;
+    pass(3);
+    assert.deepEqual([a.x, b.alpha, motion.isPlaying, heard], [held, 0, true, []]);
+    motion.resume();
+    pass(0.1);
+    assert.ok(a.x > held && a.x < 100);
     motion.stop();
     const there = a.x;
     pass(0.6);
-    assert.deepEqual([a.x, heard], [there, []]);
+    motion.resume();
+    pass(0.6);
+    assert.deepEqual([a.x, heard, motion.isPlaying], [there, [], false]);
+    // What is held when its part goes ends with it, like all else.
+    motion.play();
+    pass(0.1);
+    motion.pause();
+    a.dispose();
+    motion.resume();
+    pass(1);
+    motion.stop();
   }));
 
 test('SK20 words are typed into what the game gives for it', async () => {

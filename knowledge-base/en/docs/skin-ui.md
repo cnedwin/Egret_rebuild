@@ -758,7 +758,7 @@ const badge = ui.picture({ in: root, x: 300, y: 200, picture: 'coin', anchor: [2
 void rise.play().then(() => console.log('done'));
 ```
 
-A step is `{ to, seconds, ease }`, or `{ to }` for a change at once, or `{ wait: seconds }`. `{ loop: true }` as the third thing of a track begins it again at its end. `stop()` holds everything where it is. `onEnd` comes when `play()` resolves.
+A step is `{ to, seconds, ease }`, or `{ to }` for a change at once, or `{ wait: seconds }`. `{ loop: true }` as the third thing of a track begins it again at its end. `pause()` holds everything where it is and `resume()` goes on from there; `stop()` ends it there. `onEnd` comes when `play()` resolves.
 
 A part that grows in a row or a column takes more room and pushes its neighbours away. Put it in a box of a fixed size to keep them where they are:
 
@@ -975,6 +975,7 @@ Drawing a frame costs more here than in EUI: a button with a picture and words i
 - Load the pictures of rows first, or give them a `width` and a `height`. A picture that is not there yet is 0 high, and what lies below it moves when it comes.
 - Make many changes at once in `box.together`.
 - Load small pictures in one call, so that they share a page.
+- Take pages that do not show off the stage: `box.removeChild(page)`, and `addChild` when their turn comes. What is only hidden is not drawn, and yet counts towards what [one frame holds](graphics.md).
 
 ## Not there yet
 

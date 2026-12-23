@@ -280,12 +280,12 @@ export class Matrix {
       this.tx * other.b + this.ty * other.d + other.ty
     );
   }
-  /** The same as `concat`. */
+  /** The same as `concat`. Egret 5's `append` added the change before the ones it had, as `prepend` does here. */
   public append(a: number, b: number, c: number, d: number, tx: number, ty: number): this {
     this.concat({ a, b, c, d, tx, ty });
     return this;
   }
-  /** Adds a change before this one's. */
+  /** Adds a change before this one's. Egret 5's `prepend` added it after them, as `append` and `concat` do here. */
   public prepend(a: number, b: number, c: number, d: number, tx: number, ty: number): this {
     const m = { a: this.a, b: this.b, c: this.c, d: this.d, tx: this.tx, ty: this.ty };
     this.setTo(a, b, c, d, tx, ty);

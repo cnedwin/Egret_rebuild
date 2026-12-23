@@ -233,6 +233,26 @@ test('Wing Play drives the original tap, gesture surface, scaled engine clock, a
   assert.throws(()=>game.capture(4),/closed/i);
 });
 
+test('a timer of whole frames comes with the last of them, however their seconds round',async()=>{
+  const lengths=[1/60,.05,.1,.4,.5,.6,.8,1], calls=new Map(lengths.map(seconds=>[seconds,[]])), beats=[];
+  let step=0;
+  const {open,elapse} = fixture('2d',async({play})=>{
+    await play({...design,setup(game) {
+      for (const seconds of lengths) game.after(seconds,()=>calls.get(seconds).push(step));
+      game.every(.1,()=>beats.push(step));
+    }});
+  });
+  const game=await open();
+  try {
+    while (step<62) {step++;elapse(1000/60);game.capture(step);}
+    assert.deepEqual([...calls.values()].map(steps=>steps.length),lengths.map(()=>1));
+    // The first capture only starts the clock of some hosts, so all are held to the shortest one.
+    const [first]=calls.get(1/60);
+    assert.deepEqual([...calls.values()].map(([at])=>at-first+1),lengths.map(seconds=>Math.round(seconds*60)));
+    assert.deepEqual(beats.map(at=>at-first+1),[6,12,18,24,30,36,42,48,54,60]);
+  } finally {await game.close();}
+});
+
 test('Wing shares eight packaged reads and frees chunk permits on early return and abort',async()=>{
   const controller = new AbortController();
   let live = 0, peak = 0, opens = 0;

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pages of which one is seen, tabs that turn them, and motions that a skin describes.
-import type { MotionEasing } from '@egret/engine';
+import type { Motion, MotionEasing } from '@egret/engine';
 import { SkinBox, type SkinBoxOptions } from './box.js';
 import type { SkinAmong, Skin } from './button.js';
 import { SkinList, type SkinListOptions, type SkinRowParts } from './list.js';
-import type { Move } from './moves.js';
 import type { SkinLayout } from './layout.js';
 import type { SkinPart, SkinPlace } from './part.js';
 import type { SkinUi } from './ui.js';
@@ -151,14 +150,22 @@ export class SkinMotion {
   onEnd: (() => void) | undefined;
   readonly #ui: SkinUi;
   readonly #tracks: readonly SkinMotionTrack[];
-  #running: Move[] = [];
+  #running: Pick<Motion<object>, 'pause' | 'resume' | 'stop'>[] = [];
   constructor(ui: SkinUi, tracks: readonly SkinMotionTrack[]) {
     this.#ui = ui;
     this.#tracks = tracks;
   }
-  /** Whether a part of it still moves. */
+  /** Whether a part of it still moves, or will once `resume` lets it. */
   get isPlaying(): boolean {
     return this.#running.length > 0;
+  }
+  /** Holds everything where it is until `resume`. */
+  pause(): void {
+    for (const motion of this.#running) motion.pause();
+  }
+  /** Goes on from where `pause` held it. */
+  resume(): void {
+    for (const motion of this.#running) motion.resume();
   }
   /** Runs all of it from the start; resolves when the last part has come to rest. */
   play(): Promise<void> {
@@ -187,7 +194,7 @@ export class SkinMotion {
       for (const motion of motions) motion.start();
     });
   }
-  /** Stops it where it is. */
+  /** Ends it where it is. */
   stop(): void {
     for (const motion of this.#running.splice(0)) motion.stop();
   }

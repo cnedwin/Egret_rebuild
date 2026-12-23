@@ -758,7 +758,7 @@ const badge = ui.picture({ in: root, x: 300, y: 200, picture: 'coin', anchor: [2
 void rise.play().then(() => console.log('放完了'));
 ```
 
-一步可以是 `{ to, seconds, ease }`；只有 `{ to }` 就立刻变成那样；`{ wait: 秒 }` 是等着。一轨的第三项写 `{ loop: true }`，走完从头再来。`stop()` 让一切停在原地，`onEnd` 和 `play()` 的结果同时到。
+一步可以是 `{ to, seconds, ease }`；只有 `{ to }` 就立刻变成那样；`{ wait: 秒 }` 是等着。一轨的第三项写 `{ loop: true }`，走完从头再来。`pause()` 让一切停在原地，`resume()` 从那里接着走；`stop()` 就此结束。`onEnd` 和 `play()` 的结果同时到。
 
 排成一行、一列的部件放大时会多占地方，把旁边的推开。不想推，就给它套一个大小固定的盒子：
 
@@ -975,6 +975,7 @@ gift.look('taken');
 - 行里的图先装好，或者给它写上 `width` 和 `height`。图没来时高度是 0，来了以后下面的东西要往下挪。
 - 一次改很多东西，用 `box.together`。
 - 小图放在一次 `load` 里，让它们合在一张大图上。
+- 不显示的页从舞台上取下来：`box.removeChild(页)`，轮到它再 `addChild`。只是藏起来的不会画，但仍算进[一帧的上限](graphics.md)。
 
 ## 还没有的
 

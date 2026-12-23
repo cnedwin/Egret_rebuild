@@ -42,11 +42,15 @@ export class Time {
     const engine = { createTween: (_: Scope, options: TweenOptions) => this.tween(options) } as unknown as Engine;
     return animate(engine, this.#game.scope, target);
   }
-  private tween({ durationSeconds, onUpdate, onComplete }: TweenOptions): { start(): void; dispose(): void } {
+  private tween({ durationSeconds, onUpdate, onComplete }: TweenOptions): {
+    start(): void;
+    pause(): void;
+    resume(): void;
+    dispose(): void;
+  } {
     let gone = 0,
       move: Move | undefined;
-    return {
-      start: () => {
+    const go = (): void => {
         move = this.follow(seconds => {
           gone += seconds;
           const isOver = gone >= durationSeconds;
@@ -55,8 +59,8 @@ export class Time {
           if (isOver) onComplete?.();
         });
       },
-      dispose: () => move?.stop()
-    };
+      hold = (): void => move?.stop();
+    return { start: go, pause: hold, resume: go, dispose: hold };
   }
   private step(seconds: number): void {
     // What begins in this frame moves from the next one on.

@@ -353,7 +353,7 @@ const WRITTEN: Readonly<Record<string, string>> = {
   FRAME_RENDER_FAILED:
     'The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids.',
   FRAME_BUDGET_EXCEEDED:
-    'The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles.',
+    'The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage.',
   FRAME_IMAGE_BUDGET:
     'The frame uses more images than it takes: 64 pages, 4,096 regions or 64 MiB of distinct pixels. Pack images into fewer atlases.',
   FRAME_EFFECT_BUDGET:

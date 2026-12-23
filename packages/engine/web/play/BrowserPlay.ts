@@ -664,7 +664,7 @@ export interface PlayGame {
   mix(a: number, b: number, t: number): number;
   /** Moves numbers of an object over time: `game.tween(s).to({ x: 100, alpha: 0 }, 0.3, 'quadOut')`. It starts by itself. */
   tween<T extends object>(target: T): PlayMotion<T>;
-  /** Calls a function once, after seconds of play. The function returned calls it off. */
+  /** Calls a function once, in the first step that ends after so many seconds of play. The function returned calls it off. */
   after(seconds: number, callback: () => void): () => void;
   /** A promise that resolves after seconds of play: `await game.wait(0.3)`. */
   wait(seconds: number): Promise<void>;
@@ -1944,6 +1944,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
    * of 8, which holds 192 calls of the shortest repeat; this guards a frame against a timer that would never end it.
    */
   const MOST_REPEATS_PER_STEP = 1000;
+  /** Seconds of steps round when they are added up, so three sixtieths of a second may come to a little less than 0.05. */
+  const ROUNDING = 1e-6;
   const timer = (seconds: number, callback: () => void, repeat: boolean): (() => void) => {
     if (!finite(seconds) || seconds < 0 || typeof callback !== 'function')
       throw invalid('a timer is a number of seconds, 0 or more, and a function');
@@ -2198,12 +2200,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
         timers = [];
         for (let index = 0; index < due.length; index++) {
           const entry = due[index]!;
-          for (let calls = 0; entry.live && entry.at <= time; calls++) {
+          for (let calls = 0; entry.live && entry.at <= time + ROUNDING; calls++) {
             if (entry.every <= 0) entry.live = false;
             else if (calls < MOST_REPEATS_PER_STEP) entry.at += entry.every;
             else {
               // More than a step should hold: the rest of the calls due now are left out, and the next comes in phase.
-              entry.at += Math.floor((time - entry.at) / entry.every + 1) * entry.every;
+              entry.at += Math.floor((time + ROUNDING - entry.at) / entry.every + 1) * entry.every;
               break;
             }
             entry.callback();

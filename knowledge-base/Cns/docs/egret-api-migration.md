@@ -49,7 +49,7 @@
 | `touchEnabled`、`touchChildren` | 名字相同 | 开启 touch 的对象按它画出的内容命中：形状的三角形、矩形、位图的矩形。设置了 `hitArea` 时改用 `hitArea` |
 | `hitTestPoint` | `stage.hitTest(x, y)` | |
 | `localToGlobal`、`globalToLocal` | 名字相同 | 返回 `{ x, y }` |
-| `egret.Point`、`egret.Rectangle`、`egret.Matrix` | `@egret/engine` 中的 `Point`、`Rectangle`、`Matrix` | 方法与以前相同：`clone`、`distance`、`polar`、`contains`、`intersection`、`union`、`concat`、`invert`、`rotate`、`transformPoint`、`createGradientBox` 等。角度用弧度。它们同时也是引擎接受的普通对象 `{ x, y }`、`{ x, y, width, height }` 或 `{ a, b, c, d, tx, ty }`，可以直接传入 |
+| `egret.Point`、`egret.Rectangle`、`egret.Matrix` | `@egret/engine` 中的 `Point`、`Rectangle`、`Matrix` | 方法与以前相同：`clone`、`distance`、`polar`、`contains`、`intersection`、`union`、`concat`、`invert`、`rotate`、`transformPoint`、`createGradientBox` 等。只有矩阵的 `append` 和 `prepend` 与以前对调了：现在 `append` 把变换加在已有变换之后，和 `concat` 一样；`prepend` 加在已有变换之前。角度用弧度。它们同时也是引擎接受的普通对象 `{ x, y }`、`{ x, y, width, height }` 或 `{ a, b, c, d, tx, ty }`，可以直接传入 |
 
 ## 绘图
 
