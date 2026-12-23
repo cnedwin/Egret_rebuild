@@ -45,6 +45,8 @@ const FILE_SECONDS = {
   // on Windows, phone preview 142 s and signed updates 76 s. These estimates only
   // distribute work. They do not change deadlines, assertions or which tests run.
   'replay-workbench.test.mjs': 110,
+  // The five Git workbench tests took 97 to 120 s on Windows in #940. Use the same scale as replay.
+  'git-workbench.test.mjs': 56,
   'douyin-panel.test.mjs': 66,
   'wing-e2e.test.mjs': 72,
   'studio-texture.test.mjs': 35,

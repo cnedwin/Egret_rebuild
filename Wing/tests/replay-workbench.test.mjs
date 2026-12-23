@@ -43,6 +43,39 @@ test('the workbench server reaps a slow child before reporting a startup deadlin
   }, /Wing test server startup timed out/);
 });
 
+// Keep the click deadline when the browser reports trusted input after acknowledging a command.
+// This is a binding-order unit test. The saved-moment test below checks real input in the browser.
+test('an acknowledged pause waits for its pointer events and still rejects a missing press', async t => {
+  let deliver;
+  const frame = {};
+  const page = {
+    mainFrame: () => frame,
+    exposeBinding: (_, callback) => {
+      deliver = callback;
+    },
+    addInitScript() {}
+  };
+  const input = await watchWorkbench(t, page);
+  const testId = 'btn-pause-resume';
+  const exercise = types =>
+    input.click(
+      {
+        async click() {
+          setImmediate(() => {
+            for (const type of types)
+              deliver(
+                { frame },
+                { at: performance.timeOrigin + performance.now(), type, target: testId, trusted: true }
+              );
+          });
+        }
+      },
+      { label: 'Delayed pause', testId, sameDocument: true, timeout: 1000 }
+    );
+  await exercise(['pointerdown', 'pointerup', 'click']);
+  await assert.rejects(exercise(['pointerup', 'click']), /Delayed pause pointer sequence/);
+});
+
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the workbench in Chromium';
 
 async function workbench(t, project, source) {
