@@ -940,7 +940,7 @@ test('multiplayer creation starts EGS and refuses public delivery until the endp
         EGS_LOCAL_PORT: '',
         EGS_PROJECT: process.env.EGS_PROJECT || path.resolve(wingDir, '../GameServer')
       },
-      lookup: async () => ({ version: '0.8.0' })
+      lookup: async () => ({ version: '0.8.2' })
     }
   });
   const by = id => page.getByTestId(id);

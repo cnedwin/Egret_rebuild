@@ -32,7 +32,8 @@ function fixture(t) {
     'Wing/vendor/egret2d', 'tools/lib/file-identity.mjs'], root, { encoding: null });
   run('tar', ['-xf', '-'], repo, { input: source, stdio: ['pipe', 'pipe', 'pipe'] });
   for (const file of [producer, 'GameServer/release/launcher.mjs', 'GameServer/release/README.md',
-    'GameServer/release/README.zh-CN.md', 'GameServer/Cargo.toml', 'GameServer/Cargo.lock']) {
+    'GameServer/release/README.zh-CN.md', 'GameServer/Cargo.toml', 'GameServer/Cargo.lock',
+    'Wing/vendor/egret2d/package.json', 'Wing/vendor/egret2d/egret2d.mjs']) {
     copyFileSync(join(root, file), join(repo, file));
   }
   const git = (...args) => run('git', args, repo).trim();
@@ -95,6 +96,12 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
   assert.equal(record.sourceCommit, commit);
   assert.equal(record.source.file, 'egret-egs-' + version + '-source.tar.gz');
   assert.deepEqual(record.packages.map(p => [p.registry, p.name]), expected);
+  // The stock game and both clients must share an engine version, even if the package metadata alone looks valid.
+  const engineFile = 'Wing/vendor/egret2d/egret2d.mjs';
+  const engineVersion = json(repo, 'Wing/vendor/egret2d/package.json').version;
+  const stock = run('tar', ['-xOzf', record.source.file, engineFile], release, { encoding: null });
+  assert.equal(hash(stock), hash(read(repo, engineFile)));
+  assert.ok(stock.toString('utf8', 0, 80).startsWith('/*! Egret engine ' + engineVersion + ','), 'Stock 2D version mismatch');
   const files = [record.source.file, 'egs-release.json', 'SHA256SUMS'];
   for (const row of [record.source, ...record.packages]) {
     const data = read(release, row.file);
@@ -128,7 +135,7 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
       assert.doesNotMatch(guide, /\]\((?!https?:|#)/);
     }
     if (row.name.endsWith('-client')) {
-      assert.deepEqual(manifest.dependencies, { '@egret/engine': json(repo, 'Wing/vendor/egret2d/package.json').version });
+      assert.deepEqual(manifest.dependencies, { '@egret/engine': engineVersion });
       assert.equal(manifest.bin, undefined);
       assert.deepEqual(Object.keys(manifest.exports), ['.', './native', './scene', './cloud', './cloud-native', './world', './agora']);
       for (const [key, entry] of Object.entries(manifest.exports)) {
@@ -152,6 +159,7 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
     } else {
       assert.deepEqual(manifest.bin, { egs: 'launcher.mjs' });
       assert.equal(manifest.dependencies, undefined);
+      assert.equal(hash(read(pkg, 'source/' + engineFile)), hash(stock), row.name);
       assert.deepEqual(read(pkg, 'source/' + clientFile), original);
       for (const name of ['apple_login', 'apple_tokens', 'storekit', 'storekit_crypto', 'storekit_ledger']) {
         const lobby = 'GameServer/examples/lobby/' + name + '.rs';

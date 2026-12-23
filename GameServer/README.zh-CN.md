@@ -2,11 +2,11 @@
 
 [English](README.md) | 简体中文
 
-**[EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1)** · [安装 CLI 和客户端](release/README.zh-CN.md)
+**[EGS 0.8.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2)** · [安装 CLI 和客户端](release/README.zh-CN.md)
 
 同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。 [房间代次](docs/table-generations.zh-CN.md) · [部署与恢复](deploy/README.zh-CN.md) · [容量验收](docs/density.zh-CN.md)
 
-EGS 0.8.1 的两个客户端包都固定依赖 `@egret/engine@7.3.2`。源码套件使用与 Wing 1.6.0 相同的 2D 模块。搭配这一版引擎时请使用 RSDK 1.2.0。[EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) 客户端仍使用引擎 7.3.1。升级时请将可编辑工程重新构建到新目录，让已有房间在原服务上结束。
+EGS 0.8.2 的两个客户端包都固定依赖 `@egret/engine@7.4.0`。新工程使用同版 2D 模块，原生移动端配套 RSDK 1.2.1。使用引擎 7.3.2 的工程请保留 [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) 客户端和 RSDK 1.2.0。用同一版引擎创建场景并接入 `joinGameRoom`，避免两份 `Scope` 类型不兼容。升级时将可编辑工程重新构建到新目录，让已有房间在原服务上结束。
 
 试试八人棋盘游戏[《星桥》](docs/agent-workflow.zh-CN.md)。玩家轮流在 4×4 的棋盘上落子，服务端负责计分，只有当前玩家能看到合法落点。单人试玩时 Wing 可代持空席，加上 `--no-hold` 则能验证缺员时能否开局。
 
@@ -76,4 +76,4 @@ node --test "$lab/quiz/rules/tests/rules.test.mjs"
 - 先把新房间 ID 路由到新版，旧房间保持原版本可用。回退时把新 ID 切回旧版，两套服务都保留至各自对局结束。使用原随机种子、游戏和规则执行 `export-replay --room-id <id> --output <file>`。接入网络前先阅读[部署指南](deploy/README.zh-CN.md)。本地示例在受信任网络中使用明文连接和单一数据库。
 - [CI 工作流](../.github/workflows/game-server.yml)列出可复现的构建与测试命令。故障注入只使用可丢弃的本地回环数据库。[贡献流程](../CONTRIBUTING.zh-CN.md)遵循[项目许可](../LICENSE)。遇到敏感问题可通过[维护者讨论区](https://github.com/cnedwin/Egret_rebuild/discussions)请求私下联系，请勿公开发布问题细节、凭据或私有数据。
 
-EGS 0.8.1 覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待 1.0 发布前完成。
+EGS 0.8.2 覆盖四种游戏和可选玩家服务。外部开发者独立上手、生产加固、数据库跨主机自动切换、生成玩法的独立人工评审和二进制分发审查仍待 1.0 发布前完成。

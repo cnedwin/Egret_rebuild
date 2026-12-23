@@ -117,3 +117,13 @@ test('the long tests the parts name are in the studio file', () => {
     source.includes('a skeleton starts on the stage, plays itself and moves the values of its systems: ${name}')
   );
 });
+
+test('the six-part Windows plan runs the long studio replay without a second studio journey', () => {
+  const parts = planParts(6);
+  const replay = parts.find(part => part.units.some(unit => unit.name === 'replays'));
+  assert.ok(replay);
+  assert.deepEqual(
+    replay.units.filter(unit => unit.file === 'game-studio.test.mjs').map(unit => unit.name),
+    ['replays']
+  );
+});
