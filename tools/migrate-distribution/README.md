@@ -17,7 +17,7 @@ npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 ```
 
-`./ported/web` is the finished web game, and `./compared/index.html` shows the pictures of both sides. Read [Port an Egret 5 game](PORT.md) for the options, the steps file and the limits, and [Diagnostics](DIAGNOSTICS.md) for error codes.
+`./ported/web` is the finished web game, and `./compared/index.html` shows the pictures of both sides. Read [Port an Egret 5 game](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/PORT.md) for the options, the steps file and the limits, and [Diagnostics](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/DIAGNOSTICS.md) for error codes.
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 

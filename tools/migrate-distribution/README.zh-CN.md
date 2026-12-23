@@ -17,7 +17,7 @@ npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 ```
 
-`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。选项、步骤脚本和限制见[移植白鹭 5 游戏](PORT.zh-CN.md)，报错代码见[诊断码说明](DIAGNOSTICS.zh-CN.md)。
+`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。选项、步骤脚本和限制见[移植白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/PORT.zh-CN.md)，报错代码见[诊断码说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/DIAGNOSTICS.zh-CN.md)。
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
