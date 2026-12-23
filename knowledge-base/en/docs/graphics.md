@@ -120,7 +120,7 @@ sprite.graphics.beginBitmapFill(frameLease).drawRect(0, 0, 240, 40).endFill();
 
 A sprite that draws only filled rectangles keeps them as rectangles, as before. Any other shape, or any line, turns the sprite's whole drawing into one mesh of coloured triangles, in drawing order, with one white pixel as its texture. An image fill is a mesh of its own over its image, so a sprite that draws a colour, then an image, then a colour is three meshes in that order; at most 16. It follows the sprite's position, scale, rotation, alpha, clip, blend mode and filters like any other content.
 
-- **Curves are straight pieces**, each within a quarter of a unit of the true curve: 16 for a circle of radius 10, 32 for radius 40, at most 128. A circle scaled up many times shows its corners; draw it larger instead.
+- **Curves are straight pieces**, each within a quarter of a unit of the true curve: 16 for a circle of radius 10, 32 for radius 40, at most 128. A circle scaled up many times shows its corners; draw it larger instead. Under a `smoothing` below 1 the pieces are finer, see below.
 - **Edges are stepped unless `smoothing` is set.** A slanted or curved edge is a stair at the size of a pixel. `graphics.smoothing = 1` makes every shape and line drawn after it fade to nothing over one unit at its edge; see below.
 - **A path with several parts, or one that crosses itself,** takes more triangles than a simple outline: it is cut into bands at every corner and crossing.
 
@@ -135,6 +135,7 @@ g.beginFill(0xe05050).drawCircle(60, 60, 40).endFill();
 - `smoothing` is a width in the sprite's units, from 0 to 8; it is 0 at first. It applies to what is drawn after it is set, until it is set again; `clear()` leaves it as it is.
 - A band of triangles that wide is added around the shape, fading from the shape's colour at its edge to nothing. The shape is that much larger: its bounds, and where it is hit, include the band. Two triangles are added for each side of the outline, so a circle of 64 sides has 128 more.
 - One unit suits a shape shown at the size it is drawn. A sprite scaled to three times its size has a band three pixels wide; draw it with a third of a unit.
+- For a screen with more than one pixel to the unit, set one divided by their number, `1 / (game.canvas.width / game.screen.width)`. The band is then a pixel wide, and from the engine after 7.4.0 on curves are finer too: each piece is within a quarter of the band's width of the true curve, so a circle shows no corners. With `smoothing = 0.5`, a circle of radius 20 has 32 sides instead of 20.
 - A fill that has a line has no band of its own, since its edge is under the line; the line has one on each side and at its ends.
 - A sprite of filled rectangles alone stays rectangles and has no band. An image fill has no band.
 - Where a shape crosses itself, or a line crosses itself, the bands lie over each other and that place is a little more opaque.

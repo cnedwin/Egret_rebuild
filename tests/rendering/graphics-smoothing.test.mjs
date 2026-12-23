@@ -196,3 +196,57 @@ test('GS05 a refined radial gradient feathers only the original fill boundary', 
       assert.ok(distance > radius && distance <= radius + 4, 'feather vertex belongs at the perimeter: ' + distance);
     }
   }));
+
+test('GS06 a band narrower than a unit, as a screen with more pixels to the unit has, comes with finer curves', () =>
+  withStage(({ sprite, frame }) => {
+    /** The corners of a drawing's own edge, in the order they are drawn in. */
+    const edgeOf = (smoothing, draw) => {
+      const node = sprite();
+      node.graphics.smoothing = smoothing;
+      draw(node.graphics.beginFill(0x336699));
+      const g = only(frame());
+      return { all: vertices(g), edge: vertices(g).filter(v => v.alpha === 1) };
+    };
+    /** How far the middles of the sides lie inside a circle, at most. */
+    const stray = (edge, radius) =>
+      Math.max(
+        ...edge.map((v, i) => {
+          const next = edge[(i + 1) % edge.length];
+          return radius - Math.hypot((v.x + next.x) / 2 - 100, (v.y + next.y) / 2 - 100);
+        })
+      );
+    const circle = g => g.drawCircle(100, 100, 20);
+    for (const [smoothing, sides] of [
+      [0, 20],
+      [1, 20],
+      [3, 20],
+      [0.5, 32],
+      [1 / 3, 36],
+      [0.001, 128]
+    ]) {
+      const { edge } = edgeOf(smoothing, circle);
+      assert.equal(edge.length, sides, `smoothing ${smoothing}`);
+      if (smoothing > 0.01) assert.ok(stray(edge, 20) <= 0.25 * Math.min(1, smoothing || 1), `smoothing ${smoothing}`);
+    }
+    // The other curves are cut by the same measure, and end where they are told all the same.
+    for (const [name, draw, count] of [
+      ['ellipse', g => g.drawEllipse(80, 80, 40, 20), [20, 32]],
+      ['round corners', g => g.drawRoundRect(60, 60, 80, 80, 40), [24, 36]],
+      ['arc', g => g.moveTo(100, 100).drawArc(100, 100, 20, 0, Math.PI).lineTo(100, 100), [12, 18]],
+      ['curve', g => g.moveTo(60, 60).curveTo(100, 20, 140, 60), [20, 28]]
+    ]) {
+      const [plain, fine] = [1, 0.5].map(smoothing => edgeOf(smoothing, draw).edge);
+      assert.deepEqual([plain.length, fine.length], count, name);
+      for (const side of ['x', 'y'])
+        for (const pick of [Math.min, Math.max])
+          near(pick(...fine.map(v => v[side])), pick(...plain.map(v => v[side])), 0.25, `${name} ${side}`);
+    }
+    // The half circles at the ends of a line, too.
+    const [round, finer] = [1, 0.5].map(smoothing => {
+      const node = sprite();
+      node.graphics.smoothing = smoothing;
+      node.graphics.lineStyle(40, 0x336699, 1, { caps: 'round' }).moveTo(60, 100).lineTo(140, 100).endFill();
+      return only(frame()).vertexCount;
+    });
+    assert.ok(finer > round, `${finer} corners against ${round}`);
+  }));

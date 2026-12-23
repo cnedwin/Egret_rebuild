@@ -525,7 +525,7 @@ function strokeSolid(target: Target, points: readonly number[], loop: boolean, s
   const count = points.length / 2,
     half = style.width / 2,
     segments = loop ? count : count - 1,
-    arc = curveSegments(half);
+    arc = curveSegments(half, style.feather);
   const out: number[] = [],
     triangles: number[] = [];
   const add = (x: number, y: number): number => {
@@ -668,9 +668,17 @@ function strokeSolid(target: Target, points: readonly number[], loop: boolean, s
   if (feather > 0) featherEdges(target, from, feather, boundary);
 }
 
-/** How many straight pieces a curve of this radius is drawn with: each is within a quarter unit of the curve. */
-export function curveSegments(radius: number): number {
-  return circleSides(radius, 0.25);
+/**
+ * How fine the curves of a shape with this soft edge are, against those of a shape without one. An edge narrower than a
+ * unit is meant for a screen with more than one pixel to the unit, where a piece a quarter unit off shows as a side.
+ */
+const fineness = (feather: number): number => (feather > 0 ? Math.min(1, feather) : 1);
+/**
+ * How many straight pieces a circle of this radius is drawn with: each is within a quarter unit of the curve, and under
+ * a soft edge narrower than a unit within a quarter of the edge's width.
+ */
+export function curveSegments(radius: number, feather = 0): number {
+  return circleSides(radius, 0.25 * fineness(feather));
 }
 /** The cosine and sine of a quarter-turn multiple are whole numbers here, so an extreme of a circle is where it is told. */
 function unitAt(step: number, count: number): [number, number] {
@@ -681,8 +689,8 @@ function unitAt(step: number, count: number): [number, number] {
   return [Math.cos(angle), Math.sin(angle)];
 }
 /** An ellipse as an outline, starting at its right and going on through its bottom. */
-export function ellipseOutline(cx: number, cy: number, rx: number, ry: number): number[] {
-  const count = curveSegments(Math.max(rx, ry)),
+export function ellipseOutline(cx: number, cy: number, rx: number, ry: number, feather = 0): number[] {
+  const count = curveSegments(Math.max(rx, ry), feather),
     out: number[] = [];
   for (let i = 0; i < count; i++) {
     const [cos, sin] = unitAt(i, count);
@@ -697,10 +705,11 @@ export function roundRectOutline(
   width: number,
   height: number,
   rx: number,
-  ry: number
+  ry: number,
+  feather = 0
 ): number[] {
   if (rx <= 0 || ry <= 0) return [x, y, x + width, y, x + width, y + height, x, y + height];
-  const count = curveSegments(Math.max(rx, ry)) / 4,
+  const count = curveSegments(Math.max(rx, ry), feather) / 4,
     out: number[] = [];
   // Each corner is a quarter of the ellipse, from the top right round through the bottom to the top left.
   const corners: [number, number, number][] = [
@@ -723,7 +732,8 @@ export function arcPoints(
   radius: number,
   start: number,
   end: number,
-  anticlockwise: boolean
+  anticlockwise: boolean,
+  feather = 0
 ): number[] {
   let sweep = end - start;
   const turn = 2 * Math.PI;
@@ -735,7 +745,7 @@ export function arcPoints(
     if (sweep === 0 && end !== start) sweep = turn;
   }
   if (Math.abs(end - start) >= turn) sweep = anticlockwise ? -turn : turn;
-  const count = Math.max(1, Math.ceil((curveSegments(radius) * Math.abs(sweep)) / turn)),
+  const count = Math.max(1, Math.ceil((curveSegments(radius, feather) * Math.abs(sweep)) / turn)),
     out: number[] = [];
   for (let i = 1; i <= count; i++) {
     const angle = start + (sweep * i) / count;
@@ -747,13 +757,15 @@ export function arcPoints(
 export function bezierPoints(
   from: readonly [number, number],
   controls: readonly number[],
-  to: readonly [number, number]
+  to: readonly [number, number],
+  feather = 0
 ): number[] {
   const xs = [from[0], ...controls.filter((_, i) => i % 2 === 0), to[0]],
     ys = [from[1], ...controls.filter((_, i) => i % 2 === 1), to[1]];
   let length = 0;
   for (let i = 1; i < xs.length; i++) length += Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!);
-  const count = Math.max(4, Math.min(96, Math.ceil(length / 6))),
+  // Twice as many pieces lie four times as near to the curve.
+  const count = Math.max(4, Math.min(96, Math.ceil(length / 6 / Math.sqrt(fineness(feather))))),
     out: number[] = [];
   for (let step = 1; step <= count; step++) {
     const t = step / count,

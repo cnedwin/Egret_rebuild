@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Circles and round corners show no sides on a screen of high density",
+    "body": "`Graphics` draws a curve as straight pieces, each within a quarter unit of it. On a phone with two or three pixels to the unit, a small circle showed its sides. A shape whose `smoothing` is below 1, as `1 / (game.canvas.width / game.screen.width)` is there, is now drawn with finer pieces: within a quarter of the soft edge's width. With `smoothing = 0.5`, a circle of radius 20 has 32 sides instead of 20. Without `smoothing`, or with 1 or more, shapes are as they were. The controls of `createSkinUi` draw their round corners this way. See [drawing shapes](knowledge-base/en/docs/graphics.md#smoothed-edges)."
+  },
+  "zh": {
+    "title": "高密度屏幕上的圆和圆角不再看出棱角",
+    "body": "`Graphics` 用直线段画曲线，每段与曲线的距离不超过四分之一单位。在一个单位占两三个像素的手机上，小圆会看出一条条边。现在，`smoothing` 小于 1 的形状（在这类屏幕上就是 `1 / (game.canvas.width / game.screen.width)`）分得更细：每段与曲线的距离不超过柔边宽度的四分之一。`smoothing = 0.5` 时，半径 20 的圆是 32 段，而不是 20 段。没有设 `smoothing`，或者设为 1 以上的形状和以前一样。`createSkinUi` 的圆角就是这样画的。见[绘制形状](knowledge-base/Cns/docs/graphics.md)。"
+  }
+}
