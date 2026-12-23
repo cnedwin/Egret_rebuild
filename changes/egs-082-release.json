@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "EGS 0.8.2 shares Engine 7.4.0 with your game",
+    "body": "The EGS clients and new projects use Engine 7.4.0. This fixes the Scope type conflict when a 7.4.0 scene joins a room. Rebuilding preserves your existing client/engine.mjs. Projects staying on Engine 7.3.2 should keep the 0.8.1 client."
+  },
+  "zh": {
+    "title": "EGS 0.8.2 与游戏共用引擎 7.4.0",
+    "body": "客户端和新工程使用引擎 7.4.0，修复 7.4.0 场景加入房间时的 Scope 类型冲突。重新构建会保留原工程的 client/engine.mjs。继续使用引擎 7.3.2 的工程请保留 0.8.1 客户端。"
+  }
+}

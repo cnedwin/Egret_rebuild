@@ -2,7 +2,7 @@
 
 [English](world.md) | 简体中文 · [EGS](../README.zh-CN.md) · [设计取舍与实测](world-evaluation.zh-CN.md)
 
-安装 [0.8.1 CLI 和客户端](../release/README.zh-CN.md)或从源码构建。使用 npm 时，示例中的 `"$EGS_BIN"` 可替换为 `npx egs`。EGS 0.6.0 的小房间、回合制规则和[大厅消息](live-lobby.zh-CN.md)仍沿用原有接口。每个逻辑服启动一个进程，在线玩家与断线保留席位合计最多 100 个。游戏后端负责选服、账号与成员关系。默认使用内存，可选 PostgreSQL 持久化。
+安装 [0.8.2 CLI 和客户端](../release/README.zh-CN.md)或从源码构建。使用 npm 时，示例中的 `"$EGS_BIN"` 可替换为 `npx egs`。EGS 0.6.0 的小房间、回合制规则和[大厅消息](live-lobby.zh-CN.md)仍沿用原有接口。每个逻辑服启动一个进程，在线玩家与断线保留席位合计最多 100 个。游戏后端负责选服、账号与成员关系。默认使用内存，可选 PostgreSQL 持久化。
 
 ## 从玩法出发配置
 
