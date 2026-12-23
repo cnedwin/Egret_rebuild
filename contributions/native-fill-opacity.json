@@ -29,6 +29,10 @@
       "path": "runtime-sdk/project/wing-ground.mjs",
       "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "verification/devices/desktop-host-wing-colours-macos-20261224.json",
+      "originRole": "First-party sanitized projection of actual comparison summaries of the desktop host and headless Edge, with source and executable identities and what is not compared; AI-assisted; Apache-2.0."
     }
   ],
   "documents": []

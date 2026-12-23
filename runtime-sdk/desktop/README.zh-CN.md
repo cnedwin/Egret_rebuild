@@ -344,7 +344,16 @@ node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./
 
 给出 `--playwright <dir>` 时，工具自己打开页面，`--channel msedge` 或 `chrome` 选择已安装的浏览器；不给时，工具为每个后端打印一个地址，由人手动打开。汇总记录浏览器的适配器及其是否为回退适配器、完全相同的通道比例、相差不超过 2 级和超过 8 级的比例，以及超过 8 级的最大区域，不含任何本地路径。
 
-2026 年 12 月 20 日，在开发用 Mac 上，以各游戏的逻辑尺寸，把 Metal 上的宿主与一个桌面应用内置的 Chromium 156 面板对比；该面板有硬件 WebGPU，WebGL2 经 ANGLE 走 Metal：
+浏览器页面按网页导出的样子绘制 2D Wing 游戏：除非游戏要求 `blendSpace: 'linear'`，颜色都按 sRGB 编码值混合；宿主画的是原生会话[换算后](../../knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)的内容。2026 年 12 月 24 日，在开发用 Mac 上，以各游戏的逻辑尺寸，把 Metal 上的宿主与无头 Edge 159 对比；该浏览器有硬件 WebGPU，WebGL2 经 ANGLE 走 Metal。每格是相差超过 8 级的通道比例和平均差：
+
+| Wing 模板，最后一帧 | 宿主与 WebGPU | 宿主与 WebGL2 | 宿主与 WebGL2，不换算时 |
+| --- | --- | --- | --- |
+| `tidelight`，450×800，第 200 帧 | 17.15% / 2.66 | 17.36% / 3.04 | 26.71% / 4.91 |
+| `fogharbor-lamplighter`，960×540，第 480 帧 | 29.21% / 4.18 | 29.59% / 4.85 | 64.79% / 9.49 |
+
+剩下的差异一是文字，两边的光栅化方式不同；二是盖在暗底上的半透明亮色，宿主画得偏亮：`tidelight` 的置灰按钮红色平均高 22 级，`fogharbor-lamplighter` 的战斗画面绿色平均高 3 级。把 `tidelight` 复制一份并改为 `blendSpace: 'linear'`，两边都不换算，这时与 WebGPU 相同的通道占 95.65%，超过 8 级的占 1.77%；与 WebGL2 相同的占 92.82%，超过 8 级的占 2.45%。记录见 [`desktop-host-wing-colours-macos-20261224.json`](../../verification/devices/desktop-host-wing-colours-macos-20261224.json)。
+
+2026 年 12 月 20 日的对比中，两边都按光的强度混合，浏览器是同一台 Mac 上一个桌面应用内置的 Chromium 156 面板：
 
 | Wing 模板，最后一帧 | 宿主与 WebGPU：相同 / 超过 8 | 宿主与 WebGL2：相同 / 超过 8 | WebGPU 与 WebGL2：相同 / 超过 8 |
 | --- | --- | --- | --- |
@@ -353,7 +362,7 @@ node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./
 
 最初几次运行发现了对比工具的三个缺陷和宿主的一个缺陷。两个后端共用同一份存档；镜头抖动用了未设种子的 `Math.random()`；浏览器按真实时间投递读取结果，使 `fogharbor-lamplighter` 的战斗比宿主晚几帧开始。宿主中，粗体中文回退到一款韩文字体，该字体缺少的字又回退到宋体，原因是 cosmic-text 的回退只接受字重完全相同的字体，而苹方没有粗体。现在宿主用已安装的中日韩字族绘制中日韩文字段，按浏览器的顺序选择（苹方、冬青黑体简体中文、微软雅黑、Noto Sans CJK SC 等），每段按 CSS 规则取本字族中最接近的字重。
 
-剩下超过 8 级的差异在文字上，两边的文字光栅化方式不同。`fogharbor-lamplighter` 缩放后的半透明雾层在画面大部分区域相差一到两级：原生配方移植自 iOS Metal 着色器，在线性光空间中插值纹素，浏览器渲染器则在编码值空间中插值。Windows、Edge 和 World3D 游戏尚未对比。记录见 [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json)。
+当时超过 8 级的差异都在文字上。`fogharbor-lamplighter` 缩放后的半透明雾层在画面大部分区域相差一到两级：原生配方移植自 iOS Metal 着色器，在线性光空间中插值纹素，浏览器渲染器则在编码值空间中插值。Windows 和 World3D 游戏尚未对比。记录见 [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json)。
 
 ## 开发用 Mac 上的测量
 

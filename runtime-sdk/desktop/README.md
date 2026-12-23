@@ -344,7 +344,16 @@ node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./
 
 With `--playwright <dir>` the tool opens the page itself, and `--channel msedge` or `chrome` picks an installed browser; without it, the tool prints one address per back end to open by hand. The summary records the browser's adapter and whether it is a fallback adapter, the share of identical channels, within 2 and over 8 levels, and the largest regions over 8. It names no local paths.
 
-On 20 December 2026 on the development Mac, the host on Metal was compared with the built-in Chromium 156 panel of a desktop application, which has hardware WebGPU and WebGL2 through ANGLE on Metal, at each game's logical size:
+The page draws a 2D Wing game as its web build does. It mixes colours by their sRGB codes unless the game asks for `blendSpace: 'linear'`, and the host gets what the native session [converts for it](../../knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player). On 24 December 2026, on the development Mac, the host on Metal was compared with headless Edge 159, which has hardware WebGPU and WebGL2 through ANGLE on Metal, at each game's logical size. Each cell gives the share of channels that differ by more than 8 levels, and the mean difference:
+
+| Wing template, last frame | Host and WebGPU | Host and WebGL2 | Host and WebGL2, without the conversion |
+| --- | --- | --- | --- |
+| `tidelight`, 450×800, frame 200 | 17.15% / 2.66 | 17.36% / 3.04 | 26.71% / 4.91 |
+| `fogharbor-lamplighter`, 960×540, frame 480 | 29.21% / 4.18 | 29.59% / 4.85 | 64.79% / 9.49 |
+
+What is left is text, which the two sides rasterize differently, and bright translucent colours over a dark ground, which stay lighter in the host. The greyed button of `tidelight` has 22 levels more red, and the battle of `fogharbor-lamplighter` 3 levels more green on average. A copy of `tidelight` with `blendSpace: 'linear'`, which neither side converts, was 95.65% identical to WebGPU with 1.77% over 8, and 92.82% identical to WebGL2 with 2.45% over 8. The record is [`desktop-host-wing-colours-macos-20261224.json`](../../verification/devices/desktop-host-wing-colours-macos-20261224.json).
+
+On 20 December 2026 both sides mixed light, and the browser was the built-in Chromium 156 panel of a desktop application on the same Mac:
 
 | Wing template, last frame | Host and WebGPU: identical / over 8 | Host and WebGL2: identical / over 8 | WebGPU and WebGL2: identical / over 8 |
 | --- | --- | --- | --- |
@@ -353,7 +362,7 @@ On 20 December 2026 on the development Mac, the host on Metal was compared with 
 
 The first runs found three faults in the comparison and one in the host. The two back ends shared one save; camera shake used an unseeded `Math.random()`; and the browser delivered reads in real time, so the battle of `fogharbor-lamplighter` started frames later than in the host. In the host, bold Chinese text fell back to a Korean face, and characters that face lacks to a serif face, because cosmic-text's fallback admits only faces of the exact weight and PingFang SC has no bold. The host now draws CJK runs with an installed CJK family, in browser order (PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans CJK SC and others), and every run takes the nearest weight of its own family by the CSS rule.
 
-What remains over 8 is text, which the two sides rasterize differently. The scaled translucent fog of `fogharbor-lamplighter` differs by one or two levels over most of the frame: the native recipe, ported from the iOS Metal shaders, interpolates texels in linear light, and the browser renderers interpolate encoded values. Windows, Edge and World3D games are not compared yet. The record is [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json).
+What remained over 8 was text. The scaled translucent fog of `fogharbor-lamplighter` differed by one or two levels over most of the frame: the native recipe, ported from the iOS Metal shaders, interpolates texels in linear light, and the browser renderers interpolate encoded values. Windows and World3D games are not compared yet. The record is [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json).
 
 ## Measurements on the development Mac
 
