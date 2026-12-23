@@ -10787,6 +10787,14 @@ import type { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/ren
  *   GLSL:  vec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv)
  *   WGSL:  fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f
  * The result is normalized for you.
+ *
+ * All of these are places in the world, so a pattern laid by them stays put while a model moves through it. With
+ * `objectSpace: true` the fragment and normal hooks can read the surface in the geometry's own coordinates too, before
+ * its pose, its instance and its place in the scene, under the same names in both languages:
+ *   `objectPosition`, `objectNormal` (vec3): where on the model this is, and its normal there; a geometry without
+ *   normals gives the facet's, towards the camera
+ *   `objectSlopeToWorld(slope, normal)`: the slope of a height over `objectPosition` as a vector along the surface in
+ *   the world, to take from the normal for relief that turns with the model
  */
 export interface CustomShader3D {
     /** Identifies the source; materials with the same key share compiled programs. */
@@ -10801,6 +10809,8 @@ export interface CustomShader3D {
     readonly glslNormal?: string;
     readonly mslNormal?: string;
     readonly wgslNormal?: string;
+    /** The fragment and normal hooks read the geometry's own coordinates, as described above. */
+    readonly objectSpace?: boolean;
     /** Four vec4 parameters, written by the application (time, colors, thresholds). */
     readonly uniforms: Float32Array;
 }
@@ -10817,6 +10827,7 @@ export function createCustomShader3D(input: {
     readonly glslNormal?: string;
     readonly mslNormal?: string;
     readonly wgslNormal?: string;
+    readonly objectSpace?: boolean;
     readonly uniforms?: ArrayLike<number>;
 }): CustomShader3D;
 /** How a material is lit: not at all, Lambert, Phong, physically based, toon, or by a matcap. */
@@ -10850,6 +10861,8 @@ export interface MaterialOptions3D {
     readonly emissiveMap?: Texture3D;
     readonly normalMap?: Texture3D;
     readonly normalScale?: number;
+    /** The green of `normalMap` points against increasing `v`. See `Material3D.invertNormalMapY`. */
+    readonly invertNormalMapY?: boolean;
     readonly occlusionMap?: Texture3D;
     readonly occlusionStrength?: number;
     readonly flatShading?: boolean;
@@ -10916,6 +10929,14 @@ export class Material3D extends Resource3D {
     emissiveMap: Texture3D | undefined;
     normalMap: Texture3D | undefined;
     normalScale: number;
+    /**
+     * Turns the green of `normalMap` round. false: green points along increasing `v`, which suits the usual map with green
+     * up the picture on the shapes made here, whose `v` runs up. true: against increasing `v`, for a map with green down
+     * the picture on those shapes, or with green up it where `v` runs down, as in glTF; `loadGltf3D` sets it. With the
+     * wrong one, bumps lit from above look like dents. On a geometry with a `tangent` attribute green follows the
+     * handedness in its `w`, and true turns that round.
+     */
+    invertNormalMapY: boolean;
     occlusionMap: Texture3D | undefined;
     occlusionStrength: number;
     flatShading: boolean;
@@ -12314,7 +12335,7 @@ export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
     readonly maxKtx2Edge?: number;
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
-export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco'> {
+export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco' | 'keepImageBytes'> {
     /** Borrow cached root file bytes instead of downloading them. Relative URIs still resolve against the URL. */
     readonly bytes?: Uint8Array;
 }
@@ -12440,6 +12461,12 @@ export interface GltfLoadOptions3D {
     readonly transcodeKtx2?: Ktx2Options3D['transcode'];
     /** Select a stored mip for each KTX2 image before built-in decompression. */
     readonly maxKtx2Edge?: number;
+    /**
+     * Keep the bytes of each picture beside what is decoded from them, so that `exportGlb3D` writes the same files again
+     * without a loss. Off unless true: it takes the size of the files in memory for as long as the pictures live.
+     * Pictures that `decodeImage` fetches by itself, from a URI, are its own to keep.
+     */
+    readonly keepImageBytes?: boolean;
     /**
      * Decode one EXT_meshopt_compression buffer view into `count * stride`
      * bytes, with the view's filter already applied.
@@ -14879,7 +14906,10 @@ export interface GeometryBuilder3D {
     readonly vertexCount: number;
     /** Adds a placed, coloured copy of `geometry`; the geometry itself is not changed. */
     add(geometry: Geometry3D, part?: GeometryPart3D): this;
-    /** One geometry with position, normal, uv (when every part has one) and colour; the builder is emptied. */
+    /**
+     * One geometry with position, normal, uv (when every part has one) and colour; the builder is emptied. It has
+     * tangents when a part has them and every part has normals and uv: the other parts get some that follow their uv.
+     */
     build(): Geometry3D;
 }
 /** A builder that merges placed, coloured parts into one geometry. */
@@ -15605,15 +15635,18 @@ export { createGeometryBuilder3D, linearColor3D, projectToViewport3D } from '__e
 export type { GeometryBuilder3D, GeometryPart3D, ViewportPoint3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GeometryBuilder3D.d.ts';
 export { SdfShape3D, createSdfGeometry3D, sdfBox, sdfCapsule, sdfCone, sdfCylinder, sdfDisplace, sdfEllipsoid, sdfExtrude, sdfIntersect, sdfLathe, sdfMirror, sdfPattern, sdfRound, sdfShell, sdfSphere, sdfSubtract, sdfTorus, sdfUnion } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
 export type { SdfDisplaceOptions3D, SdfGroupOptions3D, SdfMeshOptions3D, SdfOptions3D, SdfPatternOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
+export { sdfSweep, type SdfSweepOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfSweep3D.d.ts';
+export { sdfField, type SdfFieldOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfField3D.d.ts';
+export { checkSdfGeometry3D, type SdfGeometryReport3D, type SdfThinPart3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfCheck3D.d.ts';
 export { simplifyGeometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Simplify3D.d.ts';
 export { exportGlb3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Export3D.d.ts';
 export { createSdfRig3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Rig3D.d.ts';
 export { createSdfLod3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfLod3D.d.ts';
 export { createSurfaceMaterial3D, surfaceShaderSources3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SurfaceMaterial3D.d.ts';
-export type { SurfaceKind3D, SurfaceMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SurfaceMaterial3D.d.ts';
+export type { SurfaceKind3D, SurfaceMaterialOptions3D, SurfaceSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SurfaceMaterial3D.d.ts';
 export type { SdfLodOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfLod3D.d.ts';
 export type { SdfBone3D, SdfPoseKey3D, SdfRig3D, SdfRigOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Rig3D.d.ts';
-export type { GlbExportOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Export3D.d.ts';
+export type { GlbExportOptions3D, GlbLoss3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Export3D.d.ts';
 export type { SimplifyOptions3D, SimplifyResult3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Simplify3D.d.ts';
 export { FootIK3D, createBoneSocket3D, type FootIKOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/FootIK3D.d.ts';
 export { retargetAnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Retarget3D.d.ts';
@@ -15691,7 +15724,10 @@ export function mat4LookAt(out: NumericArray3D, eye: ArrayLike<number>, target: 
 export function mat4Perspective(out: NumericArray3D, verticalFov: number, aspect: number, near: number, far: number): NumericArray3D;
 /** Sets a 4x4 matrix to an orthographic projection. */
 export function mat4Orthographic(out: NumericArray3D, left: number, right: number, bottom: number, top: number, near: number, far: number): NumericArray3D;
-/** 3x3 inverse transpose of the upper-left block, written as nine column-major floats. */
+/**
+ * 3x3 inverse transpose of the upper-left block, written as nine column-major floats. A flat block has no inverse: it
+ * gives the normal of the plane it leaves, not scaled, and zeros where it leaves a line or a point.
+ */
 export function mat3NormalFromMat4(out: NumericArray3D, m: ArrayLike<number>): NumericArray3D;
 /** The largest scale a 4x4 matrix applies along an axis. */
 export function mat4MaxScaleOnAxis(m: ArrayLike<number>): number;
@@ -15892,6 +15928,11 @@ export interface ParticleEmitterOptions3D {
     /** Stop emitting after this many seconds; 0 emits forever. */
     readonly duration?: number;
 }
+/**
+ * Whether the particles of an emitter undo all of its place: those it leaves behind in the world, but for sprites,
+ * which face the camera whatever the matrix turns and take only the size.
+ */
+export function undoesPlace3D({ space, material }: ParticleEmitter3D): boolean;
 /** Emits particles on the CPU: burst some, update it each frame, or reset it. */
 export class ParticleEmitter3D extends InstancedMesh3D {
     #private;
@@ -17050,7 +17091,8 @@ export function createEdgesGeometry3D(geometry: Geometry3D, thresholdAngle?: num
 export function toNonIndexedGeometry3D(geometry: Geometry3D): Geometry3D;
 /**
  * Join geometries that share the same attribute set into one. With
- * `useGroups`, each input becomes a material group in order.
+ * `useGroups`, each input becomes a material group in order. Beside one with
+ * tangents, another with normals and uv gets tangents that follow its uv.
  */
 export function mergeGeometries3D(geometries: readonly Geometry3D[], useGroups?: boolean): Geometry3D;
 /** Weld vertices whose every attribute matches within `tolerance`, producing an indexed geometry. */
@@ -17181,6 +17223,8 @@ export const BATCH3D_LIMITS: Readonly<{
  * Each added geometry keeps its own transform, visibility and tint, which
  * can change afterwards; the combined buffers are rebuilt only when something
  * did. Best for props that move rarely, since a change rewrites the batch.
+ * Tangents are kept: with one geometry that has them, the others get tangents
+ * that follow their texture coordinates.
  */
 export class BatchedMesh3D extends Mesh3D {
     #private;
@@ -17964,6 +18008,7 @@ export class VolumetricFog3D extends Mesh3D {
 export function createVolumetricFog3D(options?: VolumetricFogOptions3D): VolumetricFog3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts' {
+import { World3DError } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
 import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
 import type { ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 type Vec3 = readonly [number, number, number];
@@ -17983,6 +18028,14 @@ export interface SdfGroupOptions3D extends SdfOptions3D {
     /** 0 joins shapes with a crease; 0.05 to 0.2 of a part's size reads as one soft body. */
     readonly smooth?: number;
 }
+type Within = (x: number, y: number, z: number, limit: number) => number;
+/**
+ * @internal The distance to a shape where it is less than `limit`; elsewhere any number from `limit` up. A group asks
+ * this of its parts, so that one with a quick way to see that it is far away, as a long sweep has, is not measured.
+ */
+export let distanceWithin: (shape: SdfShape3D, x: number, y: number, z: number, limit: number) => number;
+/** @internal Gives a shape its quick way to answer `distanceWithin`, in the shape's own coordinates. */
+export let answerWithin: (shape: SdfShape3D, within: Within) => void;
 /** A shape as a signed distance field: negative inside, positive outside, zero on the surface. */
 export abstract class SdfShape3D {
     #private;
@@ -18001,6 +18054,20 @@ export abstract class SdfShape3D {
     /** @internal */
     protected localColor(_x: number, _y: number, _z: number, out: Float32Array, paint: Float32Array): void;
 }
+/** @internal */
+export function invalid(what: string): World3DError;
+/** @internal */
+export function vec3(value: unknown, what: string): Vec3;
+/** @internal */
+export function positive(value: unknown, what: string): number;
+/** @internal */
+export function nonNegative(value: unknown, what: string): number;
+/** @internal */
+export function linear(input: ColorInput3D, what: string): Float32Array;
+/** @internal */
+export const len3: (x: number, y: number, z: number) => number;
+/** @internal */
+export const clamp01: (v: number) => number;
 /** A ball of `radius`. */
 export function sdfSphere(radius: number, options?: SdfOptions3D): SdfShape3D;
 /** A box of `size` [width, height, depth], its edges rounded by `round` (0 for sharp; more than half the smallest side is taken as that). */
@@ -18038,6 +18105,8 @@ export function sdfLathe(profile: readonly (readonly [number, number])[], option
 export function sdfExtrude(outline: readonly (readonly [number, number])[], depth: number, options?: SdfOptions3D & {
     readonly round?: number;
 }): SdfShape3D;
+/** @internal */
+export const mix3: (out: Float32Array, a: Float32Array, b: Float32Array, t: number) => void;
 /** The shapes joined into one; with `smooth`, blended where they meet. */
 export function sdfUnion(items: SdfShape3D | readonly SdfShape3D[], options?: SdfGroupOptions3D): SdfShape3D;
 /**
@@ -18100,6 +18169,8 @@ export interface SdfPatternOptions3D {
  * pattern is written into vertex colours, so it is as fine as the mesh: keep `frequency` at a few per unit.
  */
 export function sdfPattern(shape: SdfShape3D, options: SdfPatternOptions3D): SdfShape3D;
+/** @internal */
+export function requireNumber(value: unknown, what: string): number;
 /** How a field becomes a mesh. */
 export interface SdfMeshOptions3D {
     /** Cells along the longest side of the model: 64 unless given, from 8 to 192. More is finer and slower. */
@@ -18143,7 +18214,129 @@ export interface SdfMeshOptions3D {
  * tens of milliseconds.
  */
 export function createSdfGeometry3D(shape: SdfShape3D, options?: SdfMeshOptions3D): Geometry3D;
+/** @internal */
+export function resolutionOf(options: SdfMeshOptions3D): number;
+/** @internal The field at the corners of the grid a mesh is made on: nx by ny by nz cells from [ox, oy, oz]. */
+export interface SdfSamples3D {
+    readonly field: Float32Array;
+    readonly ox: number;
+    readonly oy: number;
+    readonly oz: number;
+    readonly cell: number;
+    readonly size: number;
+    readonly nx: number;
+    readonly ny: number;
+    readonly nz: number;
+}
+/** @internal The grid of `createSdfGeometry3D`, which `checkSdfGeometry3D` reads too: both see the same corners. */
+export function sampleSdf(shape: SdfShape3D, resolution: number): SdfSamples3D;
+/** @internal */
+export const sdfSourceOf: (geometry: Geometry3D) => {
+    readonly shape: SdfShape3D;
+    readonly resolution: number;
+} | undefined;
 export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfSweep3D.d.ts' {
+import type { ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { SdfShape3D, type SdfOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
+type Vec3 = readonly [number, number, number];
+/** How a sweep's cross-section and colour change along its curve. */
+export interface SdfSweepOptions3D extends SdfOptions3D {
+    /**
+     * The section's thickness as a share of its width: 1, the default, is round; 0.3 is a flat lock of hair, an ear, a
+     * leaf. One number, one a point, or [start, end].
+     */
+    readonly aspect?: number | readonly number[];
+    /**
+     * Which way the flat side looks where the curve starts; carried along the curve without twisting. Up the y axis
+     * unless given, or along z for a curve that starts nearly upright. Of no effect on a round sweep.
+     */
+    readonly facing?: Vec3;
+    /**
+     * The colour along the curve, blended from point to point: one colour a point, or [start, end]. The white tip of a
+     * fox's tail is `[RED, RED, RED, WHITE]`. Use this or `color`, not both.
+     */
+    readonly colors?: readonly ColorInput3D[];
+}
+/**
+ * A body carried along a smooth curve through `points`, thick by `radius`: one number, one a point, or [start, end];
+ * 0 comes to a point. Tails, horns, locks of hair, tentacles, branches, folds of cloth. Round unless `aspect` flattens
+ * it, and closed at both ends. Two points make a straight one.
+ *
+ *     sdfSweep([[0, 0.5, -0.3], [0, 0.45, -0.7], [0, 0.8, -1]], [0.06, 0.14, 0], { color: RED })
+ */
+export function sdfSweep(points: readonly Vec3[], radius: number | readonly number[], options?: SdfSweepOptions3D): SdfShape3D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfField3D.d.ts' {
+import type { ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { SdfShape3D, type SdfOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
+/** What an author's distance function needs said about it, beside where the shape goes. */
+export interface SdfFieldOptions3D extends Omit<SdfOptions3D, 'color'> {
+    /** One colour, or a function of the point in the same coordinates as the distance; called on the surface only. */
+    readonly color?: ColorInput3D | ((x: number, y: number, z: number) => ColorInput3D);
+    /**
+     * The most the function changes over one unit of length: 1, the default, for a true distance. A formula that rises
+     * faster is divided by it, so that the shape blends and shades as others do. 2 for a distance with
+     * `0.1 * Math.sin(10 * x)` added to it.
+     */
+    readonly slope?: number;
+    /**
+     * `true` cuts the shape off flat where it leaves its bounds, for a function that goes on for ever, as a gyroid or a
+     * wavy floor does. Otherwise a shape that reaches past its bounds is refused, since a mesh would lose that part.
+     */
+    readonly clip?: boolean;
+}
+/**
+ * A shape from a distance function of your own: negative inside, positive outside, in units of length, over `bounds`
+ * [minX, minY, minZ, maxX, maxY, maxZ] the shape must lie within. It joins, cuts, mirrors and rigs like any other. The
+ * function is called for points within the bounds only, must answer the same for the same point, and is tried on a grid
+ * here: one that gives no number, jumps, is far from a distance or outgrows its bounds throws and says where.
+ *
+ *     sdfField((x, y, z) => Math.hypot(x, z) - 0.2 - 0.05 * Math.sin(y * 8), [-0.3, -1, -0.3, 0.3, 1, 0.3], { clip: true })
+ */
+export function sdfField(distance: (x: number, y: number, z: number) => number, bounds: readonly [number, number, number, number, number, number], options?: SdfFieldOptions3D): SdfShape3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfCheck3D.d.ts' {
+import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import { SdfShape3D, type SdfMeshOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
+/** A part of a model its mesh loses or breaks up, since it is thinner than the cells of the grid. */
+export interface SdfThinPart3D {
+    /** A place inside the part, in the model's coordinates. */
+    readonly at: readonly [number, number, number];
+    /** How thick the model is there; a fiftieth of a cell for one thinner than that. */
+    readonly thickness: number;
+    /** How large the stretch is that the mesh lacks, from end to end. */
+    readonly length: number;
+    /**
+     * The `resolution` that holds this part. Above 192 no mesh does: make the part thicker, or a mesh of its own. A leaf
+     * or a strap that runs out into a sharp rim may need more to keep the rim: look again with this one.
+     */
+    readonly resolution: number;
+}
+/** What `checkSdfGeometry3D` found. */
+export interface SdfGeometryReport3D {
+    /** The resolution the model was looked at with, and the size of its cells in the model's units. */
+    readonly resolution: number;
+    readonly cell: number;
+    /** The resolution that holds every part; the one looked at when nothing is lost. It may be above the 192 allowed. */
+    readonly enough: number;
+    /** The parts lost or broken up, the longest first; empty when the mesh holds the whole model. At most 32. */
+    readonly thin: readonly SdfThinPart3D[];
+}
+/**
+ * Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a
+ * cell of its grid, how thick they are and which `resolution` would hold them. Give it the shape and the options of
+ * `createSdfGeometry3D`, of which only `resolution` counts; it usually takes less time than making the mesh.
+ *
+ *     const { thin, enough } = checkSdfGeometry3D(cat, { resolution: 64 });
+ *
+ * It takes a finished geometry too, and looks at the shape it was made from with the resolution it was made with; it
+ * answers undefined for one that did not come from `createSdfGeometry3D`.
+ */
+export function checkSdfGeometry3D(shape: SdfShape3D, options?: SdfMeshOptions3D): SdfGeometryReport3D;
+export function checkSdfGeometry3D(geometry: Geometry3D): SdfGeometryReport3D | undefined;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Simplify3D.d.ts' {
 import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
@@ -18176,18 +18369,121 @@ export interface SimplifyResult3D {
 export function simplifyGeometry3D(geometry: Geometry3D, options?: SimplifyOptions3D): SimplifyResult3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Export3D.d.ts' {
+import { AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
 import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { GlbImageSource3D, GlbLoss3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GlbMaterials3D.d.ts';
 import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-/** How a model is written. */
+export type { GlbLoss3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GlbMaterials3D.d.ts';
+/** How a model is written: its name, its clips, the pictures of its textures, and who hears what was left out. */
 export interface GlbExportOptions3D {
     /** The name of the root node; that of the object, or 'model', unless given. */
     readonly name?: string;
+    /**
+     * The clips to write with the model, such as those of `loadGltf3D` or of a rig: an object does not know its clips.
+     * A track moves the first node of its `targetName` in the model, as a mixer on it would.
+     */
+    readonly animations?: readonly AnimationClip3D[];
+    /**
+     * The picture of a texture, asked for once per picture: the bytes of a PNG, JPEG or KTX2 file, or RGBA pixels, as
+     * `getImageData` of a canvas returns them, which are written as a PNG. Its first row is the first row of
+     * `texture.source`. Answer `undefined` to leave a texture to the engine, which writes pixels made in code and files
+     * kept by `keepImageBytes`, but cannot read an ImageBitmap. The answer is used at once: prepare it beforehand.
+     */
+    readonly image?: GlbImageSource3D;
+    /** Hears of everything of the model that the file does not hold, or holds in another form. */
+    readonly onLoss?: (loss: GlbLoss3D) => void;
 }
 /**
  * The model as the bytes of a .glb file: a geometry alone (with a plain material that shows its vertex colours), or an
- * object and everything under it. Meshes that draw lines or points are left out.
+ * object and everything under it, with its textures, skins and morph targets, and the clips in `animations`. The file
+ * looks as the engine draws the model now; `onLoss` hears of what a .glb cannot hold.
  */
 export function exportGlb3D(source: Geometry3D | Object3D, options?: GlbExportOptions3D): Uint8Array;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GlbMaterials3D.d.ts' {
+import type { GlbWriter3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GlbWriter3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** Something of a model that its .glb does not hold, or holds in another form. */
+export interface GlbLoss3D {
+    /** What it belongs to. */
+    readonly kind: 'node' | 'mesh' | 'attribute' | 'morph' | 'skin' | 'material' | 'texture' | 'animation';
+    /** The name of that node, geometry, morph target, material, texture or clip; empty when it has none. */
+    readonly name: string;
+    /** What was left out or changed, and why, as whole sentences. */
+    readonly message: string;
+}
+/** Tells a loss. The same sentence is passed on once, however many uses meet it. */
+export type LoseGlb3D = (kind: GlbLoss3D['kind'], name: string, message: string) => void;
+/** RGBA rows, top row first: what `getImageData` of a canvas returns, or a texture's own pixels. */
+export interface GlbPixels3D {
+    readonly width: number;
+    readonly height: number;
+    readonly data: Uint8Array | Uint8ClampedArray;
+}
+/** Asks the caller for the picture of a texture: the bytes of its file, or its pixels. */
+export type GlbImageSource3D = (texture: Texture3D) => Uint8Array | GlbPixels3D | undefined;
+/** How a loss names the thing it is about, at the start of a sentence or `inside` one. */
+export function glbCalled(what: string, name: string, inside?: boolean): string;
+/** Words as a sentence lists them: a, b and c. */
+export function glbListed(words: readonly string[]): string;
+export class GlbMaterials3D {
+    #private;
+    constructor(out: GlbWriter3D, lose: LoseGlb3D, ask: GlbImageSource3D | undefined);
+    /**
+     * The number of a material as a mesh with (`uv`, `uv1`) or without its two sets of texture coordinates draws it, with
+     * the green of its normal map the other way round when `turn` is true; null is the plain material of a geometry
+     * written alone.
+     */
+    index(material: Material3D | null, uv: boolean, uv1: boolean, turn: boolean): number;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GlbWriter3D.d.ts' {
+import { World3DError } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+/** One entry of a list in a glTF's JSON. An undefined field is left out of the file. */
+export type GlbEntry3D = Record<string, unknown>;
+type GlbValues3D = Float32Array | Uint8Array | Uint16Array | Uint32Array;
+const COMPONENTS: {
+    readonly SCALAR: 1;
+    readonly VEC2: 2;
+    readonly VEC3: 3;
+    readonly VEC4: 4;
+    readonly MAT4: 16;
+};
+/** What a buffer view is bound as, where it holds vertices or indices. */
+export const GLB_VERTICES = 34962, GLB_INDICES = 34963;
+/** An error for input that cannot be written. */
+export function glbInvalid(what: string): World3DError;
+export class GlbWriter3D {
+    #private;
+    readonly nodes: GlbEntry3D[];
+    readonly meshes: GlbEntry3D[];
+    readonly materials: GlbEntry3D[];
+    readonly textures: GlbEntry3D[];
+    readonly images: GlbEntry3D[];
+    readonly samplers: GlbEntry3D[];
+    readonly skins: GlbEntry3D[];
+    readonly animations: GlbEntry3D[];
+    readonly cameras: GlbEntry3D[];
+    readonly lights: GlbEntry3D[];
+    /** Names an extension the file uses, and whether a reader that does not know it must refuse the file. */
+    use(extension: string, required?: boolean): void;
+    /** Adds bytes to the buffer, at a multiple of four, and returns the number of their view. */
+    view(bytes: Uint8Array, target?: number): number;
+    /**
+     * Adds numbers and returns the number of their accessor. `what` names them in the error for a number that is not
+     * finite, which no glTF may hold; `bounds` writes the least and greatest of each component beside them.
+     */
+    accessor(values: GlbValues3D, type: keyof typeof COMPONENTS, what: string, options?: {
+        readonly target?: number;
+        readonly bounds?: boolean;
+    }): number;
+    /** An accessor of `count` vectors of zeros, which takes no bytes. */
+    zeros(count: number, type: 'VEC2' | 'VEC3'): number;
+    /** The finished file. */
+    finish(): Uint8Array;
+}
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Rig3D.d.ts' {
 import { AnimationClip3D, AnimationMixer3D, type AnimationAction3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
@@ -18269,18 +18565,33 @@ declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/S
 import type { Material3D, StandardMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 /** The surfaces the shader can draw. */
 export type SurfaceKind3D = 'wood' | 'stone' | 'brick' | 'plaster' | 'metal' | 'cloth' | 'bark';
+/** Where a surface's pattern lies: in the world, or in the coordinates of the geometry it is drawn on. */
+export type SurfaceSpace3D = 'world' | 'object';
 /** A material with a surface: the standard material's options and how the surface looks. */
 export interface SurfaceMaterialOptions3D extends StandardMaterialOptions3D {
     readonly surface: SurfaceKind3D;
-    /** How many of the pattern's units fit in one world unit; each surface has its own unless given. */
+    /**
+     * Where the pattern lies. `'world'` (the default): in the scene, so that parts standing side by side share one
+     * pattern and a model that moves goes through it. `'object'`: in the coordinates of the mesh's geometry, so that the
+     * pattern moves, turns and grows with the mesh, with each instance, and with the skin of a rigged model as it was
+     * before the pose. Stretching a mesh by unequal scales stretches the pattern too.
+     */
+    readonly space?: SurfaceSpace3D;
+    /**
+     * How many of the pattern's units fit in one unit of its space, the world's or the geometry's; each surface has its
+     * own unless given.
+     */
     readonly scale?: number;
     /** How much the pattern darkens and lightens the colour, 0 to 1; 0.5 unless given. */
     readonly strength?: number;
     /** How deep the relief looks under light, 0 to 1; 0.5 unless given. */
     readonly bump?: number;
 }
-/** The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. */
-export function surfaceShaderSources3D(kind: SurfaceKind3D): {
+/**
+ * The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. Those for
+ * `'object'` read the geometry's own coordinates, so their shader is made with `objectSpace: true`.
+ */
+export function surfaceShaderSources3D(kind: SurfaceKind3D, space?: SurfaceSpace3D): {
     glsl: string;
     wgsl: string;
     glslNormal: string;
@@ -18288,7 +18599,8 @@ export function surfaceShaderSources3D(kind: SurfaceKind3D): {
 };
 /**
  * A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless
- * `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code.
+ * `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code, and
+ * `{ surface: 'wood', space: 'object' }` for one that will be thrown.
  */
 export function createSurfaceMaterial3D(options: SurfaceMaterialOptions3D): Material3D;
 }

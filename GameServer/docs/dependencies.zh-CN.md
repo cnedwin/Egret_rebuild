@@ -2,7 +2,7 @@
 
 [English](dependencies.md) | 简体中文 · [项目](../README.zh-CN.md) · [模型与 WebAssembly](compute-and-models.zh-CN.md)
 
-**2026 年 12 月 13 日核对源码，12 月 18 日复核 0.5.0 客户端引擎。** 两个第一方 crate 为 `egret-game-server` 0.8.1 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则和 CLI 启动器没有 npm 依赖。已发布的 EGS 0.4.2 客户端固定使用 `@egret/engine` 7.2.4。已发布的 0.4.3 客户端固定使用 7.2.6。0.5.0 客户端固定使用 7.3.0。0.8.0 的 npm 和 GitHub Packages 客户端均从同一提交的 [Wing 2D 包](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/Wing/vendor/egret2d/package.json)读取精确版本，固定依赖 `@egret/engine` 7.3.1。0.8.1 沿用同一规则，两份客户端包都固定依赖 `@egret/engine` 7.3.2。
+**2026 年 12 月 13 日核对源码，12 月 18 日复核 0.5.0 客户端引擎。** 两个第一方 crate 为 `egret-game-server` 0.8.2 和 `egret-dribble-compute` 0.1.0，均采用 Apache-2.0，已禁用 Cargo 发布。两者各自锁定依赖。TypeScript 规则和 CLI 启动器没有 npm 依赖。已发布的 EGS 0.4.2 客户端固定使用 `@egret/engine` 7.2.4。已发布的 0.4.3 客户端固定使用 7.2.6。0.5.0 客户端固定使用 7.3.0。0.8.0 的 npm 和 GitHub Packages 客户端均从同一提交的 [Wing 2D 包](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/Wing/vendor/egret2d/package.json)读取精确版本，固定依赖 `@egret/engine` 7.3.1。0.8.1 沿用同一规则，两份客户端包都固定依赖 `@egret/engine` 7.3.2。0.8.2 的两个客户端包都固定依赖 `@egret/engine` 7.4.0。
 
 ## Rust 依赖包
 
@@ -24,6 +24,8 @@
 与 0.7.0 相比，0.8.0 仅更新服务端自身版号，依赖未变。服务端锁文件的 SHA-256 为 `e883aee7c7bc41ad7c03e96aca58c5b11960ef4b359fac45f2fb127885023051`。
 
 与 0.8.0 相比，0.8.1 的服务端锁文件仅更新 `egret-game-server` 自身版号。SHA-256 为 `c0421d577d7cbb20afdc09f81208cafa59395fe6b949d3c795dfda1763cbaba6`。
+
+与 0.8.1 相比，0.8.2 的服务端锁文件仅更新自身版号。SHA-256 为 `c3f715a9102613365fd83cf5ad8e234093b09cfb957c2d87949f103fb45613c6`。
 
 所有外部包均解析到 crates.io。两个依赖图重合 48 个包 ID，去重后共 281 个 ID。同一 crate 的不同版本分别计数。本地缓存的 `.crate` 原始归档逐项匹配锁文件中的 SHA-256。所有解包后的 Cargo 清单均声明了与元数据一致的许可。21 个不同的直接依赖在下载的源码中均有许可文件。
 
@@ -96,6 +98,7 @@
 ## 客户端 SDK 与已有包
 
 - [客户端适配器](../client/engine.mjs)导入 [`@egret/engine`](../../packages/engine/package.json) 公开入口。该工作区中这个包、[`@egret/runtime`](../../packages/runtime/package.json) 和 [`@egret/contracts`](../../packages/contracts/package.json) 均为私有版本 `0.0.0`。第一方代码采用仓库的 [Apache-2.0 许可](../../LICENSE)。
+- EGS 0.8.2 的[资源收集器](../src/project.rs)将共享 Studio 构建中的 [`@egret/2d` 7.4.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.2/Wing/vendor/egret2d/package.json) 作为 `client/engine.mjs` 提供。对照 [Studio 构建记录](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.2/Wing/vendor/studio-engine.json)核对[引擎 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) 的源提交和 `egret2d.mjs` 的 SHA-256。源提交为 `70f4acab247b8a43be86702d914a273d98f77f8d`，模块 SHA-256 为 `4326ded9b5a73a4082f4017dbe344bde446b3b182c9086a27582e5516764e19d`。
 - EGS 0.8.1 的[资源收集器](../src/project.rs)将 Wing 1.6.0 中的 [`@egret/2d` 7.3.2](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.1/Wing/vendor/egret2d/package.json) 作为 `client/engine.mjs` 提供。对照 [Studio 构建记录](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.1/Wing/vendor/studio-engine.json)核对[引擎 7.3.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) 的源提交和 `egret2d.mjs` 的 SHA-256。源提交为 `9e946afbd3aa02643dd1efeb314c1b3980e88d2b`，模块 SHA-256 为 `bf9566815521164e12b22c61fd22b6ce5096a3b170d427655d55323152a519c1`。
 - EGS 0.8.0 的[资源收集器](../src/project.rs)将 Wing 1.5.0 中的 [`@egret/2d` 7.3.1](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/Wing/vendor/egret2d/package.json) 作为 `client/engine.mjs` 提供。对照 [Studio 构建记录](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.0/Wing/vendor/studio-engine.json)核对[引擎 7.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.1) 的源提交和 `egret2d.mjs` 的 SHA-256。源提交为 `bf18c6c9b9b22cc5eebf40cf86c96a97e4b4b9d8`，模块 SHA-256 为 `a491c2483163fa3774f08e711322345de2bded4324a8c206f17a88ba70537bc6`。
 - 在 0.5.0 的源码套件中，[资源收集器](../src/project.rs)将 Wing 中 [`@egret/2d` 7.3.0](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.5.0/Wing/vendor/egret2d/package.json) 的 ES 模块作为 `client/engine.mjs` 提供，许可为 Apache-2.0。[构建记录](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.5.0/Wing/vendor/studio-engine.json)标明源提交为 `78a87ea3df23bc607fb483bd08fbf842ba49afab`，打包工具为 [esbuild 0.25.12](https://github.com/evanw/esbuild/blob/v0.25.12/LICENSE.md)（MIT）。实际模块的 SHA-256 与 `5e479bfeee9f3e3cc3140844ff7fbb66ce40a90d89313f800ff36c19ee587dac` 一致。Wing 用 [7.3.0 正式发行版](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.0)中的软件包构建了该 Studio 模块。

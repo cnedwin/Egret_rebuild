@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.8.2** The client and the 2D module for new projects move to Engine 7.4.0. This fixes the `Scope` type conflict in `joinGameRoom` for 7.4.0 projects. Protocol 1, server rules and the database schema are unchanged.
+
 **0.8.1** The client and the 2D module in the source kit move from Engine 7.3.1 to 7.3.2. Server rules, protocol and database schema are unchanged. Rebuild the editable project in a new directory and let active rooms finish on the original server.
 
 **0.8.0** Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. The four-seat turn profile is opt-in. Its limits are admission controls. Sustained capacity on dedicated hardware remains unverified.

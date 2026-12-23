@@ -66,7 +66,7 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.3.2');
+  assert.equal(version, '7.4.0');
   verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
@@ -97,6 +97,27 @@ test('both Studio bundles expose the Engine 7.3.2 compressed image API', async (
     assert.ok(engine.isCompressedImageData2D(image), base);
     blocks.fill(0);
     assert.deepEqual(engine.copyCompressedImageData2DBlocks(image), new Uint8Array(16).fill(42), base);
+  }
+});
+
+test('the bundled Engine 7.4.0 World3D models and checks a swept part and a custom field', async () => {
+  const { sdfSweep, sdfField, checkSdfGeometry3D } = await import('../vendor/egret3d/egret3d.mjs');
+  const rod = sdfSweep(
+    [
+      [-1, 0, 0],
+      [1, 0, 0]
+    ],
+    0.25
+  );
+  assert.ok(rod.distance(0, 0, 0) < 0);
+  assert.ok(rod.distance(0, 1, 0) > 0);
+  const ball = sdfField((x, y, z) => Math.hypot(x, y, z) - 0.5, [-1, -1, -1, 1, 1, 1]);
+  assert.ok(ball.distance(0, 0, 0) < 0);
+  assert.ok(ball.distance(0.75, 0, 0) > 0);
+  for (const shape of [rod, ball]) {
+    const report = checkSdfGeometry3D(shape, { resolution: 24 });
+    assert.equal(report.resolution, 24);
+    assert.ok(report.cell > 0);
   }
 });
 

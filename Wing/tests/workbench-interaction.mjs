@@ -82,7 +82,12 @@ export async function watchWorkbench(t, page, app) {
     const stop = app?.onTiming(e => {
       if (e.endpoint === endpoint) server.push({ ...e, at: elapsed(e.at) });
     });
-    active = ({ at, ...event }) => input.push({ ...event, at: elapsed(at) });
+    // noWaitAfter may acknowledge a same-document gesture before its binding reaches Node.
+    const captured = sameDocument ? Promise.withResolvers() : null;
+    active = ({ at, ...event }) => {
+      input.push({ ...event, at: elapsed(at) });
+      if (event.type === 'click') captured?.resolve();
+    };
     let acknowledged, answered, browserStart, lag, dialogVisible;
     if (endpoint) page.on('request', posted);
     try {
@@ -117,6 +122,17 @@ export async function watchWorkbench(t, page, app) {
       }
       if (errors.length > 1) throw new AggregateError(errors, label + ' interaction failed');
       if (errors.length) throw errors[0];
+      if (captured) {
+        // Use only the rest of this click's budget. Never send a second gesture.
+        const remaining = timeout - (now() - start);
+        assert.ok(remaining > 0, label + ' click exceeded its deadline');
+        const timer = setTimeout(() => captured.reject(Error(label + ' pointer deadline')), remaining);
+        try {
+          await captured.promise;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
 
       assert.deepEqual(
         input.map(e => e.type),
