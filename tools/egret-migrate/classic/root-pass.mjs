@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: Apache-2.0
+import { clipTo, clipToShape } from './draw-list.mjs';
+
+const OPEN_WHITE = 0xffffff;
+const near = value => Math.abs(value - Math.round(value)) < 1 / 512;
+
+/**
+ * Walks the classic display tree as its own renderer does and writes what the stage shows into a draw list. Plain
+ * pictures, meshes, text, shapes and rectangular clips are drawn here. What needs a picture of a whole subtree first,
+ * such as a filter over a group or a mask of another object, is asked of `classic`.
+ */
+export function createRootPass({ egret, list, images, nodes, classic }) {
+  const sys = egret.sys;
+  const typeOf = name => (typeof sys[name] === 'function' ? new sys[name]().type : -1);
+  const BITMAP = typeOf('BitmapNode'),
+    TEXT = typeOf('TextNode'),
+    GRAPHICS = typeOf('GraphicsNode'),
+    GROUP = typeOf('GroupNode'),
+    MESH = typeOf('MeshNode'),
+    NORMAL = typeOf('NormalBitmapNode');
+  const blendOf = index => {
+    const name = sys.numberToBlendMode?.(index);
+    return name === 'add' ? 'add-accumulate' : name === 'erase' ? 'erase' : 'normal';
+  };
+
+  // The current matrix, the offset not yet folded into it, and what paints the next draw.
+  let a = 1,
+    b = 0,
+    c = 0,
+    d = 1,
+    tx = 0,
+    ty = 0,
+    ox = 0,
+    oy = 0;
+  let clip,
+    scissored = false,
+    height = 0,
+    calls = 0;
+  const paint = { blend: 'normal', alpha: 1, tint: OPEN_WHITE };
+  let corners = new Float64Array(1024);
+
+  function transform(ma, mb, mc, md, mx, my) {
+    const a1 = a,
+      b1 = b,
+      c1 = c,
+      d1 = d;
+    if (ma !== 1 || mb !== 0 || mc !== 0 || md !== 1) {
+      a = ma * a1 + mb * c1;
+      b = ma * b1 + mb * d1;
+      c = mc * a1 + md * c1;
+      d = mc * b1 + md * d1;
+    }
+    tx = mx * a1 + my * c1 + tx;
+    ty = mx * b1 + my * d1 + ty;
+  }
+
+  function foldOffset() {
+    if (ox !== 0 || oy !== 0) {
+      tx += ox * a + oy * c;
+      ty += ox * b + oy * d;
+      ox = oy = 0;
+    }
+  }
+
+  /**
+   * Draws texels `u, v, w, h` of a picture at `x, y` under the current matrix, `kx` and `ky` units to a texel. `turned`
+   * is a picture packed a quarter turn clockwise, whose `w` and `h` are those of the picture before it was turned.
+   */
+  function place(picture, u, v, w, h, x, y, kx, ky, turned, smooth) {
+    if (run !== undefined) endRun();
+    const X = (ox + x) * a + (oy + y) * c + tx,
+      Y = (ox + x) * b + (oy + y) * d + ty;
+    const ax = a * kx * w,
+      ay = b * kx * w,
+      cx = c * ky * h,
+      cy = d * ky * h;
+    // One texel on one pixel, on the pixel grid: the nearest texel is what a linear read gives, and costs less.
+    const exact =
+      !turned &&
+      b === 0 &&
+      c === 0 &&
+      near(X - u) &&
+      near(Y - v) &&
+      Math.abs(ax - w) < 1 / 512 &&
+      Math.abs(cy - h) < 1 / 512;
+    const fine = smooth && !exact;
+    calls++;
+    if (turned)
+      list.quad(
+        picture,
+        paint,
+        fine,
+        clip,
+        X,
+        Y,
+        X + ax,
+        Y + ay,
+        X + ax + cx,
+        Y + ay + cy,
+        X + cx,
+        Y + cy,
+        u + h,
+        v,
+        u + h,
+        v + w,
+        u,
+        v + w,
+        u,
+        v
+      );
+    else
+      list.quad(
+        picture,
+        paint,
+        fine,
+        clip,
+        X,
+        Y,
+        X + ax,
+        Y + ay,
+        X + ax + cx,
+        Y + ay + cy,
+        X + cx,
+        Y + cy,
+        u,
+        v,
+        u + w,
+        v,
+        u + w,
+        v + h,
+        u,
+        v + h
+      );
+  }
+
+  /** Where a draw reads: an image, or the pixels of a render target, which are stored bottom up. */
+  function sourceOf(image) {
+    if (!image) return undefined;
+    if (image.texture || image.source?.texture) return classic.sourceOf(image.texture ? image : image.source);
+    if (!image.source)
+      return image.webGLTexture || image.bitmapCompressedData?.length > 0 ? classic.sourceOfTexture(image) : undefined;
+    return images.sourceOf(image);
+  }
+
+  // What of a source the clip shows, in its own pixels: from `s0, t0` to `s1, t1`.
+  let s0 = 0,
+    t0 = 0,
+    s1 = 0,
+    t1 = 0;
+  /** Finds it for a source whose pixel `u, v` is drawn at `x, y`, `kx` and `ky` units to a pixel. */
+  function look(u, v, x, y, kx, ky) {
+    const A = a * kx,
+      B = b * kx,
+      C = c * ky,
+      D = d * ky,
+      X = (ox + x) * a + (oy + y) * c + tx,
+      Y = (ox + x) * b + (oy + y) * d + ty;
+    const det = A * D - B * C;
+    if (det === 0 || !Number.isFinite(det)) return false;
+    s0 = t0 = Infinity;
+    s1 = t1 = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const px = (i & 1 ? clip.x1 : clip.x0) - X,
+        py = (i & 2 ? clip.y1 : clip.y0) - Y;
+      const s = u + (D * px - C * py) / det,
+        t = v + (A * py - B * px) / det;
+      s0 = Math.min(s0, s);
+      s1 = Math.max(s1, s);
+      t0 = Math.min(t0, t);
+      t1 = Math.max(t1, t);
+    }
+    return clip.x1 > clip.x0 && clip.y1 > clip.y0;
+  }
+
+  /** Draws `u, v, w, h` of a source at `x, y`, from as many pictures as it takes. */
+  function blit(source, u, v, w, h, x, y, kx, ky, smooth) {
+    if (!look(u, v, x, y, kx, ky) || !(s1 > u && t1 > v && s0 < u + w && t0 < v + h)) return;
+    const pieces = source.pieces(u, v, w, h, s0, t0, s1, t1);
+    if (pieces.length === 1) {
+      const piece = pieces[0];
+      if (piece.left <= u && piece.top <= v && piece.left + piece.width >= u + w && piece.top + piece.height >= v + h) {
+        place(piece, u - piece.left, v - piece.top, w, h, x, y, kx, ky, false, smooth);
+        return;
+      }
+    }
+    for (const piece of pieces) {
+      const u0 = Math.max(u, piece.left),
+        v0 = Math.max(v, piece.top),
+        u1 = Math.min(u + w, piece.left + piece.width),
+        v1 = Math.min(v + h, piece.top + piece.height);
+      if (u1 > u0 && v1 > v0)
+        place(
+          piece,
+          u0 - piece.left,
+          v0 - piece.top,
+          u1 - u0,
+          v1 - v0,
+          x + (u0 - u) * kx,
+          y + (v0 - v) * ky,
+          kx,
+          ky,
+          false,
+          smooth
+        );
+    }
+  }
+
+  function image(source, sx, sy, sw, sh, dx, dy, dw, dh, imageWidth, imageHeight, turned, smooth) {
+    if (!(sw > 0 && sh > 0)) return;
+    // The classic renderer reads by fractions of the size it was told, which may differ from the size of the image.
+    const rx = imageWidth > 0 ? source.width / imageWidth : 1,
+      ry = imageHeight > 0 ? source.height / imageHeight : 1;
+    const u = sx * rx,
+      w = turned ? sw * ry : sw * rx,
+      h = turned ? sh * rx : sh * ry;
+    let v = sy * ry;
+    if (source.target) v = source.height - v - h;
+    if (!turned) {
+      blit(source, u, v, w, h, dx, dy, dw / w, dh / h, smooth);
+      return;
+    }
+    if (!shown(dx, dy, dw, dh)) return;
+    const picture = source.cover(u, v, h, w);
+    if (picture !== undefined)
+      place(picture, u - picture.left, v - picture.top, w, h, dx, dy, dw / w, dh / h, true, smooth);
+  }
+
+  /** Whether any of a rectangle under the current matrix is inside the clip. */
+  function shown(x, y, w, h) {
+    const X = (ox + x) * a + (oy + y) * c + tx,
+      Y = (ox + x) * b + (oy + y) * d + ty;
+    const x1 = X + a * w,
+      x2 = X + c * h,
+      x3 = x1 + c * h,
+      y1 = Y + b * w,
+      y2 = Y + d * h,
+      y3 = y1 + d * h;
+    return (
+      Math.max(X, x1, x2, x3) > clip.x0 &&
+      Math.min(X, x1, x2, x3) < clip.x1 &&
+      Math.max(Y, y1, y2, y3) > clip.y0 &&
+      Math.min(Y, y1, y2, y3) < clip.y1
+    );
+  }
+
+  function mesh(source, node, sx, sy, sw, sh, dy, dh) {
+    const uvs = node.uvs,
+      points = node.vertices,
+      order = node.indices;
+    const count = uvs.length / 2;
+    if (count === 0 || order.length === 0) return;
+    if (count * 4 > corners.length) corners = new Float64Array(count * 8);
+    const rx = node.imageWidth > 0 ? source.width / node.imageWidth : 1,
+      ry = node.imageHeight > 0 ? source.height / node.imageHeight : 1;
+    foldOffset();
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (let i = 0; i < count; i++) {
+      // The classic renderer turns a render target over: its picture and the shape it is drawn on.
+      const x = points[i * 2],
+        y = source.target ? dh + dy * 2 - points[i * 2 + 1] : points[i * 2 + 1],
+        p = uvs[i * 2],
+        q = uvs[i * 2 + 1];
+      const u = (node.rotated ? sx + (1 - q) * sh : sx + p * sw) * rx;
+      let v = (node.rotated ? sy + p * sw : sy + q * sh) * ry;
+      if (source.target) v = source.height - v;
+      corners[i * 4] = a * x + c * y + tx;
+      corners[i * 4 + 1] = b * x + d * y + ty;
+      corners[i * 4 + 2] = u;
+      corners[i * 4 + 3] = v;
+      left = Math.min(left, u);
+      right = Math.max(right, u);
+      top = Math.min(top, v);
+      bottom = Math.max(bottom, v);
+    }
+    const picture = source.cover(left, top, right - left, bottom - top);
+    if (picture === undefined) return;
+    if (run !== undefined) endRun();
+    if (picture.left !== 0 || picture.top !== 0)
+      for (let i = 0; i < count; i++) {
+        corners[i * 4 + 2] -= picture.left;
+        corners[i * 4 + 3] -= picture.top;
+      }
+    calls++;
+    list.mesh(picture, paint, node.smoothing !== false, clip, corners, count, order);
+  }
+
+  function drawBitmaps(node, mesh3) {
+    const blend = paint.blend;
+    if (node.blendMode) paint.blend = blendOf(node.blendMode);
+    if (node.filter) recoloured(node);
+    else {
+      const source = sourceOf(node.image);
+      if (source !== undefined) {
+        const m = node.matrix,
+          alpha = paint.alpha;
+        const saved = [a, b, c, d, tx, ty, ox, oy];
+        if (m) {
+          foldOffset();
+          transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
+        }
+        if (node.alpha === node.alpha && node.alpha !== undefined) paint.alpha = alpha * node.alpha;
+        const data = node.drawData;
+        for (let i = 0; i + 7 < data.length; i += 8)
+          if (mesh3) mesh(source, node, data[i], data[i + 1], data[i + 2], data[i + 3], data[i + 5], data[i + 7]);
+          else
+            image(
+              source,
+              data[i],
+              data[i + 1],
+              data[i + 2],
+              data[i + 3],
+              data[i + 4],
+              data[i + 5],
+              data[i + 6],
+              data[i + 7],
+              node.imageWidth,
+              node.imageHeight,
+              node.rotated === true,
+              node.smoothing !== false
+            );
+        [a, b, c, d, tx, ty, ox, oy] = saved;
+        paint.alpha = alpha;
+      }
+    }
+    // The classic renderer goes back to normal blending after a node that blends in its own way.
+    paint.blend = node.blendMode ? 'normal' : blend;
+  }
+
+  // Nodes with a filter of their own that follow each other, as the bones of a recoloured figure do. They are drawn
+  // over each other first and shown as one picture.
+  let run;
+
+  function recoloured(node) {
+    if (
+      run !== undefined &&
+      (run.clip !== clip || run.scissored !== scissored || run.blend !== 'normal' || paint.blend !== 'normal')
+    )
+      endRun();
+    run ??= { items: [], clip, scissored, blend: paint.blend };
+    run.items.push({ node, a, b, c, d, tx, ty, ox, oy, alpha: paint.alpha, tint: paint.tint });
+  }
+
+  function endRun() {
+    const { items, clip: within, scissored: cut, blend } = run;
+    run = undefined;
+    const outer = clip;
+    clip = within;
+    stamp(classic.ofNodes(items, within, cut), blend, 1);
+    clip = outer;
+  }
+
+  function drawNode(node) {
+    switch (node.type) {
+      case NORMAL: {
+        const source = sourceOf(node.image);
+        if (source !== undefined)
+          image(
+            source,
+            node.sourceX,
+            node.sourceY,
+            node.sourceW,
+            node.sourceH,
+            node.drawX,
+            node.drawY,
+            node.drawW,
+            node.drawH,
+            node.imageWidth,
+            node.imageHeight,
+            node.rotated === true,
+            node.smoothing !== false
+          );
+        break;
+      }
+      case BITMAP:
+        drawBitmaps(node, false);
+        break;
+      case MESH:
+        drawBitmaps(node, true);
+        break;
+      case TEXT:
+      case GRAPHICS: {
+        const source = node.type === TEXT ? nodes.text(node) : nodes.graphics(node);
+        if (source !== undefined)
+          blit(source, 0, 0, source.width, source.height, source.x, source.y, source.kx, source.ky, true);
+        break;
+      }
+      case GROUP: {
+        const m = node.matrix;
+        const saved = [a, b, c, d, tx, ty, ox, oy];
+        if (m) {
+          foldOffset();
+          transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
+        }
+        const x = ox,
+          y = oy;
+        for (const child of node.drawData) {
+          ox = x;
+          oy = y;
+          drawNode(child);
+        }
+        [a, b, c, d, tx, ty, ox, oy] = saved;
+        break;
+      }
+    }
+  }
+
+  function drawObject(object, x, y, isStage) {
+    const cache = object.$displayList;
+    let node;
+    if (cache && !isStage) {
+      const DisplayList = sys.DisplayList;
+      if (
+        object.$cacheDirty ||
+        object.$renderDirty ||
+        cache.$canvasScaleX !== DisplayList.$canvasScaleX ||
+        cache.$canvasScaleY !== DisplayList.$canvasScaleY
+      )
+        cache.drawToSurface();
+      node = cache.$renderNode;
+    } else node = object.$renderDirty ? object.$getRenderNode() : object.$renderNode;
+    object.$cacheDirty = false;
+    if (node) {
+      ox = x;
+      oy = y;
+      drawNode(node);
+      ox = oy = 0;
+    }
+    if (cache && !isStage) return;
+    const children = object.$children;
+    if (!children) return;
+    if (object.sortableChildren && object.$sortDirty) object.sortChildren();
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i];
+      const alpha = paint.alpha,
+        tint = paint.tint;
+      if (child.$alpha !== 1) paint.alpha = alpha * child.$alpha;
+      if (child.tint !== undefined && child.tint !== OPEN_WHITE) paint.tint = child.$tintRGB || OPEN_WHITE;
+      const turned = child.$useTranslate;
+      const sa = a,
+        sb = b,
+        sc = c,
+        sd = d,
+        sx = tx,
+        sy = ty;
+      let cx, cy;
+      if (turned) {
+        const m = child.$getMatrix();
+        transform(m.a, m.b, m.c, m.d, x + child.$x, y + child.$y);
+        cx = -child.$anchorOffsetX;
+        cy = -child.$anchorOffsetY;
+      } else {
+        cx = x + child.$x - child.$anchorOffsetX;
+        cy = y + child.$y - child.$anchorOffsetY;
+      }
+      switch (child.$renderMode) {
+        case 1:
+          break;
+        case 2:
+          drawFiltered(child, cx, cy);
+          break;
+        case 3:
+          drawMasked(child, cx, cy);
+          break;
+        case 4:
+          drawScrolled(child, cx, cy);
+          break;
+        default:
+          drawObject(child, cx, cy, false);
+      }
+      paint.alpha = alpha;
+      paint.tint = tint;
+      if (turned) {
+        a = sa;
+        b = sb;
+        c = sc;
+        d = sd;
+        tx = sx;
+        ty = sy;
+      }
+    }
+  }
+
+  /** Clips to a rectangle under the current matrix, on the pixels the classic renderer keeps. */
+  function clipBy(x, y, w, h, scissor) {
+    const x0 = x * a + y * c + tx,
+      y0 = x * b + y * d + ty,
+      x1 = x0 + w * a,
+      y1 = y0 + w * b,
+      x2 = x1 + h * c,
+      y2 = y1 + h * d,
+      x3 = x0 + h * c,
+      y3 = y0 + h * d;
+    if (scissor) {
+      const left = Math.min(x0, x2),
+        right = Math.max(x0, x2),
+        top = Math.min(y0, y2),
+        bottom = Math.max(y0, y2);
+      // A scissor box is given in whole pixels from the lower left corner, each number cut off towards zero.
+      const l = Math.trunc(left),
+        low = Math.trunc(height - bottom);
+      clip = clipTo(clip, l, height - low - Math.trunc(bottom - top), l + Math.trunc(right - left), height - low);
+      return;
+    }
+    if ((b === 0 && c === 0) || (a === 0 && d === 0)) {
+      // A stencil keeps the pixels whose centre the rectangle covers.
+      clip = clipTo(
+        clip,
+        Math.ceil(Math.min(x0, x2) - 0.5),
+        Math.ceil(Math.min(y0, y2) - 0.5),
+        Math.ceil(Math.max(x0, x2) - 0.5),
+        Math.ceil(Math.max(y0, y2) - 0.5)
+      );
+      return;
+    }
+    clip = clipToShape(clip, [x0, y0, x1, y1, x2, y2, x3, y3]);
+  }
+
+  function drawScrolled(object, x, y) {
+    const rect = object.$scrollRect ? object.$scrollRect : object.$maskRect;
+    if (rect.isEmpty()) return;
+    if (object.$scrollRect) {
+      x -= rect.x;
+      y -= rect.y;
+    }
+    const outer = clip,
+      was = scissored;
+    if (scissored || b !== 0 || c !== 0) clipBy(rect.x + x, rect.y + y, rect.width, rect.height, false);
+    else {
+      clipBy(rect.x + x, rect.y + y, rect.width, rect.height, true);
+      scissored = true;
+    }
+    drawObject(object, x, y, false);
+    clip = outer;
+    scissored = was;
+  }
+
+  function drawMasked(object, x, y) {
+    const blend = object.$blendMode !== 0 ? blendOf(object.$blendMode) : 'normal';
+    const mask = object.$mask;
+    if (mask) {
+      const m = mask.$getMatrix();
+      if ((m.a === 0 && m.b === 0) || (m.c === 0 && m.d === 0)) return;
+    }
+    if (!mask && (!object.$children || object.$children.length === 0)) {
+      const rect = object.$scrollRect ? object.$scrollRect : object.$maskRect;
+      const outer = clip;
+      if (rect) clipBy(rect.x + x, rect.y + y, rect.width, rect.height, false);
+      paint.blend = blend;
+      drawObject(object, x, y, false);
+      paint.blend = 'normal';
+      clip = outer;
+      return;
+    }
+    baked(object, x, y, blend, false);
+  }
+
+  function drawFiltered(object, x, y) {
+    if (
+      object.$children &&
+      object.$children.length === 0 &&
+      (!object.$renderNode || object.$renderNode.$getRenderCount() === 0)
+    )
+      return;
+    const blend = object.$blendMode !== 0 ? blendOf(object.$blendMode) : 'normal';
+    const bounds = object.$getOriginalBounds();
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    baked(object, x, y, blend, true);
+  }
+
+  function baked(object, x, y, blend, filtered) {
+    if (run !== undefined) endRun();
+    // A mask is laid on before the alpha of its object; the classic glow and blur take no alpha at all.
+    const alpha = filtered ? paint.alpha : 1;
+    const { tint } = paint;
+    const made = classic.ofObject({ object, x, y, filtered, a, b, c, d, tx, ty, clip, scissored, alpha, tint });
+    stamp(made, blend, filtered ? 1 : paint.alpha);
+  }
+
+  /** Draws pixels where the classic renderer would have drawn them, one to a pixel of the canvas. */
+  function stamp(made, blend, strength) {
+    if (made === undefined) return;
+    const saved = [a, b, c, d, tx, ty, ox, oy],
+      before = paint.blend;
+    const { alpha, tint } = paint;
+    a = d = 1;
+    b = c = tx = ty = ox = oy = 0;
+    paint.alpha = strength;
+    paint.tint = OPEN_WHITE;
+    paint.blend = blend;
+    const { source } = made;
+    blit(source, 0, 0, source.width, source.height, made.left, made.top, 1, 1, false);
+    [a, b, c, d, tx, ty, ox, oy] = saved;
+    paint.alpha = alpha;
+    paint.tint = tint;
+    paint.blend = before;
+  }
+
+  return function draw(stage, matrix, width, tall) {
+    list.reset();
+    a = d = 1;
+    b = c = tx = ty = ox = oy = 0;
+    calls = 0;
+    height = tall;
+    scissored = false;
+    clip = { x0: 0, y0: 0, x1: width, y1: tall, shape: undefined };
+    paint.blend = 'normal';
+    paint.alpha = 1;
+    paint.tint = OPEN_WHITE;
+    run = undefined;
+    transform(matrix.a, matrix.b, matrix.c, matrix.d, 0, 0);
+    drawObject(stage, matrix.tx, matrix.ty, true);
+    if (run !== undefined) endRun();
+    return calls;
+  };
+}
