@@ -29,7 +29,7 @@ scene.addChild(camera);
 app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 ```
 
-`app.show` 替换当前显示的内容并启动循环。`app.stop()` 和 `app.start()` 暂停和恢复。`app.dispose()` 结束循环、视图、渲染器和 Engine。
+`app.show` 替换当前显示的内容并启动循环，屏幕每显示一帧就画一次：和 [`play`](play.md#限制帧率) 不同，它没有 `frameRate`。`app.stop()` 和 `app.start()` 暂停和恢复。`app.dispose()` 结束循环、视图、渲染器和 Engine。
 
 ## 后端
 

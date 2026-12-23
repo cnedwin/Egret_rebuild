@@ -69,6 +69,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | `onWarning(warning)` | Told of a frame near its limit of images, a frame not drawn for holding more, words not drawn, and text, shapes or sprites that `update` made in each of the last 60 frames (`PLAY_MADE_EVERY_FRAME`); see [the browser game](browser-game.md) | Not told |
 | `onFrameTiming(sample)` | Optional CPU timing observer of the actual Play loop: update, decision, Host admission, preparation, rendering and `submitted`, `refused`, `retained`, `backpressure` or other outcomes; see [browser timing](browser-game.md) | No measurement |
 | `afterFrame()` | Synchronous work after the actual 2D browser turn, including retained/refused frames; for independent presentation surfaces | Not called |
+| `frameRate` | The most updates and frames a second, from 10 to 1000; `game.frameRate` changes it later. See [Fewer frames a second](#fewer-frames-a-second) | Every frame of the display |
 | `seed` | The seed of `game.random` | A new one each time |
 | `saveKey` | The name `game.save` keeps its values under | The page's path |
 | `semantics` | A tree from `createUiSemantics` of `@egret/engine/ui/semantics`: views of `game.show` add their named parts to it, and it is published at the end of every frame, for a [UI tester](ui-testing.md) and for assistive technology | No tree |
@@ -103,6 +104,24 @@ On-demand drawing retains the last submitted frame when the display tree and can
 Build the workspace and run `node examples/play/verify-demand-render.mjs <Playwright index.mjs> <new output.json> [webgl2|webgpu] [Chromium executable] [software|hardware]`. The fixture measures submitted frames and checks the first frame, input, resize, asynchronous resources, text and tween pause and resume. A window that should be idle is measured once the loop has stopped drawing and putting off frames: a frame asked for while the Host was busy is drawn later, and a slow Host can put it off for many animation frames. With `webgpu`, the fixture first screenshots a plain WebGPU canvas. A browser that shows none, such as headless Chromium on SwiftShader, still has every frame case checked, and the run ends `INCOMPLETE` rather than passing.
 
 On Windows Chrome for Testing 157.0.8103.6, with a 1280 × 800 browser viewport and a 640 × 400 design, the fixture recorded 31 submissions in a 30-interval idle window with continuous drawing and zero in on-demand mode. Both windows had 31 engine steps. This held on SwiftShader WebGL2 and the NVIDIA Blackwell WebGPU adapter. Mouse, touch, Space, resize, explicit redraw, texture readiness and text readiness each brought back drawing. A paused tween produced zero submissions and resumed to its target. The synthetic software WebGL2 idle P95 was 4.2 ms in both modes. The title-screen workload of an external game, phone browsers and software WebGPU performance require separate measurements.
+
+## Fewer frames a second
+
+```js
+const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update });
+// 30 or 60, as the player chose it in the game's settings:
+game.frameRate = game.load('frameRate', 30);
+```
+
+Without `frameRate` the game steps and draws on every frame of the display, 120 times a second on a 120 Hz phone. With `frameRate: 30` it takes at most 30 of them a second, which spares the battery and keeps the phone cooler. Engines after 7.4.0 have it.
+
+- **The game goes as fast as before.** `update(seconds)` is given the time since the update before, and tweens, timers and sound go by the clock. What moves by a fixed amount an update goes half as fast at 30 as at 60: multiply by `seconds`.
+- **It is a setting, not a part of a round.** Set `game.frameRate` at any time; `undefined` is no limit, and `game.restart()` keeps it. What is not a number from 10 to 1000 is refused with `PLAY_OPTIONS_INVALID`.
+- **Input does not wait.** A press or a drag is handled as it comes, and a press shorter than the time between two updates is still in the next one. A gamepad is read once an update.
+- **Menus keep their pace.** Those of [`createSkinUi`](skin-ui.md) go by their own time, also while the game is paused.
+- **It goes with `renderMode: 'on-demand'`.** The clock and `update` run as often as the limit allows, and a frame is drawn when something has changed.
+
+[`play3d`](play3d.md#options) takes no `frameRate`: its world is drawn on every frame of the display. A native player of the Runtime SDK goes by [`nativeFrameRate`](rsdk-native-full-runtime.md#r6-native-frame-target) in the project's manifest; there `game.frameRate` keeps what it is given and changes nothing. [The frame loop](frame-loop.md#fewer-frames-a-second) tells which frames are taken, and what was measured.
 
 ## Screens of any shape
 
@@ -281,6 +300,7 @@ for (const block of blocks) {
 | `await game.wait(seconds)` | Waits for that much play |
 | `game.time` | Seconds of play so far |
 | `game.timeScale = 0.5` | Slow motion; 1 is as played |
+| `game.frameRate = 30` | The most updates and frames a second, at the same speed; `undefined` is no limit. See [Fewer frames a second](#fewer-frames-a-second) |
 | `game.pause()`, `game.resume()`, `game.paused` | Stops and starts updates and timers. `update` is not called while paused; a button's `onTap` still is, which is how a paused game is resumed |
 | `game.restart()` | Removes everything in the world and the `ui` layer, calls off timers and tweens, and runs `setup` again |
 

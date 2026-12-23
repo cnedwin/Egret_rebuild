@@ -1693,7 +1693,7 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
-| `BrowserFrameLoop` | 接口 | Steps the Engine and draws a frame on each animation frame of the browser. |
+| `BrowserFrameLoop` | 接口 | Steps the Engine and draws a frame on each animation frame of the browser, or on as many as `frameRate` allows. |
 | `BrowserFrameLoopOptions` | 接口 | A frame loop to run: its engine, frame and host, its update, how long a step and a catch-up may be, and its frame requests. |
 | `BrowserFrameLoopSnapshot` | 接口 | A frame loop as it is now: its state, its steps, frames and skipped frames, its seconds and any failure. |
 | `BrowserFrameLoopState` | 类型 | Whether a frame loop is idle, running, failed or closed. |

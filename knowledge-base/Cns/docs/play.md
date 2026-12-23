@@ -69,6 +69,7 @@ await play({
 | `onWarning(warning)` | 告知接近图片上限的帧、因超限没画的帧、没画出来的文字，以及 `update` 在最近 60 帧里每帧都新建的文字、形状或精灵（`PLAY_MADE_EVERY_FRAME`）；见[浏览器游戏](browser-game.md) | 不告知 |
 | `onFrameTiming(sample)` | 可选的实际 Play 循环 CPU 时序观察器：更新、判定、宿主受理、准备、绘制及 `submitted`、`refused`、`retained`、`backpressure` 等结果；见[浏览器时序](browser-game.md) | 不测量 |
 | `afterFrame()` | 实际 2D 浏览器回合结束后的同步工作，也包含保留／拒绝帧；适用于独立显示层 | 不调用 |
+| `frameRate` | 每秒最多更新几次、画几帧，10 到 1000；之后用 `game.frameRate` 修改。见[限制帧率](#限制帧率) | 屏幕的每一帧 |
 | `seed` | `game.random` 的种子 | 每次都不同 |
 | `saveKey` | `game.save` 保存数据时用的名字 | 页面的路径 |
 | `semantics` | 来自 `@egret/engine/ui/semantics` 的 `createUiSemantics` 创建的语义树：`game.show` 的视图会把有名字的部件加进去，每帧结束时发布，供 [UI 测试器](ui-testing.md)和辅助技术使用 | 没有语义树 |
@@ -103,6 +104,24 @@ game.invalidate();
 本地复跑先构建工作区，再运行 `node examples/play/verify-demand-render.mjs <Playwright index.mjs> <新的 output.json> [webgl2|webgpu] [Chromium 可执行文件] [software|hardware]`。夹具记录帧提交量，并检查第一帧、输入、尺寸、异步资源、文字和补间的暂停及恢复。应当闲置的时间窗口，要等帧循环不再绘制、也不再推迟帧之后才开始测量：Host 忙时请求的帧会稍后补画，较慢的 Host 可能推迟很多个动画帧。使用 `webgpu` 时，夹具先截图一个不经过引擎的 WebGPU 画布。如果浏览器根本不显示它（例如 SwiftShader 上的无头 Chromium），夹具仍会检查所有帧相关用例，但结果记为 `INCOMPLETE`，不算通过。
 
 在 Windows Chrome for Testing 157.0.8103.6 上，在 1280 × 800 浏览器视口和 640 × 400 设计尺寸下，夹具测了 30 个闲置帧间隔。连续绘制提交 31 次，按需模式提交 0 次，两组引擎都更新了 31 步。SwiftShader WebGL2 与 NVIDIA Blackwell WebGPU 两条路径都得到这一结果。鼠标、触摸、空格键、尺寸变化、显式重绘、贴图及文字就绪都恢复了绘制。补间暂停时提交为零，恢复后到达目标。自制场景的软件 WebGL2 闲置帧间隔 P95 两组均为 4.2 ms。外部游戏标题场景、手机浏览器及软件 WebGPU 性能仍需单独测量。
+
+## 限制帧率
+
+```js
+const game = await play({ width: 720, height: 1280, frameRate: 30, setup, update });
+// 30 或 60，由玩家在游戏设置里选：
+game.frameRate = game.load('frameRate', 30);
+```
+
+不写 `frameRate` 时，屏幕每显示一帧，游戏就更新并绘制一次，120 赫兹的手机上就是每秒 120 次。写 `frameRate: 30`，每秒最多取其中 30 帧，手机省电，也不容易发烫。7.4.0 之后的引擎才有这个选项。
+
+- **游戏的快慢不变。** `update(seconds)` 收到的是距上一次更新的时间，补间、计时器和声音都按时钟走。每次更新移动固定距离的东西，30 帧时的速度只有 60 帧时的一半：请乘以 `seconds`。
+- **它是设置，不是一局里的状态。** 随时可以给 `game.frameRate` 赋值；`undefined` 表示不限制，`game.restart()` 以后保持不变。不是 10 到 1000 之间的数，会以 `PLAY_OPTIONS_INVALID` 被拒绝。
+- **输入不用等。** 按下和拖动到来时立即处理；两次更新之间一按就松开，下一次更新也能看到。手柄每次更新读一次。
+- **菜单的快慢不变。** [`createSkinUi`](skin-ui.md) 的菜单走自己的时间，游戏暂停时也一样。
+- **可以和 `renderMode: 'on-demand'` 一起用。** 时钟和 `update` 按限制的次数运行，画面有变化时才画一帧。
+
+[`play3d`](play3d.md#选项) 没有 `frameRate`：屏幕每显示一帧，它的世界就画一次。Runtime SDK 的原生播放器按工程清单里的 [`nativeFrameRate`](rsdk-native-full-runtime.md#r6-原生帧节奏目标) 决定帧率；`game.frameRate` 在那里只记下给它的值，不起作用。取哪些帧、测到了什么，见[帧循环](frame-loop.md#限制帧率)。
 
 ## 任意形状的屏幕
 
@@ -281,6 +300,7 @@ for (const block of blocks) {
 | `await game.wait(seconds)` | 等游戏进行这么久 |
 | `game.time` | 游戏已进行的秒数 |
 | `game.timeScale = 0.5` | 慢动作；1 为正常速度 |
+| `game.frameRate = 30` | 每秒最多更新几次、画几帧，游戏快慢不变；`undefined` 表示不限制。见[限制帧率](#限制帧率) |
 | `game.pause()`、`game.resume()`、`game.paused` | 停止和恢复 update 与定时器。暂停时不调用 `update`；按钮的 `onTap` 仍然会调用，暂停的游戏就靠它恢复 |
 | `game.restart()` | 移除世界层和 `ui` 层里的所有内容，取消定时器和缓动，然后重新运行 `setup` |
 

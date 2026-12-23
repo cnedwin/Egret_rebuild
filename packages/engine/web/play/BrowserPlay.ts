@@ -164,9 +164,15 @@ export interface PlayOptions {
   readonly measureSharedFrames?: boolean;
   /**
    * Continuous draws each display frame (the default). On-demand retains a static 2D frame until the scene, input
-   * or canvas size changes. The clock and update still run on each display frame.
+   * or canvas size changes. The clock and update still run on each display frame, or on as many as `frameRate` allows.
    */
   readonly renderMode?: 'continuous' | 'on-demand';
+  /**
+   * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+   * sets how often the game steps, not how fast it goes: `update` is given the time since the step before. Without it
+   * every frame of the display is one, 120 a second on a 120 Hz screen. `game.frameRate` changes it later.
+   */
+  readonly frameRate?: number | undefined;
   /** Opt-in budget for Canvas label and paragraph work; omitted keeps the existing immediate path. */
   readonly textWorkBudgetMs?: number;
   /** With a text budget, pace new Canvas jobs only while this predicate returns true. */
@@ -604,6 +610,12 @@ export interface PlayGame {
   /** 1 as played; 0.5 is slow motion. */
   timeScale: number;
   /**
+   * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+   * It can be set at any time, as by a choice of 30 or 60 in the game's settings, and a restart keeps it. A number
+   * outside 10 to 1000 is refused.
+   */
+  frameRate: number | undefined;
+  /**
    * The font of the texts made from now on that name none, as the option `fontFamily` gives it: a CSS font family
    * list. A text keeps the font it was made with. What is not a list of at most 256 characters is refused.
    */
@@ -812,6 +824,11 @@ export interface PlayGame {
 
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new Error(why) });
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** The most frames a second, as given; what the loop would refuse is refused here, with Play's own code. */
+const readFrameRate = (value: number | undefined): number | undefined => {
+  if (value === undefined || (finite(value) && value >= 10 && value <= 1000)) return value;
+  throw invalid('frameRate is a number from 10 to 1000 frames a second, or undefined for no limit');
+};
 const colour = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff;
 const KEY_NAMES: Readonly<Record<string, string>> = {
@@ -940,6 +957,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const renderMode = options.renderMode ?? 'continuous';
   if (renderMode !== 'continuous' && renderMode !== 'on-demand')
     throw invalid("renderMode is 'continuous' or 'on-demand'");
+  const frameRate = readFrameRate(options.frameRate);
   const pageBatching = options.webgl2PageBatching;
   if (pageBatching !== undefined && pageBatching !== 'single-page' && pageBatching !== 'multi-page')
     throw invalid("webgl2PageBatching is 'single-page' or 'multi-page'");
@@ -1221,6 +1239,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     },
     ...(onError === undefined ? {} : { onError })
   });
+  // Set rather than given above, so that it reads back from the loop of an injected host that has no limit of its own.
+  if (frameRate !== undefined) playLoop.frameRate = frameRate;
   const browser: BrowserGame = Object.freeze({
     ...baseBrowser,
     // These change with the window, so they are read of the game's own each time they are asked for.
@@ -1234,6 +1254,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       return baseBrowser.unitsPerCssPixel;
     },
     loop: playLoop,
+    get frameRate() {
+      return playLoop.frameRate;
+    },
+    set frameRate(value: number | undefined) {
+      playLoop.frameRate = readFrameRate(value);
+    },
     dispose() {
       playLoop.dispose();
       stopMotions();
@@ -2424,6 +2450,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     },
     set timeScale(value: number) {
       if (finite(value) && value >= 0) timeScale = Math.min(value, 8);
+    },
+    get frameRate() {
+      return playLoop.frameRate;
+    },
+    set frameRate(value: number | undefined) {
+      playLoop.frameRate = readFrameRate(value);
     },
     get fontFamily() {
       return fontFamily;

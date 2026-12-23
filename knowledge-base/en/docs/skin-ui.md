@@ -84,7 +84,7 @@ A few things hold everywhere:
 - **Every part is a `Sprite`.** `x`, `alpha` and `scaleX` can be assigned, and `game.tween` works on it. The box around a part that is scaled or turned gives it other room.
 - **`dispose()` ends a part** and everything in it, with its listeners and motions, and its box closes the gap. `box.clear()` ends only what the box holds.
 - What a callback or a skin throws goes to `onError`, and the interface and the game go on. That holds for `show`, `update` and the `words` of a bar as well.
-- **The interface goes by its own time.** While the game is paused, slowed down by `timeScale` or held by `hitStop`, menus open, close and scroll as fast as ever. `game.tween` and `game.every` go by the time of the game, so what moves in a menu moves with `ui.motion`, or frame by frame with [`ui.time.follow`](#motions). A native host has no page to take frames from, so there menus stand still with the game.
+- **The interface goes by its own time.** While the game is paused, slowed down by `timeScale` or held by `hitStop`, menus open, close and scroll as fast as ever, and so they do where [`frameRate`](play.md#fewer-frames-a-second) limits it. `game.tween` and `game.every` go by the time of the game, so what moves in a menu moves with `ui.motion`, or frame by frame with [`ui.time.follow`](#motions). A native host has no page to take frames from, so there menus stand still with the game.
 
 ### Options of `createSkinUi`
 
@@ -973,6 +973,7 @@ Milliseconds on a Mac with an Apple M4 Pro, in headless Microsoft Edge 159, besi
 Drawing a frame costs more here than in EUI: a button with a picture and words is six display objects, and a game that draws all the time goes through each of them in every frame. While nothing changes, `on-demand` saves nearly all of that.
 
 - Give a menu that rests `play({ renderMode: 'on-demand' })`. A picture that has not changed is then not drawn again, and the clock goes on.
+- Give a game that moves all the time `play({ frameRate: 30 })` where a phone gets warm. It draws half as often on a 60 Hz screen, and everything keeps its pace.
 - Put a long list into a scroll area and say the height of a row in its skin, so that one row is measured and not all of them.
 - Load the pictures of rows first, or give them a `width` and a `height`. A picture that is not there yet is 0 high, and what lies below it moves when it comes.
 - Make many changes at once in `box.together`.

@@ -1693,7 +1693,7 @@ For which entry to import from, see [What to import](entry-points.md).
 
 | Name | Kind | What the sources say |
 | --- | --- | --- |
-| `BrowserFrameLoop` | interface | Steps the Engine and draws a frame on each animation frame of the browser. |
+| `BrowserFrameLoop` | interface | Steps the Engine and draws a frame on each animation frame of the browser, or on as many as `frameRate` allows. |
 | `BrowserFrameLoopOptions` | interface | A frame loop to run: its engine, frame and host, its update, how long a step and a catch-up may be, and its frame requests. |
 | `BrowserFrameLoopSnapshot` | interface | A frame loop as it is now: its state, its steps, frames and skipped frames, its seconds and any failure. |
 | `BrowserFrameLoopState` | type | Whether a frame loop is idle, running, failed or closed. |
