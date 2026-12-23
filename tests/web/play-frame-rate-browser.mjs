@@ -5,7 +5,9 @@
 // and while it is paused; taps are timed at 10 frames a second; and the world of play3dAttached is counted at 30.
 //
 //   node tests/web/play-frame-rate-browser.mjs <absolute Playwright index.mjs> <new absolute output directory>
-//     <absolute browser executable>
+//     <absolute browser executable> [software|hardware]
+//
+// `hardware` opens a window, which gets the frames of its display and is drawn by the graphics card.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -13,10 +15,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createExampleServer } from '../../tools/serve-example.mjs';
 
-const [library, output, executablePath] = process.argv.slice(2);
-if (![library, output, executablePath].every(file => file && path.isAbsolute(file)))
+const [library, output, executablePath, renderer = 'software'] = process.argv.slice(2);
+if (
+  ![library, output, executablePath].every(file => file && path.isAbsolute(file)) ||
+  !['software', 'hardware'].includes(renderer)
+)
   throw Error(
-    'Usage: node tests/web/play-frame-rate-browser.mjs <Playwright index.mjs> <new output directory> <browser executable>'
+    'Usage: node tests/web/play-frame-rate-browser.mjs <Playwright index.mjs> <new output directory> <browser executable> [software|hardware]'
   );
 await mkdir(output, { recursive: false });
 const { chromium } = await import(pathToFileURL(library).href);
@@ -50,7 +55,12 @@ const near = (value, wanted, share) => Math.abs(value - wanted) <= wanted * shar
 try {
   browser = await chromium.launch({
     executablePath,
-    args: ['--use-mock-keychain', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+    headless: renderer === 'software',
+    args: [
+      '--use-mock-keychain',
+      '--ignore-gpu-blocklist',
+      ...(renderer === 'software' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])
+    ]
   });
   report.browser = browser.version();
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });

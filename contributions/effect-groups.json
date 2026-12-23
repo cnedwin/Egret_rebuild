@@ -12,6 +12,10 @@
     {
       "path": "tests/rendering/shared-effect-groups.test.mjs",
       "originRole": "First-party controlled tests of 32 effect groups in one frame on both shared Hosts. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/play/verify-shapes-and-effects.mjs",
+      "originRole": "First-party actual browser check of gradients, soft edges, 32 effect groups, triangles inside a clip and frames over a budget, against values worked out by the script. Independently authored with AI assistance under Apache-2.0."
     }
   ],
   "documents": []
