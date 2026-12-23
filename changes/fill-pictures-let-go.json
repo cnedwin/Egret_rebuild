@@ -1,11 +1,11 @@
 {
   "date": "2026-12-24",
   "en": {
-    "title": "A picture that filled a shape goes when it is let go",
-    "body": "The engine remembers the last shapes that were drawn, so that the same shape on many nodes is one geometry. With them it kept the pictures of `beginBitmapFill`, up to 512 of them, also after their leases were released and the shapes were cleared. A game that computes pictures while it runs and fills shapes with them saw its memory grow. What is remembered no longer names a picture. The same shape over two pictures is now one geometry as well."
+    "title": "Shapes that are gone leave their pictures and most of their memory",
+    "body": "The engine remembers the last shapes that were drawn, so that the same shape on many nodes is one geometry. With them it kept the pictures of `beginBitmapFill`, up to 512 of them, also after their leases were released and the shapes were cleared. A game that computes pictures while it runs and fills shapes with them saw its memory grow. What is remembered no longer names a picture. The same shape over two pictures is now one geometry as well. What is remembered is also bounded by how much it is, not only by 512 shapes: a big shape that is another in every frame, such as rain that is drawn anew each time, could hold some hundred megabytes until they were cleared. Now a few megabytes stay at most, and the shapes that were asked for longest ago go first."
   },
   "zh": {
-    "title": "填充图形的图片放掉后不再被留住",
-    "body": "引擎会记住最近画过的图形，让许多节点上的同一个图形共用一份几何。`beginBitmapFill` 用过的图片也跟着被记住，最多 512 张，即使租约已经释放、图形已经清空。边运行边算图、再用图填充图形的游戏，内存会越用越多。现在记住的内容里不再有图片。同一个图形配两张不同的图，也只算一份几何。"
+    "title": "不再画的图形会放掉图片和大部分内存",
+    "body": "引擎会记住最近画过的图形，让许多节点上的同一个图形共用一份几何。`beginBitmapFill` 用过的图片也跟着被记住，最多 512 张，即使租约已经释放、图形已经清空。边运行边算图、再用图填充图形的游戏，内存会越用越多。现在记住的内容里不再有图片。同一个图形配两张不同的图，也只算一份几何。记住的内容也按总量封顶，不再只按 512 个算：每帧都不一样的大图形（例如每帧重画的雨）以前会攒到几百兆才一次清空，现在最多留几兆，最久没用到的先放掉。"
   }
 }

@@ -21,6 +21,15 @@ async function withStage(run) {
     await engine.dispose();
   }
 }
+/** Has the engine of the script let go of all that nothing holds. */
+async function collectGarbage() {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc');
+  for (let i = 0; i < 5; i++) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    collect();
+  }
+}
 /** The triangles of a geometry with their corners' colours, and the summed area of them, each taken as positive. */
 function triangles(geometry) {
   const out = [];
@@ -783,15 +792,38 @@ test('GF13 an image that is let go is kept by no drawing, and one shape over two
     const materials = now.commands.map(command => now.materials[command.materialIndex]);
     assert.deepEqual([now.pages.length, now.geometries.length], [1, 1]);
     assert.notDeepEqual(materials[0], materials[1]);
-    setFlagsFromString('--expose-gc');
-    const collect = runInNewContext('gc');
-    for (let i = 0; i < 5; i++) {
-      await new Promise(resolve => setTimeout(resolve, 0));
-      collect();
-    }
+    await collectGarbage();
     assert.equal(passing.filter(ref => ref.deref() !== undefined).length, 0, 'pictures that are gone are kept');
     one.release();
     two.release();
+  }));
+
+test('GF14 a big shape that is another in every frame leaves little behind, and a small one that is used again stays', () =>
+  withStage(async ({ sprite, frame }) => {
+    const { graphics } = sprite(),
+      small = [sprite().graphics, sprite().graphics],
+      dot = on => on.clear().beginFill(0x336699).drawCircle(20, 20, 9),
+      passing = [];
+    // Rain that is drawn anew for each frame: 240 lines with round ends.
+    const rain = turn => {
+      graphics.clear().lineStyle(3, 0xffffff, 0.5, { caps: 'round' });
+      for (let i = 0; i < 240; i++) graphics.moveTo(i, turn + i).lineTo(i + 6, turn + i + 18);
+    };
+    let numbers = 0;
+    for (let turn = 0; turn < 150; turn++) {
+      rain(turn);
+      dot(small[turn % 2]);
+      const [big] = frame().geometries;
+      numbers = big.vertexCount * 6 + big.indexCount;
+      passing.push(new WeakRef(big));
+    }
+    await collectGarbage();
+    const kept = passing.filter(ref => ref.deref() !== undefined).length;
+    assert.ok(numbers * passing.length > 2 ** 21, 'the drawings are too small to tell: ' + numbers);
+    assert.ok(kept > 1 && kept * numbers <= 2 ** 20 + 2 * numbers, `${kept} drawings of ${numbers} numbers are kept`);
+    // The dot was drawn again and again: a third node that draws it shares its geometry.
+    dot(sprite().graphics);
+    assert.equal(frame().geometries.length, 2);
   }));
 
 test('GF08 a part of an atlas is a fill of its region, repeating with its untrimmed size or held at its edge', () =>
