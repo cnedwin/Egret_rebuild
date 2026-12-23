@@ -12,14 +12,14 @@ const STEPS = 256;
 const isMiddle = row => (row & (STEPS - 1)) === STEPS / 2;
 
 /**
- * Where a device puts a corner of the classic renderer: at the nearest step, after the single precision of its shader.
- * Each backend counts in its own way, so a corner that lies between two steps would go to either of them. `half` is
- * half the size of the stage, negative for rows, which the classic shader counts from the bottom.
+ * The step a device puts a row of the classic renderer at, which counts rows from the bottom in single precision.
+ * WebGPU counts them from the top. That rounds in another way, so a corner between two steps could go to the other one.
+ * Columns count from the left in both, and Egret 7's shader rounds them like the classic one. `half` is half the height.
  */
-function stepOf(place, half) {
-  const size = Math.abs(half) * STEPS;
-  const at = Math.round(Math.fround(Math.fround(place / half) - Math.sign(half)) * size + size);
-  return (half > 0 ? at : 2 * size - at) / STEPS;
+function rowOf(place, half) {
+  const { fround } = Math;
+  const row = fround(fround(fround(1 - place * fround(1 / half)) * half) + half);
+  return 2 * half - Math.round(row * STEPS) / STEPS;
 }
 
 /**
@@ -75,7 +75,7 @@ export function createScene(sdk, stage, { rowsDown = false } = {}) {
     });
   }
 
-  function fill(slot, list, first, last, page, wanted, vertices, indices, across, down) {
+  function fill(slot, list, first, last, page, wanted, vertices, indices, half) {
     let changed = slot.vertices !== vertices || slot.indices !== indices || slot.page !== page;
     if (slot.positions.length < vertices * 2) {
       const room = Math.max(64, vertices + (vertices >> 1));
@@ -105,8 +105,8 @@ export function createScene(sdk, stage, { rowsDown = false } = {}) {
       if (rowsDown) markLevel(draw, list, level);
       let at = draw.vertex * 4;
       for (let k = 0; k < draw.vertices; k++, at += 4, v++) {
-        const x = stepOf(points[at], across),
-          y = stepOf(points[at + 1], -down) + (rowsDown && level[k] === 1 ? 1 / STEPS : 0),
+        const x = points[at],
+          y = rowsDown ? rowOf(points[at + 1], half) + level[k] / STEPS : points[at + 1],
           strength = round(alpha * covers[draw.vertex + k]),
           u = round((picture.x + points[at + 2]) / page.width),
           w = round((picture.y + points[at + 3]) / page.height);
@@ -161,7 +161,7 @@ export function createScene(sdk, stage, { rowsDown = false } = {}) {
 
   return {
     /** Sets the meshes of a frame. Every page the list reads must be ready. */
-    show(list, width, height) {
+    show(list, height) {
       let slot = 0,
         first = 0;
       rebuilt = 0;
@@ -190,7 +190,7 @@ export function createScene(sdk, stage, { rowsDown = false } = {}) {
           last++;
         }
         const wanted = material(head.blend, head.smooth);
-        fill(slotOf(slot++), list, first, last, page, wanted, vertices, indices, width / 2, height / 2);
+        fill(slotOf(slot++), list, first, last, page, wanted, vertices, indices, height / 2);
         first = last;
       }
       for (let i = slot; i < shown; i++) {

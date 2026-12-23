@@ -169,7 +169,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       };
       const show = () => {
         const from = performance.now();
-        scene.show(list, this.width, this.height);
+        scene.show(list, this.height);
         owed = false;
         try {
           if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) {

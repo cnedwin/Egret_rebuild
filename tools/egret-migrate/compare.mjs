@@ -56,13 +56,25 @@ async function serve(root, classic) {
       response.writeHead(key === 'favicon.ico' ? 204 : 404);
       return response.end();
     }
-    response.writeHead(200, {
+    const headers = {
       'content-type': types[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
       'cache-control': 'no-store'
-    });
-    if (classic && key === 'js/egret7-classic.js') return response.end();
-    if (key === 'js/egret7-engine.js') return response.end(inRealTime(fs.readFileSync(file, 'utf8')));
-    fs.createReadStream(file).pipe(response);
+    };
+    if (key === 'js/egret7-classic.js' && classic) return response.writeHead(200, headers).end();
+    if (key === 'js/egret7-engine.js')
+      return response.writeHead(200, headers).end(inRealTime(fs.readFileSync(file, 'utf8')));
+    // A browser knows how long a sound is only when it knows how large the file is.
+    const { size } = fs.statSync(file),
+      range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? ''),
+      start = range ? Number(range[1]) : 0,
+      end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    headers['accept-ranges'] = 'bytes';
+    if (range && start > end) return response.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+    headers['content-length'] = end - start + 1;
+    if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
+    response.writeHead(range ? 206 : 200, headers);
+    if (size === 0) return response.end();
+    fs.createReadStream(file, { start, end }).pipe(response);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {

@@ -174,8 +174,14 @@ export function controlPage({ seed, epoch, storage }) {
       if (Number.isFinite(this.duration)) endLater(this, state);
       else {
         // A copy of a player loads again. Its length counts from the moment it was asked to play.
-        until(this, ['loadedmetadata', 'error']);
-        this.addEventListener('loadedmetadata', () => endLater(this, state), { once: true });
+        const end = until(this, ['error']);
+        const told = () => {
+          if (!Number.isFinite(this.duration)) return;
+          this.removeEventListener('durationchange', told);
+          end();
+          endLater(this, state);
+        };
+        this.addEventListener('durationchange', told);
       }
       this.dispatchEvent(new Event('play'));
       return Promise.resolve();
