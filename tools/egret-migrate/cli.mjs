@@ -15,7 +15,9 @@ import { compileTheme } from './compile-theme.mjs';
 import { compileClassic } from './compile-classic.mjs';
 import { convertProject } from './convert.mjs';
 import { hash, json, readProjectFile, refuse } from './inspect.mjs';
+import { comparePort } from './compare.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
+import { portProject } from './port.mjs';
 import {
   discoverEngineBundle,
   discoverModulePath,
@@ -30,7 +32,9 @@ import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
-const usage = `egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
+const usage = `egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend auto|webgpu|webgl2] [--typescript <5.x module>] [--esbuild <module>]
+egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 120] [--raster same|browser] [--playwright <module>] [--executable <browser>] [--headed]
+egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
 egret-migrate compatibility [--symbol <qualified name>] [--source-version <5.x.y>]
 egret-migrate gap-report --source <Egret 5 project> [--allow-legacy-srgb] [--source-order <json> | --auto-source-order] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>] [--typescript <5.9.3 lib/typescript.js>]
 egret-migrate inspect --source <Egret 5 project> [--source-order <json> | --auto-source-order] [--merge-manifests] [--extra-assets <json>] [--auto-bones] [--max-sources <1..4095>] [--published <old compiled project>] [--prepared <prepared Android project> --android-run <launch.json>] [--compiler <trusted TypeScript-Plus>] [--typescript <5.9.3 lib/typescript.js>]
@@ -313,6 +317,38 @@ async function inspectOrConvert(command, values) {
       stats: values.stats ? true : undefined
     });
   }
+  if (command === 'port') {
+    if (values.backend !== undefined && !['auto', 'webgpu', 'webgl2'].includes(values.backend))
+      refuse('MIGRATE_ARGUMENTS', '--backend is auto, webgpu or webgl2.');
+    return portProject({
+      source: values.source,
+      out: values.out,
+      release: Boolean(values.release),
+      page: values.page,
+      classicModules: values['classic-modules'],
+      engine: values.engine,
+      backend: values.backend,
+      typescript: values.typescript,
+      esbuild: values.esbuild
+    });
+  }
+  if (command === 'compare') {
+    const number = (name, low, high) => {
+      if (values[name] === undefined) return undefined;
+      const value = Number(values[name]);
+      if (!(value >= low && value <= high))
+        refuse('MIGRATE_ARGUMENTS', `--${name} is a number from ${low} to ${high}.`);
+      return value;
+    };
+    return comparePort({
+      ...values,
+      headed: Boolean(values.headed),
+      turns: number('turns', 1, 500),
+      density: number('density', 0.5, 4),
+      seed: number('seed', 0, 4294967295),
+      seconds: number('seconds', 5, 3600)
+    });
+  }
   if (command === 'compile-theme') return compileTheme(values);
   if (command === 'compile-classic') {
     return compileClassic({
@@ -400,6 +436,19 @@ async function inspectOrConvert(command, values) {
 }
 
 const commands = {
+  compare: {
+    need: ['ported', 'out'],
+    extra: [
+      ...['old', 'steps', 'turns', 'view', 'density', 'language', 'query', 'storage', 'backend', 'seed', 'seconds'],
+      ...['raster', 'playwright', 'executable']
+    ],
+    booleans: ['headed']
+  },
+  port: {
+    need: ['source', 'out'],
+    extra: ['page', 'classic-modules', 'engine', 'backend', 'typescript', 'esbuild'],
+    booleans: ['release']
+  },
   compatibility: { need: [], extra: ['symbol', 'source-version'] },
   doctor: {
     need: [],
