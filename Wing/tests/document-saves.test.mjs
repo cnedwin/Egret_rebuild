@@ -116,6 +116,11 @@ async function bounded(promise, label, milliseconds = 14000) {
   }
 }
 
+// A forwarded request would leave an idle socket as well, and a read some seconds later would take it just as the
+// server lets it go.
+const forward = (route, options) =>
+  route.fetch({ ...options, headers: { ...route.request().headers(), Connection: 'close' } });
+
 // Do not synthesize a snapshot. Hold just the first complete response until the second action is visible.
 async function delayResponse(page, url, trigger, whileHeld) {
   const ready = Promise.withResolvers();
@@ -123,7 +128,7 @@ async function delayResponse(page, url, trigger, whileHeld) {
   await page.route(
     url,
     async route => {
-      const response = await route.fetch();
+      const response = await forward(route);
       ready.resolve({ response, request: route.request() });
       await release.promise;
       await route.fulfill({ response });
@@ -442,7 +447,7 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
     endpoint,
     async route => {
       try {
-        const response = await route.fetch(fork ? { timeout: copyBudget + 2 * 14000 } : {});
+        const response = await forward(route, fork ? { timeout: copyBudget + 2 * 14000 } : {});
         assert.equal(response.status(), 200);
         times.response = performance.timeOrigin + performance.now();
         const body = await response.json();
