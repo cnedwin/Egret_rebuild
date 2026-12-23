@@ -182,6 +182,14 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
   }
 
+  /** How far text reaches past the bounds of its object. The classic modules leave room for strokes around it. */
+  function spill(object) {
+    const node = object.$displayList ? undefined : object.$renderDirty ? object.$getRenderNode() : object.$renderNode;
+    let most = node?.dirtyRender !== undefined && node.x < 0 ? Math.max(-node.x, -node.y) : 0;
+    if (object.$children) for (const child of object.$children) most = Math.max(most, spill(child));
+    return most;
+  }
+
   return {
     /** Told of every draw into a render target, so that its picture is read again when the stage shows it. */
     changed(target) {
@@ -233,10 +241,11 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
     ofObject({ object, x, y, filtered, a, b, c, d, tx, ty, clip, scissored, alpha, tint }) {
       const bounds = object.$getOriginalBounds();
       if (!(bounds.width > 0 && bounds.height > 0)) return undefined;
-      const reach = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+      const reach = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity },
+        more = filtered && object.$filters?.length === 1 ? spill(object) : 0;
       for (let i = 0; i < 4; i++) {
-        const px = bounds.x + x + (i & 1 ? bounds.width : 0),
-          py = bounds.y + y + (i & 2 ? bounds.height : 0);
+        const px = bounds.x + x + (i & 1 ? bounds.width + more : -more),
+          py = bounds.y + y + (i & 2 ? bounds.height + more : -more);
         include(reach, a * px + c * py + tx, b * px + d * py + ty);
       }
       return picture(
@@ -263,7 +272,7 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
         }
       );
     },
-    /** Nodes that carry a filter of their own, as recoloured bones do, drawn one over the other. */
+    /** Nodes the stage leaves to the classic renderer, such as recoloured bones, drawn one over the other. */
     ofNodes(items, clip, scissored) {
       const reach = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       for (const { node, a, b, c, d, tx, ty, ox, oy } of items) {
@@ -273,16 +282,16 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
             qy = m.b * px + m.d * py + m.ty + oy;
           include(reach, a * qx + c * qy + tx, b * qx + d * qy + ty);
         };
+        const box = (dx, dy, dw, dh) => {
+          at(dx, dy);
+          at(dx + dw, dy);
+          at(dx, dy + dh);
+          at(dx + dw, dy + dh);
+        };
         if (node.vertices)
           for (let i = 0; i + 1 < node.vertices.length; i += 2) at(node.vertices[i], node.vertices[i + 1]);
-        else
-          for (let i = 0; i + 7 < node.drawData.length; i += 8) {
-            const [, , , , dx, dy, dw, dh] = node.drawData.slice(i, i + 8);
-            at(dx, dy);
-            at(dx + dw, dy);
-            at(dx, dy + dh);
-            at(dx + dw, dy + dh);
-          }
+        else if (node.sourceX !== undefined) box(node.drawX, node.drawY, node.drawW, node.drawH);
+        else for (let i = 0; i + 7 < node.drawData.length; i += 8) box(...node.drawData.slice(i + 4, i + 8));
       }
       if (!(reach.x1 >= reach.x0)) return undefined;
       return picture(
@@ -307,6 +316,7 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
             node.blendMode = null;
             try {
               if (node.vertices) renderer.renderMesh(node, buffer);
+              else if (node.sourceX !== undefined) renderer.renderNormalBitmap(node, buffer);
               else renderer.renderBitmap(node, buffer);
             } finally {
               node.blendMode = blend;

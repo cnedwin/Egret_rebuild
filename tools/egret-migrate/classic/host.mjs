@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createDrawList } from './draw-list.mjs';
 import { createNodeSources } from './node-pictures.mjs';
-import { forgetClassic, markForClassic } from './node-version.mjs';
+import { markForClassic } from './node-version.mjs';
 import { createPages } from './pages.mjs';
 import { createImages, createPagePainter } from './pictures.mjs';
+import { createRecovery } from './recovery.mjs';
 import { createRootPass } from './root-pass.mjs';
 import { createScene } from './scene.mjs';
 import { createSubtrees } from './subtree.mjs';
+
+/** What the pictures of one frame may take, below what the engine reads in a frame. */
+const FRAME_BYTES = 48 * 1024 * 1024;
+/** After this many frames, images left to the classic renderer are tried as pictures again. */
+const RELIEF_FRAMES = 900;
 
 /**
  * Puts Egret 7 in the place of the classic web renderer. The project's own modules keep the display tree, layout,
@@ -21,17 +27,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
   const status = { state: 'loading', frames: 0, behind: 0, errors: 0, calls: 0, passMs: 0, showMs: 0 };
   let renderer, classicRender, stageBuffer, subtrees, images;
 
-  // Once its device is back, the classic renderer uploads and compiles again what it had there.
-  const uploaded = new Set();
-  function restored() {
-    for (const kept of uploaded) {
-      const bitmapData = kept.deref();
-      if (bitmapData?.source) bitmapData.webGLTexture = null;
-    }
-    uploaded.clear();
-    if (web.EgretWebGLProgram) web.EgretWebGLProgram.programCache = {};
-    forgetClassic();
-  }
+  const recovery = createRecovery({ egret });
 
   /** The device still draws earlier frames and takes no more for now. */
   const isBehind = cause =>
@@ -68,14 +64,52 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       images = createImages(pages);
       const list = createDrawList();
       subtrees = createSubtrees({ egret, renderer, stageBuffer: this, pages });
-      this.context.surface.addEventListener('webglcontextrestored', restored);
+      recovery.watch(this.context);
+      const heavy = new Set();
+      let relieved = 0;
       const pass = createRootPass({
         egret,
         list,
         images,
         nodes: createNodeSources({ egret, pages }),
-        classic: subtrees
+        classic: subtrees,
+        heavy
       });
+      /** The pictures of the list. */
+      const listed = () => {
+        const pictures = new Set();
+        for (let i = 0; i < list.length; i++) pictures.add(list.draws[i].picture);
+        return [...pictures];
+      };
+      /**
+       * Images that take more than one frame may hold are drawn by the classic renderer, which gives back no more
+       * than what shows. First the ones of which the least shows. Returns whether the stage must be walked again.
+       */
+      const relieve = pictures => {
+        let bytes = 0;
+        const images = new Map();
+        for (const picture of pictures) {
+          const size = (picture.width + 2) * (picture.height + 2) * 4;
+          bytes += size;
+          if (picture.owner !== undefined) images.set(picture.owner, (images.get(picture.owner) ?? 0) + size);
+        }
+        if (bytes <= FRAME_BYTES || images.size === 0) return false;
+        for (let i = 0; i < list.length; i++) {
+          const { picture } = list.draws[i];
+          if (picture.owner !== undefined)
+            images.set(
+              picture.owner,
+              images.get(picture.owner) - Math.min(list.areaOf(i), this.width * this.height) * 4
+            );
+        }
+        for (const [image, gain] of [...images].sort((one, other) => other[1] - one[1])) {
+          if (bytes <= FRAME_BYTES) break;
+          heavy.add(image);
+          bytes -= Math.max(gain, 0);
+        }
+        relieved = pages.frame;
+        return true;
+      };
       let owed = false,
         missed,
         ready = Promise.resolve();
@@ -122,14 +156,18 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
         }
         const from = performance.now();
         pages.begin();
+        if (heavy.size > 0 && pages.frame - relieved > RELIEF_FRAMES) heavy.clear();
         status.calls = pass(root, matrix, this.width, this.height);
+        let pictures = listed();
+        for (let round = 0; round < 3 && relieve(pictures); round++) {
+          status.calls = pass(root, matrix, this.width, this.height);
+          pictures = listed();
+        }
         subtrees.finish();
         status.passMs = performance.now() - from;
         if (game === undefined) return status.calls;
-        const pictures = new Set();
-        for (let i = 0; i < list.length; i++) pictures.add(list.draws[i].picture);
         try {
-          const made = pages.place([...pictures]);
+          const made = pages.place(pictures);
           if (made.length === 0) show();
           else {
             busy = true;
@@ -246,7 +284,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
   web.WebGLRenderContext.prototype.getWebGLTexture = function (bitmapData) {
     const deleteSource = bitmapData.$deleteSource;
     bitmapData.$deleteSource = false;
-    if (!bitmapData.webGLTexture) uploaded.add(new WeakRef(bitmapData));
+    if (!bitmapData.webGLTexture) recovery.uploading(bitmapData);
     try {
       return getWebGLTexture.call(this, bitmapData);
     } finally {

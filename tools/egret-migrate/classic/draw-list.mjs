@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+/** Draws of one picture are joined up to this many corners, which one mesh still holds with the next draw. */
+const JOINED_VERTICES = 16384;
+
 /**
  * What one frame draws, in order: triangles in canvas pixels that each read one picture. Clips are applied here, on
  * the triangles, so that draws on both sides of a clip can still share a mesh. Texture coordinates are texels of the
@@ -33,6 +36,7 @@ export function createDrawList() {
     if (
       last !== undefined &&
       last.picture === picture &&
+      last.vertices < JOINED_VERTICES &&
       last.smooth === smooth &&
       last.blend === paint.blend &&
       last.alpha === paint.alpha &&
@@ -126,6 +130,21 @@ export function createDrawList() {
     },
     get indices() {
       return indices;
+    },
+    /** Canvas pixels under the triangles of a draw. */
+    areaOf(index) {
+      const { vertex, index: first, indices: count } = draws[index];
+      let area = 0;
+      for (let i = first; i < first + count; i += 3) {
+        const p = (vertex + indices[i]) * 4,
+          q = (vertex + indices[i + 1]) * 4,
+          r = (vertex + indices[i + 2]) * 4;
+        area += Math.abs(
+          (points[q] - points[p]) * (points[r + 1] - points[p + 1]) -
+            (points[r] - points[p]) * (points[q + 1] - points[p + 1])
+        );
+      }
+      return area / 2;
     },
     get vertexCount() {
       return vertices;

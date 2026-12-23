@@ -7,9 +7,12 @@ const near = value => Math.abs(value - Math.round(value)) < 1 / 512;
 /**
  * Walks the classic display tree as its own renderer does and writes what the stage shows into a draw list. Plain
  * pictures, meshes, text, shapes and rectangular clips are drawn here. What needs a picture of a whole subtree first,
- * such as a filter over a group or a mask of another object, is asked of `classic`.
+ * such as a filter over a group or a mask of another object, is asked of `classic`. So are the images in `heavy`,
+ * which take more of the frame than what shows of them, and the nodes in `odd`.
  */
-export function createRootPass({ egret, list, images, nodes, classic }) {
+export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
+  const odd = new WeakSet();
+  let again = false;
   const sys = egret.sys;
   const typeOf = name => (typeof sys[name] === 'function' ? new sys[name]().type : -1);
   const BITMAP = typeOf('BitmapNode'),
@@ -205,8 +208,29 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
     }
   }
 
-  function image(source, sx, sy, sw, sh, dx, dy, dw, dh, imageWidth, imageHeight, turned, smooth) {
+  /** Splits `from`, `length` at the ends of an image of `size` pixels: what is past them reads the last pixel again. */
+  function bands(from, length, size) {
+    const made = [],
+      end = from + length,
+      thin = 1 / 1024;
+    if (from < 0) made.push({ at: from, length: Math.min(end, 0) - from, read: 0.5, taken: thin });
+    if (end > 0 && from < size) {
+      const first = Math.max(from, 0),
+        taken = Math.min(end, size) - first;
+      made.push({ at: first, length: taken, read: first, taken });
+    }
+    if (end > size) {
+      const first = Math.max(from, size);
+      made.push({ at: first, length: end - first, read: size - 0.5, taken: thin });
+    }
+    return made;
+  }
+
+  function image(source, node, sx, sy, sw, sh, dx, dy, dw, dh) {
     if (!(sw > 0 && sh > 0)) return;
+    const { imageWidth, imageHeight } = node,
+      turned = node.rotated === true,
+      smooth = node.smoothing !== false;
     // The classic renderer reads by fractions of the size it was told, which may differ from the size of the image.
     const rx = imageWidth > 0 ? source.width / imageWidth : 1,
       ry = imageHeight > 0 ? source.height / imageHeight : 1;
@@ -216,13 +240,38 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
     let v = sy * ry;
     if (source.target) v = source.height - v - h;
     if (!turned) {
-      blit(source, u, v, w, h, dx, dy, dw / w, dh / h, smooth);
+      const kx = dw / w,
+        ky = dh / h;
+      if (u > -0.01 && v > -0.01 && u + w < source.width + 0.01 && v + h < source.height + 0.01)
+        blit(source, u, v, w, h, dx, dy, kx, ky, smooth);
+      else
+        for (const down of bands(v, h, source.height))
+          for (const across of bands(u, w, source.width))
+            blit(
+              source,
+              across.read,
+              down.read,
+              across.taken,
+              down.taken,
+              dx + (across.at - u) * kx,
+              dy + (down.at - v) * ky,
+              (across.length * kx) / across.taken,
+              (down.length * ky) / down.taken,
+              smooth
+            );
       return;
     }
     if (!shown(dx, dy, dw, dh)) return;
     const picture = source.cover(u, v, h, w);
     if (picture !== undefined)
       place(picture, u - picture.left, v - picture.top, w, h, dx, dy, dw / w, dh / h, true, smooth);
+    else strange(node);
+  }
+
+  /** Leaves a node to the classic renderer, now and later. The frame is walked again for it. */
+  function strange(node) {
+    odd.add(node);
+    again = true;
   }
 
   /** Whether any of a rectangle under the current matrix is inside the clip. */
@@ -275,8 +324,12 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
       top = Math.min(top, v);
       bottom = Math.max(bottom, v);
     }
-    const picture = source.cover(left, top, right - left, bottom - top);
-    if (picture === undefined) return;
+    const within = left > -0.5 && top > -0.5 && right < source.width + 0.5 && bottom < source.height + 0.5;
+    const picture = within ? source.cover(left, top, right - left, bottom - top) : undefined;
+    if (picture === undefined) {
+      strange(node);
+      return;
+    }
     if (run !== undefined) endRun();
     if (picture.left !== 0 || picture.top !== 0)
       for (let i = 0; i < count; i++) {
@@ -290,7 +343,7 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
   function drawBitmaps(node, mesh3) {
     const blend = paint.blend;
     if (node.blendMode) paint.blend = blendOf(node.blendMode);
-    if (node.filter) recoloured(node);
+    if (node.filter || heavy.has(node.image) || odd.has(node)) recoloured(node);
     else {
       const source = sourceOf(node.image);
       if (source !== undefined) {
@@ -308,6 +361,7 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
           else
             image(
               source,
+              node,
               data[i],
               data[i + 1],
               data[i + 2],
@@ -315,11 +369,7 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
               data[i + 4],
               data[i + 5],
               data[i + 6],
-              data[i + 7],
-              node.imageWidth,
-              node.imageHeight,
-              node.rotated === true,
-              node.smoothing !== false
+              data[i + 7]
             );
         [a, b, c, d, tx, ty, ox, oy] = saved;
         paint.alpha = alpha;
@@ -355,10 +405,15 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
   function drawNode(node) {
     switch (node.type) {
       case NORMAL: {
+        if (heavy.has(node.image) || odd.has(node)) {
+          recoloured(node);
+          break;
+        }
         const source = sourceOf(node.image);
         if (source !== undefined)
           image(
             source,
+            node,
             node.sourceX,
             node.sourceY,
             node.sourceW,
@@ -366,11 +421,7 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
             node.drawX,
             node.drawY,
             node.drawW,
-            node.drawH,
-            node.imageWidth,
-            node.imageHeight,
-            node.rotated === true,
-            node.smoothing !== false
+            node.drawH
           );
         break;
       }
@@ -598,8 +649,9 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
     paint.blend = before;
   }
 
-  return function draw(stage, matrix, width, tall) {
+  function walk(stage, matrix, width, tall) {
     list.reset();
+    again = false;
     a = d = 1;
     b = c = tx = ty = ox = oy = 0;
     calls = 0;
@@ -613,6 +665,11 @@ export function createRootPass({ egret, list, images, nodes, classic }) {
     transform(matrix.a, matrix.b, matrix.c, matrix.d, 0, 0);
     drawObject(stage, matrix.tx, matrix.ty, true);
     if (run !== undefined) endRun();
+  }
+
+  return function draw(stage, matrix, width, tall) {
+    walk(stage, matrix, width, tall);
+    if (again) walk(stage, matrix, width, tall);
     return calls;
   };
 }

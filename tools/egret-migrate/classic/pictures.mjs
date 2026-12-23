@@ -177,7 +177,7 @@ export function createImages(pages) {
     for (const picture of source.pictures.values()) pages.forget(picture);
   }
 
-  function createSource(image, version, width, height) {
+  function createSource(owner, image, version, width, height) {
     const pictures = new Map();
     const source = {
       image,
@@ -197,6 +197,7 @@ export function createImages(pages) {
             top: y0,
             width: x1 - x0,
             height: y1 - y0,
+            owner,
             open: openTo(source, x0, y0, x1, y1),
             draw(context, atX, atY) {
               const { left, top, width: w, height: h, open } = this;
@@ -250,7 +251,7 @@ export function createImages(pages) {
       const width = image.naturalWidth || image.videoWidth || image.width,
         height = image.naturalHeight || image.videoHeight || image.height;
       if (!(width > 0 && height > 0)) return undefined;
-      source = createSource(image, version, width, height);
+      source = createSource(bitmapData, image, version, width, height);
       known.set(bitmapData, source);
       return source;
     }
