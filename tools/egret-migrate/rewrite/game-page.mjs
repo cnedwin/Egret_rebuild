@@ -103,7 +103,8 @@ export function describeGame() {
           (look.size ?? 0) *
             (area.height ? Math.hypot(box[2] - box[0], box[3] - box[1]) / Math.hypot(area.width, area.height) : 1)
         ),
-        color: colour(look.color ?? 0xffffff)
+        color: colour(look.color ?? 0xffffff),
+        ...(look !== node && { bold: look.bold === true })
       };
     if (runs.length > 1) told.runs = runs.map(({ text: piece, ...style }) => [piece, style]);
     const links = runs.filter(run => run.link !== undefined),

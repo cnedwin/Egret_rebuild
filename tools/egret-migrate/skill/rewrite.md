@@ -48,7 +48,7 @@ curl -s -o ../pages.zip $WING/projects/sample-game/export/source.zip && unzip -q
 egret-migrate review --study ../study --game ../pages --project . --steps ../steps/quests.mjs --out ../review-quests
 ```
 
-In Wing's window, the pages are under **发布与测试 → 其他导出 → 工程源码 ZIP**. Keep them outside the project. `review` says when they are not of the present sources. It ends with exit code 1 as long as the ledger has gaps, so go by the `status` and the screens in `review.txt`.
+In Wing's window, the pages are under **发布与测试 → 其他导出 → 工程源码 ZIP**. Keep them outside the project. `review` says when the project has changed since. It ends with exit code 1 as long as the ledger has gaps, so go by the `status` and the screens in `review.txt`.
 
 ```js
 // steps/quests.mjs
@@ -389,10 +389,10 @@ test('a reward can be taken as soon as enough was counted, and once', () => {
 });
 ```
 
-In `src/scenes/loading.ts`, set `NEXT` to your first screen, and put this in the place of its own loop. It takes the skeletons along: one that is asked for too early throws, while a picture only comes late.
+In `src/scenes/loading.ts`, set `NEXT` to your first screen, and put this in the place of its own loop. It takes the skeletons along: one that is asked for too early throws, while a picture only comes late. The bar follows the `part` that the file has already, so do not declare another.
 
 ```ts
-let part = 0;
+part = 0;
 void loadGroup('first', share => (part = share)).then(() => (part = 1));
 ```
 

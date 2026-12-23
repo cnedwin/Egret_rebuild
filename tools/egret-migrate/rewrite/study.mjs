@@ -121,6 +121,18 @@ export async function abreast(steps, play) {
   return results;
 }
 
+/** Fills a new folder. When that fails it goes away again, so that the mended command may name the same one. */
+export async function inNewFolder(given, code, fill) {
+  const out = path.resolve(given);
+  if (fs.existsSync(out)) refuse(code, 'The output folder exists. Name a new one.');
+  try {
+    return await fill(out);
+  } catch (error) {
+    fs.rmSync(out, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 /** What a page is given before its first script runs: the time of day, the random numbers and what a player saved. */
 export const controlOf = (options, storage) => ({
   ...{ seed: options.seed ?? 7, online: options.online === true, epoch: Date.UTC(2020, 0, 1, 4) },
@@ -357,7 +369,9 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
   const side = await openSide(browser, 'old', {
     ...{ ...shared, classic: true, view: viewOf(options.view, start), density: options.density ?? 1 },
     ...{ language: options.language ?? 'zh-CN', control: controlOf(options, storage), milliseconds, keys },
-    ...{ out: path.join(out, 'pictures'), prefix: several ? `${name}-` : '', fileOf: createFileNames() },
+    ...{ out: path.join(out, 'pictures'), prefix: '' },
+    // `level` may have a picture `2-start`, and `level-2` one called `start`.
+    fileOf: label => shared.fileOf(several ? `${name}: ${label}` : label),
     before: async page => (await preparePage(page), await count(page))
   });
   const sounds = listenTo(side),
@@ -423,7 +437,8 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
 /** Plays every steps file in a page of its own, as a player who comes for the first time. */
 async function play(options, steps, shared) {
   const servers = [],
-    runs = steps.length ? steps : [{ name: 'tour' }];
+    runs = steps.length ? steps : [{ name: 'tour' }],
+    fileOf = createFileNames();
   fs.mkdirSync(path.join(shared.out, 'pictures'));
   const browser = await openBrowser(options, 'gpu');
   let played;
@@ -433,6 +448,7 @@ async function play(options, steps, shared) {
         ...shared,
         options,
         servers,
+        fileOf,
         several: runs.length > 1,
         query: queryOf(options, one.query)
       })
@@ -442,8 +458,7 @@ async function play(options, steps, shared) {
     await browser.close().catch(() => {});
   }
   const all = name => played.flatMap(one => one[name]),
-    drawn = new Map(all('drawn').map(one => [one.name, one])),
-    fileOf = createFileNames();
+    drawn = new Map(all('drawn').map(one => [one.name, one]));
   return {
     ...{ scenes: all('scenes'), sounds: all('sounds'), counted: all('counted') },
     drawn: [...drawn.values()].map(({ name, width, height, png }) => {
@@ -487,11 +502,11 @@ async function buildOriginal(options, out) {
   }
 }
 
-export async function studyProject(options) {
-  const out = path.resolve(options.out),
-    began = Date.now();
-  if (fs.existsSync(out)) refuse('STUDY_OUTPUT', 'The output folder exists. Name a new one.');
-  const steps = await loadSteps(options.steps, 'STUDY_INPUT'),
+export const studyProject = options => inNewFolder(options.out, 'STUDY_OUTPUT', out => studyInto(out, options));
+
+async function studyInto(out, options) {
+  const began = Date.now(),
+    steps = await loadSteps(options.steps, 'STUDY_INPUT'),
     project = readClassicProject(options.source, options),
     { owner } = project;
   if (!project.kind) refuse('STUDY_SOURCE', project.problems[0].message, { problems: project.problems });

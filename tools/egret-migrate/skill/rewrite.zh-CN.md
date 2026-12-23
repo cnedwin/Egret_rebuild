@@ -48,7 +48,7 @@ curl -s -o ../pages.zip $WING/projects/sample-game/export/source.zip && unzip -q
 egret-migrate review --study ../study --game ../pages --project . --steps ../steps/quests.mjs --out ../review-quests
 ```
 
-在 Wing 的窗口里，网页版在 **发布与测试 → 其他导出 → 工程源码 ZIP**。把它放在工程外面。如果它不是用现在的源码导出的，`review` 会说出来。台账没填完时，退出码一直是 1，所以看 `review.txt` 里的 `status` 和各个画面。
+在 Wing 的窗口里，网页版在 **发布与测试 → 其他导出 → 工程源码 ZIP**。把它放在工程外面。导出以后工程又改过，`review` 会说出来。台账没填完时，退出码一直是 1，所以看 `review.txt` 里的 `status` 和各个画面。
 
 ```js
 // steps/quests.mjs
@@ -389,10 +389,10 @@ test('a reward can be taken as soon as enough was counted, and once', () => {
 });
 ```
 
-在 `src/scenes/loading.ts` 里，把 `NEXT` 改成你的第一个画面，再用下面两行换掉它自己的那段循环。这样骨骼也一起读进来：骨骼没读完就用会报错，图片没读完只是晚一点出现。
+在 `src/scenes/loading.ts` 里，把 `NEXT` 改成你的第一个画面，再用下面两行换掉它自己的那段循环。这样骨骼也一起读进来：骨骼没读完就用会报错，图片没读完只是晚一点出现。进度条看的是文件里已有的 `part`，不要再声明一个。
 
 ```ts
-let part = 0;
+part = 0;
 void loadGroup('first', share => (part = share)).then(() => (part = 1));
 ```
 

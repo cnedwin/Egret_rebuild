@@ -403,6 +403,17 @@ test('the new project passes the test that it comes with', compiles, async () =>
   assert.equal(status, 0, stdout);
 });
 
+test('the lines that the skill gives for the loading screen move the bar that the screen has', () => {
+  const read = name => fs.readFileSync(path.join(root, 'tools/egret-migrate', name), 'utf8');
+  assert.match(read('rewrite/template/src/scenes/loading.ts'), /^ +let [^;]*\bpart = 0,/m);
+  for (const name of ['skill/rewrite.md', 'skill/rewrite.zh-CN.md']) {
+    const [, lines] = /```ts\n([^`]*loadGroup\('first', [^`]*)```/.exec(read(name));
+    // The bar follows the `part` of the file, and never moves when these lines have one of their own.
+    assert.match(lines, /^part = 0;$/m, name);
+    assert.doesNotMatch(lines, /\b(?:let|const|var)\b/, name);
+  }
+});
+
 test('a compiler that knows the engine finds nothing wrong in the new project', {
   skip:
     compiles.skip ||

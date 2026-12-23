@@ -224,7 +224,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 **Wing 里出现了一款没见过的游戏，或者舞台报告缺少 `createSkinUi`。** 舞台报了错，Wing 1.7.0 把 `game.mjs` 换成了它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，写回去，或者从 Git 里恢复。如果工程当时用的是早于 7.5.0 的引擎，就在引擎菜单里选 7.5.0；否则先改好出错的文件。然后重新打开工程。
 
-**`review` 以错误结束，可是每张图都是 `same` 或 `close`。** 台账还没填完，`review.txt` 里列着缺哪些。
+**`review` 以错误结束，可是每张图都是 `same` 或 `close`。** 要么台账还没填完，要么图以外的地方不一样：声音、数值、只有重写版报出的错误，或者步骤中途停下了。`review.txt` 开头几行写着是哪一种，台账缺的条目列在后面。
 
 **重写时可以顺便改进吗？** 先照原样写，这样对照才找得出你的错误，之后再改。有意改动的地方，在台账里标 `changed`，写上 `note`，看得出不同的画面再写进 `differences`。
 

@@ -224,7 +224,7 @@ All of this ran in Microsoft Edge on a Mac. Safari, Firefox and phones were not 
 
 **Wing shows a game that I do not know, or the stage says that `createSkinUi` is missing.** The stage met an error, and Wing 1.7.0 replaced `game.mjs` with a small game of its own. Put its one line back, `import './src/main.ts';`, or take the file from Git. If the project ran on an engine before 7.5.0, choose 7.5.0 in the engine menu. Otherwise mend the file that has the error. Then open the project again.
 
-**`review` ends with an error, but every picture is `same` or `close`.** The ledger still has gaps. `review.txt` names them.
+**`review` ends with an error, but every picture is `same` or `close`.** The ledger still has gaps, or something other than a picture differs: a sound, a value, an error that only the new game reports, or steps that stopped on the way. The first lines of `review.txt` say which, and the gaps are listed further down.
 
 **May I improve things while I rewrite?** Write the game as it was first, for then the comparison finds your mistakes. Change it afterwards. What you change on purpose gets the status `changed` and a `note` in the ledger, and the pictures it shows in go into `differences`.
 

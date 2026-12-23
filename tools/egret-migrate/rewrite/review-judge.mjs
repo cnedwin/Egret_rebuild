@@ -454,7 +454,8 @@ const moreOf = (one, other) => (likeness(one, other) >= 0.85 ? timesOf(amount(on
  *
  * What a side shows at a place is everything that it shows there in its three pictures. So a thing that moves by itself
  * is held to how it looks and to how much it moves, and not to where it stands. `seen` tells what the pictures say of a
- * box on the stage: `same`, `moves` where something moves by itself, or `differs`.
+ * box on the stage: `same`, `nearly` where too few dots differ for a square, `moves` where something moves by itself, or
+ * `differs`.
  */
 export function compareScreens(old, next, { again, fickle, out } = {}) {
   const [olds, news, others] = [old, next, again].map(side =>
@@ -471,7 +472,7 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
       seen: () => 'differs'
     };
   const lens = createLens(one),
-    { across, down, cell, unit, enough } = lens,
+    { across, down, cell, unit, enough, gapAt, eachDot } = lens,
     all = across * down,
     changing = ([first, ...later]) => (first ? changingCells(lens, first, later) : new Uint16Array(all)),
     [oldMoves, newMoves, otherMoves] = [olds, news, others].map(changing),
@@ -735,9 +736,19 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
   const picked = compareDots(lens, rangeOf([one]), rangeOf([other]), chance),
     // Where both pictures are alike at that moment, words that only one stage lists lie below something else.
     changes = at => (chance[at] ? picked : first).counts[at] >= enough,
+    // Both sides draw one text alike to the dot, for the most part. A 3 and an 8 differ, if only in a few dots.
+    nearly = at => {
+      let far = 0;
+      eachDot(at, (x, y) => {
+        const i = (y * width + x) * 4;
+        far = Math.max(far, gapAt(before, i, range, i));
+      });
+      return far > VISIBLE;
+    },
     seen = box => {
       const squares = squaresOf(box);
-      return squares.some(at => marks[at]) ? 'differs' : squares.some(changes) ? 'moves' : 'same';
+      if (squares.some(at => marks[at])) return 'differs';
+      return squares.some(changes) ? 'moves' : squares.some(nearly) ? 'nearly' : 'same';
     };
   const pixels = places.reduce((sum, region) => sum + region.pixels, 0);
   return {
@@ -909,6 +920,9 @@ function changesOf(old, next) {
   if (old.font && next.font && !old.runs && !old.bitmapFont && !next.pieces) {
     const gap = colourGap(old.font.color, next.font.color);
     if (gap > VISIBLE) changes.push(['color', [old.font.color, next.font.color], gap > 80]);
+    // Text of the engine itself, outside of a skin, does not say whether it is bold.
+    if (next.font.bold !== undefined && next.font.bold !== Boolean(old.font.bold))
+      changes.push(['bold', next.font.bold, false]);
   }
   if (Math.abs(old.shown - next.shown) > 0.15)
     changes.push([
@@ -930,13 +944,21 @@ const runsAs = (one, other) =>
  * What the words of two screens differ in: missing and extra ones, and those that stand, measure or look otherwise. Each
  * side gives `told`, its described stage, and `late`, the same some frames later. `seen` is what `compareScreens` gives:
  * where the pictures are the same, no player finds another place or another word, whatever the two engines say of it.
+ * Where they are nearly so, only other letters and bold ones count, as long as nothing lies over them.
  *
  * `again` is the original once more, and `fickle` are the paths that `ficklePaths` found. Where the original says something
  * else each time, the new game may do so too, as long as `holds` finds the words in the files of the original.
  */
 export function compareWords(old, next, { seen = () => 'differs', again, fickle, holds = () => true } = {}) {
   if (!old.told || !next.told) return [];
-  const hidden = (...nodes) => nodes.every(node => seen(node.box) === 'same');
+  const plainly = new Set(),
+    hidden = (...nodes) => nodes.every(node => !plainly.has(node) && ['same', 'nearly'].includes(seen(node.box))),
+    /** Whether the few dots that differ around some words are those of their letters. */
+    legible = (node, { told }) =>
+      seen(node.box) === 'nearly' &&
+      !drawn(told).some(
+        one => one.n > node.n && one.shown > 0.9 && paints(one) && shared(inkBox(one), node.box) > 0.5 * area(node.box)
+      );
   const { places, answers } = again?.told
       ? luckyPlaces(old.told, next.told, again.told, fickle)
       : { places: [], answers: new Map() },
@@ -950,11 +972,23 @@ export function compareWords(old, next, { seen = () => 'differs', again, fickle,
     left = new Set(after),
     lost = [],
     notes = [];
+  // Other words in one place are other words, however few dots tell a 3 from an 8. Two numbers may have changed places.
+  const back = new Map([...found].map(([one, other]) => [other, one])),
+    alone = (nodes, pairs) => nodes.filter(node => !pairs.has(node) || !overlaps(node.box, pairs.get(node).box));
+  for (const one of alone(before, found))
+    for (const other of alone(after, back)) {
+      // One text may stand in pieces on the other side.
+      const parted = one.words.includes(other.words) || other.words.includes(one.words);
+      if (!parted && overlaps(one.box, other.box) && legible(one, old) && legible(other, next))
+        plainly.add(one).add(other);
+    }
   const say = (kind, node, rest = {}) =>
     notes.push({ kind, words: node.text, at: node.box.slice(0, 2).map(Math.round), object: nameOf(node), ...rest });
   const match = (one, other) => {
-    const changes = changesOf(one, other);
-    if (!changes.length || hidden(one, other)) return;
+    let changes = changesOf(one, other);
+    if (hidden(one, other))
+      changes = changes.filter(([name]) => name === 'bold' && legible(one, old) && legible(other, next));
+    if (!changes.length) return;
     // What still moves may be on its way to the same place.
     const [rest, goal] = [rests.get(one), there.get(other)];
     if (rest && goal && !changesOf(rest, goal).length) return;
@@ -1140,12 +1174,14 @@ function pairPresses(old, next) {
 }
 
 const middleValue = values => values.sort((a, b) => a - b)[values.length >> 1];
+const add = (map, name, one) => map.set(name, [...(map.get(name) ?? []), one]);
 
 /**
  * What a player would hear otherwise. Each part, a steps file, has two sides with `sounds`, `presses`, the names of what
  * was pressed, and `on`, the long sounds that were on at each picture. A sound that always comes with a press has to come
  * with every one of them. Others come when the game decides, so they are counted over the whole. `again`, a second run
- * of the original, tells which ones chance decides about.
+ * of the original, tells which ones chance decides about. How loud a sound is may change on the way, as when the player
+ * turns it down, so that is compared where both sides play it at the same picture or press.
  */
 export function compareSounds(parts) {
   const notes = [],
@@ -1161,8 +1197,7 @@ export function compareSounds(parts) {
     known = new Set([...every(0), ...every(2)].map(nameOfSound)),
     after = (list, press, limit) =>
       new Set(list.filter(one => one.press === press && one.since <= limit).map(nameOfSound)),
-    silent = new Map(),
-    extra = new Map();
+    [silent, extra, twice, levels] = [new Map(), new Map(), new Map(), new Map()];
   for (const [index, part] of parts.entries()) {
     if (!part.again) continue;
     const [old, , twin] = all[index];
@@ -1177,14 +1212,29 @@ export function compareSounds(parts) {
       const before = after(old, press, ANSWERS.old),
         now = after(next, there, ANSWERS.new),
         label = { part: part.name, press: part.old.presses[press - 1] };
-      for (const name of before) if (!now.has(name)) silent.set(name, [...(silent.get(name) ?? []), label]);
-      for (const name of now)
-        if (!before.has(name) && known.has(name)) extra.set(name, [...(extra.get(name) ?? []), label]);
+      for (const name of before) {
+        if (!now.has(name)) {
+          add(silent, name, label);
+          continue;
+        }
+        const plays = (list, at) => list.filter(one => one.press === at && nameOfSound(one) === name),
+          [mine, its] = [plays(old, press), plays(next, there)];
+        // As when a button and what it opens both answer the press.
+        if (its.length > mine.length) add(twice, name, label);
+        add(levels, name, [mine[0].volume, its[0].volume, label.press]);
+      }
+      for (const name of now) if (!before.has(name) && known.has(name)) add(extra, name, label);
     }
+    for (const [screen, before] of part.old.on)
+      for (const one of before.filter(isLong)) {
+        const name = nameOfSound(one),
+          other = part.new.on.get(screen)?.find(other => nameOfSound(other) === name);
+        if (one.volume >= SILENT && other?.volume >= SILENT) add(levels, name, [one.volume, other.volume, screen]);
+      }
   }
   const counts = [0, 1, 2].map(side => {
     const list = new Map();
-    for (const one of every(side)) list.set(nameOfSound(one), [...(list.get(nameOfSound(one)) ?? []), one]);
+    for (const one of every(side)) add(list, nameOfSound(one), one);
     return list;
   });
   for (const [name, plays] of counts[0]) {
@@ -1196,17 +1246,22 @@ export function compareSounds(parts) {
     }
     if (silent.has(name)) notes.push({ kind: 'silent', status: 'different', sound: name, presses: silent.get(name) });
     if (extra.has(name)) notes.push({ kind: 'uncalled', status: 'different', sound: name, presses: extra.get(name) });
-    const [before, after] = [plays, now].map(list => middleValue(list.map(one => one.volume))),
-      decibels = 20 * Math.log10(after / before);
-    if (Math.abs(decibels) > 3)
+    if (twice.has(name)) notes.push({ kind: 'twice', status: 'different', sound: name, presses: twice.get(name) });
+    const [first, ...more] = (
+      levels.get(name) ?? [[plays, now].map(list => middleValue(list.map(one => one.volume)))]
+    ).filter(([before, after]) => Math.abs(20 * Math.log10(after / before)) > 3);
+    if (first) {
+      const [before, after, at] = first;
       notes.push({
         kind: 'volume',
         status: 'close',
         sound: name,
         old: before,
         new: after,
-        decibels: Math.round(decibels)
+        decibels: Math.round(20 * Math.log10(after / before)),
+        ...(at && { at, more: more.length })
       });
+    }
     if (
       byItself.has(name) &&
       !isLong(plays[0]) &&

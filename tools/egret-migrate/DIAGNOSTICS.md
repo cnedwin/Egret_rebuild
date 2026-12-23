@@ -31,7 +31,7 @@ egret-migrate port --source <project or published web build> --out <new director
 
 What keeps the original from running does not stop `study`. The `README.md` that it writes names these things under "What stops it from running", in the words that `port` has for them.
 
-`study` ends with exit code 1 when the original could not be played, and `review` when a screen is `different` or the ledger is not complete. Those are results and have no code. [The guide](REWRITE.md) explains them. `study` and `review` play the games as `compare` does, so its codes can appear here too.
+`study` ends with exit code 1 when the original could not be played. `review` does so when a screen, a sound or a value is `different`, when steps stopped on the way, when only the new game reports an error, or when the ledger is not complete. Those are results and have no code. [The guide](REWRITE.md) explains them. `study` and `review` play the games as `compare` does, so its codes can appear here too.
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |

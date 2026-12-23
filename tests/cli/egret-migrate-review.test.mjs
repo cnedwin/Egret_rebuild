@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The parts of `egret-migrate review` that run without a browser: how screens, words and sounds of a game written anew are
-// judged against the original, how the ledger is checked, and what the command prints and ends with.
+// judged against the original, how the ledger is checked, and what the command prints and ends with. Two games that are
+// played here have a browser of small stand-ins.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -29,6 +30,7 @@ import {
   wordNote
 } from '../../tools/egret-migrate/rewrite/review-report.mjs';
 import {
+  breaks,
   checkLedger,
   explain,
   judgeScreen,
@@ -242,6 +244,44 @@ test('words below something else are not missing, also where the original does n
     found.map(one => [one.kind, one.words]),
     [['missing', 'What colour']]
   );
+});
+
+test('other words are told however few dots they move, and so are letters that are no longer bold', t => {
+  const screen = painter(t),
+    /** A screen that stands still, with some dots of the letters of two words. */
+    side = (dots, ...words) => ({
+      ...screen([button, ...dots.map(x => [x, 106, 4, 1, light])]),
+      ...{ told: stageWith(...words), late: stageWith(...words) }
+    }),
+    judge = (old, next) => {
+      const { status, seen } = compareScreens(old, next);
+      return [status, ...compareWords(old, next, { seen }).map(one => [one.kind, one.words, one.status].join(' '))];
+    },
+    version = (text, more) => label('version', text, 100, 100, { n: 3, ...more }),
+    three = version('v1.0.3'),
+    eight = version('v1.0.8');
+  assert.deepEqual(judge(side([], three), side([200], eight)), [
+    'same',
+    'missing v1.0.3 different',
+    'extra v1.0.8 different'
+  ]);
+  // Two numbers have changed places.
+  const other = one => ({ ...one, id: 'other', at: [400, 100, 120, 24], ink: [400, 100, 120, 24] });
+  assert.deepEqual(judge(side([500], three, other(eight)), side([200], eight, other(three))), [
+    'same',
+    'changed v1.0.3 different',
+    'changed v1.0.8 different'
+  ]);
+  const bold = { font: { size: 24, color: '#ffffff', bold: true } },
+    thin = { font: { size: 24, color: '#ffffff', bold: false } };
+  assert.deepEqual(judge(side([120], version('Lamps', bold)), side([], version('Lamps', thin))), [
+    'same',
+    'changed Lamps close'
+  ]);
+  // Where no dot differs, or a panel lies over them, nobody reads other words.
+  const panel = { class: 'eui.Rect', n: 9, rect: { color: '#203040' }, at: [80, 80, 240, 80] };
+  assert.deepEqual(judge(side([], three), side([], eight)), ['same']);
+  assert.deepEqual(judge(side([], three, panel), side([200], eight, panel)), ['same']);
 });
 
 test('a page that turns is the same page, whether its words are words or a picture of them', t => {
@@ -509,6 +549,10 @@ test('sounds that answer a press must answer it, others are counted, and music i
     ),
     [['silent', 'tap_mp3', 'different']]
   );
+  // A button and the window that it opens both answer the press.
+  assert.deepEqual(judge([...old.sounds, played('tap_mp3', 2, { at: 2300, since: 300 })], [song]), [
+    ['twice', 'tap_mp3', 'different']
+  ]);
   assert.deepEqual(
     judge(
       old.sounds.filter(one => one.resource !== 'coin_mp3'),
@@ -538,6 +582,29 @@ test('sounds that answer a press must answer it, others are counted, and music i
       [song],
       { again }
     ),
+    []
+  );
+});
+
+test('a sound is as loud as in the original wherever both sides play it, however often it begins', () => {
+  const song = (volume, at = 0) => ({
+      ...{ name: 'song_mp3', resource: 'song_mp3', at, press: 0, since: at, seconds: 42, loop: true, volume }
+    }),
+    side = (sounds, ...volumes) => ({
+      ...{ sounds, presses: [] },
+      on: new Map(volumes.map((volume, i) => [`screen ${i}`, [song(volume)]]))
+    }),
+    judge = (old, next) => compareSounds([{ name: 'first', old, new: next }]).notes;
+  // The player turned the music down on the way, and the new game did not heed it.
+  assert.deepEqual(judge(side([song(0.9)], 0.9, 0.3, 0.3), side([song(0.9)], 0.9, 0.9, 0.9)), [
+    {
+      ...{ kind: 'volume', status: 'close', sound: 'song_mp3', old: 0.3, new: 0.9, decibels: 10 },
+      ...{ at: 'screen 1', more: 1 }
+    }
+  ]);
+  // The original began its song anew after that, and the new game went on with it.
+  assert.deepEqual(
+    judge(side([song(0.9), song(0.3, 9000), song(0.3, 99000)], 0.9, 0.3, 0.3), side([song(0.9)], 0.9, 0.3, 0.3)),
     []
   );
 });
@@ -604,6 +671,8 @@ test('the ledger is done when everything has a place in a file, or a reason', ()
   for (const at of [
     'src/shop.ts#openShop',
     'src/shop.ts#openShop(id, coins), src/shop.ts:3',
+    'src/shop.ts:1,3, src/shop.ts:5-7',
+    'src/shop.ts:1、src/shop.ts:3，src/shop.ts',
     ['src/shop.ts#(id, coins)']
   ])
     assert.equal(check(all => press(all, { at })).status, 'complete', String(at));
@@ -616,8 +685,10 @@ test('the ledger is done when everything has a place in a file, or a reason', ()
     ['no place', all => press(all, { at: '' })],
     ['no file', all => press(all, { at: 'src/Shop.ts:12' })],
     ['no line', all => press(all, { at: 'src/shop.ts:21' })],
+    ['no line', all => press(all, { at: 'src/shop.ts:3,21' })],
     ['no words', all => press(all, { at: 'src/shop.ts:3, src/shop.ts#closeShop' })],
-    ['plan', all => press(all, { at: 'design/ledger.json' })]
+    ['plan', all => press(all, { at: 'design/ledger.json' })],
+    ['plan', all => press(all, { at: 'design.md' })]
   ]) {
     const { status, unfinished } = check(change);
     assert.deepEqual(
@@ -627,6 +698,11 @@ test('the ledger is done when everything has a place in a file, or a reason', ()
     assert.ok(ledgerNote(unfinished[0]).every(text => text.includes('src/Shop.ts > 5 press')));
   }
   assert.deepEqual(check(all => (all['src/New.ts'] = { status: 'done', at: 'src/shop.ts' })).others, ['src/New.ts']);
+  // An entry that was begun and left is open.
+  assert.deepEqual(
+    check(all => ((all['src/Old.ts'] = null), (all['src/Shop.ts'].does = null))).unfinished.map(one => one.why),
+    ['empty', 'empty', 'empty', 'empty']
+  );
   // The template that `study` writes has a line for each of them, and none is done.
   assert.equal(
     checkLedger(units, JSON.parse(JSON.stringify(blankLedger(units))), file => texts[file]).unfinished.length,
@@ -681,6 +757,16 @@ test('a difference with a reason in the ledger stays in the report and is no mis
     many.screens.map(one => one.status),
     ['explained', 'different']
   );
+  // A reason may be written like the other entries of the ledger.
+  const noted = played(of('rank', 'tour'), of('shop', 'tour'), of('home', 'tour'), of('end', 'tour'));
+  assert.deepEqual(explain(noted, { rank: { note: 'Meant.' }, shop: { note: '' }, home: null, end: 7 }), [
+    'shop',
+    'home'
+  ]);
+  assert.deepEqual(
+    noted.screens.map(one => one.purpose),
+    ['Meant.', undefined, undefined, '7']
+  );
   // Without a reason everything is what it was.
   const bare = found();
   assert.deepEqual(explain(bare), []);
@@ -732,6 +818,7 @@ test('every finding is told in English and in Chinese', () => {
       color: ['#ffffff', '#ff0000'],
       alpha: [1, 0.5]
     }),
+    ...[true, false].map(bold => wordNote({ ...word, kind: 'changed', bold })),
     ...['looks', 'chance', 'late'].map(kind => placeNote({ ...place, kind, pixels: 12 })),
     ...[{ when: 'sooner' }, { when: 'later', more: 1 }, { when: 'later', more: 3 }].map(more =>
       placeNote({ ...place, kind: 'late', ...more })
@@ -742,9 +829,11 @@ test('every finding is told in English and in Chinese', () => {
     ...[{ alone: 'old' }, { alone: 'new' }, { large: true }, { status: 'different' }, {}].map(more =>
       placeNote({ ...place, kind: 'moves', status: 'close', ...more })
     ),
-    ...['silent', 'uncalled'].map(kind => soundNote({ kind, sound: 'tap_mp3', presses })),
+    ...['silent', 'uncalled', 'twice'].map(kind => soundNote({ kind, sound: 'tap_mp3', presses })),
     ...['never', 'own', 'replaced'].map(kind => soundNote({ kind, sound: 'tap_mp3', times: 1, seconds: 0.5 })),
-    soundNote({ kind: 'volume', sound: 'tap_mp3', decibels: -6, old: 1, new: 0.5 }),
+    ...[{}, { at: 'shop', more: 0 }, { at: 'shop', more: 2 }].map(where =>
+      soundNote({ kind: 'volume', sound: 'tap_mp3', decibels: -6, old: 1, new: 0.5, ...where })
+    ),
     soundNote({ kind: 'times', sound: 'tap_mp3', old: 9, new: 1 }),
     soundNote({ kind: 'music', old: ['song_mp3'], new: [], screens: ['home'] })
   ];
@@ -754,6 +843,186 @@ test('every finding is told in English and in Chinese', () => {
     assert.doesNotMatch(zh, /undefined|NaN/);
   }
   assert.equal(new Set(notes.map(([en]) => en)).size, notes.length);
+});
+
+test('an error that only the new game has makes it different, also one that its engine caught', () => {
+  const at = ' |     at btnGet.onTap (/game.mjs:9:7) |     at dO.call (/vendor/egret/egret2d.mjs:1:2)',
+    engine = ' |     at o0.urlOf (/vendor/egret/egret2d.mjs:1:3)',
+    lacks = 'missing file: /resource/lamp.png';
+  for (const [found, old, next] of [
+    [true, [], ['exception: TypeError: x is null']],
+    [true, [], [`error: Error: no such lamp${at}`]],
+    [true, [], [`error: TypeError: x is null${engine}`]],
+    [true, [], [lacks]],
+    // Another file that is missing in the original is no excuse.
+    [true, [lacks], ['exception: TypeError: x is null']],
+    [false, [lacks], ['missing file: /assets/lamp.png']],
+    // Wing says what was thrown without its kind.
+    [false, ['exception: TypeError: x is null'], ['exception: x is null', `error: TypeError: x is null${at}`]],
+    // What a game says on purpose, and what the engine says of a picture that it was not given.
+    [false, [], [`error: The post is late. Error: offline${at}`, 'warning: Error: slow']],
+    [false, [lacks], [`error: Error: The interface has no picture called lamp.${engine}`]]
+  ])
+    assert.equal(breaks({ old, new: next }), found, next.join());
+});
+
+/**
+ * A browser as far as a review needs one. The page of a game holds what it answers, by the name of the function that asks
+ * it, and `reports`, what it says to the browser. `saved` is what else it answers a player who has been there before.
+ */
+const standInBrowser = () => {
+  const png = new PNG({ width: 40, height: 40 });
+  png.data.fill(200);
+  return `const data = '${PNG.sync.write(png).toString('base64')}';
+const open = () => {
+  const tell = {};
+  let says, saved;
+  const page = {
+    again: false,
+    mouse: { move() {}, down() {}, up() {} },
+    on: (name, run) => (tell[name] = run),
+    addInitScript(run, given) {
+      saved ||= given?.storage;
+      page.again ||= run.name === 'turnChance';
+    },
+    async goto(url) {
+      const { saved: more, ...rest } = await (await fetch(url)).json();
+      says = { ...rest, ...(saved && more) };
+      for (const error of says.reports ?? []) tell.pageerror(error);
+    },
+    evaluate: async run => says[run.name] ?? null
+  };
+  return page;
+};
+const newContext = async () => ({
+  newPage: async () => open(),
+  newCDPSession: async () => ({ send: async () => ({ data }) }),
+  close: async () => {}
+});
+export const chromium = { launch: async () => ({ newContext, close: async () => {} }) };
+`;
+};
+/** Plays steps files in two games whose pages answer what is given, and returns what the review found. */
+async function playedWith(t, steps, { old, next } = {}) {
+  const page = { gameState: { ready: true }, stageState: 'draws' },
+    dir = folder(t, {
+      'playwright.mjs': standInBrowser(),
+      'study/ledger.json': { schemaVersion: 1, page: {}, units: [], resources: [] },
+      'study/original/web/index.html': { ...page, ...old },
+      'game/wing.project.json': {},
+      'game/index.html': { ...page, ...next },
+      ...Object.fromEntries(Object.entries(steps).map(([name, text]) => [`steps/${name}.mjs`, text]))
+    }),
+    [playwright, study, game, out] = ['playwright.mjs', 'study', 'game', 'out'].map(name => path.join(dir, name)),
+    files = Object.keys(steps).map(name => path.join(dir, 'steps', `${name}.mjs`));
+  return reviewRewrite({ ...{ playwright, study, game, out }, steps: files, view: '40x40' });
+}
+const shots = (...names) =>
+  `export default async player => { ${names.map(name => `await player.shot('${name}');`).join(' ')} };\n`;
+
+test('a game that does not start and steps that stop are told, and what else was played still counts', async t => {
+  const result = await playedWith(
+      t,
+      {
+        level: shots('1-start', '2-start'),
+        'level-2': shots('start'),
+        back: `export const storage = { save: 'old' };\n${shots('home')}`,
+        cards: `export default async player => {
+          await player.shot('hand');
+          if (player.page.again) throw new Error('No card for ' + player.name);
+        };`
+      },
+      { next: { saved: { gameState: { failed: 'The save is too old.' } } } }
+    ),
+    { old, new: next, again } = result.failures;
+  assert.equal(result.status, 'different');
+  assert.deepEqual([old, next], [[], ['back: The game did not start: The save is too old.']]);
+  // A steps file knows two games, and the second run of the original is one of the first.
+  assert.match(again.join(), /^cards: Error: No card for old \|/);
+  const { list } = result.screens;
+  assert.deepEqual(
+    list.map(one => [one.name, one.status]),
+    [
+      ['level: 1-start', 'same'],
+      ['level: 2-start', 'same'],
+      ['level-2: start', 'same'],
+      ['back: home', 'missing'],
+      ['cards: hand', 'same']
+    ]
+  );
+  // Each of them has pictures of its own.
+  assert.equal(new Set(list.map(one => one.file)).size, list.length);
+  for (const { file } of list) assert.ok(fs.existsSync(path.join(result.out, `old-${file}.png`)), file);
+  const text = reviewText(result);
+  assert.match(text, /stopped in the new game: back: The game did not start/);
+  assert.match(text, /stopped in the second run of the original, .*: cards: Error: No card/);
+  assert.match(reviewPage(result), /原版的第二遍/);
+});
+
+test('a review in which nobody saw the original is not the same', async t => {
+  const statusOf = async (...given) => {
+    const { status, failures } = await playedWith(t, ...given);
+    return [status, ...failures.old, ...failures.new];
+  };
+  assert.deepEqual(await statusOf({ home: shots('home') }), ['same']);
+  assert.deepEqual(await statusOf({ home: 'export default async player => void player.name;\n' }), [
+    'different',
+    'They took no picture. Is an `await` missing?'
+  ]);
+  assert.deepEqual(await statusOf({ home: shots('home', 'shop') }, { old: { stageState: 'empty' } }), [
+    'different',
+    'The stage was empty in every picture.'
+  ]);
+  // Values are something to compare as well.
+  assert.deepEqual(await statusOf({ home: "export default player => player.state('coins', () => 7);\n" }), ['same']);
+});
+
+test('a script that the browser cannot read is told with its words, and so is a thrown text', async t => {
+  const reports = [
+      { name: 'SyntaxError', message: "Unexpected token ';'", stack: '' },
+      { name: '', message: 'no such lamp', stack: '' }
+    ],
+    { status, errors } = await playedWith(t, { home: shots('home') }, { next: { reports } });
+  assert.equal(status, 'different');
+  assert.deepEqual(errors.new, ["exception: SyntaxError: Unexpected token ';'", 'exception: no such lamp']);
+});
+
+test('pages that are older than their project are told, whichever of its files has changed', async t => {
+  const files = {
+      'src/shop.ts': 'open();\n',
+      'tables.json': '{"coins":[1,2]}',
+      'layout.json': '{}',
+      'tuning.json': '{}',
+      'slots.json': '{"slots":[]}',
+      'assets/lamp.png': 'a lamp',
+      'assets/lamp.bones.json': '{"picture":"lamp.png"}'
+    },
+    // Wing writes data anew, and gives the parts of a skeleton other addresses.
+    pages = {
+      ...files,
+      'index.html': '<canvas></canvas>',
+      'tables.json': '{\n  "coins": [1, 2]\n}\n',
+      'assets/lamp.bones.json': '{"picture":"assets/lamp.png"}'
+    },
+    study = folder(t, { 'ledger.json': { schemaVersion: 1, page: {}, units: [], resources: [] } });
+  const stale = async changed => {
+    const project = folder(t, { 'wing.project.json': {}, ...files, ...changed }),
+      result = await reviewRewrite({ study, project, game: folder(t, pages), out: path.join(project, 'review') });
+    return result.stale ?? false;
+  };
+  assert.equal(await stale(), false);
+  for (const [name, content] of [
+    ['src/shop.ts', 'close();\n'],
+    ['src/bag.ts', 'open();\n'],
+    ['tables.json', '{"coins":[1,3]}'],
+    ['layout.json', '{"shop":{"x":4}}'],
+    ['tuning.json', '{"speed":2}'],
+    ['slots.json', '{"slots":[{"id":"lamp"}]}'],
+    ['assets/lamp.png', 'another lamp']
+  ])
+    assert.equal(await stale({ [name]: content }), true, name);
+  // A file that nothing exports yet is no change.
+  assert.equal(await stale({ 'assets/new.png': 'not used yet' }), false);
 });
 
 test('the command ends with an error until every entry of the ledger is settled', async t => {
@@ -799,4 +1068,6 @@ test('the command ends with an error until every entry of the ledger is settled'
   await assert.rejects(reviewRewrite({ ...given, game: out }), { code: 'REVIEW_INPUT', message: /Wing project/ });
   fs.writeFileSync(file, '{');
   await assert.rejects(reviewRewrite(given), { code: 'REVIEW_LEDGER' });
+  // The mended command may name the same folder.
+  assert.equal(fs.existsSync(given.out), false);
 });

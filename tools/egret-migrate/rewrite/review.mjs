@@ -15,7 +15,18 @@ import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './gam
 import { keysUnder } from './resources.mjs';
 import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
 import { reviewPage, reviewText } from './review-report.mjs';
-import { abreast, controlOf, LATER, listenTo, loadSteps, playSide, preparePage, queryOf, SOUND } from './study.mjs';
+import {
+  abreast,
+  controlOf,
+  inNewFolder,
+  LATER,
+  listenTo,
+  loadSteps,
+  playSide,
+  preparePage,
+  queryOf,
+  SOUND
+} from './study.mjs';
 
 /** So many frames later than in the original anyone notices that something takes longer. */
 const SLOW = 18;
@@ -34,20 +45,21 @@ export function checkLedger(units, filled, textOf) {
       .flat()
       .flatMap(one =>
         String(one)
-          // A comma may also stand in the words that say where in a file something is.
-          .split(/,(?=\s*[^\s,#]+\.\w+\s*(?:[#:,]|$))/)
+          // A comma may also stand in the words that say where in a file something is, or between two lines.
+          .split(/[,，、](?=\s*[^\s,，、#]+\.\w+\s*(?:[#:,，、]|$))/)
           .map(part => part.trim())
       )
       .filter(Boolean);
     if (!places.length) return { why: 'no place' };
     for (const place of places) {
-      const [, file, words, first, last] = /^(.*?)(?:#(.+)|:(\d+)(?:-(\d+))?)?$/.exec(place.replace(/^\.\//, ''));
-      if (/^design\//.test(file)) return { why: 'plan', place };
+      const [, file, words, at] = /^(.*?)(?:#(.+)|:([\d\s,，、-]+))?$/.exec(place.replace(/^\.\//, '')),
+        numbers = at?.match(/\d+/g)?.map(Number) ?? [1];
+      if (/^design(?:\/|\.md$)/.test(file)) return { why: 'plan', place };
       const text = textOf(file);
       if (text === undefined) return { why: 'no file', place: file };
       if (words !== undefined && !text.includes(words)) return { why: 'no words', place: file, words };
       const lines = text.split('\n').length;
-      if (Number(last ?? first ?? 1) > lines || first === '0') return { why: 'no line', place, lines };
+      if (Math.max(...numbers) > lines || numbers.includes(0)) return { why: 'no line', place, lines };
     }
     return undefined;
   };
@@ -78,9 +90,9 @@ export function checkLedger(units, filled, textOf) {
     }
     for (const one of unit.does) look(entry?.does?.[one.id], { unit: id, thing: one.id }, one.what);
   }
-  const others = Object.entries(filled?.units ?? {}).flatMap(([id, { does = {} }]) =>
+  const others = Object.entries(filled?.units ?? {}).flatMap(([id, entry]) =>
     known.has(id)
-      ? Object.keys(does)
+      ? Object.keys(entry?.does ?? {})
           .filter(thing => !known.get(id).does.some(one => one.id === thing))
           .map(thing => `${id} > ${thing}`)
       : [id]
@@ -88,6 +100,8 @@ export function checkLedger(units, filled, textOf) {
   return { status: unfinished.length ? 'incomplete' : 'complete', ...counts, unfinished, reasons, others };
 }
 
+/** Why something differs: a text, or the note of an entry like the others of the ledger. */
+const reasonIn = given => String((typeof given === 'object' ? given?.note : given) ?? '').trim();
 /**
  * Marks what the ledger gives a reason for: `differences` holds, by the names of the report, the screens, sounds and
  * values that are not those of the original on purpose. They stay in the report, and are no mistake. Several steps files
@@ -103,9 +117,9 @@ export function explain({ screens, sounds, states, steps = [] }, differences = {
           ? [name, name.slice(from.length + 2)]
           : [name, `${from}: ${name}`],
     reasonOf = names => {
-      const name = names.find(one => String(differences[one] ?? '').trim());
+      const name = names.find(one => reasonIn(differences[one]));
       idle.delete(name);
-      return name && differences[name].trim();
+      return name && reasonIn(differences[name]);
     };
   for (const [list, names] of [
     [screens, named],
@@ -172,15 +186,33 @@ function findGame(options) {
   return { web: pages[0], project };
 }
 
-/** Whether the sources of a project are not those that its pages were made of. Wing puts a copy of them beside the pages. */
+/** What a file holds. Wing writes data anew when it exports a game, so the spaces and lines in it do not count. */
+function contentOf(file) {
+  const bytes = fs.readFileSync(file);
+  try {
+    return file.endsWith('.json') ? JSON.stringify(JSON.parse(bytes)) : hash(bytes);
+  } catch {
+    return hash(bytes);
+  }
+}
+/**
+ * Whether a project has changed since its pages were made. Wing puts a copy of it beside them, in which the files of
+ * skeletons and sheets have other addresses.
+ */
 function isStale(web, project) {
-  const [own, copy] = [project ?? '', web].map(folder => path.join(folder, 'src'));
-  if (!project || !isFolder(own) || !isFolder(copy)) return false;
-  return keysUnder(own).some(
-    key =>
-      !isFile(path.join(copy, key)) ||
-      !fs.readFileSync(path.join(own, key)).equals(fs.readFileSync(path.join(copy, key)))
-  );
+  if (!project || ![project, web].every(folder => isFolder(path.join(folder, 'src')))) return false;
+  const under = name =>
+      isFolder(path.join(project, name)) ? keysUnder(path.join(project, name)).map(key => `${name}/${key}`) : [],
+    changed = key => {
+      const [own, copy] = [project, web].map(folder => path.join(folder, key));
+      if (!isFile(copy)) return key.startsWith('src/');
+      return contentOf(own) !== contentOf(copy);
+    };
+  return [
+    ...under('src'),
+    ...['tables.json', 'layout.json', 'tuning.json', 'slots.json'].filter(name => isFile(path.join(project, name))),
+    ...under('assets').filter(key => !key.endsWith('.json'))
+  ].some(changed);
 }
 
 /**
@@ -226,7 +258,7 @@ async function openPlayer(browser, name, shared) {
     ...shared,
     before: async page => (await preparePage(page), await shared.before?.(page))
   });
-  Object.assign(side, { name, screens: new Map(), presses: [], heard: listenTo(side, shared.known) });
+  Object.assign(side, { screens: new Map(), presses: [], heard: listenTo(side, shared.known) });
   const { shot, down, tapOn, dragOn, press } = side;
   let what;
   const naming = (call, words) =>
@@ -312,7 +344,13 @@ export async function playSides(browser, plans, { run, storage }, { control, ...
   const sides = await Promise.all(
     plans.map(async ({ name, ...plan }) => {
       const side = await openPlayer(browser, name, { ...shared, milliseconds, control: control(storage), ...plan });
-      await playSide(side, () => run(playerOf(side)), milliseconds);
+      if (!side.failures.length) await playSide(side, () => run(playerOf(side)), milliseconds);
+      // Where the original shows nothing, two games are alike whatever the new one does.
+      const shows = [...side.screens.keys()].some(label => !side.blank.has(label));
+      if (name === 'old' && !shows && !side.states.size && !side.failures.length)
+        side.failures.push(
+          side.screens.size ? 'The stage was empty in every picture.' : 'They took no picture. Is an `await` missing?'
+        );
       return side;
     })
   );
@@ -356,8 +394,18 @@ export function judgeScreen(old, next, out, { again, ...chance } = {}) {
   };
 }
 
-/** The errors of a side that stop a player: what a script threw, and files that were not there. */
-const crashes = side => [...side.errors.values()].filter(one => /^(?:exception|missing file)/.test(one));
+/** What a script threw, by its message. The engine catches what a press throws and only logs it. */
+const THROWN = /^(?:(?:logged )?exception|error(?=: \w*Error\b.*\| +at )): (?:\w*Error: )?(.*?)(?: \| |$)/,
+  /** The engine logs its own findings too, such as a picture that it was not given. They stop nothing. */
+  FOUND = /^error: (?:Aggregate)?Error\b[^|]*\| +at [^|]*\/vendor\//;
+/** Whether the new game has trouble that the original has not: something else was thrown, or more files are missing. */
+export function breaks({ old, new: next }) {
+  const lacks = list => list.filter(one => one.startsWith('missing file')).length,
+    [before, after] = [old, next].map(list =>
+      list.filter(one => !FOUND.test(one)).flatMap(one => THROWN.exec(one)?.[1] ?? [])
+    );
+  return lacks(next) > lacks(old) || after.some(one => !before.includes(one));
+}
 
 /** Says how the sounds of the original sound, for those of the new game that no file and no record explains. */
 async function printOriginals(browser, root, files) {
@@ -399,7 +447,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     screens = [],
     played = [],
     states = [],
-    lists = { errors: { old: [], new: [] }, failures: { old: [], new: [] }, crashes: { old: [], new: [] } },
+    lists = { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } },
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const plans = [
@@ -417,12 +465,12 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
         item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
       ),
       runs = await abreast(steps, async one => {
-        const names = createFileNames(),
-          shared = {
-            ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
-            ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
-            fileOf: label => (several ? `${one.name}-` : '') + names(label)
-          };
+        const shared = {
+          ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
+          ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
+          // `level` may have a picture `2-start`, and `level-2` one called `start`.
+          fileOf: label => fileOf(several ? `${one.name}: ${label}` : label)
+        };
         return { ...one, fileOf: shared.fileOf, sides: await playSides(browser, plans, one, shared, milliseconds) };
       });
     for (const one of runs) {
@@ -432,7 +480,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
         shown.push({
           name: within(label),
           steps: one.name,
-          file: fileOf(one.fileOf(label)),
+          file: one.fileOf(label),
           sides: one.sides.map(side => side.screens.get(label))
         });
       for (const name of old.states.keys())
@@ -446,11 +494,9 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
             status: isDeepStrictEqual(values.old, values.new) ? 'same' : steady ? 'different' : 'close'
           });
         }
-      for (const side of [old, next]) {
-        lists.errors[side.name].push(...side.errors.values());
-        lists.failures[side.name].push(...side.failures.map(within));
-        lists.crashes[side.name].push(...crashes(side).map(within));
-      }
+      for (const side of [old, next]) lists.errors[side.name].push(...side.errors.values());
+      for (const [name, side] of Object.entries({ old, new: next, again }))
+        lists.failures[name].push(...side.failures.map(within));
       played.push({ name: one.name, old, new: next, again });
     }
     const strange = played.flatMap(part => part.new.heard).some(one => !known.includes(one.sha256));
@@ -530,11 +576,11 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
   };
 }
 
-export async function reviewRewrite(options) {
-  const out = path.resolve(options.out),
-    study = path.resolve(options.study),
+export const reviewRewrite = options => inNewFolder(options.out, 'REVIEW_OUTPUT', out => reviewInto(out, options));
+
+async function reviewInto(out, options) {
+  const study = path.resolve(options.study),
     began = Date.now();
-  if (fs.existsSync(out)) refuse('REVIEW_OUTPUT', 'The output folder exists. Name a new one.');
   if (!isFile(path.join(study, 'ledger.json')))
     refuse('REVIEW_INPUT', '--study is a folder that `egret-migrate study` wrote.');
   const { web, project } = findGame(options),
@@ -551,12 +597,8 @@ export async function reviewRewrite(options) {
     idle = seen && explain(seen, differences),
     count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
   const { screens = [], view, states = [], sounds = { status: 'same', notes: [], old: [], new: [] } } = seen ?? {},
-    {
-      errors,
-      failures,
-      crashes: stopped
-    } = seen ?? { errors: { old: [], new: [] }, failures: { old: [], new: [] }, crashes: { old: [], new: [] } };
-  const broken = failures.old.length > 0 || failures.new.length > 0 || stopped.new.length > stopped.old.length,
+    { errors, failures } = seen ?? { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } };
+  const broken = failures.old.length > 0 || failures.new.length > 0 || breaks(errors),
     result = {
       schemaVersion: 1,
       status: seen

@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { PNG } from 'pngjs';
 import { countsOf, createRunCheck } from '../../tools/egret-migrate/rewrite/coverage.mjs';
 import { boxOf, drawn, findOnStage, inPage, middleOf } from '../../tools/egret-migrate/rewrite/find.mjs';
 import {
@@ -396,6 +397,37 @@ test('a page in which no game came up is told, and not taken for a game that was
     assert.deepEqual([stop.code, stop.path, others], ['STUDY_NOT_BEGUN', 'index.html', []]);
     assert.match(stop.message, /--query/);
   }
+});
+
+test('every picture of a study has a file of its own, and a study that fails leaves no folder', async t => {
+  // A browser as far as a study needs one: its pages show one small picture, and no game comes up in them.
+  const data = PNG.sync.write(new PNG({ width: 40, height: 40 })).toString('base64'),
+    dir = folder(t, {
+      'playwright.mjs': `const coverage = { startJSCoverage: async () => {}, stopJSCoverage: async () => [] },
+        evaluate = async run => (run.name === 'drawnPictures' ? [] : null),
+        page = { coverage, evaluate, on() {}, addInitScript() {}, goto() {} },
+        send = async () => ({ data: '${data}' }),
+        context = { newPage: async () => page, newCDPSession: async () => ({ send }), close: async () => {} };
+        export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`,
+      'game/index.html': '<!doctype html>',
+      'game/manifest.json': { initial: [], game: [] },
+      'level.mjs': "export default player => player.shot('2-start');\n",
+      'level-2.mjs': "export default player => player.shot('start');\n"
+    }),
+    [source, playwright, ...steps] = ['game', 'playwright.mjs', 'level.mjs', 'level-2.mjs'].map(name =>
+      path.join(dir, name)
+    ),
+    given = { ...{ source, playwright, steps, view: '40x40' }, old: source, out: path.join(dir, 'study') };
+  await assert.rejects(studyProject({ ...given, view: 'large' }), /--view/);
+  assert.equal(fs.existsSync(given.out), false);
+  await studyProject(given);
+  const { scenes } = JSON.parse(fs.readFileSync(path.join(given.out, 'ledger.json'), 'utf8')).play;
+  assert.deepEqual(
+    scenes.map(one => one.name),
+    ['level: 2-start', 'level-2: start']
+  );
+  assert.equal(new Set(scenes.map(one => one.picture)).size, 2);
+  for (const { picture } of scenes) assert.ok(fs.existsSync(path.join(given.out, picture)), picture);
 });
 
 test('some steps files are played at a time, and the results keep their order', async () => {

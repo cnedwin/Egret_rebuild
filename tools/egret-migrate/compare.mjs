@@ -185,7 +185,10 @@ export async function openSide(browser, name, shared) {
     if (side.errors.has(key) || side.errors.size >= 5000) return;
     side.errors.set(key, `${kind}: ${text.split('\n').slice(0, 4).join(' | ').slice(0, 600)}`);
   };
-  page.on('pageerror', error => note('exception', error.stack ?? error.message));
+  // A script that cannot be read has an empty stack, and so has something thrown that is no error, such as a text.
+  page.on('pageerror', error =>
+    note('exception', error.stack || [error.name, error.message].filter(Boolean).join(': '))
+  );
   page.on('console', message => {
     const trouble = consoleTrouble(message.type(), message.text());
     if (trouble) note(...trouble);
@@ -224,7 +227,8 @@ export async function openSide(browser, name, shared) {
   };
   const loaded = { waitUntil: 'load', timeout: milliseconds };
   await page.goto(server.url + query, loaded);
-  await shared.ready?.(page);
+  // A game that does not start is a finding as well. What else is played still counts.
+  await shared.ready?.(page).catch(error => side.failures.push(error.message));
   let followed = 0;
   /** Goes where the game sent its page. Another site is not there for a comparison. */
   const follow = async to => {

@@ -141,6 +141,12 @@ const SITES = [
     'the pictures of the second run of the old game, once they have been compared'
   ],
   [
+    'tools/egret-migrate/rewrite/study.mjs',
+    'fs.rmSync(out, { recursive: true, force: true });',
+    'temporary',
+    'the folder of a study or a review that failed; it must not exist when the run begins'
+  ],
+  [
     'tools/lib/owned-files.mjs',
     'fs.rmSync(temporary, { force: true });',
     'temporary',

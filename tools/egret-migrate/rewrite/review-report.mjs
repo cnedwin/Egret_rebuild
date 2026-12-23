@@ -59,6 +59,7 @@ export function wordNote({ kind, words, at, object, now, ...told }) {
     told.width && [`width ${told.width.join(' → ')}`, `宽 ${told.width.join(' → ')}`],
     told.height && [`height ${told.height.join(' → ')}`, `高 ${told.height.join(' → ')}`],
     told.color && [`colour ${told.color.join(' → ')}`, `颜色 ${told.color.join(' → ')}`],
+    told.bold !== undefined && (told.bold ? ['bold now', '变成了粗体'] : ['no longer bold', '不再是粗体']),
     told.alpha && [`alpha ${told.alpha.join(' → ')}`, `透明度 ${told.alpha.join(' → ')}`]
   ].filter(Boolean);
   return [
@@ -150,11 +151,21 @@ export function soundNote({ kind, sound, ...told }) {
       `${sound} comes at ${presses(told.presses.length)}, where the original is silent: ${pressesOf(told.presses)}`,
       `按下 ${told.presses.length} 处时多了 ${sound}，原版没有：${pressesOf(told.presses)}`
     ];
-  if (kind === 'volume')
+  if (kind === 'twice')
     return [
-      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}: volume ${told.old} → ${told.new}`,
-      `${sound} ${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${told.old} → ${told.new}`
+      `${sound} plays more often than in the original at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
+      `按下 ${told.presses.length} 处时 ${sound} 响的次数比原版多：${pressesOf(told.presses)}`
     ];
+  if (kind === 'volume') {
+    const { at, more } = told,
+      [where, wo] = at
+        ? [` at "${at}"${more ? ` and ${more} more` : ''}`, `在“${at}”${more ? `等 ${more + 1} 处` : ''}`]
+        : ['', ''];
+    return [
+      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}${where}: volume ${told.old} → ${told.new}`,
+      `${sound} ${wo}${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${told.old} → ${told.new}`
+    ];
+  }
   if (kind === 'times')
     return [
       `${sound} plays ${timesOf(told.new)} instead of ${told.old}`,
@@ -227,8 +238,8 @@ function ledgerHead({ status, units, does, done, changed, dropped, unfinished, m
 }
 
 const STALE = [
-  'The sources of the project are not those that the pages were made of. Export the game again.',
-  '工程的源码和对照用的网页不是同一版，请重新导出。'
+  'The project has changed since the pages were made of it. Export the game again.',
+  '工程在导出网页以后改过，对照的不是现在这一版，请重新导出。'
 ];
 function heads({ status, view, screens, sounds, states, failures, errors, stale }) {
   const lines = [];
@@ -250,15 +261,17 @@ function heads({ status, view, screens, sounds, states, failures, errors, stale 
       ]
     );
   if (stale) lines.push(STALE);
-  for (const [side, zh] of [
-    ['old', '原版'],
-    ['new', '重写版']
+  for (const [side, en, zh] of [
+    ['old', 'original', '原版里停下了'],
+    ['new', 'new game', '重写版里停下了'],
+    [
+      'again',
+      'second run of the original, and chance is not told apart after that',
+      '原版的第二遍里停下了，之后没有区分随机'
+    ]
   ])
-    for (const line of failures[side])
-      lines.push([
-        `The steps stopped in the ${side === 'old' ? 'original' : 'new game'}: ${line}`,
-        `步骤在${zh}里停下了：${line}`
-      ]);
+    for (const line of failures[side] ?? [])
+      lines.push([`The steps stopped in the ${en}: ${line}`, `步骤在${zh}：${line}`]);
   for (const line of errors.new) lines.push([`The new game reports: ${line}`, `重写版报告：${line}`]);
   for (const one of states)
     if (one.status !== 'same')

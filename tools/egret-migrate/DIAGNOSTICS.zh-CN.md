@@ -31,7 +31,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 原作有问题、运行不起来时，`study` 不会停下。它写出的 `README.md` 在“What stops it from running”里列出这些问题，文字和 `port` 给出的一样。
 
-原作没能运行时，`study` 的退出码是 1。有画面是 `different`，或者台账没有填完时，`review` 的退出码是 1。那是结果，没有诊断码，含义见[重写指南](REWRITE.zh-CN.md)。`study` 和 `review` 试玩游戏的办法和 `compare` 一样，所以也可能给出 `compare` 的诊断码。
+原作没能运行时，`study` 的退出码是 1。有画面、声音或数值是 `different`，步骤中途停下，只有重写版报出错误，或者台账没有填完时，`review` 的退出码是 1。那是结果，没有诊断码，含义见[重写指南](REWRITE.zh-CN.md)。`study` 和 `review` 试玩游戏的办法和 `compare` 一样，所以也可能给出 `compare` 的诊断码。
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
