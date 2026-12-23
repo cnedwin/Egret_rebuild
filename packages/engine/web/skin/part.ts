@@ -248,6 +248,61 @@ export abstract class SkinPart extends Sprite {
     const { top, bottom, centerY, ...spot } = this.spot;
     this.spot = { ...spot, ...(top !== undefined && bottom !== undefined && { height: this.area.height }), y: value };
   }
+  /** How far its left edge stands from that of its box. Setting it ties the part to that edge, as `place` does; `undefined` lets go of it. */
+  get left(): number {
+    return this.gap('left');
+  }
+  set left(value: SkinLength | undefined) {
+    this.place({ left: value });
+  }
+  /** How far its right edge stands from that of its box. */
+  get right(): number {
+    return this.gap('right');
+  }
+  set right(value: SkinLength | undefined) {
+    this.place({ right: value });
+  }
+  /** How far its top stands from that of its box. */
+  get top(): number {
+    return this.gap('top');
+  }
+  set top(value: SkinLength | undefined) {
+    this.place({ top: value });
+  }
+  /** How far its bottom stands from that of its box. */
+  get bottom(): number {
+    return this.gap('bottom');
+  }
+  set bottom(value: SkinLength | undefined) {
+    this.place({ bottom: value });
+  }
+  /** How far its middle stands to the right of the middle of its box. */
+  get centerX(): number {
+    return this.gap('centerX');
+  }
+  set centerX(value: SkinLength | undefined) {
+    this.place({ centerX: value });
+  }
+  /** How far its middle stands below the middle of its box. */
+  get centerY(): number {
+    return this.gap('centerY');
+  }
+  set centerY(value: SkinLength | undefined) {
+    this.place({ centerY: value });
+  }
+  /** What was asked for between it and its box, else how far apart they came to stand. */
+  private gap(edge: 'left' | 'right' | 'top' | 'bottom' | 'centerX' | 'centerY'): number {
+    const { parent } = this,
+      side = edge === 'left' || edge === 'right' || edge === 'centerX' ? 'width' : 'height',
+      isMiddle = edge === 'centerX' || edge === 'centerY',
+      room = parent instanceof SkinPart ? parent.area[side] : 0,
+      asked = lengthIn(this.spot[edge], isMiddle ? room / 2 : room);
+    if (asked !== undefined) return asked;
+    const frame = this.frame(),
+      before = side === 'width' ? super.x + frame.x : super.y + frame.y,
+      after = room - before - frame[side];
+    return isMiddle ? (before - after) / 2 : edge === 'left' || edge === 'top' ? before : after;
+  }
   // Scaled or turned it takes other room, so the box around it places it again.
   override get scaleX(): number {
     return super.scaleX;

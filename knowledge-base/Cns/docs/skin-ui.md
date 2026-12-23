@@ -162,9 +162,11 @@ import {
 const badge = ui.picture({ in: root, right: 20, top: 20, picture: 'coin' });
 badge.place({ right: 60 }); // 仍然跟着右边，离它 60
 badge.x = 100; // 从现在起离左边 100；`top` 还在
-badge.place({ right: 20 }); // 又跟着右边了
-console.log('站在', badge.x, badge.y);
+badge.right = 20; // 又跟着右边了，和 place({ right: 20 }) 一样
+console.log('站在', badge.x, badge.y, '离底边', badge.bottom);
 ```
+
+`left`、`right`、`top`、`bottom`、`centerX`、`centerY` 都能这样读和写，所以动画也能改它们：`ui.motion([[drawer, [{ to: { right: 0 }, seconds: 0.3 }]]])` 让抽屉滑进来，之后窗口大小变了，它仍然贴着那条边。
 
 ### 盒子怎样排里面的东西
 

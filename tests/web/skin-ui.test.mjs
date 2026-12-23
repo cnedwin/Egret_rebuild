@@ -864,6 +864,35 @@ test('SK38 the browser sets several lines of a field where they stand while nobo
   );
 });
 
+test('SK39 what ties a part to its box can be read, written and moved like any number of it', async () =>
+  fixture(async ({ ui, root, pass }) => {
+    const box = ui.box({ in: root, x: 0, y: 0, width: 300, height: 200 }),
+      drawer = ui.box({ in: box, right: -80, top: '10%', width: 100, height: 40 }),
+      sign = ui.shape({ in: box, x: 20, y: 30, width: 60, height: 50 }),
+      gaps = part => ['left', 'right', 'top', 'bottom', 'centerX', 'centerY'].map(edge => part[edge]);
+    // What was asked for, and of the rest how far apart they stand.
+    assert.deepEqual(gaps(drawer), [280, -80, 20, 140, 180, -60]);
+    assert.deepEqual(gaps(sign), [20, 220, 30, 120, -100, -45]);
+    const open = ui.motion([
+      [drawer, [{ to: { right: 0 }, seconds: 0.4 }]],
+      [sign, [{ to: { centerY: 0 } }, { to: { bottom: 10 }, seconds: 0.4 }]]
+    ]);
+    open.play();
+    pass(0.2);
+    assert.ok(drawer.right > -80 && drawer.right < 0 && drawer.x === 200 - drawer.right);
+    pass(0.3);
+    assert.deepEqual([drawer.x, drawer.spot.right], [200, 0]);
+    // It follows the edge it was moved to, also when the box takes another size.
+    box.width = 400;
+    assert.equal(drawer.x, 300);
+    drawer.right = undefined;
+    drawer.left = 5;
+    assert.deepEqual([drawer.x, drawer.right], [5, 295]);
+    // Held to its middle already, it is stretched by no edge of its own accord.
+    sign.centerY = undefined;
+    assert.equal(sign.y, 140);
+  }));
+
 test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {
   const told = [];
   await fixture(

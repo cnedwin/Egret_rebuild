@@ -162,9 +162,11 @@ Assigning `x` or `y` takes over from what held the part in that direction. `plac
 const badge = ui.picture({ in: root, right: 20, top: 20, picture: 'coin' });
 badge.place({ right: 60 }); // still tied to the right edge, 60 from it
 badge.x = 100; // from now on 100 from the left; `top` still holds
-badge.place({ right: 20 }); // tied to the right edge again
-console.log('stands at', badge.x, badge.y);
+badge.right = 20; // tied to the right edge again; the same as place({ right: 20 })
+console.log('stands at', badge.x, badge.y, 'and', badge.bottom, 'from the bottom');
 ```
+
+`left`, `right`, `top`, `bottom`, `centerX` and `centerY` can be read and written like this, so a motion moves them too: `ui.motion([[drawer, [{ to: { right: 0 }, seconds: 0.3 }]]])` slides a drawer in, and it stays at the edge of a window that changes its size.
 
 ### How a box places what it holds
 

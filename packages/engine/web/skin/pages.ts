@@ -129,7 +129,7 @@ export class SkinTabs<
 
 /** One step of a motion: to some values over seconds, or at once without them; or a wait. */
 export interface SkinMotionStep {
-  /** The properties of the part, such as `x`, `alpha` or `scaleX`, and what they become. */
+  /** The properties of the part, such as `x`, `alpha`, `scaleX` or `right`, and what they become. */
   readonly to?: Readonly<Record<string, number | string | boolean>> | undefined;
   /** How long that takes. Without it the values are there at once. */
   readonly seconds?: number | undefined;
