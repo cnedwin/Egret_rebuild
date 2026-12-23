@@ -499,19 +499,29 @@ test('a window that grows too long for the canvas is filled as far as that goes,
 });
 
 test('a window that grows too wide is filled in its middle, and the notch at its sides counts from there', async t => {
+  const unfolded = phone(700, 780, 3, [30, 0, 20, 0], { top: 34, bottom: 66, left: 603, right: 690 });
   const strip = phone(1400, 390, 3, [0, 47, 21, 47], { top: 6, bottom: 38, left: 1256, right: 1343 });
-  const [look] = await run(t, {
+  const [square, look] = await run(t, {
     aspect: '16:9',
-    held: across,
+    held: unfolded,
     main: `
       watch();
-      const game = await play({ width: 1280, height: 720, fit: 'fixedHeight', wholeWindow: true });
-      host.hold(${JSON.stringify(strip)});
+      const stage = { width: 1280, height: 720, fit: 'fixedHeight', wholeWindow: true };
+      const first = await play(stage);
+      await look('unfolded', first);
+      await first.dispose();
+      const [across, strip] = ${JSON.stringify([across, strip])};
+      host.hold(across);
+      const game = await play(stage);
+      host.hold(strip);
       host.resize({ windowWidth: 1400, windowHeight: 390 });
       await look('strip', game);
       done();
     `
   });
+  // The sides of the design are cut off here, so its width of 4160 pixels does not count.
+  assert.deepEqual(square.pixels, [2100, 2340]);
+  fills(square, { ...unfolded, free: [66, 0, 20, 0] });
   // As many units as 4096 pixels are: all of the window would take 4200.
   assert.deepEqual(look.stage, [-620, 0, 2520, 720]);
   fills(look, { ...strip, free: [38, 47, 21, 47] });
