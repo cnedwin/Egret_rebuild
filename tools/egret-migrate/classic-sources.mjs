@@ -53,7 +53,6 @@ function classicSyntax(ts, checker, release) {
   ]);
   return context => source => {
     const { factory } = context;
-    let reflected = false;
     const literal = name => (constants.get(name) ? factory.createTrue() : factory.createFalse());
     function isConstant(node) {
       if (!ts.isIdentifier(node) || !constants.has(node.text)) return false;
@@ -79,7 +78,6 @@ function classicSyntax(ts, checker, release) {
       const interfaces = [...interfacesOf(ts, checker, node)];
       if (interfaces.length)
         args.push(factory.createArrayLiteralExpression(interfaces.map(name => factory.createStringLiteral(name))));
-      reflected = true;
       return factory.createExpressionStatement(
         factory.createCallExpression(factory.createIdentifier('__reflect'), undefined, args)
       );

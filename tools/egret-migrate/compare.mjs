@@ -106,9 +106,8 @@ async function openBrowser(options, raster) {
       '--password-store=basic',
       // What a server elsewhere says differs from run to run, so a game sees none unless it is asked for.
       ...(options.online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']),
-      // Both sides draw shapes and text through a canvas. The browser rounds edges in another way on each of its two
-      // canvas paths, and picks one by how the canvas is used.
-      ...(raster === 'browser' ? [] : ['--disable-accelerated-2d-canvas'])
+      // Both sides paint text and shapes on 2D canvases. A browser that does so in memory rounds edges in another way.
+      ...(raster === 'cpu' ? ['--disable-accelerated-2d-canvas'] : [])
     ]
   };
   if (options.executable) return chromium.launch({ ...settings, executablePath: path.resolve(options.executable) });
@@ -385,8 +384,8 @@ export async function comparePort(options) {
   const steps = options.steps ? (await import(pathToFileURL(path.resolve(options.steps)).href)).default : null;
   if (options.steps && typeof steps !== 'function')
     refuse('COMPARE_INPUT', 'A steps file exports one default function that takes a player.');
-  // The canvas renderer paints the stage itself, so it is compared the way players see it.
-  const raster = options.raster ?? (record.source.renderMode === 'canvas' ? 'browser' : 'same');
+  const raster = options.raster ?? 'gpu';
+  if (raster !== 'gpu' && raster !== 'cpu') refuse('COMPARE_INPUT', '--raster is gpu or cpu.');
   const browser = await openBrowser(options, raster);
   fs.mkdirSync(out, { recursive: true });
   const play = async (plans, actions) => {

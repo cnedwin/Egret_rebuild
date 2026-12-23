@@ -11,10 +11,14 @@ const SLOW_SHEET = 4;
 /** How many plain colours are remembered. */
 const COLOURS = 256;
 
-/** What is painted on a 2D canvas, as sources that give pictures of the parts the stage shows. */
-export function createDrawings({ pages, createCanvas }) {
-  const colours = new Map();
-  let sheet, onSheet;
+/**
+ * What is painted on a 2D canvas, as sources that give pictures of the parts the stage shows. With `onDevice` the browser
+ * paints canvases on the graphics card, and shapes are painted there.
+ */
+export function createDrawings({ pages, createCanvas, onDevice = false }) {
+  const colours = new Map(),
+    sheets = { device: undefined, memory: undefined };
+  let onSheet;
 
   /** The one pixel that all drawings of a plain colour share. */
   function pixelOf(colour) {
@@ -31,26 +35,41 @@ export function createDrawings({ pages, createCanvas }) {
     return picture;
   }
 
-  function inOne({ width, height, paint, slow = false, onSlow, owner }) {
-    // A curve that a canvas cuts off gets slightly other edges, so what is cut into pictures is drawn whole first.
-    const cut =
-      !slow && (width > PIECE || height > PIECE || width * height > WHOLE_DRAWING) && width * height <= WHOLE_SHEET;
-    const draw = (context, atX, atY) => {
-      if (!cut) return paint(context, atX, atY);
-      if (onSheet !== source) {
+  /**
+   * How the pictures of a drawing are painted. A curve that a canvas cuts off gets slightly other edges, so what is cut
+   * into pictures is painted whole first. A graphics card also rounds the edges of a shape by how large the canvas is
+   * and where it is on it, so there each shape is painted on a canvas of its own size, as the classic renderer does.
+   */
+  function painterOf(drawing) {
+    const { width, height, paint, slow = false, onSlow, vector = false } = drawing,
+      device = onDevice && vector,
+      cut = !slow && (width > PIECE || height > PIECE || width * height > WHOLE_DRAWING);
+    if (!(device || cut) || width * height > WHOLE_SHEET) return paint;
+    const kind = device ? 'device' : 'memory';
+    return (context, atX, atY) => {
+      sheets[kind] ??= createCanvas(width, height);
+      const sheet = sheets[kind];
+      if (onSheet !== drawing) {
         const from = performance.now();
-        sheet ??= createCanvas(width, height);
         sheet.width = width;
         sheet.height = height;
-        const whole = sheet.getContext('2d', { willReadFrequently: true });
+        const whole = sheet.getContext('2d', { willReadFrequently: !device });
+        if (device && whole.isContextLost?.() === true) return paint(context, atX, atY);
         paint(whole, 0, 0);
-        // The browser draws once a canvas is read.
-        whole.getImageData(0, 0, 1, 1);
-        if (performance.now() - from > SLOW_SHEET) onSlow?.();
-        onSheet = source;
+        if (!device) {
+          // The browser draws once a canvas is read.
+          whole.getImageData(0, 0, 1, 1);
+          if (performance.now() - from > SLOW_SHEET) onSlow?.();
+        }
+        onSheet = drawing;
       }
       context.drawImage(sheet, atX, atY);
     };
+  }
+
+  function inOne(drawing) {
+    const { width, height, owner, vector = false } = drawing,
+      draw = painterOf(drawing);
     let area, pictures;
     const source = {
       width,
@@ -95,6 +114,7 @@ export function createDrawings({ pages, createCanvas }) {
               height: b - y,
               owner,
               open: openTo(source, x, y, r, b),
+              vector,
               draw
             });
           }
@@ -106,7 +126,9 @@ export function createDrawings({ pages, createCanvas }) {
 
   /** A source of which equal columns and rows are kept once. */
   function inCells(drawing) {
-    const { width, height, paint, repeats, colour } = drawing,
+    const { width, height, repeats, colour, vector } = drawing,
+      // Only what is on the graphics card is painted whole: these are often as large as the stage.
+      draw = vector && onDevice ? painterOf(drawing) : drawing.paint,
       single = repeats.across.length === 1 && repeats.down.length === 1;
     let cells, whole;
     const source = {
@@ -129,7 +151,7 @@ export function createDrawings({ pages, createCanvas }) {
           const open = openTo(source, left, top, left + wide, top + tall),
             picture =
               colour === undefined
-                ? { x: 0, y: 0, left, top, width: wide, height: tall, open, draw: paint }
+                ? { x: 0, y: 0, left, top, width: wide, height: tall, open, vector, draw }
                 : pixelOf(colour);
           return { left, top, across, down, picture };
         });
@@ -144,14 +166,14 @@ export function createDrawings({ pages, createCanvas }) {
      * A source of `width` by `height` pixels. `paint(context, atX, atY)` draws it with its corner at `atX, atY`, now or
      * when its pictures were let go. `slow` tells that making it whole took too long before, and `onSlow` that it does.
      * `repeats` tells which columns and rows are the same, and `colour` is the only one of a plain drawing. `owner` is
-     * what the classic renderer can draw in its place.
+     * what the classic renderer can draw in its place. `vector` tells a shape from text.
      */
     make: drawing => (drawing.repeats === undefined ? inOne(drawing) : inCells(drawing)),
     /** Lets go of the sheet once the pictures of a frame are on their pages. */
     rest() {
       if (onSheet === undefined) return;
       onSheet = undefined;
-      sheet.width = sheet.height = 0;
+      for (const sheet of [sheets.device, sheets.memory]) if (sheet !== undefined) sheet.width = sheet.height = 0;
     }
   };
 }

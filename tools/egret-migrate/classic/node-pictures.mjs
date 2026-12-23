@@ -5,6 +5,15 @@ import { onlyColour, repeatsOf } from './repeats.mjs';
 /** Text and shapes the stage draws larger than their own size are painted at the first of these that is enough. */
 const STRETCHES = [1, 1.5, 2, 3, 4, 6, 8];
 
+/** Letters larger than this are outlines on the graphics card, which look different on a canvas kept in memory. */
+const OUTLINED = 160;
+
+function largestLetters({ size, drawData }) {
+  let most = size;
+  for (let i = 3; i < drawData.length; i += 4) most = Math.max(most, drawData[i]?.size ?? 0);
+  return most;
+}
+
 /**
  * Text and vector shapes as sources, painted by the classic canvas renderer at the scale and with the cut the classic
  * WebGL renderer gives them, and kept until the node changes. `stretch` asks for more pixels than that renderer uses.
@@ -62,7 +71,18 @@ export function createNodeSources({ egret, drawings, maxEdge = 16384 }) {
         // A canvas cuts its size to whole pixels.
         const wide = Math.max(1, Math.trunc(width * scaleX)),
           tall = Math.max(1, Math.trunc(height * scaleY));
-        return drawing(node, wide, tall, scaleX, scaleY, (by, of, context) => by.renderText(of, context));
+        const vector = largestLetters(node) * Math.max(scaleX, scaleY) > OUTLINED;
+        return drawing(
+          node,
+          wide,
+          tall,
+          scaleX,
+          scaleY,
+          (by, of, context) => by.renderText(of, context),
+          () => ({
+            vector
+          })
+        );
       });
     },
     graphics(node, stretch = 1) {
@@ -80,7 +100,7 @@ export function createNodeSources({ egret, drawings, maxEdge = 16384 }) {
         const plain = map => {
           const repeats = repeatsOf(node.drawData, map, wide, tall),
             whole = repeats?.across.length === 1 && repeats.down.length === 1;
-          return { repeats, colour: whole ? onlyColour(node.drawData) : undefined };
+          return { vector: true, repeats, colour: whole ? onlyColour(node.drawData) : undefined };
         };
         return drawing(node, wide, tall, kx, ky, (by, of, context) => by.renderGraphics(of, context), plain);
       });

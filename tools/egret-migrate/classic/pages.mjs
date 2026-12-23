@@ -147,11 +147,12 @@ export function createPages({ paint, lease, copy, onTrouble }) {
       const made = [];
       if (fresh.length > 0) {
         const planned = [];
-        // Pixels read back seldom outlive a few frames. On pages of their own they leave no holes in the others.
+        // Pixels read back seldom outlive a few frames, as pictures of what moves. On pages of their own they leave no
+        // holes in the others.
         for (const passing of [false, true]) {
           const boxes = [];
           for (const picture of fresh)
-            if ((picture.pixels !== undefined) === passing)
+            if ((picture.pixels !== undefined || picture.passing === true) === passing)
               boxes.push({ ...sizeOf(picture), picture, page: undefined, apart: picture.apart });
           const sizes = layOut(boxes).map(size => ({ ...size, pictures: new Set(), lease: undefined }));
           for (const box of boxes) {

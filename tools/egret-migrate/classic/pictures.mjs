@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { layOut } from './pages.mjs';
+
 /**
  * What a draw reads. A source has a size in pixels and gives pictures of the parts that are drawn: `pieces` for a
  * rectangle, which may be cut into several, and `cover` for one picture of a whole rectangle, as a mesh needs. A
@@ -134,67 +136,121 @@ export function layersOf(boards) {
   return layers;
 }
 
+const NO_EDGE = { left: 0, top: 0, right: 0, bottom: 0 };
+/** How many pixels around a picture show where its source goes on. */
+const edgeOf = ({ open }) =>
+  open === undefined ? NO_EDGE : { left: +open.left, top: +open.top, right: +open.right, bottom: +open.bottom };
+
+/** A drawing as a board: it may be painted anywhere. */
+function boardOf(picture) {
+  const { left, top, right, bottom } = edgeOf(picture);
+  return {
+    left: picture.left - left,
+    top: picture.top - top,
+    width: picture.width + left + right,
+    height: picture.height + top + bottom,
+    paint: picture.draw,
+    anywhere: true
+  };
+}
+
 /**
  * Paints pages. One canvas serves every page; it stays in memory because each is read back at once. Pictures with a
- * `board` are painted where `stage` has them, on a canvas such as the classic renderer uses: a browser draws edges and
- * letters in other ways on a canvas it keeps in memory, and rounds them by where on the canvas they are.
+ * `board` are painted on a canvas such as the classic renderer uses: a browser draws edges and letters in other ways on
+ * a canvas it keeps in memory. There it also rounds them by where on the canvas they are, so they are painted where
+ * `stage` has them. On the graphics card (`onDevice`) what is whole pixels away looks the same: the boards that can be
+ * painted elsewhere are laid next to each other and read back in one go. Shapes, which are `vector` pictures, are painted
+ * with them, as the classic renderer has a canvas on the graphics card for each.
  */
-export function createPagePainter(createCanvas, stage) {
+export function createPagePainter(createCanvas, stage, onDevice) {
   let canvas, context, sheet, onSheet;
+
+  /** An empty canvas to paint boards on. */
+  function clearSheet(width, height) {
+    const lost = onSheet?.isContextLost?.() === true;
+    if (sheet === undefined || lost) {
+      sheet = createCanvas(width, height);
+      onSheet = sheet.getContext('2d', { willReadFrequently: lost });
+      return;
+    }
+    if (sheet.width < width || sheet.height < height) {
+      sheet.width = Math.max(sheet.width, width);
+      sheet.height = Math.max(sheet.height, height);
+      return;
+    }
+    onSheet.setTransform(1, 0, 0, 1, 0, 0);
+    onSheet.clearRect(0, 0, width, height);
+  }
+
+  /** Paints a board `dx, dy` pixels from where the stage has it. */
+  function paintBoard(board, dx, dy) {
+    onSheet.save();
+    onSheet.beginPath();
+    onSheet.rect(board.left + dx, board.top + dy, board.width, board.height);
+    onSheet.clip();
+    board.paint(onSheet, dx, dy);
+    onSheet.restore();
+  }
 
   function paintBoards(bytes, wide, pictures) {
     const boards = new Map();
-    for (const picture of pictures)
-      if (boards.has(picture.board)) boards.get(picture.board).push(picture);
-      else boards.set(picture.board, [picture]);
-    const { width, height } = stage;
-    for (const layer of layersOf([...boards.keys()])) {
-      const lost = onSheet?.isContextLost?.() === true;
-      if (sheet === undefined || lost) {
-        sheet = createCanvas(width, height);
-        onSheet = sheet.getContext('2d', { willReadFrequently: lost });
+    for (const picture of pictures) {
+      const board = picture.board ?? boardOf(picture);
+      if (boards.has(board)) boards.get(board).push(picture);
+      else boards.set(board, [picture]);
+    }
+    /** Copies the pixels of a board, which start at `left, top` of what was read. */
+    const take = (board, read, left, top) => {
+      for (const picture of boards.get(board)) {
+        // The board of a drawing is the picture with the pixels around it. Others are cut into pictures.
+        const drawn = picture.board === undefined,
+          edge = drawn ? edgeOf(picture) : NO_EDGE,
+          width = picture.width + edge.left + edge.right,
+          height = picture.height + edge.top + edge.bottom,
+          fromX = drawn ? left : left + picture.left,
+          fromY = drawn ? top : top + picture.top;
+        for (let row = 0; row < height; row++) {
+          const at = ((fromY + row) * read.width + fromX) * 4;
+          bytes.set(
+            read.data.subarray(at, at + width * 4),
+            ((picture.y - edge.top + row) * wide + picture.x - edge.left) * 4
+          );
+        }
       }
-      if (sheet.width !== width || sheet.height !== height) {
-        sheet.width = width;
-        sheet.height = height;
-      } else {
-        onSheet.setTransform(1, 0, 0, 1, 0, 0);
-        onSheet.clearRect(0, 0, width, height);
-      }
-      for (const board of layer) {
-        onSheet.save();
-        onSheet.beginPath();
-        onSheet.rect(board.left, board.top, board.width, board.height);
-        onSheet.clip();
-        board.paint(onSheet);
-        onSheet.restore();
-      }
+    };
+    const movable = [],
+      fixed = [];
+    for (const board of boards.keys()) (onDevice && board.anywhere ? movable : fixed).push(board);
+    const boxes = movable.map(board => ({ board, w: board.width + 2, h: board.height + 2, page: undefined }));
+    layOut(boxes).forEach((size, index) => {
+      const laid = boxes.filter(box => box.page === index);
+      clearSheet(size.width, size.height);
+      for (const { board, x, y } of laid) paintBoard(board, x + 1 - board.left, y + 1 - board.top);
+      const read = onSheet.getImageData(0, 0, size.width, size.height);
+      for (const { board, x, y } of laid) take(board, read, x + 1, y + 1);
+    });
+    for (const layer of layersOf(fixed)) {
+      clearSheet(stage.width, stage.height);
+      for (const board of layer) paintBoard(board, 0, 0);
       // One read for all of a layer, unless its boards are few and far apart.
       const x0 = Math.min(...layer.map(board => board.left)),
         y0 = Math.min(...layer.map(board => board.top)),
         x1 = Math.max(...layer.map(board => board.left + board.width)),
         y1 = Math.max(...layer.map(board => board.top + board.height)),
         room = layer.reduce((sum, board) => sum + board.width * board.height, 0);
-      const together =
-        layer.length > 8 || (x1 - x0) * (y1 - y0) < 3 * room
-          ? onSheet.getImageData(x0, y0, x1 - x0, y1 - y0)
-          : undefined;
-      for (const board of layer) {
-        const read = together ?? onSheet.getImageData(board.left, board.top, board.width, board.height),
-          left = board.left - (together ? x0 : board.left),
-          top = board.top - (together ? y0 : board.top);
-        for (const picture of boards.get(board))
-          for (let row = 0; row < picture.height; row++) {
-            const at = ((top + picture.top + row) * read.width + left + picture.left) * 4;
-            bytes.set(read.data.subarray(at, at + picture.width * 4), ((picture.y + row) * wide + picture.x) * 4);
-          }
-      }
+      if (layer.length > 8 || (x1 - x0) * (y1 - y0) < 3 * room) {
+        const read = onSheet.getImageData(x0, y0, x1 - x0, y1 - y0);
+        for (const board of layer) take(board, read, board.left - x0, board.top - y0);
+      } else
+        for (const board of layer)
+          take(board, onSheet.getImageData(board.left, board.top, board.width, board.height), 0, 0);
     }
   }
 
   return function paint(page, pictures, pixelsOf) {
-    const fresh = pictures.filter(picture => picture.from === undefined && picture.pixels === undefined),
-      boarded = fresh.filter(picture => picture.board !== undefined),
+    const onBoard = picture => picture.board !== undefined || (onDevice && picture.vector === true),
+      fresh = pictures.filter(picture => picture.from === undefined && picture.pixels === undefined),
+      boarded = fresh.filter(onBoard),
       drawn = boarded.length < fresh.length;
     let bytes;
     if (drawn) {
@@ -205,17 +261,11 @@ export function createPagePainter(createCanvas, stage) {
       canvas.width = page.width;
       canvas.height = page.height;
       for (const picture of fresh) {
-        if (picture.board !== undefined) continue;
-        const l = picture.open?.left ? 1 : 0,
-          t = picture.open?.top ? 1 : 0;
+        if (onBoard(picture)) continue;
+        const { left, top, right, bottom } = edgeOf(picture);
         context.save();
         context.beginPath();
-        context.rect(
-          picture.x - l,
-          picture.y - t,
-          picture.width + l + (picture.open?.right ? 1 : 0),
-          picture.height + t + (picture.open?.bottom ? 1 : 0)
-        );
+        context.rect(picture.x - left, picture.y - top, picture.width + left + right, picture.height + top + bottom);
         context.clip();
         picture.draw(context, picture.x - picture.left, picture.y - picture.top);
         context.restore();
@@ -304,9 +354,12 @@ export function createPixelSource(width, height) {
   };
 }
 
-/** What `paint` draws on a part of the stage, given in whole pixels, as a source cut into pieces. */
-export function createBoardSource(pages, { left, top, width, height, paint }) {
-  const board = { left, top, width, height, paint },
+/**
+ * What `paint` draws on a part of the stage, given in whole pixels, as a source cut into pieces. `anywhere` tells that
+ * it can draw that part whole pixels away from there, and `passing` that the pictures will soon be made anew.
+ */
+export function createBoardSource(pages, { left, top, width, height, paint, anywhere = false, passing = false }) {
+  const board = { left, top, width, height, paint, anywhere },
     pictures = [];
   for (let y = 0; y < height; y += PIECE)
     for (let x = 0; x < width; x += PIECE)
@@ -317,7 +370,8 @@ export function createBoardSource(pages, { left, top, width, height, paint }) {
         top: y,
         width: Math.min(PIECE, width - x),
         height: Math.min(PIECE, height - y),
-        board
+        board,
+        passing
       });
   return {
     width,
@@ -331,11 +385,10 @@ export function createBoardSource(pages, { left, top, width, height, paint }) {
 }
 
 /**
- * The images of the classic modules as sources, each kept with the `BitmapData` it reads. A project that asks for the
- * canvas renderer is `strict`: it reads nothing past the part of an image that it draws, and reads the pixels of a
- * canvas or a video anew in every frame.
+ * The images of the classic modules as sources, each kept with the `BitmapData` it reads. In a project that asks for
+ * the canvas renderer the pixels of a canvas or a video are read anew in every frame: they are `live`.
  */
-export function createImages(pages, { strict = false, createCanvas } = {}) {
+export function createImages(pages, { live = false, createCanvas } = {}) {
   const known = new WeakMap();
 
   function letGo(source) {
@@ -383,10 +436,9 @@ export function createImages(pages, { strict = false, createCanvas } = {}) {
         }
         return source.small.source;
       },
-      whole: !strict && width * height <= WHOLE_IMAGE && width <= PIECE && height <= PIECE,
-      picture(x0, y0, x1, y1, open = strict ? CLOSED : openTo(source, x0, y0, x1, y1)) {
-        let key = x0 + ',' + y0 + ',' + x1 + ',' + y1;
-        if (strict) for (const side in open) key += open[side] ? '+' : '-';
+      whole: width * height <= WHOLE_IMAGE && width <= PIECE && height <= PIECE,
+      picture(x0, y0, x1, y1, open = openTo(source, x0, y0, x1, y1)) {
+        const key = x0 + ',' + y0 + ',' + x1 + ',' + y1;
         let picture = pictures.get(key);
         if (picture === undefined || picture.gone) {
           picture = {
@@ -439,17 +491,9 @@ export function createImages(pages, { strict = false, createCanvas } = {}) {
         const [x0, x1] = outward(Math.max(u, s0), Math.min(u + w, s1), width),
           [y0, y1] = outward(Math.max(v, t0), Math.min(v + h, t1), height),
           pieces = [];
-        // The edges of what is drawn. A strict source reads nothing past them.
-        const [l, r] = strict ? outward(u, u + w, width) : [0, width],
-          [t, b] = strict ? outward(v, v + h, height) : [0, height];
         for (let y = Math.floor(y0 / PIECE) * PIECE; y < y1; y += PIECE)
-          for (let x = Math.floor(x0 / PIECE) * PIECE; x < x1; x += PIECE) {
-            const x2 = Math.max(x, l),
-              y2 = Math.max(y, t),
-              x3 = Math.min(x + PIECE, r),
-              y3 = Math.min(y + PIECE, b);
-            pieces.push(source.picture(x2, y2, x3, y3, { left: x2 > l, top: y2 > t, right: x3 < r, bottom: y3 < b }));
-          }
+          for (let x = Math.floor(x0 / PIECE) * PIECE; x < x1; x += PIECE)
+            pieces.push(source.picture(x, y, Math.min(x + PIECE, width), Math.min(y + PIECE, height)));
         return pieces;
       }
     };
@@ -461,7 +505,7 @@ export function createImages(pages, { strict = false, createCanvas } = {}) {
     sourceOf(bitmapData) {
       const image = bitmapData.source;
       let version = (bitmapData.$egret7Version | 0) + (image.$egret7Version | 0);
-      if (strict && isLive(image)) version = -pages.frame;
+      if (live && isLive(image)) version = -pages.frame;
       let source = known.get(bitmapData);
       if (source !== undefined && source.image === image && source.version === version) return source;
       if (source !== undefined) forget(bitmapData);

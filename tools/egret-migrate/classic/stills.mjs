@@ -3,19 +3,40 @@ import { versionOf } from './node-version.mjs';
 import { createBoardSource } from './pictures.mjs';
 
 const whole = value => Math.abs(value - Math.round(value)) < 1 / 512;
-/** How many pictures a text that moves may have, one for each part of a pixel that it can be off. */
+/**
+ * What moves is painted anew where it is, as the canvas renderer does, up to this many pixels in a frame. Past that,
+ * pictures painted before are moved.
+ */
+const MOST_PAINTED = 1536 * 1024;
+/** How many pictures a text that is moved may have, one for each part of a pixel that it can be off. */
 const PHASES = 8;
 /** The kind of path that a gradient fills. */
 const GRADIENT = 2;
 
+/** What is drawn of a node that lies past the edge of the stage. */
+const NOTHING = Object.freeze({ source: undefined });
+
 /**
  * For a project that asks for the canvas renderer of Egret 5. That renderer draws letters and curves on the pixels of
- * the stage itself, so they are sharp at every scale. Text and shapes at rest are drawn in the same way here, by the
- * same renderer and where the stage has them, and shown as pictures with one texel to a pixel.
+ * the stage itself, so they are sharp at every scale. Text and shapes are drawn in the same way here, by the same
+ * renderer and where the stage has them, and shown as pictures with one texel to a pixel.
  */
 export function createStills({ egret, renderer, pages, stage }) {
   const TEXT = new egret.sys.TextNode().type,
     GRAPHICS = new egret.sys.GraphicsNode().type;
+  let painted = 0,
+    paintedIn = -1;
+
+  /** Whether that many more pixels may be painted anew in this frame. */
+  function affords(room) {
+    if (paintedIn !== pages.frame) {
+      paintedIn = pages.frame;
+      painted = 0;
+    }
+    if (painted + room > MOST_PAINTED) return false;
+    painted += room;
+    return true;
+  }
 
   /** What a node may touch, in canvas pixels: letters and thick lines reach past the size their node gives. */
   function reachOf(node, a, b, c, d, x, y) {
@@ -53,8 +74,8 @@ export function createStills({ egret, renderer, pages, stage }) {
   }
 
   function paintOf(node, a, b, c, d, x, y, alpha, ox = 0, oy = 0) {
-    return context => {
-      context.setTransform(a, b, c, d, x - ox * a - oy * c, y - ox * b - oy * d);
+    return (context, dx, dy) => {
+      context.setTransform(a, b, c, d, x - ox * a - oy * c + dx, y - ox * b - oy * d + dy);
       context.globalAlpha = alpha;
       context.$offsetX = ox;
       context.$offsetY = oy;
@@ -70,23 +91,32 @@ export function createStills({ egret, renderer, pages, stage }) {
     alpha: made.alpha < 1 ? 1 : alpha
   });
 
-  /** A picture of what the stage shows of a node under a matrix. */
-  function paintAtRest(node, a, b, c, d, x, y, alpha, box, ox, oy) {
+  /** The part of a box that the stage shows. */
+  function shownOf(box) {
     const left = Math.max(box.x0, 0),
-      top = Math.max(box.y0, 0),
-      width = Math.min(box.x1, stage.width) - left,
-      height = Math.min(box.y1, stage.height) - top;
+      top = Math.max(box.y0, 0);
+    return {
+      left,
+      top,
+      width: Math.min(box.x1, stage.width) - left,
+      height: Math.min(box.y1, stage.height) - top
+    };
+  }
+
+  /** A picture of what the stage shows of a node under a matrix. */
+  function paintInPlace(node, a, b, c, d, x, y, alpha, box, ox, oy, passing) {
+    const shown = shownOf(box),
+      { left, top, width, height } = shown;
     if (!(width > 0 && height > 0)) return undefined;
     return {
       ...{ x, y, left, top, alpha },
       // All of the node is in the picture, which may then be shown elsewhere.
       open: left === box.x0 && top === box.y0 && left + width === box.x1 && top + height === box.y1,
       source: createBoardSource(pages, {
-        left,
-        top,
-        width,
-        height,
-        paint: paintOf(node, a, b, c, d, x, y, alpha, ox, oy)
+        ...shown,
+        paint: paintOf(node, a, b, c, d, x, y, alpha, ox, oy),
+        anywhere: true,
+        passing
       })
     };
   }
@@ -101,13 +131,19 @@ export function createStills({ egret, renderer, pages, stage }) {
       paint = paintOf(node, a, b, c, d, x + left - box.x0, y + top - box.y0, 1);
     return {
       ...{ x, y, left: box.x0, top: box.y0, alpha: 1, open: true },
-      source: createBoardSource(pages, { left, top, width, height, paint })
+      source: createBoardSource(pages, { left, top, width, height, paint, anywhere: true })
     };
   }
 
+  function drop(made) {
+    for (const one of made.pictures) one?.source.forget();
+    made.passing?.source.forget();
+  }
+
   /**
-   * The picture of a node under a matrix, where its corner goes, and the alpha that is left to give it. Undefined for
-   * what the device draws from a picture of the node at its own size. `ox, oy` is how far `x, y` lies from where the
+   * The picture of a node under a matrix, where its corner goes, and the alpha that is left to give it; `between` tells
+   * that it lies between pixels. Without a `source` nothing shows. Undefined for what the device draws from a picture
+   * of the node at its own size. `ox, oy` is how far `x, y` lies from where the
    * matrix starts: the canvas renderer moves the outline of a shape by it and leaves the colours of a gradient behind.
    */
   return function still(node, a, b, c, d, x, y, alpha, ox, oy) {
@@ -124,9 +160,8 @@ export function createStills({ egret, renderer, pages, stage }) {
       Object.assign(kept, { seen: frame, version, a, b, c, d, x, y, alpha });
     }
     if (!kept.gradient) ox = oy = 0;
-    const { steady } = kept,
-      rest = kept.rest || ox !== 0 || oy !== 0,
-      inside = rest && alpha < 1 && mixes(node) ? alpha : 1;
+    const { rest, steady } = kept,
+      inside = alpha < 1 && mixes(node) ? alpha : 1;
     let { made } = kept;
     if (
       made !== undefined &&
@@ -139,34 +174,60 @@ export function createStills({ egret, renderer, pages, stage }) {
         made.oy !== oy ||
         made.alpha !== inside)
     ) {
-      for (const one of made.pictures) one?.source.forget();
+      drop(made);
       made = kept.made = undefined;
     }
-    // Letters take the pixels nearest to a fraction of one, so text that moves has a picture for each fraction.
-    const phase = node.type === TEXT ? Math.floor((x - Math.floor(x)) * PHASES) : 0,
-      known = made?.pictures[phase];
-    if (known !== undefined) {
+    /** A picture painted before, if the node lies as many whole pixels from there. */
+    const shift = known => {
+      if (known === undefined) return undefined;
       const dx = x - known.x,
         dy = y - known.y;
       if (dx === 0 && dy === 0) return place(known, 0, 0, alpha);
-      if (!rest && known.open && (node.type === TEXT || (whole(dx) && whole(dy))))
-        return place(known, Math.round(dx), Math.round(dy), alpha);
-    }
-    if (!rest && (node.type !== TEXT || !steady)) return undefined;
+      return !rest && known.open && whole(dx) && whole(dy)
+        ? place(known, Math.round(dx), Math.round(dy), alpha)
+        : undefined;
+    };
+    const phase = node.type === TEXT ? Math.floor((x - Math.floor(x)) * PHASES) : 0,
+      known = made?.pictures[phase],
+      shifted = shift(known) ?? shift(made?.passing);
+    if (shifted !== undefined) return shifted;
     const reach = reachOf(node, a, b, c, d, x, y),
       box = {
         x0: Math.floor(reach.x0) - 1,
         y0: Math.floor(reach.y0) - 1,
         x1: Math.ceil(reach.x1) + 1,
         y1: Math.ceil(reach.y1) + 1
-      };
-    const fresh = rest
-      ? paintAtRest(node, a, b, c, d, x, y, inside, box, ox, oy)
-      : paintOnTheWay(node, a, b, c, d, x, y, box);
-    if (fresh === undefined) return undefined;
-    known?.source.forget();
-    made ??= kept.made = { version, a, b, c, d, ox, oy, alpha: inside, pictures: [] };
-    made.pictures[phase] = fresh;
-    return place(fresh, 0, 0, alpha);
+      },
+      { width, height } = shownOf(box);
+    if (!(width > 0 && height > 0)) return NOTHING;
+    const start = () =>
+      (kept.made ??= { version, a, b, c, d, ox, oy, alpha: inside, pictures: [], passing: undefined });
+    if (rest || affords(width * height)) {
+      const fresh = paintInPlace(node, a, b, c, d, x, y, inside, box, ox, oy, !rest);
+      made = start();
+      if (rest) {
+        known?.source.forget();
+        made.pictures[phase] = fresh;
+      } else {
+        made.passing?.source.forget();
+        made.passing = fresh;
+      }
+      return place(fresh, 0, 0, alpha);
+    }
+    // Too much moves for that. Letters take the pixels nearest to a fraction of one, so a text that moves has a picture
+    // for each fraction. A shape is moved by parts of a pixel, and what grows or turns is left to the device.
+    if (!steady || ox !== 0 || oy !== 0 || inside < 1) return undefined;
+    let mobile = known?.open ? known : undefined;
+    if (mobile === undefined) {
+      mobile = paintOnTheWay(node, a, b, c, d, x, y, box);
+      if (mobile === undefined) return undefined;
+      known?.source.forget();
+      start().pictures[phase] = mobile;
+    }
+    const dx = x - mobile.x,
+      dy = y - mobile.y;
+    return node.type === TEXT
+      ? place(mobile, Math.round(dx), Math.round(dy), alpha)
+      : { ...place(mobile, dx, dy, alpha), between: true };
   };
 }

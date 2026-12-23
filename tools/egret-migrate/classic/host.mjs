@@ -5,6 +5,7 @@ import { createDrawings } from './drawings.mjs';
 import { createNodeSources } from './node-pictures.mjs';
 import { markForClassic } from './node-version.mjs';
 import { createPages } from './pages.mjs';
+import { drawsOnDevice } from './canvas-edges.mjs';
 import { createImages, createPagePainter } from './pictures.mjs';
 import { createRecovery } from './recovery.mjs';
 import { createRootPass } from './root-pass.mjs';
@@ -67,7 +68,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       this.$drawCalls = 0;
       this.$hidden = undefined;
       const createCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height }),
-        painter = createPagePainter(createCanvas, this);
+        onDevice = drawsOnDevice(createCanvas),
+        painter = createPagePainter(createCanvas, this, onDevice);
       let sdk,
         game,
         scene,
@@ -78,9 +80,9 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           copy: lease => sdk.copyImageData2DPixels(lease.value.imageData),
           onTrouble: report
         }),
-        drawings = createDrawings({ pages, createCanvas }),
+        drawings = createDrawings({ pages, createCanvas, onDevice }),
         list = createDrawList();
-      images = createImages(pages, { strict: painted, createCanvas });
+      images = createImages(pages, { live: painted, createCanvas });
       if (painted) {
         takeOverPainter(sys.systemRenderer);
         subtrees = createCanvasSubtrees({ egret, renderer, stageBuffer: this, pages });
@@ -97,7 +99,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         nodes: createNodeSources({ egret, drawings }),
         classic: subtrees,
         heavy,
-        still: painted ? createStills({ egret, renderer, pages, stage: this }) : undefined
+        still: painted ? createStills({ egret, renderer, pages, stage: this }) : undefined,
+        onDevice
       });
       /** The pictures of the list. */
       const listed = () => {
