@@ -66,6 +66,11 @@ try {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   page.on('pageerror', error => report.errors.push(String(error)));
   await page.goto('http://127.0.0.1:' + server.address().port + '/play-frame-rate');
+  report.device = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2'),
+      named = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(named?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+  });
   await page.evaluate(async () => {
     const { play } = await import('@egret/engine/play');
     const wait = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000)),
