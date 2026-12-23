@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-import { clipTo, clipToShape } from './draw-list.mjs';
+import { clipSoftly, clipTo, clipToShape } from './draw-list.mjs';
+import { createSoftEdges } from './soft-edges.mjs';
 
 const OPEN_WHITE = 0xffffff;
 const near = value => Math.abs(value - Math.round(value)) < 1 / 512;
+/** A canvas gives the pixel whose middle an edge meets to what lies left of the edge or above it. */
+const past = value => (near(value - 0.5) ? value + 1 / 256 : value);
 
 /**
  * Walks the classic display tree as its own renderer does and writes what the stage shows into a draw list. Plain
  * pictures, meshes, text, shapes and rectangular clips are drawn here. What needs a picture of a whole subtree first,
  * such as a filter over a group or a mask of another object, is asked of `classic`. So are the images in `heavy`,
- * which take more of the frame than what shows of them, and the nodes in `odd`.
+ * which take more of the frame than what shows of them, and the nodes in `odd`. With `still` the stage looks as the
+ * classic canvas renderer paints it: that function gives pictures of text and shapes, and images get soft edges.
  */
-export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
+export function createRootPass({ egret, list, images, nodes, classic, heavy, still }) {
   const odd = new WeakSet();
   let again = false;
   const sys = egret.sys;
@@ -41,6 +45,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
     calls = 0;
   const paint = { blend: 'normal', alpha: 1, tint: OPEN_WHITE };
   let corners = new Float64Array(1024);
+  /** On a canvas: the box of the image node that is drawn. Its outer edges are soft; where its parts meet stays whole. */
+  let outline;
+  const drawSoftly = createSoftEdges(list),
+    soft = { top: false, right: false, bottom: false, left: false };
 
   function transform(ma, mb, mc, md, mx, my) {
     const a1 = a,
@@ -71,6 +79,24 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
    */
   function place(picture, u, v, w, h, x, y, kx, ky, turned, smooth) {
     if (run !== undefined) endRun();
+    if (clip.bands === undefined) lay(picture, u, v, w, h, x, y, kx, ky, turned, smooth);
+    else inBands(() => lay(picture, u, v, w, h, x, y, kx, ky, turned, smooth));
+  }
+
+  /** Draws once for each band of a clip that covers a part of the pixels at its edge, as much as it covers them. */
+  function inBands(draw) {
+    const outer = clip,
+      { alpha } = paint;
+    for (const band of outer.bands) {
+      clip = band;
+      paint.alpha = alpha * band.cover;
+      draw();
+    }
+    clip = outer;
+    paint.alpha = alpha;
+  }
+
+  function lay(picture, u, v, w, h, x, y, kx, ky, turned, smooth) {
     const X = (ox + x) * a + (oy + y) * c + tx,
       Y = (ox + x) * b + (oy + y) * d + ty;
     const ax = a * kx * w,
@@ -88,6 +114,12 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
       Math.abs(cy - h) < 1 / 512;
     const fine = smooth && !exact;
     calls++;
+    if (
+      outline !== undefined &&
+      !exact &&
+      laySoftly(picture, u, v, w, h, x, y, kx, ky, turned, fine, X, Y, ax, ay, cx, cy)
+    )
+      return;
     if (turned)
       list.quad(
         picture,
@@ -134,6 +166,39 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
         u,
         v + h
       );
+  }
+
+  /** Draws a part of an image node as a canvas does. */
+  function laySoftly(picture, u, v, w, h, x, y, kx, ky, turned, fine, X, Y, ax, ay, cx, cy) {
+    const same = (one, other) => Math.abs(one - other) < 1e-6 * (1 + Math.abs(other));
+    soft.left = same(x, outline.x0);
+    soft.top = same(y, outline.y0);
+    soft.right = same(x + w * kx, outline.x1);
+    soft.bottom = same(y + h * ky, outline.y1);
+    const upright = b === 0 && c === 0,
+      lying = a === 0 && d === 0;
+    if (upright || lying) {
+      // The two sides run along the pixels: each edge moves on its own.
+      const X1 = past(X + ax + cx),
+        Y1 = past(Y + ay + cy);
+      X = past(X);
+      Y = past(Y);
+      if (upright) {
+        ax = X1 - X;
+        cy = Y1 - Y;
+      } else {
+        cx = X1 - X;
+        ay = Y1 - Y;
+      }
+      soft.left &&= !near(upright ? X : Y);
+      soft.right &&= !near(upright ? X1 : Y1);
+      soft.top &&= !near(upright ? Y : X);
+      soft.bottom &&= !near(upright ? Y1 : X1);
+    }
+    if (turned)
+      drawSoftly(picture, paint, fine, clip, X, Y, ax, ay, cx, cy, u + h, v, 0, w, -h, 0, soft, !upright && !lying);
+    else drawSoftly(picture, paint, fine, clip, X, Y, ax, ay, cx, cy, u, v, w, 0, 0, h, soft, !upright && !lying);
+    return true;
   }
 
   /** Where a draw reads: an image, or the pixels of a render target, which are stored bottom up. */
@@ -208,11 +273,19 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
     }
   }
 
-  /** Splits `from`, `length` at the ends of an image of `size` pixels: what is past them reads the last pixel again. */
+  /**
+   * Splits `from`, `length` at the ends of an image of `size` pixels: what is past them reads the last pixel again.
+   * On a canvas nothing is drawn there.
+   */
   function bands(from, length, size) {
     const made = [],
       end = from + length,
       thin = 1 / 1024;
+    if (still !== undefined) {
+      const first = Math.max(from, 0),
+        taken = Math.min(end, size) - first;
+      return taken > 0 ? [{ at: first, length: taken, read: first, taken }] : [];
+    }
     if (from < 0) made.push({ at: from, length: Math.min(end, 0) - from, read: 0.5, taken: thin });
     if (end > 0 && from < size) {
       const first = Math.max(from, 0),
@@ -231,9 +304,19 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
     const { imageWidth, imageHeight } = node,
       turned = node.rotated === true,
       smooth = node.smoothing !== false;
-    // The classic renderer reads by fractions of the size it was told, which may differ from the size of the image.
-    const rx = imageWidth > 0 ? source.width / imageWidth : 1,
+    let rx, ry;
+    if (still !== undefined) {
+      const full = source,
+        across = (Math.hypot(a, b) * dw) / sw,
+        down = (Math.hypot(c, d) * dh) / sh;
+      if (smooth) source = turned ? full.fitting(down, across) : full.fitting(across, down);
+      rx = source.width / full.width;
+      ry = source.height / full.height;
+    } else {
+      // The WebGL renderer reads by fractions of the size it was told, which may differ from the size of the image.
+      rx = imageWidth > 0 ? source.width / imageWidth : 1;
       ry = imageHeight > 0 ? source.height / imageHeight : 1;
+    }
     const u = sx * rx,
       w = turned ? sw * ry : sw * rx,
       h = turned ? sh * rx : sh * ry;
@@ -337,7 +420,32 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
         corners[i * 4 + 3] -= picture.top;
       }
     calls++;
-    list.mesh(picture, paint, node.smoothing !== false, clip, corners, count, order);
+    const draw = () => list.mesh(picture, paint, node.smoothing !== false, clip, corners, count, order);
+    if (clip.bands === undefined) draw();
+    else inBands(draw);
+  }
+
+  /** Shows a node as the canvas renderer paints it. Returns false for what the device draws. */
+  function settled(node) {
+    const made = still(node, a, b, c, d, ox * a + oy * c + tx, ox * b + oy * d + ty, paint.alpha);
+    if (made !== undefined) stamp(made, paint.blend, made.alpha);
+    return made !== undefined;
+  }
+
+  /** How much larger than its own size the current matrix shows something. */
+  const stretch = () =>
+    Math.max(Math.hypot(a, b) / sys.DisplayList.$canvasScaleX, Math.hypot(c, d) / sys.DisplayList.$canvasScaleY);
+
+  /** The box of all that an image node draws. */
+  function outlineOf(data) {
+    const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (let i = 0; i + 7 < data.length; i += 8) {
+      box.x0 = Math.min(box.x0, data[i + 4]);
+      box.y0 = Math.min(box.y0, data[i + 5]);
+      box.x1 = Math.max(box.x1, data[i + 4] + data[i + 6]);
+      box.y1 = Math.max(box.y1, data[i + 5] + data[i + 7]);
+    }
+    return box;
   }
 
   function drawBitmaps(node, mesh3) {
@@ -356,6 +464,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
         }
         if (node.alpha === node.alpha && node.alpha !== undefined) paint.alpha = alpha * node.alpha;
         const data = node.drawData;
+        if (still !== undefined && !mesh3) outline = outlineOf(data);
         for (let i = 0; i + 7 < data.length; i += 8)
           if (mesh3) mesh(source, node, data[i], data[i + 1], data[i + 2], data[i + 3], data[i + 5], data[i + 7]);
           else
@@ -371,6 +480,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
               data[i + 6],
               data[i + 7]
             );
+        outline = undefined;
         [a, b, c, d, tx, ty, ox, oy] = saved;
         paint.alpha = alpha;
       }
@@ -410,19 +520,11 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
           break;
         }
         const source = sourceOf(node.image);
-        if (source !== undefined)
-          image(
-            source,
-            node,
-            node.sourceX,
-            node.sourceY,
-            node.sourceW,
-            node.sourceH,
-            node.drawX,
-            node.drawY,
-            node.drawW,
-            node.drawH
-          );
+        if (source === undefined) break;
+        const { drawX, drawY, drawW, drawH } = node;
+        if (still !== undefined) outline = { x0: drawX, y0: drawY, x1: drawX + drawW, y1: drawY + drawH };
+        image(source, node, node.sourceX, node.sourceY, node.sourceW, node.sourceH, drawX, drawY, drawW, drawH);
+        outline = undefined;
         break;
       }
       case BITMAP:
@@ -433,7 +535,9 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
         break;
       case TEXT:
       case GRAPHICS: {
-        const source = node.type === TEXT ? nodes.text(node) : nodes.graphics(node);
+        if (still !== undefined && settled(node)) break;
+        const larger = still === undefined ? 1 : stretch(),
+          source = node.type === TEXT ? nodes.text(node, larger) : nodes.graphics(node, larger);
         if (source !== undefined)
           blit(source, 0, 0, source.width, source.height, source.x, source.y, source.kx, source.ky, true);
         break;
@@ -488,7 +592,9 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
       const alpha = paint.alpha,
         tint = paint.tint;
       if (child.$alpha !== 1) paint.alpha = alpha * child.$alpha;
-      if (child.tint !== undefined && child.tint !== OPEN_WHITE) paint.tint = child.$tintRGB || OPEN_WHITE;
+      // The canvas renderer knows no tint.
+      if (still === undefined && child.tint !== undefined && child.tint !== OPEN_WHITE)
+        paint.tint = child.$tintRGB || OPEN_WHITE;
       const turned = child.$useTranslate;
       const sa = a,
         sb = b,
@@ -544,6 +650,11 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
       y2 = y1 + h * d,
       x3 = x0 + h * c,
       y3 = y0 + h * d;
+    const straight = (b === 0 && c === 0) || (a === 0 && d === 0);
+    if (still !== undefined && straight) {
+      clip = clipSoftly(clip, Math.min(x0, x2), Math.min(y0, y2), Math.max(x0, x2), Math.max(y0, y2));
+      return;
+    }
     if (scissor) {
       const left = Math.min(x0, x2),
         right = Math.max(x0, x2),
@@ -555,7 +666,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
       clip = clipTo(clip, l, height - low - Math.trunc(bottom - top), l + Math.trunc(right - left), height - low);
       return;
     }
-    if ((b === 0 && c === 0) || (a === 0 && d === 0)) {
+    if (straight) {
       // A stencil keeps the pixels whose centre the rectangle covers.
       clip = clipTo(
         clip,
@@ -623,11 +734,12 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy }) {
 
   function baked(object, x, y, blend, filtered) {
     if (run !== undefined) endRun();
-    // A mask is laid on before the alpha of its object; the classic glow and blur take no alpha at all.
-    const alpha = filtered ? paint.alpha : 1;
+    // A mask is laid on before the alpha of its object; the classic glow and blur take no alpha at all. On a canvas the
+    // renderer gives each thing it paints the alpha.
+    const alpha = filtered || still !== undefined ? paint.alpha : 1;
     const { tint } = paint;
     const made = classic.ofObject({ object, x, y, filtered, a, b, c, d, tx, ty, clip, scissored, alpha, tint });
-    stamp(made, blend, filtered ? 1 : paint.alpha);
+    stamp(made, blend, filtered || still !== undefined ? 1 : paint.alpha);
   }
 
   /** Draws pixels where the classic renderer would have drawn them, one to a pixel of the canvas. */

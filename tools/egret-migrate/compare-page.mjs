@@ -115,10 +115,14 @@ export function controlPage({ seed, epoch, storage }) {
         return send.apply(this, args);
       };
     });
+    const dialled = new Map();
     window.WebSocket = new Proxy(WebSocket, {
       construct(target, args, made) {
-        const socket = Reflect.construct(target, args, made);
-        until(socket, ['open', 'close', 'error']);
+        const socket = Reflect.construct(target, args, made),
+          times = (dialled.get(socket.url) ?? 0) + 1;
+        dialled.set(socket.url, times);
+        // A game without its server dials again and again. No frame would ever begin.
+        if (times <= 3) until(socket, ['open', 'close', 'error']);
         return socket;
       }
     });
@@ -274,10 +278,13 @@ export function controlPage({ seed, epoch, storage }) {
   const breathe = () => new Promise(resolve => (waiting.push(resolve), turn.port2.postMessage(0)));
   // Egret 7 starts while the game already runs. For a comparison its start is one more load.
   const starting = () => window.egret7?.stage && window.egret7.status.state === 'loading';
+  let patience = 20000;
   async function idle() {
     const from = realNow();
     do await breathe();
-    while ((loading > 0 || starting()) && realNow() - from < 30000);
+    while ((loading > 0 || starting()) && realNow() - from < patience);
+    // A game that always loads something is not worth the wait a second time.
+    if (loading > 0 && realNow() - from >= patience) patience = 100;
     await breathe();
   }
   function run(callback, ...args) {

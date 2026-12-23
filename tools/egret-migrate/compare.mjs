@@ -74,7 +74,7 @@ async function serve(root, classic) {
   };
 }
 
-async function openBrowser(options) {
+async function openBrowser(options, raster) {
   const file =
     discoverModulePath(options.playwright, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT') ??
     discoverModulePath(undefined, 'playwright-core');
@@ -92,9 +92,11 @@ async function openBrowser(options) {
       '--autoplay-policy=no-user-gesture-required',
       '--use-mock-keychain',
       '--password-store=basic',
+      // What a server elsewhere says differs from run to run, so a game sees none unless it is asked for.
+      ...(options.online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']),
       // Both sides draw shapes and text through a canvas. The browser rounds edges in another way on each of its two
       // canvas paths, and picks one by how the canvas is used.
-      ...(options.raster === 'browser' ? [] : ['--disable-accelerated-2d-canvas'])
+      ...(raster === 'browser' ? [] : ['--disable-accelerated-2d-canvas'])
     ]
   };
   if (options.executable) return chromium.launch({ ...settings, executablePath: path.resolve(options.executable) });
@@ -123,9 +125,12 @@ async function openSide(browser, name, { root, classic, view, density, language,
   };
   page.on('pageerror', error => note('exception', error.stack ?? error.message));
   page.on('console', message => {
+    const text = message.text();
     // The browser also logs a file it did not get. That one is noted below, with its name.
-    if (['error', 'warning'].includes(message.type()) && !message.text().startsWith('Failed to load resource'))
-      note(message.type(), message.text());
+    if (['error', 'warning'].includes(message.type()) && !text.startsWith('Failed to load resource'))
+      note(message.type(), text);
+    // The project template of Egret catches what its start throws and only logs it.
+    else if (/^\w*Error\b.*\n\s+at /.test(text)) note('logged exception', text);
   });
   page.on('response', response => {
     if (response.status() >= 400) note('missing file', new URL(response.url()).pathname);
@@ -189,7 +194,7 @@ async function openSide(browser, name, { root, classic, view, density, language,
           return state && { state, frames, covered, errors };
         })
         .catch(() => null);
-      await context.close();
+      await context.close().catch(() => {});
       server.close();
     }
   });
@@ -208,10 +213,9 @@ const fileName = label => label.replace(/[^\p{L}\p{N}.-]+/gu, '_').slice(0, 60);
  * Plays without a script: lets the game start, then presses one thing after another that a player could press, first
  * what was pressed least. The classic side leads, and every side does the same.
  */
-async function tour(sides, { turns, seed, until }) {
+async function tour(sides, { turns, seed, until, done }) {
   const [lead, ...others] = sides,
     all = run => Promise.all(sides.map(run)),
-    done = [],
     pressed = new Map();
   let random = seed >>> 0;
   const pick = count => {
@@ -250,7 +254,6 @@ async function tour(sides, { turns, seed, until }) {
     await shoot(turn, target.label);
     await all(side => side.step(54));
   }
-  return done;
 }
 
 async function perform(side, { kind, x, y, reach }) {
@@ -267,12 +270,14 @@ export function comparePictures(oldFile, newFile, out) {
   const picture = new PNG({ width: one.width, height: one.height });
   let largest = 0,
     beyondRounding = 0,
-    visible = 0;
+    visible = 0,
+    flat = true;
   const box = { left: one.width, top: one.height, right: 0, bottom: 0 };
   for (let i = 0; i < one.data.length; i += 4) {
     let gap = 0;
     for (let c = 0; c < 3; c++) gap = Math.max(gap, Math.abs(one.data[i + c] - other.data[i + c]));
     if (gap > largest) largest = gap;
+    for (let c = 0; flat && c < 3; c++) flat = one.data[i + c] === one.data[c] && other.data[i + c] === other.data[c];
     if (gap > ROUNDING) {
       beyondRounding++;
       const x = (i / 4) % one.width,
@@ -295,7 +300,8 @@ export function comparePictures(oldFile, newFile, out) {
     largest,
     beyondRounding: share(beyondRounding),
     visible: share(visible),
-    ...(beyondRounding > 0 ? { box } : {})
+    ...(beyondRounding > 0 ? { box } : {}),
+    ...(flat ? { flat } : {})
   };
 }
 
@@ -358,19 +364,37 @@ export async function comparePort(options) {
   const steps = options.steps ? (await import(pathToFileURL(path.resolve(options.steps)).href)).default : null;
   if (options.steps && typeof steps !== 'function')
     refuse('COMPARE_INPUT', 'A steps file exports one default function that takes a player.');
-  const browser = await openBrowser(options);
+  // The canvas renderer paints the stage itself, so it is compared the way players see it.
+  const raster = options.raster ?? (record.source.renderMode === 'canvas' ? 'browser' : 'same');
+  const browser = await openBrowser(options, raster);
   fs.mkdirSync(out, { recursive: true });
   const play = async (plans, actions) => {
     const sides = await Promise.all(plans.map(([name, plan]) => openSide(browser, name, { ...shared, ...plan })));
-    let done = actions;
-    if (steps)
-      await Promise.all(
-        sides.map(side =>
-          steps(side).catch(error => side.failures.push(error.stack.split('\n').slice(0, 3).join(' | ')))
-        )
+    let done = actions ?? [],
+      late = false;
+    // A script or a game may stop answering. What was seen until then is still compared.
+    const alarm = setTimeout(
+      () => {
+        late = true;
+        for (const side of sides) side.page.context().close();
+      },
+      Math.max(5000, until + 5000 - Date.now())
+    );
+    const failed = (side, error) =>
+      side.failures.push(
+        late
+          ? `The time ran out after ${side.frames} frames. Pass --seconds for more.`
+          : error.stack.split('\n').slice(0, 3).join(' | ')
       );
-    else if (actions) await replay(sides[0], actions);
-    else done = await tour(sides, { turns: options.turns ?? 24, seed, until });
+    if (steps) await Promise.all(sides.map(side => steps(side).catch(error => failed(side, error))));
+    else
+      try {
+        if (actions) await replay(sides[0], actions);
+        else await tour(sides, { turns: options.turns ?? 24, seed, until, done });
+      } catch (error) {
+        for (const side of sides) failed(side, error);
+      }
+    clearTimeout(alarm);
     await Promise.all(sides.map(side => side.close()));
     return { sides, done };
   };
@@ -405,10 +429,21 @@ export async function comparePort(options) {
       errors = seven.errors.filter(line => !classic.errors.includes(line));
     const failed = seven.failures.length > 0 || classic.failures.length > 0;
     const count = status => pictures.filter(one => one.status === status).length;
+    const notes = [],
+      empty = pictures.every(one => one.flat),
+      drew = seven.renderer?.frames > 0;
+    if (pictures.length > 0 && empty)
+      notes.push(
+        'Every picture is one flat colour on both sides, so nothing was compared. The game may need a platform such ' +
+          'as a mini game, a server (--online) or arguments in its address (--query). errors.old lists what it reported.'
+      );
+    else if (!drew) notes.push('Egret 7 drew no frame, so its pictures come from the classic renderer.');
+    if (!steps && pictures.length > 1 && done.every(({ kind }) => kind === 'wait'))
+      notes.push('Nothing on the stage could be pressed. Pass --steps with a script that plays the game.');
     const result = {
       schemaVersion: 1,
       status:
-        pictures.length === 0 || failed
+        failed || empty || !drew
           ? 'incomplete'
           : count('different') > 0 || states.length > 0 || sounds || errors.length > 0
             ? 'different'
@@ -419,6 +454,7 @@ export async function comparePort(options) {
       engine: record.engine.version,
       classicEngine: record.source.engine,
       view: `${shared.view.width}x${shared.view.height}@${shared.density}`,
+      raster,
       device: seven.device,
       renderer: seven.renderer,
       frames: classic.frames,
@@ -433,6 +469,7 @@ export async function comparePort(options) {
       states: { compared: Object.keys(classic.states).length, different: states },
       sounds: { played: classic.sounds.length, difference: sounds },
       errors: { new: errors, old: classic.errors },
+      notes,
       failures: { old: classic.failures, new: seven.failures },
       actions: steps ? undefined : done.map(({ kind, name, x, y }) => ({ kind, name, x, y })),
       seconds: Math.round((Date.now() - began) / 100) / 10
@@ -465,7 +502,18 @@ async function replay(side, actions) {
 
 const escape = text => String(text).replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
 
-function reportPage({ status, pictures, classicEngine, engine, view, states, sounds, errors }) {
+function reportPage({
+  status,
+  pictures,
+  classicEngine,
+  engine,
+  view,
+  states,
+  sounds,
+  errors,
+  notes: remarks,
+  failures
+}) {
   const row = one => {
     const file = fileName(one.name);
     const picture = (side, title) =>
@@ -474,6 +522,9 @@ function reportPage({ status, pictures, classicEngine, engine, view, states, sou
   };
   const rank = { different: 0, unsteady: 1, close: 2, same: 3 };
   const notes = [
+    ...remarks,
+    ...failures.old.map(line => `The classic side stopped: ${line}`),
+    ...failures.new.map(line => `The side with Egret 7 stopped: ${line}`),
     ...errors.new.map(line => `Only with Egret 7: ${line}`),
     ...states.different.map(one => `State ${one.name} differs.`),
     ...(sounds.difference ? [`Sounds differ from number ${sounds.difference.at + 1} on.`] : [])

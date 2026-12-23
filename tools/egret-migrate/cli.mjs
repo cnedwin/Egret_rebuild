@@ -33,7 +33,7 @@ export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend auto|webgpu|webgl2] [--typescript <5.x module>] [--esbuild <module>]
-egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 120] [--raster same|browser] [--playwright <module>] [--executable <browser>] [--headed]
+egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 120] [--raster same|browser] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
 egret-migrate compatibility [--symbol <qualified name>] [--source-version <5.x.y>]
 egret-migrate gap-report --source <Egret 5 project> [--allow-legacy-srgb] [--source-order <json> | --auto-source-order] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>] [--typescript <5.9.3 lib/typescript.js>]
@@ -343,6 +343,7 @@ async function inspectOrConvert(command, values) {
     return comparePort({
       ...values,
       headed: Boolean(values.headed),
+      online: Boolean(values.online),
       turns: number('turns', 1, 500),
       density: number('density', 0.5, 4),
       seed: number('seed', 0, 4294967295),
@@ -442,7 +443,7 @@ const commands = {
       ...['old', 'steps', 'turns', 'view', 'density', 'language', 'query', 'storage', 'backend', 'seed', 'seconds'],
       ...['raster', 'playwright', 'executable']
     ],
-    booleans: ['headed']
+    booleans: ['headed', 'online']
   },
   port: {
     need: ['source', 'out'],
@@ -593,5 +594,7 @@ export async function runCli([command, ...args]) {
   }
   const report = command === 'verify' ? await verifyMigration(values) : await inspectOrConvert(command, values);
   console.log(json(report));
-  if (report.status === 'failed') process.exitCode = 1;
+  // A comparison ends with an error unless both sides look the same.
+  const failed = command === 'compare' ? !['same', 'close'].includes(report.status) : report.status === 'failed';
+  if (failed) process.exitCode = 1;
 }

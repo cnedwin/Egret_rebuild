@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createCanvasSubtrees } from './canvas-subtree.mjs';
 import { createDrawList } from './draw-list.mjs';
+import { createDrawings } from './drawings.mjs';
 import { createNodeSources } from './node-pictures.mjs';
 import { markForClassic } from './node-version.mjs';
 import { createPages } from './pages.mjs';
@@ -7,6 +9,7 @@ import { createImages, createPagePainter } from './pictures.mjs';
 import { createRecovery } from './recovery.mjs';
 import { createRootPass } from './root-pass.mjs';
 import { createScene } from './scene.mjs';
+import { createStills } from './stills.mjs';
 import { createSubtrees } from './subtree.mjs';
 
 /** What the pictures of one frame may take, below what the engine reads in a frame. */
@@ -20,13 +23,13 @@ const COVER_FRAMES = 60;
  * Puts Egret 7 in the place of the classic web renderer. The project's own modules keep the display tree, layout,
  * animation, resources and events as they are; what the stage shows is drawn by Egret 7 on the canvas of the page.
  * Until Egret 7 is ready, and on a device it cannot run on, the project's own renderer shows the stage as before.
- * Call it after `egret.web.js` and before `egret.runEgret`.
+ * Egret 5 has two renderers that draw some things in their own way, and a page asks for one of them. The stage looks
+ * as that one draws it. Call this after `egret.web.js` and before `egret.runEgret`.
  */
 export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
   const web = egret.web,
     sys = egret.sys;
-  const ClassicBuffer = web.WebGLRenderBuffer,
-    ClassicRenderer = web.WebGLRenderer;
+  const { WebGLRenderBuffer, CanvasRenderBuffer, WebGLRenderer } = web;
   const status = { state: 'loading', frames: 0, covered: 0, behind: 0, errors: 0, calls: 0, passMs: 0, showMs: 0 };
   let renderer, classicRender, stageBuffer, subtrees, images;
 
@@ -43,40 +46,47 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
   }
 
   class StageBuffer extends egret.HashObject {
-    constructor() {
+    constructor(painted) {
       super();
       this.surface = document.createElement('canvas');
       this.root = true;
+      this.$painted = painted;
       this.width = this.surface.width;
       this.height = this.surface.height;
       this.$drawCalls = 0;
       this.$hidden = undefined;
       const createCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height }),
-        painter = createPagePainter(createCanvas);
+        painter = createPagePainter(createCanvas, this);
       let sdk,
         game,
         scene,
         busy = false;
       const pages = createPages({
-        paint: painter,
-        lease: (width, height, bytes) => game.textureFromPixels(width, height, bytes),
-        copy: lease => sdk.copyImageData2DPixels(lease.value.imageData),
-        onTrouble: report
-      });
-      images = createImages(pages);
-      const list = createDrawList();
-      subtrees = createSubtrees({ egret, renderer, stageBuffer: this, pages });
-      recovery.watch(this.context);
-      const heavy = new Set(),
-        nodes = createNodeSources({ egret, pages, createCanvas });
+          paint: painter,
+          lease: (width, height, bytes) => game.textureFromPixels(width, height, bytes),
+          copy: lease => sdk.copyImageData2DPixels(lease.value.imageData),
+          onTrouble: report
+        }),
+        drawings = createDrawings({ pages, createCanvas }),
+        list = createDrawList();
+      images = createImages(pages, { strict: painted, createCanvas });
+      if (painted) {
+        takeOverPainter(sys.systemRenderer);
+        subtrees = createCanvasSubtrees({ egret, renderer, stageBuffer: this, pages });
+      } else {
+        subtrees = createSubtrees({ egret, renderer, stageBuffer: this, pages });
+        recovery.watch(this.context);
+      }
+      const heavy = new Set();
       let relieved = 0;
       const pass = createRootPass({
         egret,
         list,
         images,
-        nodes,
+        nodes: createNodeSources({ egret, drawings }),
         classic: subtrees,
-        heavy
+        heavy,
+        still: painted ? createStills({ egret, renderer, pages, stage: this }) : undefined
       });
       /** The pictures of the list. */
       const listed = () => {
@@ -125,7 +135,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
        */
       const cover = (root, matrix) => {
         const below = this.surface,
-          above = this.context.surface;
+          above = this.classic().surface;
         if (below.parentNode && above.parentNode !== below.parentNode) below.after(above);
         if (coverStyle !== below.style.cssText) {
           coverStyle = below.style.cssText;
@@ -138,7 +148,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       const uncover = () => {
         if (!covering) return;
         covering = false;
-        this.context.surface.remove();
+        this.classic().surface.remove();
       };
       const giveUpFrame = () => {
         coverFrames = COVER_FRAMES;
@@ -160,7 +170,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
           status.behind++;
           requestAnimationFrame(again);
         }
-        nodes.rest();
+        drawings.rest();
         pages.sweep();
         status.showMs = performance.now() - from;
       };
@@ -265,11 +275,15 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
         });
     }
     get context() {
-      return web.WebGLRenderContext.getInstance();
+      return this.$painted ? this.classic().context : web.WebGLRenderContext.getInstance();
     }
     /** A classic buffer of the stage's size that the page never shows, for what the classic renderer still draws. */
     classic() {
-      const hidden = (this.$hidden ??= new ClassicBuffer(undefined, undefined, true));
+      const hidden = (this.$hidden ??= new (this.$painted ? CanvasRenderBuffer : WebGLRenderBuffer)(
+        undefined,
+        undefined,
+        true
+      ));
       if (hidden.width !== this.width || hidden.height !== this.height) hidden.resize(this.width, this.height);
       return hidden;
     }
@@ -287,7 +301,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       const hidden = this.classic();
       hidden.clear();
       const calls = classicRender.call(renderer, root, hidden, matrix);
-      hidden.onRenderFinish();
+      hidden.onRenderFinish?.();
       return calls;
     }
     getPixels(x, y, width = 1, height = 1) {
@@ -299,6 +313,27 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
     }
   }
 
+  /** Has the stage read the pixels of a canvas or a render target again. */
+  function redrawn(pixels) {
+    if (pixels) pixels.$egret7Version = (pixels.$egret7Version | 0) + 1;
+  }
+
+  /** Takes the canvas renderer of a page that asks for it. */
+  function takeOverPainter(made) {
+    renderer = made;
+    classicRender = made.render;
+    for (const name of ['render', 'drawNodeToBuffer', 'drawDisplayToBuffer']) {
+      const original = made[name];
+      if (typeof original !== 'function') continue;
+      made[name] = function (subject, buffer, ...rest) {
+        if (name === 'render' && buffer instanceof StageBuffer) return buffer.draw(subject, rest[0]);
+        const calls = original.call(this, subject, buffer, ...rest);
+        redrawn(buffer.surface);
+        return calls;
+      };
+    }
+  }
+
   function takeOver(made) {
     renderer = made;
     const { render, renderText, renderGraphics, drawNodeToBuffer } = made;
@@ -306,7 +341,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
     made.render = function (object, buffer, matrix, ...rest) {
       if (buffer instanceof StageBuffer) return buffer.draw(object, matrix);
       const calls = render.call(this, object, buffer, matrix, ...rest);
-      if (buffer.rootRenderTarget) subtrees?.changed(buffer.rootRenderTarget);
+      redrawn(buffer.rootRenderTarget);
       return calls;
     };
     made.renderText = function (node, ...rest) {
@@ -319,15 +354,18 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
     };
     made.drawNodeToBuffer = function (node, buffer, ...rest) {
       drawNodeToBuffer.call(this, node, buffer, ...rest);
-      if (buffer.rootRenderTarget) subtrees?.changed(buffer.rootRenderTarget);
+      redrawn(buffer.rootRenderTarget);
     };
     return made;
   }
 
-  web.WebGLRenderBuffer = new Proxy(ClassicBuffer, {
-    construct: (target, args) => (args[2] ? (stageBuffer = new StageBuffer()) : Reflect.construct(target, args))
+  web.WebGLRenderBuffer = new Proxy(WebGLRenderBuffer, {
+    construct: (target, args) => (args[2] ? (stageBuffer = new StageBuffer(false)) : Reflect.construct(target, args))
   });
-  web.WebGLRenderer = new Proxy(ClassicRenderer, {
+  web.CanvasRenderBuffer = new Proxy(CanvasRenderBuffer, {
+    construct: (target, args) => (args[2] ? (stageBuffer = new StageBuffer(true)) : Reflect.construct(target, args))
+  });
+  web.WebGLRenderer = new Proxy(WebGLRenderer, {
     construct: (target, args) => takeOver(Reflect.construct(target, args))
   });
 
@@ -364,12 +402,6 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
   egret.BitmapData.prototype.$dispose = function (...args) {
     images?.forget(this);
     return $dispose.apply(this, args);
-  };
-
-  // The stage needs the WebGL renderer of the project for filters and masks, whatever mode the page asks for.
-  const { runEgret } = egret;
-  egret.runEgret = function (options, ...rest) {
-    return runEgret.call(this, { ...options, renderMode: 'webgl' }, ...rest);
   };
 
   return {

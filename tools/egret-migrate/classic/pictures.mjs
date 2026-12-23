@@ -13,6 +13,55 @@ const LONGEST = 4094,
   MOST = 4177920;
 /** The largest picture made of a whole image; of a larger one, the parts that are drawn become pictures. */
 const WHOLE_IMAGE = 512 * 512;
+/** An image is halved no more often than this. */
+const MOST_HALVED = 12;
+
+/** A smaller copy of an image as a browser makes it before the upload: each pixel is one linear read of the image. */
+function smallerCopy(createCanvas, image, wide, tall, width, height) {
+  const full = createCanvas(wide, tall).getContext('2d', { willReadFrequently: true });
+  full.drawImage(image, 0, 0);
+  const { data } = full.getImageData(0, 0, wide, tall),
+    copy = createCanvas(width, height),
+    context = copy.getContext('2d', { willReadFrequently: true }),
+    made = context.createImageData(width, height);
+  // The two pixels each read lies between, and how far it is from the first.
+  const reads = (from, to) =>
+    Array.from({ length: to }, (_, i) => {
+      const at = ((i + 0.5) * from) / to - 0.5,
+        first = Math.floor(at);
+      return [Math.max(first, 0), Math.min(first + 1, from - 1), at - first];
+    });
+  const across = reads(wide, width);
+  let to = 0;
+  for (const [y0, y1, down] of reads(tall, height))
+    for (const [x0, x1, over] of across) {
+      let red = 0,
+        green = 0,
+        blue = 0,
+        alpha = 0;
+      const add = (x, y, weight) => {
+        const at = (y * wide + x) * 4,
+          part = data[at + 3] * weight;
+        red += data[at] * part;
+        green += data[at + 1] * part;
+        blue += data[at + 2] * part;
+        alpha += part;
+      };
+      add(x0, y0, (1 - over) * (1 - down));
+      add(x1, y0, over * (1 - down));
+      add(x0, y1, (1 - over) * down);
+      add(x1, y1, over * down);
+      if (alpha > 0) {
+        made.data[to] = red / alpha;
+        made.data[to + 1] = green / alpha;
+        made.data[to + 2] = blue / alpha;
+        made.data[to + 3] = alpha;
+      }
+      to += 4;
+    }
+  context.putImageData(made, 0, 0);
+  return copy;
+}
 
 /** Rows of premultiplied bytes, stored from the bottom up, written as straight RGBA into a page. */
 function writePremultiplied(target, pageWidth, picture, pixels) {
@@ -62,11 +111,90 @@ function extend(target, pageWidth, picture) {
     );
 }
 
-/** Paints pages. One canvas serves every page; it stays in memory because each is read back at once. */
-export function createPagePainter(createCanvas) {
-  let canvas, context;
+/**
+ * Sorts boards into layers in which none lies over another, so that a layer is painted in one go. A board is a part of
+ * the stage: `left`, `top`, `width` and `height` in whole pixels.
+ */
+export function layersOf(boards) {
+  const layers = [];
+  for (const board of boards) {
+    const free = layer =>
+      layer.every(
+        other =>
+          other.left >= board.left + board.width ||
+          other.left + other.width <= board.left ||
+          other.top >= board.top + board.height ||
+          other.top + other.height <= board.top
+      );
+    const layer = layers.find(free);
+    if (layer === undefined) layers.push([board]);
+    else layer.push(board);
+  }
+  return layers;
+}
+
+/**
+ * Paints pages. One canvas serves every page; it stays in memory because each is read back at once. Pictures with a
+ * `board` are painted where `stage` has them, on a canvas such as the classic renderer uses: a browser draws edges and
+ * letters in other ways on a canvas it keeps in memory, and rounds them by where on the canvas they are.
+ */
+export function createPagePainter(createCanvas, stage) {
+  let canvas, context, sheet, onSheet;
+
+  function paintBoards(bytes, wide, pictures) {
+    const boards = new Map();
+    for (const picture of pictures)
+      if (boards.has(picture.board)) boards.get(picture.board).push(picture);
+      else boards.set(picture.board, [picture]);
+    const { width, height } = stage;
+    for (const layer of layersOf([...boards.keys()])) {
+      const lost = onSheet?.isContextLost?.() === true;
+      if (sheet === undefined || lost) {
+        sheet = createCanvas(width, height);
+        onSheet = sheet.getContext('2d', { willReadFrequently: lost });
+      }
+      if (sheet.width !== width || sheet.height !== height) {
+        sheet.width = width;
+        sheet.height = height;
+      } else {
+        onSheet.setTransform(1, 0, 0, 1, 0, 0);
+        onSheet.clearRect(0, 0, width, height);
+      }
+      for (const board of layer) {
+        onSheet.save();
+        onSheet.beginPath();
+        onSheet.rect(board.left, board.top, board.width, board.height);
+        onSheet.clip();
+        board.paint(onSheet);
+        onSheet.restore();
+      }
+      // One read for all of a layer, unless its boards are few and far apart.
+      const x0 = Math.min(...layer.map(board => board.left)),
+        y0 = Math.min(...layer.map(board => board.top)),
+        x1 = Math.max(...layer.map(board => board.left + board.width)),
+        y1 = Math.max(...layer.map(board => board.top + board.height)),
+        room = layer.reduce((sum, board) => sum + board.width * board.height, 0);
+      const together =
+        layer.length > 8 || (x1 - x0) * (y1 - y0) < 3 * room
+          ? onSheet.getImageData(x0, y0, x1 - x0, y1 - y0)
+          : undefined;
+      for (const board of layer) {
+        const read = together ?? onSheet.getImageData(board.left, board.top, board.width, board.height),
+          left = board.left - (together ? x0 : board.left),
+          top = board.top - (together ? y0 : board.top);
+        for (const picture of boards.get(board))
+          for (let row = 0; row < picture.height; row++) {
+            const at = ((top + picture.top + row) * read.width + left + picture.left) * 4;
+            bytes.set(read.data.subarray(at, at + picture.width * 4), ((picture.y + row) * wide + picture.x) * 4);
+          }
+      }
+    }
+  }
+
   return function paint(page, pictures, pixelsOf) {
-    const drawn = pictures.some(picture => picture.from === undefined && picture.pixels === undefined);
+    const fresh = pictures.filter(picture => picture.from === undefined && picture.pixels === undefined),
+      boarded = fresh.filter(picture => picture.board !== undefined),
+      drawn = boarded.length < fresh.length;
     let bytes;
     if (drawn) {
       if (canvas === undefined) {
@@ -75,8 +203,8 @@ export function createPagePainter(createCanvas) {
       }
       canvas.width = page.width;
       canvas.height = page.height;
-      for (const picture of pictures) {
-        if (picture.from !== undefined || picture.pixels !== undefined) continue;
+      for (const picture of fresh) {
+        if (picture.board !== undefined) continue;
         const l = picture.open?.left ? 1 : 0,
           t = picture.open?.top ? 1 : 0;
         context.save();
@@ -93,6 +221,7 @@ export function createPagePainter(createCanvas) {
       }
       bytes = context.getImageData(0, 0, page.width, page.height).data;
     } else bytes = new Uint8ClampedArray(page.width * page.height * 4);
+    if (boarded.length > 0) paintBoards(bytes, page.width, boarded);
     for (const picture of pictures) {
       if (picture.from !== undefined) {
         const source = pixelsOf(picture.from.page),
@@ -118,7 +247,10 @@ export function createPagePainter(createCanvas) {
 export const isKept = picture =>
   picture !== undefined &&
   !picture.gone &&
-  (picture.page !== undefined || picture.pixels !== undefined || picture.draw !== undefined);
+  (picture.page !== undefined ||
+    picture.pixels !== undefined ||
+    picture.draw !== undefined ||
+    picture.board !== undefined);
 
 /** The whole numbers that hold `from` to `to`; a value within a hair of a whole number is that number. */
 export function outward(from, to, most) {
@@ -129,6 +261,11 @@ export function outward(from, to, most) {
     Math.min(most, Math.abs(to - far) < 1e-6 ? far : Math.ceil(to))
   ];
 }
+
+/** A canvas of the project's own or a video: its pixels may change at any time, and nothing tells of it. */
+export const isLive = image => image.$egret7Version === undefined && Boolean(image.getContext || image.videoWidth);
+
+const CLOSED = { left: false, top: false, right: false, bottom: false };
 
 /** Where the source goes on around a rectangle of it. */
 export const openTo = (source, x0, y0, x1, y1) => ({
@@ -166,15 +303,49 @@ export function createPixelSource(width, height) {
   };
 }
 
-/** The images of the classic modules as sources, each kept with the `BitmapData` it reads. */
-export function createImages(pages) {
+/** What `paint` draws on a part of the stage, given in whole pixels, as a source cut into pieces. */
+export function createBoardSource(pages, { left, top, width, height, paint }) {
+  const board = { left, top, width, height, paint },
+    pictures = [];
+  for (let y = 0; y < height; y += PIECE)
+    for (let x = 0; x < width; x += PIECE)
+      pictures.push({
+        x: 0,
+        y: 0,
+        left: x,
+        top: y,
+        width: Math.min(PIECE, width - x),
+        height: Math.min(PIECE, height - y),
+        board
+      });
+  return {
+    width,
+    height,
+    pictures,
+    pieces: () => pictures,
+    forget() {
+      for (const picture of pictures) pages.forget(picture);
+    }
+  };
+}
+
+/**
+ * The images of the classic modules as sources, each kept with the `BitmapData` it reads. A project that asks for the
+ * canvas renderer is `strict`: it reads nothing past the part of an image that it draws, and reads the pixels of a
+ * canvas or a video anew in every frame.
+ */
+export function createImages(pages, { strict = false, createCanvas } = {}) {
   const known = new WeakMap();
 
-  function forget(bitmapData) {
-    const source = known.get(bitmapData);
+  function letGo(source) {
     if (source === undefined) return;
-    known.delete(bitmapData);
     for (const picture of source.pictures.values()) pages.forget(picture);
+    letGo(source.small?.source);
+  }
+
+  function forget(bitmapData) {
+    letGo(known.get(bitmapData));
+    known.delete(bitmapData);
   }
 
   function createSource(owner, image, version, width, height) {
@@ -185,9 +356,36 @@ export function createImages(pages) {
       width,
       height,
       pictures,
-      whole: width * height <= WHOLE_IMAGE && width <= PIECE && height <= PIECE,
-      picture(x0, y0, x1, y1) {
-        const key = x0 + ',' + y0 + ',' + x1 + ',' + y1;
+      /** The most it may be halved: as often as the largest size it was drawn at so far allows. */
+      most: MOST_HALVED,
+      small: undefined,
+      /**
+       * The image as a canvas on the graphics card reads it, to be drawn at `kx` by `ky` times its size. A browser
+       * uploads an image that is only drawn small as a halved copy, and reads that. It keeps the copy that is large
+       * enough for all sizes the image was drawn at.
+       */
+      fitting(kx, ky) {
+        if (!image.naturalWidth) return source;
+        const wide = Math.ceil(width * kx - 1 / 512),
+          tall = Math.ceil(height * ky - 1 / 512),
+          halved = (size, level) => Math.ceil(size / 2 ** level);
+        let level = 0;
+        while (level < source.most && halved(width, level + 1) >= wide && halved(height, level + 1) >= tall) level++;
+        source.most = level;
+        if (level === 0) return source;
+        if (source.small?.level !== level) {
+          letGo(source.small?.source);
+          const w = halved(width, level),
+            h = halved(height, level),
+            copy = smallerCopy(createCanvas, image, width, height, w, h);
+          source.small = { level, source: createSource(owner, copy, version, w, h) };
+        }
+        return source.small.source;
+      },
+      whole: !strict && width * height <= WHOLE_IMAGE && width <= PIECE && height <= PIECE,
+      picture(x0, y0, x1, y1, open = strict ? CLOSED : openTo(source, x0, y0, x1, y1)) {
+        let key = x0 + ',' + y0 + ',' + x1 + ',' + y1;
+        if (strict) for (const side in open) key += open[side] ? '+' : '-';
         let picture = pictures.get(key);
         if (picture === undefined || picture.gone) {
           picture = {
@@ -198,7 +396,7 @@ export function createImages(pages) {
             width: x1 - x0,
             height: y1 - y0,
             owner,
-            open: openTo(source, x0, y0, x1, y1),
+            open,
             draw(context, atX, atY) {
               const { left, top, width: w, height: h, open } = this;
               const l = left - (open.left ? 1 : 0),
@@ -231,9 +429,17 @@ export function createImages(pages) {
         const [x0, x1] = outward(Math.max(u, s0), Math.min(u + w, s1), width),
           [y0, y1] = outward(Math.max(v, t0), Math.min(v + h, t1), height),
           pieces = [];
+        // The edges of what is drawn. A strict source reads nothing past them.
+        const [l, r] = strict ? outward(u, u + w, width) : [0, width],
+          [t, b] = strict ? outward(v, v + h, height) : [0, height];
         for (let y = Math.floor(y0 / PIECE) * PIECE; y < y1; y += PIECE)
-          for (let x = Math.floor(x0 / PIECE) * PIECE; x < x1; x += PIECE)
-            pieces.push(source.picture(x, y, Math.min(x + PIECE, width), Math.min(y + PIECE, height)));
+          for (let x = Math.floor(x0 / PIECE) * PIECE; x < x1; x += PIECE) {
+            const x2 = Math.max(x, l),
+              y2 = Math.max(y, t),
+              x3 = Math.min(x + PIECE, r),
+              y3 = Math.min(y + PIECE, b);
+            pieces.push(source.picture(x2, y2, x3, y3, { left: x2 > l, top: y2 > t, right: x3 < r, bottom: y3 < b }));
+          }
         return pieces;
       }
     };
@@ -243,8 +449,9 @@ export function createImages(pages) {
   return {
     forget,
     sourceOf(bitmapData) {
-      const image = bitmapData.source,
-        version = bitmapData.$egret7Version | 0;
+      const image = bitmapData.source;
+      let version = (bitmapData.$egret7Version | 0) + (image.$egret7Version | 0);
+      if (strict && isLive(image)) version = -pages.frame;
       let source = known.get(bitmapData);
       if (source !== undefined && source.image === image && source.version === version) return source;
       if (source !== undefined) forget(bitmapData);

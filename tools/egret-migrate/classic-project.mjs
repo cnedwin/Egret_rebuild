@@ -95,6 +95,19 @@ function readModules(owner, properties, manifest, classicModules, problems, note
   const absent = [];
   for (const module of declared) {
     const scripts = found.get(module.name);
+    // The first Egret 5 releases loaded resources with a module that later ones replaced, under the same names.
+    if (!scripts.length && module.name === 'res' && !declared.some(one => one.name === 'assetsmanager')) {
+      const later = findModule(owner, { name: 'assetsmanager' }, classicModules);
+      if (later.length) {
+        for (const file of later) add('assetsmanager', file);
+        notes.push({
+          code: 'PORT_MODULE_REPLACED',
+          path: 'libs/modules/res',
+          message: 'The module res is gone from later Egret 5 releases. assetsmanager, which took its place, is used.'
+        });
+        continue;
+      }
+    }
     for (const file of scripts)
       if (!modules.some(one => one.from && scriptName(one.from) === scriptName(file))) add(module.name, file);
     if (scripts.length || modules.some(one => one.module === module.name)) continue;
@@ -142,7 +155,9 @@ export function readPage(html) {
     settings: player ? settings : null,
     scripts,
     kind: engine ? 'scripts' : /\bmanifest\.json\b/.test(html) ? 'manifest' : null,
-    engine
+    engine,
+    /** Which renderer the page asks for, if it says so in plain words. */
+    renderMode: /\brunEgret\s*\(\s*\{[^}]*?\brenderMode\s*:\s*(["'])(\w+)\1/.exec(html)?.[2] ?? null
   };
 }
 

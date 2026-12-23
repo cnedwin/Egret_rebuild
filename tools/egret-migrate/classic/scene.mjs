@@ -53,7 +53,7 @@ export function createScene(sdk, stage) {
       changed = true;
     }
     const { positions, uvs, light, order } = slot;
-    const { points, indices: source, draws } = list;
+    const { points, covers, indices: source, draws } = list;
     const round = Math.fround;
     let v = 0,
       n = 0;
@@ -69,6 +69,7 @@ export function createScene(sdk, stage) {
       for (let k = 0; k < draw.vertices; k++, at += 4, v++) {
         const x = points[at],
           y = points[at + 1],
+          strength = round(alpha * covers[draw.vertex + k]),
           u = round((picture.x + points[at + 2]) / page.width),
           w = round((picture.y + points[at + 3]) / page.height);
         const p = v * 2,
@@ -80,11 +81,11 @@ export function createScene(sdk, stage) {
           uvs[p + 1] = w;
           changed = true;
         }
-        if (light[q] !== red || light[q + 1] !== green || light[q + 2] !== blue || light[q + 3] !== alpha) {
+        if (light[q] !== red || light[q + 1] !== green || light[q + 2] !== blue || light[q + 3] !== strength) {
           light[q] = red;
           light[q + 1] = green;
           light[q + 2] = blue;
-          light[q + 3] = alpha;
+          light[q + 3] = strength;
           changed = true;
         }
       }

@@ -1,28 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Draws of one picture are joined up to this many corners, which one mesh still holds with the next draw. */
 const JOINED_VERTICES = 16384;
+/** Numbers of a corner while it is clipped: x, y, u, v and how much of its alpha it keeps. */
+const CORNER = 5;
 
 /**
  * What one frame draws, in order: triangles in canvas pixels that each read one picture. Clips are applied here, on
  * the triangles, so that draws on both sides of a clip can still share a mesh. Texture coordinates are texels of the
- * picture; they become page coordinates once the picture has its place on a page.
+ * picture; they become page coordinates once the picture has its place on a page. `covers` holds for each corner how
+ * much of the alpha of its draw it has.
  */
 export function createDrawList() {
   let points = new Float32Array(4096 * 4);
+  let covers = new Float32Array(4096);
   let indices = new Uint32Array(4096 * 6);
   let vertices = 0,
     indexed = 0,
     used = 0;
   const draws = [];
-  // Scratch for one clipped polygon: x, y, u, v for each corner.
-  let from = new Float64Array(256),
-    to = new Float64Array(256);
+  // Scratch for one clipped polygon.
+  let from = new Float64Array(64 * CORNER),
+    to = new Float64Array(64 * CORNER);
 
   function reserve(vertexCount, indexCount) {
     if ((vertices + vertexCount) * 4 > points.length) {
       const next = new Float32Array(Math.max(points.length * 2, (vertices + vertexCount) * 4));
       next.set(points);
       points = next;
+      const more = new Float32Array(next.length / 4);
+      more.set(covers);
+      covers = more;
     }
     if (indexed + indexCount > indices.length) {
       const next = new Uint32Array(Math.max(indices.length * 2, indexed + indexCount));
@@ -60,7 +67,7 @@ export function createDrawList() {
   /** Cuts the polygon in `from` to the side of the line where `nx * x + ny * y >= limit`; returns its corners left. */
   function cut(count, nx, ny, limit) {
     let left = 0;
-    if ((count + 2) * 4 > to.length) {
+    if ((count + 2) * CORNER > to.length) {
       const grown = new Float64Array(to.length * 2);
       to = grown;
       const copy = new Float64Array(to.length);
@@ -68,20 +75,17 @@ export function createDrawList() {
       from = copy;
     }
     for (let i = 0; i < count; i++) {
-      const p = i * 4,
-        q = ((i + 1) % count) * 4;
+      const p = i * CORNER,
+        q = ((i + 1) % count) * CORNER;
       const dp = nx * from[p] + ny * from[p + 1] - limit,
         dq = nx * from[q] + ny * from[q + 1] - limit;
       if (dp >= 0) {
-        to[left * 4] = from[p];
-        to[left * 4 + 1] = from[p + 1];
-        to[left * 4 + 2] = from[p + 2];
-        to[left * 4 + 3] = from[p + 3];
+        for (let k = 0; k < CORNER; k++) to[left * CORNER + k] = from[p + k];
         left++;
       }
       if (dp >= 0 !== dq >= 0) {
         const t = dp / (dp - dq);
-        for (let k = 0; k < 4; k++) to[left * 4 + k] = from[p + k] + (from[q + k] - from[p + k]) * t;
+        for (let k = 0; k < CORNER; k++) to[left * CORNER + k] = from[p + k] + (from[q + k] - from[p + k]) * t;
         left++;
       }
     }
@@ -107,7 +111,10 @@ export function createDrawList() {
     const draw = begin(picture, paint, smooth);
     reserve(count, (count - 2) * 3);
     const base = vertices - draw.vertex;
-    for (let i = 0; i < count * 4; i++) points[vertices * 4 + i] = from[i];
+    for (let i = 0; i < count; i++) {
+      for (let k = 0; k < 4; k++) points[(vertices + i) * 4 + k] = from[i * CORNER + k];
+      covers[vertices + i] = from[i * CORNER + 4];
+    }
     for (let i = 2; i < count; i++) {
       indices[indexed++] = base;
       indices[indexed++] = base + i - 1;
@@ -127,6 +134,9 @@ export function createDrawList() {
     },
     get points() {
       return points;
+    },
+    get covers() {
+      return covers;
     },
     get indices() {
       return indices;
@@ -181,6 +191,7 @@ export function createDrawList() {
         points[p++] = y3;
         points[p++] = u3;
         points[p++] = v3;
+        for (let i = 0; i < 4; i++) covers[vertices + i] = 1;
         indices[indexed++] = base;
         indices[indexed++] = base + 1;
         indices[indexed++] = base + 2;
@@ -192,11 +203,11 @@ export function createDrawList() {
         draw.indices += 6;
         return;
       }
-      from.set([x0, y0, u0, v0, x1, y1, u1, v1, x2, y2, u2, v2, x3, y3, u3, v3]);
+      from.set([x0, y0, u0, v0, 1, x1, y1, u1, v1, 1, x2, y2, u2, v2, 1, x3, y3, u3, v3, 1]);
       fan(clipped(4, clip), picture, paint, smooth);
     },
-    /** Triangles that share corners: `corners` holds x, y, u and v of each. */
-    mesh(picture, paint, smooth, clip, corners, count, order) {
+    /** Triangles that share corners: `corners` holds x, y, u and v of each, and `cover` its part of the alpha. */
+    mesh(picture, paint, smooth, clip, corners, count, order, cover) {
       let left = Infinity,
         right = -Infinity,
         top = Infinity,
@@ -215,6 +226,7 @@ export function createDrawList() {
         reserve(count, order.length);
         const base = vertices - draw.vertex;
         for (let i = 0; i < count * 4; i++) points[vertices * 4 + i] = corners[i];
+        for (let i = 0; i < count; i++) covers[vertices + i] = cover === undefined ? 1 : cover[i];
         for (let i = 0; i < order.length; i++) indices[indexed++] = base + order[i];
         vertices += count;
         draw.vertices += count;
@@ -224,7 +236,8 @@ export function createDrawList() {
       for (let i = 0; i + 2 < order.length; i += 3) {
         for (let k = 0; k < 3; k++) {
           const at = order[i + k] * 4;
-          for (let n = 0; n < 4; n++) from[k * 4 + n] = corners[at + n];
+          for (let n = 0; n < 4; n++) from[k * CORNER + n] = corners[at + n];
+          from[k * CORNER + 4] = cover === undefined ? 1 : cover[order[i + k]];
         }
         fan(clipped(3, clip), picture, paint, smooth);
       }
@@ -241,6 +254,56 @@ export function clipTo(outer, x0, y0, x1, y1) {
     y1: Math.min(outer.y1, y1),
     shape: outer.shape
   };
+}
+
+/**
+ * A clip rectangle as a canvas has it, kept inside another one: a pixel it covers in part is drawn in part. Its `bands`
+ * are clips that together make it, each with how much of its pixels it covers.
+ */
+export function clipSoftly(outer, x0, y0, x1, y1) {
+  const snap = value => (Math.abs(value - Math.round(value)) < 1 / 512 ? Math.round(value) : value),
+    edge = outer.edge ?? outer;
+  const inner = {
+    x0: snap(Math.max(edge.x0, x0)),
+    y0: snap(Math.max(edge.y0, y0)),
+    x1: snap(Math.min(edge.x1, x1)),
+    y1: snap(Math.min(edge.y1, y1))
+  };
+  const { shape } = outer,
+    clip = {
+      x0: Math.floor(inner.x0),
+      y0: Math.floor(inner.y0),
+      x1: Math.ceil(inner.x1),
+      y1: Math.ceil(inner.y1),
+      shape,
+      edge: inner
+    };
+  if ([inner.x0, inner.y0, inner.x1, inner.y1].every(Number.isInteger)) return clip;
+  const split = (from, to) => {
+    if (!(to > from)) return [];
+    const first = Math.floor(from),
+      last = Math.ceil(to);
+    if (last - first === 1) return [{ from: first, to: last, cover: to - from }];
+    const parts = [],
+      start = Math.ceil(from),
+      end = Math.floor(to);
+    if (start > first) parts.push({ from: first, to: start, cover: start - from });
+    if (end > start) parts.push({ from: start, to: end, cover: 1 });
+    if (last > end) parts.push({ from: end, to: last, cover: to - end });
+    return parts;
+  };
+  clip.bands = [];
+  for (const down of split(inner.y0, inner.y1))
+    for (const across of split(inner.x0, inner.x1))
+      clip.bands.push({
+        x0: across.from,
+        y0: down.from,
+        x1: across.to,
+        y1: down.to,
+        shape,
+        cover: across.cover * down.cover
+      });
+  return clip;
 }
 
 /** A clip of any convex outline, given by its corners in order, kept inside another clip. */

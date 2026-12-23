@@ -390,7 +390,8 @@ export async function portProject(options) {
         kind: project.kind,
         engine: project.version,
         page: project.page.path,
-        start: project.page.settings
+        start: project.page.settings,
+        renderMode: project.page.renderMode
       },
       engine: { version: engine.version, sha256: engine.sha256, bytes: engine.bytes, file: engineKey },
       renderer: {
