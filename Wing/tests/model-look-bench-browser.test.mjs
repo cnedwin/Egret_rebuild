@@ -596,35 +596,50 @@ test('a slow and a thin model are advised on: what takes the time, and when noth
 });
 
 test('a file of a model is never said to hold what it does not, or shows otherwise', options, async () => {
-  const lost = async name => {
+  // Each fixture has a visible box followed by the mesh under test. Check both the file and the reported losses.
+  const inspect = async name => {
     const file = `assets/shown-${name}.glb`;
     const seen = await look({ model: 'src/models/shown.ts', name, export: file }, { picture: false });
     assert.ok(seen.exported, describeLook(seen));
-    return seen.exported.lost;
+    const bytes = fs.readFileSync(path.join(dir, file));
+    const glb = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
+    const meshes = glb.nodes.filter(node => node.mesh !== undefined).map(node => glb.meshes[node.mesh]);
+    assert.equal(meshes.length, 2);
+    const [box, subject] = meshes.map(mesh => mesh.primitives[0]);
+    return {
+      ...seen.exported,
+      visible: seen.models[0].triangles,
+      box: box.attributes,
+      attributes: subject.attributes,
+      material: glb.materials[subject.material]
+    };
   };
-  assert.deepEqual(await lost('plain'), []);
+  assert.deepEqual((await inspect('plain')).lost, []);
   // A box has a normal for each of its faces: it looks the same with flat shading and without.
-  assert.deepEqual(await lost('facetted'), []);
-  assert.match((await lost('hidden')).join('; '), /its 12 triangles show in the file/);
-  // The engine's exporter of today writes none of these; the one that does is told nothing of them.
-  const glb = name => {
-    const bytes = fs.readFileSync(path.join(dir, 'assets', `shown-${name}.glb`));
-    return JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'));
-  };
-  const primitives = name => glb(name).meshes.flatMap(mesh => mesh.primitives);
-  assert.equal(
-    (await lost('veil')).some(line => line.startsWith('see-through alpha (1 material)')),
-    !glb('veil').materials.some(material => material.alphaMode === 'BLEND')
+  assert.deepEqual((await inspect('facetted')).lost, []);
+  const hidden = await inspect('hidden');
+  assert.equal(hidden.visible, 12);
+  assert.equal(hidden.triangles, 24);
+  assert.deepEqual(hidden.lost, [
+    'Nodes that are hidden in the engine show in a .glb, which has no hidden nodes: one without a name'
+  ]);
+  const veil = await inspect('veil');
+  assert.deepEqual(veil.lost, []);
+  assert.equal(veil.material.alphaMode, 'BLEND');
+  assert.ok(Number.isInteger(veil.attributes.COLOR_0));
+  const facets = await inspect('facets');
+  assert.deepEqual(facets.lost, []);
+  assert.ok(Number.isInteger(facets.box.NORMAL));
+  assert.equal(facets.attributes.NORMAL, undefined);
+  const unasked = await inspect('unasked');
+  assert.match(
+    unasked.lost.join('; '),
+    /The vertex colours of .* were left out: .* does not draw them \(vertexColors\)/
   );
-  assert.equal(
-    (await lost('facets')).some(line => line.startsWith('flat faces (1 mesh)')),
-    primitives('facets').every(primitive => primitive.attributes.NORMAL !== undefined)
-  );
-  assert.equal(
-    (await lost('unasked')).some(line => /^plain colour: .* of 1 mesh show in the file/.test(line)),
-    primitives('unasked').some(primitive => primitive.attributes.COLOR_0 !== undefined)
-  );
-  assert.match((await lost('outline')).join('; '), /drawing the back of the triangles only, .*\(1 material\)/);
+  assert.equal(unasked.attributes.COLOR_0, undefined);
+  const outline = await inspect('outline');
+  assert.match(outline.lost.join('; '), /draws the back of its triangles only\. It was written to draw both sides/);
+  assert.equal(outline.material.doubleSided, true);
 });
 
 test('a surface of a distance field is one mesh, and the piece of it that joins nothing is told', options, async () => {
@@ -772,7 +787,7 @@ test('what the browser says of its own drawing is not told as printed by the mod
   assert.deepEqual(seen.said, ['warning: the box is too small']);
 });
 
-test('losses past those that are told are counted', options, async () => {
+test('the bench counts excess losses and checks the file when the exporter reports none', options, async () => {
   // An engine that tells each thing a file lacks, as those after 7.3.2 do.
   const engineDir = path.join(dir, '.engine');
   const text = fs.readFileSync(path.join(wingDir, 'vendor', 'egret3d', 'egret3d.mjs'), 'utf8');
@@ -782,7 +797,8 @@ test('losses past those that are told are counted', options, async () => {
     path.join(engineDir, 'egret3d', 'egret3d.mjs'),
     `${text.replace(`${own} as exportGlb3D`, 'exportTelling as exportGlb3D')}
 function exportTelling(object, options) {
-  for (let i = 1; i <= 41; i++) options.onLoss({ message: 'line ' + i + ' was left out.' });
+  if (options.name === 'ring')
+    for (let i = 1; i <= 41; i++) options.onLoss({ message: 'line ' + i + ' was left out.' });
   return ${own}(object, { name: options.name });
 }
 `
@@ -790,6 +806,13 @@ function exportTelling(object, options) {
   const seen = await look({ model: 'src/models/ring.ts', name: 'ring', export: 'assets/ring.glb' }, { engineDir });
   assert.equal(seen.ok, true, seen.error);
   assert.match(describeLook(seen), /Lost: line 1 was left out; .*; line 30 was left out; and 11 more\./);
+  // Without onLoss the bench still reports the extra triangles by comparing the file with the visible model.
+  const silent = await look(
+    { model: 'src/models/shown.ts', name: 'hidden', export: 'assets/silent.glb' },
+    { engineDir, picture: false }
+  );
+  assert.ok(silent.exported, describeLook(silent));
+  assert.match(silent.exported.lost.join('; '), /its 12 triangles show in the file/);
 });
 
 test('what a look leaves out of its lists it says, and only that', options, async () => {
