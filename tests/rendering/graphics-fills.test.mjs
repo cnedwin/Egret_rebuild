@@ -3,6 +3,8 @@
 // the coloured triangles a frame carries for them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import * as egret from '@egret/engine';
 import { host } from '../helpers/engine.mjs';
 
@@ -743,6 +745,53 @@ test('GF07 an image is a fill: its own mesh in drawing order, over the image as 
     } finally {
       if (!texture.isDisposed) texture.dispose();
     }
+  }));
+
+test('GF13 an image that is let go is kept by no drawing, and one shape over two images is one geometry', () =>
+  withStage(async ({ engine, sprite, frame }) => {
+    const type = egret.createAssetType('graphics-fill-passing', egret.isTexture);
+    engine.assets.register(type, {
+      load: async () =>
+        egret.createTexture(egret.createImageData2D({ width: 4, height: 4, pixels: new Uint8Array(64).fill(200) })),
+      dispose: value => value.dispose()
+    });
+    const { graphics } = sprite(),
+      other = sprite().graphics,
+      leaseOf = id => engine.assets.acquire(egret.createAssetRef(type, id)),
+      draw = (on, lease, repeat = true) => on.clear().beginBitmapFill(lease, undefined, repeat).drawRect(0, 0, 16, 8);
+    // A picture that is made anew for each frame, as a game does that computes it.
+    const passing = [];
+    await (async () => {
+      for (let i = 0; i < 20; i++) {
+        const lease = await leaseOf(`picture ${i}`);
+        draw(graphics, lease);
+        assert.equal(frame().pages.length, 1);
+        graphics.clear();
+        lease.release();
+        passing.push(new WeakRef(lease));
+      }
+    })();
+    const [one, two] = [await leaseOf('one'), await leaseOf('two')];
+    draw(graphics, one);
+    draw(other, two);
+    let now = frame();
+    assert.deepEqual([now.commands.length, now.pages.length, now.geometries.length], [2, 2, 1]);
+    assert.notEqual(now.commands[0].regionIndex, now.commands[1].regionIndex);
+    // Each keeps to its own way to go on past the edge of its image.
+    draw(other, one, false);
+    now = frame();
+    const materials = now.commands.map(command => now.materials[command.materialIndex]);
+    assert.deepEqual([now.pages.length, now.geometries.length], [1, 1]);
+    assert.notDeepEqual(materials[0], materials[1]);
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc');
+    for (let i = 0; i < 5; i++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      collect();
+    }
+    assert.equal(passing.filter(ref => ref.deref() !== undefined).length, 0, 'pictures that are gone are kept');
+    one.release();
+    two.release();
   }));
 
 test('GF08 a part of an atlas is a fill of its region, repeating with its untrimmed size or held at its edge', () =>

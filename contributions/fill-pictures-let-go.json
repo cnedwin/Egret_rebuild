@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/fill-pictures-let-go.json",
+      "originRole": "First-party bilingual changelog entry for the pictures that filled shapes. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

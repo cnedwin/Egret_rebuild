@@ -819,42 +819,40 @@ export function shapeFits(vertices: number, indices: number): boolean {
   );
 }
 
-// Shapes drawn the same way, on any number of nodes, are one geometry: a frame admits 4,096 of them.
-const shared = new Map<string, ResolvedShape>(),
-  leases = new WeakMap<object, number>();
-// What each shared drawing was made from, to tell a true match of its key from a chance one.
-const sources = new WeakMap<ResolvedShape, readonly ShapeBatch[]>();
+// Shapes drawn the same way, on any number of nodes, are one geometry: a frame admits 4,096 of them. What is kept here
+// names no image: a drawing that was cleared long ago would keep the picture it was filled with, and all that holds.
+interface KeptDrawing {
+  /** What it was made from, to tell a true match of its key from a chance one. Only a batch over an image has `uvs`. */
+  readonly batches: readonly {
+    readonly positions: readonly number[];
+    readonly colors: readonly number[];
+    readonly indices: readonly number[];
+    readonly uvs: readonly number[] | undefined;
+  }[];
+  readonly shape: ResolvedShape;
+}
+const shared = new Map<string, KeptDrawing>();
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
-function sameDrawing(made: readonly ShapeBatch[] | undefined, batches: readonly ShapeBatch[]): boolean {
-  if (made === undefined || made.length !== batches.length) return false;
+function sameDrawing({ batches: made }: KeptDrawing, batches: readonly ShapeBatch[]): boolean {
+  if (made.length !== batches.length) return false;
   for (let i = 0; i < made.length; i++) {
     const a = made[i]!,
       b = batches[i]!;
     if (
-      a.bitmap?.lease !== b.bitmap?.lease ||
-      a.bitmap?.repeat !== b.bitmap?.repeat ||
+      (a.uvs === undefined) !== (b.bitmap === undefined) ||
       !sameNumbers(a.positions, b.positions) ||
       !sameNumbers(a.colors, b.colors) ||
       !sameNumbers(a.indices, b.indices) ||
-      (b.bitmap !== undefined && !sameNumbers(a.uvs, b.uvs))
+      (a.uvs !== undefined && !sameNumbers(a.uvs, b.uvs))
     )
       return false;
   }
   return true;
 }
-let nextLease = 1;
-const leaseNumber = (lease: object): number => {
-  let n = leases.get(lease);
-  if (n === undefined) {
-    n = nextLease++;
-    leases.set(lease, n);
-  }
-  return n;
-};
 /** Whether a drawing is one a node may hold: every batch within what one geometry takes, and no more batches than a node has. */
 export function drawingFits(drawing: ShapeDrawing): boolean {
   if (drawing.done.length >= GRAPHICS_SHAPE_LIMITS.maxBatches) return false;
@@ -891,23 +889,19 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
       mix(list.length);
       for (let i = 0; i < list.length; i++) mix(list[i]!);
     }
-    if (batch.bitmap !== undefined) {
-      for (let i = 0; i < batch.uvs.length; i++) mix(batch.uvs[i]!);
-      mix(leaseNumber(batch.bitmap.lease));
-      mix(batch.bitmap.repeat ? 1 : 2);
-    }
+    if (batch.bitmap !== undefined) for (let i = 0; i < batch.uvs.length; i++) mix(batch.uvs[i]!);
   }
   const key = count + ':' + (h1 >>> 0) + ':' + (h2 >>> 0);
-  let resolved = shared.get(key);
+  let kept = shared.get(key);
   // A key that matches a different drawing is not that drawing: it is made anew and takes the key.
-  if (resolved !== undefined && !sameDrawing(sources.get(resolved), batches)) resolved = undefined;
-  if (resolved === undefined) {
+  if (kept !== undefined && !sameDrawing(kept, batches)) kept = undefined;
+  if (kept === undefined) {
     let left = Infinity,
       top = Infinity,
       right = -Infinity,
       bottom = -Infinity;
     const parts: ResolvedPart[] = [];
-    for (const { positions, colors, uvs, indices, bitmap } of batches) {
+    for (const { positions, colors, uvs, indices } of batches) {
       const vertices = positions.length / 2;
       for (let i = 0; i < positions.length; i += 2) {
         const x = positions[i]!,
@@ -919,7 +913,7 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
       }
       parts.push(
         Object.freeze({
-          bitmap,
+          bitmap: undefined,
           geometry: createSharedGeometry2D({
             positions: Float64Array.from(positions),
             uvs: Float64Array.from(uvs),
@@ -930,24 +924,29 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
         })
       );
     }
-    resolved = Object.freeze({
-      parts: Object.freeze(parts),
-      bounds: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top })
-    });
-    if (shared.size >= 512) shared.clear();
-    shared.set(key, resolved);
-    sources.set(
-      resolved,
-      batches.map(batch => ({
+    kept = {
+      batches: batches.map(batch => ({
         positions: batch.positions.slice(),
         colors: batch.colors.slice(),
-        uvs: batch.bitmap === undefined ? [] : batch.uvs.slice(),
         indices: batch.indices.slice(),
-        bitmap: batch.bitmap
-      }))
-    );
+        uvs: batch.bitmap === undefined ? undefined : batch.uvs.slice()
+      })),
+      shape: Object.freeze({
+        parts: Object.freeze(parts),
+        bounds: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top })
+      })
+    };
+    if (shared.size >= 512) shared.clear();
+    shared.set(key, kept);
   }
-  return (shape.resolved = resolved);
+  const { parts, bounds } = kept.shape;
+  shape.resolved = batches.every(({ bitmap }) => bitmap === undefined)
+    ? kept.shape
+    : Object.freeze({
+        parts: Object.freeze(parts.map(({ geometry }, i) => Object.freeze({ geometry, bitmap: batches[i]!.bitmap }))),
+        bounds
+      });
+  return shape.resolved;
 }
 
 // A mask of vector shapes: what a Sprite's Graphics covers, as an image of its alpha that the effect group of the
@@ -1028,14 +1027,14 @@ function reuse(kept: KeptMask, matrix: Matrix2D): ShapeMaskImage | undefined {
     })
   });
 }
-// A drawing resolved once is one object for as long as it is the same; its number stands for it in a key.
-const drawings = new WeakMap<object, number>();
-let nextDrawing = 1;
-const drawingNumber = (drawing: object | undefined): number => {
-  if (drawing === undefined) return 0;
-  let number = drawings.get(drawing);
-  if (number === undefined) drawings.set(drawing, (number = nextDrawing++));
-  return number;
+// The geometry of a drawing is one object for as long as the drawing is the same; its number stands for it in a key.
+const geometryNumbers = new WeakMap<object, number>();
+let nextGeometry = 1;
+const geometryNumber = ({ geometry, bitmap }: ResolvedPart): string => {
+  let number = geometryNumbers.get(geometry);
+  if (number === undefined) geometryNumbers.set(geometry, (number = nextGeometry++));
+  // A part over an image covers where it is drawn, whichever image that is.
+  return bitmap === undefined ? `${number}` : `${number}i`;
 };
 
 function regionOf(width: number, height: number): ShapeMaskImage['region'] {
@@ -1070,7 +1069,7 @@ export function shapeMaskImage(
   const wanted = Math.max(1e-6, Number.isFinite(scale) && scale > 0 ? scale : 1),
     step = 2 ** (Math.round(4 * Math.log2(wanted)) / 4);
   const key = [
-    drawingNumber(shape),
+    (shape?.parts ?? []).map(geometryNumber).join('+'),
     step,
     ...primitives.flatMap(({ rect, alpha }) => [rect.x, rect.y, rect.width, rect.height, alpha])
   ].join(',');
