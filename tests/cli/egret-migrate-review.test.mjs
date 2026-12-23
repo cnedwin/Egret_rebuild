@@ -774,7 +774,7 @@ test('the command ends with an error until every entry of the ledger is settled'
   };
   const bare = review('bare');
   assert.deepEqual([bare.exit, bare.status, bare.ledger.status], [1, 'not compared', 'incomplete']);
-  assert.match(bare.ledger.missing, /design\/ledger\.json$/);
+  assert.ok(bare.ledger.missing.endsWith(path.join('design', 'ledger.json')), bare.ledger.missing);
 
   const file = path.join(game, 'design', 'ledger.json'),
     write = value => (
