@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MIGRATE_VERSION } from './compat/versions.mjs';
 import { deliveredFiles, isFile, isFolder, readClassicProject } from './classic-project.mjs';
 import { compileClassicSources, loadClassicTypeScript } from './classic-sources.mjs';
-import { discoverEngineBundle, discoverModulePath, engineInstallHint } from './doctor.mjs';
+import { discoverEngineBundle, discoverModulePath, engineInstallHint, missingForPort } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
 
 /**
@@ -16,14 +16,6 @@ import { hash, json, refuse } from './inspect.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const rendererKey = 'js/egret7-classic.js',
   engineKey = 'js/egret7-engine.js';
-/** What the renderer takes from the Egret 7 browser bundle. */
-const engineNames = [
-  'createBrowserGame',
-  'Mesh2D',
-  'createSharedGeometry2D',
-  'createSharedMaterial2D',
-  'copyImageData2DPixels'
-];
 const isWebEngine = key => /(?:^|\/)egret\.web(?:\.min)?(?:_\w+)?\.js(?:[?#]|$)/.test(key);
 const litter = name => /^(?:\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(name);
 
@@ -32,6 +24,7 @@ const rendererFile = minify => (minify ? 'egret7-classic.min.js' : 'egret7-class
 /** How the renderer script is built from `classic/`. The published package carries both forms. */
 const rendererBuild = minify => ({
   entryPoints: [path.join(here, 'classic/entry.mjs')],
+  absWorkingDir: here,
   bundle: true,
   write: false,
   format: 'iife',
@@ -226,17 +219,7 @@ function readEngine(options, problems, base) {
     return null;
   }
   const text = fs.readFileSync(engine.path, 'utf8');
-  const exported = new Set(
-    [...text.matchAll(/\bexport\s*\{([^}]*)\}/g)].flatMap(([, names]) =>
-      names.split(',').map(name =>
-        name
-          .trim()
-          .split(/\s+as\s+/)
-          .at(-1)
-      )
-    )
-  );
-  const missing = engineNames.filter(name => !exported.has(name));
+  const missing = missingForPort(text);
   if (!engine.version?.startsWith('7.') || missing.length)
     problems.push({
       code: 'PORT_ENGINE',
@@ -409,7 +392,7 @@ export async function portProject(options) {
       renderer: {
         file: rendererKey,
         bytes: fs.statSync(path.join(web, rendererKey)).size,
-        backend: options.backend ?? 'auto'
+        backend: options.backend ?? 'webgl2'
       },
       kept: {
         what: 'The classic modules and libraries of the project, unchanged. Egret 7 draws the stage.',

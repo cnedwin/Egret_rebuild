@@ -26,7 +26,7 @@ const COVER_FRAMES = 60;
  * Egret 5 has two renderers that draw some things in their own way, and a page asks for one of them. The stage looks
  * as that one draws it. Call this after `egret.web.js` and before `egret.runEgret`.
  */
-export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
+export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
   const web = egret.web,
     sys = egret.sys;
   const { WebGLRenderBuffer, CanvasRenderBuffer, WebGLRenderer } = web;

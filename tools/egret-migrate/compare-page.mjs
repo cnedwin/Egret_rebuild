@@ -8,7 +8,7 @@
  * load has ended, so a load takes no time, and two runs of a game see the same time, the same random numbers and the
  * same order of events. Sound is noted and not played.
  */
-export function controlPage({ seed, epoch, storage }) {
+export function controlPage({ seed, epoch, storage, online }) {
   const realNow = performance.now.bind(performance),
     real = {
       setTimeout: setTimeout.bind(window),
@@ -55,16 +55,17 @@ export function controlPage({ seed, epoch, storage }) {
   PageDate.UTC = RealDate.UTC;
   window.Date = PageDate;
 
-  // Loads that have not ended. One that never ends stops counting after a while.
-  let loading = 0;
-  function hold(limit = 6000) {
-    let held = true;
-    loading++;
+  // Loads that have not ended, and when one last began or ended.
+  const loads = new Set();
+  let moved = 0;
+  function hold(limit) {
+    const load = {};
+    loads.add(load);
+    moved = realNow();
     const end = () => {
-      if (held) loading--;
-      held = false;
+      if (loads.delete(load)) moved = realNow();
     };
-    real.setTimeout(end, limit);
+    if (limit) real.setTimeout(end, limit);
     return end;
   }
   const until = (target, names, limit) => {
@@ -82,31 +83,105 @@ export function controlPage({ seed, epoch, storage }) {
       made?.then?.(end, end);
       return made;
     };
+  // Requests and pictures end in the order they began. The network and the decoders would end them in another each time.
+  const queue = [];
+  let busy = false;
+  function next() {
+    const start = queue.shift();
+    busy = start !== undefined;
+    start?.();
+  }
+  /** Starts a load once those before it have ended. `start` gets the function to call when this one has. */
+  function inTurn(start) {
+    const end = hold();
+    queue.push(() => {
+      let ended = false;
+      const finish = () => {
+        if (ended) return;
+        ended = true;
+        end();
+        next();
+      };
+      real.setTimeout(finish, 10000);
+      start(finish);
+    });
+    if (!busy) next();
+  }
+  const waitingSends = new WeakMap(),
+    openSends = new WeakMap(),
+    { open: openRequest, abort: abortRequest } = XMLHttpRequest.prototype,
+    immediate = new WeakSet();
+  XMLHttpRequest.prototype.open = function (...args) {
+    waitingSends.delete(this);
+    // A request opened again while its answer is read says nothing more about the first one.
+    openSends.get(this)?.();
+    if (args.length > 2 && !args[2]) immediate.add(this);
+    else immediate.delete(this);
+    return openRequest.apply(this, args);
+  };
+  XMLHttpRequest.prototype.abort = function () {
+    waitingSends.delete(this);
+    return abortRequest.call(this);
+  };
   wrap(XMLHttpRequest.prototype, 'send', send => {
     return function (...args) {
-      const end = until(this, ['loadend']);
-      try {
-        return send.apply(this, args);
-      } catch (error) {
-        end();
-        throw error;
-      }
+      if (immediate.has(this) || this.readyState !== 1 || waitingSends.has(this)) return send.apply(this, args);
+      const ticket = {};
+      waitingSends.set(this, ticket);
+      inTurn(finish => {
+        if (waitingSends.get(this) !== ticket) return finish();
+        waitingSends.delete(this);
+        openSends.set(this, finish);
+        this.addEventListener('loadend', finish, { once: true });
+        send.apply(this, args);
+      });
     };
   });
   wrap(window, 'fetch', original => promised(original).bind(window));
   for (const name of ['arrayBuffer', 'json', 'text', 'blob']) wrap(Response.prototype, name, promised);
   wrap(window, 'createImageBitmap', original => promised(original).bind(window));
   wrap(HTMLImageElement.prototype, 'decode', promised);
-  for (const { prototype } of [HTMLImageElement, HTMLScriptElement]) {
-    const src = Object.getOwnPropertyDescriptor(prototype, 'src');
-    Object.defineProperty(prototype, 'src', {
-      ...src,
-      set(value) {
-        if (value) until(this, ['load', 'error']);
-        src.set.call(this, value);
+  const scriptSource = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src'),
+    imageSource = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'),
+    imageComplete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete'),
+    waitingSources = new WeakMap();
+  Object.defineProperty(HTMLImageElement.prototype, 'complete', {
+    ...imageComplete,
+    get() {
+      return !waitingSources.has(this) && imageComplete.get.call(this);
+    }
+  });
+  Object.defineProperty(HTMLScriptElement.prototype, 'src', {
+    ...scriptSource,
+    set(value) {
+      if (value) until(this, ['load', 'error']);
+      scriptSource.set.call(this, value);
+    }
+  });
+  Object.defineProperty(HTMLImageElement.prototype, 'src', {
+    ...imageSource,
+    get() {
+      return waitingSources.get(this)?.address ?? imageSource.get.call(this);
+    },
+    set(value) {
+      waitingSources.delete(this);
+      if (!value) return imageSource.set.call(this, value);
+      let address = String(value);
+      try {
+        address = new URL(address, document.baseURI).href;
+      } catch {
+        // The browser keeps an address it cannot read as it was written.
       }
-    });
-  }
+      const ticket = { address };
+      waitingSources.set(this, ticket);
+      inTurn(finish => {
+        if (waitingSources.get(this) !== ticket) return finish();
+        waitingSources.delete(this);
+        for (const name of ['load', 'error']) this.addEventListener(name, finish, { once: true });
+        imageSource.set.call(this, value);
+      });
+    }
+  });
   wrap(window.FontFace?.prototype, 'load', promised);
   if (window.WebSocket) {
     wrap(WebSocket.prototype, 'send', send => {
@@ -115,9 +190,52 @@ export function controlPage({ seed, epoch, storage }) {
         return send.apply(this, args);
       };
     });
+    /** A connection to a server that is out of reach. It fails in the page's time, however often a game tries again. */
+    const lost = url => {
+      const socket = Object.setPrototypeOf(new EventTarget(), WebSocket.prototype);
+      let readyState = 0;
+      const tell = event => {
+        socket['on' + event.type]?.(event);
+        socket.dispatchEvent(event);
+      };
+      const fail = () => {
+        if (readyState === 3) return;
+        readyState = 3;
+        tell(new Event('error'));
+        tell(new CloseEvent('close', { code: 1006 }));
+      };
+      Object.defineProperties(socket, {
+        url: { value: url },
+        readyState: { get: () => readyState },
+        bufferedAmount: { value: 0 },
+        extensions: { value: '' },
+        protocol: { value: '' },
+        send: {
+          value() {
+            if (readyState === 0) throw new DOMException('Still in CONNECTING state.', 'InvalidStateError');
+          }
+        },
+        close: {
+          value() {
+            if (readyState === 0) readyState = 2;
+          }
+        }
+      });
+      for (const name of ['binaryType', 'onopen', 'onmessage', 'onerror', 'onclose'])
+        Object.defineProperty(socket, name, { value: name === 'binaryType' ? 'blob' : null, writable: true });
+      later(fail, 20);
+      return socket;
+    };
     const dialled = new Map();
     window.WebSocket = new Proxy(WebSocket, {
       construct(target, args, made) {
+        let url;
+        try {
+          url = new URL(args[0], location.href);
+        } catch {
+          // The browser's own socket says what is wrong with the address.
+        }
+        if (!online && url) return lost(url.href.replace(/^http/, 'ws'));
         const socket = Reflect.construct(target, args, made),
           times = (dialled.get(socket.url) ?? 0) + 1;
         dialled.set(socket.url, times);
@@ -287,10 +405,16 @@ export function controlPage({ seed, epoch, storage }) {
   let patience = 20000;
   async function idle() {
     const from = realNow();
-    do await breathe();
-    while ((loading > 0 || starting()) && realNow() - from < patience);
-    // A game that always loads something is not worth the wait a second time.
-    if (loading > 0 && realNow() - from >= patience) patience = 100;
+    let still;
+    do {
+      await breathe();
+      still = realNow() - Math.max(from, moved);
+    } while ((loads.size || starting()) && still < patience);
+    if (still >= patience) {
+      // What has not moved by now never will. A game that always waits for something is worth less time from then on.
+      loads.clear();
+      patience = Math.max(100, patience / 6);
+    }
     await breathe();
   }
   function run(callback, ...args) {
@@ -299,6 +423,20 @@ export function controlPage({ seed, epoch, storage }) {
       else (0, eval)(callback);
     } catch (error) {
       reportError(error);
+    }
+  }
+  // Transitions and animations of the page's own styles keep the page's time as well.
+  const began = new WeakMap();
+  function moveStyles() {
+    for (const animation of document.getAnimations()) {
+      if (animation.timeline !== document.timeline) continue;
+      if (!began.has(animation)) {
+        began.set(animation, now);
+        animation.pause();
+      }
+      const age = now - began.get(animation);
+      if (age < animation.effect.getComputedTiming().endTime) animation.currentTime = age;
+      else animation.finish();
     }
   }
   async function step(count) {
@@ -318,10 +456,15 @@ export function controlPage({ seed, epoch, storage }) {
       const asked = [...frames.values()];
       frames.clear();
       for (const callback of asked) run(callback, now);
+      moveStyles();
     }
     await idle();
   }
   if (storage) for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
+  // The caret of a text field blinks in real time.
+  const still = new CSSStyleSheet();
+  still.replaceSync('* { caret-color: transparent !important }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
   window.open = () => null;
   window.__compare = {
     step,

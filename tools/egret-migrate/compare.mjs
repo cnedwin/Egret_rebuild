@@ -372,6 +372,7 @@ export async function comparePort(options) {
       query: query.size ? `?${query}` : '',
       control: {
         seed,
+        online: options.online === true,
         epoch: Date.UTC(2020, 0, 1, 4),
         storage: options.storage ? JSON.parse(fs.readFileSync(path.resolve(options.storage), 'utf8')) : null
       },
