@@ -5,6 +5,8 @@ import { createBoardSource } from './pictures.mjs';
 const whole = value => Math.abs(value - Math.round(value)) < 1 / 512;
 /** How many pictures a text that moves may have, one for each part of a pixel that it can be off. */
 const PHASES = 8;
+/** The kind of path that a gradient fills. */
+const GRADIENT = 2;
 
 /**
  * For a project that asks for the canvas renderer of Egret 5. That renderer draws letters and curves on the pixels of
@@ -50,11 +52,12 @@ export function createStills({ egret, renderer, pages, stage }) {
     return false;
   }
 
-  function paintOf(node, a, b, c, d, x, y, alpha) {
+  function paintOf(node, a, b, c, d, x, y, alpha, ox = 0, oy = 0) {
     return context => {
-      context.setTransform(a, b, c, d, x, y);
+      context.setTransform(a, b, c, d, x - ox * a - oy * c, y - ox * b - oy * d);
       context.globalAlpha = alpha;
-      context.$offsetX = context.$offsetY = 0;
+      context.$offsetX = ox;
+      context.$offsetY = oy;
       if (node.type === TEXT) renderer.renderText(node, context);
       else renderer.renderGraphics(node, context);
     };
@@ -68,7 +71,7 @@ export function createStills({ egret, renderer, pages, stage }) {
   });
 
   /** A picture of what the stage shows of a node under a matrix. */
-  function paintAtRest(node, a, b, c, d, x, y, alpha, box) {
+  function paintAtRest(node, a, b, c, d, x, y, alpha, box, ox, oy) {
     const left = Math.max(box.x0, 0),
       top = Math.max(box.y0, 0),
       width = Math.min(box.x1, stage.width) - left,
@@ -78,7 +81,13 @@ export function createStills({ egret, renderer, pages, stage }) {
       ...{ x, y, left, top, alpha },
       // All of the node is in the picture, which may then be shown elsewhere.
       open: left === box.x0 && top === box.y0 && left + width === box.x1 && top + height === box.y1,
-      source: createBoardSource(pages, { left, top, width, height, paint: paintOf(node, a, b, c, d, x, y, alpha) })
+      source: createBoardSource(pages, {
+        left,
+        top,
+        width,
+        height,
+        paint: paintOf(node, a, b, c, d, x, y, alpha, ox, oy)
+      })
     };
   }
 
@@ -98,9 +107,10 @@ export function createStills({ egret, renderer, pages, stage }) {
 
   /**
    * The picture of a node under a matrix, where its corner goes, and the alpha that is left to give it. Undefined for
-   * what the device draws from a picture of the node at its own size.
+   * what the device draws from a picture of the node at its own size. `ox, oy` is how far `x, y` lies from where the
+   * matrix starts: the canvas renderer moves the outline of a shape by it and leaves the colours of a gradient behind.
    */
-  return function still(node, a, b, c, d, x, y, alpha) {
+  return function still(node, a, b, c, d, x, y, alpha, ox, oy) {
     if ((node.type !== TEXT && node.type !== GRAPHICS) || node.drawData.length === 0) return undefined;
     const { frame } = pages,
       version = versionOf(node),
@@ -109,9 +119,13 @@ export function createStills({ egret, renderer, pages, stage }) {
       const steady = kept.a === a && kept.b === b && kept.c === c && kept.d === d;
       kept.steady = steady && kept.version === version;
       kept.rest = (steady && kept.x === x && kept.y === y && kept.alpha === alpha) || kept.seen !== frame - 1;
+      if (kept.version !== version)
+        kept.gradient = node.type === GRAPHICS && node.drawData.some(path => path.type === GRADIENT);
       Object.assign(kept, { seen: frame, version, a, b, c, d, x, y, alpha });
     }
-    const { rest, steady } = kept,
+    if (!kept.gradient) ox = oy = 0;
+    const { steady } = kept,
+      rest = kept.rest || ox !== 0 || oy !== 0,
       inside = rest && alpha < 1 && mixes(node) ? alpha : 1;
     let { made } = kept;
     if (
@@ -121,6 +135,8 @@ export function createStills({ egret, renderer, pages, stage }) {
         made.b !== b ||
         made.c !== c ||
         made.d !== d ||
+        made.ox !== ox ||
+        made.oy !== oy ||
         made.alpha !== inside)
     ) {
       for (const one of made.pictures) one?.source.forget();
@@ -144,10 +160,12 @@ export function createStills({ egret, renderer, pages, stage }) {
         x1: Math.ceil(reach.x1) + 1,
         y1: Math.ceil(reach.y1) + 1
       };
-    const fresh = rest ? paintAtRest(node, a, b, c, d, x, y, inside, box) : paintOnTheWay(node, a, b, c, d, x, y, box);
+    const fresh = rest
+      ? paintAtRest(node, a, b, c, d, x, y, inside, box, ox, oy)
+      : paintOnTheWay(node, a, b, c, d, x, y, box);
     if (fresh === undefined) return undefined;
     known?.source.forget();
-    made ??= kept.made = { version, a, b, c, d, alpha: inside, pictures: [] };
+    made ??= kept.made = { version, a, b, c, d, ox, oy, alpha: inside, pictures: [] };
     made.pictures[phase] = fresh;
     return place(fresh, 0, 0, alpha);
   };

@@ -238,7 +238,7 @@ export function createPagePainter(createCanvas, stage) {
         writePremultiplied(bytes, page.width, picture, picture.pixels);
         picture.pixels = undefined;
       }
-      extend(bytes, page.width, picture);
+      if (!picture.apart) extend(bytes, page.width, picture);
     }
     return bytes;
   };
@@ -409,6 +409,15 @@ export function createImages(pages, { strict = false, createCanvas } = {}) {
             }
           };
           pictures.set(key, picture);
+        }
+        return picture;
+      },
+      /** The whole image on a page of its size, which a device reads as it read the texture of the classic renderer. */
+      apart() {
+        let picture = pictures.get('apart');
+        if (picture === undefined || picture.gone) {
+          picture = { ...source.picture(0, 0, width, height, CLOSED), page: undefined, gone: false, apart: true };
+          pictures.set('apart', picture);
         }
         return picture;
       },

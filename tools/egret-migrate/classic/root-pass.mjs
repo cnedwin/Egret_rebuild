@@ -330,9 +330,11 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (!turned) {
       const kx = dw / w,
         ky = dh / h;
-      if (u > -0.01 && v > -0.01 && u + w < source.width + 0.01 && v + h < source.height + 0.01)
-        blit(source, u, v, w, h, dx, dy, kx, ky, smooth);
-      else
+      if (u > -0.01 && v > -0.01 && u + w < source.width + 0.01 && v + h < source.height + 0.01) {
+        if (!smooth && still === undefined && source.apart && undecided(w, h, dx, dy, kx, ky))
+          place(source.apart(), u, v, w, h, dx, dy, kx, ky, false, false);
+        else blit(source, u, v, w, h, dx, dy, kx, ky, smooth);
+      } else
         for (const down of bands(v, h, source.height))
           for (const across of bands(u, w, source.width))
             blit(
@@ -354,6 +356,20 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (picture !== undefined)
       place(picture, u - picture.left, v - picture.top, w, h, dx, dy, dw / w, dh / h, true, smooth);
     else strange(node);
+  }
+
+  /** Whether the middle of a pixel lies where two texels meet: which of them it shows is up to how a device rounds. */
+  function undecided(w, h, x, y, kx, ky) {
+    if (b !== 0 || c !== 0) return false;
+    const meets = (from, step, count) => {
+      if (count > 2048) return false;
+      for (let i = 0; i <= count; i++) {
+        const at = from + i * step;
+        if (Math.abs(at - Math.floor(at) - 0.5) < 1 / 512) return true;
+      }
+      return false;
+    };
+    return meets((ox + x) * a + tx, a * kx, w) || meets((oy + y) * d + ty, d * ky, h);
   }
 
   /** Leaves a node to the classic renderer, now and later. The frame is walked again for it. */
@@ -432,7 +448,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
 
   /** Shows a node as the canvas renderer paints it. Returns false for what the device draws. */
   function settled(node) {
-    const made = still(node, a, b, c, d, ox * a + oy * c + tx, ox * b + oy * d + ty, paint.alpha);
+    const made = still(node, a, b, c, d, ox * a + oy * c + tx, ox * b + oy * d + ty, paint.alpha, ox, oy);
     if (made !== undefined) stamp(made, paint.blend, made.alpha);
     return made !== undefined;
   }
@@ -778,7 +794,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     calls = 0;
     height = tall;
     scissored = false;
-    clip = { x0: 0, y0: 0, x1: width, y1: tall, shape: undefined };
+    // The device cuts what goes past the stage. Corners put on its edge here would move the slope of an outline.
+    clip = { x0: 0, y0: 0, x1: width, y1: tall, shape: undefined, whole: true };
     paint.blend = 'normal';
     paint.alpha = 1;
     paint.tint = OPEN_WHITE;

@@ -170,7 +170,10 @@ export function createDrawList() {
         top = Math.min(y0, y1, y2, y3),
         bottom = Math.max(y0, y1, y2, y3);
       if (!(right > clip.x0 && left < clip.x1 && bottom > clip.y0 && top < clip.y1)) return;
-      if (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1) {
+      if (
+        clip.whole ||
+        (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1)
+      ) {
         const draw = begin(picture, paint, smooth);
         reserve(4, 6);
         const base = vertices - draw.vertex;
@@ -221,7 +224,10 @@ export function createDrawList() {
         if (y > bottom) bottom = y;
       }
       if (!(right > clip.x0 && left < clip.x1 && bottom > clip.y0 && top < clip.y1)) return;
-      if (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1) {
+      if (
+        clip.whole ||
+        (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1)
+      ) {
         const draw = begin(picture, paint, smooth);
         reserve(count, order.length);
         const base = vertices - draw.vertex;

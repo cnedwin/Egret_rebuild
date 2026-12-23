@@ -10,10 +10,10 @@ const FRAME_BYTES = 56 * 1024 * 1024;
 const HELD_BYTES = 160 * 1024 * 1024;
 const IDLE_FRAMES = 900;
 
-/** Places boxes in rows, tallest first. Each box is `{ w, h }` and is given `page`, `x` and `y`. */
+/** Places boxes in rows, tallest first. Each box is `{ w, h }` and is given `page`, `x` and `y`; one that is `apart` has a page of its own. */
 export function layOut(boxes, edge = EDGE) {
   const pages = [];
-  const alone = boxes.filter(box => box.w > edge || box.h > edge || box.w * box.h > (edge * edge) / 3);
+  const alone = boxes.filter(box => box.apart || box.w > edge || box.h > edge || box.w * box.h > (edge * edge) / 3);
   for (const box of alone) {
     box.page = pages.length;
     box.x = box.y = 0;
@@ -64,6 +64,8 @@ export function layOut(boxes, edge = EDGE) {
  * engine; `copy(lease)` reads a page back when its pictures move to another one.
  */
 export function createPages({ paint, lease, copy, onTrouble }) {
+  /** What a picture takes of a page: one pixel more on each side, unless it is the whole of its page. */
+  const sizeOf = ({ width, height, apart }) => (apart ? { w: width, h: height } : { w: width + 2, h: height + 2 });
   const pages = new Set();
   let frame = 0,
     held = 0;
@@ -123,6 +125,7 @@ export function createPages({ paint, lease, copy, onTrouble }) {
         let count = read.size,
           total = bytes + freshBytes;
         for (const [page, live] of order) {
+          if (page.apart) continue;
           const small = page.width * page.height <= 512 * 512;
           if (!(total > FRAME_BYTES || (count > FRAME_PAGES / 4 && small) || count > FRAME_PAGES / 2)) break;
           if (live / (page.width * page.height) > 0.85 && !small) continue;
@@ -149,14 +152,15 @@ export function createPages({ paint, lease, copy, onTrouble }) {
           const boxes = [];
           for (const picture of fresh)
             if ((picture.pixels !== undefined) === passing)
-              boxes.push({ w: picture.width + 2, h: picture.height + 2, picture, page: undefined });
+              boxes.push({ ...sizeOf(picture), picture, page: undefined, apart: picture.apart });
           const sizes = layOut(boxes).map(size => ({ ...size, pictures: new Set(), lease: undefined }));
           for (const box of boxes) {
             const picture = box.picture;
             picture.page = sizes[box.page];
-            picture.x = box.x + 1;
-            picture.y = box.y + 1;
+            picture.x = box.x + (picture.apart ? 0 : 1);
+            picture.y = box.y + (picture.apart ? 0 : 1);
             picture.page.pictures.add(picture);
+            picture.page.apart = picture.apart === true;
           }
           planned.push(...sizes);
         }
