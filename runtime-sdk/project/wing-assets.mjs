@@ -137,7 +137,7 @@ export function wingAssets(services, paths, spatial) {
   // Play games may use a loaded lease in game.scope again. Match that owner
   // so both the implicit lease and an authored scope.use retire with the UI.
   const {engine, views:{scope}, assets, images, signal} = services;
-  const uploads = new Map(), pending = new Map(), owned = new WeakMap();
+  const uploads = new Set(), pending = new Map(), owned = new WeakMap();
   const index = new Map(Object.entries(paths));
   for (const [key, path] of index) {
     if (!valid(key) || !valid(path)) throw TypeError('Invalid Wing packaged asset');
@@ -186,7 +186,31 @@ export function wingAssets(services, paths, spatial) {
     return output;
   }
 
+  // UTF-8 of any length: a host reads no more than 256 KiB as text, and a bare JS runtime may have no TextDecoder.
+  async function readText(url) {
+    const bytes = await read(file(url), signal, 16 * MiB), text = [];
+    for (let i = 0; i < bytes.length;) {
+      const lead = bytes[i++], more = lead < 0x80 ? 0 : lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+      let code = more ? lead & 0x3f >> more : lead;
+      for (let k = 0; k < more; k++) code = code << 6 | bytes[i++] & 0x3f;
+      text.push(code > 0x10ffff ? '\ufffd' : String.fromCodePoint(code));
+    }
+    return text.join('').replace(/^\ufeff/, '');
+  }
+
   // The world owns 1..95 in a 3D game. Dynamic pages occupy 160..191 and native UI owns 192..255.
+  /** Puts an image in a page of the player, until it is released. Nothing when no page is free. */
+  function publish(image) {
+    let slot = spatial ? 96 : 1;
+    while (uploads.has(slot)) slot++;
+    if (slot > 159) return undefined;
+    const handle = services.publishPage(slot, image);
+    uploads.add(slot);
+    return {release() {
+      handle.release();
+      uploads.delete(slot);
+    }};
+  }
   // A shared image is published once for as long as the engine has leases.
   const type = createAssetType('egret.wing.upload', isTexture);
   let serial = 0, resident = 0;
@@ -198,15 +222,12 @@ export function wingAssets(services, paths, spatial) {
       const bytes = image.width * image.height * 4;
       if (image.width > 4096 || image.height > 4096 || bytes > 16 * MiB || bytes + resident > 48 * MiB)
         throw RangeError('Wing texture memory budget reached');
-      let slot = spatial ? 96 : 1;
-      while (uploads.has(slot) && slot <= 159) slot++;
-      if (slot > 159) throw RangeError('Wing texture page budget reached');
       const texture = createTexture(image);
       try {
-        const handle = services.publishPage(slot, image);
-        uploads.set(slot, handle);
+        const page = publish(image);
+        if (!page) throw RangeError('Wing texture page budget reached');
         resident += bytes;
-        owned.set(texture, {slot, bytes});
+        owned.set(texture, {page, bytes});
         return texture;
       } catch (error) {
         texture.dispose();
@@ -214,9 +235,8 @@ export function wingAssets(services, paths, spatial) {
       }
     },
     dispose(texture) {
-      const {slot, bytes} = owned.get(texture);
-      uploads.get(slot).release();
-      uploads.delete(slot);
+      const {page, bytes} = owned.get(texture);
+      page.release();
       resident -= bytes;
       texture.dispose();
     }
@@ -286,6 +306,6 @@ export function wingAssets(services, paths, spatial) {
   }
   return {
     async loadTexture(url) { return lease(imageKey(url)); },
-    textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D
+    textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D, readText, publish
   };
 }

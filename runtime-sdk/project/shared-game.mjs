@@ -387,6 +387,8 @@ export async function openSharedGame(definition, host, {
       // release, so that none it saw go down stays held.
       ...((nativeUi||keys&&typeof instance?.key==='function')&&{dispatchKey(type,sample){
         if(closing)return false;
+        // A field that is open types with the keyboard, as a page's does: its keys go nowhere else.
+        if(instance?.typing?.(type,sample)===true)return true;
         if(!keys)return nativeUi.dispatchKey(type,sample);
         const taken=nativeUi?.dispatchKey(type,sample)===true,game=instance;
         return (typeof game?.key==='function'&&(type==='up'||!taken)&&game.key(type,sample)===true)||taken;

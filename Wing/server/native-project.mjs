@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { parse } from 'acorn';
+import { transformSync } from 'esbuild';
 import { referenceGuard } from './design-folder.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { prepareEffects } from './native-effects.mjs';
@@ -160,6 +162,42 @@ function splitText(text, entries, prefix, first) {
 const portNames =
   'window, globalThis, document, navigator, localStorage, location, CustomEvent, URL, URLSearchParams, Audio, Image, ImageData, HTMLCanvasElement, ResizeObserver, matchMedia, createImageBitmap, fetch, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, structuredClone, console';
 
+// What a game has under these names comes from its `window` too, as in a page.
+const windowNames =
+  'self, addEventListener, removeEventListener, dispatchEvent, innerWidth, innerHeight, devicePixelRatio';
+const languageNames = new Set(runInNewContext('Object.getOwnPropertyNames(globalThis)'));
+
+/**
+ * In a page, what is on `window` is there under its bare name as well, what the game itself puts there included. Here
+ * `window` is a value of the scope that the game runs in, so such a bare name is read from it.
+ */
+function readFromWindow(source) {
+  const isWindow = node => node?.type === 'Identifier' && (node.name === 'window' || node.name === 'globalThis');
+  const nameOf = ({ computed, property, key = property }) => (computed ? key.value : (key.name ?? key.value));
+  const names = new Set(windowNames.split(', ')),
+    used = new Set(),
+    pending = [parse(source, { sourceType: 'module', ecmaVersion: 'latest' })];
+  while (pending.length) {
+    const node = pending.pop();
+    if (node.type === 'Identifier') used.add(node.name);
+    else if (node.type === 'AssignmentExpression' && isWindow(node.left.object)) names.add(nameOf(node.left));
+    else if (node.type === 'CallExpression' && node.callee.object?.name === 'Object' && isWindow(node.arguments[0])) {
+      const [, what] = node.arguments;
+      if (nameOf(node.callee) === 'defineProperty') names.add(what?.value);
+      if (nameOf(node.callee) === 'assign')
+        for (const { type, ...entry } of what?.properties ?? []) if (type === 'Property') names.add(nameOf(entry));
+    }
+    for (const value of Object.values(node))
+      for (const child of Array.isArray(value) ? value : [value])
+        if (typeof child?.type === 'string') pending.push(child);
+  }
+  const given = new Set([...portNames.split(', '), ...languageNames]);
+  const bare = [...names].filter(name => used.has(name) && !given.has(name));
+  if (bare.length === 0) return source;
+  const define = Object.fromEntries(bare.map(name => [name, 'window.' + name]));
+  return transformSync(source, { define, minify: true, legalComments: 'inline' }).code;
+}
+
 // Each open creates a fresh lexical scope. Nothing is installed on the JS VM's
 // global object and all imported game modules share this one Wing controller.
 function launchModule(source, settings, tuningSpec, bootFiles) {
@@ -188,24 +226,16 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   if (!['ios', 'android', 'harmonyos', 'pc'].includes(target)) throw new Error('未知移动平台');
   const dir = fs.realpathSync.native(projectDir);
   const runtime = path.join(rsdkRoot ?? path.resolve(import.meta.dirname, '../..'), 'runtime-sdk/project');
-  const modules = [
-    'wing-profile.mjs',
-    'wing-session.mjs',
-    'wing-assets.mjs',
-    'wing-glyphs.mjs',
-    'wing-particles.mjs',
-    'player-text-assets.mjs',
-    'wing-world.mjs',
-    'wing-vector.mjs',
-    'wing-textures.mjs',
-    'wing-palette.mjs'
-  ];
+  // The session of the chosen build kit, with each module that it imports from beside it.
+  const modules = ['wing-session.mjs'];
   const entries = Object.create(null);
   for (const file of modules) {
     const full = path.join(runtime, file);
     if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isFile() || !fs.readdirSync(runtime).includes(file))
       throw new Error('请安装含 Wing 原生运行时的 RSDK 构建套件。缺少 ' + file);
     entries[file] = fs.readFileSync(full);
+    for (const [, name] of entries[file].toString().matchAll(/ from '\.\/([\w-]+\.mjs)';/g))
+      if (!modules.includes(name)) modules.push(name);
   }
   validateMetadata(dir);
   const { wingCapabilities } = await import(pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href);
@@ -254,7 +284,9 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     }
     nativeModels.push(...[...models].filter(file => !pinned.has(file)).sort());
   }
-  const code = await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true });
+  const code = readFromWindow(
+    await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true })
+  );
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
   entries['project.json'] = json({
     name,

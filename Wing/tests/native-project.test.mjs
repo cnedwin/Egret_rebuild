@@ -140,6 +140,31 @@ test('module URLs, edits, UTF-8 table boundaries, native tuning and immutable pa
   await assert.rejects(build, /Unsupported Wing export import/);
 });
 
+test('a bare name that a page would find on its window is read from the window of the native game', async t => {
+  const { options, put } = sample(t);
+  const packaged = async lines => {
+    put('src/main.ts', ["import {wingPlay} from '@egret/wing/runtime';", ...lines, 'await wingPlay({});'].join('\n'));
+    const code = (await nativeProject(options, 'pc')).entries['game.mjs'].toString();
+    // The game itself, without the engine names above it, so that a refusal can be read.
+    return code.slice(code.lastIndexOf('globalThis.Egret'));
+  };
+  const code = await packaged([
+    'declare const platform: any, account: any, build: any;',
+    'Object.assign(window, { account: { id: 7 } });',
+    "Object.defineProperty(globalThis, 'build', { value: 'pc-3' });",
+    '(window as any).platform = { login() {} };',
+    'platform.login(account.id, build);',
+    "const share = (platform: string) => platform + '-shared';",
+    "addEventListener('blur', () => console.log(share('own'), typeof platform, self.innerWidth, { platform }));"
+  ]);
+  assert.ok(code.includes('window.platform.login(window.account.id,window.build)'));
+  assert.match(code, /window\.addEventListener\)?\("blur"/);
+  assert.ok(code.includes('typeof window.platform,window.self.innerWidth,{platform:window.platform}'));
+  // A name of the game itself, and one that nobody puts on the window, are left alone.
+  assert.match(code, /(\w+)=>\1\+"-shared"/);
+  assert.doesNotMatch(await packaged(['declare const platform: any;', 'platform.login();']), /window\.platform/);
+});
+
 test('a legacy entry stays native and a missing slot or link never falls back to HTML', async t => {
   const { options, dir, put } = sample(t);
   fs.rmSync(path.join(dir, 'src'), { recursive: true });

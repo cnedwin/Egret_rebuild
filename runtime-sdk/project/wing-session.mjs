@@ -2,22 +2,42 @@
 import * as core from '@egret/engine';
 import * as kit from '@egret/engine/kit';
 import * as scene from '@egret/engine/world3d';
-import * as camera from '@egret/engine/camera';
-import * as physics from '@egret/engine/physics2d';
-import * as particles from '@egret/engine/particles';
-import * as tilemap from '@egret/engine/tilemap';
+import * as animation from '@egret/engine/animation';
+import * as audio from '@egret/engine/audio';
 import * as bitmapfont from '@egret/engine/bitmapfont';
+import * as camera from '@egret/engine/camera';
+import * as contacts from '@egret/engine/input';
+import * as gamepad from '@egret/engine/input/gamepad';
+import * as hover from '@egret/engine/input/hover';
+import * as layout from '@egret/engine/layout';
+import * as paragraph from '@egret/engine/paragraph';
+import * as particles from '@egret/engine/particles';
+import * as physics from '@egret/engine/physics2d';
+import * as resources from '@egret/engine/resources';
+import * as text from '@egret/engine/text';
+import * as tilemap from '@egret/engine/tilemap';
+import * as ui from '@egret/engine/ui';
+import * as editing from '@egret/engine/ui/editing';
 import * as semantics from '@egret/engine/ui/semantics';
+import * as view from '@egret/engine/ui/view';
+import * as viewSession from '@egret/engine/ui/view-session';
+import * as video from '@egret/engine/video';
 import {openSharedGame} from '@egret/native-game';
 import {planScreen} from '@egret/native-world3d';
-import {
-  createPlaySession, createPlay3DSession, createGestures, synthesizeSfx, wrapPlayWords
-} from '@egret/native-play3d-session';
+import * as sessions from '@egret/native-play3d-session';
 import {wingAssets,wingHost} from './wing-assets.mjs';
+import {wingFrames} from './wing-frame.mjs';
 import {wingGlyphFont} from './wing-glyphs.mjs';
+import {absentNames} from './wing-names.mjs';
+import {pageFrames,wingBrowser,wingPage} from './wing-page.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
+import {wingMeasureText,wingSkinUi} from './wing-skin.mjs';
+import {wingTextInputs} from './wing-text-input.mjs';
 import {wingWorld} from './wing-world.mjs';
 import {wingVectors} from './wing-vector.mjs';
+
+// The sessions are the player's own. Every other name of theirs is one that a game may import.
+const {createPlaySession,createPlay3DSession,...helpers} = sessions;
 
 // A single logical surface. Client coordinates have already been projected into
 // the design by the native player, including the platform's safe-area fit.
@@ -135,7 +155,7 @@ function framePump(services, ports) {
   };
 }
 
-async function run(host, services, {width,height,mode,assets,start}, world) {
+async function run(host, services, {width,height,mode,start}, world, {readText,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
@@ -143,19 +163,34 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
   const desk = host.keyboardAndMouse === true;
   const {surface,input,key,pause,resume,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
   hostPorts.canvas = surface;
-  const media = wingAssets(services, assets, spatial);
-  const pump = framePump(services,hostPorts);
+  const pump = framePump(services,hostPorts), frames = pageFrames();
   const design = {width,height};
-  let active, attachedSun, setupFailure, requested = false, closed = false;
+  let active, attachedSun, setupFailure, drawn, requested = false, closed = false;
+  // Native atlas labels rasterize at the host's text density, two unless
+  // the host says otherwise. Measure with the same provider synchronously
+  // so setup can place text before texture upload.
+  const given = host.textDensity;
+  const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
+  // An error that stops nothing is told where a page tells its own.
+  function report(error) {
+    if (globalThis.console) globalThis.console.error(error);
+    else services.state({wingLog:{level:'error',message:String(error).slice(0,1024)}});
+  }
+  const {pointer,createAtlasLabel} = services.views;
+  const measureText = wingMeasureText(services.raster,density);
+  const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
+    graphemes:services.raster.graphemes,keys:desk,report,
+    editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
 
   async function startFlat(options) {
+    const screen = planScreen({box:design, design, insets:options.insets});
     const game = {
       ...services.views, ...media,
+      ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels}),
       createGlyphFont:options=>wingGlyphFont(services,media,options),
       // Play text and its asynchronous atlas display must retire together.
       // The native UI scope closes on host abort, before project teardown.
-      engine:services.engine, scope:services.views.scope, stage:services.engine.stage, frame:design,
-      screen:planScreen({box:design, design, insets:options.insets}),
+      engine:services.engine, scope:services.views.scope, stage:services.engine.stage, frame:design, screen,
       toStage(x,y){return {x,y};},
       dispose
     };
@@ -167,11 +202,6 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
       try { await options.setup?.(game); }
       catch (error) { setupFailure = {error}; throw error; }
     }
-    // Native atlas labels rasterize at the host's text density, two unless
-    // the host says otherwise. Measure with the same provider synchronously
-    // so setup can place text before texture upload.
-    const given = host.textDensity;
-    const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
     return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : density)},{
       game, surface, events:surface, storage:services.storage,
       createLoop:pump.createLoop, mixer:hostPorts.audio, ...(desk && {pointer:'fine'}),
@@ -213,8 +243,10 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
   const play3d = options => launch('3d', options);
   const play3dAttached = options => launch('3d', options, true);
   const egret = {
-    ...core, ...kit, ...camera, ...physics, ...particles, ...tilemap, ...bitmapfont, ...semantics,
-    ...(spatial && scene), play, play3d, play3dAttached, createGestures, synthesizeSfx, wrapPlayWords,
+    ...absentNames(mode), ...core, ...kit, ...animation, ...audio, ...bitmapfont, ...camera, ...contacts, ...editing, ...gamepad,
+    ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...text, ...tilemap, ...ui, ...video,
+    ...view, ...viewSession, ...(spatial && scene), ...helpers, ...wingPage({services,surface,ports:hostPorts,textInputs}),
+    play, play3d, play3dAttached, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),
     loadTexture3D:media.loadTexture3D, loadGltfFromUrl3D:media.loadGltfFromUrl3D,
     browserSaveStorage:() => services.storage
   };
@@ -223,6 +255,8 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     closed = true;
     try { await active?.dispose(); }
     finally {
+      textInputs.dispose();
+      frames.dispose();
       world?.dispose();
       dispose();
     }
@@ -231,10 +265,15 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     await start({play,play3d,play3dAttached,services,egret,hostPorts});
     if (!active) throw Error('Wing entry must await wingPlay or wingPlay3d');
     return {
-      input, ...(desk && {key}), pause(){pump.reset(); pause();}, resume(){pump.reset(); resume();},
+      input, ...(desk && {key,typing:textInputs.key}),
+      pause(){pump.reset(); textInputs.pause(); pause();},
+      resume(){pump.reset(); drawn = undefined; resume();},
       update(now) {
         if (setupFailure) throw setupFailure.error;
         pump.update(now);
+        frames.draw(now,report);
+        textInputs.frame(now-(drawn ?? now));
+        drawn = now;
       }, close,
       ...(spatial && {world3D:() => world.world3D(active.sun ?? attachedSun), worldPages:world.worldPages})
     };
@@ -265,18 +304,20 @@ export async function openWingGame(host, project, options = {}) {
     adaptations.add(name);
     options.onAdaptation?.(name);
   }
-  let compact, world;
+  let compact, adapt, world;
   const game = await openSharedGame({
     width, height, clearColor:background, blendSpace:'linear', requires,
     create(services) {
+      const {publish,...media} = wingAssets(services,project.assets,mode === '3d');
       compact = wingVectors(services);
+      adapt = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
-      return run(host,services,project,world);
+      return run(host,services,project,world,media);
     }
   }, host, {
     ...options, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
-  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},capture(tick){return compact(game.capture(tick));}});
+  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},capture(tick){return adapt(compact(game.capture(tick)));}});
 }

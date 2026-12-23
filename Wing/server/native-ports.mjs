@@ -449,18 +449,8 @@ export async function createWingPorts(
       this.detail = options.detail;
     }
   }
-  const unavailableBrowser = () => {
-    throw unavailable('This Web API requires an explicit native adapter');
-  };
-  const kit = {
-    ...egret,
-    play,
-    play3d,
-    createBrowserAudio: audioClient,
-    createAudioListener3D: unavailableBrowser,
-    createPositionalAudio3D: unavailableBrowser,
-    createSharedWebGL2Host: unavailableBrowser
-  };
+  // The session says of every other name of the browser why a native game has none and what there is instead.
+  const kit = { ...egret, play, play3d, createBrowserAudio: audioClient };
   // A desktop host has a mouse and a keyboard instead of a touch screen, so
   // games choose their desktop presentation and picture quality there.
   const desk = host?.keyboardAndMouse === true;
@@ -540,7 +530,7 @@ export async function createWingPorts(
       error: record('error')
     }
   };
-  Object.assign(window, { window, parent: window, top: window, globalThis: window });
+  Object.assign(window, { window, self: window, parent: window, top: window, globalThis: window });
   const emit = (type, detail = {}) => {
     if (signal.aborted) return;
     if (type === 'tick') {

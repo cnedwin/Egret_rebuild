@@ -129,6 +129,18 @@ test('actual dependency graph identifies browser-only entries, including relativ
     error.code==='NATIVE_CAPABILITY_UNSUPPORTED' && error.report===report && /@egret\/engine\/play/.test(error.message));
 });
 
+test('the session alias alone reaches into the browser entries, and only for the modules it names', () => {
+  const root='C:/kit', edge=(original,file)=>({original,path:root+'/packages/engine/dist/web/'+file,kind:'import-statement'});
+  const report=(importer,edges)=>analyzeGameCapabilities({target:'ios',workspaceRoot:root,projectRoot:'C:/game',
+    metafile:{inputs:{[importer]:{imports:edges}}}}).unsupportedImports.map(finding=>finding.resolved);
+  const alias=root+'/runtime-sdk/project/native-play3d-session.mjs', web='workspace/packages/engine/dist/web/';
+  const named=['play.js','skin.js','kit.js','screen.js','gamepad.js','world3d/OrbitControls3D.js'].map(file=>edge('../../packages/engine/dist/web/'+file,file));
+  assert.deepEqual(report(alias,named),[]);
+  assert.deepEqual(report(alias,[edge('../../packages/engine/dist/web/webgl2.js','webgl2.js')]),[web+'webgl2.js']);
+  // A game that takes the skin UI from its browser entry is told of the shared definition instead.
+  assert.deepEqual(report('C:/game/main.mjs',[edge('@egret/engine/web/skin','skin.js')]),[web+'skin.js']);
+});
+
 test('reports unsupported declarations without treating optional warnings as proof', () => {
   const metafile={inputs:{'game/main.mjs':{imports:[{original:'./egret2d.mjs',path:'game/egret2d.mjs',kind:'import-statement'}]}}};
   const warning=analyzeGameCapabilities({target:'ios',required:['storage'],metafile});
