@@ -351,6 +351,8 @@ const QUERIES = [
   ['RSDK iOS 原生打包', 'rsdk-portable'],
   ['PNG caBX', 'picture-decode'],
   ['PNG 加载失败', 'picture-decode'],
+  ['a palette PNG of the old game does not load', 'picture-decode'],
+  ['旧游戏的调色板图片加载不了', 'picture-decode'],
   ['game.loadTexture', 'picture-decode'],
   ['大地图分区加载', 'terrain-stream-tiles'],
   ['近远景切换', 'terrain-stream-tiles'],

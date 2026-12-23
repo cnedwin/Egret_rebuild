@@ -55,9 +55,13 @@ game.loop.start();
 | 帧循环 | `game.loop` | `createBrowserFrameLoop`，见[帧循环](frame-loop.md) |
 | 面板（如果要求） | `game.stats` | `createBrowserStatsPanel`，见下文 |
 
-`await game.loadTexture(url)` 加载图片并给出其纹理的租约，可用于 `new Bitmap(lease)` 或 `graphics.beginBitmapFill(lease)`；租约属于 `game.scope`，同一地址加载两次得到同一张纹理。PNG 使用严格解码器；其他识别为浏览器图片的格式（JPEG、WebP、GIF、AVIF）采用浏览器解码。上述格式之外的源素材请使用[内容构建](content-build-pipeline.md)。`game.host` 是 Host，可读取它的状态。
+`await game.loadTexture(url)` 加载图片并给出其纹理的租约，可用于 `new Bitmap(lease)` 或 `graphics.beginBitmapFill(lease)`；租约属于 `game.scope`，同一地址加载两次得到同一张纹理。图片是什么格式看字节，不看文件名：PNG 见下文；JPEG、WebP、GIF 和 AVIF 由浏览器解码；KTX2 需要 [`ktx2` 选项](compressed-textures-2d.md)。上述格式之外的源素材请使用[内容构建](content-build-pipeline.md)。`game.host` 是 Host，可读取它的状态。
 
-**带内容凭证的 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 支持在首个 `IDAT` 前含一个非空 `caBX` 块的非交错 PNG，限每通道 8 位的 RGB 或 RGBA 图像。游戏会核对每个块的 CRC，仅从内存副本中移除 `caBX`，再交给[严格 PNG 解码器](浏览器PNG纹理Provider契约.md)。8 MiB 和 1,024 个块的上限均按原文件计算。加载图片不会修改原文件，也不会验证内容凭证。
+**各种 PNG。** `game.loadTexture(url)` 和 [Play](play.md) 的 `game.image(url)` 能显示任何完好的 PNG：带调色板的、灰度的或彩色的、指定了一种透明色的、每通道 1 到 16 位的、隔行的，以及带色彩配置、文字、内容凭证（`caBX`）或其他块的。颜色与同一浏览器里 `<img>` 显示的相同，因此白鹭 5 游戏的美术保持原样。动图 PNG 只显示第一帧。加载图片不会验证内容凭证。
+
+不带这些块的 8 位 RGB 和 RGBA 走[严格 PNG 解码](浏览器PNG纹理Provider契约.md)，校验和由浏览器核对；其余的由浏览器解码。过大的 PNG 在解码之前就以 `WEB_PNG_INPUT_LIMIT` 拒绝：文件超过 8 MiB 或 1,024 个块，或者文件头写明的图片任一边超过 4,096 像素、总数超过 4,194,304 像素。损坏的 PNG 也会拒绝：文件截断、结尾之后还有内容、缺少 `IHDR`、`IDAT` 或 `IEND`、校验和不对，以 `WEB_PNG_STRUCTURE_INVALID` 拒绝；由浏览器发现损坏时，以 `WEB_PNG_DECODE_FAILED` 拒绝。资源清单和直接调用的严格 provider 仍然只读 8 位 RGB 和 RGBA。
+
+2026-12-23，在 Mac 上的无头 Edge 159 中，游戏加载了白鹭 5 游戏的 13,707 张不同的 PNG，其中 12,526 张属于以前会被拒绝的种类。对照的是白鹭 5 做出的纹理，即把 `<img>` 预乘透明度后交给 WebGL：13,677 张完全相同；30 张带色彩配置或 gamma 的图，有些半透明像素相差 255 分之 1。`examples/play/verify-png-kinds.mjs` 用 22 种图在 WebGL2 和 WebGPU 上重复这一对照，并比较屏幕上的画面。没有在 Safari、Firefox 和手机上运行。
 
 **有界图片准入。** 单个游戏最多同时接纳四个不同的图片操作（网络读取、编码字节检查、解码及退休）。额外最多 256 个等待操作，按照 FIFO 次序进入，不提前发出网络请求或占用已解码图片额度。所属资源取得操作取消时，尚在等待的操作会被移除；游戏 Scope 释放也取消剩余等待工作。进行中的操作取消后仍保留占用，直到其原始网络/解码工作实际结束，不能因取消提前退还原生工作额度。等待队列已满时，新请求的资源失败原因是 `WEB_PNG_JOB_LIMIT`（指出等待队列上限）。既有单图编码／解码限制、严格资源／manifest provider 的独立准入机制保持不变。普通头像组可直接 `await Promise.all(urls.map(url => game.loadTexture(url)))`，无需应用自己实现四并发节流，但仍受有限队列及资源限制约束。
 

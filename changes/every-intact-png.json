@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "A browser game shows any intact PNG",
+    "body": "`game.image` and `game.browser.loadTexture` took PNGs of 8-bit RGB and RGBA only, and refused the rest with `WEB_PNG_PROFILE_UNSUPPORTED`. They now show every intact PNG: with a palette, in greys, with one transparent colour, with 1 to 16 bits a channel, interlaced, and with a colour profile, text, content credentials or other chunks. Most of the art of Egret 5 games is of these kinds, and it keeps the colours it had there. An animated PNG shows its first frame.\n\nWhat was read strictly still is, and the browser decodes the others. A PNG over the limits is refused before it is decoded, by its header. A damaged one is refused as well, now with `WEB_PNG_STRUCTURE_INVALID` when a checksum is wrong, and never shown blank or half drawn. Resource manifests and `createBrowserTextureProvider` are as they were."
+  },
+  "zh": {
+    "title": "浏览器游戏能显示任何完好的 PNG",
+    "body": "`game.image` 和 `game.browser.loadTexture` 以前只收 8 位 RGB 和 RGBA 的 PNG，其他种类以 `WEB_PNG_PROFILE_UNSUPPORTED` 拒绝。现在任何完好的 PNG 都能显示：带调色板的、灰度的、指定了一种透明色的、每通道 1 到 16 位的、隔行的，以及带色彩配置、文字、内容凭证或其他块的。白鹭 5 游戏的美术大多属于这些种类，颜色与原来相同。动图 PNG 显示第一帧。\n\n以前严格读取的图片仍然严格读取，其他种类由浏览器解码。超过上限的 PNG 按文件头判断，在解码之前拒绝。损坏的 PNG 同样拒绝，不会显示成空白或只画一半；校验和不对时，现在的错误码是 `WEB_PNG_STRUCTURE_INVALID`。资源清单和 `createBrowserTextureProvider` 不变。"
+  },
+  "guide": [
+    "picture-decode"
+  ]
+}

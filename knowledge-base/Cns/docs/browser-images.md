@@ -6,10 +6,10 @@
 
 | 路线 | 接受 | 用途 |
 | --- | --- | --- |
-| `createBrowserTextureProvider` | 只接受 PNG，按固定选项读取，浏览器给不出这些选项时拒绝 | 锁定确切字节、要求处处一致的资源清单 |
+| `createBrowserTextureProvider` | 只接受 8 位 RGB 或 RGBA 的 PNG，按固定选项读取，浏览器给不出这些选项时拒绝 | 锁定确切字节、要求处处一致的资源清单 |
 | `decodeBrowserImage`、`textureFromCanvas`、`createBrowserImageTextureProvider` | PNG、JPEG、WebP、GIF 和 AVIF，浏览器能显示的都行；也接受游戏自己画的画布 | 其他所有情况：照片、压缩过的美术、代码画出来的图 |
 
-如果 PNG 内含 `caBX` 块，可以[在浏览器游戏中按 URL 加载图片](browser-game.md)。游戏可以在显示时略去该块。直接调用 `createBrowserTextureProvider` 或使用严格的资源清单纹理加载器时，仍会因该块返回 `WEB_PNG_PROFILE_UNSUPPORTED`。
+浏览器游戏按地址加载图片，这样可以加载[任何完好的 PNG](browser-game.md)：带调色板的、灰度的、每通道 16 位的、隔行的、带色彩配置或 `caBX` 块的。直接调用 `createBrowserTextureProvider`，或使用严格的资源清单纹理加载器时，这些种类会以 `WEB_PNG_PROFILE_UNSUPPORTED` 拒绝。
 
 **验证了什么、没验证什么。** 宽松路线在 Node 中用替身画布和解码器验证，包括退回到图片元素的路径。在无头 Chromium 中，它读取了画好的画布；用较小的 `maxPixels` 解码了该浏览器生成的 PNG、JPEG 和 WebP；把 5,000 × 1,000 的画布缩到 4,096 × 819；在移除 `createImageBitmap` 后经图片元素完成解码。没有在 Safari 和手机上运行。
 
@@ -69,7 +69,7 @@ const lease = await engine.assets.acquire(createAssetRef(picture, 'art/hall.webp
 
 ## 限制
 
-颜色按浏览器读回的结果。浏览器可能转换色彩配置，并在 Alpha 很低处对颜色取整，所以不同浏览器之间少数像素可能差一级。动图 GIF 和 WebP 只取第一帧。需要确切字节时用 PNG 路线。
+颜色按浏览器读回的结果。浏览器可能转换色彩配置，并在 Alpha 很低处对颜色取整，所以不同浏览器之间少数像素可能差一级。动图 PNG、GIF 和 WebP 只取第一帧。损坏的文件不一定会被拒绝：`createImageBitmap` 拒绝之后，接着尝试的 `<img>` 元素可能给出它读到的那一部分，或者一张空白图。需要确切字节时用 PNG 路线。
 
 ## WebP 图集页
 

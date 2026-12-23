@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/every-intact-png.json",
+      "originRole": "First-party bilingual changelog entry for the PNGs a browser game shows. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/play/verify-png-kinds.mjs",
+      "originRole": "First-party actual browser comparison of PNG pictures of every kind, made by the script, with the same files loaded and drawn through WebGL as an Egret 5 game does. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

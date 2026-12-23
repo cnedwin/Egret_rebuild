@@ -6,10 +6,10 @@ There are two routes from a picture to a `Texture`: the strict one in `@egret/en
 
 | Route | Takes | Use it for |
 | --- | --- | --- |
-| `createBrowserTextureProvider` | PNG only, read with exact options, refused when the browser does not give them | Manifests that pin exact bytes and must look the same everywhere |
+| `createBrowserTextureProvider` | PNG of 8-bit RGB or RGBA only, read with exact options, refused when the browser does not give them | Manifests that pin exact bytes and must look the same everywhere |
 | `decodeBrowserImage`, `textureFromCanvas`, `createBrowserImageTextureProvider` | PNG, JPEG, WebP, GIF and AVIF, whatever the browser can show; canvases the game painted | Everything else: photographs, compressed art, pictures drawn in code |
 
-For a PNG with an embedded `caBX` chunk, [load the picture by URL in a browser game](browser-game.md). The game can omit that chunk for display. Direct calls to `createBrowserTextureProvider` and the strict manifest texture provider still reject it with `WEB_PNG_PROFILE_UNSUPPORTED`.
+A browser game takes a picture by its address, and [any intact PNG](browser-game.md) that way: with a palette, in greys, with 16 bits a channel, interlaced, with a colour profile or with a `caBX` chunk. Direct calls to `createBrowserTextureProvider` and the strict manifest texture provider refuse those kinds with `WEB_PNG_PROFILE_UNSUPPORTED`.
 
 **What is checked and what is not.** The forgiving route is checked in Node with stand-in canvases and decoders, including the fallback to an image element. In headless Chromium it read a painted canvas, decoded PNG, JPEG and WebP made by that browser with a smaller `maxPixels`, scaled a 5,000 by 1,000 canvas to 4,096 by 819, and decoded through the image element with `createImageBitmap` removed. Safari and phones were not run.
 
@@ -69,7 +69,7 @@ Cancelling the acquisition after the bytes arrive stops before decoding. Releasi
 
 ## Limits
 
-Colours are read back as the browser gives them. A browser may convert colour profiles and rounds colours where alpha is low, so two browsers can differ by a step in a few pixels. Animated GIF and WebP give their first frame. Use the PNG route where exact bytes matter.
+Colours are read back as the browser gives them. A browser may convert colour profiles and rounds colours where alpha is low, so two browsers can differ by a step in a few pixels. Animated PNG, GIF and WebP give their first frame. A damaged file is not always refused: where `createImageBitmap` refuses it, the `<img>` element that is tried next may give the part it could read, or a blank picture. Use the PNG route where exact bytes matter.
 
 ## Atlas pages in WebP
 

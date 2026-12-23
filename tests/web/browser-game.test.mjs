@@ -395,8 +395,8 @@ test('opt-in static GPU background remains cached while normal stage geometry ch
   }
 });
 
-// Original 2 x 1 PNGs. Only the image admission and exact decoded input are under test.
-// The opaque caBX payload carries no credential assertion.
+// Original 2 x 1 PNGs. What a game does with a file is under test here: the decoders are the test's own, and
+// examples/play/verify-png-kinds.mjs shows real pictures in a browser. The caBX payload carries no credential assertion.
 function pngPart(type, data = Buffer.alloc(0)) {
   const chunk = Buffer.alloc(12 + data.length);
   chunk.writeUInt32BE(data.length);
@@ -407,36 +407,80 @@ function pngPart(type, data = Buffer.alloc(0)) {
 }
 
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex');
-const pngHeader = color => pngPart('IHDR', Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, color, 0, 0, 0]));
+const pngHeader = (color, { width = 2, height = 1, depth = 8, interlace = 0 } = {}) => {
+  const data = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, depth, color, 0, 0, interlace]);
+  data.writeUInt32BE(width);
+  data.writeUInt32BE(height, 4);
+  return pngPart('IHDR', data);
+};
 const pngData = color =>
   pngPart('IDAT', deflateSync(Buffer.from(color === 2 ? [0, 255, 0, 0, 0, 255, 0] : [0, 255, 0, 0, 255, 0, 0, 0, 0])));
 const manifest = pngPart('caBX', Buffer.from('sample'));
 const srgb = pngPart('sRGB', Buffer.of(0));
+const palette = [pngPart('PLTE', Buffer.from([255, 0, 0, 0, 255, 0])), pngPart('tRNS', Buffer.of(255, 9))];
 const pngEnd = pngPart('IEND');
 const picture = (color, ...before) =>
   Buffer.concat([pngSignature, pngHeader(color), ...before, pngData(color), pngEnd]);
+const pictureOf = (color, header, ...before) =>
+  Buffer.concat([pngSignature, pngHeader(color, header), ...before, pngData(color), pngEnd]);
 
 test('the strict provider still refuses a PNG with a caBX chunk before decode', async () => {
   await runProvider(createBrowserTextureProvider, async (_provider, fixture) => {
     fixture.bytes = picture(6, srgb);
     await fixture.load();
-    fixture.bytes = picture(6, srgb, manifest);
-    await assert.rejects(fixture.load(), coded('WEB_PNG_PROFILE_UNSUPPORTED'));
+    for (const other of [picture(6, srgb, manifest), picture(3, ...palette)]) {
+      fixture.bytes = other;
+      await assert.rejects(fixture.load(), coded('WEB_PNG_PROFILE_UNSUPPORTED'));
+    }
     assert.equal(fixture.decodeCalls.length, 1);
   });
 });
 
-test('game textures omit only one intact pre-image caBX and charge the complete PNG', async t => {
-  const fixture = controlledFixture();
+/**
+ * A game whose pictures come from a loopback server, on a page with two decoders of the test's own: `strict` is asked
+ * by the strict PNG provider, and `browser` records what is left to the browser and gives `browser.decode()`.
+ */
+async function pictureGame(t) {
+  const strict = controlledFixture();
   const doc = page().document;
   const createElement = doc.createElement;
-  doc.createElement = name => (name === 'canvas' ? fixture.makeCanvas() : createElement(name));
+  const elements = [];
+  doc.createElement = name => {
+    elements.push(name);
+    return name === 'canvas' ? strict.makeCanvas() : createElement(name);
+  };
+  const browser = {
+    calls: [],
+    bitmaps: [],
+    drawn: [],
+    pixels: new Uint8ClampedArray([9, 8, 7, 255, 6, 5, 4, 3]),
+    async decode() {
+      const bitmap = { width: 2, height: 1, closed: 0, close: () => bitmap.closed++ };
+      browser.bitmaps.push(bitmap);
+      return bitmap;
+    }
+  };
   const globals = {
     document: doc,
-    window: { document: doc, createImageBitmap: fixture.ports.decode.bind(fixture.ports) },
+    window: { document: doc, createImageBitmap: strict.ports.decode.bind(strict.ports) },
     ImageBitmap: class {
       close() {
         this.closed++;
+      }
+    },
+    createImageBitmap(...args) {
+      browser.calls.push(args);
+      return browser.decode();
+    },
+    OffscreenCanvas: class {
+      constructor(width, height) {
+        Object.assign(this, { width, height });
+      }
+      getContext() {
+        return {
+          drawImage: (...args) => browser.drawn.push(args),
+          getImageData: () => ({ data: browser.pixels })
+        };
       }
     }
   };
@@ -447,18 +491,11 @@ test('game textures omit only one intact pre-image caBX and charge the complete 
     );
     Object.defineProperty(globalThis, name, { configurable: true, value });
   }
-
-  // Each request reads a distinct resource except for the two concurrent acquisitions below.
   const { createServer } = await import('node:http');
   let payload,
     sequence = 0;
   const server = createServer((_request, response) => response.end(payload));
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => {
-    server.closeAllConnections();
-    return new Promise(resolve => server.close(resolve));
-  });
-  const address = () => 'http://127.0.0.1:' + server.address().port + '/pixels.bin?' + ++sequence;
   const { canvas } = glPorts();
   canvas.getBoundingClientRect = () => ({ width: 128, height: 64 });
   const game = await createBrowserGame({
@@ -470,66 +507,157 @@ test('game textures omit only one intact pre-image caBX and charge the complete 
     pointer: false,
     keyboard: false
   });
-  try {
-    const accepted = async (bytes, expected) => {
-      const url = address();
+  t.after(async () => {
+    await game.dispose();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  });
+  return {
+    game,
+    strict,
+    browser,
+    elements,
+    /** Serves the bytes at an address of their own. */
+    at(bytes) {
       payload = bytes;
-      const count = fixture.decodeCalls.length;
-      const [first, second] = await Promise.all([game.loadTexture(url), game.loadTexture(url)]);
-      assert.equal(first.value, second.value);
-      assert.equal(fixture.decodeCalls.length, count + 1);
-      assert.deepEqual(Buffer.from(await fixture.decodeCalls.at(-1).blob.arrayBuffer()), expected);
-      assert.equal(fixture.bitmaps.at(-1).closed, 1);
-      assert.deepEqual(fixture.canvases.at(-1).resets, ['width', 'height']);
-    };
-    const refused = async (bytes, code = 'WEB_PNG_PROFILE_UNSUPPORTED') => {
-      payload = bytes;
-      const count = fixture.decodeCalls.length;
-      await assert.rejects(game.loadTexture(address()), error => {
+      return 'http://127.0.0.1:' + server.address().port + '/pixels.bin?' + ++sequence;
+    },
+    /** The bytes are refused with this code, before either decoder is asked unless `decoded` says otherwise. */
+    async refused(bytes, code, decoded = 0) {
+      const asked = strict.decodeCalls.length + browser.calls.length;
+      let cause;
+      await assert.rejects(game.loadTexture(this.at(bytes)), error => {
         assert.equal(error.code, 'ASSET_LOAD_FAILED');
-        assert.equal(error.cause?.code, code);
+        cause = error.cause;
+        assert.equal(cause?.code, code);
         return true;
       });
-      assert.equal(fixture.decodeCalls.length, count);
-    };
-    await accepted(picture(2, manifest, srgb), picture(2, srgb));
-    await accepted(picture(6, srgb, manifest), picture(6, srgb));
-    await accepted(picture(6), picture(6));
-
-    const badCrc = chunk => {
-      const bad = Buffer.from(chunk);
-      bad[bad.length - 1] ^= 1;
-      return bad;
-    };
-    const chunks = [pngHeader(6), manifest, srgb, pngData(6), pngEnd];
-    for (const target of chunks) {
-      await refused(Buffer.concat([pngSignature, ...chunks.map(chunk => (chunk === target ? badCrc(chunk) : chunk))]));
+      assert.equal(strict.decodeCalls.length + browser.calls.length, asked + decoded);
+      return cause;
     }
-    await refused(picture(6, pngPart('caBX')));
-    await refused(picture(6, manifest, manifest));
-    await refused(picture(0, manifest));
-    await refused(picture(6, manifest, pngPart('vpAg')));
-    await refused(picture(6, srgb, manifest, srgb), 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(picture(6, manifest, pngPart('sRGB', Buffer.of(4))));
-    await refused(Buffer.concat([pngSignature, pngHeader(6), pngData(6), manifest, pngEnd]));
-    await refused(picture(6, pngPart('IDAT'), manifest), 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(Buffer.concat([pngSignature, manifest, picture(6).subarray(8)]), 'WEB_PNG_STRUCTURE_INVALID');
-    const brokenSignature = picture(6, manifest);
-    brokenSignature[7] ^= 1;
-    await refused(brokenSignature, 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(picture(6, manifest).subarray(0, -1), 'WEB_PNG_STRUCTURE_INVALID');
-    await refused(Buffer.concat([picture(6, manifest), Buffer.of(0)]), 'WEB_PNG_STRUCTURE_INVALID');
+  };
+}
 
-    const empty = pngPart('IDAT');
-    const padding = Array(1020).fill(empty);
-    await accepted(picture(6, manifest, ...padding), picture(6, ...padding));
-    await refused(picture(6, manifest, ...padding, empty), 'WEB_PNG_INPUT_LIMIT');
-    const room = 8 * 1024 * 1024 - picture(6).length - 12;
-    await accepted(picture(6, pngPart('caBX', Buffer.alloc(room))), picture(6));
-    await refused(picture(6, pngPart('caBX', Buffer.alloc(room + 1))), 'WEB_PNG_INPUT_LIMIT');
-  } finally {
-    await game.dispose();
+test('a game reads 8-bit RGB and RGBA strictly and leaves every other intact PNG to the browser, as it is', async t => {
+  const { game, strict, browser, at } = await pictureGame(t);
+  const load = async bytes => {
+    const url = at(bytes);
+    const [first, second] = await Promise.all([game.loadTexture(url), game.loadTexture(url)]);
+    assert.equal(first.value, second.value);
+    return first.value;
+  };
+  for (const bytes of [picture(6), picture(2, srgb), picture(6, srgb, pngPart('gAMA', Buffer.of(0, 0, 177, 143)))]) {
+    const asked = strict.decodeCalls.length;
+    await load(bytes);
+    assert.equal(strict.decodeCalls.length, asked + 1);
+    assert.deepEqual(Buffer.from(await strict.decodeCalls.at(-1).blob.arrayBuffer()), bytes);
+    assert.equal(strict.bitmaps.at(-1).closed, 1);
+    assert.deepEqual(strict.canvases.at(-1).resets, ['width', 'height']);
   }
+  assert.equal(browser.calls.length, 0);
+
+  const read = strict.decodeCalls.length,
+    late = Buffer.concat([pngSignature, pngHeader(6), pngData(6), manifest, pngEnd]),
+    empty = Array(1020).fill(pngPart('IDAT')),
+    // 8 MiB with its caBX chunk.
+    room = Buffer.alloc(8 * 1024 * 1024 - picture(6).length - 12);
+  for (const bytes of [
+    ...[1, 2, 4, 8].map(depth => pictureOf(3, { depth }, ...palette)),
+    pictureOf(3, { interlace: 1 }, ...palette),
+    ...[1, 2, 4, 8, 16].map(depth => pictureOf(0, { depth })),
+    ...[2, 4, 6].map(color => pictureOf(color, { depth: 16 })),
+    pictureOf(4, {}),
+    pictureOf(6, { interlace: 1 }),
+    picture(2, pngPart('tRNS', Buffer.alloc(6))),
+    picture(6, pngPart('iCCP', Buffer.from('p'))),
+    picture(6, pngPart('gAMA', Buffer.of(0, 0, 177, 143))),
+    picture(6, srgb, pngPart('gAMA', Buffer.of(0, 1, 134, 160))),
+    picture(6, pngPart('sRGB', Buffer.of(4))),
+    picture(6, pngPart('tEXt', Buffer.from('a')), pngPart('iTXt', Buffer.from('b')), pngPart('pHYs', Buffer.alloc(9))),
+    picture(6, pngPart('acTL', Buffer.alloc(8))),
+    picture(2, manifest, srgb),
+    picture(6, srgb, manifest, manifest),
+    picture(6, pngPart('caBX')),
+    late,
+    picture(6, manifest, ...empty),
+    picture(6, pngPart('caBX', room))
+  ]) {
+    const asked = browser.calls.length;
+    const texture = await load(bytes);
+    assert.equal(browser.calls.length, asked + 1);
+    const call = browser.calls.at(-1);
+    assert.equal(
+      call.length,
+      1,
+      'no option of decoding: the browser turns an embedded profile into sRGB, as it does for an <img>'
+    );
+    assert.ok(Buffer.from(await call[0].arrayBuffer()).equals(bytes));
+    assert.deepEqual(browser.drawn.at(-1), [browser.bitmaps.at(-1), 0, 0, 2, 1]);
+    assert.deepEqual([...egret.copyImageData2DPixels(texture.imageData)], [...browser.pixels]);
+    assert.equal(browser.bitmaps.at(-1).closed, 1);
+  }
+  assert.equal(strict.decodeCalls.length, read);
+});
+
+test('a game refuses a damaged PNG of any kind, and one too large by its header, before a decoder sees it', async t => {
+  const pictures = await pictureGame(t);
+  const bad = 'WEB_PNG_STRUCTURE_INVALID';
+  const flipped = chunk => {
+    const copy = Buffer.from(chunk);
+    copy[copy.length - 1] ^= 1;
+    return copy;
+  };
+  for (const chunks of [
+    [pngHeader(6), manifest, srgb, pngData(6), pngEnd],
+    [pngHeader(3), ...palette, pngPart('tEXt', Buffer.from('a')), pngData(3), pngEnd]
+  ]) {
+    const whole = Buffer.concat([pngSignature, ...chunks]);
+    for (const target of chunks)
+      await pictures.refused(Buffer.concat([pngSignature, ...chunks.map(c => (c === target ? flipped(c) : c))]), bad);
+    for (const target of [chunks[0], chunks.at(-2), chunks.at(-1)])
+      await pictures.refused(Buffer.concat([pngSignature, ...chunks.filter(c => c !== target)]), bad);
+    for (const end of [-1, -13, 40]) await pictures.refused(whole.subarray(0, end), bad);
+    await pictures.refused(Buffer.concat([whole, Buffer.of(0)]), bad);
+    const signature = Buffer.from(whole);
+    signature[7] ^= 1;
+    await pictures.refused(signature, bad);
+  }
+  await pictures.refused(picture(6, srgb, manifest, srgb), bad);
+  await pictures.refused(picture(6, pngPart('IDAT'), manifest), bad);
+
+  const limit = 'WEB_PNG_INPUT_LIMIT';
+  await pictures.refused(pictureOf(3, { width: 4097 }, ...palette), limit);
+  await pictures.refused(pictureOf(3, { width: 2049, height: 2048 }, ...palette), limit);
+  await pictures.refused(pictureOf(3, { width: 0x7fffffff, height: 0x7fffffff, depth: 1 }, ...palette), limit);
+  await pictures.refused(picture(6, manifest, ...Array(1021).fill(pngPart('IDAT'))), limit);
+  await pictures.refused(picture(6, pngPart('caBX', Buffer.alloc(8 * 1024 * 1024 - picture(6).length - 11))), limit);
+});
+
+test('a PNG the browser cannot decode is refused, and one that comes after its game has ended is let go', async t => {
+  const pictures = await pictureGame(t);
+  const { game, browser, elements } = pictures,
+    decode = browser.decode,
+    broken = new Error('no zlib stream');
+  browser.decode = async () => {
+    throw broken;
+  };
+  const cause = await pictures.refused(picture(3, ...palette), 'WEB_PNG_DECODE_FAILED', 1);
+  assert.equal(cause.cause, broken);
+  assert.ok(!elements.includes('img'), 'an <img> would show the picture blank, or half of it');
+
+  let open;
+  browser.decode = () => new Promise(resolve => (open = resolve));
+  const pending = game.loadTexture(pictures.at(picture(3, ...palette)));
+  const outcome = pending.then(
+    () => assert.fail('the game has ended'),
+    error => error
+  );
+  await until(() => open !== undefined);
+  const disposed = game.dispose();
+  open(await decode());
+  await disposed;
+  assert.ok(await outcome);
+  assert.equal(browser.bitmaps.at(-1).closed, 1);
 });
 
 test('game image jobs wait in a bounded FIFO and canceled waiting work does not reach the transport', async t => {

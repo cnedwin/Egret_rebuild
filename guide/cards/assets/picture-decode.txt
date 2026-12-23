@@ -1,21 +1,28 @@
 ---
 id: picture-decode
-title: Diagnose PNG credentials, WebP covers and interrupted loads
+title: "Pictures that do not load: PNG kinds, damaged files and WebP covers"
 applies: [play, web]
-triggers: ["game.image","game.loadTexture","PNG caBX","PNG 加载失败","内容凭证","webp cover","webp 加载","封面解码","图片解码失败","图片加载取消"]
+triggers: ["game.image", "game.loadTexture", "PNG caBX", "palette PNG", "indexed PNG", "PNG-8", "pngquant", "WEB_PNG_PROFILE_UNSUPPORTED", "WEB_PNG_STRUCTURE_INVALID", "WEB_PNG_INPUT_LIMIT", "PNG 加载失败", "调色板", "内容凭证", "webp cover", "webp 加载", "封面解码", "图片解码失败", "图片加载取消"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 60, commit: 6a01409771121aae443c6c4211cb5f18e46acb8d, pin: 6a01409771121aae443c6c4211cb5f18e46acb8d }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/resources/BrowserTextureProvider.ts, line: 240, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/browser-game.md, line: 60, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/play.md, line: 307, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
-engine: 6a01409771121aae443c6c4211cb5f18e46acb8d
+engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
 ---
 
-# Diagnose PNG credentials, WebP covers and interrupted loads
+# Pictures that do not load: PNG kinds, damaged files and WebP covers
 
-Use `await game.image(url, options)` for a browser picture. Inspect response bytes, size and decoder support before changing the extension. Limit concurrent work and expose a retry for unsupported or failed responses.
+Use `await game.image(url, options)` for a browser picture. When it fails, read `error.cause.code`, then the size and the first bytes of the response, before you rename or convert the file. Limit concurrent work and offer a retry.
 
-For browser game URL textures in 7.2.6, game.loadTexture and Play's game.image accept one nonempty caBX chunk before the first IDAT in a non-interlaced 8-bit RGB or RGBA PNG. Every CRC must pass. The original still counts toward 8 MiB and 1,024 chunks. This displays pixels without authenticating credentials. The strict PNG provider and resource manifest path still reject this chunk. For those paths or 7.2.5, keep the original and export a separate compatible copy. Compare decoded pixels and update the copy's manifest digest.
+**Which PNGs.** Engines after 7.4.0 show any intact PNG through `game.image` and `game.browser.loadTexture`: with a palette, in greys, with 16 bits a channel, interlaced, with a colour profile, text or a `caBX` chunk. The art of an Egret 5 game, mostly palette PNGs, needs no conversion. An animated PNG shows its first frame. Up to 7.4.0 only 8-bit RGB and RGBA load, since 7.2.6 with one `caBX` before the picture data; the rest is refused with `WEB_PNG_PROFILE_UNSUPPORTED`. Move to a newer engine, or save such a file as a 32-bit PNG.
 
-**Replay.** Compare a valid PNG with duplicate caBX and bad-CRC controls. Only the valid PNG should load. Try a valid WebP, an HTML error body and cancellation during setup. Relaunch and check exactly one valid image appears, with no late result from the old game.
+- `WEB_PNG_INPUT_LIMIT`: more than 8 MiB, 1,024 chunks, 4,096 pixels on an edge or 4,194,304 in all. Make the picture smaller.
+- `WEB_PNG_STRUCTURE_INVALID`: a damaged PNG, or no picture at all, as an HTML error page. Fetch or export it again.
+- `WEB_PNG_DECODE_FAILED`: the browser could not read the picture data.
 
-先核对版本、加载入口和图片内容。7.2.6 的浏览器游戏网址加载可显示非交错的 8 位 RGB 或 RGBA PNG。首个 IDAT 前仅允许一个非空 caBX，所有块的 CRC 都须通过，加载不会验证凭证真伪。严格解码路径请保留原图，另存兼容副本，核对像素并更新摘要。关闭后重试不能挂回旧图片。
+Resource manifests, `createBrowserTextureProvider` and the content build still take 8-bit RGB and RGBA only. For those keep the original, export a compatible copy, compare the pixels and update the copy's digest. Loading a picture never verifies its credentials.
+
+**Replay.** Load a palette PNG, a WebP, a PNG cut in half and an HTML error body, and cancel one load during setup. The first two show and the next two give their codes. Relaunch and check that exactly one picture appears, with no late result from the old game.
+
+先看 `error.cause.code`，再看返回内容的大小和开头的字节。7.4.0 之后的引擎按地址加载时能显示任何完好的 PNG，白鹭 5 的调色板图不用转换；到 7.4.0 为止只收 8 位 RGB 和 RGBA。资源清单和内容构建仍然只收这两种，请保留原图，另存兼容副本，核对像素并更新摘要。加载不会验证凭证真伪。
