@@ -9,6 +9,17 @@ const LAST_EDGE = 2048;
 /** Frames a sheet stays on the device after it was last used. */
 const IDLE_FRAMES = 300;
 
+/** The pixels of one part. A sheet holds all parts of a frame, and one that is kept must not keep the others. */
+function partOf(bytes, wide, { x, y, width, height }) {
+  if (width === wide && bytes.length === width * height * 4) return bytes;
+  const own = new Uint8Array(width * height * 4);
+  for (let row = 0; row < height; row++) {
+    const from = ((y + row) * wide + x) * 4;
+    own.set(bytes.subarray(from, from + width * 4), row * width * 4);
+  }
+  return own;
+}
+
 export function createReadback(context) {
   let sheets = [],
     direct = [],
@@ -60,8 +71,8 @@ export function createReadback(context) {
 
   return {
     /**
-     * Copies a rectangle of the bound framebuffer, given from its lower left corner. `into` is told where its pixels
-     * are once the frame is read: `bytes`, the `stride` of a row in pixels and the `first` pixel, rows from the bottom.
+     * Copies a rectangle of the bound framebuffer, given from its lower left corner. `into` gets its pixels as `bytes`
+     * once the frame is read, rows from the bottom.
      */
     copy(left, low, width, height, into) {
       let sheet = sheets.find(one => fit(one, width, height));
@@ -76,7 +87,7 @@ export function createReadback(context) {
       gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
       gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, sheet.x, sheet.y, left, low, width, height);
       gl.bindTexture(gl.TEXTURE_2D, bound);
-      sheet.parts.push({ into, x: sheet.x, y: sheet.y });
+      sheet.parts.push({ into, x: sheet.x, y: sheet.y, width, height });
       sheet.x += width;
       sheet.wide = Math.max(sheet.wide, sheet.x);
       sheet.row = Math.max(sheet.row, height);
@@ -106,19 +117,15 @@ export function createReadback(context) {
         used++;
         sheet.usedAt = frame;
         const bytes = read(sheet.framebuffer, sheet.wide, sheet.y + sheet.row);
-        for (const { into, x, y } of sheet.parts) {
-          into.bytes = bytes;
-          into.stride = sheet.wide;
-          into.first = y * sheet.wide + x;
-          latest.push(into);
+        for (const part of sheet.parts) {
+          part.into.bytes = partOf(bytes, sheet.wide, part);
+          latest.push(part.into);
         }
         sheet.parts = [];
         sheet.x = sheet.y = sheet.row = sheet.wide = 0;
       }
       for (const { framebuffer, width, height, into } of direct) {
         into.bytes = read(framebuffer, width, height);
-        into.stride = width;
-        into.first = 0;
         latest.push(into);
       }
       direct = [];

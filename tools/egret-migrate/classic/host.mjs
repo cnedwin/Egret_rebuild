@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCanvasSubtrees } from './canvas-subtree.mjs';
+import { deviceOf, drawnBy } from './device-cuts.mjs';
 import { createDrawList } from './draw-list.mjs';
 import { createDrawings, drawnOnDevice } from './drawings.mjs';
 import { createNodeSources } from './node-pictures.mjs';
-import { markForClassic } from './node-version.mjs';
+import { drawAsClassic } from './node-version.mjs';
 import { createPace } from './pace.mjs';
 import { createPages } from './pages.mjs';
 import { edgesOfCanvas } from './canvas-edges.mjs';
@@ -16,6 +17,8 @@ import { createSubtrees } from './subtree.mjs';
 
 /** What the pictures of one frame may take, below what the engine reads in a frame. */
 const FRAME_BYTES = 48 * 1024 * 1024;
+/** The engine draws no canvas of more pixels. A phone has as many on a page that does not tell it the page is for phones. */
+const MOST_PIXELS = 4096 * 4096;
 /** After this many frames, images left to the classic renderer are tried as pictures again. */
 const RELIEF_FRAMES = 900;
 /** Frames the classic renderer shows after one that Egret 7 could not draw. The next time it is twice as many. */
@@ -29,6 +32,14 @@ const MOST_DOUBLED = 4,
  */
 const MOST_CROWDED = 9,
   ROOMY_FRAMES = 60;
+/**
+ * A stage that stays as it is is drawn for this many frames more, as some browsers show the frame before the last one,
+ * and then once in so many frames, in case the browser lost its picture.
+ */
+const LAST_FRAMES = 3,
+  REFRESH_FRAMES = 60;
+/** A canvas keeps a size for this many frames before a new game is made for it. A phone turns in several steps. */
+const STEADY_FRAMES = 10;
 /** Bytes a frame must gain by an image or drawing that the classic renderer draws instead. */
 const LEAST_GAIN = 256 * 1024;
 
@@ -44,18 +55,26 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
     sys = egret.sys;
   const { WebGLRenderBuffer, CanvasRenderBuffer, WebGLRenderer } = web;
   const status = {
+    /** `loading`, `running`, `resizing` until the canvas keeps a new size, or `classic` where Egret 7 did not start. */
     state: 'loading',
     /** Which renderer the player sees now. */
     shown: 'classic',
     frames: 0,
     covered: 0,
+    /**
+     * How many of the covered frames each reason took: `loading`, `unsupported` where Egret 7 did not start,
+     * `canvas-size` over what it draws, `failed`, `pictures` over what one frame may hold, and `slow`.
+     */
+    reasons: {},
     /** How often the classic renderer took over because Egret 7 took too long. */
     rests: 0,
     behind: 0,
     errors: 0,
     calls: 0,
     passMs: 0,
-    showMs: 0
+    showMs: 0,
+    /** What Egret 7 draws with, once it runs. */
+    backend: null
   };
   let renderer, classicRender, stageBuffer, subtrees, images;
 
@@ -77,10 +96,12 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       this.surface = document.createElement('canvas');
       this.root = true;
       this.$painted = painted;
-      this.width = this.surface.width;
-      this.height = this.surface.height;
+      this.resize(this.surface.width, this.surface.height);
       this.$drawCalls = 0;
       this.$hidden = undefined;
+      // The canvas of Egret 7 is empty again once the browser has shown it. A page that saves a picture reads this.
+      this.surface.toDataURL = (...all) => this.toDataURL(...all);
+      this.surface.toBlob = (...all) => this.whole().toBlob(...all);
       const createCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height }),
         canvas = edgesOfCanvas(createCanvas),
         inBytes = !painted && typeof egret.WebGLUtils?.premultiplyTint === 'function',
@@ -104,9 +125,10 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       } else {
         subtrees = createSubtrees({ egret, renderer, stageBuffer: this, pages });
         recovery.watch(this.context, subtrees.pixelsOf);
+        drawnBy(deviceOf(this.context.context));
       }
       const heavy = new Set(),
-        pace = createPace(),
+        pace = createPace(() => this.$shown?.[0].frameRate),
         looked = new WeakSet();
       let relieved = 0,
         gained = 0;
@@ -164,6 +186,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         return some;
       };
       let owed = false,
+        asked = false,
         missed,
         ready = Promise.resolve(),
         covering = false,
@@ -174,7 +197,14 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         crowded = 0,
         good = 0,
         workMs = 0,
-        work = 0;
+        work = 0,
+        reason = 'loading',
+        warned = false,
+        /** The size of the last frame this game drew, and how many times it has shown what the stage looks like now. */
+        held,
+        still = 0,
+        /** The size a new game is made for, for how many frames the canvas has had it, and the end of the last game. */
+        renewal;
       /**
        * The project's own renderer shows the stage, on its canvas above this one: while Egret 7 loads, on a device
        * without WebGPU and WebGL 2, after a frame Egret 7 could not draw, and where it would take too long. The canvas
@@ -197,6 +227,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         covering = true;
         status.shown = 'classic';
         status.covered++;
+        status.reasons[reason] = (status.reasons[reason] ?? 0) + 1;
         return this.classicFrame(root, matrix);
       };
       const uncover = () => {
@@ -206,12 +237,25 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         this.surface.style.opacity = opacity;
         this.classic().surface.remove();
       };
+      const isTooLarge = () => {
+        if (this.width * this.height <= MOST_PIXELS) return false;
+        if (!warned) {
+          warned = true;
+          console.warn(
+            `[egret7] The canvas of ${this.width} x ${this.height} pixels is larger than Egret 7 draws, so the classic ` +
+              'renderer goes on. A page for phones needs a viewport tag.'
+          );
+        }
+        return true;
+      };
       const giveUpFrame = () => {
+        reason = 'failed';
         coverFrames = COVER_FRAMES * 2 ** Math.min(failures++, MOST_DOUBLED);
         good = 0;
         cover(...this.$shown);
       };
       const leaveOut = () => {
+        reason = 'pictures';
         coverFrames = 2 ** Math.min(crowded++, MOST_CROWDED) - 1;
         good = 0;
         cover(...this.$shown);
@@ -225,7 +269,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         pages.begin();
         subtrees.look.begin();
         try {
-          pass(root, matrix, this.width, this.height);
+          pass(root, matrix, this.width, this.height, this.wide, this.high);
         } finally {
           changed = subtrees.look.end();
         }
@@ -236,25 +280,39 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           }
         pace.looked(performance.now() - from, changed);
       };
+      const isHeld = size => size?.width === this.width && size.height === this.height;
       const show = () => {
         const from = performance.now();
         let drawn = false;
-        scene.show(list, this.height);
+        if (scene.show(list) || covering || !isHeld(held)) still = 0;
         owed = false;
         try {
-          if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) {
+          if (still > LAST_FRAMES && still % REFRESH_FRAMES > 0) drawn = true;
+          else if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) {
             status.frames++;
             drawn = true;
+            held = { width: this.width, height: this.height };
             if (missed === undefined) uncover();
-            if (++good >= GOOD_FRAMES) failures = 0;
-            if (good >= ROOMY_FRAMES) crowded = 0;
           } else giveUpFrame();
+          if (drawn) {
+            still++;
+            if (++good >= GOOD_FRAMES) failures = 0;
+          }
+          if (good >= ROOMY_FRAMES) crowded = 0;
         } catch (cause) {
-          if (!isBehind(cause)) throw cause;
-          // The next frame of the classic ticker takes its place, or this one is drawn again if none comes.
-          owed = true;
-          status.behind++;
-          requestAnimationFrame(again);
+          if (isBehind(cause)) {
+            // The next frame of the classic ticker takes its place, or this one is drawn again if none comes.
+            owed = true;
+            status.behind++;
+            if (!asked) {
+              asked = true;
+              requestAnimationFrame(() => {
+                asked = false;
+                again();
+              });
+            }
+          } else if (held !== undefined && !isHeld(held)) return renew();
+          else throw cause;
         }
         drawings.rest();
         pages.sweep();
@@ -264,7 +322,25 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         if (pace.resting) status.rests++;
       };
       const again = () => {
-        if (owed && !busy) show();
+        if (!owed || busy) return;
+        try {
+          show();
+        } catch (cause) {
+          report(cause);
+          giveUpFrame();
+        }
+      };
+      /**
+       * In a WebKit browser the engine keeps the canvas as large as in its first frame and draws no other, while the
+       * classic modules give it the size of the window. So a game of that size takes the place of the last one.
+       */
+      const renew = () => {
+        renewal = { frames: 0, ended: game.dispose().catch(report) };
+        game = scene = held = undefined;
+        status.state = 'resizing';
+        reason = 'loading';
+        pages.clear();
+        cover(...this.$shown);
       };
       /** Settles once what was last drawn has been given to the device. For tools that compare frames. */
       this.flush = async () => {
@@ -283,12 +359,27 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       /** Draws the stage. Pages for new pictures are ready before the browser shows the frame. */
       this.draw = (root, matrix) => {
         this.$shown = [root, matrix];
+        if (renewal !== undefined) {
+          if (!isHeld(renewal)) renewal = { ...renewal, width: this.width, height: this.height, frames: 0 };
+          else if (++renewal.frames >= STEADY_FRAMES && !isTooLarge()) {
+            status.state = 'loading';
+            renewal.ended.then(open);
+            renewal = undefined;
+          }
+        }
         if (game === undefined || coverFrames > 0) {
           coverFrames = Math.max(coverFrames - 1, 0);
           return (status.calls = cover(root, matrix));
         }
+        if (isTooLarge()) {
+          reason = 'canvas-size';
+          return (status.calls = cover(root, matrix));
+        }
         if (pace.resting && pace.due()) look(root, matrix);
-        if (pace.resting) return (status.calls = cover(root, matrix));
+        if (pace.resting) {
+          reason = 'slow';
+          return (status.calls = cover(root, matrix));
+        }
         if (busy) {
           // Asked twice in one turn of the page: the last state of the stage is drawn once the pages are ready.
           missed = [root, matrix];
@@ -301,10 +392,10 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           heavy.clear();
           gained = 0;
         }
-        status.calls = pass(root, matrix, this.width, this.height);
+        status.calls = pass(root, matrix, this.width, this.height, this.wide, this.high);
         let pictures = listed();
         for (let round = 0; round < 3 && relieve(pictures); round++) {
-          status.calls = pass(root, matrix, this.width, this.height);
+          status.calls = pass(root, matrix, this.width, this.height, this.wide, this.high);
           pictures = listed();
         }
         subtrees.finish();
@@ -341,13 +432,18 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         }
         return status.calls;
       };
-      status.list = list;
-      status.pages = pages.status;
-      status.subtrees = subtrees.status;
-      status.scene = () => scene?.status();
-      loadSdk()
-        .then(async loaded => {
-          const made = await loaded.createBrowserGame({
+      // For a look into the renderer. A page that prints or copies its status does not want megabytes of these.
+      Object.defineProperties(status, {
+        list: { value: list },
+        pages: { value: pages.status },
+        subtrees: { value: subtrees.status },
+        scene: { value: () => scene?.status() },
+        game: { get: () => game }
+      });
+      const open = async () => {
+        try {
+          sdk ??= await loadSdk();
+          const made = await sdk.createBrowserGame({
             canvas: this.surface,
             width: Math.max(1, this.width),
             height: Math.max(1, this.height),
@@ -360,18 +456,25 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
             autoStart: false,
             pointer: false,
             keyboard: false,
-            onError: report
+            onError: cause => {
+              if (held === undefined || isHeld(held)) report(cause);
+            }
           });
-          sdk = loaded;
           game = made;
           scene = createScene(sdk, game.stage, { rowsDown: game.backend === 'webgpu', inBytes });
           status.state = 'running';
-          status.game = game;
-        })
-        .catch(cause => {
+          status.backend = game.backend;
+        } catch (cause) {
           status.state = 'classic';
+          reason = 'unsupported';
           console.warn('[egret7] Egret 7 did not start, so the classic renderer goes on.', cause);
-        });
+        }
+      };
+      open();
+      const drawAnew = () => (still = 0);
+      for (const change of ['webglcontextlost', 'webglcontextrestored'])
+        this.surface.addEventListener(change, drawAnew);
+      document.addEventListener('visibilitychange', drawAnew);
     }
     get context() {
       return this.$painted ? this.classic().context : web.WebGLRenderContext.getInstance();
@@ -383,12 +486,18 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         undefined,
         true
       ));
-      if (hidden.width !== this.width || hidden.height !== this.height) hidden.resize(this.width, this.height);
+      if (hidden.width !== this.wide || hidden.height !== this.high) hidden.resize(this.wide, this.high);
       return hidden;
     }
+    /**
+     * A stage may be scaled to a part of a pixel, as Egret 5.2 does on most phones. A canvas has whole ones, and what the
+     * classic WebGL renderer draws gets as much narrower and lower. `wide` and `high` are what it reckons with.
+     */
     resize(width, height) {
       this.width = Math.max(1, Math.trunc(width) || 1);
       this.height = Math.max(1, Math.trunc(height) || 1);
+      this.wide = !this.$painted && width >= 1 ? width : this.width;
+      this.high = !this.$painted && height >= 1 ? height : this.height;
     }
     clear() {}
     onRenderFinish() {}
@@ -403,12 +512,17 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       hidden.onRenderFinish?.();
       return calls;
     }
-    getPixels(x, y, width = 1, height = 1) {
+    /** The canvas of the classic renderer with all the stage shows now. */
+    whole() {
       if (this.$shown !== undefined) this.classicFrame(...this.$shown);
+      return this.classic().surface;
+    }
+    getPixels(x, y, width = 1, height = 1) {
+      this.whole();
       return this.classic().getPixels(x, y, width, height);
     }
     toDataURL(type, quality) {
-      return (status.shown === 'classic' ? this.classic() : this).surface.toDataURL(type, quality);
+      return this.whole().toDataURL(type, quality);
     }
   }
 
@@ -444,12 +558,10 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       return calls;
     };
     made.renderText = function (node, ...rest) {
-      markForClassic(node);
-      return renderText.call(this, node, ...rest);
+      return drawAsClassic(node, () => renderText.call(this, node, ...rest));
     };
     made.renderGraphics = function (node, ...rest) {
-      markForClassic(node);
-      return renderGraphics.call(this, node, ...rest);
+      return drawAsClassic(node, () => renderGraphics.call(this, node, ...rest));
     };
     made.drawNodeToBuffer = function (node, buffer, ...rest) {
       drawNodeToBuffer.call(this, node, buffer, ...rest);

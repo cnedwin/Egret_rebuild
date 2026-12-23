@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Milliseconds of work in a frame that leave a phone too little time for the game itself. */
-const SLOW = 10;
+/** The part of a frame's time that Egret 7 may take. More leaves a phone too little for the game itself. */
+const SHARE = 0.6;
+/** Frame rates the time is reckoned for. A page that is busy for longer is slow to answer a touch. */
+const LEAST_RATE = 30,
+  MOST_RATE = 60;
 /** The classic renderer takes over after this many slow frames that took this many milliseconds more than that. */
 const FRAMES = 5,
   EXCESS = 200;
@@ -11,16 +14,16 @@ const LOOK = 30;
  * stage is looked at, and this many frames at the most.
  */
 const SOON = 600,
-  LONGEST = 480;
+  LONGEST = 3600;
 
 /**
  * Tells when the project's own renderer should show the stage because Egret 7 takes too long. A filter over the whole
  * stage in which something moves is read back from the classic renderer in every frame, and a large drawing that
  * changes is painted in every frame. On a phone that may take longer than a frame lasts, while the classic renderer
  * shows the same pixels straight from the graphics card. Now and then the stage is looked at without drawing it, and
- * once it is quiet Egret 7 goes on.
+ * once it is quiet Egret 7 goes on. `frameRate` gives the frames a second that the game asks for.
  */
-export function createPace() {
+export function createPace(frameRate = () => MOST_RATE) {
   let resting = false,
     slow = 0,
     excess = 0,
@@ -30,6 +33,8 @@ export function createPace() {
     rest = LOOK,
     left = 0,
     seen = false;
+  /** Milliseconds a frame may take. */
+  const allowed = () => (SHARE * 1000) / Math.min(Math.max(frameRate() || MOST_RATE, LEAST_RATE), MOST_RATE);
 
   return {
     /** Whether the classic renderer shows the stage for now. */
@@ -38,10 +43,11 @@ export function createPace() {
     },
     /** Tells of a frame that Egret 7 showed: the milliseconds it took, and how many pixels were painted or read back. */
     took(ms, pixels) {
+      const most = allowed();
       since++;
-      excess = Math.max(excess + ms - SLOW, 0);
+      excess = Math.max(excess + ms - most, 0);
       if (excess === 0) slow = spent = count = 0;
-      if (ms <= SLOW) return;
+      if (ms <= most) return;
       slow++;
       spent += ms;
       count += pixels;
@@ -62,7 +68,7 @@ export function createPace() {
       seen = !seen;
       if (seen) return;
       // To show what was walked takes about as long again.
-      if (ms * 2 + (spent / Math.max(count, 1)) * pixels >= SLOW) left = LOOK;
+      if (ms * 2 + (spent / Math.max(count, 1)) * pixels >= allowed()) left = LOOK;
       else {
         resting = false;
         slow = excess = spent = count = since = 0;

@@ -65,7 +65,10 @@ export function createStills({ egret, renderer, pages, stage }) {
     return reach;
   }
 
-  /** Whether parts of a node lie over each other, so that half of its alpha is not half of its colour. */
+  /**
+   * Whether parts of a node lie over each other, so that half of its alpha is not half of its colour, and what it adds to
+   * the stage is more than what shows of it alone.
+   */
   function mixes(node) {
     if (node.type === GRAPHICS) return node.drawData.length > 1;
     if (node.stroke) return true;
@@ -73,10 +76,11 @@ export function createStills({ egret, renderer, pages, stage }) {
     return false;
   }
 
-  function paintOf(node, a, b, c, d, x, y, alpha, ox = 0, oy = 0) {
+  function paintOf(node, a, b, c, d, x, y, alpha, adds, ox = 0, oy = 0) {
     return (context, dx, dy) => {
       context.setTransform(a, b, c, d, x - ox * a - oy * c + dx, y - ox * b - oy * d + dy);
       context.globalAlpha = alpha;
+      if (adds) context.globalCompositeOperation = 'lighter';
       context.$offsetX = ox;
       context.$offsetY = oy;
       if (node.type === TEXT) renderer.renderText(node, context);
@@ -104,7 +108,7 @@ export function createStills({ egret, renderer, pages, stage }) {
   }
 
   /** A picture of what the stage shows of a node under a matrix. */
-  function paintInPlace(node, a, b, c, d, x, y, alpha, box, ox, oy, passing) {
+  function paintInPlace(node, a, b, c, d, x, y, alpha, adds, box, ox, oy, passing) {
     const shown = shownOf(box),
       { left, top, width, height } = shown;
     if (!(width > 0 && height > 0)) return undefined;
@@ -114,7 +118,7 @@ export function createStills({ egret, renderer, pages, stage }) {
       open: left === box.x0 && top === box.y0 && left + width === box.x1 && top + height === box.y1,
       source: createBoardSource(pages, {
         ...shown,
-        paint: paintOf(node, a, b, c, d, x, y, alpha, ox, oy),
+        paint: paintOf(node, a, b, c, d, x, y, alpha, adds, ox, oy),
         anywhere: true,
         passing
       })
@@ -122,13 +126,13 @@ export function createStills({ egret, renderer, pages, stage }) {
   }
 
   /** A picture of all of a node that moves, painted whole pixels away where it reaches past the edge of the stage. */
-  function paintOnTheWay(node, a, b, c, d, x, y, box) {
+  function paintOnTheWay(node, a, b, c, d, x, y, adds, box) {
     const width = box.x1 - box.x0,
       height = box.y1 - box.y0;
     if (width > stage.width || height > stage.height) return undefined;
     const left = Math.min(Math.max(box.x0, 0), stage.width - width),
       top = Math.min(Math.max(box.y0, 0), stage.height - height),
-      paint = paintOf(node, a, b, c, d, x + left - box.x0, y + top - box.y0, 1);
+      paint = paintOf(node, a, b, c, d, x + left - box.x0, y + top - box.y0, 1, adds);
     return {
       ...{ x, y, left: box.x0, top: box.y0, alpha: 1, open: true },
       source: createBoardSource(pages, { left, top, width, height, paint, anywhere: true })
@@ -143,10 +147,11 @@ export function createStills({ egret, renderer, pages, stage }) {
   /**
    * The picture of a node under a matrix, where its corner goes, and the alpha that is left to give it; `between` tells
    * that it lies between pixels. Without a `source` nothing shows. Undefined for what the device draws from a picture
-   * of the node at its own size. `ox, oy` is how far `x, y` lies from where the
-   * matrix starts: the canvas renderer moves the outline of a shape by it and leaves the colours of a gradient behind.
+   * of the node at its own size. `ox, oy` is how far `x, y` lies from where the matrix starts: the canvas renderer moves
+   * the outline of a shape by it and leaves the colours of a gradient behind. `adding` tells that the node is added to
+   * what is below it, as the canvas renderer adds each of its lines and fillings.
    */
-  return function still(node, a, b, c, d, x, y, alpha, ox, oy) {
+  return function still(node, a, b, c, d, x, y, alpha, ox, oy, adding = false) {
     if ((node.type !== TEXT && node.type !== GRAPHICS) || node.drawData.length === 0) return undefined;
     const { frame } = pages,
       version = versionOf(node),
@@ -161,7 +166,9 @@ export function createStills({ egret, renderer, pages, stage }) {
     }
     if (!kept.gradient) ox = oy = 0;
     const { rest, steady } = kept,
-      inside = alpha < 1 && mixes(node) ? alpha : 1;
+      layered = (alpha < 1 || adding) && mixes(node),
+      inside = layered ? alpha : 1,
+      adds = layered && adding;
     let { made } = kept;
     if (
       made !== undefined &&
@@ -172,7 +179,8 @@ export function createStills({ egret, renderer, pages, stage }) {
         made.d !== d ||
         made.ox !== ox ||
         made.oy !== oy ||
-        made.alpha !== inside)
+        made.alpha !== inside ||
+        made.adds !== adds)
     ) {
       drop(made);
       made = kept.made = undefined;
@@ -201,9 +209,9 @@ export function createStills({ egret, renderer, pages, stage }) {
       { width, height } = shownOf(box);
     if (!(width > 0 && height > 0)) return NOTHING;
     const start = () =>
-      (kept.made ??= { version, a, b, c, d, ox, oy, alpha: inside, pictures: [], passing: undefined });
+      (kept.made ??= { version, a, b, c, d, ox, oy, alpha: inside, adds, pictures: [], passing: undefined });
     if (rest || affords(width * height)) {
-      const fresh = paintInPlace(node, a, b, c, d, x, y, inside, box, ox, oy, !rest);
+      const fresh = paintInPlace(node, a, b, c, d, x, y, inside, adds, box, ox, oy, !rest);
       made = start();
       if (rest) {
         known?.source.forget();
@@ -219,7 +227,7 @@ export function createStills({ egret, renderer, pages, stage }) {
     if (!steady || ox !== 0 || oy !== 0 || inside < 1) return undefined;
     let mobile = known?.open ? known : undefined;
     if (mobile === undefined) {
-      mobile = paintOnTheWay(node, a, b, c, d, x, y, box);
+      mobile = paintOnTheWay(node, a, b, c, d, x, y, adds, box);
       if (mobile === undefined) return undefined;
       known?.source.forget();
       start().pictures[phase] = mobile;

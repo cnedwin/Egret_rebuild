@@ -69,12 +69,11 @@ function smallerCopy(createCanvas, image, left, top, wide, tall, width, height) 
 }
 
 /** Rows of premultiplied bytes, stored from the bottom up, written as straight RGBA into a page. */
-function writePremultiplied(target, pageWidth, picture, pixels) {
-  const { bytes, stride, first, height: rows } = pixels,
-    from = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4),
+function writePremultiplied(target, pageWidth, picture, { bytes, width, height }) {
+  const from = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4),
     into = new Uint32Array(target.buffer, target.byteOffset, target.byteLength / 4);
   for (let row = 0; row < picture.height; row++) {
-    let at = first + (rows - 1 - picture.top - row) * stride + picture.left;
+    let at = (height - 1 - picture.top - row) * width + picture.left;
     let to = (picture.y + row) * pageWidth + picture.x;
     for (let column = 0; column < picture.width; column++, at++, to++) {
       // Every device that runs a browser stores the lowest byte first: alpha is the highest.
@@ -289,8 +288,13 @@ export function createPagePainter(createCanvas, stage, onDevice) {
         continue;
       }
       if (picture.pixels !== undefined) {
-        writePremultiplied(bytes, page.width, picture, picture.pixels);
-        picture.pixels = undefined;
+        const { pixels } = picture;
+        writePremultiplied(bytes, page.width, picture, pixels);
+        // A game may keep thousands of things that were drawn once. Their pixels are on the page now.
+        if (!pixels.kept) {
+          picture.pixels = undefined;
+          if (--pixels.waiting === 0) pixels.bytes = undefined;
+        }
       }
       if (!picture.apart) extend(bytes, page.width, picture);
     }
@@ -331,11 +335,11 @@ export const openTo = (source, x0, y0, x1, y1) => ({
 });
 
 /**
- * Pixels read back from the classic renderer, as a source cut into pieces. `pixels` is told where they are once the
- * frame is read.
+ * Pixels read back from the classic renderer, as a source cut into pieces. `pixels` gets them once the frame is read,
+ * and holds them until all pieces are on pages, or for as long as the source is there if they are `kept`.
  */
-export function createPixelSource(width, height) {
-  const pixels = { bytes: undefined, stride: 0, first: 0, width, height },
+export function createPixelSource(width, height, kept = false) {
+  const pixels = { bytes: undefined, width, height, kept, waiting: 0 },
     pictures = [];
   for (let y = 0; y < height; y += PIECE)
     for (let x = 0; x < width; x += PIECE)
@@ -348,6 +352,7 @@ export function createPixelSource(width, height) {
         height: Math.min(PIECE, height - y),
         pixels
       });
+  pixels.waiting = pictures.length;
   return {
     width,
     height,

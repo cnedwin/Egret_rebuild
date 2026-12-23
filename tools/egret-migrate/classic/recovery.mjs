@@ -37,16 +37,11 @@ export function createRecovery({ egret }) {
   };
 
   /** Gives a render target the pixels that were last read of it. Both count their rows from the bottom. */
-  function fill(gl, target, { bytes, stride, first, width, height }) {
-    const pixels = new Uint8Array(width * height * 4);
-    for (let y = 0; y < height; y++) {
-      const from = (first + y * stride) * 4;
-      pixels.set(bytes.subarray(from, from + width * 4), y * width * 4);
-    }
+  function fill(gl, target, { bytes, width, height }) {
     gl.bindTexture(gl.TEXTURE_2D, target.texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
   }
 
   function restore(context, pixelsOf) {

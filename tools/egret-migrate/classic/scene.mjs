@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { PLACES, rowOf } from './device-cuts.mjs';
+import { PLACES } from './device-cuts.mjs';
 
 /** Gives a frame's draw list to Egret 7 as meshes, and leaves the ones that did not change as they are. */
 const MESH_VERTICES = 32768;
@@ -38,7 +38,8 @@ export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {
     materials = new Map(),
     level = new Uint8Array(rowsDown ? MESH_VERTICES : 0);
   let shown = 0,
-    rebuilt = 0;
+    rebuilt = 0,
+    altered = false;
 
   function material(blend, smooth) {
     const key = blend + (smooth ? '/linear' : '/nearest');
@@ -65,7 +66,7 @@ export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {
     });
   }
 
-  function fill(slot, list, first, last, page, wanted, vertices, indices, half) {
+  function fill(slot, list, first, last, page, wanted, vertices, indices) {
     let changed = slot.vertices !== vertices || slot.indices !== indices || slot.page !== page;
     if (slot.positions.length < vertices * 2) {
       const room = Math.max(64, vertices + (vertices >> 1));
@@ -97,7 +98,7 @@ export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {
       let at = draw.vertex * 4;
       for (let k = 0; k < draw.vertices; k++, at += 4, v++) {
         const x = points[at],
-          y = rowsDown ? (rowOf(points[at + 1], half) + level[k]) / PLACES : points[at + 1],
+          y = points[at + 1] + (rowsDown ? level[k] : 0) / PLACES,
           strength = round(alpha * covers[draw.vertex + k]),
           u = round((picture.x + points[at + 2]) / page.width),
           w = round((picture.y + points[at + 3]) / page.height);
@@ -146,16 +147,21 @@ export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {
     if (slot.material !== wanted) {
       slot.material = wanted;
       slot.mesh.sharedMaterial = wanted;
+      altered = true;
     }
-    if (!slot.mesh.visible) slot.mesh.visible = true;
+    if (!slot.mesh.visible) altered = slot.mesh.visible = true;
   }
 
   return {
-    /** Sets the meshes of a frame. Every page the list reads must be ready. */
-    show(list, height) {
+    /**
+     * Sets the meshes of a frame. Every page the list reads must be ready. Returns whether the frame looks other than
+     * the last one.
+     */
+    show(list) {
       let slot = 0,
         first = 0;
       rebuilt = 0;
+      altered = false;
       const { draws, length } = list;
       while (first < length) {
         const head = draws[first],
@@ -181,7 +187,7 @@ export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {
           last++;
         }
         const wanted = material(head.blend, head.smooth);
-        fill(slotOf(slot++), list, first, last, page, wanted, vertices, indices, height / 2);
+        fill(slotOf(slot++), list, first, last, page, wanted, vertices, indices);
         first = last;
       }
       for (let i = slot; i < shown; i++) {
@@ -191,8 +197,10 @@ export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {
         rest.mesh.visible = false;
         rest.page = undefined;
         rest.vertices = rest.indices = 0;
+        altered = true;
       }
       shown = slot;
+      return altered || rebuilt > 0;
     },
     status: () => ({ meshes: shown, rebuilt })
   };

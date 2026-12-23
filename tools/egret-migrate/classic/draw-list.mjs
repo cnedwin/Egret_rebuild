@@ -7,7 +7,8 @@ const JOINED_VERTICES = 16384;
 const CORNER = 5;
 
 /**
- * What one frame draws, in order: triangles in canvas pixels that each read one picture. Clips are applied here, on
+ * What one frame draws, in order: triangles that each read one picture. They are given where the classic renderer has
+ * them and kept where the device puts them, in pixels of the canvas. Clips are in such pixels and are applied here, on
  * the triangles, so that draws on both sides of a clip can still share a mesh. Texture coordinates are texels of the
  * picture; they become page coordinates once the picture has its place on a page. `covers` holds for each corner how
  * much of the alpha of its draw it has.
@@ -23,9 +24,18 @@ export function createDrawList() {
   // Scratch for one clipped polygon.
   let from = new Float64Array(64 * CORNER),
     to = new Float64Array(64 * CORNER);
-  // Half the size of the stage, and the corners of one outline that is cut at whole pixels, in places of the device.
+  // Where the corners of one mesh are on the device.
+  let placed = new Float64Array(256);
+  // Half the size the classic renderer reckons with, and half the size of the canvas.
   let halfWide = 1,
-    halfHigh = 1;
+    halfHigh = 1,
+    shownWide = 1,
+    shownHigh = 1;
+  // Where the classic shader has a corner put. The one of Egret 7 rounds in another way, and a pixel whose middle is
+  // next to a slanting edge would change over.
+  const across = x => columnOf(x, halfWide, shownWide) / PLACES,
+    down = y => rowOf(y, halfHigh, shownHigh) / PLACES;
+  // The corners of one outline that is cut at whole pixels, in places of the device.
   const cutter = createCutter(),
     column = new Float64Array(4),
     row = new Float64Array(4);
@@ -110,8 +120,8 @@ export function createDrawList() {
    */
   function drawInside(count, clip, picture, paint, smooth) {
     for (let i = 0; i < count; i++) {
-      column[i] = columnOf(from[i * CORNER], halfWide);
-      row[i] = rowOf(from[i * CORNER + 1], halfHigh);
+      column[i] = from[i * CORNER] * PLACES;
+      row[i] = from[i * CORNER + 1] * PLACES;
     }
     const last = count - 1,
       x1 = column[1] - column[0],
@@ -125,10 +135,10 @@ export function createDrawList() {
       const start = from[k],
         one = from[CORNER + k] - start,
         two = from[last * CORNER + k] - start,
-        across = (one * y2 - two * y1) / area,
-        down = (two * x1 - one * x2) / area;
+        byColumn = (one * y2 - two * y1) / area,
+        byRow = (two * x1 - one * x2) / area;
       for (let i = 0; i < left; i++)
-        to[i * CORNER + k] = start + (cutter.x[i] - column[0]) * across + (cutter.y[i] - row[0]) * down;
+        to[i * CORNER + k] = start + (cutter.x[i] - column[0]) * byColumn + (cutter.y[i] - row[0]) * byRow;
     }
     for (let i = 0; i < left; i++) {
       to[i * CORNER] = cutter.x[i] / PLACES;
@@ -137,7 +147,7 @@ export function createDrawList() {
     const swap = from;
     from = to;
     to = swap;
-    fan(left, picture, paint, smooth);
+    fill(left, cutter.order, picture, paint, smooth);
   }
 
   function clipped(count, clip) {
@@ -151,27 +161,35 @@ export function createDrawList() {
     return count;
   }
 
+  /** Draws the convex outline in `from`. */
   function fan(count, picture, paint, smooth) {
-    if (count < 3) return;
+    const order = [];
+    for (let i = 2; i < count; i++) order.push(0, i - 1, i);
+    fill(count, order, picture, paint, smooth);
+  }
+
+  /** Draws the triangles between corners in `from` that `order` lists. */
+  function fill(count, order, picture, paint, smooth) {
+    if (order.length === 0) return;
     let sum = 0;
     for (let i = 0; i < count * CORNER; i++) sum += from[i];
     if (!Number.isFinite(sum)) return;
     const draw = begin(picture, paint, smooth);
-    reserve(count, (count - 2) * 3);
+    reserve(count, order.length);
     const base = vertices - draw.vertex;
     for (let i = 0; i < count; i++) {
-      for (let k = 0; k < 4; k++) points[(vertices + i) * 4 + k] = from[i * CORNER + k];
+      const at = (vertices + i) * 4;
+      points[at] = Math.round(from[i * CORNER] * PLACES) / PLACES;
+      points[at + 1] = Math.round(from[i * CORNER + 1] * PLACES) / PLACES;
+      points[at + 2] = from[i * CORNER + 2];
+      points[at + 3] = from[i * CORNER + 3];
       // Where a clip cuts, rounding can carry it past its ends.
       covers[vertices + i] = Math.min(Math.max(from[i * CORNER + 4], 0), 1);
     }
-    for (let i = 2; i < count; i++) {
-      indices[indexed++] = base;
-      indices[indexed++] = base + i - 1;
-      indices[indexed++] = base + i;
-    }
+    for (const corner of order) indices[indexed++] = base + corner;
     vertices += count;
     draw.vertices += count;
-    draw.indices += (count - 2) * 3;
+    draw.indices += order.length;
   }
 
   return {
@@ -208,18 +226,28 @@ export function createDrawList() {
     get vertexCount() {
       return vertices;
     },
-    /** Starts a frame of a stage of this size. */
-    reset(width, height) {
+    /** Starts a frame on a canvas of this size, for which the classic renderer reckons with `wide` and `high`. */
+    reset(width, height, wide = width, high = height) {
       for (let i = 0; i < used; i++) draws[i].picture = undefined;
       vertices = indexed = used = 0;
-      halfWide = width / 2;
-      halfHigh = height / 2;
+      shownWide = width / 2;
+      shownHigh = height / 2;
+      halfWide = wide / 2;
+      halfHigh = high / 2;
     },
     /**
      * A four-cornered picture, its corners in order around it. What is not at a finite place is not drawn: a project may
      * give an object a place or a size that is no number.
      */
-    quad(picture, paint, smooth, clip, x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, u2, v2, u3, v3) {
+    quad(picture, paint, smooth, clip, ax, ay, bx, by, cx, cy, dx, dy, u0, v0, u1, v1, u2, v2, u3, v3) {
+      const x0 = across(ax),
+        y0 = down(ay),
+        x1 = across(bx),
+        y1 = down(by),
+        x2 = across(cx),
+        y2 = down(cy),
+        x3 = across(dx),
+        y3 = down(dy);
       const left = Math.min(x0, x1, x2, x3),
         right = Math.max(x0, x1, x2, x3),
         top = Math.min(y0, y1, y2, y3),
@@ -282,9 +310,10 @@ export function createDrawList() {
         top = Infinity,
         bottom = -Infinity,
         sum = 0;
+      if (count * 2 > placed.length) placed = new Float64Array(count * 4);
       for (let i = 0; i < count; i++) {
-        const x = corners[i * 4],
-          y = corners[i * 4 + 1];
+        const x = (placed[i * 2] = across(corners[i * 4])),
+          y = (placed[i * 2 + 1] = down(corners[i * 4 + 1]));
         sum += x + y + corners[i * 4 + 2] + corners[i * 4 + 3];
         if (x < left) left = x;
         if (x > right) right = x;
@@ -305,8 +334,14 @@ export function createDrawList() {
         const draw = begin(picture, paint, smooth);
         reserve(count, order.length);
         const base = vertices - draw.vertex;
-        for (let i = 0; i < count * 4; i++) points[vertices * 4 + i] = corners[i];
-        for (let i = 0; i < count; i++) covers[vertices + i] = cover === undefined ? 1 : cover[i];
+        for (let i = 0; i < count; i++) {
+          const at = (vertices + i) * 4;
+          points[at] = placed[i * 2];
+          points[at + 1] = placed[i * 2 + 1];
+          points[at + 2] = corners[i * 4 + 2];
+          points[at + 3] = corners[i * 4 + 3];
+          covers[vertices + i] = cover === undefined ? 1 : cover[i];
+        }
         for (let i = 0; i < order.length; i++) indices[indexed++] = base + order[i];
         vertices += count;
         draw.vertices += count;
@@ -316,9 +351,13 @@ export function createDrawList() {
       for (let i = 0; i + 2 < order.length; i += 3) {
         if (!isWhole && !(isCorner(order[i]) && isCorner(order[i + 1]) && isCorner(order[i + 2]))) continue;
         for (let k = 0; k < 3; k++) {
-          const at = order[i + k] * 4;
-          for (let n = 0; n < 4; n++) from[k * CORNER + n] = corners[at + n];
-          from[k * CORNER + 4] = cover === undefined ? 1 : cover[order[i + k]];
+          const at = order[i + k],
+            p = k * CORNER;
+          from[p] = placed[at * 2];
+          from[p + 1] = placed[at * 2 + 1];
+          from[p + 2] = corners[at * 4 + 2];
+          from[p + 3] = corners[at * 4 + 3];
+          from[p + 4] = cover === undefined ? 1 : cover[at];
         }
         if (clip.shape !== undefined) fan(clipped(3, clip), picture, paint, smooth);
         else drawInside(3, clip, picture, paint, smooth);

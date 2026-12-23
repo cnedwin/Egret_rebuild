@@ -2,7 +2,14 @@
 // The parts of the classic renderer bridge that decide which pixels a device fills, checked without a device.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { columnOf, createCutter, PLACES, rowOf } from '../../tools/egret-migrate/classic/device-cuts.mjs';
+import {
+  columnOf,
+  createCutter,
+  deviceOf,
+  drawnBy,
+  PLACES,
+  rowOf
+} from '../../tools/egret-migrate/classic/device-cuts.mjs';
 import { areaBands, edgesOfCanvas, pixelBands } from '../../tools/egret-migrate/classic/canvas-edges.mjs';
 import { clipSoftly, clipTo, createDrawList } from '../../tools/egret-migrate/classic/draw-list.mjs';
 import { createLook, createPace } from '../../tools/egret-migrate/classic/pace.mjs';
@@ -10,11 +17,12 @@ import { createPages, layOut } from '../../tools/egret-migrate/classic/pages.mjs
 import { createImages, createPagePainter, createPixelSource } from '../../tools/egret-migrate/classic/pictures.mjs';
 import { sameDescription } from '../../tools/egret-migrate/classic/parts.mjs';
 import { cellsOf, onlyColour, repeatsOf } from '../../tools/egret-migrate/classic/repeats.mjs';
-import { forgetClassic, markForClassic, versionOf } from '../../tools/egret-migrate/classic/node-version.mjs';
+import { drawAsClassic, forgetClassic, versionOf } from '../../tools/egret-migrate/classic/node-version.mjs';
 import { createReadback } from '../../tools/egret-migrate/classic/readback.mjs';
 import { createRecovery } from '../../tools/egret-migrate/classic/recovery.mjs';
 import { createRootPass } from '../../tools/egret-migrate/classic/root-pass.mjs';
 import { createScene } from '../../tools/egret-migrate/classic/scene.mjs';
+import { createStills } from '../../tools/egret-migrate/classic/stills.mjs';
 
 /** Numbers that are the same in each run. */
 function numbers(seed) {
@@ -68,13 +76,74 @@ test('a cut leaves every pixel inside or outside of an outline as it was', () =>
         const X = x * PLACES + PLACES / 2,
           Y = y * PLACES + PLACES / 2;
         let times = 0;
-        for (let i = 2; i < rest.length; i++) if (fills([rest[0], rest[i - 1], rest[i]], X, Y)) times++;
+        for (let i = 0; i < cutter.order.length; i += 3)
+          if (
+            fills(
+              [0, 1, 2].map(k => rest[cutter.order[i + k]]),
+              X,
+              Y
+            )
+          )
+            times++;
         if (times !== (fills(triangle, X, Y) ? 1 : 0))
           assert.fail(JSON.stringify({ triangle, clip, rest, pixel: [x, y], times }));
         seen++;
       }
   }
   assert.ok(left > 3000, `Only ${left} outlines reached into their clip.`);
+  assert.ok(seen > 1_000_000);
+});
+
+test('a cut leaves the pixels along a long side of a large outline as they were', () => {
+  const random = numbers(777),
+    cutter = createCutter();
+  let bent = 0,
+    seen = 0;
+  for (let n = 0; n < 1500; n++) {
+    const [wide, high] = [
+        [720, 1280],
+        [1280, 720],
+        [960, 640],
+        [180, 90]
+      ][n % 4],
+      clip = { x0: 0, y0: 0, x1: wide, y1: high },
+      place = size => Math.round((random() * 2.4 - 0.7) * size * PLACES),
+      triangle = [0, 1, 2].map(() => [place(wide), place(high)]);
+    // Half of them are as thin as a rope.
+    if (n % 2 === 0) triangle[2] = triangle[1].map(at => at + Math.round((random() * 30 - 15) * PLACES));
+    const count = cutter.cut(
+      3,
+      triangle.map(([x]) => x),
+      triangle.map(([, y]) => y),
+      clip
+    );
+    if (count === 0) continue;
+    const rest = Array.from({ length: count }, (_, i) => [cutter.x[i], cutter.y[i]]),
+      parts = [];
+    for (let i = 0; i < cutter.order.length; i += 3) parts.push([0, 1, 2].map(k => rest[cutter.order[i + k]]));
+    if (count > 7) bent++;
+    for (let y = 0; y < high; y++) {
+      const Y = y * PLACES + PLACES / 2,
+        near = new Set();
+      // Which pixels are inside changes only where a side passes the row.
+      for (const outline of [triangle, ...parts])
+        for (let i = 0; i < 3; i++) {
+          const [px, py] = outline[i],
+            [qx, qy] = outline[(i + 1) % 3];
+          if (py === qy || Y < Math.min(py, qy) || Y > Math.max(py, qy)) continue;
+          const x = Math.floor((px + ((Y - py) * (qx - px)) / (qy - py)) / PLACES);
+          for (let k = x - 2; k <= x + 2; k++) if (k >= 0 && k < wide) near.add(k);
+        }
+      for (const x of near) {
+        const X = x * PLACES + PLACES / 2,
+          times = parts.filter(part => fills(part, X, Y)).length;
+        if (times !== (fills(triangle, X, Y) ? 1 : 0))
+          assert.fail(JSON.stringify({ n, triangle, clip, rest, order: cutter.order, pixel: [x, y], times }));
+        seen++;
+      }
+    }
+  }
+  assert.ok(bent > 20, `Only ${bent} outlines were bent.`);
   assert.ok(seen > 1_000_000);
 });
 
@@ -91,6 +160,58 @@ test('corners go to the places where the classic shader and the device put them'
     between = 100 + 0.5 / PLACES;
   assert.ok(Math.abs(columnOf(between, half) - between * PLACES) <= 0.5);
   assert.ok(Math.abs(rowOf(between, half) - between * PLACES) <= 0.5);
+});
+
+test('a corner next to the middle between two places goes where an Apple device has it', () => {
+  // Read from an M4 Pro: the shader of the classic renderer drew an edge that is almost level, and the pixels under it
+  // tell where its end was. With products rounded to the nearest number each of these would be one place off.
+  const across = [
+      [1440, 35.560508728027344, 9104],
+      [3116, 360.57220458984375, 92307],
+      [720, 632.5409545898438, 161930],
+      [1170, 59.57221221923828, 15251],
+      [2668, 1942.5174560546875, 497284],
+      [1080, 27.52536964416504, 7047],
+      [1125, 41.53316879272461, 10633],
+      [1179, 44.57221603393555, 11411],
+      [1290, 43.544883728027344, 11148],
+      [2796, 2766.525146484375, 708230]
+    ],
+    down = [
+      [1440, 1082.314453125, 277073],
+      [1440, 1003.548828125, 256908],
+      [3116, 294.51385498046875, 75396],
+      [1280, 117.51765441894531, 30085],
+      [2532, 147.52943420410156, 37768],
+      [2668, 2603.556640625, 666510],
+      [2001, 295.5411071777344, 75659],
+      [1920, 247.52157592773438, 63366],
+      [2556, 84.5528793334961, 21646],
+      [2796, 2663.564453125, 681872]
+    ];
+  // Chrome and Safari name the device only by the extension, and Firefox gives it at once.
+  const named = (renderer, unmasked) => ({
+    ...{ RENDERER: 1, getParameter: name => (name === 1 ? renderer : unmasked) },
+    getExtension: () => (unmasked === undefined ? null : { UNMASKED_RENDERER_WEBGL: 2 })
+  });
+  try {
+    for (const gl of [
+      named('WebKit WebGL', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)'),
+      named('Apple M1, or similar')
+    ]) {
+      drawnBy(deviceOf(gl));
+      for (const [size, at, place] of across) assert.equal(columnOf(at, size / 2), place, `${at} of ${size} across`);
+      for (const [size, at, place] of down) assert.equal(rowOf(at, size / 2), place, `${at} of ${size} down`);
+    }
+    // No other device was measured. There the nearest number counts, which is one place away from each of these.
+    for (const gl of [named('WebKit WebGL', 'ANGLE (NVIDIA, Direct3D11)'), named('WebKit WebGL'), named(null)]) {
+      drawnBy(deviceOf(gl));
+      for (const [size, at, place] of across) assert.equal(Math.abs(columnOf(at, size / 2) - place), 1);
+      for (const [size, at, place] of down) assert.equal(Math.abs(rowOf(at, size / 2) - place), 1);
+    }
+  } finally {
+    drawnBy('');
+  }
 });
 
 test('an image that is not turned fades only where it ends itself', () => {
@@ -310,15 +431,183 @@ test('an alpha past its ends looks as each release of the classic renderer shows
   });
 });
 
+test('the parts of a figure blend as their object does until one of them blends in its own way', () => {
+  const { egret } = classicStage([]),
+    { sys } = egret,
+    unit = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+  sys.numberToBlendMode = index => ['normal', 'add', 'erase'][index];
+  const part = more =>
+    Object.assign(new sys.BitmapNode(), { drawData: [0, 0, 8, 8, 0, 0, 8, 8], alpha: 1, image: { source: {} } }, more);
+  const figure = (...parts) => ({
+    ...{ $alpha: 1, $x: 0, $y: 0, $anchorOffsetX: 0, $anchorOffsetY: 0, $renderMode: 3, $blendMode: 1 },
+    $renderNode: Object.assign(new sys.GroupNode(), { drawData: parts })
+  });
+  const blends = (object, painted) => {
+    const list = createDrawList(),
+      piece = { left: 0, top: 0, width: 8, height: 8 },
+      source = { ...piece, pieces: () => [piece], cover: () => piece, part: () => undefined },
+      given = [],
+      quad = list.quad;
+    list.quad = (picture, paint, ...rest) => (given.push(paint.blend), quad(picture, paint, ...rest));
+    const draw = createRootPass({
+      ...{ egret, list, images: { sourceOf: () => source }, nodes: {}, classic: {}, heavy: new Set() },
+      ...(painted ? { still: () => undefined, canvas: 'sharp' } : { inBytes: true })
+    });
+    draw({ $children: [object] }, unit, 100, 100);
+    return given;
+  };
+  // A part whose picture is not loaded, or that shows nothing now, changes nothing for the ones after it.
+  const usual = [part({ blendMode: 1, image: null }), part(), part({ blendMode: 1 }), part()];
+  for (const painted of [false, true])
+    assert.deepEqual(blends(figure(...usual), painted), ['add-accumulate', 'add-accumulate', 'normal']);
+  // A canvas saves and restores its state around a matrix, a device does not.
+  const moved = [part({ blendMode: 2, matrix: unit }), part()];
+  assert.deepEqual(blends(figure(...moved), false), ['erase', 'normal']);
+  assert.deepEqual(blends(figure(...moved), true), ['erase', 'add-accumulate']);
+  const group = Object.assign(new sys.GroupNode(), { drawData: [part({ blendMode: 2 })], matrix: unit });
+  assert.deepEqual(blends(figure(group, part()), false), ['erase', 'normal']);
+  assert.deepEqual(blends(figure(group, part()), true), ['erase', 'add-accumulate']);
+});
+
+test('a stage of a part of a pixel more than its canvas is drawn as much smaller', () => {
+  const { egret, stage } = classicStage([1, 1, 1]),
+    [image, scrolled, filtered] = stage.$children,
+    picture = { left: 0, top: 0, width: 8, height: 8 },
+    asked = [],
+    source = { width: 8, height: 8, pieces: (...rest) => (asked.push(rest), [picture]), cover: () => picture },
+    unit = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+  Object.assign(image, { $x: 191.5, $y: 91.5 });
+  Object.assign(scrolled, { $x: 100.75, $y: 50.75, $renderMode: 4 });
+  scrolled.$scrollRect = { x: 0, y: 0, width: 4, height: 4, isEmpty: () => false };
+  Object.assign(filtered, { $renderMode: 2, $getOriginalBounds: () => ({ width: 8, height: 8 }) });
+  const given = [],
+    classic = { ofObject: part => (given.push(part), { source, left: 150, top: 60 }) },
+    boxes = (...size) => {
+      const list = createDrawList(),
+        kinds = [];
+      asked.length = given.length = 0;
+      createRootPass({ egret, list, images: { sourceOf: () => source }, nodes: {}, classic, heavy: new Set() })(
+        stage,
+        unit,
+        ...size
+      );
+      const all = [];
+      for (const { vertex, vertices, smooth } of list.draws.slice(0, list.length)) {
+        kinds.push(smooth);
+        for (let k = vertex; k < vertex + vertices; k += 4) {
+          const corners = [0, 1, 2, 3].map(i => list.points.subarray((k + i) * 4, (k + i) * 4 + 2)),
+            across = corners.map(([x]) => x),
+            down = corners.map(([, y]) => y);
+          all.push([Math.min(...across), Math.min(...down), Math.max(...across), Math.max(...down)]);
+        }
+      }
+      return { all, kinds };
+    };
+  // Its last corner is at the end of the canvas. All else moves by as much of its place as the canvas lacks.
+  const placed = (at, size, whole) => Math.round((at * whole * 256) / size) / 256,
+    { all, kinds } = boxes(199, 99, 199.5, 99.5);
+  assert.deepEqual(all[0], [placed(191.5, 199.5, 199), placed(91.5, 99.5, 99), 199, 99]);
+  // A scissor box is in pixels from the lower left, whatever the shader does: 100.75 is cut to 100, and 99.5 - 54.75 to
+  // 44, on 99 rows.
+  assert.deepEqual(all[1], [placed(100.75, 199.5, 199), 51, 104, 55]);
+  // What the classic renderer drew for the stage is on the canvas already. It is shown as it is.
+  assert.deepEqual(all[2], [150, 60, 158, 68]);
+  assert.deepEqual(kinds, [true, false]);
+  assert.deepEqual([given[0].tx, given[0].ty, given[0].a], [0, 0, 1]);
+  // Whatever of the image the canvas shows is asked for, up to its last column.
+  assert.ok(asked[0][6] >= 8 && asked[0][7] >= 8, String(asked[0]));
+  // On a canvas of its own size nothing moves, and an image on whole pixels is read as it is.
+  image.$x = 191;
+  image.$y = 91;
+  const same = boxes(199, 99);
+  assert.deepEqual(same.all[0], [191, 91, 199, 99]);
+  assert.deepEqual(same.kinds, [false, true, false]);
+});
+
+test('lines and fillings that are added to the stage are added one by one', () => {
+  class TextNode {
+    type = 1;
+  }
+  class GraphicsNode {
+    type = 2;
+  }
+  const used = [],
+    context = { globalCompositeOperation: 'source-over', setTransform() {} },
+    renderer = { renderGraphics: (_, on) => used.push([on.globalCompositeOperation, on.globalAlpha]) },
+    pages = { frame: 1, forget() {} },
+    stage = { width: 100, height: 100 },
+    still = createStills({ egret: { sys: { TextNode, GraphicsNode } }, renderer, pages, stage }),
+    shape = paths =>
+      Object.assign(new GraphicsNode(), {
+        ...{ x: 0, y: 0, width: 20, height: 20, dirtyRender: false },
+        drawData: Array.from({ length: paths }, () => ({ type: 1, lineWidth: 1 }))
+      }),
+    draw = (node, alpha, adding) => {
+      const made = still(node, 1, 0, 0, 1, 10, 10, alpha, 0, 0, adding);
+      context.globalCompositeOperation = 'source-over';
+      made.source.pictures[0].board.paint(context, 0, 0);
+      return [...used.pop(), made.alpha];
+    };
+  const node = shape(2);
+  assert.deepEqual(draw(node, 1, false), ['source-over', 1, 1]);
+  assert.deepEqual(draw(node, 1, true), ['lighter', 1, 1]);
+  assert.deepEqual(draw(node, 0.5, true), ['lighter', 0.5, 1]);
+  assert.deepEqual(draw(node, 0.5, false), ['source-over', 0.5, 1]);
+  // One filling alone adds the same either way, and its picture serves any alpha.
+  assert.deepEqual(draw(shape(1), 0.5, true), ['source-over', 1, 0.5]);
+});
+
+/** What a scene takes of Egret 7. `made` is told of every geometry. */
+const meshes = made => ({
+  createSharedMaterial2D: settings => settings,
+  createSharedGeometry2D: made,
+  Mesh2D: class {
+    visible = true;
+    setContent() {}
+    clear() {}
+  }
+});
+
+test('a scene tells whether a frame looks other than the last one', () => {
+  const list = createDrawList(),
+    scene = createScene(
+      meshes(() => ({})),
+      { addChild() {} }
+    ),
+    pictures = [0, 1].map(() => ({ x: 1, y: 1, page: { lease: {}, width: 16, height: 16 } })),
+    show = (...draws) => {
+      list.reset(100, 100);
+      for (const { picture = pictures[0], blend = 'normal', alpha = 1, smooth = true, left = 10 } of draws)
+        list.quad(
+          picture,
+          { blend, alpha, tint: 0xffffff },
+          smooth,
+          { x0: 0, y0: 0, x1: 100, y1: 100 },
+          ...[left, 10, left + 10, 10, left + 10, 20, left, 20],
+          ...[0, 0, 8, 0, 8, 8, 0, 8]
+        );
+      return scene.show(list);
+    };
+  const other = { picture: pictures[1] };
+  for (const frame of [
+    [{}, other],
+    [{ left: 11 }, other],
+    [{ alpha: 0.5 }, other],
+    [{ blend: 'add' }, other],
+    [{ smooth: false }, other],
+    [{}],
+    [],
+    [other]
+  ])
+    assert.deepEqual([show(...frame), show(...frame)], [true, false], JSON.stringify(frame));
+  // A picture that was painted anew has another page.
+  pictures[1].page = { lease: {}, width: 16, height: 16 };
+  assert.equal(show(other), true);
+});
+
 test('Egret 7 gets an alpha as the classic renderer gives it to the device', () => {
   let colours;
-  const sdk = {
-    createSharedMaterial2D: settings => settings,
-    createSharedGeometry2D: ({ lightColors }) => (colours = lightColors.slice()),
-    Mesh2D: class {
-      visible = true;
-    }
-  };
+  const sdk = meshes(({ lightColors }) => (colours = lightColors.slice()));
   const alphas = [0.5, 1.5, -1, NaN],
     picture = { x: 1, y: 1, page: { lease: {}, width: 16, height: 16 } },
     given = inBytes => {
@@ -333,7 +622,7 @@ test('Egret 7 gets an alpha as the classic renderer gives it to the device', () 
           ...[10, 10, 20, 10, 20, 20, 10, 20],
           ...[0, 0, 8, 0, 8, 8, 0, 8]
         );
-      createScene(sdk, { addChild() {} }, { inBytes }).show(list, 100);
+      createScene(sdk, { addChild() {} }, { inBytes }).show(list);
       return alphas.map((_, i) => colours[i * 16 + 3]);
     };
   assert.deepEqual(given(true), [Math.fround(127 / 255), 1, 0, 0]);
@@ -480,26 +769,31 @@ test('pictures share pages without touching, and one that stands apart has a pag
 
 test('a change of a node reaches both renderers, whichever reads it first', () => {
   const node = { dirtyRender: true, $texture: {} };
+  /** Has the classic renderer draw the node, which clears the flag if anything shows. Returns what the flag told it. */
+  const classic = (shows = true) =>
+    drawAsClassic(node, () => {
+      const told = node.dirtyRender;
+      if (shows) node.dirtyRender = false;
+      return told;
+    });
   assert.equal(versionOf(node), 1);
   assert.equal(node.dirtyRender, false);
   assert.equal(versionOf(node), 1);
-  markForClassic(node);
-  assert.equal(node.dirtyRender, true);
-  // The classic renderer draws it and clears the flag, as it always did.
-  node.dirtyRender = false;
-  markForClassic(node);
-  assert.equal(node.dirtyRender, false);
+  assert.equal(classic(), true);
+  assert.equal(classic(), false);
   node.dirtyRender = true;
   assert.equal(versionOf(node), 2);
-  markForClassic(node);
-  assert.equal(node.dirtyRender, true);
-  node.dirtyRender = false;
+  // It leaves the flag on what has nothing to draw. That is no change, and a filter over it is not drawn again for it.
+  assert.equal(classic(false), true);
+  assert.equal(node.dirtyRender, false);
+  assert.equal(versionOf(node), 2);
+  assert.equal(classic(), true);
   // Once its textures are lost it draws everything again.
   node.$texture = {};
   forgetClassic();
-  markForClassic(node);
-  assert.equal(node.dirtyRender, true);
+  assert.equal(classic(), true);
   assert.equal(node.$texture, null);
+  assert.equal(versionOf(node), 2);
 });
 
 /** As much of the classic renderer as its recovery touches, on a device that only remembers what it was given. */
@@ -576,7 +870,7 @@ function classicOnDevice() {
 test('the classic renderer goes on where it was once its device is back', () => {
   const { gl, context, drawn, indices, egret } = classicOnDevice(),
     recovery = createRecovery({ egret }),
-    shown = { bytes: new Uint8Array(4 * 4 * 3).map((_, i) => i), stride: 4, first: 5, width: 2, height: 2 };
+    shown = { bytes: new Uint8Array(4 * 2 * 2).map((_, i) => i), width: 2, height: 2 };
   const target = name => new egret.web.WebGLRenderTarget(name),
     stage = target('stage'),
     photo = target('photo'),
@@ -613,7 +907,7 @@ test('the classic renderer goes on where it was once its device is back', () => 
   assert.equal(stage.frameBuffer, undefined);
   assert.ok(late.frameBuffer);
   assert.equal(late.texture.pixels, undefined);
-  assert.deepEqual([...photo.texture.pixels], [...shown.bytes.subarray(20, 28), ...shown.bytes.subarray(36, 44)]);
+  assert.deepEqual([...photo.texture.pixels], [...shown.bytes]);
   assert.equal(card.$cacheDirty, true);
   assert.equal(plain.$cacheDirty, undefined);
 
@@ -667,9 +961,93 @@ function pagesOnly() {
     })
   };
 }
+/** A dialog on a phone of 2532 by 1170 pixels: what the pictures of one frame take, with the pixels around them. */
+const DIALOG = [
+  ...Array(7).fill([1024, 1024]),
+  ...[
+    [791, 1024],
+    [1024, 420],
+    [1024, 420],
+    [1024, 420],
+    [1024, 409],
+    [1024, 409],
+    [1024, 380],
+    [1024, 380]
+  ],
+  ...Array(6).fill([648, 552]),
+  ...[
+    [791, 409],
+    [566, 459],
+    [966, 194],
+    [434, 322],
+    [474, 286],
+    [765, 176],
+    [360, 360],
+    [356, 356],
+    [328, 328]
+  ],
+  ...[
+    [627, 148],
+    [750, 118],
+    [258, 258],
+    [263, 208],
+    [52, 1024],
+    [454, 78],
+    [498, 70]
+  ],
+  ...Array.from({ length: 150 }, (_, i) => [24 + ((i * 37) % 90), 18 + ((i * 23) % 40)])
+];
+
+test('small pictures fill what the large ones of earlier pages leave', () => {
+  const area = list => list.reduce((sum, { w, h, width = w, height = h }) => sum + width * height, 0),
+    boxes = DIALOG.map(([w, h]) => ({ w, h }));
+  const wasted = area(layOut(boxes)) / area(boxes) - 1;
+  assert.ok(wasted < 0.02, `${(wasted * 100).toFixed(1)} percent of the pages are empty`);
+});
+
 const MIB = 1024 * 1024;
 const bytesOf = pictures =>
   [...new Set(pictures.map(({ page }) => page))].reduce((sum, { width, height }) => sum + width * height * 4, 0);
+
+test('what is drawn once keeps no more than its own pixels, and those until they are on a page', () => {
+  // A device whose pixels are the number of their place on the sheet.
+  const number = new Uint8Array(4),
+    gl = {
+      ...{ getParameter() {}, createTexture: () => ({}), createFramebuffer: () => ({}), isContextLost: () => false },
+      ...{ bindTexture() {}, bindFramebuffer() {}, texImage2D() {}, texParameteri() {}, framebufferTexture2D() {} },
+      copyTexSubImage2D() {},
+      readPixels(_x, _y, width, height, _format, _type, bytes) {
+        for (let i = 0; i < width * height; i++) {
+          new DataView(number.buffer).setUint32(0, i);
+          bytes.set(number, i * 4);
+        }
+      }
+    },
+    readback = createReadback({ context: gl }),
+    sources = [createPixelSource(3, 2), createPixelSource(2, 3, true), createPixelSource(1500, 1)];
+  for (const { width, height, pixels } of sources.slice(0, 2)) readback.copy(0, 0, width, height, pixels);
+  readback.finish();
+  const places = pixels =>
+    Array.from({ length: pixels.bytes.length / 4 }, (_, i) => new DataView(pixels.bytes.buffer).getUint32(i * 4));
+  // Both were on one sheet of five by three.
+  assert.deepEqual(places(sources[0].pixels), [0, 1, 2, 5, 6, 7]);
+  assert.deepEqual(places(sources[1].pixels), [3, 4, 8, 9, 13, 14]);
+  readback.copy(0, 0, 1500, 1, sources[2].pixels);
+  readback.finish();
+  const paint = createPagePainter(() => assert.fail('no canvas is needed'), {}, true),
+    show = picture => paint({ width: picture.width + 2, height: picture.height + 2 }, [picture]);
+  const held = ({ pixels }) => pixels.bytes !== undefined;
+  for (const { pictures } of sources.slice(0, 2)) for (const one of pictures) show(Object.assign(one, { x: 1, y: 1 }));
+  // A render target is filled again from its pixels after the device was away, and goes back to a page from them.
+  assert.deepEqual(sources.map(held), [false, true, true]);
+  assert.notEqual(sources[1].pictures[0].pixels, undefined);
+  // One that is cut into pieces is held until the last of them is on a page.
+  const [left, right] = sources[2].pictures;
+  show(Object.assign(left, { x: 1, y: 1 }));
+  assert.equal(held(sources[2]), true);
+  show(Object.assign(right, { x: 1, y: 1 }));
+  assert.equal(held(sources[2]), false);
+});
 
 test('pages that hold more than a frame may read are joined, also when they are almost full', async () => {
   const { pages } = pagesOnly(),
@@ -707,6 +1085,79 @@ test('pages that hold more than a frame may read are joined, also when they are 
   );
 });
 
+test('a frame that fills almost all the engine takes is drawn, in whatever order its pictures came', async () => {
+  for (const frames of [1, 3, 7, 10, 20]) {
+    const { pages } = pagesOnly(),
+      pictures = DIALOG.map(([w, h], i) => ({ width: w - 2, height: h - 2, passing: i % 5 === 0 }));
+    // Two more megabytes than the dialog has, which leaves two for what stays empty.
+    pictures.push({ width: 1022, height: 510 });
+    for (let i = 1; i <= frames; i++) {
+      pages.begin();
+      await Promise.all(pages.place(pictures.filter((_, k) => k % frames < i)).map(page => page.ready));
+      pages.sweep();
+    }
+    assert.equal(pages.crowded(pictures), false, `${bytesOf(pictures) / MIB} MiB after ${frames} frames`);
+    assert.ok(pictures.every(({ page }) => page.lease !== undefined));
+  }
+});
+
+test('the pixels of a render target stay on their page while nobody draws them', async () => {
+  const { pages } = pagesOnly(),
+    [passing, target] = [false, true].map(kept => {
+      const { pictures, pixels } = createPixelSource(40, 40, kept);
+      pixels.bytes = new Uint8Array(40 * 40 * 4);
+      return pictures;
+    });
+  for (const pictures of [[...passing, ...target], ...Array(12).fill([])]) {
+    pages.begin();
+    await Promise.all(pages.place(pictures).map(page => page.ready));
+    pages.sweep();
+  }
+  assert.deepEqual([passing[0].page, target[0].page?.width], [undefined, 42]);
+});
+
+test('a page of what moves goes soon after the last of it was drawn', async () => {
+  const { pages } = pagesOnly(),
+    frame = async pictures => {
+      pages.begin();
+      await Promise.all(pages.place(pictures).map(page => page.ready));
+      pages.sweep();
+    },
+    image = { width: 60, height: 60 },
+    texts = Array.from({ length: 30 }, () => ({ width: 100, height: 40, passing: true }));
+  // In each frame one of the texts is drawn for the last time, and all of them move.
+  for (let i = 0; i < texts.length; i++) {
+    for (const text of texts.slice(i)) {
+      pages.forget(text);
+      text.gone = false;
+    }
+    await frame([image, ...texts.slice(i)]);
+    assert.ok(pages.status().pages <= 13, `${pages.status().pages} pages`);
+  }
+  for (let i = 0; i < 12; i++) await frame([]);
+  assert.equal(pages.status().pages, 1);
+  assert.notEqual(image.page, undefined);
+  assert.equal(texts.at(-1).page, undefined);
+});
+
+test('another game gets every picture anew', async () => {
+  const { made, pages } = pagesOnly(),
+    pictures = [30, 20, 10].map(size => ({ width: size, height: size })),
+    frame = async () => {
+      pages.begin();
+      await Promise.all(pages.place(pictures).map(page => page.ready));
+      pages.sweep();
+    };
+  await frame();
+  await frame();
+  assert.equal(made.length, 1);
+  pages.clear();
+  assert.deepEqual([made[0].released, pages.status().pages, pages.status().bytes], [true, 0, 0]);
+  await frame();
+  assert.equal(made.length, 2);
+  assert.ok(pictures.every(({ page }) => page === made[1] && page.lease !== undefined));
+});
+
 test('pixels that were read back keep their colour under any alpha', () => {
   const width = 5,
     height = 2,
@@ -728,11 +1179,8 @@ test('pixels that were read back keep their colour under any alpha', () => {
     ],
     source = createPixelSource(width, height),
     [picture] = source.pictures;
-  // The classic renderer gives premultiplied rows from the bottom up, with the rows of other parts between them.
-  Object.assign(source.pixels, { bytes: new Uint8Array(8 * 3 * 4).fill(77), stride: 8, first: 9 });
-  rows.forEach((row, y) =>
-    row.forEach((pixel, x) => source.pixels.bytes.set(pixel, (9 + (height - 1 - y) * 8 + x) * 4))
-  );
+  // The classic renderer gives premultiplied rows from the bottom up.
+  source.pixels.bytes = new Uint8Array(rows.toReversed().flat(2));
   Object.assign(picture, { x: 1, y: 1 });
   const page = { width: width + 2, height: height + 2 },
     bytes = createPagePainter(() => assert.fail('no canvas is needed'), page, true)(page, [picture]),
@@ -776,6 +1224,29 @@ test('the classic renderer takes over from slow frames that follow each other, n
   assert.equal(pace.resting, true);
 });
 
+test('a frame may take as long as the frame rate of the game leaves it', () => {
+  const rests = (rate, ms) => {
+    const pace = createPace(() => rate);
+    for (let i = 0; i < 1000; i++) pace.took(ms, 0);
+    return pace.resting;
+  };
+  assert.deepEqual(
+    [
+      [60, 9.9],
+      [60, 11],
+      [30, 11],
+      [30, 19.9],
+      [30, 21],
+      // Many frames a second leave no less time, few no more, and a stage that does not say counts as one of 60.
+      [120, 9.9],
+      [5, 21],
+      [undefined, 9.9],
+      [undefined, 11]
+    ].map(([rate, ms]) => rests(rate, ms)),
+    [false, true, false, false, true, false, true, false, true]
+  );
+});
+
 test('Egret 7 goes on once little changes, and waits longer where it was wrong', () => {
   const pace = createPace(),
     tire = () => {
@@ -798,11 +1269,11 @@ test('Egret 7 goes on once little changes, and waits longer where it was wrong',
   );
   assert.ok(rest(() => 1000) <= 31);
   const waits = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 9; i++) {
     tire();
-    waits.push(rest(() => 0));
+    waits.push(rest(() => 0, 5000));
   }
-  assert.deepEqual(waits, [61, 121, 241, 481, 481, 481, 481]);
+  assert.deepEqual(waits, [61, 121, 241, 481, 961, 1921, 3601, 3601, 3601]);
   for (let i = 0; i < 700; i++) pace.took(3, 0);
   tire();
   assert.equal(

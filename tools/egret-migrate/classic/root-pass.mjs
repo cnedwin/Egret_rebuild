@@ -45,12 +45,18 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     oy = 0;
   let clip,
     scissored = false,
-    width = 0,
-    height = 0,
     calls = 0;
-  /** Where the device has a corner of the classic renderer, in pixels. */
-  const placeAcross = x => columnOf(x, width / 2) / PLACES,
-    placeDown = y => rowOf(y, height / 2) / PLACES;
+  // The size of the canvas, the size the classic renderer reckons with, and what is left of its pixels on the canvas.
+  // Clips are in pixels of the canvas; the matrix, and all that is drawn under it, is in those of the classic renderer.
+  let width = 0,
+    height = 0,
+    wide = 0,
+    high = 0,
+    shrinkX = 1,
+    shrinkY = 1;
+  /** Where the device has a corner of the classic renderer, in pixels of the canvas. */
+  const placeAcross = x => columnOf(x, wide / 2, width / 2) / PLACES,
+    placeDown = y => rowOf(y, high / 2, height / 2) / PLACES;
   const paint = { blend: 'normal', alpha: 1, tint: OPEN_WHITE };
   let corners = new Float64Array(1024);
   /** On a canvas: the box an image is drawn to, and which of its sides are the sides of the whole image. */
@@ -115,8 +121,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       !turned &&
       b === 0 &&
       c === 0 &&
-      (w === THIN || (near(X - u) && Math.abs(ax - w) < 1 / 512)) &&
-      (h === THIN || (near(Y - v) && Math.abs(cy - h) < 1 / 512));
+      (w === THIN || (near(X * shrinkX - u) && Math.abs(ax * shrinkX - w) < 1 / 512)) &&
+      (h === THIN || (near(Y * shrinkY - v) && Math.abs(cy * shrinkY - h) < 1 / 512));
     const fine = smooth && !exact;
     calls++;
     if (outline !== undefined && !exact)
@@ -208,8 +214,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     s0 = t0 = Infinity;
     s1 = t1 = -Infinity;
     for (let i = 0; i < 4; i++) {
-      const px = (i & 1 ? clip.x1 : clip.x0) - X,
-        py = (i & 2 ? clip.y1 : clip.y0) - Y;
+      const px = (i & 1 ? clip.x1 : clip.x0) / shrinkX - X,
+        py = (i & 2 ? clip.y1 : clip.y0) / shrinkY - Y;
       const s = u + (D * px - C * py) / det,
         t = v + (A * py - B * px) / det;
       s0 = Math.min(s0, s);
@@ -294,10 +300,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       // parts that are left of an image after a clip are measured from there.
       const left = placeAcross((ox + dx) * a + tx),
         top = placeDown((oy + dy) * d + ty);
-      dw = (placeAcross((ox + dx + dw) * a + tx) - left) / a;
-      dh = (placeDown((oy + dy + dh) * d + ty) - top) / d;
-      dx = (left - tx) / a - ox;
-      dy = (top - ty) / d - oy;
+      dw = (placeAcross((ox + dx + dw) * a + tx) - left) / shrinkX / a;
+      dh = (placeDown((oy + dy + dh) * d + ty) - top) / shrinkY / d;
+      dx = (left / shrinkX - tx) / a - ox;
+      dy = (top / shrinkY - ty) / d - oy;
       if (dw === 0 || dh === 0) return;
     }
     let rx, ry;
@@ -397,7 +403,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       }
       return false;
     };
-    return meets((ox + x) * a + tx, a * kx, w) || meets((oy + y) * d + ty, d * ky, h);
+    return (
+      meets(((ox + x) * a + tx) * shrinkX, a * kx * shrinkX, w) ||
+      meets(((oy + y) * d + ty) * shrinkY, d * ky * shrinkY, h)
+    );
   }
 
   /** Leaves a node to the classic renderer, now and later. The frame is walked again for it. */
@@ -408,10 +417,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
 
   /** Whether the clip shows all of a rectangle under the current matrix, which is not turned. */
   function within(x, y, w, h) {
-    const X = (ox + x) * a + tx,
-      Y = (oy + y) * d + ty,
-      right = X + w * a,
-      bottom = Y + h * d;
+    const X = ((ox + x) * a + tx) * shrinkX,
+      Y = ((oy + y) * d + ty) * shrinkY,
+      right = X + w * a * shrinkX,
+      bottom = Y + h * d * shrinkY;
     return (
       clip.shape === undefined &&
       Math.min(X, right) >= clip.x0 &&
@@ -432,10 +441,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       y2 = Y + d * h,
       y3 = y1 + d * h;
     return (
-      Math.max(X, x1, x2, x3) > clip.x0 &&
-      Math.min(X, x1, x2, x3) < clip.x1 &&
-      Math.max(Y, y1, y2, y3) > clip.y0 &&
-      Math.min(Y, y1, y2, y3) < clip.y1
+      Math.max(X, x1, x2, x3) * shrinkX > clip.x0 &&
+      Math.min(X, x1, x2, x3) * shrinkX < clip.x1 &&
+      Math.max(Y, y1, y2, y3) * shrinkY > clip.y0 &&
+      Math.min(Y, y1, y2, y3) * shrinkY < clip.y1
     );
   }
 
@@ -491,7 +500,9 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
 
   /** Shows a node as the canvas renderer paints it. Returns false for what the device draws. */
   function settled(node) {
-    const made = still(node, a, b, c, d, ox * a + oy * c + tx, ox * b + oy * d + ty, paint.alpha, ox, oy);
+    const x = ox * a + oy * c + tx,
+      y = ox * b + oy * d + ty,
+      made = still(node, a, b, c, d, x, y, paint.alpha, ox, oy, paint.blend === 'add-accumulate');
     if (made === undefined) return false;
     if (made.source !== undefined) stamp(made, paint.blend, made.alpha);
     return true;
@@ -508,6 +519,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     Math.max(Math.hypot(a, b) / sys.DisplayList.$canvasScaleX, Math.hypot(c, d) / sys.DisplayList.$canvasScaleY);
 
   function drawBitmaps(node, mesh3) {
+    // The classic renderers pass over an image that is not there, and what follows it still blends as its object does.
+    if (!mesh3 && (!node.image || (still !== undefined && !node.image.source))) return;
     const { blend, alpha } = paint,
       strength = node.alpha === node.alpha && node.alpha !== undefined ? alpha * node.alpha : alpha;
     if (node.blendMode) paint.blend = blendOf(node.blendMode);
@@ -543,8 +556,9 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
         paint.alpha = alpha;
       }
     }
-    // The classic renderer goes back to normal blending after a node that blends in its own way.
-    paint.blend = node.blendMode ? 'normal' : blend;
+    // The classic renderers go back to normal blending after a node that blends in its own way. A canvas then restores
+    // what it saved before the matrix of the node.
+    paint.blend = node.blendMode && !(still !== undefined && node.matrix) ? 'normal' : blend;
   }
 
   // Nodes with a filter of their own that follow each other, as the bones of a recoloured figure do. They are drawn
@@ -613,7 +627,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
         break;
       }
       case GROUP: {
-        const m = node.matrix;
+        const m = node.matrix,
+          { blend } = paint;
         const saved = [a, b, c, d, tx, ty, ox, oy];
         if (m) {
           foldOffset();
@@ -627,6 +642,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
           drawNode(child);
         }
         [a, b, c, d, tx, ty, ox, oy] = saved;
+        if (m && still !== undefined) paint.blend = blend;
         break;
       }
     }
@@ -734,9 +750,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
         right = Math.max(x0, x2),
         top = Math.min(y0, y2),
         bottom = Math.max(y0, y2);
-      // A scissor box is given in whole pixels from the lower left corner, each number cut off towards zero.
+      // A scissor box is given in whole pixels from the lower left corner, each number cut off towards zero. No shader
+      // moves it.
       const l = Math.trunc(left),
-        low = Math.trunc(height - bottom);
+        low = Math.trunc(high - bottom);
       clip = clipTo(clip, l, height - low - Math.trunc(bottom - top), l + Math.trunc(right - left), height - low);
       return;
     }
@@ -754,7 +771,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       );
       return;
     }
-    clip = clipToShape(clip, [x0, y0, x1, y1, x2, y2, x3, y3]);
+    clip = clipToShape(
+      clip,
+      [x0, y0, x1, y1, x2, y2, x3, y3].map((at, i) => at * (i & 1 ? shrinkY : shrinkX))
+    );
   }
 
   function drawScrolled(object, x, y) {
@@ -826,7 +846,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     const saved = [a, b, c, d, tx, ty, ox, oy],
       before = paint.blend;
     const { alpha, tint } = paint;
-    a = d = 1;
+    a = 1 / shrinkX;
+    d = 1 / shrinkY;
     b = c = tx = ty = ox = oy = 0;
     paint.alpha = strength;
     paint.tint = OPEN_WHITE;
@@ -839,16 +860,14 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     paint.blend = before;
   }
 
-  function walk(stage, matrix, wide, tall) {
-    list.reset(wide, tall);
+  function walk(stage, matrix) {
+    list.reset(width, height, wide, high);
     again = false;
     a = d = 1;
     b = c = tx = ty = ox = oy = 0;
     calls = 0;
-    width = wide;
-    height = tall;
     scissored = false;
-    clip = { x0: 0, y0: 0, x1: wide, y1: tall, shape: undefined };
+    clip = { x0: 0, y0: 0, x1: width, y1: height, shape: undefined };
     paint.blend = 'normal';
     paint.alpha = 1;
     paint.tint = OPEN_WHITE;
@@ -858,9 +877,16 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (run !== undefined) endRun();
   }
 
-  return function draw(stage, matrix, wide, tall) {
-    walk(stage, matrix, wide, tall);
-    if (again) walk(stage, matrix, wide, tall);
+  /** Walks the stage for a canvas of `across` by `down` pixels, for which the classic renderer may reckon with more. */
+  return function draw(stage, matrix, across, down, classicAcross = across, classicDown = down) {
+    width = across;
+    height = down;
+    wide = classicAcross;
+    high = classicDown;
+    shrinkX = width / wide;
+    shrinkY = height / high;
+    walk(stage, matrix);
+    if (again) walk(stage, matrix);
     tied.clear();
     return calls;
   };

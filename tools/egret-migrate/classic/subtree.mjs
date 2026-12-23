@@ -37,7 +37,7 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
       bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     for (const { left, top, width, height, into } of shots)
-      readback.copy(left, stageBuffer.classic().height - top - height, width, height, into);
+      readback.copy(left, stageBuffer.height - top - height, width, height, into);
     gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
     shots = [];
   }
@@ -52,6 +52,8 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
     const { x0, y0, x1, y1, left, top, width, height } = part;
     const { $canvasScaleX, $canvasScaleY } = egret.sys.DisplayList;
     const now = [width, height, scissored, $canvasScaleX, $canvasScaleY];
+    // On a canvas that is a little smaller than the stage, what moves by whole pixels falls between them.
+    if (stageBuffer.wide !== stageBuffer.width || stageBuffer.high !== stageBuffer.height) now.push(left, top);
     tell(now, left, top);
     if (look.on) {
       look.see(first, now, width * height);
@@ -149,7 +151,8 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
       )
         return kept;
       if (kept !== undefined) for (const one of kept.pictures) pages.forget(one);
-      kept = createPixelSource(width, height);
+      // A project draws a render target once and shows it for long. Its pixels fill it again after a lost device.
+      kept = createPixelSource(width, height, true);
       kept.target = true;
       kept.version = version;
       byTarget.set(target, kept);
