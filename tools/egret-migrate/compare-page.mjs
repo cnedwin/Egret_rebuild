@@ -19,6 +19,17 @@ export function controlPage({ seed, epoch, storage, online }) {
   let now = 0,
     lastId = 1000000,
     random = seed >>> 0;
+  // What `leave` wrote before this page was loaded anew. What the game saved until then is not replaced.
+  try {
+    const before = JSON.parse(sessionStorage.getItem('__compare'));
+    sessionStorage.removeItem('__compare');
+    if (before) {
+      ({ epoch, random } = before);
+      storage = null;
+    }
+  } catch {
+    // A page without storage of its own.
+  }
   const timers = new Map(),
     frames = new Map(),
     sounds = [];
@@ -473,6 +484,10 @@ export function controlPage({ seed, epoch, storage, online }) {
     get now() {
       return now;
     },
+    /** Before the page is loaded anew: the time of day and the random numbers go on from here. */
+    leave() {
+      sessionStorage.setItem('__compare', JSON.stringify({ epoch: epoch + now, random }));
+    },
     /** Before the window gets another size: `resized` settles once the page has heard of it. */
     expectResize() {
       window.__compare.resized = new Promise(resolve =>
@@ -485,6 +500,21 @@ export function controlPage({ seed, epoch, storage, online }) {
       await new Promise(resolve => real.requestAnimationFrame(() => real.requestAnimationFrame(resolve)));
     }
   };
+}
+
+/**
+ * Whether the stage has anything to draw now: `draws`, `empty`, or `none` without a stage. A page may show elements of
+ * its own around a game that did not start or that stopped.
+ */
+export function stageState() {
+  const player = document.querySelector('.egret-player')?.['egret-player'];
+  const stage = player?.stage ?? player?.player?.stage;
+  const holds = node => node && (node.renderCount > 0 || node.drawData?.length > 0 || Boolean(node.image));
+  const draws = object =>
+    object.visible && object.alpha > 0 && (holds(object.$renderNode) || (object.$children ?? []).some(draws));
+  if (!stage) return 'none';
+  // The stage itself warns when it is asked whether it is visible.
+  return (stage.$children ?? []).some(draws) ? 'draws' : 'empty';
 }
 
 /** What a player could press or drag now, with where it is in the page. Only what is on top there counts. */
@@ -501,6 +531,11 @@ export function findTargets() {
   const listens = object =>
     ['touchTap', 'touchBegin', 'touchEnd', 'change'].some(name => object.hasEventListener(name)) ||
     ['eui.Button', 'eui.ItemRenderer'].some(name => egret.is(object, name));
+  // Scripts that another compiler wrote give their classes no name for Egret, which then takes a piece of the source.
+  const classOf = object => {
+    const own = Object.getPrototypeOf(object);
+    return Object.hasOwn(own, '__class__') ? own.__class__ : own.constructor.name;
+  };
   const wordsOf = object => {
     const words = object.label ?? object.text ?? object.labelDisplay?.text;
     return typeof words === 'string' && words ? words.slice(0, 12) : object.name || '';
@@ -514,7 +549,8 @@ export function findTargets() {
     found.push({
       kind,
       name,
-      label: (egret.getQualifiedClassName(object).split('.').pop() + ' ' + wordsOf(object)).trim(),
+      words: wordsOf(object),
+      label: (classOf(object).split('.').pop() + ' ' + wordsOf(object)).trim(),
       x: Math.round(box.left + (x * box.width) / stage.stageWidth),
       y: Math.round(box.top + (y * box.height) / stage.stageHeight),
       ...(reach && { reach })
@@ -522,7 +558,7 @@ export function findTargets() {
   };
   (function visit(object, path, reachable) {
     if (found.length >= 200 || (object !== stage && (!object.visible || object.alpha === 0))) return;
-    const name = path + '/' + egret.getQualifiedClassName(object) + ':' + (object.name || '') + ':' + wordsOf(object);
+    const name = path + '/' + classOf(object) + ':' + (object.name || '') + ':' + wordsOf(object);
     if (reachable && object !== stage && object.width > 0 && object.height > 0) {
       if (scrollers.some(type => egret.is(object, type))) {
         const across = (object.viewport?.contentWidth ?? 0) > object.width;

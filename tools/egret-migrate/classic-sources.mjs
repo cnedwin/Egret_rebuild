@@ -4,10 +4,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Script } from 'node:vm';
 import { hash } from './inspect.mjs';
-import { eagerReads } from './source-order.mjs';
+import { eagerReads, nameResolver } from './source-order.mjs';
 
 /** Folders of a classic project that hold tools and output, whatever its tsconfig.json includes. */
 const notSources = /^(?:bin-debug|bin-release|node_modules|scripts|template)\//;
+/** A path that leads out of the project, or to another drive. */
+const isOutside = key => /^(?:\.\.\/|[a-z]:)/i.test(key);
 const reflectHelper = `var __reflect = (this && this.__reflect) || function (type, name, interfaces) {
     type.__class__ = name;
     interfaces = (interfaces || []).concat(name);
@@ -126,6 +128,7 @@ function compilerOptions(ts, configured) {
     experimentalDecorators: true,
     emitDecoratorMetadata: configured.emitDecoratorMetadata,
     downlevelIteration: configured.downlevelIteration,
+    allowJs: configured.allowJs,
     preserveConstEnums: configured.preserveConstEnums,
     removeComments: configured.removeComments,
     useDefineForClassFields: false,
@@ -165,10 +168,62 @@ function arrange(names, extended, read) {
 }
 
 /**
- * Compiles a classic project's TypeScript into one plain script for each source, in the order the page loads them.
- * `listed` is the order its manifest.json gives, as source paths. Types are not judged: the project compiled before.
+ * The place of each source's script in bin-debug. One from outside the project goes to a folder of its own there, and
+ * never takes the place of one from inside.
  */
-export function compileClassicSources({ compiler, owner, declarations = [], listed = [], release = false }) {
+function scriptPlaces(keys) {
+  const inside = keys.filter(key => !isOutside(key)),
+    root = inside.every(key => key.startsWith('src/')) ? 'src/' : '',
+    places = new Map(),
+    used = new Set();
+  for (const key of new Set([...inside, ...keys])) {
+    const way = isOutside(key)
+      ? 'outside/' + key.replace(/^(?:\.\.\/|([a-z]):)/i, '$1').replaceAll('../', 'up/')
+      : key.slice(root.length);
+    const name = 'bin-debug/' + way.replace(/\.[jt]sx?$/, '');
+    let place = name;
+    for (let n = 2; used.has(place.toLowerCase()); n++) place = name + '-' + n;
+    used.add(place.toLowerCase());
+    places.set(key, place + '.js');
+  }
+  return places;
+}
+
+/**
+ * The sources that the last classic build listed, in its order. It named the scripts below src, below the project or,
+ * with sources from outside, below the folder that all of them share.
+ */
+function listedSources(files, listed) {
+  const named = new Map(),
+    folders = [...files.values()].map(file => file.fileName.split('/').slice(0, -1));
+  let shared = 0;
+  while (shared < folders[0].length && folders.every(steps => steps[shared] === folders[0][shared])) shared++;
+  const names = [
+    key => key.replace(/^src\//, ''),
+    key => key,
+    (_key, file) => file.fileName.split('/').slice(shared).join('/')
+  ];
+  for (const name of names)
+    for (const [key, file] of files) {
+      const script = name(key, file).replace(/\.[jt]sx?$/, '');
+      if (!named.has(script)) named.set(script, key);
+    }
+  return [...new Set(listed.map(script => named.get(script)).filter(key => key !== undefined))];
+}
+
+/**
+ * Compiles a classic project's TypeScript into one plain script for each source, in the order the page loads them.
+ * `listed` is the order its manifest.json gives, as names in bin-debug. `loaded` are scripts that the page loads itself,
+ * which a project that compiles JavaScript along must not get twice. Types are not judged: the project compiled before.
+ */
+export function compileClassicSources({
+  compiler,
+  owner,
+  declarations = [],
+  loaded = [],
+  listed = [],
+  release = false
+}) {
   const { ts, directory } = compiler,
     problems = [],
     notes = [];
@@ -184,7 +239,12 @@ export function compileClassicSources({ compiler, owner, declarations = [], list
     });
   const parsed = ts.parseJsonConfigFileContent(read.config ?? {}, ts.sys, owner);
   const keyOf = file => posix(path.relative(owner, path.resolve(file)));
-  const roots = parsed.fileNames.filter(file => !notSources.test(keyOf(file)));
+  const placed = new Set(loaded.map(file => path.resolve(file)));
+  const roots = parsed.fileNames.filter(file => {
+    const key = keyOf(file);
+    if (notSources.test(key) || !/\.[jt]sx?$/.test(key)) return false;
+    return !/\.jsx?$/.test(key) || !(key.startsWith('libs/modules/') || placed.has(path.resolve(file)));
+  });
   for (const file of declarations) if (!roots.some(root => path.resolve(root) === path.resolve(file))) roots.push(file);
 
   const options = compilerOptions(ts, parsed.options);
@@ -196,14 +256,13 @@ export function compileClassicSources({ compiler, owner, declarations = [], list
   const checker = program.getTypeChecker();
   const sources = program
     .getSourceFiles()
-    .filter(file => !file.isDeclarationFile && !path.relative(owner, file.fileName).startsWith('..'));
+    .filter(file => !file.isDeclarationFile && !/(?:^|\/)node_modules\//.test(keyOf(file.fileName)));
   if (!sources.length) {
     problems.push({ code: 'PORT_SOURCES', path: 'src', message: 'tsconfig.json includes no TypeScript source.' });
     return { scripts: [], problems, notes };
   }
-  const files = new Map(sources.map(file => [keyOf(file.fileName), file]));
-  const plain = [...files.keys()].every(key => key.startsWith('src/')) ? key => key.slice(4) : key => key;
-  const scriptOf = key => 'bin-debug/' + plain(key).replace(/\.tsx?$/, '.js');
+  const files = new Map(sources.map(file => [keyOf(file.fileName), file])),
+    places = scriptPlaces([...files.keys()]);
 
   for (const [key, file] of files) {
     if (ts.isExternalModule(file))
@@ -222,23 +281,22 @@ export function compileClassicSources({ compiler, owner, declarations = [], list
   }
 
   // The order of the last classic build stands while it still names every source and defines each parent class first.
-  const extended = new Map([...files.keys()].map(key => [key, new Set()]));
+  const extended = new Map([...files.keys()].map(key => [key, new Set()])),
+    resolve = nameResolver(ts, checker, files);
   for (const [key, file] of files) {
     (function scan(node) {
       if (ts.isClassDeclaration(node))
         for (const clause of node.heritageClauses ?? [])
           if (clause.token === ts.SyntaxKind.ExtendsKeyword)
             for (const { expression } of clause.types) {
-              const symbol = checker.getSymbolAtLocation(expression);
-              const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-              const parent = target?.valueDeclaration?.getSourceFile();
+              const parent = resolve(expression)?.valueDeclaration?.getSourceFile();
               if (parent && parent !== file && files.has(keyOf(parent.fileName)))
                 extended.get(key).add(keyOf(parent.fileName));
             }
       if (ts.isSourceFile(node) || ts.isModuleDeclaration(node) || ts.isModuleBlock(node)) ts.forEachChild(node, scan);
     })(file);
   }
-  const known = listed.filter(key => files.has(key)),
+  const known = listedSources(files, listed),
     fresh = [...files.keys()].filter(key => !known.includes(key)).sort();
   const at = new Map(known.map((key, index) => [key, index]));
   let order = known,
@@ -283,9 +341,20 @@ export function compileClassicSources({ compiler, owner, declarations = [], list
     } catch (error) {
       problems.push({ code: 'PORT_SOURCE_SYNTAX', path: key, message: error.message });
     }
-    scripts.push({ source: key, key: scriptOf(key), text });
+    scripts.push({ source: key, key: places.get(key), text });
   }
-  const errors = sources.reduce((count, file) => count + program.getSemanticDiagnostics(file).length, 0);
+  const errors = sources.flatMap(file => program.getSemanticDiagnostics(file).map(error => ({ ...error, file })));
+  // A port travels with its record, so the folders of this computer stay out of it.
+  const portable = file => {
+    const key = keyOf(file);
+    return files.has(key) || !isOutside(key) ? key : path.basename(file);
+  };
+  const told = ({ file, start = 0, code, messageText }) =>
+    `${portable(file.fileName)}:${file.getLineAndCharacterOfPosition(start).line + 1} TS${code}: ` +
+    ts
+      .flattenDiagnosticMessageText(messageText, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/(\bimport\("|')((?:[a-z]:)?\/[^'"]+)/gi, (_all, before, at) => before + portable(at));
   return {
     scripts,
     problems,
@@ -297,7 +366,8 @@ export function compileClassicSources({ compiler, owner, declarations = [], list
       sources: files.size,
       lines: sources.reduce((count, file) => count + lines(file.text), 0),
       order: ordering,
-      typeErrors: errors
+      typeErrors: errors.length,
+      ...(errors.length && { firstTypeErrors: errors.slice(0, 20).map(told) })
     }
   };
 }

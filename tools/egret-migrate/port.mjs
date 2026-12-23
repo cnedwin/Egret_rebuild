@@ -5,9 +5,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MIGRATE_VERSION } from './compat/versions.mjs';
 import {
   deliveredFiles,
+  filesUnder,
   inputHashes,
   isFile,
   isFolder,
+  isWithin,
   otherBuildSteps,
   readClassicProject
 } from './classic-project.mjs';
@@ -58,6 +60,25 @@ export async function rendererFiles(esbuild) {
     files.push({ key: 'classic/' + rendererFile(minify), bytes: outputFiles[0].contents });
   }
   return files;
+}
+
+/**
+ * Makes a script smaller without raising the language level it needs: left to itself, esbuild writes `??`, `?.` and
+ * `catch {` into ES5 scripts, which the browsers of a classic game may not know. `level` is what the script was compiled
+ * for. A library that is newer keeps its own level: it gets shorter names and no other syntax.
+ */
+async function smaller(esbuild, text, level = 'es5') {
+  let refusal;
+  for (const options of [
+    { minify: true, target: level.toLowerCase().replace('latest', 'esnext') },
+    { minifyWhitespace: true, minifyIdentifiers: true, target: 'esnext' }
+  ])
+    try {
+      return { text: (await esbuild.transform(text, { charset: 'utf8', logLevel: 'silent', ...options })).code };
+    } catch (error) {
+      refusal = (error.errors?.[0]?.text ?? error.message).split('\n')[0];
+    }
+  return { text, refusal };
 }
 
 async function rendererScript(esbuild, minify) {
@@ -115,8 +136,6 @@ function compiledBefore(project, seen) {
 function readScripts(project, { typescript, release }) {
   const { compiler, seen = [] } = findCompiler(typescript, project.owner);
   if (!compiler) return compiledBefore(project, seen);
-  const listed = listedScripts(project).map(key => key.slice('bin-debug/'.length, -'.js'.length));
-  const under = folder => listed.flatMap(name => [folder + name + '.ts', folder + name + '.tsx']);
   const result = compileClassicSources({
     compiler,
     owner: project.owner,
@@ -124,7 +143,11 @@ function readScripts(project, { typescript, release }) {
       .filter(one => one.from)
       .map(one => one.from.replace(/(?:\.web)?(?:\.min)?\.js$/, '.d.ts'))
       .filter((file, index, all) => isFile(file) && all.indexOf(file) === index),
-    listed: [...under('src/'), ...under('')],
+    loaded: [
+      ...project.modules.flatMap(one => [one.from, one.min]).filter(Boolean),
+      ...project.page.scripts.map(({ src }) => path.join(project.owner, src.replace(/[?#].*$/, '')))
+    ],
+    listed: listedScripts(project).map(key => key.slice('bin-debug/'.length, -'.js'.length)),
     release
   });
   project.problems.push(...result.problems);
@@ -132,15 +155,8 @@ function readScripts(project, { typescript, release }) {
   return result;
 }
 
-function walk(folder, test, found = []) {
-  if (!isFolder(folder)) return found;
-  for (const { name } of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    const file = path.join(folder, name);
-    if (isFolder(file)) walk(file, test, found);
-    else if (test(name)) found.push(file);
-  }
-  return found;
-}
+const under = (folder, ending = '') =>
+  isFolder(folder) ? filesUnder(folder).filter(file => file.endsWith(ending)) : [];
 
 const list = value => (Array.isArray(value) ? value : value ? [value] : []);
 
@@ -152,10 +168,18 @@ function themes(project, release) {
   const { owner, properties, notes } = project,
     key = file => path.relative(owner, file).split(path.sep).join('/');
   const named = list(properties.eui?.themes).map(name => path.join(owner, name));
-  const files = named.length ? named : walk(path.join(owner, 'resource'), name => name.endsWith('.thm.json'));
+  const files = named.length ? named : under(path.join(owner, 'resource'), '.thm.json');
   const written = [];
   for (const file of files) {
     if (!isFile(file)) continue;
+    if (!isWithin(owner, file)) {
+      notes.push({
+        code: 'PORT_THEME',
+        path: key(file),
+        message: 'This theme lies outside the project, where no page finds it.'
+      });
+      continue;
+    }
     let theme;
     try {
       theme = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -169,7 +193,7 @@ function themes(project, release) {
     if (theme.autoGenerateExmlsList) {
       const roots = list(properties.eui?.exmlRoot);
       const all = (roots.length ? roots : ['resource'])
-        .flatMap(root => walk(path.join(owner, root), name => name.endsWith('.exml')))
+        .flatMap(root => under(path.join(owner, root), '.exml'))
         .map(key);
       const fresh = all.filter(name => !exmls.includes(name));
       if (fresh.length || exmls.length !== before.length)
@@ -244,6 +268,13 @@ function readEngine(options, problems, base) {
 
 const size = files => files.reduce((sum, file) => sum + fs.statSync(file).size, 0);
 
+/** Where a path leads, also when its last folders do not exist yet. */
+function realPlace(file) {
+  if (fs.existsSync(file)) return fs.realpathSync(file);
+  const parent = path.dirname(file);
+  return parent === file ? file : path.join(realPlace(parent), path.basename(file));
+}
+
 export async function portProject(options) {
   const release = options.release === true,
     out = path.resolve(options.out),
@@ -259,7 +290,7 @@ export async function portProject(options) {
       path: String(options.out),
       message: 'The output folder exists. Name a new one.'
     });
-  else if (owner && !path.relative(owner, out).startsWith('..') && !path.isAbsolute(path.relative(owner, out)))
+  else if (owner && isFolder(owner) && isWithin(fs.realpathSync(owner), realPlace(out)))
     problems.push({ code: 'PORT_OUTPUT', path: String(options.out), message: 'Write the output outside the project.' });
   const engine = readEngine(options, problems, owner ?? process.cwd());
   const esbuild = await loadEsbuild(options.esbuild, process.cwd());
@@ -290,12 +321,37 @@ export async function portProject(options) {
     return file;
   };
   const write = (key, text) => fs.writeFileSync(place(key), text);
-  const copy = (from, key) =>
-    fs.cpSync(from, place(key), {
-      recursive: true,
-      mode: fs.constants.COPYFILE_FICLONE,
-      filter: file => !litter(path.basename(file))
-    });
+  const copyFile = (from, to) => {
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_FICLONE);
+    // Some version control systems hand files out read-only, and a copy of one is read-only too.
+    const { mode } = fs.statSync(to);
+    if (!(mode & 0o200)) fs.chmodSync(to, (mode & 0o777) | 0o200);
+  };
+  const left = new Map(),
+    leave = (file, reason) => left.set(path.relative(owner, file).split(path.sep).join('/'), reason);
+  /**
+   * Copies a file or a folder of the project. A link is followed and never copied itself: the port writes some of these
+   * files again, which must not reach the project.
+   */
+  const copy = (from, key) => {
+    if (isFile(from)) copyFile(from, place(key));
+    else if (!isFolder(from)) leave(from, 'leads to no file');
+    else
+      for (const file of filesUnder(from, leave))
+        if (!litter(path.basename(file)))
+          copyFile(file, place([key, ...path.relative(from, file).split(path.sep)].join('/')));
+  };
+  /** Writes a script of a release: smaller, when a bundler is at hand and reads it. */
+  async function writeSmaller(key, text, level) {
+    const { text: small, refusal } = esbuild ? await smaller(esbuild, text, level) : { text };
+    write(key, small);
+    if (refusal)
+      notes.push({
+        code: 'PORT_NOT_MINIFIED',
+        path: key,
+        message: `esbuild cannot make this script smaller, so it is delivered as it is: ${refusal}`
+      });
+  }
   try {
     fs.mkdirSync(web);
     let kept = [],
@@ -309,7 +365,7 @@ export async function portProject(options) {
       kept = initial.map(key => ({ module: null, key }));
       scripts = listed;
     } else {
-      const taken = new Set([rendererKey, engineKey]);
+      const taken = new Set([rendererKey, engineKey, 'js/main.min.js']);
       for (const module of project.modules) {
         if (!module.from) {
           module.served = module.key;
@@ -325,20 +381,11 @@ export async function portProject(options) {
           module.served = `js/${name}${n > 1 ? '-' + n : ''}.min.js`;
         taken.add(module.served);
         if (module.min || module.from.endsWith('.min.js')) copy(module.min ?? module.from, module.served);
-        else {
-          const text = fs.readFileSync(module.from, 'utf8');
-          write(
-            module.served,
-            esbuild ? (await esbuild.transform(text, { minify: true, charset: 'utf8' })).code : text
-          );
-        }
+        else await writeSmaller(module.served, fs.readFileSync(module.from, 'utf8'));
       }
       if (release) {
         const text = game.scripts.map(script => script.text).join('\n;\n');
-        write(
-          'js/main.min.js',
-          esbuild ? (await esbuild.transform(text, { minify: true, charset: 'utf8' })).code : text
-        );
+        await writeSmaller('js/main.min.js', text, game.compiled.target);
         scripts = ['js/main.min.js'];
         if (!esbuild)
           notes.push({
@@ -385,6 +432,15 @@ export async function portProject(options) {
           message: `The classic build also runs ${steps.join(', ')}, which a port does not. If the game needs what they write, run that build first or add the files to the project.`
         });
     }
+    if (left.size) {
+      const told = [...left].slice(0, 20).map(([key, reason]) => `${key} ${reason}`);
+      if (left.size > told.length) told.push(`and ${left.size - told.length} more`);
+      notes.push({
+        code: 'PORT_LINKS_LEFT',
+        path: [...left.keys()][0],
+        message: `These links were not copied: ${told.join('; ')}. If the game needs one, restore what it leads to.`
+      });
+    }
     write(
       rendererKey,
       (options.backend ? `window.egret7Options = ${JSON.stringify({ backend: options.backend })};\n` : '') + renderer
@@ -393,7 +449,7 @@ export async function portProject(options) {
 
     const local = keys =>
       keys.filter(key => !/^(?:[a-z]+:|\/\/)/i.test(key)).map(key => path.join(web, key.replace(/\?.*$/, '')));
-    const resources = walk(path.join(web, 'resource'), () => true);
+    const resources = under(path.join(web, 'resource'));
     const record = {
       schemaVersion: 1,
       status: 'ported',
@@ -430,11 +486,15 @@ export async function portProject(options) {
       notes
     };
     fs.writeFileSync(path.join(stage, 'port.json'), json(record));
+    // A temporary folder opens for its owner only; the port is read by web servers and other people.
+    fs.chmodSync(stage, fs.statSync(web).mode & 0o7777);
     fs.renameSync(stage, out);
     const { files: _files, kept: classic, source, ...report } = record,
-      { folder: _folder, inputs: _inputs, ...told } = source;
+      { folder: _folder, inputs: _inputs, ...told } = source,
+      { firstTypeErrors: _errors, ...summary } = record.game;
     return {
       ...report,
+      game: summary,
       source: told,
       kept: { bytes: classic.bytes, scripts: classic.scripts.map(one => one.key) },
       out,

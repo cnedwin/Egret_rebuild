@@ -4,11 +4,58 @@ import { indexProject } from './intake.mjs';
 import { createInventoryProgram, loadTypeScript } from './semantic-usage.mjs';
 
 /**
+ * Finds what a name in a script leads to. The checker ties a global name that a declaration file also has, such as the
+ * browser's Animation or Lock, to that file. On the page the script of the game defines the name, so the game counts.
+ */
+export function nameResolver(ts, checker, files) {
+  const own = new Map();
+  function add(name, declaration) {
+    if (ts.isIdentifier(name)) own.set(name.text, [...(own.get(name.text) ?? []), declaration]);
+    else for (const element of name.elements ?? []) if (ts.isBindingElement(element)) add(element.name, element);
+  }
+  for (const source of files.values())
+    for (const node of ts.isExternalModule(source) ? [] : source.statements) {
+      if (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some(m => m.kind === ts.SyntaxKind.DeclareKeyword))
+        continue;
+      if (ts.isVariableStatement(node)) for (const one of node.declarationList.declarations) add(one.name, one);
+      else if (ts.isClassDeclaration(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node))
+        add(node.name, node);
+      else if (ts.isFunctionDeclaration(node) && node.body) add(node.name, node);
+    }
+  function isDeclaredGlobal(node) {
+    if (!node?.getSourceFile().isDeclarationFile) return false;
+    while (!ts.isSourceFile(node) && !ts.isModuleDeclaration(node)) node = node.parent;
+    return ts.isSourceFile(node);
+  }
+  return function resolve(node) {
+    let symbol =
+      ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent)
+        ? checker.getShorthandAssignmentValueSymbol(node.parent)
+        : checker.getSymbolAtLocation(node);
+    if (symbol?.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const access = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node ? node.parent : node;
+    if (ts.isPropertyAccessExpression(access)) {
+      const { expression: base, name } = access;
+      if (symbol || !(ts.isIdentifier(base) || ts.isPropertyAccessExpression(base))) return symbol;
+      return resolve(base)?.exports?.get(name.escapedText);
+    }
+    const declarations = ts.isIdentifier(node) ? own.get(node.text) : undefined;
+    if (!declarations || !isDeclaredGlobal(symbol?.valueDeclaration)) return symbol;
+    return {
+      valueDeclaration: declarations.find(one => !ts.isModuleDeclaration(one)) ?? declarations[0],
+      declarations,
+      exports: new Map(declarations.flatMap(one => [...(checker.getSymbolAtLocation(one.name)?.exports ?? [])]))
+    };
+  };
+}
+
+/**
  * What each script needs from the others while it loads: `files` maps a name to its source file, and the result maps the
  * same names to the names they read. Code inside a method that nothing calls yet does not count.
  */
 export function eagerReads(ts, checker, files) {
-  const reads = new Map();
+  const reads = new Map(),
+    resolve = nameResolver(ts, checker, files);
   for (const [key, source] of files) {
     const refs = new Set();
     reads.set(key, refs);
@@ -23,14 +70,11 @@ export function eagerReads(ts, checker, files) {
       pending.push(callable.body);
     }
     function symbolAt(node) {
-      let symbol;
-      if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
-        symbol = checker.getPropertyOfType(checker.getTypeAtLocation(node.expression), node.argumentExpression.text);
-      } else
-        symbol =
-          ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent)
-            ? checker.getShorthandAssignmentValueSymbol(node.parent)
-            : checker.getSymbolAtLocation(node);
+      if (!ts.isElementAccessExpression(node) || !ts.isStringLiteralLike(node.argumentExpression)) return resolve(node);
+      const symbol = checker.getPropertyOfType(
+        checker.getTypeAtLocation(node.expression),
+        node.argumentExpression.text
+      );
       return symbol?.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     }
     function readValue(symbol) {

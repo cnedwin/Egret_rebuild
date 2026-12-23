@@ -28,11 +28,56 @@ const notDelivered = new Set([
   'wingProperties.json'
 ]);
 const litter = /^(?:\.|Thumbs\.db$|desktop\.ini$)/i;
-const external = key => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(key);
-const withoutQuery = key => key.replace(/[?#].*$/, '').replace(/^\.\//, '');
+/** What version control keeps in the folders of a project. */
+const history = /^\.(?:git|svn|hg)$/i;
+export const external = key => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(key);
+export const withoutQuery = key => key.replace(/[?#].*$/, '').replace(/^\.\//, '');
+/** Folders of the installed engine, as the classic tools write them in egretProperties.json. */
+const engineFolder = /^\$\{EGRET_\w+\}/;
 
-export const isFile = file => fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
-export const isFolder = file => fs.statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
+/** What a path leads to. A link that leads only to itself leads nowhere, like one whose file is gone. */
+function target(file) {
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false });
+  } catch (error) {
+    if (error.code === 'ELOOP') return undefined;
+    throw error;
+  }
+}
+export const isFile = file => target(file)?.isFile() === true;
+export const isFolder = file => target(file)?.isDirectory() === true;
+
+/** Whether `file` is `folder` itself or lies in it. */
+export function isWithin(folder, file) {
+  const way = path.relative(folder, file);
+  return way !== '..' && !way.startsWith('..' + path.sep) && !path.isAbsolute(way);
+}
+
+/**
+ * Every file under a folder, by name. Links are followed, since the art of a game may be kept elsewhere. One that leads
+ * nowhere, or back to a folder it is in, is handed to `lost` with that reason instead. What version control keeps
+ * there is left out.
+ */
+export function filesUnder(folder, lost = () => {}) {
+  const found = [];
+  (function walk(at, above) {
+    const entries = fs.readdirSync(at, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const entry of entries) {
+      if (history.test(entry.name)) continue;
+      const file = path.join(at, entry.name),
+        stats = target(file);
+      if (stats?.isFile()) found.push(file);
+      else if (!stats?.isDirectory()) lost(file, 'leads to no file');
+      else {
+        const real = entry.isSymbolicLink() ? fs.realpathSync(file) : path.join(above[0], entry.name);
+        if (above.some(one => isWithin(real, one))) lost(file, 'leads back to a folder that holds it');
+        else walk(file, [real, ...above]);
+      }
+    }
+    // The folder may be a link itself, which leaves the project around it to be met again.
+  })(folder, [fs.realpathSync(folder), fs.realpathSync(path.dirname(folder))]);
+  return found;
+}
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
@@ -70,7 +115,9 @@ function findModule(owner, { name, path: at }, classicModules) {
 /** The scripts the page loads before the game: engine modules and libraries, each with the path it is served at. */
 function readModules(owner, properties, manifest, classicModules, problems, notes) {
   const modules = [],
-    declared = (properties.modules ?? []).filter(module => typeof module?.name === 'string'),
+    declared = (properties.modules ?? [])
+      .filter(module => typeof module?.name === 'string')
+      .map(module => (engineFolder.test(module.path) ? { name: module.name } : module)),
     found = new Map(declared.map(module => [module.name, findModule(owner, module, classicModules)]));
   const scriptName = file => path.basename(file).toLowerCase(),
     given = new Map([...found].flatMap(([name, files]) => files.map(file => [scriptName(file), { name, file }])));
@@ -93,6 +140,9 @@ function readModules(owner, properties, manifest, classicModules, problems, note
     if (known) add(known.name, known.file, served(file));
     else if (isFile(file)) add(path.basename(file, '.js'), file);
   }
+  const listed = (manifest?.initial ?? [])
+    .filter(item => !external(item))
+    .map(item => scriptName(withoutQuery(item)).replace(/(?:\.web)?(?:\.min)?\.js$/, ''));
   const absent = [];
   for (const module of declared) {
     const scripts = found.get(module.name);
@@ -112,7 +162,8 @@ function readModules(owner, properties, manifest, classicModules, problems, note
     for (const file of scripts)
       if (!modules.some(one => one.from && scriptName(one.from) === scriptName(file))) add(module.name, file);
     if (scripts.length || modules.some(one => one.module === module.name)) continue;
-    if (manifest?.initial?.length && isFolder(path.join(owner, 'libs/modules/egret')))
+    const unused = manifest?.initial?.length && !listed.includes(module.name.toLowerCase());
+    if (unused && isFolder(path.join(owner, 'libs/modules/egret')))
       notes.push({
         code: 'PORT_MODULE_UNUSED',
         path: module.path ?? `libs/modules/${module.name}`,
@@ -138,45 +189,59 @@ function readModules(owner, properties, manifest, classicModules, problems, note
   return modules;
 }
 
+/** A page with blanks in place of its comments, so that everything else keeps its position. */
+const withoutMarkupComments = html =>
+  html.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>|<!--(?:-?>|[\s\S]*?(?:--!?>|$))/gi, part =>
+    part.startsWith('<!--') ? ' '.repeat(part.length) : part
+  );
+
 /** How the page starts the game: through manifest.json, or with script elements it lists itself. */
 export function readPage(html) {
-  const player = /<[a-z]+\b[^>]*\bclass\s*=\s*(["'])[^"']*\begret-player\b[^"']*\1[^>]*>/i.exec(
-    html.replace(/<!--[\s\S]*?-->/g, '')
-  )?.[0];
+  const markup = withoutMarkupComments(html);
+  const player = /<[a-z]+\b[^>]*\bclass\s*=\s*(["'])[^"']*\begret-player\b[^"']*\1[^>]*>/i.exec(markup)?.[0];
   const settings = {};
   for (const [, name, , value] of (player ?? '').matchAll(/\bdata-([\w-]+)\s*=\s*(["'])(.*?)\2/gs))
     settings[name] = value;
-  const scripts = [...html.matchAll(/<script\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1[^>]*>\s*<\/script\s*>/gi)].map(match => ({
-    src: match[2],
-    at: match.index,
-    end: match.index + match[0].length
-  }));
+  const scripts = [...markup.matchAll(/<script\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1[^>]*>\s*<\/script\s*>/gi)].map(
+    match => ({
+      src: match[2],
+      at: match.index,
+      end: match.index + match[0].length
+    })
+  );
   const engine = scripts.find(({ src }) => /(?:^|\/)egret\.web(?:\.min)?(?:_\w+)?\.js(?:[?#]|$)/.test(src));
   return {
+    markup,
     settings: player ? settings : null,
     scripts,
-    kind: engine ? 'scripts' : /\bmanifest\.json\b/.test(html) ? 'manifest' : null,
+    kind: engine ? 'scripts' : /\bmanifest\.json\b/.test(markup) ? 'manifest' : null,
     engine,
     /** Which renderer the page asks for, if it says so in plain words. */
-    renderMode: /\brunEgret\s*\(\s*\{[^}]*?\brenderMode\s*:\s*(["'])(\w+)\1/.exec(html)?.[2] ?? null
+    renderMode: /\brunEgret\s*\(\s*\{[^}]*?\brenderMode\s*:\s*(["'])(\w+)\1/.exec(markup)?.[2] ?? null
   };
 }
 
-/** Files that a page names in its markup and styles, as paths beside the page. */
-function pageFiles(html) {
-  const found = new Set();
-  const patterns = [
-    /\b(?:src|href|poster)\s*=\s*(["'])(.*?)\1/gi,
-    /\burl\(\s*(["']?)(.*?)\1\s*\)/gi,
-    /(["'])((?:[\w.-]+\/)*[\w.-]+\.(?:js|json|css|png|jpe?g|gif|svg|ico|webp|mp3))(?:\?[^"']*)?\1/gi
-  ];
-  for (const pattern of patterns)
-    for (const match of html.matchAll(pattern)) {
-      const key = withoutQuery(match[2].trim());
-      if (key && !external(key) && !key.startsWith('/') && !key.startsWith('data:'))
-        found.add(path.posix.normalize(key));
+/**
+ * Files that a page names in its markup, styles and code, as paths beside the page. The value is true for a name in a
+ * tag, which the page certainly asks for.
+ */
+function pageFiles(markup) {
+  const found = new Map();
+  const attribute = /\b(?:src|href|poster)\s*=\s*(["'])(.*?)\1/gi;
+  const add = (text, pattern, asked) => {
+    for (const match of text.matchAll(pattern)) {
+      const name = withoutQuery(match[2].trim());
+      if (!name || external(name) || name.startsWith('/') || name.startsWith('data:')) continue;
+      const key = path.posix.normalize(name);
+      // Code that writes a tag puts its name together from pieces, which leaves a quote or a bracket in the value.
+      if (!key.startsWith('../')) found.set(key, found.get(key) || (asked && !/["'`<>{}]/.test(key)));
     }
-  return [...found].filter(key => !key.startsWith('../'));
+  };
+  add((markup.match(/<[a-z][^<>]*>/gi) ?? []).join('\n'), attribute, true);
+  add(markup, attribute, false);
+  add(markup, /\burl\(\s*(["']?)(.*?)\1\s*\)/gi, false);
+  add(markup, /(["'])((?:[\w.-]+\/)*[\w.-]+\.(?:js|json|css|png|jpe?g|gif|svg|ico|webp|mp3))(?:\?[^"']*)?\1/gi, false);
+  return found;
 }
 
 /** Other files and folders of the project that its page, code or settings name. */
@@ -239,6 +304,10 @@ const noStart = page => ({
     'The page neither reads manifest.json nor lists egret.web.js, so the place of the Egret 7 renderer is unknown. List egret.web.js in a <script> tag, or start the game from manifest.json as the standard page does.'
 });
 
+/** A page as `--page` names it, with the separators of any system, as a path in the project. */
+const pageKey = (owner, chosen) =>
+  path.posix.normalize((path.isAbsolute(chosen) ? path.relative(owner, chosen) : chosen).replaceAll('\\', '/'));
+
 /**
  * `page` chooses the page to keep. A project has two: index.html, which `egret run` serves, and template/web/index.html,
  * which `egret publish` delivers.
@@ -298,10 +367,16 @@ export function readClassicProject(source, { classicModules, page: chosen, relea
     });
 
   const pages = ['index.html', 'template/web/index.html'].filter(key => isFile(path.join(owner, key)));
-  const preferred = chosen ?? (release ? pages.at(-1) : pages[0]);
+  const preferred = chosen === undefined ? (release ? pages.at(-1) : pages[0]) : pageKey(owner, chosen);
   let page;
-  if (!preferred || !isFile(path.join(owner, preferred)))
-    stop('PORT_PAGE', preferred ?? 'index.html', 'The project has no page to start the game from.');
+  if (!preferred || !isWithin(owner, path.join(owner, preferred)) || !isFile(path.join(owner, preferred)))
+    stop(
+      'PORT_PAGE',
+      preferred ?? 'index.html',
+      chosen === undefined
+        ? 'The project has no page to start the game from.'
+        : 'The project holds no such page. Name it by its path in the project, such as template/web/index.html.'
+    );
   else {
     const html = fs.readFileSync(path.join(owner, preferred), 'utf8');
     page = { path: preferred, html, ...readPage(html) };
@@ -323,7 +398,10 @@ export function readClassicProject(source, { classicModules, page: chosen, relea
             different
               .map(key => `${key}: ${page.settings[key] ?? 'none'} here, ${theirs[key] ?? 'none'} there`)
               .join('; ') +
-            `). Pass --page ${other} to use it.`
+            `). Pass --page ${other} to use it.` +
+            (different.includes('frame-rate')
+              ? ' What a game moves by the frame gets faster or slower with the frame rate, so check which page the live game uses.'
+              : '')
         });
     }
   }
@@ -365,24 +443,38 @@ export function otherBuildSteps(owner) {
   return names.filter(name => !KNOWN_STEPS.test(name) && !empty(name));
 }
 
+/** Folders and files outside the project that its tsconfig.json compiles along. */
+function sharedSources(owner) {
+  const file = path.join(owner, 'tsconfig.json'),
+    text = isFile(file) ? fs.readFileSync(file, 'utf8') : '',
+    found = new Set();
+  for (const [, items] of text.matchAll(/"(?:include|files)"\s*:\s*\[([^\]]*)\]/g))
+    for (const [, item] of items.matchAll(/"([^"]+)"/g)) {
+      const steps = item.split(/[\\/]+/),
+        pattern = steps.findIndex(step => /[*?]/.test(step));
+      const at = path.resolve(owner, (pattern < 0 ? steps : steps.slice(0, pattern)).join('/') || '.');
+      if (!isWithin(owner, at) && !isWithin(at, owner)) found.add(at);
+    }
+  return [...found];
+}
+
 /** What a port was made from, one hash for each of these parts of the project. */
 export function inputHashes(owner, kind) {
   const files = [];
-  const walk = (folder, part) => {
-    for (const { name } of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const file = path.join(folder, name);
-      if (isFolder(file)) walk(file, part);
-      else if (!litter.test(name)) files.push({ part, file });
-    }
+  const add = (part, folder, wanted = name => !litter.test(name)) => {
+    for (const file of filesUnder(folder)) if (wanted(path.basename(file))) files.push({ part, file });
   };
-  if (kind === 'published') walk(owner, '.');
+  if (kind === 'published') add('.', owner);
   else {
-    for (const part of ['src', 'resource', 'libs', 'template']) {
-      const folder = path.join(owner, part);
-      if (isFolder(folder)) walk(folder, part);
-    }
+    for (const part of ['src', 'resource', 'libs', 'template'])
+      if (isFolder(path.join(owner, part))) add(part, path.join(owner, part));
     for (const name of ['index.html', 'egretProperties.json', 'tsconfig.json'])
       if (isFile(path.join(owner, name))) files.push({ part: name, file: path.join(owner, name) });
+    for (const shared of sharedSources(owner)) {
+      const part = path.relative(owner, shared).split(path.sep).join('/');
+      if (isFolder(shared)) add(part, shared, name => /\.[jt]sx?$/.test(name));
+      else if (isFile(shared)) files.push({ part, file: shared });
+    }
   }
   const sums = {};
   for (const { part, file } of files) {
@@ -393,26 +485,43 @@ export function inputHashes(owner, kind) {
   return Object.fromEntries(Object.entries(sums).map(([part, sum]) => [part, sum.digest('hex')]));
 }
 
-/** Everything the page can ask for apart from scripts: its own files, `resource`, and files the code names. */
+/**
+ * Everything the page can ask for apart from the scripts a port places itself: its own files, `resource`, and files the
+ * code names. The modules already know where they are served.
+ */
 export function deliveredFiles(project, texts) {
-  const { owner, page } = project;
-  const copies = [];
-  if (isFolder(path.join(owner, 'resource'))) copies.push({ from: path.join(owner, 'resource'), key: 'resource' });
+  const { owner, page, modules } = project;
+  const copies = [],
+    resource = path.join(owner, 'resource');
+  // Also as a link that leads nowhere, which the copy then reports.
+  if (fs.lstatSync(resource, { throwIfNoEntry: false })) copies.push({ from: resource, key: 'resource' });
   // A published build takes the whole template folder along.
   const folder = path.posix.dirname(page.path);
   if (folder !== '.')
     for (const { name } of fs.readdirSync(path.join(owner, folder), { withFileTypes: true }))
       if (name !== 'index.html' && !litter.test(name)) copies.push({ from: path.join(owner, folder, name), key: name });
   const taken = new Set(copies.map(copy => copy.key));
+  // In a page that lists its scripts, the tag of a module now names the place the module is served at.
+  const placed = new Set(modules.flatMap(one => (page.kind === 'scripts' ? [one.key, one.served] : [one.served])));
   const missing = [];
-  for (const key of pageFiles(page.html)) {
-    if (/^(?:manifest\.json|bin-debug\/|libs\/|resource\/)/.test(key) || taken.has(key.split('/')[0])) continue;
-    const from = path.join(owner, ...key.split('/'));
+  for (const [key, asked] of pageFiles(page.markup)) {
+    if (/^(?:manifest\.json|bin-debug\/|resource\/)/.test(key) || placed.has(key) || taken.has(key)) continue;
+    const [top, ...rest] = key.split('/'),
+      beside = copies.find(copy => copy.key === top);
+    if (beside && isFile(path.join(beside.from, ...rest))) continue;
+    const from = path.join(owner, top, ...rest);
     if (isFile(from)) {
       copies.push({ from, key });
       taken.add(key);
-    } else if (page.html.includes(`src="${key}`) || page.html.includes(`href="${key}`)) missing.push(key);
+    } else if (asked) missing.push(key);
   }
+  // The code of a game may load a library itself, or a file that belongs to one.
+  for (const text of texts)
+    for (const [key] of text.matchAll(/\blibs\/(?:[\w.-]+\/)*[\w-][\w.-]*\.\w+/g)) {
+      if (placed.has(key) || taken.has(key) || !isFile(path.join(owner, key))) continue;
+      copies.push({ from: path.join(owner, key), key });
+      taken.add(key);
+    }
   const { copied, left } = otherFiles(owner, [page.html, ...texts], taken);
   for (const name of copied) copies.push({ from: path.join(owner, name), key: name.replace(/\/$/, '') });
   return { copies, left, missing };

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ports a small game written for this test and compares it with the original in a real browser. The repository holds no
 // Egret 5 file, so this runs where EGRET_LEGACY_MODULES names a folder of Egret 5.1 to 5.4 modules. It also needs the
-// Egret 7 bundle, TypeScript 5, esbuild, Playwright and a Chromium browser. The Windows job of migrate-release.yml has
-// all of them.
+// Egret 7 bundle, TypeScript 5, esbuild, Playwright and a Chromium browser with a graphics device. The macOS job of
+// migrate-release.yml has all of them.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -120,7 +120,10 @@ class Main extends egret.DisplayObjectContainer {
 }
 `;
 
-/** Both sides do this. The page turns from upright to wide in between, and the button must still answer. */
+/**
+ * Both sides do this. The page turns from upright to wide in between, and the button must still answer. In the end
+ * nothing moves any more, so the picture is drawn a few times and then only once in 60 frames.
+ */
 const steps = `export default async player => {
   await player.step(30);
   await player.shot('start');
@@ -137,6 +140,12 @@ const steps = `export default async player => {
   await player.step(50);
   await player.shot('after the second tap');
   await player.state('taps', () => window.game.taps);
+  const drawn = () => player.evaluate(() => (window.egret7 ? window.egret7.status.frames : 0));
+  const before = await drawn();
+  await player.step(100);
+  const more = (await drawn()) - before;
+  if (more > 5) throw new Error('A stage on which nothing moved was drawn ' + more + ' times.');
+  await player.shot('still');
 };
 `;
 
@@ -165,6 +174,22 @@ const losing = `export default async player => {
   await player.shot('drawn by the classic renderer');
   await player.step(150);
   await player.shot('drawn by Egret 7');
+};
+`;
+
+/**
+ * In Safari Egret 7 keeps the size of its first frame. It goes by the name of the browser, so that name is enough to see
+ * that the port draws at the new size after the page turned.
+ */
+const turning = `export default async player => {
+  const name = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+  await player.page.addInitScript(name => Object.defineProperty(navigator, 'userAgent', { get: () => name }), name);
+  await player.reload();
+  await player.step(30);
+  await player.shot('upright');
+  await player.resize(800, 720);
+  await player.step(60);
+  await player.shot('wide');
 };
 `;
 
@@ -227,7 +252,7 @@ test('a ported game looks and answers as the original, also where the classic re
     const found = await compare(raster, { raster });
     t.diagnostic(`${raster}: ${found.status}, largest difference ${found.pictures.largest}, on ${found.device}`);
     assert.ok(['same', 'close'].includes(found.status), JSON.stringify({ ...found, sounds: undefined }, null, 1));
-    assert.equal(found.pictures.same + found.pictures.close, 6);
+    assert.equal(found.pictures.same + found.pictures.close, 7);
     assert.equal(found.renderer.covered, 0);
     assert.equal(found.states.compared, 1);
   }
@@ -237,10 +262,15 @@ test('a ported game looks and answers as the original, also where the classic re
   assert.ok(renderer.covered > 0);
   assert.equal(pictures.covered, 1);
   assert.equal(pictures.same + pictures.close, 1, JSON.stringify(pictures, null, 1));
+  fs.writeFileSync(path.join(dir, 'turning.mjs'), turning);
+  const turned = await compare('turned', { steps: path.join(dir, 'turning.mjs') });
+  assert.ok(turned.renderer.covered > 0, 'The page took the name of Safari.');
+  assert.equal(turned.pictures.same + turned.pictures.close, 2, JSON.stringify(turned, null, 1));
+  assert.deepEqual(turned.errors.new, []);
   // Without WebGL 2 the classic renderer goes on. The canvas below it still takes the input at any size.
   fs.writeFileSync(path.join(ported, 'web/js/egret7-engine.js'), 'export {};\n');
   const covered = await compare('covered');
   assert.equal(covered.renderer.frames, 0);
-  assert.equal(covered.pictures.covered, 6, JSON.stringify(covered.pictures));
+  assert.equal(covered.pictures.covered, 7, JSON.stringify(covered.pictures));
   assert.deepEqual(covered.states.different, []);
 });

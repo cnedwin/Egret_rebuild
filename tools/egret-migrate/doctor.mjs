@@ -101,6 +101,11 @@ export function discoverModulePath(explicitValue, pkgName, envName, cwd = proces
   return undefined;
 }
 
+/** Playwright, or playwright-core, which has no browser of its own and starts the Chrome or Edge of the computer. */
+export const discoverPlaywright = (explicitValue, cwd) =>
+  discoverModulePath(explicitValue, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', cwd) ??
+  discoverModulePath(undefined, 'playwright-core', undefined, cwd);
+
 /** Import a module resolved via `discoverModulePath`. */
 export async function importDiscoveredModule(explicitValue, pkgName, envName, cwd = process.cwd()) {
   const resolved = discoverModulePath(explicitValue, pkgName, envName, cwd);
@@ -221,7 +226,7 @@ export function discoverEngineBundle(explicitEngine, cwd = process.cwd()) {
 export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
   const base = path.resolve(cwd);
   const esbuildPath = discoverModulePath(undefined, 'esbuild', 'EGRET_MIGRATE_ESBUILD', base);
-  const playwrightPath = discoverModulePath(undefined, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', base);
+  const playwrightPath = discoverPlaywright(undefined, base);
   const qrPath = discoverModulePath(undefined, 'qrcode-generator', 'EGRET_MIGRATE_QR', base);
   const tsPath = discoverModulePath(undefined, 'typescript', 'EGRET_MIGRATE_TYPESCRIPT', base);
   const engineInfo = discoverEngineBundle(engine, base);
@@ -279,7 +284,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   if (lacks.playwright)
     recommendations.push(
-      'Install `playwright` (`npm i -D playwright`) for `compare`, which plays both games side by side, and for automated `verify` browser checkpoints.'
+      'Install Playwright (`npm install --save-dev playwright-core`) for `compare`, which plays both games side by side in Chrome or Edge. `verify` needs `playwright` itself or `--playwright <module>`.'
     );
 
   return {

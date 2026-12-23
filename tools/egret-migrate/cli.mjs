@@ -33,7 +33,7 @@ export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
 const usage = `egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
-egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 120] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
+egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
 egret-migrate compatibility [--symbol <qualified name>] [--source-version <5.x.y>]
 egret-migrate gap-report --source <Egret 5 project> [--allow-legacy-srgb] [--source-order <json> | --auto-source-order] [--extra-assets <json>] [--resources <manifest>] [--theme <theme>] [--bones <json> | --auto-bones] [--merge-manifests] [--max-sources <1..4095>] [--typescript <5.9.3 lib/typescript.js>]
@@ -543,6 +543,12 @@ export async function runCli([command, ...args]) {
   }
   const syntax = Object.hasOwn(commands, command) && commands[command];
   if (!syntax) refuse('MIGRATE_ARGUMENTS', usage);
+  if (args.includes('--help') || args.includes('-h')) {
+    const line = usage.split('\n').find(one => one.startsWith(`egret-migrate ${command} `)),
+      guide = command === 'port' || command === 'compare' ? './PORT.md' : './README.md';
+    console.log(`${line}\n\nThe guide explains it: ${fileURLToPath(new URL(guide, import.meta.url))}`);
+    return;
+  }
   const { values } = parseArgs({
     args,
     options: Object.fromEntries([
