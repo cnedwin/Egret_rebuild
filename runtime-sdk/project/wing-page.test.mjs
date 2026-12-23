@@ -23,8 +23,8 @@ const noted = async(...names) => (await readFile(new URL('../../packages/engine/
 test('game.browser has each member of a browser game, and those without an answer say why',async()=>{
   await using view = await open();
   const {browser} = view.game;
-  // A player tells of no wheel and has no page to show a panel in.
-  const members = await noted('hover','stats');
+  // A player tells of no wheel, has no page to show a panel in, and no rate until the game sets one.
+  const members = await noted('hover','stats','frameRate');
   assert.ok(members.length>=29);
   assert.deepEqual(members.filter(name=>browser[name]===undefined),[]);
   assert.deepEqual([browser.backend,browser.hover,browser.stats],['native',undefined,undefined]);

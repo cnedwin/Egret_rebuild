@@ -207,7 +207,8 @@ export async function openSharedGame(definition, host, {
           async close(){try{await candidate.close?.();}finally{nativeUi.dispose();}}
         };
       }
-    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),affineClip:available.includes('ui.affineClip'),spineTintScreen:available.includes('ui.spineTintScreen'),transparentStage:hasWorld,projectPageLimit:gameDefinition.requires.includes("ui.views")?191:255});
+    },host,{raster,clock,state,subtreeEffects,alphaMask:available.includes('ui.alphaMask'),affineClip:available.includes('ui.affineClip'),spineTintScreen:available.includes('ui.spineTintScreen'),transparentStage:hasWorld,projectPageLimit:gameDefinition.requires.includes("ui.views")?191:255,
+      codedFrames:present!==undefined&&gameDefinition.blendSpace==='srgb'});
     host.signal.throwIfAborted();
     if (hasWorld) currentWorld3D();
     if (world3D?.kind === 'native') {

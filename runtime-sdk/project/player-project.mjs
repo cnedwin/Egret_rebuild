@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // One engine and root scope belong to one project view. Only captured Egret commands cross the bridge.
-import { createEngine, copyImageData2DPixels } from '@egret/engine';
+import { SHARED_FRAME_PROFILE_2D, createEngine, createEngineForProfile, copyImageData2DPixels } from '@egret/engine';
 import { createCapturedProjectEncoder } from '../scene/project-frame.mjs';
 import { base64 } from '../scene/commands.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
@@ -10,7 +10,7 @@ import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
 
-export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld),maxPageSlot=255} = {}) {
+export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld),maxPageSlot=255,codedFrames=false} = {}) {
   if(!Number.isInteger(maxPageSlot)||maxPageSlot<32||maxPageSlot>255)throw RangeError("Invalid project page partition");
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
@@ -170,13 +170,17 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       if (stopped) return Promise.reject(new Error('Project closed'));
       opening ??= (async () => {
         try {
-          engine = await createEngine({ host: {
+          const port = {
             surface: {}, close: async () => {},
             setTimeout(callback, milliseconds) {
               const timer = setTimeout(callback, milliseconds);
               return () => clearTimeout(timer);
             }
-          } });
+          };
+          // A renderer of the page that draws these frames itself, and mixes the codes of colours, takes only those that say so.
+          engine = await (codedFrames ? createEngineForProfile({ host: {
+            ...port, sharedFrameProfile: SHARED_FRAME_PROFILE_2D, sharedBlendSpace: 'srgb', renderSharedFrame() {}
+          } }, SHARED_FRAME_PROFILE_2D) : createEngine({ host: port }));
           if (stopped) return;
           scope = engine.createScope();
           const raster = portableCapture && portableRaster ? portableRaster : createPlayerRaster(native, lifetime.signal);

@@ -58,7 +58,7 @@ export function fixture(mode,start,extras={}) {
     }
   };
   const project = {...design,mode,start,assets:{'assets/a.png':'assets/packed.png'},...extras};
-  return {host,reads,abort:()=>controller.abort(),open:()=>openWingGame(host,project,{clock:()=>now}),elapse:delta=>{now+=delta;}};
+  return {host,reads,abort:()=>controller.abort(),open:options=>openWingGame(host,project,{clock:()=>now,...options}),elapse:delta=>{now+=delta;}};
 }
 
 export function encode(game,tick,renderer) {

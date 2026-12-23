@@ -165,3 +165,20 @@ test('a picture that is half there, and the soft dots of one, get the opacity fo
     for (const page of words) assert.deepEqual(page.pixels(),copyImageData2DPixels(page.source));
   }
 });
+
+test('a page that draws the frames itself gets them as they were captured, for the way in which it mixes colours',async()=>{
+  const {host,open:start,elapse} = fixture('2d',({play,egret})=>play({...design,setup:game=>{
+    shape({game,egret},graphics=>graphics.beginFill(0x080a1a,.62).drawRect(0,0,320,200).endFill());
+  }}));
+  // Such a host tells what it can when it opens a game, and no native player stands behind it.
+  const all = host.sharedGameCapabilities;
+  delete host.sharedGameCapabilities;
+  for (const [mixes,recipe] of [[['ui.srgbBlend'],'egret.srgb-pma/1'],[[],'egret.linear-srgb-pma/1']]) {
+    const session = await start({capabilities:[...all,...mixes],present:frame=>frame});
+    elapse(20);
+    const frame = session.present(1), {opacity,fillAlpha} = frame.commands.find(({kind})=>kind==='rect');
+    assert.deepEqual([frame.colorRecipe,opacity*fillAlpha],[recipe,.62]);
+    assert.equal(session.present(1),frame);
+    await session.close();
+  }
+});

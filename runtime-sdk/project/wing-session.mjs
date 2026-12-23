@@ -339,9 +339,13 @@ export async function openWingGame(host, project, options = {}) {
     adaptations.add(name);
     options.onAdaptation?.(name);
   }
+  // A page that presents a 2D game itself mixes the codes of all its colours, which a native player does for plain
+  // frames alone. It takes the frames as they are captured.
+  const blendSpace = mode === '2d' && options.present !== undefined && [...options.capabilities ?? []].includes('ui.srgbBlend') ? 'srgb' : 'linear';
+  if (blendSpace === 'srgb') requires.push('ui.srgbBlend');
   let compact, frames, world;
   const game = await openSharedGame({
-    width, height, clearColor:background, blendSpace:'linear', requires,
+    width, height, clearColor:background, blendSpace, requires,
     create(services) {
       const {publish,...media} = wingAssets(services,project.assets,mode === '3d');
       compact = wingVectors(services);

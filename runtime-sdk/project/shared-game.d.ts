@@ -123,7 +123,10 @@ declare module '@egret/native-game' {
     readonly subtreeEffects?: boolean;
     readonly world3D?: Readonly<{kind: 'browser'}> |
       Readonly<{kind: 'native'; compose(currentView: () => SharedWorldView): PortableWorldView}>;
-    /** Optional presentation on a browser's own renderer. The adapter owns that renderer's retirement. */
+    /**
+     * Optional presentation on a browser's own renderer. The adapter owns that renderer's retirement. The frames of a
+     * game with `blendSpace: 'srgb'` are captured for a renderer that mixes in that space.
+     */
     readonly present?: (frame: ReturnType<PortableGame['capture']>,view: SharedWorldView | undefined,frameId: number) => unknown;
   }
 
