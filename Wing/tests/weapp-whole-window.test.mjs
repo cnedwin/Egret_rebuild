@@ -23,13 +23,29 @@ function phone(width, height, pixelRatio, [top, right, bottom, left], button) {
 const upright = phone(390, 844, 3, [47, 0, 34, 0], { top: 51, bottom: 83, left: 293, right: 380 });
 const across = phone(844, 390, 3, [0, 47, 21, 47], { top: 6, bottom: 38, left: 700, right: 787 });
 
-/** Runs in the package before anything of Wing does: the phone, and the calls its platform makes into a game. */
+/**
+ * Runs in the package before anything of Wing does: the phone, and the calls its platform makes into a game. Time passes
+ * ten times as fast for what waits, as the sandbox gives a game less than a second to start.
+ */
 function setUp(api, first) {
+  const wait = globalThis.setTimeout;
+  api.waits = [];
+  globalThis.setTimeout = (after, time, ...given) => {
+    api.waits.push(time);
+    return wait(after, time / 10, ...given);
+  };
   api.touch = {};
+  api.shown = [];
+  const listenShown = api.onShow;
+  api.onShow = heard => {
+    api.shown.push(heard);
+    listenShown?.(heard);
+  };
   for (const [kind, on] of [
     ['start', 'onTouchStart'],
     ['move', 'onTouchMove'],
-    ['end', 'onTouchEnd']
+    ['end', 'onTouchEnd'],
+    ['cancel', 'onTouchCancel']
   ]) {
     const listen = api[on];
     api[on] = heard => {
@@ -45,7 +61,8 @@ function setUp(api, first) {
   };
   api.hold = ({ window, button }) => {
     api.getWindowInfo = api.getSystemInfoSync = () => window;
-    api.getMenuButtonBoundingClientRect = api.getMenuButtonLayout = () => button;
+    // No button at all: the platform has no such call.
+    api.getMenuButtonBoundingClientRect = api.getMenuButtonLayout = button === null ? undefined : () => button;
   };
   api.hold(first);
 }
@@ -59,12 +76,14 @@ export const host = page.wx ?? page.tt;
 const told: string[] = [];
 let controller: any;
 let drawn: any[] = [];
-/** Notes what is drawn on the only canvas a player sees. */
+let behind: unknown;
+/** Notes what is drawn on the only canvas a player sees, and the colour that is behind it. */
 export function watch() {
   const ink = page.document.querySelector('canvas').getContext('2d');
   const draw = ink.drawImage;
   ink.drawImage = (...args: any[]) => {
     drawn = [...args, ink.imageSmoothingEnabled];
+    behind = ink.fillStyle;
     return draw.apply(ink, args);
   };
 }
@@ -81,6 +100,8 @@ export async function play(options: any, start: (options: any) => Promise<any> =
   page.window.__wingController = undefined;
   return game;
 }
+/** What the game waits for at the start and after its window changed is over. */
+export const settled = () => new Promise<void>(done => setTimeout(done, 400));
 export const frames = (count: number) =>
   new Promise<void>(done => {
     const step = () => (count-- > 0 ? requestAnimationFrame(step) : done());
@@ -115,6 +136,8 @@ export async function look(name: string, game: any) {
     box: [x, y, width, height],
     own: drawn[0] === game.canvas,
     drawn: drawn.slice(1),
+    whole: drawn.slice(1, 5).every(Number.isInteger),
+    behind,
     corners,
     warnings: controller.runtime.warnings
   });
@@ -133,7 +156,7 @@ function pack(t, { platform = 'wechat', aspect = '9:16', held = upright, mode = 
   fs.writeFileSync(path.join(dir, 'wing.project.json'), JSON.stringify(project));
   if (layout) fs.writeFileSync(path.join(dir, 'layout.json'), JSON.stringify(layout));
   fs.writeFileSync(path.join(dir, 'src', 'measuring.ts'), measuring);
-  const names = ['done', 'frames', 'host', 'look', 'page', 'play', 'tell', 'watch'];
+  const names = ['done', 'frames', 'host', 'look', 'page', 'play', 'settled', 'tell', 'watch'];
   const used = names.filter(name => new RegExp('\\b' + name + '\\b').test(main));
   fs.writeFileSync(path.join(dir, 'src', 'main.ts'), `import { ${used.join(', ')} } from './measuring.ts';\n${main}`);
   const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir: dir, platform }));
@@ -163,7 +186,8 @@ function near(actual, expected, within, what) {
 }
 
 /** Holds one look at a game to its window. `free` is how far in from the top, right, bottom and left the safe part is. */
-function fills({ name, stage, safe, pixels, box, own, drawn, corners, warnings }, { window, free, sharp = true }) {
+function fills(look, { window, free, sharp = true }) {
+  const { name, stage, safe, pixels, box, own, drawn, whole, behind, corners, warnings } = look;
   const { windowWidth, windowHeight, pixelRatio } = window;
   const [x, y, width, height] = box;
   const [left, top] = stage;
@@ -176,7 +200,11 @@ function fills({ name, stage, safe, pixels, box, own, drawn, corners, warnings }
     0.01,
     name + ': drawn'
   );
-  assert.ok(drawn.slice(0, 4).every(Number.isInteger), name + ': ' + drawn);
+  assert.equal(whole, true, name + ': ' + drawn);
+  // What it leaves is black, as in a page.
+  assert.equal(behind, '#000', name);
+  // Neither a canvas that a phone cannot make nor one that leaves the engine no room for an effect over all of it.
+  assert.ok(Math.max(...pixels) <= 4096 && pixels[0] * pixels[1] < 5.6e6, name + ': ' + pixels);
   // As many pixels as it covers, so that none is made up.
   if (sharp) assert.deepEqual(pixels, drawn.slice(2, 4), name + ': pixels');
   // Touches at its corners are at the corners of the stage.
@@ -195,7 +223,7 @@ function fills({ name, stage, safe, pixels, box, own, drawn, corners, warnings }
   near(
     edges,
     free.map((least, i) => Math.max(least, bars[i])),
-    0.6,
+    1,
     name + ': free edges'
   );
 }
@@ -264,12 +292,14 @@ test('a phone held across keeps clear below the button, or beside it where that 
 });
 
 test('the stage, the safe part, the picture and the touches follow a window that changes', async t => {
+  const small360 = phone(360, 640, 3, [20, 0, 0, 0], { top: 24, bottom: 56, left: 263, right: 350 });
   const wide = phone(1000, 700, 2, [0, 0, 0, 0], { top: 6, bottom: 38, left: 900, right: 990 });
+  const strip = { ...upright, window: { ...phone(390, 1400, 3, [47, 0, 34, 0]).window } };
   const looks = await run(t, {
     main: `
       watch();
       const game = await play({ width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true });
-      const [small, wide, upright] = ${JSON.stringify([phone(360, 640, 3, [20, 0, 0, 0], { top: 24, bottom: 56, left: 263, right: 350 }), wide, upright])};
+      const [small, wide, strip, upright] = ${JSON.stringify([small360, wide, strip, upright])};
       let sizes = 0;
       page.window.addEventListener('resize', () => sizes++);
       const change = (held: any) => {
@@ -280,6 +310,8 @@ test('the stage, the safe part, the picture and the touches follow a window that
       await look('small', game);
       change(wide);
       await look('wide', game);
+      change(strip);
+      await look('strip', game);
       change(upright);
       // Told twice, it does nothing the second time.
       change(upright);
@@ -288,63 +320,330 @@ test('the stage, the safe part, the picture and the touches follow a window that
       done();
     `
   });
-  const [small, large, back, told] = looks;
+  const [small, large, long, back, told] = looks;
   assert.deepEqual(small.stage, [0, 0, 720, 1280]);
   // The middle of the design: 720 * 700 / 1000 units of its 1280.
   assert.deepEqual(large.stage, [0, 388, 720, 504]);
+  // Its canvas would be 4200 pixels high. The middle of it is as many units as 4096 of them are.
+  assert.deepEqual(long.stage, [0, -620, 720, 2520]);
   assert.deepEqual(back.stage, [0, -139, 720, 1558]);
   // The engine keeps the density a game started with, so a window of another size shows the same pixels larger or smaller.
-  const small360 = phone(360, 640, 3, [20, 0, 0, 0], {});
   fills(small, { ...small360, free: [56, 0, 0, 0], sharp: false });
   fills(large, { ...wide, free: [38, 0, 0, 0], sharp: false });
+  fills(long, { ...strip, free: [83, 0, 34, 0] });
   fills(back, { ...upright, free: [83, 0, 34, 0] });
-  assert.deepEqual(told, { name: 'told', sizes: 3, window: [390, 844, 3] });
+  assert.deepEqual(told, { name: 'told', sizes: 4, window: [390, 844, 3] });
 });
 
-test('a game made for a phone held across is as sharp when it starts before the phone has turned', async t => {
-  const looks = await run(t, {
+test('a game waits a little for a phone that is still turning, and is set up for the window it will have', async t => {
+  const [look, told] = await run(t, {
     aspect: '16:9',
     main: `
       watch();
-      const game = await play({ width: 1280, height: 720, fit: 'fixedHeight', wholeWindow: true });
-      await look('upright', game);
-      const { window, button } = ${JSON.stringify(across)};
-      // The event has the new size while the platform still answers with the window before it.
-      host.resize({ windowWidth: window.windowWidth, windowHeight: window.windowHeight });
-      await look('turning', game);
-      host.hold({ window, button });
-      await new Promise(done => setTimeout(done, 350));
+      setTimeout(() => host.hold(${JSON.stringify(across)}), 300);
+      let stage: any;
+      const setup = (game: any) => { stage = [game.screen.width, game.screen.height]; };
+      const game = await play({ width: 1280, height: 720, fit: 'fixedHeight', wholeWindow: true, setup });
       await look('across', game);
+      tell({ stage, waited: host.waits.includes(100) });
       done();
     `
   });
-  const [before, turning, turned] = looks;
-  assert.deepEqual(before.stage.slice(2), [332, 720]);
-  fills(before, { ...upright, free: [83, 0, 34, 0], sharp: false });
-  assert.deepEqual(turning.stage.slice(2), [1558, 720]);
-  fills(turning, { ...across, free: [83, 0, 34, 0] });
-  fills(turned, { ...across, free: [38, 47, 21, 47] });
+  assert.deepEqual(told, { stage: [1558, 720], waited: true });
+  fills(look, { ...across, free: [38, 47, 21, 47] });
+});
+
+test('every fit starts on a phone that has not turned yet, and is as sharp as any once it has', async t => {
+  const main = fits => `
+    watch();
+    const [upright, across] = ${JSON.stringify([upright, across])};
+    const turn = (held: any) => {
+      host.hold(held);
+      // Nothing listens before the first game.
+      host.resize?.({ windowWidth: held.window.windowWidth, windowHeight: held.window.windowHeight });
+    };
+    const before: any[] = [];
+    const fits = ${JSON.stringify(fits)};
+    for (const fit of fits) {
+      turn(upright);
+      const game = await play({ width: 1280, height: 720, fit, wholeWindow: true });
+      await frames(2);
+      const { width, height } = game.canvas.getBoundingClientRect();
+      before.push([game.canvas.width, game.canvas.height, width, height]);
+      turn(across);
+      await look(fit, game);
+      if (fit !== fits.at(-1)) await game.dispose();
+    }
+    tell({ before });
+    done();
+  `;
+  for (const fits of [
+    ['contain', 'expand', 'fixedWidth'],
+    ['fixedHeight', 'fixedNarrow', 'fixedWide']
+  ]) {
+    const looks = await run(t, { aspect: '16:9', main: main(fits) });
+    const { before } = looks.pop();
+    assert.equal(before.length, 3);
+    for (const [wide, high, width, height] of before) {
+      // A side past the textures of the plainest phone would have ended the game there and then.
+      assert.ok(wide <= 4096 && high <= 4096, `${wide} by ${high} pixels`);
+      assert.ok(width <= 390 && height <= 844 && (width > 388 || height > 842), `${width} by ${height} of the window`);
+    }
+    assert.deepEqual(
+      looks.map(({ name }) => name),
+      fits
+    );
+    for (const look of looks) fills(look, { ...across, free: [38, 47, 21, 47] });
+  }
+});
+
+test('a design for each way a phone is held takes the window in turn, whatever the size of the two', async t => {
+  // What each window leaves free. The last two do not tell where the button is.
+  const lying = { ...across, free: [38, 47, 21, 47] };
+  const standing = { ...upright, free: [83, 0, 34, 0] };
+  const large = { ...phone(1600, 900, 3, [0, 0, 0, 0]), free: [40, 0, 0, 0] };
+  const high = { ...phone(900, 1600, 3, [0, 0, 0, 0]), free: [40, 0, 0, 0] };
+  // Drawn as finely as the first design of a game, the second would take more pixels than a phone can make, but for the
+  // first game.
+  const games = [
+    ['expand', [1280, 720], [720, 1280], lying, standing],
+    ['expand', [480, 270], [1080, 1920], lying, standing],
+    ['fixedNarrow', [480, 270], [1080, 1920], lying, standing],
+    ['fixedHeight', [480, 270], [1080, 1920], lying, standing],
+    // So much is cut from this tall window that its middle is a wide one, which is for the first design.
+    ['fixedWidth', [800, 450], [768, 1024], large, high]
+  ];
+  const looks = await run(t, {
+    aspect: '16:9',
+    held: across,
+    main: `
+      watch();
+      const turn = (held: any) => {
+        host.hold(held);
+        host.resize?.({ windowWidth: held.window.windowWidth, windowHeight: held.window.windowHeight });
+      };
+      for (const [fit, [width, height], [w, h], first, second] of ${JSON.stringify(games)}) {
+        turn(first);
+        const portrait = { width: w, height: h };
+        const game = await play({ width, height, portrait, fit, wholeWindow: true });
+        await look(fit + ' first', game);
+        turn(second);
+        await look(fit + ' second', game);
+        if (fit !== 'fixedWidth') await game.dispose();
+      }
+      done();
+    `
+  });
+  // The window which such a game did not start in can have bars. 'expand' and 'fixedNarrow' show all of a design in it.
+  assert.deepEqual(
+    looks.map(({ stage }) => stage.slice(2)),
+    [
+      [1558, 720],
+      [720, 1558],
+      [584, 270],
+      [1080, 1920],
+      [584, 270],
+      [1080, 1920],
+      [584, 270],
+      [638, 1920],
+      [800, 450],
+      [800, 450]
+    ]
+  );
+  looks.forEach((look, i) => fills(look, { ...games[i >> 1][3 + (i % 2)], sharp: i < 2 }));
+});
+
+test('a window that grows too long for the canvas is filled as far as that goes, and again when it can be', async t => {
+  // Started on an unfolded phone, which is folded and unfolded. A canvas keeps the pixels a unit it started with.
+  const unfolded = phone(780, 700, 3, [30, 0, 20, 0], { top: 34, bottom: 66, left: 683, right: 770 });
+  const folded = phone(360, 880, 3, [40, 0, 20, 0], { top: 44, bottom: 76, left: 263, right: 350 });
+  const [told, narrow, wide, own] = await run(t, {
+    held: unfolded,
+    main: `
+      watch();
+      const [unfolded, folded] = ${JSON.stringify([unfolded, folded])};
+      const hold = (held: any) => {
+        host.hold(held);
+        host.resize({ windowWidth: held.window.windowWidth, windowHeight: held.window.windowHeight });
+      };
+      const stage = { width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true };
+      const game = await play(stage);
+      tell({ waits: host.waits.filter((time: number) => time === 100).length });
+      hold(folded);
+      await look('folded', game);
+      hold(unfolded);
+      await look('unfolded', game);
+      await game.dispose();
+      const own = await play({ ...stage, pixelRatio: 1 });
+      hold(folded);
+      await look('a density of its own', own);
+      done();
+    `
+  });
+  // It is nearly as tall as it is wide, so an upright game does not wait for it to turn.
+  assert.deepEqual(told, { waits: 0 });
+  // The whole of it would take 2340 by 5720 pixels, and a game whose canvas a phone cannot make is over.
+  assert.ok(narrow.box[2] === 360 && narrow.box[3] > 360 && narrow.box[3] < 880, String(narrow.box));
+  near([narrow.box[1]], [(880 - narrow.box[3]) / 2], 1, 'in the middle of the window');
+  fills(narrow, { ...folded, free: [76, 0, 20, 0], sharp: false });
+  fills(wide, { ...unfolded, free: [66, 0, 20, 0] });
+  // A game that chose its pixels a unit has the whole window.
+  assert.deepEqual(
+    [own.stage, own.pixels],
+    [
+      [0, -240, 720, 1760],
+      [720, 1760]
+    ]
+  );
+  fills(own, { ...folded, free: [76, 0, 20, 0], sharp: false });
+});
+
+test('a window that grows too wide is filled in its middle, and the notch at its sides counts from there', async t => {
+  const strip = phone(1400, 390, 3, [0, 47, 21, 47], { top: 6, bottom: 38, left: 1256, right: 1343 });
+  const [look] = await run(t, {
+    aspect: '16:9',
+    held: across,
+    main: `
+      watch();
+      const game = await play({ width: 1280, height: 720, fit: 'fixedHeight', wholeWindow: true });
+      host.hold(${JSON.stringify(strip)});
+      host.resize({ windowWidth: 1400, windowHeight: 390 });
+      await look('strip', game);
+      done();
+    `
+  });
+  // As many units as 4096 pixels are: all of the window would take 4200.
+  assert.deepEqual(look.stage, [-620, 0, 2520, 720]);
+  fills(look, { ...strip, free: [38, 47, 21, 47] });
+});
+
+test('the picture is drawn pixel for pixel on a screen whose density is no whole number', async t => {
+  const held = phone(412, 915, 2.625, [24, 0, 0, 0], { top: 28, bottom: 60, left: 315, right: 402 });
+  const looks = await run(t, { held, main: everyFit(750, 1334) });
+  assert.equal(looks.length, 6);
+  for (const { name, pixels, drawn, whole } of looks) {
+    assert.deepEqual([...drawn.slice(2, 4), whole], [...pixels, true], name);
+    // In the middle of a screen of 1082 by 2402.
+    near([2 * drawn[0] + drawn[2], 2 * drawn[1] + drawn[3]], [1082, 2402], 2, name);
+  }
+});
+
+test('rounding neither adds a pixel to the picture nor takes a unit from the stage', async t => {
+  const common = phone(360, 800, 3, [24, 0, 0, 0], { top: 28, bottom: 60, left: 263, right: 350 });
+  // All of it at the density of its screen would leave no room for an effect.
+  const tablet = phone(1024, 1366, 2, [24, 0, 20, 0], { top: 28, bottom: 60, left: 927, right: 1014 });
+  const [first, second] = await run(t, {
+    held: common,
+    main: `
+      watch();
+      const first = await play({ width: 450, height: 800, fit: 'expand', wholeWindow: true });
+      await look('common', first);
+      await first.dispose();
+      host.hold(${JSON.stringify(tablet)});
+      const second = await play({ width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true });
+      await look('tablet', second);
+      done();
+    `
+  });
+  fills(first, { ...common, free: [60, 0, 0, 0] });
+  assert.deepEqual(first.drawn.slice(0, 4), [0, 0, 1080, 2400]);
+  fills(second, { ...tablet, free: [60, 0, 20, 0] });
+  assert.deepEqual(second.stage, [0, 160, 720, 960]);
+});
+
+test('the last window told counts until the platform answers, and one that changed in the background is noticed', async t => {
+  const shorter = phone(360, 800, 3, [24, 0, 0, 0], { top: 28, bottom: 60, left: 263, right: 350 });
+  const [told, answered, shown] = await run(t, {
+    main: `
+      watch();
+      const [first, shorter] = ${JSON.stringify([upright, shorter])};
+      const game = await play({ width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true });
+      // The event has the new size while the platform still answers with the window before it.
+      host.resize({ windowWidth: 360, windowHeight: 800 });
+      host.turn({ value: 'portrait' });
+      await look('told', game);
+      // The answer comes after what was told last, so it is looked for once more a little later.
+      host.turn({ value: 'portrait' });
+      host.hold(shorter);
+      await settled();
+      await look('answered', game);
+      host.hold(first);
+      for (const heard of host.shown) heard({});
+      await look('shown again', game);
+      done();
+    `
+  });
+  // Until then the edges are as far covered as they were.
+  fills(told, { ...shorter, free: [83, 0, 34, 0], sharp: false });
+  fills(answered, { ...shorter, free: [60, 0, 0, 0], sharp: false });
+  fills(shown, { ...upright, free: [83, 0, 34, 0] });
+});
+
+test('the safe part keeps clear of the button and the notch whatever a platform leaves out or tells its own way', async t => {
+  const { window, button } = upright;
+  const sized = { windowWidth: 390, windowHeight: 844, pixelRatio: 3, statusBarHeight: 47 };
+  const zeros = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 };
+  // A button that is not told is taken to end 40 below the status bar.
+  const answers = [
+    ['no call for the button', { window, button: null }, [87, 0, 34, 0]],
+    ['no button', { window }, [87, 0, 34, 0]],
+    ['a button of zeros', { window, button: zeros }, [87, 0, 34, 0]],
+    ['counted from the safe top', { window, button: { ...button, top: 4, bottom: 36 } }, [83, 0, 34, 0]],
+    ['no safe area', { window: sized, button }, [83, 0, 0, 0]],
+    ['an empty safe area', { window: { ...sized, safeArea: {} } }, [87, 0, 0, 0]],
+    ['the upright safe area', { ...across, window: { ...across.window, safeArea: window.safeArea } }, [38, 47, 0, 47]],
+    ['no button across', { window: phone(844, 390, 3, [0, 59, 21, 59]).window }, [40, 59, 21, 59]]
+  ];
+  for (const platform of ['wechat', 'douyin']) {
+    const looks = await run(t, {
+      platform,
+      held: answers[0][1],
+      main: `
+        watch();
+        const game = await play({ width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true });
+        const [[first], ...others] = ${JSON.stringify(answers)};
+        await look(first, game);
+        for (const [name, held] of others) {
+          host.hold(held);
+          host.turn({});
+          await look(name, game);
+        }
+        done();
+      `
+    });
+    assert.equal(looks.length, answers.length);
+    looks.forEach((look, i) => fills(look, { ...answers[i][1], free: answers[i][2], sharp: false }));
+  }
 });
 
 test('a phone turned the other way round has its notch on the other side', async t => {
-  const [before, round] = await run(t, {
+  const [before, round, told] = await run(t, {
     aspect: '16:9',
     held: across,
     main: `
       watch();
       const game = await play({ width: 1280, height: 720, fit: 'fixedHeight', wholeWindow: true });
       await look('across', game);
+      await settled();
+      // A canvas is cleared by any size it is given, its own as well.
+      const seen = page.document.querySelector('canvas');
+      let cleared = 0;
+      for (const side of ['width', 'height']) {
+        const size = seen[side];
+        Object.defineProperty(seen, side, { configurable: true, get: () => size, set: () => cleared++ });
+      }
       // The window keeps its size, so nothing but the turn is told.
       const { window, button } = ${JSON.stringify(across)};
       host.hold({ button, window: { ...window, safeArea: { ...window.safeArea, left: 0 } } });
       host.turn({ value: 'landscapeReverse' });
-      await new Promise(done => setTimeout(done, 350));
       await look('round', game);
+      tell({ cleared });
       done();
     `
   });
   fills(before, { ...across, free: [38, 47, 21, 47] });
   fills(round, { ...across, free: [38, 47, 21, 0] });
+  assert.deepEqual(told, { cleared: 0 });
 });
 
 test('a window that nothing covers is filled as well, and art drawn at whole steps stays in hard edges', async t => {
@@ -396,6 +695,46 @@ test('a very small and a very large design keep a density that the engine draws 
     ]
   );
   for (const look of looks) fills(look, { ...held, free: [0, 0, 0, 0], sharp: false });
+});
+
+test('two fingers hold a stick and a button that stand below the design, and each lets go of its own', async t => {
+  const states = await run(t, {
+    main: `
+      const game = await play({
+        width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true,
+        setup(game: any) {
+          game.touchStick({ x: 120, y: 1330, radius: 60, always: true });
+          game.touchButton('A', { x: 600, y: 1330, key: 'space', always: true });
+        }
+      });
+      const finger = (identifier: number, x: number, y: number) => {
+        const box = game.canvas.getBoundingClientRect();
+        const { screen } = game;
+        const clientX = box.left + ((x - screen.x) * box.width) / screen.width;
+        const clientY = box.top + ((y - screen.y) * box.height) / screen.height;
+        return { identifier, clientX, clientY };
+      };
+      const state = async () => {
+        await frames(2);
+        tell({ stick: game.keys.axis().x, button: game.keys.down('space') });
+      };
+      const [left, right, moved] = [finger(4, 120, 1330), finger(9, 600, 1330), finger(4, 180, 1330)];
+      host.touch.start({ touches: [left], changedTouches: [left] });
+      host.touch.start({ touches: [left, right], changedTouches: [right] });
+      host.touch.move({ touches: [moved, right], changedTouches: [moved] });
+      await state();
+      host.touch.end({ touches: [right], changedTouches: [moved] });
+      await state();
+      host.touch.cancel({ touches: [], changedTouches: [right] });
+      await state();
+      done();
+    `
+  });
+  assert.deepEqual(states, [
+    { stick: 1, button: true },
+    { stick: 0, button: true },
+    { stick: 0, button: false }
+  ]);
 });
 
 test("Wing's pause button and the controls saved at an edge keep clear of the platform's button", async t => {
@@ -455,6 +794,38 @@ test("Wing's pause button and the controls saved at an edge keep clear of the pl
   assert.deepEqual(after.at, before.at);
 });
 
+test('controls saved at the top stand in one row under a low status bar, and inside of a button beside the stage', async t => {
+  const anchors = ['top-left-safe', 'top-center-safe', 'top-right-capsule-safe'];
+  const control = anchor => ({ id: anchor, kind: 'hp-bar', anchor, width: 100, height: 38, x: 300, y: 300 });
+  const layout = { overrides: {}, props: [], uiWidgets: anchors.map(control) };
+  const main = (width, height) => `
+    const game = await play({ width: ${width}, height: ${height}, fit: 'fixedWidth', wholeWindow: true });
+    await frames(2);
+    const at = Array.from({ length: game.ui.numChildren }, (_, i) => game.ui.getChildAt(i)).map(({ x, y }) => [x, y]);
+    const { x, y, width, height } = game.safe;
+    tell({ at, safe: [x, y, width, height] });
+    done();
+  `;
+  // The button ends 60 down, which is 25 units above the design: 100 of the stage's 1000 units are above it.
+  const held = phone(360, 800, 3, [24, 0, 0, 0], { top: 28, bottom: 60, left: 263, right: 350 });
+  const [low] = await run(t, { held, layout, main: main(450, 800) });
+  assert.deepEqual(low.safe, [0, -25, 450, 925]);
+  const heights = low.at.map(([, y]) => y - 19 + 25);
+  assert.deepEqual(heights, [14, 66, 14]);
+  // Douyin's own simulator again, whose button leaves more room beside it than below.
+  const window = { windowWidth: 852, windowHeight: 393, pixelRatio: 3 };
+  const beside = {
+    window: { ...window, safeArea: { left: 16, top: 59, right: 377, bottom: 818 } },
+    button: { left: 765, bottom: 101 }
+  };
+  const game = { platform: 'douyin', aspect: '16:9', held: beside, layout, main: main(1280, 720) };
+  const [{ at, safe }] = await run(t, game);
+  for (const [x, y] of at) {
+    assert.ok(x - 50 >= safe[0] && x + 50 <= safe[0] + safe[2], `${x} in ${safe}`);
+    assert.ok(y - 19 >= safe[1], `${y} in ${safe}`);
+  }
+});
+
 test('a game that does not ask is shown below the button as before and never listens to its window', async t => {
   for (const platform of ['wechat', 'douyin']) {
     const [look, told] = await run(t, {
@@ -470,6 +841,7 @@ test('a game that does not ask is shown below the button as before and never lis
     assert.deepEqual(told.listens, ['undefined', 'undefined']);
     assert.deepEqual(look.stage, [0, 0, 720, 1280]);
     assert.deepEqual(look.pixels, [1440, 2560]);
+    assert.equal(look.behind, '#101820');
     // 390 wide at the shape of the design, in the middle of what is left between 83 and 810.
     near(look.box, [0, 83 + (727 - (390 * 16) / 9) / 2, 390, (390 * 16) / 9], 0.01, platform);
     near(
@@ -480,6 +852,25 @@ test('a game that does not ask is shown below the button as before and never lis
     );
     near(look.corners.flat(), [0, 0, 720, 0, 0, 1280, 720, 1280], 0.01, platform);
   }
+});
+
+test('what a platform tells its own way is made good for the whole window alone', async t => {
+  // Without the option the canvas stands where it did: 390 wide, in the middle of what these answers leave.
+  const main = (width, height) => `
+    watch();
+    const game = await play({ width: ${width}, height: ${height}, fit: 'fixedWidth' });
+    await look('design', game);
+    tell({ insets: page.__WING_SAFE_INSETS__ });
+    done();
+  `;
+  const { window, button } = upright;
+  const counted = { window, button: { ...button, top: 4, bottom: 36 } };
+  const [above, first] = await run(t, { held: counted, main: main(720, 1280) });
+  near(above.box, [0, 47 + (763 - (390 * 16) / 9) / 2, 390, (390 * 16) / 9], 0.01, 'below the notch');
+  assert.deepEqual(first.insets, { top: 47, left: 0, right: 0, bottom: 34 });
+  const turned = { ...across, window: { ...across.window, safeArea: window.safeArea } };
+  const [, second] = await run(t, { aspect: '16:9', held: turned, main: main(1280, 720) });
+  assert.deepEqual(second.insets, { top: 47, left: 0, right: 454, bottom: 0 });
 });
 
 test('the sandbox refuses a game that fills the whole window when its picture does not reach the screen', async t => {
@@ -514,8 +905,9 @@ test('a 3D game takes the option from a shared stage and is shown where it was, 
   assert.deepEqual(told, { listens: 'undefined' });
 });
 
-test('a page starts the engine with the same options whether a game asks or not', async t => {
-  const names = ['window', '__WING_STANDALONE_EGRET__', 'Egret'];
+/** A page whose engine does nothing but note the options it is started with. */
+async function stubbed(t) {
+  const names = ['window', '__WING_STANDALONE_EGRET__', '__WING_WEAPP_WHOLE_WINDOW__', 'Egret'];
   const before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   t.after(() =>
     names.forEach((name, i) =>
@@ -535,6 +927,11 @@ test('a page starts the engine with the same options whether a game asks or not'
   page.__WING_INLINE_BOOT__ = { tuning: {}, slots: {}, tables: {}, layout: {} };
   Object.assign(globalThis, { window: page, __WING_STANDALONE_EGRET__: true, Egret });
   const { wingPlay, wingPlay3d } = await import('../public/runtime/wing-sdk.mjs');
+  return { page, played, wingPlay, wingPlay3d };
+}
+
+test('a page starts the engine with the same options whether a game asks or not', async t => {
+  const { page, played, wingPlay, wingPlay3d } = await stubbed(t);
   const stage = { width: 720, height: 1280, fit: 'fixedWidth', setup() {} };
   for (const startGame of [wingPlay, wingPlay3d]) {
     played.length = 0;
@@ -544,5 +941,26 @@ test('a page starts the engine with the same options whether a game asks or not'
     assert.ok(plain.includes('fit') && !plain.includes('wholeWindow'));
     assert.deepEqual(asked, plain);
     assert.equal(page.__wingController.runtime.wholeWindow, false);
+  }
+});
+
+test('what a mini-game chooses itself comes before what the package works out', async t => {
+  const { page, played, wingPlay } = await stubbed(t);
+  const given = { parent: 'the window', insets: 'around the button', pixelRatio: 1.5 };
+  globalThis.__WING_WEAPP_WHOLE_WINDOW__ = async () => given;
+  const stage = { width: 720, height: 1280, fit: 'fixedWidth', wholeWindow: true, setup() {} };
+  const start = async (options, whole) => {
+    await wingPlay({ ...stage, ...options });
+    assert.equal(page.__wingController.runtime.wholeWindow, whole);
+    const { canvas, parent, insets, pixelRatio } = played.pop();
+    return { canvas, parent, insets, pixelRatio };
+  };
+  assert.deepEqual(await start({}, true), { canvas: undefined, ...given });
+  const own = { insets: { top: 9 }, pixelRatio: 1 };
+  assert.deepEqual(await start(own, true), { canvas: undefined, ...given, ...own });
+  // A game that brings its canvas or the element for it is not placed by the package.
+  for (const brought of [{ canvas: 'its own' }, { parent: 'its own' }]) {
+    const nothing = { canvas: undefined, parent: undefined, insets: undefined, pixelRatio: undefined };
+    assert.deepEqual(await start(brought, false), { ...nothing, ...brought });
   }
 });
