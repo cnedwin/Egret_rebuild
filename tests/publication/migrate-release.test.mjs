@@ -247,9 +247,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.4.1');
+    assert.equal(manifest.version, '1.5.0');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.4.1.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.5.0.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),

@@ -2,9 +2,33 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Egret Migrate is a local CLI for supported classic Egret 5 Web 2D source projects. It uses the Egret 7 project store and the existing browser verifier. Keep the old project and its runnable browser build alongside the new project.
+Egret Migrate is a local command-line tool and agent skill that moves classic Egret 5 web games to Egret 7. Keep the old project and its runnable browser build alongside the new one.
 
-Migrate 1.4.1 targets Egret 7.4.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.4.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-740-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
+## Choose a route
+
+| | `port` | `convert` |
+| --- | --- | --- |
+| What happens | The project stays as it is. Egret 7 draws the stage in place of the classic renderer | The sources are rewritten onto Egret 7 display objects and its project store |
+| What it takes | Web projects and published web builds for Egret 5.1.0 to 5.4.1, with their own modules and third-party libraries | Projects that use only the supported APIs, skins and resources |
+| Does it look and play as before | Yes, and `compare` checks it picture by picture | Closely. Text, layout and timing can differ |
+| What you get | A web game that still contains the classic modules | An editable Egret 7 project without them |
+| Guide | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
+
+Start with `port`:
+
+```sh
+npx egret-migrate doctor
+npx egret-migrate port --source ./old-game --out ./ported
+npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
+```
+
+[Diagnostics](DIAGNOSTICS.md) explains every error code of both routes.
+
+## The convert route
+
+`convert` is for supported classic Egret 5 Web 2D source projects. It uses the Egret 7 project store and the existing browser verifier. When it refuses a project, `port` usually takes it without changes.
+
+Migrate 1.5.0 targets Egret 7.4.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.4.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build explicitly. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-740-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
 
 Rebuilds pinned to 7.3.2 still support qualifying standalone RES KTX2 images. When upgrading to 7.4.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
 
@@ -99,10 +123,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Look for `migrate-v1.4.1` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive when available. Once the chosen registry lists the version, install `@egret/migrate@1.4.1` from public npm or `@cnedwin/egret-migrate@1.4.1` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
+Look for `migrate-v1.5.0` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive when available. Once the chosen registry lists the version, install `@egret/migrate@1.5.0` from public npm or `@cnedwin/egret-migrate@1.5.0` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
 
 ```text
-npm install --save-exact @egret/migrate@1.4.1
+npm install --save-exact @egret/migrate@1.5.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -110,7 +134,7 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.4.1.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.5.0.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
@@ -227,7 +251,7 @@ For a LAN test, choose a private local address and install the [qrcode-generator
 
 ## Check an Egret 7.4.0 migration
 
-Run `egret-migrate --version` to confirm 1.4.1. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
+Run `egret-migrate --version` to confirm 1.5.0. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs

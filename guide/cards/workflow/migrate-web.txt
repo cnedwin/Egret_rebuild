@@ -2,7 +2,7 @@
 id: migrate-web
 title: Move an Egret 5 game to a checked Egret 7 browser bundle
 applies: [engine, web]
-triggers: ["egret migrate", "egret 5 migration", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告", "dragonbones migration", "龙骨迁移", "migrate verify bones"]
+triggers: ["egret migrate", "egret 5 migration", "port an egret 5 game", "egret-migrate port", "egret-migrate compare", "port refused", "移植白鹭 5 游戏", "保留原工程移植", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告", "dragonbones migration", "龙骨迁移", "migrate verify bones"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: tools/egret-migrate/README.md, line: 206, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
@@ -12,9 +12,11 @@ engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
 
 # Move an Egret 5 game to a checked Egret 7 browser bundle
 
-Keep the original game playable. Start with `egret-migrate doctor --engine ./egret2d.mjs`. Run `gap-report` and `inspect` on a copy of the source before converting to a new directory. Check the actual script order, resource manifest, dynamic calls and host dependencies.
+Keep the original game playable. Use `port` when the game has to look and play as before: `egret-migrate port --source ./old-game --out ./ported` keeps the project's code, skins, resources and Egret 5 modules (5.1.0 to 5.4.1) and has Egret 7 draw the stage. On PORT_REFUSED settle every entry of `details.problems`. Then prove the result with `egret-migrate compare --ported ./ported --old ./old-game --steps ./play.mjs --out ./compared`, at the design size and at a phone size. Accept only `same` or `close`. A `covered` picture was shown by the classic renderer and checks nothing. The result is a web game that still contains the classic modules, so it does not run in the native players, the desktop host or mini-game packages.
 
-For MIGRATE_ENGINE_FEATURES, compare the reported features with the selected browser bundle. Migrate 1.4.1 targets 7.4.0 by default. Rebuilds keep the pinned engine. Use `upgrade` in a fresh directory to change it. Match the doctor version and SHA-256 with the conversion receipt and run `convert` with `--strict-api`. Bundles of the same version can have different bitmap font and text editing support. Select the required ports and repeat the strict API check. For MIGRATE_RES_UNSUPPORTED, inspect the named resource and how the game loads it. Do not silently drop it.
+The rest of this card is about `convert`, which rewrites a supported project onto Egret 7 display objects. Start with `egret-migrate doctor --engine ./egret2d.mjs`. Run `gap-report` and `inspect` on a copy of the source before converting to a new directory. Check the actual script order, resource manifest, dynamic calls and host dependencies.
+
+For MIGRATE_ENGINE_FEATURES, compare the reported features with the selected browser bundle. Migrate 1.5.0 targets 7.4.0 by default. Rebuilds keep the pinned engine. Use `upgrade` in a fresh directory to change it. Match the doctor version and SHA-256 with the conversion receipt and run `convert` with `--strict-api`. Bundles of the same version can have different bitmap font and text editing support. Select the required ports and repeat the strict API check. For MIGRATE_RES_UNSUPPORTED, inspect the named resource and how the game loads it. Do not silently drop it.
 
 For standalone RES `image` files ending in `.ktx2`, use a 7.4.0 Web bundle with KTX2 support. Pinned 7.3.2 Web projects can keep their existing KTX2 images. Check `ktx2` in `conversion.json`, keep `web/basis/` with its licences and test loading over HTTP. Keep PNGs for atlases, fonts, pixel reads and native targets.
 

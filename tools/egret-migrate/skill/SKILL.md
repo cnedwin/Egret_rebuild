@@ -1,9 +1,57 @@
 ---
 name: egret-migrate
-description: Diagnose, convert, verify, and upgrade classic Egret 5 Web 2D games to Egret 7.4.0 using the local Egret Migrate CLI.
+description: Move classic Egret 5 web games to Egret 7.4.0 with the local Egret Migrate CLI, then prove frame by frame that they look and play as before. Use for Egret 5 migration, porting, upgrade and migration reports.
 ---
 
-# Egret 5 → Egret 7 Agent Migration & Experience Synthesis
+# Move an Egret 5 game to Egret 7
+
+## Choose the route
+
+- **`port` is the default.** The project's code, skins, resources and Egret 5 modules stay as they are, and Egret 7 draws the stage. Use it whenever the game has to look and play as before.
+- **`convert`** rewrites the sources onto Egret 7 display objects. Use it only when the user asks for an Egret 7 project without the classic modules, or to go on with a project that has a `conversion.json`. It takes a limited set of APIs, and text, layout and timing can differ. Its steps are under [The convert route](#the-convert-route).
+
+Read `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
+
+## Port a game
+
+Keep a file `migration-notes.md` beside the output folder, never inside the original project. Write down the source path, the versions, every command with its result, open problems and the next step. Update it after each step. When you take over a migration, read it first and go on from there.
+
+1. **Play the original.** Serve the runnable web build of the old game and open it. Note how the player reaches each main screen. If the original does not start, tell the user: there is nothing to compare with.
+2. **Check the tools.** Run `egret-migrate doctor`. `commands.port.ready` and `commands.compare.ready` must be true. Install what `needs` names.
+3. **Port.** Run `egret-migrate port --source <old project> --out <new folder>`.
+   - On `PORT_REFUSED`, settle every entry of `details.problems`, then run it once more. All problems are listed at once.
+   - Do not edit game code to get past an entry unless it names a file with an error in it. The usual causes are missing classic modules, a missing compiler or a page that starts the game in its own way.
+   - Read `notes`. Each one is a fact about this project that you may have to act on, such as a build step of its own.
+4. **Compare without steps.** Run `egret-migrate compare --ported <new folder> --old <runnable old build> --out <compare folder>`. This shows whether both games start and look the same on the first screens.
+5. **Write the steps.** List the scenes and panels in the project. Write a steps file that reaches all of them, and add: the first start with an empty save, one full round with a win and one with a loss, buying or upgrading, changing settings, and closing and reopening with the save. While something moves, take a picture every frame or two. Record money, score and level with `state`.
+6. **Compare with the steps** at the design size, at a phone size (`--view 390x844 --density 3`) and at the widest size the game supports. Look at the pictures yourself, not only at the status: two black pictures are also the same.
+7. **Work through what differs.**
+   - `different`: open `index.html` of the comparison and look at the marked pixels. Then find the display object they belong to.
+   - `unsteady`: the original does not repeat itself. Find what ignores the clock, such as a video or a server's answer, and leave it out of that picture.
+   - `covered`: the classic renderer showed the stage at that moment. The player sees the right picture, but Egret 7 was not checked. Wait a second or two in the steps first. If the picture stays covered, the screen holds more than Egret 7 draws in one frame at this size. Compare it at a smaller density, and report the screen.
+   - `incomplete`: read `notes` in `compare.json`. A failed step is an error in the steps file more often than in the game.
+8. **Build the release** with `port --release` into another folder and compare it with a release build of the original. Without one, leave out `--old`.
+9. **Check it live.** Serve the release and play it in a normal browser without the controlled clock. `window.egret7.status.shown` must be `egret7`, and `errors` must be 0. Open a copy of a real save at the address the live game uses.
+
+### Done means
+
+- `port.json` belongs to the current sources, and its notes are settled or reported.
+- Every scene and panel on your list has a picture whose status is `same` or `close`.
+- No `different` picture and no failed step is left. Each `covered` and each `unsteady` picture has a stated reason, and no screen is `covered` at every size.
+- Values from `state` and the sounds are equal, and the port has no new console errors.
+- A save of the original opens in the port.
+
+### Limits for yourself
+
+- After three attempts at the same problem without progress, stop. Write down what you tried and ask the user.
+- Never edit files in the port, and never change a picture or a status by hand. Change the project or report a defect.
+- Never call a game finished while a part was not compared. Name the part instead.
+
+### Report to the user
+
+State the versions, the commands to repeat the result, how many pictures were compared at which sizes with the largest difference, what the classic modules in the port are and how large they are, what was not checked, and the limits: the result is a web game, and it cannot run in Egret 7's native players, its desktop host or mini-game packages.
+
+## The convert route
 
 Read the installed English or Chinese Egret Migrate guide for the selected CLI version. Resolve the source folder and a fresh output folder.
 
@@ -15,7 +63,7 @@ Start by checking environment readiness with `egret-migrate doctor` (which looks
 
 For the Egret 5.0.14 EraserSanGuoSha lobby, follow the installed guide's `--profile eraser-lobby` route with the unmodified repository root. Compare two browser sessions on the original server. Record the actual selected room, join action and server-confirmed match start. For a playable two-seat table choose `--profile eraser-table`, compare per-seat moves and HP through the server's winner announcement and next deal, and report disconnection behavior separately.
 
-## DragonBones migration
+### DragonBones migration
 
 For projects declaring dragonBones, pass `--auto-bones` to both inspection and conversion. Review `original.bones[].playback` in `conversion.json` per RES triple. Use a reviewed `--bones` map for ambiguous names. Keep the original inputs and any `compat` reason. Set `"compatibilityOnly": true` for a single mapped rig when comparison calls for the previous player. Never discard unsupported tracks. For `bones7`, verify the generated skeleton, atlas, page and player hashes with `verify`. Check poses, slot order, event counts, fades, loop seams, restart and save restoration against the old build. Report visual differences separately from gameplay checks. Rebuild changed outputs before verifying again.
 
@@ -25,7 +73,7 @@ Migrate 1.3.0 converts slot colours with the classic Egret 5 transform. Flashes 
 
 On Web, check `region` by default. With smoothing and a matching atlas that passes the single-binding, rotation and transparent-border checks, Egret 7.2.7 and later can use `page` with `linear-srgb` on shared WebGL2 and WebGPU. Expect `linear` on 7.2.6 and `nearest` with `pixel-crisp`. For native playback require `region` with `linear` or `nearest` even on padded pages. Check native frames separately.
 
-## Prepare a classic project with Migrate 1.4.1
+### Prepare a classic project with Migrate 1.5.0
 
 - Check `adapters` in `gap-report` for modules and repeated calls needing host work. Resolve them before strict conversion. For semantic checks use the original `lib/typescript.js` from a separate `typescript@5.9.3` installation. The CLI verifies its SHA-256 before loading.
 - If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, pass `--auto-source-order` with `--typescript` to `gap-report`, `inspect` and `convert`. Check `sourceOrderPlan.ordered` against actual startup. For a cycle or ambiguous order, switch to an explicit `--source-order <order.json>`.
@@ -34,7 +82,7 @@ On Web, check `region` by default. With smoothing and a matching atlas that pass
 - For a PNG carrying `caBX`, check the Web texture limits on 7.4.0 and on rebuilds pinned to 7.2.6, 7.2.7, 7.3.0, 7.3.1 or 7.3.2. A displayable PNG may have one nonempty `caBX` before its first `IDAT` and must pass all chunk CRC checks. Compare the SHA-256 of the source, editable and Web copies. Display success does not authenticate credentials. Handle targets earlier than 7.2.6 and images needing re-encoding separately.
 - Review `issues.assets` before opting into `--allow-legacy-srgb` on `gap-report` and `convert`. Only recognized historical sRGB profiles qualify. Re-export other unsupported profiles, compare colors and retain `resourceTransforms`. Rebuilds and upgrades keep recorded order inference, strict checks and historical sRGB approval.
 
-## Convert and verify
+### Convert and verify
 
 1. Run `egret-migrate doctor [--cwd <workspace>] [--engine <egret2d.mjs>]` and `egret-migrate gap-report --source <old-project> [--merge-manifests] [--auto-bones] [--max-sources 4095]`.
    - `gap-report` requires **no proprietary Egret 5 compiler**: it scans all TypeScript sources, EXML skins, `.res.json` manifests, and DragonBones triples, reporting exact `file:line:column`, `suggestedAction`, and `egret7Equivalent` entries for any non-ported host or shader APIs (such as `egret.Geolocation`, `egret.Video`, or `egret.CustomFilter`), plus auto-discovered `--bones` triples (`discoveredBones`).
@@ -52,4 +100,4 @@ For a 7.4.0 target, confirm the exact bundle and its optional ports. Use `conver
 
 A successful migration delivers an editable Egret 7 project, a Web build with its runtime files, verified gameplay checkpoints, and optional Egret 7 experience upgrades. If a dependency, source, permission, or external server is unavailable, retain existing artifacts and report the exact stopping point. Keep sources and reports local unless the user authorizes distribution.
 
-For an unfamiliar project with native targets, also inspect `routes.web.nextAction`, `routes.android.nextAction`, and `routes.hostUsage` from `egret-migrate inspect`. See [the two-route intake](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.md#inspect-both-routes-before-choosing-a-target).
+For an unfamiliar project with native targets, also inspect `routes.web.nextAction`, `routes.android.nextAction`, and `routes.hostUsage` from `egret-migrate inspect`. See [the two-route intake](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.md#inspect-both-routes-before-choosing-a-target).

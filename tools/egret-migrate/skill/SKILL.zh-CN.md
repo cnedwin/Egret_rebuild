@@ -1,9 +1,57 @@
 ---
 name: egret-migrate
-description: 使用本地 Egret Migrate CLI 诊断、转换、验证并升级经典白鹭 5 Web 2D 游戏至白鹭 7.4.0。
+description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏移到白鹭 7.4.0，并逐帧证明外观和玩法与原来一致。适用于白鹭 5 迁移、移植、升级和迁移报告。
 ---
 
-# 白鹭 5 → 白鹭 7 Agent 全自动迁移与体验合成
+# 把白鹭 5 游戏移到白鹭 7
+
+## 选择路线
+
+- **默认使用 `port`。** 工程的代码、皮肤、资源和白鹭 5 模块保持原样，舞台由白鹭 7 画出。只要求外观和玩法与原来一样时都用它。
+- **`convert`** 把源码改写成白鹭 7 的显示对象。只有用户要求得到不含白鹭 5 模块的白鹭 7 工程，或者要继续处理已有 `conversion.json` 的工程时才使用。它支持的接口有限，文字、布局和时序可能不同。步骤见 [convert 路线](#convert-路线)。
+
+需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
+
+## 移植一款游戏
+
+在输出目录旁边建一份 `migration-notes.md`，不要放进原工程。记录源工程路径、版本、每条命令及结果、未解决的问题和下一步，每做完一步就更新。接手别人的迁移时，先读这份记录，再接着做。
+
+1. **先玩原版。** 用本地服务器打开旧游戏能运行的网页版，记下玩家怎样进入每个主要界面。原版无法启动时告诉用户：没有可以对照的对象。
+2. **检查工具。** 运行 `egret-migrate doctor`。`commands.port.ready` 和 `commands.compare.ready` 都应为 true，按 `needs` 的提示安装缺少的工具。
+3. **移植。** 运行 `egret-migrate port --source <旧工程> --out <新目录>`。
+   - 遇到 `PORT_REFUSED` 时，把 `details.problems` 里的每一条都解决，再运行一次。所有问题会一次列出。
+   - 除非某一条指明了哪个文件有错，不要为了通过检查而修改游戏代码。常见原因是缺少白鹭 5 模块、缺少编译器，或页面用自己的方式启动游戏。
+   - 阅读 `notes`。每一条都是这个工程的实际情况，可能需要处理，例如工程有自己的构建步骤。
+4. **不带步骤先对照一次。** 运行 `egret-migrate compare --ported <新目录> --old <能运行的旧版> --out <对照目录>`，确认两边都能启动，最初的界面一致。
+5. **编写步骤。** 列出工程里的场景和面板，写一个步骤脚本走到每一处，并加上：空存档首次启动、完整的一局胜利和一局失败、购买或升级、修改设置、关闭后重新打开并读取存档。画面移动时，每一两帧拍一张。用 `state` 记录金币、分数和关卡。
+6. **带步骤对照。** 分别使用设计尺寸、手机尺寸（`--view 390x844 --density 3`）和游戏支持的最宽尺寸。要亲自看图，不能只看状态：两张全黑的图也会显示一致。
+7. **逐项处理差异。**
+   - `different`：打开对照目录的 `index.html`，看标出的像素，再找出它们属于哪个显示对象。
+   - `unsteady`：原版自己两次运行也不同。找出不跟随时钟的内容，例如视频或服务器的回应，并在这张图里避开它。
+   - `covered`：当时由原渲染器上屏。玩家看到的画面是对的，只是没有检查到白鹭 7。先在步骤里多等一两秒。仍然如此时，说明这个尺寸下的画面超过了白鹭 7 一帧的容量。请降低像素密度再对照一次，并在报告里写明是哪个界面。
+   - `incomplete`：阅读 `compare.json` 的 `notes`。步骤失败多半是步骤脚本写错，而不是游戏有问题。
+8. **制作发布版。** 用 `port --release` 输出到另一个目录，并与原版的发布版对照。没有原版发布版时不写 `--old`。
+9. **实际运行检查。** 启动发布版，在普通浏览器里不带可控时钟地玩一遍。`window.egret7.status.shown` 应为 `egret7`，`errors` 应为 0。在线上游戏使用的地址下，用真实存档的副本确认能够读取。
+
+### 完成标准
+
+- `port.json` 对应当前源码，其中的提示已经处理或写进报告。
+- 清单上的每个场景和面板都有状态为 `same` 或 `close` 的图。
+- 没有剩下 `different` 的图和失败的步骤。每张 `covered` 和 `unsteady` 的图都写明原因，并且没有哪个界面在所有尺寸下都是 `covered`。
+- `state` 的值和声音一致，移植版没有新的控制台错误。
+- 原版的存档能在移植版里打开。
+
+### 给自己的限制
+
+- 同一个问题尝试三次仍没有进展时停下，写明试过什么，并询问用户。
+- 不修改移植结果里的文件，也不手工改图或改状态。要改就改工程，或报告缺陷。
+- 有内容没有对照过时，不说游戏已经完成，要写明是哪一部分。
+
+### 向用户报告
+
+写明版本、可以重复结果的命令、在哪些尺寸下对照了多少张图以及最大差值、移植结果里保留了哪些白鹭 5 模块及其大小、哪些内容没有检查，以及限制：结果是网页游戏，无法在白鹭 7 的原生播放器、桌面宿主和小游戏包里运行。
+
+## convert 路线
 
 阅读与已安装 CLI 版本对应的中文或英文 Egret Migrate 指南，确认源工程目录与全新的输出目录。
 
@@ -15,7 +63,7 @@ description: 使用本地 Egret Migrate CLI 诊断、转换、验证并升级经
 
 迁移白鹭 5.0.14 的《橡皮三国杀》大厅时，按指南使用 `--profile eraser-lobby` 并传入未经修改的仓库根目录，用两个浏览器会话对照原服务端的选房、加入与开局。需要可玩双人牌桌时选择 `--profile eraser-table`，逐座位对照出牌、血量结算与下一局发牌，并单独记录断线表现。
 
-## DragonBones 迁移
+### DragonBones 迁移
 
 工程声明了 dragonBones 时，在检查和转换中都传入 `--auto-bones`。逐组核对 `conversion.json` 的 `original.bones[].playback`，名称有歧义时使用经核对的 `--bones` 映射。保留原始输入和每项 `compat` 原因。对照结果要求保留旧播放器时，在该组映射中添加 `"compatibilityOnly": true`。不得删除不支持的轨道。对于 `bones7`，用 `verify` 核对导出的骨架、图集、贴图和播放器哈希。对照旧版检查姿态、插槽顺序、事件次数、淡入、循环衔接、重开和读档。画面差异与玩法结果分开记录。产物变化后先重建再复验。
 
@@ -25,7 +73,7 @@ Migrate 1.3.0 按白鹭 5 的经典变换换算插槽颜色。闪白在所有纹
 
 Web 默认检查 `region`。开启平滑且图集匹配、只绑定一次、没有旋转区域、透明留边通过检查时，白鹭 7.2.7 起的共享 WebGL2 和 WebGPU 宿主可使用 `page` 配合 `linear-srgb`。7.2.6 回退到 `linear`，`pixel-crisp` 使用 `nearest`。原生需单独核对实际帧，即使图集有透明留边也须使用 `region`，滤波限于 `linear` 或 `nearest`。
 
-## 用 Migrate 1.4.1 准备经典工程
+### 用 Migrate 1.5.0 准备经典工程
 
 - 查看 `gap-report` 的 `adapters`，在严格转换前处理需要宿主适配的模块和重复调用。语义检查使用单独安装的 `typescript@5.9.3` 中的原始 `lib/typescript.js`。CLI 在加载前会校验 SHA-256。
 - 受支持的 5.0.15、5.1 或 5.2 工程缺少 `manifest.json` 时，在 `gap-report`、`inspect` 和 `convert` 中同时使用 `--auto-source-order` 和 `--typescript`。按实际启动行为核对 `sourceOrderPlan.ordered`。遇到循环依赖或顺序存疑，改用显式的 `--source-order <order.json>`。
@@ -34,7 +82,7 @@ Web 默认检查 `region`。开启平滑且图集匹配、只绑定一次、没�
 - 若图片带有 `caBX`，请核对 7.4.0 的 Web 纹理限制。重建锁定 7.2.6、7.2.7、7.3.0、7.3.1 或 7.3.2 的工程时也适用。可直接显示的 PNG 仅允许在首个 `IDAT` 前有一个非空 `caBX`，且各块 CRC 必须正确。比对源文件、可编辑工程和 Web 副本的 SHA-256。成功显示不能证明凭据真实。早于 7.2.6 的目标或需要重新编码的原图须单独处理。
 - 先复核 `issues.assets`，再决定是否给 `gap-report` 和 `convert` 加上 `--allow-legacy-srgb`。只有已识别的旧版 sRGB 配置可用该参数。其他不支持的配置需重新导出。对照画面颜色并保留 `resourceTransforms`。重建和升级会沿用已记录的自动排序、严格检查和旧版 sRGB 配置授权。
 
-## 转换与验证
+### 转换与验证
 
 1. 运行 `egret-migrate doctor [--cwd <工作目录>] [--engine <egret2d.mjs>]` 与 `egret-migrate gap-report --source <白鹭5工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`。
    - `gap-report` **无需旧版白鹭专属编译器**：可扫描全部 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复建议与 `egret7Equivalent` 白鹭 7 等价写法（如 `egret.Geolocation`、`egret.Video`、`egret.CustomFilter`），并自动输出可复用的龙骨映射（`discoveredBones`）。
@@ -50,4 +98,4 @@ Web 默认检查 `region`。开启平滑且图集匹配、只绑定一次、没�
 
 成功的迁移交付可编辑的白鹭 7 源码工程、包含所需运行时文件的 Web 构建、通过验收的玩法检查点报告以及可选的白鹭 7 体验升级产物。缺少依赖、源码、权限或外部服务端时，保留已有产物并准确报告阻碍和已完成的步骤。未经用户授权不得外发源码或报告。
 
-接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。[双路线接手说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.zh-CN.md#选择目标前同时查看两条路线)。
+接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。[双路线接手说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md#选择目标前同时查看两条路线)。

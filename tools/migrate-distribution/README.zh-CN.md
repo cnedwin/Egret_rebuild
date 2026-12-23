@@ -2,24 +2,39 @@
 
 [English](README.md) | 简体中文
 
-`egret-migrate` 是将受支持的经典白鹭 5（Egret 5）游戏迁移至**白鹭引擎 7** 的一体化命令行工具、AI 编码 Agent 技能包（`SKILL.md` / `SKILL.zh-CN.md`）与运行时兼容桥接套件，旨在配合 **Codex / Claude Code / WorkBuddy** 自动完成旧工程盘点、转换、重建与新旧版本浏览器对照，保留原有玩法与交互体验。
+`egret-migrate` 把经典白鹭 5 网页游戏移到**白鹭引擎 7**。它既是命令行工具，也是供 Codex、Claude Code、WorkBuddy 等 AI 编码 Agent 使用的技能。
+
+- `port` 保留游戏的代码、皮肤、资源、存档和白鹭 5 模块，由白鹭 7 画出舞台。支持白鹭 5.1.0 到 5.4.1 的工程和已发布的网页版。
+- `compare` 让原版和移植版在同一个可控时钟下一起运行，指出哪张画面不同。
+- `convert` 把受支持的工程改写成白鹭 7 的显示对象，不再包含白鹭 5 模块。
+
+## 移植一款游戏
+
+```sh
+npm install --save-dev @egret/migrate@1.5.0 @egret/2d@7.4.0 typescript@5.9.3 playwright-core
+npx egret-migrate doctor
+npx egret-migrate port --source ./old-game --out ./ported
+npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
+```
+
+`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。选项、步骤脚本和限制见[移植白鹭 5 游戏](PORT.zh-CN.md)，报错代码见[诊断码说明](DIAGNOSTICS.zh-CN.md)。
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
 只有成功转换到龙骨 7 的工程才会复制命令行包内的三个龙骨 7.1.2 播放模块。这三个文件与 7.1.0 和 7.1.1 逐字节一致。技能 ZIP 仅含指引。
 
-经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.zh-CN.md)。
+经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md)。
 
-Migrate 1.4.1 默认将新工程迁移到白鹭 7.4.0。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.4.1` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
+Migrate 1.5.0 默认将新工程迁移到白鹭 7.4.0。[GitHub 发行页](https://github.com/cnedwin/Egret_rebuild/releases)列出 `migrate-v1.5.0` 后，可下载 CLI 归档和便携技能 ZIP。对应注册表列出该版本后，也可按以下命令安装。
 
 ```sh
-npm install --save-exact @egret/migrate@1.4.1
+npm install --save-exact @egret/migrate@1.5.0
 ```
 
 使用 GitHub Packages 时，在项目的 `.npmrc` 中加入 `@cnedwin:registry=https://npm.pkg.github.com`，并用有读取权限的账号登录 GitHub Packages。让 `@egret` 继续使用公共 npm，以便安装引擎。
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.4.1
+npm install --save-exact @cnedwin/egret-migrate@1.5.0
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -28,7 +43,7 @@ npm install --save-exact @cnedwin/egret-migrate@1.4.1
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
-导出后，AI Agent 即可读取 `egret-migrate/SKILL.md`（或中文版 `SKILL.zh-CN.md`），自动串联调用 `inspect`、`convert`、`rebuild`、`compile-classic`、`compile-theme`、`verify` 与 `preview`。
+导出后，AI Agent 即可读取 `egret-migrate/SKILL.md`（或中文版 `SKILL.zh-CN.md`）。技能默认使用 `port` 和 `compare`；需要转换后的工程时，再使用 `inspect`、`convert`、`rebuild` 和 `verify`。
 
 ## 核查 7.4.0 迁移
 
@@ -74,6 +89,8 @@ egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 ```sh
 egret-migrate --version
 egret-migrate doctor
+egret-migrate port --source <白鹭5工程或网页版> --out <新目录> [--release] [--classic-modules <白鹭5引擎目录>] [--backend webgl2|webgpu|auto]
+egret-migrate compare --ported <移植目录> --out <新目录> [--old <能运行的旧版>] [--steps <步骤.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <白鹭5旧工程> --merge-manifests --auto-bones
 egret-migrate inspect --source <白鹭5旧工程> --merge-manifests --auto-bones
 egret-migrate convert --source <白鹭5旧工程> --out <白鹭7新工程> [--engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild模块>] --merge-manifests --auto-bones
@@ -84,4 +101,4 @@ egret-migrate upgrade --source <白鹭7新工程> --out <体验升级工程> --p
 
 通过 `convert` 生成的白鹭 7 工程已自动内置所需兼容桥接模块，无需额外安装其他兼容包即可独立运行。高阶手工组装场景也可按需从本包直接导入 `@egret/migrate/web`、`@egret/migrate/protocol`、`@egret/migrate/theme-factories`、`@egret/migrate/android` 或 `@egret/migrate/scene`。
 
-完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.zh-CN.md)。
+完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md)。

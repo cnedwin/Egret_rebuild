@@ -877,7 +877,7 @@ test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit
   const upgraded = await upgradeConvertedProject({ source: copy, out: next, engine, esbuild });
   assert.deepEqual(upgraded.previousTarget, report.target);
   assert.equal(upgraded.target.version, '7.4.0');
-  assert.equal(upgraded.receipt.source.toolVersion, '1.4.1');
+  assert.equal(upgraded.receipt.source.toolVersion, '1.5.0');
   assert.equal(upgraded.projectId, report.projectId);
   assert.equal(upgraded.resourceTransforms, undefined);
   for (const root of [folder, ...[out, copy, next].flatMap(dir => [dir, path.join(dir, 'web')])])

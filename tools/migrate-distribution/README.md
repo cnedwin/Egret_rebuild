@@ -2,24 +2,39 @@
 
 English | [简体中文](README.zh-CN.md)
 
-`egret-migrate` is the unified command-line tool, AI coding-agent skill (`SKILL.md` / `SKILL.zh-CN.md`), and runtime compatibility toolkit for migrating supported classic Egret 5 games to **Egret Engine 7** while preserving gameplay, EUI skins, skeletal animations, saves, and multiplayer protocols.
+`egret-migrate` moves classic Egret 5 web games to **Egret Engine 7**. It is a command-line tool and a skill for AI coding agents such as Codex, Claude Code and WorkBuddy.
+
+- `port` keeps the game's code, skins, resources, saves and Egret 5 modules as they are and has Egret 7 draw the stage. It takes projects and published web builds for Egret 5.1.0 to 5.4.1.
+- `compare` plays the original and the port side by side under one controlled clock and shows where a picture differs.
+- `convert` rewrites supported projects onto Egret 7 display objects, without the classic modules.
+
+## Port a game
+
+```sh
+npm install --save-dev @egret/migrate@1.5.0 @egret/2d@7.4.0 typescript@5.9.3 playwright-core
+npx egret-migrate doctor
+npx egret-migrate port --source ./old-game --out ./ported
+npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
+```
+
+`./ported/web` is the finished web game, and `./compared/index.html` shows the pictures of both sides. Read [Port an Egret 5 game](PORT.md) for the options, the steps file and the limits, and [Diagnostics](DIAGNOSTICS.md) for error codes.
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
 
 The CLI copies the three Bones 7.1.2 playback modules only when a rig qualifies. These files are byte-for-byte identical to 7.1.0 and 7.1.1. The portable skill ZIP contains instructions only.
 
-Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.md).
+Use `--auto-bones` on both `inspect` and `convert` for a classic project declaring dragonBones. Check `original.bones[].playback` in `conversion.json`. For ambiguous names, supply a reviewed `--bones` map of RES triples. Add `"compatibilityOnly": true` to a mapping to keep its previous player. See the [conversion rules and browser checks](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.md).
 
-Migrate 1.4.1 targets Egret 7.4.0 by default for new conversions. Look for `migrate-v1.4.1` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
+Migrate 1.5.0 targets Egret 7.4.0 by default for new conversions. Look for `migrate-v1.5.0` on [GitHub Releases](https://github.com/cnedwin/Egret_rebuild/releases) to download the CLI archive and portable skill ZIP when available. Use the following registry commands once the chosen registry lists the version.
 
 ```sh
-npm install --save-exact @egret/migrate@1.4.1
+npm install --save-exact @egret/migrate@1.5.0
 ```
 
 To use GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to the project’s `.npmrc` and sign in to GitHub Packages with read access. Keep `@egret` on public npm to download the engine.
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.4.1
+npm install --save-exact @cnedwin/egret-migrate@1.5.0
 ```
 
 Export the built-in agent skill directly into your agent's `skills/` directory (such as `~/.codex/skills`, `./.claude/skills`, or your WorkBuddy workspace skills folder):
@@ -28,7 +43,7 @@ Export the built-in agent skill directly into your agent's `skills/` directory (
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
-Your coding agent can then follow `egret-migrate/SKILL.md` to drive `inspect`, `convert`, `rebuild`, `compile-classic`, `compile-theme`, `verify`, and `preview` end to end.
+Your coding agent can then follow `egret-migrate/SKILL.md`. It uses `port` and `compare` by default, and `inspect`, `convert`, `rebuild` and `verify` when you ask for a converted project.
 
 ## Reviewing a 7.4.0 migration
 
@@ -74,6 +89,8 @@ Pass `--engine ./migrate-engine/egret2d.mjs` to `convert` and retain its SHA-256
 ```sh
 egret-migrate --version
 egret-migrate doctor
+egret-migrate port --source <Egret-5-project-or-web-build> --out <new-folder> [--release] [--classic-modules <Egret-5-release>] [--backend webgl2|webgpu|auto]
+egret-migrate compare --ported <port-folder> --out <new-folder> [--old <running-old-build>] [--steps <steps.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <Egret-5-project> --merge-manifests --auto-bones
 egret-migrate inspect --source <Egret-5-project> --merge-manifests --auto-bones
 egret-migrate convert --source <Egret-5-project> --out <Egret-7-project> [--engine <egret2d.mjs> --engine-version <7.x.y> --esbuild <esbuild-module>] --merge-manifests --auto-bones
@@ -84,4 +101,4 @@ egret-migrate upgrade --source <Egret-7-project> --out <upgraded-project> --pres
 
 Converted projects already bundle the required classic compatibility bridges locally and run without extra runtime dependencies. Advanced projects that wire custom assemblies manually may also import `@egret/migrate/web`, `@egret/migrate/protocol`, `@egret/migrate/theme-factories`, `@egret/migrate/android`, or `@egret/migrate/scene`.
 
-Full workflow documentation and scope boundaries: [Egret Migrate guide](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.md).
+Full workflow documentation and scope boundaries: [Egret Migrate guide](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.md).

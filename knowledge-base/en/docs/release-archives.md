@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/release-archives.md)
 
 Egret Engine [7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) adds new ways to shape, shade and export [World3D models](world3d-character-shapes.md).
 
-The links below pin the editable starter, browser files and modular archives to 7.4.0. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.4.1/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.6.0/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
+The links below pin the editable starter, browser files and modular archives to 7.4.0. Other Egret tools have their own releases. [RSDK build toolkit](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.6.0/Wing/README.md) · [Egret Bones](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.md)
 
 When using the Bones mirror, set only `@cnedwin:registry=https://npm.pkg.github.com` in your npm configuration. Keep the public registry for `@egret/engine`. For the standalone player, install `@egret/bones` from public npm.
 
@@ -29,7 +29,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 The [7.4 guide](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt) lists the new APIs. The [7.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) remain available for projects pinned to that version.
 
-Migrate 1.4.1 selects Engine 7.4.0 for new Web projects. The guide shipped with Engine 7.4.0 describes Migrate 1.4.0. Use the skill bundled with the migration tool for the new target. Rebuilds keep the recorded engine. To change it, use `upgrade` in a new directory and check saved progress on the same origin.
+Migrate 1.5.0 selects Engine 7.4.0 for new Web projects and adds `port` and `compare`. The guide shipped with Engine 7.4.0 describes Migrate 1.4.0. Use the skill bundled with the migration tool. Rebuilds keep the recorded engine. To change it, use `upgrade` in a new directory and check saved progress on the same origin.
 
 ## What's new in 7.3.2
 

@@ -58,7 +58,7 @@ npx --no-install egret-wing --no-open
 | 开一局多人游戏 | [白鹭游戏服务器](GameServer/README.zh-CN.md) 用 Rust 宿主运行 TypeScript 玩法规则。打开两个玩家窗口和一个观战窗口，再试试断线重连。 |
 | 导出小游戏 | 在 Wing 检查资源和分包，再用[微信](Wing/README.zh-CN.md#5-调试微信小游戏)或[抖音](Wing/README.zh-CN.md#51-调试抖音小游戏)官方开发者工具预览。 |
 | 打包手机应用 | 为 Android、iOS 或 HarmonyOS [选择 Wing 或 RSDK](#移动应用打包)。 |
-| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/README.zh-CN.md#安装和运行) 检查 Web 2D 工程，核对尚未支持的 API，再对照原版试玩迁移后的游戏。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.4.1/egret-migrate-skill-1.4.1.zip) |
+| 迁移白鹭 5 游戏 | 用 [Egret Migrate](tools/egret-migrate/PORT.zh-CN.md) 保留原工程，由白鹭 7 画出舞台，再逐张画面对照两边的游戏。它也能把受支持的工程改写成白鹭 7 的显示对象。 [Agent 技能包 ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/migrate-v1.5.0/egret-migrate-skill-1.5.0.zip) |
 
 ## 移动应用打包
 
@@ -91,7 +91,7 @@ npx --no-install egret-wing --no-open
 | [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | 适用于引擎 7.4.0。引擎 7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。修复背面法线贴图的凹凸方向。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |
 | [白鹭游戏服务器（EGS）0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.1) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.1) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端使用引擎 7.3.2。[安装与升级](GameServer/release/README.zh-CN.md) |
-| [Egret Migrate 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.4.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.4.1) | 新工程默认使用引擎 7.4.0。Web 迁移会原样保留 RES 中声明的、符合要求的独立 KTX2 图片。重建沿用已锁定的引擎。 |
+| [Egret Migrate 1.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.5.0) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.5.0) | `port` 让白鹭 5.1 到 5.4 的网页游戏不经改写就在引擎 7.4.0 上运行，`compare` 逐张对照两边的画面。受支持的工程仍可用 `convert` 改写。 |
 
 [全部发行版](https://github.com/cnedwin/Egret_rebuild/releases) · [下载与校验](knowledge-base/Cns/docs/release-archives.md) · [npm](https://www.npmjs.com/package/@egret/engine) · [GitHub Packages](https://github.com/cnedwin?tab=packages&repo_name=Egret_rebuild)
 

@@ -45,7 +45,11 @@ export async function packMigrate(options) {
       'compat/README.md',
       'compat/README.zh-CN.md',
       'README.md',
-      'README.zh-CN.md'
+      'README.zh-CN.md',
+      'PORT.md',
+      'PORT.zh-CN.md',
+      'DIAGNOSTICS.md',
+      'DIAGNOSTICS.zh-CN.md'
     ])
   ];
   fs.mkdirSync(out);
