@@ -26,6 +26,7 @@ import {openSharedGame} from '@egret/native-game';
 import {planScreen} from '@egret/native-world3d';
 import * as sessions from '@egret/native-play3d-session';
 import {wingAssets,wingHost} from './wing-assets.mjs';
+import {wingBlend} from './wing-blend.mjs';
 import {wingFrames} from './wing-frame.mjs';
 import {wingGlyphFont} from './wing-glyphs.mjs';
 import {absentNames} from './wing-names.mjs';
@@ -185,6 +186,7 @@ async function run(host, services, {width,height,mode,start}, world, frames, {re
   async function startFlat(options) {
     const screen = planScreen({box:design, design, insets:options.insets});
     frames.onWarning = options.onWarning;
+    if (options.blendSpace !== 'linear') frames.blend = wingBlend();
     const game = {
       ...services.views, ...media,
       ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage}),
@@ -321,5 +323,5 @@ export async function openWingGame(host, project, options = {}) {
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
   return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},
-    capture:tick=>frames.draw(tick,()=>compact(game.capture(tick)))});
+    capture:tick=>frames.draw(tick,()=>compact(frames.blend(game.capture(tick))))});
 }

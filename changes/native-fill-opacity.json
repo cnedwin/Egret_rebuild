@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Translucent fills of a native Wing game look as they do in a page",
+    "body": "A page mixes colours by their sRGB codes, as `play` and `play3d` do unless they are given `blendSpace: 'linear'`. The native players mix linear light. There a dark veil behind a panel let much more of the scene through: under a black one of 0.5, a colour kept nearly three quarters of its code instead of half.\n\nA fill of one colour, and each corner of a gradient, now gets the opacity with which a player shows what a page does. Over any background, a dark fill is within a few levels of 255 of the page on average, and at most 20. A white one is 8 levels off on average where it was 21.\n\nThis changes how veils, translucent panels and beams drawn with `Graphics` look in the next native build of a game. One that asks for `blendSpace: 'linear'` keeps its opacities. The soft edges of pictures, and pictures that add light, are mixed in linear light as before."
+  },
+  "zh": {
+    "title": "原生 Wing 游戏里的半透明填充与网页一致",
+    "body": "网页按 sRGB 编码值混合颜色，`play` 和 `play3d` 不给 `blendSpace: 'linear'` 时都是这样。原生播放器按线性光混合，弹窗后面的深色遮罩因此透出多得多的画面：不透明度 0.5 的黑色下面，颜色的编码值还剩将近四分之三，而不是一半。\n\n现在，纯色填充和渐变的每个顶点都会换算出一个不透明度，让播放器画出来的与网页相同。无论背景是什么颜色，深色填充与网页平均只差几级（满级 255），最多 20 级；白色填充的平均差从 21 级降到 8 级。\n\n下次打原生包时，用 `Graphics` 画的遮罩、半透明面板和光束会随之变化。要求 `blendSpace: 'linear'` 的游戏保持原来的不透明度。图片的柔和边缘，以及叠加发光的图片，仍按线性光混合。"
+  }
+}

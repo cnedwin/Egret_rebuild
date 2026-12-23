@@ -325,6 +325,8 @@ export function wingFrames(services, {publish, currentPages, report}) {
   const frames = {
     /** What the game gave to be told of a frame that is left out. */
     onWarning:undefined,
+    /** Makes the draws of a frame look as they do where the game mixes colours. */
+    blend:frame => frame,
     usage,
     /**
      * The frame that `capture` gives for a tick, made for the player. Where it holds too much, the last one stays, as in
