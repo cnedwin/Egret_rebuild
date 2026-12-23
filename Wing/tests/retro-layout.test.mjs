@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { advance, fitWidget, moveBy, newWidget, patchLayout, sceneKey, startHistory } from '../src/retro-layout.ts';
+import {
+  advance,
+  fitWidget,
+  moveBy,
+  newWidget,
+  patchLayout,
+  sceneKey,
+  startHistory,
+  withEdit
+} from '../src/retro-layout.ts';
 
 const size = { width: 640, height: 360 };
 const title = { id: 'title', editable: true, kind: 'text', props: { x: 12, y: 18 } };
@@ -94,6 +103,33 @@ test('drag deltas are in canvas CSS pixels and undo nested scale before snapping
   assert.deepEqual(moveBy(box, frame, 10, 4, true), { x: 24, y: 24 });
   const mirrored = { ...title, props: { x: 12, y: 18, parentScaleX: -2 } };
   assert.deepEqual(moveBy(mirrored, frame, 10, 4, false), { x: 2, y: 30 });
+});
+
+// Break caught: the page's height taken for the design's where a game that fits its width shows more of its height.
+test('drag deltas count in what the page shows, which is more than the design in a page of another shape', () => {
+  const screen = { x: 0, y: -140, width: 720, height: 1560 };
+  const frame = { designWidth: 720, designHeight: 1280, screen, rect: { left: 0, top: 0, width: 360, height: 780 } };
+  assert.deepEqual(moveBy(title, frame, 10, 10, false), { x: 32, y: 38 });
+});
+
+test('an edit of a part of a panel holds in every scene, unless the scene has an edit of its own', () => {
+  const part = { ...title, id: 'Settings-title', shared: true };
+  const first = patchLayout({}, size, 'home', part.id, { text: 'Lamp' }, part);
+  assert.deepEqual(first.overrides, { 'Settings-title': { text: 'Lamp' } });
+  const own = patchLayout({ overrides: { 'home:Settings-title': { x: 5 } } }, size, 'home', part.id, { y: 6 }, part);
+  assert.deepEqual(own.overrides, { 'home:Settings-title': { x: 5, y: 6 } });
+});
+
+test('a part of a skin keeps what its box had left beside it, and shows where the stage has it in another page', () => {
+  const room = { width: 400, height: 1176 };
+  const part = { ...title, props: { x: 100, y: 1057, room } };
+  const moved = patchLayout({}, size, 'home', 'title', { x: 60, y: 940 }, part);
+  assert.deepEqual(moved.overrides['home:title'], { x: 60, y: 940, room });
+  const patch = patchLayout(moved, size, 'home', 'title', { color: '#66ffcc' }, part).overrides['home:title'];
+  assert.deepEqual(patch, { x: 60, y: 940, room, color: '#66ffcc' });
+  assert.deepEqual(withEdit(part, patch).props, patch);
+  const taller = { ...part, props: { x: 60, y: 1218, room: { width: 400, height: 1454 } } };
+  assert.deepEqual(withEdit(taller, patch).props, { ...taller.props, color: '#66ffcc' });
 });
 
 test('undo and redo restore exact drafts, skip identical snapshots, and bound retained edits', () => {

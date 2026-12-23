@@ -24,7 +24,14 @@ export type Widget = Position &
     accentColor?: string;
     radius?: number;
   };
-export type Override = Partial<Position> & Style & { scaleX?: number; scaleY?: number; signature?: string };
+export type Override = Partial<Position> &
+  Style & {
+    scaleX?: number;
+    scaleY?: number;
+    signature?: string;
+    /** What the box of a skin had left beside the part when it was moved. */
+    room?: Size;
+  };
 export type Layout = { overrides?: Record<string, Override>; props?: unknown[]; uiWidgets?: Widget[] };
 export type Box = Rect & {
   id: string;
@@ -34,6 +41,8 @@ export type Box = Rect & {
   source?: string;
   dynamic?: boolean;
   signature?: string;
+  /** A part of a panel, which more than one scene may open. */
+  shared?: boolean;
   isUiWidget?: boolean;
   isSpawnedProp?: boolean;
   props: Position & Override & { parentScaleX?: number; parentScaleY?: number };
@@ -41,6 +50,7 @@ export type Box = Rect & {
 export type Frame = {
   designWidth: number;
   designHeight: number;
+  screen?: Position & Size;
   rect: Rect;
   currentScene?: string;
   scenes: { id: string; label: string }[];
@@ -114,6 +124,27 @@ export function sceneKey(scene: string | undefined, id: string) {
   return scene ? scene + ':' + id : id;
 }
 
+/** Where an edit is kept: under its scene, but for a part of a panel, unless the scene has an edit of its own. */
+export function overrideKey(layout: Layout, scene: string | undefined, id: string, box?: Box) {
+  const key = sceneKey(scene, id);
+  return box?.shared && !layout.overrides?.[key] ? id : key;
+}
+
+/** What the canvas shows, in the game's units: more or less than the design where a game fits only one side of it. */
+export function screenOf(frame: Frame): Position & Size {
+  return frame.screen ?? { x: 0, y: 0, width: frame.designWidth, height: frame.designHeight };
+}
+
+/**
+ * A box as the draft has it, before the stage has drawn the edit. In a window of another shape than the edit was made
+ * in, a part of a skin stands where the stage says.
+ */
+export function withEdit(box: Box, patch: Override): Box {
+  const { x, y, room } = box.props;
+  const moved = room && patch.room && (room.width !== patch.room.width || room.height !== patch.room.height);
+  return { ...box, props: { ...box.props, ...patch, ...(moved ? { x, y } : {}), room } };
+}
+
 // Editing one node is a patch. Preserve every other scene, unknown field and game-authored prop.
 export function patchLayout(
   layout: Layout,
@@ -134,7 +165,7 @@ export function patchLayout(
     return { ...layout, uiWidgets: items.map(item => (item === target ? fitted : item)) };
   }
   if (!box?.editable || box.id !== id || box.isUiWidget || box.isSpawnedProp) return layout;
-  const key = sceneKey(scene, id);
+  const key = overrideKey(layout, scene, id, box);
   if (['__proto__', 'constructor', 'prototype'].includes(key)) return layout;
   const current = layout.overrides?.[key] ?? layout.overrides?.[id];
   const compatible = !current?.signature || current.signature === box.signature;
@@ -145,6 +176,7 @@ export function patchLayout(
       [key]: {
         ...(compatible ? current : {}),
         ...patch,
+        ...(box.props.room && (patch.x != null || patch.y != null) ? { room: box.props.room } : {}),
         ...(box.signature ? { signature: box.signature } : {})
       }
     }
@@ -170,9 +202,10 @@ export function advance(history: History, next: Layout | 'undo' | 'redo'): Histo
 export function moveBy(box: Box, frame: Frame, dx: number, dy: number, snap: boolean): Position {
   const step = snap ? 8 : 1;
   const round = (value: number) => Math.round(value / step) * step;
+  const { width, height } = screenOf(frame);
   return {
-    x: round(box.props.x + (dx * frame.designWidth) / frame.rect.width / (box.props.parentScaleX || 1)),
-    y: round(box.props.y + (dy * frame.designHeight) / frame.rect.height / (box.props.parentScaleY || 1))
+    x: round(box.props.x + (dx * width) / frame.rect.width / (box.props.parentScaleX || 1)),
+    y: round(box.props.y + (dy * height) / frame.rect.height / (box.props.parentScaleY || 1))
   };
 }
 
@@ -281,6 +314,7 @@ export function sourceLink(files: Source[], item?: Widget, box?: Box): SourceLin
 
 export function assistantContext(frame: Frame, box: Box, widgets: Widget[]) {
   const palette = new Set<string>();
+  const screen = screenOf(frame);
   const tree = frame.boxes
     .slice()
     .sort((a, b) => Math.hypot(a.left - box.left, a.top - box.top) - Math.hypot(b.left - box.left, b.top - box.top))
@@ -290,12 +324,12 @@ export function assistantContext(frame: Frame, box: Box, widgets: Widget[]) {
       const style = brushFor(item, b);
       for (const color of [style.color, style.backgroundColor, style.accentColor])
         if (color && /^#[\da-f]{6}$/i.test(color)) palette.add(color);
-      const x = frame.designWidth / frame.rect.width,
-        y = frame.designHeight / frame.rect.height;
+      const x = screen.width / frame.rect.width,
+        y = screen.height / frame.rect.height;
       return [
         b.id === box.id ? '*' : '',
         b.kind.slice(0, 32),
-        [b.left * x, b.top * y, b.width * x, b.height * y].map(Math.round).join(','),
+        [screen.x + b.left * x, screen.y + b.top * y, b.width * x, b.height * y].map(Math.round).join(','),
         item?.anchor,
         style.fontSize,
         style.color,
