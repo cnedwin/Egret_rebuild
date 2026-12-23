@@ -812,6 +812,40 @@ test('SK20 words are typed into what the game gives for it', async () => {
   );
 });
 
+test('SK38 the browser sets several lines of a field where they stand while nobody types', async () => {
+  let asked;
+  const end = told => {
+      const open = asked;
+      asked = undefined;
+      open?.[told]?.(open.value ?? '');
+    },
+    editor = {
+      open: request => void (asked = request),
+      move() {},
+      setValue() {},
+      commit: () => end('onCommit'),
+      cancel: () => end('onCancel')
+    };
+  await fixture(
+    async ({ ui, root, tap }) => {
+      const place = { in: root, x: 100, y: 200, width: 300, height: 120, size: 24 };
+      const field = ui.field({ ...place, lines: true, lineSpacing: 16 });
+      tap(120, 220);
+      assert.deepEqual(
+        [asked.lineHeight, asked.x, asked.y, asked.width, asked.height],
+        [40, 100, 192, 300, 136],
+        'half the space between two lines stands above the first one'
+      );
+      field.commit();
+      field.dispose();
+      ui.field(place);
+      tap(120, 220);
+      assert.deepEqual([asked.lineHeight, asked.y, asked.height], [undefined, 200, 120]);
+    },
+    { options: { textInput: editor } }
+  );
+});
+
 test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {
   const told = [];
   await fixture(

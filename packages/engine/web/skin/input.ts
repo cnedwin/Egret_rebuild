@@ -189,7 +189,8 @@ export class SkinField extends SkinPart {
               color = 0xffffff,
               align = 'left',
               fontFamily = this.ui.game.fontFamily,
-              bold = false
+              bold = false,
+              lineSpacing = 0
             } = this.#look;
           return {
             ...{
@@ -202,6 +203,7 @@ export class SkinField extends SkinPart {
               fontWeight: bold ? 700 : 400,
               locale: this.ui.locale
             },
+            ...(lines ? { lineHeight: Math.max(1, (size + lineSpacing) * scale) } : {}),
             ...(inputMode === undefined ? {} : { inputMode }),
             ...(enterKeyHint === undefined ? {} : { enterKeyHint })
           };
@@ -257,8 +259,11 @@ export class SkinField extends SkinPart {
   /** Where the field is on the stage, whatever it lies in. */
   private where(): { x: number; y: number; width: number; height: number; scale: number } {
     const { width, height } = this.area,
-      from = this.localToGlobal(0, 0),
-      to = this.localToGlobal(width, height);
+      { lines = false, lineSpacing = 0 } = this.#look,
+      // A browser stands the letters in the middle of a line, and the canvas has the space between two lines below them.
+      above = lines ? lineSpacing / 2 : 0,
+      from = this.localToGlobal(0, -above),
+      to = this.localToGlobal(width, height + above);
     return { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y, scale: (to.x - from.x) / (width || 1) };
   }
   private paint(): void {

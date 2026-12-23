@@ -3,7 +3,7 @@ import { DisplayObject, EgretError, Event, createEventType } from '@egret/runtim
 import type { MouseInputEnginePort } from './mouseInput.js';
 import { requireMouseInputEngine } from '../internal/mouseInputFactoryState.js';
 import { captureUiInputDelivery } from '../internal/uiFactoryState.js';
-import { acceptsRoutedInput, createRoutedOperations, runCleanup } from '../internal/routedInput.js';
+import { acceptsRoutedInput, createRoutedOperations, runCleanup, tellPage } from '../internal/routedInput.js';
 import type {
   HoverInput,
   HoverInputEvents,
@@ -193,8 +193,8 @@ export function createHoverInput(options: HoverInputOptions): HoverInput {
         for (const listener of [...listeners])
           try {
             listener(notification);
-          } catch {
-            /* isolated */
+          } catch (cause) {
+            tellPage(cause);
           }
       }
     });

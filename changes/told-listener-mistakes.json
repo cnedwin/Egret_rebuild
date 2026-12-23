@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A mistake in a listener of `observe` is told to the page",
+    "body": "Pointer input and hover input tell the listeners of `observe` of everything that happens. One that threw an error was passed over in silence: a letter could not be dragged, and neither the console nor the game said why. The page now hears of the error through `reportError`, as of any other that nothing catches, so it stands in the console and in the error list of a playtest. The other listeners and the input go on as before."
+  },
+  "zh": {
+    "title": "`observe` 的监听函数出错时，页面会报出来",
+    "body": "手指输入和悬停输入会把每件事告诉用 `observe` 加上的监听函数。以前其中一个抛错会被悄悄略过：信拖不动，控制台和游戏却都不说原因。现在页面会通过 `reportError` 收到这个错误，和其他没人接住的错误一样，出现在控制台和试玩的错误列表里。其他监听函数和输入照常继续。"
+  }
+}

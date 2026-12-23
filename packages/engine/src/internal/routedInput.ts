@@ -99,3 +99,15 @@ export function createRoutedOperations(
     return value as T;
   };
 }
+
+/**
+ * Tells the page of a mistake in a listener of `observe`. The others are told of the contact and the input goes on, so
+ * without this nothing would say why the game does not answer.
+ */
+export function tellPage(cause: unknown): void {
+  try {
+    (globalThis as { reportError?: (cause: unknown) => void }).reportError?.(cause);
+  } catch {
+    // Nothing is left to tell.
+  }
+}

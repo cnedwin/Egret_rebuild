@@ -6,7 +6,7 @@ import type { MouseInputEnginePort } from './mouseInput.js';
 import type { Diagnostic } from '@egret/contracts';
 import { requireMouseInputEngine } from '../internal/mouseInputFactoryState.js';
 import { captureUiInputDelivery, registerUiPointerInput } from '../internal/uiFactoryState.js';
-import { acceptsRoutedInput, createRoutedOperations, runCleanup } from '../internal/routedInput.js';
+import { acceptsRoutedInput, createRoutedOperations, runCleanup, tellPage } from '../internal/routedInput.js';
 // The optional browser screen verifier reads this private input-surface association through the existing alias.
 export { screenControlFor, screenOccludersFor } from '../internal/uiControlReportState.js';
 import type {
@@ -198,8 +198,8 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
           for (const listener of [...listeners])
             try {
               listener(notification);
-            } catch {
-              /* isolated */
+            } catch (cause) {
+              tellPage(cause);
             }
         let delivered = false;
         try {
@@ -246,8 +246,8 @@ export function createPointerInput(options: PointerInputOptions): PointerInput {
             for (const listener of [...listeners])
               try {
                 listener(observed);
-              } catch {
-                /* isolated */
+              } catch (cause) {
+                tellPage(cause);
               }
           }
         }

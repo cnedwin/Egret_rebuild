@@ -49,6 +49,9 @@ export interface PointerInputEvents {
 /** Scope-owned input for an explicitly supplied logical host stream. */
 export interface PointerInput extends PointerRouter<DisplayObject> {
   readonly events: PointerInputEvents;
-  /** Terminal and contact observations after creation, without adding a host input path. */
+  /**
+   * Terminal and contact observations after creation, without adding a host input path. A listener that throws ends
+   * nothing: the page is told with `reportError`, and the other listeners and the input go on.
+   */
   observe(listener: (notification: PointerNotification) => void): () => void;
 }
