@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 `egret-migrate` moves classic Egret 5 web games to **Egret Engine 7**. It is a command-line tool and a skill for AI coding agents such as Codex, Claude Code and WorkBuddy.
 
-- `port` keeps the game's code, skins, resources, saves and Egret 5 modules as they are and has Egret 7 draw the stage. It takes projects and published web builds for Egret 5.1.0 to 5.4.1.
+- `port` keeps the game's code, skins, resources, saves and Egret 5 modules as they are and has Egret 7 draw the stage. It takes projects and published web builds for Egret 5.1.0 to 5.4.1. The result is a web game and still an Egret 5 project: to change it, edit the old sources and port them again.
 - `compare` plays the original and the port side by side under one controlled clock and shows where a picture differs.
 - `convert` rewrites supported projects onto Egret 7 display objects, without the classic modules.
 

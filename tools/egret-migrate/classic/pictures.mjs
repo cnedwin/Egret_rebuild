@@ -117,6 +117,24 @@ function extend(target, pageWidth, picture) {
     );
 }
 
+/** Multiplies a copy of a picture, and the pixels around it that its source has, by its tint. */
+function giveTint(target, pageWidth, { x, y, width, height, apart, tint }) {
+  const edge = apart ? 0 : 1,
+    red = (tint & 255) / 255,
+    green = ((tint >> 8) & 255) / 255,
+    blue = ((tint >> 16) & 255) / 255;
+  for (let row = -edge; row < height + edge; row++) {
+    const first = ((y + row) * pageWidth + x - edge) * 4,
+      end = first + (width + 2 * edge) * 4;
+    for (let at = first; at < end; at += 4) {
+      // Uint8ClampedArray rounds.
+      target[at] *= red;
+      target[at + 1] *= green;
+      target[at + 2] *= blue;
+    }
+  }
+}
+
 /**
  * Sorts boards into layers in which none lies over another, so that a layer is painted in one go. A board is a part of
  * the stage: `left`, `top`, `width` and `height` in whole pixels.
@@ -296,6 +314,7 @@ export function createPagePainter(createCanvas, stage, onDevice) {
           if (--pixels.waiting === 0) pixels.bytes = undefined;
         }
       }
+      if (picture.tint !== undefined) giveTint(bytes, page.width, picture);
       if (!picture.apart) extend(bytes, page.width, picture);
     }
     return bytes;

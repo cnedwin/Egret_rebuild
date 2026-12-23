@@ -23,6 +23,7 @@ import { createRecovery } from '../../tools/egret-migrate/classic/recovery.mjs';
 import { createRootPass } from '../../tools/egret-migrate/classic/root-pass.mjs';
 import { createScene } from '../../tools/egret-migrate/classic/scene.mjs';
 import { createStills } from '../../tools/egret-migrate/classic/stills.mjs';
+import { createTints } from '../../tools/egret-migrate/classic/tints.mjs';
 
 /** Numbers that are the same in each run. */
 function numbers(seed) {
@@ -1200,6 +1201,143 @@ test('pixels that were read back keep their colour under any alpha', () => {
   assert.deepEqual(at(4, 2), [128, 0, 0, 10]);
   // The pixel around a picture repeats its edge.
   assert.deepEqual([at(0, 0), at(6, 3), at(1, 3)], [rows[0][0], rows[1][4], at(1, 2)]);
+});
+
+/** Draws pictures with tints, frame by frame, and gives what each frame draws for them. */
+function tinting() {
+  const pages = createPages({
+      paint: createPagePainter(() => assert.fail('no canvas is needed'), {}, true),
+      lease: async (_width, _height, bytes) => ({ bytes, release() {} }),
+      copy: ({ bytes }) => bytes,
+      onTrouble: assert.fail
+    }),
+    tints = createTints(pages),
+    list = createDrawList(tints),
+    clip = { x0: 0, y0: 0, x1: 100, y1: 100 };
+  const frame = async (...draws) => {
+    pages.begin();
+    list.reset(100, 100);
+    for (const [picture, tint] of draws)
+      list.quad(
+        picture,
+        { blend: 'normal', alpha: 1, tint },
+        true,
+        clip,
+        9,
+        9,
+        19,
+        9,
+        19,
+        19,
+        9,
+        19,
+        0,
+        0,
+        2,
+        0,
+        2,
+        1,
+        0,
+        1
+      );
+    const drawn = Array.from({ length: list.length }, (_, i) => ({ ...list.draws[i] }));
+    await Promise.all(pages.place([...new Set(drawn.map(({ picture }) => picture))]).map(page => page.ready));
+    tints.sweep();
+    pages.sweep();
+    return drawn;
+  };
+  return {
+    pages,
+    frame,
+    async frames(count, ...draws) {
+      for (let i = 1; i < count; i++) await frame(...draws);
+      return frame(...draws);
+    }
+  };
+}
+
+const target = (width, height, texels = Array(width * height).fill([200, 100, 50, 255])) => {
+  const { pictures, pixels } = createPixelSource(width, height, true);
+  pixels.bytes = new Uint8Array(texels.flat());
+  return pictures[0];
+};
+
+test('a picture that keeps its tint is drawn from a copy that has the tint in its pixels', async () => {
+  const { pages, frame, frames } = tinting(),
+    picture = target(2, 1, [
+      [200, 100, 50, 255],
+      [128, 64, 0, 128]
+    ]),
+    at = ({ page, x, y }, column) => [...page.lease.bytes.subarray((y * page.width + x + column) * 4).subarray(0, 4)],
+    // Red stays, green is halved and blue is a quarter.
+    tint = 0x4080ff;
+  for (let i = 0; i < 4; i++)
+    assert.deepEqual(await frame([picture, tint]).then(([one]) => [one.picture, one.tint]), [picture, tint]);
+  const [{ picture: copy, tint: left }] = await frame([picture, tint]);
+  assert.notEqual(copy, picture);
+  assert.equal(left, 0xffffff);
+  // The pixels around the copy have the tint as well.
+  assert.deepEqual(
+    [-1, 0, 1].map(column => at(copy, column)),
+    [
+      [200, 50, 13, 255],
+      [200, 50, 13, 255],
+      [255, 64, 0, 128]
+    ]
+  );
+  assert.deepEqual(at(picture, 0), [200, 100, 50, 255]);
+  // A copy that goes on to another page is not given its tint again.
+  const { page } = copy,
+    others = [];
+  for (let i = 0; i < 40; i++) {
+    others.push([target(1, 1), 0xffffff]);
+    await frame([picture, tint], ...others);
+  }
+  assert.notEqual(copy.page, page);
+  assert.deepEqual(at(copy, 1), [255, 64, 0, 128]);
+  // After a while without it, the picture is drawn from its copy at once.
+  await frames(20);
+  assert.equal(copy.page, undefined);
+  assert.equal((await frame([picture, tint]))[0].picture, copy);
+  assert.deepEqual(at(copy, 1), [255, 64, 0, 128]);
+  await frames(61);
+  assert.deepEqual([copy.gone, picture.tints.size], [true, 0]);
+  // The next copy ends with its picture.
+  const [{ picture: next }] = await frames(5, [picture, tint]);
+  assert.notEqual(next, copy);
+  pages.forget(picture);
+  assert.deepEqual([next.gone, next.page], [true, undefined]);
+});
+
+test('sparks of a few colours share a page, and those of many stay one picture', async () => {
+  const { frame, frames } = tinting(),
+    spark = target(4, 4),
+    colours = [0x111111, 0xffffff, 0x222222];
+  await frames(3, ...colours.map(tint => [spark, tint]));
+  // One more colour comes in later. All of them are drawn from one page then.
+  const all = [...colours, 0x333333].map(tint => [spark, tint]),
+    drawn = await frames(9, ...all);
+  assert.deepEqual(new Set(drawn.map(({ tint }) => tint)), new Set([0xffffff]));
+  assert.equal(new Set(drawn.map(({ picture }) => picture)).size, 4);
+  assert.equal(new Set(drawn.map(({ picture }) => picture.page)).size, 1);
+  assert.ok(drawn.every(({ picture }) => picture !== spark));
+  // Once the colours are gone, the picture itself is drawn again.
+  assert.notEqual((await frames(30, [spark, 0xffffff]))[0].picture, spark);
+  assert.equal((await frames(40, [spark, 0xffffff]))[0].picture, spark);
+  const many = Array.from({ length: 9 }, (_, i) => [spark, 0x111111 * (i + 1)]);
+  for (let i = 0; i < 9; i++) assert.ok((await frame(...many)).every(({ picture }) => picture === spark));
+});
+
+test('a tint that changes in every frame, and pixels that were read back once, are left to the device', async () => {
+  const { pages, frame, frames } = tinting(),
+    picture = target(4, 4);
+  for (let i = 1; i < 90; i++) assert.equal((await frame([picture, i * 0x010203]))[0].picture, picture);
+  assert.ok(picture.tints.size <= 61);
+  const { pictures, pixels } = createPixelSource(4, 4);
+  pixels.bytes = new Uint8Array(4 * 4 * 4);
+  assert.equal((await frames(9, [pictures[0], 0x808080]))[0].picture, pictures[0]);
+  assert.deepEqual([pixels.bytes, pictures[0].page.pictures.size], [undefined, 1]);
+  assert.equal(pages.status().pages, 2);
 });
 
 test('the classic renderer takes over from slow frames that follow each other, not from one long one', () => {

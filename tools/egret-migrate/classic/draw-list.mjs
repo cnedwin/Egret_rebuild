@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { columnOf, createCutter, PLACES, rowOf } from './device-cuts.mjs';
+import { PLAIN } from './tints.mjs';
 
 /** Draws of one picture are joined up to this many corners, which one mesh still holds with the next draw. */
 const JOINED_VERTICES = 16384;
@@ -11,9 +12,9 @@ const CORNER = 5;
  * them and kept where the device puts them, in pixels of the canvas. Clips are in such pixels and are applied here, on
  * the triangles, so that draws on both sides of a clip can still share a mesh. Texture coordinates are texels of the
  * picture; they become page coordinates once the picture has its place on a page. `covers` holds for each corner how
- * much of the alpha of its draw it has.
+ * much of the alpha of its draw it has. A picture may have a copy that `tints` gave the tint of the draw.
  */
-export function createDrawList() {
+export function createDrawList(tints) {
   let points = new Float32Array(4096 * 4);
   let covers = new Float32Array(4096);
   let indices = new Uint32Array(4096 * 6);
@@ -56,8 +57,11 @@ export function createDrawList() {
     }
   }
 
-  function begin(picture, paint, smooth) {
-    const last = used > 0 ? draws[used - 1] : undefined;
+  function begin(plain, paint, smooth) {
+    const copy = tints?.copyOf(plain, paint.tint),
+      picture = copy ?? plain,
+      tint = copy === undefined ? paint.tint : PLAIN,
+      last = used > 0 ? draws[used - 1] : undefined;
     if (
       last !== undefined &&
       last.picture === picture &&
@@ -65,7 +69,7 @@ export function createDrawList() {
       last.smooth === smooth &&
       last.blend === paint.blend &&
       last.alpha === paint.alpha &&
-      last.tint === paint.tint
+      last.tint === tint
     )
       return last;
     const draw = (draws[used] ??= {});
@@ -74,7 +78,7 @@ export function createDrawList() {
     draw.smooth = smooth;
     draw.blend = paint.blend;
     draw.alpha = paint.alpha;
-    draw.tint = paint.tint;
+    draw.tint = tint;
     draw.vertex = vertices;
     draw.index = indexed;
     draw.vertices = 0;

@@ -57,11 +57,12 @@ jobs:
       - name: Port and compare
         run: |
           set -euo pipefail
-          tools="$(node -p 'process.env.RUNNER_TEMP.split(path.sep).join("/")')/migrate-tools"
+          # Git Bash turns a slash in an argument of a native program into its own folder, so the shell does this itself.
+          tools="${RUNNER_TEMP//\\//}/migrate-tools"
           esbuild_ver=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$tools" --no-save --ignore-scripts --no-audit --no-fund \
             typescript@5.9.3 "esbuild@$esbuild_ver" playwright-core@1.65.2 @egret/2d@7.4.0
-          export EGRET_LEGACY_MODULES="$(node -p 'process.cwd().split(path.sep).join("/")')/egret-core/build"
+          export EGRET_LEGACY_MODULES="${GITHUB_WORKSPACE//\\//}/egret-core/build"
           export EGRET_MIGRATE_TYPESCRIPT="$tools/node_modules/typescript/lib/typescript.js"
           export EGRET_MIGRATE_ESBUILD="$tools/node_modules/esbuild"
           export EGRET_MIGRATE_PLAYWRIGHT="$tools/node_modules/playwright-core"

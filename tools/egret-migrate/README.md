@@ -12,6 +12,7 @@ Egret Migrate is a local command-line tool and agent skill that moves classic Eg
 | What it takes | Web projects and published web builds for Egret 5.1.0 to 5.4.1, with their own modules and third-party libraries | Projects that use only the supported APIs, skins and resources |
 | Does it look and play as before | Yes, and `compare` checks it picture by picture | Closely. Text, layout and timing can differ |
 | What you get | A web game that still contains the classic modules | An editable Egret 7 project without them |
+| Changing the game later | Edit the old project and port it again. Wing and the exports to mini-games, native apps and the desktop do not take a port | Edit the new project |
 | Guide | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
 
 Start with `port`:

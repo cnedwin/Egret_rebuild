@@ -8,6 +8,8 @@ English | [简体中文](PORT.zh-CN.md)
 
 Use `port` for a game that has to look and play as before. Use [`convert`](README.md#the-convert-route) for a small project you want to rewrite onto Egret 7 display objects. Error codes are explained in [Diagnostics](DIAGNOSTICS.md).
 
+A port keeps an old game running. It is still an Egret 5 project: to change the game, edit the old sources and port them again. Wing, the Egret 7 guides and the exports to mini-games, native apps and the desktop do not work on it. A game you want to go on developing with the tools of Egret 7 has to become an Egret 7 project, with `convert` where that is supported, or written anew with the original as the model.
+
 ## Quick start
 
 ```sh
@@ -192,6 +194,8 @@ A save stays readable when the game keeps its address, because `localStorage` be
 - WebGPU rounds an edge that lies exactly on the middle of a pixel row in another way, so single pixels can differ from the original. WebGL 2 does not.
 - A page with `renderMode: "canvas"` looks the same to a player, but not down to the pixel. Soft edges differ by a few values of 255, more where a picture is shrunk or turned, and in Safari some letters by part of a pixel. Two things look different: the classic canvas renderer draws a mesh that is only moved in the wrong place, so it is mostly not seen, and an object whose position is not a number where the one before it was. Egret 7 draws the first where it belongs and leaves the second out. Shapes that are added to a bright ground (`BlendMode.ADD`) differ by up to about 50 of 255 on the outermost pixels of a soft edge. The canvas of the page belongs to WebGL then: `toDataURL` and `toBlob` still give the picture, but a script of the page that asks it for a 2D context or copies it with `drawImage` gets nothing.
 - A long picture that is turned and reaches in from far outside of the screen can differ in single pixels along its edge. How a graphics device rounds the corners of a picture was measured on Apple devices only, so on others the same can happen along any slanting edge.
+- While a panel of many parts fades in or out, a few pixels can differ by up to 7 of 255. The original rounds the colour and the alpha of a part in two ways, and the steps of parts that lie on each other add up.
+- A `tint` that stays looks the same. One that changes in every frame, and more than eight tints of one picture at a time, can differ by up to 8 of 255 in shades that are neither dark nor bright.
 - After a lost graphics device, a `RenderTexture` that was only ever shown inside a filter or a mask is empty until the game draws it again. One that was shown on the stage itself comes back.
 - Pixel equality was measured on an Apple computer, in Microsoft Edge and in the WebKit engine of macOS, and on Windows 11 with an NVIDIA graphics card, in Chrome and Edge. Two phones were tried with small projects: a Samsung phone in Chrome and a HarmonyOS phone in its own browser. Run `compare` on the computers you support, and play the port on your phones.
 - Egret 7.4.0 does not start in the browser of that HarmonyOS phone, which has a Maleoon 910 graphics chip. The project's own renderer shows the game there (`unsupported`), and it plays as before.

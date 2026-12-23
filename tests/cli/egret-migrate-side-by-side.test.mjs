@@ -94,6 +94,21 @@ class Main extends egret.DisplayObjectContainer {
     sign.x = 546; sign.y = 310; sign.cacheAsBitmap = true;
     this.addChild(sign);
 
+    // From Egret 5.3 on what is shown may have a tint. Shades in the middle tell how the two are multiplied.
+    const greys = new egret.RenderTexture(), ramp = new egret.Shape();
+    slope.createGradientBox(96, 60, 0, 0, 0);
+    ramp.graphics.beginGradientFill(egret.GradientType.LINEAR, [0x282828, 0x808080], [1, 1], [0, 255], slope);
+    ramp.graphics.drawRect(0, 0, 96, 60);
+    greys.drawToTexture(ramp, new egret.Rectangle(0, 0, 96, 60));
+    [0x505050, 0x604050, 0x405060].forEach((tint, i) => {
+      const shade = new egret.Bitmap(greys), label = new egret.TextField(), both = new egret.Sprite();
+      label.text = 'tint ' + i; label.size = 24; label.textColor = 0xb0c8e0; label.x = 14; label.y = 16;
+      (shade as any).tint = (label as any).tint = tint;
+      both.addChild(shade); both.addChild(label);
+      both.x = 320 + 100 * i; both.y = 550; both.alpha = 1 - 0.1 * i;
+      this.addChild(both);
+    });
+
     const words = new egret.TextField();
     words.x = 30; words.y = 390; words.width = 560; words.size = 26; words.lineSpacing = 8; words.textColor = 0x20364a;
     words.textFlow = [{ text: 'Same tile, ' }, { text: 'three ways', style: { textColor: 0xe4572e, bold: true } }, { text: ' - and a line that is long enough to wrap at the edge of its box.' }];

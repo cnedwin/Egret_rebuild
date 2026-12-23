@@ -8,6 +8,7 @@ description: Move classic Egret 5 web games to Egret 7.4.0 with the local Egret 
 ## Choose the route
 
 - **`port` is the default.** The project's code, skins, resources and Egret 5 modules stay as they are, and Egret 7 draws the stage. Use it whenever the game has to look and play as before.
+- **Tell the user what a port is before you start.** It keeps the old game running and stays an Egret 5 project: changes are made in the old sources, which are then ported again. Wing and the exports to mini-games, native apps and the desktop do not take it. If the user wants to go on developing the game with the tools of Egret 7, say that this needs `convert` or a rewrite, and let the user choose.
 - **`convert`** rewrites the sources onto Egret 7 display objects. Use it only when the user asks for an Egret 7 project without the classic modules, or to go on with a project that has a `conversion.json`. It takes a limited set of APIs, and text, layout and timing can differ. Its steps are under [The convert route](#the-convert-route).
 
 Read `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.

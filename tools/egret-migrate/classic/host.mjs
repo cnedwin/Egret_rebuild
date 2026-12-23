@@ -14,6 +14,7 @@ import { createRootPass } from './root-pass.mjs';
 import { createScene } from './scene.mjs';
 import { createStills } from './stills.mjs';
 import { createSubtrees } from './subtree.mjs';
+import { createTints } from './tints.mjs';
 
 /** What the pictures of one frame may take, below what the engine reads in a frame. */
 const FRAME_BYTES = 48 * 1024 * 1024;
@@ -117,7 +118,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           onTrouble: report
         }),
         drawings = createDrawings({ pages, createCanvas, onDevice: drawnOnDevice(createCanvas) }),
-        list = createDrawList();
+        tints = createTints(pages),
+        list = createDrawList(tints);
       images = createImages(pages, { live: painted, createCanvas });
       if (painted) {
         takeOverPainter(sys.systemRenderer);
@@ -254,13 +256,18 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         good = 0;
         cover(...this.$shown);
       };
+      /** Lets go of what the frame no longer needs. */
+      const rest = () => {
+        drawings.rest();
+        tints.sweep();
+        pages.sweep();
+      };
       const leaveOut = () => {
         reason = 'pictures';
         coverFrames = 2 ** Math.min(crowded++, MOST_CROWDED) - 1;
         good = 0;
         cover(...this.$shown);
-        drawings.rest();
-        pages.sweep();
+        rest();
       };
       /** Walks the stage without drawing it, to see how much of it changes. */
       const look = (root, matrix) => {
@@ -314,8 +321,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           } else if (held !== undefined && !isHeld(held)) return renew();
           else throw cause;
         }
-        drawings.rest();
-        pages.sweep();
+        rest();
         status.showMs = performance.now() - from;
         if (!drawn) return;
         pace.took(workMs + status.showMs, work);

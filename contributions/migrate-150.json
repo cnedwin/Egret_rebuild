@@ -122,6 +122,11 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/classic/tints.mjs",
+      "originRole": "First-party copies of pictures that have a tint in their pixels, as the classic renderer multiplies them. Behaviour was studied by running official Egret 5 releases in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/classic/readback.mjs",
       "originRole": "First-party reading of many painted regions from a WebGL canvas in one go. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true

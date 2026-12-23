@@ -157,6 +157,18 @@ export function createPages({ paint, lease, copy, onTrouble }) {
     return { read, bytes };
   }
 
+  function loosen(picture) {
+    picture.page?.pictures.delete(picture);
+    picture.page = undefined;
+  }
+
+  function forget(picture) {
+    loosen(picture);
+    picture.gone = true;
+    // Its copies with a tint go with it.
+    for (const { copy } of picture.tints?.values() ?? []) if (copy !== undefined) forget(copy);
+  }
+
   return {
     begin() {
       frame++;
@@ -165,12 +177,9 @@ export function createPages({ paint, lease, copy, onTrouble }) {
       return frame;
     },
     /** A picture that will not be drawn again. */
-    forget(picture) {
-      const page = picture.page;
-      picture.page = undefined;
-      picture.gone = true;
-      if (page !== undefined) page.pictures.delete(picture);
-    },
+    forget,
+    /** Takes a picture off its page. If the frame draws it, it gets a new place. */
+    loosen,
     /**
      * Gives every picture of the frame its place. Returns the pages made for it; each is ready once `ready` settles.
      */
