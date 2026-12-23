@@ -1880,6 +1880,13 @@ export async function createWingServer(options = {}) {
       if (autoHealMatch && req.method === 'POST') {
         const busy = jobs.runningFor(autoHealMatch[1]);
         if (busy) throw new BuildBusy(jobs.get(busy.id));
+        // The repair writes `game.mjs`, which only starts a game in modules: another entry there would take it away.
+        if (fs.existsSync(path.join(workspace.requireProject(autoHealMatch[1]).dir, 'src', 'main.ts')))
+          throw new RetroError(
+            409,
+            'HEAL_IN_MODULES',
+            '这个游戏的代码在 src/ 里，没有自动改动。请用「对话定向修复」。'
+          );
         const target = await ensureWritableTarget(autoHealMatch[1]);
         const body = await readBodyJson(req);
         const job = jobs.start({ id: body.buildId, kind: 'heal', projectId: target.id, title: '修复舞台报错' });

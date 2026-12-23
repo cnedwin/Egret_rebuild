@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-heal-in-modules.json",
+      "originRole": "First-party bilingual changelog entry for what Wing's repair leaves alone in a game of modules. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

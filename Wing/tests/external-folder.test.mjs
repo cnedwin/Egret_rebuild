@@ -68,3 +68,14 @@ test('the stage serves the fonts and texts that a game keeps among its assets, a
   }
   assert.equal((await read('assets/notes.md')).status, 404);
 });
+
+// Break caught: an error on the stage, as from an engine too old for the game, answered by writing one of Wing's own
+// games over the entry of a game whose code lies under src/.
+test('an error on the stage does not replace the entry of a game in modules', async t => {
+  const { dir, post } = await open(t, GAME);
+  const answer = await post('/api/projects/harbour/auto-heal', { errorMessage: 'no export named createSkinUi' });
+  assert.equal(answer.status, 409);
+  assert.match((await answer.json()).error, /src\//);
+  for (const [name, text] of Object.entries(GAME))
+    if (name !== 'wing.project.json') assert.equal(fs.readFileSync(path.join(dir, name), 'utf8'), text);
+});
