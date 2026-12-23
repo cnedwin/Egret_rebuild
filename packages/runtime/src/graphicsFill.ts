@@ -262,118 +262,249 @@ export function fillNonZero(outlines: readonly (readonly number[])[], maxTriangl
   return out;
 }
 
-/** How far a colour may be from its gradient, in a measure close to what an eye tells apart: two parts in 255. */
-const TOLERANCE = 2 / 255;
+/** How many sides a circle is drawn with, none of them farther from it than `near`. */
+export function circleSides(radius: number, near: number): number {
+  if (!(radius > near)) return 8;
+  // A multiple of four, so that a whole circle has a corner at each of its four extremes.
+  return Math.max(8, Math.min(128, 4 * Math.ceil(Math.PI / Math.acos(1 - near / radius) / 4)));
+}
+
+/** A convex piece of a fill: x, y of its corners in order, and for the side after each corner whether it lies on the fill's edge. */
+export interface FillPiece {
+  readonly points: readonly number[];
+  readonly edges: readonly boolean[];
+}
 /**
- * Cuts triangles until the colours of their corners, mixed across each side, stay within the tolerance of the gradient.
- * A side's test depends on its endpoints. The triangle budget can still stop adjacent subdivisions at different depths.
- * When supplied, boundary masks are replaced in the output order. Only the children of an original boundary inherit it.
+ * Triangles as x, y of each corner, and for each the sides of it that lie on the fill's edge: 1 for the side after its
+ * first corner, 2 for the one after its second and 4 for the last.
  */
-export function refineForGradient(
-  triangles: readonly number[],
-  gradient: ShapeGradient,
-  maxTriangles: number,
-  boundary?: number[]
-): number[] {
-  const ca = [0, 0, 0, 0],
-    cb = [0, 0, 0, 0],
-    cm = [0, 0, 0, 0];
-  const cut = (ax: number, ay: number, bx: number, by: number): boolean => {
-    if (ax > bx || (ax === bx && ay > by)) {
-      const x = ax,
-        y = ay;
-      ax = bx;
-      ay = by;
-      bx = x;
-      by = y;
-    }
-    const dx = bx - ax,
-      dy = by - ay;
-    if (dx * dx + dy * dy < 0.25) return false;
-    gradientColor(gradient, ax, ay, ca);
-    gradientColor(gradient, bx, by, cb);
-    for (let step = 1; step < 4; step++) {
-      const f = step / 4;
-      gradientColor(gradient, ax + dx * f, ay + dy * f, cm);
-      for (let i = 0; i < 3; i++)
-        if (Math.abs(Math.sqrt(cm[i]!) - Math.sqrt(ca[i]! + (cb[i]! - ca[i]!) * f)) > TOLERANCE) return true;
-      if (Math.abs(cm[3]! - (ca[3]! + (cb[3]! - ca[3]!) * f)) > TOLERANCE) return true;
-    }
-    return false;
-  };
-  const stack = triangles.slice(),
-    out: number[] = [];
-  const boundaries = boundary?.slice();
-  if (boundary !== undefined) boundary.length = 0;
-  let count = triangles.length / 6;
-  while (stack.length !== 0) {
-    const p = stack.splice(stack.length - 6, 6);
-    const mask = boundaries?.pop() ?? 0;
-    const flags =
-      count < maxTriangles
-        ? [cut(p[0]!, p[1]!, p[2]!, p[3]!), cut(p[2]!, p[3]!, p[4]!, p[5]!), cut(p[4]!, p[5]!, p[0]!, p[1]!)]
-        : [false, false, false];
-    const cuts = (flags[0] ? 1 : 0) + (flags[1] ? 1 : 0) + (flags[2] ? 1 : 0);
-    if (cuts === 0) {
-      out.push(...p);
-      boundary?.push(mask);
-      continue;
-    }
-    // Turned so that with one cut it is the first side, and with two the uncut side is the last.
-    const turnBy = cuts === 3 ? 0 : cuts === 1 ? flags.indexOf(true) : (flags.indexOf(false) + 1) % 3;
-    const ax = p[2 * turnBy]!,
-      ay = p[2 * turnBy + 1]!,
-      bx = p[2 * ((turnBy + 1) % 3)]!,
-      by = p[2 * ((turnBy + 1) % 3) + 1]!,
-      cx = p[2 * ((turnBy + 2) % 3)]!,
-      cy = p[2 * ((turnBy + 2) % 3) + 1]!;
-    const abx = (ax + bx) / 2,
-      aby = (ay + by) / 2,
-      bcx = (bx + cx) / 2,
-      bcy = (by + cy) / 2,
-      cax = (cx + ax) / 2,
-      cay = (cy + ay) / 2;
-    // Rotate the three bits with the corners. New interior sides never carry a boundary bit.
-    const turned = (mask >>> turnBy) | ((mask << (3 - turnBy)) & 7);
-    const ab = turned & 1,
-      bc = turned & 2,
-      ca = turned & 4;
-    if (cuts === 1) {
-      stack.push(ax, ay, abx, aby, cx, cy, abx, aby, bx, by, cx, cy);
-      boundaries?.push(ab | ca, ab | bc);
-    } else if (cuts === 2) {
-      stack.push(abx, aby, bx, by, bcx, bcy, ax, ay, abx, aby, bcx, bcy, ax, ay, bcx, bcy, cx, cy);
-      boundaries?.push(ab | bc, ab, bc | ca);
-    } else {
-      stack.push(
-        ax,
-        ay,
-        abx,
-        aby,
-        cax,
-        cay,
-        abx,
-        aby,
-        bx,
-        by,
-        bcx,
-        bcy,
-        cax,
-        cay,
-        bcx,
-        bcy,
-        cx,
-        cy,
-        abx,
-        aby,
-        bcx,
-        bcy,
-        cax,
-        cay
+export interface CutFill {
+  readonly triangles: number[];
+  readonly boundary: number[];
+}
+/** A corner in the node's units and in the gradient's own, with its place along the gradient: 0 at the start, 1 at the end. */
+interface Corner {
+  readonly x: number;
+  readonly y: number;
+  readonly u: number;
+  readonly v: number;
+  readonly t: number;
+}
+interface Piece {
+  readonly corners: Corner[];
+  readonly edges: boolean[];
+}
+
+const CHANNELS = [16, 8, 0] as const;
+/** A corner this near a cut, in the gradient's own units, lies on it. */
+const ON_CUT = 1e-9;
+
+/** The node's units to one of the gradient's: how long a linear gradient is, or the longest radius of a radial one. */
+function lengthOf({ radial, a, b, c, d }: ShapeGradient): number {
+  if (!radial) return 1 / Math.hypot(a, c);
+  const squares = a * a + b * b + c * c + d * d,
+    det = a * d - b * c;
+  return Math.sqrt((squares + Math.sqrt(Math.max(0, squares * squares - 4 * det * det))) / 2) / Math.abs(det);
+}
+/** How far, in parts of 255, the colour inside a triangle may be from the gradient, once for each kind of cut. */
+const TOLERANCE = 2;
+/**
+ * Where along a gradient a fill needs corners: at each stop, and between two stops wherever light mixed evenly from one
+ * corner to the next would stray from the colour there. None come within half a unit of each other.
+ */
+function levelsOf(stops: readonly GradientStop[], length: number, coarse: number): number[] {
+  const levels = [stops[0]!.offset];
+  for (let i = 1; i < stops.length; i++) {
+    const from = stops[i - 1]!,
+      to = stops[i]!,
+      span = to.offset - from.offset;
+    const strays = (f0: number, f1: number): boolean =>
+      CHANNELS.some(shift => {
+        const first = (from.color >> shift) & 255,
+          change = ((to.color >> shift) & 255) - first,
+          low = toLinear(first + change * f0),
+          high = toLinear(first + change * f1);
+        // Mixed light is never darker than the mixed colour, so it can stray one way only.
+        return [0.25, 0.5, 0.75].some(
+          f => low + (high - low) * f > toLinear(first + change * (f0 + (f1 - f0) * f) + TOLERANCE * coarse)
+        );
+      });
+    const halve = (f0: number, f1: number): void => {
+      if ((f1 - f0) * span * length < coarse / 2 || !strays(f0, f1)) return;
+      const middle = (f0 + f1) / 2;
+      halve(f0, middle);
+      levels.push(from.offset + span * middle);
+      halve(middle, f1);
+    };
+    halve(0, 1);
+    levels.push(to.offset);
+  }
+  return levels;
+}
+/**
+ * How many rays from the centre a radial gradient is cut along. A ring's side has the colour of its ends all along it,
+ * though its middle is nearer the centre: by so little that the colour strays no more than the tolerance, or by an
+ * eighth of a unit where the colour changes faster than that.
+ */
+function raysOf(stops: readonly GradientStop[], length: number, coarse: number): number {
+  let rays = 8;
+  for (let i = 1; i < stops.length; i++) {
+    const from = stops[i - 1]!,
+      to = stops[i]!,
+      change = Math.max(
+        255 * Math.abs(to.alpha - from.alpha),
+        ...CHANNELS.map(shift => Math.abs(((to.color >> shift) & 255) - ((from.color >> shift) & 255)))
       );
-      boundaries?.push(ab | ca, ab | bc, bc | ca, 0);
+    if (change === 0) continue;
+    // A faint glow would do with fewer than 32, but its steps of one part in 255 are wide enough to show the corners.
+    rays = Math.max(
+      rays,
+      Math.min(
+        circleSides(to.offset * length, coarse / 8),
+        Math.max(32, circleSides(to.offset, (TOLERANCE * coarse * (to.offset - from.offset)) / change))
+      )
+    );
+  }
+  return rays;
+}
+/** A piece as triangles that share its first corner. */
+function fan({ corners, edges }: Piece): Piece[] {
+  const last = corners.length - 1,
+    out: Piece[] = [];
+  for (let i = 1; i < last; i++)
+    out.push({
+      corners: [corners[0]!, corners[i]!, corners[i + 1]!],
+      edges: [i === 1 && edges[0]!, edges[i]!, i + 1 === last && edges[last]!]
+    });
+  return out;
+}
+/**
+ * Puts the part of a piece below a cut in one list and the part above it in another. `height` says how far a corner is
+ * above the cut, and `crossing` gives the corner where a side that begins on one side of it and ends on the other meets it.
+ */
+function divide(
+  piece: Piece,
+  height: (corner: Corner) => number,
+  crossing: (from: Corner, to: Corner) => Corner,
+  below: Piece[],
+  above: Piece[]
+): void {
+  const { corners, edges } = piece,
+    count = corners.length,
+    ways = corners.map(corner => {
+      const far = height(corner);
+      return far > ON_CUT ? 1 : far < -ON_CUT ? -1 : 0;
+    });
+  if (!ways.includes(1)) {
+    below.push(piece);
+    return;
+  }
+  if (!ways.includes(-1)) {
+    above.push(piece);
+    return;
+  }
+  let meets = 0;
+  for (let i = 0; i < count; i++) if (ways[i] === 0 || ways[i]! * ways[(i + 1) % count]! < 0) meets++;
+  // A circle may meet a piece's outline more than twice and leave more than two parts. A triangle's it meets twice at most.
+  if (meets > 2) {
+    for (const triangle of fan(piece)) divide(triangle, height, crossing, below, above);
+    return;
+  }
+  const under: Piece = { corners: [], edges: [] },
+    over: Piece = { corners: [], edges: [] },
+    parts = [
+      [under, -1],
+      [over, 1]
+    ] as const;
+  for (let i = 0; i < count; i++) {
+    const j = (i + 1) % count,
+      from = corners[i]!,
+      way = ways[i]!,
+      next = ways[j]!,
+      met = way * next < 0 ? crossing(from, corners[j]!) : undefined;
+    for (const [part, own] of parts) {
+      if (way === own || way === 0) {
+        part.corners.push(from);
+        part.edges.push(edges[i]! && (way === own || next === own));
+      }
+      // From the cut on, a part follows the piece's side if that leads into it, and the cut if not.
+      if (met !== undefined) {
+        part.corners.push(met);
+        part.edges.push(edges[i]! && next === own);
+      }
     }
-    count += cuts;
+  }
+  below.push(under);
+  above.push(over);
+}
+/**
+ * Cuts the convex pieces of a fill into triangles whose corners have the gradient's colour and give it between them.
+ * The cuts lie where the gradient has one colour: they are lines across a linear gradient, and rings about the centre of
+ * a radial one with a corner on each of its rays. So their number follows from the colours, wherever the gradient lies in
+ * the shape and however small it is there. Pieces that share a side cut it at the same points, and no seam opens between
+ * them. A fill that would take more triangles than it may is cut more coarsely.
+ */
+export function cutForGradient(pieces: readonly FillPiece[], gradient: ShapeGradient, maxTriangles: number): CutFill {
+  const { radial, a, b, c, d, tx, ty, stops } = gradient,
+    length = lengthOf(gradient);
+  const corner = (x: number, y: number): Corner => {
+    const u = a * x + c * y + tx,
+      v = radial ? b * x + d * y + ty : 0;
+    return { x, y, u, v, t: radial ? Math.hypot(u, v) : u };
+  };
+  const between = (p: Corner, q: Corner, f: number): Corner => corner(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f);
+  const whole = pieces.map(({ points, edges }): Piece => {
+    const corners: Corner[] = [];
+    for (let i = 0; i < points.length; i += 2) corners.push(corner(points[i]!, points[i + 1]!));
+    return { corners, edges: edges.slice() };
+  });
+  const cut = (coarse: number): Piece[] | undefined => {
+    let rest = whole;
+    const rays = radial ? raysOf(stops, length, coarse) : 0;
+    // Two rays that lie opposite are one line through the centre.
+    for (let j = 0; 2 * j < rays; j++) {
+      const angle = (2 * Math.PI * j) / rays,
+        cos = Math.cos(angle),
+        sin = Math.sin(angle),
+        height = (p: Corner): number => cos * p.v - sin * p.u,
+        parts: Piece[] = [];
+      // A side is always measured from the same end, so that the two pieces it is shared by get the same corner.
+      const crossing = (p: Corner, q: Corner): Corner => {
+        const [from, to] = p.x < q.x || (p.x === q.x && p.y < q.y) ? [p, q] : [q, p];
+        return between(from, to, height(from) / (height(from) - height(to)));
+      };
+      for (const piece of rest) divide(piece, height, crossing, parts, parts);
+      if (parts.length > maxTriangles) return undefined;
+      rest = parts;
+    }
+    const done: Piece[] = [];
+    for (const level of levelsOf(stops, length, coarse)) {
+      const outside: Piece[] = [];
+      const crossing = (p: Corner, q: Corner): Corner => {
+        const [from, to] = p.t < q.t ? [p, q] : [q, p];
+        if (!radial) return between(from, to, (level - from.t) / (to.t - from.t));
+        // Where |from + f (to - from)| is the level, going out.
+        const du = to.u - from.u,
+          dv = to.v - from.v,
+          square = du * du + dv * dv,
+          along = from.u * du + from.v * dv,
+          short = (level - from.t) * (level + from.t),
+          root = Math.sqrt(along * along + square * short);
+        return between(from, to, along > 0 ? short / (along + root) : (root - along) / square);
+      };
+      for (const piece of rest) divide(piece, p => p.t - level, crossing, done, outside);
+      if (done.length + outside.length > maxTriangles) return undefined;
+      rest = outside;
+    }
+    const triangles = [...done, ...rest].flatMap(fan);
+    return triangles.length > maxTriangles ? undefined : triangles;
+  };
+  let triangles: Piece[] | undefined;
+  for (let coarse = 1; triangles === undefined && coarse < 256; coarse *= 2) triangles = cut(coarse);
+  const out: CutFill = { triangles: [], boundary: [] };
+  for (const { corners, edges } of triangles ?? whole.flatMap(fan)) {
+    for (const { x, y } of corners) out.triangles.push(x, y);
+    out.boundary.push((edges[0] ? 1 : 0) | (edges[1] ? 2 : 0) | (edges[2] ? 4 : 0));
   }
   return out;
 }

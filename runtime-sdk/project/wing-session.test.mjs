@@ -396,10 +396,9 @@ test('Wing refuses a missing lane before setup and rejects mismatched or duplica
 test('Wing replaces repeated large alpha gradients with a shared bounded native page',async()=>{
   const {open} = fixture('2d',({play})=>play({...design,setup(game) {
     for (let i=0; i<6; i++) {
-      const node = game.sprite(g=>g.beginRadialGradientFill(0,-3,34,[
-        {offset:0,color:0x123456,alpha:.98},{offset:.61,color:0x123456,alpha:.8},
-        {offset:1,color:0x123456,alpha:0}
-      ],39).drawEllipse(-35,-44,70,82).endFill());
+      // A glow whose falloff takes nine stops, so that its mesh is heavy enough to be drawn as a page.
+      const node = game.sprite(g=>g.beginRadialGradientFill(0,-3,34,Array.from({length:9},(_,index)=>(
+        {offset:index/8,color:0x123456,alpha:.98*(1-(index/8)**2)})),39).drawEllipse(-35,-44,70,82).endFill());
       node.x=40+i*45;node.y=90;
     }
   }}));

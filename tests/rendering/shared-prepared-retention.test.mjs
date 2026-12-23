@@ -1245,23 +1245,30 @@ test('RETAIN R10 scenes changed at random, frame after frame, are prepared with 
   assert.ok(narrowed > 20, 'narrowed ' + narrowed);
 });
 
+/** A radial fill over the whole frame, of colours far enough apart to take more than a thousand triangles. */
+const backdrop = add => {
+  const shade = add(new egret.Sprite());
+  shade.graphics
+    .beginRadialGradientFill(
+      466,
+      160,
+      466,
+      [
+        { offset: 0, color: 0xa61937, alpha: 0 },
+        { offset: 0.56, color: 0xa61937, alpha: 0 },
+        { offset: 0.8, color: 0x1937a6, alpha: 0.4 },
+        { offset: 1, color: 0xd7d858, alpha: 0.74 }
+      ],
+      160
+    )
+    .drawRect(0, 0, 932, 320)
+    .endFill();
+  return shade;
+};
+
 test('Large recurring radial fill reuses a single budgeted backdrop, with exact row opacity and expiry', () =>
   stage(({ engine, bitmap, add }) => {
-    const shade = add(new egret.Sprite());
-    shade.graphics
-      .beginRadialGradientFill(
-        466,
-        160,
-        466,
-        [
-          { offset: 0, color: 0xa61937, alpha: 0 },
-          { offset: 0.56, color: 0xa61937, alpha: 0 },
-          { offset: 1, color: 0xd72858, alpha: 0.74 }
-        ],
-        160
-      )
-      .drawRect(0, 0, 932, 320)
-      .endFill();
+    const shade = backdrop(add);
     const added = bitmap(1, 1, { x: 50, y: 20 });
     added.visible = false;
     const icon = bitmap(0, 0, { x: 20, y: 20 });
@@ -1336,28 +1343,17 @@ test('A new earlier batch and a reused later batch stay within the same retentio
 
 test('An inserted image cannot push a carried draw beyond the exact retention limit', () =>
   stage(({ engine, bitmap, add }) => {
-    const shade = add(new egret.Sprite());
-    shade.graphics
-      .beginRadialGradientFill(
-        466,
-        160,
-        466,
-        [
-          { offset: 0, color: 0xa61937, alpha: 0 },
-          { offset: 0.56, color: 0xa61937, alpha: 0 },
-          { offset: 1, color: 0xd72858, alpha: 0.74 }
-        ],
-        160
-      )
-      .drawRect(0, 0, 932, 320)
-      .endFill();
+    const shade = backdrop(add);
     const added = bitmap(1, 1, { x: 50, y: 20, visible: false });
     bitmap(0, 0, { x: 20, y: 20 });
     const size = { width: 932, height: 320 };
-    const limit = 1312440;
+    shade.alpha = 0.65;
+    // Room for the shade and the one image to the byte.
+    const ample = new SharedPreparationRetention2D();
+    both(engine.captureSharedFrame(size), ample, LIMITS, size);
+    const limit = ample.bytes;
     const retention = new SharedPreparationRetention2D(limit);
     const step = () => both(engine.captureSharedFrame(size), retention, LIMITS, size).kept.packed.length;
-    shade.alpha = 0.65;
     assert.equal(step(), 2);
     assert.equal(retention.bytes, limit);
     // Keep the shade visible to exercise carry even on Hosts without a dormant backdrop.

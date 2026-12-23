@@ -338,6 +338,227 @@ test('GF05 a gradient is the colours of the corners, mixed as sRGB values and cl
     assert.ok(!covers(only(frame()), 15, 15));
   }));
 
+/** The colour of a gradient at a place along it, by the rule of a 2D canvas: red, green, blue and alpha, each from 0 to 255. */
+function canvasColor(stops, t) {
+  const colorOf = ({ color, alpha = 1 }) => [(color >> 16) & 255, (color >> 8) & 255, color & 255, 255 * alpha];
+  const next = stops.findIndex(stop => stop.offset > t);
+  // Before the first stop its colour, after the last stop that one's; at a place with several stops, the last of them.
+  if (next === 0) return colorOf(stops[0]);
+  if (next < 0) return colorOf(stops.at(-1));
+  const from = stops[next - 1],
+    to = stops[next],
+    f = (t - from.offset) / (to.offset - from.offset),
+    end = colorOf(to);
+  return colorOf(from).map((value, k) => value + (end[k] - value) * f);
+}
+/** The colour a geometry shows at a point, as a renderer mixes it from the corners around it, in the same measure. */
+function shownColor(list, x, y) {
+  for (const [a, b, c] of list) {
+    const det = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (det === 0) continue;
+    const v = ((x - a.x) * (c.y - a.y) - (y - a.y) * (c.x - a.x)) / det,
+      w = ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / det;
+    if (v < -1e-9 || w < -1e-9 || v + w > 1 + 1e-9) continue;
+    return a.color.map((value, k) => {
+      const mix = value * (1 - v - w) + b.color[k] * v + c.color[k] * w;
+      return 255 * (k === 3 ? mix : mix <= 0.0031308 ? 12.92 * mix : 1.055 * mix ** (1 / 2.4) - 0.055);
+    });
+  }
+  return undefined;
+}
+/** The most a fill is from a canvas's gradient on a grid of points inside a rectangle; `skip` leaves out some. */
+function farthest(geometry, { x, y, width, height }, stops, along, skip = () => false) {
+  const { list } = triangles(geometry);
+  let most = 0;
+  for (let row = 0; row < 25; row++)
+    for (let column = 0; column < 35; column++) {
+      const px = x + ((column + 0.5) * width) / 35,
+        py = y + ((row + 0.5) * height) / 25,
+        t = along(px, py);
+      if (skip(t)) continue;
+      const shown = shownColor(list, px, py),
+        want = canvasColor(stops, t);
+      for (let k = 0; k < 4; k++) most = Math.max(most, Math.abs(shown[k] - want[k]));
+    }
+  return most;
+}
+
+test('GF09 a gradient smaller than its shape is right all over it, and takes few triangles', () =>
+  withStage(({ sprite, frame }) => {
+    const box = { x: 0, y: 0, width: 140, height: 100 },
+      two = [
+        { offset: 0, color: 0xffe0a0 },
+        { offset: 1, color: 0x203060 }
+      ],
+      three = [
+        { offset: 0, color: 0xffffff },
+        { offset: 0.5, color: 0x00ff00 },
+        { offset: 1, color: 0x000000 }
+      ],
+      glow = [
+        { offset: 0, color: 0xffe080, alpha: 0.9 },
+        { offset: 1, color: 0xffe080, alpha: 0 }
+      ];
+    // In the middle, touching the sides, off to one side, in a corner and with its centre outside.
+    for (const [x, y, rx, ry, stops, few] of [
+      [70, 50, 50, 30, two, 900],
+      [70, 50, 30, 30, two, 900],
+      [70, 50, 70, 50, two, 900],
+      [110, 30, 20, 20, two, 900],
+      [12, 12, 8, 8, two, 900],
+      [-10, 50, 60, 60, two, 900],
+      [70, 50, 40, 40, three, 1800],
+      [43.3, 61.7, 33, 33, glow, 200]
+    ]) {
+      const node = sprite();
+      node.graphics.beginRadialGradientFill(x, y, rx, stops, ry).drawRect(0, 0, 140, 100).endFill();
+      const geometry = only(frame()),
+        label = 'radial ' + [x, y, rx, ry];
+      const most = farthest(geometry, box, stops, (px, py) => Math.hypot((px - x) / rx, (py - y) / ry));
+      assert.ok(most <= 4, label + ' is ' + most + ' from the gradient');
+      assert.ok(geometry.triangleCount <= few, label + ' took ' + geometry.triangleCount);
+      near(triangles(geometry).area, 14000, 1e-2, label);
+      // Beyond the circle the colour is the last stop's itself, not close to it.
+      const { list } = triangles(geometry),
+        last = canvasColor(stops, 1);
+      if (Math.hypot((139 - x) / rx, (99 - y) / ry) > 1)
+        shownColor(list, 139, 99).forEach((value, k) => near(value, last[k], 1e-2, label + ' beyond its circle'));
+    }
+    // A narrow band across a wide shape, whose sides see it at none of a few points along them.
+    const band = [two[1], { ...two[0], offset: 0.5 }, { ...two[1], offset: 1 }].map((stop, i) => ({
+      ...stop,
+      offset: i / 2
+    }));
+    const wide = sprite();
+    wide.graphics.beginLinearGradientFill(117, 0, 134, 0, band).drawRect(0, 0, 390, 20).endFill();
+    const geometry = only(frame()),
+      most = farthest(geometry, { x: 110, y: 0, width: 35, height: 20 }, band, x => (x - 117) / 17);
+    assert.ok(most <= 4, 'a narrow band is ' + most + ' from the gradient');
+    assert.ok(geometry.triangleCount <= 80, 'a narrow band took ' + geometry.triangleCount);
+  }));
+
+test('GF10 stops at one place change the colour there at once, and only the first and the last of them are seen', () =>
+  withStage(({ sprite, frame }) => {
+    const box = { x: 0, y: 0, width: 140, height: 100 },
+      step = [
+        { offset: 0, color: 0xffe0a0 },
+        { offset: 0.5, color: 0xffe0a0 },
+        { offset: 0.5, color: 0xff00ff },
+        { offset: 0.5, color: 0x203060 },
+        { offset: 1, color: 0x4080ff }
+      ],
+      // Seen before the start and after the end, where a canvas shows the first stop and the last.
+      ends = [
+        { offset: 0, color: 0xff0000 },
+        { offset: 0, color: 0xffe0a0 },
+        { offset: 1, color: 0x203060 },
+        { offset: 1, color: 0x00ff00 }
+      ];
+    for (const stops of [step, ends]) {
+      const places = [...new Set(stops.map(stop => stop.offset))].filter(
+        offset => stops.filter(stop => stop.offset === offset).length > 1
+      );
+      // A ring is straight between its corners, which is within an eighth of a unit of the circle.
+      const beside = length => t => places.some(place => Math.abs(t - place) * length < 0.2);
+      const flat = sprite();
+      flat.graphics.beginLinearGradientFill(30, 0, 110, 0, stops).drawRect(0, 0, 140, 100).endFill();
+      const across = only(frame());
+      assert.ok(farthest(across, box, stops, x => (x - 30) / 80, beside(80)) <= 4);
+      assert.ok(across.triangleCount <= 40, 'lines ' + across.triangleCount);
+      const round = sprite();
+      round.graphics.beginRadialGradientFill(70, 50, 40, stops).drawRect(0, 0, 140, 100).endFill();
+      const rings = only(frame());
+      assert.ok(farthest(rings, box, stops, (x, y) => Math.hypot(x - 70, y - 50) / 40, beside(40)) <= 4);
+      assert.ok(rings.triangleCount <= 1200, 'rings ' + rings.triangleCount);
+    }
+  }));
+
+test('GF11 the pieces a gradient is cut into meet corner to corner, so no seam can open between them', () =>
+  withStage(({ sprite, frame }) => {
+    /**
+     * The summed length of the sides that only one triangle has: the outline, and any place where pieces do not meet.
+     * Corners are told apart to a thousandth of a unit. A triangle that is thinner, as between two stops at one place,
+     * has no sides of its own.
+     */
+    const open = geometry => {
+      const sides = new Map();
+      for (const t of triangles(geometry).list) {
+        const keys = t.map(p => p.x.toFixed(3) + ',' + p.y.toFixed(3));
+        if (new Set(keys).size < 3) continue;
+        for (let k = 0; k < 3; k++) {
+          const next = (k + 1) % 3,
+            key = [keys[k], keys[next]].sort().join(' '),
+            side = sides.get(key) ?? { times: 0, length: Math.hypot(t[k].x - t[next].x, t[k].y - t[next].y) };
+          side.times++;
+          sides.set(key, side);
+        }
+      }
+      return [...sides.values()].reduce((sum, side) => sum + (side.times === 1 ? side.length : 0), 0);
+    };
+    const star = g => {
+      [0, 2, 4, 1, 3].forEach((k, i) => {
+        const x = 100 + 80 * Math.sin((2 * Math.PI * k) / 5),
+          y = 100 - 80 * Math.cos((2 * Math.PI * k) / 5);
+        if (i === 0) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      });
+    };
+    const ring = g =>
+      g
+        .moveTo(20, 20)
+        .lineTo(180, 20)
+        .lineTo(180, 180)
+        .lineTo(20, 180)
+        .lineTo(20, 20)
+        .moveTo(70, 60)
+        .lineTo(60, 140)
+        .lineTo(140, 130)
+        .lineTo(130, 70)
+        .lineTo(70, 60);
+    const stops = [
+      { offset: 0, color: 0xffffff },
+      { offset: 0.4, color: 0x20a040 },
+      { offset: 0.4, color: 0xa02040 },
+      { offset: 1, color: 0x000020, alpha: 0.3 }
+    ];
+    for (const [name, draw] of [
+      ['circle', g => g.drawCircle(100, 100, 80)],
+      ['round rectangle', g => g.drawRoundRect(20, 20, 160, 160, 60, 60)],
+      ['star', star],
+      ['ring', ring]
+    ])
+      for (const [kind, begin] of [
+        ['linear', g => g.beginLinearGradientFill(61, 40, 133, 157, stops)],
+        ['radial', g => g.beginRadialGradientFill(91, 117, 55, stops, 38)]
+      ]) {
+        const plain = sprite();
+        draw(plain.graphics.beginFill(0xffffff));
+        plain.graphics.endFill();
+        const expected = open(only(frame()));
+        assert.ok(expected > 400, name + ' has an outline of ' + expected);
+        const node = sprite();
+        draw(begin(node.graphics));
+        node.graphics.endFill();
+        near(open(only(frame())), expected, 0.05, kind + ' ' + name);
+      }
+  }));
+
+test('GF12 a gradient that would take more triangles than a fill may is cut more coarsely all over', () =>
+  withStage(({ sprite, frame }) => {
+    const stops = Array.from({ length: 16 }, (_, i) => ({ offset: i / 15, color: i % 2 ? 0xffffff : 0x000000 }));
+    const node = sprite();
+    node.graphics.beginRadialGradientFill(200, 150, 190, stops).drawRect(0, 0, 400, 300).endFill();
+    const geometry = only(frame());
+    assert.ok(geometry.triangleCount > 8192 && geometry.triangleCount <= 16384, 'triangles ' + geometry.triangleCount);
+    const most = farthest(
+      geometry,
+      { x: 0, y: 0, width: 400, height: 300 },
+      stops,
+      (x, y) => Math.hypot(x - 200, y - 150) / 190
+    );
+    assert.ok(most <= 12, 'coarse, but ' + most + ' from the gradient');
+  }));
+
 test('GF06 what is not a line style or a gradient is refused', () =>
   withStage(({ sprite }) => {
     const g = sprite().graphics,

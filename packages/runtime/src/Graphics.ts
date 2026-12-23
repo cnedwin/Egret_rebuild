@@ -722,5 +722,30 @@ function gradientStops(stops: readonly GradientColorStop[]): GradientStop[] {
     out.push({ offset, color: stop.color, alpha });
     before = offset;
   }
+  return apart(out);
+}
+/**
+ * Stops with no two at one place. Of several given one place only the first and the last are seen, as a canvas has it:
+ * the colour changes there at once. They are put a hair apart, so that every place has one colour.
+ */
+function apart(stops: readonly GradientStop[]): GradientStop[] {
+  const out: GradientStop[] = [],
+    hair = 2 ** -20;
+  for (let i = 0; i < stops.length; i++) {
+    const { offset } = stops[i]!,
+      first = i;
+    while (stops[i + 1]?.offset === offset) i++;
+    if (i === first) {
+      out.push(stops[i]!);
+      continue;
+    }
+    // A stop nearer than a hair is not passed: they meet it halfway.
+    const before = out.length === 0 ? -1 : out[out.length - 1]!.offset,
+      after = stops[i + 1]?.offset ?? 2;
+    out.push(
+      { ...stops[first]!, offset: offset === 0 ? 0 : Math.max(offset - hair, (before + offset) / 2) },
+      { ...stops[i]!, offset: offset === 1 ? 1 : Math.min(offset + hair, (offset + after) / 2) }
+    );
+  }
   return out;
 }

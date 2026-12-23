@@ -4,8 +4,8 @@
 import { createImageData2D, createSharedGeometry2D } from '@egret/contracts';
 import type { ImageData2D, Matrix2D, Rectangle2D, SharedGeometry2D } from '@egret/contracts';
 import { decodeSRGBByte } from '@egret/contracts';
-import { fillNonZero, gradientColor, outlineCrosses, refineForGradient } from './graphicsFill.js';
-import type { ShapeGradient } from './graphicsFill.js';
+import { circleSides, cutForGradient, fillNonZero, gradientColor, outlineCrosses } from './graphicsFill.js';
+import type { FillPiece, ShapeGradient } from './graphicsFill.js';
 import type { AssetLease } from './AssetLease.js';
 import type { Texture } from './Texture.js';
 
@@ -308,12 +308,18 @@ function originalBoundary(target: Target, firstIndex: number): number[] {
     }
   return masks;
 }
-/** The triangles added to a target since a mark, taken back out of it as x, y of each corner. */
-function takeTriangles(target: Target, vertices: number, indices: number): number[] {
-  const out: number[] = [];
-  for (let i = indices; i < target.indices.length; i++) {
-    const v = target.indices[i]!;
-    out.push(target.positions[2 * v]!, target.positions[2 * v + 1]!);
+/** The triangles added to a target since a mark, taken back out of it. Their sides are told apart only for an edge that fades. */
+function takeTriangles(target: Target, vertices: number, indices: number, fades: boolean): FillPiece[] {
+  const masks = fades ? originalBoundary(target, indices) : undefined,
+    out: FillPiece[] = [];
+  for (let i = indices; i < target.indices.length; i += 3) {
+    const mask = masks?.[(i - indices) / 3] ?? 0,
+      points: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const v = target.indices[i + k]!;
+      points.push(target.positions[2 * v]!, target.positions[2 * v + 1]!);
+    }
+    out.push({ points, edges: [(mask & 1) !== 0, (mask & 2) !== 0, (mask & 4) !== 0] });
   }
   target.positions.length = 2 * vertices;
   target.colors.length = 4 * vertices;
@@ -324,7 +330,7 @@ function takeTriangles(target: Target, vertices: number, indices: number): numbe
 /**
  * What closed outlines cover, filled. One outline that does not cross itself is cut into ears; several, or one that
  * crosses itself, are filled by the non-zero rule, so an outline drawn the other way round inside another is a hole.
- * A gradient is given as the colours of the corners, with triangles cut until that is close enough.
+ * A gradient is given as the colours of the corners, with the fill cut where that takes a corner.
  * False when the fill would take more triangles than one fill may.
  */
 export function fillOutlines(
@@ -351,9 +357,15 @@ export function fillOutlines(
   const feather = edge && bitmap === undefined ? (color.feather ?? 0) : 0;
   let boundary: number[] | undefined;
   if (color.gradient !== undefined) {
-    if (feather > 0) boundary = originalBoundary(target, indices);
-    const refined = refineForGradient(takeTriangles(target, vertices, indices), color.gradient, max, boundary);
-    addTriangles(target, refined, color, boundary);
+    let pieces = takeTriangles(target, vertices, indices, feather > 0);
+    // A convex outline is cut whole: each of the long triangles of its fan would be cut again by every ray and ring.
+    if (convex && closed.length === 1 && pieces.length !== 0) {
+      const points = closed[0]!;
+      pieces = [{ points, edges: new Array<boolean>(points.length / 2).fill(true) }];
+    }
+    const cut = cutForGradient(pieces, color.gradient, max);
+    boundary = cut.boundary;
+    addTriangles(target, cut.triangles, color, boundary);
   }
   // An image that repeats is drawn no farther than this many of its pixels from its start: beyond it a frame cannot place it exactly.
   if (bitmap !== undefined)
@@ -645,26 +657,20 @@ function strokeSolid(target: Target, points: readonly number[], loop: boolean, s
     from = target.indices.length;
   for (const index of triangles) target.indices.push(first + index);
   const feather = style.bitmap === undefined && style.feather !== undefined && style.feather > 0 ? style.feather : 0;
-  // A line of a gradient is cut, as a fill of one is, until the colours of its corners are close enough to it.
+  // A line of a gradient is cut as a fill of one is.
   let boundary: number[] | undefined;
   if (style.gradient !== undefined) {
-    if (feather > 0) boundary = originalBoundary(target, from);
-    const refined = refineForGradient(
-      takeTriangles(target, vertices, from),
-      style.gradient,
-      GRAPHICS_SHAPE_LIMITS.maxFillTriangles,
-      boundary
-    );
-    addTriangles(target, refined, style, boundary);
+    const pieces = takeTriangles(target, vertices, from, feather > 0),
+      cut = cutForGradient(pieces, style.gradient, GRAPHICS_SHAPE_LIMITS.maxFillTriangles);
+    boundary = cut.boundary;
+    addTriangles(target, cut.triangles, style, boundary);
   }
   if (feather > 0) featherEdges(target, from, feather, boundary);
 }
 
 /** How many straight pieces a curve of this radius is drawn with: each is within a quarter unit of the curve. */
 export function curveSegments(radius: number): number {
-  if (!(radius > 0.25)) return 8;
-  // A multiple of four, so that a whole circle has a corner at each of its four extremes.
-  return Math.max(8, Math.min(128, 4 * Math.ceil(Math.PI / Math.acos(1 - 0.25 / radius) / 4)));
+  return circleSides(radius, 0.25);
 }
 /** The cosine and sine of a quarter-turn multiple are whole numbers here, so an extreme of a circle is where it is told. */
 function unitAt(step: number, count: number): [number, number] {
