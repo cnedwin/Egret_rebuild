@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+/** The plan of a rewrite, for whoever writes it: what came over by itself, what is left, and in which order. */
+
+const cell = text => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+
+/** Files after those they use, as far as the original lets them: rules first, then controls, screens and the entry. */
+function inOrder(modules, units) {
+  const inFile = Map.groupBy(units, unit => unit.file),
+    stageOf = file => {
+      const all = (inFile.get(file) ?? []).map(unit => unit.kind);
+      return all.includes('entry')
+        ? 3
+        : all.some(kind => kind === 'view' || kind === 'row')
+          ? 2
+          : all.includes('control')
+            ? 1
+            : 0;
+    };
+  const left = new Map(
+      [...modules]
+        .sort((a, b) => (a.file < b.file ? -1 : 1))
+        .map(one => [one.file, { one, stage: stageOf(one.source) }])
+    ),
+    done = [];
+  while (left.size) {
+    let next;
+    for (const { one, stage } of left.values()) {
+      const waits = one.uses.filter(other => left.has(other) && other !== one.file).length;
+      if (!next || stage < next.stage || (stage === next.stage && waits < next.waits)) next = { one, stage, waits };
+    }
+    left.delete(next.one.file);
+    done.push(next.one);
+  }
+  return done;
+}
+
+/**
+ * `modules` are the files that are written anew, as `{ file, place, source, uses }`: what they are called among the
+ * originals, and where the new one goes. `kept` are those that came over as they are.
+ * `skinFile(name)` tells where the look of an old skin stands now, and `different` what looks otherwise on purpose.
+ */
+export function briefText({
+  title,
+  version,
+  say,
+  ledger,
+  modules,
+  kept,
+  assets,
+  tables,
+  config,
+  actors,
+  libraries,
+  screens,
+  left,
+  problems,
+  different,
+  skinFile,
+  guide = false
+}) {
+  const units = ledger.units,
+    count = list => list.length,
+    things = units.reduce((sum, unit) => sum + unit.does.length, 0);
+  const rows = inOrder(modules, units).map(({ file, place, source }) => {
+    const here = units.filter(unit => unit.file === source),
+      skins = [
+        ...new Set(
+          here
+            .flatMap(unit => unit.skins)
+            .map(skinFile)
+            .filter(Boolean)
+        )
+      ];
+    return `| ${[
+      `\`${place}.ts\``,
+      cell(
+        here
+          .map(unit => unit.class)
+          .filter(Boolean)
+          .join(', ') || '-'
+      ) + (place === file ? '' : ` (\`design/original/${file}.ts\`)`),
+      here.reduce((sum, unit) => sum + unit.does.length, 0),
+      cell(skins.map(one => `\`${one}\``).join(', ') || '-')
+    ].join(' | ')} |`;
+  });
+  const list = (head, items) => (items.length ? ['', `## ${head}`, '', ...items.map(one => `- ${one}`)] : []);
+  const lost = actors.flatMap(one =>
+    ['lost', 'near'].flatMap(kind => (one.notes[kind] ?? []).map(text => `\`${one.id}\`: ${text}`))
+  );
+  return [
+    say(`# ${title}: from Egret ${version} to Egret 7`, `# ${title}：从白鹭 ${version} 到白鹭 7`),
+    '',
+    say(
+      'This project was begun by `egret-migrate rewrite`. What a rule can carry over is here already and runs: the first screen is a gallery of every interface. What the game does is written anew, file by file, from the original in `design/original/src`. It is finished when every line of `design/ledger.json` says where its thing went, and when `egret-migrate review` finds no difference that a player would see.',
+      '这个工程由 `egret-migrate rewrite` 建成。能按规则转换的都已经转好，并且能运行：第一屏是全部界面的图廊。游戏的行为要照 `design/original/src` 里的原代码，一个文件一个文件地重新写。`design/ledger.json` 里每一项都写明去处，并且 `egret-migrate review` 逐屏对照找不出玩家看得见的差别，才算完成。'
+    ),
+    '',
+    ...(guide
+      ? [
+          say(
+            '`design/how.md` says how: the few modules that all screens stand on, what each call of Egret 5 becomes, and what to look out for.',
+            '怎样写见 `design/how.md`：所有界面共用的几个模块、旧引擎的每种写法换成什么、要留意哪些地方。'
+          ),
+          ''
+        ]
+      : []),
+    say('## What came over', '## 已经转好的'),
+    '',
+    `| ${say('What', '内容')} | ${say('How much', '数量')} | ${say('Where', '在哪里')} |`,
+    '| --- | --- | --- |',
+    `| ${say('Pictures, sounds and files, as slots under their old names', '图片、声音和文件，都是槽位，编号就是原来的资源名')} | ${count(assets.slots)} | \`slots.json\`, \`assets/\`, \`design/assets.json\` |`,
+    `| ${say('Interfaces', '界面')} | ${ledger.skins.length} | \`src/skins/\` |`,
+    `| ${say('Tables that Wing edits', '能在 Wing 里改的数据表')} | ${Object.keys(tables).length} | \`tables.json\`, \`${config}\` |`,
+    ...(actors.length
+      ? [
+          `| ${say('Characters with bones', '骨骼角色')} | ${actors.length} | \`src/data/actors.ts\`, \`src/kit/actor.ts\` |`
+        ]
+      : []),
+    ...(kept.length
+      ? [
+          `| ${say('Rules that never touched the engine, as they were', '与引擎无关的规则，原样保留')} | ${kept.length} | ${kept.map(one => `\`${one}\``).join(', ')} |`
+        ]
+      : []),
+    ...(screens
+      ? [
+          `| ${say('What the original showed, each picture with the places and words of all that is on it', '原作的画面，每张附一份内容说明：各物件的位置和文字')} | ${screens} | \`design/original/screens/\` |`
+        ]
+      : []),
+    ...libraries
+      .filter(one => one.file)
+      .map(one => `| ${say('Library', '第三方库')} ${one.name} | ${one.names.length} | \`${one.file}\` |`),
+    '',
+    say(
+      '`GROUPS` in `src/data/pictures.ts` tells what the original loaded together. Load a group as `src/scenes/loading.ts` loads the first one, and its effects with `loadSounds(GROUPS[name].sounds)` from `src/app/sound.ts`.',
+      '原作一起载入的东西列在 `src/data/pictures.ts` 的 `GROUPS` 里。装一组时照 `src/scenes/loading.ts` 装第一组的写法，音效用 `src/app/sound.ts` 的 `loadSounds(GROUPS[组].sounds)`。'
+    ),
+    '',
+    ...(ledger.skins.length
+      ? [
+          say(
+            'In Egret 5 every picture, label and group kept a finger from what lay below it. Here only controls do, and parts with `solid: true`. Where an interface lies over something that is touched, as a bar over a map does, say it of the pictures that shall keep the finger off.',
+            '旧引擎里，图片、文字和 `Group` 都会挡住按在上面的手指；转好的界面里只有控件和写了 `solid: true` 的部件才挡。界面盖在能点的东西上时，例如地图上方的顶栏，给该挡住手指的底图写上 `solid: true`。'
+          ),
+          ''
+        ]
+      : []),
+    say(
+      `## What is written anew: ${modules.length} files, ${things} things`,
+      `## 要重新写的：${modules.length} 个文件，${things} 件事`
+    ),
+    '',
+    say(
+      'In this order, each file stands on those above it. A new file goes where the first column says. A control is begun there already: go on in it. What the entry did goes on in `src/main.ts`.',
+      '按这个顺序，每个文件只依赖它上面的。新文件写到第一列所说的位置；控件在那里已经起好了头，接着往里写；入口做的事接着写进 `src/main.ts`。'
+    ),
+    '',
+    `| ${say('File', '文件')} | ${say('Classes', '类')} | ${say('Things', '件数')} | ${say('Interface', '界面')} |`,
+    '| --- | --- | --- | --- |',
+    ...rows,
+    ...list(
+      say('Not used, and not brought along', '没有用到、没有带来的文件'),
+      left.map(one => `\`${one}\``)
+    ),
+    ...list(say('Different from the original on purpose', '有意和原作不同的地方'), different),
+    ...list(say('To look at', '需要留意的'), [...problems, ...lost].map(cell)),
+    ''
+  ].join('\n');
+}

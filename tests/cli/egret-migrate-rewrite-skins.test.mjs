@@ -1,0 +1,586 @@
+// SPDX-License-Identifier: Apache-2.0
+// How `egret-migrate rewrite` turns the skins of EUI into functions of Egret 7. Each test writes a skin of its own, runs
+// the function that is made of it with an interface that only remembers what it is told, and looks at the parts.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { controlsOf, controlText } from '../../tools/egret-migrate/rewrite/controls.mjs';
+import { readSkin } from '../../tools/egret-migrate/rewrite/skins.mjs';
+import { createViews } from '../../tools/egret-migrate/rewrite/views.mjs';
+import { wireSkins } from '../../tools/egret-migrate/rewrite/wiring.mjs';
+
+const compiler = process.env.EGRET_MIGRATE_TYPESCRIPT;
+const compiles = { skip: !compiler && 'Set EGRET_MIGRATE_TYPESCRIPT to a TypeScript 5 package.' };
+
+/** Writes files into a folder of their own, which goes away with the test. */
+function folder(t, files = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-skins-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, content] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+  }
+  return dir;
+}
+
+/** A skin as the editor of EUI writes one. */
+const exml = (name, inside, more = '') =>
+  `<?xml version="1.0" encoding="utf-8"?>
+<e:Skin class="${name}" ${more} xmlns:e="http://ns.egret.com/eui" xmlns:w="http://ns.egret.com/wing" xmlns:stall="stall.*">
+${inside}
+</e:Skin>`;
+const read = texts =>
+  new Map(
+    texts.map(text => {
+      const name = /class="([^"]+)"/.exec(text)[1];
+      return [name, readSkin(text, `resource/skins/${name.replaceAll('.', '/')}.exml`)];
+    })
+  );
+
+/** An interface that shows nothing and remembers: each part is what it was made with and what it was set to since. */
+function plainUi() {
+  const part = (kind, { in: parent, ...options } = {}) => {
+    const made = { kind, parent, ...options, set: values => void Object.assign(made, values) };
+    made.natural = made.arrange = made.set;
+    if (kind === 'scroll') made.content = part('box', { in: made });
+    return made;
+  };
+  const own = {
+    view(skin, options) {
+      const root = part('box', options);
+      return { ...skin(ui, root), root };
+    },
+    motion: tracks => ({ kind: 'motion', tracks })
+  };
+  const ui = new Proxy(own, { get: (_, kind) => own[kind] ?? (options => part(kind, options)) });
+  return ui;
+}
+/** What a part was told, without what was left to the engine. */
+const look = ({ parent, content, ...part }) => JSON.parse(JSON.stringify(part));
+
+/** Makes functions of skins, and `open(name)` runs one: its parts, its box as `root`, and `show` and `update`. */
+async function open(t, texts, options = {}) {
+  const skins = Array.isArray(texts) ? read(texts) : texts,
+    views = createViews({
+      skins,
+      themeOf: () => undefined,
+      picture: name => ({ id: name, width: 100, height: 60 }),
+      ...options
+    }),
+    files = Object.fromEntries(views.files.map(one => [one.path, one.text])),
+    dir = folder(t, { ...files, ...options.files?.(views) }),
+    made = new Map();
+  for (const { skin, path: file, name } of views.files)
+    made.set(skin, (await import(pathToFileURL(path.join(dir, file))))[name]);
+  return { views, open: name => plainUi().view(made.get(name)) };
+}
+/** Says which control of EUI wears each skin, as the code of a game does. */
+const worn = kinds => ({ wornBy: new Map(Object.entries(kinds)) });
+
+test('a part keeps the rule of its place: centred stays centred, and a share of its box stays a share', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'StallSkin',
+        `<e:Image id="lamp" source="lamp_png" horizontalCenter="0" verticalCenter="-20"/>
+<e:Group id="floor" left="0" right="0" bottom="10" height="25%"/>
+<e:Rect id="night" percentWidth="100" percentHeight="50" fillColor="0x102030"/>`
+      )
+    ]),
+    { lamp, floor, night } = make('StallSkin');
+  assert.deepEqual(look(lamp), { kind: 'picture', picture: 'lamp_png', centerX: 0, centerY: -20 });
+  assert.deepEqual(look(floor), { kind: 'box', left: 0, right: 0, bottom: 10, height: '25%' });
+  assert.deepEqual(look(night), { kind: 'shape', width: '100%', height: '50%', color: 0x102030 });
+});
+
+const gold = exml(
+  'GoldSkin',
+  `<e:Image id="plate" source="gold_png" source.down="gold_down_png" width="100%" height="100%" alpha.disabled="0.5"/>
+<e:Label id="labelDisplay" textColor="0xffffff" textColor.disabled="0x888888" x.down="2" horizontalCenter="0"/>
+<e:Image id="iconDisplay" excludeFrom="disabled" scaleX.down="0.9" scaleY.down="0.9"/>`,
+  'states="up,down,disabled"'
+);
+
+test('a state shows all of its values, whichever state was there before', async t => {
+  const { open: make } = await open(t, [gold], worn({ GoldSkin: 'Button' })),
+    parts = ({ plate, label, icon }) => [plate, label, icon].map(look),
+    states = ['up', 'down', 'disabled'];
+  for (const state of states) {
+    const fresh = make('GoldSkin');
+    fresh.show(state);
+    for (const before of states) {
+      const used = make('GoldSkin');
+      used.show(before);
+      used.show(state);
+      assert.deepEqual(parts(used), parts(fresh), `${before}, then ${state}`);
+    }
+  }
+  const { plate, label, icon, show } = make('GoldSkin');
+  show('down');
+  assert.deepEqual([plate.picture, plate.alpha, label.color, label.x], ['gold_down_png', undefined, 0xffffff, 2]);
+  assert.deepEqual([icon.scale, icon.visible], [0.9, true]);
+  show('disabled');
+  assert.deepEqual([plate.picture, plate.alpha, label.color, label.x], ['gold_png', 0.5, 0x888888, undefined]);
+  // What a state leaves out gives its place to the others.
+  assert.deepEqual([icon.scale, icon.visible, icon.collapse], [undefined, false, true]);
+});
+
+test('a button whose skin has no look for one that is disabled wears its first one, as in EUI', async t => {
+  const plate = (name, states) =>
+      exml(name, '<e:Rect id="plate" fillColor="1" fillColor.down="2"/>', `states="${states}"`),
+    { open: make } = await open(
+      t,
+      [plate('PlainSkin', 'up,down'), plate('TurnedSkin', 'down,up')],
+      worn({ PlainSkin: 'Button', TurnedSkin: 'Button' })
+    ),
+    colours = name =>
+      ['up', 'down', 'disabled'].map(state => {
+        const { plate, show } = make(name);
+        show(state);
+        return plate.color;
+      });
+  assert.deepEqual(colours('PlainSkin'), [1, 2, 1]);
+  assert.deepEqual(colours('TurnedSkin'), [1, 2, 2]);
+});
+
+test('a switch that is on wears its selected look, and one without such a look wears that of a pressed one', async t => {
+  const box = more => `<e:Rect id="box" fillColor="1" fillColor.down="2" ${more}/>`,
+    { open: make } = await open(
+      t,
+      [
+        exml(
+          'TickSkin',
+          box('fillColor.upAndSelected="3"'),
+          'states="up,down,disabled,upAndSelected,downAndSelected,disabledAndSelected"'
+        ),
+        exml('PlainTickSkin', box(''), 'states="up,down,disabled"')
+      ],
+      worn({ TickSkin: 'CheckBox', PlainTickSkin: 'ToggleButton' })
+    ),
+    colour = (name, ...state) => {
+      const { box, show } = make(name);
+      show(...state);
+      return box.color;
+    };
+  assert.deepEqual([colour('TickSkin', 'up'), colour('TickSkin', 'up', true)], [1, 3]);
+  assert.deepEqual([colour('PlainTickSkin', 'up'), colour('PlainTickSkin', 'up', true)], [1, 2]);
+});
+
+test('a layout without a gap gets the 6 units that EUI puts there, and a list gets none', async t => {
+  const group = (id, layout) =>
+      `<e:Group id="${id}"><e:layout><e:${layout}/></e:layout><e:Image source="lamp_png"/></e:Group>`,
+    { open: make } = await open(t, [
+      exml(
+        'ShelfSkin',
+        group('row', 'HorizontalLayout') +
+          group('column', 'VerticalLayout') +
+          group('tight', 'HorizontalLayout gap="0"') +
+          group('grid', 'TileLayout requestedColumnCount="2"') +
+          '<e:List id="list" itemRendererSkinName="LampSkin"/>'
+      ),
+      exml('LampSkin', '<e:Image source="lamp_png"/>')
+    ]),
+    { row, column, tight, grid, list } = make('ShelfSkin'),
+    gaps = ({ layout, gap, rowGap = gap }) => [layout, gap, rowGap];
+  assert.deepEqual(gaps(row), ['row', 6, 6]);
+  assert.deepEqual(gaps(column), ['column', 6, 6]);
+  assert.deepEqual(gaps(tight), ['row', 0, 0]);
+  assert.deepEqual(gaps(grid), ['grid', 6, 6]);
+  assert.deepEqual(gaps(list), ['column', 0, 0]);
+});
+
+test('what stands in a grid fills its place in it, as in EUI, unless the skin says where it stands', async t => {
+  const grid = (id, more) =>
+      `<e:Group id="${id}"><e:layout><e:TileLayout ${more}/></e:layout><e:Image source="lamp_png"/></e:Group>`,
+    { open: make } = await open(t, [
+      exml('GridSkin', grid('plain', '') + grid('left', 'horizontalAlign="left" verticalAlign="middle"'))
+    ]),
+    { plain, left } = make('GridSkin');
+  assert.deepEqual([plain.justify, plain.align], ['stretch', 'stretch']);
+  assert.deepEqual([left.justify ?? 'start', left.align], ['start', 'center']);
+});
+
+test('a progress bar goes by whole numbers up to 100, as in EUI, unless it says otherwise', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'BarsSkin',
+        `<e:ProgressBar id="oil"/>
+<e:ProgressBar id="fine" snapInterval="0.1" maximum="1" slideDuration="0"/>
+<e:HSlider id="volume"/>
+<e:HSlider id="pace" slideDuration="500"/>`
+      )
+    ]),
+    { oil, fine, volume, pace } = make('BarsSkin');
+  assert.deepEqual([oil.max, oil.step, oil.seconds], [100, 1, 0.5]);
+  assert.deepEqual([fine.max, fine.step, fine.seconds], [1, 0.1, 0]);
+  // A slider takes the time that the engine gives it, unless the skin says another one.
+  assert.deepEqual([volume.max, volume.seconds, pace.seconds], [10, undefined, 0.5]);
+});
+
+test('the numbers of a motion are numbers, also where the editor wrote them as words', async t => {
+  const skins = read([
+      exml(
+        'DriftSkin',
+        `<w:Declarations><e:TweenGroup id="aniDrift">
+<e:TweenItem target="{lamp}"><e:Set props="{{x:0}}"/><e:To duration="500" ease="backOut" props="{{x:100,alpha:0.5}}"/><e:Wait duration="100"/><e:To duration="200" props="{{x:0}}"/></e:TweenItem>
+<e:TweenItem target="{sign}"><e:To duration="300"><e:props><e:Object rotation="90"/></e:props></e:To><e:To duration="300"><e:props><e:Object rotation="-10.5" scaleX="2"/></e:props></e:To></e:TweenItem>
+</e:TweenGroup></w:Declarations>
+<e:Image id="lamp" source="lamp_png"/><e:Image id="sign" source="sign_png"/>`
+      )
+    ]),
+    { open: make } = await open(t, skins),
+    { aniDrift, lamp, sign } = make('DriftSkin');
+  assert.equal(aniDrift.tracks[0][0], lamp);
+  assert.deepEqual(aniDrift.tracks[0][1], [
+    { to: { x: 0 } },
+    { to: { x: 100, alpha: 0.5 }, seconds: 0.5, ease: 'backOut' },
+    { wait: 0.1 },
+    { to: { x: 0 }, seconds: 0.2 }
+  ]);
+  assert.equal(aniDrift.tracks[1][0], sign);
+  assert.deepEqual(aniDrift.tracks[1][1], [
+    { to: { rotation: 90 }, seconds: 0.3 },
+    { to: { rotation: -10.5, scaleX: 2 }, seconds: 0.3 }
+  ]);
+  // Egret 5 did not move what was written as words from its second step on, which the plan of the rewrite tells.
+  assert.deepEqual(
+    skins.get('DriftSkin').motions[0].items.map(item => Boolean(item.jumps)),
+    [false, true]
+  );
+});
+
+test('the words that the game fills in are what `update` takes, and braces inside of words stay words', async t => {
+  const { open: make } = await open(t, [
+    exml(
+      'LineSkin',
+      `<e:Label id="done" text="{data.done+'  ('+data.done+'/'+data.all+')'}"/>
+<e:Label id="note" text="{'You have '+data.done+' new lamps left'}"/>
+<e:Image id="icon" source="{data.icon}" visible="{data.seen}"/>
+<e:Label id="left" text="{0} lamps left"/>`
+    ),
+    exml('WordSkin', '<e:Label id="word" text="{data}"/>')
+  ]);
+  const line = make('LineSkin');
+  assert.equal(line.left.text, '{0} lamps left');
+  line.update({ done: 3, all: 8, icon: 'lamp_png', seen: false });
+  assert.deepEqual([line.done.text, line.note.text], ['3  (3/8)', 'You have 3 new lamps left']);
+  assert.deepEqual([line.icon.picture, line.icon.visible, line.left.text], ['lamp_png', false, '{0} lamps left']);
+  const { word, update } = make('WordSkin');
+  update('Dusk');
+  assert.equal(word.text, 'Dusk');
+});
+
+test('a list takes its rows from the data of its owner, and a tab bar turns the pages that it names', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'BookSkin',
+        `<e:TabBar id="tabs" itemRendererSkinName="LineSkin" dataProvider="{pages}"/>
+<e:ViewStack id="pages"><e:Group name="Lamps"/><e:Group name="Oil"/></e:ViewStack>
+<e:List id="rows" itemRendererSkinName="LineSkin" dataProvider="{data.rows}"/>
+<e:List id="fixed" itemRendererSkinName="LineSkin"><e:ArrayCollection><e:Array><e:Object name="Dawn" cost="3"/></e:Array></e:ArrayCollection></e:List>`
+      ),
+      exml('LineSkin', '<e:Label text="{data.name}"/>')
+    ]),
+    { tabs, pages, rows, fixed, update } = make('BookSkin');
+  assert.equal(tabs.pages, pages);
+  assert.deepEqual(fixed.items, [{ name: 'Dawn', cost: 3 }]);
+  const items = [{ name: 'Dusk' }];
+  update({ rows: items });
+  assert.equal(rows.items, items);
+});
+
+test('a clear sheet that catches touches still catches them', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'CoverSkin',
+        `<e:Rect id="cover" width="100%" height="100%" fillAlpha="0"/>
+<e:Rect id="idle" width="100%" height="100%" fillAlpha="0" touchEnabled="false"/>
+<e:Rect id="seen" width="100" height="40" fillAlpha="0.5"/>`
+      )
+    ]),
+    { cover, idle, seen } = make('CoverSkin');
+  assert.deepEqual([cover.solid, idle.solid, seen.solid], [true, undefined, undefined]);
+});
+
+test('what reaches out of its window still catches the finger there', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'HomeSkin',
+        `<e:Image id="sign" source="sign_png" y="-30"/><e:Image id="lamp" source="lamp_png" y="30"/><e:Button id="go" skinName="GoSkin"/>
+<e:Group id="title" top="-26" height="72"><e:Image source="title_png"/></e:Group>
+<e:Group id="sparks" top="-26" height="72" touchThrough="true"/><e:Rect id="rim" left="-4" right="-4" height="8"/>`
+      ),
+      exml(
+        'GoSkin',
+        '<e:Image source="glow_png" left="-8" right="-8"/><e:Label id="labelDisplay"/>',
+        'states="up,down,disabled"'
+      )
+    ]),
+    { sign, lamp, title, sparks, rim } = make('HomeSkin');
+  assert.deepEqual(
+    [sign.solid, lamp.solid, title.solid, sparks.solid, rim.solid],
+    [true, undefined, true, undefined, true]
+  );
+});
+
+test('a rectangle masks the part that names it, whichever of them comes first', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'CutSkin',
+        '<e:Group id="rows" mask="hole"/><e:Rect id="hole" width="200" height="20"/><e:Image id="bar" source="bar_png" mask="hole"/>'
+      )
+    ]),
+    { rows, hole, bar } = make('CutSkin');
+  assert.deepEqual([rows.mask === hole, bar.mask === hole], [true, true]);
+});
+
+test('what a skin asks for and cannot have is told, and the skin opens all the same', async t => {
+  const { views, open: make } = await open(
+      t,
+      [
+        exml(
+          'GapSkin',
+          `<e:Image id="lost" source="lost_png"/><e:Component id="hole" skinName="LostSkin"/>
+<e:Image id="shade" source="lost_png"/><e:Group id="cut" mask="shade"/><e:Group id="late" mask.down="shade"/>`,
+          'states="up,down"'
+        )
+      ],
+      { picture: () => undefined }
+    ),
+    { lost, hole, cut } = make('GapSkin');
+  assert.equal(lost.picture, 'lost_png');
+  assert.ok(hole && cut);
+  const told = views.problems.map(one => `${one.skin}: ${one.text}`).join('\n');
+  for (const word of ['lost_png', 'LostSkin', 'mask shade', 'mask\\.down'])
+    assert.match(told, new RegExp(`GapSkin: .*${word}`));
+});
+
+test('a part changes to its own looks when the skin around it changes', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'NightSkin',
+        '<e:Component id="lamp" skinName="LampSkin" currentState.day="off" currentState.night="lit"/>',
+        'states="day,night"'
+      ),
+      exml('LampSkin', '<e:Rect id="glow" fillColor="1" fillColor.lit="2"/>', 'states="off,lit"')
+    ]),
+    { lamp, show } = make('NightSkin'),
+    colours = ['night', 'day'].map(state => {
+      show(state);
+      return lamp.glow.color;
+    });
+  assert.deepEqual(colours, [2, 1]);
+});
+
+test('names that would hide each other are told apart, and every part is still found by its own', async t => {
+  const row = name => exml(name, `<e:Label id="labelDisplay" text="${name}"/>`),
+    { views, open: make } = await open(
+      t,
+      [
+        row('lamps.RowSkin'),
+        row('oil.RowSkin'),
+        exml(
+          'AllSkin',
+          `<e:Component id="rowSkin" skinName="lamps.RowSkin"/><e:Component id="other" skinName="oil.RowSkin"/>
+<e:Label id="delete" text="gone"/><e:Label id="ui" text="inner"/><e:Label id="show" text="shown"/>`
+        ),
+        // The game itself puts this one in its states, so what does it has another name.
+        exml('SignSkin', '<e:Label id="look" text="plain" text.gold="gold"/>', 'states="plain,gold"')
+      ],
+      worn({ SignSkin: 'Button' })
+    ),
+    textsOf = name =>
+      Object.values(make(name))
+        .map(one => one?.text ?? one?.labelDisplay?.text)
+        .filter(Boolean)
+        .sort();
+  assert.equal(new Set(views.files.map(one => one.path)).size, 4);
+  assert.deepEqual(textsOf('AllSkin'), ['gone', 'inner', 'lamps.RowSkin', 'oil.RowSkin', 'shown']);
+  assert.deepEqual(textsOf('SignSkin'), ['plain']);
+});
+
+/** The controls of a game as `study` lists them. */
+const unit = (name, extended, more) => ({
+  ...{ id: `src/${name}.ts`, kind: 'control', class: name, file: `src/${name}.ts`, line: 1, extends: extended },
+  ...{ skins: [], does: [], words: [], ...more }
+});
+/** Those controls with the files that are written for them. `wears` names the skins that their classes put on. */
+function withControls(units, wears = {}) {
+  const controls = controlsOf(units);
+  return {
+    controls,
+    files: ({ used, names }) =>
+      Object.fromEntries(
+        [...used.controls].map(([name, { props: asked, changed, skinned }]) => {
+          const control = controls.get(name),
+            skin = names.get(wears[name]);
+          return [`${control.file}.ts`, controlText({ control, asked, changed, skinned, skin, original: name })];
+        })
+      )
+  };
+}
+
+test('a control of the game wears the skin that its class gives it, and takes what a skin sets of it', async t => {
+  const own = withControls(
+      [
+        unit('stall.CoinBar', ['eui.ProgressBar', 'eui.Range', 'eui.Component']),
+        unit('stall.Purse', ['eui.Component'])
+      ],
+      { 'stall.CoinBar': 'CoinBarSkin', 'stall.Purse': 'PurseSkin' }
+    ),
+    { views, open: make } = await open(
+      t,
+      [
+        exml(
+          'StallSkin',
+          '<stall:CoinBar id="coins" maximum="40" width="200" currency="gold"/><stall:Purse id="purse" x="8"/>'
+        ),
+        exml('CoinBarSkin', '<e:Rect id="thumb" fillColor="0xffcc00"/><e:Label id="labelDisplay"/>'),
+        exml('PurseSkin', '<e:Label id="count" text="0"/>')
+      ],
+      { ...own, ...worn({ CoinBarSkin: 'ProgressBar' }) }
+    ),
+    { coins, purse } = make('StallSkin');
+  assert.deepEqual([coins.bar.kind, coins.bar.max, coins.bar.step, coins.bar.width], ['bar', 40, 1, 200]);
+  // The engine puts the skin on when it makes a bar. It is the one that the class names, whose parts have its names.
+  assert.deepEqual(Object.keys(plainUi().view(coins.bar.skin)).sort(), ['fill', 'label', 'root']);
+  assert.deepEqual([purse.count.text, purse.root.x], ['0', 8]);
+  // What only the class of the game knows is an option of the new one, for whoever writes what it does.
+  const [bar] = Object.values(own.files(views));
+  assert.match(bar, /readonly currency\?: string;/);
+});
+
+test('a control is found by the whole name of its class too, as the editor writes it', async t => {
+  const { open: make } = await open(
+      t,
+      [
+        exml(
+          'BarSkin',
+          `<e:Group><own:stall.coins.Purse id="purse" x="8"/>
+<own:stall.coins.Tray><e:Label id="inTray" text="on"/></own:stall.coins.Tray></e:Group>`,
+          'xmlns:own="*"'
+        ),
+        exml('PurseSkin', '<e:Label id="count" text="0"/>')
+      ],
+      withControls([unit('stall.coins.Purse', ['eui.Component']), unit('stall.coins.Tray', ['eui.Group'])], {
+        'stall.coins.Purse': 'PurseSkin'
+      })
+    ),
+    { purse, inTray } = make('BarSkin');
+  assert.deepEqual([purse?.count.text, purse?.root.x, inTray?.text], ['0', 8, 'on']);
+});
+
+test('two controls of one name stand in one skin, each with its own look', async t => {
+  const { open: make } = await open(
+      t,
+      [
+        exml('BothSkin', '<stall:Purse id="day"/><night:Purse id="late"/>', 'xmlns:night="night.*"'),
+        exml('DaySkin', '<e:Label id="count" text="day"/>'),
+        exml('LateSkin', '<e:Label id="count" text="late"/>')
+      ],
+      withControls([unit('stall.Purse', ['eui.Component']), unit('night.Purse', ['eui.Component'])], {
+        'stall.Purse': 'DaySkin',
+        'night.Purse': 'LateSkin'
+      })
+    ),
+    { day, late } = make('BothSkin');
+  assert.deepEqual([day.count.text, late.count.text], ['day', 'late']);
+});
+
+test('a list, a box or a scroll area of the game keeps what a skin puts in it', async t => {
+  const { open: make } = await open(
+      t,
+      [
+        exml(
+          'StallSkin',
+          `<stall:Rows id="rows" itemRendererSkinName="LampSkin"><stall:layout><e:TileLayout requestedColumnCount="3"/></stall:layout></stall:Rows>
+<stall:Pane id="pane"><stall:viewport><e:Group><e:Label id="inPane" text="in"/></e:Group></stall:viewport></stall:Pane>
+<stall:Tray id="tray"><stall:layout><e:VerticalLayout gap="2"/></stall:layout><e:Label id="inTray" text="on"/></stall:Tray>`
+        ),
+        exml('LampSkin', '<e:Image source="lamp_png"/>')
+      ],
+      withControls([
+        unit('stall.Rows', ['eui.List', 'eui.DataGroup', 'eui.Group']),
+        unit('stall.Pane', ['eui.Scroller', 'eui.Component']),
+        unit('stall.Tray', ['eui.Group'])
+      ])
+    ),
+    { rows, pane, tray, inPane, inTray } = make('StallSkin');
+  assert.deepEqual([rows.list.layout, rows.list.columns, typeof rows.list.item], ['grid', 3, 'function']);
+  assert.equal(inPane.parent, pane.scroll.content);
+  assert.deepEqual([tray.root.layout, tray.root.gap, inTray.parent], ['column', 2, tray.root]);
+});
+
+test(
+  'what only the code says of a skin is in it too: the rows of a list, a motion without an end, a touch',
+  compiles,
+  async t => {
+    const dir = folder(t, {
+        'eui.d.ts': `declare namespace egret { class TouchEvent { static TOUCH_TAP: string; } namespace tween { class TweenGroup { play(): void; } } }
+declare namespace eui { class Component { skinName: any; addEventListener(type: string, call: Function, owner: any): void; } class ItemRenderer extends Component { data: any; } class List extends Component { itemRenderer: any; } class Group extends Component { } class Image extends Component { } }`,
+        'src/Stall.ts': `class Stall extends eui.Component {
+  private list: eui.List;
+  private floor: eui.Group;
+  private lane1: eui.List;
+  private lane2: eui.List;
+  private lamp: eui.Image;
+  private aniGlow: egret.tween.TweenGroup;
+  private aniOnce: egret.tween.TweenGroup;
+  constructor() {
+    super();
+    this.skinName = StallSkin;
+  }
+  protected childrenCreated(): void {
+    this.list.itemRenderer = LampRow;
+    for (let i = 1; i <= 2; i++) this['lane' + i].itemRenderer = LampRow;
+    for (const part of [this.floor, this.lamp]) part.addEventListener(egret.TouchEvent.TOUCH_TAP, this.onTap, this);
+    this.playAnimation(this.aniGlow, true);
+    this.playAnimation(this.aniOnce, false);
+  }
+  private onTap(): void {}
+  private playAnimation(target: egret.tween.TweenGroup, isLoop: boolean): void {}
+}
+declare const StallSkin: any;
+class LampRow extends eui.ItemRenderer {
+  constructor() {
+    super();
+    this.skinName = 'LampRowSkin';
+  }
+}
+`
+      }),
+      ts = createRequire(import.meta.url)(compiler),
+      file = path.join(dir, 'src/Stall.ts'),
+      program = ts.createProgram([file, path.join(dir, 'eui.d.ts')], { noEmit: true, types: [], target: 1 }),
+      glow = id =>
+        `<e:TweenGroup id="${id}"><e:TweenItem target="{lamp}"><e:To duration="500" props="{{alpha:0.5}}"/></e:TweenItem></e:TweenGroup>`,
+      skins = read([
+        exml(
+          'StallSkin',
+          `<w:Declarations>${glow('aniGlow')}${glow('aniOnce')}</w:Declarations>
+<e:Group id="floor" width="100%" height="100%"/><e:Image id="lamp" source="lamp_png"/><e:Image id="sign" source="sign_png"/>
+<e:List id="list"/><e:List id="lane1"/><e:List id="lane2"/>`
+        ),
+        exml('LampRowSkin', '<e:Label id="nameLabel" text="{data.name}"/>')
+      ]),
+      wired = wireSkins({
+        ...{ ts, program, own: [file], skins, nameOf: name => (skins.has(name) ? name : undefined) },
+        units: [
+          unit('Stall', ['eui.Component'], { file: 'src/Stall.ts', kind: 'view' }),
+          unit('LampRow', ['eui.ItemRenderer', 'eui.Component'], { file: 'src/Stall.ts', kind: 'row' })
+        ]
+      });
+    assert.deepEqual([wired.rows, wired.touched], [3, 2]);
+    assert.deepEqual([wired.wornBy('Stall'), wired.wornBy('LampRow')], [['StallSkin'], ['LampRowSkin']]);
+    const { open: make } = await open(t, skins),
+      { list, lane1, lane2, floor, lamp, sign, aniGlow, aniOnce } = make('StallSkin');
+    for (const one of [list, lane1, lane2])
+      assert.deepEqual(Object.keys(plainUi().view(one.item)), ['nameLabel', 'update', 'root']);
+    assert.deepEqual([floor.solid, lamp.solid, sign.solid], [true, true, undefined]);
+    assert.deepEqual([aniGlow.tracks[0][2]?.loop, aniOnce.tracks[0][2]?.loop], [true, undefined]);
+  }
+);

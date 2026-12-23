@@ -1,0 +1,357 @@
+// Motion in time: numbers moved in steps, timers, and pictures shown one after another. All of it counts whole
+// milliseconds from frame to frame, as Egret 5 does, so that the same frame shows the same values.
+import { Bitmap, Sprite, type DisplayObject, type PlayGame } from '@egret/2d';
+import { look, type Art, type Look } from './picture.ts';
+
+type Run = (milliseconds: number) => void;
+interface Clock {
+  /** What each move changes and belongs to; the newest is run first, so that of two on one thing the older has the last word. */
+  readonly moves: Map<Run, readonly unknown[]>;
+  readonly others: Set<Run>;
+  /** What the page's clock is ahead of the game's, so that whole milliseconds begin where those of the page do. */
+  readonly ahead: number;
+  at: number;
+  time: number;
+}
+const clocks = new WeakMap<PlayGame, Clock>(),
+  played = (game: PlayGame): number => game.engine.clock.elapsedSeconds * 1000,
+  whole = (milliseconds: number): number => Math.floor(milliseconds + 0.001);
+function clockOf(game: PlayGame): Clock {
+  const known = clocks.get(game),
+    ahead = known?.ahead ?? performance.now() - played(game),
+    clock = known ?? { moves: new Map(), others: new Set(), ahead, at: whole(played(game) + ahead), time: game.time },
+    renew = (): void => {
+      // `game.restart` sets the time back, and calls everything off.
+      if (game.time < clock.time) [clock.moves, clock.others].forEach(runs => runs.clear());
+      clock.time = game.time;
+    };
+  renew();
+  if (known !== undefined) return known;
+  clocks.set(game, clock);
+  game.engine.clock.onTick(game.scope, () => {
+    renew();
+    const at = whole(played(game) + ahead),
+      passed = at - clock.at;
+    clock.at = at;
+    // What is begun in here is moved from the next frame on, and what is stopped in here moves no more.
+    const others = [...clock.others];
+    for (const run of [...clock.moves.keys()].reverse()) if (clock.moves.has(run)) run(passed);
+    for (const run of others) if (clock.others.has(run)) run(passed);
+  });
+  return clock;
+}
+
+type Curve = 'quad' | 'cubic' | 'quart' | 'quint' | 'sine' | 'circ' | 'back' | 'bounce' | 'elastic';
+/**
+ * How a move gathers and loses speed, by the names that Egret 5 has in `egret.Ease`; or a function of the share of time
+ * that has passed.
+ */
+export type Ease = 'linear' | `${Curve}${'In' | 'Out' | 'InOut'}` | ((share: number) => number);
+const back = (by: number) => (t: number) => t * t * ((by + 1) * t - by),
+  elastic = (period: number) => (t: number) =>
+    t <= 0 || t >= 1 ? t : -(2 ** (10 * t - 10)) * Math.sin(((t - 1 - period / 4) * 2 * Math.PI) / period),
+  bounce = (t: number): number => {
+    const u = (1 - t) * 2.75,
+      [middle, floor] = u < 1 ? [0, 0] : u < 2 ? [1.5, 0.75] : u < 2.5 ? [2.25, 0.9375] : [2.625, 0.984375];
+    return 1 - ((u - middle) ** 2 + floor);
+  },
+  STARTS: Record<string, (t: number) => number> = {
+    quad: t => t ** 2,
+    cubic: t => t ** 3,
+    quart: t => t ** 4,
+    quint: t => t ** 5,
+    sine: t => 1 - Math.cos((t * Math.PI) / 2),
+    circ: t => 1 - Math.sqrt(1 - t * t),
+    back: back(1.7),
+    bounce,
+    elastic: elastic(0.3)
+  };
+/** The curve of such a name, for what knows no names or not this one. */
+export function easeOf(ease: Ease): (share: number) => number {
+  if (typeof ease === 'function') return ease;
+  const [, name, kind] = /^(\w+?)(InOut|In|Out)$/.exec(ease) ?? [],
+    start = STARTS[name ?? ''];
+  if (start === undefined) return t => t;
+  if (kind !== 'InOut') return kind === 'In' ? start : t => 1 - start(1 - t);
+  const half = name === 'back' ? back(1.7 * 1.525) : name === 'elastic' ? elastic(0.45) : start;
+  return t => (t < 0.5 ? half(2 * t) / 2 : 1 - half(2 - 2 * t) / 2);
+}
+
+/** Not only what is a number of the thing: of `this` in a class, TypeScript could not say which those are. */
+type Numbered<Target> = { readonly [Name in keyof Target]?: number };
+/** One step of a move: numbers brought somewhere, a wait, values set at once, or a function called. */
+export type Step<Target> =
+  | { readonly to: Numbered<Target>; readonly seconds: number; readonly ease?: Ease }
+  | { readonly wait: number }
+  | { readonly set: Partial<Target> }
+  | { readonly call: () => void };
+/**
+ * What a move or a timer belongs to: it ends when that is removed from the game. Without it, a scene that closes has to
+ * stop what still changes it, because writing to a removed node ends the game.
+ */
+interface Owned {
+  readonly owner?: DisplayObject;
+}
+/** How a move goes on, and what hears of it. */
+export interface MoveOptions extends Owned {
+  /** Begins again at the end, for ever, from the values of the first time. */
+  readonly loop?: boolean;
+  /** Stops what else moves the same thing. */
+  readonly replace?: boolean;
+  /** Hears of every frame in which it moved, for what is no number of the thing itself. */
+  readonly onChange?: () => void;
+}
+/** A move that was begun, to hold or to stop. */
+export interface Move {
+  /** False once it has ended or was stopped. */
+  readonly moving: boolean;
+  paused: boolean;
+  /** Stops it where it is. When one of its own calls does so, the numbers still finish the frame. */
+  stop(): void;
+}
+/**
+ * Moves numbers of a thing through steps, one after another: `move(game, node, [{ to: { x: 100 }, seconds: 0.3, ease:
+ * 'backOut' }, { call: done }])`. It ends when its thing is removed; one that moves a plain object needs an `owner`.
+ * A class that also has `set` change itself says its own name: `move<Lamp>(game, this, …)`.
+ */
+export function move<Target extends object>(
+  game: PlayGame,
+  target: Target,
+  steps: readonly Step<Target>[],
+  options: MoveOptions = {}
+): Move {
+  type Numbers = Record<string, number>;
+  const { loop = false, replace = false, owner, onChange } = options,
+    { moves } = clockOf(game);
+  if (replace) stopMoves(game, target);
+  const told = steps.map(step => ('to' in step ? step.to : 'set' in step ? step.set : {})) as Numbers[],
+    names = [...new Set(told.flatMap(Object.keys))].filter(name => typeof (target as Numbers)[name] === 'number'),
+    // Each part of the time, with every number before and after it. A call and a set take no time.
+    parts: { start: number; length: number; from: Numbers; to: Numbers; ease: (share: number) => number; act?: () => void }[] = [];
+  let stand = Object.fromEntries(names.map(name => [name, (target as Numbers)[name]!])),
+    lap = 0;
+  steps.forEach((step, i) => {
+    const from = 'set' in step ? { ...stand, ...told[i] } : stand,
+      length = Math.round(('to' in step ? step.seconds : 'wait' in step ? step.wait : 0) * 1000),
+      act = 'call' in step ? step.call : 'set' in step ? () => void Object.assign(target, step.set) : undefined;
+    stand = 'to' in step ? { ...stand, ...told[i] } : from;
+    parts.push({ start: lap, length, from, to: stand, ease: easeOf(('to' in step && step.ease) || 'linear'), ...(act && { act }) });
+    lap += length;
+  });
+  let total = 0,
+    last = -1,
+    paused = false;
+  const gone = (): boolean => {
+      const ended = [target, owner].some(thing => (thing as { readonly isDisposed?: boolean } | undefined)?.isDisposed);
+      if (ended) moves.delete(run);
+      return ended;
+    },
+    run: Run = passed => {
+      if (gone() || paused) return;
+      total += passed;
+      let at = loop && lap > 0 ? total % lap : Math.min(total, lap),
+        told = true;
+      // A lap always shows its end; what is left of the frame counts for the next.
+      if (loop && ((at === 0 && total > 0) || (at < last && last < lap))) at = lap;
+      if (loop && last === lap) last = -1;
+      const before = last,
+        ended = !loop && at === lap,
+        tell = (): void => {
+          if (!told && (ended || moves.has(run))) onChange?.();
+          told = true;
+        };
+      if (ended) moves.delete(run);
+      last = at;
+      // The steps are gone through one by one, so that what is called finds the numbers of its own moment.
+      for (const { start, length, from, to, ease, act } of parts) {
+        if (start > at || (length > 0 ? start === at || start + length <= before : start <= before)) continue;
+        if (act !== undefined) {
+          tell();
+          act();
+          if (gone()) return;
+          continue;
+        }
+        const share = length > 0 ? Math.min(1, (at - start) / length) : 1,
+          eased = ease(share);
+        for (const name of names) (target as Numbers)[name] = share === 1 ? to[name]! : from[name]! + (to[name]! - from[name]!) * eased;
+        told = false;
+      }
+      tell();
+    };
+  moves.set(run, [target, owner]);
+  return {
+    get moving() {
+      return moves.has(run);
+    },
+    get paused() {
+      return paused;
+    },
+    set paused(value) {
+      paused = value;
+    },
+    stop: () => void moves.delete(run)
+  };
+}
+/** Stops what moves a thing or belongs to it, or all moves when none is given. The numbers stay where they are. */
+export function stopMoves(game: PlayGame, target?: object): void {
+  const { moves } = clockOf(game);
+  for (const [run, things] of moves) if (target === undefined || things.includes(target)) moves.delete(run);
+}
+
+/** How often a timer calls, and what. */
+export interface RepeatOptions extends Owned {
+  readonly seconds: number;
+  /** For ever unless given. */
+  readonly times?: number;
+  readonly call: (count: number) => void;
+}
+/**
+ * Calls again and again, once a frame at most and never sooner than `seconds` after the last call, as the Timer of
+ * Egret 5: 0.036 comes to 0.05 at 60 frames a second. Call what it returns to stop.
+ */
+export function repeat(game: PlayGame, { seconds, times = Infinity, owner, call }: RepeatOptions): () => void {
+  const { others } = clockOf(game);
+  const interval = Math.round(seconds * 1000);
+  let since = 0,
+    count = 0;
+  const run: Run = passed => {
+    if (owner?.isDisposed) return void others.delete(run);
+    since += passed;
+    if (since < interval) return;
+    since = 0;
+    if (++count >= times) others.delete(run);
+    call(count);
+  };
+  others.add(run);
+  return () => void others.delete(run);
+}
+
+/** The frame lists of Egret 5: clips by name, and where each picture lies on the sheet. */
+export interface ClipFile {
+  readonly mc: Readonly<Record<string, ClipFrames>>;
+  readonly res: Readonly<Record<string, { readonly x: number; readonly y: number; readonly w: number; readonly h: number }>>;
+}
+interface ClipFrames {
+  readonly frameRate?: number;
+  /** Stretches of frames, from 1. */
+  readonly labels?: readonly { readonly name: string; readonly frame: number; readonly end?: number }[];
+  /** Marks on frames, from 1. */
+  readonly events?: readonly { readonly name: string; readonly frame: number }[];
+  readonly frames: readonly { readonly res?: string; readonly x?: number; readonly y?: number; readonly duration?: number }[];
+}
+/** Which clip is shown, where, and what hears of it. */
+export interface ClipOptions extends Look {
+  readonly file: ClipFile;
+  /** Which clip of the file. */
+  readonly name: string;
+  /** The sheet. */
+  readonly art: Art;
+  readonly x?: number;
+  readonly y?: number;
+  /** `game.ui` unless given. */
+  readonly layer?: Sprite;
+  /** Hears the marks of frames, even of those passed over. */
+  readonly onLabel?: (label: string) => void;
+  readonly onLap?: () => void;
+  readonly onEnd?: () => void;
+}
+/** A clip on the stage, to play and to stop. */
+export interface Clip {
+  /** Move, scale and tint this. Its corner is the origin of the clip. */
+  readonly view: Sprite;
+  /** The frame that is shown, from 1. */
+  readonly frame: number;
+  readonly frames: number;
+  /** Frames a second. */
+  rate: number;
+  /** Plays from a frame, a label or where it is: `times` times, or for ever when that is -1. A label is played to its own end. */
+  play(from?: number | string, times?: number): void;
+  /** Stands still at a frame, a label or where it is. */
+  stop(at?: number | string): void;
+}
+/** Puts a clip of a sheet on the stage, still at its first frame. */
+export function clip(game: PlayGame, given: ClipOptions): Clip {
+  const { file, name, art, x = 0, y = 0, layer = game.ui, onLabel, onLap, onEnd, ...looks } = given,
+    { frameRate = 24, labels = [], events = [], frames } = file.mc[name]!,
+    list = frames.flatMap(frame => Array.from({ length: frame.duration ?? 1 }, () => frame)),
+    { others } = clockOf(game),
+    view = layer.addChild(new Sprite()),
+    picture = new Bitmap(art),
+    // Where the sheet lies on its page, if it shares one.
+    sheet = art.value.sourceRect;
+  let rate = frameRate,
+    at = 0,
+    first = 0,
+    end = list.length - 1,
+    left = 0,
+    passed = 0;
+  const show = (index: number): void => {
+      at = index;
+      if (view.isDisposed) return;
+      const { res = '', x: dx = 0, y: dy = 0 } = list[at]!,
+        rect = file.res[res];
+      picture.visible = rect !== undefined;
+      if (rect !== undefined) picture.sourceRect = { x: sheet.x + rect.x, y: sheet.y + rect.y, width: rect.w, height: rect.h };
+      picture.x = dx;
+      picture.y = dy;
+      for (const event of events) if (event.frame === at + 1) onLabel?.(event.name);
+    },
+    run: Run = milliseconds => {
+      if (view.isDisposed) others.delete(run);
+      if (!others.has(run)) return;
+      const interval = 1000 / rate;
+      let laps = 0;
+      passed += milliseconds;
+      let count = Math.floor(passed / interval);
+      passed %= interval;
+      while (count-- > 0 && others.has(run)) {
+        if (at < end) show(at + 1);
+        else if (left > 0 && --left === 0) {
+          others.delete(run);
+          onEnd?.();
+          return;
+        } else {
+          laps++;
+          show(first);
+        }
+      }
+      while (laps-- > 0) onLap?.();
+    },
+    // A label is a stretch of its own; a number only says where to begin.
+    go = (to: number | string | undefined): void => {
+      passed = 0;
+      if (to === undefined) return;
+      const label = typeof to === 'string' ? labels.find(one => one.name === to) : undefined;
+      if (typeof to === 'string' && label === undefined) throw new Error(`The clip ${name} has no label ${to}.`);
+      first = (label?.frame ?? 1) - 1;
+      end = (label?.end ?? list.length) - 1;
+      show(label === undefined ? Math.max(1, Math.min(list.length, to as number)) - 1 : first);
+    };
+  view.x = x;
+  view.y = y;
+  picture.sharedMaterial = look(looks);
+  view.addChild(picture);
+  go(1);
+  return {
+    view,
+    frames: list.length,
+    get frame() {
+      return at + 1;
+    },
+    get rate() {
+      return rate;
+    },
+    set rate(value) {
+      rate = value;
+    },
+    play(from, times = left || -1) {
+      left = times;
+      others.add(run);
+      go(from);
+    },
+    stop(to) {
+      others.delete(run);
+      go(to);
+    }
+  };
+}

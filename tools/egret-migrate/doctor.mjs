@@ -258,6 +258,9 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     return { ready: needs.length === 0, needs };
   };
   const commands = {
+    study: command('engine', '@egret/2d', 'typescript', 'renderer', 'playwright'),
+    rewrite: command('typescript'),
+    review: command('playwright'),
     port: command('engine', '@egret/2d', 'typescript', 'renderer'),
     compare: command('playwright'),
     convert: command('engine', 'esbuild')
@@ -266,7 +269,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
   const recommendations = [];
   if (lacks.typescript)
     recommendations.push(
-      '`port` compiles the sources with TypeScript 5. Install it (`npm install --save-dev typescript@5.9.3`) or pass `--typescript <package>`. Without it, `port` uses the scripts in bin-debug.' +
+      '`study`, `rewrite` and `port` read the sources with TypeScript 5. Install it (`npm install --save-dev typescript@5.9.3`) or pass `--typescript <package>`. Without it, `port` uses the scripts in bin-debug.' +
         (tsVersion ? ` Found ${tsVersion}.` : '')
     );
   if (!esbuildVersion)
@@ -284,7 +287,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   if (lacks.playwright)
     recommendations.push(
-      'Install Playwright (`npm install --save-dev playwright-core`) for `compare`, which plays both games side by side in Chrome or Edge. `verify` needs `playwright` itself or `--playwright <module>`.'
+      'Install Playwright (`npm install --save-dev playwright-core`) for `study`, `review` and `compare`, which play the games in Chrome or Edge. `verify` needs `playwright` itself or `--playwright <module>`.'
     );
 
   return {

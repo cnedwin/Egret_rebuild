@@ -277,7 +277,7 @@ test('compatibility query separates version eligibility, conditional bindings an
   ]) {
     const report = compatibilityReport({ sourceVersion, symbol: 'egret.Sprite' });
     assert.equal(report.source.family, family);
-    assert.equal(report.target, '7.4.0');
+    assert.equal(report.target, '7.5.0');
     assert.equal(report.entries.length, 1);
     assert.equal(report.entries[0].status, 'binding');
   }
@@ -759,7 +759,7 @@ test('standalone KTX2 RES pages preserve UASTC bytes and bind the checked Web tr
   const engine = path.join(folder, 'engine.mjs');
   const out = path.join(dir, 'converted');
   const esbuild = { transform: async code => ({ code }) };
-  const convert = (engineVersion = '7.4.0') => convertProject({ source: folder, out, engine, engineVersion, esbuild });
+  const convert = (engineVersion = '7.5.0') => convertProject({ source: folder, out, engine, engineVersion, esbuild });
   const read = key => fs.readFileSync(path.join(out, 'web', key));
   const markers = '/* createBrowserGame KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */';
   write('engine.mjs', markers);
@@ -776,14 +776,14 @@ test('standalone KTX2 RES pages preserve UASTC bytes and bind the checked Web tr
   }
   manifest(image);
   assert.deepEqual(issues(), []);
-  for (const version of ['7.3.1', '7.3.2-beta.1', '7.4.0-beta.1', '7.4.1'])
+  for (const version of ['7.3.1', '7.3.2-beta.1', '7.4.0-beta.1', '7.4.1', '7.5.0-beta.1'])
     await assert.rejects(convert(version), { code: 'MIGRATE_RES_UNSUPPORTED' });
   write('engine.mjs', 'export {};');
   await assert.rejects(convert(), { code: 'MIGRATE_ENGINE_FEATURES' });
   assert.ok(!fs.existsSync(out));
   write('engine.mjs', markers);
   const report = await convert();
-  assert.equal(report.target.version, '7.4.0');
+  assert.equal(report.target.version, '7.5.0');
   assert.deepEqual(report.engineReview.required, ['ktx2']);
   assert.equal(report.engineReview.features.ktx2, true);
   assert.deepEqual(read(asset), Buffer.from(bytes));
@@ -846,7 +846,7 @@ function taggedCard(count) {
   return Buffer.concat([src.subarray(0, 33), ...Array(count).fill(credential), src.subarray(33)]);
 }
 
-test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit 7.4.0 upgrade', async t => {
+test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit 7.5.0 upgrade', async t => {
   const { folder, write } = oldProject(t);
   const key = 'resource/card.png';
   const bytes = taggedCard(1);
@@ -872,11 +872,11 @@ test('Egret 5 RES preserves caBX bytes on a pinned 7.2.6 rebuild and an explicit
   const rebuilt = await rebuildProject({ source: out, out: copy, esbuild });
   assert.deepEqual(rebuilt.target, report.target);
   const { upgradeConvertedProject } = await import('../../tools/egret-migrate/upgrade.mjs');
-  write('engine.mjs', '/*! Egret engine 7.4.0 */\nexport {};');
+  write('engine.mjs', '/*! Egret engine 7.5.0 */\nexport {};');
   const next = path.join(dir, 'upgraded');
   const upgraded = await upgradeConvertedProject({ source: copy, out: next, engine, esbuild });
   assert.deepEqual(upgraded.previousTarget, report.target);
-  assert.equal(upgraded.target.version, '7.4.0');
+  assert.equal(upgraded.target.version, '7.5.0');
   assert.equal(upgraded.receipt.source.toolVersion, '1.5.0');
   assert.equal(upgraded.projectId, report.projectId);
   assert.equal(upgraded.resourceTransforms, undefined);
@@ -890,7 +890,7 @@ test('RES image declarations check PNG content across filenames and leave binary
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   write('engine.mjs', 'export {};');
   let id = 0;
-  const convert = (engineVersion = '7.4.0') =>
+  const convert = (engineVersion = '7.5.0') =>
     convertProject({
       source: folder,
       out: path.join(dir, String(++id)),
@@ -921,6 +921,7 @@ test('RES image declarations check PNG content across filenames and leave binary
     );
     await rejected(url, '7.3.2');
     await rejected(url, '7.4.0');
+    await rejected(url, '7.5.0');
   }
   const bin = { name: 'data', type: 'bin', url: 'card.dat' };
   manifest(bin, image('card.dat'));

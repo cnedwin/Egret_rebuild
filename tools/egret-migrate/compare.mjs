@@ -9,6 +9,9 @@ import { centerOf, controlPage, findTargets, stageState } from './compare-page.m
 import { reportPage } from './compare-report.mjs';
 import { discoverPlaywright } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
+import { findOnStage, inPage, middleOf } from './rewrite/find.mjs';
+import { describeGame, whatCovers } from './rewrite/game-page.mjs';
+import { describeStage } from './rewrite/scene-page.mjs';
 
 /**
  * Runs a ported project twice at once, on the classic renderer and on Egret 7, and compares what both show. Time,
@@ -82,7 +85,7 @@ export async function serve(root, classic) {
   };
 }
 
-async function openBrowser(options, raster) {
+export async function openBrowser(options, raster) {
   const file = discoverPlaywright(options.playwright);
   if (!file || !isFile(file))
     refuse(
@@ -159,8 +162,11 @@ function numbered(taken, name) {
   return own;
 }
 
+/** So often a page that loads itself anew is followed. A game without its server may do so again and again. */
+const FOLLOWS = 3;
+
 /** One side of a comparison: a page with the game, and what a script or the tour does with it. */
-async function openSide(browser, name, shared) {
+export async function openSide(browser, name, shared) {
   const { root, classic, view, density, language, query, control, out, servers, fileOf, milliseconds } = shared;
   const opening = serve(root, classic);
   servers.push(opening);
@@ -194,6 +200,7 @@ async function openSide(browser, name, shared) {
   const nameScreen = () =>
     devtools.send('Emulation.setDeviceMetricsOverride', { ...screen, deviceScaleFactor: density, mobile: false });
   await nameScreen();
+  await shared.before?.(page);
   const isWhole = png =>
     Math.abs(png.readUInt32BE(16) - screen.width * density) <= 1 &&
     Math.abs(png.readUInt32BE(20) - screen.height * density) <= 1;
@@ -215,16 +222,32 @@ async function openSide(browser, name, shared) {
     side.sounds.push(...told.sounds);
     side.renderer = addUp(side.renderer, told.renderer);
   };
-  await page.goto(server.url + query, { waitUntil: 'load', timeout: milliseconds });
+  const loaded = { waitUntil: 'load', timeout: milliseconds };
+  await page.goto(server.url + query, loaded);
+  await shared.ready?.(page);
+  let followed = 0;
+  /** Goes where the game sent its page. Another site is not there for a comparison. */
+  const follow = async to => {
+    if (!to.startsWith(server.url)) return note('navigation', `The game sent its page to ${to}. It stayed here.`);
+    if (++followed > FOLLOWS)
+      return note('navigation', 'The game loads its page anew again and again. It stayed here.');
+    await side.reload(to);
+  };
   Object.assign(side, {
+    note,
     async step(frames = 1) {
       side.frames += frames;
-      await page.evaluate(count => window.__compare.step(count), frames);
+      for (let left = frames; left > 0; ) {
+        const leaves = await page.evaluate(count => window.__compare.step(count), left);
+        if (!leaves) return;
+        ({ left } = leaves);
+        await follow(leaves.to);
+      }
     },
     wait: milliseconds => side.step(Math.max(1, Math.round((milliseconds * 60) / 1000))),
     async shot(given) {
       const label = numbered(side.pictures, String(given)),
-        file = path.join(out, `${name}-${fileOf(label)}.png`);
+        file = path.join(out, `${shared.prefix ?? `${name}-`}${fileOf(label)}.png`);
       await page.evaluate(() => window.__compare.settle());
       const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true });
       const png = Buffer.from(data, 'base64');
@@ -275,13 +298,68 @@ async function openSide(browser, name, shared) {
       await nameScreen();
       await page.evaluate(() => window.__compare.resized);
     },
-    /** Loads the page anew, as when a player closes the game and comes back. What it saved stays, and time goes on. */
-    async reload() {
+    /**
+     * Loads the page anew, as when a player closes the game and comes back. What it saved stays, and time goes on. `to` is
+     * another address of the game, if it asked for one.
+     */
+    async reload(to = page.url()) {
       await ask();
       await page.evaluate(() => window.__compare.leave());
-      await page.reload({ waitUntil: 'load', timeout: milliseconds });
+      await (to === page.url() ? page.reload(loaded) : page.goto(to, loaded));
+      await shared.ready?.(page);
     },
     targets: () => page.evaluate(findTargets),
+    /** What the stage shows, object by object. */
+    scene: () => page.evaluate(classic ? describeStage : describeGame, shared.keys ?? []),
+    /** Whether the stage shows these words, or `{ picture }`, `{ id }` and the like, now. */
+    async shows(what) {
+      const told = await side.scene();
+      return Boolean(told && findOnStage(told, what));
+    },
+    /** Takes steps until the stage shows it, and says how many. */
+    async until(what, { within = 600 } = {}) {
+      for (let frames = 0; ; frames += 2) {
+        if (await side.shows(what)) return frames;
+        if (frames >= within) throw new Error(`Nothing on the stage shows ${JSON.stringify(what)}.`);
+        await side.step(2);
+      }
+    },
+    /** Takes steps until the stage no longer shows it. */
+    async gone(what, { within = 600 } = {}) {
+      for (let frames = 0; ; frames += 2) {
+        if (!(await side.shows(what))) return frames;
+        if (frames >= within) throw new Error(`The stage still shows ${JSON.stringify(what)}.`);
+        await side.step(2);
+      }
+    },
+    /** Where a press reaches it, in the page. Waits until it is there and nothing lies over it. */
+    async find(what, { off = [0, 0], within = 300 } = {}) {
+      for (let frames = 0; ; frames += 2) {
+        const told = await side.scene(),
+          found = told && findOnStage(told, what);
+        let why = `Nothing on the stage shows ${JSON.stringify(what)}.`;
+        if (found) {
+          const [x, y] = middleOf(found),
+            place = [x + off[0], y + off[1]],
+            over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
+          if (!over)
+            return { place: inPage(told, place), away: (byX, byY) => inPage(told, [place[0] + byX, place[1] + byY]) };
+          why = `${JSON.stringify(what)} lies behind ${over}.`;
+        }
+        if (frames >= within) throw new Error(why);
+        await side.step(2);
+      }
+    },
+    /** Presses what shows these words or this picture. `off` moves the finger away from the middle, in stage units. */
+    async tapOn(what, { frames, ...where } = {}) {
+      const { place } = await side.find(what, where);
+      await side.tap(...place, frames);
+    },
+    /** Drags from what shows these words or this picture, by a way in stage units. */
+    async dragOn(what, [byX, byY], { frames, ...where } = {}) {
+      const { place, away } = await side.find(what, where);
+      await side.drag(...place, ...away(byX, byY), frames);
+    },
     async close() {
       await ask();
       side.device = (await within(3000, page.evaluate(deviceName))) ?? null;
@@ -309,6 +387,7 @@ function addUp(before, now) {
 
 const guarded = [
   ...['step', 'wait', 'shot', 'state', 'evaluate', 'targets', 'reload', 'resize'],
+  ...['scene', 'shows', 'until', 'gone', 'find', 'tapOn', 'dragOn'],
   ...['tap', 'drag', 'press', 'down', 'move', 'up']
 ];
 
@@ -353,7 +432,7 @@ export function playerOf(side) {
  * Plays without a script: lets the game start, then presses one thing after another that a player could press, first
  * what was pressed least. The classic side leads, and every side does the same.
  */
-async function tour(sides, { turns, seed, until, done }) {
+export async function tour(sides, { turns, seed, until, done }) {
   const [lead, ...others] = sides,
     all = run => Promise.all(sides.map(run)),
     pressed = new Map();
@@ -419,7 +498,7 @@ export function changesSince(folder, { source, files = {} }) {
   };
 }
 
-function viewOf(asked, start) {
+export function viewOf(asked, start) {
   const size = /^(\d{2,4})x(\d{2,4})$/.exec(asked ?? '');
   if (asked !== undefined && !size) refuse('COMPARE_INPUT', '--view is a size like 720x1280.');
   if (size) return { width: Number(size[1]), height: Number(size[2]) };

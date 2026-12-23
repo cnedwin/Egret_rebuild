@@ -355,7 +355,7 @@ test('runtime parity: multi-filter chains, blend modes, graphics bitmap fill, al
       const main = new egret.Sprite();
       // Capabilities additions
       assert.equal(egret.Capabilities.language, 'zh-CN');
-      assert.equal(egret.Capabilities.engineVersion, '7.4.0');
+      assert.equal(egret.Capabilities.engineVersion, '7.5.0');
       assert.equal(egret.Capabilities.boundingClientWidth, 960);
       assert.equal(egret.Capabilities.boundingClientHeight, 640);
 
@@ -435,6 +435,9 @@ test('runtime parity: multi-filter chains, blend modes, graphics bitmap fill, al
       a.matrix = m;
       assert.equal(Math.round(a.x), 25);
       assert.equal(Math.round(a.y), 35);
+      // As in Egret 5: what `append` adds happens before the rest, and what `prepend` adds after it.
+      const doubled = () => new egret.Matrix(2, 0, 0, 2, 0, 0);
+      assert.deepEqual([doubled().append(1, 0, 0, 1, 10, 0).tx, doubled().prepend(1, 0, 0, 1, 10, 0).tx], [20, 10]);
 
       let onceCount = 0;
       a.once('customPing', () => onceCount++);

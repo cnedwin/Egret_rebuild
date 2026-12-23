@@ -2,18 +2,18 @@
 
 English | [简体中文](PORT.zh-CN.md)
 
+**A port is still an Egret 5 project.** It gets an old game running again soon, but it is not made to be maintained for years: to change the game, you edit the old sources and port them again. Wing, the Egret 7 guides and the exports to mini-games, native apps and the desktop do not work on it. To go on developing the game, [rewrite it for Egret 7](REWRITE.md). A port can serve your players until the rewrite is done.
+
 `egret-migrate port` moves a classic Egret 5 web game to Egret 7 without rewriting it. The game's TypeScript, EXML skins, resources and saves stay as they are, and so do the Egret 5 modules it was written against. Egret 7 takes the canvas of the page and draws what the stage shows, through WebGL 2 or WebGPU.
 
 `egret-migrate compare` then plays the original and the port side by side under one controlled clock and reports, picture by picture, whether they look the same.
 
-Use `port` for a game that has to look and play as before. Use [`convert`](README.md#the-convert-route) for a small project you want to rewrite onto Egret 7 display objects. Error codes are explained in [Diagnostics](DIAGNOSTICS.md).
-
-A port keeps an old game running. It is still an Egret 5 project: to change the game, edit the old sources and port them again. Wing, the Egret 7 guides and the exports to mini-games, native apps and the desktop do not work on it. A game you want to go on developing with the tools of Egret 7 has to become an Egret 7 project, with `convert` where that is supported, or written anew with the original as the model.
+Use `port` for a game that has to run again as it was and will hardly change, or when only its published build is left. All three routes are compared in the [README](README.md#choose-a-route). Error codes are explained in [Diagnostics](DIAGNOSTICS.md).
 
 ## Quick start
 
 ```sh
-npm install --save-dev @egret/migrate @egret/2d@7.4.0 typescript@5.9.3 playwright-core
+npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
@@ -28,7 +28,7 @@ A release build is a second run with `--release` and a new output folder. It use
 | Item | Where it comes from |
 | --- | --- |
 | Node.js 26 or newer | [nodejs.org](https://nodejs.org) |
-| Egret 7.4.0 browser bundle | `@egret/2d@7.4.0`, or `--engine <egret2d.mjs>` |
+| Egret 7.5.0 browser bundle | `@egret/2d@7.5.0`, or `--engine <egret2d.mjs>` |
 | Egret 5 modules, 5.1.0 to 5.4.1 | `libs/modules` of the project. If the folder is missing, run `egret build -e` once or pass `--classic-modules <folder of an Egret 5 release>` |
 | TypeScript 5 | `typescript@5.9.3`, or `--typescript <module>`. Without it, the scripts in `bin-debug` from the last classic build are used, and the report says so |
 | esbuild | Optional, to minify the game's scripts in a release |
@@ -198,4 +198,4 @@ A save stays readable when the game keeps its address, because `localStorage` be
 - A `tint` that stays looks the same. One that changes in every frame, and more than eight tints of one picture at a time, can differ by up to 8 of 255 in shades that are neither dark nor bright.
 - After a lost graphics device, a `RenderTexture` that was only ever shown inside a filter or a mask is empty until the game draws it again. One that was shown on the stage itself comes back.
 - Pixel equality was measured on an Apple computer, in Microsoft Edge and in the WebKit engine of macOS, and on Windows 11 with an NVIDIA graphics card, in Chrome and Edge. Two phones were tried with small projects: a Samsung phone in Chrome and a HarmonyOS phone in its own browser. Run `compare` on the computers you support, and play the port on your phones.
-- Egret 7.4.0 does not start in the browser of that HarmonyOS phone, which has a Maleoon 910 graphics chip. The project's own renderer shows the game there (`unsupported`), and it plays as before.
+- Egret 7.4.0 does not start in the browser of that HarmonyOS phone, which has a Maleoon 910 graphics chip. The project's own renderer shows the game there (`unsupported`), and it plays as before. Egret 7.5.0 starts there. A port with it was not tried on that phone.

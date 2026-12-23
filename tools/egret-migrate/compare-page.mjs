@@ -246,7 +246,8 @@ export function controlPage({ seed, epoch, storage, online }) {
         } catch {
           // The browser's own socket says what is wrong with the address.
         }
-        if (!online && url) return lost(url.href.replace(/^http/, 'ws'));
+        // A server on this computer is no outside world: the steps may have brought one.
+        if (!online && url && url.hostname !== '127.0.0.1') return lost(url.href.replace(/^http/, 'ws'));
         const socket = Reflect.construct(target, args, made),
           times = (dialled.get(socket.url) ?? 0) + 1;
         dialled.set(socket.url, times);
@@ -381,6 +382,29 @@ export function controlPage({ seed, epoch, storage, online }) {
         return made;
       };
     });
+    // A game reads from the clock of a context how far its music is, so that clock moves with the page as well.
+    const clocks = new WeakMap(),
+      clockOf = context => {
+        if (!clocks.has(context)) clocks.set(context, { time: 0, from: now, runs: true });
+        return clocks.get(context);
+      },
+      timeOf = ({ time, from, runs }) => time + (runs ? (now - from) / 1000 : 0);
+    for (const { prototype } of new Set(AudioContexts)) {
+      Object.defineProperty(prototype, 'currentTime', {
+        configurable: true,
+        get: function () {
+          return timeOf(clockOf(this));
+        }
+      });
+      for (const [name, runs] of Object.entries({ suspend: false, close: false, resume: true }))
+        wrap(prototype, name, original => {
+          return function () {
+            const clock = clockOf(this);
+            Object.assign(clock, { time: timeOf(clock), from: now, runs });
+            return original.call(this);
+          };
+        });
+    }
     const nodes = new WeakMap();
     const finish = node => {
       timers.delete(nodes.get(node));
@@ -436,6 +460,15 @@ export function controlPage({ seed, epoch, storage, online }) {
       reportError(error);
     }
   }
+  // A game may load its page anew by itself, as a button that says "try again" does. That would end the page in the
+  // middle of a step, so it stays until the frame is over, and `step` says where it wants to go.
+  let leaves = null;
+  if (window.top === window)
+    window.navigation?.addEventListener('navigate', event => {
+      if (!event.cancelable || event.destination.sameDocument || typeof event.downloadRequest === 'string') return;
+      event.preventDefault();
+      leaves = event.destination.url;
+    });
   // Transitions and animations of the page's own styles keep the page's time as well.
   const began = new WeakMap();
   function moveStyles() {
@@ -450,8 +483,11 @@ export function controlPage({ seed, epoch, storage, online }) {
       else animation.finish();
     }
   }
+  /** Lets so many frames go by. If the page wants to leave, it says where to, and how many of them are left. */
   async function step(count) {
-    for (let i = 0; i < count; i++) {
+    let left = count;
+    while (left > 0 && leaves === null) {
+      left--;
       await idle();
       now += 1000 / 60;
       for (;;) {
@@ -470,6 +506,10 @@ export function controlPage({ seed, epoch, storage, online }) {
       moveStyles();
     }
     await idle();
+    if (leaves === null) return undefined;
+    const to = leaves;
+    leaves = null;
+    return { to, left };
   }
   if (storage) for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
   // The caret of a text field blinks in real time.
