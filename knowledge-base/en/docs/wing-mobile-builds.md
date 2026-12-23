@@ -128,6 +128,26 @@ Packaged recordings can play together through `createInput`. Looping stems start
 
 Wing minifies application scripts and omits inline source maps in these native builds. The export ZIP contains readable project inputs. Keep it private. Use the game’s actual mechanics, assets, user experience and review notes to explain its value. Wing does not add random code or change behavior during review. Review [Apple’s guidelines](https://developer.apple.com/app-store/review/guidelines/) including 2.5.2, 4.2, 4.3 and the separate conditions in 4.7. A native build cannot guarantee approval.
 
+## 2D games and skin interfaces in a native player
+
+From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` becomes a native app without a change to its code. With the matching kit its parts, lists and popups have the places and sizes that they have in the web build, touches reach the same parts, and lines break at the same words where the fonts are the same. An existing native host runs it too, once the game is exported again. A native player goes its own way in the following.
+
+**Names.** Every name of `@egret/2d` and `@egret/3d` is there. A few do what only a page can, such as `createTouchButton`, `createBrowserVideo` and `createBrowserStatsPanel`. Calling one throws a `NotSupportedError` that says what to use instead, such as `game.touchButton()`.
+
+**Fonts.** Words are measured and drawn with the fonts of the device, so `createSkinUi` needs no `measureText`. iOS and PC take the first font of a `fontFamily` list that the system has. On PC, `system-ui` is Arial where that is installed, and lines may break elsewhere than in a page, which takes the font of the system. Android and HarmonyOS look for one font with the whole list as its name, and take their default font when there is none. For letters that look the same everywhere, use a bitmap font.
+
+**Text fields.** On a phone, a field opens the editor of the device and shows what is typed there. That editor cannot hide letters, so a field with `password` does not open, and `onError` tells why. On a PC the keyboard types into the field. The arrow keys, Home and End move the caret, Shift selects, Backspace and Delete remove, a click places the caret and a drag selects. Enter finishes a field of one line and Escape cancels it. A PC game gets neither an input method nor the clipboard yet, so a player cannot type Chinese there.
+
+**Sound.** `createBrowserAudio` gives the mixer of the player, whose `decode` and `stream` take the files of the package. Music and loops that were paused go on from their place when they are WAV files, and so do the effects of `game.sfx.loop`. MP3, Ogg and AAC files start again from the beginning, because no player can begin them at a place within. PC does not play AAC and M4A. An effect with a `pitch` or `rate` other than 1 is not heard, nor is the music that `game.music` composes, so give the game a recording. A sound keeps the `pan` that it began with.
+
+**Mouse.** A PC game is told of the left button only. Lists scroll by dragging. The wheel, hover effects and the other buttons need a newer desktop host.
+
+**Colours.** A page mixes colours by their sRGB codes, and a native player mixes light. What covers only a part of what is under it, or adds light to it, is converted so that it looks as it does in the page. This goes for fills, gradients, pictures and the blends `'add'` and `'screen'`. A dark veil is then a few levels of 255 off on average, and at most 20. A bright picture or button that is half there over a dark, coloured ground can be about 35 levels off in one of its three channels. Light that is added inside a filter or a mask, or over the world of a 3D game, is not converted. Each picture that adds light takes two more pages of the player's 64 MiB, and is added as it is when they do not fit. A game that asks for `blendSpace: 'linear'` is drawn without a conversion and looks the same in both.
+
+**`fit`.** On Android, `fit: 'expand'`, `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` and `'fixedWide'` fill the area that the app has on the screen, as they fill the window of a page. When that area changes, `game.browser.onScreenChange` tells the game and `arrange` runs again. The packer looks in the code of the game for the word itself, as in `fit: 'fixedWidth'`, so write it out there. The players of iOS, HarmonyOS and PC do not tell a game how large their surface is. There the stage keeps the size of the design, with bars beside it.
+
+**Large frames.** A frame holds at most 4,096 draws (fewer when shapes have many corners), 64 pictures with 64 MiB of pixels, and eight nodes with a filter, a mask or another effect. Where there are more effects, masks stay before filters. A frame with more draws or pictures is left out: the last one stays on the screen, `onWarning` tells which limit it was, `game.browser.getFrameUsage().refusedFrames` counts it, and the game goes on.
+
 ## Substitutions in native 3D scenes
 
 Wing 1.7.0 includes these substitutions in its native adapter. To use them with an existing native host, export the game again with the updated adapter.

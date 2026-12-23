@@ -2,10 +2,6 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "changes/skin-ui-native.json",
-      "originRole": "First-party Bilingual release note for Wing games with a skin interface in native apps. Independently authored with AI assistance under Apache-2.0."
-    },
-    {
       "path": "runtime-sdk/project/wing-frame.mjs",
       "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
@@ -55,5 +51,6 @@
       "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
     }
-  ]
+  ],
+  "documents": []
 }

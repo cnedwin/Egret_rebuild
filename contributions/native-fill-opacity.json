@@ -2,10 +2,6 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "changes/native-fill-opacity.json",
-      "originRole": "First-party Bilingual release note for what native Wing games mix. Independently authored with AI assistance under Apache-2.0."
-    },
-    {
       "path": "runtime-sdk/examples/shared-game/browser-bundle.test.mjs",
       "originRole": "First-party test of how the comparison page of a prepared game gets its blend space, without a bundler; Apache-2.0."
     },
@@ -34,5 +30,6 @@
       "originRole": "First-party Native Wing runtime bridge for authored Play and Play3D projects. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
     }
-  ]
+  ],
+  "documents": []
 }

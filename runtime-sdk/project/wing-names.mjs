@@ -22,7 +22,7 @@ const ABSENT = [
   ['createBrowserSemantics', 'a page describes a game for a screen reader', 'game.browser.semantics has the tree of the game'],
   ['createBrowserTextEditor createBrowserEditorFontProvider', 'they type with a field of a page', 'createBrowserTextInput() and the inputs of createSkinUi() type with the player'],
   ['createBrowserVideo', 'the browser plays the film', 'createSpriteSheet() with createSequenceController() plays the pictures of a short one'],
-  ['createWebAudioBackend', 'the browser plays the sounds', 'createBrowserAudio(), game.music and game.sfx play them with the player']
+  ['createWebAudioBackend', 'the browser plays the sounds', 'createBrowserAudio() and game.sfx play them with the player']
 ];
 const RENDERER = ['the player draws the world itself', 'wingPlay3d() gives the scene and the camera that it draws'];
 const ABSENT_3D = [
