@@ -80,10 +80,16 @@ function findCompiler(explicit, owner) {
   return { seen };
 }
 
+/** The scripts of the game that the last classic build listed, in manifest.json or in the page. */
+const listedScripts = ({ manifest, page }) =>
+  (manifest?.game ?? page?.scripts.map(({ src }) => src) ?? [])
+    .map(key => key.replace(/^\.\//, '').replace(/[?#].*$/, ''))
+    .filter(key => /^bin-debug\/.+\.js$/.test(key));
+
 /** The scripts the classic compiler left in bin-debug, for a computer without TypeScript. */
 function compiledBefore(project, seen) {
-  const { owner, manifest, problems, notes } = project,
-    game = (manifest?.game ?? []).filter(key => key.startsWith('bin-debug/'));
+  const { owner, problems, notes } = project,
+    game = listedScripts(project);
   const scripts = game
     .filter(key => isFile(path.join(owner, key)))
     .map(key => ({ key, source: null, text: fs.readFileSync(path.join(owner, key), 'utf8') }));
@@ -109,9 +115,7 @@ function compiledBefore(project, seen) {
 function readScripts(project, { typescript, release }) {
   const { compiler, seen = [] } = findCompiler(typescript, project.owner);
   if (!compiler) return compiledBefore(project, seen);
-  const listed = (project.manifest?.game ?? project.page?.scripts.map(script => script.src) ?? [])
-    .filter(key => /^(?:\.\/)?bin-debug\/.*\.js/.test(key))
-    .map(key => key.replace(/^(?:\.\/)?bin-debug\//, '').replace(/\.js.*$/, ''));
+  const listed = listedScripts(project).map(key => key.slice('bin-debug/'.length, -'.js'.length));
   const under = folder => listed.flatMap(name => [folder + name + '.ts', folder + name + '.tsx']);
   const result = compileClassicSources({
     compiler,

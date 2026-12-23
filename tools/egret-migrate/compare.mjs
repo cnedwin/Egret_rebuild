@@ -46,7 +46,7 @@ const inRealTime = text =>
   text.replace(/\bglobalThis\.(setTimeout|clearTimeout|performance)\b/g, '__real.$1');
 
 /** Serves a folder on this computer. The classic side gets an empty renderer script and is otherwise the same. */
-async function serve(root, classic) {
+export async function serve(root, classic) {
   const server = http.createServer((request, response) => {
     const asked = decodeURIComponent(new URL(request.url, 'http://localhost').pathname),
       key = asked.replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html'),
@@ -285,7 +285,8 @@ async function perform(side, { kind, x, y, reach }) {
 export function comparePictures(oldFile, newFile, out) {
   const one = PNG.sync.read(fs.readFileSync(oldFile)),
     other = PNG.sync.read(fs.readFileSync(newFile));
-  if (one.width !== other.width || one.height !== other.height) return { largest: 255, seen: 1, sizes: true };
+  if (one.width !== other.width || one.height !== other.height)
+    return { largest: 255, beyondRounding: 1, visible: 1, sizes: true };
   const picture = new PNG({ width: one.width, height: one.height });
   let largest = 0,
     beyondRounding = 0,
@@ -325,10 +326,10 @@ export function comparePictures(oldFile, newFile, out) {
 }
 
 /** `same`: no more than rounding. `close`: a few edge pixels that take a magnifying glass. Otherwise `different`. */
-const verdict = ({ largest, visible, sizes }) =>
+export const verdict = ({ largest, visible, sizes }) =>
   sizes ? 'different' : largest <= ROUNDING ? 'same' : visible <= 0.0005 ? 'close' : 'different';
 
-const firstDifference = (one, other) => {
+export const firstDifference = (one, other) => {
   let at = 0;
   while (at < one.length && JSON.stringify(one[at]) === JSON.stringify(other[at])) at++;
   return at === one.length && at === other.length
@@ -344,7 +345,7 @@ function readRecord(folder) {
 }
 
 /** What changed since the port was made: parts of the project it came from, and scripts of the port itself. */
-function changesSince(folder, { source, files = {} }) {
+export function changesSince(folder, { source, files = {} }) {
   const owner = path.resolve(folder, source.folder ?? '.'),
     now = source.inputs && isFolder(owner) ? inputHashes(owner, source.kind) : source.inputs;
   return {
@@ -443,7 +444,7 @@ export async function comparePort(options) {
       const other = seven.pictures.get(label);
       const found = other
         ? comparePictures(file, other, path.join(out, `diff-${fileName(label)}.png`))
-        : { largest: 255, visible: 1, sizes: true };
+        : { largest: 255, beyondRounding: 1, visible: 1, sizes: true };
       // While Egret 7 cannot draw, the project's own renderer shows the stage. Such a picture says nothing about it.
       return { name: label, status: seven.covered.has(label) ? 'covered' : verdict(found), ...found };
     });

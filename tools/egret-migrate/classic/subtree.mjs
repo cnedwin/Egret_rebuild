@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createLook } from './pace.mjs';
 import { createParts, sameDescription, shownPart } from './parts.mjs';
 import { createPixelSource, isKept } from './pictures.mjs';
 import { createReadback } from './readback.mjs';
@@ -17,7 +18,8 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
   const TEXT = new egret.sys.TextNode().type,
     GRAPHICS = new egret.sys.GraphicsNode().type;
   const byTarget = new WeakMap(),
-    byFirst = new WeakMap();
+    byFirst = new WeakMap(),
+    look = createLook(sameDescription);
   /** The parts on the hidden canvas that are not on a sheet yet. None of them touch. */
   let shots = [],
     drawn = 0;
@@ -47,6 +49,10 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
     const { $canvasScaleX, $canvasScaleY } = egret.sys.DisplayList;
     const now = [width, height, scissored, $canvasScaleX, $canvasScaleY];
     tell(now, left, top);
+    if (look.on) {
+      look.see(first, now, width * height);
+      return undefined;
+    }
     let kept = byFirst.get(first);
     if (kept !== undefined && !(sameDescription(kept.now, now) && kept.source.pictures.every(isKept))) {
       for (const one of kept.source.pictures) pages.forget(one);
@@ -117,12 +123,18 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
 
   return {
     ...parts,
+    /** While it is on, nothing is drawn: it counts the pixels that would have to be. */
+    look,
     /** What a render target holds, read back when it changed. */
     sourceOf(target) {
       const width = Math.trunc(target.width),
         height = Math.trunc(target.height);
       if (!(width > 0 && height > 0)) return undefined;
       const version = target.$egret7Version | 0;
+      if (look.on) {
+        look.see(target, [version, width, height], width * height);
+        return undefined;
+      }
       let kept = byTarget.get(target);
       if (
         kept !== undefined &&
@@ -145,6 +157,10 @@ export function createSubtrees({ egret, renderer, stageBuffer, pages }) {
       const { width, height } = bitmapData,
         version = bitmapData.$egret7Version | 0;
       if (!(width > 0 && height > 0)) return undefined;
+      if (look.on) {
+        look.see(bitmapData, [version], width * height);
+        return undefined;
+      }
       let kept = byTarget.get(bitmapData);
       if (kept !== undefined && kept.version === version && kept.pictures.every(isKept)) return kept;
       if (kept !== undefined) for (const one of kept.pictures) pages.forget(one);

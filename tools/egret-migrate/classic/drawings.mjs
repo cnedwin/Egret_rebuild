@@ -36,15 +36,15 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
   }
 
   /**
-   * How the pictures of a drawing are painted. A curve that a canvas cuts off gets slightly other edges, so what is cut
-   * into pictures is painted whole first. A graphics card also rounds the edges of a shape by how large the canvas is
-   * and where it is on it, so there each shape is painted on a canvas of its own size, as the classic renderer does.
+   * How the pictures of a drawing are painted. The browser rounds the edges of a shape by how large the canvas is and
+   * where on it the shape is, so each is painted on a canvas of its own size, as the classic renderer does. Text is
+   * painted whole before it is cut into pictures. In memory a large one that keeps changing would take too long.
    */
   function painterOf(drawing) {
     const { width, height, paint, slow = false, onSlow, vector = false } = drawing,
       device = onDevice && vector,
-      cut = !slow && (width > PIECE || height > PIECE || width * height > WHOLE_DRAWING);
-    if (!(device || cut) || width * height > WHOLE_SHEET) return paint;
+      whole = device || (!slow && (vector || width > PIECE || height > PIECE || width * height > WHOLE_DRAWING));
+    if (!whole || width * height > WHOLE_SHEET) return paint;
     const kind = device ? 'device' : 'memory';
     return (context, atX, atY) => {
       sheets[kind] ??= createCanvas(width, height);
@@ -53,12 +53,12 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
         const from = performance.now();
         sheet.width = width;
         sheet.height = height;
-        const whole = sheet.getContext('2d', { willReadFrequently: !device });
-        if (device && whole.isContextLost?.() === true) return paint(context, atX, atY);
-        paint(whole, 0, 0);
+        const alone = sheet.getContext('2d', { willReadFrequently: !device });
+        if (device && alone.isContextLost?.() === true) return paint(context, atX, atY);
+        paint(alone, 0, 0);
         if (!device) {
           // The browser draws once a canvas is read.
-          whole.getImageData(0, 0, 1, 1);
+          alone.getImageData(0, 0, 1, 1);
           if (performance.now() - from > SLOW_SHEET) onSlow?.();
         }
         onSheet = drawing;
@@ -127,8 +127,7 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
   /** A source of which equal columns and rows are kept once. */
   function inCells(drawing) {
     const { width, height, repeats, colour, vector } = drawing,
-      // Only what is on the graphics card is painted whole: these are often as large as the stage.
-      draw = vector && onDevice ? painterOf(drawing) : drawing.paint,
+      draw = vector ? painterOf(drawing) : drawing.paint,
       single = repeats.across.length === 1 && repeats.down.length === 1;
     let cells, whole;
     const source = {

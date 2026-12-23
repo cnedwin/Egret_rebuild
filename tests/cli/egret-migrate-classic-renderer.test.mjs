@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: Apache-2.0
+// The parts of the classic renderer bridge that decide which pixels a device fills, checked without a device.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { columnOf, createCutter, PLACES, rowOf } from '../../tools/egret-migrate/classic/device-cuts.mjs';
+import { pixelBands } from '../../tools/egret-migrate/classic/canvas-edges.mjs';
+import { clipSoftly, clipTo, createDrawList } from '../../tools/egret-migrate/classic/draw-list.mjs';
+import { createLook, createPace } from '../../tools/egret-migrate/classic/pace.mjs';
+import { createPages, layOut } from '../../tools/egret-migrate/classic/pages.mjs';
+import { createPagePainter, createPixelSource } from '../../tools/egret-migrate/classic/pictures.mjs';
+import { sameDescription } from '../../tools/egret-migrate/classic/parts.mjs';
+import { cellsOf, onlyColour, repeatsOf } from '../../tools/egret-migrate/classic/repeats.mjs';
+import { forgetClassic, markForClassic, versionOf } from '../../tools/egret-migrate/classic/node-version.mjs';
+
+/** Numbers that are the same in each run. */
+function numbers(seed) {
+  let state = seed;
+  return () => (state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
+}
+
+/**
+ * Whether a device fills the pixel whose middle is at X, Y, all in places. A middle on a left or a bottom side is
+ * inside, one on a right or a top side is not, so that triangles side by side fill each pixel once.
+ */
+function fills(triangle, X, Y) {
+  const [a, b, c] = triangle,
+    area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+  if (area === 0) return false;
+  const around = area > 0 ? [a, b, c] : [a, c, b];
+  return around.every(([px, py], i) => {
+    const [qx, qy] = around[(i + 1) % 3],
+      side = (qx - px) * (Y - py) - (qy - py) * (X - px);
+    return side > 0 || (side === 0 && (qy < py || (qy === py && qx < px)));
+  });
+}
+
+test('a cut leaves every pixel inside or outside of an outline as it was', () => {
+  const random = numbers(12345),
+    cutter = createCutter();
+  let left = 0,
+    seen = 0;
+  for (let n = 0; n < 6000; n++) {
+    const clip = { x0: Math.floor(random() * 20), y0: Math.floor(random() * 20) };
+    clip.x1 = clip.x0 + 1 + Math.floor(random() * (40 - clip.x0));
+    clip.y1 = clip.y0 + 1 + Math.floor(random() * (40 - clip.y0));
+    // Corners in the middle or on the edge of a pixel are where a side meets the middle of many others.
+    const step = n % 3 === 0 ? 32 : 1,
+      place = () => Math.round(((random() * 90 - 25) * PLACES) / step) * step,
+      triangle = [0, 1, 2].map(() => [place(), place()]);
+    const count = cutter.cut(
+      3,
+      triangle.map(([x]) => x),
+      triangle.map(([, y]) => y),
+      clip
+    );
+    const rest = Array.from({ length: count }, (_, i) => [cutter.x[i], cutter.y[i]]);
+    for (const [x, y] of rest) {
+      assert.ok(Number.isInteger(x) && Number.isInteger(y));
+      assert.ok(x >= clip.x0 * PLACES && x <= clip.x1 * PLACES && y >= clip.y0 * PLACES && y <= clip.y1 * PLACES);
+    }
+    if (count > 0) left++;
+    for (let y = clip.y0; y < clip.y1; y++)
+      for (let x = clip.x0; x < clip.x1; x++) {
+        const X = x * PLACES + PLACES / 2,
+          Y = y * PLACES + PLACES / 2;
+        let times = 0;
+        for (let i = 2; i < rest.length; i++) if (fills([rest[0], rest[i - 1], rest[i]], X, Y)) times++;
+        if (times !== (fills(triangle, X, Y) ? 1 : 0))
+          assert.fail(JSON.stringify({ triangle, clip, rest, pixel: [x, y], times }));
+        seen++;
+      }
+  }
+  assert.ok(left > 3000, `Only ${left} outlines reached into their clip.`);
+  assert.ok(seen > 1_000_000);
+});
+
+test('corners go to the places where the classic shader and the device put them', () => {
+  // Whole pixels stay where they are on every stage, however single precision rounds the way there.
+  for (const half of [360, 640, 195, 206, 541.5, 779])
+    for (let at = 0; at <= 2 * half; at += 7) {
+      assert.equal(columnOf(at, half), at * PLACES);
+      assert.equal(rowOf(at, half), at * PLACES);
+    }
+  assert.equal(columnOf(10.5, 640), 10.5 * PLACES);
+  // Rows count from the bottom, so a half place goes the other way than it does across.
+  const half = 640,
+    between = 100 + 0.5 / PLACES;
+  assert.ok(Math.abs(columnOf(between, half) - between * PLACES) <= 0.5);
+  assert.ok(Math.abs(rowOf(between, half) - between * PLACES) <= 0.5);
+});
+
+test('an image that is not turned fades only where it ends itself', () => {
+  assert.deepEqual(pixelBands(2, 6, true, true), [[2, 6, 1]]);
+  // The first pixel whose middle is past the edge starts; the last one ends after its middle.
+  assert.deepEqual(pixelBands(2.5, 6.5, false, false), [[3, 7, 1]]);
+  assert.deepEqual(pixelBands(2.25, 6, true, true), [
+    [2, 3, 0.75],
+    [3, 6, 1]
+  ]);
+  assert.deepEqual(pixelBands(2, 6.75, true, true), [
+    [2, 6, 1],
+    [6, 7, 0.75]
+  ]);
+  assert.deepEqual(pixelBands(2.25, 6.75, false, true), [
+    [2, 6, 1],
+    [6, 7, 0.75]
+  ]);
+  assert.deepEqual(pixelBands(4.6, 5.4, true, true), []);
+  const [[from, to, cover]] = pixelBands(4.25, 4.75, true, true);
+  assert.deepEqual([from, to], [4, 5]);
+  assert.equal(cover, 0.75);
+});
+
+test('a soft clip covers as much of each pixel as lies inside of it', () => {
+  const whole = { x0: 0, y0: 0, x1: 100, y1: 100 };
+  assert.equal(clipSoftly(whole, 10, 10, 20, 20).bands, undefined);
+  const clip = clipSoftly(whole, 10.25, 10, 20.5, 12.5),
+    shown = clip.bands.reduce((sum, { x0, y0, x1, y1, cover }) => sum + (x1 - x0) * (y1 - y0) * cover, 0);
+  assert.equal(shown, 10.25 * 2.5);
+  assert.deepEqual([clip.x0, clip.y0, clip.x1, clip.y1], [10, 10, 21, 13]);
+  // A clip in it goes by the edge it was given and not by the pixels it drew.
+  const inner = clipSoftly(clip, 0, 0, 20.25, 100);
+  assert.deepEqual([inner.edge.x0, inner.edge.x1], [10.25, 20.25]);
+  assert.deepEqual(clipTo(whole, -5, 20, 50, 200), { x0: 0, y0: 20, x1: 50, y1: 100, shape: undefined });
+});
+
+test('what a cut picture reads is what the whole picture reads at the same pixels', () => {
+  const list = createDrawList(),
+    paint = { blend: 0, alpha: 1, tint: 0xffffff },
+    picture = {},
+    clip = { x0: 13, y0: 5, x1: 40, y1: 31 };
+  // Turned by some angle, 64 by 48 texels.
+  const at = (s, t) => [20 + 50 * s - 14 * t, 3 + 9 * s + 37 * t, 64 * s, 48 * t],
+    corners = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+  const read = (points, indices, x, y) => {
+    for (let i = 0; i < indices.length; i += 3) {
+      const [p, q, r] = [0, 1, 2].map(k => points.slice(indices[i + k] * 4, indices[i + k] * 4 + 4));
+      const area = (q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1]);
+      if (area === 0) continue;
+      const b = ((x - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (y - p[1])) / area,
+        c = ((q[0] - p[0]) * (y - p[1]) - (x - p[0]) * (q[1] - p[1])) / area;
+      if (b >= -1e-6 && c >= -1e-6 && b + c <= 1 + 1e-6)
+        return [2, 3].map(k => p[k] + (q[k] - p[k]) * b + (r[k] - p[k]) * c);
+    }
+  };
+  const drawn = bounds => {
+    list.reset(100, 100);
+    const [a, b, c, d] = corners;
+    list.quad(
+      picture,
+      paint,
+      true,
+      bounds,
+      ...[a, b, c, d].flatMap(([x, y]) => [x, y]),
+      ...[a, b, c, d].flatMap(([, , u, v]) => [u, v])
+    );
+    const [draw] = list.draws;
+    return [
+      Array.from(list.points.slice(0, list.vertexCount * 4)),
+      Array.from(list.indices.slice(draw.index, draw.index + draw.indices))
+    ];
+  };
+  const whole = drawn({ x0: 0, y0: 0, x1: 100, y1: 100 }),
+    part = drawn(clip);
+  let compared = 0;
+  for (let y = clip.y0; y < clip.y1; y++)
+    for (let x = clip.x0; x < clip.x1; x++) {
+      const one = read(...whole, x + 0.5, y + 0.5),
+        other = read(...part, x + 0.5, y + 0.5);
+      if (!one || !other) continue;
+      compared++;
+      for (const k of [0, 1]) assert.ok(Math.abs(one[k] - other[k]) < 0.02, `${x},${y}: ${one} ${other}`);
+    }
+  assert.ok(compared > 400);
+  assert.equal(read(...part, clip.x0 - 0.5, 20), undefined);
+});
+
+const RECTANGLE = [1, 2, 2, 2, 2];
+const rectangle = (x, y, w, h, more) => ({
+  type: 1,
+  $commands: RECTANGLE,
+  $data: [x, y, x + w, y, x + w, y + h, x, y + h, x, y],
+  fillColor: 0x102030,
+  fillAlpha: 0.5,
+  ...more
+});
+const same = { kx: 1, ky: 1, dx: 0, dy: 0 };
+
+test('a plain shape as large as the screen takes one pixel, and one with an uneven last row does not', () => {
+  const screen = [rectangle(0, 0, 720, 1280)];
+  assert.deepEqual(repeatsOf(screen, same, 720, 1280), {
+    across: [{ from: 0, to: 720, flat: true }],
+    down: [{ from: 0, to: 1280, flat: true }]
+  });
+  assert.equal(onlyColour(screen), 'rgba(16,32,48,0.5)');
+  assert.equal(onlyColour([...screen, ...screen]), undefined);
+  // 640 by 1.5 units: the second row is covered in part.
+  assert.deepEqual(repeatsOf([rectangle(0, 0, 640, 1.5)], same, 640, 2), {
+    across: [{ from: 0, to: 640, flat: true }],
+    down: [{ from: 0, to: 2, flat: false }]
+  });
+  assert.equal(repeatsOf([{ ...rectangle(0, 0, 720, 1280), type: 9 }], same, 720, 1280), undefined);
+});
+
+test('round corners stay, and the plain middle between them is kept once', () => {
+  const [w, h, r] = [700, 600, 24];
+  const round = {
+    type: 1,
+    fillColor: 0,
+    fillAlpha: 1,
+    $commands: [1, 2, 3, 2, 3, 2, 3, 2, 3],
+    $data: [
+      ...[r, 0, w - r, 0, w, 0, w, r],
+      ...[w, h - r, w, h, w - r, h],
+      ...[r, h, 0, h, 0, h - r],
+      ...[0, r, 0, 0, r, 0]
+    ]
+  };
+  const repeats = repeatsOf([round], same, w, h);
+  for (const parts of [repeats.across, repeats.down]) {
+    assert.deepEqual(
+      parts.map(({ flat }) => flat),
+      [false, true, false]
+    );
+    // The corner and the pixel next to it, which a linear read takes in.
+    assert.ok(parts[1].from > r && parts[1].from <= r + 3);
+    assert.equal(parts[0].from, 0);
+  }
+  const cells = cellsOf(repeats, 2048);
+  assert.equal(cells.length, 9);
+  assert.equal(
+    cells.reduce((sum, { across, down }) => sum + across * down, 0),
+    w * h
+  );
+  assert.ok(cells.reduce((sum, { width, height }) => sum + width * height, 0) < 4000);
+});
+
+test('pictures share pages without touching, and one that stands apart has a page of its own', () => {
+  const random = numbers(7),
+    boxes = Array.from({ length: 400 }, () => ({
+      w: 3 + Math.floor(random() * 300),
+      h: 3 + Math.floor(random() * 90)
+    }));
+  boxes.push({ w: 40, h: 40, apart: true }, { w: 3000, h: 20 }, { w: 1500, h: 1500 });
+  const pages = layOut(boxes);
+  for (const box of boxes) {
+    const page = pages[box.page];
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= page.width && box.y + box.h <= page.height);
+  }
+  for (const box of boxes.slice(400)) {
+    assert.deepEqual(pages[box.page], { width: box.w, height: box.h });
+    assert.equal(boxes.filter(one => one.page === box.page).length, 1);
+  }
+  for (const [i, one] of boxes.entries())
+    for (const other of boxes.slice(i + 1))
+      assert.ok(
+        one.page !== other.page ||
+          one.x + one.w <= other.x ||
+          other.x + other.w <= one.x ||
+          one.y + one.h <= other.y ||
+          other.y + other.h <= one.y
+      );
+});
+
+test('a change of a node reaches both renderers, whichever reads it first', () => {
+  const node = { dirtyRender: true, $texture: {} };
+  assert.equal(versionOf(node), 1);
+  assert.equal(node.dirtyRender, false);
+  assert.equal(versionOf(node), 1);
+  markForClassic(node);
+  assert.equal(node.dirtyRender, true);
+  // The classic renderer draws it and clears the flag, as it always did.
+  node.dirtyRender = false;
+  markForClassic(node);
+  assert.equal(node.dirtyRender, false);
+  node.dirtyRender = true;
+  assert.equal(versionOf(node), 2);
+  markForClassic(node);
+  assert.equal(node.dirtyRender, true);
+  node.dirtyRender = false;
+  // Once its textures are lost it draws everything again.
+  node.$texture = {};
+  forgetClassic();
+  markForClassic(node);
+  assert.equal(node.dirtyRender, true);
+  assert.equal(node.$texture, null);
+});
+
+/** Pages whose pictures are only counted: nothing is painted. */
+function pagesOnly() {
+  const made = [];
+  return {
+    made,
+    pages: createPages({
+      paint: page => page,
+      lease: (width, height, page) => {
+        made.push(page);
+        return Promise.resolve({ release: () => (page.released = true) });
+      },
+      copy: () => undefined,
+      onTrouble: cause => assert.fail(cause)
+    })
+  };
+}
+const MIB = 1024 * 1024;
+const bytesOf = pictures =>
+  [...new Set(pictures.map(({ page }) => page))].reduce((sum, { width, height }) => sum + width * height * 4, 0);
+
+test('pages that hold more than a frame may read are joined, also when they are almost full', async () => {
+  const { pages } = pagesOnly(),
+    picture = (width, height) => ({ width, height }),
+    show = async pictures => {
+      pages.begin();
+      await Promise.all(pages.place(pictures).map(page => page.ready));
+      pages.sweep();
+    };
+  // Twelve pages of which seven eighths are still in use: 68 MiB for 60 MiB of pictures.
+  const kept = [],
+    gone = [];
+  for (let i = 0; i < 12; i++) {
+    const large = picture(1000, 1300),
+      small = picture(140, 1300);
+    pages.begin();
+    await Promise.all(pages.place([large, small]).map(page => page.ready));
+    assert.equal(large.page, small.page);
+    kept.push(large);
+    gone.push(small);
+  }
+  for (const one of gone) pages.forget(one);
+  assert.ok(bytesOf(kept) > 64 * MIB);
+  const { painted } = pages;
+  await show(kept);
+  assert.ok(bytesOf(kept) < 62 * MIB, `${bytesOf(kept) / MIB} MiB`);
+  // What moves from page to page is not painted again.
+  assert.equal(pages.painted, painted);
+  const places = kept.map(({ page }) => page);
+  await show(kept);
+  assert.deepEqual(
+    kept.map(({ page }) => page),
+    places
+  );
+});
+
+test('pixels that were read back keep their colour under any alpha', () => {
+  const width = 5,
+    height = 2,
+    rows = [
+      [
+        [255, 0, 10, 255],
+        [0, 0, 0, 0],
+        [64, 32, 0, 128],
+        [1, 1, 1, 1],
+        [200, 99, 50, 200]
+      ],
+      [
+        [254, 200, 128, 254],
+        [30, 60, 90, 90],
+        [0, 0, 0, 255],
+        [5, 0, 0, 10],
+        [255, 255, 255, 255]
+      ]
+    ],
+    source = createPixelSource(width, height),
+    [picture] = source.pictures;
+  // The classic renderer gives premultiplied rows from the bottom up, with the rows of other parts between them.
+  Object.assign(source.pixels, { bytes: new Uint8Array(8 * 3 * 4).fill(77), stride: 8, first: 9 });
+  rows.forEach((row, y) =>
+    row.forEach((pixel, x) => source.pixels.bytes.set(pixel, (9 + (height - 1 - y) * 8 + x) * 4))
+  );
+  Object.assign(picture, { x: 1, y: 1 });
+  const page = { width: width + 2, height: height + 2 },
+    bytes = createPagePainter(() => assert.fail('no canvas is needed'), page, true)(page, [picture]),
+    at = (x, y) => [...bytes.subarray((y * page.width + x) * 4, (y * page.width + x) * 4 + 4)];
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map(x => at(x + 1, 1)),
+    [
+      [255, 0, 10, 255],
+      [0, 0, 0, 0],
+      [128, 64, 0, 128],
+      [255, 255, 255, 1],
+      [255, 126, 64, 200]
+    ]
+  );
+  assert.deepEqual(at(1, 2), [255, 201, 129, 254]);
+  assert.deepEqual(at(2, 2), [85, 170, 255, 90]);
+  assert.deepEqual(at(4, 2), [128, 0, 0, 10]);
+  // The pixel around a picture repeats its edge.
+  assert.deepEqual([at(0, 0), at(6, 3), at(1, 3)], [rows[0][0], rows[1][4], at(1, 2)]);
+});
+
+test('the classic renderer takes over from slow frames that follow each other, not from one long one', () => {
+  const pace = createPace(),
+    frames = (count, ms, pixels = 0) => {
+      for (let i = 0; i < count; i++) pace.took(ms, pixels);
+    };
+  frames(100, 4);
+  pace.took(900, 5e6);
+  frames(4, 9);
+  assert.equal(pace.resting, false);
+  frames(200, 2);
+  // A frame that takes a little longer now and then is no reason either.
+  for (let i = 0; i < 100; i++) {
+    pace.took(14, 1e5);
+    pace.took(3, 0);
+  }
+  assert.equal(pace.resting, false);
+  frames(4, 80, 4e6);
+  assert.equal(pace.resting, false);
+  frames(1, 80, 4e6);
+  assert.equal(pace.resting, true);
+});
+
+test('Egret 7 goes on once little changes, and waits longer where it was wrong', () => {
+  const pace = createPace(),
+    tire = () => {
+      for (let i = 0; i < 20 && !pace.resting; i++) pace.took(50, 5e6);
+      assert.equal(pace.resting, true);
+    },
+    /** Frames of the classic renderer until Egret 7 goes on; `changing` are the pixels each look finds. */
+    rest = (changing, most = 2000) => {
+      for (let frame = 1; frame <= most; frame++) {
+        if (pace.due()) pace.looked(1, changing(frame));
+        if (!pace.resting) return frame;
+      }
+      return undefined;
+    };
+  tire();
+  // A look takes two frames, and one that still finds changes is followed by others.
+  assert.equal(
+    rest(() => 5e6, 200),
+    undefined
+  );
+  assert.ok(rest(() => 1000) <= 31);
+  const waits = [];
+  for (let i = 0; i < 7; i++) {
+    tire();
+    waits.push(rest(() => 0));
+  }
+  assert.deepEqual(waits, [61, 121, 241, 481, 481, 481, 481]);
+  for (let i = 0; i < 700; i++) pace.took(3, 0);
+  tire();
+  assert.equal(
+    rest(() => 0),
+    31
+  );
+  // Where the walk alone takes too long, the classic renderer keeps the stage.
+  tire();
+  for (let i = 0; i < 1000; i++) if (pace.due()) pace.looked(6, 0);
+  assert.equal(pace.resting, true);
+});
+
+test('a look counts what is not as it was in the last one', () => {
+  const look = createLook(sameDescription),
+    group = {},
+    filter = {},
+    see = (angle, version) => {
+      look.begin();
+      assert.equal(look.on, true);
+      look.see(group, [filter, angle], 1000);
+      look.see(filter, [version], 50);
+      return look.end();
+    };
+  assert.equal(see(1, 1), 1050);
+  assert.equal(see(1, 1), 0);
+  assert.equal(see(1 + 1e-9, 2), 50);
+  assert.equal(see(2, 2), 1000);
+  assert.equal(look.on, false);
+});

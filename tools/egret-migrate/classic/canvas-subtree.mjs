@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createLook } from './pace.mjs';
 import { createParts, sameDescription, shownPart } from './parts.mjs';
 import { createBoardSource, isKept, isLive } from './pictures.mjs';
 
@@ -7,7 +8,8 @@ import { createBoardSource, isKept, isLive } from './pictures.mjs';
  * of other objects and recoloured nodes. It draws them on the pixels the stage has them.
  */
 export function createCanvasSubtrees({ egret, renderer, stageBuffer, pages }) {
-  const byFirst = new WeakMap();
+  const byFirst = new WeakMap(),
+    look = createLook(sameDescription);
   const TEXT = new egret.sys.TextNode().type,
     GRAPHICS = new egret.sys.GraphicsNode().type;
   let drawn = 0,
@@ -19,6 +21,10 @@ export function createCanvasSubtrees({ egret, renderer, stageBuffer, pages }) {
     const { left, top, width, height } = part,
       now = [width, height];
     tell(now, left, top);
+    if (look.on) {
+      look.see(first, now, width * height);
+      return undefined;
+    }
     let kept = byFirst.get(first);
     if (kept !== undefined && !(sameDescription(kept.now, now) && kept.source.pictures.every(isKept))) {
       kept.source.forget();
@@ -47,6 +53,7 @@ export function createCanvasSubtrees({ egret, renderer, stageBuffer, pages }) {
   }
 
   return {
+    look,
     ...createParts({
       egret,
       picture,

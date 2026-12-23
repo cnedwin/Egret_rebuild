@@ -67,25 +67,26 @@ function smallerCopy(createCanvas, image, wide, tall, width, height) {
 
 /** Rows of premultiplied bytes, stored from the bottom up, written as straight RGBA into a page. */
 function writePremultiplied(target, pageWidth, picture, pixels) {
-  const { bytes, stride, first, height: rows } = pixels;
+  const { bytes, stride, first, height: rows } = pixels,
+    from = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4),
+    into = new Uint32Array(target.buffer, target.byteOffset, target.byteLength / 4);
   for (let row = 0; row < picture.height; row++) {
-    let at = (first + (rows - 1 - picture.top - row) * stride + picture.left) * 4;
-    let to = ((picture.y + row) * pageWidth + picture.x) * 4;
-    for (let column = 0; column < picture.width; column++, at += 4, to += 4) {
-      const alpha = bytes[at + 3];
-      if (alpha === 0) continue;
-      if (alpha === 255) {
-        target[to] = bytes[at];
-        target[to + 1] = bytes[at + 1];
-        target[to + 2] = bytes[at + 2];
-      } else {
+    let at = first + (rows - 1 - picture.top - row) * stride + picture.left;
+    let to = (picture.y + row) * pageWidth + picture.x;
+    for (let column = 0; column < picture.width; column++, at++, to++) {
+      // Every device that runs a browser stores the lowest byte first: alpha is the highest.
+      const word = from[at],
+        alpha = word >>> 24;
+      if (alpha === 255) into[to] = word;
+      else if (alpha !== 0) {
         // Uint8ClampedArray rounds and clamps each channel.
-        const scale = 255 / alpha;
-        target[to] = bytes[at] * scale;
-        target[to + 1] = bytes[at + 1] * scale;
-        target[to + 2] = bytes[at + 2] * scale;
+        const scale = 255 / alpha,
+          byte = to * 4;
+        target[byte] = (word & 255) * scale;
+        target[byte + 1] = ((word >> 8) & 255) * scale;
+        target[byte + 2] = ((word >> 16) & 255) * scale;
+        target[byte + 3] = alpha;
       }
-      target[to + 3] = alpha;
     }
   }
 }
