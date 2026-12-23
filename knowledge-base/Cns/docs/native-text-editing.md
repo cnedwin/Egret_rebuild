@@ -70,7 +70,7 @@ createBrowserEditorFontProvider 将同一不可变 FontContentLoader 根传给�
 
 浏览器 provider 准入最多八个待定／就绪集合、64 MiB 字体源字节，每个集合最多 64 个原生编辑器租约；原生加载默认期限 30 秒，最大 120 秒。这些是逻辑限制，不是已测量的原生／Wasm 内存。关闭或取消请求不会伪称中止尚未结算的浏览器字体解析，任务持续计数至实际结算。provider 借用已有段落 provider，不负责关闭它。
 
-首批定位档位支持横向文本、正向轴对齐显示／CSS 缩放及矩形裁剪。显式逻辑场景尺寸独立于底图像素／DPR；每次 UI 发布后调用 sync，浏览器 resize／scroll／visual viewport 通知更新定位。旋转、透视、编辑路径上的特效／透明度、非矩形裁剪、裁剪祖先的边框／内边距、CSS zoom、具有变换／包含块的文档根、圆角裁剪、Shadow DOM 祖先链和捏合后的 visual viewport 均显式拒绝。表面／模态所有者通过 setInteractive(false) 在排除之前结束所有权。原生与只读字体共享准入身份，但整形／换行／墨迹可能不同，不承诺像素等价。
+首批定位档位支持横向文本、正向轴对齐显示／CSS 缩放及矩形裁剪。显式逻辑场景尺寸独立于底图像素／DPR；每次 UI 发布后调用 sync，浏览器 resize／scroll／visual viewport 通知更新定位。旋转、透视、编辑路径上的特效／透明度、非矩形裁剪、裁剪祖先的边框／内边距、CSS zoom、具有变换／包含块的文档根、圆角裁剪、Shadow DOM 祖先链和捏合后的 visual viewport 均显式拒绝。引擎因 [`orientation`](screen-fit.md#只为一个方向做的游戏) 给画布转的 90 度除外：原生输入框跟着画布转。表面／模态所有者通过 setInteractive(false) 在排除之前结束所有权。原生与只读字体共享准入身份，但整形／换行／墨迹可能不同，不承诺像素等价。
 
 ## 验证与剩余资格
 

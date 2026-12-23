@@ -50,6 +50,9 @@ test('P3D01 what is not a 3D game is refused, and the message says which part', 
     [{ width: 960, height: 540, setup: 1 }, /setup/],
     [{ width: 960, height: 540, update: 'step' }, /update/],
     [{ width: 960, height: 540, canvas: {} }, /its own canvases/],
+    // A 2D game may be shown turned; a 3D picture is not, and is not to be left behind by the game over it.
+    [{ width: 960, height: 540, orientation: 'landscape' }, /play3d takes no orientation/],
+    [{ width: 960, height: 540, orientation: 'any' }, /play3d takes no orientation/],
     [{ width: 0, height: 540 }, /width and height/]
   ]) {
     const error = await refusal(() => play3d(bad));

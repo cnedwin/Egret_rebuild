@@ -174,6 +174,8 @@ for (const file of [
 }
 const mouseBrowserRules = {
   '@egret/runtime': { value: ['EgretError'] },
+  // Where a point of the page is on a canvas the engine shows a quarter turned.
+  '../shared/canvasTurn.js': { value: ['canvasTurn', 'isTurnTransform', 'stagePoint'], type: ['CanvasTurn'] },
   '#egret-mouse-input': {
     value: ['createMouseInputWithNative'],
     type: [

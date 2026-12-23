@@ -474,6 +474,11 @@ const QUERIES = [
   ['hit flash white on a sprite', 'two-colour-tints'],
   ['tab and space on page buttons beside play', 'play-page-controls'],
   ['rotate a landscape table on a portrait phone', 'play-turned-table'],
+  ['my game is landscape only and the phone is held upright', 'screen-orientation'],
+  ['force landscape on mobile', 'screen-orientation'],
+  ['PlayOptions.orientation', 'screen-orientation'],
+  ['横屏游戏在竖着拿的手机上怎么显示', 'screen-orientation'],
+  ['强制竖屏', 'screen-orientation'],
   ['大量敌人 割草 帧时间', 'sprite-swarm'],
   ['pick a tile on an isometric tactics board', 'tile-board-camera'],
   // Recipes by kind of game, asked as a developer starts one.

@@ -302,7 +302,7 @@ place();
 ui.game.onScreenChange(place);
 ```
 
-`portrait` and `insets` with `stretch`, `contain` or `cover` are refused with `WORLD3D_OVERLAY_OPTIONS_INVALID`.
+`portrait` and `insets` with `stretch`, `contain` or `cover` are refused with `WORLD3D_OVERLAY_OPTIONS_INVALID`. So is `orientation`: the [quarter turn](screen-fit.md#a-game-made-for-one-orientation) of a 2D game is not there for 3D. `createWorld3DApp` refuses it with `WORLD3D_INPUT_INVALID`.
 
 `examples/world3d/verify-overlay.mjs` checks this in headless Chromium (SwiftShader WebGL2), with the insets of a notch given as `__egretAgent.insets`:
 

@@ -302,7 +302,7 @@ place();
 ui.game.onScreenChange(place);
 ```
 
-`portrait` 和 `insets` 与 `stretch`、`contain`、`cover` 一起给出时，以 `WORLD3D_OVERLAY_OPTIONS_INVALID` 拒绝。
+`portrait` 和 `insets` 与 `stretch`、`contain`、`cover` 一起给出时，以 `WORLD3D_OVERLAY_OPTIONS_INVALID` 拒绝。`orientation` 也以这个错误码拒绝：2D 游戏的[转 90 度显示](screen-fit.md#只为一个方向做的游戏)不适用于 3D。`createWorld3DApp` 以 `WORLD3D_INPUT_INVALID` 拒绝它。
 
 `examples/world3d/verify-overlay.mjs` 在无头 Chromium（SwiftShader WebGL2）里检查这些，刘海的 insets 通过 `__egretAgent.insets` 给出：
 

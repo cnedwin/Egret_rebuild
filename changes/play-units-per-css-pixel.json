@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "`game.browser.unitsPerCssPixel` of a `play` follows the window",
+    "body": "In a `play`, `game.browser.unitsPerCssPixel` kept the value it had when the game started. It is now the value for the window as it is, as `createBrowserGame` has always given it. A game that reads it in `arrange`, to keep words or buttons at one size on the screen, gets the right size after the window has changed."
+  },
+  "zh": {
+    "title": "`play` 里的 `game.browser.unitsPerCssPixel` 会随窗口变化",
+    "body": "`play` 里的 `game.browser.unitsPerCssPixel` 以前一直是开局时的值。现在读到的是当前窗口的值，与 `createBrowserGame` 一向给出的相同。有的游戏在 `arrange` 里读它，让文字或按钮在屏幕上保持同样大小，窗口变化后也能得到正确的尺寸。"
+  }
+}

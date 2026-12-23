@@ -877,7 +877,7 @@
 | `Play3DAttachedOptions` | 接口 | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | 接口 |  |
 | `Play3DGame` | 接口 | Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. |
-| `Play3DOptions` | 接口 | A small 3D game to start: its setup and update, and the options of a 2D play game. |
+| `Play3DOptions` | 接口 | A small 3D game to start: its setup and update, and the options of a 2D play game but `orientation`. |
 | `PLAY_LOOKS_3D` | 值 | The looks every game is given, by name. |
 | `PlayBurst3D` | 接口 | A burst of particles: its color and count, how fast and how long they fly, their size and gravity. |
 | `PlayCamera3D` | 接口 | The camera: where it is and what it looks at, by plain numbers. |
@@ -1260,7 +1260,7 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
-| `createBrowserPointerInput` | 函数 | Pointer Events adapter for the explicit connected, untransformed Canvas profile. |
+| `createBrowserPointerInput` | 函数 | Pointer Events adapter for the explicit connected Canvas profile, untransformed but for the engine's own turn. |
 | `PointerInput` | 接口 | Scope-owned input for an explicitly supplied logical host stream. |
 | `PointerInputOptions` | 接口 | Pointer input to make: its engine and scope, the surface's size, its limits, and what is called. |
 
@@ -1527,7 +1527,7 @@
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
 | `BrowserHoverInputOptions` | 接口 | Browser hover input to make: its canvas, how far a page of wheel scrolls, and what is called on an error. |
-| `createBrowserHoverInput` | 函数 | Hover and wheel of the page for the canvas of a started Engine, in the same connected, untransformed profile as the pointer adapter. |
+| `createBrowserHoverInput` | 函数 | Hover and wheel of the page for the canvas of a started Engine, in the same connected profile as the pointer adapter, untransformed but for the engine's own turn. |
 | `WheelPagePolicy` | 类型 | Whether a wheel over the canvas also scrolls the page: only when nothing consumed it, never (the canvas owns the wheel), or always (the listener is passive and cannot hold the page). |
 
 ## `@egret/engine/input/gamepad`

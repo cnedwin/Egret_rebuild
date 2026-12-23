@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EgretError } from '@egret/runtime';
 import { registerScreenSemantics } from '../screen/screenControlReportState.js';
+import {
+  canvasTurn,
+  isTurnTransform,
+  onCanvasTurn,
+  overTransform,
+  pageCorner,
+  uprightSize
+} from '../shared/canvasTurn.js';
 import type { SemanticRole, SemanticSnapshot, SemanticSnapshotNode, UiSemantics } from '@egret/engine/ui/semantics';
 
 /** Browser semantics to make: the semantic tree, the canvas and its size, its label, and what is called on an error. */
@@ -188,7 +196,11 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
         throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
       const transform = read('transform');
       const scale = read('scale');
-      if (transform !== 'none') {
+      const turn = current === surface ? canvasTurn(surface) : 0;
+      if (turn !== 0) {
+        // The one turn there may be is the engine's own, of the canvas.
+        if (!isTurnTransform(transform, turn)) throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
+      } else if (transform !== 'none') {
         const matrix = /^matrix\(([^)]*)\)$/.exec(transform)?.[1]?.split(',').map(Number);
         if (
           !matrix ||
@@ -203,7 +215,7 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
       }
       if (scale !== 'none' && !scale.split(/\s+/).every(part => finite(Number(part)) && Number(part) > 0))
         throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
-      transformed ||= transform !== 'none' || scale !== 'none' || read('translate') !== 'none';
+      transformed ||= (turn === 0 && transform !== 'none') || scale !== 'none' || read('translate') !== 'none';
       const zoom = read('zoom');
       if (zoom !== 'normal' && zoom !== '1') throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
       current = current.parentNode;
@@ -225,6 +237,10 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
       if (placed !== 'display:none') container!.style.cssText = placed = 'display:none';
       return;
     }
+    // Over a canvas the engine has turned, the container is turned with it, about the stage's top left corner.
+    const turn = canvasTurn(surface),
+      size = uprightSize(rect, turn),
+      corner = pageCorner(rect, turn);
     const style = (left: number, top: number, stretchX = 1, stretchY = 1): string =>
       'position:fixed;left:' +
       left +
@@ -234,25 +250,26 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
       width +
       'px;height:' +
       height +
-      'px;transform-origin:0 0;transform:scale(' +
-      rect.width / (width * stretchX) +
-      ',' +
-      rect.height / (height * stretchY) +
-      ');overflow:hidden;pointer-events:none;opacity:0;margin:0;padding:0;border:0';
-    const wanted = style(rect.left, rect.top);
+      'px;transform-origin:0 0;transform:' +
+      (turn === 0
+        ? 'scale(' + size.width / (width * stretchX) + ',' + size.height / (height * stretchY) + ')'
+        : overTransform(turn, size.width / (width * stretchY), size.height / (height * stretchX))) +
+      ';overflow:hidden;pointer-events:none;opacity:0;margin:0;padding:0;border:0';
+    const wanted = style(corner.x, corner.y);
     if (wanted === placed) return;
     container!.style.cssText = wanted;
     placed = wanted;
     // A transformed ancestor supplies the containing block for fixed elements. Measure its
     // scale in page space and undo it before placing logical control bounds over the canvas.
     const landed = measure(container!),
-      dx = rect.left - landed.left,
-      dy = rect.top - landed.top,
+      at = pageCorner(landed, turn),
+      dx = corner.x - at.x,
+      dy = corner.y - at.y,
       sx = transformed ? landed.width / rect.width : 1,
       sy = transformed ? landed.height / rect.height : 1;
     if (!(sx > 0 && sy > 0)) throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
     if (dx !== 0 || dy !== 0 || sx !== 1 || sy !== 1)
-      container!.style.cssText = style(rect.left + dx / sx, rect.top + dy / sy, sx, sy);
+      container!.style.cssText = style(corner.x + dx / sx, corner.y + dy / sy, sx, sy);
   }
   function write(item: Projected, name: string, value: string | undefined): void {
     if (item.written.get(name) === value && item.written.has(name)) return;
@@ -439,18 +456,20 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
     listen(win, 'resize', place);
     listen(win, 'orientationchange', place);
     listen(win, 'scroll', place, { capture: true });
+    const placeAgain = (): void => {
+      if (closed) return;
+      try {
+        place();
+      } catch (cause) {
+        fail(cause);
+      }
+    };
     if (typeof globalThis.ResizeObserver === 'function') {
-      const resized = new ResizeObserver(() => {
-        if (closed) return;
-        try {
-          place();
-        } catch (cause) {
-          fail(cause);
-        }
-      });
+      const resized = new ResizeObserver(placeAgain);
       restores.push(() => resized.disconnect());
       resized.observe(surface);
     }
+    restores.push(onCanvasTurn(surface, placeAgain));
     const viewport = win.visualViewport;
     if (viewport !== null && viewport !== undefined) {
       listen(viewport, 'resize', place);

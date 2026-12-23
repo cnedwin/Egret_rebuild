@@ -1351,3 +1351,21 @@ test('WX24 the wrapper key of a bundled data file is not the game naming the fil
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Break caught: a page that says it turned an element. A game with an `orientation` tries one before it turns its canvas,
+// and WeChat shows the canvas as it is whatever its style says: every touch would be read a quarter off.
+test('WX25 no element of the page is said to be turned, so a game made for one orientation is left to WeChat', async () => {
+  const world = miniGame({ width: 390, height: 844 });
+  const result = await run(
+    world,
+    finish(`
+      const trial = document.createElement('div');
+      trial.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;transform:matrix(0, 1, -1, 0, 0, 0)';
+      document.body.appendChild(trial);
+      const said = getComputedStyle(trial).transform;
+      trial.remove();
+      return [said, matchMedia('(pointer: coarse)').matches];
+    `)
+  );
+  assert.deepEqual([...result], ['none', true]);
+});

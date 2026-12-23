@@ -46,6 +46,7 @@ type BrowserGameHoverInput = ReturnType<typeof createBrowserHoverInput>;
 import { createBrowserStatsPanel } from './BrowserStatsPanel.js';
 import type { BrowserStatsPanel } from './BrowserStatsPanel.js';
 import { planScreen } from '../screen.js';
+import { canvasTurn, stagePoint, uprightSize } from '../shared/canvasTurn.js';
 import { fitGameCanvas } from './browserGameScreen.js';
 import type { ScreenFit, ScreenInsets, ScreenPlan, ScreenSize, ScreenUiScale } from '../screen.js';
 import type { SharedWebGL2StartupTiming, SharedWebGL2PageBatching } from '../webgl2.js';
@@ -193,6 +194,17 @@ export interface BrowserGameOptions {
    * `game.onScreenChange` tells of it.
    */
   readonly portrait?: ScreenSize;
+  /**
+   * The orientation the game is made for, with any fit other than "none". "any" unless given: the element is filled
+   * whatever its shape. With "portrait" or "landscape", an element of the other shape shows the game a quarter turned on
+   * a device whose main pointer is a finger, so that it fills the element and the player turns the device: the stage is
+   * planned for the element turned, "landscape" clockwise and "portrait" the other way. Input, `toStage`, the safe part,
+   * and the text fields, semantic tree and stats panel the engine lays over the canvas are turned with it; elements of
+   * the page's own over the canvas are not. Beside a mouse the game stays upright, in the largest box of its design's
+   * shape in the middle of the element. While text is typed in a field of the page the game stays turned, or not turned,
+   * as it was. In a mini-game the host turns the screen, and this changes nothing.
+   */
+  readonly orientation?: 'any' | 'portrait' | 'landscape';
   /**
    * What covers the edges of the element, in CSS pixels, for `game.screen.safe`. The page's own `safe-area-inset`
    * values unless given, which the page has when its viewport meta tag says `viewport-fit=cover`. A page whose
@@ -615,6 +627,7 @@ function readGameOptions(options: BrowserGameOptions) {
     (options.inputMaxNodes !== undefined &&
       (!Number.isInteger(options.inputMaxNodes) || options.inputMaxNodes < 1 || options.inputMaxNodes > 65536)) ||
     !GAME_FITS.includes(options.fit ?? 'none') ||
+    (options.orientation !== undefined && !['any', 'portrait', 'landscape'].includes(options.orientation)) ||
     typeof wholeScale !== 'boolean' ||
     (wholeScale && (plannedFit(options.fit ?? 'none') === undefined || pixelRatio !== 1)) ||
     (options.fitTo !== undefined && (options.fitTo === null || typeof options.fitTo !== 'object'))
@@ -788,6 +801,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   let ready = engineOpened,
     firstSubmit: number | undefined;
   let loop: BrowserFrameLoop | undefined, stats: BrowserStatsPanel | undefined, disposal: Promise<void> | undefined;
+  let unfit = (): void => {};
   try {
     const scope = engine.createScope(),
       initialFrame: SharedFrameOptions2D = Object.freeze({ width, height, clearColor, clearAlpha });
@@ -1035,13 +1049,18 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     // The canvas in its element: sized now and whenever the element changes size. With the planned fits the
     // stage follows the plan of the screen: its size, and, with a portrait size, its shape.
     const screenListeners = new Set<(screen: ScreenPlan) => void>();
-    const unfit = fitGameCanvas({
+    unfit = fitGameCanvas({
       canvas,
       holder: options.fitTo ?? canvas.parentElement,
       fit: options.fit ?? 'none',
       width,
       height,
       wholeScale,
+      orientation: options.orientation ?? 'any',
+      shape:
+        options.orientation === 'portrait' && plannedFit(options.fit ?? 'none') !== undefined
+          ? (options.portrait ?? { width, height })
+          : { width, height },
       insets: options.insets,
       plan: planFor,
       current: () => screen,
@@ -1146,7 +1165,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         )
           throw invalid();
         const drawn = boundsOf(node),
-          box = canvas.getBoundingClientRect();
+          box = uprightSize(canvas.getBoundingClientRect(), canvasTurn(canvas));
         const laidOut = box.width > 0 && box.height > 0;
         const halfX = (cssPixels / 2) * (laidOut ? frame.width / box.width : 1);
         const halfY = (cssPixels / 2) * (laidOut ? frame.height / box.height : 1);
@@ -1180,16 +1199,13 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         return area;
       },
       get unitsPerCssPixel() {
-        const box = canvas.getBoundingClientRect();
+        const box = uprightSize(canvas.getBoundingClientRect(), canvasTurn(canvas));
         // Before the page lays the canvas out, one unit is one pixel.
         return box.width > 0 && box.height > 0 ? Math.max(frame.width / box.width, frame.height / box.height) : 1;
       },
       toStage(clientX: number, clientY: number) {
         const box = canvas.getBoundingClientRect();
-        return {
-          x: ((clientX - box.left) * frame.width) / box.width,
-          y: ((clientY - box.top) * frame.height) / box.height
-        };
+        return stagePoint(box, canvasTurn(canvas), frame.width, frame.height, clientX, clientY);
       },
       dispose() {
         // The scope ends the input it was given; the Engine ends its scopes and its Host.
@@ -1215,6 +1231,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   } catch (cause) {
     loop?.dispose();
     stats?.dispose();
+    unfit();
     try {
       await engine.dispose();
     } catch {

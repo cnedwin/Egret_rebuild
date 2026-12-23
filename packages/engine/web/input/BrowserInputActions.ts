@@ -5,6 +5,7 @@
 // key held while the player switched windows does not stay down.
 import { EgretError } from '@egret/runtime';
 import type { InputActions } from '@egret/engine/kit';
+import { canvasTurn, stagePoint, uprightSize } from '../shared/canvasTurn.js';
 
 /** Where input actions read the browser: which element takes keys and pointers, whether gamepads count, and which keys pass through. */
 export interface BrowserInputActionsOptions {
@@ -257,9 +258,14 @@ export function createTouchStick(
   let finger: number | undefined,
     cx = 0,
     cy = 0;
+  // On the canvas of a game the engine has turned, the stick is pushed the way the game is seen.
   const local = (event: PointerEvent): [number, number] => {
-    const box = element.getBoundingClientRect();
-    return [event.clientX - box.left, event.clientY - box.top];
+    const box = element.getBoundingClientRect(),
+      turn = canvasTurn(element);
+    if (turn === 0) return [event.clientX - box.left, event.clientY - box.top];
+    const size = uprightSize(box, turn),
+      at = stagePoint(box, turn, size.width, size.height, event.clientX, event.clientY);
+    return [at.x, at.y];
   };
   const move = (event: PointerEvent): void => {
     const [x, y] = local(event);
@@ -277,7 +283,7 @@ export function createTouchStick(
     const e = event as PointerEvent;
     if (finger !== undefined || e.pointerType === 'mouse') return;
     const [x, y] = local(e);
-    const width = element.getBoundingClientRect().width;
+    const { width } = uprightSize(element.getBoundingClientRect(), canvasTurn(element));
     if ((zone === 'left' && x > width / 2) || (zone === 'right' && x < width / 2)) return;
     finger = e.pointerId;
     cx = x;

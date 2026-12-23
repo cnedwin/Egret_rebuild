@@ -304,8 +304,23 @@ export function keyOf(name) {
   if (/^[0-9]$/.test(key)) return 'Digit' + key;
   return key;
 }
-/** Where a place of a stage of `width` by `height` is on a page whose canvas has the box given. */
+/**
+ * The quarter turn that a computed CSS `transform` shows a canvas with: 90 clockwise, -90 the other way, 0 for none. The
+ * engine turns the canvas of a 2D game that has an `orientation`, on a phone that is held the other way.
+ */
+export function quarterTurn(transform) {
+  const [a, b, c, d] = (/^matrix\(([^)]*)\)$/.exec(String(transform))?.[1] ?? '1, 0, 0, 1').split(',').map(Number);
+  return a === 0 && d === 0 && b * c < 0 ? (b > 0 ? 90 : -90) : 0;
+}
+/**
+ * Where a place of a stage of `width` by `height` is on a page whose canvas has the box given, turned as `box.turn` has
+ * it. On a turned canvas one side of the stage is the far edge of the box, which the box does not contain: a place on it
+ * is given just inside.
+ */
 export function stagePlace(box, width, height, x, y) {
+  const inside = (edge, back) => edge - (back === 0 ? 0.01 : back);
+  if (box.turn === 90) return [inside(box.x + box.w, (y * box.w) / height), box.y + (x * box.h) / width];
+  if (box.turn === -90) return [box.x + (y * box.w) / height, inside(box.y + box.h, (x * box.h) / width)];
   return [box.x + (x * box.w) / width, box.y + (y * box.h) / height];
 }
 /** Pause before navigation so the game's first timers and frame requests already use the same clock.
@@ -336,13 +351,17 @@ export function driver(
   const box = async () => {
     const canvases = await tab.evaluate(() =>
       [...document.querySelectorAll('canvas')].map(canvas => {
-        const bounds = canvas.getBoundingClientRect();
-        return { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height };
+        const bounds = canvas.getBoundingClientRect(),
+          transform = typeof getComputedStyle === 'function' ? getComputedStyle(canvas).transform : undefined;
+        return { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height, transform };
       })
     );
     const largest = canvases.filter(one => one.w > 0 && one.h > 0).sort((p, q) => q.w * q.h - p.w * p.h)[0];
     if (largest === undefined) throw new Error('The page has no canvas to play on');
-    return largest;
+    const { transform, ...place } = largest;
+    // The places of a script with a stage are those of the game as it is seen, turned or not. Without one they are the
+    // page's CSS pixels from the corner of the canvas, as the controls it is told of are, and are not turned.
+    return { ...place, turn: size ? quarterTurn(transform) : 0 };
   };
   const at = async (x, y) => {
     const canvas = await box();
@@ -414,7 +433,10 @@ export function driver(
         png = PNG.sync.read(await tab.screenshot({ scale: 'css' }));
       return (x, y) => {
         const [px, py] = stagePlace(canvas, size?.width ?? canvas.w, size?.height ?? canvas.h, x, y),
-          o = 4 * (Math.round(py) * png.width + Math.round(px));
+          // A place on the turned canvas's far edge is within half a pixel of the picture's end.
+          column = canvas.turn === 0 ? Math.round(px) : Math.min(png.width - 1, Math.round(px)),
+          row = canvas.turn === 0 ? Math.round(py) : Math.min(png.height - 1, Math.round(py)),
+          o = 4 * (row * png.width + column);
         return (png.data[o] << 16) | (png.data[o + 1] << 8) | png.data[o + 2];
       };
     },

@@ -83,6 +83,51 @@ A project moved from Egret 5 by [Egret Migrate](legacy-project-migration.md) kee
 
 In `play`, changing the screen repositions the world, effects and UI before calling `arrange`, including while paused. The world and effects keep the camera offset (`game.view`) and the last displayed shake offset. If `arrange` changes the camera, the resized frame uses that new offset. The first arrangement after `setup` also sees its camera offset even if setup paused the game. Reprojecting them does not advance the paused simulation, timers, tweens or shake. A resize therefore never requires resuming the game temporarily to reposition its layers.
 
+## A game made for one orientation
+
+Some games make sense only wide, or only tall. The `orientation` option of [`play`](play.md) and [`createBrowserGame`](browser-game.md) says which one it is, as `data-orientation` does in an Egret 5 page:
+
+```js
+await play({ width: 1280, height: 720, fit: 'expand', orientation: 'landscape', setup });
+```
+
+`'any'` is the default: the game fills its element, whatever its shape. With `'landscape'` or `'portrait'`, what is shown depends on the element, which is the whole window for a `play` without `parent`, and on the device:
+
+| The element | The device | What is shown |
+| --- | --- | --- |
+| Has the game's orientation, or is square | Any | The game as without the option |
+| Has the other orientation | Is held in the hand: its main pointer is a finger | The game a quarter turned, filling the element, for the player to turn the device. A landscape game is turned clockwise, a portrait game anticlockwise |
+| Has the other orientation | Has a mouse | The game upright in the middle of the element, in the largest box there with the shape of its design |
+
+The media query `(pointer: coarse)` says whether the main pointer is a finger. A laptop with a touch screen has a mouse or a trackpad for its main pointer, and shows the game upright.
+
+Turned or in its box, the stage is planned by `fit` as always, `'cover'` and `'stretch'` included. With `'none'` the page sizes and places the canvas, and the option has no effect.
+
+### What turns with the game
+
+On a phone held the wrong way, the game has the same stage, the same scale and the same sharpness as on that phone held the right way. The game's code reads what the player sees, and needs nothing for the turn:
+
+- **Orientation and safe part.** `game.orientation`, `game.screen` and the safe part are those of the turned stage. The notch of an upright phone is at the left of a turned landscape game, and `safe` keeps clear of it there. `insets` that the game gives are still the four sides of the element on the page.
+- **Input.** Touches, drags, gestures, the mouse and hover arrive at the place of the stage that is seen under them. `toStage`, `fromStage`, `unitsPerCssPixel`, `padHitArea` and the movement in `game.pointer.dx` and `dy` follow the turn.
+- **What the engine lays over the game.** The sticks, buttons, menus and text fields of `play`, the fields of [`createBrowserTextInput`](text-input.md) and [`createBrowserTextEditor`](native-text-editing.md), the elements of [`createBrowserSemantics`](ui-semantics.md) and the stats panel are turned with it.
+- **Changes.** `onScreenChange` listeners and `arrange` are called when the game turns, and again when it turns back.
+
+### What does not turn
+
+- **HTML of the page's own** over the canvas, a `createTouchStick` on an HTML element included. A `play` game has `game.touchStick`, `game.touchButton` and `game.show`, which are drawn in the game.
+- **The phone's keyboard**, and the menus and dialogs of the browser. They stay as the device is held.
+- **A canvas the page places itself**: `play` with `canvas`, or `createBrowserGame` with `fit: 'none'`. Turning such a canvas with CSS is no way round it: pointer input still refuses a canvas that the page rotates.
+- **The screen of a WeChat mini game, or of the native player of the Runtime SDK.** The host sets its orientation, for a mini game from the `--orientation` of the [export](wechat-minigame.md). The option is accepted there and changes nothing.
+- **3D.** [`play3d`](play3d.md), `createWorld3DApp` and `createWorld3DOverlay` refuse the option.
+
+### While text is typed
+
+The keyboard of a phone can leave an upright window wider than it is tall. While a text field of the page has the focus, the game therefore stays as it stands, turned or not. When the phone itself was turned meanwhile, the game follows about a quarter of a second after the field was closed. A field inside an `iframe` is not noticed.
+
+### The styles of a turned canvas
+
+To turn the game, the engine writes `transform`, `min-width` and `min-height` to the style of the canvas, besides the size and margins that every fit writes. The page's own values of these three are back once the game is upright or has ended. `game.screen.left` and `top` are counted in the turned space; for a game in its box beside a mouse, from the corner of the element.
+
 ## Pinning a box to the edges
 
 `pinBox(area, box, pin)` says where a box goes to be held against the edges of an area: its top left corner, in the units of both. The area is `plan.safe`, or the whole stage, `{ x: 0, y: 0, width: plan.width, height: plan.height }`:
@@ -127,7 +172,7 @@ Without a script the tool inspects the initial page, usually the title. To inspe
 node vendor/egret.mjs verify --screens --play test/play.mjs --out screen-route
 ```
 
-The script's default async function receives the same player as one-window verification: `tap`, `drag`, `key`, `look`, `until`, `read`, `expect`, `sounds`, `warnings` and `picture`. Its module is loaded once and the function runs in a fresh browser context for every named screen, without blind play, so a save made on one screen does not carry to the next. Keep script state local to the function. The screen profile decides the viewport and insets; the script's `viewport` export is ignored, and a changed viewport at a capture is an error. The optional `stage` export maps its coordinates across the largest canvas, as in one-window verification; without it, coordinates are CSS pixels relative to that canvas. For a layout whose controls move between screens, read their actual position before tapping (see `examples/screen-check/play.mjs`). `look` samples CSS pixels even at a high device pixel ratio.
+The script's default async function receives the same player as one-window verification: `tap`, `drag`, `key`, `look`, `until`, `read`, `expect`, `sounds`, `warnings` and `picture`. Its module is loaded once and the function runs in a fresh browser context for every named screen, without blind play, so a save made on one screen does not carry to the next. Keep script state local to the function. The screen profile decides the viewport and insets; the script's `viewport` export is ignored, and a changed viewport at a capture is an error. The optional `stage` export maps its coordinates across the largest canvas, as in one-window verification; without it, coordinates are CSS pixels relative to that canvas. When the engine turns the game for its [`orientation`](#a-game-made-for-one-orientation), `stage` coordinates turn with it; CSS pixels do not. For a layout whose controls move between screens, read their actual position before tapping (see `examples/screen-check/play.mjs`). `look` samples CSS pixels even at a high device pixel ratio.
 
 At each stable interface state, use `await player.checkpoint('rules')`, for example. Each checkpoint writes a tinted screenshot and runs the same screen findings. When the engine has told the tool of controls, the checkpoint and final capture wait for a new control report (up to five seconds, including while the game simulation is paused). If no new report arrives, `controlsFresh` fails the capture instead of checking stale geometry; a game that never reports controls has no control checks, as before. Names must be unique, non-empty strings without control characters. Await the call before changing the interface again. The final capture is still written as before. In `report.json`, each screen has its final findings and a `played` result (script pictures, checkpoint names and, on failure, a diagnostic); its ordered `checkpoints` contain independent findings and picture paths. The `controlReceipt` tells whether the reported geometry is fresh, absent or unconfirmed. Checkpoint files are numbered inside the screen's own folder, separate from `player.picture` files; repeated picture paths are refused. A checkpoint error or script failure fails the screen, even if its final state passes. The other screens still run. The scripts are trusted local JavaScript, as with ordinary `verify --play`; the browser's external requests are still refused. The player's tap and drag are mouse inputs; a touch-specific script can use `player.page.touchscreen` on a touch profile. Neither is physical touch or device testing.
 
@@ -157,7 +202,13 @@ Return the nonempty scene name actually reached, after checking readiness. The r
   - at 540 × 960 it takes the portrait size;
   - a tap in the page reaches a button that `arrange` placed in the safe part.
 - The same browser screen-fit fixture shrinks and enlarges an embedded 200 × 100 design through CSS scales 2 → 0.9 → 3. Its arrange callback keeps a 44 CSS-pixel button, the safe and design rectangles stay the same, the two actual changes notify once each, and the final mouse tap reaches the button.
-- `tests/native/wechat-minigame.test.mjs` checks that the adapter reports WeChat's safe area as the page's insets.
+- `tests/native/wechat-minigame.test.mjs` checks that the adapter reports WeChat's safe area as the page's insets, and that a game with an `orientation` is shown there as without one.
+- `tests/web/browser-game.test.mjs` (BG28 to BG40) checks `orientation` in Node, on a stand-in for a page that lays its canvas out by the CSS the engine writes:
+  - a landscape and a portrait game with every fit, turned, and in the box beside a mouse;
+  - fingers, a mouse, a pen and hover in the corners and the middle, and the sticks and buttons of `play`;
+  - the safe part, a phone turned there and back, and text that is being typed;
+  - a game with `'any'` writes and reads exactly what one without the option does.
+- `examples/play/verify-orientation.mjs` checks it in headless Edge, on WebGL2 and on WebGPU. The windows are 390 × 844 and 844 × 390 with emulated touch, at two and three device pixels to a CSS pixel, and 1440 × 900 and 600 × 900 with a mouse. In each it presses five targets at the places where they are seen. On the emulated phones it also drags, uses a stick, a button and a text field, takes away the height of a keyboard, and turns the window there and back twice. Half of these phones have their notch and home bar from the browser's own `safe-area-inset` values, the others from `__egretAgent.insets`. The field of `createBrowserTextEditor` is opened and typed in over a turned canvas as well. The picture of a turned game, turned back, is the picture of the upright game: under 1% of the pixels differ, and it is as sharp.
 - SCR06 and SCR07 check the four fixed modes against Egret 5's arithmetic, on spaces taller and wider than the design, and the whole steps, including a page of two device pixels to a CSS pixel.
 - The browser screen-fit fixture also runs `'fixedWidth'` and `'fixedHeight'` in a resized element:
   - an 800 × 800 element shows 400 × 400 units of a 400 × 300 design;
@@ -178,6 +229,8 @@ Return the nonempty scene name actually reached, after checking readiness. The r
   - a bar drawn from `stageHeight` reached the bottom row of the window.
 
   That run is recorded in the pull request that added the modes.
+
+A game with an `orientation` has not been run on a physical phone, with a phone's own keyboard, or in Safari or Firefox.
 
 The original software runs did not cover a physical notch phone, Safari or WeChat itself. The page's own insets were never other than 0 in these runs; the notch was given as `insets` or through `__egretAgent.insets`. `wholeScale` was checked at one device pixel to a CSS pixel in the browser, and at two only in Node.
 

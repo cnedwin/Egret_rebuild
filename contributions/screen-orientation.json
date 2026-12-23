@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/screen-orientation.json",
+      "originRole": "First-party bilingual changelog entry for a game made for one orientation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/play/verify-orientation.mjs",
+      "originRole": "First-party opt-in browser check of a turned game: its picture, touches, text fields, safe part and turns of the window. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/input/screen-orientation.txt",
+      "originRole": "First-party guide card on a game made for one orientation. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "packages/engine/web/game/browserGameOrientation.ts",
+      "originRole": "First-party internal module that decides how a game made for one orientation is shown in an element of the other. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shared/canvasTurn.ts",
+      "originRole": "First-party internal module for the quarter turn the engine gives a canvas, and the arithmetic between its page and its stage. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

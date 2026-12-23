@@ -61,7 +61,7 @@ Q2 makes end-handler changes to visibility, transforms, clipping, child interact
 
 ## Admitted browser layout
 
-The surface is a genuine Canvas in the current document/window. Its ordinary Element ancestor chain must reach that document, within 64 Elements, without shadow or foreign-document boundaries. Canvas and ancestors use no CSS transform, perspective, translate, rotate or scale, and zoom is `normal` or `1`. Canvas padding and border widths are zero; `object-fit` is `fill`.
+The surface is a genuine Canvas in the current document/window. Its ordinary Element ancestor chain must reach that document, within 64 Elements, without shadow or foreign-document boundaries. Canvas and ancestors use no CSS transform, perspective, translate, rotate or scale, and zoom is `normal` or `1`. Canvas padding and border widths are zero; `object-fit` is `fill`. The one transform admitted on the Canvas is the quarter turn that the engine itself gives it for [`orientation`](screen-fit.md#a-game-made-for-one-orientation).
 
 Relevant down and matching up read a fresh native bounding rectangle and map client coordinates to the fixed logical dimensions. Conversion does not multiply by device pixel ratio, round or clamp coordinates. CSS scaling through the rectangle is supported within this profile. This is a finite desktop mouse profile, not arbitrary transformed layout, mobile input, pointer capture, movement or gesture support.
 

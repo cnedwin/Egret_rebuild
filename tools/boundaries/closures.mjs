@@ -1958,6 +1958,7 @@ const uiLayerLiteralClosure = {
   'packages/engine/web/text/BrowserTextEditor.ts': [
     ['static', '../paragraph/editorFonts.js'],
     ['static', '../paragraph/editorFonts.js'],
+    ['static', '../shared/canvasTurn.js'],
     ['static', '@egret/engine/ui'],
     ['static', '@egret/engine/ui/editing'],
     ['static', '@egret/engine/web/keyboard'],
@@ -1967,6 +1968,7 @@ const uiLayerLiteralClosure = {
   ],
   'packages/engine/dist/web/text/BrowserTextEditor.js': [
     ['static', '../paragraph/editorFonts.js'],
+    ['static', '../shared/canvasTurn.js'],
     ['static', '@egret/runtime'],
     ['static', '#egret-text-editor']
   ],

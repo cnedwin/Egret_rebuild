@@ -81,6 +81,7 @@ await play({
 | `wholeScale` | 像素风用 `true`：每个单位是整数个设备像素，按 `pixelRatio` 1 绘制并清晰放大。只用于 `play` 自己创建的画布 | `false` |
 | `uiScale` | `{ min, max }`：`game.show`、`confirm`、`hints` 和 `loading` 的视图每单位保持的 CSS 像素范围，与游戏画面分开。大尺寸设计在小手机上视图变大，手机设计在桌面上视图变小；`game.uiScale` 是当前倍数，描述里写了 `uiScale: false` 的视图保持游戏的缩放。见[视图按自己的尺寸显示](ui-views.md#视图按自己的尺寸显示) | 跟随游戏本身的缩放 |
 | `portrait` | `{ width, height }`：窗口高大于宽时的舞台大小 | 两种方向都用 `width` × `height` |
+| `orientation` | 只为一个方向做的游戏写 `'landscape'` 或 `'portrait'`。手机拿反时，画面转 90 度铺满屏幕；用鼠标时不转，放在中间。见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏) | `'any'` |
 | `insets` | `{ top, right, bottom, left }`，单位是 CSS 像素：刘海、圆角或底部横条挡住的部分 | 页面的 `safe-area-inset` 值 |
 | `arrange(game)` | 摆放跟屏幕有关的东西：在 `setup` 之后调用，窗口尺寸变化或旋转时再调用 | 什么都不移动 |
 
@@ -142,6 +143,8 @@ setup(g) {
 
 自己适配舞台的游戏可以用同样的计算：[把舞台适配到屏幕](screen-fit.md#把盒子固定在边上)里的 `pinBox`。
 
+**只适合一个方向的游戏**不必再做另一版设计，写上 `orientation: 'landscape'` 或 `'portrait'` 就行。手机拿反时，画面转 90 度显示，玩家把手机转过来玩。`game.screen`、`game.safe`、指针、摇杆、按钮、视图和输入框都跟着转，并会调用 `arrange`；页面自己盖在游戏上的 HTML 不会转。规则见[只为一个方向做的游戏](screen-fit.md#只为一个方向做的游戏)。
+
 `game.orientation` 是 `'portrait'` 或 `'landscape'`，`game.width` 和 `game.height` 是当前所用的设计尺寸。对话框、菜单、提示和触屏摇杆会自动放在 `game.safe` 里。只有视口 meta 标签写了 `viewport-fit=cover`，页面才会给出 `safe-area-inset` 值；页面或宿主更清楚安全区时，用 `insets` 直接给出。[把舞台适配到屏幕](screen-fit.md)讲了其中的计算，供自己适配舞台的游戏使用。
 
 ## 在页面控件旁嵌入游戏
@@ -152,7 +155,7 @@ setup(g) {
 
 嵌入的画布没有 `tabindex` 时，游戏会在运行期间补上 `0`；已有的值（如 `-1`）会保留。如果舞台只作装饰、交互全部由 HTML 控件负责，可给舞台容器设置 `inert`。`transparent: true` 会让渲染表面和引擎创建的容器都透出页面背景。调用方提供的画布保留自有样式。
 
-固定比例的游戏可以使用 `fit: 'contain'` 留边，再用 `@egret/engine/web/semantics` 的 `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` 传入舞台逻辑宽高。语义投影按留边区域内的画布实测位置和尺寸换算。祖先支持沿坐标轴的正向 CSS 缩放和平移。如果只改了祖先的 CSS 变换，尺寸未发生变化，请调用 `projection.sync()`。旋转、倾斜、镜像和透视会被拒绝。
+固定比例的游戏可以使用 `fit: 'contain'` 留边，再用 `@egret/engine/web/semantics` 的 `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` 传入舞台逻辑宽高。语义投影按留边区域内的画布实测位置和尺寸换算。祖先支持沿坐标轴的正向 CSS 缩放和平移。如果只改了祖先的 CSS 变换，尺寸未发生变化，请调用 `projection.sync()`。页面自己加上的旋转、倾斜、镜像和透视会被拒绝。引擎因 [`orientation`](screen-fit.md#只为一个方向做的游戏) 转过来的画布，投影会跟着转。
 
 运行 `pnpm example:browser --port 4173`，在本地打开 `/examples/play/index.html?game=semantic-letterbox`，可查看固定比例的工坊示例。示例源码位于 `examples/play/semantic-letterbox.mjs`，舞台为 640 × 360，绘制缓冲为 480 × 270。`play3d` 的 `pixelRatio` 控制前景 UI，3D 背景由独立的画质设置控制。
 

@@ -83,6 +83,51 @@ const plan = planScreen({
 
 `play` 改变屏幕时，在调用 `arrange` 前重新摆放世界层、特效层和界面层，暂停期间也一样。世界层和特效层保留镜头偏移（`game.view`）和上一帧已显示的震动偏移。如果 `arrange` 改变镜头，重新绘制的帧采用新的偏移。`setup` 结束后的首次排列也能读到设置的镜头偏移，即使游戏在 setup 中就暂停了。重新投影不会推进暂停的游戏模拟、计时器、补间或震动。改变屏幕尺寸无需临时恢复游戏来重新摆放图层。
 
+## 只为一个方向做的游戏
+
+有些游戏只适合横着玩，有些只适合竖着玩。[`play`](play.md) 和 [`createBrowserGame`](browser-game.md) 的 `orientation` 选项写明是哪一种，作用和白鹭 5 页面里的 `data-orientation` 相同：
+
+```js
+await play({ width: 1280, height: 720, fit: 'expand', orientation: 'landscape', setup });
+```
+
+默认值是 `'any'`：无论元素是什么形状，游戏都铺满它。写成 `'landscape'` 或 `'portrait'` 时，怎样显示取决于元素和设备。没有给 `parent` 的 `play`，元素就是整个窗口。
+
+| 元素 | 设备 | 显示的样子 |
+| --- | --- | --- |
+| 方向与游戏相同，或者是正方形 | 任何设备 | 与不写这个选项时一样 |
+| 方向与游戏相反 | 拿在手里的设备：主要指针是手指 | 画面转 90 度，铺满元素，玩家把设备转过来玩。横屏游戏顺时针转，竖屏游戏逆时针转 |
+| 方向与游戏相反 | 用鼠标的设备 | 游戏不转，放在元素正中，大小是元素里放得下的、与设计尺寸同样长宽比的最大一块 |
+
+主要指针是不是手指，由媒体查询 `(pointer: coarse)` 给出。带触屏的笔记本电脑以鼠标或触控板为主要指针，所以画面不转。
+
+无论转过来还是放在这一块里，舞台都照常按 `fit` 计算，`'cover'` 和 `'stretch'` 也一样。用 `'none'` 时，画布的大小和位置由页面决定，这个选项不起作用。
+
+### 哪些跟着游戏转
+
+手机拿反时，游戏的舞台大小、缩放比和清晰度，都与同一部手机拿正时相同。游戏代码读到的就是玩家看到的，不用为转向另外写代码：
+
+- **方向和安全区。** `game.orientation`、`game.screen` 和安全区都按转过来的舞台给出。竖着拿的手机，刘海在转过来的横屏游戏左侧，`safe` 就在左侧让开它。游戏自己给出的 `insets` 仍是元素在页面上的四条边。
+- **输入。** 触摸、拖动、手势、鼠标和悬停，都落在玩家看到的那个位置。`toStage`、`fromStage`、`unitsPerCssPixel`、`padHitArea`，以及 `game.pointer.dx` 和 `dy` 的移动方向，也都随画面转。
+- **引擎盖在游戏上的东西。** `play` 的摇杆、按钮、菜单和输入框，[`createBrowserTextInput`](text-input.md) 和 [`createBrowserTextEditor`](native-text-editing.md) 的输入框，[`createBrowserSemantics`](ui-semantics.md) 的元素，以及统计面板，都跟着转。
+- **变化通知。** 游戏转过去和转回来时，都会调用 `onScreenChange` 的监听器和 `arrange`。
+
+### 哪些不跟着转
+
+- **页面自己盖在画布上的 HTML**，包括装在 HTML 元素上的 `createTouchStick`。`play` 游戏可以用 `game.touchStick`、`game.touchButton` 和 `game.show`，它们画在游戏里。
+- **手机的键盘**，以及浏览器的菜单和对话框。它们始终按设备的拿法显示。
+- **页面自己摆放的画布**：给了 `canvas` 的 `play`，或 `fit: 'none'` 的 `createBrowserGame`。用 CSS 自己旋转这样的画布也不行，指针输入仍会拒绝被页面旋转的画布。
+- **微信小游戏的屏幕，以及 Runtime SDK 原生播放器的屏幕。** 方向由宿主决定，小游戏用[导出命令](wechat-minigame.md)的 `--orientation` 设定。在那里写这个选项不会报错，也不改变任何东西。
+- **3D。** [`play3d`](play3d.md)、`createWorld3DApp` 和 `createWorld3DOverlay` 拒绝这个选项。
+
+### 正在打字时
+
+手机弹出键盘后，竖着的窗口可能变得宽大于高。所以页面的输入框有焦点时，游戏保持原样：转着的继续转着，没转的也不转。如果这期间手机真的转了方向，输入框关闭约四分之一秒后，游戏会跟上。`iframe` 里的输入框不会被注意到。
+
+### 转过来的画布的样式
+
+为了把画面转过来，引擎除了照常写画布的尺寸和外边距，还会写画布样式里的 `transform`、`min-width` 和 `min-height`。游戏转正或结束后，这三项恢复成页面原来的值。`game.screen.left` 和 `top` 在转过来的空间里量；用鼠标、放在中间那一块里的游戏，则从元素的左上角量。
+
 ## 把盒子固定在边上
 
 `pinBox(area, box, pin)` 算出一个盒子要固定在某个区域的边上时应放在哪里：返回它的左上角，单位与两者相同。区域可以是 `plan.safe`，也可以是整个舞台 `{ x: 0, y: 0, width: plan.width, height: plan.height }`：
@@ -127,7 +172,7 @@ Play 和 World3D 原生控件报告器共用同一套变换后的裁剪几何。
 node vendor/egret.mjs verify --screens --play test/play.mjs --out screen-route
 ```
 
-脚本的默认异步函数拿到与单窗口验证相同的 player：`tap`、`drag`、`key`、`look`、`until`、`read`、`expect`、`sounds`、`warnings` 和 `picture`。脚本模块加载一次，函数在每种指定屏幕的全新浏览器上下文中各运行一次，不先盲打；一种屏幕产生的存档不会带到下一种。将脚本自身的状态留在函数内部。视口和 insets 由屏幕配置决定，忽略脚本导出的 `viewport`；截图检查时如果视口被改动，就报错。可选的 `stage` 导出与单窗口验证一样，将坐标映射到最大的一块画布；没有该导出时，坐标是相对于该画布的 CSS 像素。对于随屏幕移动的控件，点击前先读实际位置（见 `examples/screen-check/play.mjs`）。即使设备像素比很高，`look` 也按 CSS 像素取色。
+脚本的默认异步函数拿到与单窗口验证相同的 player：`tap`、`drag`、`key`、`look`、`until`、`read`、`expect`、`sounds`、`warnings` 和 `picture`。脚本模块加载一次，函数在每种指定屏幕的全新浏览器上下文中各运行一次，不先盲打；一种屏幕产生的存档不会带到下一种。将脚本自身的状态留在函数内部。视口和 insets 由屏幕配置决定，忽略脚本导出的 `viewport`；截图检查时如果视口被改动，就报错。可选的 `stage` 导出与单窗口验证一样，将坐标映射到最大的一块画布；没有该导出时，坐标是相对于该画布的 CSS 像素。引擎因 [`orientation`](#只为一个方向做的游戏) 把游戏转过来时，`stage` 的坐标跟着转，CSS 像素坐标不转。对于随屏幕移动的控件，点击前先读实际位置（见 `examples/screen-check/play.mjs`）。即使设备像素比很高，`look` 也按 CSS 像素取色。
 
 在每个稳定的界面状态使用例如 `await player.checkpoint('rules')`。每个检查点写出带红色遮挡区的截图并执行相同的屏幕检查。引擎如果已经提供过控件位置，检查点和终态截图会等待下一次位置报告（最长五秒，游戏模拟暂停时也适用）。未收到新报告时，`controlsFresh` 会报错，不用过时的几何进行检查；从未报告控件的游戏则仍然没有控件位置检查。名称必须是唯一、非空且不含控制字符的字符串。改变界面前应等待这次调用结束。最后仍按原来的方式写出终态截图。`report.json` 中每种屏幕都保留终态检查和 `played` 结果（脚本图片、检查点名称以及失败时的诊断）；有序的 `checkpoints` 各有自己的检查结果和截图路径。`controlReceipt` 说明位置报告是最新的、缺失的还是未经确认的。检查点文件在各自的屏幕子目录内编号，与 `player.picture` 文件分开；重复的图片路径会被拒绝。即使终态通过，只要某个检查点有错误或脚本失败，该屏幕仍然失败，后续屏幕也会继续运行。与普通的 `verify --play` 一样，脚本是受信任的本地 JavaScript，浏览器中的外部请求仍被拒绝。player 的点按与拖动是鼠标输入；专门的触控脚本可在触屏配置上使用 `player.page.touchscreen`。两者都不等同于实体触控或真机测试。
 
@@ -157,7 +202,13 @@ export default async function prepare(player, screen) {
   - 540 × 960 时换成竖版尺寸；
   - 在页面上点击，能点中 `arrange` 摆在安全区里的按钮。
 - 同一浏览器屏幕适配用例另将嵌入的 200 × 100 设计区域缩小再放大，CSS 缩放比依次为 2 → 0.9 → 3。`arrange` 保持按钮为 44 CSS 像素，安全区及设计区域不变，两次实际变化分别通知一次，最后的鼠标点击命中按钮。
-- `tests/native/wechat-minigame.test.mjs` 检查适配器把微信的安全区作为页面的 insets 报告。
+- `tests/native/wechat-minigame.test.mjs` 检查适配器把微信的安全区作为页面的 insets 报告，还检查在小游戏里写了 `orientation` 的游戏与没写时显示得一样。
+- `tests/web/browser-game.test.mjs`（BG28 到 BG40）在 Node 里检查 `orientation`，用一个按引擎所写的 CSS 摆放画布的页面替身：
+  - 横屏和竖屏游戏配每一种 `fit`，分别转过来显示，以及在鼠标旁放进中间那一块；
+  - 手指、鼠标、触控笔和悬停在四角与中间的位置，以及 `play` 的摇杆和按钮；
+  - 安全区，手机转过去再转回来，以及正在打字的情况；
+  - 写 `'any'` 的游戏，写出和读到的内容与不写这个选项时完全相同。
+- `examples/play/verify-orientation.mjs` 在无头 Edge 里检查，WebGL2 和 WebGPU 都跑。窗口是带模拟触摸的 390 × 844 和 844 × 390，一个 CSS 像素对应两个和三个设备像素，以及用鼠标的 1440 × 900 和 600 × 900。每次都在看到目标的位置按下五个目标。在模拟的手机上，还会拖动，使用摇杆、按钮和输入框，去掉键盘占用的高度，并把窗口来回转两次。这些手机的刘海和底部横条，一半来自浏览器自己的 `safe-area-inset` 值，另一半来自 `__egretAgent.insets`。`createBrowserTextEditor` 的输入框也在转过来的画布上打开并打字。把转过来的画面再转回去，与没转的画面相比，不同的像素不到 1%，清晰度相同。
 - SCR06 和 SCR07 对照白鹭 5 的算法检查四种 fixed 模式，覆盖比设计更高和更宽的空间；还检查整数倍缩放，包括一个 CSS 像素对应两个设备像素的页面。
 - 浏览器屏幕适配用例还在一个会改变大小的元素里运行 `'fixedWidth'` 和 `'fixedHeight'`：
   - 800 × 800 的元素显示 400 × 300 设计中的 400 × 400 个单位；
@@ -178,6 +229,8 @@ export default async function prepare(player, screen) {
   - 按 `stageHeight` 画的横条贴到窗口最底一行。
 
   这次运行记录在加入这些模式的 PR 里。
+
+写了 `orientation` 的游戏还没有在真手机上运行过，也没有用手机自己的键盘、Safari 或 Firefox 试过。
 
 上述原软件渲染测试没有覆盖带刘海的实体手机、Safari 或微信本身。这些运行中页面自己的 insets 始终为 0，刘海是用 `insets` 或 `__egretAgent.insets` 给出的。`wholeScale` 在浏览器里只在一个 CSS 像素对应一个设备像素时检查过，两个设备像素的情况只在 Node 里检查过。
 

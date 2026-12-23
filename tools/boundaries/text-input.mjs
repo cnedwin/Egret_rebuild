@@ -4,7 +4,8 @@ import { files, mouseExports, mouseSame, root, uiGraphEdges, uiRead } from './co
 import { m15ClauseKey } from './named-imports.mjs';
 import { textEntries } from './text.mjs';
 // Platform text entry: a browser-only implementation, also used by the opt-in Play view editor.
-// Its implementation depends on nothing of the engine but the error type; no other entry may use it.
+// Its implementation depends on nothing of the engine but the error type and the module that says how the engine
+// shows the canvas, so that the field turns with it; no other entry may use it.
 const textInputTypes = [
   'BrowserTextInput',
   'BrowserTextInputOptions',
@@ -33,8 +34,8 @@ for (const [label, values, stem] of textEntries) {
       throw new Error('Text input: leaked to default/other entry: ' + label + '/' + name);
 }
 const textInputImports = {
-  'web/text/BrowserTextInput.ts': ['@egret/runtime'],
-  'dist/web/text/BrowserTextInput.js': ['@egret/runtime'],
+  'web/text/BrowserTextInput.ts': ['@egret/runtime', '../shared/canvasTurn.js'],
+  'dist/web/text/BrowserTextInput.js': ['@egret/runtime', '../shared/canvasTurn.js'],
   'dist/web/text/BrowserTextInput.d.ts': [],
   'web/textInput.ts': ['./text/BrowserTextInput.js', './text/BrowserTextInput.js'],
   'dist/web/textInput.js': ['./text/BrowserTextInput.js'],
