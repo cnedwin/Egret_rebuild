@@ -473,6 +473,12 @@ export function controlPage({ seed, epoch, storage, online }) {
     get now() {
       return now;
     },
+    /** Before the window gets another size: `resized` settles once the page has heard of it. */
+    expectResize() {
+      window.__compare.resized = new Promise(resolve =>
+        window.addEventListener('resize', () => resolve(), { once: true })
+      );
+    },
     /** Waits until the browser shows what was last drawn. */
     async settle() {
       await window.egret7?.flush?.();

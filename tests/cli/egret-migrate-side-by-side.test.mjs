@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+// Ports a small game written for this test and compares it with the original in a real browser. The repository holds no
+// Egret 5 file, so this runs where EGRET_LEGACY_MODULES names a folder of Egret 5.1 to 5.4 modules. It also needs the
+// Egret 7 bundle, TypeScript 5, esbuild, Playwright and a Chromium browser.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { comparePort } from '../../tools/egret-migrate/compare.mjs';
+import { portProject } from '../../tools/egret-migrate/port.mjs';
+
+const needed = [
+  'EGRET_LEGACY_MODULES',
+  'EGRET_MIGRATE_ENGINE',
+  'EGRET_MIGRATE_TYPESCRIPT',
+  'EGRET_MIGRATE_ESBUILD',
+  'EGRET_MIGRATE_PLAYWRIGHT'
+].filter(name => !process.env[name]);
+const skip = needed.length > 0 && `Set ${needed.join(', ')}.`;
+
+const game = `
+class Main extends egret.DisplayObjectContainer {
+  public taps: number = 0;
+  public button: egret.Sprite = new egret.Sprite();
+  private wheel: egret.Shape = new egret.Shape();
+
+  public constructor() {
+    super();
+    this.addEventListener(egret.Event.ADDED_TO_STAGE, this.build, this);
+  }
+
+  private box(color: number, width: number, height: number, round: number = 0): egret.Shape {
+    const shape = new egret.Shape();
+    shape.graphics.lineStyle(3, 0x20364a);
+    shape.graphics.beginFill(color, 0.9);
+    shape.graphics.drawRoundRect(2, 2, width - 4, height - 4, round, round);
+    shape.graphics.endFill();
+    return shape;
+  }
+
+  private build(): void {
+    (window as any).game = this;
+    const { stageWidth, stageHeight } = this.stage;
+    const sky = new egret.Shape(), slope = new egret.Matrix();
+    slope.createGradientBox(stageWidth, 900, Math.PI / 2, 0, 0);
+    sky.graphics.beginGradientFill(egret.GradientType.LINEAR, [0x9fd8f2, 0xfdf3d8], [1, 1], [0, 255], slope);
+    sky.graphics.drawRect(0, 0, stageWidth, stageHeight);
+    this.addChild(sky);
+
+    // One tile, drawn once into a texture: as it is, stretched by nine parts, repeated, and turned.
+    const stamp = new egret.Sprite();
+    stamp.addChild(this.box(0xf2b544, 48, 48, 16));
+    const tile = new egret.RenderTexture();
+    tile.drawToTexture(stamp, new egret.Rectangle(0, 0, 48, 48));
+    const panel = new egret.Bitmap(tile);
+    panel.scale9Grid = new egret.Rectangle(16, 16, 16, 16);
+    panel.x = 30.5; panel.y = 40; panel.width = 300; panel.height = 130;
+    const floor = new egret.Bitmap(tile);
+    floor.fillMode = egret.BitmapFillMode.REPEAT;
+    floor.x = 350; floor.y = 40; floor.width = 250; floor.height = 130;
+    this.addChild(panel); this.addChild(floor);
+
+    const { graphics } = this.wheel;
+    for (let i = 0; i < 6; i++) {
+      graphics.beginFill([0xe4572e, 0x2e86ab, 0x3bb273][i % 3]);
+      graphics.moveTo(0, 0);
+      graphics.drawArc(0, 0, 70, i * Math.PI / 3, (i + 1) * Math.PI / 3);
+      graphics.endFill();
+    }
+    this.wheel.x = 130; this.wheel.y = 280;
+    this.addChild(this.wheel);
+
+    const cut = new egret.Sprite(), hole = new egret.Shape();
+    for (let i = 0; i < 5; i++) { const bar = this.box(0x7b5ea7, 130, 22); bar.y = i * 28; bar.skewX = 12; cut.addChild(bar); }
+    hole.graphics.beginFill(0); hole.graphics.drawCircle(60, 66, 58); hole.graphics.endFill();
+    cut.addChild(hole); cut.mask = hole; cut.x = 250; cut.y = 214;
+    this.addChild(cut);
+
+    const window_ = new egret.Sprite();
+    for (let i = 0; i < 8; i++) { const dot = this.box(0xffffff, 40, 40, 40); dot.x = i * 26; dot.y = (i % 2) * 18; dot.blendMode = i % 2 ? egret.BlendMode.ADD : egret.BlendMode.NORMAL; dot.alpha = 0.7; window_.addChild(dot); }
+    window_.scrollRect = new egret.Rectangle(10, 4, 150, 46); window_.x = 420; window_.y = 230;
+    this.addChild(window_);
+
+    const badge = this.box(0xe4572e, 90, 60, 20);
+    badge.x = 440; badge.y = 310;
+    badge.filters = [new egret.DropShadowFilter(6, 45, 0x000000, 0.5, 6, 6, 1)];
+    this.addChild(badge);
+
+    const words = new egret.TextField();
+    words.x = 30; words.y = 390; words.width = 560; words.size = 26; words.lineSpacing = 8; words.textColor = 0x20364a;
+    words.textFlow = [{ text: 'Same tile, ' }, { text: 'three ways', style: { textColor: 0xe4572e, bold: true } }, { text: ' - and a line that is long enough to wrap at the edge of its box.' }];
+    this.addChild(words);
+    const title = new egret.TextField();
+    title.text = 'KITE No. 7'; title.size = 44; title.bold = true; title.stroke = 4; title.strokeColor = 0x20364a; title.x = 330; title.y = 470;
+    this.addChild(title);
+
+    this.button.addChild(this.box(0x3bb273, 200, 80, 24));
+    const count = new egret.TextField();
+    count.width = 200; count.height = 80; count.size = 30; count.text = 'tap';
+    count.textAlign = egret.HorizontalAlign.CENTER; count.verticalAlign = egret.VerticalAlign.MIDDLE;
+    this.button.addChild(count);
+    this.button.x = 60; this.button.y = 500; this.button.touchEnabled = true;
+    this.button.addEventListener(egret.TouchEvent.TOUCH_TAP, () => {
+      this.taps++;
+      count.text = 'taps: ' + this.taps;
+      egret.Tween.removeTweens(this.wheel);
+      egret.Tween.get(this.wheel).to({ rotation: this.wheel.rotation + 97 }, 600, egret.Ease.backOut);
+    }, this);
+    this.addChild(this.button);
+    this.addEventListener(egret.Event.ENTER_FRAME, () => { floor.rotation = Math.sin(this.wheel.rotation / 40) * 4; }, this);
+  }
+}
+`;
+
+/** Both sides do this. The page turns from upright to wide in between, and the button must still answer. */
+const steps = `export default async player => {
+  await player.step(30);
+  await player.shot('start');
+  await player.press(() => window.game.button);
+  for (const frame of [4, 9, 16]) {
+    await player.step(frame);
+    await player.shot('turning ' + frame);
+  }
+  await player.step(60);
+  await player.resize(800, 720);
+  await player.step(30);
+  await player.shot('wide');
+  await player.press(() => window.game.button);
+  await player.step(50);
+  await player.shot('after the second tap');
+  await player.state('taps', () => window.game.taps);
+};
+`;
+
+function project(dir) {
+  const write = (key, data) => {
+    const file = path.join(dir, 'kite', key);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
+  };
+  write('egretProperties.json', { engineVersion: '5.3.10', modules: [{ name: 'egret' }, { name: 'tween' }] });
+  write('tsconfig.json', { compilerOptions: { target: 'es5', outDir: 'bin-debug' }, include: ['src', 'libs'] });
+  write(
+    'index.html',
+    `<!DOCTYPE html>
+<html><head><style>html, body { margin: 0; height: 100%; background: #333; overflow: hidden; }</style></head><body>
+<div style="width: 100%; height: 100%" class="egret-player" data-entry-class="Main" data-orientation="auto"
+  data-scale-mode="fixedWidth" data-frame-rate="60" data-content-width="640" data-content-height="640"></div>
+<script>
+  var loadScript = function (list, done) {
+    if (list.length === 0) return done();
+    var s = document.createElement('script');
+    s.src = list.shift(); s.async = false;
+    s.addEventListener('load', function () { s.parentNode.removeChild(s); loadScript(list, done); });
+    document.body.appendChild(s);
+  };
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', './manifest.json?v=' + Math.random(), true);
+  xhr.addEventListener('load', function () {
+    var manifest = JSON.parse(xhr.response);
+    loadScript(manifest.initial.concat(manifest.game), function () { egret.runEgret({ renderMode: 'webgl', audioType: 0 }); });
+  });
+  xhr.send(null);
+</script></body></html>
+`
+  );
+  write('manifest.json', {
+    initial: ['egret/egret', 'egret/egret.web', 'tween/tween'].map(key => `libs/modules/${key}.js`),
+    game: ['bin-debug/Main.js']
+  });
+  write('src/Main.ts', game);
+  return path.join(dir, 'kite');
+}
+
+test('a ported game looks and answers as the original, also where the classic renderer shows it', { skip }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-kite-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ported = path.join(dir, 'ported');
+  await portProject({ source: project(dir), out: ported, classicModules: process.env.EGRET_LEGACY_MODULES });
+  fs.writeFileSync(path.join(dir, 'steps.mjs'), steps);
+  const compare = (name, more) =>
+    comparePort({
+      ported,
+      out: path.join(dir, name),
+      steps: path.join(dir, 'steps.mjs'),
+      view: '400x800',
+      density: 2,
+      ...more
+    });
+  for (const raster of ['gpu', 'cpu']) {
+    const found = await compare(raster, { raster });
+    assert.ok(['same', 'close'].includes(found.status), JSON.stringify({ ...found, sounds: undefined }, null, 1));
+    assert.equal(found.pictures.same + found.pictures.close, 6);
+    assert.equal(found.renderer.covered, 0);
+    assert.equal(found.states.compared, 1);
+  }
+  // Without WebGL 2 the classic renderer goes on. The canvas below it still takes the input at any size.
+  fs.writeFileSync(path.join(ported, 'web/js/egret7-engine.js'), 'export {};\n');
+  const covered = await compare('covered');
+  assert.equal(covered.renderer.frames, 0);
+  assert.equal(covered.pictures.covered, 6, JSON.stringify(covered.pictures));
+  assert.deepEqual(covered.states.different, []);
+});

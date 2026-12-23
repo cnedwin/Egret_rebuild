@@ -148,11 +148,14 @@ async function openSide(browser, name, { root, classic, view, density, language,
   });
   await page.addInitScript(controlPage, control);
   const devtools = await context.newCDPSession(page);
+  let screen = view;
   // The browser takes a picture in the pixels of the screen only for a session that names the screen.
-  await devtools.send('Emulation.setDeviceMetricsOverride', { ...view, deviceScaleFactor: density, mobile: false });
+  const nameScreen = () =>
+    devtools.send('Emulation.setDeviceMetricsOverride', { ...screen, deviceScaleFactor: density, mobile: false });
+  await nameScreen();
   const isWhole = png =>
-    Math.abs(png.readUInt32BE(16) - view.width * density) <= 1 &&
-    Math.abs(png.readUInt32BE(20) - view.height * density) <= 1;
+    Math.abs(png.readUInt32BE(16) - screen.width * density) <= 1 &&
+    Math.abs(png.readUInt32BE(20) - screen.height * density) <= 1;
   await page.goto(server.url + query, { waitUntil: 'load' });
   Object.assign(side, {
     async step(frames = 1) {
@@ -195,6 +198,15 @@ async function openSide(browser, name, { root, classic, view, density, language,
     async press(find, frames) {
       const { x, y } = await page.evaluate(centerOf, String(find));
       await side.tap(x, y, frames);
+    },
+    /** Gives the window another size, as when a phone is turned. A page hears of it in real time, so this waits. */
+    async resize(width, height) {
+      if (width === screen.width && height === screen.height) return;
+      screen = { width, height };
+      await page.evaluate(() => window.__compare.expectResize());
+      await page.setViewportSize(screen);
+      await nameScreen();
+      await page.evaluate(() => window.__compare.resized);
     },
     async part(label, run) {
       try {
