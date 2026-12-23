@@ -123,6 +123,12 @@ const SITES = [
     MKDTEMP + ', checked by its name'
   ],
   [
+    'tools/egret-migrate/port.mjs',
+    'fs.rmSync(stage, { recursive: true, force: true });',
+    'temporary',
+    MKDTEMP + ' beside the output, after a failure; a finished port is renamed to the output'
+  ],
+  [
     'tools/lib/owned-files.mjs',
     'fs.rmSync(temporary, { force: true });',
     'temporary',
