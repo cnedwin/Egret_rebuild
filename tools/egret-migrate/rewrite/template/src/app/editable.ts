@@ -35,6 +35,7 @@ export function letWingEdit(wing: WingContext, view: SkinBox, parts: Readonly<Re
   void Promise.resolve().then(() => {
     if (view.isDisposed) return;
     for (const [part, name] of found) {
+      if ('isDisposed' in part && part.isDisposed) continue;
       // The editor of Wing 1.7.0 shows plain words only, and fails on a list of runs.
       if ('text' in part && Array.isArray(part.text)) continue;
       wing.tag(part, { id: `${screen}-${name}`, label: name, role: 'ui', kind: kindOf(part) });

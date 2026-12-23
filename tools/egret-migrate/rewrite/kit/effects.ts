@@ -224,9 +224,12 @@ export function photograph(game: PlayGame, node: DisplayObject, shot: Shot): Pro
   taken = photo.catch(() => undefined);
   return photo;
 }
-const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, anchorOffsetX: 0, anchorOffsetY: 0 };
+/** How a node is taken, wherever it stands and also while it is hidden or faded. */
+const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, anchorOffsetX: 0, anchorOffsetY: 0, alpha: 1, visible: true };
 async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
-  const { x = 0, y = 0, width, height, density = densityOf(game) } = shot,
+  // Asked first in any case: it may draw a frame, and two more are drawn after each wait.
+  const screen = densityOf(game),
+    { x = 0, y = 0, width, height, density = screen } = shot,
     { browser, canvas } = game,
     { stage, loop, host } = browser,
     running = loop.state === 'running',
@@ -240,29 +243,31 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
     for (let down = 0; down < photo.height; down += canvas.height)
       for (let across = 0; across < photo.width; across += canvas.width) {
         await host.whenIdle();
+        if (node.isDisposed) throw new Error('What was to be photographed has been disposed of.');
         const home = node.parent,
           index = home?.getChildIndex(node) ?? 0,
-          was = Object.fromEntries(Object.keys(UNMOVED).map(key => [key, node[key as keyof typeof UNMOVED]])),
+          // A part of an interface forgets its sides as it is moved, so its `spot` is given back after the rest.
+          was = Object.fromEntries([...Object.keys(UNMOVED), 'spot'].filter(key => key in node).map(key => [key, node[key as keyof typeof UNMOVED]])),
           others = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)),
           shown = others.map(other => other.visible),
           holder = new Sprite();
         try {
-          others.forEach(other => (other.visible = false));
-          holder.scaleX = holder.scaleY = density / densityOf(game);
-          holder.x = -x * holder.scaleX - across / densityOf(game);
-          holder.y = -y * holder.scaleY - down / densityOf(game);
+          holder.scaleX = holder.scaleY = density / screen;
+          holder.x = -x * holder.scaleX - across / screen;
+          holder.y = -y * holder.scaleY - down / screen;
           stage.addChild(holder);
           holder.addChild(node);
+          others.forEach(other => (other.visible = false));
           Object.assign(node, UNMOVED);
           const drawn = browser.drawFrame({ ...browser.frame, clearAlpha: 0 });
           if (drawn === undefined) throw new Error('A photograph can show no more than 64 images.');
           pen.drawImage(canvas, across, down);
         } finally {
+          others.forEach((other, i) => (other.visible = shown[i]!));
           Object.assign(node, was);
           if (home) home.addChildAt(node, index);
-          else holder.removeChild(node);
+          else if (node.parent) holder.removeChild(node);
           holder.dispose();
-          others.forEach((other, i) => (other.visible = shown[i]!));
           // In `setup` the player sees nothing yet, so what is half made stays unseen.
           if (running || game.time > 0) browser.drawFrame(browser.frame);
           else drawBlank(game);

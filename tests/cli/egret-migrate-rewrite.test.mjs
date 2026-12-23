@@ -17,6 +17,7 @@ import {
   STUDIO_ENTRIES,
   workspaceModules
 } from '../../tools/pack-single-file.mjs';
+import { host } from '../helpers/engine.mjs';
 
 const compiler = process.env.EGRET_MIGRATE_TYPESCRIPT;
 const compiles = { skip: !compiler && 'Set EGRET_MIGRATE_TYPESCRIPT to a TypeScript 5 package.' };
@@ -450,7 +451,9 @@ test('the plan says what is written anew and in which order, and what will look 
   const { read } = await stall(),
     plan = read('design.md');
   assert.match(plan, /^# Lantern Stall: from Egret 5\.4\.1 to Egret 7$/m);
-  assert.match(plan, /^## What is written anew: 4 files, 5 things$/m);
+  // What the kept files do is not written anew, and a file may ask for one that comes after it.
+  assert.match(plan, /^## What is written anew: 4 files, 3 things$/m);
+  assert.match(plan, /^In this order, a file stands on those above it as far as the original lets it: /m);
   const rows = [...plan.matchAll(/^\| `src\/(\w+)\.ts` \| (\w+) \| (\d+) \| (.*) \|$/gm)].map(([, file, , things]) => [
     file,
     Number(things)
@@ -979,4 +982,239 @@ test('a folder that is there already is left alone, and what cannot be begun fro
     code: 'REWRITE_TYPESCRIPT'
   });
   assert.equal(fs.existsSync(away), false);
+});
+
+let kits;
+/** The kit that every new project is given, on the engine of this repository. */
+const kit = () =>
+  (kits ??= (async () => {
+    const modules = workspaceModules(root),
+      entries = ['@egret/engine', '@egret/engine/bitmapfont'].map(name => pathToFileURL(modules.get(name)).href),
+      dir = folder({
+        'node_modules/@egret/2d/package.json': { type: 'module', exports: './index.js' },
+        'node_modules/@egret/2d/index.js': entries.map(file => `export * from '${file}';\n`).join('')
+      }),
+      load = file => import(pathToFileURL(path.join(dir, file)).href);
+    fs.cpSync(path.join(root, 'tools/egret-migrate/rewrite/kit'), path.join(dir, 'kit'), { recursive: true });
+    const [egret, ...files] = await Promise.all(
+      ['node_modules/@egret/2d/index.js', 'kit/motion.ts', 'kit/picture.ts', 'kit/effects.ts'].map(load)
+    );
+    return Object.assign({ egret }, ...files);
+  })());
+/** A game that has a stage and a clock and little else: `frames(10)` lets half a second pass. */
+async function kitGame(t) {
+  const { egret } = await kit(),
+    engine = await egret.createEngine({ host: host().adapter }),
+    scope = engine.createScope(),
+    { assets, stage } = engine,
+    images = egret.createAssetType('image', egret.isTexture),
+    paper = () => egret.createImageData2D({ width: 40, height: 10, pixels: new Uint8Array(1600).fill(255) }),
+    add = (parent, name) => Object.assign(parent.addChild(new egret.Sprite()), { name }),
+    game = {
+      ...{ engine, scope, ui: add(stage, 'ui') },
+      ...{ browser: { stage, loadTexture: file => assets.acquire(egret.createAssetRef(images, file)) } },
+      get time() {
+        return engine.clock.elapsedSeconds;
+      }
+    };
+  t.after(async () => {
+    scope.dispose();
+    await engine.dispose();
+  });
+  assets.register(images, { load: async () => egret.createTexture(paper()), dispose: texture => texture.dispose() });
+  let at = 0;
+  const frames = count => {
+    for (let i = 0; i < count; i++) engine.advanceTime((at += 1 / 20));
+  };
+  engine.advanceTime(0);
+  return { egret, game, stage, frames, add };
+}
+/** That game on a page that notes what is seen: the names of what the last frame showed, and those on each photograph. */
+async function kitPage(t) {
+  const made = await kitGame(t),
+    { game, stage } = made,
+    canvas = { width: 40, height: 40, seen: [] },
+    seenOf = (node, over = 1) => {
+      const alpha = node.visible ? node.alpha * over : 0,
+        inner = Array.from({ length: node.numChildren }, (_, i) => node.getChildAt(i));
+      return alpha > 0 ? [node.name, ...inner.flatMap(one => seenOf(one, alpha))].filter(Boolean) : [];
+    },
+    createElement = () => {
+      const photo = { seen: [] };
+      return Object.assign(photo, { getContext: () => ({ drawImage: ({ seen }) => photo.seen.push(...seen) }) });
+    },
+    page = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let frames = 0,
+    waiting = 0;
+  Object.assign(game, { canvas });
+  Object.assign(game.browser, {
+    ...{ frame: { width: 40, height: 40 }, loop: { state: 'stopped', stop() {}, start() {} } },
+    ...{ host: { whenIdle: async () => void (waiting = 0) } },
+    getStartupTiming: () => ({ firstSubmitMs: frames || undefined }),
+    drawFrame() {
+      // A card takes two frames that it has not drawn yet, and no third one.
+      if (++waiting > 2) throw new Error('The card is busy.');
+      frames++;
+      canvas.seen = seenOf(stage);
+      return {};
+    }
+  });
+  t.after(() => (page ? Object.defineProperty(globalThis, 'document', page) : delete globalThis.document));
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement } });
+  // While the game is set up, nobody sees anything yet.
+  made.frames(1);
+  return made;
+}
+
+test('a timer without a count, or with a count of 0, does not end, as in Egret 5', async t => {
+  const { repeat } = await kit(),
+    { game, frames } = await kitGame(t),
+    calls = [undefined, 0, 3].map(times => {
+      const heard = [];
+      repeat(game, { seconds: 0.05, times, call: count => heard.push(count) });
+      return heard;
+    });
+  frames(10);
+  assert.deepEqual(
+    calls.map(heard => heard.length),
+    [10, 10, 3]
+  );
+});
+
+test('a clip that is not told how often plays as often as it was told before, and else once, as in Egret 5', async t => {
+  const { clip } = await kit(),
+    { game, frames } = await kitGame(t),
+    part = x => ({ x, y: 0, w: 10, h: 10 }),
+    file = {
+      mc: { boom: { frameRate: 20, frames: ['a', 'b'].map(res => ({ res })) } },
+      res: { a: part(0), b: part(10) }
+    },
+    art = await game.browser.loadTexture('boom.png'),
+    heard = [],
+    boom = clip(game, { file, name: 'boom', art, onEnd: () => heard.push('end'), onLap: () => heard.push('lap') }),
+    played = (...given) => {
+      heard.length = 0;
+      boom.play(...given);
+      frames(6);
+      return heard.join(' ');
+    };
+  assert.deepEqual([played(), played(1), played(1, 2)], ['end', 'end', 'lap end']);
+  // What goes round for ever still does after it was halted.
+  assert.deepEqual([played(1, -1), (boom.stop(), played())], ['lap lap lap', 'lap lap lap']);
+});
+
+test('a thing that is removed while its motion moves it is left alone from then on, and the game goes on', async t => {
+  const { move } = await kit(),
+    { game, stage, frames, add } = await kitGame(t),
+    [lamp, moth] = ['lamp', 'moth'].map(name => add(stage, name)),
+    seen = [];
+  move(game, moth, [{ to: { x: 50 }, seconds: 0.25 }]);
+  move(game, lamp, [{ to: { x: 100 }, seconds: 0.1 }, { set: { alpha: 0.5 } }, { call: () => seen.push('late') }], {
+    onChange: () => {
+      seen.push(lamp.x);
+      if (lamp.x === 100) lamp.dispose();
+    }
+  });
+  frames(5);
+  assert.deepEqual([seen, moth.x], [[50, 100], 50]);
+});
+
+test('pictures that are loaded twice at a time, or called by their addresses, are all there', async t => {
+  const { loadPictures } = await kit(),
+    { game } = await kitGame(t),
+    files = { lamp: 'lamp.png', oil: 'oil.png' },
+    loaded = await Promise.all([files, files, { 'moth.png': 'moth.png' }].map(set => loadPictures(game, set)));
+  assert.deepEqual(
+    loaded.map(art => Object.entries(art).map(([name, { value }]) => [name, value.width, value.height])),
+    [
+      [
+        ['lamp', 40, 10],
+        ['oil', 40, 10]
+      ],
+      [
+        ['lamp', 40, 10],
+        ['oil', 40, 10]
+      ],
+      [['moth.png', 40, 10]]
+    ]
+  );
+});
+
+test('a photograph shows what it is asked for, also a whole layer, and what is hidden or faded', async t => {
+  const { photograph } = await kit(),
+    { game, add } = await kitPage(t),
+    box = add(game.ui, 'box'),
+    take = async node => (await photograph(game, node, { width: 10, height: 10 })).seen;
+  add(box, 'lamp');
+  add(game.ui, 'sign');
+  assert.deepEqual(await take(box), ['box', 'lamp']);
+  assert.deepEqual(await take(game.ui), ['ui', 'box', 'lamp', 'sign']);
+  box.alpha = 0;
+  assert.deepEqual(await take(box), ['box', 'lamp']);
+  Object.assign(box, { alpha: 0.5, visible: false });
+  assert.deepEqual(await take(box), ['box', 'lamp']);
+  // The player sees nothing of that: what was hidden is so again.
+  assert.deepEqual([box.alpha, box.visible, game.canvas.seen], [0.5, false, ['ui', 'sign']]);
+});
+
+test('a photograph with a density of its own may be the first thing that a game draws', async t => {
+  const { photograph } = await kit(),
+    { game, add } = await kitPage(t),
+    lamp = add(game.ui, 'lamp');
+  assert.deepEqual((await photograph(game, lamp, { width: 10, height: 10, density: 2 })).seen, ['lamp']);
+});
+
+test('what is removed before its photograph is taken leaves the screen as it was', async t => {
+  const { photograph } = await kit(),
+    { game, stage, add } = await kitPage(t),
+    lamp = add(game.ui, 'lamp'),
+    photo = photograph(game, lamp, { width: 10, height: 10 });
+  add(stage, 'sky');
+  lamp.dispose();
+  await assert.rejects(photo);
+  // The stage itself cannot be taken, and is left as it was too.
+  await assert.rejects(photograph(game, stage, { width: 10, height: 10 }));
+  game.browser.drawFrame();
+  assert.deepEqual(game.canvas.seen, ['ui', 'sky']);
+});
+
+test('a part of an interface keeps to its box after a photograph', async t => {
+  const { photograph } = await kit(),
+    { egret, game } = await kitPage(t);
+  /** As the parts of `createSkinUi`, it forgets how it stood in its box when it is told where it stands. */
+  class Part extends egret.Sprite {
+    spot = { centerX: 0 };
+    get x() {
+      return super.x;
+    }
+    set x(x) {
+      super.x = x;
+      this.spot = { x };
+    }
+  }
+  const part = game.ui.addChild(new Part());
+  await photograph(game, part, { width: 10, height: 10 });
+  assert.deepEqual(part.spot, { centerX: 0 });
+});
+
+test('what was changed in the editor reaches the parts of a view also when the code has removed one of them', async t => {
+  const { game, add } = await kitGame(t),
+    { letWingEdit } = await import('../../tools/egret-migrate/rewrite/template/src/app/editable.ts'),
+    view = add(game.ui, 'Shop'),
+    parts = Object.fromEntries(['banner', 'coins', 'btnClose'].map(name => [name, add(view, name)])),
+    changed = [];
+  letWingEdit(
+    {
+      // It writes what was changed on the part, which a part that is gone refuses.
+      tag(part, { id }) {
+        part.x = 20;
+        changed.push(id);
+      }
+    },
+    view,
+    parts
+  );
+  parts.banner.dispose();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(changed, ['Shop-coins', 'Shop-btnClose']);
 });

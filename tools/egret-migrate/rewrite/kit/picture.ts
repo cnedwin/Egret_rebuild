@@ -43,11 +43,14 @@ export interface PictureOptions extends Look {
 
 const PAGE = 1024,
   SMALL = 256;
+let loads = 0;
 /** Loads pictures by name. Small ones share pages, because one frame may show no more than 64 images. */
 export async function loadPictures<Name extends string>(game: PlayGame, files: Readonly<Record<Name, string>>): Promise<Record<Name, Art>> {
   const names = Object.keys(files) as Name[],
     art = {} as Record<Name, Art>,
     type = createAssetType<Texture>('kit-pictures', isTexture),
+    // An id is tied to one type: two loads of the same names at a time, or a name that is an address, would clash.
+    prefix = `kit-pictures-${++loads}/`,
     parts = new Map<string, Texture>();
   await Promise.all(names.map(async name => (art[name] = await game.browser.loadTexture(files[name]))));
   const sizeOf = (name: Name): Texture => art[name].value,
@@ -81,11 +84,11 @@ export async function loadPictures<Name extends string>(game: PlayGame, files: R
     small.splice(0, places.length);
   }
   const { assets } = game.engine;
-  assets.register(type, { load: async ({ id }) => parts.get(id)!, dispose: part => part.dispose() });
+  assets.register(type, { load: async ({ id }) => parts.get(id.slice(prefix.length))!, dispose: part => part.dispose() });
   await Promise.all(
     ([...parts.keys()] as Name[]).map(async name => {
       const alone = art[name];
-      art[name] = await assets.acquire(createAssetRef(type, name));
+      art[name] = await assets.acquire(createAssetRef(type, prefix + name));
       alone.release();
     })
   );

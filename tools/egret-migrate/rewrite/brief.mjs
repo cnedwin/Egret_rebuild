@@ -60,7 +60,8 @@ export function briefText({
 }) {
   const units = ledger.units,
     count = list => list.length,
-    things = units.reduce((sum, unit) => sum + unit.does.length, 0);
+    thingsIn = source => units.reduce((sum, unit) => sum + (unit.file === source ? unit.does.length : 0), 0),
+    things = modules.reduce((sum, { source }) => sum + thingsIn(source), 0);
   const rows = inOrder(modules, units).map(({ file, place, source }) => {
     const here = units.filter(unit => unit.file === source),
       skins = [
@@ -79,7 +80,7 @@ export function briefText({
           .filter(Boolean)
           .join(', ') || '-'
       ) + (place === file ? '' : ` (\`design/original/${file}.ts\`)`),
-      here.reduce((sum, unit) => sum + unit.does.length, 0),
+      thingsIn(source),
       cell(skins.map(one => `\`${one}\``).join(', ') || '-')
     ].join(' | ')} |`;
   });
@@ -150,8 +151,8 @@ export function briefText({
     ),
     '',
     say(
-      'In this order, each file stands on those above it. A new file goes where the first column says. A control is begun there already: go on in it. What the entry did goes on in `src/main.ts`.',
-      '按这个顺序，每个文件只依赖它上面的。新文件写到第一列所说的位置；控件在那里已经起好了头，接着往里写；入口做的事接着写进 `src/main.ts`。'
+      'In this order, a file stands on those above it as far as the original lets it: some use each other, and some open a screen that comes later. A new file goes where the first column says. A control is begun there already: go on in it. What the entry did goes on in `src/main.ts`.',
+      '按这个顺序，每个文件尽量只依赖它上面的；互相引用的，和要打开后面界面的，排不出这样的先后。新文件写到第一列所说的位置；控件在那里已经起好了头，接着往里写；入口做的事接着写进 `src/main.ts`。'
     ),
     '',
     `| ${say('File', '文件')} | ${say('Classes', '类')} | ${say('Things', '件数')} | ${say('Interface', '界面')} |`,

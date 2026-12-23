@@ -253,6 +253,32 @@ test('the numbers of a motion are numbers, also where the editor wrote them as w
   );
 });
 
+test('a motion also turns switches and changes words, colours and pictures, each when its step is over', async t => {
+  const { open: make } = await open(t, [
+      exml(
+        'DuskSkin',
+        `<w:Declarations><e:TweenGroup id="aniDusk">
+<e:TweenItem target="{lamp}"><e:Set props="{{visible:false}}"/><e:To duration="300" ease="sineIn" props="{{visible:true,alpha:1,source:'lit_png'}}"/></e:TweenItem>
+<e:TweenItem target="{word}"><e:To duration="200" props="{{text:'Dusk',textColor:0xff0000}}"/></e:TweenItem>
+</e:TweenGroup></w:Declarations>
+<e:Image id="lamp" source="lamp_png"/><e:Label id="word" text="Dawn"/>`
+      )
+    ]),
+    { aniDusk } = make('DuskSkin');
+  // The engine moves numbers alone, and refuses the whole motion when something else is to take its time.
+  assert.deepEqual(
+    aniDusk.tracks.map(([, steps]) => steps),
+    [
+      [
+        { to: { visible: false } },
+        { to: { alpha: 1 }, seconds: 0.3, ease: 'sineIn' },
+        { to: { visible: true, picture: 'lit_png' } }
+      ],
+      [{ wait: 0.2 }, { to: { text: 'Dusk', color: 0xff0000 } }]
+    ]
+  );
+});
+
 test('the words that the game fills in are what `update` takes, and braces inside of words stay words', async t => {
   const { open: make } = await open(t, [
     exml(
@@ -291,6 +317,20 @@ test('a list takes its rows from the data of its owner, and a tab bar turns the 
   const items = [{ name: 'Dusk' }];
   update({ rows: items });
   assert.equal(rows.items, items);
+});
+
+test('rows that a skin holds without what they are to show, as the editor leaves them, are left out and told', async t => {
+  const list = (id, ...rows) =>
+      `<e:List id="${id}" itemRendererSkinName="LineSkin"><e:ArrayCollection><e:Array>${rows
+        .map(row => `<e:Object ${row}/>`)
+        .join('')}</e:Array></e:ArrayCollection></e:List>`,
+    { views, open: make } = await open(t, [
+      exml('BookSkin', list('blank', 'null=""', 'null=""') + list('rows', 'name="Dawn"', 'cost="3"')),
+      exml('LineSkin', '<e:Label text="{data.name}"/>')
+    ]),
+    { blank, rows } = make('BookSkin');
+  assert.deepEqual([blank.items, rows.items], [undefined, [{ name: 'Dawn' }]]);
+  assert.equal(views.problems.filter(one => /lack what a row shows \(name\)/.test(one.text)).length, 2);
 });
 
 test('a clear sheet that catches touches still catches them', async t => {
@@ -401,6 +441,26 @@ test('names that would hide each other are told apart, and every part is still f
   assert.equal(new Set(views.files.map(one => one.path)).size, 4);
   assert.deepEqual(textsOf('AllSkin'), ['gone', 'inner', 'lamps.RowSkin', 'oil.RowSkin', 'shown']);
   assert.deepEqual(textsOf('SignSkin'), ['plain']);
+});
+
+test('a control works with its own words and pictures, also where another part has their names', async t => {
+  const { open: make } = await open(
+      t,
+      [
+        exml(
+          'BadgeSkin',
+          `<e:Rect id="icon"/><e:Image id="iconDisplay"/>
+<e:Label id="label" text="NEW"/><e:Label id="labelDisplay" size="20"/>`,
+          'states="up,down"'
+        ),
+        exml('OilSkin', '<e:Rect id="fill"/><e:Image id="thumb" source="oil_png"/>')
+      ],
+      worn({ BadgeSkin: 'Button', OilSkin: 'ProgressBar' })
+    ),
+    { icon, icon2, label, label2 } = make('BadgeSkin'),
+    { fill, fill2 } = make('OilSkin');
+  assert.deepEqual([icon.kind, icon2.kind, label.size, label2.text], ['picture', 'shape', 20, 'NEW']);
+  assert.deepEqual([fill.picture, fill2.kind], ['oil_png', 'shape']);
 });
 
 /** The controls of a game as `study` lists them. */
@@ -557,7 +617,8 @@ class LampRow extends eui.ItemRenderer {
       file = path.join(dir, 'src/Stall.ts'),
       program = ts.createProgram([file, path.join(dir, 'eui.d.ts')], { noEmit: true, types: [], target: 1 }),
       glow = id =>
-        `<e:TweenGroup id="${id}"><e:TweenItem target="{lamp}"><e:To duration="500" props="{{alpha:0.5}}"/></e:TweenItem></e:TweenGroup>`,
+        `<e:TweenGroup id="${id}"><e:TweenItem target="{sign}"><e:Set props="{{alpha:1}}"/></e:TweenItem>
+<e:TweenItem target="{lamp}"><e:To duration="500" props="{{alpha:0.5}}"/></e:TweenItem></e:TweenGroup>`,
       skins = read([
         exml(
           'StallSkin',
@@ -581,6 +642,16 @@ class LampRow extends eui.ItemRenderer {
     for (const one of [list, lane1, lane2])
       assert.deepEqual(Object.keys(plainUi().view(one.item)), ['nameLabel', 'update', 'root']);
     assert.deepEqual([floor.solid, lamp.solid, sign.solid], [true, true, undefined]);
-    assert.deepEqual([aniGlow.tracks[0][2]?.loop, aniOnce.tracks[0][2]?.loop], [true, undefined]);
+    // What takes no time has no round to go, and the engine refuses the whole motion for it.
+    assert.deepEqual(
+      [aniGlow, aniOnce].map(({ tracks }) => tracks.map(([part, , more]) => [part === lamp, more?.loop])),
+      [
+        [[true, true]],
+        [
+          [false, undefined],
+          [true, undefined]
+        ]
+      ]
+    );
   }
 );

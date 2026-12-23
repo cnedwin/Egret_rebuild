@@ -287,6 +287,8 @@ const LATER = Object.assign({}, PLACE, SHAPE, WORDS, ...Object.values(CONTROLS).
   dataProvider: 'items',
   selectedIndex: 'selected'
 });
+/** What a motion changes of a part, where that has another name now. */
+const MOVED = { ...PLACE, source: 'picture', textColor: 'color', label: 'text', selected: 'isOn' };
 /** The curves of motions that the engine knows by the names they had, and those that it does not. */
 const EASES = /^(?:linear|(?:quad|cubic|quart|sine|back)(?:In|Out|InOut)|(?:elastic|bounce)Out)$/,
   KIT_EASES = /^(?:(?:quint|circ)(?:In|Out|InOut)|(?:elastic|bounce)(?:In|InOut))$/;
@@ -348,6 +350,22 @@ const sticksOut = ({ kind, props }) =>
   (kind === 'Image' || kind === 'Rect' || (kind === 'Group' && props.touchThrough !== true)) &&
   props.touchEnabled !== false &&
   ['x', 'y', 'left', 'right', 'top', 'bottom'].some(side => props[side] < 0);
+
+/** Visits the nodes of a skin, but not those of a skin that is written inside of it. */
+const eachOwn = (skin, visit) =>
+  eachNode(skin, (node, path) => {
+    if (path.every(one => one.kind)) visit(node);
+  });
+/** What the skin of a row reads of its item: `name` for `{data.name}`, and no name for `{data}`, the item itself. */
+function readsOf(skin) {
+  const found = new Set();
+  eachOwn(skin, ({ binds }) => {
+    for (const from of Object.values(binds ?? {}))
+      for (const [, name = ''] of from.replace(/'[^']*'|"[^"]*"/g, '').matchAll(/(?<![\w$])data\b(?:\.([\w$]+))?/g))
+        found.add(name);
+  });
+  return [...found];
+}
 
 /**
  * `skins` maps the class of each skin to what `readSkin` gave. `themeOf(name)` gives the skin class that the theme has
@@ -517,6 +535,8 @@ export function createViews({
       idOf = id => identifier(parts[id] ?? id),
       lines = [],
       known = new Set(),
+      /** What a control calls its own parts. Another part of that name gets a number, also when it comes first. */
+      kept = new Set(),
       returned = [],
       changing = [],
       bound = [],
@@ -526,9 +546,16 @@ export function createViews({
     const fresh = wanted => {
       const base = identifier(wanted);
       let made = base;
-      for (let i = 2; known.has(made) || functions.has(made); i++) made = base + i;
+      for (let i = 2; known.has(made) || kept.has(made) || functions.has(made); i++) made = base + i;
       known.add(made);
       return made;
+    };
+    eachOwn(skin, ({ id }) => void (parts[id] && kept.add(idOf(id))));
+    const nameOfPart = id => {
+      const wanted = idOf(id);
+      if (known.has(wanted) || (kept.has(wanted) && !parts[id])) return fresh(wanted);
+      known.add(wanted);
+      return wanted;
     };
     // A button writes its own label and icon there, also when it has none: nobody ever saw what stands in the skin, unless a state changes it.
     if (parts === BUTTON && role !== 'ItemRenderer')
@@ -785,6 +812,17 @@ export function createViews({
                 props: { gap: 0, horizontalAlign: 'justify', verticalAlign: 'contentJustify' }
               }
             : { kind: 'VerticalLayout', props: { gap: 0, horizontalAlign: 'contentJustify' } };
+      // The rows in a skin are there to be seen in the editor of EUI, and many of them are empty.
+      const row = node.slots?.itemRendererSkinName ?? skins.get(nameOf(String(node.props.itemRendererSkinName))),
+        reads = row ? readsOf(row) : [],
+        held = node.slots?.items ?? [],
+        items = held.filter(item => reads.every(name => name in item));
+      if (items.length < held.length)
+        inLine(
+          node,
+          `rows that stand in the skin itself lack what a row shows (${reads.map(name => name || 'data').join(', ')}). They are left out.`,
+          `皮肤里自带的行缺少行皮肤要显示的内容（${reads.map(name => name || 'data').join('、')}），没有带过来。`
+        );
       if (node.choices)
         at(
           indent,
@@ -796,7 +834,7 @@ export function createViews({
           ...layoutOf(node.slots?.layout ?? usual, notes, say)
         },
         ...{
-          items: node.slots?.items?.length ? node.slots.items : undefined,
+          items: items.length ? items : undefined,
           selected: selectedIndex,
           needsSelection: requireSelection || undefined
         },
@@ -816,9 +854,7 @@ export function createViews({
         // The group that is scrolled is the content itself.
         let holder = `${area}.content`;
         if (viewport.id !== undefined) {
-          const own = known.has(idOf(viewport.id))
-            ? fresh(idOf(viewport.id))
-            : (known.add(idOf(viewport.id)), idOf(viewport.id));
+          const own = nameOfPart(viewport.id);
           at(indent, `const ${own} = ${holder};`);
           returned.push(own);
           byId.set(viewport.id, { kind: 'Group', variable: own });
@@ -964,8 +1000,7 @@ export function createViews({
       const hasPlace = node.kind === 'Group' && !node.children.length && !id && !stated.size && mask === undefined;
       const needsName = (referred && !hasPlace) || trace;
       let variable;
-      if (needsName)
-        variable = node.variable = id !== undefined && !known.has(id) ? (known.add(id), id) : fresh(id ?? guess());
+      if (needsName) variable = node.variable = id === undefined ? fresh(guess()) : nameOfPart(node.id);
       const boxed =
         node.custom !== undefined || ((node.kind === 'Component' || node.kind === 'Panel') && skinned(node));
       // A control works with the part itself, not with what a control of the game gives back.
@@ -1264,9 +1299,10 @@ export function createViews({
           );
           return [];
         }
-        return [
-          `    [${target}, [${item.steps.map(step => stepText(step, context)).join(', ')}]${item.loop ? ', { loop: true }' : ''}]`
-        ];
+        // What goes round but takes no time did nothing in Egret 5, and the engine refuses the whole motion for it.
+        if (item.loop && !item.steps.some(step => step.do !== 'set' && step.ms > 0)) return [];
+        const texts = item.steps.flatMap(step => stepTexts(step, { ...context, pictureOf }));
+        return [`    [${target}, [${texts.join(', ')}]${item.loop ? ', { loop: true }' : ''}]`];
       });
       lines.push(
         steps.length ? `  const ${made} = ui.motion([\n${steps.join(',\n')}\n  ]);` : `  const ${made} = ui.motion([]);`
@@ -1277,17 +1313,27 @@ export function createViews({
     lines.push(out.length ? wrapReturn(out) : '  return {};');
     return `export function ${name}(ui: SkinUi, root: SkinBox) {\n${lines.join('\n')}\n}`;
   }
-  const stepText = ({ do: does, props: given = {}, ms = 0, ease }, { importFrom }) => {
-    const props = Object.fromEntries(Object.entries(given).map(([key, value]) => [PLACE[key] ?? key, value]));
-    if (does === 'wait') return objectText({ wait: ms / 1000 });
-    if (does === 'set') return objectText({ to: props });
-    // The kit has the curves of Egret 5 that the engine has no name for. An unknown name was none there either.
-    const curve = EASES.test(ease)
-      ? ease
-      : KIT_EASES.test(ease)
-        ? code(`${importFrom('src/kit/motion', 'easeOf')}(${quote(ease)})`)
-        : undefined;
-    return objectText({ to: props, seconds: ms / 1000, ease: curve });
+  /** A step of a motion. Numbers move; colours and what is no number are there when its time is over. */
+  const stepTexts = ({ do: does, props = {}, ms = 0, ease }, { importFrom, pictureOf }) => {
+    const moving = {},
+      others = {},
+      steps = [];
+    for (const [key, value] of Object.entries(props)) {
+      const name = MOVED[key] ?? key,
+        moves = does !== 'set' && typeof value === 'number' && !/^(?:color|text)$/.test(name);
+      (moves ? moving : others)[name] = name === 'picture' ? pictureOf(value) : value;
+    }
+    if (Object.keys(moving).length) {
+      // The kit has the curves of Egret 5 that the engine has no name for. An unknown name was none there either.
+      const curve = EASES.test(ease)
+        ? ease
+        : KIT_EASES.test(ease)
+          ? code(`${importFrom('src/kit/motion', 'easeOf')}(${quote(ease)})`)
+          : undefined;
+      steps.push({ to: moving, seconds: ms / 1000, ease: curve });
+    } else if (does !== 'set') steps.push({ wait: ms / 1000 });
+    if (Object.keys(others).length) steps.push({ to: others });
+    return steps.map(objectText);
   };
   const wrapReturn = list => {
     const one = `  return { ${list.join(', ')} };`;
