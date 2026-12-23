@@ -3,14 +3,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { columnOf, createCutter, PLACES, rowOf } from '../../tools/egret-migrate/classic/device-cuts.mjs';
-import { pixelBands } from '../../tools/egret-migrate/classic/canvas-edges.mjs';
+import { areaBands, edgesOfCanvas, pixelBands } from '../../tools/egret-migrate/classic/canvas-edges.mjs';
 import { clipSoftly, clipTo, createDrawList } from '../../tools/egret-migrate/classic/draw-list.mjs';
 import { createLook, createPace } from '../../tools/egret-migrate/classic/pace.mjs';
 import { createPages, layOut } from '../../tools/egret-migrate/classic/pages.mjs';
-import { createPagePainter, createPixelSource } from '../../tools/egret-migrate/classic/pictures.mjs';
+import { createImages, createPagePainter, createPixelSource } from '../../tools/egret-migrate/classic/pictures.mjs';
 import { sameDescription } from '../../tools/egret-migrate/classic/parts.mjs';
 import { cellsOf, onlyColour, repeatsOf } from '../../tools/egret-migrate/classic/repeats.mjs';
 import { forgetClassic, markForClassic, versionOf } from '../../tools/egret-migrate/classic/node-version.mjs';
+import { createRootPass } from '../../tools/egret-migrate/classic/root-pass.mjs';
+import { createScene } from '../../tools/egret-migrate/classic/scene.mjs';
 
 /** Numbers that are the same in each run. */
 function numbers(seed) {
@@ -111,6 +113,41 @@ test('an image that is not turned fades only where it ends itself', () => {
   assert.equal(cover, 0.75);
 });
 
+test('an image in WebKit covers a part of the pixels on both sides of its edges', () => {
+  assert.deepEqual(areaBands(8.25, 16.25, true, true), [
+    [8, 9, 0.75],
+    [9, 16, 1],
+    [16, 17, 0.25]
+  ]);
+  assert.deepEqual(areaBands(8, 16, true, true), [[8, 16, 1]]);
+  assert.deepEqual(areaBands(7.9999999, 16.0000001, true, true), [[8, 16, 1]]);
+  assert.deepEqual(areaBands(10.25, 10.75, true, true), [[10, 11, 0.5]]);
+  // An end that does not fade is cut as everywhere else.
+  assert.deepEqual(areaBands(8.5, 16.5, false, false), pixelBands(8.5, 16.5, false, false));
+  assert.deepEqual(areaBands(8.5, 16.5, true, false), [
+    [8, 9, 0.5],
+    [9, 17, 1]
+  ]);
+});
+
+test('one image between two pixels tells how a browser draws the edges on a canvas', () => {
+  const kindOf = (left, right) =>
+    edgesOfCanvas(() => ({
+      getContext: () => ({
+        fillRect() {},
+        drawImage() {},
+        getImageData: () => ({ data: [left, 255, 255, 255, right].flatMap(alpha => [0, 0, 0, alpha]) })
+      })
+    }));
+  assert.equal(kindOf(191, 0), 'card');
+  assert.equal(kindOf(255, 0), 'sharp');
+  assert.equal(kindOf(191, 64), 'area');
+  assert.equal(
+    edgesOfCanvas(() => ({ getContext: () => null })),
+    'sharp'
+  );
+});
+
 test('a soft clip covers as much of each pixel as lies inside of it', () => {
   const whole = { x0: 0, y0: 0, x1: 100, y1: 100 };
   assert.equal(clipSoftly(whole, 10, 10, 20, 20).bands, undefined);
@@ -173,6 +210,183 @@ test('what a cut picture reads is what the whole picture reads at the same pixel
     }
   assert.ok(compared > 400);
   assert.equal(read(...part, clip.x0 - 0.5, 20), undefined);
+});
+
+test('what has no place or no corner is not drawn, and the rest of the frame is', () => {
+  const list = createDrawList(),
+    paint = { blend: 'normal', alpha: 1, tint: 0xffffff },
+    clip = { x0: 0, y0: 0, x1: 100, y1: 100 },
+    texels = [0, 0, 8, 0, 8, 8, 0, 8],
+    box = (x0, y0, x1, y1) => [x0, y0, x1, y0, x1, y1, x0, y1],
+    square = [0, 0, 0, 0, 40, 0, 8, 0, 40, 40, 8, 8, 0, 40, 0, 8],
+    mesh = (corners, order, cover) =>
+      list.mesh({}, paint, true, clip, corners, Math.min(corners.length / 4, 4), order, cover);
+  list.reset(100, 100);
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    list.quad({}, paint, true, clip, ...box(bad, 10, 50, 50), ...texels);
+    list.quad({}, paint, true, clip, ...box(10, 10, 50, 50), ...texels.with(2, bad));
+    mesh(square.with(4, bad), [0, 1, 2]);
+  }
+  assert.equal(list.vertexCount, 0);
+  list.quad({}, paint, true, clip, ...box(10, 10, 50, 50), ...texels);
+  // A triangle that lacks a corner is left out, and so is one with a corner that is not there.
+  mesh(square, [0, 1, 2, 0, 2]);
+  // Past the last corner lies what an earlier mesh left there.
+  mesh([...square, ...square], [0, 1, 7, 0, 2, 3]);
+  assert.deepEqual(
+    list.draws.slice(0, list.length).map(draw => draw.indices),
+    [6, 3, 3]
+  );
+  assert.ok(list.points.subarray(0, list.vertexCount * 4).every(Number.isFinite));
+  // Rounding at a clip does not take a cover past its ends.
+  list.reset(100, 100);
+  const random = numbers(99);
+  for (let i = 0; i < 400; i++) {
+    const corners = [0, 1, 2].flatMap(() => [random() * 160 - 30, random() * 160 - 30, 0, 0]);
+    mesh(corners, [0, 1, 2], [0, 1, i % 2]);
+  }
+  assert.ok(list.covers.subarray(0, list.vertexCount).every(cover => cover >= 0 && cover <= 1));
+});
+
+/** As much of the classic modules as a walk over plain images needs. */
+function classicStage(alphas) {
+  const names = ['BitmapNode', 'TextNode', 'GraphicsNode', 'GroupNode', 'MeshNode', 'NormalBitmapNode'],
+    sys = { DisplayList: { $canvasScaleX: 1, $canvasScaleY: 1 } };
+  names.forEach((name, i) => {
+    sys[name] = class {
+      type = i + 1;
+    };
+  });
+  const box = { sourceX: 0, sourceY: 0, sourceW: 8, sourceH: 8, drawX: 0, drawY: 0, drawW: 8, drawH: 8 },
+    children = alphas.map((alpha, i) => ({
+      ...{ $alpha: alpha, $x: 10 * i, $y: 0, $anchorOffsetX: 0, $anchorOffsetY: 0, $renderMode: 0 },
+      $renderNode: Object.assign(new sys.NormalBitmapNode(), box, {
+        image: { source: {} },
+        imageWidth: 8,
+        imageHeight: 8
+      })
+    }));
+  return { egret: { sys }, stage: { $children: children } };
+}
+
+test('an alpha past its ends looks as each release of the classic renderer shows it', () => {
+  const alphas = [0.5, 1.5, -0.25, NaN, 1],
+    walk = inBytes => {
+      const { egret, stage } = classicStage(alphas),
+        list = createDrawList(),
+        picture = { left: 0, top: 0, width: 8, height: 8 },
+        source = { width: 8, height: 8, pieces: () => [picture], cover: () => picture },
+        given = [],
+        classic = {
+          ofNodes: items => {
+            given.push(...items.map(item => item.alpha));
+            return undefined;
+          }
+        },
+        images = { sourceOf: () => source };
+      const draw = createRootPass({ egret, list, images, nodes: {}, classic, heavy: new Set(), inBytes });
+      draw(stage, { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, 100, 100);
+      return { given, drawn: list.draws.slice(0, list.length).map(({ alpha, blend }) => [alpha, blend]) };
+    };
+  // Where the alpha is a number, the shader takes it as it is. The project's own renderer draws what is out of range.
+  assert.deepEqual(walk(false), {
+    given: [1.5, -0.25, NaN],
+    drawn: [
+      [0.5, 'normal'],
+      [1, 'normal']
+    ]
+  });
+  // As a byte it ends at 1, starts over below 0, and what is no number leaves only the colour, which is added.
+  assert.deepEqual(walk(true), {
+    given: [-0.25],
+    drawn: [
+      [0.5, 'normal'],
+      [1.5, 'normal'],
+      [1, 'add-accumulate'],
+      [1, 'normal']
+    ]
+  });
+});
+
+test('Egret 7 gets an alpha as the classic renderer gives it to the device', () => {
+  let colours;
+  const sdk = {
+    createSharedMaterial2D: settings => settings,
+    createSharedGeometry2D: ({ lightColors }) => (colours = lightColors.slice()),
+    Mesh2D: class {
+      visible = true;
+    }
+  };
+  const alphas = [0.5, 1.5, -1, NaN],
+    picture = { x: 1, y: 1, page: { lease: {}, width: 16, height: 16 } },
+    given = inBytes => {
+      const list = createDrawList();
+      list.reset(100, 100);
+      for (const alpha of alphas)
+        list.quad(
+          picture,
+          { blend: 'normal', alpha, tint: 0xffffff },
+          true,
+          { x0: 0, y0: 0, x1: 100, y1: 100 },
+          ...[10, 10, 20, 10, 20, 20, 10, 20],
+          ...[0, 0, 8, 0, 8, 8, 0, 8]
+        );
+      createScene(sdk, { addChild() {} }, { inBytes }).show(list, 100);
+      return alphas.map((_, i) => colours[i * 16 + 3]);
+    };
+  assert.deepEqual(given(true), [Math.fround(127 / 255), 1, 0, 0]);
+  assert.deepEqual(given(false), [0.5, 1, 0, 0]);
+});
+
+/** Canvases that hold pixels and copy them whole, which is all that halving an image takes. */
+function pixelCanvas(width, height) {
+  const canvas = { width, height, data: new Uint8ClampedArray(width * height * 4) };
+  const context = {
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    getImageData: () => ({ data: canvas.data.slice() }),
+    putImageData: image => canvas.data.set(image.data),
+    drawImage(from, dx, dy) {
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const at = ((y - dy) * from.width + x - dx) * 4;
+          if (x >= dx && y >= dy && x - dx < from.width && y - dy < from.height)
+            canvas.data.set(from.data.subarray(at, at + 4), (y * width + x) * 4);
+        }
+    }
+  };
+  return Object.assign(canvas, { getContext: () => context });
+}
+
+test('an image that is drawn small is read from a halved copy, of the whole or of the part that is drawn', () => {
+  const image = Object.assign(pixelCanvas(64, 32), { naturalWidth: 64, naturalHeight: 32 });
+  for (let i = 0; i < image.data.length; i += 4) image.data.set([(i / 4) % 64, 0, 0, 255], i);
+  const images = createImages({ frame: 1, forget() {} }, { live: true, createCanvas: pixelCanvas }),
+    source = images.sourceOf({ source: image });
+  assert.equal(source.fitting(1, 1), source);
+  // One draw at more than half of its size keeps the image as it is, also for smaller draws after it.
+  assert.equal(source.fitting(0.4, 0.4), source);
+  const fresh = images.sourceOf({ source: image }),
+    half = fresh.fitting(0.4, 0.4);
+  assert.deepEqual([half.width, half.height], [32, 16]);
+  assert.equal(fresh.fitting(0.3, 0.45), half);
+  const quarter = images.sourceOf({ source: image }).fitting(0.25, 0.1);
+  assert.deepEqual([quarter.width, quarter.height], [16, 8]);
+  // Without the graphics card each part is halved alone, whatever was drawn before.
+  assert.equal(source.part(8, 4, 16, 8, 0.75, 0.75), undefined);
+  assert.equal(source.part(56, 4, 16, 8, 0.25, 0.25), undefined);
+  assert.equal(source.part(8.5, 4, 16, 8, 0.25, 0.25), undefined);
+  const part = source.part(8, 4, 16, 8, 0.5, 0.5);
+  assert.deepEqual([part.width, part.height], [8, 4]);
+  // Two columns of the image lie in one of the copy.
+  assert.deepEqual(
+    [0, 1, 7].map(x => part.image.data[x * 4]),
+    [8.5, 10.5, 22.5].map(value => new Uint8ClampedArray([value])[0])
+  );
+  assert.equal(source.part(8, 4, 16, 8, 0.45, 0.45), part);
+  assert.deepEqual(
+    [4, 2],
+    Object.values((({ width, height }) => ({ width, height }))(source.part(8, 4, 16, 8, 0.25, 0.2)))
+  );
 });
 
 const RECTANGLE = [1, 2, 2, 2, 2];

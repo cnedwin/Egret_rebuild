@@ -32,7 +32,8 @@ function markLevel({ vertex, vertices, index, indices }, { points, indices: sour
     }
 }
 
-export function createScene(sdk, stage, { rowsDown = false } = {}) {
+/** `inBytes` tells that the classic renderer cuts an alpha off to a whole byte. */
+export function createScene(sdk, stage, { rowsDown = false, inBytes = true } = {}) {
   const slots = [],
     materials = new Map(),
     level = new Uint8Array(rowsDown ? MESH_VERTICES : 0);
@@ -86,7 +87,8 @@ export function createScene(sdk, stage, { rowsDown = false } = {}) {
     for (let i = first; i < last; i++) {
       const draw = draws[i],
         picture = draw.picture;
-      const alpha = round(Math.floor(Math.min(draw.alpha, 1) * 255) / 255);
+      const strongest = draw.alpha > 0 ? Math.min(draw.alpha, 1) : 0,
+        alpha = round(inBytes ? Math.floor(strongest * 255) / 255 : strongest);
       const red = linear[draw.tint & 255],
         green = linear[(draw.tint >> 8) & 255],
         blue = linear[(draw.tint >> 16) & 255];

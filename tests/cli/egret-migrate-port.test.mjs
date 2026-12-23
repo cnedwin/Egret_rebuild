@@ -258,6 +258,7 @@ test('everything that stops a port is told at once, and nothing is written', asy
     'PORT_TYPESCRIPT'
   ]);
   const said = code => problems.find(one => one.code === code);
+  assert.match(said('PORT_PAGE_SCRIPTS').message, /List egret\.web\.js in a <script> tag/);
   assert.deepEqual(said('PORT_MODULES_MISSING').modules, ['eui']);
   assert.match(said('PORT_ENGINE').message, /lacks Mesh2D, createSharedGeometry2D/);
   assert.equal(said('PORT_LIBRARY_MISSING').path, './libs/glide');
@@ -338,8 +339,10 @@ test('a published web build is ported without its sources', async t => {
   assert.deepEqual([report.mode, report.source.kind, report.source.engine], ['published', 'published', '5.2.33']);
   assert.deepEqual(changesSince(options.out, record()), { project: [], port: [] });
   write(initial[0], 't.engineVersion="5.0.15"');
-  const { problems } = await refused(portProject({ ...options, out: options.out + '-2' }));
-  assert.deepEqual(codes(problems), ['PORT_ENGINE_UNSUPPORTED']);
+  const stopped = async () => codes((await refused(portProject({ ...options, out: options.out + '-2' }))).problems);
+  assert.deepEqual(await stopped(), ['PORT_ENGINE_UNSUPPORTED']);
+  write('manifest.json', '{ "initial": [');
+  assert.deepEqual(await stopped(), ['PORT_JSON']);
 });
 
 test('the other page of a project is named when it starts the game in another way', async t => {

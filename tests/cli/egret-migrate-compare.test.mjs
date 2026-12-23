@@ -129,6 +129,24 @@ test('a comparison starts from a port and writes to a new folder', async t => {
   assert.equal(fs.existsSync(out), false);
 });
 
+test('a comparison ends when its browser does', async t => {
+  const dir = folder(t),
+    playwright = path.join(dir, 'playwright.mjs'),
+    listens = () => process.getActiveResourcesInfo().includes('TCPServerWrap');
+  fs.writeFileSync(
+    playwright,
+    `const gone = async () => { throw new Error('The browser has been closed'); };
+    export const chromium = { launch: async () => ({ newContext: gone, close: gone }) };`
+  );
+  fs.mkdirSync(path.join(dir, 'web'));
+  fs.writeFileSync(path.join(dir, 'web', 'index.html'), '<!doctype html>');
+  fs.writeFileSync(path.join(dir, 'port.json'), JSON.stringify({ source: { start: {} }, engine: {} }));
+  await assert.rejects(comparePort({ ported: dir, out: path.join(dir, 'out'), playwright }), /browser has been closed/);
+  // A server that still listened would keep the command waiting. One that was told to close takes a moment.
+  for (let i = 0; i < 50 && listens(); i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(listens(), false);
+});
+
 /** A page as far as the clock of a comparison needs one. Requests and pictures end when a test says so. */
 function openPage({ seed = 7, online = false, storage = null } = {}) {
   const sent = [],

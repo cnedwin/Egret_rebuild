@@ -18,10 +18,13 @@ const WHOLE_IMAGE = 512 * 512;
 /** An image is halved no more often than this. */
 const MOST_HALVED = 12;
 
-/** A smaller copy of an image as a browser makes it before the upload: each pixel is one linear read of the image. */
-function smallerCopy(createCanvas, image, wide, tall, width, height) {
+/**
+ * A smaller copy of a part of an image as a browser makes it before the upload: each pixel is one linear read of the
+ * part, which has its corner at `left, top` and is `wide` by `tall` pixels.
+ */
+function smallerCopy(createCanvas, image, left, top, wide, tall, width, height) {
   const full = createCanvas(wide, tall).getContext('2d', { willReadFrequently: true });
-  full.drawImage(image, 0, 0);
+  full.drawImage(image, -left, -top);
   const { data } = full.getImageData(0, 0, wide, tall),
     copy = createCanvas(width, height),
     context = copy.getContext('2d', { willReadFrequently: true }),
@@ -160,8 +163,8 @@ function boardOf(picture) {
  * `board` are painted on a canvas such as the classic renderer uses: a browser draws edges and letters in other ways on
  * a canvas it keeps in memory. There it also rounds them by where on the canvas they are, so they are painted where
  * `stage` has them. On the graphics card (`onDevice`) what is whole pixels away looks the same: the boards that can be
- * painted elsewhere are laid next to each other and read back in one go. Shapes, which are `vector` pictures, are painted
- * with them, as the classic renderer has a canvas on the graphics card for each.
+ * painted elsewhere are laid next to each other and read back in one go. The pictures of drawings that were made on the
+ * graphics card, which are marked `device`, are painted with them.
  */
 export function createPagePainter(createCanvas, stage, onDevice) {
   let canvas, context, sheet, onSheet;
@@ -249,7 +252,7 @@ export function createPagePainter(createCanvas, stage, onDevice) {
   }
 
   return function paint(page, pictures, pixelsOf) {
-    const onBoard = picture => picture.board !== undefined || (onDevice && picture.vector === true),
+    const onBoard = picture => picture.board !== undefined || picture.device === true,
       fresh = pictures.filter(picture => picture.from === undefined && picture.pixels === undefined),
       boarded = fresh.filter(onBoard),
       drawn = boarded.length < fresh.length;
@@ -396,11 +399,22 @@ export function createImages(pages, { live = false, createCanvas } = {}) {
     if (source === undefined) return;
     for (const picture of source.pictures.values()) pages.forget(picture);
     letGo(source.small?.source);
+    source.parts?.forEach(letGo);
   }
 
   function forget(bitmapData) {
     letGo(known.get(bitmapData));
     known.delete(bitmapData);
+  }
+
+  const halved = (size, level) => Math.ceil(size / 2 ** level);
+  /** How often `width, height` can be halved, up to `most` times, and still be as large as `kx, ky` times its size. */
+  function levelFor(width, height, kx, ky, most) {
+    const wide = Math.ceil(width * kx - 1 / 512),
+      tall = Math.ceil(height * ky - 1 / 512);
+    let level = 0;
+    while (level < most && halved(width, level + 1) >= wide && halved(height, level + 1) >= tall) level++;
+    return level;
   }
 
   function createSource(owner, image, version, width, height) {
@@ -414,6 +428,7 @@ export function createImages(pages, { live = false, createCanvas } = {}) {
       /** The most it may be halved: as often as the largest size it was drawn at so far allows. */
       most: MOST_HALVED,
       small: undefined,
+      parts: undefined,
       /**
        * The image as a canvas on the graphics card reads it, to be drawn at `kx` by `ky` times its size. A browser
        * uploads an image that is only drawn small as a halved copy, and reads that. It keeps the copy that is large
@@ -421,21 +436,48 @@ export function createImages(pages, { live = false, createCanvas } = {}) {
        */
       fitting(kx, ky) {
         if (!image.naturalWidth) return source;
-        const wide = Math.ceil(width * kx - 1 / 512),
-          tall = Math.ceil(height * ky - 1 / 512),
-          halved = (size, level) => Math.ceil(size / 2 ** level);
-        let level = 0;
-        while (level < source.most && halved(width, level + 1) >= wide && halved(height, level + 1) >= tall) level++;
+        const level = levelFor(width, height, kx, ky, source.most);
         source.most = level;
         if (level === 0) return source;
         if (source.small?.level !== level) {
           letGo(source.small?.source);
           const w = halved(width, level),
             h = halved(height, level),
-            copy = smallerCopy(createCanvas, image, width, height, w, h);
+            copy = smallerCopy(createCanvas, image, 0, 0, width, height, w, h);
           source.small = { level, source: createSource(owner, copy, version, w, h) };
         }
         return source.small.source;
+      },
+      /**
+       * A part of the image as a browser reads it that draws without the graphics card. For a draw at `kx` by `ky` times
+       * its size such a browser halves the part alone, once and again. Undefined where it reads the image itself.
+       */
+      part(x, y, w, h, kx, ky) {
+        if (!image.naturalWidth || ![x, y, w, h].every(Number.isInteger)) return undefined;
+        if (x < 0 || y < 0 || x + w > width || y + h > height) return undefined;
+        const level = levelFor(w, h, kx, ky, MOST_HALVED);
+        if (level === 0) return undefined;
+        source.parts ??= new Map();
+        const key = [x, y, w, h, level].join();
+        let part = source.parts.get(key);
+        if (part === undefined) {
+          let copy = image,
+            left = x,
+            top = y,
+            wide = w,
+            tall = h;
+          for (let i = 0; i < level; i++) {
+            const nextWide = halved(wide, 1),
+              nextTall = halved(tall, 1);
+            copy = smallerCopy(createCanvas, copy, left, top, wide, tall, nextWide, nextTall);
+            left = top = 0;
+            wide = nextWide;
+            tall = nextTall;
+          }
+          part = createSource(owner, copy, version, wide, tall);
+          source.parts.set(key, part);
+        }
+        return part;
       },
       whole: width * height <= WHOLE_IMAGE && width <= PIECE && height <= PIECE,
       picture(x0, y0, x1, y1, open = openTo(source, x0, y0, x1, y1)) {

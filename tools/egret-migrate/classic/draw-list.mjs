@@ -153,12 +153,16 @@ export function createDrawList() {
 
   function fan(count, picture, paint, smooth) {
     if (count < 3) return;
+    let sum = 0;
+    for (let i = 0; i < count * CORNER; i++) sum += from[i];
+    if (!Number.isFinite(sum)) return;
     const draw = begin(picture, paint, smooth);
     reserve(count, (count - 2) * 3);
     const base = vertices - draw.vertex;
     for (let i = 0; i < count; i++) {
       for (let k = 0; k < 4; k++) points[(vertices + i) * 4 + k] = from[i * CORNER + k];
-      covers[vertices + i] = from[i * CORNER + 4];
+      // Where a clip cuts, rounding can carry it past its ends.
+      covers[vertices + i] = Math.min(Math.max(from[i * CORNER + 4], 0), 1);
     }
     for (let i = 2; i < count; i++) {
       indices[indexed++] = base;
@@ -211,13 +215,17 @@ export function createDrawList() {
       halfWide = width / 2;
       halfHigh = height / 2;
     },
-    /** A four-cornered picture, its corners in order around it. */
+    /**
+     * A four-cornered picture, its corners in order around it. What is not at a finite place is not drawn: a project may
+     * give an object a place or a size that is no number.
+     */
     quad(picture, paint, smooth, clip, x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, u2, v2, u3, v3) {
       const left = Math.min(x0, x1, x2, x3),
         right = Math.max(x0, x1, x2, x3),
         top = Math.min(y0, y1, y2, y3),
         bottom = Math.max(y0, y1, y2, y3);
       if (!(right > clip.x0 && left < clip.x1 && bottom > clip.y0 && top < clip.y1)) return;
+      if (!Number.isFinite(right - left + bottom - top + u0 + v0 + u1 + v1 + u2 + v2 + u3 + v3)) return;
       if (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1) {
         const draw = begin(picture, paint, smooth);
         reserve(4, 6);
@@ -264,22 +272,36 @@ export function createDrawList() {
         drawInside(3, clip, picture, paint, smooth);
       }
     },
-    /** Triangles that share corners: `corners` holds x, y, u and v of each, and `cover` its part of the alpha. */
+    /**
+     * Triangles that share corners: `corners` holds x, y, u and v of each, and `cover` its part of the alpha. A triangle
+     * without three corners is not drawn.
+     */
     mesh(picture, paint, smooth, clip, corners, count, order, cover) {
       let left = Infinity,
         right = -Infinity,
         top = Infinity,
-        bottom = -Infinity;
+        bottom = -Infinity,
+        sum = 0;
       for (let i = 0; i < count; i++) {
         const x = corners[i * 4],
           y = corners[i * 4 + 1];
+        sum += x + y + corners[i * 4 + 2] + corners[i * 4 + 3];
         if (x < left) left = x;
         if (x > right) right = x;
         if (y < top) top = y;
         if (y > bottom) bottom = y;
       }
       if (!(right > clip.x0 && left < clip.x1 && bottom > clip.y0 && top < clip.y1)) return;
-      if (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1) {
+      const isCorner = index => index >= 0 && index < count,
+        isWhole = Number.isFinite(sum) && order.length % 3 === 0 && order.every(isCorner);
+      if (
+        isWhole &&
+        clip.shape === undefined &&
+        left >= clip.x0 &&
+        right <= clip.x1 &&
+        top >= clip.y0 &&
+        bottom <= clip.y1
+      ) {
         const draw = begin(picture, paint, smooth);
         reserve(count, order.length);
         const base = vertices - draw.vertex;
@@ -292,6 +314,7 @@ export function createDrawList() {
         return;
       }
       for (let i = 0; i + 2 < order.length; i += 3) {
+        if (!isWhole && !(isCorner(order[i]) && isCorner(order[i + 1]) && isCorner(order[i + 2]))) continue;
         for (let k = 0; k < 3; k++) {
           const at = order[i + k] * 4;
           for (let n = 0; n < 4; n++) from[k * CORNER + n] = corners[at + n];

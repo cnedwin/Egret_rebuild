@@ -7,16 +7,24 @@
  * pixels take as much of the image as lies inside of them. Where only a part of an image is drawn, the cut is sharp,
  * and a linear read takes in what lies past it. Around an image that is turned every edge fades out on both sides, over
  * a distance of one pixel.
+ *
+ * WebKit gives every pixel as much of the image as covers it, on both sides of an edge, and reads nothing past the edge.
+ * Only a part of an image that is drawn at its own size has the sharp cut there too.
  */
 
-/** Whether the browser draws 2D canvases on the graphics card. */
-export function drawsOnDevice(createCanvas) {
+/**
+ * How the browser puts an image between the pixels of a 2D canvas: on the graphics card (`card`), with sharp edges
+ * (`sharp`), or by the area that is covered (`area`).
+ */
+export function edgesOfCanvas(createCanvas) {
   const dot = createCanvas(4, 4),
     context = createCanvas(300, 300).getContext('2d', { willReadFrequently: false });
-  if (!context) return false;
+  if (!context) return 'sharp';
   dot.getContext('2d').fillRect(0, 0, 4, 4);
   context.drawImage(dot, 10.25, 10.25);
-  return context.getImageData(10, 12, 1, 1).data[3] < 255;
+  const { data } = context.getImageData(10, 12, 5, 1);
+  if (data[3] === 255) return 'sharp';
+  return data[4 * 4 + 3] > 0 ? 'area' : 'card';
 }
 
 /** A pixel that is covered by this much is covered whole. */
@@ -41,31 +49,74 @@ export function pixelBands(from, to, fadesFrom, fadesTo) {
   return bands;
 }
 
-export function createCanvasEdges(list, onDevice) {
-  const corners = new Float64Array(36 * 4),
-    cover = new Float64Array(36),
+/** As `pixelBands`, where a pixel on either side of an edge that fades is covered by as much as lies on it. */
+export function areaBands(from, to, fadesFrom, fadesTo) {
+  let first = fadesFrom ? Math.floor(from) : firstPast(from),
+    end = fadesTo ? Math.ceil(to) : firstPast(to);
+  if (fadesFrom && first + 1 - from < 1 - WHOLE) first++;
+  if (fadesTo && to - end + 1 < 1 - WHOLE) end--;
+  if (end <= first) return [];
+  if (end - first === 1) return [[first, end, (fadesTo ? Math.min(to, end) : end) - (fadesFrom ? from : first)]];
+  const bands = [],
+    head = fadesFrom ? first + 1 - from : 1,
+    tail = fadesTo ? to - end + 1 : 1,
+    start = head < WHOLE ? first + 1 : first,
+    stop = tail < WHOLE ? end - 1 : end;
+  if (start > first) bands.push([first, start, head]);
+  if (stop > start) bands.push([start, stop, 1]);
+  if (stop < end) bands.push([stop, end, tail]);
+  return bands;
+}
+
+/** Splits bands at places inside of them. */
+function splitAt(bands, places) {
+  return bands.flatMap(([from, to, cover]) => {
+    const cuts = [from, ...places.filter(at => at > from && at < to).sort((one, other) => one - other), to];
+    return cuts.slice(1).map((end, i) => [cuts[i], end, cover]);
+  });
+}
+
+/** `kind` tells how the browser draws images, as `edgesOfCanvas` finds it. */
+export function createCanvasEdges(list, kind) {
+  const corners = new Float64Array(100 * 4),
+    cover = new Float64Array(100),
     order = [];
 
   /**
    * An image whose sides run along the pixels. Its corner is at `x, y`, its sides are `ax, ay` and `cx, cy`, one part
-   * of each being zero. The texel at the corner is `u, v`; `us, vs` and `ut, vt` go along the two sides. `own` tells
-   * which of the sides are those of the whole image: at the start and the end of the first way, then of the second.
+   * of each being zero. The texel at the corner is `u, v`; `us, vs` and `ut, vt` go along the two sides. `ends` tells
+   * which of the sides are not where it goes on in another picture: at the start and the end of the first way, then of
+   * the second. `own` tells which of the sides are those of the whole image, and `whole` whether all of them are.
    */
-  function straight(picture, paint, smooth, clip, x, y, ax, ay, cx, cy, u, v, us, vs, ut, vt, own) {
+  function straight(picture, paint, smooth, clip, x, y, ax, ay, cx, cy, u, v, us, vs, ut, vt, ends, own, whole) {
     const lying = ax === 0 && ay !== 0,
       wide = ax + cx,
       tall = ay + cy;
     if (wide === 0 || tall === 0) return;
-    const [startX, endX, startY, endY] = lying ? [own[2], own[3], own[0], own[1]] : own,
-      across = wide > 0 ? [x, x + wide, startX, endX] : [x + wide, x, endX, startX],
-      down = tall > 0 ? [y, y + tall, startY, endY] : [y + tall, y, endY, startY],
-      columns = pixelBands(across[0], across[1], onDevice && across[2], onDevice && across[3]),
-      rows = pixelBands(down[0], down[1], onDevice && down[2], onDevice && down[3]);
+    const long = Math.abs(us + vs),
+      high = Math.abs(ut + vt),
+      isOwnSize = !lying && Math.abs(Math.abs(wide) - long) < 1e-6 && Math.abs(Math.abs(tall) - high) < 1e-6,
+      byArea = kind === 'area' && (whole || (smooth && !isOwnSize)),
+      fades = byArea ? ends : own.map(side => side && kind !== 'sharp' && (smooth || kind === 'card')),
+      bandsOf = byArea ? areaBands : pixelBands;
+    const [startX, endX, startY, endY] = lying ? [fades[2], fades[3], fades[0], fades[1]] : fades;
+    let columns = wide > 0 ? bandsOf(x, x + wide, startX, endX) : bandsOf(x + wide, x, endX, startX),
+      rows = tall > 0 ? bandsOf(y, y + tall, startY, endY) : bandsOf(y + tall, y, endY, startY);
+    // How far from the ends of the image the middle of its first texel is, along the pixels.
+    let edgeX = 0,
+      edgeY = 0;
+    if (byArea) {
+      edgeX = 0.5 / (lying ? high : long);
+      edgeY = 0.5 / (lying ? long : high);
+      columns = splitAt(columns, [x + wide * edgeX, x + wide * (1 - edgeX)]);
+      rows = splitAt(rows, [y + tall * edgeY, y + tall * (1 - edgeY)]);
+    }
+    const inside = (at, edge, start, end) => Math.min(Math.max(at, start ? edge : at), end ? 1 - edge : at);
     let count = 0;
     order.length = 0;
     const corner = (px, py, covered) => {
-      const p = (px - x) / wide,
-        q = (py - y) / tall,
+      const p = byArea ? inside((px - x) / wide, edgeX, startX, endX) : (px - x) / wide,
+        q = byArea ? inside((py - y) / tall, edgeY, startY, endY) : (py - y) / tall,
         s = lying ? q : p,
         t = lying ? p : q,
         at = count * 4;
@@ -77,7 +128,7 @@ export function createCanvasEdges(list, onDevice) {
     };
     for (const [top, bottom, covers] of rows)
       for (const [left, right, part] of columns) {
-        const covered = Math.min(covers, part);
+        const covered = byArea ? covers * part : Math.min(covers, part);
         order.push(count, count + 1, count + 2, count, count + 2, count + 3);
         corner(left, top, covered);
         corner(right, top, covered);

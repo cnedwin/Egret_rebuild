@@ -14,10 +14,10 @@ const THIN = 1 / 1024;
  * such as a filter over a group or a mask of another object, is asked of `classic`. So are the images and drawings in
  * `heavy`, which take more of the frame than what shows of them, the nodes in `odd` and, for one frame, those in
  * `tied`. With `still` the stage looks as the classic canvas renderer paints it: that function gives pictures of text
- * and shapes, and images get the edges of a canvas, which is painted on the graphics card or, without `onDevice`, by
- * the browser itself.
+ * and shapes, and images look as they do on a canvas of the kind `canvas`, which `edgesOfCanvas` tells. `inBytes` tells
+ * that the classic renderer keeps the alpha of a corner as a byte.
  */
-export function createRootPass({ egret, list, images, nodes, classic, heavy, still, onDevice }) {
+export function createRootPass({ egret, list, images, nodes, classic, heavy, still, canvas, inBytes }) {
   const odd = new WeakSet(),
     tied = new Set();
   let again = false;
@@ -55,7 +55,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
   let corners = new Float64Array(1024);
   /** On a canvas: the box an image is drawn to, and which of its sides are the sides of the whole image. */
   let outline;
-  const edges = createCanvasEdges(list, onDevice);
+  const edges = createCanvasEdges(list, canvas);
 
   function transform(ma, mb, mc, md, mx, my) {
     const a1 = a,
@@ -175,9 +175,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       ends = [same(x, outline.x0), same(x + w * kx, outline.x1), same(y, outline.y0), same(y + h * ky, outline.y1)],
       straight = (b === 0 && c === 0) || (a === 0 && d === 0),
       draw = straight ? edges.straight : edges.turned,
-      sides = straight ? ends.map((end, i) => end && outline.own[i]) : ends;
-    if (turned) draw(picture, paint, fine, clip, X, Y, ax, ay, cx, cy, u + h, v, 0, w, -h, 0, sides);
-    else draw(picture, paint, fine, clip, X, Y, ax, ay, cx, cy, u, v, w, 0, 0, h, sides);
+      own = ends.map((end, i) => end && outline.own[i]),
+      whole = outline.own.every(Boolean);
+    if (turned) draw(picture, paint, fine, clip, X, Y, ax, ay, cx, cy, u + h, v, 0, w, -h, 0, ends, own, whole);
+    else draw(picture, paint, fine, clip, X, Y, ax, ay, cx, cy, u, v, w, 0, 0, h, ends, own, whole);
   }
 
   /** Where a draw reads: an image, or the pixels of a render target, which are stored bottom up. */
@@ -304,9 +305,21 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       const full = source,
         across = (Math.hypot(a, b) * dw) / sw,
         down = (Math.hypot(c, d) * dh) / sh;
-      if (smooth) source = turned ? full.fitting(down, across) : full.fitting(across, down);
+      if (smooth && canvas === 'card') source = turned ? full.fitting(down, across) : full.fitting(across, down);
       rx = source.width / full.width;
       ry = source.height / full.height;
+      const part =
+        !smooth || canvas !== 'sharp'
+          ? undefined
+          : turned
+            ? full.part(sx, sy, sh, sw, down, across)
+            : full.part(sx, sy, sw, sh, across, down);
+      if (part !== undefined) {
+        source = part;
+        rx = part.width / (turned ? sh : sw);
+        ry = part.height / (turned ? sw : sh);
+        sx = sy = 0;
+      }
     } else {
       // The WebGL renderer reads by fractions of the size it was told, which may differ from the size of the image.
       rx = imageWidth > 0 ? source.width / imageWidth : 1;
@@ -484,25 +497,32 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     return true;
   }
 
+  /**
+   * Whether the classic WebGL renderer gives an alpha a look that only it can draw. More than 1 makes a picture brighter
+   * where the alpha is kept as a number, and less than 0 goes back to the top where it is kept as a byte.
+   */
+  const isOutside = alpha => still === undefined && !(alpha >= 0 && (alpha <= 1 || inBytes));
+
   /** How much larger than its own size the current matrix shows something. */
   const stretch = () =>
     Math.max(Math.hypot(a, b) / sys.DisplayList.$canvasScaleX, Math.hypot(c, d) / sys.DisplayList.$canvasScaleY);
 
   function drawBitmaps(node, mesh3) {
-    const blend = paint.blend;
+    const { blend, alpha } = paint,
+      strength = node.alpha === node.alpha && node.alpha !== undefined ? alpha * node.alpha : alpha;
     if (node.blendMode) paint.blend = blendOf(node.blendMode);
-    if (node.filter || heavy.has(node.image) || odd.has(node) || tied.has(node)) recoloured(node);
+    if (node.filter || heavy.has(node.image) || odd.has(node) || tied.has(node) || isOutside(strength))
+      recoloured(node);
     else {
       const source = sourceOf(node.image);
       if (source !== undefined) {
-        const m = node.matrix,
-          alpha = paint.alpha;
+        const m = node.matrix;
         const saved = [a, b, c, d, tx, ty, ox, oy];
         if (m) {
           foldOffset();
           transform(m.a, m.b, m.c, m.d, m.tx, m.ty);
         }
-        if (node.alpha === node.alpha && node.alpha !== undefined) paint.alpha = alpha * node.alpha;
+        paint.alpha = strength;
         const data = node.drawData;
         for (let i = 0; i + 7 < data.length; i += 8)
           if (mesh3) mesh(source, node, data[i], data[i + 1], data[i + 2], data[i + 3], data[i + 5], data[i + 7]);
@@ -551,9 +571,19 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
   }
 
   function drawNode(node) {
+    if (inBytes && Number.isNaN(paint.alpha)) {
+      // As a byte this is no alpha, and the colour stays whole: the colour of such a node is added to what is below it.
+      const { alpha, blend } = paint;
+      paint.alpha = 1;
+      paint.blend = 'add-accumulate';
+      drawNode(node);
+      paint.alpha = alpha;
+      paint.blend = blend;
+      return;
+    }
     switch (node.type) {
       case NORMAL: {
-        if (heavy.has(node.image) || odd.has(node) || tied.has(node)) {
+        if (heavy.has(node.image) || odd.has(node) || tied.has(node) || isOutside(paint.alpha)) {
           recoloured(node);
           break;
         }
@@ -571,7 +601,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
         break;
       case TEXT:
       case GRAPHICS: {
-        if (heavy.has(node)) {
+        if (heavy.has(node) || isOutside(paint.alpha)) {
           recoloured(node);
           break;
         }
@@ -631,7 +661,11 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
       const child = children[i];
       const alpha = paint.alpha,
         tint = paint.tint;
-      if (child.$alpha !== 1) paint.alpha = alpha * child.$alpha;
+      if (child.$alpha !== 1) {
+        const next = alpha * child.$alpha;
+        // A canvas does not take an alpha outside of its range and keeps the last one.
+        if (still === undefined || (next >= 0 && next <= 1)) paint.alpha = next;
+      }
       // The canvas renderer knows no tint.
       if (still === undefined && child.tint !== undefined && child.tint !== OPEN_WHITE)
         paint.tint = child.$tintRGB || OPEN_WHITE;
@@ -779,10 +813,11 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (run !== undefined) endRun();
     // A mask is laid on before the alpha of its object; the classic glow and blur take no alpha at all. On a canvas the
     // renderer gives each thing it paints the alpha.
-    const alpha = filtered || still !== undefined ? paint.alpha : 1;
+    const isLaidOn = filtered || still !== undefined || isOutside(paint.alpha),
+      alpha = isLaidOn ? paint.alpha : 1;
     const { tint } = paint;
     const made = classic.ofObject({ object, x, y, filtered, a, b, c, d, tx, ty, clip, scissored, alpha, tint });
-    stamp(made, blend, filtered || still !== undefined ? 1 : paint.alpha);
+    stamp(made, blend, isLaidOn ? 1 : paint.alpha);
   }
 
   /** Draws pixels where the classic renderer would have drawn them, one to a pixel of the canvas. */

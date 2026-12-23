@@ -11,11 +11,41 @@ const SLOW_SHEET = 4;
 /** How many plain colours are remembered. */
 const COLOURS = 256;
 
+const SAMPLES = {
+  shapes(context) {
+    context.arc(40.3, 40.2, 29.7, 0, 7);
+    context.fill();
+  },
+  text(context) {
+    context.font = '26px sans-serif';
+    context.lineWidth = 3;
+    context.strokeText('Rag', 4.4, 40.5);
+  }
+};
+
 /**
- * What is painted on a 2D canvas, as sources that give pictures of the parts the stage shows. With `onDevice` the browser
- * paints canvases on the graphics card, and shapes are painted there.
+ * What the browser draws in other pixels on the graphics card than in memory: `shapes` in most browsers, and in Safari
+ * also `text` that has an outline.
  */
-export function createDrawings({ pages, createCanvas, onDevice = false }) {
+export function drawnOnDevice(createCanvas) {
+  const paint = (sample, willReadFrequently) => {
+    const context = createCanvas(300, 300).getContext('2d', { willReadFrequently });
+    if (!context) return [];
+    SAMPLES[sample](context);
+    return context.getImageData(0, 0, 80, 80).data;
+  };
+  const differs = sample => {
+    const memory = paint(sample, true);
+    return paint(sample, false).some((value, i) => i % 4 === 3 && Math.abs(value - memory[i]) > 8);
+  };
+  return { shapes: differs('shapes'), text: differs('text') };
+}
+
+/**
+ * What is painted on a 2D canvas, as sources that give pictures of the parts the stage shows. What `onDevice` names is
+ * painted on the graphics card.
+ */
+export function createDrawings({ pages, createCanvas, onDevice = { shapes: false, text: false } }) {
   const colours = new Map(),
     sheets = { device: undefined, memory: undefined };
   let onSheet;
@@ -35,6 +65,8 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
     return picture;
   }
 
+  const isOnDevice = ({ vector = false }) => (vector ? onDevice.shapes : onDevice.text);
+
   /**
    * How the pictures of a drawing are painted. The browser rounds the edges of a shape by how large the canvas is and
    * where on it the shape is, so each is painted on a canvas of its own size, as the classic renderer does. Text is
@@ -42,7 +74,7 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
    */
   function painterOf(drawing) {
     const { width, height, paint, slow = false, onSlow, vector = false } = drawing,
-      device = onDevice && vector,
+      device = isOnDevice(drawing),
       whole = device || (!slow && (vector || width > PIECE || height > PIECE || width * height > WHOLE_DRAWING));
     if (!whole || width * height > WHOLE_SHEET) return paint;
     const kind = device ? 'device' : 'memory';
@@ -68,7 +100,8 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
   }
 
   function inOne(drawing) {
-    const { width, height, owner, vector = false } = drawing,
+    const { width, height, owner } = drawing,
+      device = isOnDevice(drawing),
       draw = painterOf(drawing);
     let area, pictures;
     const source = {
@@ -114,7 +147,7 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
               height: b - y,
               owner,
               open: openTo(source, x, y, r, b),
-              vector,
+              device,
               draw
             });
           }
@@ -127,6 +160,7 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
   /** A source of which equal columns and rows are kept once. */
   function inCells(drawing) {
     const { width, height, repeats, colour, vector } = drawing,
+      device = isOnDevice(drawing),
       draw = vector ? painterOf(drawing) : drawing.paint,
       single = repeats.across.length === 1 && repeats.down.length === 1;
     let cells, whole;
@@ -150,7 +184,7 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
           const open = openTo(source, left, top, left + wide, top + tall),
             picture =
               colour === undefined
-                ? { x: 0, y: 0, left, top, width: wide, height: tall, open, vector, draw }
+                ? { x: 0, y: 0, left, top, width: wide, height: tall, open, device, draw }
                 : pixelOf(colour);
           return { left, top, across, down, picture };
         });
@@ -165,7 +199,8 @@ export function createDrawings({ pages, createCanvas, onDevice = false }) {
      * A source of `width` by `height` pixels. `paint(context, atX, atY)` draws it with its corner at `atX, atY`, now or
      * when its pictures were let go. `slow` tells that making it whole took too long before, and `onSlow` that it does.
      * `repeats` tells which columns and rows are the same, and `colour` is the only one of a plain drawing. `owner` is
-     * what the classic renderer can draw in its place. `vector` tells a shape from text.
+     * what the classic renderer can draw in its place. `vector` tells a shape, or letters so large that they are drawn
+     * as one, from text.
      */
     make: drawing => (drawing.repeats === undefined ? inOne(drawing) : inCells(drawing)),
     /** Lets go of the sheet once the pictures of a frame are on their pages. */

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createCanvasSubtrees } from './canvas-subtree.mjs';
 import { createDrawList } from './draw-list.mjs';
-import { createDrawings } from './drawings.mjs';
+import { createDrawings, drawnOnDevice } from './drawings.mjs';
 import { createNodeSources } from './node-pictures.mjs';
 import { markForClassic } from './node-version.mjs';
 import { createPace } from './pace.mjs';
 import { createPages } from './pages.mjs';
-import { drawsOnDevice } from './canvas-edges.mjs';
+import { edgesOfCanvas } from './canvas-edges.mjs';
 import { createImages, createPagePainter } from './pictures.mjs';
 import { createRecovery } from './recovery.mjs';
 import { createRootPass } from './root-pass.mjs';
@@ -82,8 +82,9 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       this.$drawCalls = 0;
       this.$hidden = undefined;
       const createCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height }),
-        onDevice = drawsOnDevice(createCanvas),
-        painter = createPagePainter(createCanvas, this, onDevice);
+        canvas = edgesOfCanvas(createCanvas),
+        inBytes = !painted && typeof egret.WebGLUtils?.premultiplyTint === 'function',
+        painter = createPagePainter(createCanvas, this, canvas !== 'sharp');
       let sdk,
         game,
         scene,
@@ -94,7 +95,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           copy: lease => sdk.copyImageData2DPixels(lease.value.imageData),
           onTrouble: report
         }),
-        drawings = createDrawings({ pages, createCanvas, onDevice }),
+        drawings = createDrawings({ pages, createCanvas, onDevice: drawnOnDevice(createCanvas) }),
         list = createDrawList();
       images = createImages(pages, { live: painted, createCanvas });
       if (painted) {
@@ -117,7 +118,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         classic: subtrees,
         heavy,
         still: painted ? createStills({ egret, renderer, pages, stage: this }) : undefined,
-        onDevice
+        canvas,
+        inBytes
       });
       /** The pictures of the list. */
       const listed = () => {
@@ -362,7 +364,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
           });
           sdk = loaded;
           game = made;
-          scene = createScene(sdk, game.stage, { rowsDown: game.backend === 'webgpu' });
+          scene = createScene(sdk, game.stage, { rowsDown: game.backend === 'webgpu', inBytes });
           status.state = 'running';
           status.game = game;
         })

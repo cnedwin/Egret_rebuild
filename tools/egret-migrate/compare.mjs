@@ -125,8 +125,10 @@ async function openBrowser(options, raster) {
 }
 
 /** One side of a comparison: a page with the game, and what a script or the tour does with it. */
-async function openSide(browser, name, { root, classic, view, density, language, query, control, out }) {
-  const server = await serve(root, classic),
+async function openSide(browser, name, { root, classic, view, density, language, query, control, out, servers }) {
+  const opening = serve(root, classic);
+  servers.push(opening);
+  const server = await opening,
     context = await browser.newContext({ viewport: view, deviceScaleFactor: density, locale: language }),
     page = await context.newPage(),
     side = { name, page, errors: [], states: {}, pictures: new Map(), covered: new Set(), failures: [], frames: 0 };
@@ -411,7 +413,8 @@ export async function comparePort(options) {
         epoch: Date.UTC(2020, 0, 1, 4),
         storage: options.storage ? JSON.parse(fs.readFileSync(path.resolve(options.storage), 'utf8')) : null
       },
-      out
+      out,
+      servers: []
     },
     old = { root: options.old ? path.resolve(options.old) : web, classic: true },
     next = { root: web, classic: false };
@@ -558,7 +561,9 @@ export async function comparePort(options) {
       report: path.join(out, 'index.html')
     };
   } finally {
-    await browser.close();
+    // A server that still listens would keep the command from ending.
+    for (const server of await Promise.all(shared.servers)) server.close();
+    await browser.close().catch(() => {});
   }
 }
 

@@ -212,7 +212,12 @@ function minified(file) {
 function readPublished(owner, problems) {
   const page = path.join(owner, 'index.html');
   const html = fs.readFileSync(page, 'utf8');
-  const manifest = isFile(path.join(owner, 'manifest.json')) ? readJson(path.join(owner, 'manifest.json')) : null;
+  let manifest;
+  try {
+    manifest = readJson(path.join(owner, 'manifest.json'));
+  } catch (error) {
+    problems.push({ code: 'PORT_JSON', path: 'manifest.json', message: error.message });
+  }
   const engine = (manifest?.initial ?? []).find(key => /(?:^|\/)egret(?:\.min)?(?:_\w+)?\.js$/.test(key));
   const text = engine && isFile(path.join(owner, engine)) ? fs.readFileSync(path.join(owner, engine), 'utf8') : '';
   const read = readPage(html),
@@ -231,7 +236,7 @@ const noStart = page => ({
   code: 'PORT_PAGE_SCRIPTS',
   path: page,
   message:
-    'The page neither reads manifest.json nor lists egret.web.js, so the place of the Egret 7 renderer is unknown. Load js/egret7-classic.js right after egret.web.js.'
+    'The page neither reads manifest.json nor lists egret.web.js, so the place of the Egret 7 renderer is unknown. List egret.web.js in a <script> tag, or start the game from manifest.json as the standard page does.'
 });
 
 /**
