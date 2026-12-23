@@ -299,6 +299,7 @@ node bin/wing-wechat.mjs five-lanterns --open
 - Wing 使用项目选定的引擎，在导出包中将引用的 SVG 和静态 WebP 转为 PNG，改写资源引用，合并内容相同的独立媒体文件。项目原稿保持不变。静态 WebP 转换需要本机 Chromium 浏览器。遇到动图需另选处理方式。
 - 文件类型和风险提示依据微信的[代码包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/code-package.html)与[分包说明](https://developers.weixin.qq.com/minigame/dev/guide/base-ability/subPackage/useSubPackage.html)。Wing 仅在微信导出目录中将脚本转换为 ES2018 语法，保留引擎版本和许可声明。Wing 按原始字节在主包 4 MiB、每个独立分包 4 MiB、总量 30 MiB 处提示，实际编译结果和账号额度请在开发者工具核对。调试与分组流程也参考了 Cocos Creator 的[微信构建](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/publish-wechatgame.html)和[分包加载](https://docs.cocos.com/creator/3.8/manual/zh/editor/publish/subpackage.html)公开文档。
 - 微信导出层按胶囊下方的可用区域等比显示，触点使用同一块区域。按宿主能力接入存档、前后台切换、触点取消、分享菜单与短振动。画面、声音、性能与生命周期仍需在手机上验收。没有激励广告单元时，备用逻辑会直接发奖，发行前请核对。
+- **铺满整个窗口。** 给 `wingPlay` 加上选项 `wholeWindow: true`，二维游戏在微信和抖音小游戏里就按自己的 `fit` 使用整个窗口，和在网页里一样，窗口改变大小或手机转向时也跟着变。这时画面和触点都到窗口四边，重要内容请放在 `game.safe` 里，它会让开刘海、底部横条和胶囊。窗口宽大于高时，它或者让开胶囊下沿以上的整条区域，或者让开胶囊左沿以右的区域并在左边留出同样的宽度，取剩余面积更大的那种。用 `fit: 'contain'` 时，游戏保持设计比例，在窗口中居中显示。游戏沿用启动时的像素密度，窗口之后变大时，画面会以同样多的像素放大显示。这个选项在网页、单文件网页、桌面应用和原生包里没有区别，三维游戏仍显示在胶囊下方。
 
 **安排首屏与后续关卡。** 先按默认设置导出，在加载计划面板或 CLI、MCP 返回的 `inspection.loading` 查看结果。Wing 读取代码里直接写明的场景注册与启动调用、levels 或 stages 表的首行及资源字段、布局图片，以及 `assets/levels/<id>/` 和 `assets/stages/<id>/` 两种目录。共享资源和无法归类的文件保留在启动组。静态分析无法推断所有动态拼接的路径，遇到这类场景可在项目根目录添加 `wechat.loading.json`，把示例里的槽位和路径替换成随包导出的资源。
 
