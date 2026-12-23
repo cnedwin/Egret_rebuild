@@ -70,15 +70,23 @@ const POSITION = `    // Prepared positions use top-left backing pixels; the GL 
 `;
 // Policy 2 uses the same nearest tap as policy 0. This keeps trim, atlas rotation and addressing
 // identical on exact and hardware pages. Interpolate codes only here, before ordinary light-space tint.
-const codeFilter = (hardware: boolean): string => `vec4 sampleCodes(vec2 texels, vec2 extent) {
+//
+// Both programs read the texel itself. Through `sampled` or `hardwareSampled`, each of the four taps also held that
+// function's linear paths, which this policy never takes, and the GPU process of Chrome 144 in Huawei's browser on a
+// Maleoon 910 died as it linked either program: the browser then gives the page no WebGL2 context. Keep the taps of
+// this loop direct. A region's coordinate is clamped as a float, before any conversion to integers, on each axis that
+// does not repeat.
+const codeFilter = (hardware: boolean, repeat: boolean): string => `vec4 sampleCodes(vec2 texels, vec2 extent) {
     vec2 shifted = texels - vec2(0.5);
-    vec2 first = floor(shifted) + vec2(0.5);
+    vec2 first = floor(shifted);
     vec2 weight = fract(shifted);
     vec4 total = vec4(0.0);
     for (int i = 0; i < 4; ++i) {
         vec2 offset = vec2(i & 1, i >> 1);
-        vec2 uv = (first + offset) / extent;
-        vec4 tap = ${hardware ? 'hardwareSampled(uv, 0.0)' : 'sampled(uv)'};
+        vec2 at = first + offset;
+        vec2 held = ${repeat ? 'mix(clamp(at, vec2(0.0), extent), at, notEqual(samplerPolicy.xy, uvec2(0u)))' : 'clamp(at, vec2(0.0), extent)'};
+        vec4 tap = domain.w == 1u ? ${hardware ? 'hardwareTap((at + vec2(0.5)) / extent, 0.0)' : 'pageTap(ivec2(at), samplerPolicy.xy)'}
+            : ${!hardware ? 'regionTap(ivec2(held))' : repeat ? 'hardwareRegionTexel(ivec2(held), 0)' : 'hardwareNearestRegion(held, extent)'};
         if (tap.a > 0.0) {
             vec3 light = clamp(tap.rgb / tap.a, vec3(0.0), vec3(1.0));
             vec3 code = mix(12.92 * light, 1.055 * pow(light, vec3(1.0 / 2.4)) - vec3(0.055),
@@ -454,7 +462,7 @@ ${
 }
 
 ${mipmapped(repeat)}
-${codeFilter(false)}
+${codeFilter(false, repeat)}
 ${TINTED}
 ${finished(srgb)}
 void main() {
@@ -570,6 +578,23 @@ ${repeat ? HARDWARE_REPEAT : ''}vec4 hardwareLinearRegion(vec2 q, vec2 extent, f
         * (coverage.x * coverage.y);
 }
 
+// The logical texel at q of a region that does not repeat, read at its centre. q is clamped to the extent.
+vec4 hardwareNearestRegion(vec2 q, vec2 extent) {
+    vec2 index = clamp(floor(q), vec2(0.0), extent - vec2(1.0));
+    vec2 local = index - vec2(logicalTrim.zw);
+    vec2 size = vec2(contentOrigin.xy);
+    if (any(lessThan(local, vec2(0.0))) || any(greaterThanEqual(local, size))) { return vec4(0.0); }
+    vec2 center = local + vec2(0.5);
+    vec2 packedCoordinate = center;
+    switch (quarterTurn) {
+        case 1u: packedCoordinate = vec2(size.y - center.y, center.x); break;
+        case 2u: packedCoordinate = size - center; break;
+        case 3u: packedCoordinate = vec2(center.y, size.x - center.x); break;
+        default: break;
+    }
+    return hardwareTap((vec2(contentOrigin.zw) + packedCoordinate) / vec2(pageOfRegion.yz), 0.0);
+}
+
 vec4 hardwareSampled(vec2 coordinate, float rho) {
     float lod = domain.x == 1u ? clamp(log2(max(rho, 1e-6)), 0.0, float(domain.y)) : 0.0;
     if (domain.w == 1u) {
@@ -593,19 +618,7 @@ ${
     : '    vec2 q = clamp(coordinate * extent, vec2(0.0), extent);'
 }
     if (samplerPolicy.z != 1u) {
-        vec2 index = clamp(floor(q), vec2(0.0), extent - vec2(1.0));
-        vec2 local = index - vec2(logicalTrim.zw);
-        vec2 size = vec2(contentOrigin.xy);
-        if (any(lessThan(local, vec2(0.0))) || any(greaterThanEqual(local, size))) { return vec4(0.0); }
-        vec2 center = local + vec2(0.5);
-        vec2 packedCoordinate = center;
-        switch (quarterTurn) {
-            case 1u: packedCoordinate = vec2(size.y - center.y, center.x); break;
-            case 2u: packedCoordinate = size - center; break;
-            case 3u: packedCoordinate = vec2(center.y, size.x - center.x); break;
-            default: break;
-        }
-        return hardwareTap((vec2(contentOrigin.zw) + packedCoordinate) / vec2(pageOfRegion.yz), 0.0);
+        return hardwareNearestRegion(q, extent);
     }
     if (domain.x == 1u && domain.z == 1u) {
         return hardwareTap(clamp(coordinate, vec2(0.0), vec2(1.0)), lod);
@@ -620,7 +633,7 @@ ${
     return mix(near, hardwareLinearRegion(q, extent, float(1 << (level + 1)), float(level + 1)), blend);
 }
 
-${codeFilter(true)}
+${codeFilter(true, repeat)}
 ${TINTED}
 ${finished(srgb)}
 void main() {

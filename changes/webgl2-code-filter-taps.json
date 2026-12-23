@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-23",
+  "en": {
+    "title": "Start WebGL2 2D games in a phone browser whose GPU process died as it built the 2D program",
+    "body": "In Huawei's browser on a HarmonyOS phone with a Maleoon 910 GPU, a 2D game on Engine 7.4.0 got no WebGL2 context, and a game without another renderer to fall back on stayed blank. The GPU process ended while it linked the sampled 2D program, whose code dates from Engine 7.2.7. The linear-srgb filter now reads its four texels directly, with exact and with hardware sampling. Pictures are drawn as before."
+  },
+  "zh": {
+    "title": "修复部分手机浏览器编译 2D 着色器时显卡进程崩溃、WebGL2 游戏无法启动的问题",
+    "body": "在一台使用 Maleoon 910 显卡的 HarmonyOS 手机上，用华为浏览器打开基于引擎 7.4.0 的 2D 游戏，会拿不到 WebGL2 上下文；没有其他渲染器兜底的游戏会一直白屏。原因是显卡进程在链接 2D 取样程序时退出，相关代码自引擎 7.2.7 起就有。现在 linear-srgb 滤波直接读取所需的四个像素，精确采样和硬件采样都已修正，画面与之前一致。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/web/webgl2/sharedWebGL2Shaders.ts"
+    ],
+    "internal": "Read the four linear-srgb texels directly in the sampled 2D programs. 2D 取样程序直接读取 linear-srgb 所需的四个像素。"
+  }
+}

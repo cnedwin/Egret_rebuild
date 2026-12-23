@@ -9,12 +9,12 @@
     "implementation": "For a linear region draw, re-encode each decoded canonical tap, interpolate the encoded RGB, then decode once. The original sampling still runs first, so every page sampler stays live and derivatives stay in uniform control flow.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 32566,
-      "sha256": "2659a09315b2c99e46c7cf38394f3501b77ded4e552951b367371d57a5524751"
+      "bytes": 33568,
+      "sha256": "13ed9f771113c35d7af9e36dd5d9f64a8ac52b07d4d0d9f8c57346f6d3aeb578"
     }
   },
   {
@@ -45,12 +45,12 @@
     "implementation": "Omit only material dark. The third value of viewport is always zero, so the impossible negative branch keeps the block member referenced and the linked block layout the Host qualifies unchanged.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 31791,
-      "sha256": "72e32aea389f4e4eae51eb52ceb64d631e479f5a038ee0f682ae2559285a0d8b"
+      "bytes": 32793,
+      "sha256": "3b84a1cc719b5ebceafb3e47dc99893ed74b4020fd6c19b962446986669510b7"
     }
   },
   {
@@ -63,12 +63,12 @@
     "implementation": "Apply sampled alpha to already premultiplied RGB a second time; keep output alpha unchanged.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 31762,
-      "sha256": "d15b4908de38dc5d553d9b801c055975951f09377c285fda5ffa325c1bb8514d"
+      "bytes": 32764,
+      "sha256": "67c266bfefd0b5f731d4217a5d2198f52559b0daa768263275f8b16c99ba7bce"
     }
   },
   {
@@ -81,12 +81,12 @@
     "implementation": "Omit bounded-region virtual trim coverage after the content sample of the exact sampling program; the hardware-sampled program is not used by the default Host and keeps its coverage.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 31736,
-      "sha256": "0784daa4da3f282903f4044521455741f589e1ae5f6b07076c08d13ee240e956"
+      "bytes": 32738,
+      "sha256": "40aefcec97039b001472fc48b1b3a9471db6bff0fb36a946fe7417e4d96b90a0"
     }
   },
   {
@@ -99,12 +99,12 @@
     "implementation": "Use logical edge coordinates as continuous content coordinates, exposing the blue page neighbor at the selected untrimmed red-region edge.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 31708,
-      "sha256": "928ab0f80613d67b579c1cfe177973342f702cdba0f026845ac095b4b2f51b24"
+      "bytes": 32710,
+      "sha256": "3ce6d1012f699bde2ef803b58dcb4688aca48e26de6dec1d04b1341f4824832a"
     }
   },
   {
@@ -117,12 +117,12 @@
     "implementation": "Replace the factor-multiply source factor with one, yielding source-over for the selected opaque-white layers over transparent black.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 31756,
-      "sha256": "515eebe0649d0cf4b871efef49755f983cb79455dd48c054455dad56a5ee3421"
+      "bytes": 32758,
+      "sha256": "66064c102dee79a2fb96c9a21702fa879c115ee2a10364fc46c473151b359507"
     }
   },
   {
@@ -135,12 +135,12 @@
     "implementation": "Output encoded internal PMA RGB instead of the transparent canvas resolve; retain alpha.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 31758,
-      "sha256": "ea42db4eb1fea32c4903702a8bdc1dab8351f8c8fb6b72e90b146b21410cb6f4"
+      "bytes": 32760,
+      "sha256": "b3adf8358bf67b5aa007e78662ef0f19af796d44805f4a3f66a8a99884af5ce2"
     },
     "changed": {
-      "bytes": 31750,
-      "sha256": "3457f9271d3bbe3cbb245a08b2166e8831d663c56ce872a34d729d0d40de0377"
+      "bytes": 32752,
+      "sha256": "1666545af218af212f8e591345161fc329feaa775183f26e9a591b0eaa758804"
     }
   },
   {
