@@ -146,7 +146,7 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 **`fit`。** 在 Android 上，`fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 和 `'fixedWide'` 会占满应用在屏幕上的区域，与网页占满窗口一样。区域变化时，`game.browser.onScreenChange` 会通知游戏，`arrange` 重新执行。打包时会在游戏代码里查找 `fit: 'fixedWidth'` 这样的写法，所以请直接写出这个词。iOS、鸿蒙和 PC 的播放器不会告诉游戏画面有多大，舞台保持设计尺寸，两侧留黑边。
 
-**放不下的帧。** 一帧最多容纳 4,096 次绘制（图形顶点很多时会更少）、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。效果超出时，先保留遮罩，再保留滤镜。绘制次数或图片超出的一帧不画，画面停在上一帧，`onWarning` 说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
+**放不下的帧。** 一帧最多容纳 4,096 次绘制、合计约 350 KB 的顶点和绘制数据、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。效果超出时，先保留遮罩，再保留滤镜。顶点很多的图形会先压紧再画；绘制次数、顶点或图片仍然超出的一帧不画，画面停在上一帧，`onWarning` 和播放器的日志说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
 
 ## 原生 3D 场景的替代效果
 

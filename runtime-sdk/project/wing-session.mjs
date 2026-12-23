@@ -180,9 +180,9 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   const given = host.textDensity;
   const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
   // An error that stops nothing is told where a page tells its own.
-  function report(error) {
-    if (globalThis.console) globalThis.console.error(error);
-    else services.state({wingLog:{level:'error',message:String(error).slice(0,1024)}});
+  function report(error, level = 'error') {
+    if (globalThis.console) globalThis.console[level](error);
+    else services.state({wingLog:{level,message:String(error).slice(0,1024)}});
   }
   const {pointer,createAtlasLabel} = services.views;
   const measureText = wingMeasureText(services.raster,density);
@@ -212,7 +212,14 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     fitStage();
     frames.begin(services.engine.captureSharedFrame({...services.views.frame, ...(spatial ? {clearAlpha:0} :
       {clearColor:options.background ?? background, outputAlpha:'opaque'})}));
-    frames.onWarning = options.onWarning;
+    const told = new Set();
+    frames.onWarning = warning => {
+      // Nothing on the screen says why it stays as it was, so the log of the player does, once for each reason.
+      const {code,message,cause} = warning;
+      if (!told.has(code)) report(message + ' ' + (cause?.cause ?? cause)?.message, 'warn');
+      told.add(code);
+      options.onWarning?.(warning);
+    };
     if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'));
     const game = {
       ...services.views, ...media,

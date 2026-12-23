@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test,{mock} from 'node:test';
 import {createEngine,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {wingFrames} from './wing-frame.mjs';
@@ -163,8 +163,61 @@ test('a page of the player is given back by a picture that is not drawn any more
   await engine.dispose();
 });
 
+/** The corners of all triangles in the order in which they are drawn, each with its place and its colour. */
+function corners(frame) {
+  const list = [];
+  for (const {kind,geometryIndex,materialIndex,matrix} of frame.commands) if (kind==='mesh') {
+    const {positions:p,lightColors,indices} = frame.geometries[geometryIndex], {light} = frame.materials[materialIndex];
+    for (const i of indices) list.push([p[2*i]+matrix.tx,p[2*i+1]+matrix.ty,...light.map((value,j)=>Math.fround(value*lightColors[4*i+j]))]);
+  }
+  return list;
+}
+
+test('a frame that is too large for the packet with a colour at every corner has it once for each run of triangles',async()=>{
+  // Three discs of one colour each and a box that goes from one colour to another, all in one mesh.
+  const colors = [[1,0,0,1],[0,.5,0,1],[0,0,1,.25]], positions = [], lights = [], indices = [];
+  colors.forEach((color,n)=>{
+    const first = positions.length / 2;
+    for (let i=0;i<24;i++) {
+      positions.push(n*4+2+2*Math.cos(i*Math.PI/12),2+2*Math.sin(i*Math.PI/12));
+      lights.push(...color);
+      if (i>1) indices.push(first,first+i-1,first+i);
+    }
+  });
+  indices.push(72,73,74,72,74,75);
+  for (const [x,y] of [[0,0],[1,0],[1,1],[0,1]]) { positions.push(x,y); lights.push(1,x,y,1); }
+  const count = 130;
+  let shows;
+  const build = isAll => async({game,egret:{Mesh2D,createTexturedGeometry2D}}) => {
+    const picture = await game.browser.loadTexture('assets/a.png');
+    const mesh = createTexturedGeometry2D({positions:Float32Array.from(positions),uvs:new Float32Array(positions.length),
+      lightColors:Float32Array.from(lights),indices:Uint16Array.from(indices)});
+    for (let i=0;i<(isAll ? count : 1);i++) {
+      const node = new Mesh2D(picture,mesh);
+      node.x = i % 8;
+      game.browser.stage.addChild(node);
+    }
+    shows = game;
+  };
+  await using one = await open(build(false));
+  const whole = one.frame();
+  assert.equal(whole.commands.length,1);
+  await using all = await open(build(true));
+  const frame = all.frame();
+  assert.equal(shows.browser.getFrameUsage().refusedFrames,0);
+  // Each is its three discs and the box now. A disc has its colour in its material, and the meshes are shared.
+  assert.equal(frame.commands.length,4*count);
+  assert.deepEqual(frame.commands.slice(0,4).map(({materialIndex})=>frame.materials[materialIndex].light),[...colors,[1,1,1,1]]);
+  assert.equal(new Set(frame.commands.map(({geometryIndex})=>geometryIndex)).size,4);
+  const drawn = corners(whole), seen = corners(frame);
+  assert.equal(seen.length,count*drawn.length);
+  for (let i=0;i<count;i++)
+    assert.deepEqual(seen.slice(i*drawn.length,(i+1)*drawn.length),drawn.map(([x,...rest])=>[x+i%8,...rest]));
+});
+
 test('a frame that holds more than the packet takes is left out as in a page, and the game goes on',async()=>{
-  const warnings = [];
+  const warnings = [], logged = [];
+  mock.method(console,'warn',text=>logged.push(text));
   let many, moved, game;
   await using view = await open(async({game:made,egret,ui})=>{
     game = made;
@@ -194,4 +247,8 @@ test('a frame that holds more than the packet takes is left out as in a page, an
   many.visible = true;
   view.frame();
   assert.equal(warnings.length,2);
+  // The player's log tells it once.
+  mock.restoreAll();
+  assert.equal(logged.length,1);
+  assert.match(logged[0],/^A frame held more shapes .+ until one fits\. A native player takes 4096 draws .+ This one has 4001, and 1008/);
 });

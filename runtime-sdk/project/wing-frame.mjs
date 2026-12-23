@@ -134,8 +134,71 @@ function cornersOf(mesh) {
   }
   return bytes;
 }
-/** Refuses a frame that the packet has no room for, before anything of it is given to the player. */
-function measure({commands, materials, geometries, regions}) {
+const split = new WeakMap();
+/**
+ * A mesh in pieces that look the same and take fewer bytes, or undefined where there are none. Triangles that follow each
+ * other in one colour have it once, in the material of their piece, and not at each of their corners.
+ */
+function piecesOf(mesh) {
+  if (split.has(mesh)) return split.get(mesh);
+  const {indices, positions, uvs, lightColors:light, darkColors} = mesh, runs = [];
+  const alike = (a, b) => light[4*a] === light[4*b] && light[4*a+1] === light[4*b+1] && light[4*a+2] === light[4*b+2] && light[4*a+3] === light[4*b+3];
+  const add = run => {
+    const before = runs.at(-1);
+    if (before === undefined || before.color !== undefined || run.color !== undefined) runs.push(run);
+    else {
+      before.order.push(...run.order);
+      for (const corner of run.corners) before.corners.add(corner);
+    }
+  };
+  let run;
+  // A piece of its own costs a draw, which a few corners do not make up for.
+  const end = () => { if (run) add(run.corners.size > 6 ? run : {...run, color:undefined}); };
+  if (!darkColors?.some(value => value !== 0)) for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i], indices[i+1], indices[i+2]], color = alike(a, b) && alike(a, c) ? a : undefined;
+    if (run === undefined || (color === undefined) !== (run.color === undefined) || (color !== undefined && !alike(color, run.color))) {
+      end();
+      run = {color, order:[], corners:new Set()};
+    }
+    run.order.push(a, b, c);
+    run.corners.add(a).add(b).add(c);
+  }
+  end();
+  const made = !runs.some(({color}) => color !== undefined) ? undefined : runs.map(({color, order, corners}) => {
+    const kept = [...corners], place = new Map(kept.map((corner, i) => [corner, i]));
+    const take = (from, count) => Float32Array.from({length:kept.length * count}, (_, i) => from[kept[Math.floor(i / count)] * count + i % count]);
+    return {light:color === undefined ? undefined : [...light.slice(4*color, 4*color + 4)], mesh:{
+      vertexCount:kept.length, indexCount:order.length, triangleCount:order.length / 3, positions:take(positions, 2), uvs:take(uvs, 2),
+      lightColors:color === undefined ? take(light, 4) : new Float32Array(4 * kept.length).fill(1),
+      indices:Uint32Array.from(order, corner => place.get(corner))}};
+  });
+  split.set(mesh, made);
+  return made;
+}
+/** A frame with its meshes in such pieces. */
+function tight(frame) {
+  const materials = [...frame.materials], geometries = [...frame.geometries], commands = [], tints = new Map(), places = new Map();
+  for (const command of frame.commands) {
+    const found = command.kind === 'mesh' ? piecesOf(frame.geometries[command.geometryIndex]) : undefined;
+    if (found === undefined) commands.push(command);
+    else for (const {mesh, light} of found) {
+      let {materialIndex} = command;
+      if (light !== undefined) {
+        const key = [materialIndex, ...light].join();
+        if (!tints.has(key)) {
+          const {[materialIndex]:material} = materials;
+          tints.set(key, materials.push(Object.freeze({...material, light:Object.freeze(light.map((value, i) => value * material.light[i]))})) - 1);
+        }
+        materialIndex = tints.get(key);
+      }
+      if (!places.has(mesh)) places.set(mesh, geometries.push(mesh) - 1);
+      commands.push({...command, materialIndex, geometryIndex:places.get(mesh)});
+    }
+  }
+  return {...frame, materials, geometries, commands};
+}
+/** What of a frame the packet has no room for, or undefined where all of it has. */
+function excessOf({commands, materials, geometries, regions}) {
   const stacks = new Set(), tints = materials.map(({light, dark}) => light.some(value => value !== 1) || dark.some(value => value !== 0) ? 28 : 0);
   let draws = 0, bytes = 32;
   for (const {kind, reason, materialIndex, geometryIndex, regionIndex, clips} of commands) {
@@ -155,9 +218,15 @@ function measure({commands, materials, geometries, regions}) {
     stacks.add(clips);
     bytes += 4;
   }
-  if (draws > DRAWS || bytes > BYTES || stacks.size > TURNED)
-    throw new EgretError('FRAME_BUDGET_EXCEEDED', {cause:new RangeError(
-      `A native player takes ${DRAWS} draws of a frame, and ${BYTES} bytes of them. This one has ${draws}, and ${bytes} bytes`)});
+  return draws > DRAWS || bytes > BYTES || stacks.size > TURNED ?
+    `A native player takes ${DRAWS} draws of a frame, and ${BYTES} bytes of them. This one has ${draws}, and ${bytes} bytes` : undefined;
+}
+/** The frame as it is given to a player, or an error before anything of it is given. */
+function measured(frame, isTintable) {
+  let excess = excessOf(frame);
+  if (excess !== undefined && isTintable) excess = excessOf(frame = tight(frame));
+  if (excess !== undefined) throw new EgretError('FRAME_BUDGET_EXCEEDED', {cause:new RangeError(excess)});
+  return frame;
 }
 
 /**
@@ -310,7 +379,7 @@ export function wingFrames(services, {publish, currentPages, report}) {
       if (next !== undefined && commands !== frame.commands) commands.push(next);
     });
     if (materials !== frame.materials || commands !== frame.commands) frame = {...frame, materials, commands, geometries, regions, pages};
-    measure(frame);
+    frame = measured(frame, services.sharedGameCapabilities?.includes('ui.spineTintScreen'));
     supply(pages);
     last = captured;
     result = frame;

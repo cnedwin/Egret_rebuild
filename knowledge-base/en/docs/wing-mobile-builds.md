@@ -146,7 +146,7 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 
 **`fit`.** On Android, `fit: 'expand'`, `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` and `'fixedWide'` fill the area that the app has on the screen, as they fill the window of a page. When that area changes, `game.browser.onScreenChange` tells the game and `arrange` runs again. The packer looks in the code of the game for the word itself, as in `fit: 'fixedWidth'`, so write it out there. The players of iOS, HarmonyOS and PC do not tell a game how large their surface is. There the stage keeps the size of the design, with bars beside it.
 
-**Large frames.** A frame holds at most 4,096 draws (fewer when shapes have many corners), 64 pictures with 64 MiB of pixels, and eight nodes with a filter, a mask or another effect. Where there are more effects, masks stay before filters. A frame with more draws or pictures is left out: the last one stays on the screen, `onWarning` tells which limit it was, `game.browser.getFrameUsage().refusedFrames` counts it, and the game goes on.
+**Large frames.** A frame holds at most 4,096 draws, about 350 KB of corners and draws together, 64 pictures with 64 MiB of pixels, and eight nodes with a filter, a mask or another effect. Where there are more effects, masks stay before filters. Shapes of many corners are packed more tightly before a frame is given up. A frame that still holds more draws, corners or pictures is left out: the last one stays on the screen, `onWarning` and the player's log tell which limit it was, `game.browser.getFrameUsage().refusedFrames` counts it, and the game goes on.
 
 ## Substitutions in native 3D scenes
 
