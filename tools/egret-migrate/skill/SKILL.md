@@ -16,27 +16,40 @@ Read `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package wh
 
 Keep a file `migration-notes.md` beside the output folder, never inside the original project. Write down the source path, the versions, every command with its result, open problems and the next step. Update it after each step. When you take over a migration, read it first and go on from there.
 
-1. **Play the original.** Serve the runnable web build of the old game and open it. Note how the player reaches each main screen. If the original does not start, tell the user: there is nothing to compare with.
+1. **Play the original.** Serve the runnable web build of the old game and open it. Note how the player reaches each main screen. If only the source is there and nobody can build it, go on without `--old` in the steps below: `compare` then checks Egret 7 against the project's own renderer. Say in the report that no original was compared. If the game starts on neither side, there is nothing to check. Tell the user what is missing.
 2. **Check the tools.** Run `egret-migrate doctor`. `commands.port.ready` and `commands.compare.ready` must be true. Install what `needs` names.
 3. **Port.** Run `egret-migrate port --source <old project> --out <new folder>`.
    - On `PORT_REFUSED`, settle every entry of `details.problems`, then run it once more. All problems are listed at once.
    - Do not edit game code to get past an entry unless it names a file with an error in it. The usual causes are missing classic modules, a missing compiler or a page that starts the game in its own way.
    - Read `notes`. Each one is a fact about this project that you may have to act on, such as a build step of its own.
+   - Read `game.typeErrors` and `game.firstTypeErrors` in `port.json`. They do not stop a port. Compare them with what the old compiler reported, if you know it.
 4. **Compare without steps.** Run `egret-migrate compare --ported <new folder> --old <runnable old build> --out <compare folder>`. This shows whether both games start and look the same on the first screens.
-5. **Write the steps.** List the scenes and panels in the project. Write a steps file that reaches all of them, and add: the first start with an empty save, one full round with a win and one with a loss, buying or upgrading, changing settings, and closing and reopening with the save. While something moves, take a picture every frame or two. Record money, score and level with `state`.
-6. **Compare with the steps** at the design size, at a phone size (`--view 390x844 --density 3`) and at the widest size the game supports. Look at the pictures yourself, not only at the status: two black pictures are also the same.
+5. **Write the steps.** List the scenes and panels in the project. Write a steps file that reaches all of them, and add: the first start with an empty save, one full round with a win and one with a loss, buying or upgrading, changing settings, and closing and reopening with the save (`reload()`). While something moves, take a picture every frame or two. Record money, score and level with `state`. Put `await` in front of every call.
+   - If the game stops at the login of its server, do not give up on the screens behind it. Find the functions that open them and call them with `evaluate`, with data you make up. Put each screen in a `part` of its own:
+
+     ```js
+     await player.part('bag', async () => {
+       await player.evaluate(() => window.BagPanel.open([{ id: 1, count: 3 }]));
+       await player.step(30);
+       await player.shot('bag');
+     });
+     ```
+
+     State in the report which screens were opened this way, and that no server was involved.
+6. **Compare with the steps** at the design size, at two phone sizes (`--view 390x844 --density 3` and `--view 411x757 --density 2.625`) and at the widest size the game supports. Look at the pictures yourself, not only at the status: two black pictures are also the same.
 7. **Work through what differs.**
-   - `different`: open `index.html` of the comparison and look at the marked pixels. Then find the display object they belong to.
+   - `different`: open `index.html` of the comparison and look at the marked pixels. Then find the display object they belong to. If only one side has the picture or value, read `failures` first: its steps stopped.
    - `unsteady`: the original does not repeat itself. Find what ignores the clock, such as a video or a server's answer, and leave it out of that picture.
-   - `covered`: the classic renderer showed the stage at that moment. The player sees the right picture, but Egret 7 was not checked. Wait a second or two in the steps first. If the picture stays covered, the screen holds more than Egret 7 draws in one frame at this size. Compare it at a smaller density, and report the screen.
+   - `covered`: the classic renderer showed the stage at that moment. The player sees the right picture, but Egret 7 was not checked. Wait a second or two in the steps first. If the picture stays covered, look at `renderer.reasons`: `pictures` and `canvas-size` mean that the screen holds more than Egret 7 draws in one frame at this size. Compare it at a smaller density, and report the screen.
    - `incomplete`: read `notes` in `compare.json`. A failed step is an error in the steps file more often than in the game.
-8. **Build the release** with `port --release` into another folder and compare it with a release build of the original. Without one, leave out `--old`.
-9. **Check it live.** Serve the release and play it in a normal browser without the controlled clock. `window.egret7.status.shown` must be `egret7`, and `errors` must be 0. Open a copy of a real save at the address the live game uses.
+8. **Build the release** with `port --release` into another folder and compare it with a release build of the original. Without one, leave out `--old`. Check that both use the same frame rate: `data-frame-rate` in the page. A debug page and a release page may differ there, and whatever moves by a step each frame then runs at another speed.
+9. **Check it live.** Serve the release and play it in a normal browser without the controlled clock. `window.egret7.status.shown` must be `egret7`, and `errors` must be 0. Where `shown` stays `classic`, `reasons` says why. Open a copy of a real save at the address the live game uses.
 
 ### Done means
 
 - `port.json` belongs to the current sources, and its notes are settled or reported.
 - Every scene and panel on your list has a picture whose status is `same` or `close`.
+- `against` is `build` in the comparisons you report, or the report says that no original was compared.
 - No `different` picture and no failed step is left. Each `covered` and each `unsteady` picture has a stated reason, and no screen is `covered` at every size.
 - Values from `state` and the sounds are equal, and the port has no new console errors.
 - A save of the original opens in the port.
@@ -59,7 +72,7 @@ Default to Egret 7.4.0 for new projects. Read `engine.version` and `engine.sha25
 
 Rebuilds pinned to 7.3.2 still support qualifying standalone RES KTX2 images. When upgrading to 7.4.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
 
-Start by checking environment readiness with `egret-migrate doctor` (which looks for local `egret2d.mjs` / `@egret/2d`, `esbuild`, `playwright`, and `qrcode-generator` and checks for export names associated with `--with migrate-full` optional subsystems). When an original browser release exists, play a complete route first and record how to reach it, the input that changes the outcome, the visible result, and what persists after reopening.
+Start by checking environment readiness with `egret-migrate doctor` (which looks for local `egret2d.mjs` / `@egret/2d`, `esbuild`, `playwright` or `playwright-core`, and `qrcode-generator` and checks for export names associated with `--with migrate-full` optional subsystems). When an original browser release exists, play a complete route first and record how to reach it, the input that changes the outcome, the visible result, and what persists after reopening.
 
 For the Egret 5.0.14 EraserSanGuoSha lobby, follow the installed guide's `--profile eraser-lobby` route with the unmodified repository root. Compare two browser sessions on the original server. Record the actual selected room, join action and server-confirmed match start. For a playable two-seat table choose `--profile eraser-table`, compare per-seat moves and HP through the server's winner announcement and next deal, and report disconnection behavior separately.
 

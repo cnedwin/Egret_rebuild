@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-23",
+  "scope": "Egret Migrate 1.5.0 `port` and `compare` on a Windows 11 computer, and ports that ran on two phones. The projects are the small generated game of the repository test, official Egret 5 samples and one small project made for earlier checks. The samples and the classic modules are not in this repository.",
+  "reading": "A picture is `same` when no colour value differs by more than 4 of 255. `largestDifference` is the largest difference of one colour value in any picture of a run. `against` is `build` for a comparison with a build of the original, and `port` for one with the same port on the project's own renderer.",
+  "commit": "06a64fd43",
+  "engine": {
+    "version": "7.4.0",
+    "sha256Prefix": "26525ce0c620"
+  },
+  "windows": {
+    "environment": {
+      "os": "Windows 11",
+      "graphics": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU, Direct3D11)",
+      "browser": "Chrome 159.0.8154.108, headless",
+      "node": "26.7.0",
+      "playwrightCore": "1.65.2",
+      "typescript": "5.9.3",
+      "esbuild": "0.25.12"
+    },
+    "repositoryTests": {
+      "what": "the port and side-by-side tests with the official 5.4.1 modules",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0,
+      "largestDifference": {
+        "gpu": 3,
+        "cpu": 3
+      }
+    },
+    "explored": {
+      "what": "automatic exploration of 24 steps, 25 pictures a project, all of them same, none covered",
+      "projects": [
+        {
+          "project": "official online game sample, first version",
+          "modules": "5.2.33",
+          "against": "build",
+          "largestDifference": 1,
+          "frames": 660
+        },
+        {
+          "project": "official online game sample, second version",
+          "modules": "5.2.33",
+          "against": "build",
+          "largestDifference": 1,
+          "frames": 639
+        },
+        {
+          "project": "small project made for earlier checks",
+          "modules": "5.2.7",
+          "against": "build",
+          "largestDifference": 2,
+          "frames": 1421,
+          "note": "The run was called different because the names of classes in the list of things to tap depend on the compiler. The tool no longer compares these names."
+        },
+        {
+          "project": "official EUI sample",
+          "declaredEngine": "5.2.29",
+          "modules": "5.4.1",
+          "against": "port",
+          "largestDifference": 2,
+          "frames": 706
+        }
+      ]
+    },
+    "otherSettings": [
+      {
+        "setting": "Edge 159",
+        "project": "both versions of the online game sample",
+        "largestDifference": 1
+      },
+      {
+        "setting": "Edge 159",
+        "project": "small project made for earlier checks",
+        "against": "port",
+        "largestDifference": 2
+      },
+      {
+        "setting": "390x844 at density 3",
+        "project": "online game sample",
+        "largestDifference": 2
+      },
+      {
+        "setting": "raster cpu",
+        "project": "online game sample",
+        "largestDifference": 1
+      },
+      {
+        "setting": "backend webgpu",
+        "project": "both versions of the online game sample",
+        "largestDifference": 1
+      },
+      {
+        "setting": "backend webgpu",
+        "project": "official EUI sample",
+        "largestDifference": 2
+      }
+    ],
+    "coreExamples": {
+      "what": "the 110 official core examples, declared 5.2.29, with the 5.4.1 modules, each in a page of its own with five pictures, once with the WebGL and once with the canvas renderer of the project",
+      "against": "port",
+      "withPictures": 72,
+      "sameInEachMode": 70,
+      "largestDifference": {
+        "webgl": 3,
+        "canvas": 2
+      },
+      "covered": 0,
+      "withoutPictures": 38,
+      "followRealTime": [
+        "motion",
+        "device orientation",
+        "video"
+      ]
+    }
+  },
+  "phones": [
+    {
+      "phone": "Samsung Galaxy Z Fold7, outer screen of 1080 x 2520 pixels, density 2.625, 60 Hz",
+      "graphics": "Adreno 830",
+      "browser": "Chrome 159",
+      "projects": [
+        {
+          "project": "official EUI sample",
+          "shown": "egret7",
+          "gameFramesPerSecond": 30,
+          "original": 30,
+          "largestDifference": 2
+        },
+        {
+          "project": "official online game sample, first version",
+          "shown": "egret7",
+          "gameFramesPerSecond": 30,
+          "original": 30,
+          "largestDifference": 108,
+          "visiblePixels": 0.054
+        },
+        {
+          "project": "generated test game, WebGL renderer",
+          "shown": "classic after the first 20 to 30 frames",
+          "gameFramesPerSecond": 60,
+          "original": 60,
+          "largestDifference": 3
+        },
+        {
+          "project": "generated test game, canvas renderer",
+          "shown": "egret7",
+          "gameFramesPerSecond": 60,
+          "original": 60,
+          "largestDifference": 107,
+          "visiblePixels": 0.00011
+        }
+      ],
+      "operation": "No frame took more than 40 ms. Taps landed within 0.2 pixels of the point and reached the same object at the same place as in the original. The EUI sample was turned to landscape and back, with a largest difference of 3 and 2. Two projects spent about eight seconds in the background, and their pictures were the same afterwards.",
+      "found": [
+        "The online game sample gives its canvas a size with a fraction at this density. The port rounded it, so the whole picture was off by part of a pixel.",
+        "Shapes added with BlendMode.ADD in a project with the canvas renderer were a little too blue where they overlap others.",
+        "A picture that turns all the time needed 10 to 16 ms a frame. That was over the limit of 10 ms, so the project's own renderer went on showing the stage.",
+        "Without a viewport tag the page asked for a canvas of 3200 x 5900 pixels. Egret 7 does not draw that many, and the port reported an error in every frame."
+      ],
+      "afterwards": "All four were changed after this run. The comparisons at this size and density were repeated on the Apple computer, not on the phone."
+    },
+    {
+      "phone": "HarmonyOS phone, API 26, page of 374 x 677 at density 3.375",
+      "graphics": "Maleoon 910",
+      "browser": "Huawei Browser, ArkWeb 7 with the core of Chrome 144",
+      "projects": [
+        {
+          "project": "official EUI sample",
+          "shown": "classic",
+          "cause": "WEBGL2_CONTEXT_UNAVAILABLE",
+          "tries": 2,
+          "gameFramesPerSecond": 30,
+          "original": 30
+        }
+      ],
+      "engineAlone": {
+        "what": "a page with Egret 7.4.0 and no classic modules",
+        "webgl2": {
+          "tries": 2,
+          "started": 0
+        },
+        "auto": {
+          "tries": 4,
+          "started": 0
+        },
+        "webgpu": "the browser offers no adapter",
+        "cause": "The graphics process of the browser ends while it links the shared 2D shaders of the engine."
+      },
+      "withChangedShaders": {
+        "what": "the EUI sample on a build of the engine whose shaders were rewritten for this driver, 300 frames a try, milliseconds as median and 95th percentile",
+        "tries": [
+          {
+            "getError": "as built",
+            "walk": [
+              2,
+              2.6
+            ],
+            "show": [
+              10.7,
+              14.3
+            ],
+            "rests": 2
+          },
+          {
+            "getError": "as built",
+            "walk": [
+              1.7,
+              2.5
+            ],
+            "show": [
+              9.6,
+              14.3
+            ],
+            "rests": 1
+          },
+          {
+            "getError": "replaced by a constant",
+            "walk": [
+              1.8,
+              2.7
+            ],
+            "show": [
+              4.5,
+              6.3
+            ],
+            "rests": 0
+          },
+          {
+            "getError": "replaced by a constant",
+            "walk": [
+              2,
+              2.7
+            ],
+            "show": [
+              5,
+              6.7
+            ],
+            "rests": 0
+          }
+        ]
+      },
+      "notTried": [
+        "taps",
+        "turning the phone",
+        "the background",
+        "pictures against the original"
+      ]
+    }
+  ],
+  "limits": [
+    "The results come from the reports of the runs and were entered by hand.",
+    "One Windows computer, two phones and one browser on each phone. The inner screen of the Samsung phone and its own browser were not tried.",
+    "The samples ran without their servers, so only what they show offline was compared."
+  ]
+}

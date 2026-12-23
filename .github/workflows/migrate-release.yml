@@ -18,11 +18,20 @@ concurrency:
 jobs:
   # Many Egret 5 projects are worked on under Windows. This repository holds no Egret 5 file, so the job reads one release
   # from the repository of its authors, ports a small game with it and compares both sides in a real browser.
-  windows:
-    name: Port and compare with Egret 5.4.1 on Windows
+  classic:
+    name: Port and compare with Egret 5.4.1 (${{ matrix.os }})
     if: github.event_name == 'pull_request'
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Pictures need a graphics device, which this runner lacks. In software one comparison takes minutes.
+          - os: windows-latest
+            tests: tests/cli/egret-migrate-port.test.mjs
+          - os: macos-15
+            tests: tests/cli/egret-migrate-port.test.mjs tests/cli/egret-migrate-side-by-side.test.mjs
     permissions:
       contents: read
     defaults:
@@ -48,18 +57,18 @@ jobs:
       - name: Port and compare
         run: |
           set -euo pipefail
-          tools="$(cygpath -m "$RUNNER_TEMP")/migrate-tools"
+          tools="$(node -p 'process.env.RUNNER_TEMP.split(path.sep).join("/")')/migrate-tools"
           esbuild_ver=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$tools" --no-save --ignore-scripts --no-audit --no-fund \
             typescript@5.9.3 "esbuild@$esbuild_ver" playwright-core@1.65.2 @egret/2d@7.4.0
-          export EGRET_LEGACY_MODULES="$(cygpath -m "$GITHUB_WORKSPACE")/egret-core/build"
+          export EGRET_LEGACY_MODULES="$(node -p 'process.cwd().split(path.sep).join("/")')/egret-core/build"
           export EGRET_MIGRATE_TYPESCRIPT="$tools/node_modules/typescript/lib/typescript.js"
           export EGRET_MIGRATE_ESBUILD="$tools/node_modules/esbuild"
           export EGRET_MIGRATE_PLAYWRIGHT="$tools/node_modules/playwright-core"
           export EGRET_MIGRATE_ENGINE="$tools/node_modules/@egret/2d/egret2d.mjs"
           test -f "$EGRET_LEGACY_MODULES/egret/egret.js"
           test -f "$EGRET_MIGRATE_ENGINE"
-          node --test tests/cli/egret-migrate-port.test.mjs tests/cli/egret-migrate-side-by-side.test.mjs
+          node --test ${{ matrix.tests }}
   pack:
     name: Package and verify Egret Migrate CLI and Agent skill
     runs-on: ubuntu-24.04

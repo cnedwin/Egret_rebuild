@@ -41,7 +41,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `PORT_MODULE_MISSING` | 引擎模块有 `egret.js`，旁边却没有 `egret.web.js`。 | 运行 `egret build -e` 补回来，或用 `--classic-modules` 指定白鹭 5 引擎的 `build` 目录。 |
 | `PORT_LIBRARY_MISSING` | 某个库不在 `egretProperties.json` 里 `path` 所写的目录中。 | 从工程的代码仓库恢复这个目录，或改正 `path`。 |
 | `PORT_ENGINE_UNSUPPORTED` | 引擎脚本的版本不在 5.1.0 到 5.4.1 之间。 | 对工程，用 `--classic-modules` 指定这个范围内的引擎模块。对已发布的网页版，改为移植它的源工程。 |
-| `PORT_PAGE` | 找不到启动游戏的页面：没有 `index.html`，没有 `template/web/index.html`，或 `--page` 指定的页面不存在。也可能是页面里没有 class 为 `egret-player` 的元素，入口类就写在这个元素上。 | 恢复页面或这个元素，或用 `--page <index.html>` 指定另一个页面。 |
+| `PORT_PAGE` | 找不到启动游戏的页面：没有 `index.html`，没有 `template/web/index.html`，或 `--page` 指定的页面不存在。也可能是页面里没有 class 为 `egret-player` 的元素，入口类就写在这个元素上。 | 恢复页面或这个元素，或用 `--page <index.html>` 指定另一个页面，路径从工程目录写起。 |
 | `PORT_PAGE_SCRIPTS` | 页面既没有读取 `manifest.json`，也没有用 `<script>` 标签列出 `egret.web.js`，工具不知道该把白鹭 7 渲染脚本放在哪里。 | 用 `<script>` 标签列出 `egret.web.js`，或像标准页面那样从 `manifest.json` 启动游戏。对工程，还可以用 `--page <index.html>` 换一个页面。 |
 | `PORT_TYPESCRIPT` | 没有找到 TypeScript 5，`bin-debug` 里上次构建的脚本也不全。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他大版本不能用。 |
 | `PORT_TSCONFIG` | `tsconfig.json` 有语法错误，`message` 是 TypeScript 给出的原文。 | 改正 `tsconfig.json`。 |
@@ -63,14 +63,15 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `PORT_MANIFEST_STALE` | `manifest.json` 没有列全源码，加载顺序已经重新推算。 | 一般不用处理。如果游戏启动时出错，运行 `egret build` 更新 `manifest.json`，再重新移植。 |
 | `PORT_ENGINE_VERSION` | `egretProperties.json` 写的版本与引擎脚本不同，以脚本为准。 | 脚本正是你要的版本时，不用处理。否则用 `--classic-modules` 指定正确的模块。 |
 | `PORT_MODULE_REPLACED` | 工程列出了 `res` 模块，后来的白鹭 5 版本已经没有它，所以改用了 `assetsmanager`。 | 检查游戏能否正常加载资源。 |
-| `PORT_MODULE_UNUSED` | `egretProperties.json` 列出了一个没有脚本的模块。上次构建没有用到它，移植结果也没有。 | 不用处理，也可以删掉这一项。如果游戏需要这个模块，恢复它的目录后重新移植。 |
-| `PORT_PAGE_CHOICE` | `index.html` 和 `template/web/index.html` 启动游戏的设置不同，`message` 列出了差别。 | `path` 指出的页面正确时，不用处理。否则用 `--page` 指定另一个页面，重新移植。 |
-| `PORT_PAGE_FILE` | 页面引用了工程里没有的文件。 | 恢复这个文件，或从页面里删掉引用。 |
-| `PORT_THEME` | `path` 指出的主题文件不是合法的 JSON，已原样复制。 | 改正语法，重新移植。 |
+| `PORT_MODULE_UNUSED` | `egretProperties.json` 列出了一个没有脚本的模块，而上次构建生成的 `manifest.json` 也没有列出它。上次构建没有用到它，移植结果也没有。 | 不用处理，也可以删掉这一项。如果游戏需要这个模块，恢复它的目录后重新移植。 |
+| `PORT_PAGE_CHOICE` | `index.html` 和 `template/web/index.html` 启动游戏的设置不同，`message` 列出了差别。帧率不同时，按帧移动的内容速度也会不同。 | `path` 指出的页面正确时，不用处理。否则用 `--page` 指定另一个页面，重新移植。 |
+| `PORT_PAGE_FILE` | 页面引用了工程里没有的文件，包括 `libs/` 里的文件。 | 恢复这个文件，或从页面里删掉引用。 |
+| `PORT_THEME` | `path` 指出的主题文件不是合法的 JSON，已原样复制；或者它在工程外面，没有复制。`message` 说明是哪一种。 | 改正语法，或把主题移进工程，再重新移植。 |
 | `PORT_THEME_LIST` | 主题开启了 `autoGenerateExmlsList`，所以移植结果里的皮肤清单已重新生成。`message` 写明增加了几个皮肤，去掉了几个已不存在的皮肤。工程本身没有改动。 | 不用处理。如果少了皮肤，恢复它的文件后重新移植。 |
 | `PORT_BUILD_STEPS` | `scripts/config.ts` 还会运行别的构建插件，`port` 不运行它们，`message` 列出了名字。 | 如果游戏需要这些插件生成的文件，先运行那个构建，或把文件加进工程，再重新移植。 |
 | `PORT_FILES_LEFT` | 工程目录里的这些文件和目录，页面和代码都没有提到，所以没有复制。 | 如果游戏需要其中某一个，把它移到 `resource` 里，或复制到移植结果的 `web` 里。 |
-| `PORT_NOT_MINIFIED` | 没有找到 esbuild，所以这个发布版的脚本没有压缩。 | 在意体积时，安装 esbuild 后重新移植。 |
+| `PORT_LINKS_LEFT` | 工程里有些链接指向不存在的文件，或指回它所在的上层目录，`message` 列出了它们。其余文件都已复制。 | 如果游戏需要其中某一个，恢复它指向的文件后重新移植。 |
+| `PORT_NOT_MINIFIED` | 没有找到 esbuild，所以这个发布版的脚本没有压缩。`path` 指出某个脚本时，表示 esbuild 读不了它，已原样复制。 | 在意体积时，安装 esbuild 后重新移植。`path` 指出脚本时，只要游戏能运行就不用处理。 |
 
 ## compare
 
@@ -78,8 +79,8 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
-| `COMPARE_INPUT` | 某个参数不合要求：`--ported` 不是 `port` 写出的目录，`--old` 里没有 `index.html`，`--view` 不是 `720x1280` 这样的尺寸，`--raster` 不是 `gpu` 或 `cpu`，`--steps` 指定的文件没有默认导出函数，或者输出目录已经存在。 | 按 `message` 改正对应的参数。 |
-| `COMPARE_BROWSER` | 没有找到 Playwright，或者没有一个 Chromium 浏览器能启动。工具依次尝试 Playwright 自带的浏览器、Chrome 和 Edge。 | 运行 `npm install --save-dev playwright`，或用 `--playwright <模块>` 指定。要用其他浏览器，用 `--executable <浏览器>` 指定。 |
+| `COMPARE_INPUT` | 某个参数不合要求：`--ported` 不是 `port` 写出的目录，`--old` 里没有 `index.html`、缺少页面要加载的脚本，或者它的 `manifest.json` 不是 JSON，`--view` 不是 `720x1280` 这样的尺寸，`--raster` 不是 `gpu` 或 `cpu`，`--steps` 指定的文件没有默认导出函数，或者输出目录已经存在。 | 按 `message` 改正对应的参数。`--old` 还没有构建过时，先构建原版，或不写这个参数。 |
+| `COMPARE_BROWSER` | 没有找到 Playwright，或者没有一个 Chromium 浏览器能启动。工具依次尝试 Playwright 自带的浏览器、Chrome 和 Edge。 | 运行 `npm install --save-dev playwright-core`，或用 `--playwright <模块>` 指定。要用其他浏览器，用 `--executable <浏览器>` 指定。 |
 
 ## 任何命令
 

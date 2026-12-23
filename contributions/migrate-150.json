@@ -22,6 +22,16 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/compare-judge.mjs",
+      "originRole": "First-party judgement of `compare`: how far two pictures are apart, which values and sounds differ, which messages count and what the whole run says. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/compare-report.mjs",
+      "originRole": "First-party page that shows the pictures, values and errors of a `compare` run side by side. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/compare-page.mjs",
       "originRole": "First-party page script of `compare`: the controlled clock, random numbers, ordered loading, recorded sounds and the search for things to tap. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -170,6 +180,10 @@
     {
       "path": "verification/devices/egret-migrate-port-20261223.json",
       "originRole": "First-party record of two original Egret 5 games and public classic projects compared with their ports on one Apple computer. No pictures, code or assets of the projects are included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "verification/devices/egret-migrate-port-windows-phones-20261223.json",
+      "originRole": "First-party record of ports of official Egret 5 samples and a generated game on a Windows computer and two phones. No pictures, code or assets of the projects are included. Independently authored with AI assistance. Apache-2.0."
     }
   ],
   "documents": [

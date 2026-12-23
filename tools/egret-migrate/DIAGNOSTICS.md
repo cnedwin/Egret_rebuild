@@ -41,7 +41,7 @@ These codes are in `details.problems` of `PORT_REFUSED`. Nothing has been writte
 | `PORT_MODULE_MISSING` | The engine module has `egret.js` but no `egret.web.js` beside it. | Run `egret build -e` to put it back, or pass `--classic-modules` with the `build` folder of an Egret 5 release. |
 | `PORT_LIBRARY_MISSING` | A library is not in the folder that its `path` in `egretProperties.json` names. | Restore the folder from the project's repository, or correct `path`. |
 | `PORT_ENGINE_UNSUPPORTED` | The engine script is not a version from 5.1.0 to 5.4.1. | For a project, pass the modules of a release in that range with `--classic-modules`. For a published build, port the project it was made from. |
-| `PORT_PAGE` | There is no page to start from: no `index.html`, no `template/web/index.html`, or not the one given with `--page`. Or the page has no element of class `egret-player`, which names the entry class. | Restore the page or that element, or name another page with `--page <index.html>`. |
+| `PORT_PAGE` | There is no page to start from: no `index.html`, no `template/web/index.html`, or not the one given with `--page`. Or the page has no element of class `egret-player`, which names the entry class. | Restore the page or that element, or name another page with `--page <index.html>`. Write its path as seen from the project folder. |
 | `PORT_PAGE_SCRIPTS` | The page neither reads `manifest.json` nor lists `egret.web.js` in a `<script>` tag, so the place of the Egret 7 renderer is unknown. | List `egret.web.js` in a `<script>` tag, or start the game from `manifest.json` as the standard page does. In a project you can also choose another page with `--page <index.html>`. |
 | `PORT_TYPESCRIPT` | TypeScript 5 was not found, and `bin-debug` does not hold all scripts of the last classic build either. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
 | `PORT_TSCONFIG` | `tsconfig.json` has a syntax error. `message` is the text from TypeScript. | Correct `tsconfig.json`. |
@@ -63,14 +63,15 @@ The port was written. These codes are in its `notes`, and most of them need noth
 | `PORT_MANIFEST_STALE` | `manifest.json` does not list every source, so the load order was worked out again. | Usually nothing. If the game fails at start, run `egret build` to renew `manifest.json` and port again. |
 | `PORT_ENGINE_VERSION` | `egretProperties.json` names another version than the engine script. The script counts. | Nothing, if it is the script you want. Otherwise pass the right modules with `--classic-modules`. |
 | `PORT_MODULE_REPLACED` | The project lists the module `res`, which later Egret 5 releases no longer have. `assetsmanager` was used in its place. | Check that the game loads its resources. |
-| `PORT_MODULE_UNUSED` | `egretProperties.json` lists a module that has no script. The last classic build ran without it, and so does the port. | Nothing, or remove the entry. If the game needs the module, restore its folder and port again. |
-| `PORT_PAGE_CHOICE` | `index.html` and `template/web/index.html` start the game with different settings. `message` lists them. | Nothing, if the page in `path` is the right one. Otherwise port again with `--page` and the other page. |
-| `PORT_PAGE_FILE` | The page names a file that the project does not have. | Restore the file, or remove it from the page. |
-| `PORT_THEME` | The theme file in `path` is not valid JSON. It was copied as it is. | Correct the syntax and port again. |
+| `PORT_MODULE_UNUSED` | `egretProperties.json` lists a module that has no script, and the `manifest.json` of the last classic build does not list it either. That build ran without it, and so does the port. | Nothing, or remove the entry. If the game needs the module, restore its folder and port again. |
+| `PORT_PAGE_CHOICE` | `index.html` and `template/web/index.html` start the game with different settings. `message` lists them. With another frame rate, what moves by a step each frame runs at another speed. | Nothing, if the page in `path` is the right one. Otherwise port again with `--page` and the other page. |
+| `PORT_PAGE_FILE` | The page names a file that the project does not have, in `libs/` or elsewhere. | Restore the file, or remove it from the page. |
+| `PORT_THEME` | The theme file in `path` is not valid JSON and was copied as it is, or it lies outside of the project and was not copied. `message` says which. | Correct the syntax, or move the theme into the project. Then port again. |
 | `PORT_THEME_LIST` | The theme has `autoGenerateExmlsList` on, so its list of skins was renewed in the port. `message` counts the skins that were added and those that no longer exist. The project itself did not change. | Nothing. If a skin is missing, restore its file and port again. |
 | `PORT_BUILD_STEPS` | `scripts/config.ts` runs build plugins that `port` does not run. `message` names them. | If the game needs what they write, run that build first or add the files to the project, and port again. |
 | `PORT_FILES_LEFT` | Neither the page nor the code names these entries of the project folder, so they were not copied. | If the game needs one, move it into `resource`, or copy it into `web` of the port. |
-| `PORT_NOT_MINIFIED` | esbuild was not found, so the scripts of this release build are not minified. | Install esbuild and port again if size matters. |
+| `PORT_LINKS_LEFT` | Links in the project lead to no file, or back to a folder that holds them. `message` lists them. Everything else was copied. | If the game needs one, restore what it leads to and port again. |
+| `PORT_NOT_MINIFIED` | esbuild was not found, so the scripts of this release build are not minified. With a script in `path`, esbuild could not read that one, and it was copied as it is. | Install esbuild and port again if size matters. A script in `path` needs nothing if the game runs. |
 
 ## compare
 
@@ -78,8 +79,8 @@ The port was written. These codes are in its `notes`, and most of them need noth
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |
-| `COMPARE_INPUT` | An option does not fit: `--ported` is not a folder that `port` wrote, `--old` has no `index.html`, `--view` is not a size like `720x1280`, `--raster` is neither `gpu` nor `cpu`, the file given with `--steps` has no default function, or the output folder exists already. | Correct the option that `message` names. |
-| `COMPARE_BROWSER` | Playwright was not found, or no Chromium browser started. The tool tries the browser of Playwright, then Chrome, then Edge. | Run `npm install --save-dev playwright`, or pass `--playwright <module>`. Name another browser with `--executable <browser>`. |
+| `COMPARE_INPUT` | An option does not fit: `--ported` is not a folder that `port` wrote, `--old` has no `index.html` or lacks scripts that its page loads, its `manifest.json` is not JSON, `--view` is not a size like `720x1280`, `--raster` is neither `gpu` nor `cpu`, the file given with `--steps` has no default function, or the output folder exists already. | Correct the option that `message` names. If `--old` was never built, build the original first or leave the option out. |
+| `COMPARE_BROWSER` | Playwright was not found, or no Chromium browser started. The tool tries the browser of Playwright, then Chrome, then Edge. | Run `npm install --save-dev playwright-core`, or pass `--playwright <module>`. Name another browser with `--executable <browser>`. |
 
 ## Any command
 

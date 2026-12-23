@@ -331,7 +331,7 @@ egret-migrate rebuild --source ./reviewed --typescript "$TS_API" --out ./rebuilt
 
 ### Agent 自动化诊断与体验合成闭环
 
-- `egret-migrate doctor [--cwd <目录>] [--engine <egret2d.mjs>]`：零配置环境体检，查找本地的 `egret2d.mjs` / `@egret/2d`、`esbuild`、`playwright` 与 `qrcode-generator`，并检查下列功能的导出标记。用 `--with migrate-full` 可打入这些模块（`bitmapfont`、`textInput`、`particles`、`gestures`、`semantics`）。
+- `egret-migrate doctor [--cwd <目录>] [--engine <egret2d.mjs>]`：零配置环境体检，查找本地的 `egret2d.mjs` / `@egret/2d`、`esbuild`、`playwright` 或 `playwright-core`、`qrcode-generator`，并检查下列功能的导出标记。用 `--with migrate-full` 可打入这些模块（`bitmapfont`、`textInput`、`particles`、`gestures`、`semantics`）。
 - `egret-migrate gap-report --source <旧工程> [--merge-manifests] [--auto-bones] [--max-sources 4095]`：**无需旧版白鹭专属编译器**的全工程静态扫描器，一次性汇总 TypeScript 源码、EXML 皮肤、`.res.json` 资源清单与龙骨三元组，输出精确到 `file:line:column` 的缺口定位、`suggestedAction` 修复指引与 `egret7Equivalent` 白鹭 7 等价写法，以及自动配对的龙骨映射（`discoveredBones`）。
 - `egret-migrate convert` 与 `rebuild`：自动完成 `const enum` 展开与 `egret.registerClass` 反射元数据注入、编译报错精确回溯至 `src/*.ts:行号`、`.res.json` 与图集子帧 `scale9grid` 九宫格及旋转子图、文本/XML/JSON/多页位图字体、`particle.GravityParticleSystem` 粒子系统、支持的 EUI 表单控件/边缘约束/虚拟化 `List` 与 `TileLayout` / `Scroller` 惯性投掷滚动、多滤镜链（`ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter`）、多路并发音效池与背景音乐、`URLLoader` 以及龙骨 `EventObject` 事件/曲线缓动/淡入融合/插槽染色。
 - `egret-migrate verify [--old <旧版HTML>] --converted <新工程> --scenario <场景脚本.mjs> --out <证据目录>`：提供 `--old` 时执行原版与转换版的同场景对照；缺少旧版编译产物时可省略 `--old`，独立完成五步闭环验收。
