@@ -2,25 +2,50 @@
 import { versionOf } from './node-version.mjs';
 import { openTo, PIECE } from './pictures.mjs';
 
-/** Text and shapes up to this many pixels are painted whole; of larger ones, what the stage shows is painted. */
+/** Text and shapes up to this many pixels become pictures whole; of larger ones, what the stage shows does. */
 const WHOLE_DRAWING = 512 * 512;
+/** The most pixels of a drawing that is made in one go and then cut into pictures. */
+const WHOLE_SHEET = 4096 * 4096;
+/** Milliseconds after which a drawing that keeps changing is no longer made whole. */
+const SLOW_SHEET = 4;
 
 /**
  * Text and vector shapes as sources, painted by the classic canvas renderer at the scale and with the cut the classic
  * WebGL renderer gives them, and kept until the node changes.
  */
-export function createNodeSources({ egret, pages, maxEdge = 16384 }) {
+export function createNodeSources({ egret, pages, createCanvas, maxEdge = 16384 }) {
   const DisplayList = egret.sys.DisplayList;
-  let painter;
+  let painter, sheet, onSheet;
 
   function drawing(node, width, height, scaleX, scaleY, render) {
     const shiftX = node.x * scaleX,
       shiftY = node.y * scaleY;
-    const draw = (context, atX, atY) => {
+    const paint = (context, atX, atY) => {
       context.setTransform(scaleX, 0, 0, scaleY, atX - shiftX, atY - shiftY);
       context.$offsetX = context.$offsetY = 0;
       painter ??= new egret.CanvasRenderer();
       render(painter, node, context);
+    };
+    // A curve that a canvas cuts off gets slightly other edges, so what is cut into pictures is drawn whole first.
+    const cut =
+      (width > PIECE || height > PIECE || width * height > WHOLE_DRAWING) &&
+      width * height <= WHOLE_SHEET &&
+      !node.$egret7Kept?.slow;
+    const draw = (context, atX, atY) => {
+      if (!cut) return paint(context, atX, atY);
+      if (onSheet !== source) {
+        const from = performance.now();
+        sheet ??= createCanvas(width, height);
+        sheet.width = width;
+        sheet.height = height;
+        const whole = sheet.getContext('2d', { willReadFrequently: true });
+        paint(whole, 0, 0);
+        // The browser draws once a canvas is read.
+        whole.getImageData(0, 0, 1, 1);
+        if (performance.now() - from > SLOW_SHEET && node.$egret7Kept) node.$egret7Kept.slow = true;
+        onSheet = source;
+      }
+      context.drawImage(sheet, atX, atY);
     };
     let area, pictures;
     const source = {
@@ -86,11 +111,17 @@ export function createNodeSources({ egret, pages, maxEdge = 16384 }) {
       return last.source;
     last?.source.forget();
     const source = make();
-    node.$egret7Kept = { version, scaleX, scaleY, source };
+    node.$egret7Kept = { version, scaleX, scaleY, source, slow: last?.slow === true };
     return source;
   }
 
   return {
+    /** Lets go of the sheet once the pictures of a frame are on their pages. */
+    rest() {
+      if (onSheet === undefined) return;
+      onSheet = undefined;
+      sheet.width = sheet.height = 0;
+    },
     text(node) {
       const width = node.width - node.x,
         height = node.height - node.y;

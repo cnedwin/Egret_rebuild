@@ -13,10 +13,13 @@ import { createSubtrees } from './subtree.mjs';
 const FRAME_BYTES = 48 * 1024 * 1024;
 /** After this many frames, images left to the classic renderer are tried as pictures again. */
 const RELIEF_FRAMES = 900;
+/** Frames the classic renderer shows after one that Egret 7 could not draw. */
+const COVER_FRAMES = 60;
 
 /**
  * Puts Egret 7 in the place of the classic web renderer. The project's own modules keep the display tree, layout,
  * animation, resources and events as they are; what the stage shows is drawn by Egret 7 on the canvas of the page.
+ * Until Egret 7 is ready, and on a device it cannot run on, the project's own renderer shows the stage as before.
  * Call it after `egret.web.js` and before `egret.runEgret`.
  */
 export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
@@ -24,7 +27,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
     sys = egret.sys;
   const ClassicBuffer = web.WebGLRenderBuffer,
     ClassicRenderer = web.WebGLRenderer;
-  const status = { state: 'loading', frames: 0, behind: 0, errors: 0, calls: 0, passMs: 0, showMs: 0 };
+  const status = { state: 'loading', frames: 0, covered: 0, behind: 0, errors: 0, calls: 0, passMs: 0, showMs: 0 };
   let renderer, classicRender, stageBuffer, subtrees, images;
 
   const recovery = createRecovery({ egret });
@@ -48,9 +51,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       this.height = this.surface.height;
       this.$drawCalls = 0;
       this.$hidden = undefined;
-      const painter = createPagePainter((width, height) =>
-        Object.assign(document.createElement('canvas'), { width, height })
-      );
+      const createCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height }),
+        painter = createPagePainter(createCanvas);
       let sdk,
         game,
         scene,
@@ -65,13 +67,14 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       const list = createDrawList();
       subtrees = createSubtrees({ egret, renderer, stageBuffer: this, pages });
       recovery.watch(this.context);
-      const heavy = new Set();
+      const heavy = new Set(),
+        nodes = createNodeSources({ egret, pages, createCanvas });
       let relieved = 0;
       const pass = createRootPass({
         egret,
         list,
         images,
-        nodes: createNodeSources({ egret, pages }),
+        nodes,
         classic: subtrees,
         heavy
       });
@@ -112,13 +115,44 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       };
       let owed = false,
         missed,
-        ready = Promise.resolve();
+        ready = Promise.resolve(),
+        covering = false,
+        coverFrames = 0,
+        coverStyle;
+      /**
+       * The project's own renderer shows the stage, on its canvas above this one: while Egret 7 loads, on a device
+       * without WebGPU and WebGL 2, and after a frame Egret 7 could not draw. Input still reaches the canvas below.
+       */
+      const cover = (root, matrix) => {
+        const below = this.surface,
+          above = this.context.surface;
+        if (below.parentNode && above.parentNode !== below.parentNode) below.after(above);
+        if (coverStyle !== below.style.cssText) {
+          coverStyle = below.style.cssText;
+          above.style.cssText = coverStyle + ';pointer-events:none';
+        }
+        covering = true;
+        status.covered++;
+        return this.classicFrame(root, matrix);
+      };
+      const uncover = () => {
+        if (!covering) return;
+        covering = false;
+        this.context.surface.remove();
+      };
+      const giveUpFrame = () => {
+        coverFrames = COVER_FRAMES;
+        cover(...this.$shown);
+      };
       const show = () => {
         const from = performance.now();
         scene.show(list);
         owed = false;
         try {
-          if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) status.frames++;
+          if (game.drawFrame({ width: this.width, height: this.height, clearColor: 0, clearAlpha: 0 })) {
+            status.frames++;
+            if (missed === undefined) uncover();
+          } else giveUpFrame();
         } catch (cause) {
           if (!isBehind(cause)) throw cause;
           // The next frame of the classic ticker takes its place, or this one is drawn again if none comes.
@@ -126,6 +160,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
           status.behind++;
           requestAnimationFrame(again);
         }
+        nodes.rest();
         pages.sweep();
         status.showMs = performance.now() - from;
       };
@@ -149,9 +184,14 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
       /** Draws the stage. Pages for new pictures are ready before the browser shows the frame. */
       this.draw = (root, matrix) => {
         this.$shown = [root, matrix];
+        if (game === undefined || coverFrames > 0) {
+          coverFrames = Math.max(coverFrames - 1, 0);
+          return (status.calls = cover(root, matrix));
+        }
         if (busy) {
           // Asked twice in one turn of the page: the last state of the stage is drawn once the pages are ready.
           missed = [root, matrix];
+          if (covering) cover(root, matrix);
           return status.calls;
         }
         const from = performance.now();
@@ -165,7 +205,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
         }
         subtrees.finish();
         status.passMs = performance.now() - from;
-        if (game === undefined) return status.calls;
+        // The classic canvas also held the parts drawn for this pass, so what it shows is drawn after them.
+        if (covering) cover(root, matrix);
         try {
           const made = pages.place(pictures);
           if (made.length === 0) show();
@@ -173,7 +214,10 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
             busy = true;
             ready = Promise.all(made.map(page => page.ready))
               .then(show)
-              .catch(report)
+              .catch(cause => {
+                report(cause);
+                giveUpFrame();
+              })
               .then(() => {
                 busy = false;
                 if (missed === undefined) return;
@@ -184,6 +228,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
           }
         } catch (cause) {
           report(cause);
+          giveUpFrame();
         }
         return status.calls;
       };
@@ -215,8 +260,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
           status.game = game;
         })
         .catch(cause => {
-          status.state = 'failed';
-          report(cause);
+          status.state = 'classic';
+          console.warn('[egret7] Egret 7 did not start, so the classic renderer goes on.', cause);
         });
     }
     get context() {
@@ -237,10 +282,17 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'auto' }) {
     destroy() {
       status.game?.dispose();
     }
-    getPixels(x, y, width = 1, height = 1) {
+    /** Draws the stage with the classic renderer, on the canvas the page does not show. */
+    classicFrame(root, matrix) {
       const hidden = this.classic();
-      if (this.$shown !== undefined) classicRender.call(renderer, this.$shown[0], hidden, this.$shown[1]);
-      return hidden.getPixels(x, y, width, height);
+      hidden.clear();
+      const calls = classicRender.call(renderer, root, hidden, matrix);
+      hidden.onRenderFinish();
+      return calls;
+    }
+    getPixels(x, y, width = 1, height = 1) {
+      if (this.$shown !== undefined) this.classicFrame(...this.$shown);
+      return this.classic().getPixels(x, y, width, height);
     }
     toDataURL(type, quality) {
       return this.surface.toDataURL(type, quality);
