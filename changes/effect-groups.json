@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A frame draws 32 effects, and one with more no longer stops the game",
+    "body": "Each node with a mask of a shape or a picture, a blur, a colour matrix, a glow or an outline is an effect group. A frame had at most eight, and a ninth stopped the frame loop for good: a page with a dozen round avatars, or a dozen icons in grey, ended the game. A frame draws 32 now, nested four deep as before.\n\nA frame with more is left out, as one with too many images is. `onWarning` is told `FRAME_EFFECT_BUDGET`, the last frame stays on the screen, and drawing goes on once a frame fits. `engine.captureSharedFrame` throws an `EgretError` with that code, where the Host used to refuse the frame with a `RangeError`.\n\n[Filters](docs/filters.md#how-many-a-frame-draws) tells how nodes can share a group and what groups cost. The native players of the Runtime SDK still take eight."
+  },
+  "zh": {
+    "title": "一帧能画 32 个效果，超出时游戏不再停住",
+    "body": "带有形状遮罩或图片遮罩、模糊、颜色矩阵、发光或描边的节点各是一个效果组。以前每帧最多 8 组，第 9 组会让帧循环停住，再也不恢复：一页十几个圆形头像，或者十几个置灰的图标，游戏就停了。现在每帧能画 32 组，嵌套仍是最多 4 层。\n\n超出的帧不画，与图片太多的帧一样处理：用 `FRAME_EFFECT_BUDGET` 告知 `onWarning`，屏幕上保留上一帧，等一帧放得下时恢复绘制。`engine.captureSharedFrame` 直接抛出带这个代码的 `EgretError`；以前要到 Host 才以 `RangeError` 拒绝。\n\n怎样让几个节点共用一组、每组的开销有多大，见[滤镜](docs/filters.md#一帧能画多少组)。Runtime SDK 的原生播放器仍是 8 组。"
+  },
+  "guide": [
+    "effect-groups"
+  ]
+}

@@ -2023,7 +2023,7 @@
 | `BrowserGameAtlasLabel` | 接口 | A line of text drawn on a page of images shared with other such labels. |
 | `BrowserGameBackend` | 类型 | Which GPU interface a browser game draws with. |
 | `BrowserGameFit` | 类型 | How the canvas fills the element it is in: not at all, whole inside it, covering it, stretched to it, filling it with a stage that grows around the design (`'expand'`), or filling it as the stage scale modes of Egret 5 did (`'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'`, `'fixedWide'`; see `planScreen` of `@egret/engine/web/screen`). |
-| `BrowserGameFrameTiming` | 接口 | A loop sample with the game's image-budget refusal distinguished from a submitted frame. |
+| `BrowserGameFrameTiming` | 接口 | A loop sample with a frame refused for holding too much distinguished from a submitted frame. |
 | `BrowserGameFrameUsage` | 接口 | What the last frame drawn held of a frame's images, against what one frame may hold. |
 | `BrowserGameGlyphFont` | 接口 | Spread font and pages into createBitmapText; retire all borrowers before releasing the shared page. |
 | `BrowserGameGlyphFontOptions` | 接口 |  |
@@ -2036,7 +2036,7 @@
 | `BrowserGameParagraphLabelOptions` | 接口 | Style and width for a wrapped native label. |
 | `BrowserGameRenderMode` | 类型 | Continuous presentation or a retained frame, with the same simulation clock in either mode. |
 | `BrowserGameStartupTiming` | 接口 | Wall-clock preparation durations, and the first accepted SDK submission (not GPU completion or presentation). |
-| `BrowserGameWarning` | 接口 | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
+| `BrowserGameWarning` | 接口 | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on), `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
 | `BrowserStatsPanel` | 接口 | A panel over the canvas showing frame rate and frame times: sample each frame. |
 | `BrowserStatsPanelOptions` | 接口 | A stats panel to make: the canvas it sits over, its label, and how often it updates. |
 | `BrowserStatsSample` | 接口 | What a game knows at one frame of the display. |

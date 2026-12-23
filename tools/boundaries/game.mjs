@@ -187,9 +187,9 @@ const gameImports = {
   'web/game/browserGameScreen.ts': ['../screen.js'],
   'dist/web/game/browserGameScreen.js': [],
   'dist/web/game/browserGameScreen.d.ts': ['../screen.js'],
-  // What the game's frames hold of a frame's images, and its two frame warnings; it reads only a frame's type.
-  'web/game/browserGameFrameUsage.ts': ['@egret/engine'],
-  'dist/web/game/browserGameFrameUsage.js': [],
+  // What the game's frames hold of a frame's images, and its frame warnings; it reads a frame's type and errors' codes.
+  'web/game/browserGameFrameUsage.ts': ['@egret/runtime', '@egret/engine'],
+  'dist/web/game/browserGameFrameUsage.js': ['@egret/runtime'],
   'dist/web/game/browserGameFrameUsage.d.ts': ['@egret/engine'],
   'web/game/GameImageAdmission.ts': ['@egret/contracts', '@egret/runtime'],
   'dist/web/game/GameImageAdmission.js': ['@egret/runtime'],

@@ -47,7 +47,15 @@ window.x = 40;                                    // the mask moves; the next fr
 - **What a mask costs.** Drawing the image is CPU work in proportion to its pixels: a full-screen mask is millions of samples, and under software rendering it took seconds a frame before images were kept across moves and small changes of size. A mask growing from a point to the whole screen is now drawn again some 8 times for each doubling of its size, not every frame, but each of those is still a full drawing. A mask whose drawing is redrawn every frame costs a new image every frame. For a transition, a veil of a colour fading in or out costs nothing of the kind; for a rectangle, `node.mask = { x, y, width, height }` is a clip and draws no image.
 - One effect has an `alphaMask` or a `shapeMask`. It can share the effect with a blur, a colour matrix, a glow or an outline. A mask that draws nothing hides everything.
 - `createBrowserGame({ effects: true })` makes a game's host with effects on.
-- **At most eight effect groups a frame**, nested at most four deep: a node with any `renderEffect` (a mask, a blur, a colour matrix, a glow or an outline) is one group. A ninth is not ignored or merged: the Host refuses that frame with a `RangeError` saying "more than 8 effect groups in one frame", which the frame loop reports to `onError` and stops on. Keep a count of the nodes with effects that can be on the stage at once, and take the effect off what is off screen.
+
+## How many a frame draws
+
+A node with a `renderEffect` (a mask, a blur, a colour matrix, a glow or an outline) is an effect group. A frame has at most 32, nested at most four deep. A node off the screen counts; a hidden one does not.
+
+- **A frame with more is not drawn, and the game goes on.** `play` and `createBrowserGame` tell `onWarning` when it begins, with `FRAME_EFFECT_BUDGET`, keep the last frame on the screen, and draw again as soon as a frame fits. `engine.captureSharedFrame` throws an `EgretError` with that code, for a loop of your own to catch.
+- **Nodes that share an effect can share a group.** Put the grey icons in one container and give the container the matrix. Put a row of round pictures in one container and mask it by one sprite that draws a circle for each.
+- **A shape mask costs more than its group.** It is drawn on the CPU when it first shows: 32 circles of 96 units took 0.6 s on a Mac with an M4 Pro. It is also one of the 64 images a frame may hold, so 32 avatars, each with a picture and a mask of its own, fill a frame. A circle filled with the picture, `graphics.beginBitmapFill(lease, …).drawCircle(…)`, needs neither a group nor a mask; its edge is stepped.
+- Up to 7.4.0 a frame had at most eight groups, and a ninth stopped the frame loop. The native players of the Runtime SDK still take eight.
 
 ## How it is drawn
 
@@ -58,13 +66,14 @@ In linear premultiplied colour, for the group's colour `c` and alpha field `A`:
 - **Glow.** `k = min(1, g·strength)·alpha` (for an outline `k = g·alpha`); the glow `(colour·k, k)` goes under the group: `c + glow·(1 − c.a)`, or `glow·(1 − c.a)` with knockout.
 - **Inner glow.** `k = min(1, (1 − g)·strength)·alpha` inside the group: `c.rgb·(1 − k) + colour·k·c.a`, the alpha kept; with knockout the inner glow alone.
 
-The group then takes its mask and clips and is drawn over its parent with normal source-over, as before. A group's uniform grows from 448 to 576 bytes; the limits of eight groups, four levels and two targets a level are unchanged, and a WebGPU device needs three sampled textures a stage for effects.
+The group then takes its mask and clips and is drawn over its parent with normal source-over, as before. A group's uniform grows from 448 to 576 bytes; the limits of four levels and two targets a level are unchanged. Groups side by side share the two targets of their level, as wide as the widest of them and as high as the highest, so more groups add no target. A WebGPU device needs three sampled textures a stage for effects.
 
 ## Errors
 
 | Code | When |
 | --- | --- |
 | `DISPLAY_EFFECT_INVALID` | A matrix not of twenty finite numbers, a glow or outline outside its limits, or both in one effect |
+| `FRAME_EFFECT_BUDGET` | A frame of more than 32 effect groups, or of groups nested more than four deep |
 
 ## What was run
 
@@ -74,6 +83,9 @@ The group then takes its mask and clips and is drawn over its parent with normal
 | The effect tests already in the repository, with the larger uniform | Node | 323 cases |
 | The example: sixteen places around each of six tiles — inside, at each side, a corner and further out — against values worked out independently from the equations, within 2 of 255; and the same places with the effects removed | Headless Chromium 153, software WebGL2 | 2 scenarios |
 | Hardware WebGPU and WebGL2, including multiple groups and native device recovery | Windows and Android evidence | [Shared 2D hardware results](shared-2d-hardware-results.md) |
+| 32 groups in a frame, each with its own values, and a 33rd refused until one is taken off | Node with test-owned GPU ports, [`tests/rendering/shared-effect-groups.test.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/tests/rendering/shared-effect-groups.test.mjs) | 2 cases |
+| 32 different circle masks, colour matrices, blurs, glows and outlines in one frame, side by side and four deep, against each of them drawn alone, in 16 scenes on each backend | Headless Edge 159 on a Mac (Apple M4 Pro), 2026-12-24 | Equal in every byte on WebGPU. On WebGL2 one row of pixels of one outline differs in two scenes, where its samples fall exactly between two texels; a frame of only two effects shows the same |
+| The time of a frame with 0, 8, 16 and 32 groups among 40 moving icons of 96 × 96, on a surface of 1,440 × 2,560 | The same Mac, with other work running | WebGPU: 0.2, 0.4, 0.5 and 0.7 ms of the main thread, 0.5, 1.1, 1.6 and 2.8 ms of the GPU. WebGL2: 0.6, 2.7, 4.8 and 8.2 ms, and 0.9, 1.8, 2.6 and 5.5 ms. No phone was measured |
 
 ## Not in this slice
 

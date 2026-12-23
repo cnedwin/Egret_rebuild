@@ -298,3 +298,23 @@ test('CAPTURE B12 fully clipped bitmap pages are uncharged and partially visible
     assert.throws(() => f.capture(), hasCode('FRAME_IMAGE_BUDGET'));
   });
 });
+
+test('CAPTURE B13 visible effects accept 32 groups, four deep, and refuse a 33rd or a fifth level', async () => {
+  await scene(async f => {
+    const entered = frame =>
+      assert.equal(frame.commands.filter(command => command.reason === 'effect-enter').length, 32);
+    const nest = (parent, levels) => {
+      for (let level = 0; level < levels; level++) { parent = f.sprite(parent); parent.renderEffect = { blurRadius: 1 }; }
+      return parent;
+    };
+    const inner = Array.from({ length: 8 }, () => nest(f.engine.stage, 4));
+    const one = nest(f.engine.stage, 1); one.visible = false;
+    const before = baseline(f, entered);
+    one.visible = true;
+    refusedThenRestored(f, before, 'FRAME_EFFECT_BUDGET', () => { one.visible = false; }, entered);
+    // As many groups as before, one of them inside four others.
+    inner[0].renderEffect = undefined;
+    const deep = nest(inner[1], 1);
+    refusedThenRestored(f, before + 1, 'FRAME_EFFECT_BUDGET', () => { f.engine.stage.addChild(deep); }, entered);
+  });
+});

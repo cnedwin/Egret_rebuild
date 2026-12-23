@@ -278,8 +278,8 @@ function rowSource(version) {
       node.x = 10;
       node.y = 10;
       content.addChild(node);
-      // Reserve two groups for the article and decorate at most six stable row keys.
-      // Virtualization can then admit short rows without exceeding the shared eight-group budget.
+      // Two effect groups for the article, and one for each of at most six stable row keys.
+      // Short rows that virtualization admits later add none to the 32 a frame may have.
       if (context.value.effectEligible) applyEffect(content, context.width, metrics.height + 20);
       preparations.push({
         id: context.key,
