@@ -4,6 +4,7 @@ import type { PlayGame } from '../play/BrowserPlay.js';
 import type { BrowserTextInput } from '../textInput.js';
 import type { PointerContact, PointerSession } from '@egret/engine/input';
 import type { DisplayObject, Event, Sprite } from '@egret/engine';
+import { hitTestStage } from '../internal/stageQueries.js';
 import { SkinBox, windowBox, type SkinBoxOptions, type SkinScreenOptions } from './box.js';
 import {
   SkinButton,
@@ -416,7 +417,7 @@ export class SkinUi implements Shared {
         }),
         node.on(end, event => {
           const { session, globalX, globalY } = event.payload;
-          if (down.delete(session) && holds(stage.hitTest(globalX, globalY))) this.call(run, event);
+          if (down.delete(session) && holds(hitTestStage(stage, globalX, globalY))) this.call(run, event);
         })
       ];
     // The engine knows it as a thing to tap then, and gives a sprite that only holds others their room to be tapped in.
