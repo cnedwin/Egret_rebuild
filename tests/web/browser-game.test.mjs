@@ -2005,3 +2005,50 @@ test('BG22 a listener that throws while onError throws too is told to the page, 
     await game.dispose();
   }
 });
+
+// Break caught: the frame was refused by the Host instead, with an error that stopped the loop for good.
+test('BG23 a frame of more than 32 effects is not drawn, which is told once, and the game goes on once it has 32', async t => {
+  const warnings = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    effects: true,
+    onWarning: warning => warnings.push(warning)
+  });
+  try {
+    const icons = Array.from({ length: 33 }, (_, i) => {
+      const icon = game.stage.addChild(game.scope.use(new egret.Sprite()));
+      icon.graphics
+        .beginFill(0xffffff)
+        .drawRect(2 * i, 8, 1, 1)
+        .endFill();
+      icon.renderEffect = { outline: { color: i, width: 1 } };
+      return icon;
+    });
+    game.loop.start();
+    step(0);
+    step(16);
+    assert.deepEqual(outcomes, ['refused', 'refused']);
+    assert.equal(game.getFrameUsage().refusedFrames, 2);
+    assert.deepEqual(
+      warnings.map(w => [w.code, w.cause.code, w.usage.refusedFrames]),
+      [['FRAME_EFFECT_BUDGET', 'FRAME_EFFECT_BUDGET', 1]]
+    );
+    assert.match(
+      warnings[0].message,
+      /^A frame held more effects than a frame may \(32 nodes with .*, and was not drawn/
+    );
+    icons[32].visible = false;
+    step(32);
+    assert.deepEqual(outcomes, ['refused', 'refused', 'submitted']);
+    // Over the limit again, it is told again.
+    icons[32].visible = true;
+    step(48);
+    icons[32].renderEffect = undefined;
+    step(64);
+    assert.deepEqual(outcomes.slice(3), ['refused', 'submitted']);
+    assert.equal(warnings.length, 2);
+    assert.equal(game.loop.state, 'running');
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});

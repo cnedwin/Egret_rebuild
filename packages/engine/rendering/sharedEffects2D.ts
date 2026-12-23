@@ -74,7 +74,7 @@ export function prepareEffects2D(frame: SharedRenderFrame2D, ratio: number, enab
     if (command.reason === 'effect-enter') {
       if (!enabled) fail('effects are off: make the Host with `effects: true`');
       if (!command.effect) fail();
-      if (groups.length >= 8) fail('more than 8 effect groups in one frame');
+      if (groups.length >= 32) fail('more than 32 effect groups in one frame');
       if (stack.length >= 4) fail('effect groups nested more than 4 deep');
       const e = command.effect,
         radius = Math.min(16, Math.ceil(e.blurRadius * ratio));

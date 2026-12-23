@@ -18,7 +18,8 @@ import { EgretError } from './EgretError.js';
 
 /** Render-only subtree effect. The mask borrows its Bitmap's existing texture lease.
  * maskRect is in the affected node's local coordinates; mask display transforms
- * and opacity do not apply. The mask is not removed from its own display tree. */
+ * and opacity do not apply. The mask is not removed from its own display tree.
+ * A frame has at most 32 nodes with an effect that are not hidden, nested at most 4 deep. */
 export interface RenderEffect2D {
   readonly blurRadius?: number;
   readonly alphaMask?: Bitmap;

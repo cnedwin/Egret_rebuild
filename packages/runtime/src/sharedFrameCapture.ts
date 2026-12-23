@@ -337,6 +337,7 @@ class CaptureBudget {
   private sourceBytes = 0;
   private canonicalBytes = 0;
   private commands = 0;
+  private effects = 0;
   private clipReferences = 0;
   // Header plus all five empty table arrays are charged even for a clear-only frame.
   private metadata = 256 + 5 * 24;
@@ -370,6 +371,11 @@ class CaptureBudget {
     this.sourceBytes = source;
     this.canonicalBytes = canonical;
     this.sourceOwners.add(value);
+  }
+  /** One more effect group, inside `outer` others: a frame has at most 32, nested at most 4 deep. */
+  public effect(outer: number): void {
+    debit(outer, 1, 4, 'FRAME_EFFECT_BUDGET');
+    this.effects = debit(this.effects, 1, 32, 'FRAME_EFFECT_BUDGET');
   }
   public metadataBytes(bytes: number): void {
     this.metadata = debit(this.metadata, bytes, 33554432);
@@ -798,6 +804,7 @@ function captureSharedContent(
   const stack: Cursor[] = [];
   let nextOccurrence = 0,
     nextBoundary = 0,
+    openEffects = 0,
     refused = false,
     refusal: unknown;
 
@@ -913,7 +920,10 @@ function captureSharedContent(
     return pair;
   }
   function close(explicit: Boundary | undefined, clip: Boundary | undefined, effect?: Boundary): void {
-    if (effect !== undefined) barrier('effect-exit', effect);
+    if (effect !== undefined) {
+      barrier('effect-exit', effect);
+      openEffects--;
+    }
     if (clip !== undefined) barrier('clip-exit', clip);
     if (explicit !== undefined) barrier('explicit-exit', explicit);
   }
@@ -1268,6 +1278,8 @@ function captureSharedContent(
     matrix: Matrix2D,
     clips: ClipChain | undefined
   ): Boundary {
+    // Before its mask is drawn, which is work a refused frame would lose.
+    budget.effect(openEffects++);
     const settings = state.renderEffect!,
       mask = settings.alphaMask;
     let maskPageIndex: number | undefined;

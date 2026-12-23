@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the frames of a browser game hold of a frame's images: what the last frame drawn held, the frames not drawn
-// for holding more, and the two warnings, one before a frame comes to its limit and one when a frame is not drawn.
+// for holding more images or effects than a frame may, and the warnings: one before a frame comes to its limit of
+// images, and one when a frame is not drawn.
 import type { SharedRenderFrame2D } from '@egret/engine';
 
 /** What the last frame drawn held of a frame's images, against what one frame may hold. */
@@ -12,7 +13,10 @@ export interface BrowserGameFrameUsage {
   /** Bytes of those images. A frame holds at most 64 MiB. */
   readonly imageBytes: number;
   readonly limits: { readonly pages: number; readonly regions: number; readonly imageBytes: number };
-  /** Frames not drawn because they held more images than that, since the game began. The loop went on after each. */
+  /**
+   * Frames not drawn since the game began, for more images than that or for more than 32 effect groups. The loop went
+   * on after each.
+   */
   readonly refusedFrames: number;
   /** Frozen 2D preparation counts of the last submitted frame with measureSharedFrames enabled. */
   readonly preparation?: {
@@ -31,9 +35,11 @@ export interface BrowserGameFrameUsage {
 }
 /**
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
- * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `LABEL_NOT_DRAWN` when a
- * label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from
- * `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames.
+ * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
+ * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
+ * `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of
+ * the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the
+ * last 60 frames.
  *
  * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
@@ -47,6 +53,7 @@ export interface BrowserGameWarning {
   readonly code:
     | 'FRAME_IMAGES_NEAR_LIMIT'
     | 'FRAME_IMAGE_BUDGET'
+    | 'FRAME_EFFECT_BUDGET'
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
     | 'PLAY_MADE_EVERY_FRAME'
@@ -62,8 +69,8 @@ export interface GameFrameUsage {
   current(): BrowserGameFrameUsage;
   /** A frame drawn: what it held, told once when it first comes near a limit. */
   measure(frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void;
-  /** A frame not drawn for holding more images than a frame may: counted, and told once until a frame is drawn. */
-  refuse(cause: unknown): void;
+  /** A frame not drawn for holding more than a frame may: counted, and told once of each limit until a frame is drawn. */
+  refuse(code: 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET', cause: unknown): void;
 }
 
 /** The usage of a game's frames, telling its warnings to `warn`. */
@@ -78,8 +85,8 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
     limits: Object.freeze({ pages: FRAME_PAGES, regions: FRAME_REGIONS, imageBytes: FRAME_IMAGE_BYTES }),
     refusedFrames: 0
   });
-  let nearLimit = false,
-    refusing = false;
+  let nearLimit = false;
+  const told = new Set<string>();
   const measure = (frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void => {
     let bytes = 0;
     for (const page of frame.pages)
@@ -92,7 +99,7 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
       refusedFrames: usage.refusedFrames,
       ...(preparation === undefined ? {} : { preparation })
     });
-    refusing = false;
+    told.clear();
     // Told when a frame first comes within a fifth of a limit, and again only after it has gone back below seven
     // tenths of every one.
     const share = Math.max(
@@ -121,22 +128,21 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
   return {
     current: () => usage,
     measure,
-    refuse(cause: unknown): void {
+    refuse(code, cause): void {
       usage = Object.freeze({ ...usage, refusedFrames: usage.refusedFrames + 1 });
-      if (!refusing) {
-        refusing = true;
-        warn({
-          code: 'FRAME_IMAGE_BUDGET',
-          message:
-            'A frame held more images than a frame may (' +
-            FRAME_PAGES +
-            ' images, ' +
-            FRAME_REGIONS +
-            ' regions, 64 MiB), and was not drawn; the last frame stays on the screen until one fits.',
-          usage,
-          cause
-        });
-      }
+      if (told.has(code)) return;
+      told.add(code);
+      warn({
+        code,
+        message:
+          'A frame held more ' +
+          (code === 'FRAME_IMAGE_BUDGET'
+            ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 64 MiB)'
+            : 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)') +
+          ', and was not drawn; the last frame stays on the screen until one fits.',
+        usage,
+        cause
+      });
     }
   };
 }

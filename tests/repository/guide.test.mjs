@@ -405,6 +405,8 @@ const QUERIES = [
   ['2D effects push the scene over the triangle limit', 'geometry-budget-2d'],
   ['draw the score with digits from an old .fnt file', 'bitmap-fonts'],
   ['give a label a dark outline so it is readable', 'text-outline'],
+  ['a list of round avatar masks stops the game', 'effect-groups'],
+  ['FRAME_EFFECT_BUDGET', 'effect-groups'],
   ['My landing feels weightless', 'action-body-feedback'],
   // Chinese questions: no spaces between words, so the Chinese triggers are found inside the question.
   ['手机横屏 按钮 点不到', 'short-screen-hud'],
@@ -445,6 +447,8 @@ const QUERIES = [
   ['点灯一瞬间画面停住，提示三角形超限', 'geometry-budget-2d'],
   ['位图字体的数字没有垂直居中', 'bitmap-fonts'],
   ['给标题文字加描边和投影', 'text-outline'],
+  ['一屏圆头像遮罩太多，游戏卡住', 'effect-groups'],
+  ['十几个图标置灰', 'effect-groups'],
   ['给界面加了径向渐变，动画刚开始画布就停住', 'geometry-budget-2d'],
   ['动作发飘，落地没重量', 'action-body-feedback'],
   ['a shop screen with a buy button and a red dot on mail', 'game-screens'],

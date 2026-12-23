@@ -108,7 +108,8 @@ score.text = '37/100'; // 使用同一张图页
 
 **一帧的图片。** 一帧最多从 64 张不同的图片里取图，最多 4,096 个矩形，共 64 MiB。`game.getFrameUsage()` 给出上一帧用到的量：`pages`、`regions`、`imageBytes`、`limits`，以及 `refusedFrames`。超出上限的帧不画，循环照常继续：屏幕上保留上一帧，直到有一帧放得下。给了 `onWarning` 时：
 - 一帧用到某项上限的五分之四时，告知 `FRAME_IMAGES_NEAR_LIMIT`；
-- 有帧没画时，告知 `FRAME_IMAGE_BUDGET`；
+- 有帧因图片超限没画时，告知 `FRAME_IMAGE_BUDGET`；
+- 遮罩等[渲染效果](filters.md#一帧能画多少组)超过 32 个，或嵌套超过 4 层的帧同样不画，告知 `FRAME_EFFECT_BUDGET`，也计入 `refusedFrames`；
 - label 占用文本缓存的五分之四时，告知 `LABEL_CACHE_NEAR_LIMIT`；
 - 有 label 的文字画不出来时，告知 `LABEL_NOT_DRAWN`；
 - `play` 的 `update` 在最近 60 帧里每帧都新建文字、形状或精灵时，告知 `PLAY_MADE_EVERY_FRAME`：这些应当建一次，之后只修改；
@@ -135,7 +136,7 @@ score.text = '37/100'; // 使用同一张图页
 | `pixelRatio` | 画布自身宽度的每个单位对应多少画布像素 | 设备的像素比，最多 2；`wholeScale` 时为 1，且不接受其他值 |
 | `clearColor`、`clearAlpha` | 每帧先清成什么颜色 | `0x000000` 和 1 |
 | `update(seconds)` | 游戏的一步，在每帧之前调用 | 没有这一步 |
-| `onWarning(warning)` | 告知接近图片上限的帧、因超限没画的帧、接近文本缓存上限的 label、没画出来的文字，以及 `'auto'` 时用不了的 WebGPU：`{ code, message, usage?, cause? }` | 不告知 |
+| `onWarning(warning)` | 告知接近图片上限的帧、图片或效果超限而没画的帧、接近文本缓存上限的 label、没画出来的文字，以及 `'auto'` 时用不了的 WebGPU：`{ code, message, usage?, cause? }` | 不告知 |
 | `onError(error)` | 循环被什么停下时收到通知；Engine 只能上报的错误也会通知，例如点击的监听函数抛错并因此结束了指针输入，或 `onContextChange` 的监听函数抛错 | 失败会抛出或上报给页面，在控制台能看到 |
 | `pointer`、`keyboard` | 给 `false` 则不创建该输入 | 两者都创建 |
 | `hover` | 给 `true` 则创建悬停和滚轮输入，即 `game.hover`；只有这时才加载它的模块 | 不创建悬停输入 |
@@ -231,7 +232,7 @@ if (cache) {
 
 ## 帧循环与宿主分别观测
 
-`createBrowserGame({ ..., onFrameTiming })` 转发[帧循环 CPU 计时](frame-loop.md)样本，并区分 SDK 已提交的 `submitted` 与超图像预算未绘制的 `refused`；其他结果名称不变。按需保留帧时仿真和时钟仍推进。传入 `measureSharedFrames: true` 可启用已有的有界 WebGL2 宿主阶段计时；将 `game.host` 缩窄为 WebGL2 宿主后读取 `getSharedFrameTiming()`。该报告含原生阶段和提交序号，包括提交、栅栏轮询和退役，不能解释为 GPU 执行耗时。WebGPU 不提供这个 WebGL2 专用报告。诊断选项不改变宿主准入、画质、更新频率或绘制策略。观察者应简短同步、保留有限记录。浏览器合成调度及真实呈现需单独追踪。
+`createBrowserGame({ ..., onFrameTiming })` 转发[帧循环 CPU 计时](frame-loop.md)样本，并区分 SDK 已提交的 `submitted` 与图片或效果超限而未绘制的 `refused`；其他结果名称不变。按需保留帧时仿真和时钟仍推进。传入 `measureSharedFrames: true` 可启用已有的有界 WebGL2 宿主阶段计时；将 `game.host` 缩窄为 WebGL2 宿主后读取 `getSharedFrameTiming()`。该报告含原生阶段和提交序号，包括提交、栅栏轮询和退役，不能解释为 GPU 执行耗时。WebGPU 不提供这个 WebGL2 专用报告。诊断选项不改变宿主准入、画质、更新频率或绘制策略。观察者应简短同步、保留有限记录。浏览器合成调度及真实呈现需单独追踪。
 
 **一帧里重建了多少界面？** 给 `createBrowserGame`、`play` 或 `createWorld3DOverlay` 设置 `measureSharedFrames: true`。WebGL2 和 WebGPU 都会在 `onFrameTiming` 的已提交样本中附上冻结的 `preparation`。保留上一帧等其他结果省略该字段。手动绘制时，`game.getFrameUsage().preparation` 记录上次提交成功的统计。首次成功提交前或未启用采样时没有该字段。
 

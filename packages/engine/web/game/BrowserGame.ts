@@ -93,7 +93,7 @@ export interface BrowserGameStartupTiming {
   readonly firstSubmitMs?: number;
   readonly webgl2?: SharedWebGL2StartupTiming;
 }
-/** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
+/** A loop sample with a frame refused for its images or effects distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
   readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
   /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
@@ -128,6 +128,7 @@ export interface BrowserGameOptions {
   readonly blendSpace?: 'linear' | 'srgb';
   /**
    * Whether render effects are drawn: blurs, colour matrices, glows, outlines, and masks of images or of shapes.
+   * A frame has at most 32 nodes with one, nested at most 4 deep; one with more is not drawn, and the loop goes on.
    * Off unless given; a frame with an effect is refused without it.
    */
   readonly effects?: boolean;
@@ -159,8 +160,8 @@ export interface BrowserGameOptions {
   readonly onError?: (error: unknown) => void;
   /**
    * Told of what a game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-   * more, a label whose words could not be drawn. Each is told when it begins, not on every frame. Without it they are
-   * not told: the engine writes nothing to the console.
+   * more images or effects than a frame may, a label whose words could not be drawn. Each is told when it begins, not
+   * on every frame. Without it they are not told: the engine writes nothing to the console.
    */
   readonly onWarning?: (warning: BrowserGameWarning) => void;
   /** Touch, mouse and pen on display objects, and the keyboard. Both are made unless false is given. */
@@ -302,8 +303,8 @@ export interface BrowserGame {
   getFrameUsage(): BrowserGameFrameUsage;
   /**
    * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
-   * measures what the frame holds, and leaves a frame of more images than a frame may hold undrawn, with a warning, and
-   * gives undefined for it. Other failures are thrown.
+   * measures what the frame holds, and leaves a frame of more images or effects than a frame may hold undrawn, with a
+   * warning, and gives undefined for it. Other failures are thrown.
    */
   drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
   /**
@@ -884,11 +885,11 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         onError(cause);
       }
     };
-    // What the last frame drawn held of a frame's images, and the frames not drawn for holding more.
+    // What the last frame drawn held of a frame's images, and the frames not drawn for holding too much.
     const frameUsage = createGameFrameUsage(warn);
     // Each frame is drawn through this, which ends the labels whose display is gone, keeps the frame for the usage and
-    // the panel, and lets a frame that holds more images than a frame may go undrawn, with a warning, rather than stop
-    // the game.
+    // the panel, and lets a frame that holds more images or effects than a frame may go undrawn, with a warning, rather
+    // than stop the game.
     const drawFrame = (given: SharedFrameOptions2D): SharedRenderFrame2D | undefined => {
       // Only the running on-demand loop prepares labels before deciding whether to draw. External draws
       // (including Play, whose own clock drives this game) must still perform that maintenance here.
@@ -916,8 +917,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             noteLoss();
             return undefined;
           }
-          if (!(cause instanceof EgretError) || cause.code !== 'FRAME_IMAGE_BUDGET') throw cause;
-          frameUsage.refuse(cause);
+          const code = cause instanceof EgretError ? cause.code : undefined;
+          if (code !== 'FRAME_IMAGE_BUDGET' && code !== 'FRAME_EFFECT_BUDGET') throw cause;
+          frameUsage.refuse(code, cause);
           return undefined;
         }
         drawn = frame;

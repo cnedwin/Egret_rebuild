@@ -3,6 +3,7 @@
 - [label-pages](../cards/render/label-pages.txt) · engine web · Many words on screen: atlas labels, glyph sheets and page canvases.
 - [label-wrap](../cards/render/label-wrap.txt) · engine web · Wrapping a label to a width, and when a paragraph is needed instead.
 - [text-outline](../cards/render/text-outline.txt) · play · Outlines, shadows and glows for the words of game.text.
+- [effect-groups](../cards/render/effect-groups.txt) · play engine web · How many masks, grey icons, blurs and glows a frame draws, and how nodes share one.
 - [bitmap-fonts](../cards/render/bitmap-fonts.txt) · play engine web · Digits and titles from a font of pictures, BMFont or Egret 5's own.
 - [play-shape-nodes](../cards/render/play-shape-nodes.txt) · play · play's rect and circle sit on their centre and are drawn once.
 - [two-colour-tints](../cards/render/two-colour-tints.txt) · engine web · Hit flashes and status colours from two-colour material tints.

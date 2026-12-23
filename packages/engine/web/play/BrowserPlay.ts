@@ -170,7 +170,8 @@ export interface PlayOptions {
   readonly onError?: (error: unknown) => void;
   /**
    * Told of what the game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-   * more, words that could not be drawn. Without it they are not told; the engine writes nothing to the console.
+   * more images or effects than a frame may, words that could not be drawn. Without it they are not told; the engine
+   * writes nothing to the console.
    */
   readonly onWarning?: (warning: BrowserGameWarning) => void;
   /** The seed of `game.random`. A different one each time unless given. */
