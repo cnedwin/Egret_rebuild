@@ -83,13 +83,15 @@ export class Time {
     // host that has no page, menus wait with the game.
     if (typeof requestAnimationFrame !== 'function') return ticks;
     let tick = -1,
-      taken = -1,
+      taken: number | undefined,
       last = 0;
     const frame = (now: number): void => {
       if (ticks.isDisposed) return;
-      const { state, steps } = this.#game.browser.loop.snapshot();
-      // A frame that `frameRate` leaves out is no standing still: its time is in the next step of the game.
-      if (steps !== taken || state !== 'running') {
+      // A frame that `frameRate` leaves out is no standing still: its time is in the next step of the game. The loop of
+      // a native host leaves none out, and has no count of its steps.
+      const { loop } = this.#game.browser,
+        steps = loop.frameRate !== undefined && loop.state === 'running' ? loop.snapshot?.().steps : undefined;
+      if (steps === undefined || steps !== taken) {
         if (clock.tickId === tick) this.step((now - last) / 1000);
         tick = clock.tickId;
         taken = steps;

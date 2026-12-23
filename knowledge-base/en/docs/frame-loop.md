@@ -55,13 +55,13 @@ A failure in `update` or in drawing stops the loop. Its state becomes `failed` a
 | `update` | One step of the game, with the seconds since the step before |
 | `maxStepSeconds` | The longest step. Defaults to 0.1 |
 | `catchUpSeconds` | How much of a long frame is played back as several steps of at most `maxStepSeconds` before one draw. Defaults to 0: one step of the longest length |
-| `frameRate` | The most steps and frames a second, from 10 to 1000. See [Fewer frames a second](#fewer-frames-a-second). Without it, every frame of the display |
+| `frameRate` | The most frames a second, from 10 to 1000. See [Fewer frames a second](#fewer-frames-a-second). Without it, every frame of the display |
 | `onError` | Told once of what stopped the loop |
 | `requestFrame`, `cancelFrame` | The display's frame callback and its cancellation, for a test or another scheduler. `requestAnimationFrame` and `cancelAnimationFrame` by default |
 
 ## Fewer frames a second
 
-A screen of 120 Hz asks for 120 frames a second. A phone that draws them all gets warmer and uses more of its battery, and for many games 30 are enough. Engines after 7.4.0 take `frameRate`, the most steps and frames a second:
+A screen of 120 Hz asks for 120 frames a second. A phone that draws them all gets warmer and uses more of its battery, and for many games 30 are enough. Engines after 7.4.0 take `frameRate`, the most frames a second:
 
 ```js
 const loop = createBrowserFrameLoop({ engine, host, frame, update, frameRate: 30 });
@@ -70,8 +70,8 @@ loop.frameRate = 60; // at any time; undefined is no limit
 
 - **It sets how often the game steps, not how fast it goes.** The next step is as long as the time that has passed, so tweens, timers and skeletons keep their pace. A callback of the display that is left out does nothing at all: the clock, `update`, `afterFrame` and `onFrameTiming` wait for the next one, and `snapshot()` does not count it.
 - **Frames are spread evenly.** Each falls due one interval after the last, and the callback of the display nearest to that moment takes it. On 60 Hz, 30 is every other callback, also where callbacks come a millisecond or two early or late, and 45 is three of every four.
-- **It is the most, not a promise.** The average does not go above the limit. A screen of 60 Hz gives all its frames to a limit of 60; one that is slightly faster, at 60.02 Hz, leaves out a frame about every 50 seconds. After a stall the loop goes on at its pace and draws nothing to catch up.
-- **The longest step still holds.** A `maxStepSeconds` shorter than the time between two frames slows the game, as 1/60 does at 30, unless `catchUpSeconds` splits the frame into several steps. The default of 0.1 is long enough for every limit.
+- **It is the most, not a promise.** The average does not go above the limit. A screen of 60 Hz gives all its frames to a limit of 60; one that is slightly faster, at 60.02 Hz, leaves out a frame about every 50 seconds. After a stall the loop goes on at its pace and does not draw the frames it missed; after a long stretch of frames too heavy for the limit, one or two come a little sooner.
+- **The longest step still holds.** A `maxStepSeconds` shorter than the time between two frames slows the game, as 1/60 does at 30, unless `catchUpSeconds` splits the frame into several steps. The default of 0.1 is long enough for every limit, though only just for 10: where the frames of the display come unevenly, the game can go a per cent or two slower there.
 - **It is a number from 10 to 1000.** Anything else is refused with `FRAME_LOOP_OPTIONS_INVALID`; `undefined` is no limit. The setting stays through `stop()` and `start()`.
 
 Input does not wait for a frame: a press or a drag is handled as the browser gives it.

@@ -60,10 +60,10 @@ export interface BrowserFrameLoopOptions<F> {
    */
   readonly catchUpSeconds?: number;
   /**
-   * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
-   * sets how often the game steps, not how fast it goes: a callback of the display that comes before a frame is due does
-   * nothing at all, and the next step is as long as the time that has passed. Without it, or with undefined, every
-   * callback is a frame. `loop.frameRate` changes it later.
+   * The most frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It sets how
+   * often the game steps, not how fast it goes: a callback of the display that comes before a frame is due does nothing
+   * at all, and the next frame steps by the time that has passed, at once or, with `catchUpSeconds`, in several steps.
+   * Without it, or with undefined, every callback is a frame. `loop.frameRate` changes it later.
    */
   readonly frameRate?: number | undefined;
   /** Opt-in CPU timings on the browser time origin. Observer exceptions do not affect the loop. */
@@ -93,7 +93,7 @@ export interface BrowserFrameLoopSnapshot {
 export interface BrowserFrameLoop {
   readonly state: BrowserFrameLoopState;
   /**
-   * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+   * The most frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
    * It can be set at any time and stays through `stop` and `start`. A number outside 10 to 1000 is refused.
    */
   frameRate: number | undefined;
@@ -401,14 +401,15 @@ export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): 
           cause: new Error('frameRate is a number from 10 to 1000 frames a second, or undefined for no limit')
         });
       if (frameRate === undefined) {
-        // Every callback was a frame until now.
-        seen = last ?? 0;
-        cut = 0;
+        // Every callback was a frame until now, each of them on time.
+        seen = due = last ?? 0;
+        interval = cut = 0;
       }
       frameRate = value;
       if (value === undefined) return;
+      // What the last frame was early or late still counts: a number set anew in every frame holds the average, too.
+      due += 1000 / value - interval;
       interval = 1000 / value;
-      due = (last ?? 0) + interval;
     },
     start(): void {
       if (state === 'closed') throw new EgretError('FRAME_LOOP_CLOSED');

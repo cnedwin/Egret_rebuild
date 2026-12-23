@@ -20,7 +20,7 @@ game.frameRate = game.load('frameRate', 30); // 30 or 60, a setting of the playe
 ```
 
 - The game goes as fast as before: `update(seconds)` is given the time since the update before, and tweens, timers, skeletons and sound keep their pace. Move things by `speed * seconds`. A fixed amount an update goes half as fast at 30 as at 60.
-- It is a setting: `game.restart()` keeps it. It is the most, not a promise: a slow phone draws what it can, and nothing is drawn to catch up.
+- It is a setting: `game.restart()` keeps it. It is the most, not a promise: a slow phone draws what it can, and the frames it missed are not drawn later.
 - Presses and drags are handled as they come. Menus of `createSkinUi` keep their pace too.
 - For a screen that stands still, `renderMode: 'on-demand'` saves more. Both can be given.
 - `play3d` and `createWorld3DApp` take none: they draw their world on every frame of the display. A world of `play3dAttached` is drawn as the game steps, and `Play3DAttachedOptions.frameRate` holds for both.

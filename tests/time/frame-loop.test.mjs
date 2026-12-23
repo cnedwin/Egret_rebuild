@@ -1295,3 +1295,84 @@ test('FL19 a display that fails on a callback left out ends the loop as on any o
     loop.dispose();
   }
 });
+
+// Break caught: a new number forgets how early or late the last frame was. Where 59 and 60 took turns a display of 75 Hz
+// had all of its 75 frames taken, and one of 90 Hz only 45.
+test('FL20 numbers that take turns, frame after frame, hold the average as one that stays does', () => {
+  for (const hz of [60, 75, 90, 120, 144])
+    for (const [less, more] of [
+      [59, 60],
+      [49, 50],
+      [45, 46],
+      [30, 31],
+      [30, 60]
+    ])
+      for (const who of ['the game', 'the page']) {
+        const screen = display(),
+          at = [];
+        let now = 0;
+        const turn = () => (loop.frameRate = loop.frameRate === more ? less : more);
+        const loop = createBrowserFrameLoop({
+          engine: recorder(),
+          frame: FRAME,
+          frameRate: more,
+          update() {
+            at.push(now);
+            if (who === 'the game') turn();
+          },
+          ...screen
+        });
+        loop.start();
+        for (now of callbacks(hz, 20, { jitter: 1 })) {
+          const taken = at.length;
+          screen.present(now);
+          if (who === 'the page' && at.length > taken) turn();
+        }
+        loop.dispose();
+        // Half of the waits are those of one number, and half those of the other.
+        const wanted = 2 / (1 / less + 1 / more),
+          average = (1000 * (at.length - 1)) / (at.at(-1) - at[0]);
+        assert.ok(
+          average <= wanted * 1.02 && average >= wanted * 0.98,
+          `${less} and ${more} on ${hz} Hz, set by ${who}: ${average} of ${wanted}`
+        );
+      }
+});
+
+// Break caught: a limit set as the loop runs takes all the time before it for one frame of the display, so that its first
+// frame comes too soon; or its first step holds what the longest step had left out under an earlier limit.
+test('FL21 a limit set as the loop runs holds from its first frame on, whether or not there was one before', () => {
+  for (const hz of [60, 75, 90, 120, 144])
+    for (const before of [undefined, 10])
+      for (const limit of [24, 30, 50, 60]) {
+        const screen = display(),
+          times = [...callbacks(hz, 3, { jitter: 1 })],
+          steps = [];
+        let now = 0;
+        const showSecond = () => {
+          for (now of times.splice(0, hz)) screen.present(now);
+        };
+        const loop = createBrowserFrameLoop({
+          engine: recorder(),
+          frame: FRAME,
+          frameRate: before,
+          update: delta => steps.push([now, 1000 * delta]),
+          ...screen
+        });
+        loop.start();
+        showSecond();
+        loop.frameRate = undefined;
+        showSecond();
+        const begun = steps.length - 1;
+        loop.frameRate = limit;
+        showSecond();
+        loop.dispose();
+        for (let i = begun + 1; i < steps.length; i++) {
+          const [at, step] = steps[i],
+            what = `${limit} after ${before} on ${hz} Hz, frame ${i - begun}: `,
+            soon = steps[begun][0] + (1000 * (i - begun)) / limit - at;
+          assert.ok(Math.abs(step - (at - steps[i - 1][0])) < 1e-6, `${what}a step of ${step} ms`);
+          assert.ok(soon < 500 / hz + 2, `${what}${soon} ms too soon`);
+        }
+      }
+});

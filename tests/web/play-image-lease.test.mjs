@@ -474,3 +474,63 @@ test('PI15 a finger is followed at once where frameRate leaves out frames, and a
     [false, false, false]
   ]);
 });
+
+// Break caught: an interface that asked the loop of a native host for a count of steps, which it has not, and stood still
+// with an error from the first frame of the page on.
+test('PI16 an interface moves on while a game is paused in a host whose loop counts no steps', async t => {
+  const { game, step } = await imageGame(t);
+  let callback,
+    now = 0,
+    seconds = 0;
+  stand(t, { requestAnimationFrame: asked => void (callback = asked) });
+  createSkinUi(game, { measureText: () => ({ width: 1, actualBoundingBoxAscent: 0 }) }).time.follow(
+    passed => (seconds += passed)
+  );
+  /** A second of the host, each of whose frames is a step of the game and a frame of the page. */
+  const checkSecond = what => {
+    seconds = 0;
+    for (let i = 0; i < 60; i++) {
+      step();
+      callback((now += 1000 / 60));
+    }
+    assert.ok(Math.abs(seconds - 1) < 0.035, `${what}: ${seconds}`);
+  };
+  checkSecond('played');
+  game.pause();
+  checkSecond('paused');
+  // Kept by such a loop, which goes on as before.
+  game.frameRate = 30;
+  checkSecond('paused, with a limit it does not know');
+  game.resume();
+  checkSecond('played, with a limit it does not know');
+});
+
+// Break caught: a game without `frameRate` whose menus stood still in the frame in which its loop was started again.
+test('PI17 without frameRate an interface moves in every frame of the page, also as the loop starts again', async t => {
+  const { game, show, requestFrame } = await limitedGame(t, {});
+  stand(t, { requestAnimationFrame: requestFrame });
+  const { loop } = game.browser,
+    { time } = createSkinUi(game, { measureText: () => ({ width: 1, actualBoundingBoxAscent: 0 }) });
+  let seconds = 0;
+  const follow = () => time.follow(passed => (seconds += passed)),
+    checkMoves = what => {
+      for (let frame = 1; frame <= 3; frame++) {
+        seconds = 0;
+        show(1);
+        assert.ok(seconds > 0.016, `${what}, frame ${frame}: ${seconds}`);
+      }
+    };
+  // The page calls the loop first. Stopped and started between two frames, it is called after the interface.
+  const move = follow();
+  show(3);
+  loop.stop();
+  loop.start();
+  checkMoves('started again at once');
+  move.stop();
+  loop.stop();
+  follow();
+  show(1);
+  checkMoves('stopped');
+  loop.start();
+  checkMoves('started again');
+});
