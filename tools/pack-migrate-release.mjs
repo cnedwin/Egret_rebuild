@@ -101,8 +101,10 @@ export async function packMigrateRelease({ esbuild, npm, version = MIGRATE_VERSI
     const skillZipName = `egret-migrate-skill-${version}.zip`;
     const skillZipPath = path.join(product, skillZipName);
     writeDeterministicStoredZip(skillZipPath, [
-      { name: 'egret-migrate/SKILL.md', data: fs.readFileSync(path.join(skillDir, 'SKILL.md')) },
-      { name: 'egret-migrate/SKILL.zh-CN.md', data: fs.readFileSync(path.join(skillDir, 'SKILL.zh-CN.md')) },
+      ...['SKILL.md', 'SKILL.zh-CN.md', 'rewrite.md', 'rewrite.zh-CN.md'].map(name => ({
+        name: `egret-migrate/${name}`,
+        data: fs.readFileSync(path.join(skillDir, name))
+      })),
       { name: 'egret-migrate/README.md', data: fs.readFileSync(path.join(distribution, 'README.md')) },
       { name: 'egret-migrate/README.zh-CN.md', data: fs.readFileSync(path.join(distribution, 'README.zh-CN.md')) },
       { name: 'egret-migrate/LICENSE', data: fs.readFileSync(path.join(root, 'LICENSE')) },

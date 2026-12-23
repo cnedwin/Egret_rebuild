@@ -7,7 +7,7 @@ import { inspectKtx2Image2D } from '@egret/engine/web/ktx2';
 
 // The conversion and verification paths must agree even when a project pins an older bundle.
 export function supportsLegacyKtx2(version) {
-  return version === '7.3.2' || version === '7.4.0';
+  return ['7.3.2', '7.4.0', '7.5.0'].includes(version);
 }
 
 const identifier = Buffer.from('ab4b5458203230bb0d0a1a0a', 'hex');
@@ -66,7 +66,7 @@ export function inspectLegacyKtx2(bytes, { file, imageFile, nonImageFile, sheetP
   if (!supportsLegacyKtx2(engineVersion))
     unsupported(
       'This engine target has no verified KTX2 bridge.',
-      'Use a 7.4.0 or 7.3.2 Web bundle with KTX2 support, or keep a PNG for the pinned target.'
+      'Use a 7.5.0 Web bundle with KTX2 support, or keep a PNG for the pinned target.'
     );
   let info;
   try {

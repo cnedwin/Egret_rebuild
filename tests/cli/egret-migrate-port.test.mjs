@@ -22,7 +22,7 @@ const bundles = {
 };
 const sha = data => createHash('sha256').update(data).digest('hex');
 
-const bundle = `/*! Egret engine 7.4.0, browser build */
+const bundle = `/*! Egret engine 7.5.0, browser build */
 export { a as createBrowserGame, Mesh2D, b as createSharedGeometry2D, c as createSharedMaterial2D, d as copyImageData2DPixels };
 `;
 /** Stands in for the bundler, so that these tests run without one. */
@@ -174,7 +174,7 @@ test('a port keeps the project as it is and lists the renderer right after the c
   });
   assert.equal(source.engine, '5.4.1');
   assert.equal(source.renderMode, 'webgl');
-  assert.deepEqual([engine.version, engine.sha256, renderer.backend], ['7.4.0', sha(bundle), 'webgl2']);
+  assert.deepEqual([engine.version, engine.sha256, renderer.backend], ['7.5.0', sha(bundle), 'webgl2']);
   assert.deepEqual(
     kept.scripts.map(({ module }) => module),
     ['egret', 'egret', 'eui', 'glide']

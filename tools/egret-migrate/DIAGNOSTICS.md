@@ -2,7 +2,7 @@
 
 English | [简体中文](DIAGNOSTICS.zh-CN.md)
 
-Egret Migrate gives a code whenever it stops or has something to point out. For each code, this page says what the tool found and what to do next. The [README](README.md) describes the commands, and [Port an Egret 5 game](PORT.md) describes `port` and `compare` in detail.
+Egret Migrate gives a code whenever it stops or has something to point out. For each code, this page says what the tool found and what to do next. The [README](README.md) describes the commands. [Rewrite an Egret 5 game](REWRITE.md) describes `study`, `rewrite` and `review` in detail, and [Port an Egret 5 game](PORT.md) `port` and `compare`.
 
 ## Where a code appears
 
@@ -19,13 +19,33 @@ Look up `code` on this page. `message` and `details` name the file, line or valu
 - For a 5.3 project, `convert` collects its open points in `details.reasons` and `details.diagnostics` of `MIGRATE_REVIEW_REQUIRED`.
 - A game made with `convert` throws errors with a `LEGACY_` code while it runs. Read `code` on the error in the browser console or in the rejected Promise. A game made with `port` runs on its own Egret 5 modules and does not throw these.
 
-A code without the prefix `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
+A code without the prefix `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
 
-There are two routes to Egret 7. `port` keeps the project as it is and lets Egret 7 draw it. `convert` rewrites the project for Egret 7 display objects and takes only the forms it knows. Where a row below says "use `port`", run this command. The project needs no change for it:
+There are three routes to Egret 7. `rewrite` begins a new Egret 7 project, in which the behaviour of the game is written anew. `port` keeps the project as it is and lets Egret 7 draw it. `convert` rewrites the project for Egret 7 display objects and takes only the forms it knows. Where a row below says "use `port`", run this command. The project needs no change for it:
 
 ```sh
 egret-migrate port --source <project or published web build> --out <new directory>
 ```
+
+## study, rewrite and review
+
+What keeps the original from running does not stop `study`. The `README.md` that it writes names these things under "What stops it from running", in the words that `port` has for them.
+
+`study` ends with exit code 1 when the original could not be played, and `review` when a screen is `different` or the ledger is not complete. Those are results and have no code. [The guide](REWRITE.md) explains them. `study` and `review` play the games as `compare` does, so its codes can appear here too.
+
+| Code | What the tool found | What to do |
+| --- | --- | --- |
+| `STUDY_SOURCE` | `--source` is not a folder, or it holds neither `egretProperties.json` nor both `index.html` and `manifest.json`. | Pass the project folder that holds `egretProperties.json`, or the folder that `egret publish` wrote. |
+| `STUDY_INPUT` | A file given with `--steps` does not exist or has no default function, or the folder given with `--old` has no `index.html`. | Correct the option that `message` names. |
+| `STUDY_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
+| `STUDY_OUTPUT` | The output folder exists already. | Name a new folder. |
+| `STUDY_NOT_BEGUN` | In `stops` of the report: the page of the game opened, but no game came up in it. It waits for parameters in its address, for a login or for a server. | Look at the pictures of the study. Pass what the page needs with `--query name=value`, once for each, or write a steps file that gets past it, and study the game again. |
+| `REWRITE_INPUT` | `--study` is not a folder that `study` wrote, `--source` is a published build, or `--id` has something else than small letters, digits and hyphens. | Correct the option that `message` names. Without its sources a game cannot be rewritten: use `port`. |
+| `REWRITE_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
+| `REWRITE_OUTPUT` | The output folder exists already. | Name a new folder. |
+| `REVIEW_INPUT` | `--study` is not a folder that `study` wrote, `--game` or `--project` is not a folder, `--game` holds neither web pages nor a project, or a file given with `--steps` does not fit. | Correct the option that `message` names. Export the web pages of the game in Wing, pass their folder with `--game` and the project with `--project`. |
+| `REVIEW_LEDGER` | `design/ledger.json` of the project is not valid JSON. | Correct the syntax. |
+| `REVIEW_OUTPUT` | The output folder exists already. | Name a new folder. |
 
 ## port: what stops it
 
@@ -49,7 +69,7 @@ These codes are in `details.problems` of `PORT_REFUSED`. Nothing has been writte
 | `PORT_SOURCE_MODULE` | The source in `path` has an `import` or `export` statement. That makes it a module, which a classic page cannot load. | Use global names or a `namespace` instead. If the project bundles its modules with a build of its own, publish with that build and port the published folder. |
 | `PORT_SOURCE_SYNTAX` | The source in `path` has a syntax error, and its script cannot run. The code can also be in `notes`, with a line number: then the script was written, but it may be wrong. | Correct the source and port again. |
 | `PORT_SOURCE_CYCLE` | The sources in `files` extend classes of each other, so no order can load them. | Move a parent class to a file of its own. |
-| `PORT_ENGINE` | The Egret 7 browser bundle was not found. Or the file given with `--engine` does not name a version 7 or lacks something that `port` needs. | Run `npm install --save-exact @egret/2d@7.4.0`, or pass the `egret2d.mjs` of that package with `--engine <egret2d.mjs>`. |
+| `PORT_ENGINE` | The Egret 7 browser bundle was not found. Or the file given with `--engine` does not name a version 7 or lacks something that `port` needs. | Run `npm install --save-exact @egret/2d@7.5.0`, or pass the `egret2d.mjs` of that package with `--engine <egret2d.mjs>`. |
 | `PORT_ESBUILD` | The tool runs from its source repository, where it has to build the renderer script first, and esbuild was not found. The npm package does not need this. | Install esbuild, or pass `--esbuild <module>`. |
 | `PORT_OUTPUT` | The output folder exists already or lies inside the project. | Name a new folder outside the project. |
 
@@ -124,7 +144,7 @@ The port was written. These codes are in its `notes`, and most of them need noth
 | `MIGRATE_DRAGONBONES_TINT_CLAMPED` | This is only in `findings` and does not stop the conversion. The colour of a slot adds up to more than full brightness, so its middle tones can look different from Egret 5. | Look at that slot in the converted game. If you can see a difference, change the colour in the skeleton, or use `port`. |
 | `MIGRATE_MOVIE_ATLAS` | The list given with `--movie-atlases <json>` or one of its pictures is not accepted. It takes 1 to 128 pairs such as `{"data":"action_json","texture":"action_png"}`. | Name the JSON and the PNG of a movie clip, and use each picture for nothing else. Keep it within 8192 pixels a side and 16,777,216 pixels in all. Or use `port`. |
 | `MIGRATE_API_REVIEW` | You passed `--strict-api`, and the sources use Egret 5 API that a converted game does not have or that needs a binding. `details.issues` lists file, line and advice. | Change these calls. Or leave out `--strict-api` and test the places that use them. Or use `port`. |
-| `MIGRATE_ENGINE_FEATURES` | The Egret 7 browser bundle lacks a part that the game needs. `details.missing` names it: `ktx2`, or with `--strict-api` also `bitmapfont` and `textInput`. | Build a bundle in the engine repository with `tools/pack-single-file.mjs --with migrate-full` and pass it with `--engine <egret2d.mjs>`. For `ktx2` alone, `@egret/2d@7.4.0` is enough, or go back to PNG pictures. |
+| `MIGRATE_ENGINE_FEATURES` | The Egret 7 browser bundle lacks a part that the game needs. `details.missing` names it: `ktx2`, or with `--strict-api` also `bitmapfont` and `textInput`. | Build a bundle in the engine repository with `tools/pack-single-file.mjs --with migrate-full` and pass it with `--engine <egret2d.mjs>`. For `ktx2` alone, `@egret/2d@7.5.0` is enough, or go back to PNG pictures. |
 | `MIGRATE_COMPILE` | The sources do not compile, or a project with namespaces has a source with `import` or `export`. `details` lists file, line and message. | Correct the sources and convert into a new folder. |
 | `MIGRATE_TYPESCRIPT` | `--typescript` is not the unchanged `lib/typescript.js` of `typescript@5.9.3`. Or the conversion used it, and `rebuild` or `upgrade` was run without it. | Install `typescript@5.9.3` and pass its `lib/typescript.js`. `port` takes any TypeScript 5. |
 | `MIGRATE_TARGET_VERSION` | The Egret 7 version is not an exact `7.x.y`, or `--engine-version` differs from the version that the file names. | Pass the right file with `--engine <egret2d.mjs>`. Leave out `--engine-version` if the file names its version. |

@@ -1236,6 +1236,13 @@ export function createLegacyBindings(sdk, game, options, ports) {
 
   const matrixPool = [];
   class Matrix extends BaseMatrix {
+    // The two have changed places in Egret 7: a classic `append` adds a change before those that are there.
+    append(a, b, c, d, tx, ty) {
+      return super.prepend(a, b, c, d, tx, ty);
+    }
+    prepend(a, b, c, d, tx, ty) {
+      return super.append(a, b, c, d, tx, ty);
+    }
     static create(a = 1, b = 0, c = 0, d = 1, tx = 0, ty = 0) {
       const mat = matrixPool.pop();
       if (mat) {

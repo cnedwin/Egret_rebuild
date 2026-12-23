@@ -9,15 +9,19 @@ import { PNG } from 'pngjs';
 import { runPlaytest, startPreview } from '../agent-playtest.mjs';
 import { samePhysicalPath } from '../lib/file-identity.mjs';
 import { pictureChange, verifyGame } from '../verify-game.mjs';
-import { MIGRATE_VERSION as MIGRATE_CLI_VERSION } from './compat/versions.mjs';
+import { MIGRATE_VERSION as MIGRATE_CLI_VERSION, TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { rebuildProject } from './rebuild.mjs';
 import { compileTheme } from './compile-theme.mjs';
 import { compileClassic } from './compile-classic.mjs';
 import { convertProject } from './convert.mjs';
 import { hash, json, readProjectFile, refuse } from './inspect.mjs';
-import { comparePort } from './compare.mjs';
+import { comparePort, openBrowser } from './compare.mjs';
 import { inspectRoutes } from './inspect-routes.mjs';
 import { portProject } from './port.mjs';
+import { beginRewrite } from './rewrite/project.mjs';
+import { reviewRewrite } from './rewrite/review.mjs';
+import { reviewSummary } from './rewrite/review-report.mjs';
+import { studyProject } from './rewrite/study.mjs';
 import {
   discoverEngineBundle,
   discoverModulePath,
@@ -32,7 +36,10 @@ import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
-const usage = `egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
+const usage = `egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online]
+egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
+egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--playwright <module>] [--executable <browser>] [--headed] [--online]
+egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
 egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
 egret-migrate compatibility [--symbol <qualified name>] [--source-version <5.x.y>]
@@ -52,6 +59,28 @@ For the original EraserSanGuoSha repository, pass --profile eraser-lobby or --pr
 
 For matched Egret 5.3.x declarations, inspect reports ordered sources, module adapters, RES manifests and theme delivery. Review conversion.status and reasons before converting.\n\nFor a missing classic manifest, --auto-source-order requires --typescript. Review the inferred order before use. Classic project inspection and conversion accept --source-order, --resources, --merge-manifests, --extra-assets, --theme, --bones (or --auto-bones), and --max-sources. Convert also accepts --preset, --transaction and --project-id. Verify accepts --executable and runs converted-only checkpoint verification when --old is omitted.
 `;
+
+/** The names of the skill's files: how to convert or port a game, and how to rewrite one. */
+const skillFiles = ['SKILL.md', 'SKILL.zh-CN.md', 'rewrite.md', 'rewrite.zh-CN.md'];
+
+/** Begins a rewrite. A browser opens only for pictures that are no PNG and for the screens of the original. */
+async function rewriteProject(values) {
+  let opened;
+  try {
+    return await beginRewrite({
+      ...values,
+      engineVersion: TARGET_ENGINE_VERSION,
+      guide: chinese => path.join(skillSourceDir, chinese ? 'rewrite.zh-CN.md' : 'rewrite.md'),
+      browser: () => (opened ??= openBrowser(values, 'gpu'))
+    });
+  } finally {
+    // A browser that did not open has already said so.
+    await opened?.then(
+      browser => browser.close(),
+      () => {}
+    );
+  }
+}
 
 const moduleAt = filename => import(pathToFileURL(path.resolve(filename)).href);
 const readJSON = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -332,7 +361,7 @@ async function inspectOrConvert(command, values) {
       esbuild: values.esbuild
     });
   }
-  if (command === 'compare') {
+  if (['compare', 'study', 'review'].includes(command)) {
     const number = (name, low, high) => {
       if (values[name] === undefined) return undefined;
       const value = Number(values[name]);
@@ -340,7 +369,7 @@ async function inspectOrConvert(command, values) {
         refuse('MIGRATE_ARGUMENTS', `--${name} is a number from ${low} to ${high}.`);
       return value;
     };
-    return comparePort({
+    const played = {
       ...values,
       headed: Boolean(values.headed),
       online: Boolean(values.online),
@@ -348,8 +377,13 @@ async function inspectOrConvert(command, values) {
       density: number('density', 0.5, 4),
       seed: number('seed', 0, 4294967295),
       seconds: number('seconds', 5, 3600)
-    });
+    };
+    if (command === 'review') return reviewSummary(await reviewRewrite(played));
+    return command === 'compare'
+      ? comparePort(played)
+      : studyProject({ ...played, classicModules: values['classic-modules'] });
   }
+  if (command === 'rewrite') return rewriteProject(values);
   if (command === 'compile-theme') return compileTheme(values);
   if (command === 'compile-classic') {
     return compileClassic({
@@ -444,6 +478,28 @@ const commands = {
       ...['raster', 'playwright', 'executable']
     ],
     several: ['query'],
+    booleans: ['headed', 'online']
+  },
+  study: {
+    need: ['source', 'out'],
+    extra: [
+      ...['old', 'steps', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed', 'seconds', 'page'],
+      ...['classic-modules', 'engine', 'typescript', 'esbuild', 'playwright', 'executable']
+    ],
+    several: ['query', 'steps'],
+    booleans: ['headed', 'online']
+  },
+  rewrite: {
+    need: ['source', 'study', 'out'],
+    extra: ['id', 'title', 'language', 'typescript', 'playwright', 'executable']
+  },
+  review: {
+    need: ['study', 'game', 'out'],
+    extra: [
+      ...['project', 'steps', 'old', 'view', 'density', 'language', 'query', 'storage', 'seed', 'seconds'],
+      ...['playwright', 'executable']
+    ],
+    several: ['query', 'steps'],
     booleans: ['headed', 'online']
   },
   port: {
@@ -545,7 +601,11 @@ export async function runCli([command, ...args]) {
   if (!syntax) refuse('MIGRATE_ARGUMENTS', usage);
   if (args.includes('--help') || args.includes('-h')) {
     const line = usage.split('\n').find(one => one.startsWith(`egret-migrate ${command} `)),
-      guide = command === 'port' || command === 'compare' ? './PORT.md' : './README.md';
+      guide = ['study', 'rewrite', 'review'].includes(command)
+        ? './REWRITE.md'
+        : ['port', 'compare'].includes(command)
+          ? './PORT.md'
+          : './README.md';
     console.log(`${line}\n\nThe guide explains it: ${fileURLToPath(new URL(guide, import.meta.url))}`);
     return;
   }
@@ -561,7 +621,6 @@ export async function runCli([command, ...args]) {
   });
   if (syntax.need.some(key => !values[key])) refuse('MIGRATE_ARGUMENTS', usage);
   if (command === 'skill') {
-    const skillFiles = ['SKILL.md', 'SKILL.zh-CN.md'];
     if (!values.out) {
       console.log(json({ status: 'ok', version: MIGRATE_CLI_VERSION, skillDir: skillSourceDir, files: skillFiles }));
       return;
@@ -606,13 +665,19 @@ export async function runCli([command, ...args]) {
   try {
     report = command === 'verify' ? await verifyMigration(values) : await inspectOrConvert(command, values);
   } catch (error) {
-    // `convert` rewrites a project and so takes only what it knows. `port` keeps the project as it is.
+    // `convert` turns the code itself into code of Egret 7, and so takes only what it knows. The other two ways read
+    // every project: one makes a project of Egret 7 of it, and the other keeps it as it is.
     if (['convert', 'inspect', 'gap-report'].includes(command) && error.code !== 'MIGRATE_ARGUMENTS')
-      error.next = `Run \`egret-migrate port --source ${values.source} --out <new-folder>\`. It keeps the project's own code, skins, resources and modules, and needs no change to them.`;
+      error.next = `Run \`egret-migrate study --source ${values.source} --out <new-folder>\` to begin a rewrite: the game becomes a project of Egret 7 that Wing opens and edits. To have the game run on Egret 7 with its own code, skins, resources and modules, run \`egret-migrate port --source ${values.source} --out <new-folder>\`.`;
     throw error;
   }
   console.log(json(report));
-  // A comparison ends with an error unless both sides look the same.
-  const failed = command === 'compare' ? !['same', 'close'].includes(report.status) : report.status === 'failed';
-  if (failed) process.exitCode = 1;
+  // A comparison ends with an error unless both sides look the same, a review also while the ledger is not filled in,
+  // and a study if the original could not be played.
+  const passes = {
+    compare: () => ['same', 'close'].includes(report.status),
+    review: () => report.status !== 'different' && report.ledger.status === 'complete',
+    study: () => report.status === 'studied'
+  };
+  if (!(passes[command]?.() ?? report.status !== 'failed')) process.exitCode = 1;
 }

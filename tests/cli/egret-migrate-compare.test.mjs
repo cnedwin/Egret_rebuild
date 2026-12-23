@@ -267,7 +267,7 @@ test('a call that begins before the last one has ended is refused, and says why'
 test('the report shows each picture that was taken, and the values', () => {
   const picture = { name: 'a <b>', file: 'a_b', status: 'same', largest: 0 },
     html = reportPage({
-      ...{ status: 'different', against: 'port', classicEngine: '5.4.1', engine: '7.4.0', view: '80x80@1' },
+      ...{ status: 'different', against: 'port', classicEngine: '5.4.1', engine: '7.5.0', view: '80x80@1' },
       pictures: { list: [picture, { ...picture, name: 'alert', file: 'alert', status: 'different', missing: 'old' }] },
       states: { different: [{ name: 'coins', old: 1, new: 2 }], values: { coins: 1, lives: 3 } },
       ...{ sounds: { difference: null }, errors: { new: ['error: x'] }, notes: [], failures: { old: [], new: [] } }
@@ -493,7 +493,7 @@ test('a comparison ends when its browser does', async t => {
 });
 
 /** A page as far as the clock of a comparison needs one. Requests and pictures end when a test says so. */
-function openPage({ seed = 7, online = false, storage = null, session } = {}) {
+function openPage({ seed = 7, online = false, storage = null, session, navigation, more } = {}) {
   const sent = [],
     failures = [];
   class XMLHttpRequest extends EventTarget {
@@ -575,6 +575,7 @@ function openPage({ seed = 7, online = false, storage = null, session } = {}) {
     requestAnimationFrame: run => setImmediate(run),
     reportError: error => failures.push(error.message),
     location: { href: 'http://127.0.0.1:1/' },
+    navigation,
     localStorage: { setItem: (key, value) => (saved[key] = value) },
     ...(session && {
       sessionStorage: {
@@ -583,9 +584,10 @@ function openPage({ seed = 7, online = false, storage = null, session } = {}) {
         removeItem: key => session.delete(key)
       }
     }),
-    document: { baseURI: 'http://127.0.0.1:1/', adoptedStyleSheets: [], timeline: {}, getAnimations: () => [] }
+    document: { baseURI: 'http://127.0.0.1:1/', adoptedStyleSheets: [], timeline: {}, getAnimations: () => [] },
+    ...more
   });
-  vm.runInContext('var window = this;', page);
+  vm.runInContext('var window = this, top = this;', page);
   vm.runInContext(`(${controlPage})`, page)({ seed, online, storage, epoch: Date.UTC(2020, 0, 1) });
   return { page, sent, failures, saved, step: count => page.__compare.step(count) };
 }
@@ -712,6 +714,75 @@ test('without a network a connection fails in the time of the page', async () =>
   assert.deepEqual([socket.readyState, ...seen], [0]);
   await step(1);
   assert.deepEqual([socket.readyState, ...seen], [3, 'error', 1006]);
+});
+
+test('a page that loads itself anew stays until the frame is over, and says where it goes', async () => {
+  const navigation = new EventTarget(),
+    { page, step } = openPage({ navigation }),
+    seen = [];
+  const go = (url, sameDocument = false) => {
+    const event = Object.assign(new Event('navigate', { cancelable: true }), { destination: { url, sameDocument } });
+    navigation.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  page.setTimeout(() => {
+    seen.push(go('http://127.0.0.1:1/#shop', true), go('http://127.0.0.1:1/?again'));
+  }, 20);
+  assert.deepEqual({ ...(await step(10)) }, { to: 'http://127.0.0.1:1/?again', left: 8 });
+  assert.deepEqual(seen, [false, true], 'a place in the page itself is no other page');
+  assert.equal(await step(8), undefined);
+  assert.equal(Math.round(page.performance.now()), 167);
+});
+
+test('a server on this computer is reached, for steps that bring one', () => {
+  const { page } = openPage(),
+    socket = vm.runInContext("new WebSocket('ws://127.0.0.1:9/room')", page);
+  // This one is the browser's own, and not the one that fails in the time of the page.
+  assert.equal(socket.readyState, undefined);
+  assert.doesNotThrow(() => socket.send('hello'));
+});
+
+test('the clock of an audio context moves with the page, and rests while the context does', async () => {
+  const asked = [];
+  class BaseAudioContext extends EventTarget {
+    // The time of this computer, which has nothing to do with that of the page.
+    get currentTime() {
+      return 1000 + performance.now();
+    }
+    async decodeAudioData() {}
+  }
+  class AudioContext extends BaseAudioContext {
+    async suspend() {
+      asked.push('suspend');
+    }
+    async resume() {
+      asked.push('resume');
+    }
+    async close() {
+      asked.push('close');
+    }
+  }
+  class AudioBufferSourceNode extends EventTarget {}
+  const { page, step } = openPage({
+      more: { BaseAudioContext, AudioContext, webkitAudioContext: AudioContext, AudioBufferSourceNode }
+    }),
+    context = vm.runInContext('new AudioContext()', page),
+    from = context.currentTime,
+    passed = () => Math.round((context.currentTime - from) * 60);
+  await step(6);
+  assert.equal(passed(), 6);
+  await context.suspend();
+  await step(30);
+  assert.equal(passed(), 6);
+  await context.resume();
+  await context.resume();
+  await step(3);
+  assert.equal(passed(), 9);
+  await context.close();
+  await step(3);
+  assert.equal(passed(), 9);
+  assert.deepEqual(asked, ['suspend', 'resume', 'resume', 'close']);
+  assert.ok(new BaseAudioContext().currentTime >= 1000, 'a context that draws sound into memory keeps its own');
 });
 
 test('a sound ends when its length has passed in the time of the page', async () => {

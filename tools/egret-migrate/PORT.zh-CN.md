@@ -2,18 +2,18 @@
 
 [English](PORT.md) | 简体中文
 
+**移植的结果仍是一个白鹭 5 工程。** 它适合让老游戏先跑起来，不适合长期维护：要修改游戏，只能改原来的源码，再移植一次。Wing、白鹭 7 的开发指南，以及小游戏、原生应用和桌面版的导出，都不能用在它上面。游戏还要继续开发，请[重写成白鹭 7 游戏](REWRITE.zh-CN.md)。重写完成之前，可以先让玩家玩移植版。
+
 `egret-migrate port` 把白鹭 5 的网页游戏移到白鹭 7，不改写游戏本身。游戏的 TypeScript、EXML 皮肤、资源和存档都保持原样，工程当初使用的白鹭 5 模块也保持原样。页面上的画布交给白鹭 7，由它通过 WebGL 2 或 WebGPU 画出舞台内容。
 
 `egret-migrate compare` 会让原版和移植版在同一个可控时钟下一起运行，逐张画面报告两边是否一致。
 
-游戏要求外观和玩法都与原来一样时，使用 `port`。想把小型工程改写成白鹭 7 的显示对象时，使用 [`convert`](README.zh-CN.md#convert-路线)。报错代码见[诊断码说明](DIAGNOSTICS.zh-CN.md)。
-
-移植是为了让老游戏继续运行，结果仍是一个白鹭 5 工程：要修改游戏，请改原来的源码，再移植一次。Wing、白鹭 7 的开发指南，以及小游戏、原生应用和桌面版的导出，都不能用在它上面。打算用白鹭 7 的工具继续开发的游戏，必须变成白鹭 7 工程：在支持范围内可以用 `convert` 转换，否则要参照原版重写。
+老游戏要照原样重新运行、以后很少改，或者只剩下发布出来的网页版时，使用 `port`。三条路线的比较见 [README](README.zh-CN.md#选择路线)。报错代码见[诊断码说明](DIAGNOSTICS.zh-CN.md)。
 
 ## 快速开始
 
 ```sh
-npm install --save-dev @egret/migrate @egret/2d@7.4.0 typescript@5.9.3 playwright-core
+npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
@@ -28,7 +28,7 @@ npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 | 项目 | 来源 |
 | --- | --- |
 | Node.js 26 或更新版本 | [nodejs.org](https://nodejs.org) |
-| 白鹭 7.4.0 浏览器文件 | `@egret/2d@7.4.0`，或用 `--engine <egret2d.mjs>` 指定 |
+| 白鹭 7.5.0 浏览器文件 | `@egret/2d@7.5.0`，或用 `--engine <egret2d.mjs>` 指定 |
 | 白鹭 5 模块，5.1.0 到 5.4.1 | 工程里的 `libs/modules`。没有这个目录时，先运行一次 `egret build -e`，或用 `--classic-modules <白鹭 5 引擎目录>` 指定 |
 | TypeScript 5 | `typescript@5.9.3`，或用 `--typescript <模块>` 指定。没有编译器时，使用上次编译留在 `bin-debug` 里的脚本，报告会注明 |
 | esbuild | 可选，发布版用它压缩游戏脚本 |
@@ -198,4 +198,4 @@ export default async player => {
 - 保持不变的染色（`tint`）与原版一致。染色每帧都在变化，或者同一张图片同时使用超过八种染色时，不深不浅的颜色最多会相差 8（满值 255）。
 - 图形设备丢失后，只在滤镜或遮罩里显示过的 `RenderTexture` 是空的，要等游戏重新画它；直接显示在舞台上的会恢复。
 - 逐像素一致是在两种电脑上测得的：苹果电脑，使用 Microsoft Edge 和 macOS 自带的 WebKit 内核；Windows 11 电脑，配 NVIDIA 显卡，使用 Chrome 和 Edge。另外用小型工程试过两部手机：一部三星手机，使用 Chrome；一部鸿蒙手机，使用系统自带的浏览器。请在需要支持的电脑上运行 `compare`，并在手机上实际玩一遍。
-- 那部鸿蒙手机的图形芯片是 Maleoon 910，白鹭 7.4.0 在它的浏览器里无法启动。游戏由工程自己的渲染器显示（`unsupported`），玩起来与原来一样。
+- 那部鸿蒙手机的图形芯片是 Maleoon 910，白鹭 7.4.0 在它的浏览器里无法启动。游戏由工程自己的渲染器显示（`unsupported`），玩起来与原来一样。白鹭 7.5.0 能在上面启动，但还没有用它在这部手机上试过移植版。

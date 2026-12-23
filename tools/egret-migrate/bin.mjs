@@ -17,5 +17,6 @@ runCli(args)
   })
   .then(() => {
     // A steps file may leave a timer or a connection of its own, and the command would wait for it.
-    if (args[0] === 'compare') process.stdout.write('', () => process.stderr.write('', () => process.exit()));
+    if (['compare', 'study', 'review'].includes(args[0]))
+      process.stdout.write('', () => process.stderr.write('', () => process.exit()));
   });

@@ -1,0 +1,589 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Holds a game written anew against its original, twice over. It plays both side by side with the same steps, and says
+ * what a player would see, read or hear otherwise. And it goes through the ledger that the rewrite fills in, and names
+ * everything that has no place yet. The two games share no code, so they are not held to the same frame: what moves by
+ * itself is told apart from what looks different.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { isFile, isFolder } from '../classic-project.mjs';
+import { createFileNames, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
+import { hash, json, refuse } from '../inspect.mjs';
+import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
+import { keysUnder } from './resources.mjs';
+import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
+import { reviewPage, reviewText } from './review-report.mjs';
+import { abreast, controlOf, LATER, listenTo, loadSteps, playSide, preparePage, queryOf, SOUND } from './study.mjs';
+
+/** So many frames later than in the original anyone notices that something takes longer. */
+const SLOW = 18;
+const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+
+/**
+ * What the ledger of a rewrite still lacks. `textOf` gives what a file of the project holds, or nothing for a file
+ * that is not there. A thing needs a place and a status; one that was changed or dropped needs a reason.
+ */
+export function checkLedger(units, filled, textOf) {
+  const unfinished = [],
+    reasons = [],
+    counts = { units: 0, does: 0, done: 0, changed: 0, dropped: 0 };
+  const placeTrouble = at => {
+    const places = [at ?? []]
+      .flat()
+      .flatMap(one =>
+        String(one)
+          // A comma may also stand in the words that say where in a file something is.
+          .split(/,(?=\s*[^\s,#]+\.\w+\s*(?:[#:,]|$))/)
+          .map(part => part.trim())
+      )
+      .filter(Boolean);
+    if (!places.length) return { why: 'no place' };
+    for (const place of places) {
+      const [, file, words, first, last] = /^(.*?)(?:#(.+)|:(\d+)(?:-(\d+))?)?$/.exec(place.replace(/^\.\//, ''));
+      if (/^design\//.test(file)) return { why: 'plan', place };
+      const text = textOf(file);
+      if (text === undefined) return { why: 'no file', place: file };
+      if (words !== undefined && !text.includes(words)) return { why: 'no words', place: file, words };
+      const lines = text.split('\n').length;
+      if (Number(last ?? first ?? 1) > lines || first === '0') return { why: 'no line', place, lines };
+    }
+    return undefined;
+  };
+  /** Counts an entry by what it says of itself, or tells what it lacks. */
+  const look = (entry, where, what) => {
+    const { at, status, note } = entry ?? {},
+      lacks = trouble => void unfinished.push({ ...where, ...(what && { what }), ...trouble });
+    if (!status) return lacks({ why: 'empty' });
+    if (!['done', 'changed', 'dropped'].includes(status)) return lacks({ why: 'status', status });
+    if (status !== 'done') {
+      if (!String(note ?? '').trim()) return lacks({ why: 'no reason', status });
+      reasons.push({ ...where, ...(what && { what }), status, note });
+    }
+    const trouble = status === 'dropped' ? undefined : placeTrouble(at);
+    if (trouble) return lacks(trouble);
+    counts[status]++;
+  };
+  const known = new Map(units.filter(unit => unit.kind !== 'adapter').map(unit => [unit.id, unit]));
+  for (const [id, unit] of known) {
+    const entry = filled?.units?.[id];
+    counts.units++;
+    counts.does += unit.does.length;
+    look(entry, { unit: id });
+    // A unit that is left out takes everything in it along.
+    if (entry?.status === 'dropped') {
+      counts.dropped += unit.does.length;
+      continue;
+    }
+    for (const one of unit.does) look(entry?.does?.[one.id], { unit: id, thing: one.id }, one.what);
+  }
+  const others = Object.entries(filled?.units ?? {}).flatMap(([id, { does = {} }]) =>
+    known.has(id)
+      ? Object.keys(does)
+          .filter(thing => !known.get(id).does.some(one => one.id === thing))
+          .map(thing => `${id} > ${thing}`)
+      : [id]
+  );
+  return { status: unfinished.length ? 'incomplete' : 'complete', ...counts, unfinished, reasons, others };
+}
+
+/**
+ * Marks what the ledger gives a reason for: `differences` holds, by the names of the report, the screens, sounds and
+ * values that are not those of the original on purpose. They stay in the report, and are no mistake. Several steps files
+ * put their names before those of their screens, one alone does not: a reason counts either way. Gives back the names that
+ * nothing needs, but for those of steps that were not played.
+ */
+export function explain({ screens, sounds, states, steps = [] }, differences = {}) {
+  const idle = new Set(Object.keys(differences)),
+    named = ({ name, steps: from }) =>
+      from === undefined
+        ? [name]
+        : name.startsWith(`${from}: `)
+          ? [name, name.slice(from.length + 2)]
+          : [name, `${from}: ${name}`],
+    reasonOf = names => {
+      const name = names.find(one => String(differences[one] ?? '').trim());
+      idle.delete(name);
+      return name && differences[name].trim();
+    };
+  for (const [list, names] of [
+    [screens, named],
+    [states, named],
+    // Music that is another one has a name on each side.
+    [sounds.notes, one => [one.sound, ...(one.kind === 'music' ? [...one.old, ...one.new] : [])]]
+  ])
+    for (const one of list) {
+      if (one.status !== 'different' && one.status !== 'missing') continue;
+      const purpose = reasonOf(names(one));
+      if (purpose) Object.assign(one, { status: 'explained', purpose });
+    }
+  sounds.status = worstOf(sounds.notes.map(note => mildly(note.status)));
+  const played = name => !steps.length || !/^[^:]+: /.test(name) || steps.some(one => name.startsWith(`${one}: `));
+  return [...idle].filter(played);
+}
+/** What a finding counts for in the end. */
+const mildly = status => ({ explained: 'close', missing: 'different' })[status] ?? status;
+
+/** The ledger of a project, checked against its files. */
+function readLedger(units, project) {
+  const file = path.join(project, 'design', 'ledger.json');
+  if (!isFile(file)) return { ...checkLedger(units, undefined, () => undefined), missing: file };
+  let filled;
+  try {
+    filled = readJson(file);
+  } catch (error) {
+    refuse('REVIEW_LEDGER', `${file} holds no JSON: ${error.message}`);
+  }
+  // By the names as they are written: a disk that takes A for a would hide a file that is missing elsewhere.
+  const files = new Set(keysUnder(project).filter(key => !/^(?:node_modules|dist)\//.test(key))),
+    texts = new Map();
+  const checked = checkLedger(units, filled, key => {
+    if (!files.has(key)) return undefined;
+    if (!texts.has(key)) texts.set(key, fs.readFileSync(path.join(project, key), 'utf8'));
+    return texts.get(key);
+  });
+  return { ...checked, differences: filled.differences ?? {} };
+}
+
+/** Where the pages of the game and its project are. A project may hold its pages in a folder of its own. */
+function findGame(options) {
+  const game = path.resolve(options.game),
+    holds = name => isFile(path.join(game, name));
+  if (!isFolder(game)) refuse('REVIEW_INPUT', `There is no folder ${game}.`);
+  const project = options.project
+    ? path.resolve(options.project)
+    : holds('wing.project.json') || holds('design/ledger.json')
+      ? game
+      : undefined;
+  if (project && !isFolder(project)) refuse('REVIEW_INPUT', `There is no folder ${project}.`);
+  if (holds('index.html')) return { web: game, project };
+  const pages = keysUnder(game)
+    .filter(key => /^(?!node_modules|design|src|assets|tests)[^/]+(?:\/[^/]+)?\/index\.html$/.test(key))
+    .map(key => path.dirname(path.join(game, key)))
+    // Other pages, such as the report of a review, may lie in the project as well.
+    .filter(folder => isFile(path.join(folder, 'game.mjs')))
+    .sort(
+      (one, other) =>
+        fs.statSync(path.join(other, 'index.html')).mtimeMs - fs.statSync(path.join(one, 'index.html')).mtimeMs
+    );
+  if (!pages.length && !project)
+    refuse('REVIEW_INPUT', '--game is the folder of a Wing project, or of the web pages that Wing exported from it.');
+  return { web: pages[0], project };
+}
+
+/** Whether the sources of a project are not those that its pages were made of. Wing puts a copy of them beside the pages. */
+function isStale(web, project) {
+  const [own, copy] = [project ?? '', web].map(folder => path.join(folder, 'src'));
+  if (!project || !isFolder(own) || !isFolder(copy)) return false;
+  return keysUnder(own).some(
+    key =>
+      !isFile(path.join(copy, key)) ||
+      !fs.readFileSync(path.join(own, key)).equals(fs.readFileSync(path.join(copy, key)))
+  );
+}
+
+/**
+ * Which sound of the original each sound file of the new game was made of, by the hash of the file: the slots of the
+ * project name their files, and design/assets.json says of what each slot was made.
+ */
+export function soundRecords(folders, resources) {
+  const read = name =>
+      folders
+        .map(folder => path.join(folder, name))
+        .filter(isFile)
+        .map(readJson)[0],
+    slots = read('slots.json')?.slots ?? [],
+    origins = read('design/assets.json') ?? {},
+    byFile = new Map(resources.map(one => [one.file, one.name])),
+    made = new Map();
+  for (const { id, file } of slots) {
+    const name = byFile.get(origins[id]?.from) ?? (resources.some(one => one.name === id) ? id : undefined),
+      at = file && folders.map(folder => path.join(folder, file)).find(isFile);
+    if (name && at && SOUND.test(file)) made.set(hash(fs.readFileSync(at)), name);
+  }
+  return made;
+}
+
+/** Lets a game of Wing's runtime begin, which it does once its modules are there. */
+async function begin(page) {
+  const from = Date.now();
+  let state;
+  while (Date.now() - from < 30000) {
+    state = await page.evaluate(gameState);
+    if (state.failed) throw new Error(`The game did not start: ${state.failed}`);
+    if (state.ready) return;
+    // Modules come in real time. If frames went by meanwhile, two runs would not be alike.
+    if (state.made || Date.now() - from > 5000) await page.evaluate(() => window.__compare.step(1));
+    else await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error(`The game did not start within 30 seconds. ${state?.errors?.join(' ') ?? ''}`);
+}
+
+/** Opens a side that keeps, with every picture, what a judge needs: later ones, the described stage and what is heard. */
+async function openPlayer(browser, name, shared) {
+  const side = await openSide(browser, name, {
+    ...shared,
+    before: async page => (await preparePage(page), await shared.before?.(page))
+  });
+  Object.assign(side, { name, screens: new Map(), presses: [], heard: listenTo(side, shared.known) });
+  const { shot, down, tapOn, dragOn, press } = side;
+  let what;
+  const naming = (call, words) =>
+    async function (asked, ...rest) {
+      what = words(asked);
+      try {
+        return await call(asked, ...rest);
+      } finally {
+        what = undefined;
+      }
+    };
+  side.tapOn = naming(tapOn, asked =>
+    typeof asked === 'string'
+      ? asked
+      : Object.values(asked)
+          .filter(one => typeof one === 'string')
+          .join(' ')
+  );
+  side.dragOn = naming(dragOn, asked =>
+    typeof asked === 'string'
+      ? asked
+      : Object.values(asked)
+          .filter(one => typeof one === 'string')
+          .join(' ')
+  );
+  side.press = naming(press, String);
+  side.down = async (x, y) => {
+    side.presses.push(what ?? 'a place');
+    await down(x, y);
+  };
+  // Wing's runtime catches what the game throws and shows it over the stage. The page itself hears nothing of it.
+  let heardErrors = 0;
+  const caught = async () => {
+    const { errors = [], failed } = await side.evaluate(gameState),
+      fresh = [...errors.slice(heardErrors), ...(failed ? [failed] : [])];
+    heardErrors = Math.max(heardErrors, errors.length);
+    for (const one of fresh) side.note('exception', one);
+    return [...new Set(fresh)];
+  };
+  const { reload, close } = side;
+  side.reload = async to => {
+    await caught();
+    await reload(to);
+    heardErrors = 0;
+  };
+  side.close = async () => {
+    // A page that is gone has nothing more to say.
+    await caught().catch(() => {});
+    await close();
+  };
+  let since = 0;
+  side.shot = async given => {
+    await shot(given);
+    const [label, picture] = [...side.pictures].at(-1),
+      screen = {
+        picture,
+        density: shared.density,
+        told: await side.scene(),
+        took: side.frames - since,
+        later: [],
+        on: await side.hear()
+      };
+    let frames = 0;
+    for (const more of LATER) {
+      await side.step(more);
+      frames += more;
+      await shot(`${label} +${frames}`);
+      const [later, file] = [...side.pictures].at(-1);
+      side.pictures.delete(later);
+      screen.later.push(file);
+    }
+    screen.late = await side.scene();
+    const errors = await caught();
+    if (errors.length) screen.errors = errors.map(one => one.split('\n')[0].slice(0, 300));
+    side.screens.set(label, screen);
+    since = side.frames;
+  };
+  return side;
+}
+
+/** Plays one steps file on every side at once. Each side is a player who comes for the first time. */
+export async function playSides(browser, plans, { run, storage }, { control, ...shared }, milliseconds) {
+  const sides = await Promise.all(
+    plans.map(async ({ name, ...plan }) => {
+      const side = await openPlayer(browser, name, { ...shared, milliseconds, control: control(storage), ...plan });
+      await playSide(side, () => run(playerOf(side)), milliseconds);
+      return side;
+    })
+  );
+  await Promise.all(sides.map(side => side.close()));
+  return sides;
+}
+
+/**
+ * Tells whether the files of the original hold some words. A game may put them together with numbers and marks, or give
+ * a part of them another colour with tags.
+ */
+export function wordsUnder(root) {
+  const files = keysUnder(root).filter(key => /\.(?:js|json|txt|csv|xml|exml|html?)$/i.test(key)),
+    text = files
+      .map(key => fs.readFileSync(path.join(root, key), 'utf8'))
+      .join('\n')
+      .replace(/\\u([0-9a-f]{4})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
+      .replace(/\\n|\s+/g, ''),
+    bare = text.replace(/<[^<>]{1,99}>/g, '');
+  return words => words.split(/[\d\p{P}\p{S}\s]+/u).every(piece => text.includes(piece) || bare.includes(piece));
+}
+
+/**
+ * Judges one screen that both sides showed. `chance` holds `again`, the screen of the original's second run, `fickle`, the
+ * objects whose words chance picks, and `holds`, which knows the words of the original.
+ */
+export function judgeScreen(old, next, out, { again, ...chance } = {}) {
+  const { seen, apart, ...looks } = compareScreens(old, next, { again, ...chance, out }),
+    words = compareWords(old, next, { seen, again: apart ? undefined : again, ...chance }),
+    slower = next.took - old.took,
+    { errors = [] } = next;
+  return {
+    ...looks,
+    status: errors.length
+      ? 'different'
+      : worstOf([looks.status, ...words.map(note => note.status), slower > SLOW ? 'close' : 'same']),
+    words,
+    ...(errors.length && { errors }),
+    ...(apart && { apart }),
+    ...(Math.abs(slower) > SLOW && { slower: Math.round(slower / 6) / 10 })
+  };
+}
+
+/** The errors of a side that stop a player: what a script threw, and files that were not there. */
+const crashes = side => [...side.errors.values()].filter(one => /^(?:exception|missing file)/.test(one));
+
+/** Says how the sounds of the original sound, for those of the new game that no file and no record explains. */
+async function printOriginals(browser, root, files) {
+  const server = await serve(root, true),
+    page = await browser.newPage();
+  try {
+    await page.route(server.url + 'blank', route => route.fulfill({ contentType: 'text/html', body: '' }));
+    await page.addInitScript(printSounds);
+    await page.goto(server.url + 'blank');
+    return await page.evaluate(printsOf, files.map(encodeURI));
+  } finally {
+    await page.close();
+    server.close();
+  }
+}
+
+/**
+ * Plays the original and the new game with every steps file, and judges what both showed and played. The original plays
+ * once more beside them with its random numbers turned over and some frames later: where it is not like itself, chance or
+ * time decides, and the new game is not held to it.
+ */
+async function playAll(options, steps, { ledger, study, web, project, out }) {
+  const view = viewOf(options.view, ledger.page),
+    density = options.density ?? 1,
+    milliseconds = (options.seconds ?? 300) * 1000,
+    oldRoot = options.old ? path.resolve(options.old) : path.join(study, 'original', 'web'),
+    resources = ledger.resources.filter(one => one.file),
+    originals = keysUnder(oldRoot)
+      .filter(key => SOUND.test(key))
+      .map(file => ({
+        file,
+        name: resources.find(one => one.file === file)?.name ?? file,
+        sha256: hash(fs.readFileSync(path.join(oldRoot, file)))
+      })),
+    known = originals.map(one => one.sha256),
+    servers = [],
+    several = steps.length > 1,
+    shown = [],
+    screens = [],
+    played = [],
+    states = [],
+    lists = { errors: { old: [], new: [] }, failures: { old: [], new: [] }, crashes: { old: [], new: [] } },
+    fileOf = createFileNames(),
+    browser = await openBrowser(options, 'gpu');
+  const plans = [
+    { name: 'old', root: oldRoot, classic: true },
+    { name: 'new', root: web, classic: false, before: page => page.addInitScript(awaitDevice), ready: begin },
+    {
+      ...{ name: 'again', root: oldRoot, classic: true, out: path.join(out, 'again') },
+      before: page => page.addInitScript(turnChance),
+      ready: page => page.evaluate(() => window.__compare.step(7))
+    }
+  ];
+  fs.mkdirSync(path.join(out, 'again'));
+  try {
+    const keys = ledger.resources.flatMap(item =>
+        item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
+      ),
+      runs = await abreast(steps, async one => {
+        const names = createFileNames(),
+          shared = {
+            ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
+            ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
+            fileOf: label => (several ? `${one.name}-` : '') + names(label)
+          };
+        return { ...one, fileOf: shared.fileOf, sides: await playSides(browser, plans, one, shared, milliseconds) };
+      });
+    for (const one of runs) {
+      const [old, next, again] = one.sides,
+        within = text => (several ? `${one.name}: ${text}` : text);
+      for (const label of new Set([...old.screens.keys(), ...next.screens.keys()]))
+        shown.push({
+          name: within(label),
+          steps: one.name,
+          file: fileOf(one.fileOf(label)),
+          sides: one.sides.map(side => side.screens.get(label))
+        });
+      for (const name of old.states.keys())
+        if (next.states.has(name)) {
+          const values = { old: old.states.get(name), new: next.states.get(name) },
+            steady = !again.states.has(name) || isDeepStrictEqual(values.old, again.states.get(name));
+          states.push({
+            name: within(name),
+            steps: one.name,
+            ...values,
+            status: isDeepStrictEqual(values.old, values.new) ? 'same' : steady ? 'different' : 'close'
+          });
+        }
+      for (const side of [old, next]) {
+        lists.errors[side.name].push(...side.errors.values());
+        lists.failures[side.name].push(...side.failures.map(within));
+        lists.crashes[side.name].push(...crashes(side).map(within));
+      }
+      played.push({ name: one.name, old, new: next, again });
+    }
+    const strange = played.flatMap(part => part.new.heard).some(one => !known.includes(one.sha256));
+    if (strange && originals.length) {
+      const prints = await printOriginals(
+        browser,
+        oldRoot,
+        originals.map(one => one.file)
+      );
+      for (const one of originals) Object.assign(one, prints[encodeURI(one.file)]);
+    }
+  } finally {
+    for (const server of await Promise.all(servers)) server.close();
+    await browser.close().catch(() => {});
+  }
+  const chance = {
+    fickle: ficklePaths(
+      shown.map(({ sides: [old, , again] }) => [old?.told, again?.told]).filter(pair => pair.every(Boolean))
+    ),
+    holds: wordsUnder(oldRoot)
+  };
+  for (const { name, steps, file, sides } of shown) {
+    const [old, next, again] = sides;
+    if (!old || !next) {
+      screens.push({ name, steps, status: 'missing', on: old ? 'old' : 'new', file });
+      continue;
+    }
+    const mark = `diff-${file}.png`;
+    screens.push({
+      name,
+      steps,
+      ...judgeScreen(old, next, path.join(out, mark), { ...chance, again }),
+      file,
+      ...(isFile(path.join(out, mark)) && { mark })
+    });
+    for (const [side, { told }] of Object.entries({ old, new: next }))
+      fs.writeFileSync(path.join(out, `${side}-${file}.json`), JSON.stringify(told));
+  }
+  fs.rmSync(path.join(out, 'again'), { recursive: true });
+  const ear = createEar({ originals, made: soundRecords([project, web].filter(Boolean), resources) }),
+    named = side => side.heard.map(({ loud, high, ...one }) => ({ ...one, ...ear({ ...one, loud, high }) })),
+    parts = played.map(part => ({
+      name: part.name,
+      ...Object.fromEntries(
+        // A second run that stopped on its way says nothing of what comes after that.
+        ['old', 'new', ...(part.again.failures.length ? [] : ['again'])].map(name => {
+          const side = part[name],
+            sounds = named(side);
+          const on = [...side.screens].map(([label, screen]) => [
+            several ? `${part.name}: ${label}` : label,
+            screen.on.map(({ index, volume }) => ({ ...sounds[index], volume }))
+          ]);
+          return [name, { sounds, presses: side.presses, on: new Map(on) }];
+        })
+      )
+    })),
+    sounds = compareSounds(parts),
+    all = name =>
+      parts.flatMap(part =>
+        part[name].sounds.map(({ name: file, at, loop, volume, resource, by }) => ({
+          ...(several && { steps: part.name }),
+          at,
+          name: file,
+          loop,
+          volume,
+          resource,
+          by
+        }))
+      );
+  return {
+    view: `${view.width}x${view.height}@${density}`,
+    steps: played.map(part => part.name),
+    screens,
+    states,
+    ...lists,
+    sounds: { ...sounds, old: all('old'), new: all('new') }
+  };
+}
+
+export async function reviewRewrite(options) {
+  const out = path.resolve(options.out),
+    study = path.resolve(options.study),
+    began = Date.now();
+  if (fs.existsSync(out)) refuse('REVIEW_OUTPUT', 'The output folder exists. Name a new one.');
+  if (!isFile(path.join(study, 'ledger.json')))
+    refuse('REVIEW_INPUT', '--study is a folder that `egret-migrate study` wrote.');
+  const { web, project } = findGame(options),
+    steps = await loadSteps(options.steps, 'REVIEW_INPUT'),
+    ledger = readJson(path.join(study, 'ledger.json'));
+  if (steps.length && !web)
+    refuse(
+      'REVIEW_INPUT',
+      'The project holds no web pages to play. Export the game for the web in Wing, and pass that folder as --game and the project as --project.'
+    );
+  fs.mkdirSync(out, { recursive: true });
+  const { differences, ...account } = readLedger(ledger.units, project ?? web),
+    seen = steps.length ? await playAll(options, steps, { ledger, study, web, project, out }) : undefined,
+    idle = seen && explain(seen, differences),
+    count = status => seen?.screens.filter(one => one.status === status).length ?? 0;
+  const { screens = [], view, states = [], sounds = { status: 'same', notes: [], old: [], new: [] } } = seen ?? {},
+    {
+      errors,
+      failures,
+      crashes: stopped
+    } = seen ?? { errors: { old: [], new: [] }, failures: { old: [], new: [] }, crashes: { old: [], new: [] } };
+  const broken = failures.old.length > 0 || failures.new.length > 0 || stopped.new.length > stopped.old.length,
+    result = {
+      schemaVersion: 1,
+      status: seen
+        ? worstOf([
+            ...screens.map(one => mildly(one.status)),
+            sounds.status,
+            ...states.map(one => mildly(one.status)),
+            broken ? 'different' : 'same'
+          ])
+        : 'not compared',
+      ...(view && { view }),
+      ledger: { ...account, blank: path.join(study, 'design', 'ledger.json'), ...(idle?.length && { idle }) },
+      screens: {
+        same: count('same'),
+        close: count('close'),
+        explained: count('explained'),
+        different: count('different'),
+        missing: count('missing'),
+        list: screens
+      },
+      ...{ sounds, states, errors, failures },
+      ...(web && isStale(web, project) && { stale: true }),
+      ...{ game: web ?? null, project: project ?? null, out },
+      seconds: Math.round((Date.now() - began) / 100) / 10
+    };
+  fs.writeFileSync(path.join(out, 'review.json'), json(result));
+  fs.writeFileSync(path.join(out, 'review.txt'), reviewText(result));
+  fs.writeFileSync(path.join(out, 'index.html'), reviewPage(result));
+  return result;
+}

@@ -215,6 +215,7 @@ function listedSources(files, listed) {
  * Compiles a classic project's TypeScript into one plain script for each source, in the order the page loads them.
  * `listed` is the order its manifest.json gives, as names in bin-debug. `loaded` are scripts that the page loads itself,
  * which a project that compiles JavaScript along must not get twice. Types are not judged: the project compiled before.
+ * With `maps`, every script also brings the source map that leads back to its source.
  */
 export function compileClassicSources({
   compiler,
@@ -222,7 +223,8 @@ export function compileClassicSources({
   declarations = [],
   loaded = [],
   listed = [],
-  release = false
+  release = false,
+  maps = false
 }) {
   const { ts, directory } = compiler,
     problems = [],
@@ -248,6 +250,7 @@ export function compileClassicSources({
   for (const file of declarations) if (!roots.some(root => path.resolve(root) === path.resolve(file))) roots.push(file);
 
   const options = compilerOptions(ts, parsed.options);
+  if (maps) options.sourceMap = true;
   const host = ts.createCompilerHost(options);
   host.getDefaultLibLocation = () => directory;
   host.getDefaultLibFileName = choice => path.join(directory, ts.getDefaultLibFileName(choice));
@@ -322,11 +325,15 @@ export function compileClassicSources({
       });
   }
 
-  const written = new Map();
+  const written = new Map(),
+    mapped = new Map();
   program.emit(
     undefined,
     (name, text, _bom, _error, from) => {
-      if (from?.length === 1 && name.endsWith('.js')) written.set(keyOf(from[0].fileName), text);
+      if (from?.length !== 1) return;
+      if (name.endsWith('.js.map')) mapped.set(keyOf(from[0].fileName), text);
+      else if (name.endsWith('.js'))
+        written.set(keyOf(from[0].fileName), maps ? text.replace(/\/\/# sourceMappingURL=.*\s*$/, '') : text);
     },
     undefined,
     false,
@@ -341,7 +348,7 @@ export function compileClassicSources({
     } catch (error) {
       problems.push({ code: 'PORT_SOURCE_SYNTAX', path: key, message: error.message });
     }
-    scripts.push({ source: key, key: places.get(key), text });
+    scripts.push({ source: key, key: places.get(key), text, ...(maps && { map: mapped.get(key) }) });
   }
   const errors = sources.flatMap(file => program.getSemanticDiagnostics(file).map(error => ({ ...error, file })));
   // A port travels with its record, so the folders of this computer stay out of it.

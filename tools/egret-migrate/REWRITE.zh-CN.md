@@ -1,0 +1,235 @@
+# 把白鹭 5 游戏重写成白鹭 7 游戏
+
+[English](REWRITE.md) | 简体中文
+
+Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。结果是一个 Egret Wing 工程，和在 Wing 里新建的游戏一样打开、修改、导出，里面没有旧引擎。
+
+图片、声音、数据、界面和骨骼按规则自动转换。游戏的行为由你或编码 Agent 对着原作重新写。写好以后，新旧两款游戏按同样的步骤玩一遍，报告逐屏比较它们。
+
+这是一份编程工作。如果只想让游戏重新跑起来，以后也很少改，请用 [`port`](PORT.zh-CN.md)：它快得多，但结果仍是白鹭 5 工程。
+
+## 整个过程
+
+| 步骤 | 做什么 |
+| --- | --- |
+| `study` | 读源码，并把原作实际玩一遍。留下各个画面的图，以及一份清单，写着这款游戏会做的事 |
+| `rewrite` | 建出新工程。它马上就能运行，并展示老游戏的全部界面 |
+| 重写 | 你或 Agent 一个文件一个文件地写出游戏的行为 |
+| `review` | 用同样的步骤玩新旧两款游戏，作比较，并核对清单 |
+| Wing | 在这里继续修改和导出 |
+
+## 准备什么
+
+| 项目 | 从哪里来 |
+| --- | --- |
+| 游戏的源码：TypeScript、EXML 皮肤、资源 | 工程目录。只有发布出来的网页版时，可以读懂它，但不能重写 |
+| Node.js 26 或更新版本 | [nodejs.org](https://nodejs.org) |
+| 白鹭 7.5.0 浏览器包 | `@egret/2d@7.5.0`，或 `--engine <egret2d.mjs>` |
+| 白鹭 5 模块，5.1.0 到 5.4.1 | 工程的 `libs/modules`。没有这个目录时，运行一次 `egret build -e`，或传入 `--classic-modules <某个白鹭 5 版本的目录>` |
+| TypeScript 5 | `typescript@5.9.3`，或 `--typescript <模块>` |
+| `playwright-core` 和 Chrome 或 Edge | 用来玩游戏，需要一台有显卡的电脑。`--executable` 可以指定别的 Chromium 浏览器 |
+| Egret Wing 1.7.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
+
+```sh
+npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
+npx egret-migrate doctor
+```
+
+`commands.port.ready` 和 `commands.compare.ready` 都要是 `true`，因为 `study` 和 `review` 用的是同样的工具。所有命令都不会往老游戏的目录里写东西，每条命令都要一个还不存在的输出目录。
+
+## 1. 读懂原作
+
+```sh
+npx egret-migrate study --source ./old-game --out ./first-look
+```
+
+| 路径 | 内容 |
+| --- | --- |
+| `README.md` | 从这里看起：游戏做了多少事、它的画面、这一遍没有走到哪里、缺了什么 |
+| `pictures/` | 每个画面一张图。旁边的 `.txt` 写着看得见的每样东西，以及它的位置、文字和图片 |
+| `ledger.json` | 每个类和它做的每一件事，带所在的行：点按后的反应、声音、动画、写进存档的值 |
+| `design/ledger.json` | 同样这些事，留好了填写去处的地方。`rewrite` 会把它带进新工程 |
+| `skins.json` | 每份 EXML 皮肤的结构树 |
+| `original/web/` | 编译好的原作，放在任何静态网页服务器上都能运行 |
+
+工具自己会先随便点一阵，这能看出游戏能不能跑，但走不到每个画面。把玩家怎样走到各个画面写成一份或几份步骤脚本：
+
+```js
+// steps/shop.mjs
+export default async player => {
+  await player.until('Shop');
+  await player.tapOn('Shop');
+  await player.step(30);
+  await player.shot('shop');
+  await player.tapOn({ picture: 'btn_close' });
+};
+```
+
+```sh
+npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.mjs --steps ./steps/shop.mjs
+```
+
+每份脚本在单独的页面里玩，从新玩家开始。它按玩家看到的文字或图片找东西，所以也能拿来玩新游戏。
+
+| 步骤 | 作用 |
+| --- | --- |
+| `until(what)`、`gone(what)` | 一直往前走，直到画面上出现它，或者它消失 |
+| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
+| `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
+| `shot('shop')` | 拍一张图 |
+
+`what` 是显示出来的文字，或者 `{ has, picture, name, near, nth }`：`has` 是文字的一部分，`near` 取离另一样东西最近的那个。`part`、`state`、`reload` 等其他步骤，以及窗口、存档、网址的选项，都和 [`compare`](PORT.zh-CN.md#对照两边的游戏) 的一样。
+
+`README.md` 的“Not reached yet”列出代码里从来没有运行到的地方。继续补步骤，直到剩下的每一处你都知道原因。原作跑起来了，状态是 `studied`；只读到了源码，状态是 `incomplete`，“What stops it from running”会写明原因。
+
+## 2. 建出新工程
+
+```sh
+npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id old-game
+```
+
+`--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。`--title` 是游戏名，`--language en` 或 `zh-CN` 决定说明文字用哪种语言。
+
+| 原作里的 | 新工程里的 |
+| --- | --- |
+| 图片、图集、声音、位图字体 | 槽位，名字不变，在 `slots.json` 和 `assets/` 里。图集切成一张张单独的图 |
+| EXML 皮肤 | `src/skins/` 里的函数，部件、位置、状态和动画都一样 |
+| JSON 文件 | `tables.json` 里的数据表，可以在 Wing 里改。不是一行行条目的，变成 `src/data/` 里的模块 |
+| 4.0 到 5.5 的龙骨 JSON | 白鹭 7 的骨骼动画，Wing 的编辑器能打开 |
+| 脚本库 | `src/sdk/` 里的模块 |
+| 与引擎无关的规则 | 原来位置上的模块 |
+| 其余代码 | `design/original/src/`，旁边有原作的画面，供对照阅读 |
+
+一份皮肤会变成看得懂、改得动的代码：
+
+```xml
+<e:Skin class="skins.ToastSkin" height="64" minWidth="260">
+    <e:Image left="0" right="0" top="0" bottom="0" source="toast_bg" scale9Grid="60,20,40,16"/>
+    <e:Label id="lblText" left="48" right="48" verticalCenter="0" size="28" textColor="0xfff6dd" textAlign="center"/>
+</e:Skin>
+```
+
+```ts
+export function toastSkin(ui: SkinUi, root: SkinBox) {
+  root.natural({ height: 64, minWidth: 260 });
+  ui.picture({ in: root, picture: 'toast_bg', left: 0, right: 0, top: 0, bottom: 0, slice: [60, 20, 60, 20] });
+  const lblText = ui.label({ in: root, left: 48, right: 48, centerY: 0, size: 28, color: 0xfff6dd, align: 'center' });
+  return { lblText };
+}
+```
+
+[皮肤界面](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/skin-ui.md)一页介绍了皮肤里能用的部件和全部选项。
+
+新工程里的 `design.md` 是工作计划：转好了什么，哪些文件要重新写、按什么顺序，要留意什么。我们的一款验证游戏有 43 个 TypeScript 文件，其中 3 个原样保留，40 个重新写；52 份界面、92 个素材、5 张数据表和 4 套骨骼都是按规则转过来的。
+
+### 在 Wing 里看看
+
+工程要用引擎 7.5.0，而 Wing 1.7.0 自带的是 7.4.0。先让 Wing 取回引擎，再打开游戏：
+
+1. 把新目录交给 Git，启动 Wing。
+2. 在 **项目主页** 选一款 Wing 自带的游戏，点 **克隆为我的项目**。
+3. 打开工程名旁边的引擎菜单，选 7.5.0，等到出现 **已换用 7.5.0**。列表里没有时，点 **刷新列表**。以后别的工程要用这个引擎，Wing 不用再取一次。
+4. 回到项目主页，展开 **项目存放位置**，在 **打开电脑上已有的游戏文件夹** 里填新游戏的目录，点 **打开**。目录留在原处。
+
+第一屏是全部界面的图廊。用底部的两个按钮翻页，把每份界面和原作的图比一比。
+
+## 3. 重写游戏的行为
+
+按 `design.md` 里的顺序写各个文件。它也写明每个文件放在哪里，几乎都是旧文件原来的位置。类和方法用原来的名字。对着图把旧文件从头读到尾，用白鹭 7 写出同样的行为：
+
+```ts
+// before
+this.listQuest.itemRenderer = QuestItem;
+this.listQuest.dataProvider = this.data;
+EventCenter.inst.addEventListener(GameEvent.QUEST, this.reload, this);
+
+// after
+listQuest.fill(rows(), {
+  onShow: ({ parts: { btnGet, look } }, quest) => {
+    look(quest.state);
+    btnGet.onTap = () => claim(quest);
+  }
+});
+root.own(on('quest', () => (listQuest.items = rows())));
+```
+
+[参考文档](skill/rewrite.zh-CN.md) 里有旧写法到新写法的对照表、Wing 工程的规则、旧引擎的真实行为，还有一份能直接运行的公共层。它是写给编码 Agent 的，人也用得上。想让 Agent 来做，就安装[技能](README.zh-CN.md#在-agent-中使用)，告诉它要重写哪款游戏。
+
+游戏能运行的时候，才在 Wing 的窗口里打开它。文件写到一半，舞台报了错，Wing 1.7.0 会自己动手修复，可能换掉 `game.mjs`，见[常见问题](#常见问题)。
+
+`design/ledger.json` 是台账。每件事都写明去处：
+
+```json
+"41 touch": { "what": "btnShare TOUCH_TAP", "at": "", "status": "dropped", "note": "The service behind it is gone." }
+```
+
+`status` 写 `done`、`changed` 或 `dropped`，后两种要写 `note`。
+
+## 4. 对照新旧两款游戏
+
+在 Wing 里用 **发布与测试 → 其他导出 → 工程源码 ZIP** 导出新游戏的网页版，解压到工程外面。
+
+```sh
+npx egret-migrate review --study ./study --game ./pages --project ./new-game \
+  --steps ./steps/start.mjs --steps ./steps/shop.mjs --out ./review
+```
+
+输出目录里的 `index.html` 并排放着两款游戏的图，写明哪里不同：位置、文字、颜色和声音。`review.txt` 是同样内容的文字版。
+
+| 画面的状态 | 含义 |
+| --- | --- |
+| `same`、`close` | 玩家看不出差别，或几乎看不出。`close` 的图要自己看一眼 |
+| `different` | 有东西的位置、样子或文字不一样 |
+| `missing` | 只有一款游戏走到了这个画面 |
+| `explained` | 不同或缺画面，但 `design/ledger.json` 写明了是有意的。它照样列在报告里，不算错误 |
+
+报告还会列出 `design/ledger.json` 里没有答案的事，以及指向不存在的文件的答案。没有 `different` 和 `missing`，台账也填完了，命令才算通过。
+
+有意改动的画面、声音或数值，按它在报告里的名字，在台账里写上原因：
+
+```json
+"differences": { "ranking": "回到顶部的按钮会自己收起来，原作一直留着。" }
+```
+
+游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再用更长或更宽的窗口做一遍，例如 `--view 390x844`。
+
+## 5. 在 Wing 里继续改
+
+| 要改什么 | 在哪里改 |
+| --- | --- |
+| 图片和声音 | **美术与音效** |
+| 数值和文字 | **手感与配表 → 数值配表** |
+| 界面里的文字、颜色、大小和位置 | **复古 → UI 布局**，前提是这个画面已经写好。要改窗口，点 **试玩**，在游戏里打开它，点 **停止**，再选部件。位置用数值改 |
+| 骨骼和动作 | **复古 → 骨骼动画** |
+| 游戏的行为 | 你的编辑器、你的 Agent，或 Wing 的对话 |
+
+在布局里改的内容记在 `layout.json` 里，不动代码，每一种导出都会用上。它按界面和部件的名字对应，所以这些名字不要改。一段文字里有几种样式的，要在代码里改。
+
+在 **发布与测试** 里导出游戏：网页、单个 HTML 文件或微信小游戏。
+
+## 限制
+
+- **原生应用。** 转过来的界面由 `createSkinUi` 显示，它是白鹭 7.5.0 新增的。手机和电脑上的原生应用暂时还没有它。
+- **效果。** 自定义着色器滤镜在二维里没有对应的写法，要重做，例如改用图片。一帧最多画 32 个效果或任意形状的遮罩。每种滤镜和遮罩怎样写，参考文档里都有。
+- **不是每个像素都相同。** 文字和柔和的边缘由另一个引擎绘制，`close` 已经考虑到这一点。
+- **存档。** 新代码写了读旧存档，新游戏才读得到，而且地址必须和老游戏一样，因为 `localStorage` 属于协议、主机和端口。请用真实存档的副本来试。
+- **服务。** 对照不检查登录、支付、广告和游戏服务器。不加 `--online` 时，两款游戏都在断网的情况下运行。
+- **版本。** 5.0 的工程要用 5.1 到 5.4 的模块才能玩起来。不支持 4.x 和更早的版本。
+
+这条路线是用两款自制游戏摸索出来的，一款是白鹭 5.4.1 的竖屏游戏，一款是 5.3.10 的横屏游戏。第一款已经完成，它有 52 份界面，按九条路逐屏对照，除了有意改进的地方，看不出和原作的差别，30 场战斗的结果也和原作逐一相同。界面转换在 13 个工程上测过，约 2.5 万次比较里，控件的位置几乎全部和旧引擎一致。
+
+这些都是在 Mac 上的 Microsoft Edge 里做的。Safari、Firefox 和手机还没有核对，微信小游戏包只在 Wing 自带的测试环境里运行过。
+
+## 常见问题
+
+**Wing 里出现了一款没见过的游戏，或者舞台报告缺少 `createSkinUi`。** 舞台报了错，Wing 1.7.0 把 `game.mjs` 换成了它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，写回去，或者从 Git 里恢复。如果工程当时用的是早于 7.5.0 的引擎，就在引擎菜单里选 7.5.0；否则先改好出错的文件。然后重新打开工程。
+
+**`review` 以错误结束，可是每张图都是 `same` 或 `close`。** 台账还没填完，`review.txt` 里列着缺哪些。
+
+**重写时可以顺便改进吗？** 先照原样写，这样对照才找得出你的错误，之后再改。有意改动的地方，在台账里标 `changed`，写上 `note`，看得出不同的画面再写进 `differences`。
+
+**老工程里少了图片或声音。** 找不到的图片，`rewrite` 会留一个空槽位，并在 `design.md` 里点名。在 Wing 里补上它。
+
+**重写期间，老游戏能继续在线吗？** 可以。[`port`](PORT.zh-CN.md) 不改代码就能让它在白鹭 7 上运行，重写完成之前可以先给玩家用。
+
+**导出的游戏里有老游戏的代码吗？** 只有转成模块带过来的那些，以及你写的。`design/` 不会导出。不再需要 `design/original` 时，把它删掉。

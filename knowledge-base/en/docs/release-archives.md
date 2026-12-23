@@ -29,7 +29,7 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 The [7.4 guide](https://github.com/cnedwin/Egret_rebuild/blob/v7.4.0/guide/cards/changes/changed-in-7-4.txt) lists the new APIs. The [7.3.2 downloads](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.3.2) remain available for projects pinned to that version.
 
-Migrate 1.5.0 selects Engine 7.4.0 for new Web projects and adds `port` and `compare`. The guide shipped with Engine 7.4.0 describes Migrate 1.4.0. Use the skill bundled with the migration tool. Rebuilds keep the recorded engine. To change it, use `upgrade` in a new directory and check saved progress on the same origin.
+Migrate 1.5.0 selects Engine 7.5.0 for new Web projects and adds `study`, `rewrite`, `review`, `port` and `compare`. The guide shipped with Engine 7.4.0 describes Migrate 1.4.0. Use the skill bundled with the migration tool. Rebuilds keep the recorded engine. To change it, use `upgrade` in a new directory and check saved progress on the same origin.
 
 ## What's new in 7.3.2
 

@@ -61,12 +61,15 @@ jobs:
           tools="${RUNNER_TEMP//\\//}/migrate-tools"
           esbuild_ver=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$tools" --no-save --ignore-scripts --no-audit --no-fund \
-            typescript@5.9.3 "esbuild@$esbuild_ver" playwright-core@1.65.2 @egret/2d@7.4.0
+            typescript@5.9.3 "esbuild@$esbuild_ver" playwright-core@1.65.2
+          # The release that the tool asks for may not be out yet, so this checkout packs its own engine under that number.
+          engine=$(node --input-type=module -e "import { TARGET_ENGINE_VERSION } from './tools/egret-migrate/compat/versions.mjs'; console.log(TARGET_ENGINE_VERSION);")
+          node tools/pack-single-file.mjs --esbuild "$tools/node_modules/esbuild" --version "$engine" --out "$tools/engine"
           export EGRET_LEGACY_MODULES="${GITHUB_WORKSPACE//\\//}/egret-core/build"
           export EGRET_MIGRATE_TYPESCRIPT="$tools/node_modules/typescript/lib/typescript.js"
           export EGRET_MIGRATE_ESBUILD="$tools/node_modules/esbuild"
           export EGRET_MIGRATE_PLAYWRIGHT="$tools/node_modules/playwright-core"
-          export EGRET_MIGRATE_ENGINE="$tools/node_modules/@egret/2d/egret2d.mjs"
+          export EGRET_MIGRATE_ENGINE="$tools/engine/egret2d.mjs"
           test -f "$EGRET_LEGACY_MODULES/egret/egret.js"
           test -f "$EGRET_MIGRATE_ENGINE"
           node --test ${{ matrix.tests }}
@@ -97,7 +100,7 @@ jobs:
           esbuild_ver=$(node -p "require('./examples/starter/release/package.json').devDependencies.esbuild")
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild_ver"
           bundler="$RUNNER_TEMP/bundler/node_modules/esbuild"
-          # `port` compiles classic projects with the TypeScript 5 release its guide names. The checkout has none.
+          # `port` and `study` read classic projects with the TypeScript 5 release that their guides name. The checkout has none.
           npm install --prefix "$RUNNER_TEMP/compiler" --no-save --ignore-scripts --no-audit --no-fund typescript@5.9.3
           export EGRET_MIGRATE_TYPESCRIPT="$RUNNER_TEMP/compiler/node_modules/typescript/lib/typescript.js"
           version=$(node --input-type=module -e "import { MIGRATE_VERSION } from './tools/egret-migrate/pack.mjs'; console.log(MIGRATE_VERSION);")
@@ -109,7 +112,7 @@ jobs:
             git merge-base --is-ancestor "$commit" origin/main
           fi
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
-          node --test tests/cli/egret-migrate-port.test.mjs
+          node --test tests/cli/egret-migrate-{port,study,review,rewrite,rewrite-assets,rewrite-code,rewrite-skins}.test.mjs
           EGRET_MIGRATE_ESBUILD="$bundler" node --test tests/publication/migrate-release.test.mjs
           node tools/pack-migrate-release.mjs --esbuild "$bundler" --version "$version" \
             --source-commit "$commit" --out "$RUNNER_TEMP/release"
@@ -161,11 +164,11 @@ jobs:
           (cd "$release" && jq -r '(.skillArchive, .packages[]) | "\(.sha256)  \(.file)"' migrate-release.json | sha256sum -c --strict &&
             sha256sum -c SHA256SUMS)
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          **Egret Migrate $VERSION** · moves classic Egret 5 web games to Egret 7. \`port\` keeps the project as it is and has Egret 7 draw it, \`compare\` checks both games frame by frame, and \`convert\` rewrites supported projects. With a skill for AI coding agents (Codex / Claude Code / WorkBuddy).
+          **Egret Migrate $VERSION** · turns classic Egret 5 web games into games of Egret 7. \`study\` reads and plays the original, \`rewrite\` begins a project of Egret Wing with its pictures, data, interfaces and skeletons, and \`review\` compares the two games screen by screen. \`port\` keeps an old game running as it is, and \`convert\` moves supported projects by rule. With a skill for AI coding agents (Codex / Claude Code / WorkBuddy).
 
           Install \`@egret/migrate@$VERSION\` from npm (or \`@cnedwin/egret-migrate@$VERSION\` from GitHub Packages), then run \`npx --no-install egret-migrate skill --out ./.claude/skills\` or unpack \`egret-migrate-skill-$VERSION.zip\` into your agent skills directory. Source commit: \`$SOURCE_COMMIT\`. [Migration guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.md).
 
-          **白鹭迁移工具 Egret Migrate $VERSION** · 把白鹭 5 网页游戏移到白鹭 7。\`port\` 保留原工程，由白鹭 7 画出舞台；\`compare\` 逐帧对照两边的游戏；\`convert\` 改写受支持的工程。附带供 Codex / Claude Code / WorkBuddy 使用的技能包。
+          **白鹭迁移工具 Egret Migrate $VERSION** · 把白鹭 5 网页游戏变成白鹭 7 游戏。\`study\` 读懂并运行原作；\`rewrite\` 建出 Egret Wing 工程，把图片、数据、界面和骨骼转过去；\`review\` 逐屏对照新旧两版。\`port\` 让老游戏原样运行；\`convert\` 按规则转换受支持的工程。附带供 Codex / Claude Code / WorkBuddy 使用的技能包。
 
           从公共 npm 安装 \`@egret/migrate@$VERSION\`（或从 GitHub Packages 安装 \`@cnedwin/egret-migrate@$VERSION\`），执行 \`npx --no-install egret-migrate skill --out ./.claude/skills\` 或解压 \`egret-migrate-skill-$VERSION.zip\` 即可接入编码 Agent。源码提交：\`$SOURCE_COMMIT\`。[中文迁移指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.zh-CN.md)。
           EOF

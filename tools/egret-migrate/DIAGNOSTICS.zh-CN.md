@@ -2,7 +2,7 @@
 
 [English](DIAGNOSTICS.md) | 简体中文
 
-Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐个说明工具发现了什么、接下来怎么办。命令的用法见 [README](README.zh-CN.md)，`port` 和 `compare` 的详细说明见[移植白鹭 5 游戏](PORT.zh-CN.md)。
+Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐个说明工具发现了什么、接下来怎么办。命令的用法见 [README](README.zh-CN.md)；`study`、`rewrite` 和 `review` 的详细说明见[把白鹭 5 游戏重写成白鹭 7 游戏](REWRITE.zh-CN.md)，`port` 和 `compare` 的详细说明见[移植白鹭 5 游戏](PORT.zh-CN.md)。
 
 ## 诊断码出现在哪里
 
@@ -19,13 +19,33 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 - 对 5.3 工程，`convert` 把没有解决的问题集中写在 `MIGRATE_REVIEW_REQUIRED` 的 `details.reasons` 和 `details.diagnostics` 里。
 - `convert` 做出来的游戏在运行时会抛出以 `LEGACY_` 开头的诊断码。请在浏览器控制台或被拒绝的 Promise 里，查看错误对象的 `code`。`port` 做出来的游戏运行在自己的白鹭 5 模块上，不会抛出这些诊断码。
 
-不以 `PORT_`、`COMPARE_`、`MIGRATE_` 或 `LEGACY_` 开头的错误码来自 Node.js。`ERR_PARSE_ARGS_UNKNOWN_OPTION` 表示命令没有这个参数，`ENOENT` 表示文件或目录不存在，`EEXIST` 表示输出目录已经存在。
+不以 `STUDY_`、`REWRITE_`、`REVIEW_`、`PORT_`、`COMPARE_`、`MIGRATE_` 或 `LEGACY_` 开头的错误码来自 Node.js。`ERR_PARSE_ARGS_UNKNOWN_OPTION` 表示命令没有这个参数，`ENOENT` 表示文件或目录不存在，`EEXIST` 表示输出目录已经存在。
 
-移到白鹭 7 有两条路线。`port` 保持工程原样，由白鹭 7 画出舞台。`convert` 把工程改写成白鹭 7 的显示对象，只接受它认识的写法。下文写着“改用 `port`”时，运行这条命令，工程不需要为此修改：
+移到白鹭 7 有三条路线。`rewrite` 建出一个新的白鹭 7 工程，游戏的行为在里面重新写。`port` 保持工程原样，由白鹭 7 画出舞台。`convert` 把工程改写成白鹭 7 的显示对象，只接受它认识的写法。下文写着“改用 `port`”时，运行这条命令，工程不需要为此修改：
 
 ```sh
 egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 ```
+
+## study、rewrite 和 review
+
+原作有问题、运行不起来时，`study` 不会停下。它写出的 `README.md` 在“What stops it from running”里列出这些问题，文字和 `port` 给出的一样。
+
+原作没能运行时，`study` 的退出码是 1。有画面是 `different`，或者台账没有填完时，`review` 的退出码是 1。那是结果，没有诊断码，含义见[重写指南](REWRITE.zh-CN.md)。`study` 和 `review` 试玩游戏的办法和 `compare` 一样，所以也可能给出 `compare` 的诊断码。
+
+| 诊断码 | 工具发现了什么 | 怎么办 |
+| --- | --- | --- |
+| `STUDY_SOURCE` | `--source` 不是目录；或者目录里没有 `egretProperties.json`，也没有同时具备 `index.html` 和 `manifest.json`。 | 传入含有 `egretProperties.json` 的工程目录，或 `egret publish` 生成的目录。 |
+| `STUDY_INPUT` | `--steps` 指定的文件不存在，或者没有默认导出函数；或者 `--old` 指定的目录里没有 `index.html`。 | 按 `message` 改正对应的参数。 |
+| `STUDY_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
+| `STUDY_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
+| `STUDY_NOT_BEGUN` | 出现在报告的 `stops` 里：游戏的网页打开了，但游戏没有启动。它在等网址里的参数、登录或服务器。 | 看读懂目录里的截图。用 `--query 名字=值` 把网页需要的参数传进去，每个参数写一次；或者写一份能越过这一步的步骤脚本，再重新读懂。 |
+| `REWRITE_INPUT` | `--study` 不是 `study` 写出的目录，`--source` 是已发布的网页版，或者 `--id` 里有小写字母、数字和连字符以外的字符。 | 按 `message` 改正对应的参数。没有源码的游戏不能重写，请改用 `port`。 |
+| `REWRITE_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
+| `REWRITE_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
+| `REVIEW_INPUT` | `--study` 不是 `study` 写出的目录，`--game` 或 `--project` 不是目录，`--game` 里既没有网页版也没有工程，或者 `--steps` 指定的文件不合要求。 | 按 `message` 改正对应的参数。在 Wing 里导出网页版，用 `--game` 指定它的目录，用 `--project` 指定工程。 |
+| `REVIEW_LEDGER` | 工程里的 `design/ledger.json` 不是有效的 JSON。 | 改正语法。 |
+| `REVIEW_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
 
 ## port：会停下的问题
 
@@ -49,7 +69,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `PORT_SOURCE_MODULE` | `path` 指出的源码里有 `import` 或 `export` 语句，它因此成了模块，白鹭 5 的页面加载不了。 | 改用全局名称或 `namespace`。如果工程用自己的构建来打包模块，先用那个构建发布，再移植发布出来的目录。 |
 | `PORT_SOURCE_SYNTAX` | `path` 指出的源码有语法错误，生成的脚本无法运行。这个诊断码也可能出现在 `notes` 里，并带有行号，那表示脚本已经写出，但内容可能不对。 | 改正源码，重新移植。 |
 | `PORT_SOURCE_CYCLE` | `files` 列出的源码互相继承对方的类，没有可用的加载顺序。 | 把父类移到单独的文件里。 |
-| `PORT_ENGINE` | 没有找到白鹭 7 浏览器文件；或者 `--engine` 指定的文件没有标明 7.x 版本，或缺少 `port` 需要的内容。 | 运行 `npm install --save-exact @egret/2d@7.4.0`，或用 `--engine <egret2d.mjs>` 指定这个包里的 `egret2d.mjs`。 |
+| `PORT_ENGINE` | 没有找到白鹭 7 浏览器文件；或者 `--engine` 指定的文件没有标明 7.x 版本，或缺少 `port` 需要的内容。 | 运行 `npm install --save-exact @egret/2d@7.5.0`，或用 `--engine <egret2d.mjs>` 指定这个包里的 `egret2d.mjs`。 |
 | `PORT_ESBUILD` | 工具是从源码仓库运行的，需要先构建渲染脚本，却没有找到 esbuild。npm 包不需要这一步。 | 安装 esbuild，或用 `--esbuild <模块>` 指定。 |
 | `PORT_OUTPUT` | 输出目录已经存在，或者在工程里面。 | 换一个工程外的新目录。 |
 
@@ -124,7 +144,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `MIGRATE_DRAGONBONES_TINT_CLAMPED` | 只出现在 `findings` 里，不会阻止转换。某个插槽的颜色相加后超过最大亮度，中间色调可能与白鹭 5 不同。 | 在转换后的游戏里看一看这个插槽。如果能看出差别，修改骨架里的颜色，或改用 `port`。 |
 | `MIGRATE_MOVIE_ATLAS` | `--movie-atlases <json>` 给出的列表或其中的图片不被接受。列表里可以有 1 到 128 组，写法如 `{"data":"action_json","texture":"action_png"}`。 | 填写影片剪辑的 JSON 和 PNG，每张图片不要再作他用。图片每边不超过 8192 像素，总数不超过 16,777,216 像素。也可以改用 `port`。 |
 | `MIGRATE_API_REVIEW` | 命令带有 `--strict-api`，而源码用到了转换后的游戏没有的，或需要另外绑定的白鹭 5 接口。`details.issues` 列出文件、行和建议。 | 修改这些调用。也可以去掉 `--strict-api`，并测试用到它们的地方。也可以改用 `port`。 |
-| `MIGRATE_ENGINE_FEATURES` | 白鹭 7 浏览器文件缺少游戏需要的功能。`details.missing` 列出了它们：`ktx2`；带有 `--strict-api` 时，还有 `bitmapfont` 和 `textInput`。 | 在引擎仓库里用 `tools/pack-single-file.mjs --with migrate-full` 构建一个文件，再用 `--engine <egret2d.mjs>` 指定它。如果只缺 `ktx2`，用 `@egret/2d@7.4.0` 就够了，也可以换回 PNG 图片。 |
+| `MIGRATE_ENGINE_FEATURES` | 白鹭 7 浏览器文件缺少游戏需要的功能。`details.missing` 列出了它们：`ktx2`；带有 `--strict-api` 时，还有 `bitmapfont` 和 `textInput`。 | 在引擎仓库里用 `tools/pack-single-file.mjs --with migrate-full` 构建一个文件，再用 `--engine <egret2d.mjs>` 指定它。如果只缺 `ktx2`，用 `@egret/2d@7.5.0` 就够了，也可以换回 PNG 图片。 |
 | `MIGRATE_COMPILE` | 源码编译失败；或者工程用了命名空间，某个源码里又有 `import` 或 `export`。`details` 列出文件、行和错误文字。 | 改正源码，再转换到一个新目录。 |
 | `MIGRATE_TYPESCRIPT` | `--typescript` 指定的不是 `typescript@5.9.3` 原版的 `lib/typescript.js`；或者转换时用过它，运行 `rebuild` 或 `upgrade` 时却没有传。 | 安装 `typescript@5.9.3`，传入它的 `lib/typescript.js`。`port` 可以用任何 TypeScript 5。 |
 | `MIGRATE_TARGET_VERSION` | 白鹭 7 的版本不是确切的 `7.x.y`，或者 `--engine-version` 与文件自己标明的版本不同。 | 用 `--engine <egret2d.mjs>` 指定正确的文件。文件标明了版本时，不要再传 `--engine-version`。 |

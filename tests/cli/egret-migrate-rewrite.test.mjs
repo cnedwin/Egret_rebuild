@@ -1,0 +1,868 @@
+// SPDX-License-Identifier: Apache-2.0
+// `egret-migrate rewrite` from end to end, without a browser: a small stall that sells lanterns, written here in the
+// manner of Egret 5, becomes a project of Egret 7. The parts of that way have tests of their own beside this file.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { PNG } from 'pngjs';
+import { beginRewrite } from '../../tools/egret-migrate/rewrite/project.mjs';
+import { studyProject } from '../../tools/egret-migrate/rewrite/study.mjs';
+import {
+  SINGLE_FILE_ENTRIES,
+  SINGLE_FILE_ENTRIES_3D,
+  STUDIO_ENTRIES,
+  workspaceModules
+} from '../../tools/pack-single-file.mjs';
+
+const compiler = process.env.EGRET_MIGRATE_TYPESCRIPT;
+const compiles = { skip: !compiler && 'Set EGRET_MIGRATE_TYPESCRIPT to a TypeScript 5 package.' };
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+const folders = [];
+after(() => folders.forEach(dir => fs.rmSync(dir, { recursive: true, force: true })));
+/** Writes files into a folder of their own, which goes away with the tests. */
+function folder(files = {}) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'egret5-rewrite-'));
+  folders.push(dir);
+  for (const [name, content] of Object.entries(files)) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      typeof content === 'string' || content instanceof Uint8Array ? content : JSON.stringify(content)
+    );
+  }
+  return dir;
+}
+/** A picture of one colour. */
+function paint(width, height, colour = [220, 120, 40, 255]) {
+  const png = new PNG({ width, height });
+  for (let i = 0; i < png.data.length; i += 4) png.data.set(colour, i);
+  return PNG.sync.write(png);
+}
+const exml = (name, inside, more = '') =>
+  `<?xml version="1.0" encoding="utf-8"?>
+<e:Skin class="${name}" ${more} xmlns:e="http://ns.egret.com/eui" xmlns:w="http://ns.egret.com/wing" xmlns:stall="*">
+${inside}
+</e:Skin>`;
+
+const pages = (more = {}) => {
+  const said = {
+    'entry-class': 'Main',
+    'content-width': 720,
+    'content-height': 1280,
+    'scale-mode': 'fixedWidth',
+    ...more
+  };
+  return `<!DOCTYPE html><html><head><title>Lantern Stall</title></head><body style="background: #123">
+<div class="egret-player" ${Object.entries(said)
+    .map(([name, value]) => `data-${name}="${value}"`)
+    .join(' ')}></div></body></html>`;
+};
+const skins = {
+  'resource/skins/StallSkin.exml': exml(
+    'StallSkin',
+    `<w:Declarations>
+  <e:TweenGroup id="aniGlow"><e:TweenItem target="{lamp}"><e:To duration="400" props="{{alpha:0.5}}"/><e:To duration="400" props="{{alpha:1}}"/></e:TweenItem></e:TweenGroup>
+  <e:TweenGroup id="aniGo"><e:TweenItem target="{btnOpen}"><e:To duration="200"><e:props><e:Object x="40"/></e:props></e:To><e:To duration="200" ease="backOut"><e:props><e:Object x="0" alpha="0.2"/></e:props></e:To></e:TweenItem></e:TweenGroup>
+</w:Declarations>
+<e:Image source="night_png" width="100%" height="100%" scale9Grid="4,4,8,8"/>
+<e:Rect id="veil" width="100%" height="100%" fillAlpha="0"/>
+<e:Label id="title" text="Lantern Stall" size="40" textColor="0xffcc00" stroke="2" strokeColor="0x112233" horizontalCenter="0" y="30" bold="true"/>
+<e:Image id="lamp" source="lamp_png" verticalCenter="-200" horizontalCenter="0" skewY="180"/>
+<e:Button id="btnOpen" label="Open" icon="lamp_png" x="20" y="900" width="200" height="70"/>
+<e:CheckBox id="tick" label="Late" selected="true" x="20" y="1000"/>
+<e:RadioButton id="oilKind" label="Oil" groupName="kind" value="1" x="200" y="1000"/>
+<stall:CoinBar id="coins" maximum="40" value="10" width="300" height="24" x="20" y="80"/>
+<e:ProgressBar id="oil" width="50%" height="20" skinName="CoinBarSkin" y="120"/>
+<e:HSlider id="volume" maximum="1" snapInterval="0.1" value="0.5" skinName="SliderSkin" y="150"/>
+<e:TextInput id="guest" text="{data.guest}" prompt="Your name" maxChars="8" skinName="FieldSkin" y="180"/>
+<e:EditableText id="note" text="" prompt="Note" y="220"/>
+<e:BitmapLabel id="count" font="digits_fnt" text="12" letterSpacing="-2" y="250"/>
+<e:Scroller id="scroll" top="300" bottom="500" width="100%" scrollPolicyH="off"><e:List id="list"/></e:Scroller>
+<e:TabBar id="tabs" dataProvider="{shelves}" itemRendererSkinName="LampRowSkin" y="800"/>
+<e:ViewStack id="shelves" y="840"><e:Group name="Lamps"><e:layout><e:TileLayout requestedColumnCount="3"/></e:layout><e:Image source="lamp_png"/></e:Group><e:Group name="Oil"/></e:ViewStack>
+<e:Group id="foot" bottom="0" width="100%"><e:layout><e:HorizontalLayout horizontalAlign="center"/></e:layout><e:Label id="price" text="{data.price+' coins'}"/><e:Label id="both" text="{data.oil+data.wick}"/></e:Group>`,
+    'width="720" height="1280"'
+  ),
+  'resource/skins/GoldSkin.exml': exml(
+    'GoldSkin',
+    `<e:Image source="night_png" source.down="lamp_png" width="100%" height="100%" alpha.disabled="0.5"/>
+<e:Label id="labelDisplay" horizontalCenter="0" verticalCenter="0" verticalCenter.down="2"/><e:Image id="iconDisplay" left="8" verticalCenter="0"/>`,
+    'states="up,down,disabled" minWidth="80" minHeight="40"'
+  ),
+  'resource/skins/TickSkin.exml': exml(
+    'TickSkin',
+    '<e:Rect width="24" height="24" fillColor="0x333333" fillColor.upAndSelected="0xffcc00"/><e:Label id="labelDisplay" left="30"/>',
+    'states="up,down,disabled,upAndSelected,downAndSelected,disabledAndSelected"'
+  ),
+  'resource/skins/CoinBarSkin.exml': exml(
+    'CoinBarSkin',
+    '<e:Rect width="100%" height="100%" fillColor="0x222222"/><e:Rect id="thumb" width="100%" height="100%" fillColor="0xffcc00" ellipseWidth="8"/><e:Label id="labelDisplay" horizontalCenter="0"/>'
+  ),
+  'resource/skins/SliderSkin.exml': exml(
+    'SliderSkin',
+    '<e:Rect id="track" width="100%" height="6" verticalCenter="0" fillColor="0x222222"/><e:Image id="thumb" source="lamp_png" verticalCenter="0"/>'
+  ),
+  'resource/skins/FieldSkin.exml': exml(
+    'FieldSkin',
+    '<e:Rect width="100%" height="100%" fillColor="0xffffff" strokeWeight="1"/><e:EditableText id="textDisplay" left="8" right="8" verticalCenter="0"/><e:Label id="promptDisplay" left="8" verticalCenter="0" textColor="0x888888" touchEnabled="false" includeIn="normalWithPrompt"/>',
+    'states="normal,disabled,normalWithPrompt,disabledWithPrompt" minHeight="40"'
+  ),
+  'resource/skins/LampRowSkin.exml': exml(
+    'LampRowSkin',
+    '<e:Rect width="100%" height="60" fillColor="0x222222" fillColor.down="0x444444"/><e:Label id="nameLabel" text="{data.name}"/>',
+    'states="up,down,disabled"'
+  )
+};
+const moth = {
+  'resource/bones/moth_ske.json': {
+    ...{ frameRate: 24, name: 'moth', version: '5.5' },
+    armature: [
+      {
+        ...{
+          type: 'Armature',
+          frameRate: 24,
+          name: 'Moth',
+          bone: [{ name: 'root' }],
+          slot: [{ name: 'body', parent: 'root' }]
+        },
+        skin: [{ slot: [{ name: 'body', display: [{ name: 'body' }] }] }],
+        animation: [
+          {
+            ...{ name: 'rise', duration: 12, playTimes: 1 },
+            bone: [
+              {
+                name: 'root',
+                translateFrame: [
+                  { duration: 12, tweenEasing: 0 },
+                  { duration: 0, y: -40 }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  'resource/bones/moth_tex.json': {
+    ...{ name: 'moth', imagePath: 'moth_tex.png', width: 8, height: 8 },
+    SubTexture: [{ name: 'body', x: 0, y: 0, width: 8, height: 8 }]
+  },
+  'resource/bones/moth_tex.png': paint(8, 8)
+};
+/** Something that a game of Egret 5 was made of, each part as small as it can be. */
+const project = {
+  'egretProperties.json': {
+    ...{ engineVersion: '5.4.1', compilerVersion: '5.4.1' },
+    modules: [{ name: 'egret' }, { name: 'eui' }, { name: 'glide', path: './libs/glide' }]
+  },
+  'tsconfig.json': { compilerOptions: { target: 'es5', outDir: 'bin-debug' }, include: ['src', 'libs'] },
+  'index.html': pages(),
+  'libs/modules/egret/egret.js': 'egret.Capabilities.engineVersion = "5.4.1";',
+  'libs/modules/egret/egret.web.js': '// The part for browsers.',
+  'libs/modules/egret/egret.d.ts':
+    'declare namespace egret { class Sprite { addChild(one: any): any; } class TouchEvent { static TOUCH_TAP: string; } namespace tween { class TweenGroup { play(): void; } } }',
+  'libs/modules/eui/eui.js': '// The interface.',
+  'libs/modules/eui/eui.d.ts': `declare namespace eui {
+  class Component extends egret.Sprite { skinName: any; addEventListener(type: string, call: Function, owner: any): void; protected childrenCreated(): void; }
+  class UILayer extends Component { }
+  class Button extends Component { label: string; }
+  class ProgressBar extends Component { value: number; }
+  class ItemRenderer extends Component { data: any; }
+  class List extends Component { itemRenderer: any; }
+}`,
+  'libs/glide/glide.js': 'var Glide = { ease: function (share) { return share * share; } };',
+  'libs/glide/glide.d.ts': 'declare namespace Glide { function ease(share: number): number; }',
+  'src/Main.ts': `class Main extends eui.UILayer {
+  protected childrenCreated(): void {
+    this.addChild(new StallView());
+  }
+}
+`,
+  'src/StallView.ts': `/** What a guest sees first. */
+class StallView extends eui.Component {
+  private btnOpen: eui.Button;
+  private list: eui.List;
+  private coins: CoinBar;
+  private aniGlow: egret.tween.TweenGroup;
+  constructor() {
+    super();
+    this.skinName = 'StallSkin';
+  }
+  protected childrenCreated(): void {
+    this.list.itemRenderer = LampRow;
+    this.btnOpen.addEventListener(egret.TouchEvent.TOUCH_TAP, this.onOpen, this);
+    this.playAnimation(this.aniGlow, true);
+  }
+  private onOpen(): void {
+    this.coins.value = rules.priceOf(3);
+  }
+  private playAnimation(target: egret.tween.TweenGroup, isLoop: boolean): void {
+    target.play();
+  }
+}
+`,
+  'src/LampRow.ts': `class LampRow extends eui.ItemRenderer {
+  constructor() {
+    super();
+    this.skinName = 'LampRowSkin';
+  }
+}
+`,
+  'src/CoinBar.ts': `/** The coins of the stall, as a bar. */
+class CoinBar extends eui.ProgressBar {
+  constructor() {
+    super();
+    this.skinName = 'CoinBarSkin';
+  }
+}
+`,
+  'src/rules.ts': `namespace rules {
+    /** What a lamp costs with so much oil in it. */
+    export function priceOf(oil: number): number {
+        return oil * 2 + 1;
+    }
+}
+`,
+  'src/Purse.ts': `class Purse {
+  public coins = 10;
+  /** How full the purse looks. */
+  public share(): number {
+    return Glide.ease(this.coins / rules.priceOf(10));
+  }
+}
+`,
+  ...skins,
+  'resource/default.thm.json': {
+    skins: {
+      'eui.Button': 'resource/skins/GoldSkin.exml',
+      'eui.CheckBox': 'resource/skins/TickSkin.exml',
+      'eui.RadioButton': 'resource/skins/TickSkin.exml'
+    }
+  },
+  'resource/default.res.json': {
+    groups: [
+      { name: 'preload', keys: 'ui_json,digits_fnt' },
+      { name: 'later', keys: 'moth_ske_json,ring_mp3' }
+    ],
+    resources: [
+      { name: 'ui_json', type: 'sheet', url: 'assets/ui.json' },
+      { name: 'digits_fnt', type: 'font', url: 'font/digits.fnt' },
+      { name: 'digits_png', type: 'image', url: 'font/digits.png' },
+      { name: 'lamps_json', type: 'json', url: 'config/lamps.json' },
+      { name: 'lang_zh_json', type: 'json', url: 'config/lang_zh.json' },
+      { name: 'lang_en_json', type: 'json', url: 'config/lang_en.json' },
+      { name: 'setting_json', type: 'json', url: 'config/setting.json' },
+      { name: 'ring_mp3', type: 'sound', url: 'sound/ring.mp3' },
+      { name: 'moth_ske_json', type: 'json', url: 'bones/moth_ske.json' },
+      { name: 'moth_tex_json', type: 'json', url: 'bones/moth_tex.json' },
+      { name: 'moth_tex_png', type: 'image', url: 'bones/moth_tex.png' }
+    ]
+  },
+  'resource/assets/ui.png': paint(48, 16),
+  'resource/assets/ui.json': {
+    file: 'ui.png',
+    frames: {
+      night_png: { x: 0, y: 0, w: 16, h: 16, scale9grid: '4,4,8,8' },
+      lamp_png: { x: 16, y: 0, w: 28, h: 16, offX: 2, offY: 0, sourceW: 32, sourceH: 16 }
+    }
+  },
+  'resource/assets/unused.png': paint(2, 2),
+  'resource/font/digits.fnt':
+    'info face="digits" size=8\ncommon lineHeight=8 base=8 scaleW=8 scaleH=8 pages=1\npage id=0 file="digits.png"\nchars count=1\nchar id=49 x=0 y=0 width=8 height=8 xoffset=0 yoffset=0 xadvance=8 page=0 chnl=15\n',
+  'resource/font/digits.png': paint(8, 8),
+  'resource/config/lamps.json': [
+    { id: 1, name: 'Dusk', price: 3 },
+    { id: 2, name: 'Dawn', price: 5 }
+  ],
+  'resource/config/lang_zh.json': { open: '开门', late: '营业到很晚' },
+  'resource/config/lang_en.json': { open: 'Open', late: 'Open late' },
+  'resource/config/setting.json': { hours: { from: 18, to: 24 }, names: ['Moth'] },
+  'resource/sound/ring.mp3': 'the sound of a bell',
+  ...moth
+};
+
+/** A file of the game with what it does, as `study` writes it down. */
+const unit = (name, kind, extended, does = [], more = {}) => ({
+  ...{ id: `src/${name}.ts`, kind, class: name, file: `src/${name}.ts`, line: 1, lines: 10, extends: extended },
+  ...{ skins: [], inner: [], words: [], rest: [], ...more },
+  does: does.map(([id, what]) => ({ id, line: Number.parseInt(id, 10), kind: id.replace(/^\d+ /, ''), what }))
+});
+const units = [
+  unit('Main', 'entry', ['eui.UILayer', 'eui.Component']),
+  unit(
+    'StallView',
+    'view',
+    ['eui.Component'],
+    [
+      ['13 press', 'a tap on btnOpen calls onOpen'],
+      ['14 motion', 'aniGlow plays again and again'],
+      ['16 press', 'onOpen sets coins']
+    ],
+    { skins: ['resource/skins/StallSkin.exml'] }
+  ),
+  unit('LampRow', 'row', ['eui.ItemRenderer', 'eui.Component'], [], { skins: ['resource/skins/LampRowSkin.exml'] }),
+  unit('CoinBar', 'control', ['eui.ProgressBar', 'eui.Component'], [], {
+    skins: ['resource/skins/CoinBarSkin.exml'],
+    line: 2
+  }),
+  unit('rules', 'code', [], [['3 rule', 'priceOf answers what a lamp costs']]),
+  unit('Purse', 'code', [], [['4 rule', 'share answers how full the purse looks']])
+];
+const ledger = {
+  ...{ units, page: { 'content-width': '720', 'content-height': '1280' }, missing: [], play: null },
+  skins: Object.keys(skins).map(file => ({ file, class: path.basename(file, '.exml'), words: ['Lantern'] }))
+};
+
+/** Begins the rewrite of a project whose study is this ledger. */
+async function begin(files, { study = { 'ledger.json': ledger }, ...options } = {}) {
+  const dir = folder(),
+    out = path.join(dir, 'lantern-stall'),
+    report = await beginRewrite({
+      ...{ source: folder(files), study: typeof study === 'string' ? study : folder(study), out },
+      ...{ typescript: compiler, engineVersion: '7.5.0', ...options }
+    });
+  const read = name => fs.readFileSync(path.join(out, name), 'utf8');
+  return { out, report, read, json: name => JSON.parse(read(name)) };
+}
+let begun;
+/** The stall, begun once for the tests that only look at what came of it. */
+const stall = () => (begun ??= begin(project));
+
+test(
+  'a game comes over with its pictures, tables, interfaces, rules and libraries, and names what is left',
+  compiles,
+  async () => {
+    const { out, report, read, json } = await stall();
+    assert.deepEqual(report.problems, []);
+    assert.deepEqual(
+      [report.id, report.title, report.stage],
+      ['lantern-stall', 'Lantern Stall', [720, 1280, 'fixedWidth']]
+    );
+    assert.deepEqual([report.skins, report.controls, report.tables], [7, 1, 2]);
+    assert.deepEqual(report.left, ['resource/assets/unused.png']);
+    // Rules that never touched the engine go on as they are. What did is there to be read.
+    assert.deepEqual(report.modules, {
+      kept: ['src/Purse.ts', 'src/rules.ts'],
+      anew: ['src/CoinBar.ts', 'src/LampRow.ts', 'src/Main.ts', 'src/StallView.ts']
+    });
+    const { Purse } = await import(pathToFileURL(path.join(out, 'src/Purse.ts')));
+    assert.equal(new Purse().share(), (10 / 21) ** 2);
+    assert.match(read('design/original/src/StallView.ts'), /this\.coins\.value = rules\.priceOf\(3\);/);
+    const { slots } = json('slots.json');
+    assert.deepEqual(slots.map(one => one.id).sort(), [
+      'actor-Moth',
+      'digits_png',
+      'lamp_png',
+      'night_png',
+      'ring_mp3'
+    ]);
+    for (const { id, file } of slots) assert.ok(fs.existsSync(path.join(out, file)), id);
+    assert.deepEqual(json('tables.json').lamps, project['resource/config/lamps.json']);
+    assert.match(
+      read('src/stage.ts'),
+      /width: 720,\n {2}height: 1280,\n {2}fit: 'fixedWidth',\n {2}background: 0x112233,/
+    );
+    const { title, mode, aspect, width, height, engineVersion } = json('wing.project.json');
+    assert.deepEqual([title, mode, aspect, width, height], ['Lantern Stall', '2d', '9:16', 720, 1280]);
+    assert.equal(engineVersion, '7.5.0');
+  }
+);
+
+test(
+  'an interface wears what the code puts on it: rows, a motion without an end, the look of a control',
+  compiles,
+  async () => {
+    const { read } = await stall(),
+      text = read('src/skins/Stall.ts');
+    assert.match(text, /const list = ui\.list\(\{ in: scroll\.content, item: lampRowSkin,/);
+    assert.match(text, /aniGlow = ui\.motion\(\[\n.*\{ loop: true \}\]\n/);
+    assert.match(text, /const btnOpen = ui\.button\(\{[^}]*skin: goldSkin/s);
+    // A control that the code makes without a skin has that of the theme, as before.
+    assert.match(read('src/app/ui.ts'), /^ {4}skins: THEME,$/m);
+    assert.match(read('src/skins/theme.ts'), /^export const THEME = \{\n {2}button: goldSkin,\n {2}toggle: tickSkin/m);
+    const bar = read('src/CoinBar.ts');
+    assert.match(bar, /^import \{ coinBarSkin \} from '\.\/skins\/CoinBar\.ts';$/m);
+    assert.match(bar, /\/\*\* The coins of the stall, as a bar\. \*\/\nexport function createCoinBar\(ui: SkinUi, /);
+    assert.match(bar, /ui\.bar\(\{ skin: coinBarSkin, \.\.\.options \}\)/);
+  }
+);
+
+test('the new project passes the test that it comes with', compiles, async () => {
+  const { out } = await stall(),
+    { status, stdout } = spawnSync(process.execPath, ['--test', 'tests/data.test.ts'], {
+      cwd: out,
+      encoding: 'utf8',
+      env: { ...process.env, NODE_TEST_CONTEXT: undefined }
+    });
+  assert.equal(status, 0, stdout);
+});
+
+test('a compiler that knows the engine finds nothing wrong in the new project', {
+  skip:
+    compiles.skip ||
+    (!fs.existsSync(path.join(root, 'packages/engine/dist/web/skin.d.ts')) &&
+      'Build the engine with its skin interface to check the types.')
+}, async () => {
+  const { out } = await stall();
+  // Wing puts the declarations of the engine and of itself into a project. Here they are those of this repository.
+  const types = folder({
+      'egret2d.d.ts': [...SINGLE_FILE_ENTRIES, ...STUDIO_ENTRIES].map(one => `export * from '${one}';\n`).join(''),
+      'egret3d.d.ts': SINGLE_FILE_ENTRIES_3D.map(one => `export * from '${one}';\n`).join('')
+    }),
+    paths = {
+      ...Object.fromEntries(
+        [...workspaceModules(root)].map(([name, file]) => [name, [file.replace(/\.js$/, '.d.ts')]])
+      ),
+      ...{ '@egret/2d': [path.join(types, 'egret2d.d.ts')], '@egret/3d': [path.join(types, 'egret3d.d.ts')] },
+      '@egret/wing/runtime': [path.join(root, 'Wing/server/project-types/egret7-wing.d.ts')]
+    },
+    settings = path.join(out, 'tsconfig.check.json');
+  fs.writeFileSync(
+    settings,
+    JSON.stringify({ extends: './tsconfig.json', compilerOptions: { paths }, include: ['src/**/*'] })
+  );
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', settings, '--pretty', 'false'],
+    { cwd: out, encoding: 'utf8' }
+  );
+  assert.equal((stdout + stderr).trim(), '');
+});
+
+test('the plan says what is written anew and in which order, and what will look otherwise', compiles, async () => {
+  const { read } = await stall(),
+    plan = read('design.md');
+  assert.match(plan, /^# Lantern Stall: from Egret 5\.4\.1 to Egret 7$/m);
+  assert.match(plan, /^## What is written anew: 4 files, 5 things$/m);
+  const rows = [...plan.matchAll(/^\| `src\/(\w+)\.ts` \| (\w+) \| (\d+) \| (.*) \|$/gm)].map(([, file, , things]) => [
+    file,
+    Number(things)
+  ]);
+  // A control before the view that holds it, and the entry last.
+  assert.deepEqual(
+    rows.map(([file]) => file),
+    ['CoinBar', 'LampRow', 'StallView', 'Main']
+  );
+  assert.equal(new Map(rows).get('StallView'), 3);
+  // Egret 5 did not move numbers that its editor had written as words.
+  const different = plan.slice(plan.indexOf('## Different from the original on purpose'));
+  assert.match(different, /`src\/skins\/Stall\.ts`, `aniGo`/);
+  assert.doesNotMatch(different, /aniGlow/);
+  assert.match(plan, /^- `resource\/assets\/unused\.png`$/m);
+});
+
+test(
+  'each thing that the game does has a line of its own to be filled in, and what came over is settled',
+  compiles,
+  async () => {
+    const { json } = await stall(),
+      { units: entries } = json('design/ledger.json');
+    assert.deepEqual(
+      Object.keys(entries),
+      units.map(one => one.id)
+    );
+    const view = entries['src/StallView.ts'];
+    assert.deepEqual([view.at, view.status, view.note], ['', '', '']);
+    assert.deepEqual(Object.keys(view.does), ['13 press', '14 motion', '16 press']);
+    for (const one of Object.values(view.does)) assert.deepEqual([one.at, one.status], ['', '']);
+    assert.equal(view.does['13 press'].what, 'a tap on btnOpen calls onOpen');
+    const rule = entries['src/rules.ts'];
+    assert.deepEqual([rule.status, rule.at, rule.does['3 rule'].status], ['done', 'src/rules.ts', 'done']);
+  }
+);
+
+/** A project with one screen, for what takes no more than that. */
+const small = (version, more = {}) => ({
+  'egretProperties.json': { engineVersion: version, modules: [{ name: 'egret' }] },
+  'tsconfig.json': project['tsconfig.json'],
+  'index.html': pages(more),
+  'libs/modules/egret/egret.js': `egret.Capabilities.engineVersion = "${version}";`,
+  'libs/modules/egret/egret.d.ts': project['libs/modules/egret/egret.d.ts'],
+  'src/Main.ts': 'class Main extends egret.Sprite { }\n',
+  'resource/default.res.json': { groups: [], resources: [] },
+  'resource/HomeSkin.exml': exml('HomeSkin', '<e:Label text="Lamp 12"/>')
+});
+const alone = { study: { 'ledger.json': { ...ledger, units: units.slice(0, 1), skins: [] } } };
+
+test('the plan speaks the language of the game', compiles, async () => {
+  const skins = [{ file: 'resource/HomeSkin.exml', class: 'HomeSkin', words: ['灯笼'] }],
+    { read } = await begin(small('5.4.1'), {
+      study: { 'ledger.json': { ...ledger, units: units.slice(0, 1), skins } }
+    });
+  assert.match(read('design.md'), /^# Lantern Stall：从白鹭 5\.4\.1 到白鹭 7$/m);
+});
+
+test(
+  'rules that came over run, with the libraries they ask for, however those say what they are',
+  compiles,
+  async () => {
+    const libraries = {
+        glide: [project['libs/glide/glide.js'], project['libs/glide/glide.d.ts']],
+        bell: [
+          `!function (page, make) {
+  typeof exports == 'object' && typeof module < 'u' ? make(exports) : make(page.Bell = {});
+}(this, function (bell) { bell.ring = function (times) { return Glide.ease(times) + 1; }; });`,
+          'export as namespace Bell;\nexport function ring(times: number): number;\n'
+        ],
+        tally: [
+          `(function (make) {
+  if (typeof exports === 'object' && typeof module !== 'undefined') module.exports = make();
+  else window.Tally = make();
+})(function () { return function Tally() { this.sum = 5; }; });`,
+          'declare class Tally { sum: number; }\nexport = Tally;\nexport as namespace Tally;\n'
+        ],
+        // It never says `var`, which the script of a page may leave out and a module may not.
+        chime: ['Chime = { notes: Bell.ring(1) };', 'declare var Chime: { notes: number };\n']
+      },
+      names = Object.keys(libraries),
+      { report, out } = await begin(
+        {
+          ...small('5.4.1'),
+          'egretProperties.json': {
+            engineVersion: '5.4.1',
+            modules: [{ name: 'egret' }, ...names.map(name => ({ name, path: `./libs/${name}` }))]
+          },
+          ...Object.fromEntries(names.map(name => [`libs/${name}/${name}.js`, libraries[name][0]])),
+          ...Object.fromEntries(names.map(name => [`libs/${name}/${name}.d.ts`, libraries[name][1]])),
+          'src/Hours.ts':
+            'class Hours { late(hour: number) { return [Bell.ring(hour - 20), new Tally().sum, Chime.notes]; } }\n'
+        },
+        alone
+      );
+    assert.deepEqual([report.modules.kept, report.problems], [['src/Hours.ts'], []]);
+    // What the libraries of another test left on the page must not help here.
+    for (const name of ['Glide', 'Bell', 'Tally', 'Chime']) delete globalThis[name];
+    const { Hours } = await import(pathToFileURL(path.join(out, 'src/Hours.ts')));
+    assert.deepEqual(new Hours().late(23), [10, 5, 2]);
+  }
+);
+
+test(
+  'sources beside `src`, and files called like those of a new project, come over and hide nothing',
+  compiles,
+  async () => {
+    const { out, read } = await begin(
+        {
+          ...small('5.4.1'),
+          'tsconfig.json': { compilerOptions: { target: 'es5' }, include: ['src', 'core', 'libs'] },
+          'core/util/Oil.ts': 'class Oil { static half(drops: number): number { return drops / 2; } }\n',
+          'src/Hours.ts': 'class Hours { late(hour: number): number { return Oil.half(hour); } }\n',
+          'src/stage.ts': 'class OldStage { lamps = 3; }\n',
+          'src/app/ui.ts': 'class OldDesk { drawers = 2; }\n',
+          'src/data/Config.ts': 'class OldTable { rows = 4; }\n'
+        },
+        alone
+      ),
+      { Hours } = await import(pathToFileURL(path.join(out, 'src/Hours.ts')));
+    assert.equal(new Hours().late(4), 2);
+    assert.match(read('src/stage.ts'), /^export const STAGE = /m);
+    assert.match(read('src/app/ui.ts'), /^export function openUi/m);
+    const names = fs.readdirSync(out, { recursive: true }).filter(name => name.endsWith('.ts')),
+      all = names.map(read).join('\n');
+    for (const one of ['class OldStage', 'class OldDesk', 'class OldTable', 'function readConfig'])
+      assert.match(all, new RegExp(`${one}\\b`));
+    // Windows and macOS take `Config.ts` and `config.ts` for the same file.
+    assert.equal(new Set(names.map(name => name.toLowerCase())).size, names.length);
+  }
+);
+
+test('what is written anew has a place that no file of the new project takes', compiles, async () => {
+  const { out, read } = await begin(
+      {
+        ...small('5.4.1'),
+        'src/data/Config.ts': "class Config { lamps() { return RES.getRes('lamps_json'); } }\n",
+        'src/stage.ts': 'class OldStage extends egret.Sprite { }\n'
+      },
+      alone
+    ),
+    places = [...read('design.md').matchAll(/^\| `(src\/[^`]+\.ts)` \|/gm)].map(([, place]) => place.toLowerCase()),
+    taken = fs.readdirSync(out, { recursive: true }).map(name => name.split(path.sep).join('/').toLowerCase());
+  assert.equal(places.length, 3);
+  // The entry goes on in the one that is there.
+  assert.deepEqual(
+    places.filter(place => place !== 'src/main.ts' && taken.includes(place)),
+    []
+  );
+});
+
+test('a file that acts as soon as it is loaded is told where no other asks for it', compiles, async () => {
+  const { report } = await begin(
+    {
+      ...small('5.4.1'),
+      'src/Platform.ts': `class HomePlatform { login(): string { return 'guest'; } }
+if (!window['platform']) window['platform'] = new HomePlatform();
+`
+    },
+    alone
+  );
+  assert.deepEqual(report.modules.kept, ['src/Platform.ts']);
+  assert.match(report.problems.join(), /src\/Platform\.ts/);
+});
+
+test(
+  'two files that need each other as they are loaded are told, with an order in which they do',
+  compiles,
+  async () => {
+    const { out, report } = await begin(
+        {
+          ...small('5.4.1'),
+          'src/Lamp.ts': `class Lamp {
+    name = 'lamp';
+    static make(kind: string): Lamp { return kind === 'oil' ? new OilLamp() : new Lamp(); }
+}
+`,
+          'src/OilLamp.ts': "class OilLamp extends Lamp { name = 'oil'; }\n"
+        },
+        alone
+      ),
+      load = file => import(pathToFileURL(path.join(out, file)));
+    assert.equal(report.problems.length, 1);
+    const [, first] = /import `(src\/\w+\.ts)` first/.exec(report.problems[0]);
+    await load(first);
+    const { Lamp } = await load('src/Lamp.ts');
+    assert.equal(Lamp.make('oil').name, 'oil');
+  }
+);
+
+test('pictures that several lists load under one name are all there for the game to load', compiles, async () => {
+  const list = (name, groups = []) => ({
+      groups: [...groups, { name: 'later', keys: `${name}_png` }],
+      resources: [{ name: `${name}_png`, type: 'image', url: `${name}.png` }]
+    }),
+    { out } = await begin(
+      {
+        ...small('5.4.1'),
+        ...{ 'resource/dusk.png': paint(2, 2), 'resource/dawn.png': paint(2, 2) },
+        'resource/default.res.json': list('dusk', [{ name: 'preload', keys: '' }]),
+        'resource/more.res.json': list('dawn')
+      },
+      alone
+    ),
+    { GROUPS } = await import(pathToFileURL(path.join(out, 'src/data/pictures.ts')));
+  assert.deepEqual(GROUPS.first.pictures, []);
+  const later = Object.values(GROUPS).flatMap(one => one.pictures);
+  assert.deepEqual(later.sort(), ['dawn_png', 'dusk_png']);
+});
+
+test('a game from before 5.4 lets a number begin a line of words, as its engine did', compiles, async () => {
+  const rule = async version =>
+      /neverFirst: (\/.*\/),/.exec((await begin(small(version), alone)).read('src/app/ui.ts'))?.[1],
+    [older, newer] = await Promise.all(['5.3.10', '5.4.0'].map(rule));
+  assert.equal(newer, undefined);
+  const first = new RegExp(older.slice(1, -1));
+  assert.deepEqual(
+    ['1', 'a', ',', '。', ')'].map(sign => first.test(sign)),
+    [false, false, true, true, true]
+  );
+});
+
+test('each way to fill a window has its word, and one that Egret 7 does not know is told', compiles, async () => {
+  const fill = async mode => {
+    const { report } = await begin(small('5.4.1', { 'scale-mode': mode }), alone);
+    return [report.stage[2], report.problems];
+  };
+  const [whole, wide, exact] = await Promise.all(['showAll', 'fixedHeight', 'exactFit'].map(fill));
+  assert.deepEqual(
+    [whole, wide],
+    [
+      ['contain', []],
+      ['fixedHeight', []]
+    ]
+  );
+  assert.equal(exact[0], 'contain');
+  assert.match(exact[1].join(), /exactFit/);
+});
+
+test('a page that works out the size of the stage says it when it runs, and else that is told', compiles, async () => {
+  const { 'index.html': page, ...without } = small('5.4.1'),
+    computed = small('5.4.1', { 'content-width': "' + wide + '" }),
+    /** What a study writes of the page that ran, or without one. */
+    studied = settings => ({ study: { 'ledger.json': { ...alone.study['ledger.json'], page: settings } } });
+  for (const files of [computed, without]) {
+    const { stage, problems } = (await begin(files, studied({}))).report;
+    assert.ok(stage.slice(0, 2).every(Number.isInteger));
+    assert.match(problems.join(), /src\/stage\.ts/);
+  }
+  const { stage, problems } = (await begin(computed, studied({ 'content-width': '580', 'scale-mode': 'showAll' })))
+    .report;
+  // What the page says in plain words stays: another window may have made the script say something else.
+  assert.deepEqual([stage, problems], [[580, 1280, 'fixedWidth'], []]);
+});
+
+test('the stage is drawn as often as in the original, and has the whole window of a mini game', compiles, async () => {
+  const text = async more => (await begin(small('5.4.1', more), alone)).read('src/stage.ts'),
+    [slow, usual] = await Promise.all([{ 'frame-rate': 30 }, { 'frame-rate': 60 }].map(text));
+  assert.match(slow, /^ {2}frameRate: 30,$/m);
+  assert.doesNotMatch(usual, /frameRate/);
+  for (const one of [slow, usual]) assert.match(one, /^ {2}wholeWindow: true$/m);
+});
+
+test('a game that turned its stage with the window still does, whatever the page called it', compiles, async () => {
+  const turned = async orientation =>
+    /orientation: '(\w+)'/.exec((await begin(small('5.4.1', { orientation }), alone)).read('src/stage.ts'))?.[1];
+  assert.deepEqual(await Promise.all(['portrait', 'landscape ', 'landscapeFlipped', 'auto'].map(turned)), [
+    'portrait',
+    'landscape',
+    'landscape',
+    undefined
+  ]);
+});
+
+test(
+  'a button skin that only code names is one, without the words and the picture that stood in for others',
+  compiles,
+  async () => {
+    const { read, report } = await begin(
+        {
+          ...small('5.4.1'),
+          ...{ 'libs/modules/eui/eui.js': '', 'libs/modules/eui/eui.d.ts': project['libs/modules/eui/eui.d.ts'] },
+          'src/Main.ts': `class Main extends eui.UILayer {
+  private buy: eui.Button;
+  dress(isCheap: boolean): void { this.buy.skinName = isCheap ? 'PlainChipSkin' : 'GoldChipSkin'; }
+}
+`,
+          ...Object.fromEntries(
+            ['Plain', 'Gold'].map(name => [
+              `resource/${name}ChipSkin.exml`,
+              exml(
+                `${name}ChipSkin`,
+                '<e:Rect width="100%" height="100%" fillColor="0x222222" fillColor.down="0x444444"/><e:Image id="iconDisplay" source="lamp_png"/><e:Label id="labelDisplay" text="Demo" left="30"/>',
+                'states="up,down,disabled"'
+              )
+            ])
+          ),
+          'resource/lamp.png': paint(8, 8),
+          'resource/default.res.json': {
+            groups: [],
+            resources: [{ name: 'lamp_png', type: 'image', url: 'lamp.png' }]
+          }
+        },
+        alone
+      ),
+      texts = ['Plain', 'Gold'].map(name => read(`src/skins/resource/${name}Chip.ts`));
+    assert.deepEqual(report.problems, []);
+    for (const text of texts) {
+      assert.match(text, /return \{ icon, label, show[ :}]/);
+      assert.doesNotMatch(text, /Demo|lamp_png/);
+    }
+  }
+);
+
+test('words without a colour or a size have those that the game gave to all of its words', compiles, async () => {
+  const files = code => ({
+      ...small('5.4.1'),
+      'src/Main.ts': `class Main extends egret.Sprite { begin() {
+${code}
+} }\n`,
+      'resource/HomeSkin.exml': exml(
+        'HomeSkin',
+        '<e:Label id="plain" text="Plain"/><e:Label id="own" text="Own" textColor="0xff0000" size="20"/>'
+      )
+    }),
+    look = async code => {
+      const text = (await begin(files(code), alone)).read('src/skins/resource/Home.ts');
+      return ['Plain', 'Own'].map(words => {
+        const options = new RegExp(`ui\\.label\\(\\{[^}]*text: '${words}'[^}]*\\}`).exec(text)[0];
+        return ['size', 'color'].map(name => new RegExp(`${name}: ([^,\\s}]+)`).exec(options)?.[1]?.toLowerCase());
+      });
+    };
+  assert.deepEqual(await look('egret.TextField.default_textColor = 0x4B3A32; egret.TextField.default_size = 24;'), [
+    ['24', '0x4b3a32'],
+    ['20', '0xff0000']
+  ]);
+  // One that is only a remark says nothing.
+  const [[size, colour]] = await look('// egret.TextField.default_textColor = 0x4B3A32;');
+  assert.deepEqual([size, colour], [undefined, undefined]);
+});
+
+test('an interface of more pictures than a frame holds is told before anyone opens it', compiles, async () => {
+  const told = async count => {
+    const names = Array.from({ length: count }, (_, i) => `lamp${i}`);
+    const { report } = await begin(
+      {
+        ...small('5.4.1'),
+        ...Object.fromEntries(names.map(name => [`resource/${name}.png`, paint(1, 1)])),
+        'resource/HomeSkin.exml': exml('HomeSkin', names.map(name => `<e:Image source="${name}_png"/>`).join('')),
+        'resource/default.res.json': {
+          groups: [],
+          resources: names.map(name => ({ name: `${name}_png`, type: 'image', url: `${name}.png` }))
+        }
+      },
+      alone
+    );
+    return report.problems.join();
+  };
+  const [many, few] = await Promise.all([65, 64].map(told));
+  assert.match(many, /`src\/skins\/resource\/Home\.ts` \(65\)/);
+  assert.equal(few, '');
+});
+
+test('what a group of the game loads includes its sounds, but no music', compiles, async () => {
+  const { out } = await stall(),
+    { GROUPS } = await import(pathToFileURL(path.join(out, 'src/data/pictures.ts')));
+  assert.deepEqual([GROUPS.first?.sounds ?? [], GROUPS.later.sounds], [[], ['ring_mp3']]);
+});
+
+test('radio buttons that the code puts into groups of their own are told where no skin says so', compiles, async () => {
+  const files = code => ({
+    ...small('5.4.1'),
+    'src/Main.ts': `class Main extends egret.Sprite { choose(one: any) { ${code} } }\n`,
+    'resource/HomeSkin.exml': exml('HomeSkin', '<e:RadioButton id="one"/><e:RadioButton id="two"/>')
+  });
+  const [told, quiet] = await Promise.all(
+    ["one.groupName = 'pace';", 'one.selected = true;'].map(code => begin(files(code), alone))
+  );
+  assert.match(told.report.problems.join(), /`src\/skins\/resource\/Home\.ts`/);
+  assert.deepEqual(quiet.report.problems, []);
+});
+
+test(
+  'what `study` finds in a game is what `rewrite` begins from, also where the game could not be run',
+  compiles,
+  async () => {
+    // Without its engine the game does not run, so no browser is opened.
+    const { 'libs/modules/egret/egret.js': engine, 'libs/modules/egret/egret.web.js': web, ...files } = project,
+      source = folder(files),
+      study = path.join(folder(), 'study'),
+      { status, problems } = await studyProject({ source, out: study, typescript: compiler });
+    assert.deepEqual([status, problems], ['incomplete', []]);
+    const out = path.join(folder(), 'stall'),
+      report = await beginRewrite({ source, study, out, typescript: compiler, engineVersion: '7.5.0' });
+    assert.deepEqual(report.modules.kept, ['src/Purse.ts', 'src/rules.ts']);
+    assert.equal(report.controls, 1);
+    const entries = JSON.parse(fs.readFileSync(path.join(out, 'design/ledger.json'), 'utf8')).units,
+      things = Object.values(entries['src/StallView.ts'].does);
+    assert.ok(things.length >= 2);
+    for (const one of things) assert.deepEqual([typeof one.what, one.status], ['string', '']);
+    assert.equal(entries['src/rules.ts'].status, 'done');
+  }
+);
+
+test('a folder that is there already is left alone, and what cannot be begun from is refused with its reason', async () => {
+  const source = folder(small('5.4.1')),
+    study = folder({ 'ledger.json': alone.study['ledger.json'] }),
+    out = () => path.join(folder(), 'new'),
+    there = folder({ 'mine.txt': 'my own work' });
+  await assert.rejects(beginRewrite({ source, study, out: there }), { code: 'REWRITE_OUTPUT' });
+  assert.deepEqual(fs.readdirSync(there), ['mine.txt']);
+  await assert.rejects(beginRewrite({ source, study: folder(), out: out() }), { code: 'REWRITE_INPUT' });
+  // A published build holds no sources to read.
+  const build = folder({
+      'index.html': pages(),
+      'manifest.json': { initial: ['js/egret.min.js'], game: ['js/main.min.js'] },
+      'js/egret.min.js': '',
+      'js/main.min.js': ''
+    }),
+    away = out();
+  await assert.rejects(beginRewrite({ source: build, study, out: away }), { code: 'REWRITE_INPUT' });
+  await assert.rejects(beginRewrite({ source, study, out: away, typescript: path.join(source, 'none') }), {
+    code: 'REWRITE_TYPESCRIPT'
+  });
+  assert.equal(fs.existsSync(away), false);
+});

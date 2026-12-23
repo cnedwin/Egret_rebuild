@@ -89,7 +89,7 @@ async function rendererScript(esbuild, minify) {
   return outputFiles[0].text;
 }
 
-function findCompiler(explicit, owner) {
+export function findCompiler(explicit, owner) {
   const seen = [];
   for (const base of explicit ? [process.cwd()] : [process.cwd(), owner]) {
     const file = discoverModulePath(explicit, 'typescript', 'EGRET_MIGRATE_TYPESCRIPT', base);
@@ -133,7 +133,7 @@ function compiledBefore(project, seen) {
   return { scripts, compiled: { sources: scripts.length, order: 'manifest' } };
 }
 
-function readScripts(project, { typescript, release }) {
+function readScripts(project, { typescript, release, maps }) {
   const { compiler, seen = [] } = findCompiler(typescript, project.owner);
   if (!compiler) return compiledBefore(project, seen);
   const result = compileClassicSources({
@@ -148,7 +148,8 @@ function readScripts(project, { typescript, release }) {
       ...project.page.scripts.map(({ src }) => path.join(project.owner, src.replace(/[?#].*$/, '')))
     ],
     listed: listedScripts(project).map(key => key.slice('bin-debug/'.length, -'.js'.length)),
-    release
+    release,
+    maps
   });
   project.problems.push(...result.problems);
   project.notes.push(...result.notes);
@@ -302,6 +303,7 @@ export async function portProject(options) {
       message: 'Building the renderer from a source checkout needs esbuild. Install it or pass --esbuild.'
     });
   const game = project.kind === 'project' && project.page ? readScripts(project, { ...options, release }) : null;
+  if (game?.scripts) options.onScripts?.(game.scripts);
   if (problems.length)
     refuse(
       'PORT_REFUSED',
