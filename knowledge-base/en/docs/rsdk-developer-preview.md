@@ -6,15 +6,15 @@ RSDK **1.2.1** is a separately versioned SDK and build toolkit, distributed as t
 
 ## What is included in 1.2.1
 
-All three kits use [Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) sources. In `kit.json`, check `"engineVersion": "7.4.0"` and the RSDK build commit in `sourceCommit`. Keep [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2, the default in Wing 1.6.0, and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for Engine 7.3.1, the default in Wing 1.5.1.
+All three kits use [Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) sources. Wing 1.7.0 bundles this engine. In `kit.json`, check `"engineVersion": "7.4.0"` and the RSDK build commit in `sourceCommit`. Keep [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2, the default in Wing 1.6.0, and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for Engine 7.3.1, the default in Wing 1.5.1.
 
 GLES and Metal now show a bump as a dent on the back of a double-sided surface. Native frames preserve `invertNormalMapY` for normal maps that use the opposite green-channel direction. Direct lighting, water refraction, thin transmission and planar reflections now clamp the cosine to the range from 0 to 1 for Fresnel calculations.
 
-The kit’s `wing-world.mjs` adapts objects that exceed native frame limits. When no approximation fits, it can omit that object and keep drawing the rest of the scene. Re-export existing games with the updated adapter to use these substitutions. Wing 1.6.0 predates this change. Custom shader hooks that use `objectSpace` still require a browser renderer.
+The kit’s `wing-world.mjs` adapts objects that exceed native frame limits. When no approximation fits, it can omit that object and keep drawing the rest of the scene. Re-export existing games with the updated adapter to use these substitutions. Wing 1.7.0 includes the updated adapter. Custom shader hooks that use `objectSpace` still require a browser renderer.
 
 The shared game entry adapts to keyboard and mouse support and the text density reported by the host. All three kits include `browser-bundle.mjs` to prepare a reference browser page from the same game entry. The engine’s 2D KTX2 entry targets browsers. Check native texture support on each target host.
 
-The unsigned desktop host prototypes ship separately for Windows x64, Linux x64 and Apple silicon Macs. For [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1), use the full `desktop-host-v0.1.1` checkout or match the source digest in `desktop-host.json`. Keep [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) for its matching sources. The mobile ZIPs and npm packages contain no desktop binaries. Wing 1.6.0 can build a local PC package with a full engine checkout.
+The unsigned desktop host prototypes ship separately for Windows x64, Linux x64 and Apple silicon Macs. For [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1), use the full `desktop-host-v0.1.1` checkout or match the source digest in `desktop-host.json`. Keep [Desktop host 0.1.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.0) for its matching sources. The mobile ZIPs and npm packages contain no desktop binaries. Wing 1.7.0 can build a local PC package with a full engine checkout.
 
 ### Features carried over from 1.1.0
 

@@ -4,10 +4,12 @@
 
 Use Node.js 26.7.0 with npm. From a project folder, install one distribution. Both carry the workbench, its offline engine, twelve editable game templates and the gameplay gene library.
 
+When starting a game in the editor, you can ask the AI for a one-page brief and approve it before work begins. Try the first playable build before choosing the next step. Preview and refine 3D models in the art and sound panel. Automatic cloud generation of 3D models is off by default, even with a provider key.
+
 **Public npm**
 
 ```sh
-npm install --ignore-scripts @egret/wing@1.6.0
+npm install --ignore-scripts @egret/wing@1.7.0
 ```
 
 **GitHub Packages**
@@ -15,7 +17,7 @@ npm install --ignore-scripts @egret/wing@1.6.0
 Set `@cnedwin:registry=https://npm.pkg.github.com` in the consumer project's `.npmrc`. Use an account or workflow with read access to the package.
 
 ```sh
-npm install --ignore-scripts @cnedwin/egret-wing@1.6.0
+npm install --ignore-scripts @cnedwin/egret-wing@1.7.0
 ```
 
 Keep npm's optional dependencies enabled so esbuild and TypeScript install the binaries for your system. Wing uses the installed Node runtime. Start the studio and open the local URL it prints.
@@ -37,8 +39,8 @@ npx --no-install wing-douyin five-lanterns
 
 For MCP, connect to the running workbench at `http://127.0.0.1:4777/mcp`, or start the separate stdio command `egret-wing-mcp` from the project's npm bin directory. Open a game in the workbench to inspect its gameplay suggestions. Editing through a coding agent requires configuring an agent. Browser playtests use a local supported browser. Node dependencies retain their own licenses. The package includes Egret's license and notice, licenses for the bundled UI libraries, and the Spine runtime license in `dist/vendor/spine/LICENSE`.
 
-Run `npx --no-install egret-wing mobile --help` to check mobile export options. Native export is the default. Wing 1.6.0 bundles Engine 7.3.2 for use with RSDK 1.2.0. Use a target RSDK kit that matches the project engine version exactly and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root. Choose `--runtime h5` for offline web games. The [mobile guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) covers local builds, signing and synchronizing Android Studio, Xcode and DevEco Studio projects.
+Run `npx --no-install egret-wing mobile --help` to check mobile export options. Native export is the default. Wing 1.7.0 bundles Engine 7.4.0 for use with RSDK 1.2.1. Use a target RSDK kit that matches the project engine version exactly and set `EGRET_RSDK_ROOT` to the absolute path of its extracted root. Choose `--runtime h5` for offline web games. The [mobile guide](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) covers local builds, signing and synchronizing Android Studio, Xcode and DevEco Studio projects.
 
-**PC export prototype.** Use **发布与测试 → PC 版** in the desktop app or the CLI to build an unsigned game for the current system. Set `EGRET_RSDK_ROOT` to a matching full engine checkout that contains `runtime-sdk/desktop`. Mobile kits omit the desktop tools. Steam staging and upload are separate steps.
+**PC export prototype.** Use **发布与测试 → PC 版** in the desktop app or the CLI to build an unsigned game for the current system. Set `EGRET_RSDK_ROOT` to a matching full engine checkout that contains `runtime-sdk/desktop`. Mobile kits omit the desktop tools. The Steam tool stages files locally. Upload them separately with SteamCMD.
 
-**Local multiplayer.** Open **More → Multiplayer service**. Wing can reuse an existing EGS 0.6.x, 0.7.x or 0.8.x host. If needed, it downloads the `@egret/egs` CLI and verifies the archive’s SHA-512 digest before building. The first build needs Rust 1.100.0, Cargo, a linker and network access. The full Wing 1.6.0 Windows installer includes EGS 0.8.0 for offline quiz playtests. Set public endpoints in **Publish and Test** before export.
+**Local multiplayer.** The npm packages omit the prebuilt EGS host. Open **More → Multiplayer service**. Wing can reuse an existing EGS 0.6.x, 0.7.x or 0.8.x host. If needed, it downloads the `@egret/egs` CLI and verifies the archive’s SHA-512 digest before building. The first build needs Rust 1.100.0, Cargo, a linker and network access. The full Wing 1.7.0 Windows installer includes EGS 0.8.2 for offline quiz playtests. Set public endpoints in **Publish and Test** before export.

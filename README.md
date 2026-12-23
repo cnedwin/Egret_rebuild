@@ -36,11 +36,11 @@ Already have a project? Run `npm install --save-exact @egret/engine@7.4.0` for m
 
 ### Play a template in Egret Wing
 
-- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.6.0/EgretWing-Setup-1.6.0-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.6.0/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
+- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/EgretWing-Setup-1.7.0-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
 - **macOS or Windows with npm** · Use Node.js 26.7.0 in an empty folder. Keep optional dependencies enabled. Open the local address printed by the second command.
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.6.0
+npm install --ignore-scripts --save-exact @egret/wing@1.7.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -73,7 +73,7 @@ The browser can export a project ZIP without signing credentials. Wing Desktop c
 
 Start with the **Wind Pennant** example in the [build toolkit](knowledge-base/en/docs/rsdk-developer-preview.md). Each kit includes the game and platform source. Use the target toolchain and your signing credentials to build an [Android APK or AAB](knowledge-base/en/docs/android-project-player.md), an [iOS app](runtime-sdk/ios/README.md) or a [HarmonyOS HAP](runtime-sdk/harmonyos/README.md).
 
-Use the kits below with [Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0). Keep [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for projects on Engine 7.3.2, the default in Wing 1.6.0. For projects pinned to Engine 7.3.1, use [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1).
+Use the kits below with [Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0), the default in Wing 1.7.0. Keep [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for projects on Engine 7.3.2, the default in Wing 1.6.0. For projects pinned to Engine 7.3.1, use [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1).
 
 **Download a source kit** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-android-1.2.1.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-ios-1.2.1.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.2.1/egret-rsdk-harmonyos-1.2.1.zip)
 
@@ -86,7 +86,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | Release | npm | Highlights |
 | --- | --- | --- |
 | [Egret Engine 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.4.0) | Shape curved parts, keep patterns on moving models and [export GLB files](knowledge-base/en/docs/world3d.md) with skins and animation clips. |
-| [Egret Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.6.0) | Set up EGS locally, try a two-player quiz and configure public endpoints before export. Includes Engine 7.3.2 and, in the full Windows installer, EGS 0.8.0. |
+| [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | Review an optional game brief, play the first build and choose the next step. Preview and refine 3D models. Includes Engine 7.4.0 and, in the full Windows installer, EGS 0.8.2. |
 | [Egret Bones 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | Play skeletal animations on their own or mount them with Mesh2D. The installation guide now pairs Bones with Engine 7.4.0. |
 | [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.2.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.2.1) | For Engine 7.4.0. Use [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
 | [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. Fixes normal maps on back faces. Wing PC builds require a full checkout with matching host sources. |

@@ -10,7 +10,7 @@ Keep a table number across matches, reject stale grants and let a server referee
 
 Both EGS 0.8.2 client packages pin `@egret/engine@7.4.0`. New projects use the matching 2D module. For native mobile builds, use RSDK 1.2.1 with this engine. Keep the [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) client and RSDK 1.2.0 for projects on Engine 7.3.2. [EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) uses Engine 7.3.1. Client installation requires access to public npm.
 
-The full Windows installer for Wing 1.6.0 still includes EGS 0.8.0. To use 0.8.2, point `EGS_BIN` at the new executable. With Wing 1.5.1, run the 0.8.2 CLI in a separate terminal.
+The full Windows installer for Wing 1.7.0 includes EGS 0.8.2. An in-app update keeps the original host. If you have EGS 0.8.0 from Wing 1.6.0, set `EGS_BIN` to the absolute path of the 0.8.2 executable and `EGS_PROJECT` to the absolute path of the matching 0.8.2 project directory containing `game.json`. With Wing 1.5.1, run the 0.8.2 CLI in a separate terminal.
 
 See the [0.8.2 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2). Install the CLI and client from the same channel. The Rust host and CLI use Node.js 26.7.0. The first CLI command that needs the server compiles the locked source using Rust 1.100.0, Cargo and a native linker. Allow access to the dependency registry or prepare a Cargo cache. Only the resulting executable stays in the user cache, keyed by system, architecture and source commit. Version checks work without Cargo. Games that only need the client can install the client alone.
 
