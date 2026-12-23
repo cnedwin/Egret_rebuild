@@ -191,3 +191,32 @@ test('UNIT SV07 every World3D material pipeline reads at most 8 vertex buffers a
   // Positions, surface, skin and instances: four at most.
   assert.equal(widest, 4);
 });
+
+test('UNIT SV08 the sampled 2D programs of the WebGL2 Host read the four taps of linear-srgb directly', () => {
+  // Programs that reached them through sampled() or hardwareSampled() ended the GPU process of the browser on a phone
+  // with a Maleoon 910 as they linked.
+  const sampled = variants.webgl2.filter(variant => /^shared2d\/(?:texel|hardware)-/.test(variant.id));
+  assert.equal(sampled.length, 16);
+  for (const { id, fragment } of sampled) {
+    const body = /vec4 sampleCodes\([^)]*\) \{\n([\s\S]*?)\n\}\n/.exec(fragment)?.[1];
+    assert.ok(body, id);
+    const calls = [...body.matchAll(/\b(\w*(?:[tT]aps?|[tT]exel|[rR]egion|[sS]ampled|texelFetch|textureLod))\(/g)];
+    const region = id.includes('/texel-')
+      ? 'regionTap'
+      : /-repeat$/.test(id)
+        ? 'hardwareRegionTexel'
+        : 'hardwareNearestRegion';
+    assert.deepEqual(
+      calls.map(match => match[1]),
+      [id.includes('/texel-') ? 'pageTap' : 'hardwareTap', region],
+      id
+    );
+    // A region's coordinate is held inside its extent while it is a float: a conversion out of range is undefined.
+    assert.match(body, /vec2 held = [^;]*clamp\(at, vec2\(0\.0\), extent\)[^;]*;/, id);
+    assert.match(
+      body,
+      /(?:regionTap\(ivec2\(held\)|hardwareRegionTexel\(ivec2\(held\), 0|hardwareNearestRegion\(held, extent)\)/,
+      id
+    );
+  }
+});
