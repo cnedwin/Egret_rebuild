@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import {setMaxListeners} from 'node:events';
 import test from 'node:test';
+import {encodeWav} from '@egret/engine/kit';
 import {wingCapabilities} from './wing-profile.mjs';
+import {createNativeAudio} from './native-audio.mjs';
 import {wingHost} from './wing-assets.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 import {design,encode,fixture} from './wing-session.fixture.mjs';
@@ -45,6 +47,34 @@ test('native glyph counters share an outlined atlas, respect scope cleanup and r
   const game=await open();
   try { assert.equal(paints,2); }
   finally { await game.close(); }
+});
+
+test('the loops of a game are heard again after a pause, from where they were',async()=>{
+  const plays=[],live=new Set(),file=encodeWav([new Float32Array(22050).fill(.5)],22050);
+  let loop,running;
+  const {open,host}=fixture('2d',async({play,hostPorts})=>{
+    const {mixer,readBytes}=createNativeAudio(host),bytes=await readBytes('loop.wav');
+    // Every effect that a game has from the start is this file, as a packed game finds each in its own.
+    hostPorts.audio=Object.freeze(Object.defineProperties({},{...Object.getOwnPropertyDescriptors(mixer),decode:{value:()=>mixer.decode(bytes)}}));
+    running=await play({...design,setup(game) {loop=game.sfx.loop('hum',{volume:.5});}});
+  });
+  Object.assign(host.audio,{state:'running',subscribe:()=>()=>{},onTick:()=>()=>{},master:()=>true,gain:()=>true,
+    play(path,spec) {live.add(plays.push(spec));return plays.length;},stop:id=>live.delete(id),alive:id=>live.has(id)});
+  host.assets.readChunks=async function*() {yield file;};
+  const game=await open();
+  try {
+    game.capture(0);
+    assert.deepEqual(plays.map(({first,count,loop})=>[first,count,loop]),[[0,22050,true]]);
+    running.pause();
+    assert.equal(live.size,0);
+    running.resume();
+    assert.equal(live.size,1);
+    const {first,count,loop:isLoop}=plays[1];
+    assert.deepEqual([first+count,isLoop],[22050,false]);
+    assert(first>0);
+    loop.stop(0);
+    assert.equal(live.size,0);
+  } finally {await game.close();}
 });
 
 test('a host text density measures and draws Play text at that density and keeps its logical size',async()=>{

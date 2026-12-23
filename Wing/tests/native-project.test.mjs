@@ -226,6 +226,88 @@ test('scratch textures own their RGBA bytes and respect transforms, opacity and 
   assert.ok(surface.data.every(n => n === 0));
 });
 
+test('the music of a native game is held and goes on from its place, as in a page', async t => {
+  const { dir } = sample(t);
+  const kit = path.join(wing, 'vendor/egret2d/egret2d.mjs');
+  const entry = path.join(dir, 'ports.mjs');
+  await build({
+    entryPoints: [path.join(wing, 'server/native-ports.mjs')],
+    outfile: entry,
+    bundle: true,
+    format: 'esm',
+    alias: {
+      '@egret/engine/audio': kit,
+      '@egret/engine': kit,
+      '@egret/native-audio': path.join(sources.rsdkRoot, 'runtime-sdk/project/native-audio.mjs')
+    }
+  });
+  const { createWingPorts } = await import(pathToFileURL(entry));
+  const { encodeWav } = await import(pathToFileURL(kit));
+  const files = {
+    'wing-effects.wav': encodeWav([Float32Array.of(0, 0.5)], 22050),
+    'packed/music.wav': encodeWav([new Float32Array(44100).fill(0.25)], 22050)
+  };
+  const plays = [];
+  const live = new Set();
+  const lifetime = new AbortController();
+  t.after(() => lifetime.abort());
+  const host = {
+    signal: lifetime.signal,
+    assets: {
+      async readText() {
+        throw Error('unexpected text read');
+      },
+      async *readChunks(name) {
+        yield new Uint8Array(files[name]);
+      }
+    },
+    audio: {
+      state: 'running',
+      subscribe: () => () => {},
+      onTick: () => () => {},
+      master: () => true,
+      gain: () => true,
+      stop: id => live.delete(id),
+      alive: id => live.has(id),
+      play(name, { first, loop }) {
+        live.add(plays.push({ name, first, loop }));
+        return plays.length;
+      }
+    }
+  };
+  const ports = await createWingPorts(
+    { services: {}, hostPorts: { host } },
+    { tuning: {} },
+    {
+      width: 320,
+      height: 200,
+      assets: { 'assets/music.wav': 'packed/music.wav' },
+      ranges: [{ path: 'wing-effects.wav', first: 0, count: 2 }]
+    }
+  );
+  // A game of a page asks for its sound in these steps.
+  const audio = ports.Egret.createBrowserAudio({ maxSounds: 1024 });
+  const { mixer } = audio;
+  const stream = await mixer.stream('assets/music.wav');
+  assert.deepEqual([stream.duration, stream.streamed], [2, true]);
+  stream.release();
+  const sound = await mixer.decode(await (await ports.fetch('assets/music.wav')).arrayBuffer());
+  const music = mixer.playMusic(sound, { volume: 0.4, offset: 0.5 });
+  assert.deepEqual(plays, [{ name: 'packed/music.wav', first: 11025, loop: false }]);
+  music.pause();
+  assert.equal(live.size, 0);
+  music.resume();
+  assert.equal(music.state, 'playing');
+  assert.equal(plays.length, 2);
+  assert.ok(plays[1].first >= 11025);
+  mixer.resume();
+  await assert.rejects(mixer.stream('assets/none.wav'), /Missing Wing asset/);
+  const kept = await mixer.stream('assets/music.wav');
+  audio.dispose();
+  assert.deepEqual([sound.state, kept.state, live.size], ['released', 'released', 0]);
+  await assert.rejects(mixer.stream('assets/music.wav'), /closed/);
+});
+
 test('the native mixer admits exact generated cues from the packaged bank and refuses altered samples', async t => {
   const { dir } = sample(t);
   const kit = path.join(wing, 'vendor/egret2d/egret2d.mjs');

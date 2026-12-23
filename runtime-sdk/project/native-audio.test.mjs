@@ -193,6 +193,73 @@ test('source snapshots are bounded and a previously evicted buffer can be read a
   assert.equal(f.output.snapshot().provenanceBytes,0);
 });
 
+test('a loop that was held goes on from its place, and from its beginning once that end is heard',async()=>{
+  const f=fixture({files:{'loop.wav':wave(new Float32Array(8000).fill(.5))}});
+  const {mixer,readBytes}=f.output,plays=()=>f.calls.filter(call=>call[0]==='play').map(call=>call[2]);
+  const sound=await mixer.decode(await readBytes('loop.wav')),voice=mixer.playMusic(sound,{volume:.5});
+  f.tick(.25);
+  voice.pause();
+  assert.equal(f.voices.size,0);
+  f.tick(9);
+  voice.resume();
+  assert.equal(voice.state,'playing');
+  assert.deepEqual(plays().at(-1),{first:2000,count:6000,loop:false,gain:.5,pan:0});
+  f.tick(9.1);
+  assert(Math.abs(voice.position-.35)<1e-9);
+  // Its end is heard, and the whole of it from then on.
+  f.voices.clear();f.tick(9.75);
+  assert.deepEqual(plays().at(-1),{first:0,count:8000,loop:true,gain:.5,pan:0});
+  voice.setVolume(1);
+  assert.deepEqual(f.calls.at(-1),['gain',3,1]);
+  // A loop that the player ends by itself has ended.
+  f.voices.clear();f.tick(9.8);
+  assert.equal(await voice.ended,'finished');
+  // A place that a game names is one within the file too.
+  mixer.playMusic(sound,{offset:.9999999});
+  assert.deepEqual(plays().at(-1),{first:7999,count:1,loop:false,gain:1,pan:0});
+  assert.equal(plays().length,4);
+  f.output.dispose();
+});
+
+test('a held loop that waits for its player begins once, where it was',async()=>{
+  const f=fixture({files:{'loop.wav':wave(new Float32Array(800).fill(.5))}});
+  const {mixer,readBytes}=f.output,voice=mixer.playMusic(await mixer.decode(await readBytes('loop.wav')));
+  f.tick(.05);voice.pause();
+  f.setState('suspended',.05);
+  voice.resume();f.tick(3);
+  assert.equal(f.calls.filter(call=>call[0]==='play').length,1);
+  f.setState('running',3);f.tick(3);f.tick(3.01);
+  assert.deepEqual(f.calls.filter(call=>call[0]==='play').slice(1).map(call=>call[2]),[{first:400,count:400,loop:false,gain:1,pan:0}]);
+  f.output.dispose();
+});
+
+test('a stream is a packaged file that the player reads itself',async()=>{
+  const mp3=new Uint8Array(64);mp3.set([0xff,0xfb,0x90,0x00]);
+  const f=fixture({files:{'long.wav':wave(new Float32Array(16000).fill(.5)),'song.mp3':mp3,'talk.mp3':Uint8Array.of(1,2,3),'talk.wav':wave([0,.5,-.5])},
+    aliases:{'talk.mp3':'talk.wav'}}),{mixer}=f.output,play=()=>f.calls.findLast(call=>call[0]==='play');
+  const long=await mixer.stream('long.wav');
+  assert.deepEqual([long.streamed,long.duration,long.decodedBytes],[true,2,0]);
+  const first=mixer.playMusic(long);
+  assert.deepEqual(play(),['play','long.wav',{first:0,count:16000,loop:true,gain:1,pan:0}]);
+  // It has one place: whatever plays it takes that over.
+  mixer.play(long,{offset:1});
+  assert.equal(first.endReason,'stolen');
+  assert.deepEqual(play(),['play','long.wav',{first:8000,count:8000,loop:false,gain:1,pan:0}]);
+  // No player goes to a place in a compressed file. It is heard from its beginning.
+  const song=mixer.playMusic(await mixer.stream('song.mp3'));
+  assert.deepEqual(play(),['play','song.mp3',{first:0,count:0,loop:true,gain:1,pan:0}]);
+  f.tick(.001);song.pause();song.resume();
+  assert.equal(song.state,'playing');
+  assert.deepEqual(play(),['play','song.mp3',{first:0,count:0,loop:true,gain:1,pan:0}]);
+  mixer.play(await mixer.stream('talk.mp3'));
+  assert.deepEqual(play(),['play','talk.wav',{first:0,count:3,loop:false,gain:1,pan:0}]);
+  long.release();
+  assert.throws(()=>mixer.play(long),/AUDIO_SOUND_RELEASED/);
+  for(const path of ['missing.wav','../long.wav','https://example.test/long.wav']) await assert.rejects(mixer.stream(path),/AUDIO_STREAM_FAILED/);
+  f.output.dispose();
+  assert.equal(f.voices.size,0);
+});
+
 test('provenance-verified compressed containers play whole-clip assets when PCM limiter is inactive',async()=>{
   // Synthetic valid MPEG-1 Layer III 44.1 kHz stereo 128 kbps frame (417 bytes) + ADTS AAC 48 kHz stereo frame (16 bytes)
   const mp3=new Uint8Array(417);

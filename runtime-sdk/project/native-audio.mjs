@@ -156,8 +156,19 @@ function compressedContainer(bytes,path) {
   throw Error('Invalid compressed native audio container');
 }
 
+/** Whether two files hold the same bytes. They are read by fours where they lie so: a player may have no JIT. */
 function equal(a,b) {
-  return a.byteLength===b.byteLength && a.every((value,index)=>value===b[index]);
+  const size=a.byteLength;
+  if(b.byteLength!==size) return false;
+  let i=0;
+  if(a.byteOffset%4===0 && b.byteOffset%4===0) {
+    const words=size>>2,left=new Uint32Array(a.buffer,a.byteOffset,words),right=new Uint32Array(b.buffer,b.byteOffset,words);
+    while(i<words && left[i]===right[i]) i++;
+    if(i<words) return false;
+    i*=4;
+  }
+  while(i<size && a[i]===b[i]) i++;
+  return i===size;
 }
 
 function envelope(value,time) {
@@ -281,6 +292,16 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     return loading;
   }
 
+  /** What the player plays of a packaged file: all of it, or of the PCM that was prepared for it. */
+  async function clipOf(source,bytes) {
+    const path=aliasPaths.get(source)??source;
+    const info=path!==source
+      ? await aliasMetadata(path)
+      : (!limiterInstalled && /\.(?:mp3|ogg|m4a|aac)$/i.test(path) ? compressedContainer(bytes,path) : wave(bytes));
+    lifetime.signal.throwIfAborted();
+    return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels,compressed:info.compressed===true};
+  }
+
   async function descriptor(bytes) {
     lifetime.signal.throwIfAborted();
     const provenance=sources.get(bytes.buffer);
@@ -288,12 +309,7 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       const snapshot=provenanceSnapshots.get(provenance);
       if(!snapshot) throw Error('Packaged audio provenance expired; read the asset again');
       if(!equal(bytes,snapshot)) throw Error('Packaged audio bytes were changed');
-      const path=aliasPaths.get(provenance.path)??provenance.path;
-      const info=path!==provenance.path
-        ? await aliasMetadata(path)
-        : (!limiterInstalled && /\.(?:mp3|ogg|m4a|aac)$/i.test(path) ? compressedContainer(bytes,path) : wave(bytes));
-      lifetime.signal.throwIfAborted();
-      return {path,first:0,count:info.frames,rate:info.rate,channels:info.channels,compressed:info.compressed===true};
+      return clipOf(provenance.path,bytes);
     }
     const info=wave(bytes);
     const samples=bytes.subarray(info.offset,info.offset+info.frames*info.block);
@@ -328,8 +344,10 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
   }
   function launch(voice,at) {
     if(!active || voice.nativeId || !rawVoices.has(voice)) return;
-    const {clip,offset,loop,pan}=voice;
+    const {clip,offset,pan}=voice;
     voice.applied=gainOfVoice(voice,at);
+    // A player goes round all of a range. What goes round from a place within it is first heard to its end.
+    const loop=voice.loop && offset===0;
     const range=clip.compressed ? {first:0,count:0} : {first:clip.first+offset,count:clip.count-offset};
     const id=audio.play(clip.path,{...range,loop,gain:voice.applied,pan});
     if(!Number.isSafeInteger(id) || id<=0) {hostRefused++;finish(voice,false);return;}
@@ -344,7 +362,12 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
       if(voice.stopAt!==undefined && at>=voice.stopAt) {finish(voice,true);continue;}
       launch(voice,at);
       if(!rawVoices.has(voice)) continue;
-      if(!audio.alive(voice.nativeId)) {finish(voice,false);continue;}
+      if(!audio.alive(voice.nativeId)) {
+        if(!voice.loop || voice.offset===0) {finish(voice,false);continue;}
+        voice.offset=voice.nativeId=0;
+        launch(voice,at);
+        if(!rawVoices.has(voice)) continue;
+      }
       const value=gainOfVoice(voice,at);
       if(value!==voice.applied) {
         if(!audio.gain(voice.nativeId,value)) {finish(voice,true);continue;}
@@ -353,15 +376,21 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     }
   }
 
+  function admit(clip,streamed) {
+    const raw={duration:clip.count/clip.rate,sampleRate:clip.rate,channels:clip.channels,
+      ...(streamed && {streamed}),release() {clips.delete(raw);}};
+    clips.set(raw,clip);
+    return raw;
+  }
   const backend = {
     get time() {return time();},
     async decode(bytes) {
       const clip=await descriptor(bytes);
       lifetime.signal.throwIfAborted();
-      const raw={duration:clip.count/clip.rate,sampleRate:clip.rate,channels:clip.channels,release() {clips.delete(raw);}};
-      clips.set(raw,clip);
-      return raw;
+      return admit(clip);
     },
+    // A player reads every file itself as it plays it. A stream is a packaged file, by its path, in one place at a time.
+    async openStream(path) {return admit(await clipOf(path,await readAll(path)),true);},
     createBus(parent) {
       const bus={gain:envelope(1,time()),setGain(value,seconds) {
         bus.gain.set(value,seconds,time());
@@ -373,10 +402,9 @@ export function createNativeAudio(host, {buses,volume,muted,limiter,requireLimit
     },
     start(request,ended) {
       const clip=clips.get(request.sound);
-      if(!clip || request.rate!==1 || (request.loop && request.offset!==0) || (clip.compressed && request.offset!==0))
-        throw unsupported('Native audio does not support changing speed or seeking into a loop or compressed asset');
-      const offset=Math.round(request.offset*clip.rate);
-      if(offset>=clip.count) throw RangeError('Native audio offset exceeds its clip');
+      if(!clip || request.rate!==1) throw unsupported('Native audio does not support changing speed');
+      // No player goes to a place in a compressed file, so that is heard from its beginning again.
+      const offset=clip.compressed ? 0 : Math.min(clip.count-1,Math.round(request.offset*clip.rate));
       const at=time(),voice={clip,offset,bus:request.bus,loop:request.loop,pan:request.pan,
         gain:envelope(request.fadeIn>0 ? 0 : request.gain,at),ended,nativeId:0};
       if(request.fadeIn>0) voice.gain.set(request.gain,request.fadeIn,at);

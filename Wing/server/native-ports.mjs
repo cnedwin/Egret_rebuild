@@ -142,8 +142,7 @@ function playback(host, pathFor, ranges) {
     const clips = new Set();
     let disposed = false;
     const descriptors = Object.getOwnPropertyDescriptors(mixer);
-    descriptors.decode.value = async bytes => {
-      const sound = await mixer.decode(bytes);
+    const keep = sound => {
       if (disposed) {
         sound.release();
         throw new Error('Wing audio client closed');
@@ -151,6 +150,8 @@ function playback(host, pathFor, ranges) {
       clips.add(sound);
       return sound;
     };
+    descriptors.decode.value = async bytes => keep(await mixer.decode(bytes));
+    descriptors.stream.value = async url => keep(await mixer.stream(pathFor(url)));
     const stems = nativeStems(host, mixer, descriptors.decode.value);
     // A host that cannot suspend individual buses keeps its transport on
     // lifecycle events. Pause only the current music voice for game menus.
