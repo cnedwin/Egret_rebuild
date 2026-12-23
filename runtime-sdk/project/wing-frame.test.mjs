@@ -9,9 +9,9 @@ import {wingFrames} from './wing-frame.mjs';
 const chart = (width,height) => createImageData2D({width,height,
   pixels:Uint8Array.from({length:width*height*4},(_,i)=>[i/4%width,Math.floor(i/4/width),0,255][i%4])});
 
-async function open(build,size=[4,4]) {
+async function open(build,size=[4,4],options={}) {
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
-    await play({...design,setup:game=>build({game,egret,ui:egret.createSkinUi(game)})});
+    await play({...design,...options,setup:game=>build({game,egret,ui:egret.createSkinUi(game)})});
   });
   host.images.decode = async()=>chart(...size);
   draws(host);
@@ -134,22 +134,61 @@ test('a frame with more effects than a player draws keeps the masks, and the bou
 
 test('a page of the player is given back by a picture that is not drawn any more, when another needs it',async()=>{
   const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
-  const held = new Set(), list = () => {table = [...held].map(source=>({source,width:source.width,height:source.height}));};
+  const pages = new Set(), list = () => {table = [...pages].map(source=>({source,width:source.width,height:source.height}));};
   let table = [];
   const frames = wingFrames({scope},{report(){},currentPages:()=>table,publish(source){
-    if (held.size===3) return undefined;
-    held.add(source);list();
-    return {release(){held.delete(source);list();}};
+    if (pages.size===3) return undefined;
+    pages.add(source);list();
+    return {release(){pages.delete(source);list();}};
   }});
-  const [a,b,c,d,e] = Array.from({length:5},()=>chart(1,1));
-  const draw = (...sources) => {frames({materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))});
-    return [a,b,c,d,e].filter(source=>held.has(source)).length;};
-  assert.equal(draw(a,b,c),3);
+  const [a,b,c,d] = Array.from({length:4},()=>chart(1,1)), told = [];
+  frames.onWarning = ({code,message,usage,cause}) => told.push([code,message,usage.refusedFrames,cause.cause.message]);
+  let tick = 0;
+  const draw = (...sources) => frames.draw(++tick,()=>({materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))}));
+  assert.throws(()=>draw(a,b,c,d),{code:'FRAME_IMAGE_BUDGET'});
+  draw(a,b,c);
   draw(a,c);
   draw(a,c,d);
-  assert.deepEqual([a,b,c,d].map(source=>held.has(source)),[true,false,true,true]);
-  assert.throws(()=>draw(a,b,c,d),/more pictures than a native player holds/);
+  assert.deepEqual([a,b,c,d].map(source=>pages.has(source)),[true,false,true,true]);
+  // There is no frame to stay with as the game begins. Later there is, and the game goes on behind it.
+  assert.deepEqual(draw(a,b,c,d).pages.map(({source})=>source),[a,c,d]);
+  assert.equal(frames.usage().refusedFrames,1);
+  assert.match(told.shift().join(),/^FRAME_IMAGE_BUDGET,A frame held more images than a frame may, .* until one fits\.,1,This frame shows more pictures than a native player holds/);
+  assert.equal(told.length,0);
   scope.dispose();
-  assert.equal(held.size,0);
+  assert.equal(pages.size,0);
   await engine.dispose();
+});
+
+test('a frame that holds more than the packet takes is left out as in a page, and the game goes on',async()=>{
+  const warnings = [];
+  let many, moved, game;
+  await using view = await open(async({game:made,egret,ui})=>{
+    game = made;
+    await ui.load(['assets/a.png']);
+    moved = ui.picture({in:ui.screen(),x:1,picture:'assets/a.png'});
+    const {Mesh2D,DisplayObjectContainer,createTexturedGeometry2D} = egret;
+    const picture = await game.browser.loadTexture('assets/a.png');
+    // Four thousand drawn strips of eight corners are twice the bytes of a packet.
+    const strip = createTexturedGeometry2D({positions:Float32Array.of(0,0,1,0,2,0,3,0,0,1,1,1,2,1,3,1),
+      uvs:Float32Array.of(0,0,.3,0,.6,0,1,0,0,1,.3,1,.6,1,1,1),lightColors:new Float32Array(32).fill(1),
+      indices:Uint16Array.of(0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6)});
+    many = new DisplayObjectContainer();
+    many.visible = false;
+    for (let i=0;i<4000;i++) many.addChild(new Mesh2D(picture,strip));
+    game.browser.stage.addChild(many);
+  },[4,4],{onWarning:warning=>warnings.push(warning)});
+  const place = frame => frame.commands.filter(({kind})=>kind==='mesh'||kind==='image').map(({matrix})=>matrix.tx);
+  assert.deepEqual(place(view.frame()),[1]);
+  many.visible = true;moved.x = 2;
+  assert.deepEqual([place(view.frame()),place(view.frame())],[[1],[1]]);
+  assert.equal(warnings.length,1);
+  assert.equal(warnings[0].code,'FRAME_BUDGET_EXCEEDED');
+  assert.match(warnings[0].cause.cause.message,/^A native player takes 4096 draws of a frame, and 360472 bytes of them\. This one has 4001, and 1008/);
+  assert.equal(game.browser.getFrameUsage().refusedFrames,2);
+  many.visible = false;
+  assert.deepEqual(place(view.frame()),[2]);
+  many.visible = true;
+  view.frame();
+  assert.equal(warnings.length,2);
 });

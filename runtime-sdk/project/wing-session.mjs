@@ -155,7 +155,7 @@ function framePump(services, ports) {
   };
 }
 
-async function run(host, services, {width,height,mode,start}, world, {readText,...media}) {
+async function run(host, services, {width,height,mode,start}, world, frames, {readText,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
@@ -163,7 +163,7 @@ async function run(host, services, {width,height,mode,start}, world, {readText,.
   const desk = host.keyboardAndMouse === true;
   const {surface,input,key,pause,resume,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
   hostPorts.canvas = surface;
-  const pump = framePump(services,hostPorts), frames = pageFrames();
+  const pump = framePump(services,hostPorts), page = pageFrames();
   const design = {width,height};
   let active, attachedSun, setupFailure, drawn, requested = false, closed = false;
   // Native atlas labels rasterize at the host's text density, two unless
@@ -184,9 +184,10 @@ async function run(host, services, {width,height,mode,start}, world, {readText,.
 
   async function startFlat(options) {
     const screen = planScreen({box:design, design, insets:options.insets});
+    frames.onWarning = options.onWarning;
     const game = {
       ...services.views, ...media,
-      ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels}),
+      ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage}),
       createGlyphFont:options=>wingGlyphFont(services,media,options),
       // Play text and its asynchronous atlas display must retire together.
       // The native UI scope closes on host abort, before project teardown.
@@ -256,7 +257,7 @@ async function run(host, services, {width,height,mode,start}, world, {readText,.
     try { await active?.dispose(); }
     finally {
       textInputs.dispose();
-      frames.dispose();
+      page.dispose();
       world?.dispose();
       dispose();
     }
@@ -271,7 +272,7 @@ async function run(host, services, {width,height,mode,start}, world, {readText,.
       update(now) {
         if (setupFailure) throw setupFailure.error;
         pump.update(now);
-        frames.draw(now,report);
+        page.draw(now,report);
         textInputs.frame(now-(drawn ?? now));
         drawn = now;
       }, close,
@@ -304,20 +305,21 @@ export async function openWingGame(host, project, options = {}) {
     adaptations.add(name);
     options.onAdaptation?.(name);
   }
-  let compact, adapt, world;
+  let compact, frames, world;
   const game = await openSharedGame({
     width, height, clearColor:background, blendSpace:'linear', requires,
     create(services) {
       const {publish,...media} = wingAssets(services,project.assets,mode === '3d');
       compact = wingVectors(services);
-      adapt = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report});
+      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
-      return run(host,services,project,world,media);
+      return run(host,services,project,world,frames,media);
     }
   }, host, {
     ...options, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
-  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},capture(tick){return adapt(compact(game.capture(tick)));}});
+  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},
+    capture:tick=>frames.draw(tick,()=>compact(game.capture(tick)))});
 }

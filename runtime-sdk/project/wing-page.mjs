@@ -71,11 +71,10 @@ export function wingPage({services, surface, ports, textInputs}) {
 }
 
 /** What `game.browser` has besides its engine, its stage and its loaders: a browser game tells it of its canvas. */
-export function wingBrowser({screen, createAtlasLabel, labels}) {
+export function wingBrowser({screen, createAtlasLabel, labels, usage}) {
   const refuse = (name, why, instead) => () => { throw refusal('game.browser.' + name, why, instead); };
   // The surface has its size before the game begins, and the player draws from then on.
   const timing = Object.freeze({backendSelectMs:0, backendModuleMs:0, hostCreateMs:0, engineOpenMs:0, setupMs:0, readyMs:0, firstSubmitMs:0});
-  const usage = Object.freeze({pages:0, regions:0, imageBytes:0, refusedFrames:0, limits:Object.freeze({pages:64, regions:4096, imageBytes:64 * 1024 * 1024})});
   /** Units of the stage in a point of the screen, as a page has them in one of its pixels. */
   const unit = () => 1 / (screen().scale || 1);
   return {
@@ -93,7 +92,7 @@ export function wingBrowser({screen, createAtlasLabel, labels}) {
       const {labels:count, pages, queued, refusals} = labels();
       return {drawing:0, queued, refusals, releasedRasters:0, cache:undefined, atlasLabels:count, atlasPages:pages, atlasPending:queued};
     },
-    getFrameUsage:() => usage,
+    getFrameUsage:usage,
     get unitsPerCssPixel(){return unit();},
     padHitArea(node, cssPixels = 44) {
       if (node === null || typeof node !== 'object' || typeof node.getBounds !== 'function' ||

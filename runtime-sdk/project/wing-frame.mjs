@@ -2,7 +2,7 @@
 // A page draws some 2D frames that the packet of a native player has no place for: pictures that repeat over a shape,
 // pictures that the game made without the loader, and the filter of a browser's canvas. Here each becomes what the
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
-import {copyImageData2DPixels, createImageData2D} from '@egret/engine';
+import {EgretError, copyImageData2DPixels, createImageData2D} from '@egret/engine';
 
 // What the player holds of pictures at once, in bytes.
 const HELD = 64 * 1024 * 1024;
@@ -10,6 +10,15 @@ const HELD = 64 * 1024 * 1024;
 const COPIES = 32, PATTERN = 1024;
 // The effects that it draws in a frame, and the clips around one of them.
 const GROUPS = 8, CLIPS = 8;
+// What its packet takes of a frame: draws, bytes of them, and different stacks of clips that are turned.
+const DRAWS = 4096, BYTES = 24 + DRAWS * 88, TURNED = 128;
+// What a frame holds too much of when the engine or the player refuses it, and what the engine takes of pictures.
+const TOO_MUCH = {
+  FRAME_IMAGE_BUDGET:'images than a frame may',
+  FRAME_EFFECT_BUDGET:'effects than a frame may',
+  FRAME_BUDGET_EXCEEDED:'shapes than a frame may (the cause tells which limit it was)'
+};
+const LIMITS = Object.freeze({pages:64, regions:4096, imageBytes:64 * 1024 * 1024});
 
 /**
  * Along one side of a picture: which copies of it a stretch of texture coordinates touches, where a copy begins and
@@ -67,7 +76,10 @@ function pieces({positions:p, uvs, lightColors:light, darkColors:dark, indices},
 
 // On a stage that is opaque, adding light with the alpha of it or without is one and the same, and what is erased from
 // it is black.
-const OPAQUE = {'add-preserve':{blend:'add-accumulate'}, erase:{blend:'normal', light:Object.freeze([0, 0, 0, 1]), dark:Object.freeze([0, 0, 0])}};
+const OPAQUE = {
+  'add-preserve':() => ({blend:'add-accumulate'}),
+  erase:({light}) => ({blend:'normal', light:Object.freeze([0, 0, 0, light[3]]), dark:Object.freeze([0, 0, 0])})
+};
 const plain = new WeakMap();
 /** A material as the packet has it. What it says of the picture beyond its edges is done to the mesh instead. */
 function packed(material) {
@@ -78,7 +90,7 @@ function packed(material) {
   if (made === undefined) {
     const smooth = filter === 'nearest' ? filter : 'linear';
     made = Object.freeze({...material, filter:smooth, minFilter:smooth, magFilter:smooth, mipmapFilter:'none',
-      addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...OPAQUE[blend]});
+      addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...OPAQUE[blend]?.(material)});
     plain.set(material, made);
   }
   return made;
@@ -111,9 +123,46 @@ function roomFor(commands) {
   return kept;
 }
 
+const sizes = new WeakMap();
+/** The bytes of the corners of a mesh in the packet. It has their colours where one of them is not plain. */
+function cornersOf(mesh) {
+  let bytes = sizes.get(mesh);
+  if (bytes === undefined) {
+    const {vertexCount, indexCount, lightColors, darkColors} = mesh;
+    const corner = 16 + (lightColors.some(value => value !== 1) ? 16 : 0) + (darkColors?.some(value => value !== 0) ? 12 : 0);
+    sizes.set(mesh, bytes = corner * vertexCount + 4 * indexCount);
+  }
+  return bytes;
+}
+/** Refuses a frame that the packet has no room for, before anything of it is given to the player. */
+function measure({commands, materials, geometries, regions}) {
+  const stacks = new Set(), tints = materials.map(({light, dark}) => light.some(value => value !== 1) || dark.some(value => value !== 0) ? 28 : 0);
+  let draws = 0, bytes = 32;
+  for (const {kind, reason, materialIndex, geometryIndex, regionIndex, clips} of commands) {
+    if (kind === 'barrier') {
+      if (reason === 'effect-enter') bytes += 188;
+      continue;
+    }
+    const region = regions[regionIndex];
+    draws++;
+    bytes += tints[materialIndex] + (kind === 'mesh' ? 52 + cornersOf(geometries[geometryIndex]) : 68);
+    if (region && (region.quarterTurn || region.trimX || region.trimY || region.logicalWidth !== region.packed.width ||
+        region.logicalHeight !== region.packed.height)) bytes += 20;
+    if (clips.length === 0) continue;
+    const turned = clips.filter(({matrix:{a, b, c, d}}) => !(b === 0 && c === 0) && !(a === 0 && d === 0)).length;
+    if (turned === 0) continue;
+    if (!stacks.has(clips)) bytes += 4 + 40 * turned;
+    stacks.add(clips);
+    bytes += 4;
+  }
+  if (draws > DRAWS || bytes > BYTES || stacks.size > TURNED)
+    throw new EgretError('FRAME_BUDGET_EXCEEDED', {cause:new RangeError(
+      `A native player takes ${DRAWS} draws of a frame, and ${BYTES} bytes of them. This one has ${draws}, and ${bytes} bytes`)});
+}
+
 /**
  * Makes frames that a native player can draw. `publish` puts an image in a page of the player, or gives nothing when
- * none is free, and `currentPages` tells what is there. `report` is told once of what a player leaves out.
+ * none is free, and `currentPages` tells what is there. `report` is told of what a player leaves out of a frame.
  */
 export function wingFrames(services, {publish, currentPages, report}) {
   const own = new Map(), bounds = new WeakMap(), cuts = new WeakMap(), patterns = new WeakMap();
@@ -132,25 +181,33 @@ export function wingFrames(services, {publish, currentPages, report}) {
     sources = new Set(next.map(page => page.source));
     bytes = next.reduce((sum, page) => sum + sizeOf(page), 0);
   }
+  const crowded = () => new EgretError('FRAME_IMAGE_BUDGET', {cause:new RangeError(
+    'This frame shows more pictures than a native player holds: 64 MiB of them, in as many pages as it has. Load fewer at once, or smaller ones')});
   /** Gives the player the pictures of a frame that it does not have. Those not drawn for the longest time make room. */
   function supply(pages) {
-    serial++;
     look();
-    for (const {source} of pages) if (own.has(source)) own.get(source).drawn = serial;
-    for (const {source, builtin} of pages) {
-      // A page of compressed blocks has no pixels to give. The encoder tells what to load instead.
-      if (builtin !== undefined || source === undefined || sources.has(source)) continue;
+    // A page of compressed blocks has no pixels to give. The encoder tells what to load instead.
+    const wanted = pages.filter(({source, builtin}) => builtin === undefined && source !== undefined && (own.has(source) || !sources.has(source)))
+      .map(page => page.source);
+    let needed = bytes;
+    for (const image of own.keys()) needed -= sizeOf(image);
+    for (const image of new Set(wanted)) needed += sizeOf(image);
+    // What the loaders gave stays, so this frame would have no room however much is taken away.
+    if (needed > HELD) throw crowded();
+    serial++;
+    for (const image of wanted) if (own.has(image)) own.get(image).drawn = serial;
+    for (const image of wanted) {
+      if (own.has(image)) continue;
       let page;
-      while ((page = bytes + sizeOf(source) <= HELD ? publish(source) : undefined) === undefined) {
+      while ((page = bytes + sizeOf(image) <= HELD ? publish(image) : undefined) === undefined) {
         let oldest;
-        for (const [image, entry] of own) if (entry.drawn < serial && !(own.get(oldest)?.drawn <= entry.drawn)) oldest = image;
-        if (oldest === undefined)
-          throw RangeError('This frame shows more pictures than a native player holds: 64 MiB of them, in as many pages as it has. Load fewer at once, or smaller ones');
+        for (const [other, entry] of own) if (entry.drawn < serial && !(own.get(oldest)?.drawn <= entry.drawn)) oldest = other;
+        if (oldest === undefined) throw crowded();
         own.get(oldest).page.release();
         own.delete(oldest);
         look();
       }
-      own.set(source, {page, drawn:serial});
+      own.set(image, {page, drawn:serial});
       look();
     }
   }
@@ -208,9 +265,9 @@ export function wingFrames(services, {publish, currentPages, report}) {
     return made;
   }
 
-  return frame => {
-    if (frame === last) return result;
-    last = frame;
+  function adapt(captured) {
+    if (captured === last) return;
+    let frame = captured;
     const fewer = roomFor(frame.commands);
     if (fewer !== undefined) {
       report('2d-effect-limit');
@@ -252,7 +309,49 @@ export function wingFrames(services, {publish, currentPages, report}) {
       if (next !== command && commands === frame.commands) commands = frame.commands.slice(0, i);
       if (next !== undefined && commands !== frame.commands) commands.push(next);
     });
+    if (materials !== frame.materials || commands !== frame.commands) frame = {...frame, materials, commands, geometries, regions, pages};
+    measure(frame);
     supply(pages);
-    return result = materials === frame.materials && commands === frame.commands ? frame : {...frame, materials, commands, geometries, regions, pages};
+    last = captured;
+    result = frame;
+  }
+  const told = new Set();
+  let refusedFrames = 0, shown;
+  function usage() {
+    const {pages = [], regions = []} = result ?? {};
+    return Object.freeze({pages:pages.length, regions:regions.length, imageBytes:pages.reduce((sum, {source}) => sum + (source ? sizeOf(source) : 0), 0),
+      limits:LIMITS, refusedFrames});
+  }
+  const frames = {
+    /** What the game gave to be told of a frame that is left out. */
+    onWarning:undefined,
+    usage,
+    /**
+     * The frame that `capture` gives for a tick, made for the player. Where it holds too much, the last one stays, as in
+     * a page.
+     */
+    draw(tick, capture) {
+      if (tick === shown && result !== undefined) return result;
+      try {
+        adapt(capture());
+        told.clear();
+      } catch (cause) {
+        const code = cause?.code;
+        if (result === undefined || TOO_MUCH[code] === undefined) throw cause;
+        look();
+        // A frame that shows a picture which has gone since leaves no more than its background.
+        if (!result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source)))
+          result = {...result, materials:[], commands:[], geometries:[], regions:[], pages:[]};
+        refusedFrames++;
+        if (!told.has(code)) {
+          told.add(code);
+          frames.onWarning?.({code, message:`A frame held more ${TOO_MUCH[code]}, and was not drawn; the last frame stays on the screen until one fits.`,
+            usage:usage(), cause});
+        }
+      }
+      shown = tick;
+      return result;
+    }
   };
+  return frames;
 }
