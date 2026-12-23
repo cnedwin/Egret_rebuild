@@ -1203,12 +1203,15 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   });
   const browser: BrowserGame = Object.freeze({
     ...baseBrowser,
-    // The frame and the screen change with the window; these read the game's own.
+    // These change with the window, so they are read of the game's own each time they are asked for.
     get frame() {
       return baseBrowser.frame;
     },
     get screen() {
       return baseBrowser.screen;
+    },
+    get unitsPerCssPixel() {
+      return baseBrowser.unitsPerCssPixel;
     },
     loop: playLoop,
     dispose() {

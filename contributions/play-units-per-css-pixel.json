@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/play-units-per-css-pixel.json",
+      "originRole": "First-party bilingual changelog entry for the size of a CSS pixel in a play. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/helpers/laid-out-page.mjs",
+      "originRole": "First-party test-owned stand-in for a page that lays its canvas out by the CSS written to it. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

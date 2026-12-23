@@ -11,6 +11,7 @@ import { controlledFixture, runProvider } from '../resources/browser-png-fixture
 import { host } from '../helpers/engine.mjs';
 import { glPorts, until } from '../fixtures/gl-shared-rendering.mjs';
 import { withPorts } from '../fixtures/gpu-shared-rendering.mjs';
+import { laidOutPage } from '../helpers/laid-out-page.mjs';
 
 const coded = code => error => error?.code === code;
 /** As much of a page as the panel uses: a body that takes children, and elements with a style, attributes and text. */
@@ -2201,4 +2202,32 @@ test('BG26 effects over too large an area leave a frame out, and a canvas too la
       await game.dispose();
     }
   });
+});
+
+// Break caught: `play` keeping the size of a CSS pixel that the window had when the game started.
+test('BG27 play tells how many units a CSS pixel is in the window as it is now', async t => {
+  const { play } = await import('@egret/engine/play');
+  const page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), width: 390, height: 844, empty: true });
+  stand(t, { ...page.globals, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {} });
+  const game = await play({
+    width: 720,
+    height: 1280,
+    backend: 'webgl2',
+    audio: false,
+    parent: page.holder,
+    setup() {}
+  });
+  try {
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+      [360, 640]
+    ]) {
+      page.resize(width, height);
+      const unit = game.browser.unitsPerCssPixel;
+      assert.ok(Math.abs(unit - Math.max(720 / width, 1280 / height)) < 1e-6, `${width} x ${height}: ${unit}`);
+    }
+  } finally {
+    game.dispose();
+  }
 });
