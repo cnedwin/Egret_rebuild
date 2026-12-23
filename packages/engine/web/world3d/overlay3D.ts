@@ -11,7 +11,8 @@ import type {
   BrowserGameBackend,
   BrowserGameFrameTiming,
   BrowserGameRenderMode,
-  BrowserGameStartupTiming
+  BrowserGameStartupTiming,
+  BrowserGameWarning
 } from '../game.js';
 import type { SharedWebGL2PageBatching } from '../webgl2.js';
 import type { ScreenFit, ScreenInsets, ScreenSize, ScreenUiScale } from '../screen.js';
@@ -44,6 +45,11 @@ export interface World3DOverlayOptions {
   /** One step of the interface, called before each 2D frame. */
   readonly update?: (deltaSeconds: number) => void;
   readonly onError?: (error: unknown) => void;
+  /**
+   * Told what `createBrowserGame` tells its `onWarning`, such as an interface frame that was not drawn for holding too
+   * much, while the scene goes on under the last one drawn.
+   */
+  readonly onWarning?: (warning: BrowserGameWarning) => void;
   /** How translucent interface draws mix: `linear` light unless given, or the stored `srgb` codes, as a 2D canvas does. */
   readonly blendSpace?: 'linear' | 'srgb';
   /** Send presses on empty parts of the interface to the 3D canvas. On by default. */
@@ -220,7 +226,8 @@ export async function createWorld3DOverlay(
       ...(options.blendSpace === undefined ? {} : { blendSpace: options.blendSpace }),
       ...(options.pixelRatio === undefined ? {} : { pixelRatio: options.pixelRatio }),
       ...(options.update ? { update: options.update } : {}),
-      ...(options.onError ? { onError: options.onError } : {})
+      ...(options.onError ? { onError: options.onError } : {}),
+      ...(options.onWarning ? { onWarning: options.onWarning } : {})
     });
   } catch (cause) {
     observer?.disconnect();

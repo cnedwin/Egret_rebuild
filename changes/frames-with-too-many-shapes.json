@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A frame with too many shapes no longer stops the game",
+    "body": "A frame that holds more than a frame may was left out only when what it had too many of was images or effects. With too many triangles, nodes or different drawings, with shapes inside more clips than it can cut, or with effects over too large an area, it stopped the loop for good: one burst of particles or one long page could end the game.\n\n`createBrowserGame`, `play` and `play3d` now leave such a frame out as well. The last frame stays on the screen, `onWarning` is told `FRAME_BUDGET_EXCEEDED` with the error as its `cause`, `game.getFrameUsage().refusedFrames` counts it, and drawing goes on once a frame fits. A game that should stop there can do so in `onWarning`. `createWorld3DOverlay` takes `onWarning` too.\n\nA canvas that is too large by itself still stops the game, and so does every other error. An Engine without the browser game throws as before."
+  },
+  "zh": {
+    "title": "一帧的形状太多时，游戏不再停住",
+    "body": "以前只有图片或效果超限的帧才会跳过不画。三角形、节点或不同的图形太多，形状外面套的裁剪框多到一帧裁不完，或者效果覆盖的面积太大时，循环会就此停住：一次粒子爆发或者一页很长的界面，就可能让游戏结束。\n\n现在 `createBrowserGame`、`play` 和 `play3d` 也会跳过这样的帧。屏幕上保留上一帧，`onWarning` 收到 `FRAME_BUDGET_EXCEEDED`，它的 `cause` 是具体的错误；`game.getFrameUsage().refusedFrames` 会计入这一帧；等一帧放得下时恢复绘制。需要在这里停下的游戏，可以在 `onWarning` 里自己停。`createWorld3DOverlay` 也可以给 `onWarning` 了。\n\n画布本身太大时游戏仍会停住，其他错误也一样。不经过浏览器游戏、直接使用 Engine 时，仍和以前一样抛出错误。"
+  },
+  "guide": [
+    "geometry-budget-2d",
+    "hud-geometry-budget"
+  ]
+}

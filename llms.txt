@@ -52,7 +52,7 @@ If the brief sets a source-size limit and you have file tools, count the final U
 ### Before the first playtest
 
 - Build one playable stretch first. Each 2D capture has a [65,536 mesh triangle limit](guide/cards/perf/geometry-budget-2d.txt), and through Engine 7.4.0 one radial gradient smaller than its shape can take 16,384 of them. Detach distant scenery. Use a bright centre and a few flat shapes for a glow. Save room for the reward and trail together.
-- In `play3d`, test the [2D HUD over the moving world](guide/cards/perf/hud-geometry-budget.txt). If the canvas freezes at the first boost, compare the same inputs with the overlay detached. Check the first error and its cause before reducing model detail.
+- In `play3d`, test the [2D HUD over the moving world](guide/cards/perf/hud-geometry-budget.txt). If the canvas freezes at the first boost, compare the same inputs with the overlay detached. Check the first error and its cause, or from Engine 7.5.0 the `FRAME_BUDGET_EXCEEDED` that `onWarning` is told, before reducing model detail. In a 2D game, triangles inside clips have a budget of their own too.
 - Only add controls the game needs. [Touch buttons](guide/cards/input/play-touch-button.txt) require finite stage coordinates even on desktop. For a 960 × 540 stage use `game.touchButton('Pulse', { x: 880, y: 460, key: 'space' })` in setup.
 - Verify an actual picture, the first visible change, another input after release and the same action after restart. A live score or a phase flag alone cannot prove the game drew a frame. If you cannot run it, report that gap.
 

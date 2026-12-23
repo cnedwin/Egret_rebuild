@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the frames of a browser game hold of a frame's images: what the last frame drawn held, the frames not drawn
-// for holding more images or effects than a frame may, and the warnings: one before a frame comes to its limit of
-// images, and one when a frame is not drawn.
+// for holding more images, effects or shapes than a frame may, and the warnings: one before a frame comes to its limit
+// of images, and one when a frame is not drawn.
+import { EgretError } from '@egret/runtime';
 import type { SharedRenderFrame2D } from '@egret/engine';
 
 /** What the last frame drawn held of a frame's images, against what one frame may hold. */
@@ -14,8 +15,8 @@ export interface BrowserGameFrameUsage {
   readonly imageBytes: number;
   readonly limits: { readonly pages: number; readonly regions: number; readonly imageBytes: number };
   /**
-   * Frames not drawn since the game began, for more images than that or for more than 32 effect groups. The loop went
-   * on after each.
+   * Frames not drawn since the game began, for more images than that, more than 32 effect groups or too many shapes.
+   * The loop went on after each.
    */
   readonly refusedFrames: number;
   /** Frozen 2D preparation counts of the last submitted frame with measureSharedFrames enabled. */
@@ -37,9 +38,10 @@ export interface BrowserGameFrameUsage {
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
- * `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of
- * the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the
- * last 60 frames.
+ * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
+ * drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
+ * `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME`
+ * when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
  * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
@@ -54,6 +56,7 @@ export interface BrowserGameWarning {
     | 'FRAME_IMAGES_NEAR_LIMIT'
     | 'FRAME_IMAGE_BUDGET'
     | 'FRAME_EFFECT_BUDGET'
+    | 'FRAME_BUDGET_EXCEEDED'
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
     | 'PLAY_MADE_EVERY_FRAME'
@@ -63,6 +66,37 @@ export interface BrowserGameWarning {
   readonly cause?: unknown;
 }
 
+/** What a frame that was not drawn held too much of. */
+export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED';
+/**
+ * What a frame that failed held too much of, or undefined when it failed for another reason. Such a frame is refused
+ * before anything of it is drawn: as the stage is captured, or as the Host cuts its shapes and makes room for it. One
+ * that holds less can be drawn after it.
+ */
+export function heldTooMuch(cause: unknown): FrameBudgetCode | undefined {
+  if (!(cause instanceof EgretError)) return undefined;
+  switch (cause.code) {
+    // The Engine's own error, around what the Host threw.
+    case 'FRAME_RENDER_FAILED':
+      return heldTooMuch(cause.cause);
+    case 'FRAME_IMAGE_BUDGET':
+    case 'FRAME_EFFECT_BUDGET':
+    case 'FRAME_BUDGET_EXCEEDED':
+      return cause.code;
+    // Coordinates that are out of range have this code as well, and those a frame of less would keep.
+    case 'WEBGL2_GEOMETRY_RANGE':
+      return (cause.cause as { readonly reason?: unknown } | undefined)?.reason === 'budget'
+        ? 'FRAME_BUDGET_EXCEEDED'
+        : undefined;
+    // A canvas that is too large by itself, which takes no frame however little it holds, has a code of its own.
+    case 'WEBGL2_FRAME_BUDGET':
+    case 'WEBGPU_FRAME_BUDGET':
+      return 'FRAME_BUDGET_EXCEEDED';
+    default:
+      return undefined;
+  }
+}
+
 /** What a game's frames held, kept as each frame is drawn or refused. */
 export interface GameFrameUsage {
   /** What the last frame drawn held, and the frames not drawn since the game began. */
@@ -70,7 +104,7 @@ export interface GameFrameUsage {
   /** A frame drawn: what it held, told once when it first comes near a limit. */
   measure(frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void;
   /** A frame not drawn for holding more than a frame may: counted, and told once of each limit until a frame is drawn. */
-  refuse(code: 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET', cause: unknown): void;
+  refuse(code: FrameBudgetCode, cause: unknown): void;
 }
 
 /** The usage of a game's frames, telling its warnings to `warn`. */
@@ -138,7 +172,9 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
           'A frame held more ' +
           (code === 'FRAME_IMAGE_BUDGET'
             ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 64 MiB)'
-            : 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)') +
+            : code === 'FRAME_EFFECT_BUDGET'
+              ? 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)'
+              : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
           ', and was not drawn; the last frame stays on the screen until one fits.',
         usage,
         cause

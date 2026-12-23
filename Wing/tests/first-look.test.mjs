@@ -202,3 +202,40 @@ test('the next playtest distinguishes capture and preparation failures without g
   assert.equal(both.split('Keep the engine limits').length, 2);
   assert.doesNotMatch(describePlaytest({ errors: ['Unsupported image'], shots: [] }), /heaviest visible layer/);
 });
+
+// The engine leaves such a frame out and goes on. Without this a playtest saw a picture that stood still and no reason.
+test('a frame that the engine leaves out for holding too much is an error of the page', async t => {
+  const names = ['window', '__WING_STANDALONE_EGRET__', 'Egret'],
+    before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  t.after(() =>
+    names.forEach((name, i) =>
+      before[i] ? Object.defineProperty(globalThis, name, before[i]) : Reflect.deleteProperty(globalThis, name)
+    )
+  );
+  const page = { location: { search: '' }, addEventListener: () => {}, postMessage: () => {} };
+  page.parent = page;
+  page.__WING_INLINE_BOOT__ = { tuning: {}, slots: {}, tables: {}, layout: {} };
+  let played;
+  Object.assign(globalThis, {
+    window: page,
+    __WING_STANDALONE_EGRET__: true,
+    Egret: {
+      async play(options) {
+        played = options;
+        await options.setup({ keys: {}, pointer: {}, sfx: { play: () => {} }, time: 0 });
+        return {};
+      }
+    }
+  });
+  const { wingPlay } = await import('../public/runtime/wing-sdk.mjs');
+  const told = [];
+  await wingPlay({ setup() {}, onWarning: warning => told.push(warning.code) });
+  const { runtime } = page.__wingController;
+  played.onWarning({ code: 'FRAME_IMAGES_NEAR_LIMIT', message: 'A frame holds 60 of 64 images.' });
+  assert.deepEqual(runtime.errors, []);
+  const cause = new Error('FRAME_BUDGET_EXCEEDED: The stage holds more than one frame takes.');
+  played.onWarning({ code: 'FRAME_BUDGET_EXCEEDED', message: 'A frame held more shapes than a frame may.', cause });
+  assert.deepEqual(runtime.errors, [cause.message]);
+  assert.match(describePlaytest({ errors: runtime.errors, shots: [] }), /Frame capture failed/);
+  assert.deepEqual([runtime.warnings.length, told], [2, ['FRAME_IMAGES_NEAR_LIMIT', 'FRAME_BUDGET_EXCEEDED']]);
+});

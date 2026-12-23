@@ -2052,3 +2052,153 @@ test('BG23 a frame of more than 32 effects is not drawn, which is told once, and
     await game.dispose();
   }
 });
+
+/** Adds sprites of 2,400 triangles each: 400 dots of 6. */
+function dots(game, parent, sprites) {
+  for (let i = 0; i < sprites; i++) {
+    const { graphics } = parent.addChild(game.scope.use(new egret.Sprite()));
+    graphics.beginFill(0xffffff);
+    for (let dot = 0; dot < 400; dot++) graphics.drawCircle(2 + (dot % 20) / 10, 2 + Math.floor(dot / 20) / 10, 1);
+    graphics.endFill();
+  }
+}
+/** Adds six of them inside twelve clips. Each triangle is compared 6 times, and 24 more for each clip and the canvas. */
+function clippedDots(game) {
+  const pages = game.stage.addChild(game.scope.use(new egret.DisplayObjectContainer()));
+  let inner = pages;
+  for (let i = 0; i < 12; i++) {
+    inner.clipRect = { x: 0, y: 0, width: 8 - i / 8, height: 8 };
+    inner = inner.addChild(game.scope.use(new egret.DisplayObjectContainer()));
+  }
+  dots(game, inner, 6);
+  return pages;
+}
+/** Steps a game with too much on its stage, then without it, and checks that only the first frames were not drawn. */
+function refusedThenDrawn({ game, errors, outcomes, step }, warnings, tooMuch) {
+  game.loop.start();
+  step(0);
+  step(16);
+  game.stage.removeChild(tooMuch);
+  step(32);
+  assert.deepEqual(outcomes, ['refused', 'refused', 'submitted']);
+  assert.equal(game.getFrameUsage().refusedFrames, 2);
+  assert.deepEqual(
+    warnings.map(w => [w.code, w.usage.refusedFrames]),
+    [['FRAME_BUDGET_EXCEEDED', 1]]
+  );
+  assert.match(warnings[0].message, /^A frame held more shapes than a frame may, .*, and was not drawn/);
+  assert.equal(game.loop.state, 'running');
+  assert.deepEqual(errors, []);
+  return warnings[0].cause;
+}
+
+// Break caught: the error of the capture went on to the loop, which stopped for good.
+test('BG24 a frame of more triangles than a frame may hold is not drawn, and the game goes on', async t => {
+  const warnings = [],
+    stepped = await steppedGame(t, glCanvas(), false, { onWarning: warning => warnings.push(warning) }),
+    { game } = stepped;
+  try {
+    const field = game.stage.addChild(game.scope.use(new egret.DisplayObjectContainer()));
+    dots(game, field, 28);
+    const cause = refusedThenDrawn(stepped, warnings, field);
+    assert.equal(cause.code, 'FRAME_BUDGET_EXCEEDED');
+  } finally {
+    await game.dispose();
+  }
+});
+
+// Break caught: what the Host refuses comes back inside FRAME_RENDER_FAILED, which stopped the loop and told onError.
+test('BG25 a frame whose shapes lie in too many clips is not drawn, and the game goes on', async t => {
+  const warnings = [],
+    stepped = await steppedGame(t, glCanvas(), false, { onWarning: warning => warnings.push(warning) }),
+    { game } = stepped;
+  try {
+    const cause = refusedThenDrawn(stepped, warnings, clippedDots(game));
+    assert.deepEqual([cause.code, cause.cause.code], ['FRAME_RENDER_FAILED', 'WEBGL2_GEOMETRY_RANGE']);
+  } finally {
+    await game.dispose();
+  }
+  // WebGPU has another code for it.
+  await withPorts(async f => {
+    warnings.length = 0;
+    stand(t, gamePage());
+    let looked = false;
+    globalThis.navigator.gpu.requestAdapter = () =>
+      Promise.resolve({
+        requestDevice() {
+          const device = looked ? f.device : { destroy() {} };
+          looked = true;
+          return Promise.resolve(device);
+        }
+      });
+    f.device.destroy = () => {};
+    f.canvas.getBoundingClientRect = () => ({ width: 8, height: 8 });
+    const errors = [];
+    const game = await pumped(
+      f,
+      createBrowserGame({
+        ...{ ...quietGame, width: 8, height: 8, canvas: f.canvas },
+        onWarning: warning => warnings.push(warning),
+        onError: error => errors.push(error)
+      })
+    );
+    try {
+      assert.equal(game.backend, 'webgpu');
+      const pages = clippedDots(game);
+      assert.equal(game.drawFrame(game.frame), undefined);
+      game.stage.removeChild(pages);
+      assert.ok(game.drawFrame(game.frame));
+      await pumped(f, game.host.whenIdle());
+      assert.deepEqual(
+        warnings.map(({ code, cause }) => [code, cause.cause.code]),
+        [['FRAME_BUDGET_EXCEEDED', 'WEBGPU_FRAME_BUDGET']]
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await pumped(f, game.dispose());
+    }
+  });
+});
+
+test('BG26 effects over too large an area leave a frame out, and a canvas too large by itself still stops the game', async t => {
+  const large = side => {
+    const ports = glCanvas();
+    ports.canvas.getBoundingClientRect = () => ({ width: side, height: side });
+    return ports;
+  };
+  const warnings = [],
+    onWarning = warning => warnings.push(warning);
+  await t.test('two levels of effects over a canvas of 16 MiB', async t => {
+    const stepped = await steppedGame(t, large(2048), false, {
+        ...{ width: 2048, height: 2048 },
+        effects: true,
+        onWarning
+      }),
+      { game } = stepped;
+    try {
+      const outer = game.stage.addChild(game.scope.use(new egret.DisplayObjectContainer())),
+        inner = outer.addChild(game.scope.use(new egret.Sprite()));
+      inner.graphics.beginFill(0xffffff).drawRect(0, 0, 2048, 2048).endFill();
+      outer.renderEffect = inner.renderEffect = { blur: 2 };
+      const { cause } = refusedThenDrawn(stepped, warnings, outer);
+      assert.deepEqual([cause.code, cause.details.reason, cause.details.depth], ['WEBGL2_FRAME_BUDGET', 'color', 2]);
+    } finally {
+      await game.dispose();
+    }
+  });
+  await t.test('a canvas of 100 MiB', async t => {
+    warnings.length = 0;
+    const { game, errors, step } = await steppedGame(t, large(5120), false, {
+      ...{ width: 5120, height: 5120 },
+      onWarning
+    });
+    try {
+      game.loop.start();
+      step(0);
+      assert.deepEqual([game.loop.state, warnings.length], ['failed', 0]);
+      assert.ok(errors.length > 0 && errors.every(error => /WEBGL2_BACKING_LIMIT/.test(error.message)));
+    } finally {
+      await game.dispose();
+    }
+  });
+});

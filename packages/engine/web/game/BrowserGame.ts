@@ -22,7 +22,7 @@ import type { BrowserGameStaticLayers } from '../shared/browserStaticLayers.js';
 import { createGameTextures } from './BrowserGameTextures.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
-import { createGameFrameUsage } from './browserGameFrameUsage.js';
+import { createGameFrameUsage, heldTooMuch } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
 import { boundsOf } from '../internal/stageQueries.js';
@@ -93,7 +93,7 @@ export interface BrowserGameStartupTiming {
   readonly firstSubmitMs?: number;
   readonly webgl2?: SharedWebGL2StartupTiming;
 }
-/** A loop sample with a frame refused for its images or effects distinguished from a submitted frame. */
+/** A loop sample with a frame refused for holding too much distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
   readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
   /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
@@ -160,8 +160,9 @@ export interface BrowserGameOptions {
   readonly onError?: (error: unknown) => void;
   /**
    * Told of what a game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-   * more images or effects than a frame may, a label whose words could not be drawn. Each is told when it begins, not
-   * on every frame. Without it they are not told: the engine writes nothing to the console.
+   * more images, effects or shapes than a frame may, a label whose words could not be drawn. Each is told when it
+   * begins, not on every frame. Without it they are not told: the engine writes nothing to the console. A game that is
+   * to stop where a frame holds too much stops here.
    */
   readonly onWarning?: (warning: BrowserGameWarning) => void;
   /** Touch, mouse and pen on display objects, and the keyboard. Both are made unless false is given. */
@@ -303,8 +304,8 @@ export interface BrowserGame {
   getFrameUsage(): BrowserGameFrameUsage;
   /**
    * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
-   * measures what the frame holds, and leaves a frame of more images or effects than a frame may hold undrawn, with a
-   * warning, and gives undefined for it. Other failures are thrown.
+   * measures what the frame holds, and leaves a frame of more images, effects or shapes than a frame may hold undrawn,
+   * with a warning, and gives undefined for it. Other failures are thrown.
    */
   drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
   /**
@@ -744,7 +745,11 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       engine = await createEngineForProfile(
         {
           host: staticCache?.adapter ?? host,
-          onDiagnostic: gameDiagnostics(onError, diagnostic => diagnostic.code === 'FRAME_RENDER_FAILED' && restoring())
+          // A frame that held too much is told as a warning, where it is refused.
+          onDiagnostic: gameDiagnostics(
+            onError,
+            ({ code, cause }) => code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined)
+          )
         },
         SHARED_FRAME_PROFILE_2D
       );
@@ -888,8 +893,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     // What the last frame drawn held of a frame's images, and the frames not drawn for holding too much.
     const frameUsage = createGameFrameUsage(warn);
     // Each frame is drawn through this, which ends the labels whose display is gone, keeps the frame for the usage and
-    // the panel, and lets a frame that holds more images or effects than a frame may go undrawn, with a warning, rather
-    // than stop the game.
+    // the panel, and lets a frame that holds more images, effects or shapes than a frame may go undrawn, with a warning,
+    // rather than stop the game.
     const drawFrame = (given: SharedFrameOptions2D): SharedRenderFrame2D | undefined => {
       // Only the running on-demand loop prepares labels before deciding whether to draw. External draws
       // (including Play, whose own clock drives this game) must still perform that maintenance here.
@@ -917,8 +922,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             noteLoss();
             return undefined;
           }
-          const code = cause instanceof EgretError ? cause.code : undefined;
-          if (code !== 'FRAME_IMAGE_BUDGET' && code !== 'FRAME_EFFECT_BUDGET') throw cause;
+          const code = heldTooMuch(cause);
+          if (code === undefined) throw cause;
           frameUsage.refuse(code, cause);
           return undefined;
         }

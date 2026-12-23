@@ -8197,6 +8197,20 @@ async function fetchInitialProjectBoot() {
   return res.json();
 }
 
+/** The codes of a frame the engine left out, for holding more than a frame may. */
+const LEFT_OUT = new Set(['FRAME_IMAGE_BUDGET', 'FRAME_EFFECT_BUDGET', 'FRAME_BUDGET_EXCEEDED']);
+/**
+ * What a game does with a warning of the engine. A frame that was left out is an error to Wing as well: the game goes on
+ * behind the last picture drawn, and the stage and a playtest look among the errors for why nothing moves.
+ */
+function warningOf(ctrl, options) {
+  return warning => {
+    ctrl.runtime.warnings.push(String(warning?.message || warning));
+    if (LEFT_OUT.has(warning?.code)) ctrl.runtime.errors.push(String(warning.cause?.message || warning.message));
+    if (options.onWarning) options.onWarning(warning);
+  };
+}
+
 export async function wingPlay(options) {
   const boot = await fetchInitialProjectBoot();
   const egret2d =
@@ -8271,10 +8285,7 @@ export async function wingPlay(options) {
       }
       if (options.onError) options.onError(err);
     },
-    onWarning(warn) {
-      ctrl.runtime.warnings.push(String(warn?.message || warn));
-      if (options.onWarning) options.onWarning(warn);
-    },
+    onWarning: warningOf(ctrl, options),
     async setup(g) {
       ctrl.beginRound(g);
       ctrl.cleanupJuiceOverlays();
@@ -8386,6 +8397,7 @@ export async function wingPlay3d(options) {
   const rawGame = await egret3d.play3d({
     ...playOptions,
     seed: options.seed ?? boot.seed ?? 'egret-wing-7-3d',
+    onWarning: warningOf(ctrl, options),
     onError(err) {
       const msg = err?.message || String(err);
       ctrl.runtime.errors.push(msg);

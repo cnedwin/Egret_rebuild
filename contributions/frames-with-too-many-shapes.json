@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/frames-with-too-many-shapes.json",
+      "originRole": "First-party bilingual changelog entry for frames that are left out for holding too many shapes. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}
