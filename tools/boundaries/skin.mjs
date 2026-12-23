@@ -33,8 +33,10 @@ const edgesOf = body =>
       /^(?:import|export)\s+(?:(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s*)?['"]([^'"]+)['"]/gm
     )
   ].map(match => match[1]);
-// What else of the browser half they use: public entries for the wheel and for typing, and the types of the game they are made for.
+// What else of the browser half they use: public entries for the wheel and for typing, how first-party code picks on the
+// stage, and the types of the game they are made for.
 const besides = {
+  '../internal/stageQueries.js': 'value',
   '../hover.js': 'value',
   '../textInput.js': 'value',
   '../wechatTextInput.js': 'value',

@@ -830,8 +830,26 @@ interface KeptDrawing {
     readonly uvs: readonly number[] | undefined;
   }[];
   readonly shape: ResolvedShape;
+  /** How many numbers all of that is. */
+  readonly size: number;
 }
+/** The drawings kept, the one asked for longest ago first. */
 const shared = new Map<string, KeptDrawing>();
+/** How many of them there may be, and how many numbers together: a big shape that is another in every frame adds up fast. */
+const KEPT_DRAWINGS = 512,
+  KEPT_NUMBERS = 1 << 20;
+let keptNumbers = 0;
+/** Keeps a drawing as the one asked for last, and lets those go that were asked for longest ago while there is too much. */
+function keepDrawing(key: string, kept: KeptDrawing): void {
+  keptNumbers += kept.size - (shared.get(key)?.size ?? 0);
+  shared.delete(key);
+  shared.set(key, kept);
+  for (const [old, { size }] of shared) {
+    if (old === key || (shared.size <= KEPT_DRAWINGS && keptNumbers <= KEPT_NUMBERS)) return;
+    shared.delete(old);
+    keptNumbers -= size;
+  }
+}
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -934,11 +952,11 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
       shape: Object.freeze({
         parts: Object.freeze(parts),
         bounds: Object.freeze({ x: left, y: top, width: right - left, height: bottom - top })
-      })
+      }),
+      size: count
     };
-    if (shared.size >= 512) shared.clear();
-    shared.set(key, kept);
   }
+  keepDrawing(key, kept);
   const { parts, bounds } = kept.shape;
   shape.resolved = batches.every(({ bitmap }) => bitmap === undefined)
     ? kept.shape

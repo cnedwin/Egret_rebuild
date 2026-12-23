@@ -2,6 +2,7 @@
 // Windows over the game, one above another, each on a shade that takes the touches meant for what is under it; and toasts.
 import { Sprite } from '@egret/engine';
 import type { MotionEasing } from '@egret/engine';
+import { hitTestStage } from '../internal/stageQueries.js';
 import { SkinBox, layoutOf, windowBox } from './box.js';
 import type { SkinButtonParts, Skin } from './button.js';
 import type { SkinLayout } from './layout.js';
@@ -99,7 +100,7 @@ export class SkinPopup<Result = unknown> {
     shade.touchEnabled = true;
     shade.alpha = 0;
     shade.on(input.events.end, ({ payload }) => {
-      if (this.#options.tapOutside && game.browser.stage.hitTest(payload.globalX, payload.globalY) === shade)
+      if (this.#options.tapOutside && hitTestStage(game.browser.stage, payload.globalX, payload.globalY) === shade)
         this.close();
     });
     // Moves alone, so that the place, and what the game does with the window itself, are left as they are.

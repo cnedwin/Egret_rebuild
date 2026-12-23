@@ -3,6 +3,7 @@
 // again as it scrolls.
 import type { PointerSession } from '@egret/engine/input';
 import type { DisplayObject } from '@egret/engine';
+import { hitTestStage } from '../internal/stageQueries.js';
 import { SkinBox, type SkinBoxOptions, type SkinNatural } from './box.js';
 import type { SkinAmong, SkinPressState, Skin } from './button.js';
 import { edgesOf, measureLayout, placeLayout, type SkinLayout, type Spot, type Things } from './layout.js';
@@ -566,7 +567,7 @@ export class SkinList<
     this.on(
       input.events.end,
       ({ payload: { session, globalX, globalY } }) =>
-        this.lift(session, this.rowAt(stage.hitTest(globalX, globalY))?.row),
+        this.lift(session, this.rowAt(hitTestStage(stage, globalX, globalY))?.row),
       { capture: true }
     );
     this.own(
