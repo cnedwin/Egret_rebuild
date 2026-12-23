@@ -113,7 +113,7 @@ For a static 2D screen, use `renderMode: 'on-demand'` in `play`. The clock and u
 | `game.rect(x, y, width, height, color, layer?)` | A filled rectangle, its middle at (x, y) |
 | `game.circle(x, y, radius, color, layer?)` | A filled circle, its middle at (x, y) |
 | `game.sprite(g => …, layer?)` | A sprite with what the function draws around its own (0, 0) |
-| `game.text(words, { x, y, size, color, align, bold, baseline, layer })` | Text: `size` 24, `color` white, `align` `'left'`, `'center'` or `'right'`, `baseline` `'top'` or `'middle'` |
+| `game.text(words, { x, y, size, color, align, bold, stroke, strokeColor, shadow, baseline, layer })` | Text: `size` 24, `color` white, `align` `'left'`, `'center'` or `'right'`, `baseline` `'top'` or `'middle'`, `stroke` the width of an outline |
 | `game.button(words, { x, y, width, height, color, textColor, size, layer }, onTap)` | A button, its middle at (x, y); `button.label.text` changes its words |
 | `await game.image('hero.png', { x, y, width, height, smooth, layer })` | A picture from a file beside the page, its middle at (x, y); one of `width`, `height` keeps its shape. Smooth, and kept clean when drawn small; `smooth: false` for pixel art |
 | `game.remove(sprite)` | Takes it and what is in it off the stage |
@@ -125,7 +125,7 @@ Every one of these is a sprite. Set `x`, `y`, `rotation` (degrees, clockwise), `
 
 Layers: `game.world` holds what is made, and scrolls with `game.view.x` and `game.view.y`. `game.ui` is over it and stays put; text and buttons go there. Pass `game.ui` as `layer` for a bar or a panel. Pass a sprite as `layer` to make something inside it, moving, turning and fading with it. `game.text` takes `layer: 'world'` for words that scroll with the world, and `layer: sprite` for words on a sprite.
 
-Text: `label.text = 'Score ' + n` changes it, and `label.color` and `label.size` change those. `\n` starts a new line. It is a sprite, so it can be tweened and removed. Its `width` and `height` are its words' as soon as it is made, so `label.scaleX = 200 / label.width` fits it at once; a text hidden with `visible` or `alpha` 0 keeps its words drawn, ready to show. `fontFamily` is a CSS font list, as `'Georgia, "Times New Roman", serif'`; `game.fontFamily` (the option `fontFamily`, `'sans-serif'` unless given) is the font of every text that names none, buttons and views included.
+Text: `label.text = 'Score ' + n` changes it, and `label.color`, `label.size` and `label.stroke` change those. `\n` starts a new line. It is a sprite, so it can be tweened and removed. Its `width` and `height` are its words' as soon as it is made, so `label.scaleX = 200 / label.width` fits it at once; a text hidden with `visible` or `alpha` 0 keeps its words drawn, ready to show. `fontFamily` is a CSS font list, as `'Georgia, "Times New Roman", serif'`; `game.fontFamily` (the option `fontFamily`, `'sans-serif'` unless given) is the font of every text that names none, buttons and views included. Over a busy picture, [give the words an outline or a shadow](guide/cards/render/text-outline.txt).
 
 `game.width` and `game.height` are the stage; `game.time` is the seconds of play.
 

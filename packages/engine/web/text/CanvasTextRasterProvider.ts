@@ -12,6 +12,7 @@ import type {
 
 import type { CanvasWorkSchedule } from './browserTextWork.js';
 import { cssFontFamilies, firstCssFontFamily } from './cssFontFamilies.js';
+import { inkReach } from './textInk.js';
 
 // This adapter owns transient surfaces only. The existing cache remains the
 // authority for requests, plan issuance, generations, budgets and image delivery.
@@ -141,8 +142,6 @@ function scalar(value: number): number {
 }
 
 type Shadow = NonNullable<TextRasterRequest['shadow']>;
-/** How far a shadow's blur reaches past its shape: three deviations of a Gaussian whose deviation is half the blur. */
-const shadowSpread = (shadow: Shadow): number => (shadow.blur ?? 0) * 1.5;
 
 function lineMetrics(metrics: TextMetrics, strokeWidth = 0, shadow?: Shadow): TextLineMetricsInput {
   const advance = scalar(metrics.width);
@@ -155,21 +154,15 @@ function lineMetrics(metrics: TextMetrics, strokeWidth = 0, shadow?: Shadow): Te
   // Native signed zero belongs to raw evidence. T1 requires four canonical
   // zero extents for inkless lines, even if the native empty edge is nonzero.
   if (!hasInk) return { advance, hasInk, inkLeft: 0, inkTop: 0, inkRight: 0, inkBottom: 0 };
-  let inkLeft = left - strokeWidth,
-    inkTop = top - strokeWidth,
-    inkRight = right + strokeWidth,
-    inkBottom = bottom + strokeWidth;
-  if (shadow !== undefined) {
-    // The shadow is the inked shape moved by its offset and spread by its blur; the ink holds both.
-    const spread = shadowSpread(shadow),
-      dx = shadow.offsetX ?? 0,
-      dy = shadow.offsetY ?? 0;
-    inkLeft = Math.min(inkLeft, inkLeft + dx - spread);
-    inkTop = Math.min(inkTop, inkTop + dy - spread);
-    inkRight = Math.max(inkRight, inkRight + dx + spread);
-    inkBottom = Math.max(inkBottom, inkBottom + dy + spread);
-  }
-  return { advance, hasInk, inkLeft, inkTop, inkRight, inkBottom };
+  const reach = inkReach(strokeWidth, shadow);
+  return {
+    advance,
+    hasInk,
+    inkLeft: left - reach.left,
+    inkTop: top - reach.top,
+    inkRight: right + reach.right,
+    inkBottom: bottom + reach.bottom
+  };
 }
 
 /**

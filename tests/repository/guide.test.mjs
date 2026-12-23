@@ -402,6 +402,7 @@ const QUERIES = [
   ['My canvas freezes after I add several radial gradients to a glow', 'geometry-budget-2d'],
   ['2D effects push the scene over the triangle limit', 'geometry-budget-2d'],
   ['draw the score with digits from an old .fnt file', 'bitmap-fonts'],
+  ['give a label a dark outline so it is readable', 'text-outline'],
   ['My landing feels weightless', 'action-body-feedback'],
   // Chinese questions: no spaces between words, so the Chinese triggers are found inside the question.
   ['手机横屏 按钮 点不到', 'short-screen-hud'],
@@ -441,6 +442,7 @@ const QUERIES = [
   ['做一个网页游戏，分享链接给朋友玩', 'ship-web-page'],
   ['点灯一瞬间画面停住，提示三角形超限', 'geometry-budget-2d'],
   ['位图字体的数字没有垂直居中', 'bitmap-fonts'],
+  ['给标题文字加描边和投影', 'text-outline'],
   ['给界面加了径向渐变，动画刚开始画布就停住', 'geometry-budget-2d'],
   ['动作发飘，落地没重量', 'action-body-feedback'],
   ['a shop screen with a buy button and a red dot on mail', 'game-screens'],

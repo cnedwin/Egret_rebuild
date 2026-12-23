@@ -499,3 +499,47 @@ test('PL14 a tap is no mouse button: the mouse events that follow a touch or a p
   compatibility();
   assert.deepEqual(step(), [0, 0, 0]);
 });
+
+// Break caught: a text that tells its drawer of an outline's colour while it has none, of a shadow like the one it has,
+// or that takes a width, a colour or a shadow that cannot be drawn.
+test('PL15 the outline and the shadow of a text are set after it is made, and what is not one is not taken', () => {
+  const styled = [];
+  const label = new PlayText(
+    'Lv. 12',
+    () => {},
+    undefined,
+    undefined,
+    style => styled.push(style)
+  );
+  assert.deepEqual([label.stroke, label.strokeColor, label.shadow], [0, 0, undefined]);
+  // A colour waits for its outline.
+  label.strokeColor = 0x5a2a10;
+  assert.deepEqual(styled, []);
+  label.stroke = 2;
+  label.stroke = 2;
+  label.strokeColor = 0x102030;
+  const given = { color: 0x000000, offsetY: 3 };
+  label.shadow = given;
+  given.offsetY = 9;
+  const shadow = { color: 0, alpha: 1, offsetX: 0, offsetY: 3, blur: 0 };
+  assert.deepEqual(label.shadow, shadow);
+  label.shadow = { color: 0, offsetY: 3, blur: 0 };
+  assert.deepEqual(styled, [{ stroke: 2 }, { strokeColor: 0x102030 }, { shadow }]);
+  for (const bad of [-1, 513, NaN, '2']) label.stroke = bad;
+  for (const bad of ['#000000', -1, 0x1000000]) label.strokeColor = bad;
+  for (const bad of [
+    null,
+    0,
+    {},
+    { color: '#000000' },
+    { color: 0, alpha: 2 },
+    { color: 0, offsetX: 600 },
+    { color: 0, offsetY: NaN },
+    { color: 0, blur: -1 }
+  ])
+    label.shadow = bad;
+  assert.deepEqual([label.stroke, label.strokeColor, label.shadow, styled.length], [2, 0x102030, shadow, 3]);
+  label.shadow = undefined;
+  label.stroke = 0;
+  assert.deepEqual(styled.slice(3), [{ shadow: undefined }, { stroke: 0 }]);
+});

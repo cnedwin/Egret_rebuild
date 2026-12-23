@@ -138,6 +138,44 @@ test('a host text density measures and draws Play text at that density and keeps
   assert.ok(Math.abs(three.width-two.width)<1,`${two.width} ${three.width}`);
 });
 
+test('an outlined Play text reaches the raster, keeps its outline and stands where the plain words stand',async()=>{
+  const seen=[];
+  const {open,host} = fixture('2d',async({play})=>{
+    await play({...design,async setup(game){
+      const at = {size:20,x:150,y:60,align:'center',baseline:'middle'};
+      const plain = game.text('Play',at);
+      const title = game.text('Play',{...at,stroke:3,strokeColor:0x5a2a10,shadow:{color:0,offsetY:4}});
+      const made = [title.width,title.height];
+      await Promise.all([plain.ready,title.ready]);
+      // Three units more on each side as soon as it is made; the native raster draws no shadow, which takes no room.
+      assert.deepEqual([made[0]-plain.width,made[1]-plain.height],[6,6]);
+      assert.deepEqual([title.width,title.height],made);
+      const place = text=>{const label=text.getChildAt(0);return [label.x,label.y];};
+      assert.deepEqual(place(title),place(plain));
+      title.text='Go';
+      await title.ready;
+      title.color=0xff0000;
+      await title.ready;
+      title.stroke=0;
+      await title.ready;
+      for (const [wrong,why] of [[{stroke:-1},/^stroke is/],[{strokeColor:'red'},/strokeColor a colour$/],
+        [{shadow:{}},/^shadow is/],[{shadow:null},/^shadow is/]])
+        assert.throws(()=>game.text('Play',wrong),error=>error.code==='PLAY_OPTIONS_INVALID'&&why.test(error.cause.message));
+    }});
+  });
+  const draw = host.raster.drawText;
+  host.raster.drawText = (w,h,runs) => {
+    for (const {text,color,strokeWidth,strokeColor} of runs) seen.push([text,color,strokeWidth,strokeColor]);
+    return draw(w,h,runs);
+  };
+  const game = await open();
+  try {
+    // The raster is at twice the size of the stage, and so is the outline.
+    assert.deepEqual(seen.toSorted(),[['Play','#ffffff',0,'#000000'],['Play','#ffffff',6,'#5a2a10'],
+      ['Go','#ffffff',6,'#5a2a10'],['Go','#ff0000',6,'#5a2a10'],['Go','#ff0000',0,'#000000']].toSorted());
+  } finally { await game.close(); }
+});
+
 test('Wing Play drives the original tap, gesture surface, scaled engine clock, assets and storage',async()=>{
   let active,marker,taps=0;
   const events=[],steps=[];

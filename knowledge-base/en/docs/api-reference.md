@@ -1893,7 +1893,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PlayStickOptions` | interface | A touch stick to show: where, how large, and whether it shows without touch. |
 | `PlayTapActivation` | type | The information supplied to game.onTap. |
 | `PlayText` | class | A line of text: a sprite to place, fade, tween and remove like any other, with words that can be changed. |
-| `PlayTextOptions` | interface | Text to show: where, how large, its color and alignment, whether bold, its layer, baseline and locale. |
+| `PlayTextOptions` | interface | Text to show: where, how large, its color, outline, shadow and alignment, whether bold, its layer and locale. |
 | `PlayTiles` | interface | A map of tiles: read and change its cells, and push a sprite out of its solid ones. |
 | `PlayTilesOptions` | interface | A map of tiles to make: the size of a tile, where its top left corner is, its colours, which characters are solid, and its layer. |
 | `PlayToastHandle` | interface |  |

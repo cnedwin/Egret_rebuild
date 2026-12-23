@@ -1,0 +1,36 @@
+---
+id: text-outline
+title: Give the words of a text an outline or a shadow
+applies: [play]
+triggers: ["outline text", "text outline", "stroke text", "text stroke", "text border", "stroked label", "text shadow", "drop shadow text", "text glow", "hard to read text", "strokeColor", "strokeWidth", "文字描边", "描边", "文字投影", "文字阴影", "文字发光", "看不清文字", "TextField.stroke"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/browserGameLabels.ts, line: 40, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/text/CanvasTextRasterProvider.ts, line: 128, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+---
+
+# Give the words of a text an outline or a shadow
+
+An outline keeps words readable over a picture that is light in one place and dark in another. Engines after 7.4.0 take it as an option of `game.text`.
+
+```js
+const level = game.text('Lv. 12', { x: 360, y: 80, size: 30, bold: true, align: 'center', color: 0xffe8a0, stroke: 3, strokeColor: 0x5a2a10 });
+level.text = 'Lv. 13'; // the outline stays
+
+const title = game.text('Victory', { x: 360, y: 300, size: 72, align: 'center', shadow: { color: 0x000000, alpha: 0.6, offsetY: 5, blur: 4 } });
+```
+
+- `PlayTextOptions.stroke` is how far the outline reaches past the letters, in stage units. An Egret 5 `TextField` means the same by its `stroke`, so take the number over.
+- `PlayTextOptions.strokeColor` is black unless given.
+- `PlayTextOptions.shadow` lies under the letters and their outline. Only its `color` must be given. A `blur` without an offset is a glow.
+- `PlayText.stroke`, `PlayText.strokeColor` and `PlayText.shadow` change them later, as when a button is switched off. `button.label` is such a text.
+- Both count in `width` and `height`, and neither moves the letters. Leave room for them at an edge of the screen or of a clip.
+- They are drawn into the picture of the words: no extra draw, and no effect group. Do not stack copies of a text to fake them.
+- The native hosts draw the outline and leave the shadow out.
+
+Up to 7.4.0, use `await game.browser.createAtlasLabel({ text, strokeWidth, strokeColor, shadow })` and place its `display` yourself.
+
+文字压在花哨的画面上看不清时，用 `stroke` 加描边；数值和白鹭 5 的 `TextField.stroke` 含义相同，可以直接照搬。换文字、换颜色后描边都在，不要用多份文字叠出描边。
+
+[Play guide](../../../knowledge-base/en/docs/play.md)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// A play text in a real browser: its size from the moment it is made, its font as a CSS family list, and its words kept
-// drawn while it is hidden, so that it shows them on the first frame it is shown. Each frame is read back as it is
-// submitted, before the page composites it.
+// A play text in a real browser: its size from the moment it is made, its font as a CSS family list, its outline and its
+// shadow, and its words kept drawn while it is hidden, so that it shows them on the first frame it is shown. Each frame
+// is read back as it is submitted, before the page composites it.
 // Usage: node examples/play/verify-text-size.mjs <absolute Playwright index.mjs> <new absolute output directory>
 //   <absolute Chromium or Edge executable>
 import assert from 'node:assert/strict';
@@ -91,10 +91,10 @@ try {
             () => 'drawn',
             cause => cause?.name ?? String(cause)
           );
-        // Dark pixels of a box of the stage, in the frame just drawn; undefined when the frame is gone, as the corner of
+        // The pixels of a box of the stage, in the frame just drawn; undefined when the frame is gone, as the corner of
         // the white background then reads as nothing.
         const copy = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-        const ink = box => {
+        const pixels = box => {
           const source = game.canvas,
             scale = source.width / 640;
           copy.canvas.width = source.width;
@@ -105,11 +105,13 @@ try {
             y = Math.max(0, Math.floor(box.y * scale)),
             width = Math.min(source.width - x, Math.ceil(box.width * scale)),
             height = Math.min(source.height - y, Math.ceil(box.height * scale));
-          if (width <= 0 || height <= 0) return 0;
-          const data = copy.getImageData(x, y, width, height).data;
+          return width <= 0 || height <= 0 ? [] : copy.getImageData(x, y, width, height).data;
+        };
+        const ink = box => {
+          const data = pixels(box);
           let dark = 0;
-          for (let index = 0; index < data.length; index += 4) if (data[index] < 128) dark++;
-          return dark;
+          for (let index = 0; index < data?.length; index += 4) if (data[index] < 128) dark++;
+          return data && dark;
         };
         const onStage = text => {
           const box = text.getBounds(),
@@ -177,6 +179,53 @@ try {
             ? undefined
             : { width: fit.width, inside, outside: left + right };
         });
+
+        // The same words plain, and with an outline and a shadow under them: how many pixels are purely of each colour, and
+        // the box of those of the letters.
+        const style = { x: 480, size: 40, bold: true, color: 0xff0000, align: 'center', baseline: 'middle' };
+        const plain = game.text('Outline', { ...style, y: 190 }),
+          lined = game.text('Outline', {
+            ...style,
+            y: 260,
+            stroke: 4,
+            strokeColor: 0x0000ff,
+            shadow: { color: 0x00ff00, offsetY: 6 }
+          });
+        data.linedMade = { width: lined.width, height: lined.height };
+        const colours = middle =>
+          frame(() => {
+            const row = 280 * ratio,
+              read = pixels({ x: 340, y: middle - 35, width: 280, height: 70 });
+            if (read === undefined) return undefined;
+            const found = { red: 0, green: 0, blue: 0, left: Infinity, top: Infinity, right: 0, bottom: 0 };
+            for (let index = 0; index < read.length; index += 4) {
+              const [r, g, b] = read.slice(index, index + 3),
+                x = (index / 4) % row,
+                y = Math.floor(index / 4 / row);
+              if (g < 5 && b < 5 && r > 250) {
+                found.red++;
+                found.left = Math.min(found.left, x);
+                found.top = Math.min(found.top, y);
+                found.right = Math.max(found.right, x);
+                found.bottom = Math.max(found.bottom, y);
+              } else if (r < 5 && b < 5 && g > 250) found.green++;
+              else if (r < 5 && g < 5 && b > 250) found.blue++;
+            }
+            return found;
+          });
+        await deadline(Promise.all([plain.ready, lined.ready]), 'lined');
+        data.plain = await colours(190);
+        data.lined = await colours(260);
+        data.linedDrawn = { width: lined.width, height: lined.height };
+        lined.text = 'Changed';
+        await deadline(lined.ready, 'lined words');
+        lined.color = 0x000000;
+        await deadline(lined.ready, 'lined colour');
+        data.linedChanged = await colours(260);
+        lined.stroke = 0;
+        lined.shadow = undefined;
+        await deadline(lined.ready, 'lined no more');
+        data.linedNoMore = await colours(260);
 
         // A panel hidden by `visible` and one by `alpha`: their words are drawn while hidden, and show on the frame the
         // panel is shown.
@@ -263,6 +312,18 @@ try {
       near(data.fitFirst.width, 200, 'a fitted text');
       assert.ok(data.fitFirst.inside > 0, 'a fitted text shows');
       assert.equal(data.fitFirst.outside, 0, 'a fitted text stays in its box');
+      near(data.linedMade.width, data.linedDrawn.width, 'outlined width made and drawn');
+      near(data.linedMade.height, data.linedDrawn.height, 'outlined height made and drawn');
+      assert.ok(data.plain.red > 0 && data.plain.blue === 0 && data.plain.green === 0, JSON.stringify(data.plain));
+      assert.ok(data.lined.blue > 0 && data.lined.green > 0, 'an outline and a shadow show');
+      for (const side of ['left', 'top', 'right', 'bottom'])
+        assert.ok(
+          Math.abs(data.lined[side] - data.plain[side]) <= 1,
+          side + ' of letters with an outline and a shadow'
+        );
+      assert.ok(data.linedChanged.blue > 0 && data.linedChanged.green > 0, 'they stay with new words and a new colour');
+      assert.equal(data.linedChanged.red, 0);
+      assert.deepEqual([data.linedNoMore.blue, data.linedNoMore.green], [0, 0], 'they go when they are taken away');
       for (const key of ['visible', 'alpha']) {
         assert.equal(data[key].ready, 'drawn', key + ': a hidden text is drawn');
         assert.equal(data[key].before, 0, key + ': nothing shows while hidden');
