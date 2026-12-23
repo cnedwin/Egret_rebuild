@@ -544,13 +544,9 @@
     }
 
     function clientToStageCoords(clientX, clientY) {
-      const ctrl = window.__wingController;
-      const canvas = ctrl?.runtime?.rawGame?.canvas;
-      if (!ctrl || !canvas) return { x: 480, y: 270, cRect: { left: 0, top: 0, width: 960, height: 540 } };
-      const cRect = canvas.getBoundingClientRect();
-      const sx = ((clientX - cRect.left) / Math.max(1, cRect.width)) * ctrl.runtime.designWidth;
-      const sy = ((clientY - cRect.top) / Math.max(1, cRect.height)) * ctrl.runtime.designHeight;
-      return { x: sx, y: sy, cRect };
+      const at = window.__wingController?.stageOnPage();
+      if (!at) return { x: 480, y: 270 };
+      return { x: (clientX - at.rect.left) / at.scaleX, y: (clientY - at.rect.top) / at.scaleY };
     }
 
     function renderReticles() {
@@ -581,10 +577,13 @@
       const drawBox = (b, locked) => {
         const el = document.createElement('div');
         el.className = 'reticle' + (locked ? ' locked' : '');
-        el.style.left = `${cRect.left + b.left}px`;
-        el.style.top = `${cRect.top + b.top}px`;
-        el.style.width = `${Math.max(24, b.width)}px`;
-        el.style.height = `${Math.max(24, b.height)}px`;
+        // Around a small object, but never too small to see.
+        const width = Math.max(24, b.width);
+        const height = Math.max(24, b.height);
+        el.style.left = `${cRect.left + b.left - (width - b.width) / 2}px`;
+        el.style.top = `${cRect.top + b.top - (height - b.height) / 2}px`;
+        el.style.width = `${width}px`;
+        el.style.height = `${height}px`;
 
         const tag = document.createElement('div');
         tag.className = 'reticle-tag';
@@ -642,16 +641,7 @@
     }
 
     function pickAt(clientX, clientY) {
-      const ctrl = window.__wingController;
-      if (!ctrl || !ctrl.runtime.rawGame?.canvas) return null;
-      const cRect = ctrl.runtime.rawGame.canvas.getBoundingClientRect();
-      const x = clientX - cRect.left;
-      const y = clientY - cRect.top;
-      const boxes = ctrl.getEntityScreenBoxes().filter(b => b.role !== 'backdrop');
-      const hits = boxes.filter(b => x >= b.left - 8 && x <= b.left + b.width + 8 && y >= b.top - 8 && y <= b.top + b.height + 8);
-      if (!hits.length) return null;
-      hits.sort((a, b) => (a.width * a.height) - (b.width * b.height));
-      return hits[0];
+      return window.__wingController?.pickEntity(clientX, clientY) ?? null;
     }
 
     // Marks the creator draws on the paused stage: strokes, and numbered pins the workbench writes a note for. Points
@@ -737,19 +727,17 @@
       if (rect && marks.length) paintMarks(ctx, rect.left * dpr, rect.top * dpr, rect.width * dpr, rect.height * dpr, dpr);
     }
 
-    /** Tells the workbench how many strokes there are and where each pin stands, in stage design coordinates. */
+    /** Tells the workbench how many strokes there are and where each pin stands, in the game's units. */
     function reportMarks() {
-      const ctrl = window.__wingController;
-      const designWidth = ctrl?.runtime?.designWidth || 960;
-      const designHeight = ctrl?.runtime?.designHeight || 540;
+      const screen = window.__wingController?.stageOnPage()?.screen ?? { x: 0, y: 0, width: 960, height: 540 };
       let n = 0;
       const pins = marks
         .filter(mark => mark.kind === 'pin')
         .map(mark => ({
           id: mark.id,
           n: ++n,
-          x: Math.round(mark.fx * designWidth),
-          y: Math.round(mark.fy * designHeight),
+          x: Math.round(screen.x + mark.fx * screen.width),
+          y: Math.round(screen.y + mark.fy * screen.height),
           entity: mark.entity
         }));
       window.parent.postMessage({
@@ -868,8 +856,8 @@
         dragState = {
           mode: 'move',
           id: hit.id,
-          offsetStageX: (hit.props?.x ?? x) - x,
-          offsetStageY: (hit.props?.y ?? y) - y,
+          offsetStageX: hit.stageX - x,
+          offsetStageY: hit.stageY - y,
           moved: false
         };
         inspectLayer.classList.add('dragging');
@@ -1192,8 +1180,9 @@
       } else if (msg.type === 'spawn-prop-center') {
         ctrl.setPaused(true);
         inspectLayer.classList.add('active');
-        const jitterX = ctrl.runtime.designWidth * 0.5 + (Math.random() * 140 - 70);
-        const jitterY = ctrl.runtime.designHeight * 0.52 + (Math.random() * 90 - 45);
+        const { width = 960, height = 540 } = ctrl.stageOnPage()?.screen ?? {};
+        const jitterX = width * 0.5 + (Math.random() * 140 - 70);
+        const jitterY = height * 0.52 + (Math.random() * 90 - 45);
         const added = ctrl.addLevelProp(msg.kind || 'bumper', jitterX, jitterY);
         if (added?.prop) {
           lockedEntityId = added.prop.id;

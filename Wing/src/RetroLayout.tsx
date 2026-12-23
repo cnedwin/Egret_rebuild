@@ -21,10 +21,13 @@ import {
   type Source,
   moveBy,
   newWidget,
+  overrideKey,
   patchLayout,
   sceneKey,
+  screenOf,
   startHistory,
   widgetName,
+  withEdit,
   type Box,
   type Frame,
   type Layout,
@@ -49,6 +52,17 @@ type Props = EditorProps & {
   onOpenSource: (path: string, line: number, code?: string) => void;
 };
 const devices = ['390×844', '360×640', '768×1024', '844×390', '1280×720', '1920×1080'];
+
+/** Lines eight units apart, from the design's corner. */
+function ruled(frame: Frame) {
+  const { x, y, width, height } = screenOf(frame);
+  const across = frame.rect.width / width,
+    down = frame.rect.height / height;
+  return {
+    backgroundSize: 8 * across + 'px ' + 8 * down + 'px',
+    backgroundPosition: -x * across + 'px ' + -y * down + 'px'
+  };
+}
 
 export function RetroLayout({
   memory,
@@ -116,6 +130,7 @@ export function RetroLayout({
   const frame =
     raw &&
     (!device ? raw : { ...raw, rect: projectRect(raw.rect), boxes: raw.boxes.map(b => ({ ...b, ...projectRect(b) })) });
+  const shown = frame ? screenOf(frame) : size;
   const masks = sets[scene || ''] ?? {};
   function setMask(ids: string[], changes: LayerFlag) {
     const next = { ...masks };
@@ -130,14 +145,14 @@ export function RetroLayout({
     .map(b => {
       if (!b.editable || b.isSpawnedProp || b.isUiWidget) return b;
       const patch = draft.overrides?.[sceneKey(scene, b.id)] ?? draft.overrides?.[b.id];
-      return patch && patch.signature === b.signature ? { ...b, props: { ...b.props, ...patch } } : b;
+      return patch && patch.signature === b.signature ? withEdit(b, patch) : b;
     });
   const widgets = draft.uiWidgets ?? [];
   const visible = widgets.filter(item => !item.sceneId || !scene || item.sceneId === scene);
   const item = visible.find(widget => widget.id === selected);
   const box = boxes.find(b => b.id === selected);
   const editable = !!item || !!(box?.editable && !box.isUiWidget && !box.isSpawnedProp);
-  const key = sceneKey(scene, selected);
+  const key = overrideKey(draft, scene, selected, box);
   const locked = busy || playing || !frame || switching;
   const link = selected ? sourceLink(files, item, box) : undefined;
   const name = item ? widgetName(item.kind) : box?.label || box?.id;
@@ -262,18 +277,18 @@ export function RetroLayout({
   }
   function patch(values: Partial<Widget> & Override) {
     if (!editable || blocked(selected) || locked) return;
-    commit(patchLayout(history.draft, size, scene, selected, values, box));
+    commit(patchLayout(history.draft, shown, scene, selected, values, box));
   }
   function add(kind: string, point?: Position) {
     if (locked || !components.some(c => c.kind === kind)) return;
-    const entry = newWidget(kind, size, scene, point);
+    const entry = newWidget(kind, shown, scene, point);
     commit({ ...draft, uiWidgets: [...widgets, entry] });
     select(entry.id);
     filter('');
   }
   function reuse(source: Widget, clicked?: Box) {
     if (locked) return;
-    const copy = placeCopy(source, widgets, size, scene, clicked);
+    const copy = placeCopy(source, widgets, shown, scene, clicked);
     commit({ ...draft, uiWidgets: [...widgets, copy] });
     select(copy.id);
     filter('');
@@ -431,15 +446,16 @@ export function RetroLayout({
     const dx = event.clientX - action.start.x,
       dy = event.clientY - action.start.y;
     const { box: target, frame: start } = action;
+    const screen = screenOf(start);
     const w = history.draft.uiWidgets?.find(entry => entry.id === target.id);
     const values =
       action.resize && w
         ? {
             width: Math.round(
-              (w.width ?? target.width / scale) + (dx * 2 * size.width) / start.rect.width / (w.scale || 1)
+              (w.width ?? target.width / scale) + (dx * 2 * screen.width) / start.rect.width / (w.scale || 1)
             ),
             height: Math.round(
-              (w.height ?? target.height / scale) + (dy * 2 * size.height) / start.rect.height / (w.scale || 1)
+              (w.height ?? target.height / scale) + (dy * 2 * screen.height) / start.rect.height / (w.scale || 1)
             )
           }
         : moveBy(
@@ -449,7 +465,7 @@ export function RetroLayout({
             Math.max(-target.top, Math.min(dy, start.rect.height - target.top - target.height)),
             snap
           );
-    action.next = patchLayout(history.draft, size, scene, target.id, values, target);
+    action.next = patchLayout(history.draft, screen, scene, target.id, values, target);
     show(action.next);
   }
   function finish(event: React.PointerEvent, cancel = false) {
@@ -591,11 +607,7 @@ export function RetroLayout({
             {!playing && frame && (
               <div
                 className={'rw-overlay' + (snap ? ' snap' : '')}
-                style={{
-                  ...frame.rect,
-                  backgroundSize:
-                    (frame.rect.width * 8) / size.width + 'px ' + (frame.rect.height * 8) / size.height + 'px'
-                }}
+                style={{ ...frame.rect, ...ruled(frame) }}
                 ref={overlay}
                 onPointerDown={() => {
                   if (!drag.current) select('');
@@ -610,9 +622,10 @@ export function RetroLayout({
                 onDrop={e => {
                   e.preventDefault();
                   const rect = e.currentTarget.getBoundingClientRect();
+                  const screen = screenOf(frame);
                   add(e.dataTransfer.getData(transferKey), {
-                    x: ((e.clientX - rect.left) * size.width) / rect.width,
-                    y: ((e.clientY - rect.top) * size.height) / rect.height
+                    x: screen.x + ((e.clientX - rect.left) * screen.width) / rect.width,
+                    y: screen.y + ((e.clientY - rect.top) * screen.height) / rect.height
                   });
                 }}
               >

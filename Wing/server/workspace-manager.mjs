@@ -889,9 +889,6 @@ export class WorkspaceManager {
         updatedAt: now
       };
       writeJsonAtomic(metaPath, meta);
-      if (!fs.existsSync(path.join(resolved, 'tuning.json'))) {
-        writeJsonAtomic(path.join(resolved, 'tuning.json'), { parameters: [] });
-      }
       if (!fs.existsSync(path.join(resolved, 'slots.json'))) {
         writeJsonAtomic(path.join(resolved, 'slots.json'), { slots: [] });
       }
@@ -902,6 +899,10 @@ export class WorkspaceManager {
           { keepPrevious: false }
         );
       }
+    }
+    // Every edit writes the sliders of the game beside its code. One made elsewhere begins with none.
+    if (!fs.existsSync(path.join(resolved, 'tuning.json'))) {
+      writeJsonAtomic(path.join(resolved, 'tuning.json'), { parameters: [] });
     }
 
     if (typeof onScaffoldModular === 'function') {

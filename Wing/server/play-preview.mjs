@@ -962,7 +962,7 @@ export async function startPreview({
           modulePath && (file === 'game.mjs' || parts[0] === 'src' || importsModule(moduleRoot, file, edit?.files));
         const asset =
           parts[0] === 'assets' &&
-          /\.(?:atlas|json|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
+          /\.(?:atlas|fnt|json|txt|xml|svg|png|jpe?g|gif|webp|avif|glb|gltf|bin|mp3|wav|ogg|m4a|mp4|webm)$/i.test(file);
         if (dir && (gameModule || asset)) {
           const target = modulePath || projectFile(dir, file);
           if (target && gameModule) {

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing keeps the entry of a game in modules after an error on the stage",
+    "body": "After an error on the stage, Wing's automatic repair wrote one of its built-in games to `game.mjs`. In a game whose code lies under `src/`, that file only starts `src/main.ts`, so another game took its place on the stage although its code was untouched. Wing now leaves such a game as it is and shows the error, which the same card hands to the AI. A game already replaced this way is back once `game.mjs` holds the one line `import './src/main.ts';` again."
+  },
+  "zh": {
+    "title": "舞台报错后，Wing 保留模块化游戏的入口",
+    "body": "舞台报错后，Wing 的自动修复会把一款内置游戏写进 `game.mjs`。代码放在 `src/` 里的游戏，这个文件只负责启动 `src/main.ts`，所以代码虽然没动，舞台上却换成了另一款游戏。现在 Wing 不改动这类游戏，只显示报错，可以在同一张卡片上交给 AI 处理。已经被替换的游戏，把 `game.mjs` 改回一行 `import './src/main.ts';` 即可恢复。"
+  }
+}
