@@ -269,6 +269,8 @@ export async function createWingPorts(
   { width, height, assets, ranges }
 ) {
   const host = hostPorts.host;
+  // The stage is the design, unless the game has the whole surface of its player.
+  const stage = hostPorts.canvas ?? { width, height };
   const paths = new Map(Object.entries(assets));
   // Only the compiler's private part table can name an additional native text asset.
   const bonesTextParts = new Map(Object.entries(boot.bonesTextParts ?? {}).map(([file, parts]) => [file, [...parts]]));
@@ -466,8 +468,12 @@ export async function createWingPorts(
     __WING_INLINE_BOOT__: boot,
     __WING_STANDALONE_EGRET__: true,
     Egret: kit,
-    innerWidth: width,
-    innerHeight: height,
+    get innerWidth() {
+      return stage.width;
+    },
+    get innerHeight() {
+      return stage.height;
+    },
     devicePixelRatio: 1,
     document,
     navigator,
@@ -479,10 +485,10 @@ export async function createWingPorts(
     Audio,
     Image,
     ImageData,
-    // The native player exposes a fixed design rectangle and touch input, or
-    // a mouse on a desktop host. Rotating its physical display does not
-    // change this logical viewport.
+    // The native player exposes the stage of the game and touch input, or a
+    // mouse on a desktop host. A window is as large as the stage.
     matchMedia(query) {
+      const { width, height } = stage;
       const media = String(query);
       const matches = media
         .toLowerCase()

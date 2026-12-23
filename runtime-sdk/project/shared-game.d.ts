@@ -4,9 +4,9 @@
 // exporter resolves this host-independent game entry during bundling.
 declare module '@egret/native-game' {
   import type { PlayerGame, PlayerServices } from '@egret/android-player-project';
-  import type { PortableGame, PortableHost, PortablePage } from '@egret/android-player-portable';
+  import type { NativeViewport, PortableGame, PortableHost, PortablePage } from '@egret/android-player-portable';
   import type { createPlayerNetwork } from '@egret/native-player-network';
-  import type { createNativeUiHost } from '@egret/native-ui-host';
+  import type { createNativeUiHost, NativeUiScreen } from '@egret/native-ui-host';
   import type { ImageData2D } from '@egret/engine';
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
@@ -86,9 +86,13 @@ declare module '@egret/native-game' {
       readonly views?:ReturnType<typeof createNativeUiHost>["game"];
       readonly staticLayers?: NativeStaticLayers;
       readonly network?: ReturnType<typeof createPlayerNetwork>;
+      /** Gives the frames and the native views another stage, of up to 4096 units a side: before the game opens, or in its `resize`. */
+      readonly resizeStage: (screen: NativeUiScreen) => void;
     };
 
   export interface SharedGameInstance extends PlayerGame {
+    /** Told of a new measure of the surface, on a host that has `viewport`. The game lays out its stage for it with `resizeStage`. */
+    resize?(viewport: NativeViewport): void;
     /** Required when the definition declares world3d; the current scene and camera remain game-owned. */
     world3D?(): SharedWorldView;
     /** Native texture sources from game-owned model assets. Keep the immutable snapshot stable until ownership changes. */

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/native-fit.json",
+      "originRole": "First-party Bilingual release note for the stage of native Wing games. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/project/wing-viewport.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

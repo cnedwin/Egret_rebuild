@@ -40,8 +40,11 @@ import {wingVectors} from './wing-vector.mjs';
 // The sessions are the player's own. Every other name of theirs is one that a game may import.
 const {createPlaySession,createPlay3DSession,...helpers} = sessions;
 
+// The ways of `fit` in which a stage fills its window, and the most units that a player's stage has along a side.
+const FILLS = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'], LONGEST = 4096;
+
 // A single logical surface. Client coordinates have already been projected into
-// the design by the native player, including the platform's safe-area fit.
+// the stage by the native player, including the platform's safe-area fit.
 // A host's pointer is a finger unless it says the player has a mouse.
 function inputSurface(width, height, ports, pointer = 'touch') {
   const listeners = new Map(), contacts = new Map();
@@ -106,6 +109,10 @@ function inputSurface(width, height, ports, pointer = 'touch') {
   }
   return {
     surface, input, key,
+    resizeSurface(next) {
+      ({width,height} = next);
+      Object.assign(surface,{width,height,clientWidth:width,clientHeight:height});
+    },
     pause() {
       for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
       emit('blur');
@@ -156,17 +163,17 @@ function framePump(services, ports) {
   };
 }
 
-async function run(host, services, {width,height,mode,start}, world, frames, {readText,...media}) {
+async function run(host, services, {width,height,mode,background = 0,start}, world, frames, {readText,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
   // mouse's, and hints start in the keyboard's words.
   const desk = host.keyboardAndMouse === true;
-  const {surface,input,key,pause,resume,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
+  const {surface,input,key,pause,resume,resizeSurface,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
   hostPorts.canvas = surface;
   const pump = framePump(services,hostPorts), page = pageFrames();
   const design = {width,height};
-  let active, attachedSun, setupFailure, drawn, requested = false, closed = false;
+  let active, attachedSun, setupFailure, drawn, fitStage, requested = false, closed = false;
   // Native atlas labels rasterize at the host's text density, two unless
   // the host says otherwise. Measure with the same provider synchronously
   // so setup can place text before texture upload.
@@ -183,8 +190,28 @@ async function run(host, services, {width,height,mode,start}, world, frames, {re
     graphemes:services.raster.graphemes,keys:desk,report,
     editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
 
+  /** Where the stage goes: over the whole surface of a player that tells its size, as in a page, and else as it was designed. */
+  function planStage({fit, portrait, insets}) {
+    const box = host.viewport?.current;
+    if (box === undefined) return planScreen({box:design, design, insets});
+    // A package in which one of these ways is written has the whole surface, without bars. A game that asks for bars all
+    // the same has more of its stage at the edges instead.
+    return planScreen({box, design, portrait, fit:FILLS.includes(fit) ? fit : 'expand', insets:insets ?? box.insets,
+      uiScale:{min:Math.max(box.width, box.height) / LONGEST}});
+  }
+
   async function startFlat(options) {
-    const screen = planScreen({box:design, design, insets:options.insets});
+    let screen;
+    fitStage = () => {
+      screen = planStage(options);
+      if (host.viewport === undefined) return;
+      resizeSurface(screen);
+      world?.resize(screen);
+      services.resizeStage(screen);
+    };
+    fitStage();
+    frames.begin(services.engine.captureSharedFrame({...services.views.frame, ...(spatial ? {clearAlpha:0} :
+      {clearColor:options.background ?? background, outputAlpha:'opaque'})}));
     frames.onWarning = options.onWarning;
     if (options.blendSpace !== 'linear') frames.blend = wingBlend();
     const game = {
@@ -193,7 +220,8 @@ async function run(host, services, {width,height,mode,start}, world, frames, {re
       createGlyphFont:options=>wingGlyphFont(services,media,options),
       // Play text and its asynchronous atlas display must retire together.
       // The native UI scope closes on host abort, before project teardown.
-      engine:services.engine, scope:services.views.scope, stage:services.engine.stage, frame:design, screen,
+      engine:services.engine, scope:services.views.scope, stage:services.engine.stage,
+      get frame(){return services.views.frame;}, get screen(){return screen;},
       toStage(x,y){return {x,y};},
       dispose
     };
@@ -271,6 +299,10 @@ async function run(host, services, {width,height,mode,start}, world, frames, {re
       input, ...(desk && {key,typing:textInputs.key}),
       pause(){pump.reset(); textInputs.pause(); pause();},
       resume(){pump.reset(); drawn = undefined; resume();},
+      ...(host.viewport !== undefined && {resize() {
+        fitStage();
+        hostPorts.events?.emit('resize');
+      }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
         pump.update(now);
@@ -322,6 +354,7 @@ export async function openWingGame(host, project, options = {}) {
     ...options, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
-  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},
+  return Object.freeze({...game,get width(){return game.width;},get height(){return game.height;},
+    get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},
     capture:tick=>frames.draw(tick,()=>compact(frames.blend(game.capture(tick))))});
 }

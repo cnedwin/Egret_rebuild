@@ -328,6 +328,8 @@ export function wingFrames(services, {publish, currentPages, report}) {
     /** Makes the draws of a frame look as they do where the game mixes colours. */
     blend:frame => frame,
     usage,
+    /** What is shown before the game has drawn anything: the empty stage. */
+    begin(empty) { result = empty; },
     /**
      * The frame that `capture` gives for a tick, made for the player. Where it holds too much, the last one stays, as in
      * a page.
@@ -339,11 +341,12 @@ export function wingFrames(services, {publish, currentPages, report}) {
         told.clear();
       } catch (cause) {
         const code = cause?.code;
-        if (result === undefined || TOO_MUCH[code] === undefined) throw cause;
+        if (TOO_MUCH[code] === undefined) throw cause;
         look();
-        // A frame that shows a picture which has gone since leaves no more than its background.
-        if (!result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source)))
-          result = {...result, materials:[], commands:[], geometries:[], regions:[], pages:[]};
+        const {width, height} = services.views.frame;
+        // A frame of another stage, or that shows a picture which has gone since, leaves no more than its background.
+        if (width !== result.width || height !== result.height || !result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source)))
+          result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};
         refusedFrames++;
         if (!told.has(code)) {
           told.add(code);

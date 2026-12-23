@@ -145,6 +145,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
     textResult, hostResult,
     ...(portableCapture && {
       capture,
+      stage:() => frameOptions,
       // The layer owner may borrow the real page table while setup is awaiting GPU acknowledgement.
       layerPages(){if(stopped||!engine)throw Error('Project unavailable');return pageSnapshot??=Object.freeze([...resident.values()].map(entry=>entry.page));},
       currentPages() {
@@ -189,6 +190,13 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
                 throw RangeError('Invalid Play background');
               playOwnsClock = true;
               frameOptions = Object.freeze({...frameOptions,clearColor});
+            },
+            // The stage of a game that fills whatever surface its player has. The frames are of this size from here on.
+            resizeStage({width, height}) {
+              if (stopped) throw Error('Project closed');
+              if (![width,height].every(side => Number.isInteger(side) && side > 0 && side <= 4096))
+                throw RangeError('Invalid stage dimensions');
+              frameOptions = Object.freeze({...frameOptions,width,height});
             }}),
             publishTransientPage(image) {
               // App-declared classic image pages occupy 1..223. Dynamic PNG and text share the remaining slots.

@@ -704,6 +704,24 @@ test('retained project pages coexist with the opt-in view partition and capabili
   }finally{await game.close();}
 });
 
+test('a game that fills its surface gives its frames another stage, before it opens and when the surface changes', async () => {
+  const told = [], safe = {x:0,y:0,width:1,height:1};
+  const game = await openSharedGame(defineSharedGame({width:32,height:16,requires:['ui'],create({resizeStage}) {
+    resizeStage({width:48,height:16,scale:1,safe});
+    assert.throws(()=>resizeStage({width:48,height:4097,scale:1,safe}),/stage dimensions/);
+    return {resize(viewport){told.push(viewport.revision);resizeStage({width:20,height:40,scale:1,safe});}};
+  }}),host(),{capabilities:['ui']});
+  const sizes = tick => { const {width,height} = game.capture(tick); return [width,height,game.width,game.height]; };
+  assert.deepEqual(sizes(0),[48,16,48,16]);
+  game.resize({revision:2});
+  assert.deepEqual([sizes(1),told],[[20,40,20,40],[2]]);
+  await game.close();
+  assert.throws(()=>game.resize({revision:3}),/closed/);
+  const fixed = await openSharedGame(defineSharedGame({width:32,height:16,requires:['ui'],create(){return {};}}),host(),{capabilities:['ui']});
+  assert.deepEqual([fixed.width,fixed.height,fixed.resize],[32,16,undefined]);
+  await fixed.close();
+});
+
 test('a game takes keys only on a host with a keyboard and a mouse, and may keep its own member named key', async () => {
   const pressed = [];
   const open = (extras, member) => openSharedGame(defineSharedGame({width:8,height:8,requires:['ui'], create() {

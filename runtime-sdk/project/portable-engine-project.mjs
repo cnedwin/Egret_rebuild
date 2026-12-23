@@ -41,9 +41,8 @@ export async function openEngineProject(definition, host, {
     host.signal.throwIfAborted();
     opened = true;
     const started = clock();
-    const width = definition.width, height = definition.height;
     return {
-      width, height,...(definition.blendSpace==="srgb"&&{blendSpace:"srgb"}), pages: project.currentPages(), currentPages: project.currentPages,
+      get width(){return project.stage().width;}, get height(){return project.stage().height;},...(definition.blendSpace==="srgb"&&{blendSpace:"srgb"}), pages: project.currentPages(), currentPages: project.currentPages,
       capture: () => project.capture(Math.max(0, clock() - started)),
       input: project.input, pause: project.pause, resume: project.resume,
       async close() {

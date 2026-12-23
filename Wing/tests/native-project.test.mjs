@@ -165,6 +165,26 @@ test('a bare name that a page would find on its window is read from the window o
   assert.doesNotMatch(await packaged(['declare const platform: any;', 'platform.login();']), /window\.platform/);
 });
 
+test('a game that fills its window asks for the whole surface of a player that tells its size', async t => {
+  const { options, put } = sample(t);
+  const asked = async (target, fit) => {
+    put(
+      'src/main.ts',
+      `import {wingPlay} from '@egret/wing/runtime';await wingPlay({width:320,height:400,${fit}setup(){}});`
+    );
+    const { entries } = await nativeProject(options, target);
+    return [
+      JSON.parse(entries['project.json']).dynamicViewport,
+      String(entries['main.mjs']).includes('dynamicViewport:true')
+    ];
+  };
+  for (const fit of ["fit:'fixedWidth',", "fit:innerWidth>700?'expand':'contain',"])
+    assert.deepEqual(await asked('android', fit), [true, true], fit);
+  for (const fit of ['', "fit:'contain',"]) assert.deepEqual(await asked('android', fit), [undefined, false], fit);
+  for (const target of ['ios', 'harmonyos', 'pc'])
+    assert.deepEqual(await asked(target, "fit:'fixedWidth',"), [undefined, false], target);
+});
+
 test('a legacy entry stays native and a missing slot or link never falls back to HTML', async t => {
   const { options, dir, put } = sample(t);
   fs.rmSync(path.join(dir, 'src'), { recursive: true });

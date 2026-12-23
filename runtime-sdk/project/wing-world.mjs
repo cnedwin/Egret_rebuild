@@ -1427,6 +1427,10 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       renderer.canvas = canvas;
       return {ready:Promise.resolve(app)};
     },
+    resize(stage) {
+      ({width,height} = stage);
+      if (view) view.camera.aspect = width / height;
+    },
     worldPages() {
       return borrowed(set => {
         images.prepare(view.scene,set);

@@ -167,18 +167,40 @@ const windowNames =
   'self, addEventListener, removeEventListener, dispatchEvent, innerWidth, innerHeight, devicePixelRatio';
 const languageNames = new Set(runInNewContext('Object.getOwnPropertyNames(globalThis)'));
 
+function* nodesOf(source) {
+  const pending = [parse(source, { sourceType: 'module', ecmaVersion: 'latest' })];
+  while (pending.length) {
+    const node = pending.pop();
+    yield node;
+    for (const value of Object.values(node))
+      for (const child of Array.isArray(value) ? value : [value])
+        if (typeof child?.type === 'string') pending.push(child);
+  }
+}
+const nameOf = ({ computed, property, key = property }) => (computed ? key.value : (key.name ?? key.value));
+
+// Whether a `fit` that fills its window is written in the game, as in the options of `wingPlay`.
+function fillsWindow(source) {
+  const fills = /(["'`])(?:expand|fixed(?:Width|Height|Narrow|Wide))\1/;
+  for (const node of nodesOf(source))
+    if (
+      node.type === 'Property' &&
+      nameOf(node) === 'fit' &&
+      fills.test(source.slice(node.value.start, node.value.end))
+    )
+      return true;
+  return false;
+}
+
 /**
  * In a page, what is on `window` is there under its bare name as well, what the game itself puts there included. Here
  * `window` is a value of the scope that the game runs in, so such a bare name is read from it.
  */
 function readFromWindow(source) {
   const isWindow = node => node?.type === 'Identifier' && (node.name === 'window' || node.name === 'globalThis');
-  const nameOf = ({ computed, property, key = property }) => (computed ? key.value : (key.name ?? key.value));
   const names = new Set(windowNames.split(', ')),
-    used = new Set(),
-    pending = [parse(source, { sourceType: 'module', ecmaVersion: 'latest' })];
-  while (pending.length) {
-    const node = pending.pop();
+    used = new Set();
+  for (const node of nodesOf(source)) {
     if (node.type === 'Identifier') used.add(node.name);
     else if (node.type === 'AssignmentExpression' && isWindow(node.left.object)) names.add(nameOf(node.left));
     else if (node.type === 'CallExpression' && node.callee.object?.name === 'Object' && isWindow(node.arguments[0])) {
@@ -187,9 +209,6 @@ function readFromWindow(source) {
       if (nameOf(node.callee) === 'assign')
         for (const { type, ...entry } of what?.properties ?? []) if (type === 'Property') names.add(nameOf(entry));
     }
-    for (const value of Object.values(node))
-      for (const child of Array.isArray(value) ? value : [value])
-        if (typeof child?.type === 'string') pending.push(child);
   }
   const given = new Set([...portNames.split(', '), ...languageNames]);
   const bare = [...names].filter(name => used.has(name) && !given.has(name));
@@ -238,7 +257,9 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
       if (!modules.includes(name)) modules.push(name);
   }
   validateMetadata(dir);
-  const { wingCapabilities } = await import(pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href);
+  const { surfacePlayers = [], wingCapabilities } = await import(
+    pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href
+  );
   const entry = publicModule(dir, 'src/main.ts') || publicModule(dir, 'game.mjs');
   if (!entry) throw new Error('原生打包需要 src/main.ts 或 game.mjs 游戏入口。');
   if (projectUsesSpine(dir)) throw new Error('含 Spine 插件的 Wing 项目请提供原生骨骼入口。');
@@ -288,6 +309,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true })
   );
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
+  // Any other player shows the design, with bars where its surface has another shape.
+  const dynamicViewport = surfacePlayers.includes(target) && fillsWindow(code);
   entries['project.json'] = json({
     name,
     width,
@@ -297,6 +320,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     script: 'main.mjs',
     portableEntry: 'game.mjs',
     ...(requiredV8Features.length && { requiredV8Features }),
+    ...(dynamicViewport && { dynamicViewport }),
     pages: [],
     assets: assetNames,
     ...(target === 'ios' && mode === '3d' && { nativeModels }),
@@ -316,6 +340,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
         width +
         ',height:' +
         height +
+        (dynamicViewport ? ',dynamicViewport:true' : '') +
         ',openGame:host=>openGame(host,{state:value=>globalThis.EgretNativePlayer.state(JSON.stringify(value))})});',
       ''
     ].join('\n')

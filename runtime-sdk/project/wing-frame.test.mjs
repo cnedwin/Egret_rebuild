@@ -136,7 +136,7 @@ test('a page of the player is given back by a picture that is not drawn any more
   const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
   const pages = new Set(), list = () => {table = [...pages].map(source=>({source,width:source.width,height:source.height}));};
   let table = [];
-  const frames = wingFrames({scope},{report(){},currentPages:()=>table,publish(source){
+  const frame = {width:1,height:1}, frames = wingFrames({scope,views:{frame}},{report(){},currentPages:()=>table,publish(source){
     if (pages.size===3) return undefined;
     pages.add(source);list();
     return {release(){pages.delete(source);list();}};
@@ -144,16 +144,19 @@ test('a page of the player is given back by a picture that is not drawn any more
   const [a,b,c,d] = Array.from({length:4},()=>chart(1,1)), told = [];
   frames.onWarning = ({code,message,usage,cause}) => told.push([code,message,usage.refusedFrames,cause.cause.message]);
   let tick = 0;
-  const draw = (...sources) => frames.draw(++tick,()=>({materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))}));
-  assert.throws(()=>draw(a,b,c,d),{code:'FRAME_IMAGE_BUDGET'});
+  const showing = (...sources) => ({...frame,materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))});
+  const draw = (...sources) => frames.draw(++tick,()=>showing(...sources));
+  frames.begin(showing());
+  assert.deepEqual(draw(a,b,c,d),showing());
+  told.pop();
   draw(a,b,c);
   draw(a,c);
   draw(a,c,d);
   assert.deepEqual([a,b,c,d].map(source=>pages.has(source)),[true,false,true,true]);
-  // There is no frame to stay with as the game begins. Later there is, and the game goes on behind it.
+  // The last frame stays, and the game goes on behind it.
   assert.deepEqual(draw(a,b,c,d).pages.map(({source})=>source),[a,c,d]);
-  assert.equal(frames.usage().refusedFrames,1);
-  assert.match(told.shift().join(),/^FRAME_IMAGE_BUDGET,A frame held more images than a frame may, .* until one fits\.,1,This frame shows more pictures than a native player holds/);
+  assert.equal(frames.usage().refusedFrames,2);
+  assert.match(told.shift().join(),/^FRAME_IMAGE_BUDGET,A frame held more images than a frame may, .* until one fits\.,2,This frame shows more pictures than a native player holds/);
   assert.equal(told.length,0);
   scope.dispose();
   assert.equal(pages.size,0);
