@@ -326,8 +326,18 @@ export function comparePictures(oldFile, newFile, out) {
 }
 
 /** `same`: no more than rounding. `close`: a few edge pixels that take a magnifying glass. Otherwise `different`. */
-export const verdict = ({ largest, visible, sizes }) =>
-  sizes ? 'different' : largest <= ROUNDING ? 'same' : visible <= 0.0005 ? 'close' : 'different';
+/**
+ * While Egret 7 cannot draw, the project's own renderer shows the stage. A right picture then says nothing about
+ * Egret 7, so it is `covered`. A wrong one is wrong for the player all the same.
+ */
+export const verdict = ({ largest, visible, sizes }, covered = false) =>
+  sizes || (largest > ROUNDING && visible > 0.0005)
+    ? 'different'
+    : covered
+      ? 'covered'
+      : largest <= ROUNDING
+        ? 'same'
+        : 'close';
 
 export const firstDifference = (one, other) => {
   let at = 0;
@@ -445,8 +455,7 @@ export async function comparePort(options) {
       const found = other
         ? comparePictures(file, other, path.join(out, `diff-${fileName(label)}.png`))
         : { largest: 255, beyondRounding: 1, visible: 1, sizes: true };
-      // While Egret 7 cannot draw, the project's own renderer shows the stage. Such a picture says nothing about it.
-      return { name: label, status: seven.covered.has(label) ? 'covered' : verdict(found), ...found };
+      return { name: label, status: verdict(found, seven.covered.has(label)), ...found };
     });
     // A game may show the time of day or what a server says. What differs between two classic runs says nothing here.
     if (pictures.some(one => one.status === 'different')) {
@@ -476,7 +485,7 @@ export async function comparePort(options) {
     else if (seven.renderer.covered > 0)
       notes.push(
         `The project's own renderer showed ${seven.renderer.covered} frames that Egret 7 did not draw` +
-          (count('covered') > 0 ? `. Pictures taken then, which do not count: ${count('covered')}.` : '.')
+          (count('covered') > 0 ? `. Pictures taken then, which say nothing about Egret 7: ${count('covered')}.` : '.')
       );
     const changed = changesSince(folder, record);
     if (changed.project.length > 0)
@@ -492,13 +501,15 @@ export async function comparePort(options) {
     const result = {
       schemaVersion: 1,
       status:
-        failed || empty || !drew || count('covered') > 0 || changed.project.length > 0
+        failed || empty || !drew || changed.project.length > 0
           ? 'incomplete'
           : count('different') > 0 || states.length > 0 || sounds || errors.length > 0
             ? 'different'
-            : count('close') > 0
-              ? 'close'
-              : 'same',
+            : count('covered') > 0
+              ? 'incomplete'
+              : count('close') > 0
+                ? 'close'
+                : 'same',
       migrate: record.migrate,
       engine: record.engine.version,
       classicEngine: record.source.engine,

@@ -23,6 +23,12 @@ const COVER_FRAMES = 60;
 /** How often that number is doubled at the most, and after how many good frames it starts anew. */
 const MOST_DOUBLED = 4,
   GOOD_FRAMES = 600;
+/**
+ * A frame with more pictures than the engine takes, as while one scene replaces another, says nothing about the next
+ * one. That is tried at once, then after 1, 3, 7 frames and so on, and after this many good frames from the start.
+ */
+const MOST_CROWDED = 9,
+  ROOMY_FRAMES = 60;
 /** Bytes a frame must gain by an image or drawing that the classic renderer draws instead. */
 const LEAST_GAIN = 256 * 1024;
 
@@ -161,22 +167,30 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         covering = false,
         coverFrames = 0,
         coverStyle,
+        opacity = '',
         failures = 0,
+        crowded = 0,
         good = 0,
         workMs = 0,
         work = 0;
       /**
        * The project's own renderer shows the stage, on its canvas above this one: while Egret 7 loads, on a device
-       * without WebGPU and WebGL 2, after a frame Egret 7 could not draw, and where it would take too long. Input still
-       * reaches the canvas below.
+       * without WebGPU and WebGL 2, after a frame Egret 7 could not draw, and where it would take too long. The canvas
+       * below still takes the input, so it keeps the size of the stage; what it drew last must not shine through.
        */
       const cover = (root, matrix) => {
         const below = this.surface,
           above = this.classic().surface;
+        if (below.width !== this.width) below.width = this.width;
+        if (below.height !== this.height) below.height = this.height;
         if (below.parentNode && above.parentNode !== below.parentNode) below.after(above);
-        if (coverStyle !== below.style.cssText) {
+        if (!covering) opacity = below.style.opacity;
+        if (!covering || coverStyle !== below.style.cssText) {
+          above.style.cssText = below.style.cssText;
+          above.style.opacity = opacity;
+          above.style.pointerEvents = 'none';
+          below.style.opacity = '0';
           coverStyle = below.style.cssText;
-          above.style.cssText = coverStyle + ';pointer-events:none';
         }
         covering = true;
         status.shown = 'classic';
@@ -187,12 +201,20 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         status.shown = 'egret7';
         if (!covering) return;
         covering = false;
+        this.surface.style.opacity = opacity;
         this.classic().surface.remove();
       };
       const giveUpFrame = () => {
         coverFrames = COVER_FRAMES * 2 ** Math.min(failures++, MOST_DOUBLED);
         good = 0;
         cover(...this.$shown);
+      };
+      const leaveOut = () => {
+        coverFrames = 2 ** Math.min(crowded++, MOST_CROWDED) - 1;
+        good = 0;
+        cover(...this.$shown);
+        drawings.rest();
+        pages.sweep();
       };
       /** Walks the stage without drawing it, to see how much of it changes. */
       const look = (root, matrix) => {
@@ -223,6 +245,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
             drawn = true;
             if (missed === undefined) uncover();
             if (++good >= GOOD_FRAMES) failures = 0;
+            if (good >= ROOMY_FRAMES) crowded = 0;
           } else giveUpFrame();
         } catch (cause) {
           if (!isBehind(cause)) throw cause;
@@ -289,14 +312,15 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         try {
           const placing = performance.now(),
             { painted } = pages,
-            made = pages.place(pictures);
+            made = pages.place(pictures),
+            next = pages.crowded(pictures) ? leaveOut : show;
           workMs = status.passMs + performance.now() - placing;
           work = pages.painted - painted;
-          if (made.length === 0) show();
+          if (made.length === 0) next();
           else {
             busy = true;
             ready = Promise.all(made.map(page => page.ready))
-              .then(show)
+              .then(next)
               .catch(cause => {
                 report(cause);
                 giveUpFrame();
@@ -382,7 +406,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
       return this.classic().getPixels(x, y, width, height);
     }
     toDataURL(type, quality) {
-      return this.surface.toDataURL(type, quality);
+      return (status.shown === 'classic' ? this.classic() : this).surface.toDataURL(type, quality);
     }
   }
 

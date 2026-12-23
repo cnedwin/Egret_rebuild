@@ -9,6 +9,8 @@ const FRAME_PAGES = 56;
 const FRAME_BYTES = 56 * 1024 * 1024;
 /** Past this, pages that are almost full are joined as well: the engine draws no frame that reads more. */
 const LAST_BYTES = 62 * 1024 * 1024;
+/** What the pages of one frame may take in the engine. */
+export const MOST_BYTES = 64 * 1024 * 1024;
 const HELD_BYTES = 128 * 1024 * 1024;
 const IDLE_FRAMES = 900;
 /** Pixels of boxes from which on several widths are tried, and how many. */
@@ -237,6 +239,8 @@ export function createPages({ paint, lease, copy, onTrouble }) {
         .sort((a, b) => a.last - b.last);
       for (const { page, last } of idle) if (frame - last > IDLE_FRAMES || held > HELD_BYTES) drop(page);
     },
+    /** Whether pictures that have their places take more pages than the engine draws in one frame. */
+    crowded: pictures => reading(pictures).bytes > MOST_BYTES,
     /** How many pixels were painted so far. */
     get painted() {
       return painted;

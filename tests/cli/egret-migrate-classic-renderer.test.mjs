@@ -328,6 +328,7 @@ test('pages that hold more than a frame may read are joined, also when they are 
   }
   for (const one of gone) pages.forget(one);
   assert.ok(bytesOf(kept) > 64 * MIB);
+  assert.equal(pages.crowded(kept), true);
   const { painted } = pages;
   await show(kept);
   assert.ok(bytesOf(kept) < 62 * MIB, `${bytesOf(kept) / MIB} MiB`);

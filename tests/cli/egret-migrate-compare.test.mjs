@@ -34,7 +34,10 @@ test('pictures are the same up to rounding, close with a few pixels off, and dif
   const first = write('first', 100, 100);
   const judge = (...more) => {
     const found = comparePictures(first, write('other', ...more), path.join(dir, 'diff.png'));
-    return { ...found, status: verdict(found) };
+    // What the classic renderer showed in place of Egret 7 does not count, unless the player saw something else.
+    const status = verdict(found);
+    assert.equal(verdict(found, true), status === 'different' ? 'different' : 'covered');
+    return { ...found, status };
   };
   assert.deepEqual(judge(100, 100), { largest: 0, beyondRounding: 0, visible: 0, status: 'same' });
   assert.equal(judge(100, 100, [[5, 5, 1, 4]]).status, 'same');
