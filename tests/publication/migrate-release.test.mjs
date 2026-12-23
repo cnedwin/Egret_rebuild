@@ -176,6 +176,61 @@ async function checkConversion(dir, bin, esbuild) {
   }
 }
 
+// Port a small Egret 5 game with the installed package alone: it needs neither esbuild nor a source checkout.
+function checkPort(dir, bin, typescript) {
+  const source = path.join(dir, 'classic-game');
+  const write = (name, data) => {
+    const file = path.join(source, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
+  };
+  const scripts = { initial: ['egret.js', 'egret.web.js'].map(key => 'libs/modules/egret/' + key) };
+  write('egretProperties.json', { engineVersion: '5.3.10', compilerVersion: '5.3.10', modules: [{ name: 'egret' }] });
+  write('tsconfig.json', { compilerOptions: { target: 'es5', outDir: 'bin-debug' }, include: ['src'] });
+  write(
+    'index.html',
+    '<!DOCTYPE html>\n<html><body><div class="egret-player" data-entry-class="Main" data-content-width="320" ' +
+      'data-content-height="480"></div><script>var xhr = new XMLHttpRequest(); xhr.open("GET", "./manifest.json", true); ' +
+      'xhr.onload = function () { egret.runEgret({ renderMode: "webgl" }); }; xhr.send(null);</script></body></html>\n'
+  );
+  write('manifest.json', { ...scripts, game: ['bin-debug/Main.js'] });
+  write('src/Main.ts', 'class Main { public static readonly title: string = "port"; }');
+  write('bin-debug/Main.js', '// compiled before');
+  for (const name of ['egret', 'egret.web'])
+    for (const kind of ['.js', '.min.js']) write('libs/modules/egret/' + name + kind, '// ' + name + kind);
+  const engine = path.join(dir, 'port-engine.mjs');
+  fs.writeFileSync(
+    engine,
+    '/*! Egret engine 7.4.0 */\nexport { createBrowserGame, Mesh2D, createSharedGeometry2D, createSharedMaterial2D, ' +
+      'copyImageData2DPixels };\n'
+  );
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) if (name.startsWith('EGRET_MIGRATE_')) delete env[name];
+  for (const release of [false, true]) {
+    const out = path.join(dir, release ? 'ported-release' : 'ported');
+    const compiler = ['--typescript', typescript ?? path.join(dir, 'no-compiler')];
+    const args = ['port', '--source', source, '--out', out, '--engine', engine, ...compiler];
+    const run = spawnSync(process.execPath, [bin, ...args, ...(release ? ['--release'] : [])], {
+      cwd: dir,
+      env,
+      encoding: 'utf8'
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.status, 'ported');
+    assert.equal(report.migrate, MIGRATE_VERSION);
+    // Without a compiler the scripts of the last classic build are used, and the report says so.
+    assert.equal(
+      report.notes.some(({ code }) => code === 'PORT_COMPILED_SCRIPTS'),
+      !typescript
+    );
+    const carried = path.join(path.dirname(bin), 'classic', release ? 'egret7-classic.min.js' : 'egret7-classic.js');
+    const renderer = fs.readFileSync(path.join(out, 'web', report.renderer.file));
+    assert.equal(sha(renderer), sha(fs.readFileSync(carried)));
+    assert.match(renderer.toString('utf8'), /^\/\/ SPDX-License-Identifier: Apache-2\.0\n/);
+  }
+}
+
 test('source-bound Egret Migrate packages carry unified CLI, Agent skill and subpath bridges', async t => {
   const esbuild = resolveEsbuildModule();
   if (!esbuild) {
@@ -274,6 +329,11 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.ok(guide.includes('--engine-version 7.4.0'));
       }
 
+      checkPort(
+        fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)),
+        bin,
+        process.env.EGRET_MIGRATE_TYPESCRIPT
+      );
       await checkConversion(fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)), bin, esbuild);
       const skillsOut = path.join(temp, 'skills-' + pkg.registry);
       const exportSkill = spawnSync(process.execPath, [bin, 'skill', '--out', skillsOut], { encoding: 'utf8' });

@@ -913,7 +913,7 @@ export function discoverLegacySkins(
   }
 
   if (sources.length > maxSkins) themeFailure(themePath, 'Theme exceeds the supported number of EXML files.');
-  const classes = new Set();
+  const classes = new Map();
   const exmls = sources.map(path => {
     const bytes = read(path).bytes;
     let text;
@@ -925,8 +925,11 @@ export function discoverLegacySkins(
     const compiled = compileExml(text, { path, findings: sink });
     if (compiled.className !== null) {
       if (classes.has(compiled.className))
-        themeFailure(themePath, 'Duplicate EXML class.', { className: compiled.className });
-      classes.add(compiled.className);
+        themeFailure(themePath, 'Duplicate EXML class.', {
+          className: compiled.className,
+          files: [classes.get(compiled.className), path]
+        });
+      classes.set(compiled.className, path);
     }
     return compiled;
   });

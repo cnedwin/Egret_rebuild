@@ -57,9 +57,12 @@ export function readProjectFile(owner, key, maxBytes) {
     }
     identity = fingerprintFile(owner, key);
   } catch (error) {
+    const missing = !fs.existsSync(path.join(owner, key));
     refuse('MIGRATE_INPUT_FILE', 'Missing input or invalid project file identity.', {
       path: key,
-      reason: error.message
+      reason: missing
+        ? 'The project has no such file. Where manifest.json names it, the manifest is older than the project.'
+        : error.message
     });
   }
   if (maxBytes !== undefined && identity.bytes > maxBytes) {

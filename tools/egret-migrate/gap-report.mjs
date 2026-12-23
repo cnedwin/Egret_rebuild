@@ -496,6 +496,8 @@ export function generateGapReport(folder, options = {}) {
       unsupportedApiCount: blockingApiCount,
       adapterNoticeCount: apiIssues.filter(i => i.severity === 'adapter-needed').length
     },
+    scope:
+      'The names, skins and resources of the project were compared with what `convert` takes. Members of objects and what the game does with them were not, and nothing here says that the converted game starts or plays the same. `egret-migrate port` moves the project without rewriting it, and `egret-migrate compare` checks that it looks the same.',
     recommendedConvertFlags: recommendedFlags,
     adapters,
     discoveredBones,

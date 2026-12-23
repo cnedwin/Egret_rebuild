@@ -697,7 +697,7 @@ export function planMigratedResources(text, root, read, { extraItems = [] } = {}
     if (!entries.length || entries.length > 8192) refused('Sprite sheet exceeds frame limits.', { name: item.name });
     const frames = entries.map(([name, f]) => {
       if (!name || name.includes(',') || (item.subkeys?.split(',').includes(name) && aliases.has(name)))
-        refused('Invalid sprite sheet subkey.', { name });
+        refused('Invalid sprite sheet subkey.', { name, sheet: sheetFullKey });
       if (
         !f ||
         (f.rotated !== undefined && typeof f.rotated !== 'boolean') ||
@@ -705,7 +705,7 @@ export function planMigratedResources(text, root, read, { extraItems = [] } = {}
           key => !['x', 'y', 'w', 'h', 'offX', 'offY', 'sourceW', 'sourceH', 'rotated', 'scale9grid'].includes(key)
         )
       )
-        refused('Unsupported sprite sheet frame.', { name });
+        refused('Unsupported sprite sheet frame.', { name, sheet: sheetFullKey });
       const { x, y, w, h, offX = 0, offY = 0, sourceW = w, sourceH = h, rotated = false } = f;
       if (
         ![x, y, w, h, offX, offY, sourceW, sourceH].every(value => Number.isSafeInteger(value) && value >= 0) ||
@@ -714,7 +714,7 @@ export function planMigratedResources(text, root, read, { extraItems = [] } = {}
         offX + w > sourceW ||
         offY + h > sourceH
       )
-        refused('Invalid sprite sheet region or trim.', { name });
+        refused('Invalid sprite sheet region or trim.', { name, sheet: sheetFullKey });
       const frameGrid = parseScale9Grid(f.scale9grid, { sheet: item.name, frame: name });
       return {
         name,
@@ -734,7 +734,7 @@ export function planMigratedResources(text, root, read, { extraItems = [] } = {}
     if (new Set(subkeys).size !== subkeys.length) refused('Duplicate sheet subkey.', { name: item.name });
     for (const name of subkeys) {
       if (names.has(name) || aliases.has(name) || !frames.some(frame => frame.name === name))
-        refused('Ambiguous or missing sheet subkey.', { name });
+        refused('Ambiguous or missing sheet subkey.', { name, sheet: sheetFullKey });
       aliases.set(name, item.name);
     }
     const page = '__migrate_sheet_page_' + sheets.length;

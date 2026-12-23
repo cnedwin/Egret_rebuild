@@ -596,7 +596,15 @@ export async function runCli([command, ...args]) {
     console.log(json(report));
     return;
   }
-  const report = command === 'verify' ? await verifyMigration(values) : await inspectOrConvert(command, values);
+  let report;
+  try {
+    report = command === 'verify' ? await verifyMigration(values) : await inspectOrConvert(command, values);
+  } catch (error) {
+    // `convert` rewrites a project and so takes only what it knows. `port` keeps the project as it is.
+    if (['convert', 'inspect', 'gap-report'].includes(command) && error.code !== 'MIGRATE_ARGUMENTS')
+      error.next = `Run \`egret-migrate port --source ${values.source} --out <new-folder>\`. It keeps the project's own code, skins, resources and modules, and needs no change to them.`;
+    throw error;
+  }
   console.log(json(report));
   // A comparison ends with an error unless both sides look the same.
   const failed = command === 'compare' ? !['same', 'close'].includes(report.status) : report.status === 'failed';
