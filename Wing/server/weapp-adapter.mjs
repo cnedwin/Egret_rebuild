@@ -20,38 +20,46 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   globalThis.__EGRET7_WEAPP_ADAPTED__ = true;
 
   // 1. Query screen metrics, Notch Safe-Area & Top-Right Capsule Button
-  const sys = (typeof hostApi.getWindowInfo === 'function' ? hostApi.getWindowInfo() : null)
-    || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : {})
-    || {};
-  const screenW = Number(sys.windowWidth || sys.screenWidth || 375);
-  const screenH = Number(sys.windowHeight || sys.screenHeight || 667);
-  const dpr = Number(sys.pixelRatio || 2);
-  const safe = sys.safeArea || { left: 0, top: Number(sys.statusBarHeight || 0), right: screenW, bottom: screenH };
-  // Douyin Mini Games expose logical coordinates via getMenuButtonLayout.
-  const menu = hostApi.${platform === 'douyin' ? 'getMenuButtonLayout' : 'getMenuButtonBoundingClientRect'};
-  let measured;
-  try { if (typeof menu === 'function') measured = menu.call(hostApi); } catch {}
-  const capsule = measured && Number.isFinite(measured.bottom) ? measured : { top: 8, right: screenW - 10, bottom: 40, left: screenW - 97, width: 87, height: 32 };
+  let sys, screenW, screenH, dpr;
+  // told is the size a window event gives. The host's own answers can still be those of the window before it, so the
+  // insets are taken from the edges of the window they describe.
+  function measureWindow(told) {
+    sys = (typeof hostApi.getWindowInfo === 'function' ? hostApi.getWindowInfo() : null)
+      || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : {})
+      || {};
+    const across = Number(sys.windowWidth || sys.screenWidth || 375);
+    const down = Number(sys.windowHeight || sys.screenHeight || 667);
+    screenW = Number(told?.windowWidth) || across;
+    screenH = Number(told?.windowHeight) || down;
+    dpr = Number(sys.pixelRatio || 2);
+    const safe = sys.safeArea || { left: 0, top: Number(sys.statusBarHeight || 0), right: across, bottom: down };
+    // Douyin Mini Games expose logical coordinates via getMenuButtonLayout.
+    const menu = hostApi.${platform === 'douyin' ? 'getMenuButtonLayout' : 'getMenuButtonBoundingClientRect'};
+    let measured;
+    try { if (typeof menu === 'function') measured = menu.call(hostApi); } catch {}
+    const capsule = measured && Number.isFinite(measured.bottom) ? measured : { top: 8, right: across - 10, bottom: 40, left: across - 97, width: 87, height: 32 };
 
-  // A capsule reported wholly inside the status strip uses an origin
-  // relative to the safe top in the portrait simulator.
-  const offset = ${platform === 'douyin'} && screenH > screenW && measured && capsule.bottom <= safe.top ? safe.top : 0;
-  globalThis.__WING_WEAPP_CAPSULE__ = offset ? { ...capsule, top: capsule.top + offset, bottom: capsule.bottom + offset } : capsule;
-  // Some Douyin simulators report portrait safe bounds in a landscape
-  // window. Only rotate when the old rectangle demonstrably does not fit.
-  const swapped = ${platform === 'douyin'} && screenW > screenH && safe.bottom > screenH + 1
-    && safe.bottom <= screenW + 1 && safe.right <= screenH + 1;
-  const side = swapped ? Math.max(0, safe.top || 0, screenW - safe.bottom) : 0;
-  // The direction of rotation is unknown. Protect the larger inset on both sides of each axis.
-  const edge = swapped ? Math.max(0, safe.left || 0, screenH - safe.right) : 0;
-  globalThis.__WING_SAFE_INSETS__ = swapped ? {
-    top: edge, bottom: edge, left: side, right: side
-  } : {
-    top: Math.max(0, Number(safe.top || 0)),
-    left: Math.max(0, Number(safe.left || 0)),
-    right: Math.max(0, screenW - Number(safe.right || screenW)),
-    bottom: Math.max(0, screenH - Number(safe.bottom || screenH))
-  };
+    // A capsule reported wholly inside the status strip uses an origin
+    // relative to the safe top in the portrait simulator.
+    const offset = ${platform === 'douyin'} && down > across && measured && capsule.bottom <= safe.top ? safe.top : 0;
+    globalThis.__WING_WEAPP_CAPSULE__ = offset ? { ...capsule, top: capsule.top + offset, bottom: capsule.bottom + offset } : capsule;
+    // Some Douyin simulators report portrait safe bounds in a landscape
+    // window. Only rotate when the old rectangle demonstrably does not fit.
+    const swapped = ${platform === 'douyin'} && across > down && safe.bottom > down + 1
+      && safe.bottom <= across + 1 && safe.right <= down + 1;
+    const side = swapped ? Math.max(0, safe.top || 0, across - safe.bottom) : 0;
+    // The direction of rotation is unknown. Protect the larger inset on both sides of each axis.
+    const edge = swapped ? Math.max(0, safe.left || 0, down - safe.right) : 0;
+    globalThis.__WING_SAFE_INSETS__ = swapped ? {
+      top: edge, bottom: edge, left: side, right: side
+    } : {
+      top: Math.max(0, Number(safe.top || 0)),
+      left: Math.max(0, Number(safe.left || 0)),
+      right: Math.max(0, across - Number(safe.right || across)),
+      bottom: Math.max(0, down - Number(safe.bottom || down))
+    };
+  }
+  measureWindow();
 
   // 2. Complete DOM / CSSOM / EventTarget Prototype Hierarchy matching Egret 7 Reflect.apply Host Checks
   const _etStore = new WeakMap();
@@ -464,20 +472,62 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   };
   globalThis.matchMedia = win.matchMedia;
 
+  const observers = new Set();
   if (typeof globalThis.ResizeObserver !== 'function') {
     globalThis.ResizeObserver = class ResizeObserver {
-      constructor(cb) { this._cb = cb; }
+      constructor(cb) { this._cb = cb; this._targets = new Set(); }
       observe(target) {
+        this._targets.add(target);
+        observers.add(this);
+        this._tell(target);
+      }
+      unobserve(target) { this._targets.delete(target); }
+      disconnect() { this._targets.clear(); observers.delete(this); }
+      _tell(target) {
         if (typeof this._cb === 'function') {
           const rect = target?.getBoundingClientRect ? target.getBoundingClientRect() : { width: screenW, height: screenH };
           this._cb([{ target, contentRect: rect }]);
         }
       }
-      unobserve() {}
-      disconnect() {}
     };
     win.ResizeObserver = globalThis.ResizeObserver;
   }
+
+  // A game that fills the whole window asks to follow it. Others keep the window they started in.
+  globalThis.__WING_WEAPP_FOLLOW_WINDOW__ = function(changed) {
+    const seen = () => JSON.stringify([screenW, screenH, dpr, globalThis.__WING_SAFE_INSETS__, globalThis.__WING_WEAPP_CAPSULE__]);
+    let later;
+    function look(told) {
+      const before = seen();
+      measureWindow(told);
+      if (seen() === before) return;
+      win.innerWidth = screenW;
+      win.innerHeight = screenH;
+      win.devicePixelRatio = dpr;
+      for (const el of [docEl, bodyEl, mainCanvas]) {
+        el.clientWidth = screenW;
+        el.clientHeight = screenH;
+      }
+      mainCanvas.width = Math.round(screenW * dpr);
+      mainCanvas.height = Math.round(screenH * dpr);
+      changed();
+      win.dispatchEvent(new globalThis.Event('resize'));
+      for (const observer of [...observers]) {
+        for (const target of [...observer._targets]) {
+          try { observer._tell(target); } catch (err) { console.error('[Egret7 Adapter Event Error]', err); }
+        }
+      }
+    }
+    // The insets can move after the event does, and a game can start before its phone has turned. Look once more.
+    function follow(told) {
+      if (told) look(told);
+      clearTimeout(later);
+      later = setTimeout(() => look(told), 300);
+    }
+    if (typeof hostApi.onWindowResize === 'function') hostApi.onWindowResize(follow);
+    if (typeof hostApi.onDeviceOrientationChange === 'function') hostApi.onDeviceOrientationChange(() => follow());
+    follow();
+  };
 
   // 4. Event / MouseEvent / PointerEvent Prototype Getters & Image / Blob / ImageBitmap / URL Polyfills
   class WingDomEvent {

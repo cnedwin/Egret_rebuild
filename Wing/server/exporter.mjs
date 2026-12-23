@@ -693,7 +693,7 @@ function wechatCanvasHost(api, resolve, image, host) {
   );
 }
 
-function installWechatHost(is3d, resolve) {
+function installWechatHost(is3d, resolve, landscape) {
   const host = globalThis;
   // Game UI may distinguish a Wing stage from a packaged game by its path. Never impersonate the editor.
   if (!window.location) window.location = { pathname: '/game.js', search: '', hash: '' };
@@ -873,138 +873,255 @@ function installWechatHost(is3d, resolve) {
   }
 
   const screen = adaptCanvas(host.__WING_WEAPP_MAIN_CANVAS__);
-  const safe = host.__WING_SAFE_INSETS__;
-  const capsule = host.__WING_WEAPP_CAPSULE__;
-  const width = screen.clientWidth,
+  let width, height, below, beside;
+  // What to leave free at the edges for the notch, the home bar and the platform's button: the window below that
+  // button, or in a wide window the part beside it, which leaves as much free on the other side.
+  function measure() {
+    const safe = host.__WING_SAFE_INSETS__;
+    const capsule = host.__WING_WEAPP_CAPSULE__;
+    width = screen.clientWidth;
     height = screen.clientHeight;
-  const reserved = Math.max(safe.top, Number(capsule?.bottom) || 0);
-  const top = reserved + safe.bottom < height ? reserved : 0;
-  if (!is3d && !top && !safe.left && !safe.right && !safe.bottom) return;
-
-  // Only the first wx canvas is visible. Compose the 3D world and HUD there,
-  // or fit a fixed 2D game below the capsule without editing the creator's UI.
-  const composite = screen.getContext('2d');
-  if (!composite?.drawImage) {
-    if (!is3d) return;
-    throw Error('WeChat display canvas unavailable');
+    const reserved = Math.max(safe.top, Number(capsule?.bottom) || 0);
+    below = { ...safe, top: reserved + safe.bottom < height ? reserved : 0 };
+    beside = undefined;
+    if (width > height && Number.isFinite(capsule?.left)) {
+      const side = Math.max(safe.left, safe.right, width - capsule.left);
+      beside = { ...safe, left: side, right: side };
+    }
   }
+  measure();
+
   let layers;
   function fit(hud) {
     const scale = Math.min(
-      Math.max(1, width - safe.left - safe.right) / hud.width,
-      Math.max(1, height - top - safe.bottom) / hud.height
+      Math.max(1, width - below.left - below.right) / hud.width,
+      Math.max(1, height - below.top - below.bottom) / hud.height
     );
     // For a wide Douyin viewport, fitting beside the menu can preserve
     // more game area than reserving the full band above the playfield.
-    if (host.__WING_NATIVE_CANVASES__ && width > height && Number.isFinite(capsule?.left)) {
-      const inset = Math.max(safe.left, safe.right, width - capsule.left);
-      const beside = Math.min((width - 2 * inset) / hud.width, (height - safe.top - safe.bottom) / hud.height);
-      if (beside > scale) {
-        const w = hud.width * beside,
-          h = hud.height * beside;
-        return new host.DOMRectReadOnly((width - w) / 2, safe.top + (height - safe.top - safe.bottom - h) / 2, w, h);
+    if (host.__WING_NATIVE_CANVASES__ && beside) {
+      const { top, bottom, left } = beside;
+      const wider = Math.min((width - 2 * left) / hud.width, (height - top - bottom) / hud.height);
+      if (wider > scale) {
+        const w = hud.width * wider,
+          h = hud.height * wider;
+        return new host.DOMRectReadOnly((width - w) / 2, top + (height - top - bottom - h) / 2, w, h);
       }
     }
     const w = hud.width * scale,
       h = hud.height * scale;
     return new host.DOMRectReadOnly(
-      safe.left + (width - safe.right - safe.left - w) / 2,
-      top + (height - top - safe.bottom - h) / 2,
+      below.left + (width - below.right - below.left - w) / 2,
+      below.top + (height - below.top - below.bottom - h) / 2,
       w,
       h
     );
   }
+
+  // A 2D game that fills the whole window makes its canvas in this element and places it by its own `fit`.
+  let frame;
+  function canvasIn(element) {
+    if (element.tagName === 'CANVAS') return element;
+    for (const child of element.children ?? []) {
+      const canvas = canvasIn(child);
+      if (canvas) return canvas;
+    }
+  }
+  // Where such a game placed its canvas. One with as many pixels as it covers is shown pixel for pixel: two roundings
+  // that differ by one would blur the whole picture.
+  function placed(canvas) {
+    const { style } = canvas;
+    const along = (start, length, pixels, density) => {
+      const covered = length * density;
+      const size = Math.abs(pixels - covered) <= 1 ? pixels : Math.round(covered);
+      return [Math.round((start + length / 2) * density - size / 2) / density, size / density];
+    };
+    const [x, w] = along(
+      parseFloat(style.marginLeft) || 0,
+      parseFloat(style.width) || width,
+      canvas.width,
+      screen.width / width
+    );
+    const [y, h] = along(
+      parseFloat(style.marginTop) || 0,
+      parseFloat(style.height) || height,
+      canvas.height,
+      screen.height / height
+    );
+    return new host.DOMRectReadOnly(x, y, w, h);
+  }
+
+  // The canvases to show on the only visible one. The last of them takes the touches.
+  function shown() {
+    const own = frame && canvasIn(frame);
+    return own ? [own] : layers;
+  }
+  const place = canvas => (layers?.includes(canvas) ? fit(layers[layers.length - 1]) : placed(canvas));
   // Egret captures this intrinsic before installing pointer listeners. An
   // instance-only override would leave hit testing on the full window.
   const rectangle = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function () {
-    return layers?.includes(this) ? fit(layers[layers.length - 1]) : rectangle.call(this);
+    return shown()?.includes(this) ? place(this) : rectangle.call(this);
   };
-  if (!is3d) {
+  // The bundled modules keep this function from before a game can ask for the whole window.
+  const request = host.requestAnimationFrame;
+  let schedule = request;
+  host.requestAnimationFrame = window.requestAnimationFrame = callback => schedule(callback);
+
+  // Only the first wx canvas is visible. Compose the 3D world and HUD there,
+  // or fit a fixed 2D game below the capsule without editing the creator's UI.
+  let composite;
+  function compose() {
+    composite = screen.getContext('2d');
+    if (!composite?.drawImage) {
+      composite = undefined;
+      return false;
+    }
+    Object.defineProperty(Element.prototype, 'parentElement', {
+      get() {
+        return this.parentNode;
+      }
+    });
+    Element.prototype.scrollLeft = Element.prototype.scrollTop = 0;
+    Element.prototype.insertBefore = function (child, next) {
+      this.appendChild(child);
+      if (next) {
+        for (const list of [this.children, this.childNodes]) {
+          list.pop();
+          list.splice(list.indexOf(next), 0, child);
+        }
+        if (is3d && child.tagName === 'CANVAS' && next.tagName === 'CANVAS') {
+          layers = [child, next];
+        }
+      }
+      return child;
+    };
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+      screen.addEventListener(type, event => {
+        const canvases = shown();
+        if (canvases) {
+          // Pointer coordinates are prototype getters. Object spread alone
+          // would deliver (0,0) to the game while the window sees the real up.
+          const pointer = new PointerEvent(type, {
+            pointerId: event.pointerId,
+            pointerType: event.pointerType,
+            clientX: event.clientX,
+            clientY: event.clientY,
+            buttons: event.buttons,
+            pressure: event.pressure,
+            isPrimary: event.isPrimary,
+            timeStamp: event.timeStamp
+          });
+          const hud = canvases[canvases.length - 1];
+          pointer.target = hud;
+          hud.dispatchEvent(pointer);
+        }
+      });
+    }
+    let frameQueue = [];
+    let frameRequested = false;
+    schedule = callback => {
+      const id = frameQueue.push(callback);
+      if (!frameRequested) {
+        frameRequested = true;
+        request(time => {
+          const pending = frameQueue;
+          frameQueue = [];
+          frameRequested = false;
+          let firstErr = null;
+          let hasErr = false;
+          for (const fn of pending) {
+            if (typeof fn !== 'function') continue;
+            try {
+              fn(time);
+            } catch (err) {
+              if (!hasErr) {
+                hasErr = true;
+                firstErr = err;
+              }
+            }
+          }
+          const canvases = shown();
+          if (canvases && canvases.every(layer => layer.parentNode)) {
+            const hud = canvases[canvases.length - 1];
+            const own = canvases !== layers;
+            const box = place(hud);
+            const sx = screen.width / width,
+              sy = screen.height / height;
+            // The game's own place is in whole pixels of the screen. Dividing by the density and back can lose that.
+            const pixel = value => (own ? Math.round(value) : value);
+            if (composite.fillRect) {
+              // Black, as the page is around a game that leaves bars of its own.
+              composite.fillStyle = own ? '#000' : '#101820';
+              composite.fillRect(0, 0, screen.width, screen.height);
+            }
+            if (own) composite.imageSmoothingEnabled = hud.style.imageRendering !== 'pixelated';
+            for (const layer of canvases)
+              composite.drawImage(
+                layer,
+                pixel(box.x * sx),
+                pixel(box.y * sy),
+                pixel(box.width * sx),
+                pixel(box.height * sy)
+              );
+          }
+          if (hasErr) throw firstErr;
+        });
+      }
+      return id;
+    };
+    return true;
+  }
+
+  if (is3d) {
+    if (!compose()) throw Error('WeChat display canvas unavailable');
+    return;
+  }
+  if ((below.top || below.left || below.right || below.bottom) && compose()) {
     const hud = document.createElement('canvas');
     document.body.appendChild(hud);
     host.__WING_WEAPP_PLAY_CANVAS__ = hud;
     layers = [hud];
   }
-  Object.defineProperty(Element.prototype, 'parentElement', {
-    get() {
-      return this.parentNode;
+
+  // Asked by `wingPlay` for a game that fills the whole window itself (`wholeWindow`), with what `planScreen` of the
+  // engine takes but the window. Gives the element to make its canvas in, as large as the window, what covers the
+  // edges, kept up to date there, and how many pixels to draw a unit with.
+  const insets = {};
+  host.__WING_WEAPP_WHOLE_WINDOW__ = stage => {
+    if (!composite && !compose()) return;
+    if (!frame) {
+      frame = document.createElement('div');
+      document.body.appendChild(frame);
+      const follow = () => {
+        measure();
+        frame.clientWidth = width;
+        frame.clientHeight = height;
+        const room = ({ top, right, bottom, left }) =>
+          Math.max(0, width - left - right) * Math.max(0, height - top - bottom);
+        Object.assign(insets, beside && room(beside) > room(below) ? beside : below);
+      };
+      follow();
+      host.__WING_WEAPP_FOLLOW_WINDOW__(follow);
     }
-  });
-  Element.prototype.scrollLeft = Element.prototype.scrollTop = 0;
-  Element.prototype.insertBefore = function (child, next) {
-    this.appendChild(child);
-    if (next) {
-      for (const list of [this.children, this.childNodes]) {
-        list.pop();
-        list.splice(list.indexOf(next), 0, child);
-      }
-      if (is3d && child.tagName === 'CANVAS' && next.tagName === 'CANVAS') {
-        layers = [child, next];
-      }
+    let pixelRatio;
+    // Art drawn at whole steps keeps a pixel a unit. What has no plan is refused by the engine in its own words.
+    if (!stage.wholeScale) {
+      try {
+        // A phone can start a game before it has turned, and the canvas keeps its density when it does.
+        const box = width > height === landscape ? { width, height } : { width: height, height: width };
+        const plan = host.Egret.planScreen({ ...stage, box });
+        // As many pixels as the picture covers. No side passes the textures of the plainest phone, and the whole
+        // leaves room for an effect over all of it. The engine draws words at half a pixel to four pixels a unit.
+        const most = Math.min(
+          4,
+          4096 / Math.max(plan.width, plan.height),
+          Math.sqrt(5.5e6 / (plan.width * plan.height))
+        );
+        pixelRatio = Math.max(0.5, Math.min(plan.scale * (screen.width / width) * (1 - 1e-9), most));
+      } catch {}
     }
-    return child;
-  };
-  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
-    screen.addEventListener(type, event => {
-      if (layers) {
-        // Pointer coordinates are prototype getters. Object spread alone
-        // would deliver (0,0) to the game while the window sees the real up.
-        const pointer = new PointerEvent(type, {
-          pointerId: event.pointerId,
-          pointerType: event.pointerType,
-          clientX: event.clientX,
-          clientY: event.clientY,
-          buttons: event.buttons,
-          pressure: event.pressure,
-          isPrimary: event.isPrimary,
-          timeStamp: event.timeStamp
-        });
-        const hud = layers[layers.length - 1];
-        pointer.target = hud;
-        hud.dispatchEvent(pointer);
-      }
-    });
-  }
-  const request = host.requestAnimationFrame;
-  let frameQueue = [];
-  let frameRequested = false;
-  host.requestAnimationFrame = window.requestAnimationFrame = callback => {
-    const id = frameQueue.push(callback);
-    if (!frameRequested) {
-      frameRequested = true;
-      request(time => {
-        const pending = frameQueue;
-        frameQueue = [];
-        frameRequested = false;
-        let firstErr = null;
-        let hasErr = false;
-        for (const fn of pending) {
-          if (typeof fn !== 'function') continue;
-          try {
-            fn(time);
-          } catch (err) {
-            if (!hasErr) {
-              hasErr = true;
-              firstErr = err;
-            }
-          }
-        }
-        if (layers && layers.every(layer => layer.parentNode)) {
-          const box = fit(layers[layers.length - 1]);
-          const sx = screen.width / width,
-            sy = screen.height / height;
-          if (composite.fillRect) {
-            composite.fillStyle = '#101820';
-            composite.fillRect(0, 0, screen.width, screen.height);
-          }
-          for (const layer of layers)
-            composite.drawImage(layer, box.x * sx, box.y * sy, box.width * sx, box.height * sy);
-        }
-        if (hasErr) throw firstErr;
-      });
-    }
-    return id;
+    return { parent: frame, insets, pixelRatio };
   };
 }
 
@@ -1117,7 +1234,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const weappSlotMap = bakedAtlas.slotMap ?? {};
   const adapter = generateEgret7WeappAdapterJs(platform);
   files['egret7-weapp-adapter.js'] = strToU8(
-    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve);\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
+    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
   );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding

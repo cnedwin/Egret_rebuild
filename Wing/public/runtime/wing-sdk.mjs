@@ -1212,6 +1212,12 @@ function createWingShell(deps) {
           { x: at.x ?? width - 36, y: at.y ?? 36, width: 48, height: 48, color: theme.panel, textColor: theme.onPanel },
           paused
         );
+        // The corner of a mini-game that fills the whole window is under the platform's own button.
+        if (runtime.wholeWindow)
+          g.pin?.(button, {
+            ...(at.x === undefined ? { right: 12 } : {}),
+            ...(at.y === undefined ? { top: 12 } : {})
+          });
         deps.describeButton?.(button, words('paused'), paused);
       }
       front(g);
@@ -2506,6 +2512,8 @@ function createWingController(mode, initialConfig, kit = null) {
     wrappedGame: null,
     designWidth: 960,
     designHeight: 540,
+    /** Whether this is a mini-game that fills the whole window by its own `fit`, up to the platform's own button. */
+    wholeWindow: false,
     frameCount: 0,
     fps: 60,
     fpsAccum: 0,
@@ -6417,20 +6425,34 @@ function createWingController(mode, initialConfig, kit = null) {
   // =========================================================================
   // COMMERCIAL SUBSYSTEM 5: Visual 2D UI / HUD Prefab Builder (Scale9 + Red-Dot + Safe-Area Anchor)
   // =========================================================================
+  /**
+   * How far in from the sides of `area` Wing's own widgets stay clear. In a mini-game that fills the whole window that
+   * is where `game.safe` begins, clear of the platform's button. It can reach beyond `area`, a side then being below 0.
+   */
+  function widgetInsets({ x, y, width, height }) {
+    const safe = runtime.wholeWindow && runtime.rawGame?.safe;
+    if (safe)
+      return {
+        top: safe.y - y,
+        right: x + width - safe.x - safe.width,
+        bottom: y + height - safe.y - safe.height,
+        left: safe.x - x
+      };
+    return (
+      (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || { top: 0, right: 0, bottom: 0, left: 0 }
+    );
+  }
+
   /** Where a widget of Wing's own stands: docked to a side of the screen, or where it was put, all of it in sight. */
   function resolveUiWidgetCoords(spec) {
     const scale = Math.abs(spec.scale || 1);
     const w = (Number(spec.width) || 140) * scale;
     const h = (Number(spec.height) || 44) * scale;
-    const { x: left, y: top, width: dw, height: dh } = shownRect();
+    const screen = shownRect();
+    const { x: left, y: top, width: dw, height: dh } = screen;
     const narrow = runtime.designWidth < 620;
     const at = (x, y) => ({ x: Math.round(left + x), y: Math.round(top + y) });
-    const insets = (typeof globalThis !== 'undefined' && globalThis.__WING_SAFE_INSETS__) || {
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0
-    };
+    const insets = widgetInsets(screen);
     const anchor = spec.anchor || 'free';
     if (anchor === 'top-left-safe') {
       const marginX = narrow ? 12 : 18;
@@ -8364,7 +8386,7 @@ export async function wingPlay(options) {
       : egret2d
   );
   // Wing's own options, which the engine does not take.
-  const { pauseButton, ...playOptions } = options;
+  const { pauseButton, wholeWindow, ...playOptions } = options;
   // Some games take a copy of every submitted frame in their timing callback.
   const defaultDrawing =
     playOptions.renderMode === undefined &&
@@ -8410,10 +8432,30 @@ export async function wingPlay(options) {
       ? (globalThis.__WING_WEAPP_PLAY_CANVAS__ ?? globalThis.__WING_WEAPP_MAIN_CANVAS__)
       : undefined;
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
+  // A mini-game that asks for the whole window makes its canvas in an element of that size and fits it there, as in a
+  // page. Without that it is given the canvas which the package fits below the platform's button.
+  const weappWindow =
+    wholeWindow && !options.canvas && !options.parent && typeof globalThis !== 'undefined'
+      ? globalThis.__WING_WEAPP_WHOLE_WINDOW__?.({
+          design: { width: options.width, height: options.height },
+          portrait: options.portrait,
+          fit: options.fit,
+          wholeScale: options.wholeScale
+        })
+      : undefined;
+  ctrl.runtime.wholeWindow = Boolean(weappWindow);
   const rawGame = await egret2d.play({
     ...playOptions,
-    ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
-    ...(weappInsets && !options.insets ? { insets: weappInsets } : {}),
+    ...(weappWindow
+      ? {
+          parent: weappWindow.parent,
+          insets: options.insets ?? weappWindow.insets,
+          pixelRatio: options.pixelRatio ?? weappWindow.pixelRatio
+        }
+      : {
+          ...(weappCanvas && !options.canvas ? { canvas: weappCanvas } : {}),
+          ...(weappInsets && !options.insets ? { insets: weappInsets } : {})
+        }),
     seed: options.seed ?? boot.seed ?? 'egret-wing-7',
     onError(err) {
       const msg = err?.message || String(err);
@@ -8504,7 +8546,9 @@ export async function wingPlay3d(options) {
     boot,
     typeof window !== 'undefined' && window.__WING_STANDALONE_EGRET__ && window.Egret?.play3d ? window.Egret : egret3d
   );
+  // Wing's own options, which the engine does not take. Only a 2D game fills the whole window of a mini-game.
   const { pauseButton, ...playOptions } = options;
+  delete playOptions.wholeWindow;
   ctrl.runtime.canRetainWorld =
     !options.beforeRender && !options.afterFrame && !options.onFrameTiming && options.renderMode === undefined;
   // Every game's views and named taps are a tree for assistive technology and UI testers, unless it brings its own.
