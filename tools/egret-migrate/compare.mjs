@@ -104,6 +104,8 @@ async function openBrowser(options, raster) {
       '--autoplay-policy=no-user-gesture-required',
       '--use-mock-keychain',
       '--password-store=basic',
+      // A build server without a graphics device still gets WebGL from software. Elsewhere this changes nothing.
+      '--enable-unsafe-swiftshader',
       // What a server elsewhere says differs from run to run, so a game sees none unless it is asked for.
       ...(options.online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']),
       // Both sides paint text and shapes on 2D canvases. A browser that does so in memory rounds edges in another way.

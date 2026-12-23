@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Ports a small game written for this test and compares it with the original in a real browser. The repository holds no
 // Egret 5 file, so this runs where EGRET_LEGACY_MODULES names a folder of Egret 5.1 to 5.4 modules. It also needs the
-// Egret 7 bundle, TypeScript 5, esbuild, Playwright and a Chromium browser.
+// Egret 7 bundle, TypeScript 5, esbuild, Playwright and a Chromium browser. The Windows job of migrate-release.yml has
+// all of them.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -224,6 +225,7 @@ test('a ported game looks and answers as the original, also where the classic re
     });
   for (const raster of ['gpu', 'cpu']) {
     const found = await compare(raster, { raster });
+    t.diagnostic(`${raster}: ${found.status}, largest difference ${found.pictures.largest}, on ${found.device}`);
     assert.ok(['same', 'close'].includes(found.status), JSON.stringify({ ...found, sounds: undefined }, null, 1));
     assert.equal(found.pictures.same + found.pictures.close, 6);
     assert.equal(found.renderer.covered, 0);
