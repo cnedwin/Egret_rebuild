@@ -27,8 +27,10 @@ const engineNames = [
 const isWebEngine = key => /(?:^|\/)egret\.web(?:\.min)?(?:_\w+)?\.js(?:[?#]|$)/.test(key);
 const litter = name => /^(?:\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(name);
 
+const rendererFile = minify => (minify ? 'egret7-classic.min.js' : 'egret7-classic.js');
+
 /** How the renderer script is built from `classic/`. The published package carries both forms. */
-export const rendererBuild = minify => ({
+const rendererBuild = minify => ({
   entryPoints: [path.join(here, 'classic/entry.mjs')],
   bundle: true,
   write: false,
@@ -48,8 +50,18 @@ async function loadEsbuild(explicit, base) {
   return typeof esbuild?.build === 'function' ? esbuild : null;
 }
 
+/** The renderer as the installed package carries it, so that a port needs no bundler. */
+export async function rendererFiles(esbuild) {
+  const files = [];
+  for (const minify of [false, true]) {
+    const { outputFiles } = await esbuild.build(rendererBuild(minify));
+    files.push({ key: 'classic/' + rendererFile(minify), bytes: outputFiles[0].contents });
+  }
+  return files;
+}
+
 async function rendererScript(esbuild, minify) {
-  const built = path.join(here, 'classic', minify ? 'egret7-classic.min.js' : 'egret7-classic.js');
+  const built = path.join(here, 'classic', rendererFile(minify));
   if (isFile(built)) return fs.readFileSync(built, 'utf8');
   if (!esbuild) return null;
   const { outputFiles } = await esbuild.build(rendererBuild(minify));

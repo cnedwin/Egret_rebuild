@@ -118,7 +118,7 @@ async function openSide(browser, name, { root, classic, view, density, language,
   const server = await serve(root, classic),
     context = await browser.newContext({ viewport: view, deviceScaleFactor: density, locale: language }),
     page = await context.newPage(),
-    side = { name, page, errors: [], states: {}, pictures: new Map(), failures: [], frames: 0 };
+    side = { name, page, errors: [], states: {}, pictures: new Map(), covered: new Set(), failures: [], frames: 0 };
   const note = (kind, text) => {
     const line = `${kind}: ${String(text).replaceAll(server.url, '/').split('\n').slice(0, 4).join(' | ').slice(0, 600)}`;
     if (!side.errors.includes(line) && side.errors.length < 40) side.errors.push(line);
@@ -137,6 +137,11 @@ async function openSide(browser, name, { root, classic, view, density, language,
   });
   await page.addInitScript(controlPage, control);
   const devtools = await context.newCDPSession(page);
+  // The browser takes a picture in the pixels of the screen only for a session that names the screen.
+  await devtools.send('Emulation.setDeviceMetricsOverride', { ...view, deviceScaleFactor: density, mobile: false });
+  const isWhole = png =>
+    Math.abs(png.readUInt32BE(16) - view.width * density) <= 1 &&
+    Math.abs(png.readUInt32BE(20) - view.height * density) <= 1;
   await page.goto(server.url + query, { waitUntil: 'load' });
   Object.assign(side, {
     async step(frames = 1) {
@@ -148,8 +153,11 @@ async function openSide(browser, name, { root, classic, view, density, language,
       const file = path.join(out, `${name}-${fileName(label)}.png`);
       await page.evaluate(() => window.__compare.settle());
       const { data } = await devtools.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true });
-      fs.writeFileSync(file, Buffer.from(data, 'base64'));
+      const png = Buffer.from(data, 'base64');
+      if (!isWhole(png)) throw new Error('The browser took a picture of another size than the screen.');
+      fs.writeFileSync(file, png);
       side.pictures.set(label, file);
+      if (await page.evaluate(() => window.egret7?.status?.shown === 'classic')) side.covered.add(label);
     },
     evaluate: (run, argument) => page.evaluate(run, argument),
     async state(label, read, argument) {
@@ -411,13 +419,14 @@ export async function comparePort(options) {
       const found = other
         ? comparePictures(file, other, path.join(out, `diff-${fileName(label)}.png`))
         : { largest: 255, visible: 1, sizes: true };
-      return { name: label, status: verdict(found), ...found };
+      // While Egret 7 cannot draw, the project's own renderer shows the stage. Such a picture says nothing about it.
+      return { name: label, status: seven.covered.has(label) ? 'covered' : verdict(found), ...found };
     });
     // A game may show the time of day or what a server says. What differs between two classic runs says nothing here.
     if (pictures.some(one => one.status === 'different')) {
       const again = (await play([['again', old]], done)).sides[0];
       for (const one of pictures)
-        if (one.status !== 'same' && again.pictures.has(one.name)) {
+        if (['close', 'different'].includes(one.status) && again.pictures.has(one.name)) {
           const found = comparePictures(classic.pictures.get(one.name), again.pictures.get(one.name));
           if (verdict(found) === 'different') one.status = 'unsteady';
         }
@@ -438,12 +447,17 @@ export async function comparePort(options) {
           'as a mini game, a server (--online) or arguments in its address (--query). errors.old lists what it reported.'
       );
     else if (!drew) notes.push('Egret 7 drew no frame, so its pictures come from the classic renderer.');
+    else if (seven.renderer.covered > 0)
+      notes.push(
+        `The project's own renderer showed ${seven.renderer.covered} frames that Egret 7 did not draw` +
+          (count('covered') > 0 ? `. Pictures taken then, which do not count: ${count('covered')}.` : '.')
+      );
     if (!steps && pictures.length > 1 && done.every(({ kind }) => kind === 'wait'))
       notes.push('Nothing on the stage could be pressed. Pass --steps with a script that plays the game.');
     const result = {
       schemaVersion: 1,
       status:
-        failed || empty || !drew
+        failed || empty || !drew || count('covered') > 0
           ? 'incomplete'
           : count('different') > 0 || states.length > 0 || sounds || errors.length > 0
             ? 'different'
@@ -463,11 +477,12 @@ export async function comparePort(options) {
         close: count('close'),
         different: count('different'),
         unsteady: count('unsteady'),
+        covered: count('covered'),
         largest: Math.max(0, ...pictures.filter(one => one.status !== 'unsteady').map(one => one.largest)),
         list: pictures
       },
       states: { compared: Object.keys(classic.states).length, different: states },
-      sounds: { played: classic.sounds.length, difference: sounds },
+      sounds: { played: classic.sounds.length, difference: sounds, old: classic.sounds, new: seven.sounds },
       errors: { new: errors, old: classic.errors },
       notes,
       failures: { old: classic.failures, new: seven.failures },
@@ -481,6 +496,7 @@ export async function comparePort(options) {
       ...report,
       pictures: { ...result.pictures, list: pictures.filter(one => one.status !== 'same').slice(0, 40) },
       states: { ...result.states, different: states.slice(0, 5) },
+      sounds: { played: classic.sounds.length, difference: sounds },
       report: path.join(out, 'index.html')
     };
   } finally {
@@ -518,9 +534,9 @@ function reportPage({
     const file = fileName(one.name);
     const picture = (side, title) =>
       `<figure><img loading="lazy" src="${side}-${encodeURIComponent(file)}.png" alt=""><figcaption>${title}</figcaption></figure>`;
-    return `<section class="${one.status}"><h2>${escape(one.name)} <small>${one.status}, largest difference ${one.largest} of 255</small></h2><div>${picture('old', `Egret ${escape(classicEngine)}`)}${picture('new', `Egret ${escape(engine)}`)}${one.largest > ROUNDING ? picture('diff', 'Difference') : ''}</div></section>`;
+    return `<section class="${one.status}"><h2>${escape(one.name)} <small>${one.status}, largest difference ${one.largest} of 255</small></h2><div>${picture('old', `Egret ${escape(classicEngine)}`)}${picture('new', one.status === 'covered' ? "The project's own renderer, in place of Egret 7" : `Egret ${escape(engine)}`)}${one.largest > ROUNDING ? picture('diff', 'Difference') : ''}</div></section>`;
   };
-  const rank = { different: 0, unsteady: 1, close: 2, same: 3 };
+  const rank = { different: 0, covered: 1, unsteady: 2, close: 3, same: 4 };
   const notes = [
     ...remarks,
     ...failures.old.map(line => `The classic side stopped: ${line}`),
@@ -537,12 +553,13 @@ function reportPage({
 <style>
 body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; color: #1c2430; background: #f4f6f8 }
 section { background: #fff; border-left: 5px solid #2e9e6b; border-radius: 6px; padding: 12px 16px; margin: 16px 0 }
-section.close { border-color: #c9a227 } section.different { border-color: #d0402b } section.unsteady { border-color: #7b8794 }
+section.close { border-color: #c9a227 } section.different { border-color: #d0402b }
+section.unsteady, section.covered { border-color: #7b8794 }
 section div { display: flex; gap: 12px; flex-wrap: wrap } figure { margin: 0; flex: 1 1 240px; max-width: 480px }
 h1, h2 { line-height: 1.25 } h2 { font-size: 16px } small { font-weight: 400; color: #5b6776 } img { width: 100%; background: #dfe4ea }
 </style>
 <h1>${status === 'same' ? 'Every picture is the same' : `Result: ${status}`}</h1>
-<p>${pictures.same} same, ${pictures.close} close, ${pictures.different} different, ${pictures.unsteady} that also differ between two classic runs. View ${escape(view)}.</p>
+<p>${pictures.same} same, ${pictures.close} close, ${pictures.different} different, ${pictures.unsteady} that also differ between two classic runs, ${pictures.covered} not drawn by Egret 7. View ${escape(view)}.</p>
 ${notes.length ? `<ul>${notes.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : ''}
 ${[...pictures.list]
   .sort((one, other) => rank[one.status] - rank[other.status])

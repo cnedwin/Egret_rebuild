@@ -12,6 +12,7 @@ import { basisFiles } from './ktx2.mjs';
 import { bonesPlayerFiles } from './bones7.mjs';
 import { browserAdapterFiles } from './browser-adapter-files.mjs';
 import { hash, json } from './inspect.mjs';
+import { rendererFiles } from './port.mjs';
 import { ownerRelativePath, samePhysicalPath } from '../lib/file-identity.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -83,7 +84,8 @@ export async function packMigrate(options) {
         const sourceBase = name === 'README.md' || name === 'README.zh-CN.md' ? readmeRoot : here;
         fs.copyFileSync(path.join(sourceBase, name), path.join(stage, name));
       }
-      for (const { key, bytes } of [...bonesPlayerFiles(), ...basisFiles()]) {
+      const renderer = await rendererFiles(esbuild.build ? esbuild : esbuild.default);
+      for (const { key, bytes } of [...bonesPlayerFiles(), ...basisFiles(), ...renderer]) {
         const file = path.join(stage, key);
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, bytes);
@@ -122,7 +124,7 @@ export async function packMigrate(options) {
           './package.json': './package.json'
         },
         engines: { node: '>=26.0.0' },
-        files: ['cli.mjs', ...engineTools, 'bones7', 'basis', 'skill', 'LICENSE', 'NOTICE', ...transitive]
+        files: ['cli.mjs', ...engineTools, 'bones7', 'basis', 'classic', 'skill', 'LICENSE', 'NOTICE', ...transitive]
       };
       if (scope === 'github') {
         packageManifest.publishConfig = { registry: 'https://npm.pkg.github.com' };
