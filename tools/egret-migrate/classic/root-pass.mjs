@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { clipSoftly, clipTo, clipToShape } from './draw-list.mjs';
 import { createCanvasEdges } from './canvas-edges.mjs';
+import { columnOf, PLACES, rowOf } from './device-cuts.mjs';
 
 const OPEN_WHITE = 0xffffff;
 const near = value => Math.abs(value - Math.round(value)) < 1 / 512;
-/** Where a device has a corner: it knows 256 places along a pixel. */
-const placed = value => Math.round(Math.fround(value) * 256) / 256;
 /** How much of a texel is read where one of them is drawn over many pixels. */
 const THIN = 1 / 1024;
 
@@ -13,12 +12,14 @@ const THIN = 1 / 1024;
  * Walks the classic display tree as its own renderer does and writes what the stage shows into a draw list. Plain
  * pictures, meshes, text, shapes and rectangular clips are drawn here. What needs a picture of a whole subtree first,
  * such as a filter over a group or a mask of another object, is asked of `classic`. So are the images and drawings in
- * `heavy`, which take more of the frame than what shows of them, and the nodes in `odd`. With `still` the stage looks as the
- * classic canvas renderer paints it: that function gives pictures of text and shapes, and images get the edges of a
- * canvas, which is painted on the graphics card or, without `onDevice`, by the browser itself.
+ * `heavy`, which take more of the frame than what shows of them, the nodes in `odd` and, for one frame, those in
+ * `tied`. With `still` the stage looks as the classic canvas renderer paints it: that function gives pictures of text
+ * and shapes, and images get the edges of a canvas, which is painted on the graphics card or, without `onDevice`, by
+ * the browser itself.
  */
 export function createRootPass({ egret, list, images, nodes, classic, heavy, still, onDevice }) {
-  const odd = new WeakSet();
+  const odd = new WeakSet(),
+    tied = new Set();
   let again = false;
   const sys = egret.sys;
   const typeOf = name => (typeof sys[name] === 'function' ? new sys[name]().type : -1);
@@ -44,8 +45,12 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     oy = 0;
   let clip,
     scissored = false,
+    width = 0,
     height = 0,
     calls = 0;
+  /** Where the device has a corner of the classic renderer, in pixels. */
+  const placeAcross = x => columnOf(x, width / 2) / PLACES,
+    placeDown = y => rowOf(y, height / 2) / PLACES;
   const paint = { blend: 'normal', alpha: 1, tint: OPEN_WHITE };
   let corners = new Float64Array(1024);
   /** On a canvas: the box an image is drawn to, and which of its sides are the sides of the whole image. */
@@ -286,10 +291,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (!smooth && still === undefined && b === 0 && c === 0 && a !== 0 && d !== 0) {
       // A pixel between two texels reads one of them. Which one depends on where the device puts the corners, so the
       // parts that are left of an image after a clip are measured from there.
-      const left = placed((ox + dx) * a + tx),
-        top = placed((oy + dy) * d + ty);
-      dw = (placed((ox + dx + dw) * a + tx) - left) / a;
-      dh = (placed((oy + dy + dh) * d + ty) - top) / d;
+      const left = placeAcross((ox + dx) * a + tx),
+        top = placeDown((oy + dy) * d + ty);
+      dw = (placeAcross((ox + dx + dw) * a + tx) - left) / a;
+      dh = (placeDown((oy + dy + dh) * d + ty) - top) / d;
       dx = (left - tx) / a - ox;
       dy = (top - ty) / d - oy;
       if (dw === 0 || dh === 0) return;
@@ -322,9 +327,14 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
         ky = dh / h;
       if (u > -0.01 && v > -0.01 && u + w < source.width + 0.01 && v + h < source.height + 0.01) {
         box(dx, dx + dw, dy, dy + dh, ...endsOf(u, w, source.width), ...endsOf(v, h, source.height));
-        if (!smooth && still === undefined && source.apart && undecided(w, h, dx, dy, kx, ky))
-          place(source.apart(), u, v, w, h, dx, dy, kx, ky, false, false);
-        else blit(source, u, v, w, h, dx, dy, kx, ky, smooth);
+        if (smooth || still !== undefined || !source.apart || !undecided(w, h, dx, dy, kx, ky))
+          blit(source, u, v, w, h, dx, dy, kx, ky, smooth);
+        else if (within(dx, dy, dw, dh)) place(source.apart(), u, v, w, h, dx, dy, kx, ky, false, false);
+        else if (shown(dx, dy, dw, dh)) {
+          // Corners at a clip would settle it in another way than those of the image do.
+          tied.add(node);
+          again = true;
+        }
       } else
         for (const down of bands(v, h, source.height))
           for (const across of bands(u, w, source.width)) {
@@ -381,6 +391,21 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
   function strange(node) {
     odd.add(node);
     again = true;
+  }
+
+  /** Whether the clip shows all of a rectangle under the current matrix, which is not turned. */
+  function within(x, y, w, h) {
+    const X = (ox + x) * a + tx,
+      Y = (oy + y) * d + ty,
+      right = X + w * a,
+      bottom = Y + h * d;
+    return (
+      clip.shape === undefined &&
+      Math.min(X, right) >= clip.x0 &&
+      Math.max(X, right) <= clip.x1 &&
+      Math.min(Y, bottom) >= clip.y0 &&
+      Math.max(Y, bottom) <= clip.y1
+    );
   }
 
   /** Whether any of a rectangle under the current matrix is inside the clip. */
@@ -466,7 +491,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
   function drawBitmaps(node, mesh3) {
     const blend = paint.blend;
     if (node.blendMode) paint.blend = blendOf(node.blendMode);
-    if (node.filter || heavy.has(node.image) || odd.has(node)) recoloured(node);
+    if (node.filter || heavy.has(node.image) || odd.has(node) || tied.has(node)) recoloured(node);
     else {
       const source = sourceOf(node.image);
       if (source !== undefined) {
@@ -528,7 +553,7 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
   function drawNode(node) {
     switch (node.type) {
       case NORMAL: {
-        if (heavy.has(node.image) || odd.has(node)) {
+        if (heavy.has(node.image) || odd.has(node) || tied.has(node)) {
           recoloured(node);
           break;
         }
@@ -684,8 +709,8 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (straight) {
       // A stencil keeps the pixels whose centre the rectangle covers. Of those on its edge it keeps the ones on the left
       // and, as its rows count upwards, at the bottom.
-      const column = value => Math.ceil(placed(value) - 0.5),
-        row = value => Math.floor(placed(value) + 0.5);
+      const column = value => Math.ceil(placeAcross(value) - 0.5),
+        row = value => Math.floor(placeDown(value) + 0.5);
       clip = clipTo(
         clip,
         column(Math.min(x0, x2)),
@@ -779,16 +804,16 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     paint.blend = before;
   }
 
-  function walk(stage, matrix, width, tall) {
-    list.reset();
+  function walk(stage, matrix, wide, tall) {
+    list.reset(wide, tall);
     again = false;
     a = d = 1;
     b = c = tx = ty = ox = oy = 0;
     calls = 0;
+    width = wide;
     height = tall;
     scissored = false;
-    // The device cuts what goes past the stage. Corners put on its edge here would move the slope of an outline.
-    clip = { x0: 0, y0: 0, x1: width, y1: tall, shape: undefined, whole: true };
+    clip = { x0: 0, y0: 0, x1: wide, y1: tall, shape: undefined };
     paint.blend = 'normal';
     paint.alpha = 1;
     paint.tint = OPEN_WHITE;
@@ -798,9 +823,10 @@ export function createRootPass({ egret, list, images, nodes, classic, heavy, sti
     if (run !== undefined) endRun();
   }
 
-  return function draw(stage, matrix, width, tall) {
-    walk(stage, matrix, width, tall);
-    if (again) walk(stage, matrix, width, tall);
+  return function draw(stage, matrix, wide, tall) {
+    walk(stage, matrix, wide, tall);
+    if (again) walk(stage, matrix, wide, tall);
+    tied.clear();
     return calls;
   };
 }

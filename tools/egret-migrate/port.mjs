@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MIGRATE_VERSION } from './compat/versions.mjs';
-import { deliveredFiles, isFile, isFolder, readClassicProject } from './classic-project.mjs';
+import {
+  deliveredFiles,
+  inputHashes,
+  isFile,
+  isFolder,
+  otherBuildSteps,
+  readClassicProject
+} from './classic-project.mjs';
 import { compileClassicSources, loadClassicTypeScript } from './classic-sources.mjs';
 import { discoverEngineBundle, discoverModulePath, engineInstallHint, missingForPort } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
@@ -366,6 +373,13 @@ export async function portProject(options) {
           path: key,
           message: 'The page names this file, which the project does not hold.'
         });
+      const steps = otherBuildSteps(owner);
+      if (steps.length)
+        notes.push({
+          code: 'PORT_BUILD_STEPS',
+          path: 'scripts/config.ts',
+          message: `The classic build also runs ${steps.join(', ')}, which a port does not. If the game needs what they write, run that build first or add the files to the project.`
+        });
     }
     write(
       rendererKey,
@@ -386,7 +400,10 @@ export async function portProject(options) {
         engine: project.version,
         page: project.page.path,
         start: project.page.settings,
-        renderMode: project.page.renderMode
+        renderMode: project.page.renderMode,
+        // From the output folder, so that a comparison can tell whether the project was edited after this port.
+        folder: path.relative(out, owner).split(path.sep).join('/'),
+        inputs: inputHashes(owner, project.kind)
       },
       engine: { version: engine.version, sha256: engine.sha256, bytes: engine.bytes, file: engineKey },
       renderer: {
@@ -410,9 +427,11 @@ export async function portProject(options) {
     };
     fs.writeFileSync(path.join(stage, 'port.json'), json(record));
     fs.renameSync(stage, out);
-    const { files: _files, kept: classic, ...report } = record;
+    const { files: _files, kept: classic, source, ...report } = record,
+      { folder: _folder, inputs: _inputs, ...told } = source;
     return {
       ...report,
+      source: told,
       kept: { bytes: classic.bytes, scripts: classic.scripts.map(one => one.key) },
       out,
       open: path.join(out, 'web', 'index.html')

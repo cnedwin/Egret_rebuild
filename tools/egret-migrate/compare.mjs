@@ -4,10 +4,10 @@ import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
-import { isFile, isFolder } from './classic-project.mjs';
+import { inputHashes, isFile, isFolder } from './classic-project.mjs';
 import { centerOf, controlPage, findTargets } from './compare-page.mjs';
 import { discoverModulePath } from './doctor.mjs';
-import { json, refuse } from './inspect.mjs';
+import { hash, json, refuse } from './inspect.mjs';
 
 /**
  * Runs a ported project twice at once, on the classic renderer and on Egret 7, and compares what both show. Time,
@@ -343,6 +343,19 @@ function readRecord(folder) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
+/** What changed since the port was made: parts of the project it came from, and scripts of the port itself. */
+function changesSince(folder, { source, files = {} }) {
+  const owner = path.resolve(folder, source.folder ?? '.'),
+    now = source.inputs && isFolder(owner) ? inputHashes(owner, source.kind) : source.inputs;
+  return {
+    project: Object.keys({ ...source.inputs, ...now }).filter(part => source.inputs[part] !== now[part]),
+    port: Object.keys(files).filter(key => {
+      const file = path.join(folder, 'web', key);
+      return !isFile(file) || hash(fs.readFileSync(file)) !== files[key];
+    })
+  };
+}
+
 function viewOf(asked, start) {
   const size = /^(\d{2,4})x(\d{2,4})$/.exec(asked ?? '');
   if (asked !== undefined && !size) refuse('COMPARE_INPUT', '--view is a size like 720x1280.');
@@ -464,12 +477,21 @@ export async function comparePort(options) {
         `The project's own renderer showed ${seven.renderer.covered} frames that Egret 7 did not draw` +
           (count('covered') > 0 ? `. Pictures taken then, which do not count: ${count('covered')}.` : '.')
       );
+    const changed = changesSince(folder, record);
+    if (changed.project.length > 0)
+      notes.push(
+        `The project changed after this port (${changed.project.join(', ')}), so this says nothing about it as it is now. Run port again.`
+      );
+    if (changed.port.length > 0)
+      notes.push(
+        `Edited after the port, so the next port writes them anew: ${changed.port.slice(0, 5).join(', ')}${changed.port.length > 5 ? ` and ${changed.port.length - 5} more` : ''}. Edit the project instead.`
+      );
     if (!steps && pictures.length > 1 && done.every(({ kind }) => kind === 'wait'))
       notes.push('Nothing on the stage could be pressed. Pass --steps with a script that plays the game.');
     const result = {
       schemaVersion: 1,
       status:
-        failed || empty || !drew || count('covered') > 0
+        failed || empty || !drew || count('covered') > 0 || changed.project.length > 0
           ? 'incomplete'
           : count('different') > 0 || states.length > 0 || sounds || errors.length > 0
             ? 'different'

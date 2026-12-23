@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { PLACES, rowOf } from './device-cuts.mjs';
+
 /** Gives a frame's draw list to Egret 7 as meshes, and leaves the ones that did not change as they are. */
 const MESH_VERTICES = 32768;
 
@@ -7,20 +9,7 @@ const linear = Float32Array.from({ length: 256 }, (_, code) => {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 });
 
-/** The steps of a pixel a device tells apart. */
-const STEPS = 256;
-const isMiddle = row => (row & (STEPS - 1)) === STEPS / 2;
-
-/**
- * The step a device puts a row of the classic renderer at, which counts rows from the bottom in single precision.
- * WebGPU counts them from the top. That rounds in another way, so a corner between two steps could go to the other one.
- * Columns count from the left in both, and Egret 7's shader rounds them like the classic one. `half` is half the height.
- */
-function rowOf(place, half) {
-  const { fround } = Math;
-  const row = fround(fround(fround(1 - place * fround(1 / half)) * half) + half);
-  return 2 * half - Math.round(row * STEPS) / STEPS;
-}
+const isMiddle = row => (row & (PLACES - 1)) === PLACES / 2;
 
 /**
  * A pixel whose middle an edge meets belongs to one side of the edge. Rows count up in WebGL and down in WebGPU, so a
@@ -28,7 +17,7 @@ function rowOf(place, half) {
  * which then go down by one step. Other corners stay where they are, as a step would turn the edges that meet there.
  */
 function markLevel({ vertex, vertices, index, indices }, { points, indices: source }, marks) {
-  const row = k => Math.round(points[(vertex + k) * 4 + 1] * STEPS);
+  const row = k => Math.round(points[(vertex + k) * 4 + 1] * PLACES);
   let some = false;
   for (let k = 0; k < vertices; k++) {
     marks[k] = 0;
@@ -106,7 +95,7 @@ export function createScene(sdk, stage, { rowsDown = false } = {}) {
       let at = draw.vertex * 4;
       for (let k = 0; k < draw.vertices; k++, at += 4, v++) {
         const x = points[at],
-          y = rowsDown ? rowOf(points[at + 1], half) + level[k] / STEPS : points[at + 1],
+          y = rowsDown ? (rowOf(points[at + 1], half) + level[k]) / PLACES : points[at + 1],
           strength = round(alpha * covers[draw.vertex + k]),
           u = round((picture.x + points[at + 2]) / page.width),
           w = round((picture.y + points[at + 3]) / page.height);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -332,6 +333,59 @@ export function readClassicProject(source, { classicModules, page: chosen, relea
     problems,
     notes
   };
+}
+
+/** Steps of the classic build that a port does itself or that a web page does not need. */
+const KNOWN_STEPS =
+  /^(?:Exml|EuiCompiler|IncrementCompile|Compile|WebpackBundle|WebpackDevServer|StartServer|Uglify|Manifest|Rename|Clean|Bricks|SubPackage|\w*[Gg]ame(?:IDE)?)Plugin$/;
+const EMPTY_STEP = /^(?:asynconFile\([^)]*\)\{returnfile;?\}|asynconFinish\([^)]*\)\{\}|constructor\(\)\{\})*$/;
+const withoutComments = text => text.replace(/\/\*[\s\S]*?\*\/|(^|[^:'"`])\/\/.*$/gm, '$1');
+
+/** What the build script of the project also runs for a web page, by name. The plugin of the template does nothing. */
+export function otherBuildSteps(owner) {
+  const file = path.join(owner, 'scripts/config.ts');
+  if (!isFile(file)) return [];
+  const text = withoutComments(fs.readFileSync(file, 'utf8')),
+    names = [...new Set([...text.matchAll(/\bnew\s+([A-Za-z_$][\w$]*)\s*\(/g)].map(found => found[1]))];
+  const empty = name => {
+    const from = new RegExp(
+      `import\\s*\\{[^}]*\\b${name.replace(/\$/g, '\\$&')}\\b[^}]*\\}\\s*from\\s*['"](\\.[^'"]+)['"]`
+    ).exec(text);
+    const source = from && path.join(owner, 'scripts', from[1] + '.ts');
+    if (!source || !isFile(source)) return false;
+    const body = withoutComments(fs.readFileSync(source, 'utf8')).replace(/\s+/g, '');
+    const found = new RegExp(`class${name.replace(/\$/g, '\\$&')}(?:implements[\\w.]+)?\\{(.*)\\}$`).exec(body);
+    return found !== null && EMPTY_STEP.test(found[1]);
+  };
+  return names.filter(name => !KNOWN_STEPS.test(name) && !empty(name));
+}
+
+/** What a port was made from, one hash for each of these parts of the project. */
+export function inputHashes(owner, kind) {
+  const files = [];
+  const walk = (folder, part) => {
+    for (const { name } of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const file = path.join(folder, name);
+      if (isFolder(file)) walk(file, part);
+      else if (!litter.test(name)) files.push({ part, file });
+    }
+  };
+  if (kind === 'published') walk(owner, '.');
+  else {
+    for (const part of ['src', 'resource', 'libs', 'template']) {
+      const folder = path.join(owner, part);
+      if (isFolder(folder)) walk(folder, part);
+    }
+    for (const name of ['index.html', 'egretProperties.json', 'tsconfig.json'])
+      if (isFile(path.join(owner, name))) files.push({ part: name, file: path.join(owner, name) });
+  }
+  const sums = {};
+  for (const { part, file } of files) {
+    const sum = (sums[part] ??= createHash('sha256'));
+    sum.update(path.relative(owner, file).split(path.sep).join('/') + '\0');
+    sum.update(createHash('sha256').update(fs.readFileSync(file)).digest());
+  }
+  return Object.fromEntries(Object.entries(sums).map(([part, sum]) => [part, sum.digest('hex')]));
 }
 
 /** Everything the page can ask for apart from scripts: its own files, `resource`, and files the code names. */

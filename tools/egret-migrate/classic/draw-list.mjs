@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { columnOf, createCutter, PLACES, rowOf } from './device-cuts.mjs';
+
 /** Draws of one picture are joined up to this many corners, which one mesh still holds with the next draw. */
 const JOINED_VERTICES = 16384;
 /** Numbers of a corner while it is clipped: x, y, u, v and how much of its alpha it keeps. */
@@ -21,6 +23,12 @@ export function createDrawList() {
   // Scratch for one clipped polygon.
   let from = new Float64Array(64 * CORNER),
     to = new Float64Array(64 * CORNER);
+  // Half the size of the stage, and the corners of one outline that is cut at whole pixels, in places of the device.
+  let halfWide = 1,
+    halfHigh = 1;
+  const cutter = createCutter(),
+    column = new Float64Array(4),
+    row = new Float64Array(4);
 
   function reserve(vertexCount, indexCount) {
     if ((vertices + vertexCount) * 4 > points.length) {
@@ -95,6 +103,43 @@ export function createDrawList() {
     return left;
   }
 
+  /**
+   * Draws the first `count` corners in `from` as far as a clip of whole pixels shows them: a triangle, or a box with
+   * level sides. What the corners read changes evenly between the places where the device has them, so each corner of
+   * what is left gets what the device would read there.
+   */
+  function drawInside(count, clip, picture, paint, smooth) {
+    for (let i = 0; i < count; i++) {
+      column[i] = columnOf(from[i * CORNER], halfWide);
+      row[i] = rowOf(from[i * CORNER + 1], halfHigh);
+    }
+    const last = count - 1,
+      x1 = column[1] - column[0],
+      y1 = row[1] - row[0],
+      x2 = column[last] - column[0],
+      y2 = row[last] - row[0],
+      area = x1 * y2 - x2 * y1;
+    if (area === 0) return;
+    const left = cutter.cut(count, column, row, clip);
+    for (let k = 2; k < CORNER; k++) {
+      const start = from[k],
+        one = from[CORNER + k] - start,
+        two = from[last * CORNER + k] - start,
+        across = (one * y2 - two * y1) / area,
+        down = (two * x1 - one * x2) / area;
+      for (let i = 0; i < left; i++)
+        to[i * CORNER + k] = start + (cutter.x[i] - column[0]) * across + (cutter.y[i] - row[0]) * down;
+    }
+    for (let i = 0; i < left; i++) {
+      to[i * CORNER] = cutter.x[i] / PLACES;
+      to[i * CORNER + 1] = cutter.y[i] / PLACES;
+    }
+    const swap = from;
+    from = to;
+    to = swap;
+    fan(left, picture, paint, smooth);
+  }
+
   function clipped(count, clip) {
     count = cut(count, 1, 0, clip.x0);
     if (count > 2) count = cut(count, -1, 0, -clip.x1);
@@ -159,9 +204,12 @@ export function createDrawList() {
     get vertexCount() {
       return vertices;
     },
-    reset() {
+    /** Starts a frame of a stage of this size. */
+    reset(width, height) {
       for (let i = 0; i < used; i++) draws[i].picture = undefined;
       vertices = indexed = used = 0;
+      halfWide = width / 2;
+      halfHigh = height / 2;
     },
     /** A four-cornered picture, its corners in order around it. */
     quad(picture, paint, smooth, clip, x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, u2, v2, u3, v3) {
@@ -170,10 +218,7 @@ export function createDrawList() {
         top = Math.min(y0, y1, y2, y3),
         bottom = Math.max(y0, y1, y2, y3);
       if (!(right > clip.x0 && left < clip.x1 && bottom > clip.y0 && top < clip.y1)) return;
-      if (
-        clip.whole ||
-        (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1)
-      ) {
+      if (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1) {
         const draw = begin(picture, paint, smooth);
         reserve(4, 6);
         const base = vertices - draw.vertex;
@@ -206,8 +251,18 @@ export function createDrawList() {
         draw.indices += 6;
         return;
       }
-      from.set([x0, y0, u0, v0, 1, x1, y1, u1, v1, 1, x2, y2, u2, v2, 1, x3, y3, u3, v3, 1]);
-      fan(clipped(4, clip), picture, paint, smooth);
+      const level = (x0 === x3 && y0 === y1) || (x0 === x1 && y0 === y3),
+        all = [x0, y0, u0, v0, 1, x1, y1, u1, v1, 1, x2, y2, u2, v2, 1, x3, y3, u3, v3, 1];
+      from.set(all);
+      if (clip.shape !== undefined) fan(clipped(4, clip), picture, paint, smooth);
+      else if (level) drawInside(4, clip, picture, paint, smooth);
+      else {
+        // The device has two triangles, each with its own way from corner to corner.
+        drawInside(3, clip, picture, paint, smooth);
+        from.set(all.slice(0, CORNER));
+        from.set(all.slice(2 * CORNER), CORNER);
+        drawInside(3, clip, picture, paint, smooth);
+      }
     },
     /** Triangles that share corners: `corners` holds x, y, u and v of each, and `cover` its part of the alpha. */
     mesh(picture, paint, smooth, clip, corners, count, order, cover) {
@@ -224,10 +279,7 @@ export function createDrawList() {
         if (y > bottom) bottom = y;
       }
       if (!(right > clip.x0 && left < clip.x1 && bottom > clip.y0 && top < clip.y1)) return;
-      if (
-        clip.whole ||
-        (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1)
-      ) {
+      if (clip.shape === undefined && left >= clip.x0 && right <= clip.x1 && top >= clip.y0 && bottom <= clip.y1) {
         const draw = begin(picture, paint, smooth);
         reserve(count, order.length);
         const base = vertices - draw.vertex;
@@ -245,7 +297,8 @@ export function createDrawList() {
           for (let n = 0; n < 4; n++) from[k * CORNER + n] = corners[at + n];
           from[k * CORNER + 4] = cover === undefined ? 1 : cover[order[i + k]];
         }
-        fan(clipped(3, clip), picture, paint, smooth);
+        if (clip.shape !== undefined) fan(clipped(3, clip), picture, paint, smooth);
+        else drawInside(3, clip, picture, paint, smooth);
       }
     }
   };
