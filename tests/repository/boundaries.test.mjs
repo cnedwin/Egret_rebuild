@@ -18,7 +18,7 @@ const ownedParent = path.resolve(repository, 'work');
 const dependencies = { contracts: [], runtime: ['@egret/contracts'], engine: ['@egret/contracts', '@egret/runtime'], project: ['@egret/contracts'] };
 
 // Synthetic facades prove tool policy/resolution only, never core or native behavior.
-function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectType, subtree = 'engine/rendering', declared = false, missingImageExport = false, missingGeometryExport, missingGeometryType, missingMesh, splitMesh = false, meshLeak, meshModuleLeak, meshWrongEntry, meshStateSourceValueImport = false, meshStateEmittedValueImport = false, profileLeak, profileModuleLeak, missingTexturedPort, missingProfileFactory = false, profileRegistryImport = false, registryLegitimateHosts = false, registryMapMutation, registryImporterProbe, hitTestMutation, mouseInputMutation, textInputMutation, hoverMutation, semanticsMutation, audioMutation, gamepadMutation, videoMutation, loopMutation, gameMutation, bitmapfontMutation, physics2dMutation, particlesMutation, tilemapMutation, cameraMutation, spineImportMutation, sharedMutation, sequenceMutation }, run) {
+function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectType, subtree = 'engine/rendering', declared = false, missingImageExport = false, missingGeometryExport, missingGeometryType, missingMesh, splitMesh = false, meshLeak, meshModuleLeak, meshWrongEntry, meshStateSourceValueImport = false, meshStateEmittedValueImport = false, profileLeak, profileModuleLeak, missingTexturedPort, missingProfileFactory = false, profileRegistryImport = false, registryLegitimateHosts = false, registryMapMutation, registryImporterProbe, hitTestMutation, mouseInputMutation, textInputMutation, skinMutation, hoverMutation, semanticsMutation, audioMutation, gamepadMutation, videoMutation, loopMutation, gameMutation, bitmapfontMutation, physics2dMutation, particlesMutation, tilemapMutation, cameraMutation, spineImportMutation, sharedMutation, sequenceMutation }, run) {
   mkdirSync(ownedParent, { recursive: true });
   const root = mkdtempSync(path.join(ownedParent, 'egret-boundary-policy-'));
   function write(relative, content) {
@@ -1485,10 +1485,12 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     // World3D app: names what it imports from the main entry, so it is copied as it is.
     const world3dAppFiles=['app3D','markers3D'].flatMap(name=>['web/world3d/'+name+'.ts','dist/web/world3d/'+name+'.js','dist/web/world3d/'+name+'.d.ts']);
     const playFiles=['play/BrowserPlay','play/playText','play/playAudio','play/playOverlap','play/playDialogs','play/playConfirm','play/playWidgets','play/playTouch','gestures','play/playView','play/playViewParagraph','play/playViewScroll','play/playActivation','play/viewParts','view'].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
-    for(const relative of [...keyboardGraphFiles,...textInputGraphFiles,...hoverGraphFiles,...semanticGraphFiles,...audioGraphFiles,...gamepadGraphFiles,...videoGraphFiles,...loopGraphFiles,...gameGraphFiles,...world3dAppFiles,...playFiles,...bitmapfontGraphFiles,...physics2dGraphFiles,...particlesGraphFiles,...tilemapGraphFiles,...cameraGraphFiles]){
+    // Interfaces that wear skins name what they import from the public entries, which the check reads: copied as they are.
+    const skinFiles=['skin',...readdirSync(path.join(repository,'packages/engine/web/skin')).map(name=>'skin/'+path.basename(name,'.ts'))].flatMap(name=>['web/'+name+'.ts','dist/web/'+name+'.js','dist/web/'+name+'.d.ts']);
+    for(const relative of [...skinFiles,...keyboardGraphFiles,...textInputGraphFiles,...hoverGraphFiles,...semanticGraphFiles,...audioGraphFiles,...gamepadGraphFiles,...videoGraphFiles,...loopGraphFiles,...gameGraphFiles,...world3dAppFiles,...playFiles,...bitmapfontGraphFiles,...physics2dGraphFiles,...particlesGraphFiles,...tilemapGraphFiles,...cameraGraphFiles]){
       const file='packages/engine/'+relative,original=readFileSync(path.join(repository,file),'utf8');
       // The game's modules name what they import from the main entry, which the check reads: they are copied as they are.
-      if(!file.endsWith('.js')||gameGraphFiles.includes(relative)||world3dAppFiles.includes(relative)||playFiles.includes(relative)){write(file,original);continue;}
+      if(!file.endsWith('.js')||gameGraphFiles.includes(relative)||world3dAppFiles.includes(relative)||playFiles.includes(relative)||skinFiles.includes(relative)){write(file,original);continue;}
       const clean=original.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/[^\n]*/g,'');
       const clauses=[...clean.matchAll(/\b(import|export)\s*(?:\{[^}]+\}\s*from\s*|\*\s*from\s*)?['"]([^'"]+)['"]\s*;?/g)];
       const ports=clauses.map(match=>match[1]==='export'?match[0]:'import '+JSON.stringify(match[2])+';');
@@ -1528,6 +1530,9 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     const gameResolver=JSON.parse(readFileSync(path.join(root,keyboardResolverFile),'utf8'));
     write(keyboardResolverFile,{...gameResolver,exports:{...gameResolver.exports,'./web/game':'./game-browser.js'}});
     write('node_modules/@egret/engine/game-browser.js','export function createBrowserGame() {}\nexport function createBrowserStatsPanel() {}\n');
+    const skinResolver=JSON.parse(readFileSync(path.join(root,keyboardResolverFile),'utf8'));
+    write(keyboardResolverFile,{...skinResolver,exports:{...skinResolver.exports,'./web/skin':'./skin-browser.js'}});
+    write('node_modules/@egret/engine/skin-browser.js','export function createSkinUi() {}\nexport function textRuns() {}\n');
     if(gameMutation){
       const edits={
         'escaped-module':['packages/engine/web/ProbeBrowserGame.ts',"import {createBrowserGame} from './game/BrowserGame.js';\nvoid createBrowserGame;\n"],
@@ -2448,6 +2453,21 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       const edit=edits[hoverMutation];assert.ok(edit,'finite hover assigned mutation');const [file,added]=edit;
       write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
     }
+    if(skinMutation){
+      const edits={
+        'escaped-module':['packages/engine/web/ProbeSkin.ts',"import {createSkinUi} from './skin/ui.js';\nvoid createSkinUi;\n"],
+        'extra-export':['packages/engine/web/skin.ts','export const extra=1;\n'],
+        'plain-type-name':['packages/engine/web/skin.ts','export interface Button {}\n'],
+        'private-import':['packages/engine/web/skin/box.ts',"import '../keyboard.js';\n"],
+        'game-as-value':['packages/engine/web/skin/box.ts',"import {createBrowserGame} from '../game.js';\nvoid createBrowserGame;\n"],
+        'timer':['packages/engine/web/skin/moves.ts','setTimeout(()=>{},0);\n'],
+        'frame-elsewhere':['packages/engine/web/skin/box.ts','void requestAnimationFrame;\n'],
+        'request-elsewhere':['packages/engine/web/skin/box.ts','void fetch;\n'],
+        'root-type-leak':['packages/engine/dist/index.d.ts','export interface SkinUi {}\n'],
+      };
+      const edit=edits[skinMutation];assert.ok(edit,'finite skin assigned mutation');const [file,added]=edit;
+      write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+added);
+    }
     if(semanticsMutation){
       const edits={
         'escaped-browser-module':['packages/engine/web/ProbeSemantics.ts',"import {createBrowserSemantics} from './platform/BrowserSemantics.js';\nvoid createBrowserSemantics;\n"],
@@ -2651,6 +2671,19 @@ for(const [name,reason] of [
   ['timer','Hover: acquired automatic host work'],
 ])test('hover policy '+name+' is refused for its own reason',()=>{
   fixture({imported:'robust-predicates',hoverMutation:name},result=>{assert.equal(result.status,1,result.stdout+result.stderr);assert.ok(result.stderr.includes(reason),result.stderr);});
+});
+for(const [name,reason] of [
+  ['escaped-module','Skin: implementation module imported outside its entry'],
+  ['extra-export','Skin: exact entry values mismatch'],
+  ['plain-type-name','Skin: a public type is not called Skin'],
+  ['private-import','Skin: dependency outside the public entries'],
+  ['game-as-value','Skin: dependency outside the public entries'],
+  ['timer','Skin: acquired automatic host work'],
+  ['frame-elsewhere','Skin: acquired automatic host work'],
+  ['request-elsewhere','Skin: acquired automatic host work'],
+  ['root-type-leak','Skin: leaked to default/other entry'],
+])test('skin policy '+name+' is refused for its own reason',()=>{
+  fixture({imported:'robust-predicates',skinMutation:name},result=>{assert.equal(result.status,1,result.stdout+result.stderr);assert.ok(result.stderr.includes(reason),result.stderr);});
 });
 for(const [name,reason] of [
   ['escaped-browser-module','Semantics: implementation module imported outside its entry'],

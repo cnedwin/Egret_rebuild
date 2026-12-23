@@ -30,7 +30,7 @@ for (const [label, values, stem] of textEntries) {
 const edgesOf = body =>
   [
     ...body.matchAll(
-      /^(?:import|export)\s+(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s*['"]([^'"]+)['"]/gm
+      /^(?:import|export)\s+(?:(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s*)?['"]([^'"]+)['"]/gm
     )
   ].map(match => match[1]);
 // What else of the browser half they use: public entries for the wheel and for typing, and the types of the game they are made for.
