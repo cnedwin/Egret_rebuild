@@ -214,6 +214,8 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
       {clearColor:options.background ?? background, outputAlpha:'opaque'})}));
     frames.onWarning = options.onWarning;
     if (options.blendSpace !== 'linear') frames.blend = wingBlend();
+    // The light of a glow is made right with a tint, which an older player does not draw.
+    if (!services.sharedGameCapabilities.includes('ui.spineTintScreen')) frames.blend.leave();
     const game = {
       ...services.views, ...media,
       ...wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage}),
@@ -354,7 +356,8 @@ export async function openWingGame(host, project, options = {}) {
     ...options, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
+  const currentPages = () => frames.blend.pages(game.currentPages());
   return Object.freeze({...game,get width(){return game.width;},get height(){return game.height;},
-    get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},
+    get pages(){return currentPages();},currentPages,get adaptations(){return [...adaptations];},
     capture:tick=>frames.draw(tick,()=>compact(frames.blend(game.capture(tick))))});
 }

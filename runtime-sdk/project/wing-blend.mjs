@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // A page mixes colours by their sRGB codes unless a game asks for linear light. A player mixes linear light. The two
 // agree where something covers all of what is under it, or nothing. In between they do not: under a black veil of a
-// half, a page keeps half of a colour's code, and a player nearly three quarters. So a fill of one colour gets the
-// opacity here with which it looks in a player as it does in a page: nearly so over any background for a dark fill,
+// half, a page keeps half of a colour's code, and a player nearly three quarters. So what covers a part gets the
+// opacity here with which it looks in a player as it does in a page: nearly so over any background for a dark colour,
 // and for others about as near as one opacity comes over all of them.
-const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
-const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
+import {isImageData2D} from '@egret/engine';
+import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
+import {toCode, toLight, wingGlow} from './wing-glow.mjs';
+import {brightnessOf} from './wing-ground.mjs';
 
 /** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark under it. */
 export function opacityInLight(mean, opacity) {
@@ -35,42 +37,83 @@ function lit(mesh) {
   return found;
 }
 
-/** Makes the fills of a frame look in a player as they do in a page that mixes colours by their codes. */
+const pages = new WeakMap();
+let opacities;
+/** The dots of a page of pictures, each with its opacity for linear light. */
+function soften(dots) {
+  // One of sixteen greys for the mean of the three codes, and all the opacities for each.
+  opacities ??= Uint8Array.from({length:4096}, (_, i) => Math.round(255 * opacityInLight((i >> 8) / 15, (i & 255) / 255)));
+  const words = new Uint32Array(dots.buffer, dots.byteOffset, dots.length / 4), isSoft = word => word >>> 24 > 0 && word >>> 24 < 255;
+  // A large picture without a soft dot here and there has none, or a few at its edges.
+  const step = words.length > 65536 ? 61 : 1;
+  let first = 0;
+  while (first < words.length && !isSoft(words[first])) first += step;
+  if (first < words.length) for (let i = 0; i < words.length; i++) {
+    const word = words[i], alpha = word >>> 24;
+    if (alpha === 0 || alpha === 255) continue;
+    const at = 4 * i, grey = Math.floor((dots[at] + dots[at + 1] + dots[at + 2] + 25) / 51);
+    dots[at + 3] = opacities[grey << 8 | alpha];
+  }
+  return dots;
+}
+function softened(page) {
+  // Pages of a world are mixed as light in a page too, and those of words are drawn by the player for its own mixing.
+  if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true) return page;
+  let made = pages.get(page);
+  if (made === undefined) pages.set(page, made = Object.freeze({...page, pixels:() => soften(page.pixels())}));
+  return made;
+}
+
+/**
+ * Makes the frames of a game look in a player as they do in a page that mixes colours by their codes. `pages` does so
+ * for its pictures. Light that is added needs more pictures: `leave` does without, and tells whether there were any.
+ */
 export function wingBlend() {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
-  const made = new WeakMap();
-  let last, result;
-  function again(command, mesh, opacityOf) {
+  const made = new WeakMap(), glow = wingGlow();
+  let last, result, lastPages, givenPages;
+  function again(command, mesh, lookOf) {
     let kept = made.get(command);
-    if (kept === undefined || kept.mesh !== mesh) made.set(command, kept = {mesh, next:{...command, ...opacityOf()}});
+    if (kept === undefined || kept.mesh !== mesh) made.set(command, kept = {mesh, next:{...command, ...lookOf()}});
     return kept.next;
   }
-  return frame => {
+  function fill(frame) {
     if (frame === last) return result;
     last = frame;
     let {commands, geometries} = frame;
     frame.commands.forEach((command, i) => {
-      const {kind, opacity, geometryIndex} = command;
-      if ((kind !== 'rect' && kind !== 'mesh') || opacity === 0 || frame.materials[command.materialIndex].blend !== 'normal') return;
+      const {kind, opacity, geometryIndex, regionIndex, materialIndex} = command;
+      if (kind === 'barrier' || opacity === 0 || frame.materials[materialIndex].blend !== 'normal') return;
       let next = command;
       if (kind === 'rect') {
         const {fillColor, fillAlpha} = command;
         if (opacity * fillAlpha === 0 || opacity * fillAlpha === 1) return;
         const mean = ((fillColor >>> 16) + (fillColor >>> 8 & 255) + (fillColor & 255)) / 765;
         next = again(command, undefined, () => ({opacity:opacityInLight(mean, opacity * fillAlpha), fillAlpha:1}));
-      } else if (frame.pages[frame.regions[command.regionIndex].pageIndex].builtin === 'solid-white') {
-        const source = frame.geometries[geometryIndex], {mesh, most, main} = lit(source);
-        if (mesh !== source) {
-          if (geometries === frame.geometries) geometries = [...geometries];
-          geometries[geometryIndex] = mesh;
+      } else {
+        const {packed, pageIndex} = frame.regions[regionIndex], {source, builtin} = frame.pages[pageIndex];
+        if (builtin === 'solid-white') {
+          const shape = frame.geometries[geometryIndex], {mesh, most, main} = lit(shape);
+          if (mesh !== shape) {
+            if (geometries === frame.geometries) geometries = [...geometries];
+            geometries[geometryIndex] = mesh;
+          }
+          if (opacity < 1 && most > 0)
+            next = again(command, shape, () => ({opacity:opacityInLight(main, opacity * most) / opacityInLight(main, most)}));
+        } else if (opacity < 1 && isImageData2D(source)) {
+          const {light:[red, green, blue]} = frame.materials[materialIndex];
+          next = again(command, source, () => ({opacity:opacityInLight(
+            brightnessOf(source, packed) * toCode((red + green + blue) / 3), opacity)}));
         }
-        if (opacity < 1 && most > 0)
-          next = again(command, source, () => ({opacity:opacityInLight(main, opacity * most) / opacityInLight(main, most)}));
       }
       if (next === command) return;
       if (commands === frame.commands) commands = [...commands];
       commands[i] = next;
     });
     return result = commands === frame.commands && geometries === frame.geometries ? frame : {...frame, commands, geometries};
-  };
+  }
+  return Object.assign(frame => glow(fill(frame), frame), {leave:glow.leave, pages(all) {
+    if (all !== lastPages) [lastPages, givenPages] = [all, Object.freeze(all.map(softened))];
+    return givenPages;
+  }});
 }

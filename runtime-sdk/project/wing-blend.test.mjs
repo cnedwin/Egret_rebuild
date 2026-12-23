@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {copyImageData2DPixels} from '@egret/engine';
 import {design,encode,fixture} from './wing-session.fixture.mjs';
 import {opacityInLight} from './wing-blend.mjs';
 
@@ -24,7 +25,7 @@ async function open(build,options={}) {
   });
   const session = await start();
   let tick = 0;
-  return {frame(){elapse(20);encode(session,++tick);return session.capture(tick);},async [Symbol.asyncDispose](){await session.close();}};
+  return {session,frame(){elapse(20);encode(session,++tick);return session.capture(tick);},async [Symbol.asyncDispose](){await session.close();}};
 }
 /** A shape that a game draws, on the stage. */
 function shape({game,egret},draw) {
@@ -94,14 +95,37 @@ test('the corners of a shape that cover nothing or all stay, and those between a
   assert.equal(opacities(view.frame()).length,2);
 });
 
-test('a picture and what adds light keep the opacity that they have',async()=>{
-  await using view = await open(async scene=>{
-    const {game,egret} = scene, texture = await game.browser.loadTexture('assets/a.png');
-    const picture = new egret.Bitmap(texture);
+test('a picture that is half there, and the soft dots of one, get the opacity for linear light',async()=>{
+  const color = [40,90,200], dots = [[...color,255],[...color,128],[0,0,0,60],[0,0,0,0]].flat(), grey = 330/765;
+  for (const blendSpace of ['srgb','linear']) {
+    const isPage = blendSpace==='srgb', of = (value,opacity)=>isPage ? opacityInLight(value,opacity) : opacity;
+    let picture;
+    await using view = await open(async({game,egret})=>{
+      picture = new egret.Bitmap(await game.browser.textureFromPixels(4,1,Uint8Array.from(dots)));
+      game.browser.stage.addChild(picture);
+      picture.width = picture.height = 60;
+      game.text('words',{x:100,y:100,size:20});
+    },{blendSpace});
+    const isOwn = source=>source.width===4&&source.height===1;
+    const drawn = ()=>{
+      const {commands,regions,pages} = view.frame();
+      return commands.find(({kind,regionIndex})=>kind==='image'&&isOwn(pages[regions[regionIndex].pageIndex].source));
+    };
+    assert.equal(drawn().opacity,1);
     picture.alpha = .5;
-    game.browser.stage.addChild(picture);
-    const glow = shape(scene,graphics=>graphics.beginFill(0xffffff,.5).drawRect(0,0,9,9).endFill());
-    glow.sharedMaterial = egret.createSharedMaterial2D({blend:'add-accumulate'});
-  });
-  assert.deepEqual(view.frame().commands.filter(({kind})=>kind!=='barrier').map(({opacity,fillAlpha=1})=>opacity*fillAlpha),[.5,.5]);
+    const half = drawn();
+    // Three of the four dots cover something: the mean of what they show is what counts.
+    const shown = (grey*(255+128))/(255+128+60);
+    assert.ok(Math.abs(half.opacity-of(shown,.5))<.02,half.opacity+' '+of(shown,.5));
+    assert.equal(drawn(),half);
+
+    const pages = view.session.currentPages(), own = pages.find(({source})=>isOwn(source));
+    assert.equal(view.session.currentPages(),pages);
+    const given = own.pixels();
+    dots.forEach((value,i)=>assert.ok(i%4<3 ? given[i]===value : Math.abs(given[i]-255*of((dots[i-3]+dots[i-2]+dots[i-1])/765,value/255))<=4,i+': '+given[i]));
+    // Words are drawn by the player as its own mixing needs them.
+    const words = pages.filter(({slot})=>slot>=192);
+    assert.ok(words.length>0);
+    for (const page of words) assert.deepEqual(page.pixels(),copyImageData2DPixels(page.source));
+  }
 });

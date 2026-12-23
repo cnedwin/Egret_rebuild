@@ -325,8 +325,8 @@ export function wingFrames(services, {publish, currentPages, report}) {
   const frames = {
     /** What the game gave to be told of a frame that is left out. */
     onWarning:undefined,
-    /** Makes the draws of a frame look as they do where the game mixes colours. */
-    blend:frame => frame,
+    /** Makes the draws of a frame look as they do where the game mixes colours, with `pages` and with others to `leave`. */
+    blend:Object.assign(frame => frame, {pages:all => all, leave:() => false}),
     usage,
     /** What is shown before the game has drawn anything: the empty stage. */
     begin(empty) { result = empty; },
@@ -341,6 +341,7 @@ export function wingFrames(services, {publish, currentPages, report}) {
         told.clear();
       } catch (cause) {
         const code = cause?.code;
+        if (code === 'FRAME_IMAGE_BUDGET' && frames.blend.leave()) return frames.draw(tick, capture);
         if (TOO_MUCH[code] === undefined) throw cause;
         look();
         const {width, height} = services.views.frame;

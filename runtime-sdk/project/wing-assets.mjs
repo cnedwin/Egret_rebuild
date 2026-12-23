@@ -6,6 +6,8 @@ import { Texture3D, loadGltf3D } from '@egret/engine/world3d';
 import {decodeBytes} from './player-text-assets.mjs';
 
 const MiB = 1024 * 1024;
+/** The last page for the pictures of a game. Dynamic pages occupy 160..191 and native UI owns 192..255. */
+export const LAST_PICTURE_PAGE = 159;
 const valid = name => typeof name === 'string' && name.length > 0 && name.length <= 1024 &&
   !/[\\:\x00-\x1f\x7f]/.test(name) && name.split('/').every(part => part && part !== '.' && part !== '..');
 
@@ -198,12 +200,12 @@ export function wingAssets(services, paths, spatial) {
     return text.join('').replace(/^\ufeff/, '');
   }
 
-  // The world owns 1..95 in a 3D game. Dynamic pages occupy 160..191 and native UI owns 192..255.
+  // The world owns 1..95 in a 3D game.
   /** Puts an image in a page of the player, until it is released. Nothing when no page is free. */
   function publish(image) {
     let slot = spatial ? 96 : 1;
     while (uploads.has(slot)) slot++;
-    if (slot > 159) return undefined;
+    if (slot > LAST_PICTURE_PAGE) return undefined;
     const handle = services.publishPage(slot, image);
     uploads.add(slot);
     return {release() {
