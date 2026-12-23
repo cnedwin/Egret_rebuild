@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/bitmap-font-glyph-heights.json",
+      "originRole": "First-party bilingual changelog entry for the heights of the characters of an Egret 5 bitmap font. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/render/bitmap-fonts.txt",
+      "originRole": "First-party guide card on reading and drawing bitmap fonts. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

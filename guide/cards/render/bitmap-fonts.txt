@@ -1,0 +1,35 @@
+---
+id: bitmap-fonts
+title: Draw a score or a title in a font of pictures
+applies: [play, engine, web]
+triggers: ["bitmap font", "font of pictures", "picture font", "fnt", "BMFont", "score digits", "number font", "damage numbers font", "parseBitmapFont", "createBitmapText", "layoutBitmapText", "BITMAP_FONT_INVALID", "位图字体", "图片字体", "图片数字", "艺术字", "得分数字", "BitmapFont", "bitmap label"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/text/bitmapFontParse.ts, line: 182, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/bitmap-font.md, line: 13, commit: 21d8c3006b27e7ce710b744bdf760cb599738de6, pin: 21d8c3006b27e7ce710b744bdf760cb599738de6 }
+engine: 21d8c3006b27e7ce710b744bdf760cb599738de6
+---
+
+# Draw a score or a title in a font of pictures
+
+Use this for digits and titles that an artist drew. Words that change language or come from players need a system font, which `game.text` draws.
+
+`parseBitmapFont` reads BMFont's text, XML and JSON forms, and the JSON of frames that Egret 5's texture merger wrote. `font.pages` names the pictures, beside the font file.
+
+```js
+import { createBitmapText, parseBitmapFont } from '@egret/engine/bitmapfont'; // or from egret2d.mjs
+
+const font = parseBitmapFont(await (await fetch('fonts/score.fnt')).text());
+const pages = await Promise.all(font.pages.map(file => game.browser.loadTexture('fonts/' + file)));
+const score = game.browser.scope.use(createBitmapText({ font, pages, text: '0', align: 'right', maxWidth: 200 }));
+game.ui.addChild(score.display);
+score.text = String(points);
+```
+
+- The pictures are multiplied by `color`, so white digits take any colour. Smooth pictures drawn at another size need a `sharedMaterial` with a linear filter on `score.display`.
+- A character the font lacks is drawn as `?` where the font has one, and is counted in `score.layout.missing`. Check it with every character the game can show.
+- Every line is as high as `font.lineHeight`. In an Egret 5 font each character also has its own height, and Egret 5 made a line as high as the tallest character in it. Engines after 7.4.0 give that height as `BitmapGlyph.lineHeight`; use the greatest of a line's characters to centre it as the old game did. BMFont glyphs have none.
+
+美术画好的数字和标题用位图字体。白鹭 5 的 `.fnt` 可以直接读取；旧字体里每个字形的高度可能不同，要按旧游戏的方式垂直居中，取这一行字形 `lineHeight` 的最大值，不要用整个字体的行高。
+
+[Bitmap font guide](../../../knowledge-base/en/docs/bitmap-font.md)

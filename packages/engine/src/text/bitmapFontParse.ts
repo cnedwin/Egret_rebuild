@@ -191,26 +191,18 @@ function readEgret(value: Record<string, unknown>): Draft {
     const where = 'egret frame ' + JSON.stringify(name),
       width = whole(frame, 'w', where),
       height = whole(frame, 'h', where);
-    // A trimmed frame keeps the size it had before it was trimmed: that is its advance, and the tallest is the height of a line.
-    const sourceW = whole(frame, 'sourceW', where, width),
-      sourceH = whole(frame, 'sourceH', where, height);
-    into.glyphs.push(
-      glyphOf(
-        {
-          id: name.codePointAt(0),
-          x: frame['x'],
-          y: frame['y'],
-          width,
-          height,
-          xOffset: frame['offX'] ?? 0,
-          yOffset: frame['offY'] ?? 0,
-          xAdvance: sourceW
-        },
-        where,
-        PLAIN_KEYS
-      )
+    // A trimmed frame keeps the size it had before: its width is the advance, and its height that of a line of it alone.
+    const xOffset = whole(frame, 'offX', where, 0),
+      yOffset = whole(frame, 'offY', where, 0),
+      xAdvance = whole(frame, 'sourceW', where, xOffset + width),
+      lineHeight = whole(frame, 'sourceH', where, yOffset + height);
+    const glyph = glyphOf(
+      { id: name.codePointAt(0), x: frame['x'], y: frame['y'], width, height, xOffset, yOffset, xAdvance },
+      where,
+      PLAIN_KEYS
     );
-    tallest = Math.max(tallest, sourceH);
+    into.glyphs.push(Object.freeze({ ...glyph, lineHeight }));
+    tallest = Math.max(tallest, lineHeight);
   }
   into.lineHeight = tallest;
   into.base = tallest;
