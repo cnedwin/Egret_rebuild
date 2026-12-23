@@ -877,7 +877,7 @@
 | `Play3DAttachedOptions` | 接口 | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | 接口 |  |
 | `Play3DGame` | 接口 | Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. |
-| `Play3DOptions` | 接口 | A small 3D game to start: its setup and update, and the options of a 2D play game but `orientation`. |
+| `Play3DOptions` | 接口 | A small 3D game to start: its setup and update, and the options of a 2D play game but two. |
 | `PLAY_LOOKS_3D` | 值 | The looks every game is given, by name. |
 | `PlayBurst3D` | 接口 | A burst of particles: its color and count, how fast and how long they fly, their size and gravity. |
 | `PlayCamera3D` | 接口 | The camera: where it is and what it looks at, by plain numbers. |

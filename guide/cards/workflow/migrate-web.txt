@@ -18,7 +18,7 @@ Keep the original playable. `egret-migrate` has three routes.
 
 1. `study --source ./old-game --out ./study` reads the original and plays it. Add `--steps` files until each entry under "Not reached yet" in its README.md has a reason.
 2. `rewrite --source ./old-game --study ./study --out ./new-game` begins the project: assets, skins as code, tables and skeletons. `design.md` lists the files that are left.
-3. Write those anew after `design/original`, in that order. Never imitate the old API. Answer every entry of `design/ledger.json`.
+3. Write those anew after `design/original`, in that order. Never imitate the old API; card `eui-to-skin-ui` says what each part of EUI becomes. Answer every entry of `design/ledger.json`.
 4. Export the web pages, then `review --study ./study --game ./pages --project ./new-game --steps ./play.mjs --out ./review`. Accept only `same` or `close` and a complete ledger.
 
 Its screens need engine 7.5.0. Native apps do not show them yet. `REWRITE.md` and `skill/rewrite.md` of `@egret/migrate` say how each step is done.

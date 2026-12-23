@@ -108,14 +108,14 @@ const ktx2Jobs: number | undefined = loaderStatus.ktx2?.current.jobs;
 void ktx2Jobs;
 
 // A game of play takes the most frames a second as well. One of play3d does not: its world is drawn in every frame.
-const flat: import('@egret/engine/play').PlayOptions = { width: 1, height: 1, frameRate: 30 };
+const paced: import('@egret/engine/play').PlayOptions = { width: 1, height: 1, frameRate: 30 };
 declare const played: import('@egret/engine/play').PlayGame;
-const kept: number | undefined = (played.frameRate = flat.frameRate);
+const kept: number | undefined = (played.frameRate = paced.frameRate);
 played.frameRate = undefined;
 void kept;
 // @ts-expect-error play3d has no such option
-const deep: import('@egret/engine/webgl2/world3d').Play3DOptions = { width: 1, height: 1, frameRate: 30 };
-void deep;
+const unpaced: import('@egret/engine/webgl2/world3d').Play3DOptions = { width: 1, height: 1, frameRate: 30 };
+void unpaced;
 declare const world: import('@egret/engine/webgl2/world3d').Play3DGame;
 // @ts-expect-error and its game no such setting
 world.frameRate = 30;

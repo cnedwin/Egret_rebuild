@@ -877,7 +877,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Play3DAttachedOptions` | interface | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | interface |  |
 | `Play3DGame` | interface | Everything a small 3D game is given: its scene and camera, its input, and calls that make, move and light things. |
-| `Play3DOptions` | interface | A small 3D game to start: its setup and update, and the options of a 2D play game but `orientation`. |
+| `Play3DOptions` | interface | A small 3D game to start: its setup and update, and the options of a 2D play game but two. |
 | `PLAY_LOOKS_3D` | value | The looks every game is given, by name. |
 | `PlayBurst3D` | interface | A burst of particles: its color and count, how fast and how long they fly, their size and gravity. |
 | `PlayCamera3D` | interface | The camera: where it is and what it looks at, by plain numbers. |
