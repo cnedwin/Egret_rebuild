@@ -63,6 +63,11 @@ test('PL02 options that cannot make a game are refused before a page is touched,
     [{ width: 480, height: 270, webgl2PageBatching: null }, 'webgl2PageBatching'],
     [{ width: 480, height: 270, webgl2Sampling: 'bogus' }, 'webgl2Sampling'],
     [{ width: 480, height: 270, webgl2Sampling: null }, 'webgl2Sampling'],
+    [{ width: 480, height: 270, frameRate: 9 }, 'frameRate is a number from 10 to 1000'],
+    [{ width: 480, height: 270, frameRate: 1001 }, 'frameRate is a number from 10 to 1000'],
+    [{ width: 480, height: 270, frameRate: '30' }, 'frameRate'],
+    [{ width: 480, height: 270, frameRate: NaN }, 'frameRate'],
+    [{ width: 480, height: 270, frameRate: null }, 'frameRate'],
     [{ width: 480, height: 270, uiScale: 1 }, 'uiScale'],
     [{ width: 480, height: 270, uiScale: { min: 0 } }, 'uiScale'],
     [{ width: 480, height: 270, uiScale: { min: 2, max: 1 } }, 'uiScale'],
@@ -77,8 +82,11 @@ test('PL02 options that cannot make a game are refused before a page is touched,
     assert.match(error.message, new RegExp('Cause: Error: .*' + word), error.message);
   }
   // Valid options get as far as needing a page, which a test in Node does not have: a font list is one.
-  for (const fontFamily of [undefined, 'sans-serif', '"Segoe UI", "Microsoft YaHei", sans-serif']) {
-    const error = await refusal(() => play({ width: 480, height: 270, fontFamily }));
+  for (const good of [
+    ...[undefined, 'sans-serif', '"Segoe UI", "Microsoft YaHei", sans-serif'].map(fontFamily => ({ fontFamily })),
+    ...[undefined, 10, 29.97, 1000].map(frameRate => ({ frameRate }))
+  ]) {
+    const error = await refusal(() => play({ width: 480, height: 270, ...good }));
     assert.equal(error?.code, 'PLAY_OPTIONS_INVALID');
     assert.match(error.message, /needs a page$/);
   }

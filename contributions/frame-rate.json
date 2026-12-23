@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/frame-rate.json",
+      "originRole": "First-party bilingual changelog entry for a limit on the frames of a game. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/perf/frame-rate.txt",
+      "originRole": "First-party guide card on taking fewer frames a second than the display shows. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/web/play-frame-rate-browser.mjs",
+      "originRole": "First-party browser check of the frames, speed, menus and input of a game with a limit on its frames. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

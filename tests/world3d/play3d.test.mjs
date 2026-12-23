@@ -49,6 +49,7 @@ test('P3D01 what is not a 3D game is refused, and the message says which part', 
     [{ width: 960, height: 540, background: '#000' }, /background/],
     [{ width: 960, height: 540, setup: 1 }, /setup/],
     [{ width: 960, height: 540, update: 'step' }, /update/],
+    [{ width: 960, height: 540, frameRate: 30 }, /takes no frameRate/],
     [{ width: 960, height: 540, canvas: {} }, /its own canvases/],
     [{ width: 0, height: 540 }, /width and height/]
   ]) {

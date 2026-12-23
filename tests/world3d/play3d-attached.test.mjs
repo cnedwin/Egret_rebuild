@@ -40,3 +40,10 @@ test('Both Attached Play3D entries reject an unknown WebGL2 page or sampling pol
     );
   }
 });
+
+// Its world is drawn as the game steps, so a limit of the game is one of the world too.
+test('Attached Play3D takes the frameRate of Play and refuses what is none before touching a page', async () => {
+  const start = frameRate => webgl2.play3dAttached({ width: 128, height: 96, world() {}, frameRate });
+  await assert.rejects(start(5), error => error.code === 'PLAY_OPTIONS_INVALID' && /frameRate/.test(error.message));
+  await assert.rejects(start(30), error => /needs a page$/.test(error.message));
+});

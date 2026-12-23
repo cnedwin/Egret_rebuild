@@ -136,6 +136,12 @@ export interface BrowserGameOptions {
   readonly staticLayers?: boolean;
   /** On demand retains the last frame until visual, screen, native-generation or explicit invalidation changes. */
   readonly renderMode?: BrowserGameRenderMode;
+  /**
+   * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+   * sets how often the game steps, not how fast it goes: `update` is given the time since the step before. Without it
+   * every frame of the display is one, 120 a second on a 120 Hz screen. `game.frameRate` changes it later.
+   */
+  readonly frameRate?: number | undefined;
   /** Opt-in Canvas text work budget (milliseconds between display frames, > 0 and <= 16). */
   readonly textWorkBudgetMs?: number;
   /** With a budget, pace new Canvas jobs only while this predicate returns true. */
@@ -254,6 +260,11 @@ export interface BrowserGame {
    */
   onContextChange(listener: (change: 'lost' | 'restored') => void): () => void;
   readonly loop: BrowserFrameLoop;
+  /**
+   * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+   * It can be set at any time. A number outside 10 to 1000 is refused.
+   */
+  frameRate: number | undefined;
   readonly pointer: PointerInput | undefined;
   readonly keyboard: KeyboardInput | undefined;
   /** The hover and wheel input, when `hover: true` was given. */
@@ -348,6 +359,13 @@ const invalid = (): EgretError => new EgretError('BROWSER_GAME_OPTIONS_INVALID')
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+/** The most frames a second, as given; what the loop would refuse is refused here, with the game's own code. */
+function readFrameRate(value: number | undefined): number | undefined {
+  if (value === undefined || (finite(value) && value >= 10 && value <= 1000)) return value;
+  throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', {
+    cause: new Error('frameRate is a number from 10 to 1000 frames a second, or undefined for no limit')
+  });
+}
 
 // WebKit may discard a one-off frame or stop presenting after a backing resize. Chromium also advertises
 // AppleWebKit in its compatibility UA; these presentation policies apply only to WebKit.
@@ -620,6 +638,7 @@ function readGameOptions(options: BrowserGameOptions) {
     (options.fitTo !== undefined && (options.fitTo === null || typeof options.fitTo !== 'object'))
   )
     throw invalid();
+  const frameRate = readFrameRate(options.frameRate);
   let ktx2: BrowserKtx2Options | undefined;
   try {
     ktx2 = readBrowserKtx2Options(options.ktx2);
@@ -655,6 +674,7 @@ function readGameOptions(options: BrowserGameOptions) {
     blendSpace,
     enableEffects,
     renderMode,
+    frameRate,
     wholeScale,
     pixelRatio,
     planFor,
@@ -682,6 +702,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     blendSpace,
     enableEffects,
     renderMode,
+    frameRate,
     wholeScale,
     pixelRatio,
     planFor,
@@ -962,6 +983,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       engine: drawing,
       host,
       frame: frameNow,
+      frameRate,
       ...(revision === undefined
         ? // While the Host restores its context or device, nothing is drawn; time and input still advance.
           {
@@ -1118,6 +1140,12 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         };
       },
       loop: made,
+      get frameRate() {
+        return made.frameRate;
+      },
+      set frameRate(value: number | undefined) {
+        made.frameRate = readFrameRate(value);
+      },
       pointer,
       keyboard,
       hover,
