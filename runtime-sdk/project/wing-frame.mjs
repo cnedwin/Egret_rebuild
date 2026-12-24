@@ -161,6 +161,15 @@ function overWorld(commands, materials) {
     [OPEN, ...inside, CLOSE, ...commands.slice(end)] : undefined;
 }
 
+/** Whether something with a custom shader erases from the stage itself. */
+function cutsByShader(commands, materials) {
+  let depth = 0;
+  return commands.some(command => {
+    depth += depthOf(command);
+    return depth === 0 && command.kind !== 'barrier' && command.shader !== undefined && materials[command.materialIndex].blend === 'erase';
+  });
+}
+
 /** How much a picture loses without an effect: least without one that only sets its group apart, most without a mask. */
 function weight({maskRect, colorMatrix, blurRadius, glow, shaders}) {
   return maskRect !== undefined ? 4 : colorMatrix !== undefined ? 3 : blurRadius > 0 || shaders !== undefined ? 2 : glow !== undefined ? 1 : 0;
@@ -529,7 +538,10 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       frame = {...frame, commands:fewer};
     }
     if (isErasing) {
-      const commands = frame.outputAlpha === 'opaque' ? frame.commands : overWorld(frame.commands, frame.materials);
+      // Over an opaque stage what erases is the shape of its picture in the colour of the background. Only the player has
+      // the shape that a shader gives, so with one the stage is in a group as well.
+      const isBackground = frame.outputAlpha === 'opaque' && !cutsByShader(frame.commands, frame.materials);
+      const commands = isBackground ? frame.commands : overWorld(frame.commands, frame.materials);
       if (commands === undefined) tooMany();
       else if (commands !== frame.commands) frame = {...frame, commands};
       let depth = 0;
@@ -572,6 +584,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
           }
         }
       }
+      // There was no room for the group that it needs.
+      if (next?.shader !== undefined && groups === 0 && material.blend === 'erase') next = {...next, shader:undefined};
       if (next !== undefined && groups === 0 && away.has(command.materialIndex)) {
         // On the stage it is the background, and in a group the same material takes away.
         const {materialIndex} = command;

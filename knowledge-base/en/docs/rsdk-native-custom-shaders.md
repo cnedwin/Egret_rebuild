@@ -59,6 +59,13 @@ The flags of a use are 1 the four texels of a smooth read are mixed by their sRG
 - **Filters** of a group run in their order on its finished plane, before blur, glow, colour matrix and mask.
 - **Opacities for linear light.** A player corrects the opacity of soft pictures so that they look as in a page, which mixes codes. Flags 2 and 4 undo this for the function and do it for its result: `s2d_page_alpha` and `s2d_light_alpha` in the template, the same formula as in `wing-glow.mjs`.
 
+What still differs from a page:
+
+- `add`, `screen` and `multiply` work on light, so what a shader adds over a bright ground is fainter than in a page, and what it adds with a low opacity over a dark one is brighter. A picture without a shader is fitted to its ground by the scripts.
+- A group is as large as the canvas. A filter that reads beside itself finds nothing beyond the edge of the canvas, where a page keeps as much as its padding.
+- Something with a shader that erases from the stage itself puts what lies under it into one of the eight groups of a frame. Where none is free, it cuts the shape of its picture without the shader.
+- Eight groups of a frame have effects. A page has room for 32.
+
 ## The Android and HarmonyOS hosts
 
 `runtime-sdk/native/src/project_shader.glsl` is the template in GLSL ES 3.00. A program has only the parts that its functions call. The blend is a state of OpenGL, so one program serves all six blends.

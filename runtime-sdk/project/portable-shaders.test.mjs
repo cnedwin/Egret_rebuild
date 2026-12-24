@@ -128,3 +128,34 @@ test('a Wing game draws with its shader when the player has built it, and hears 
   assert.deepEqual((await prepare()).map(({name, state}) => [name, state]), [['flash', 'ready']]);
   await game.close();
 });
+
+test('what a shader erases from the stage is cut out of a group, and has the shape of its picture where none is free', async () => {
+  for (const {others, hasRoom} of [{others:0, hasRoom:true}, {others:8, hasRoom:false}]) {
+    const one = fixture('2d', async session => {
+      const {egret} = session;
+      await session.play({...design, async setup(game) {
+        const picture = game.scope.use(await game.browser.textureFromPixels(8, 8, new Uint8Array(256).fill(128)));
+        const add = () => game.world.addChild(new egret.Bitmap(picture));
+        for (let i = 0; i < others; i++) add().renderEffect = {blurRadius:2};
+        const cut = add();
+        cut.blendMode = 'erase';
+        cut.material = egret.createShaderMaterial2D(game.scope, {shader:egret.createShader2D({name:'hole',
+          fragment:'vec4 customFragment(vec4 color, vec2 uv) { return vec4(color.rgb, 1.0 - uv.x); }'})});
+        add();
+      }});
+    });
+    draws(one.host);
+    one.host.sharedGameCapabilities = [...one.host.sharedGameCapabilities, 'ui.customShader2D'];
+    const game = await one.open();
+    one.elapse(16);
+    const {commands, materials} = game.capture(1);
+    let depth = 0;
+    const drawn = commands.flatMap(({kind, reason, shader, materialIndex}) => {
+      if (kind !== 'barrier') return [[depth, materials[materialIndex].blend, shader !== undefined]];
+      depth += reason === 'effect-enter' ? 1 : -1;
+      return [];
+    }).slice(-2);
+    assert.deepEqual(drawn, hasRoom ? [[1, 'erase', true], [0, 'normal', false]] : [[0, 'normal', false], [0, 'normal', false]]);
+    await game.close();
+  }
+});
