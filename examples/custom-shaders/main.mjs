@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // One case of custom 2D shaders in each cell of 64 by 64, on the backend the address names: index.html?backend=webgpu.
+// `space=linear` and `sampling=hardware` choose the other ways of mixing colors and of reading pictures.
 // Every case says which color a pixel has by plain arithmetic, so verify.mjs compares what was drawn with numbers that
-// no shader produced. A person sees the cells.
-import { Bitmap, Sprite } from '@egret/engine';
+// no shader produced, or with the same object drawn without a shader. A person sees the cells.
+import {
+  Bitmap,
+  createSequenceClip,
+  createTexturedGeometry2D,
+  Mesh2D,
+  NineSliceBitmap,
+  SequencePlayer,
+  Sprite
+} from '@egret/engine';
 import {
   createShader2D,
   createShaderFilter2D,
@@ -14,17 +23,20 @@ import { createBrowserGame } from '@egret/engine/web/game';
 
 const CELL = 64,
   COLUMNS = 4,
-  ROWS = 4;
+  ROWS = 8;
 const canvas = document.querySelector('canvas'),
   warnings = [],
   errors = [];
+const asked = new URLSearchParams(location.search),
+  linear = asked.get('space') === 'linear';
 const game = await createBrowserGame({
   canvas,
   width: CELL * COLUMNS,
   height: CELL * ROWS,
-  backend: new URLSearchParams(location.search).get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
+  backend: asked.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
   // Colors mix as the values on screen, so a half of white over black is 128.
-  blendSpace: 'srgb',
+  blendSpace: linear ? 'linear' : 'srgb',
+  webgl2Sampling: asked.get('sampling') === 'hardware' ? 'hardware' : 'exact',
   effects: true,
   pixelRatio: 1,
   onWarning: warning => warnings.push(`${warning.code} ${warning.cause?.cause?.message ?? ''}`.trim()),
@@ -45,15 +57,18 @@ const white = await picture(32, 32, () => [255, 255, 255, 255]),
 
 const cases = [];
 let clock = 0;
-/** Adds a cell: `build(cell)` puts nodes into it, `expected(x, y)` is the color at a pixel of it. */
-function cell(name, expected, build) {
+/**
+ * Adds a cell: `build(cell)` puts nodes into it, `expected(x, y, seen)` is the color at a pixel of it, where
+ * `seen(name, x, y)` is what another cell shows. `mixes` says that the numbers are those of colors mixed as they are seen.
+ */
+function cell(name, expected, build, mixes = false) {
   const index = cases.length,
     node = scope.use(new Sprite());
   node.x = CELL * (index % COLUMNS);
   node.y = CELL * Math.floor(index / COLUMNS);
   game.stage.addChild(node);
   const uses = build(node) ?? [];
-  cases.push({ name, expected, node, uses: Array.isArray(uses) ? uses : [uses] });
+  cases.push({ name, expected, node, mixes, uses: Array.isArray(uses) ? uses : [uses] });
 }
 function bitmap(parent, lease, x, y, scale = 1) {
   const node = scope.use(new Bitmap(lease));
@@ -102,7 +117,8 @@ cell(
         fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(color.rgb, color.a * 0.5); }'
       })
     }));
-  }
+  },
+  true
 );
 cell(
   'an extra picture',
@@ -217,7 +233,8 @@ cell(
     group.alpha = 0.5;
     parent.addChild(group);
     return [swap, half];
-  }
+  },
+  true
 );
 const legacyUniforms = { amount: { x: 0, y: 0.25 } };
 cell(
@@ -284,6 +301,248 @@ cell(
   }
 );
 
+// Colors that a blend mixes with a gray that is there already.
+const ORANGE = [255, 127.5, 0],
+  MODES = {
+    normal: color => color,
+    add: (color, under) => Math.min(255, color + under),
+    multiply: (color, under) => (color * under) / 255,
+    screen: (color, under) => color + under - (color * under) / 255,
+    erase: () => 0
+  };
+cell(
+  'every blend',
+  (x, y) => {
+    const mode = y < 32 ? Object.values(MODES)[Math.floor(x / 12)] : undefined;
+    return ORANGE.map(color => (mode === undefined ? 100 : mode(color, 100)));
+  },
+  parent => {
+    const under = scope.use(new Sprite());
+    under.graphics.beginFill(0x646464);
+    under.graphics.drawRect(0, 0, 64, 64);
+    under.graphics.endFill();
+    parent.addChild(under);
+    const material = createShaderMaterial2D(scope, {
+      shader: createShader2D({
+        name: 'orange',
+        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(1.0, 0.5, 0.0, color.a); }'
+      })
+    });
+    Object.keys(MODES).forEach((mode, i) => {
+      const node = bitmap(parent, white, 12 * i, 0);
+      node.scaleX = 12 / 32;
+      node.blendMode = mode;
+      node.material = material;
+    });
+    return material;
+  },
+  true
+);
+cell(
+  'light added by premultiplied color',
+  middle(() => [227.5, 100, 100]),
+  parent => {
+    const under = scope.use(new Sprite());
+    under.graphics.beginFill(0x646464);
+    under.graphics.drawRect(16, 16, 32, 32);
+    under.graphics.endFill();
+    parent.addChild(under);
+    const node = bitmap(parent, white, 16, 16);
+    return (node.material = createShaderMaterial2D(scope, {
+      shader: createShader2D({
+        name: 'glint',
+        alpha: 'premultiplied',
+        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(0.5, 0.0, 0.0, 0.0); }'
+      })
+    }));
+  },
+  true
+);
+cell(
+  'an extra picture that repeats',
+  middle((x, y) => [x % 16 < 8 ? 0 : 255, y % 16 < 8 ? 0 : 255, 128]),
+  parent => {
+    const node = bitmap(parent, white, 16, 16);
+    return (node.material = createShaderMaterial2D(scope, {
+      shader: createShader2D({
+        name: 'tiles',
+        textures: {
+          art: { wrap: 'repeat', filter: 'nearest' },
+          map: { kind: 'data', wrap: 'repeat', filter: 'nearest' }
+        },
+        fragment: `vec4 customFragment(vec4 color, vec2 uv) {
+  return vec4(texture(art, 2.0 * uv - 4.0).rgb * step(0.1, texture(map, 3.0 * uv).b), 1.0);
+}`
+      }),
+      textures: { art: quarters, map: numbers }
+    }));
+  }
+);
+// Objects whose pixels are not plain arithmetic are drawn twice, without a shader and with one that turns their colors.
+const turned = createShaderMaterial2D(scope, {
+  shader: createShader2D({
+    name: 'turned',
+    fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return color.brga; }'
+  })
+});
+function twice(name, build) {
+  cell(name, undefined, build);
+  cell(
+    `${name}, with a shader`,
+    (x, y, seen) => {
+      const [red, green, blue] = seen(name, x, y);
+      return [blue, red, green];
+    },
+    parent => {
+      build(parent);
+      parent.material = turned;
+      return turned;
+    }
+  );
+}
+const packed = await picture(64, 32, (x, y) => [4 * x, 8 * y, 255 - 4 * x, x < 60 ? 255 : 128]),
+  clip = createSequenceClip(
+    {
+      atlasWidth: 64,
+      atlasHeight: 32,
+      frames: [
+        {
+          name: 'turned',
+          x: 20,
+          y: 4,
+          width: 24,
+          height: 20,
+          durationSeconds: 1,
+          layout: { sourceWidth: 28, sourceHeight: 26, trimX: 2, trimY: 1, packedRotation: 90 }
+        }
+      ]
+    },
+    'trim-rotation-v1'
+  );
+twice('a trimmed and turned atlas region', parent => {
+  const node = bitmap(parent, packed, 4, 6, 2);
+  scope.use(new SequencePlayer(node, clip)).applyAt(0);
+});
+twice('nine slices', parent => {
+  const node = scope.use(
+    new NineSliceBitmap(packed, { width: 56, height: 52, insets: { left: 6, top: 8, right: 10, bottom: 4 } })
+  );
+  node.x = node.y = 4;
+  parent.addChild(node);
+});
+twice('a mesh', parent => {
+  const node = scope.use(
+    new Mesh2D(
+      packed,
+      createTexturedGeometry2D({
+        positions: new Float64Array([2, 2, 60, 10, 50, 60, 8, 44]),
+        uvs: new Float64Array([0, 0, 1, 0, 1, 1, 0, 1]),
+        lightColors: new Float64Array(16).fill(1),
+        indices: new Uint16Array([0, 1, 2, 0, 2, 3])
+      })
+    )
+  );
+  parent.addChild(node);
+});
+const labels = [];
+twice('text', parent => {
+  labels.push(
+    game.createLabel({ text: 'Egret\n2D', fontSize: 22, color: 0xff8000 }).then(label => {
+      label.display.x = label.display.y = 3;
+      parent.addChild(label.display);
+      return label.ready;
+    })
+  );
+});
+const turnedFilter = createShaderFilter2D(scope, {
+  shader: createShader2D({
+    name: 'turned filter',
+    fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return color.brga; }'
+  })
+});
+// A filter comes before the blur of its object, and both inside the rectangle that masks it.
+const blurred = (parent, filters) => {
+  const node = bitmap(parent, halves, 16, 16);
+  node.filters = filters;
+  node.renderEffect = { blurRadius: 4 };
+  const masked = scope.use(new Sprite());
+  masked.addChild(node);
+  masked.mask = { x: 10, y: 10, width: 30, height: 50 };
+  parent.addChild(masked);
+};
+cell('a blur and a mask', undefined, parent => blurred(parent, null));
+cell(
+  'a filter, a blur and a mask',
+  (x, y, seen) => {
+    const [red, green, blue] = seen('a blur and a mask', x, y);
+    return [blue, red, green];
+  },
+  parent => {
+    blurred(parent, [turnedFilter]);
+    return turnedFilter;
+  }
+);
+// The two draws that read what is behind them share one copy of it.
+const behind = createShaderMaterial2D(scope, {
+  shader: createShader2D({
+    name: 'behind',
+    fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(1.0 - texture(screen, screenUv).rgb, 1.0); }'
+  })
+});
+cell(
+  'what is behind',
+  (x, y) => {
+    const under = x < 32 ? [255, 0, 0] : [0, 255, 0];
+    return y >= 16 && y < 48 ? under.map(value => 255 - value) : under;
+  },
+  parent => {
+    bitmap(parent, halves, 0, 0, 2);
+    bitmap(parent, white, 0, 16).material = behind;
+    bitmap(parent, white, 32, 16).material = behind;
+    return behind;
+  }
+);
+// In the first column, whose left edge is that of the canvas.
+cell(
+  'a filter at the edge of the canvas',
+  (x, y) => (x < 24 && y >= 16 && y < 48 ? (x < 8 ? [255, 0, 0] : [0, 255, 0]) : BLACK),
+  parent => {
+    // What the filter reads at the left is beside the canvas: the picture begins 16 pixels before it.
+    const node = bitmap(parent, halves, -16, 16),
+      filter = createShaderFilter2D(scope, {
+        shader: createShader2D({
+          name: 'back',
+          fragment:
+            'vec4 customFragment(vec4 color, vec2 uv) { return texture(source, uv - vec2(8.0 * pixelSize.x, 0.0)); }'
+        }),
+        // As far as it reads beside itself: beside the canvas, no more than this is there.
+        padding: 8
+      });
+    node.filters = [filter];
+    return filter;
+  }
+);
+cell(
+  'a filter over what is behind',
+  middle((x, y) => (y < 16 && x >= 8 ? [0, 0, 255] : x < 24 ? [255, 0, 0] : [0, 255, 0])),
+  parent => {
+    bitmap(parent, halves, 16, 16);
+    const filter = createShaderFilter2D(scope, {
+      shader: createShader2D({
+        name: 'pane',
+        fragment: `vec4 customFragment(vec4 color, vec2 uv) {
+  return vec4(uv.y < 0.5 ? vec3(0.0, 0.0, 1.0) : texture(screen, screenUv - vec2(8.0 / 256.0, 0.0)).rgb, color.a);
+}`
+      })
+    });
+    const pane = bitmap(parent, white, 24, 16);
+    pane.scaleX = 0.75;
+    pane.filters = [filter];
+    return filter;
+  }
+);
+
+await Promise.all(labels);
 const WIDTH = CELL * COLUMNS,
   HEIGHT = CELL * ROWS;
 const copy = new OffscreenCanvas(WIDTH, HEIGHT).getContext('2d', { willReadFrequently: true });
@@ -309,16 +568,24 @@ globalThis.__shaders = {
     copy.clearRect(0, 0, WIDTH, HEIGHT);
     copy.drawImage(canvas, 0, 0, WIDTH, HEIGHT);
     const { data } = copy.getImageData(0, 0, WIDTH, HEIGHT);
-    return cases.map(({ name, expected }, index) => {
-      const left = CELL * (index % COLUMNS),
-        top = CELL * Math.floor(index / COLUMNS),
-        wrong = [];
+    const pixel = (index, x, y) => {
+      const at = 4 * (WIDTH * (CELL * Math.floor(index / COLUMNS) + y) + CELL * (index % COLUMNS) + x);
+      return [...data.subarray(at, at + 3)];
+    };
+    const seenIn = (name, x, y) =>
+      pixel(
+        cases.findIndex(one => one.name === name),
+        x,
+        y
+      );
+    return cases.map(({ name, expected, mixes }, index) => {
+      const wrong = [];
+      if (expected === undefined || (linear && mixes)) return { name, drawn, wrong };
       // Eight by eight points, four pixels off every edge the cases have.
       for (let y = 4; y < CELL; y += 8)
         for (let x = 4; x < CELL; x += 8) {
-          const at = 4 * (WIDTH * (top + y) + left + x),
-            seen = [...data.subarray(at, at + 3)],
-            due = expected(x, y);
+          const seen = pixel(index, x, y),
+            due = expected(x, y, seenIn);
           if (seen.some((value, i) => Math.abs(value - due[i]) > 3)) wrong.push({ x, y, seen, due });
         }
       return { name, drawn, wrong };
@@ -341,6 +608,38 @@ globalThis.__shaders = {
     warnings: warnings.slice(),
     errors: errors.slice()
   }),
+  /** The draw calls that 1,000 characters of one page add, each with a value of its own. */
+  async letters() {
+    const glyphs = scope.use(new Sprite()),
+      count = () => game.host.getFrameDrawCalls();
+    glyphs.material = createShaderMaterial2D(scope, { shader: tint });
+    this.draw();
+    const before = count();
+    for (let i = 0; i < 1000; i++) {
+      const glyph = bitmap(glyphs, packed, 4 * (i % 50), 500 - 4 * (i % 20), 0.2);
+      glyph.sourceRect = { x: i % 48, y: i % 20, width: 12, height: 12 };
+      glyph.setShaderParameter('amount', i / 1000);
+    }
+    game.stage.addChild(glyphs);
+    await this.settle();
+    this.draw();
+    const calls = count() - before;
+    glyphs.dispose();
+    await this.settle();
+    return calls;
+  },
+  resources: () => game.host.getSharedStatus().resources?.shaders,
+  /** Takes the WebGL2 context away and gives it back, as a browser may at any time. */
+  async lose() {
+    const lost = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    const heard = name => new Promise(done => canvas.addEventListener(name, done, { once: true }));
+    const away = heard('webglcontextlost');
+    lost.loseContext();
+    await away;
+    const back = heard('webglcontextrestored');
+    setTimeout(() => lost.restoreContext(), 50);
+    await back;
+  },
   stop: () => game.loop.stop(),
   start: () => game.loop.start()
 };

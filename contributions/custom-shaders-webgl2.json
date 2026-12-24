@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "documents": [],
   "files": [
     {
       "path": "packages/engine/web/webgl2/webgl2Shading.ts",
