@@ -11,7 +11,7 @@ import { finishGame, goto, launch, resumeGame, saveGame } from '../session.ts';
 import { receiptPending } from '../economy.ts';
 import { music, sfx } from '../audio.ts';
 import { carryDeparture } from '../input.ts';
-import { art, button, cream, gold, ink, mist, navigation, night, rule, type } from './paper.ts';
+import { art, button, cream, gold, ink, mist, navigation, night, reading, rule, type } from './paper.ts';
 import { softSpot } from './softLight.ts';
 import { backdrop, coverArt, edgeLayer, onStage, pictureLayer, scrim } from './view.ts';
 
@@ -375,17 +375,20 @@ export function registerScreens(w:WingContext):void {
     const reasonLines=w.language==='en'?reason.split(/(?<=\.)\s+/):[reason];
     reasonLines.forEach((line,i)=>type(g,line,22,reasonLines.length===1?103:90+i*24,21,ending.ink,false,ticket));
     rule(g,22,132,374,ticket);
+    // The figures of the receipt count up from nothing.
+    const counted=(x:number,y:number,size:number,color=ink,align:'left'|'right'='right')=>
+      reading(g,'0',x,y,ticket,{size,color,align,fontFamily:'Georgia',stroke:0});
     const readouts=['runTime','repelled','hold'].map((id,i)=>{
       const x=[22,148,300][i];
       type(g,w.text(id),x,149,18,0x475955,false,ticket);
-      return type(g,'0',x,174,22,ink,true,ticket);
+      return counted(x,174,22,ink,'left');
     });
     const funds=entries.map(([label],i)=>{
       type(g,tr(label),22,201+i*22,18,ink,false,ticket);
-      return type(g,'0',396,201+i*22,17,ink,true,ticket,'right');
+      return counted(396,201+i*22,17);
     });
     const deposit=type(g,tr(receiptPending(run)?'unbanked':'banked'),22,313,19,ink,true,ticket);
-    const total=type(g,'0',396,313,29,ending.ink,true,ticket,'right');
+    const total=counted(396,313,32,ending.ink);
     type(g,w.text('elite.kills',{n:run.eliteKills,total:receipt.eliteTotal}),22,346,18,0x435653,false,ticket);
     const balance=type(g,tr('balance')+'  '+state.career.coins,396,346,18,0x435653,false,ticket,'right');
     const record=type(g,w.text('record',{n:state.career.bestKills}),22,370,18,0x435653,false,ticket);

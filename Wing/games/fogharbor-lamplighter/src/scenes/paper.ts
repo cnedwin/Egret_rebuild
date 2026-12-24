@@ -20,10 +20,10 @@ export function type(game: PlayGame, words: string, x: number, y: number, size: 
   return game.text(words, {x,y,size:textSize,color,align,layer,fontFamily:family,
     bold:serif,baseline:'middle',stroke,strokeColor:night});
 }
-/** A sum of money that counts up or down: upright figures with a dark edge, and the last one stays until the next is drawn. */
-export function reading(game: PlayGame, words: string, x: number, y: number, layer: Sprite) {
+/** A number that counts up or down: the last figure stays until the next is drawn. `own` changes its type, `retainLastText` keeps it. */
+export function reading(game: PlayGame, words: string, x: number, y: number, layer: Sprite, own: Parameters<PlayGame['text']>[1] = {}) {
   return game.text(words, {x,y,size:28,color:gold,layer,fontFamily:'Microsoft YaHei UI',bold:true,baseline:'middle',
-    stroke:4,strokeColor:night,retainLastText:true});
+    stroke:4,strokeColor:night,retainLastText:true,...own});
 }
 const harborArt=new Map<string,AssetLease<Texture>>();
 export function warmHarbor(game:PlayGame,w:WingContext) {
