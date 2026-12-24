@@ -480,7 +480,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 
 - `message` 是让排行程序画排行的那条消息。`showSharedCanvas` 先按它在屏幕上的位置给共享画布定好像素大小，再把消息发出去。窗口或部件的大小变了，画布会跟着重设，内容随之清空，同一条消息会再发一次。在这之前显示的是上一次的画面，完整、不拉伸。其他会画东西的消息放在这个调用之后：发早了，画好的内容会被清空。
 - 所以排行程序每次收到这条消息，都要按 `sharedCanvas` 当时的宽高重画。白鹭 5 模板里的那份只量一次、只画一次，请在它的 `open` 里重新量并标记重画：`hasCreateScene = createScene(); renderDirty = true;`。在 Wing 里检查小游戏时，程序没有重画会有提示。
-- 排行打开之前就要让程序知道的事，用 `postToSharedCanvas(data)` 发。白鹭 5 模板里的那份收到 `{ command: 'loadRes' }` 才加载图片，没有图片什么都画不出来。程序认得这条消息时，`rewrite` 会在 `src/main.ts` 里写好，游戏一运行就发。请保留这一行。
+- 排行打开之前就要让程序知道的事，用 `postToSharedCanvas(data)` 发。白鹭 5 模板里的那份收到 `{ command: 'loadRes' }` 才加载图片，没有图片什么都画不出来。程序认得这条消息时，`rewrite` 会让 `src/main.ts` 一开始就发。请保留这一行。
 - 其他消息用 `board.post({ command: 'close' })` 发。排行随部件一起关闭，也可以用 `board.dispose()` 提前关掉。
 - 游戏画在同一位置的内容都会被盖住，只有 `free` 里的部件露出来，圆角的写 `{ part: btnClose, radius: 40 }`。要在上面打开窗口或弹出提示，先把排行所在的部件藏起来。
 - 老的排行程序大多按整个舞台排版，自己画的按钮也按画布铺满窗口来找触点。请把这样的排行放在和屏幕一样大的部件上，和原作一样。

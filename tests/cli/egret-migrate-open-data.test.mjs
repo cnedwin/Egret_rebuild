@@ -206,7 +206,8 @@ test('a program that loads its pictures when it is told to is told so by the new
     };
   const told = await mainOf(asked);
   assert.match(told.main, /^import \{ drawSharedCanvas, postToSharedCanvas \} from '\.\/kit\/shared-canvas\.ts';$/m);
-  assert.match(told.main, /^\}\);\n\/\/ .+\npostToSharedCanvas\(\{ command: 'loadRes' \}\);\n$/m);
+  // Before any screen, for the first one may show the ranking.
+  assert.match(told.main, /^\/\/ .+\npostToSharedCanvas\(\{ command: 'loadRes' \}\);\nawait wingPlay\(\{$/m);
   assert.match(told.note, /at `\{ command: 'loadRes' \}`, which `src\/main\.ts` sends/);
   const other = await mainOf(program);
   assert.match(other.main, /^import \{ drawSharedCanvas \} from/m);
