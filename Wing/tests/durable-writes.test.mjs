@@ -42,7 +42,7 @@ const ALLOWED = {
   ],
   'durable-file.mjs': [2, "The helper's own exclusive, flushed temporary and kept-aside files."],
   'engine-check.mjs': [2, 'A scratch game in a temporary folder, for the engine check.'],
-  'engine-knowledge.mjs': [2, "Generated guides for an agent's working folder."],
+  'engine-knowledge.mjs': [3, "Generated guides for an agent's working folder, and a module it may copy from there."],
   'engine-packer.mjs': [2, "Packed engine files and the packer's report in its output folder."],
   'engine-versions.mjs': [
     2,
