@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Mini games draw with Path2D",
+    "body": "A game can keep a path in `new Path2D('M0 0L10 10')` and draw it on a canvas, in a page and in an installed game. The canvases of WeChat and Douyin have no such object, so a mini game that used it stopped at that line, and a scene that it was building stayed unfinished. The export of Wing now brings one along for the games that use it, with the paths of SVG. The guide of Wing tells how it behaves. This was tested in a stand-in of the two platforms, and not on a phone."
+  },
+  "zh": {
+    "title": "小游戏里可以用 Path2D 画图了",
+    "body": "游戏可以用 `new Path2D('M0 0L10 10')` 存下一条路径再画到画布上，在网页和安装包里都行。微信和抖音的画布没有这个东西，用到它的小游戏会停在那一行，正在搭的场景也就搭不完。现在 Wing 导出时会给用到它的游戏带上一份，SVG 写的路径也能画。Wing 的说明写了它的用法。这是在两个平台的替身上测的，没有在手机上测。"
+  }
+}
