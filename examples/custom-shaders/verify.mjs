@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Opens the page in headless Edge and compares each of its cases, point by point, with colors worked out by hand:
 // tints, values of one object, alpha, extra pictures, positions, filters with padding, two filters in order, an Egret 5
-// CustomFilter, time, corners that move, and a source replaced while the page runs.
+// CustomFilter, time, corners that move, blend modes, copies of what is drawn, turned pieces of an atlas, nine slices,
+// words, meshes, a mistake in one shader, and a source replaced while the page runs.
 //
 //   node examples/custom-shaders/verify.mjs <absolute Playwright index.mjs> [webgl2|webgpu|both] [<screenshot folder>]
 import assert from 'node:assert/strict';
@@ -33,7 +34,7 @@ const browser = await chromium.launch({ channel: 'msedge', args: ['--use-mock-ke
 let failed = 0;
 try {
   for (const backend of wanted === 'both' ? ['webgl2', 'webgpu'] : [wanted]) {
-    const page = await browser.newPage({ viewport: { width: 256, height: 256 } }),
+    const page = await browser.newPage({ viewport: { width: 256, height: 512 } }),
       problems = [];
     page.on('pageerror', error => problems.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/examples/custom-shaders/index.html?backend=${backend}`);
@@ -85,8 +86,10 @@ try {
     assert.equal(right.state, 'ready', JSON.stringify(right.messages));
     tell('replaced', await drawn());
     const status = await page.evaluate(() => __shaders.status());
-    assert.deepEqual([status.backend, status.size, status.errors, problems], [backend, [256, 256], [], []]);
-    if (status.warnings.length > 0) {
+    assert.deepEqual([status.backend, status.size, status.errors, problems], [backend, [256, 512], [], []]);
+    // The case with a mistake is told once, however many frames there were.
+    const told = status.warnings.filter(one => one.startsWith('SHADER2D_COMPILE_FAILED') && one.includes('missing'));
+    if (told.length !== 1 || status.warnings.length !== 1) {
       failed++;
       console.log(`${backend}: ${status.warnings.join('\n')}`);
     }

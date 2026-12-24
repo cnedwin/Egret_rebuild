@@ -11,10 +11,11 @@ import {
   prepareShaders2D
 } from '@egret/engine/shader2d';
 import { createBrowserGame } from '@egret/engine/web/game';
+import { addDrawingCases } from './drawing-cases.mjs';
 
 const CELL = 64,
   COLUMNS = 4,
-  ROWS = 4;
+  ROWS = 8;
 const canvas = document.querySelector('canvas'),
   warnings = [],
   errors = [];
@@ -27,7 +28,7 @@ const game = await createBrowserGame({
   blendSpace: 'srgb',
   effects: true,
   pixelRatio: 1,
-  onWarning: warning => warnings.push(`${warning.code} ${warning.cause?.cause?.message ?? ''}`.trim()),
+  onWarning: warning => warnings.push(`${warning.code} ${warning.message}`),
   onError: error => errors.push(String(error))
 });
 const { scope } = game;
@@ -45,7 +46,7 @@ const white = await picture(32, 32, () => [255, 255, 255, 255]),
 
 const cases = [];
 let clock = 0;
-/** Adds a cell: `build(cell)` puts nodes into it, `expected(x, y)` is the color at a pixel of it. */
+/** Adds a cell: `build(cell)` puts nodes into it, `expected(x, y, read)` is the color at a pixel of it. */
 function cell(name, expected, build) {
   const index = cases.length,
     node = scope.use(new Sprite());
@@ -283,6 +284,8 @@ cell(
     return (node.material = createShaderMaterial2D(scope, { shader: live }));
   }
 );
+const ground = await picture(64, 64, (x, y) => [4 * x, 4 * y, 255 * ((x >> 3) & 1), 255]);
+await addDrawingCases({ game, cell, bitmap, picture, white, ground });
 
 const WIDTH = CELL * COLUMNS,
   HEIGHT = CELL * ROWS;
@@ -306,21 +309,30 @@ globalThis.__shaders = {
   draw() {
     clock = game.engine.clock.elapsedSeconds;
     const drawn = game.drawFrame(game.frame) !== undefined;
-    copy.clearRect(0, 0, WIDTH, HEIGHT);
+    // What is erased shows the black page behind the canvas.
+    copy.fillRect(0, 0, WIDTH, HEIGHT);
     copy.drawImage(canvas, 0, 0, WIDTH, HEIGHT);
     const { data } = copy.getImageData(0, 0, WIDTH, HEIGHT);
     return cases.map(({ name, expected }, index) => {
       const left = CELL * (index % COLUMNS),
         top = CELL * Math.floor(index / COLUMNS),
-        wrong = [];
+        wrong = [],
+        // A case with a twin says what is due from what was drawn beside it.
+        read = (x, y) => {
+          const at = 4 * (WIDTH * (top + y) + left + x);
+          return [...data.subarray(at, at + 3)];
+        };
+      let colored = false;
       // Eight by eight points, four pixels off every edge the cases have.
       for (let y = 4; y < CELL; y += 8)
         for (let x = 4; x < CELL; x += 8) {
-          const at = 4 * (WIDTH * (top + y) + left + x),
-            seen = [...data.subarray(at, at + 3)],
-            due = expected(x, y);
+          const seen = read(x, y),
+            due = expected(x, y, read);
+          colored ||= seen[0] !== seen[1] || seen[1] !== seen[2];
           if (seen.some((value, i) => Math.abs(value - due[i]) > 3)) wrong.push({ x, y, seen, due });
         }
+      // Nothing drawn on both sides would look alike.
+      if (expected.length === 3 && !colored) wrong.push({ x: 0, y: 0, seen: 'gray', due: 'colored' });
       return { name, drawn, wrong };
     });
   },
