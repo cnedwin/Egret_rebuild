@@ -48,7 +48,9 @@ interface Painter {
 }
 
 const shown = new Set<{ draw(): void }>();
-let told = false;
+let told = false,
+  /** Whether the engine tells of its frames. */
+  heard = false;
 /**
  * Shows the ranking on a part of the interface: `const board = showSharedCanvas(game, { in: box, free: [btnClose] })`.
  * `board.dispose()` takes it away sooner than the part.
@@ -82,6 +84,7 @@ export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): 
       told = true;
     };
   try {
+    if (!heard && game.browser.loop.snapshot().frames > 0) throw new Error('Give wingPlay `onFrameTiming: drawSharedCanvas`.');
     canvas = options.canvas ?? canvasFor(game);
     if (!canvas) throw new Error('The platform gives none.');
     // In a mini game the first canvas is the one on the screen, and the game may draw on another.
@@ -100,6 +103,7 @@ export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): 
  * When the engine left a frame out, the screen still shows the last one, with the ranking in it.
  */
 export function drawSharedCanvas({ outcome }: { readonly outcome: string }): void {
+  heard = true;
   if (outcome === 'submitted') for (const board of [...shown]) board.draw();
 }
 
@@ -108,6 +112,8 @@ export function drawSharedCanvas({ outcome }: { readonly outcome: string }): voi
  * ranking lays it out by this size. A new size empties a canvas, so it is only set where it is another.
  */
 function canvasFor(game: PlayGame): Source | undefined {
+  // Before its first frame the canvas of the game has no size of its own yet, and this has one drawn.
+  densityOf(game);
   const canvas = platform()?.getOpenDataContext?.().canvas,
     { width, height } = game.canvas;
   if (canvas && canvas.width !== width) canvas.width = width;

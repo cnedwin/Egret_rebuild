@@ -524,15 +524,13 @@ async function begin(options, out) {
       '    // As in the original: a number may begin a line of words, and these signs never do.\n    neverFirst: /[!),.:?\\]}…”、。，！）》】]/,\n',
     ofItsTime = (name, text) =>
       older && name === 'src/app/ui.ts' ? text.replace('    fonts: FONTS,\n', line => line + rule) : text;
-  /**
-   * The files that show what the open data domain of WeChat draws. The sources of the game say so, and no line that is a
-   * note. The template of Egret 5 for WeChat speaks of that domain in every project.
-   */
-  const friends = own
-      .filter(file =>
-        /^(?!\s*(?:\/\/|\*)).*\b(?:openDataContext|getOpenDataContext|sharedCanvas)\b/m.test(readText(file))
-      )
-      .map(file => `\`${sources.get(file)}\``),
+  /** Whether the code of a source names what the open data domain of WeChat draws on. What only a note says is no code. */
+  const isFriendly = node =>
+      ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+        /^(?:openDataContext|getOpenDataContext|sharedCanvas)$/.test(node.text)) ||
+      ts.forEachChild(node, isFriendly),
+    /** The files that show it. The template of Egret 5 for WeChat speaks of that domain in every project; the sources decide. */
+    friends = own.filter(file => isFriendly(program.getSourceFile(file))).map(file => `\`${sources.get(file)}\``),
     /** The canvas of that domain is drawn over every frame, and only the entry hears of those from the engine. */
     withFriends = (name, text) =>
       friends.length && name === 'src/main.ts'

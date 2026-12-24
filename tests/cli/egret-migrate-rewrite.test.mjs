@@ -491,8 +491,16 @@ class Friends extends egret.Sprite {
     const { out, read } = await begin(
       {
         ...small('5.4.1'),
-        'src/Main.ts':
-          'class Main extends egret.Sprite { }\n// platform.openDataContext.createDisplayObject(null, 1, 1);\n',
+        'src/Main.ts': `class Main extends egret.Sprite {
+  /** Showed the sharedCanvas once. */
+  open(): void { } // as platform.openDataContext does
+  /* platform.openDataContext.createDisplayObject(null, 1, 1); */
+  /*
+  openDataContext = wx.getOpenDataContext();
+  */
+}
+// platform.openDataContext.createDisplayObject(null, 1, 1);
+`,
         'scripts/wxgame/platform.js': 'class WxgamePlatform { openDataContext = new WxGameOpenDataContext(); }\n'
       },
       alone
@@ -1102,7 +1110,9 @@ const kit = () =>
         ...['motion', 'picture', 'effects', 'shared-canvas'].map(name => `kit/${name}.ts`)
       ].map(load)
     );
-    return Object.assign({ egret }, ...files);
+    /** Another copy of a file, with a state of its own. */
+    const anew = file => import(`${pathToFileURL(path.join(dir, file)).href}?anew`);
+    return Object.assign({ egret, anew }, ...files);
   })());
 /** A game that has a stage and a clock and little else: `frames(10)` lets half a second pass. */
 async function kitGame(t) {
@@ -1455,6 +1465,7 @@ test('the ranking of friends is drawn after a frame of the engine alone, and Web
   Object.assign(game.browser, {
     backend: 'webgl2',
     frame: { width: 40, height: 20 },
+    loop: { snapshot: () => ({ frames: 0 }) },
     getStartupTiming: () => ({ firstSubmitMs: 1 })
   });
   Object.assign(outer, { x: 4, y: 2, scaleX: 2, scaleY: 2, alpha: 0.5 });
@@ -1560,11 +1571,18 @@ test('in the mini games that Wing packs the ranking goes onto the screen, after 
   );
   give('document', { querySelector: () => screen });
   give('wx', { getOpenDataContext: () => ({ canvas: shared }) });
-  Object.assign(game, { canvas: { width: 80, height: 40 } });
+  // The canvas of a game has its size from its first frame on, and the ranking may be asked for sooner.
+  let firstSubmitMs;
+  Object.assign(game, { canvas: { width: 300, height: 150 } });
   Object.assign(game.browser, {
     backend: 'webgl2',
     frame: { width: 40, height: 20 },
-    getStartupTiming: () => ({ firstSubmitMs: 1 })
+    loop: { snapshot: () => ({ frames: 0 }) },
+    getStartupTiming: () => ({ firstSubmitMs }),
+    drawFrame() {
+      firstSubmitMs = 1;
+      Object.assign(game.canvas, { width: 80, height: 40 });
+    }
   });
   /** What the package does after each frame: the game goes onto the screen. */
   const copy = (image = game.canvas) => {
@@ -1600,4 +1618,39 @@ test('in the mini games that Wing packs the ranking goes onto the screen, after 
   drawSharedCanvas({ outcome: 'submitted' });
   assert.deepEqual(copy(), [...alone, ['ranking', 0, 0, 10, 6, 0.5]]);
   board.dispose();
+});
+
+test('a ranking that the entry never draws is told of once, and one of a game that has just begun is not', async t => {
+  const { anew } = await kit(),
+    { drawSharedCanvas, showSharedCanvas } = await anew('kit/shared-canvas.ts'),
+    { game, stage, add } = await kitGame(t),
+    { gl, drawn } = heldContext(),
+    { warn } = console,
+    heard = [],
+    show = () => showSharedCanvas(game, { in: asPart(add(stage, 'board'), 10, 6), canvas: { width: 100, height: 60 } });
+  t.after(() => Object.assign(console, { warn }));
+  console.warn = (...all) => void heard.push(all.join(' '));
+  let frames = 0;
+  Object.assign(game, { canvas: { width: 80, height: 40, getContext: () => gl } });
+  Object.assign(game.browser, {
+    backend: 'webgl2',
+    frame: { width: 40, height: 20 },
+    loop: { snapshot: () => ({ frames }) },
+    getStartupTiming: () => ({ firstSubmitMs: 1 })
+  });
+  show();
+  assert.deepEqual(heard, []);
+  // Frames have come and gone, and nobody was told of them.
+  frames = 3;
+  show();
+  show();
+  assert.deepEqual(heard, [
+    'The canvas of the open data domain is not shown. Error: Give wingPlay `onFrameTiming: drawSharedCanvas`.'
+  ]);
+  // The first one is drawn as soon as somebody is.
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.equal(drawn.length, 1);
+  show();
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.equal(drawn.length, 3);
 });
