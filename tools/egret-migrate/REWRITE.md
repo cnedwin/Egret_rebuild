@@ -217,12 +217,17 @@ Export the game from **发布与测试**: web pages, a single HTML file, or a We
 
 - **Native apps.** The interfaces that come over are drawn with `createSkinUi`, which is new in Egret 7.5.0. Native apps for phones and computers do not have it yet.
 - **Effects.** Custom shader filters have no counterpart in 2D and are made anew, from pictures for example. A frame takes 32 effects or masks of any shape. The reference names a way for each filter and mask.
-- **Not every pixel is equal.** Letters and soft edges are drawn by another engine. `close` allows for that.
+- **Not every pixel is equal.** Letters and soft edges are drawn by another engine. `close` allows for that. Where the original looks different each time it is played, as with sparks thrown at random, the report can only hold the new game to what two runs of the original have in common. Look at such pictures yourself.
+- **Borders given in code.** `rewrite` reads which borders the code gives a picture. Where the picture or the numbers are only known while the game runs, `design.md` names the line, and you write the borders.
 - **Saves.** The new game reads an old save when its code does so, and only at the address of the old game, for `localStorage` belongs to the scheme, host and port. Test it with a copy of a real save.
-- **Services.** The comparison does not test login, payment, advertising or game servers. Without `--online` both games run offline.
+- **Services.** The comparison does not test login, payment, advertising or game servers. Without `--online` both games run offline, and then neither has what only a platform gives, such as the name and picture of a player. To compare those screens, let the steps give both games the same invented answers.
 - **Versions.** 5.0 projects need modules of 5.1 to 5.4 to be played. 4.x and older are not supported.
 
-The route was worked out on two games made for this purpose, one upright with Egret 5.4.1 and one lying with 5.3.10. The first is finished. It has 52 interfaces and was compared along nine ways through the game: apart from improvements made on purpose, we saw no difference to the original, and 30 battles ended with the same result as there. The conversion of interfaces was measured on 13 projects. In about 25,000 comparisons, nearly every part stood where the old engine puts it.
+The route was worked out on two games made for this purpose, and both are finished: an upright one with Egret 5.4.1 and 52 interfaces, and a lying one with 5.3.10 and 123. `review` compared 116 pictures of the first and 119 of the second at the size of the design, and a part of them in windows of other shapes. Apart from improvements made on purpose, no picture was `different` or `missing`, and both ledgers are complete. 30 battles of the first game ended with the same result as in the original.
+
+A third game, an open source one with 13 interfaces, was rewritten with nothing but this guide and its reference. Its 91 pictures and 37 values agree with the original in ten window sizes, again apart from improvements made on purpose.
+
+The conversion of interfaces was measured on 13 projects. In about 25,000 comparisons, nearly every part stood where the old engine puts it.
 
 All of this ran in Microsoft Edge on a Mac. Safari, Firefox and phones were not checked, and the WeChat package ran only in the test environment of Wing.
 

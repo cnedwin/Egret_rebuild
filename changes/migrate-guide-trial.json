@@ -2,10 +2,10 @@
   "date": "2026-12-24",
   "en": {
     "title": "`egret-migrate` answers what the first people who used only its guide ran into",
-    "body": "`review` says at the top of its report how each steps file began, with a save or parameters in the address, and tells when the window has an odd size or when the new game draws fewer pixels than the screen has. The kit of a rewrite has `holdTime`: what moves stands still while the player is away and makes up for the time when they are back, as in Egret 5. The plan of a rewrite sends `LoadingUI` to `src/scenes/loading.ts`. Without steps, `study` and `compare` now also press shapes that are drawn away from the corner of their object. `doctor` says that a rewrite needs no esbuild. The guide tells how to begin without a browser, what a picture costs in frames, how a steps file reads the state of the new game, and which renderer draws the original."
+    "body": "`review` says at the top of its report how each steps file began, with a save or parameters in the address, and tells when the window has an odd size or when the new game draws fewer pixels than the screen has. The kit of a rewrite has `holdTime`: what moves stands still while the player is away and makes up for the time when they are back, as in Egret 5. The plan of a rewrite sends `LoadingUI` to `src/scenes/loading.ts`. Without steps, `study` and `compare` now also press shapes that are drawn away from the corner of their object. `doctor` says that a rewrite needs no esbuild. The guide tells how to begin without a browser, what a picture costs in frames, how a steps file reads the state of the new game, and which renderer draws the original. Its limits say what the route was tried on: two finished games, and a third one rewritten with nothing but the guide and its reference."
   },
   "zh": {
     "title": "`egret-migrate` 补上只看说明书的人试用时碰到的问题",
-    "body": "`review` 的报告开头写明每份步骤脚本是怎样开始的，带没带存档和网址参数；窗口是单数，或者重写版画的像素比屏幕少，也会说出来。重写用的帮手多了 `holdTime`：玩家离开时正在动的都停住，回来时把离开的时间一次补上，和白鹭 5 一样。重写计划把 `LoadingUI` 指到 `src/scenes/loading.ts`。不带步骤时，`study` 和 `compare` 也会点那些画得离自己原点很远的图形。`doctor` 说明重写用不到 esbuild。说明书写明了没有浏览器时怎样先动手、拍一张图要往前走多少帧、步骤脚本怎样读新游戏的局面，以及原作由谁来画。"
+    "body": "`review` 的报告开头写明每份步骤脚本是怎样开始的，带没带存档和网址参数；窗口是单数，或者重写版画的像素比屏幕少，也会说出来。重写用的帮手多了 `holdTime`：玩家离开时正在动的都停住，回来时把离开的时间一次补上，和白鹭 5 一样。重写计划把 `LoadingUI` 指到 `src/scenes/loading.ts`。不带步骤时，`study` 和 `compare` 也会点那些画得离自己原点很远的图形。`doctor` 说明重写用不到 esbuild。说明书写明了没有浏览器时怎样先动手、拍一张图要往前走多少帧、步骤脚本怎样读新游戏的局面，以及原作由谁来画。“限制”一节写明这条路线在哪些游戏上试过：两款已经完成的，和一款只看说明书和参考文档重写的。"
   }
 }
