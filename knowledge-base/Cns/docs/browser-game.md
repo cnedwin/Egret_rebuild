@@ -114,7 +114,8 @@ score.text = '37/100'; // 使用同一张图页
 - label 占用文本缓存的五分之四时，告知 `LABEL_CACHE_NEAR_LIMIT`；
 - 有 label 的文字画不出来时，告知 `LABEL_NOT_DRAWN`；
 - `play` 的 `update` 在最近 60 帧里每帧都新建文字、形状或精灵时，告知 `PLAY_MADE_EVERY_FRAME`：这些应当建一次，之后只修改；
-- `backend: 'auto'` 时，浏览器有 WebGPU 但用不了，因而改用 WebGL2 绘制，告知 `BACKEND_FALLBACK`（见 [`'auto'` 怎样选择](#auto-怎样选择)）。
+- `backend: 'auto'` 时，浏览器有 WebGPU 但用不了，因而改用 WebGL2 绘制，告知 `BACKEND_FALLBACK`（见 [`'auto'` 怎样选择](#auto-怎样选择)）；
+- [自定义着色器](custom-shaders-2d.md)写错了，用它的对象改按没有着色器的样子绘制时，告知 `SHADER2D_COMPILE_FAILED`。
 
 每种告警只在开始时告知一次，不会每帧都告知，引擎也不往控制台写任何东西。游戏自己写循环时，可以用 `game.drawFrame(frame)` 按同样的方式画一帧。
 

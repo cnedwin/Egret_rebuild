@@ -18,6 +18,10 @@
     {
       "path": "tests/rendering/shader2d-webgpu-private.test.mjs",
       "originRole": "First-party unit tests of the WebGPU program cache, templates and screen copies of custom 2D shaders; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/custom-shaders/drawing-cases.mjs",
+      "originRole": "First-party cases that hold custom 2D shaders against ordinary drawing; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [],

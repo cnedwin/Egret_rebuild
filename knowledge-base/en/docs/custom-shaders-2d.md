@@ -44,7 +44,7 @@ A filter runs before `renderEffect` of the same object. The object's `alpha` fad
 | `grid` | With `vertex`: columns and rows a picture is divided into, 1 to 64 each. `[1, 1]` moves its four corners alone |
 | `compiled` | Texts that `compileShader2D` made when the game was built |
 
-The result has `state` (`compiling`, `ready`, `failed`), `ready`, a promise that never rejects and gives a report, and `messages`. Each message has `part`, `line`, `column`, `length`, `code`, `text` and `fix`, in the language of `setErrorLanguage`. A refusal by a driver has the code `DRIVER` and the line of your source. The first frame that needs a failed shader also reports `SHADER2D_COMPILE_FAILED` to `onDiagnostic`.
+The result has `state` (`compiling`, `ready`, `failed`), `ready`, a promise that never rejects and gives a report, and `messages`. Each message has `part`, `line`, `column`, `length`, `code`, `text` and `fix`, in the language of `setErrorLanguage`. A refusal by a driver has the code `DRIVER` and the line of your source. The first frame that needs a failed shader also tells `SHADER2D_COMPILE_FAILED`, once: to `onWarning` of a game made by `play` or `createBrowserGame`, with the name, the line, the column and the fix in its `message`, and to `onDiagnostic` of an Engine made by `createEngine`.
 
 `replaceSource({ fragment, vertex })` changes the functions while the game runs. The old program stays until every Host that drew it has compiled the new one, and stays for good when the new one fails. Declarations cannot change this way.
 
@@ -65,6 +65,8 @@ Changing a value redraws the frame and nothing else: no geometry is computed aga
 A game drawn on demand goes on drawing while an object that reads `time` is on the stage, or while a field of a `CustomFilter` changes.
 
 `prepareShaders2D(game, [material, filter])` has the Host compile before a scene is shown, and settles with a report for each. A Host without custom shaders rejects it with `SHADER2D_UNSUPPORTED`.
+
+**What `screen` holds.** A shader that reads `screen` sees everything drawn before its object, in the same group: the frame, or the picture of the innermost group with an effect around it. A filter sees what is behind its own group. The Host copies what was drawn only for such shaders, and only the part drawn since the last copy. Objects that read `screen` one right after another share a copy, so one does not see the next through itself. A frame makes at most 16 copies; after that an object reads the last copy of its group. `game.host.getSharedStatus().resources.shaders` tells how many copies there were (`screenCopies`) and how often an older one was read (`screenCopiesSkipped`), with the counts of compiled programs, of those being compiled and of refused shaders.
 
 ## Egret 5 filters
 
@@ -88,4 +90,4 @@ This part is for writers of Hosts. A captured frame has `shaders`, `shaderUses` 
 - A draw has `shader: { use, row, local }`: the first of its vectors in `shaderRows`, and the way from a unit of the frame to the node with the material.
 - An effect has `shaders`: filters in order, each also with its `padding`.
 
-A Host that does not know these fields draws the frame without them. One that does implements `prepareShaders2D(shaders)`, and draws an object the ordinary way while its program is compiled or after it was refused.
+A Host that does not know these fields draws the frame without them. One that does implements `prepareShaders2D(shaders)`, and draws an object the ordinary way while its program is compiled or after it was refused. It never compiles within a frame, compiles again after its device was lost and restored, and turns off a shader whose first frames lose the device.

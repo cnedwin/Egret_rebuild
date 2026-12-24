@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 54 entries, 1983 exports; 83 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 54 entries, 1988 exports; 83 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -59,6 +59,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createTexturedGeometry2D` | function | Copies and checks a textured mesh; malformed arrays are refused with a TypeError. |
 | `createTextureView` | function | Create an explicit logical view over an authentic CPU image, pixels or compressed. |
 | `createTimer` | function | A timer: `createTimer(engine, scope, 1, 5).onTimer(n => …).onComplete(() => …).start()`. |
+| `createWritableTexture` | function | A transparent texture of this size to write pixels to: a drawing board, a map with fog, a video frame, a page of pictures made as they are needed. |
 | `Delayed` | interface | A call to come: `cancel` takes it back if it has not been made. |
 | `describeErrorCode` | function | A sentence for an error code: what went wrong and, for the codes a game meets most, what to do. |
 | `Diagnostic` | interface | Diagnostics describe this headless lifecycle slice only. |
@@ -94,7 +95,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `HitTestOptions` | interface | Receiver-inclusive whole-tree admission precedes all hit arithmetic. |
 | `HostAdapter` | interface | Host owns the surface and any borrowed device. |
 | `IMAGE_LIMITS_2D` | value | The largest image accepted: its longest edge and its number of pixels. |
-| `ImageData2D` | interface | Immutable CPU byte identity; the brand conveys no asset or GPU authority. |
+| `ImageData2D` | interface | CPU byte identity; the brand conveys no asset or GPU authority. |
 | `ImageData2DInput` | interface | The size and pixels of an image to copy: sRGB RGBA, eight bits a channel, rows top to bottom. |
 | `isCompressedImageData2D` | function | Whether a value is an image made by `createCompressedImageData2D`, without reading any of its properties. |
 | `isImageData2D` | function | Whether a value is an image made by `createImageData2D`, without reading any of its properties. |
@@ -188,6 +189,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TweenEasing` | type | The easing a tween uses. |
 | `TweenOptions` | interface | A tween to make: from and to which number, for how long, with which easing, and what it calls. |
 | `TweenState` | type | Whether a tween is idle, running, paused, completed, stopped or failed. |
+| `WritableTexture` | interface | A texture whose pixels the application replaces, a rectangle at a time. |
 
 ## `@egret/engine/webgpu`
 
@@ -2047,13 +2049,16 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserGameParagraphLabelOptions` | interface | Style and width for a wrapped native label. |
 | `BrowserGameRenderMode` | type | Continuous presentation or a retained frame, with the same simulation clock in either mode. |
 | `BrowserGameStartupTiming` | interface | Wall-clock preparation durations, and the first accepted SDK submission (not GPU completion or presentation). |
-| `BrowserGameWarning` | interface | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on), `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
+| `BrowserGameWarning` | interface | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on), `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half their size or left out; told again only after a minute without), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
 | `BrowserStatsPanel` | interface | A panel over the canvas showing frame rate and frame times: sample each frame. |
 | `BrowserStatsPanelOptions` | interface | A stats panel to make: the canvas it sits over, its label, and how often it updates. |
 | `BrowserStatsSample` | interface | What a game knows at one frame of the display. |
 | `BrowserStatsSnapshot` | interface | The numbers the panel shows, as of its last refresh. |
 | `createBrowserGame` | function | Makes a game ready to draw: `await createBrowserGame({ canvas, width, height, update })`, then add display objects to `game.stage`. |
 | `createBrowserStatsPanel` | function | Puts a panel over the canvas that shows frame rate and frame times. |
+| `MemoryPressureLevel` | type | How badly the system wants memory back. |
+| `reportMemoryPressure` | function | Tells every Host of the page that the system wants memory back, as a native player or a mini-game does when its platform warns. |
+| `SharedTextureStatus` | interface | Where the memory of 2D images is, and how the device's part of it is kept. |
 | `StaticGraphicsTextureOptions` | interface |  |
 
 ## `@egret/engine/play`

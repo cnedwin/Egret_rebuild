@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 54 个入口、1983 个导出，其中 83 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 54 个入口、1988 个导出，其中 83 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -59,6 +59,7 @@
 | `createTexturedGeometry2D` | 函数 | Copies and checks a textured mesh; malformed arrays are refused with a TypeError. |
 | `createTextureView` | 函数 | Create an explicit logical view over an authentic CPU image, pixels or compressed. |
 | `createTimer` | 函数 | A timer: `createTimer(engine, scope, 1, 5).onTimer(n => …).onComplete(() => …).start()`. |
+| `createWritableTexture` | 函数 | A transparent texture of this size to write pixels to: a drawing board, a map with fog, a video frame, a page of pictures made as they are needed. |
 | `Delayed` | 接口 | A call to come: `cancel` takes it back if it has not been made. |
 | `describeErrorCode` | 函数 | A sentence for an error code: what went wrong and, for the codes a game meets most, what to do. |
 | `Diagnostic` | 接口 | Diagnostics describe this headless lifecycle slice only. |
@@ -94,7 +95,7 @@
 | `HitTestOptions` | 接口 | Receiver-inclusive whole-tree admission precedes all hit arithmetic. |
 | `HostAdapter` | 接口 | Host owns the surface and any borrowed device. |
 | `IMAGE_LIMITS_2D` | 值 | The largest image accepted: its longest edge and its number of pixels. |
-| `ImageData2D` | 接口 | Immutable CPU byte identity; the brand conveys no asset or GPU authority. |
+| `ImageData2D` | 接口 | CPU byte identity; the brand conveys no asset or GPU authority. |
 | `ImageData2DInput` | 接口 | The size and pixels of an image to copy: sRGB RGBA, eight bits a channel, rows top to bottom. |
 | `isCompressedImageData2D` | 函数 | Whether a value is an image made by `createCompressedImageData2D`, without reading any of its properties. |
 | `isImageData2D` | 函数 | Whether a value is an image made by `createImageData2D`, without reading any of its properties. |
@@ -188,6 +189,7 @@
 | `TweenEasing` | 类型 | The easing a tween uses. |
 | `TweenOptions` | 接口 | A tween to make: from and to which number, for how long, with which easing, and what it calls. |
 | `TweenState` | 类型 | Whether a tween is idle, running, paused, completed, stopped or failed. |
+| `WritableTexture` | 接口 | A texture whose pixels the application replaces, a rectangle at a time. |
 
 ## `@egret/engine/webgpu`
 
@@ -2047,13 +2049,16 @@
 | `BrowserGameParagraphLabelOptions` | 接口 | Style and width for a wrapped native label. |
 | `BrowserGameRenderMode` | 类型 | Continuous presentation or a retained frame, with the same simulation clock in either mode. |
 | `BrowserGameStartupTiming` | 接口 | Wall-clock preparation durations, and the first accepted SDK submission (not GPU completion or presentation). |
-| `BrowserGameWarning` | 接口 | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on), `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
+| `BrowserGameWarning` | 接口 | Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on), `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half their size or left out; told again only after a minute without), `LABEL_NOT_DRAWN` when a label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames. |
 | `BrowserStatsPanel` | 接口 | A panel over the canvas showing frame rate and frame times: sample each frame. |
 | `BrowserStatsPanelOptions` | 接口 | A stats panel to make: the canvas it sits over, its label, and how often it updates. |
 | `BrowserStatsSample` | 接口 | What a game knows at one frame of the display. |
 | `BrowserStatsSnapshot` | 接口 | The numbers the panel shows, as of its last refresh. |
 | `createBrowserGame` | 函数 | Makes a game ready to draw: `await createBrowserGame({ canvas, width, height, update })`, then add display objects to `game.stage`. |
 | `createBrowserStatsPanel` | 函数 | Puts a panel over the canvas that shows frame rate and frame times. |
+| `MemoryPressureLevel` | 类型 | How badly the system wants memory back. |
+| `reportMemoryPressure` | 函数 | Tells every Host of the page that the system wants memory back, as a native player or a mini-game does when its platform warns. |
+| `SharedTextureStatus` | 接口 | Where the memory of 2D images is, and how the device's part of it is kept. |
 | `StaticGraphicsTextureOptions` | 接口 |  |
 
 ## `@egret/engine/play`
