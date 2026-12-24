@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Native games keep pictures by the memory of the device",
+    "body": "The Android, iOS, HarmonyOS and desktop players no longer stop at 64 MiB of pictures. Each tells the game how much its graphics card keeps, from the memory of the device: 64 to 256 MiB on a phone and 256 to 768 MiB on a computer. A game can own more pictures than that. The ones on the screen stay, the ones not shown for the longest time leave first and return when they are shown. If the graphics card has no memory for a picture, the frame is drawn without it and the game gets the warning `2d-picture-memory`; before, the game ended. The players now also give up unused pictures when the system is short of memory, and mini-games pass that warning on to an engine that listens. The desktop host has `--texture-budget`. A player from before, and the Android WebView route, keep 64 MiB. See [pictures and memory in native players](knowledge-base/en/docs/native-texture-memory.md)."
+  },
+  "zh": {
+    "title": "原生游戏按设备内存保留图片",
+    "body": "安卓、iOS、鸿蒙和电脑版播放器不再以 64 MiB 图片为界。播放器按设备内存告诉游戏显卡能保留多少：手机 64 到 256 MiB，电脑 256 到 768 MiB。游戏拥有的图片可以超过这个数值：屏幕上的图片一直留着，最久没有显示的先离开，再次显示时回来。显卡没有内存放下某张图片时，这一帧略去它继续画，游戏收到 `2d-picture-memory` 警告；以前游戏会直接结束。系统内存不足时，播放器还会让出没有使用的图片，小游戏则把警告交给会接收它的引擎。电脑版宿主新增 `--texture-budget`。旧播放器和安卓 WebView 路线仍为 64 MiB。见[原生播放器的图片与内存](knowledge-base/Cns/docs/native-texture-memory.md)。"
+  }
+}
