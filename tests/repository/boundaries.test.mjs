@@ -588,10 +588,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     append('packages/runtime/dist/Texture.js','export function createTextureView() {}\nexport function createWritableTexture() {}\n');
     append('packages/runtime/dist/sharedFrameCapture.js','export function collectSharedFrameContent() {}\n');
     append('packages/runtime/dist/displayShader.js','export function readShaderPicture2D() {}\nexport function recordShaderChange() {}\nexport function registerShaderPort2D() {}\n');
+    append('packages/runtime/dist/displayBounds.js','export function watchDisplayBounds() {}\n');
     write('packages/runtime/dist/sharedFrameCapture.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/sharedFrameCapture.d.ts')));
     write('packages/runtime/dist/Mesh2D.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/Mesh2D.d.ts')));
     for(const relative of ['src/index.ts','dist/index.d.ts','dist/index.js']) {
-      append('packages/runtime/'+relative,"export {createTextureView,createWritableTexture} from './Texture.js';\nexport {collectSharedFrameContent} from './sharedFrameCapture.js';\nexport {readShaderPicture2D,recordShaderChange,registerShaderPort2D} from './displayShader.js';\n"+(!relative.endsWith('.js')?"export type {CapturedSharedContent2D} from './sharedFrameCapture.js';\n":''));
+      append('packages/runtime/'+relative,"export {createTextureView,createWritableTexture} from './Texture.js';\nexport {collectSharedFrameContent} from './sharedFrameCapture.js';\nexport {readShaderPicture2D,recordShaderChange,registerShaderPort2D} from './displayShader.js';\nexport {watchDisplayBounds} from './displayBounds.js';\n"+(!relative.endsWith('.js')?"export type {CapturedSharedContent2D} from './sharedFrameCapture.js';\n":''));
       append('packages/engine/'+relative,"export {createTextureView,createWritableTexture} from '@egret/runtime';\n");
     }
     append(fakeEngine,"export {createTextureView,createWritableTexture} from '../../../packages/runtime/dist/index.js';\n");

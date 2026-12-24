@@ -146,6 +146,10 @@ export async function writeFixtures(dir) {
     enter(2,{colorMatrix:redToGreen,clips:[{matrix:transform,rect:rect(2,1,2,4)}]}),
     solid(1,1,4,4,0xff0000),exit(2),exit(1),solid(3,2,1,1,0xff00ff)],{},
     [rgb(1,1,0,255),rgb(2,1,0,0,255),rgb(3,2,255,0,255),rgb(2,4,0,0,255),rgb(2,5,0,255)]);
+  // The group has one pixel, and the matrix makes every other one of its clip opaque.
+  add('matrix-adds-opacity',6,[enter(1,{colorMatrix:[1,0,0,0,255, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,0,255],
+    clips:[{matrix:transform,rect:rect(1,1,6,6)}]}),solid(3,3,1,1,0x00ff00),exit(1)],{},
+    [rgb(0,0),rgb(1,1,255),rgb(3,3,255,255),rgb(6,6,255),rgb(7,7)]);
   add('blur-single-texel',6,[enter(1,{blurRadius:1}),solid(3,3,1,1,0xffffff),exit(1)],{},
     [rgb(1,1),rgb(2,2,94,94,94,2),rgb(3,3,94,94,94,2),rgb(4,4,94,94,94,2),rgb(5,3)]);
   add('outer-glow',6,[enter(1,{glow}),solid(3,3,1,1,0xffffff),exit(1)],{},

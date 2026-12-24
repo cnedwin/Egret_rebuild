@@ -399,6 +399,8 @@ export function wingBlend(hasTints, erases = false) {
   const faded = new WeakMap();
   let soft, given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0, inside = 0;
   let fading = new Map();
+  // What the grounds of a frame leave for the next one.
+  const memory = {};
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
     let kept = made.get(command);
@@ -639,7 +641,7 @@ export function wingBlend(hasTints, erases = false) {
     }
     erasers = inside = 0;
     const isLooked = isNew && (frame.outputAlpha === 'opaque' || erases && frame.materials.some(({blend}) => blend === 'erase'));
-    const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases) : undefined;
+    const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases, memory) : undefined;
     const underOf = command => {
       const ground = grounds?.get(command), kept = small.get(command);
       return kept === undefined ? ground : kept.ground = ground ?? kept.ground;

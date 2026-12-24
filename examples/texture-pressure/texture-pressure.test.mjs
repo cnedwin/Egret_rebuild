@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SCENES } from './catalog.mjs';
-import { countContext, countDevice } from './counters.mjs';
+import { countContext, countDevice, createTally } from './counters.mjs';
 import { MiB, difference, markdown, middle, percentile, summarize } from './report.mjs';
 import { decodePng, digest, encodePng, paint } from './textures.mjs';
 
@@ -152,5 +152,90 @@ test('two pictures that differ are told apart, and the table says so', () => {
     ]
   });
   for (const part of ['拒绝（FRAME_IMAGE_BUDGET） | 画出', '**不同**：1 个像素，最多差 5', '**不一致**', '不能当结论'])
+    assert.ok(text.includes(part), part);
+});
+
+test('programs are counted from the call that asks for one to the answer that it is done, with the time the page stood still', async () => {
+  let clock = 0;
+  const tally = createTally(() => clock),
+    gl = {
+      compileShader: () => void (clock += 3),
+      linkProgram: () => void (clock += 2),
+      getProgramParameter: (_program, name) => {
+        clock += 1;
+        return name === 0x8b82;
+      },
+      deleteProgram() {}
+    };
+  countContext(gl, tally);
+  const [first, second] = [{}, {}];
+  gl.compileShader({});
+  gl.linkProgram(first);
+  gl.linkProgram(second);
+  clock += 10;
+  gl.getProgramParameter(first, 0x91b1);
+  assert.equal(tally.programs().waiting, 2);
+  gl.getProgramParameter(first, 0x8b82);
+  gl.getProgramParameter(second, 0x8b82);
+  gl.deleteProgram(first);
+  assert.deepEqual(tally.programs(), { made: 2, live: 1, waiting: 0, blockedMs: 10, waitedMs: 17 });
+  assert.equal(tally.take().blockedMs, 10);
+
+  clock = 0;
+  const pipelines = createTally(() => clock);
+  let finish;
+  const device = {
+    createRenderPipeline: () => void (clock += 4),
+    createRenderPipelineAsync: () => new Promise(resolve => (finish = resolve)),
+    createShaderModule: () => void (clock += 1),
+    createTexture() {},
+    createCommandEncoder() {},
+    queue: { submit() {}, writeTexture() {}, writeBuffer() {} },
+    lost: new Promise(() => {})
+  };
+  countDevice(device, pipelines);
+  device.createShaderModule({});
+  device.createRenderPipeline({});
+  const made = device.createRenderPipelineAsync({});
+  clock += 20;
+  finish({});
+  await made;
+  assert.deepEqual(pipelines.programs(), { made: 2, live: 2, waiting: 0, blockedMs: 5, waitedMs: 24 });
+});
+
+test('a pause that the measuring made is no stutter, and the memory of a long run is told part by part', () => {
+  const run = summarize([turn(0, { fresh: true }), turn(10), turn(900, { fresh: true }), turn(910)]);
+  assert.deepEqual([run.stutters, run.seconds, run.frameMs.max], [0, 0.02, 10]);
+  const point = (heap, textures) => ({ step: 1, heap: heap * MiB, textures: textures * MiB, programs: 4 }),
+    text = markdown({
+      date: 'today',
+      seed: 1,
+      steps: 2,
+      longSteps: 2,
+      repeat: 1,
+      machine: { system: 's', processor: 'p', browser: 'b' },
+      backends: ['webgpu'],
+      sides: [{ name: 'after', code: {} }],
+      checks: [],
+      scenes: [
+        {
+          name: 'long',
+          zh: '长时间',
+          backend: 'webgpu',
+          pictures: [],
+          runs: {
+            after: {
+              state: 'ok',
+              run,
+              shots: {},
+              trend: [point(10, 80), point(11, 90)],
+              extra: [['basis_transcoder.wasm', 2048]],
+              end: { programs: { made: 9, live: 9, waitedMs: 120.4, blockedMs: 1.25 } }
+            }
+          }
+        }
+      ]
+    });
+  for (const part of ['10.0 → 11.0 MiB，纹理 80.0 → 90.0', '9 / 120 / 1.3', 'basis_transcoder.wasm 2 KiB'])
     assert.ok(text.includes(part), part);
 });

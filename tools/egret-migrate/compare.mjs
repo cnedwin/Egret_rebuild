@@ -179,7 +179,8 @@ const FOLLOWS = 3;
 /** One side of a comparison: a page with the game, and what a script or the tour does with it. */
 export async function openSide(browser, name, shared) {
   const { root, classic, view, density, language, query, control, out, servers, fileOf, milliseconds } = shared;
-  const opening = serve(root, classic);
+  // `serve` answers the page with other files than those of `root`, for a tool that swaps the engine of a game.
+  const opening = (shared.serve ?? serve)(root, classic);
   servers.push(opening);
   const server = await opening,
     context = await browser.newContext({ viewport: view, deviceScaleFactor: density, locale: language }),

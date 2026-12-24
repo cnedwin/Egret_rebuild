@@ -731,6 +731,42 @@ test('a page that is loaded anew goes on at the same time of day, and keeps what
   assert.deepEqual([now(fresh), fresh.saved], [0, { lives: '3' }]);
 });
 
+// Break caught: a page whose clock ran past the time that Egret 7 waits for a busy device, so the classic renderer took
+// over on a slow computer alone.
+test('time stands still while the graphics device has no room for the last frame', async () => {
+  const asked = [];
+  let hasRoom = true;
+  const egret7 = {
+    stage: true,
+    status: { state: 'running' },
+    flush() {
+      asked.push(Math.round(page.performance.now()));
+      return hasRoom ? new Promise(resolve => setTimeout(resolve, 5)) : new Promise(() => {});
+    }
+  };
+  // Twenty seconds without an answer pass in twenty milliseconds.
+  const { page, step } = openPage({ more: { egret7, setTimeout: (run, ms) => setTimeout(run, ms / 1000) } });
+  const frames = [];
+  page.requestAnimationFrame(function again() {
+    frames.push(Math.round(page.performance.now()));
+    page.requestAnimationFrame(again);
+  });
+  await step(3);
+  assert.deepEqual(
+    [asked, frames],
+    [
+      [0, 17, 33],
+      [17, 33, 50]
+    ]
+  );
+  // A device that never answers holds nothing up for good.
+  hasRoom = false;
+  const from = performance.now();
+  await step(20);
+  assert.equal(frames.length, 23);
+  assert.ok(performance.now() - from < 2000);
+});
+
 test('loads end in the order they began, and no frame begins before they have', async () => {
   const { page, sent, step } = openPage(),
     seen = [];

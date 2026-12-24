@@ -5,7 +5,7 @@ import { createDrawList } from './draw-list.mjs';
 import { createDrawings, drawnOnDevice } from './drawings.mjs';
 import { createNodeSources } from './node-pictures.mjs';
 import { drawAsClassic } from './node-version.mjs';
-import { createPace } from './pace.mjs';
+import { createPace, createPatience } from './pace.mjs';
 import { createPages, roomOf } from './pages.mjs';
 import { edgesOfCanvas } from './canvas-edges.mjs';
 import { createImages, createPagePainter } from './pictures.mjs';
@@ -196,6 +196,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         coverStyle,
         opacity = '',
         failures = 0,
+        patience = createPatience(),
         crowded = 0,
         good = 0,
         workMs = 0,
@@ -251,6 +252,7 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         return true;
       };
       const giveUpFrame = () => {
+        patience.done();
         reason = 'failed';
         coverFrames = COVER_FRAMES * 2 ** Math.min(failures++, MOST_DOUBLED);
         good = 0;
@@ -300,7 +302,8 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
         });
       };
       const show = () => {
-        const from = performance.now();
+        const from = performance.now(),
+          refused = patience.refusedOf(game);
         let drawn = false;
         if (scene.show(list) || covering || !isHeld(held)) still = 0;
         owed = false;
@@ -311,11 +314,12 @@ export function installClassicRenderer({ egret, loadSdk, backend = 'webgl2' }) {
             drawn = true;
             held = { width: this.width, height: this.height };
             if (missed === undefined) uncover();
-          } else if (game.host.getTextureStatus?.().bytes.waiting > 0) {
+          } else if (patience.isLate(game, refused)) {
             // More than 64 MiB of new pictures go to the device over a few frames, for a quarter of a second at most.
             drawLater();
           } else giveUpFrame();
           if (drawn) {
+            patience.done();
             still++;
             if (++good >= GOOD_FRAMES) failures = 0;
           }

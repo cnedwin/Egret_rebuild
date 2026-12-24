@@ -471,11 +471,94 @@ test('programs that something waits for go to the driver four at a time, with a 
     const asked = count('getError');
     f.signalAll();
     await ready;
-    // Once for the four, and once for the objects they leave.
-    assert.ok(count('getError') - asked <= 4, `${count('getError') - asked}`);
+    // Once for the outcome of the four and once for drawing with them, each with the objects it leaves, and once for
+    // what they were drawn with.
+    assert.ok(count('getError') - asked <= 5, `${count('getError') - asked}`);
     assert.equal(shaders(host).programs, 4);
     f.autoSignal = true;
   }));
+
+test('a new program is drawn with once out of sight before anybody hears that it is ready', () =>
+  using(
+    async ({ f, host, scope, add, draw }) => {
+      f.autoSignal = false;
+      const from = f.events.length,
+        shader = createShader2D({ name: 'new', fragment: red });
+      let isReady = false;
+      const ready = prepare(host, scope, shader).then(reports => {
+        isReady = true;
+        return reports;
+      });
+      await until(() => customDraws(f.events.slice(from)) > 0);
+      await pause(40);
+      const events = f.events.slice(from),
+        at = events.findIndex(([name]) => name === 'drawArrays');
+      // One point of a target of its own, with the state of a usual draw.
+      assert.deepEqual(named(events.slice(0, at), 'viewport').at(-1).slice(1), [0, 0, 1, 1]);
+      assert.notEqual(named(events.slice(0, at), 'bindFramebuffer').at(-1)[2], null);
+      assert.deepEqual([isReady, shaders(host).programs], [false, 0], 'the driver has it still');
+      f.signalAll();
+      f.autoSignal = true;
+      assert.deepEqual(
+        (await ready).map(({ state }) => state),
+        ['ready']
+      );
+      // Nothing of it stays bound, and what it was drawn with is gone.
+      await compiled(host);
+      await pause(20);
+      const after = f.events.slice(from);
+      for (const name of ['bindFramebuffer', 'useProgram', 'bindVertexArray', 'bindTexture'])
+        assert.equal(named(after, name).at(-1).at(-1), null, name);
+      assert.equal(named(after, 'deleteFramebuffer').length, 1);
+      assert.equal(named(after, 'deleteVertexArray').length, 2);
+      assert.equal(named(after, 'deleteTexture').length, 2);
+      add().material = createShaderMaterial2D(scope, { shader });
+      assert.deepEqual([customDraws(await draw()), shaders(host).refused], [1, 0]);
+    },
+    { ports: linksWhen(() => true) }
+  ));
+
+test('while the game draws, new programs are drawn with out of sight one at a time', () =>
+  using(
+    async ({ f, host, scope, add, draw }) => {
+      add(8);
+      await draw();
+      const given = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment }));
+      for (const [i, shader] of given.entries()) add(i * 4).material = createShaderMaterial2D(scope, { shader });
+      await Promise.all(given.map(({ ready }) => ready));
+      await draw();
+      f.autoSignal = false;
+      const from = f.events.length;
+      await until(() => customDraws(f.events.slice(from)) > 0);
+      await pause(40);
+      assert.equal(customDraws(f.events.slice(from)), 1);
+      f.signalAll();
+      f.autoSignal = true;
+      await compiled(host);
+      assert.equal(customDraws(f.events.slice(from)), 2);
+      assert.equal(shaders(host).programs, 2);
+    },
+    { ports: linksWhen(() => true) }
+  ));
+
+test('a context lost while a new program is drawn with out of sight compiles it again', () =>
+  using(
+    async ({ f, host, scope }) => {
+      f.autoSignal = false;
+      const from = f.events.length,
+        ready = prepare(host, scope, createShader2D({ name: 'lost', fragment: red }));
+      await until(() => customDraws(f.events.slice(from)) > 0);
+      f.lose();
+      f.autoSignal = true;
+      f.restore();
+      assert.deepEqual(
+        (await ready).map(({ state }) => state),
+        ['ready']
+      );
+      assert.equal(shaders(host).refused, 0);
+    },
+    { ports: linksWhen(() => true) }
+  ));
 
 test('an error of a frame that has not asked yet is not taken for one of a shader that is compiled meanwhile', () =>
   using(
@@ -513,8 +596,8 @@ test('a kept layer waits for the shaders of its frame, and refuses a frame that 
     await shader.ready;
     const from = f.events.length;
     await layer.update(frame());
-    // The first draw of all has the shader: nothing was compiled for this Host before.
-    assert.equal(customDraws(f.events.slice(from)), 1);
+    // The first draw of the layer has the shader, after the one out of sight: nothing was compiled for this Host before.
+    assert.equal(customDraws(f.events.slice(from)), 2);
     assert.equal(layer.state, 'ready');
   }));
 
@@ -636,6 +719,37 @@ test('a Host that has failed says of no shader that it is compiled', () =>
     ]);
     assert.deepEqual(heard, []);
   }));
+
+for (const [how, end] of [
+  ['was stopped', host => host.stop()],
+  ['has closed', host => host.close()]
+])
+  test(`a Host that ${how} keeps nobody waiting for a shader`, () =>
+    using(
+      async ({ f, host, scope }) => {
+        const make = name => createShader2D({ name, fragment: red }),
+          early = prepare(host, scope, make('early'));
+        await until(() => f.events.some(([name, program]) => name === 'linkProgram' && isCustom(program)));
+        const ended = end(host);
+        await pause();
+        await ended;
+        const late = prepare(host, scope, make('late')).then(() => 'answered');
+        assert.equal(await Promise.race([late, pause(400).then(() => 'waiting')]), 'answered');
+        assert.equal(await Promise.race([early.then(() => 'answered'), pause(400).then(() => 'waiting')]), 'answered');
+        // The driver never finishes here: the Host closes without it, and nothing is left that fails unheard.
+        const unheard = [],
+          hear = cause => unheard.push(cause);
+        process.on('unhandledRejection', hear);
+        try {
+          await host.close().catch(() => {});
+          await pause(40);
+        } finally {
+          process.off('unhandledRejection', hear);
+        }
+        assert.deepEqual(unheard, []);
+      },
+      { ports: linksWhen(() => false) }
+    ));
 
 test('shaders prepared before the Host starts are compiled when a frame draws with them', async () => {
   const f = glPorts(),

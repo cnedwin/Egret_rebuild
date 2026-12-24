@@ -9,6 +9,7 @@ export const CHURN_STEPS = 6;
 export const CHURN_PICTURES = 24;
 export const MAP = Object.freeze({ columns: 6, rows: 4, zone: 1024, ahead: 256, speed: 20 });
 export const ICONS = 1200;
+export const PRESSURE_PICTURES = 16;
 
 const scene = (name, zh, en, pictures, more = {}) =>
   Object.freeze({ name, zh, en, pictures, width: 1280, height: 720, shots: [0, 45, 120], ...more });
@@ -73,6 +74,33 @@ export const SCENES = Object.freeze([
     long: true
   }),
   scene('lost', '丢失设备再恢复', 'The device lost and given back', list(4, 'skin'), { event: 'lost', shots: [0, 45] }),
+  scene(
+    'pressure',
+    '资源压力恢复：从 4 张图集涨到 20 张再退回',
+    'Memory pressure: 4 atlases, 20, and 4 again',
+    list(4, 'atlas'),
+    {
+      streams: list(PRESSURE_PICTURES, 'swell'),
+      event: 'pressure',
+      shots: [0, 45, 180],
+      level: 2
+    }
+  ),
+  scene('effects-off', '104 个角色，不加着色器', '104 figures without shaders', list(8, 'skin'), {
+    shots: [0, 45],
+    effects: true
+  }),
+  scene(
+    'effects',
+    '同样的 104 个角色，加 13 种着色器效果',
+    'The same 104 figures with 13 shader effects',
+    list(8, 'skin'),
+    {
+      shots: [0, 45],
+      effects: true,
+      timed: true
+    }
+  ),
   scene('hidden', '切到后台再回来', 'The page hidden and shown again', list(4, 'skin'), {
     event: 'hidden',
     shots: [0, 45]

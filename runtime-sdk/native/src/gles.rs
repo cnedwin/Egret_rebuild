@@ -484,7 +484,7 @@ impl EgretRenderer {
             if self.project.is_none(){self.project=ProjectPipeline::create(self.codes);}
             match (header,self.project.as_mut()){
                 (Some(header),Some(pipeline))=>pipeline.render(&header,meta.size,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-                    &self.batches,None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false,&self.opaque_pages),
+                    &self.batches,(&self.vertices,&self.indices),None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false,&self.opaque_pages),
                 _=>false
             }
         }else{false};
@@ -509,7 +509,7 @@ impl EgretRenderer {
         let Some(pipeline)=self.project.as_mut()else{return GPU_FAILURE;};
         let previous=self.layers.draw_calls;
         if pipeline.render(&header,physical,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-            &self.batches,None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false,&self.opaque_pages){
+            &self.batches,(&self.vertices,&self.indices),None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false,&self.opaque_pages){
             0
         }else{self.layers.draw_calls=previous;GPU_FAILURE}
     }
@@ -619,7 +619,7 @@ impl EgretRenderer {
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
             let previous=self.layers.draw_calls;
             let count=retained.as_ref().map_or(0,|placements|placements.len() as u32);
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded,&self.opaque_pages) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, (&self.vertices, &self.indices), world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded,&self.opaque_pages) {
                 environment.commit(self);
                 self.layers.draw_calls=count;
                 0
