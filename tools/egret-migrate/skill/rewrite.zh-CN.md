@@ -464,7 +464,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
 | `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏和安装包里也这样用，规则和 `fetch` 一样 |
 | `ByteArray` | `const view = new DataView(buffer)`、`view.getInt32(0)`，和以前一样高位字节在前。`readUTF()`：`getUint16(at)` 是后面的字节数，这些字节用 `new TextDecoder().decode(bytes)` 解开 |
-| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`。小游戏里没有它，XML 要事先转成 JSON |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`。小游戏和原生安装包里没有它，XML 要事先转成 JSON |
 | `Capabilities.language`、`os`、`runtimeType` | `navigator.language`、`/Android/.test(navigator.userAgent)`、`'wx' in window` |
 | `Point.distance(a, b)`、`Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`、普通对象 |
 | `egret.getDefinitionByName(name)`、`getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`，再 `VIEWS[name]()`；`view.name = 'BattleView'` |
@@ -596,7 +596,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |
 | 没有配置文件的粒子 | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
 | `egret.ticker.pause()`、`resume()` | `game.pause()`、`game.resume()`。页面切到后台时自己就会停 |
-| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`、`box.addChild(film.display)`、`void film.play()`、`film.onEnded(done)`，还要在 `update` 里写 `void film.update()`。不写 `muted: false` 就没有声音。小游戏里没有它 |
+| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`、`box.addChild(film.display)`、`void film.play()`、`film.onEnded(done)`，还要在 `update` 里写 `void film.update()`。不写 `muted: false` 就没有声音。小游戏和原生安装包里放不了视频 |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`。按钮和列表的行有自己的 `onTap` |
 | `TOUCH_BEGIN`、`TOUCH_MOVE`、`TOUCH_END`、`TOUCH_RELEASE_OUTSIDE`、`TOUCH_CANCEL` | `node.touchEnabled = true`、`node.on(pointer.events.begin, ({ payload }) => {})`。之后的事都交给最初按住的那个：先是 `move`，再是 `end`（在它外面抬起也一样）或 `cancel` |
 | `stageX`、`localX`、`touchPointID` | `payload.globalX`、`box.globalToLocal(x, y)`、`payload.session` |
