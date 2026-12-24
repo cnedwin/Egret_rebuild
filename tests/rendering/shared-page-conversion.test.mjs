@@ -21,9 +21,7 @@ const caps = Array.from({ length: 256 }, (_, alpha) => {
   return cap;
 });
 const rule = Array.from({ length: 256 }, (_, alpha) =>
-  Array.from({ length: 256 }, (_, value) =>
-    Math.min(caps[alpha], code((alpha / 255) * decodeSharedSRGB(value / 255)))
-  )
+  Array.from({ length: 256 }, (_, value) => Math.min(caps[alpha], code((alpha / 255) * decodeSharedSRGB(value / 255))))
 );
 /** The page and each smaller copy of it, written from the rule. */
 function reference(pixels, width, height, levels) {
@@ -146,7 +144,10 @@ test('PC05 half of a page is its own first smaller copy, with the copies after i
     assert.equal(bytes.byteLength, half.bytes);
     assert.deepEqual(Buffer.from(bytes), reference(pixels, width, height, Math.max(2, levels)).subarray(whole));
   }
-  assert.equal(sharedHalfPage2D(createImageData2D({ width: 16, height: 16, pixels: new Uint8Array(1024) }), 1), undefined);
+  assert.equal(
+    sharedHalfPage2D(createImageData2D({ width: 16, height: 16, pixels: new Uint8Array(1024) }), 1),
+    undefined
+  );
 });
 
 test('PC06 the memory of a conversion is charged and given back as it is held', () => {
@@ -163,7 +164,12 @@ test('PC06 the memory of a conversion is charged and given back as it is held', 
   assert.deepEqual([diagnostics.canonicalBytes, diagnostics.scratchBytes, diagnostics.highScratchBytes], [256, 0, 0]);
   copySharedPagePixels(image, diagnostics, 4);
   assert.deepEqual(
-    [diagnostics.canonicalBytes, diagnostics.scratchBytes, diagnostics.highScratchBytes, diagnostics.highTemporaryBytes],
+    [
+      diagnostics.canonicalBytes,
+      diagnostics.scratchBytes,
+      diagnostics.highScratchBytes,
+      diagnostics.highTemporaryBytes
+    ],
     [256 + 340, 0, 256, 256 + 340 + 256]
   );
 });

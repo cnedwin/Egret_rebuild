@@ -123,12 +123,8 @@ for (const backend of ['GPU', 'GL']) {
       assert.equal(cold.current.pending.frames, 1);
       assert.equal(cold.current.cpu.canonicalBytes, 16 * MiB);
       assert.equal(cold.current.cpu.scratchBytes, 0);
-      assert.equal(cold.highWater.cpu.scratchBytes, MiB);
-      assert.equal(
-        cold.highWater.cpu.temporaryBytes,
-        17 * MiB,
-        'last canonical allocation overlaps its actual source copy'
-      );
+      assert.equal(cold.highWater.cpu.scratchBytes, 0);
+      assert.equal(cold.highWater.cpu.temporaryBytes, 16 * MiB, 'the copy of an image is converted where it is');
       assert.equal(cold.totals.pageWriteBytes, 16 * MiB);
       await p.finish(first);
       await p.idle();

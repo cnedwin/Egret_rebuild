@@ -13,6 +13,7 @@ import type { SharedWebGPUConfiguration } from '../webgpu/sharedWebGPUOptions.js
 import {
   SharedStorageError2D,
   planSharedStorageFees2D,
+  substituteSharedRegions2D,
   withSharedReadbackLayout2D,
   checkSharedCapacity2D as checkSharedStorageCapacity2D,
   materializeSharedPages2D as materializeSharedStoragePages2D
@@ -28,16 +29,11 @@ export type { SharedOwnerSnapshot2D } from './sharedSubmissionStorage2D.js';
 export interface SharedSubmissionStorage2D extends NeutralSharedSubmissionStorage2D {
   readonly options: SharedWebGPUConfiguration;
 }
-export const checkSharedCapacity2D: (
-  storage: SharedSubmissionStorage2D,
-  owner: SharedOwnerSnapshot2D,
-  canonicalBytes?: number,
-  sourceCopy?: number
-) => void = checkSharedStorageCapacity2D;
+export const checkSharedCapacity2D: (storage: SharedSubmissionStorage2D, owner: SharedOwnerSnapshot2D) => void =
+  checkSharedStorageCapacity2D;
 export const materializeSharedPages2D: (
   storage: SharedSubmissionStorage2D,
-  cold: ReadonlySet<number>,
-  owner: SharedOwnerSnapshot2D,
+  cold: { readonly has: (index: number) => boolean },
   diagnostics?: SharedPageCopyDiagnostics2D
 ) => { projections: (Uint8Array<ArrayBuffer> | undefined)[]; canonicalBytes: number } = materializeSharedStoragePages2D;
 function failDevice(): never {
@@ -100,10 +96,17 @@ export function planSharedSubmission2D(
 }
 export const packSharedSubmission2D = packSharedDraws2D;
 export { SHARED_REGION_WINDOW_BYTES_2D };
-/** The region table as its uniform buffer holds it: whole windows, the last one allocated in full. */
-export function packSharedRegionWindows2D(frame: PreparedSharedFrame2D['frame']): Uint32Array<ArrayBuffer> {
-  const rows = packSharedRegions2D(frame),
-    count = Math.ceil(frame.regions.length / SHARED_REGION_WINDOW_2D);
+/**
+ * The region table as its uniform buffer holds it: whole windows, the last one allocated in full. With a plan, the
+ * regions of pages held at half their size or left out are written as such.
+ */
+export function packSharedRegionWindows2D(
+  frame: PreparedSharedFrame2D['frame'],
+  plan?: Parameters<typeof substituteSharedRegions2D>[2]
+): Uint32Array<ArrayBuffer> {
+  const rows = packSharedRegions2D(frame);
+  if (plan) substituteSharedRegions2D(rows, frame, plan);
+  const count = Math.ceil(frame.regions.length / SHARED_REGION_WINDOW_2D);
   const bytes = (count - 1) * SHARED_REGION_WINDOW_STRIDE_2D + SHARED_REGION_WINDOW_BYTES_2D,
     table = new Uint32Array(bytes / 4);
   for (let i = 0; i < count; i++)

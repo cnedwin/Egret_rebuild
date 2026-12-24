@@ -130,31 +130,7 @@ for (const [name, options, make, expected] of [
     )
   );
 
-test('GLU00 two genuine frames keep pending canonical pages plus original copy within twice the frame page budget', async () =>
-  hosted(
-    async f => {
-      // This Host admits 16 MiB of pages in a frame, so conversion memory is bounded by 32 MiB. The
-      // first frame holds 16 MiB; second admission needs 16 MiB canonical plus a 4 MiB original copy.
-      const firstPages = await f.images(4),
-        firstFrame = f.frame();
-      assert.equal(firstFrame.pages.length, 4);
-      const held = f.stage(firstFrame);
-      await held.ready;
-      assert.equal(f.host.getSharedStatus().pendingCanonicalBytes, 16 * MiB);
-      for (const node of firstPages.nodes) f.engine.stage.removeChild(node);
-      await f.images(4);
-      const frame = f.frame(),
-        before = f.ports.events.length;
-      assert.equal(frame.pages.length, 4);
-      assert.notEqual(frame.pages[0].source, firstFrame.pages[0].source);
-      assert.throws(() => f.stage(frame), code('BACKPRESSURE'));
-      assert.equal(f.ports.events.length, before);
-      assert.equal(f.host.getStatus().pendingFrames, 1);
-    },
-    { options: { maxFramePageBytes: 16 * MiB } }
-  ));
-
-test('GLU00 the default frame page budget admits the same second frame', async () =>
+test('GLU00 the pages a frame still converts hold no other frame back', async () =>
   hosted(async f => {
     const firstPages = await f.images(4),
       firstFrame = f.frame();
