@@ -249,6 +249,26 @@ test('a new native atlas page survives a sibling being hidden during the same co
   } finally {atlas.dispose();scope.dispose();await engine.dispose();}
 });
 
+test('a label goes on showing its words when it has held more large texts than the text cache keeps',async()=>{
+  const engine=await createEngine({host:captureHost()}),scope=engine.createScope(),provider=raster();
+  const atlas=createNativeAtlasLabels({engine,scope,raster:provider,pixelRatio:2});
+  try {
+    const score=await atlas.createAtlasLabel({text:'0'});await score.ready;
+    const label=await atlas.createAtlasLabel({text:' ',fontSize:24});
+    // Two megabytes each: the cache takes sixteen, and lets the oldest go by their number alone.
+    for(let i=1;i<=24;i++) {
+      const line='Line '+i+' of a letter, as wide as its page.';
+      label.set({text:Array(6).fill(line).join('\n')});await label.ready;
+      assert.equal(label.display.numChildren,1,'letter '+i);
+      assert(label.bounds.width>600&&label.bounds.height>150);
+    }
+    assert.equal(score.display.numChildren,1,'what is shown besides stays');
+    assert.equal(atlas.snapshot().refusals,0);
+    label.set({text:'The end'});await label.ready;
+    assert(label.bounds.height<40);
+  } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+});
+
 test('the byte limits grow with the square of a density above two and stay as they were at two and below',async()=>{
   const MiB=1024*1024;
   const admitted=async options=>{
