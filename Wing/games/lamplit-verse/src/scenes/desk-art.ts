@@ -85,8 +85,9 @@ export function fitted(game: PlayGame, layer: Sprite, text: string, x: number, y
 
 /** Chinese can wrap between glyphs; English keeps whole words together. */
 export function paragraph(game:PlayGame, layer:Sprite, text:string, x:number, y:number,
-  width:number, size:number, color:number, language:'zh'|'en', leading=size+5) {
+  width:number, size:number, color:number, language:'zh'|'en', leading=size+5, align:'left'|'center'='left') {
   leading=Math.max(size+2,leading);
+  const at=align==='center' ? x+width/2 : x;
   const units=language==='zh'?Array.from(text):text.split(/\s+/);
   const joiner=language==='zh'?'':' ';
   let line='', lineY=y;
@@ -95,11 +96,11 @@ export function paragraph(game:PlayGame, layer:Sprite, text:string, x:number, y:
   for(const unit of units) {
     const candidate=line ? line+joiner+unit : unit;
     if(line && (measurement?.measureText(candidate).width??candidate.length*size)>width) {
-      words(game,layer,line,x,lineY,size,color);
+      words(game,layer,line,at,lineY,size,color,align);
       lineY+=leading;line=unit;
     } else line=candidate;
   }
-  if(line)words(game,layer,line,x,lineY,size,color);
+  if(line)words(game,layer,line,at,lineY,size,color,align);
   return lineY+leading;
 }
 
@@ -178,12 +179,14 @@ export function slip(game: PlayGame, wing: WingContext, layer: Sprite, id: strin
     // The season takes the left of the top row and the rank its right; in English the season is narrowed to
     // leave the rank clear, and the word and the finish are fitted to the slip's width.
     const rankWidth=measure(String(card.rank),22,true);
+    const en=wing.language==='en';
     const labels=[
       fitted(game,source,season,-39,-34,Math.min(54,72-rankWidth),22,color,'left',false,14),
       words(game,source,String(card.rank),38,-34,22,ink,'right',true),
-      words(game,source,card.zh,-1,wing.language==='en'&&badge?-8:badge?-3:2,wing.language==='en'&&badge?24:badge?32:40,ink,'center',true)
+      // The character makes room for the word below it in English, and for the finish.
+      words(game,source,card.zh,-1,en?(badge?-8:-4):badge?-3:2,en?(badge?24:35):badge?32:40,ink,'center',true)
     ];
-    if(wing.language==='en')labels.push(fitted(game,source,card.en,0,badge?12:32,84,badge?18:22,ink,'center',false,14));
+    if(en)labels.push(fitted(game,source,card.en,0,badge?12:32,84,badge?18:22,ink,'center',false,14));
     if(badge){
       game.sprite(g=>g.beginFill(band).drawRect(-44,25,88,22).endFill(),source);
       labels.push(fitted(game,source,badge,0,36,82,22,pale,'center',false,15));

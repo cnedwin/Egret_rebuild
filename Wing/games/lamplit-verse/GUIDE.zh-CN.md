@@ -115,7 +115,7 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走同一组规则调用（`toggleCard`、`moveCard`、`moveSeal`、`discardSelected`、`submitSelected`、`enterShop`、`leaveShop`、`buySeal`、`buyMaterial`、`buyBook`）。`evaluateVerse` 是唯一的计分器：案上的预计分、正式出牌、主人示句、小铺的预览和试印、笺谱、印谱、搁笔页的换序建议以及两种策略都调用它，各画面只是重放它返回的账单。规则模块（`data.ts`、`state.ts`、`verse.ts`、`rules.ts`、`host.ts`、`market.ts`、`recital.ts`、`impressions.ts`、`inscriptions.ts`、`turn-policy.ts`、`shop-policy.ts`、`tuning.ts`）都不加载引擎的值，测试可以直接导入。
 
-**界面。** `main.ts` 把 `design.zh-CN.md`「界面」一节的设计令牌交给 `wing.ui.theme`；`fitShellSheets`（`scenes/shell-layout.ts`）按这些令牌重排 Wing 的暂停、设置和制作人员页，把收尾的操作做成底部高大的主按钮；`fitQuestions` 把每个确认框都改成以红漆的「取消」为主按钮、保留当前状态，确认变更的按钮在它上方、用危险色。案面自己的颜色在 `scenes/desk-art.ts`（`ink`、`paper`、`gold`、`pale`、`muted`、`teal`、`hair`），书法字的一行写成一个 CSS 字体族列表，引擎按它画、`measure` 按它量，每个字取列表里设备上第一个有的字体：`lettering` 让含拉丁字母的一行用书籍衬线体（Georgia、Palatino Linotype、Book Antiqua、Palatino、Times New Roman、Noto Serif），中文和数字用楷体或宋体（KaiTi、STKaiti、Kaiti SC、KaiTi_GB2312、Noto Serif CJK SC、Source Han Serif SC、Songti SC、SimSun），两个列表都以浏览器的衬线体收尾。每一行需要放进框里的字都先按引擎的画法量好，普通的字用游戏自己的字体（`setPlainFace`、`measure`），再缩小字号或压窄（`fitLine`、`fitted`、`squeeze`）后才创建。案面或小铺上打开纸窗时，Esc 和手柄的 Start 先关闭它，Wing 的暂停菜单只在空出来的案面或小铺上打开（`Desk` 和 `Shop` 的 `back` 交给 `wing.pause.back`）；游戏自己的询问框是模态视图，Wing 的暂停菜单不会盖在它上面。
+**界面。** `main.ts` 把 `design.zh-CN.md`「界面」一节的设计令牌交给 `wing.ui.theme`；`fitShellSheets`（`scenes/shell-layout.ts`）按这些令牌重排 Wing 的暂停、设置和制作人员页，窗口高度随内容增减，把收尾的操作做成底部高大的主按钮；`fitQuestions` 把每个确认框都改成以红漆的「取消」为主按钮、保留当前状态，确认变更的按钮在它上方、用危险色，窗口高度随问话的行数增减。案面自己的颜色在 `scenes/desk-art.ts`（`ink`、`paper`、`gold`、`pale`、`muted`、`teal`、`hair`），书法字的一行写成一个 CSS 字体族列表，引擎按它画、`measure` 按它量，每个字取列表里设备上第一个有的字体：`lettering` 让含拉丁字母的一行用书籍衬线体（Georgia、Palatino Linotype、Book Antiqua、Palatino、Times New Roman、Noto Serif），中文和数字用楷体或宋体（KaiTi、STKaiti、Kaiti SC、KaiTi_GB2312、Noto Serif CJK SC、Source Han Serif SC、Songti SC、SimSun），两个列表都以浏览器的衬线体收尾。每一行需要放进框里的字都先按引擎的画法量好，普通的字用游戏自己的字体（`setPlainFace`、`measure`），再缩小字号或压窄（`fitLine`、`fitted`、`squeeze`）后才创建。案面或小铺上打开纸窗时，Esc 和手柄的 Start 先关闭它，Wing 的暂停菜单只在空出来的案面或小铺上打开（`Desk` 和 `Shop` 的 `back` 交给 `wing.pause.back`）；游戏自己的询问框是模态视图，Wing 的暂停菜单不会盖在它上面。
 
 | 令牌 | 值 |
 | --- | --- |
@@ -419,6 +419,7 @@
 - **电脑两侧的背景**：`scenes/backdrop.ts` 在一页的两边铺同一张窗景并虚化，窗口多宽都不露黑边；`shade` 那段渐变决定两侧有多暗。
 - **静止的布景**：`scenes/art-slots.ts` 的 `viewArt`、`deskArt` 用 `game.image` 放窗景和木案。`slot2d` 的图会像人一样呼吸，适合主人和诗印，铺满屏幕的画就会露边。
 - **给图换一种颜色**：计分时晕开的墨是 `fx-ink` 这张图，`scenes/score-show.ts` 的 `wetInk` 用 `createSharedMaterial2D` 只取它的形状、另给颜色，铺到满屏边缘也平滑；`light` 填线性的红绿蓝，数越小越黑。
+- **线条画没有锯齿**：预计分旁的鹤和花枝由 `scenes/pen.ts` 的 `fine` 加上 `graphics.smoothing`，斜线和弧线不再像台阶；`edge` 是边缘淡出的宽度，半个单位约等于手机上的一个像素。平滑边的三角形多四倍，一闪而过的花瓣和火星就不用。
 - **放大、倾斜也平滑的图**：自己用 `new Bitmap` 放的图和位图数字默认取最近的一个点，放大或倾斜后边缘像台阶；把 `scenes/pen.ts` 的 `soft` 交给它的 `sharedMaterial` 就平滑，手笺和跳动的大分数都这样用。`game.image` 本来就平滑，像素风的图不要用它。
 
 `game.reducedMotion` 打开时，纸窗只淡入淡出，墨晕更淡，飘字不弹不升，落印不闪光。

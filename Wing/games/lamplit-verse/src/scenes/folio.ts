@@ -105,7 +105,6 @@ class Folio {
       const x=(i-(ids.length-1)/2)*76;
       const piece=slip(this.game,this.wing,pane,id,true,edits[id]);
       piece.x=x; piece.y=y;
-      if(this.wing.language==='en') this.fit(pane,cardOf(id).en,x,y+43,72,14,ink,'center');
     });
   }
   /** What a rule says, with what it does to the count in colour. */
@@ -121,7 +120,8 @@ class Folio {
   private shelf(which:Shelf) {
     const {wing,windows,height}=this, {ui}=windows, page=this.fresh();
     const named=which==='forms' ? wing.text('desk_guide') : wing.text('seal_index',{n:data.seals.length});
-    words(this.game,page,named,24,41,31,ink,'left',true);
+    // The two buttons on this line leave the forms a shorter one.
+    this.fit(page,named,24,41,which==='forms' ? 94 : 360,31,ink,'left',true);
     if(which==='forms') {
       windows.button(page,this.label(this.liveKey),195,41,136,()=>this.linePage(this.selected,this.liveKey),
         {height:48,enabled:this.selected.length>0});

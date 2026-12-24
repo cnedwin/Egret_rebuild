@@ -73,7 +73,7 @@ export function choiceSheet(windows:Windows, incoming:string, price:number, choo
   fitLine(game,page,localized(item,wing),88,96,190,22,0xf5ebd7,'left',true);
   words(game,page,t('mkt_cost',{n:price}),width-34,96,20,0xf7c879,'right',true);
   words(game,page,t('mkt_case'),28,146,16,olive);
-  const list=ui.list({in:ui.box({in:page,left:18,right:18,top:162}),width:'100%',items:held,gap:8,selected:0,item:sealRow(game,wing),
+  const list=ui.list({in:ui.box({in:page,left:18,right:18,top:162}),width:'100%',items:held,gap:8,selected:0,item:sealRow(game,wing,'picked'),
     onTap:(_seal,index)=>{list.selected=index; use.text=t('mkt_use_slot',{n:index+1});}});
   const use=windows.button(page,t('mkt_use_slot',{n:1}),296,height-46,226,()=>choose(list.selected),{main:true});
   windows.button(page,t('cancel'),100,height-46,150,()=>windows.close());

@@ -120,8 +120,11 @@ export function formRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Patte
   };
 }
 
-/** One seal of the folio: the stone, what it does to the count, and its price. The run's own seals carry a red stamp. */
-export function sealRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Seal>> {
+/**
+ * One seal of the folio: the stone, what it does to the count, and its price. A red tick marks the run's own seals, or,
+ * where a player picks among those, the picked one.
+ */
+export function sealRow(game:PlayGame, wing:WingContext, ticks:'owned'|'picked'='owned'):Skin<SkinRowParts<Seal>> {
   return (ui,root)=>{
     root.natural({height:78});
     const card=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
@@ -130,8 +133,8 @@ export function sealRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Seal>
     const name=ui.label({in:card,left:80,top:11,size:21,bold:true,color:ink,maxLines:1});
     const price=ui.label({in:card,right:14,top:14,size:16,color:olive,maxLines:1});
     const does=ui.label({in:card,left:80,right:14,top:43,size:17,color:0x4b4433,maxLines:1});
-    const owned=ui.box({in:card,right:-3,bottom:-3,width:24,height:24});
-    game.sprite(g=>g.beginFill(rust).drawRoundRect(0,0,24,24,5).endFill().lineStyle(2.4,0xffefca).moveTo(6,12.5).lineTo(10.5,17).lineTo(18,8),owned);
+    const tick=ui.box({in:card,right:-3,bottom:-3,width:24,height:24});
+    game.sprite(g=>g.beginFill(rust).drawRoundRect(0,0,24,24,5).endFill().lineStyle(2.4,0xffefca).moveTo(6,12.5).lineTo(10.5,17).lineTo(18,8),tick);
     return {
       update(seal) {
         const title=localized(seal,wing);
@@ -139,9 +142,10 @@ export function sealRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Seal>
         name.set({text:title,fontFamily:lettering(title)});
         price.set({text:wing.text('mkt_cost',{n:data.prices.find(row=>row.id===seal.priceId)!.amount})});
         does.set({text:tint(wing.language==='zh' ? seal.shortZh : seal.shortEn,onPaper)});
-        owned.visible=state.sealOrder.includes(seal.id);
+        if(ticks==='owned') tick.visible=state.sealOrder.includes(seal.id);
       },
       show(press,selected=false) {
+        if(ticks==='picked') tick.visible=selected;
         card.place({scale:press==='down' ? .98 : 1});
         rowFace(dress,press,selected);
       }

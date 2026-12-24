@@ -1,5 +1,6 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import { inkBranch } from './ink-branch.ts';
+import { fine } from './pen.ts';
 
 const ink=0x172b30, slate=0x435355, gold=0xc28b4f, pearl=0xfffae9, shade=0xd6bd91;
 const radians=Math.PI/180;
@@ -11,22 +12,22 @@ export function writingCrane(game: PlayGame, parent: Sprite, x: number, y: numbe
   root.x=x;root.y=y;root.scaleX=size;root.scaleY=Math.abs(size);
   root.touchEnabled=root.touchChildren=false;
   const branch=inkBranch(game,root,47,0,1);
-  const perch=game.sprite(g=>{
+  const perch=game.sprite(fine(g=>{
     g.beginFill(0x91613e).moveTo(0,4).lineTo(16,-2).lineTo(31,0)
       .lineTo(52,-2).lineTo(38,2).lineTo(14,3).endFill()
       .beginFill(0xf3c674).moveTo(0,1).lineTo(17,-3).lineTo(26,-1)
       .lineTo(55,-2).lineTo(36,1).lineTo(16,-1).endFill()
       .lineStyle(1.5,0xedbe78).moveTo(24,-11).lineTo(23,-7).lineTo(24,-1)
       .lineTo(28,-1).moveTo(29,-11).lineTo(30,-6).lineTo(29,0).lineTo(33,0);
-  },root);
-  const chest=game.sprite(g=>{
+  }),root);
+  const chest=game.sprite(fine(g=>{
     g.lineStyle(1,ink).beginFill(shade).moveTo(-13,-1)
       .curveTo(1,-11,11,-3).curveTo(13,6,2,7).curveTo(-5,8,-13,-1).endFill()
       .lineStyle().beginFill(pearl).moveTo(-7,0).curveTo(2,-9,11,-3)
       .curveTo(10,5,0,5).endFill();
-  },perch);
+  }),perch);
   chest.x=25;chest.y=-15;
-  const wing=game.sprite(g=>{
+  const wing=game.sprite(fine(g=>{
     g.beginFill(0x101d25).moveTo(6,-2).curveTo(-14,-10,-24,4)
       .lineTo(-18,3).lineTo(-22,7).lineTo(-16,6).lineTo(-17,9)
       .curveTo(-2,8,6,-2).endFill()
@@ -35,8 +36,8 @@ export function writingCrane(game: PlayGame, parent: Sprite, x: number, y: numbe
       .beginFill(pearl).moveTo(8,-2).curveTo(-4,-13,-21,1)
       .lineTo(-9,-2).lineTo(-14,2).lineTo(-5,0)
       .curveTo(-7,3,0,4).curveTo(5,3,8,-2).endFill();
-  },chest);
-  const neck=game.sprite(g=>{
+  }),chest);
+  const neck=game.sprite(fine(g=>{
     g.beginFill(0x111e21).moveTo(-1,5).curveTo(11,1,7,-9)
       .curveTo(5,-22,17,-20).curveTo(25,-20,23,-15)
       .curveTo(10,-17,13,-8).curveTo(16,2,4,5).endFill()
@@ -46,12 +47,12 @@ export function writingCrane(game: PlayGame, parent: Sprite, x: number, y: numbe
       .beginFill(0xe94926).moveTo(12,-19).curveTo(17,-25,23,-19).endFill()
       .beginFill(0xffca63).moveTo(22,-18).lineTo(36,-14).lineTo(22,-15).endFill()
       .beginFill(pearl).drawCircle(19.5,-17.5,1.25).endFill();
-  },chest);
+  }),chest);
   neck.x=6;
-  const silk=game.sprite(g=>{
+  const silk=game.sprite(fine(g=>{
     g.lineStyle(1.5,0xeb6542).moveTo(0,0).curveTo(-9,5,-5,12).lineStyle()
       .beginFill(0xf49959).moveTo(-5,10).lineTo(-2,15).lineTo(-7,15).endFill();
-  },neck);
+  }),neck);
   silk.x=35;silk.y=-14;
   let count=0, age=1, lift=false;
   let oldWing=0, oldNeck=0, oldSilk=0, oldY=chest.y;
