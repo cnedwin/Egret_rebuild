@@ -211,7 +211,7 @@ The rewrite is drawn with WebGPU where the browser has it, and the report says a
 
 What you change in the layout is kept in `layout.json`, apart from the code, and holds in every export. It goes by the names of the views and their parts, so leave these as they are. A label with several styles in one text is changed in the code.
 
-Export the game from **发布与测试**: web pages, a single HTML file, or a WeChat mini-game.
+Export the game from **发布与测试**: web pages, a single HTML file, or a WeChat mini-game. When the original shows the ranking of friends of WeChat, the new project has `src/kit/shared-canvas.ts` for it. Wing does not export the folder `openDataContext` that draws the ranking, and the reference says how to add it to the package.
 
 ## Limits
 

@@ -415,13 +415,8 @@ test('the lines that the skill gives for the loading screen move the bar that th
   }
 });
 
-test('a compiler that knows the engine finds nothing wrong in the new project', {
-  skip:
-    compiles.skip ||
-    (!fs.existsSync(path.join(root, 'packages/engine/dist/web/skin.d.ts')) &&
-      'Build the engine with its skin interface to check the types.')
-}, async () => {
-  const { out } = await stall();
+/** What a compiler that knows the engine says of a new project: nothing, or its complaints. */
+function complaintsOf(out) {
   // Wing puts the declarations of the engine and of itself into a project. Here they are those of this repository.
   const types = folder({
       'egret2d.d.ts': [...SINGLE_FILE_ENTRIES, ...STUDIO_ENTRIES].map(one => `export * from '${one}';\n`).join(''),
@@ -444,8 +439,76 @@ test('a compiler that knows the engine finds nothing wrong in the new project', 
     [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', settings, '--pretty', 'false'],
     { cwd: out, encoding: 'utf8' }
   );
-  assert.equal((stdout + stderr).trim(), '');
+  return (stdout + stderr).trim();
+}
+const knowsTheEngine = {
+  skip:
+    compiles.skip ||
+    (!fs.existsSync(path.join(root, 'packages/engine/dist/web/skin.d.ts')) &&
+      'Build the engine with its skin interface to check the types.')
+};
+
+test('a compiler that knows the engine finds nothing wrong in the new project', knowsTheEngine, async () => {
+  const { out } = await stall();
+  assert.equal(complaintsOf(out), '');
 });
+
+test(
+  'a game that shows the ranking of friends gets what draws it, connected and named, and no other does',
+  knowsTheEngine,
+  async () => {
+    const uses = `declare const platform: any;
+class Friends extends egret.Sprite {
+  open(): void {
+    this.addChild(platform.openDataContext.createDisplayObject(null, 720, 1280));
+    platform.openDataContext.postMessage({ command: 'open' });
+  }
+}
+`,
+      kitOf = out => fs.readdirSync(path.join(out, 'src/kit')).sort(),
+      template = fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/template/src/main.ts'), 'utf8');
+    // With characters that have bones, and without.
+    for (const [files, more] of [
+      [project, {}],
+      [small('5.4.1'), alone]
+    ]) {
+      const { out, read, report } = await begin({ ...files, 'src/Friends.ts': uses }, more);
+      assert.ok(kitOf(out).includes('shared-canvas.ts'));
+      assert.equal(kitOf(out).includes('actor.ts'), files === project);
+      const main = read('src/main.ts');
+      assert.match(main, /^import \{ drawSharedCanvas \} from '\.\/kit\/shared-canvas\.ts';$/m);
+      assert.match(main, /^ {2}onFrameTiming: drawSharedCanvas,$/m);
+      const added = main.split('\n').filter(line => !template.split('\n').includes(line));
+      assert.equal(added.length, 3, 'The entry is else as ever.');
+      assert.match(
+        report.problems.join('\n'),
+        /\(`src\/Friends\.ts`\): `showSharedCanvas` of `src\/kit\/shared-canvas\.ts`/
+      );
+      assert.match(read('design.md').split('## To look at')[1], /`showSharedCanvas` of `src\/kit\/shared-canvas\.ts`/);
+      assert.equal(complaintsOf(out), '');
+    }
+    // The template of Egret 5 for WeChat, and a line that is a note, do not show it.
+    const { out, read } = await begin(
+      {
+        ...small('5.4.1'),
+        'src/Main.ts': `class Main extends egret.Sprite {
+  /** Showed the sharedCanvas once. */
+  open(): void { } // as platform.openDataContext does
+  /* platform.openDataContext.createDisplayObject(null, 1, 1); */
+  /*
+  openDataContext = wx.getOpenDataContext();
+  */
+}
+// platform.openDataContext.createDisplayObject(null, 1, 1);
+`,
+        'scripts/wxgame/platform.js': 'class WxgamePlatform { openDataContext = new WxGameOpenDataContext(); }\n'
+      },
+      alone
+    );
+    assert.deepEqual(kitOf(out), ['effects.ts', 'motion.ts', 'picture.ts']);
+    assert.equal(read('src/main.ts'), template);
+  }
+);
 
 test('the plan says what is written anew and in which order, and what will look otherwise', compiles, async () => {
   const { read } = await stall(),
@@ -1095,9 +1158,14 @@ const kit = () =>
       load = file => import(pathToFileURL(path.join(dir, file)).href);
     fs.cpSync(path.join(root, 'tools/egret-migrate/rewrite/kit'), path.join(dir, 'kit'), { recursive: true });
     const [egret, ...files] = await Promise.all(
-      ['node_modules/@egret/2d/index.js', 'kit/motion.ts', 'kit/picture.ts', 'kit/effects.ts'].map(load)
+      [
+        'node_modules/@egret/2d/index.js',
+        ...['motion', 'picture', 'effects', 'shared-canvas'].map(name => `kit/${name}.ts`)
+      ].map(load)
     );
-    return Object.assign({ egret }, ...files);
+    /** Another copy of a file, with a state of its own. */
+    const anew = file => import(`${pathToFileURL(path.join(dir, file)).href}?anew`);
+    return Object.assign({ egret, anew }, ...files);
   })());
 /** A game that has a stage and a clock and little else: `frames(10)` lets half a second pass. */
 async function kitGame(t) {
@@ -1315,4 +1383,327 @@ test('what was changed in the editor reaches the parts of a view also when the c
   parts.banner.dispose();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(changed, ['Shop-coins', 'Shop-btnClose']);
+});
+
+/**
+ * A WebGL 2 context in the hands of an engine: nothing in it is as a new one has it, so what is not put back is seen. Its
+ * names stand for themselves. It draws nothing, keeps what each drawing had, and refuses a call that it does not know.
+ */
+function heldContext() {
+  const state = Object.fromEntries(
+      [
+        ['CURRENT_PROGRAM', 'its program'],
+        ['VERTEX_ARRAY_BINDING', 'its corners'],
+        ['DRAW_FRAMEBUFFER_BINDING', 'its frame'],
+        ['PIXEL_UNPACK_BUFFER_BINDING', 'its pixels'],
+        ['TEXTURE0 TEXTURE_BINDING_2D', 'its picture'],
+        ['TEXTURE0 SAMPLER_BINDING', 'its sampler'],
+        ['TEXTURE5 TEXTURE_BINDING_2D', 'its page'],
+        ['ACTIVE_TEXTURE', 'TEXTURE5'],
+        ['VIEWPORT', [1, 2, 3, 4]],
+        ['COLOR_WRITEMASK', [true, false, true, false]],
+        ['BLEND_EQUATION_RGB BLEND_EQUATION_ALPHA', 'FUNC_SUBTRACT', 'MAX'],
+        ['BLEND_SRC_RGB BLEND_DST_RGB BLEND_SRC_ALPHA BLEND_DST_ALPHA', 'SRC_COLOR', 'DST_COLOR', 'ZERO', 'SRC_ALPHA'],
+        ['BLEND CULL_FACE DEPTH_TEST SCISSOR_TEST STENCIL_TEST', false, true, true, true, true],
+        ['UNPACK_FLIP_Y_WEBGL UNPACK_PREMULTIPLY_ALPHA_WEBGL', true, false],
+        ['UNPACK_ROW_LENGTH UNPACK_SKIP_PIXELS UNPACK_SKIP_ROWS', 7, 2, 3]
+      ].flatMap(([names, ...values]) =>
+        values.length === 1 ? [[names, values[0]]] : names.split(' ').map((name, i) => [name, values[i]])
+      )
+    ),
+    [drawn, alive, given] = [[], new Set(), {}],
+    context = { gl: undefined, drawn, alive, state, calls: 0, lost: false, refuses: false };
+  let upload;
+  const set = (names, ...values) => names.split(' ').forEach((name, i) => (state[name] = values[i])),
+    unitOf = name => (/^TEXTURE_BINDING_2D$|^SAMPLER_BINDING$/.test(name) ? `${state.ACTIVE_TEXTURE} ${name}` : name),
+    make = kind => {
+      const one = { kind };
+      alive.add(one);
+      return one;
+    },
+    methods = {
+      getParameter: name => state[unitOf(name)],
+      isEnabled: name => state[name],
+      enable: name => set(name, true),
+      disable: name => set(name, false),
+      pixelStorei: (name, value) => set(name, typeof state[name] === 'boolean' ? Boolean(value) : value),
+      useProgram: one => set('CURRENT_PROGRAM', one),
+      bindVertexArray: one => set('VERTEX_ARRAY_BINDING', one),
+      bindFramebuffer: (target, one) => set(`${target}_BINDING`, one),
+      bindBuffer: (target, one) => set(`${target}_BINDING`, one),
+      activeTexture: unit => set('ACTIVE_TEXTURE', unit),
+      bindTexture: (_, one) => void (state[unitOf('TEXTURE_BINDING_2D')] = one),
+      bindSampler: (unit, one) => void (state[`TEXTURE${unit} SAMPLER_BINDING`] = one),
+      viewport: (...box) => set('VIEWPORT', box),
+      colorMask: (...all) => set('COLOR_WRITEMASK', all),
+      blendFunc: (from, to) => methods.blendFuncSeparate(from, to, from, to),
+      blendFuncSeparate: (...all) => set('BLEND_SRC_RGB BLEND_DST_RGB BLEND_SRC_ALPHA BLEND_DST_ALPHA', ...all),
+      blendEquation: sum => methods.blendEquationSeparate(sum, sum),
+      blendEquationSeparate: (...all) => set('BLEND_EQUATION_RGB BLEND_EQUATION_ALPHA', ...all),
+      isProgram: one => alive.has(one),
+      getProgramParameter: () => true,
+      getUniformLocation: (_, name) => name,
+      // A matrix that is turned round has zeros below zero.
+      uniformMatrix3fv: (name, _, all) => void (given[name] = [...all].map(one => one + 0)),
+      texImage2D(...all) {
+        if (context.refuses) throw new Error('The platform refuses it.');
+        upload = { source: all.at(-1), ...state };
+      },
+      drawArrays: () => void drawn.push({ upload, given: { ...given }, held: { ...state } }),
+      getError: () => 'NO_ERROR',
+      isContextLost: () => context.lost
+    };
+  for (const name of ['shaderSource', 'compileShader', 'attachShader', 'linkProgram', 'texParameteri'])
+    methods[name] = () => {};
+  for (const name of ['uniform1i', 'uniform1f', 'uniform2f', 'uniform4f'])
+    methods[name] = (place, ...all) => void (given[place] = all);
+  for (const kind of ['Program', 'Shader', 'Texture', 'VertexArray']) {
+    methods[`create${kind}`] = () => make(kind);
+    methods[`delete${kind}`] = one => void alive.delete(one);
+  }
+  context.gl = new Proxy(
+    { drawingBufferWidth: 80, drawingBufferHeight: 40 },
+    {
+      get(sizes, name) {
+        if (name in sizes) return sizes[name];
+        if (/^[A-Z][A-Z0-9_]+$/.test(name)) return name;
+        if (!(name in methods)) throw new Error(`This context knows no ${String(name)}.`);
+        if (name !== 'isContextLost') context.calls++;
+        return methods[name];
+      }
+    }
+  );
+  return context;
+}
+/** Makes what stands on the stage a part of an interface, as far as a board asks: its box, and what ends with it. */
+function asPart(node, width, height) {
+  const ends = [];
+  return Object.assign(node, {
+    area: { width, height },
+    isShown: true,
+    own: end => void ends.push(end),
+    endOf: () => ends.forEach(end => end())
+  });
+}
+
+test('the ranking of friends is drawn after a frame of the engine alone, and WebGL is then as the engine left it', async t => {
+  const { drawSharedCanvas, showSharedCanvas } = await kit(),
+    { game, stage, add } = await kitGame(t),
+    context = heldContext(),
+    { gl, drawn, state, alive } = context,
+    before = structuredClone(state),
+    outer = add(stage, 'panel'),
+    box = asPart(add(outer, 'board'), 10, 6),
+    close = asPart(add(outer, 'close'), 4, 4),
+    // Whoever asks this canvas for anything but its size reads it.
+    canvas = new Proxy(
+      { width: 100, height: 60 },
+      {
+        get(sizes, name) {
+          if (!(name in sizes)) throw new Error(`Nobody may ask the shared canvas for its ${String(name)}.`);
+          return sizes[name];
+        },
+        set(_, name) {
+          throw new Error(`A canvas that the game gives keeps its ${String(name)}.`);
+        }
+      }
+    ),
+    frame = outcome => {
+      const already = drawn.length;
+      drawSharedCanvas({ outcome });
+      assert.deepEqual(state, before, outcome);
+      return drawn.length - already;
+    };
+  Object.assign(game, { canvas: { width: 80, height: 40, getContext: kind => (kind === 'webgl2' ? gl : null) } });
+  Object.assign(game.browser, {
+    backend: 'webgl2',
+    frame: { width: 40, height: 20 },
+    loop: { snapshot: () => ({ frames: 0 }) },
+    getStartupTiming: () => ({ firstSubmitMs: 1 })
+  });
+  Object.assign(outer, { x: 4, y: 2, scaleX: 2, scaleY: 2, alpha: 0.5 });
+  Object.assign(box, { x: 1, alpha: 0.5 });
+  const board = showSharedCanvas(game, { in: box, canvas, free: [{ part: close, radius: 9 }] });
+  // Without a frame of the engine the canvas is empty, and nothing in WebGL is even asked for.
+  for (const outcome of ['retained', 'backpressure', 'refused', 'retry', 'interrupted', 'failed'])
+    assert.equal(frame(outcome), 0, outcome);
+  assert.equal(context.calls, 0);
+  assert.equal(frame('submitted'), 1);
+  const [{ upload, given, held }] = drawn;
+  assert.equal(upload.source, canvas);
+  // From its first row on, with colours that are multiplied by their alpha, onto the screen and over what is there.
+  assert.deepEqual(
+    [upload.UNPACK_FLIP_Y_WEBGL, upload.UNPACK_PREMULTIPLY_ALPHA_WEBGL, upload.PIXEL_UNPACK_BUFFER_BINDING],
+    [false, true, null]
+  );
+  assert.deepEqual([upload.UNPACK_ROW_LENGTH, upload.UNPACK_SKIP_PIXELS, upload.UNPACK_SKIP_ROWS], [0, 0, 0]);
+  assert.deepEqual(
+    [held.DRAW_FRAMEBUFFER_BINDING, held.VIEWPORT, held.COLOR_WRITEMASK],
+    [null, [0, 0, 80, 40], [true, true, true, true]]
+  );
+  assert.deepEqual(
+    [held.BLEND, held.CULL_FACE, held.DEPTH_TEST, held.SCISSOR_TEST, held.STENCIL_TEST],
+    [true, false, false, false, false]
+  );
+  assert.deepEqual(
+    [held.BLEND_SRC_RGB, held.BLEND_DST_RGB, held.BLEND_SRC_ALPHA, held.BLEND_DST_ALPHA],
+    ['ONE', 'ONE_MINUS_SRC_ALPHA', 'ONE', 'ONE_MINUS_SRC_ALPHA']
+  );
+  assert.deepEqual(
+    [held.BLEND_EQUATION_RGB, held.BLEND_EQUATION_ALPHA, held['TEXTURE0 SAMPLER_BINDING']],
+    ['FUNC_ADD', 'FUNC_ADD', null]
+  );
+  // In its place on the stage, as strong as all that holds it, and free of the round button.
+  assert.deepEqual(
+    [given.at, given.box, given.stage, given.alpha],
+    [[2, 0, 0, 0, 2, 0, 6, 2, 1], [0, 0, 10, 6], [40, 20], [0.25]]
+  );
+  assert.deepEqual(
+    [given.count, given['into[0]'], given['shape[0]']],
+    [[1], [0.5, 0, 0, 0, 0.5, 0, -4, -3, 1], [2, 2, 2, 4]]
+  );
+  outer.visible = false;
+  assert.equal(frame('submitted'), 0, 'hidden');
+  outer.visible = true;
+  assert.equal(frame('submitted'), 1);
+  // A context that is lost is left alone, and all is made anew in the one that comes back.
+  context.lost = true;
+  assert.equal(frame('submitted'), 0, 'lost');
+  context.lost = false;
+  alive.clear();
+  assert.equal(frame('submitted'), 1);
+  assert.deepEqual(
+    [...alive].map(one => one.kind),
+    ['Program', 'Texture', 'VertexArray']
+  );
+  board.dispose();
+  assert.equal(frame('submitted'), 0, 'taken away');
+  assert.equal(alive.size, 0);
+  // It ends with its part as well.
+  showSharedCanvas(game, { in: box, canvas });
+  assert.equal(frame('submitted'), 1);
+  box.endOf();
+  assert.equal(frame('submitted'), 0, 'the part is gone');
+  // The game goes on where the platform refuses the canvas or gives none, and the console hears of it once.
+  const { warn } = console,
+    heard = [];
+  t.after(() => Object.assign(console, { warn }));
+  console.warn = (...all) => void heard.push(all.join(' '));
+  showSharedCanvas(game, { in: box, canvas });
+  context.refuses = true;
+  assert.deepEqual([frame('submitted'), frame('submitted')], [0, 0]);
+  showSharedCanvas(game, { in: box }).dispose();
+  assert.deepEqual(heard, ['The canvas of the open data domain is not shown. Error: The platform refuses it.']);
+  assert.equal(alive.size, 0);
+});
+
+test('in the mini games that Wing packs the ranking goes onto the screen, after each copy of the game', async t => {
+  const { drawSharedCanvas, showSharedCanvas } = await kit(),
+    { game, stage, add } = await kitGame(t),
+    box = asPart(add(stage, 'board'), 10, 6),
+    shared = { width: 100, height: 60 },
+    drawn = [],
+    asIs = () => {},
+    held = [];
+  let alpha = 1;
+  const pen = {
+      ...{ beginPath: asIs, rect: asIs, clip: asIs, translate: asIs, scale: asIs, transform: asIs },
+      ...{ save: () => void held.push(alpha), restore: () => void (alpha = held.pop()) },
+      set globalAlpha(value) {
+        alpha = value;
+      },
+      drawImage: (...what) => void drawn.push([...what, alpha])
+    },
+    { drawImage } = pen,
+    screen = { getContext: () => pen },
+    names = ['document', 'wx'],
+    kept = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name)),
+    give = (name, value) => Object.defineProperty(globalThis, name, { configurable: true, value });
+  t.after(() =>
+    names.forEach((name, i) => (kept[i] ? Object.defineProperty(globalThis, name, kept[i]) : delete globalThis[name]))
+  );
+  give('document', { querySelector: () => screen });
+  give('wx', { getOpenDataContext: () => ({ canvas: shared }) });
+  // The canvas of a game has its size from its first frame on, and the ranking may be asked for sooner.
+  let firstSubmitMs;
+  Object.assign(game, { canvas: { width: 300, height: 150 } });
+  Object.assign(game.browser, {
+    backend: 'webgl2',
+    frame: { width: 40, height: 20 },
+    loop: { snapshot: () => ({ frames: 0 }) },
+    getStartupTiming: () => ({ firstSubmitMs }),
+    drawFrame() {
+      firstSubmitMs = 1;
+      Object.assign(game.canvas, { width: 80, height: 40 });
+    }
+  });
+  /** What the package does after each frame: the game goes onto the screen. */
+  const copy = (image = game.canvas) => {
+    drawn.length = 0;
+    pen.drawImage(image, 0, 0, 160, 80);
+    assert.deepEqual([held.length, alpha], [0, 1]);
+    return drawn.map(([image, ...rest]) => [
+      image === shared ? 'ranking' : image === game.canvas ? 'game' : 'other',
+      ...rest
+    ]);
+  };
+  let board = showSharedCanvas(game, { in: box });
+  // It is as large as the canvas of the game: by that the other program lays out what it draws.
+  assert.deepEqual(shared, { width: 80, height: 40 });
+  const alone = [['game', 0, 0, 160, 80, 1]];
+  assert.deepEqual(copy(), alone, 'before the first frame');
+  box.alpha = 0.5;
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.deepEqual(copy(), [...alone, ['ranking', 0, 0, 10, 6, 0.5]]);
+  // The screen is emptied for each copy, also where the engine left a frame out.
+  drawSharedCanvas({ outcome: 'refused' });
+  assert.deepEqual(copy(), [...alone, ['ranking', 0, 0, 10, 6, 0.5]]);
+  assert.deepEqual(copy({}), [['other', 0, 0, 160, 80, 1]]);
+  box.visible = false;
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.deepEqual(copy(), alone, 'hidden');
+  board.dispose();
+  assert.equal(pen.drawImage, drawImage);
+  // A size would empty it, also the one that it has.
+  Object.freeze(shared);
+  box.visible = true;
+  board = showSharedCanvas(game, { in: box });
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.deepEqual(copy(), [...alone, ['ranking', 0, 0, 10, 6, 0.5]]);
+  board.dispose();
+});
+
+test('a ranking that the entry never draws is told of once, and one of a game that has just begun is not', async t => {
+  const { anew } = await kit(),
+    { drawSharedCanvas, showSharedCanvas } = await anew('kit/shared-canvas.ts'),
+    { game, stage, add } = await kitGame(t),
+    { gl, drawn } = heldContext(),
+    { warn } = console,
+    heard = [],
+    show = () => showSharedCanvas(game, { in: asPart(add(stage, 'board'), 10, 6), canvas: { width: 100, height: 60 } });
+  t.after(() => Object.assign(console, { warn }));
+  console.warn = (...all) => void heard.push(all.join(' '));
+  let frames = 0;
+  Object.assign(game, { canvas: { width: 80, height: 40, getContext: () => gl } });
+  Object.assign(game.browser, {
+    backend: 'webgl2',
+    frame: { width: 40, height: 20 },
+    loop: { snapshot: () => ({ frames }) },
+    getStartupTiming: () => ({ firstSubmitMs: 1 })
+  });
+  show();
+  assert.deepEqual(heard, []);
+  // Frames have come and gone, and nobody was told of them.
+  frames = 3;
+  show();
+  show();
+  assert.deepEqual(heard, [
+    'The canvas of the open data domain is not shown. Error: Give wingPlay `onFrameTiming: drawSharedCanvas`.'
+  ]);
+  // The first one is drawn as soon as somebody is.
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.equal(drawn.length, 1);
+  show();
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.equal(drawn.length, 3);
 });

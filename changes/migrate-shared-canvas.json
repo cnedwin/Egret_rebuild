@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Games rewritten by Egret Migrate show the ranking of friends of WeChat",
+    "body": "The open data domain of WeChat draws the ranking of friends on a canvas of its own. A game may put that canvas on the screen, and may not read it. When the sources of an Egret 5 game use it, `rewrite` now puts `src/kit/shared-canvas.ts` into the new project and connects it in `src/main.ts`. `showSharedCanvas` takes the place of `openDataContext.createDisplayObject`: it shows the canvas on a part of the interface, moves, scales, fades and ends with that part, and leaves the parts that `free` names uncovered. The guide says what becomes of `postMessage` and of the folder of the open data domain. Other projects are generated as before."
+  },
+  "zh": {
+    "title": "Egret Migrate 重写的游戏可以显示微信好友排行",
+    "body": "微信的开放数据域把好友排行画在单独一张画布上，游戏只能把它放到屏幕上，不能读取。白鹭 5 游戏的源码用到它时，`rewrite` 会在新工程里放入 `src/kit/shared-canvas.ts`，并在 `src/main.ts` 里接好。`showSharedCanvas` 代替 `openDataContext.createDisplayObject`：把这张画布显示在界面的一个部件上，随部件移动、缩放、淡出和关闭，并让出 `free` 里写明的部件。指南说明了 `postMessage` 和开放数据域的目录怎样处理。其他工程的生成结果不变。"
+  }
+}

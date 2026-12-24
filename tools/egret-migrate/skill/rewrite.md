@@ -132,6 +132,7 @@ await wingPlay({
   ...STAGE,
   pixelRatio: engineIsReady ? 'screen' : 1,
   pauseButton: false,
+  // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
     if (!engineIsReady) {
       game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
@@ -462,7 +463,18 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
 | `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out. `update` goes on while only another window is in front: stop the rules that run there yourself |
 | `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |
+| `platform.openDataContext.createDisplayObject(null, w, h)`, `postMessage(data)` | `showSharedCanvas(game, { in: box, free: [btnClose] })` of `src/kit/shared-canvas.ts`, then `wx.getOpenDataContext().postMessage(data)` where there is a `wx`: a browser has none. More below this table |
 | `ExternalInterface` | `src/Platform.ts` too; name in `design.md` what the app around the game has to offer |
+
+**The ranking of friends** in WeChat is drawn by a second program, the open data domain, onto the shared canvas. The game may put that canvas on the screen and may not read it, so no texture of the engine can hold it. When the sources use it, `rewrite` adds `src/kit/shared-canvas.ts`, and `src/main.ts` has the line `onFrameTiming: drawSharedCanvas`. Without that line nothing is drawn, and the console says so when the ranking is shown in a running game.
+
+- Call `showSharedCanvas` first and send the message that has the ranking drawn after it, also where the original sent it sooner. The call makes the canvas as large as that of the game, as Egret 5 did, and a new size empties it. A program that has drawn already may not draw again, and the ranking stays empty.
+- It covers whatever the game draws in its place, except the parts in `free`: `{ part: btnClose, radius: 40 }` for one with round corners. Hide its part before a window or a toast opens above it.
+- A ranking with buttons of its own finds them as if its canvas filled the window. Show such a one on a part as large as the screen.
+- Leave `sharedCanvasMode` at its default. With `screenCanvas` WeChat shows the canvas by itself, and the game cannot draw it.
+- A browser has no such canvas: the console says so once, and the game goes on. To see the place of the ranking there, pass any other canvas as `canvas`.
+
+The second program stays as it was, and **Wing does not export it.** After an export copy the old folder `openDataContext` to the side of `game.js`, and add `"openDataContext": "openDataContext"` to `game.json`. Preview and upload in the WeChat DevTools: a preview or an upload that Wing starts builds the package anew, without the folder. Before the next export to the same place take the changed `game.json` away, for Wing does not write over it, and add the line to the new one. The folder stays.
 
 ### Interface
 
