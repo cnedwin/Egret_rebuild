@@ -99,8 +99,9 @@ function weave(kind:StrandKind,list:Strand[],firstBone:number[]):Geometry3D {
     for(let v=0;v<place.length;v+=3){
       const y=place[v+1],over=max(0,-y,y-1),rim=max(.4*half,sqrt(max(0,half*half-over*over)));
       const u=max(-1,min(1,place[v]/rim)),deep=place[v+2]/(half*aspect);
-      // A band of silk is cut to a swallow tail; a lock of hair ends in a point.
-      const t=max(0,min(1,(y+half)/(1+2*half)))*(kind==='silk'?1-.2*(1-abs(u))*smooth(.8,1,y):1);
+      // A band of silk is cut to a swallow tail; a lock of hair ends in a point. The cut starts well before the tip, so
+      // that the cloth is drawn back into it without folding over itself.
+      const t=max(0,min(1,(y+half)/(1+2*half)))*(kind==='silk'?1-.2*(1-abs(u))*smooth(.5,1+half,y):1);
       const f=t*ROWS,i=min(ROWS-1,floor(f)),a=rows[i],b=rows[i+1],k=f-i;
       const along=unit(mix(a.along,b.along,k)),turn=twist*smooth(0,.35,t)*sin(t*6.6+lap);
       const flat=unit(mix(a.out,b.out,k)),wide=cross(along,flat),w=a.width+(b.width-a.width)*k;
