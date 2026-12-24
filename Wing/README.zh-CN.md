@@ -9,7 +9,7 @@ Wing 的整个工具环境叫作**剧场**：中间的**舞台**运行游戏；�
 
 点选、拖动和自动试玩现在都落在看到的部件上，不论它套在几层盒子里。加上 `wholeWindow: true`，二维游戏就能铺满微信和抖音小游戏的整个窗口。舞台报错时，Wing 不改动模块化游戏的入口文件，只显示报错。
 
-12 款模板升级到引擎 7.5.0，与独立发行的 Migrate 1.5.0 为新工程选用的引擎一致。原生移动导出配套 RSDK 1.3.0，PC 版配套桌面宿主 0.2.0 的源码。Windows 完整安装包内置 EGS 0.8.2，打开「更多 → 联机服务」即可离线试玩双人抢答。
+12 款模板使用引擎 7.5.0，Migrate 1.5.0 为新工程选用同一版本。原生移动导出配套 RSDK 1.3.0，PC 版配套桌面宿主 0.2.0 的源码。Windows 完整安装包内置 EGS 0.8.2，打开「更多 → 联机服务」即可离线试玩双人抢答。
 
 **试玩十二款模板。** 新建一份模板副本，先玩一局再动手改。《冰下还声》里看篙衣举桨，挡开后看冰上的铜色刻度，距离合适再出刀。《霞渡放鸢》里沿岸找入弯路线，松开漂移时看车轮后的绸带。《灯湾夜市》里按青瓷碟上的红记号出餐，前三单会依次点亮船、塔和桥。已有工程与存档留在原处。
 
@@ -180,7 +180,7 @@ node benchmarks/motion-games/run.mjs --wardrobe "$RESULTS/outfits" --out "$RESUL
 
 - **浏览器。** 运行旧游戏和对照都要用 Edge、Chrome 或 Chromium。没有浏览器时，Wing 仍能照源码建工程，画面以后再补拍。
 - **旧游戏的引擎。** 能运行的原作是白鹭 5.1.0 及以后的版本。工程里没有带引擎模块，或者引擎更旧时，按 Wing 的提示选一个较新的白鹭 5 引擎文件夹。白鹭 4 及更早的工程，以及没有源码的已发布游戏，不能导入。
-- **下载。** 第一次导入会从 npm 下载 Egret Migrate 1.5.0 和 TypeScript 5.9.3；Wing 自带的引擎不是 7.5.0 时，也下载引擎 7.5.0。每个都核对 SHA-512。以后的导入直接使用，离线也可以。
+- **下载。** 已安装的 Wing 首次导入需要从 npm 下载 `@egret/migrate@1.5.0` 和 TypeScript 5.9.3。配套的迁移工具尚未上架时，可使用已构建的仓库源码及其中的迁移工具。Wing 未内置引擎 7.5.0 时还会下载该引擎。每个下载包都会核对 SHA-512，缓存后可以离线使用。
 - **Agent 的轮数。** 重写用的是你自己的 Agent 和它的额度。小游戏可能要几轮，大游戏要很多轮。连着两轮没有进展会自动停下，也可以随时点「停止」。Agent 会读这个工程，包括 `design/original` 里的旧代码，并把读到的内容发给它自己的服务，和做其他游戏时一样。
 - **没有带过来的东西。** 第三方库和旧游戏背后的服务器写在 `design.md` 里，要由你决定怎么办。
 - **你的文件。** 旧工程只读不改，它的代码只在那个浏览器里运行，Wing 不上传任何东西。画面和报告放在 Wing 主目录的 `imports/` 里，把这次导入从列表里去掉时一起删除；新工程会留着。
@@ -438,7 +438,7 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 ### 6. 🖥️ 免环境独立桌面客户端、崩溃守护与 OTA 热更新（P2）
 - **Windows 安装包。** `npm run build:desktop` 使用 Rust 1.100.0 编译移动构建助手。x64 安装包内置该助手和 Node.js，可运行 Wing 并打包 H5。RSDK 原生构建还需安装 Rust 及目标平台的标准库。仓库也提供 Tauri 和 Electron 桌面构建配置。
 - **系统托盘 + 全局快捷键 + `<0.6s` 崩溃自动守护**：支持 `Alt+Space` 灵感胶囊快捕、`Alt+P` 暂停直编、`Ctrl+S` 热保存模块、`Alt+Shift+W` 桌面端全局唤醒；内置 Watchdog 在后台子进程异常退出后自动拉起恢复。
-- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装 1.8.0。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。桌面热更新会保留原有的命令行工具和 Windows 构建助手。要使用 1.8.0 的 Git 和移动端命令，请通过 npm 或 Windows 完整安装包安装 1.8.0。若更新要求更换 Node.js 主版本，请使用完整安装包。
+- **桌面更新。** 从 1.0.3 升级时，请先按下文使用安装包或 npm 安装已发布的版本。从 1.0.4 起，Wing 通过受信任的 npm 源获取完整的 `@egret/wing` 包并校验 SHA-512，也支持带有受信任 Ed25519 签名清单的增量 ZIP。更新会写入独立目录，重启后生效，可回滚到上一版。已有个人工程保留在原工作区。桌面热更新会保留原有的命令行工具和 Windows 构建助手。要使用 1.8.0 的 Git 和移动端命令，请通过 npm 或 Windows 完整安装包安装 1.8.0。若更新要求更换 Node.js 主版本，请使用完整安装包。
 
 ### 7. 🧠 实时因果舞台 · 四层活体记忆 · 13 大 BYOK 模型与本地 CLI
 - **因果舞台**支持暂停点选对象局部精修、时间线快照、手感滑块同步和双版对照。
@@ -448,6 +448,8 @@ Windows 上的抖音开发者工具 4.5.7 已编译两个工程。官方模拟�
 ---
 
 ## 快速启动
+
+**选择已发布的版本。** 本文介绍 Wing 1.8.0 的源码。使用下方下载和安装命令前，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)确认已有 `wing-v1.8.0`，并核对所选渠道是否已提供该版本。尚未发布时，可安装 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)，配套引擎 7.4.0 和 RSDK 1.2.1，或构建本仓库源码体验新功能。
 
 Wing 1.8.0 为 12 款离线模板内置白鹭引擎 7.5.0 和配套类型声明。已指定引擎版本的项目继续使用所选版本。原生移动导出需要与项目引擎版本完全匹配的目标平台 RSDK 工具包。使用内置引擎时，请确认 `kit.json` 中的 `engineVersion` 为 `7.5.0`，并将 `EGRET_RSDK_ROOT` 设为解压后的根目录绝对路径。
 
@@ -459,7 +461,7 @@ Wing 1.8.0 为 12 款离线模板内置白鹭引擎 7.5.0 和配套类型声明�
 
 使用此功能需要在电脑上安装 Git 并设置提交姓名和邮箱。请只在可信仓库中使用，Git 会执行仓库钩子并沿用本机签名配置。若同一文件中只有部分修改已暂存，请先在 Git 中处理。也可运行 `npx --no-install egret-wing git save --project ./my-game` 保存版本，或运行 `npx --no-install egret-wing git history --project ./my-game` 查看历史。把示例路径换成个人游戏目录。命令行读取磁盘文件，请先保存编辑器草稿。
 
-Windows x64 用户可从发行页下载 `EgretWing-Setup-1.8.0-x64.exe` 和 `SHA256SUMS.txt`。安装包尚未签名，运行前请核对 SHA-256。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 1.8.0 下载](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0) · [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) · [Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0)
+Windows x64 用户可从发行页下载 `EgretWing-Setup-1.8.0-x64.exe` 和 `SHA256SUMS.txt`。安装包尚未签名，运行前请核对 SHA-256。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 发行列表](https://github.com/cnedwin/Egret_rebuild/releases?q=wing-v) · [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) · [Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0)
 
 在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 

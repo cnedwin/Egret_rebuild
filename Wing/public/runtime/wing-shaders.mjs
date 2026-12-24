@@ -25,6 +25,7 @@ export function installWingShaders({
   const live = new Map();
   const defaults = new Map();
   const turns = new Map();
+  const applying = new Map();
   let compileMs = 0,
     watched;
 
@@ -234,21 +235,42 @@ export function installWingShaders({
    * `at` is a point of the stage page, for a shader dropped there: the object under it wears it. `place` comes back from
    * a panel that asks once more because its stage started anew.
    */
-  async function apply({ path, object: given, at, values, textures, place }) {
+  async function apply({ requestId, path, object: given, at, values, textures, place }) {
     const found = given === undefined && at ? controller()?.pickEntity(at.x, at.y) : undefined;
     const object = given ?? found?.id;
     const about = { ...(found ? { label: found.label } : {}), place: controller()?.shaderPlace?.(object) };
     // Reading and compiling the shader may take a while. The panel knows at once that the stage is at it.
-    post('shader-applying', { path, object, ...about });
+    post('shader-applying', { requestId, path, object, ...about });
     const answer = (ok, problems = [], lasts = ok, seen = true) =>
-      post('shader-applied', { path, object, ...about, ok, problems, pictures: true, lasts, seen });
+      post('shader-applied', { requestId, path, object, ...about, ok, problems, pictures: true, lasts, seen });
+    // Keep the layout in edit order even when the first shader needs to load pictures.
+    // Each object has its own queue. A failed edit must let the next one run.
+    const previous = applying.get(object) ?? Promise.resolve();
+    const current = previous.then(commit);
+    applying.set(object, current);
     try {
-      const { layout, lasts, seen } = await controller().setEntityShader(object, path ?? null, values, textures, place);
-      redraw();
-      answer(true, [], lasts, seen);
-      post('layout-updated', { layout });
-    } catch (error) {
-      answer(false, error?.problems ?? [unknown(path ?? '', String(error?.cause?.message ?? error?.message ?? error))]);
+      await current;
+    } finally {
+      if (applying.get(object) === current) applying.delete(object);
+    }
+    async function commit() {
+      try {
+        const { layout, lasts, seen } = await controller().setEntityShader(
+          object,
+          path ?? null,
+          values,
+          textures,
+          place
+        );
+        redraw();
+        answer(true, [], lasts, seen);
+        post('layout-updated', { layout });
+      } catch (error) {
+        answer(
+          false,
+          error?.problems ?? [unknown(path ?? '', String(error?.cause?.message ?? error?.message ?? error))]
+        );
+      }
     }
   }
 

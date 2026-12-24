@@ -97,33 +97,62 @@ async function open(t, { template = false, prepare } = {}) {
     api
   };
 }
-/** Opens the panel, with an effect of the library added. */
-async function withEffect({ page, id, until }, effect) {
+// The library can load while the frame is still navigating. Wait for the game itself, and for a hit
+// at the intended drop point when dragging. A body from the preceding navigation can disappear here.
+async function stageReady(page, pick = false) {
+  const body = page.frameLocator('[data-testid="main-stage-iframe"]').locator('body');
+  const until = Date.now() + 60000;
+  while (Date.now() < until) {
+    const status = await body
+      .evaluate(
+        (_, pick) => {
+          if (new URLSearchParams(location.search).get('project') !== 'five-lanterns') return false;
+          if (window.__stageBootError) return String(window.__stageBootError);
+          const game = window.__wingController;
+          if (!game?.runtime.rawGame || !game.runtime.frameCount) return false;
+          return !pick || Boolean(game.pickEntity(innerWidth / 2, innerHeight * 0.87));
+        },
+        pick,
+        { timeout: 2000 }
+      )
+      .catch(() => false);
+    if (typeof status === 'string') assert.fail(status);
+    if (status) return;
+    await page.waitForTimeout(100);
+  }
+  assert.fail(pick ? 'no object at the shader drop point' : 'five-lanterns did not draw a frame');
+}
+
+/** Opens the panel and adds one effect. Report a failed save at its source instead of waiting for the editor. */
+async function withEffect({ page, id, until, stages }, effect) {
   await id('mode-pro').click();
   await id('dock-tab-shader').click();
-  await until('the library', async () => (await page.locator(`[data-effect=${effect}]`).count()) > 0);
-  await page.waitForTimeout(3000);
-  await page.locator(`[data-effect=${effect}]`).click();
+  const card = page.locator(`[data-effect=${effect}]`);
+  await card.waitFor();
+  await stageReady(page);
+  const loaded = stages();
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/projects/five-lanterns/ts-files'
+    ),
+    card.click()
+  ]);
+  if (!response.ok()) assert.fail(`Adding ${effect}: ${response.status()} ${await response.text()}`);
   await id('shader-editor').waitFor();
   await until('every platform', async () => (await page.locator('[data-target][data-state=passed]').count()) === 3);
+  return loaded;
 }
 
 test('an effect goes from the library to an object of the stage, through a mistake that asks no agent', {
   skip,
   timeout: 180_000
 }, async t => {
-  const { page, id, errors, asked, stages, read, until } = await open(t);
-  await id('mode-pro').click();
-  await id('dock-tab-shader').click();
-  await until('the game plays', async () => (await page.locator('[data-effect=dissolve]').count()) > 0);
-  await page.waitForTimeout(3000);
-  const loaded = stages();
-  await page.locator('[data-effect=dissolve]').click();
+  const all = await open(t);
+  const { page, id, errors, asked, stages, read, until } = all;
+  const loaded = await withEffect(all, 'dissolve');
   const editor = id('shader-editor');
-  await editor.waitFor();
   const code = await editor.inputValue();
   assert.equal(read('src/shaders/dissolve.ts'), code);
-  await until('every platform', async () => (await page.locator('[data-target][data-state=passed]').count()) === 3);
   assert.ok((await page.locator('.sh-editor .tok-engine').count()) > 0);
 
   await editor.fill(code.replace('localPosition / grain;', 'localPosition / grian;'));
@@ -331,6 +360,20 @@ test('a dropped shader keeps the pictures chosen for its object, and follows its
   await withEffect(all, 'portal');
   await id('shader-back').click();
   const worn = () => Object.values(JSON.parse(read('layout.json')).overrides ?? {}).find(one => one?.shader);
+  await stageReady(page, true);
+  // A cold shader can finish after the fallback for stages that cannot pick an object.
+  await page
+    .frameLocator('[data-testid="main-stage-iframe"]')
+    .locator('body')
+    .evaluate(() => {
+      const game = window.__wingController;
+      const apply = game.setEntityShader;
+      game.setEntityShader = async function (...args) {
+        game.setEntityShader = apply;
+        await new Promise(resolve => setTimeout(resolve, 1650));
+        return apply.apply(game, args);
+      };
+    });
   const stage = await id('main-stage-iframe').boundingBox();
   const card = page.locator('[data-shader="src/shaders/portal.ts"]');
   await card.hover();
@@ -346,6 +389,7 @@ test('a dropped shader keeps the pictures chosen for its object, and follows its
       return false;
     }
   });
+  await id('shader-take-off').waitFor({ timeout: 5000 });
   const choice = page.locator('.sh-pictures select').first();
   const texture = (await choice.getAttribute('data-testid')).replace('shader-texture-', '');
   await choice.selectOption({ index: 1 });

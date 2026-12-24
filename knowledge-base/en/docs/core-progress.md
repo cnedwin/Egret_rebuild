@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/core-progress.md)
 
 ## Current versions and open checks
 
-These are stable releases. Preview results and device coverage are listed separately below.
+The table shows which versions work together. The tools ship separately. Check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for each version before installing. Until Wing 1.8.0 is available, use [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) with Engine 7.4.0 and RSDK 1.2.1. Preview results and device coverage are listed separately below.
 
 | Guide | Where to start |
 | --- | --- |
