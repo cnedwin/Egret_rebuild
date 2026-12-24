@@ -465,7 +465,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `itemRendererFunction` | `itemFor: item => RowSkin` |
 | `TabBar` 配 `ViewStack` | `tabs.pages = pages`、`pages.selected = 1` |
 | `TextInput`、`restrict`、`FOCUS_OUT` | `input.text = 'Mango'`、`maxLength: 8`、`restrict: '0-9'`、`input.onBlur = value => {}` |
-| `TweenGroup.play()` | `void motion.play()`、`motion.stop()` |
+| `TweenGroup.play()`、`play(0)`、`stop()` | `void motion.play()`，总是从头放，部件先回到原来的样子；`motion.stop()` |
 | `currentState = 'ready'` | 皮肤交回来的函数，叫 `look` 或 `show`：`parts.look('ready')`。每个状态都写全 |
 | `{data.name}`、`Binding`、`Watcher` | 值在哪里变，就在哪里写：皮肤的 `update(data)`、`root.own(on('dust', draw))` |
 | `left`、`horizontalCenter`、`percentWidth` | `left: 16`、`centerX: 0`、`width: '50%'`，以后再改用 `part.place({ left: 40 })` |

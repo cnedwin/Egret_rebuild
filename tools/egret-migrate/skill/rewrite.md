@@ -465,7 +465,7 @@ The skins are converted. This is for the code that works with their parts. [Skin
 | `itemRendererFunction` | `itemFor: item => RowSkin` |
 | `TabBar` with `ViewStack` | `tabs.pages = pages`, `pages.selected = 1` |
 | `TextInput`, `restrict`, `FOCUS_OUT` | `input.text = 'Mango'`, `maxLength: 8`, `restrict: '0-9'`, `input.onBlur = value => {}` |
-| `TweenGroup.play()` | `void motion.play()`, `motion.stop()` |
+| `TweenGroup.play()`, `play(0)`, `stop()` | `void motion.play()`, which always starts over with the parts as they were at first; `motion.stop()` |
 | `currentState = 'ready'` | the function that the skin gives back, `look` or `show`: `parts.look('ready')`. It writes every state in full |
 | `{data.name}`, `Binding`, `Watcher` | write the value where it changes: `update(data)` of the skin, `root.own(on('dust', draw))` |
 | `left`, `horizontalCenter`, `percentWidth` | `left: 16`, `centerX: 0`, `width: '50%'`, later `part.place({ left: 40 })` |

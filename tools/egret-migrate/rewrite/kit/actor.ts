@@ -487,6 +487,8 @@ type Told = { readonly kind: 'mark'; readonly event: ActorEvent } | { readonly k
 
 const toLight = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const toCode = (l: number) => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+/** Whether something is seen through, by itself or by what holds it. */
+const faded = (node: DisplayObject | undefined): boolean => node !== undefined && (node.alpha < 1 || faded(node.parent));
 const channels = (color: number) => [((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
 /**
  * Egret 5 cut a brightened colour off at white before it made it see-through or tinted it. Two drawings cannot cut, but by these
@@ -980,7 +982,7 @@ export class Actor extends Sprite {
     const { rig } = this;
     this.#changed = false;
     this.#drawn = true;
-    const rows: (Row | Sprite)[] = [], tone = this.#tone;
+    const rows: (Row | Sprite)[] = [], tone = this.#tone, isFaded = faded(this);
     for (let i = this.#held.length - 1; i >= 0; i--)
       if (!this.#held[i]!.holder.isDisposed && !this.#held[i]!.holder.numChildren) this.#held.splice(i, 1)[0]!.holder.dispose();
     const add = (page: number, blend: Slot['blend'], part: Row['parts'][number]) => {
@@ -995,7 +997,7 @@ export class Actor extends Sprite {
       if (slot.hidden) continue;
       const name = this.#picked(s), picture = name === null ? undefined : this.#find(s, name), alpha = tone[s * 7 + 3]! * (picture?.color[3] ?? 1);
       if (picture && alpha > 0 && rig.leases[picture.page]) {
-        const own = this.#painted.get(s) ?? PLAIN, { tint, light: extra } = this.#paint, clear = picture.soft || alpha < 1 || this.alpha < 1;
+        const own = this.#painted.get(s) ?? PLAIN, { tint, light: extra } = this.#paint, clear = picture.soft || alpha < 1 || isFaded;
         const light = [0, 0, 0], over = [0, 0, 0], under = [0, 0, 0];
         for (let c = 0; c < 3; c++) {
           // Colours as stored: what the clip and the slot's paint leave of the picture's, and what they add to it.
