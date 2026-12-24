@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useCallback, useState } from 'react';
+
+/** Something that is missing or went wrong, with what the creator can do about it (`server/egret5-check.mjs`). */
+export interface ImportProblem {
+  code: string;
+  message: string;
+  help: string;
+  /** No part of the import can go on with it. */
+  stops?: boolean;
+  /** What the tool itself said. */
+  original?: string;
+}
+
+/** What Wing found in the folder the creator picked. */
+export interface ImportCheck {
+  chosen: string;
+  source: string | null;
+  candidates: { path: string; name: string }[];
+  title: string;
+  engineVersion: string;
+  problems: ImportProblem[];
+  notes: string[];
+  classicEngine?: { folder: string; version: string };
+  tools: { version: string; missing: string[]; online: boolean };
+  /** A project can be made of it; and the original can be played too. */
+  ready: boolean;
+  playable: boolean;
+}
+
+/** A screen that the last comparison found otherwise than in the original. */
+export interface ReviewScreen {
+  name: string;
+  status: 'different' | 'missing' | 'explained' | 'close';
+  old: string;
+  new: string;
+  diff: string;
+  notes: string[];
+}
+
+export interface ImportReview {
+  at: string;
+  passed: boolean;
+  /** The game was changed after it. */
+  outdated: boolean;
+  /** How many things still differ. */
+  open: number;
+  screens: { same: number; close: number; explained: number; different: number; missing: number };
+  list: ReviewScreen[];
+  failures: string[];
+  report: string;
+}
+
+/** An import of an Egret 5 game as the server tells it (`server/egret5-import.mjs`). */
+export interface ImportSnapshot {
+  id: string;
+  title: string;
+  source: string;
+  engineVersion: string;
+  classicEngine: string;
+  createdAt: string;
+  updatedAt: string;
+  state: 'running' | 'stopped' | 'failed' | 'waiting' | 'made' | 'done';
+  step: string;
+  detail: string;
+  progress: { pictures: number; latest: string } | null;
+  problems: ImportProblem[];
+  error: ImportProblem | null;
+  steps: { id: string; name: string; state: 'todo' | 'running' | 'done' | 'lacking' }[];
+  study: {
+    complete: boolean;
+    pictures: { name: string; file: string }[];
+    stops: ImportProblem[];
+    notes: ImportProblem[];
+  } | null;
+  project: {
+    id: string;
+    exists: boolean;
+    slots: number;
+    skins: number;
+    tables: number;
+    kept: number;
+    anew: number;
+    libraries: string[];
+    problems: string[];
+  } | null;
+  ledger: { entries: number; done: number; changed: number; dropped: number; open: number } | null;
+  rewrite: { agent: string; rounds: number; said: string } | null;
+  review: ImportReview | null;
+  complete: boolean;
+  /** One sentence of how far it is. */
+  says: string;
+}
+
+/** Whether an agent can rewrite the game, and why not. */
+export interface ImportAgent {
+  ready: boolean;
+  name: string;
+  message: string;
+}
+
+/** Asks the server about imports; resolves with its answer and throws its own words when it refuses. */
+export async function askImports(path: string, body?: unknown) {
+  const response = await fetch(`/api/egret5/${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Wing 没有回应，请再试一次。');
+  return data;
+}
+
+/** Every import of this computer, read when a view of them opens and kept up by what the server tells. */
+export function useImports() {
+  const [imports, setImports] = useState<ImportSnapshot[] | null>(null);
+  const [agent, setAgent] = useState<ImportAgent | null>(null);
+  const read = useCallback(async () => {
+    const data = await askImports('imports');
+    setImports(data.imports);
+    setAgent(data.agent ?? null);
+  }, []);
+  const take = useCallback((one: ImportSnapshot) => {
+    setImports(list => [one, ...(list ?? []).filter(other => other.id !== one.id)]);
+  }, []);
+  const drop = useCallback((id: string) => setImports(list => (list ?? []).filter(one => one.id !== id)), []);
+  return { imports, agent, read, take, drop };
+}
+export type Imports = ReturnType<typeof useImports>;

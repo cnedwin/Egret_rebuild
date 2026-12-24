@@ -107,7 +107,9 @@ import { createEgsService } from './egs-local.mjs';
 import { releaseOriginality, releaseState, writeRelease } from './release-kit.mjs';
 import { clearLiveData, importLiveData, insightLines, liveInsights, recordLiveBatch } from './live-insights.mjs';
 import { generateQrSvg } from './qr-svg.mjs';
-import { importLegacyEgret5Project } from './legacy-migrator.mjs';
+import { Egret5Imports, ImportError } from './egret5-import.mjs';
+import { MigrateTools } from './migrate-tool.mjs';
+import { handleEgret5 } from './workbench/egret5.mjs';
 import {
   FEATURED_TEMPLATE_IDS,
   templateCover,
@@ -531,6 +533,29 @@ export async function createWingServer(options = {}) {
   const guided = new GuidedCreation({ root: path.join(homeDir, 'guided'), orchestrator, byok });
   const briefs = new GameBriefs({ root: path.join(homeDir, 'briefs'), orchestrator, byok });
   const audits = new Map();
+  // Egret 5 games on their way to Egret 7, with Egret Migrate.
+  const imports = new Egret5Imports({
+    home: homeDir,
+    tools: new MigrateTools({
+      root: path.join(homeDir, 'tools'),
+      sources: options.engineSources ?? null,
+      engines,
+      ...options.migrateTools
+    }),
+    jobs,
+    ...(options.importBrowser && { browser: options.importBrowser }),
+    createRoot: getCreateRootDir,
+    projectDir: id => workspace.resolveProject(id)?.dir ?? null,
+    onChange: snapshot => broadcast('import-updated', { import: snapshot }),
+    async adopt({ projectId, dir, says, signal }) {
+      ensureTsToolingFiles(dir);
+      memory.appendChatMessage(projectId, { role: 'assistant', text: says });
+      await workspace.snapshotProject(projectId, '白鹭 5 导入基线', { signal });
+      const { project } = loadProjectBundle(projectId);
+      trackCreatedProject('import_egret5', project);
+      broadcast('project-created', { project });
+    }
+  });
 
   function wechatProject(id) {
     const { dir: projectDir } = workspace.requireProject(id);
@@ -1853,26 +1878,8 @@ export async function createWingServer(options = {}) {
         }
       }
 
-      if (pathname === '/api/projects/import-egret5' && req.method === 'POST') {
-        const body = await readBodyJson(req);
-        const migrated = await importLegacyEgret5Project({
-          sourcePath: body.sourcePath || '',
-          demoPreset: body.demoPreset || '',
-          customTitle: body.customTitle || '',
-          gamesRoot: getCreateRootDir(),
-          memory
-        });
-        upgradeProjectToModularTs(resolveProjectDir(migrated.project.id), migrated.project);
-        await workspace.snapshotProject(migrated.project.id, '白鹭 5 迁移基线');
-        trackCreatedProject('import_egret5', migrated.project);
-        const catalog = workspace.listCatalog();
-        broadcast('project-created', { project: migrated.project });
-        sendJson(res, 200, {
-          ...migrated,
-          bundle: loadProjectBundle(migrated.project.id),
-          workspace: catalog,
-          projects: catalog.allProjects
-        });
+      if (pathname.startsWith('/api/egret5/')) {
+        await handleEgret5(req, res, pathname, imports);
         return;
       }
 
@@ -3558,6 +3565,7 @@ export async function createWingServer(options = {}) {
       }
       if (
         err instanceof RetroError ||
+        err instanceof ImportError ||
         err instanceof ModelDesignError ||
         err instanceof TableAdviceError ||
         err instanceof GuidedError ||
@@ -3672,6 +3680,7 @@ export async function createWingServer(options = {}) {
     byok,
     orchestrator,
     jobs,
+    imports,
     films,
     desktop,
     telemetry,
@@ -3689,7 +3698,7 @@ export async function createWingServer(options = {}) {
       stopStorageProblems();
       clearInterval(trashTimer);
       drafts.clear();
-      await closeLanguage();
+      await Promise.all([closeLanguage(), imports.close()]);
       jobs.close();
       films.close();
       for (const client of wss.clients) client.terminate();

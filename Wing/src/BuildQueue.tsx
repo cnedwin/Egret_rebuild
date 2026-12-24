@@ -133,6 +133,17 @@ export function noticeOf(entry: QueueEntry, stallMinutes: number): BuildNotice {
   if (entry.kind === 'guided' && entry.state === 'done') {
     return { ...base, title: `${name}准备好了`, body: '点「接着做」回到那个窗口' };
   }
+  // A project made of an old game is not the game yet, and a round of its rewrite is seldom the last.
+  if (entry.kind === 'import' && entry.state === 'done') {
+    return { ...base, title: `${name}的白鹭 7 工程建好了`, body: '能打开和修改；游戏的逻辑还要照着原作重写' };
+  }
+  if ((entry.kind === 'import' || entry.kind === 'rewrite') && entry.state === 'failed') {
+    return {
+      ...base,
+      title: `${name}还没有${entry.kind === 'import' ? '导入' : '重写'}完`,
+      body: entry.error || `停在${where || '准备'}`
+    };
+  }
   switch (entry.state) {
     case 'done':
       return {

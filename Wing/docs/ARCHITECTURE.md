@@ -90,7 +90,9 @@ Wing/
 │   ├── model-cli.mjs             # Makes a slot's model with Tripo's or Meshy's command-line tool
 │   ├── multimodal-byok.mjs       # 13-provider BYOK gateway & local CLI auto-detect/install manager
 │   ├── memory-engine.mjs         # 4-layer living memory, @pinned locks & revision history
-│   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) project scanner & remaster pipeline
+│   ├── egret5-check.mjs          # What Wing can do with the folder of an Egret 5 game, and what is missing
+│   ├── egret5-import.mjs         # An Egret 5 game's way into Wing: study, project, rewrite, comparison
+│   ├── migrate-tool.mjs          # Egret Migrate as Wing runs it: from the repository, or downloaded and checked
 │   ├── codirector.mjs            # Proactive co-director & automated playtest card generator
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC dispatcher
 │   └── qr-svg.mjs                # Zero-dependency LAN QR SVG generator

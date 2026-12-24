@@ -31,7 +31,6 @@ export interface ProjectMeta {
   brief: string;
   revision: number;
   synthesizedBy?: string;
-  migratedFrom?: string;
   forkedFrom?: string;
   isTemplate?: boolean;
   readOnly?: boolean;

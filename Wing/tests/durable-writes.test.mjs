@@ -58,7 +58,6 @@ const ALLOWED = {
     "A guided creation's draft and its generated pictures and sounds, rewritten at each step."
   ],
   'index.mjs': [1, 'An uploaded asset under a new name; manifests, slots and tuning go through the helper.'],
-  'legacy-migrator.mjs': [8, 'A migrated Egret 5 project written into a new folder before it is listed.'],
   'live-insights.mjs': [2, "Players' live data, appended line by line and trimmed when it grows."],
   'local-agents.mjs': [1, "A picture handed to an agent, in the agent's own folder."],
   'mobile-build.mjs': [4, 'Outputs and receipts of a phone build in its output folder.'],

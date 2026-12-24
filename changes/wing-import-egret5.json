@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing imports Egret 5 games as real Egret 7 projects",
+    "body": "**Import an Egret 5 project** in Egret Wing now makes the game itself, with Egret Migrate 1.5.0. Wing checks the folder and says what is missing, reads the sources, plays the old game in a headless browser that reaches no network, and makes a project of Egret 7 that opens in the workbench: pictures, sounds, skins, skeletons, tables and texts are converted, and `design/ledger.json` lists all that the old code does. Each step shows how far it is, can be stopped, and goes on from what is done. The old project is not changed and nothing is uploaded.\n\nAn installed Wing downloads Egret Migrate, the TypeScript 5.9.3 compiler it reads old sources with, and Engine 7.5.0 from npm on the first import, checks each against its SHA-512, and keeps them for later imports, which then work offline. The earlier import, which counted the files of a project and put a built-in sample game in its place, and its two sample projects are gone, with `POST /api/projects/import-egret5`."
+  },
+  "zh": {
+    "title": "Wing 把白鹭 5 游戏导入成真正的白鹭 7 工程",
+    "body": "Egret Wing 的**导入白鹭 5 项目**现在用 Egret Migrate 1.5.0 做出游戏本身。Wing 先检查文件夹，说明缺什么；再读源码，在断网的无头浏览器里运行旧游戏；然后建出能在工作台里打开的白鹭 7 工程：图片、声音、界面、骨骼、数据表和文字都已转换，`design/ledger.json` 列出旧代码做的每一件事。每一步都显示进度，可以停下，也可以从做好的地方接着做。旧工程不会改动，也不会上传任何东西。\n\n装好的 Wing 在第一次导入时从 npm 下载 Egret Migrate、用来读旧源码的 TypeScript 5.9.3 编译器和引擎 7.5.0，逐个核对 SHA-512，留给以后的导入使用，之后离线也能导入。以前的导入只统计工程里的文件，再放进一款内置的样板游戏；它和两个示例工程已经删除，`POST /api/projects/import-egret5` 也随之删除。"
+  }
+}

@@ -90,7 +90,9 @@ Wing/
 │   ├── model-cli.mjs             # 用 Tripo 或 Meshy 的命令行工具为槽位做模型
 │   ├── multimodal-byok.mjs       # 13 家多模态厂商网关与本地 CLI 自动检测/安装管理器
 │   ├── memory-engine.mjs         # 四层活体记忆、@pinned 手感锁与修订历史引擎
-│   ├── legacy-migrator.mjs       # Egret 5.x (EXML/RES/EUI) 工程扫描与升维迁移器
+│   ├── egret5-check.mjs          # 一个白鹭 5 工程文件夹能不能导入，缺什么
+│   ├── egret5-import.mjs         # 白鹭 5 游戏进入 Wing 的过程：看原作、建工程、重写、对照
+│   ├── migrate-tool.mjs          # Wing 怎样运行 Egret Migrate：用仓库里的，或者下载并核对
 │   ├── codirector.mjs            # 主动副导演与三角色体检建议生成器
 │   ├── mcp-server.mjs            # Streamable HTTP (/mcp) JSON-RPC 调度器
 │   └── qr-svg.mjs                # 零依赖局域网扫码 SVG 二维码生成器

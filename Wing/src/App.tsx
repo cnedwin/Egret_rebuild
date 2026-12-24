@@ -14,6 +14,8 @@ import { workbenchFetch as fetch, voteForRestart, resumeWindow } from './workben
 import { useStageDelivery } from './workbench/useStageDelivery';
 import { downloadWork } from './download-work';
 import { WorkProgress, workFetch, beginWork } from './WorkProgress';
+import { Egret5Import, type ImportHost } from './import/Egret5Import';
+import { useImports } from './import/imports';
 import { ModelDesign } from './ModelDesign';
 import { AssetModelReview, AssetRow, AssetWindow, releaseSlotAudio } from './AssetWindow';
 import { TableEditor } from './TableEditor';
@@ -323,10 +325,8 @@ export default function App() {
   const [qrError, setQrError] = useState('');
   const qrRequest = useRef(0);
   const currentQr = !qrLoading && !qrError && qrInfo?.projectId === activeId ? qrInfo : null;
-  const [migrateModal, setMigrateModal] = useState<boolean>(false);
-  const [migratePath, setMigratePath] = useState<string>('');
-  const [migrateTitle, setMigrateTitle] = useState<string>('');
-  const [migrating, setMigrating] = useState<boolean>(false);
+  const imports = useImports();
+  const [importOpen, setImportOpen] = useState<boolean>(false);
   // The builds Wing runs, as the server tells of them, kept across a reload; and the requests this workbench sent that
   // started one, by kind, until they are answered.
   const [builds, setBuilds] = useState<BuildList>({ running: [], recent: [] });
@@ -708,7 +708,9 @@ export default function App() {
           : ['停止做这款游戏？', '已经做好的部分会被丢弃，新游戏不会创建。开工前写的和选的都在，随时可以重新开工。'],
       guided: ['停止准备这一步？', written ? '停下后回到这一步，前面选好的都在。' : back],
       brief: ['停止写说明？', written ? '停下后这一页还是原来的样子。' : back],
-      looks: ['停止画图？', `停下后不再画，${making ? '游戏照样做' : '这一页还在'}。`]
+      looks: ['停止画图？', `停下后不再画，${making ? '游戏照样做' : '这一页还在'}。`],
+      import: ['停止导入？', '已经做好的部分都留着，可以在“导入白鹭 5 项目”里接着做。'],
+      rewrite: ['停止重写？', '已经写好的代码和台账都留着，可以接着写。']
     };
     const [title, body] = early[build.kind] ?? ['停止这次修改？', '这次的修改会被丢弃，游戏保持开始前的样子。'];
     setConfirmRequest({
@@ -1006,6 +1008,24 @@ export default function App() {
     if (modeRef.current !== 'retro' || !retroOccupied.current) return false;
     notify('项目已就绪，已保留当前编辑。稍后可从项目列表打开。');
     return true;
+  }
+
+  /** What the view of the Egret 5 imports needs of the workbench; `close` closes the window it stands in. */
+  function importHost(close: () => void): ImportHost {
+    return {
+      imports,
+      pickFolder: (key, title, onPicked) => void handlePickNativeFolder(key, title, onPicked),
+      picking: pickingFolder,
+      activeId,
+      onOpen: id => {
+        close();
+        void loadBootstrap().then(() => openProjectFromPanel(id));
+      },
+      onAgents: () => {
+        close();
+        openByokSettings();
+      }
+    };
   }
 
   function openProjectFromPanel(id: string) {
@@ -2207,6 +2227,8 @@ export default function App() {
           }
           if (msg.event === 'download-work') {
             downloads?.receive(msg.id, msg.label);
+          } else if (msg.event === 'import-updated' && msg.import?.id) {
+            imports.take(msg.import);
           } else if (msg.event === 'project-created' || (msg.event === 'project-forked' && msg.follow === false)) {
             void refreshCatalog(ws);
           } else if (msg.event === 'project-forked' && msg.sourceId === curId && msg.forked?.id) {
@@ -2302,38 +2324,6 @@ export default function App() {
       if (request === qrRequest.current) setQrError(error instanceof Error ? error.message : '无法获取手机试玩地址。');
     } finally {
       if (request === qrRequest.current) setQrLoading(false);
-    }
-  }
-
-  async function handleImportEgret5(opts: { sourcePath?: string; demoPreset?: string }) {
-    if (migrating) return;
-    setMigrating(true);
-    try {
-      const res = await workFetch('正在迁移白鹭 5 项目并备份', '/api/projects/import-egret5', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sourcePath: opts.sourcePath ?? migratePath.trim(),
-          demoPreset: opts.demoPreset || '',
-          customTitle: migrateTitle.trim()
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || '白鹭 5 工程迁移失败');
-      setProjects(data.projects || []);
-      setMigrateModal(false);
-      setMigratePath('');
-      setMigrateTitle('');
-      if (deferProjectSwitch()) return;
-      setActiveId(data.project.id);
-      const s = data.scanSummary;
-      notify(
-        `已将白鹭 ${s?.engineVersion || '5.x'} 老工程迁入 Wing（扫描 ${s?.tsFileCount || 0} 个 TS · 挂载 ${s?.copiedAssetCount || 0} 份原版贴图）！`
-      );
-    } catch (err: any) {
-      notify(`${err?.message || '迁移导入失败'}`);
-    } finally {
-      setMigrating(false);
     }
   }
 
@@ -3276,7 +3266,7 @@ export default function App() {
     codeModal ||
     publishModal ||
     mobileModal ||
-    migrateModal ||
+    importOpen ||
     desktopModal ||
     buildsOpen ||
     queueOpen ||
@@ -3754,10 +3744,10 @@ export default function App() {
                   type="button"
                   role="menuitem"
                   className="popover-item"
-                  data-testid="open-migrate-modal"
+                  data-testid="open-egret5-import"
                   onClick={() => {
                     setMoreMenuOpen(false);
-                    setMigrateModal(true);
+                    setImportOpen(true);
                   }}
                 >
                   导入白鹭 5 项目
@@ -3966,15 +3956,6 @@ export default function App() {
                 >
                   源码
                 </button>
-              )}
-              {bundle?.project?.migratedFrom && (
-                <span
-                  className="telemetry-pill"
-                  data-testid="migrated-badge"
-                  style={{ borderColor: 'rgba(52,211,153,0.45)', color: 'var(--emerald-ok)', whiteSpace: 'nowrap' }}
-                >
-                  由白鹭 {bundle.project.migratedFrom} 项目迁移
-                </span>
               )}
               {pinnedSet.size > 0 && (
                 <span
@@ -6252,67 +6233,7 @@ export default function App() {
           onWatch={watchCreation}
           onAiCenter={openByokSettings}
           onModelService={openModelServiceSettings}
-          importer={
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                自动扫描白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
-                <code>.exml</code>，迁入原版贴图并在当前项目的引擎上试玩。
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type="text"
-                  className="field-input"
-                  placeholder="输入本地白鹭 5 项目文件夹路径（如 D:\EgretProjects\StarFighter_v5）"
-                  value={migratePath}
-                  onChange={e => setMigratePath(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={migrating || !migratePath.trim()}
-                  onClick={async () => {
-                    await handleImportEgret5({ sourcePath: migratePath.trim() });
-                    newGame.close();
-                  }}
-                  style={{ whiteSpace: 'nowrap' }}
-                >
-                  {migrating ? '迁移中…' : '导入目录'}
-                </button>
-              </div>
-              <div className="migrate-demo-grid">
-                <button
-                  type="button"
-                  className="migrate-demo-card"
-                  disabled={migrating}
-                  onClick={async () => {
-                    await handleImportEgret5({ demoPreset: 'star-wing' });
-                    newGame.close();
-                  }}
-                >
-                  <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
-                    一键体验：《雷霆星翼》Egret 5.2 样板
-                  </strong>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    自动迁入原版战机贴图并升维为擦弹+完美弹反首领战
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="migrate-demo-card"
-                  disabled={migrating}
-                  onClick={async () => {
-                    await handleImportEgret5({ demoPreset: 'gold-claw' });
-                    newGame.close();
-                  }}
-                >
-                  <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>一键体验：《黄金星钩》EUI 样板</strong>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                    剥离旧 EUI 皮肤并生成完整 5→7 API 审计报告
-                  </span>
-                </button>
-              </div>
-            </div>
-          }
+          importer={<Egret5Import {...importHost(newGame.close)} fresh />}
         />
       )}
 
@@ -7775,120 +7696,23 @@ export default function App() {
         </div>
       )}
 
-      {/* MODAL 6: One-Click Egret 5.x Legacy Project Import & AI Remaster */}
-      {migrateModal && (
-        <div className="modal-backdrop" onClick={() => setMigrateModal(false)}>
-          <div className="modal-card" style={{ width: 'min(720px, 100%)' }} onClick={e => e.stopPropagation()}>
+      {/* MODAL 6: Egret 5 games on their way to Egret 7 */}
+      {importOpen && (
+        <div className="modal-backdrop" onClick={() => setImportOpen(false)}>
+          <div
+            className="modal-card e5-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="egret5-import-title"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h2>导入白鹭 5 项目</h2>
-              <button type="button" onClick={() => setMigrateModal(false)}>
+              <h2 id="egret5-import-title">导入白鹭 5 项目</h2>
+              <button type="button" aria-label="关闭" onClick={() => setImportOpen(false)}>
                 ✕
               </button>
             </div>
-
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-              自动扫描经典白鹭 5.x 项目的 <code>egretProperties.json</code>、<code>src/**/*.ts</code> 与{' '}
-              <code>resource/**/*.exml</code> 皮肤，提取原版美术贴图与手感常量，剥离废弃 <code>EUI / RES</code>{' '}
-              旧管线，直接合成为 <strong>白鹭引擎 7</strong> 深度可玩重制舞台，并生成完整迁移审计报告写入{' '}
-              <code>bible.md</code>。
-            </div>
-
-            <div className="section-card" style={{ gap: 9 }}>
-              <strong style={{ fontSize: 12.5, color: 'var(--accent-text)' }}>
-                方式一：选择或填写本机白鹭 5 老项目文件夹直接导入
-              </strong>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  type="text"
-                  data-testid="input-migrate-path"
-                  className="field-input"
-                  style={{ flex: 1 }}
-                  placeholder="例如：D:\EgretProjects\StarFighter_v5（包含 egretProperties.json 或 src/ 目录）"
-                  value={migratePath}
-                  onChange={e => setMigratePath(e.target.value)}
-                />
-                <button
-                  type="button"
-                  data-testid="btn-browse-migrate-folder"
-                  disabled={Boolean(pickingFolder)}
-                  onClick={() =>
-                    void handlePickNativeFolder('migrate', '选择白鹭 5.x 老工程目录', p => setMigratePath(p))
-                  }
-                  style={{ whiteSpace: 'nowrap', padding: '7px 12px' }}
-                >
-                  {pickingFolder === 'migrate' ? '等待选择…' : '系统浏览…'}
-                </button>
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input
-                  type="text"
-                  className="field-input"
-                  style={{ flex: 1 }}
-                  placeholder="可选：自定义重制版新标题（留空自动读取原工程名）"
-                  value={migrateTitle}
-                  onChange={e => setMigrateTitle(e.target.value)}
-                />
-                <button
-                  type="button"
-                  data-testid="btn-submit-migrate"
-                  className="btn-primary"
-                  disabled={migrating || !migratePath.trim()}
-                  onClick={() => void handleImportEgret5({ sourcePath: migratePath.trim() })}
-                  style={{ whiteSpace: 'nowrap', padding: '8px 16px' }}
-                >
-                  {migrating ? '正在扫描迁移…' : '扫描目录并迁移上台'}
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <strong style={{ fontSize: 12.5, color: 'var(--gold-text)' }}>
-                方式二：手头暂无老工程目录？一键体验内置真实白鹭 5.2 老工程样板升维重制
-              </strong>
-              <div className="migrate-demo-grid">
-                <button
-                  type="button"
-                  data-testid="btn-demo-migrate-star-wing"
-                  className="migrate-demo-card"
-                  disabled={migrating}
-                  onClick={() => void handleImportEgret5({ demoPreset: 'star-wing' })}
-                >
-                  <div
-                    style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}
-                  >
-                    <strong style={{ color: 'var(--accent-text)', fontSize: 13 }}>
-                      样板 A：《雷霆星翼》Egret 5.2.33
-                    </strong>
-                    <span className="cap-badge">弹幕射击老工程</span>
-                  </div>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    含 <code>egretProperties.json</code>、<code>Main.ts</code> 旧计时器弹幕与原版星翼战机贴图 →
-                    自动迁移原图并升维为<strong>极限擦弹 + 脉冲弹反 + 肉鸽三选一</strong>白鹭 7 舞台。
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="btn-demo-migrate-gold-claw"
-                  className="migrate-demo-card"
-                  disabled={migrating}
-                  onClick={() => void handleImportEgret5({ demoPreset: 'gold-claw' })}
-                >
-                  <div
-                    style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}
-                  >
-                    <strong style={{ color: 'var(--gold-text)', fontSize: 13 }}>
-                      样板 B：《黄金星钩》Egret 5.2 + EUI
-                    </strong>
-                    <span className="cap-badge">EUI + EXML 老工程</span>
-                  </div>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    含 <code>GameSkin.exml</code> 与 <code>eui.Component</code> 旧界面代码 → 自动剥离废弃 EUI 升维为
-                    <strong>物理弹球重扣连击</strong>白鹭 7 舞台，附完整 API 映射清单。
-                  </span>
-                </button>
-              </div>
-            </div>
+            <Egret5Import {...importHost(() => setImportOpen(false))} />
           </div>
         </div>
       )}
