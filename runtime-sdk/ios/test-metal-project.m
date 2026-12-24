@@ -2038,6 +2038,9 @@ static BOOL checkCustomShaders(NSString *root,id<MTLDevice> device) {
         if(![frame draw:packet target:affineTarget(device,64,32) drawable:nil error:&error])return NO;
         [shaders releaseProgram:1];
         if([shaders stateOf:1 blend:0]!=2||shaders.programCount!=2)return NO;
+        // Logs can be requested after release or after registration was refused.
+        NSDictionary *missing=@{@"stage":@"device",@"log":@"No such shader"};
+        if(![said(1) isEqual:missing]||![said(4) isEqual:missing])return NO;
     }
 done:
     printf("%lu Metal custom 2D shader frames, %lu computed colours, new renderers after a purge, and logs by line passed%s\n",

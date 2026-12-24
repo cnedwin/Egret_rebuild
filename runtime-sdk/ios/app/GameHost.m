@@ -682,9 +682,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     };
     bridge[@"shader2dLog"] = ^NSString *(double number) {
         GameHost *host=owner;
-        return (number>=1 && number<=65535 ? [host->_shaders logOf:(uint32_t)number] : nil) ?: @"{}";
+        return (host && number>=1 && number<=65535 ? [host->_shaders logOf:(uint32_t)number] : nil) ?: @"{}";
     };
-    bridge[@"releaseShader2d"] = ^(double number) { GameHost *host=owner;if (number>=1 && number<=65535) [host->_shaders releaseProgram:(uint32_t)number]; };
+    bridge[@"releaseShader2d"] = ^(double number) { GameHost *host=owner;if (host && number>=1 && number<=65535) [host->_shaders releaseProgram:(uint32_t)number]; };
     // Actual Metal retained target operations. Do not expose the descriptor
     // capability if this host has no physical/simulated Metal device.
     bridge[@"projectSrgbBlendVersion"]=^uint32_t{GameHost *host=owner;return host&&host->_device?1u:0u;};

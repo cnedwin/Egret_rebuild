@@ -194,12 +194,12 @@
       "model": "The original A00 red point (52,8) reads transparent-clear top-left row247 if native bottom-left rows are not normalized; all A00 rectangles occupy y=[0,16)."
     },
     "original": {
-      "bytes": 157235,
-      "sha256": "6c4cbd74d2c5f29ef5153debba6938d5a5f4d78491cf0dc517f4bebe54001625"
+      "bytes": 157386,
+      "sha256": "a29a221ed487128232e2cf795303d76f770599a2561e6d2b9dc8a6b214d971d6"
     },
     "changed": {
-      "bytes": 157214,
-      "sha256": "b2f8cf169e56aa24bdac22afe79313b1eaaaa776565357b924593616aa1d9331"
+      "bytes": 157365,
+      "sha256": "6a882e1a7058d463c20b254db1705d4bb27f9a08350b86be5b3441dd7b7f287a"
     }
   },
   {
