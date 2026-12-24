@@ -105,9 +105,10 @@ pub unsafe extern "C" fn egret_frame2d_get_effect_clips(decoder:*const EgretFram
 }
 
 /// Decoder metadata independently exposes an optional new sidecar without
-/// changing EgretProjectFrame2D or EgretCommand2D binary sizes.
+/// changing EgretProjectFrame2D or EgretCommand2D binary sizes. Version 2 also
+/// decodes the erasers of an effect group.
 #[no_mangle]
-pub extern "C" fn egret_frame2d_project_tint_version()->u32{1}
+pub extern "C" fn egret_frame2d_project_tint_version()->u32{2}
 #[no_mangle]
 pub unsafe extern "C" fn egret_frame2d_project_tint_modes(decoder:*const EgretFrame2D)->u32{
     crate::ffi_guard(0, || unsafe {
@@ -305,8 +306,10 @@ fn publish_project(state:&mut EgretFrame2D,header:frame::Header,physical:[u32;2]
     project.command_clips.extend(state.batches.iter().map(|batch|batch.clip_id));
     // Neutral old frames keep the old memory/loop path. Only EGR8 publishes
     // the two-color sidecar and one constant-time backend feature descriptor.
-    if header.two_color||state.batches.iter().any(|batch|batch.policy&frame::SCREEN!=0){
-        project.tint_modes=u32::from(state.batches.iter().any(|batch|batch.policy&frame::SCREEN!=0))|2*u32::from(header.two_color);
+    // An effect marker holds 128 or 129, so neither blend bit reads one.
+    let blends=state.batches.iter().fold(0,|all,batch|all|batch.policy)&(frame::SCREEN|frame::ERASE);
+    if header.two_color||blends!=0{
+        project.tint_modes=u32::from(blends&frame::SCREEN!=0)|2*u32::from(header.two_color)|4*u32::from(blends&frame::ERASE!=0);
         if header.two_color{project.material_tints.extend(state.batches.iter().map(|batch|batch.tint));}
     }
     project.effect_clips.extend(header.effects.iter().map(|effect|effect.clip_id));

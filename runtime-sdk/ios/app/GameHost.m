@@ -673,7 +673,8 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"projectMaskVersion"] = ^uint32_t { return egret_frame2d_project_mask_version(); };
     // This host implements EGR7's per-draw and final-effect affine coverage.
     bridge[@"projectClipVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_clip_version()); };
-    bridge[@"projectTintVersion"] = ^uint32_t { return MIN(1u,egret_frame2d_project_tint_version()); };
+    // Version 2 draws the erasers of a group.
+    bridge[@"projectTintVersion"] = ^uint32_t { return MIN(2u,egret_frame2d_project_tint_version()); };
     bridge[@"projectFrameVersion"] = ^uint32_t { return egret_frame2d_project_tint_version()>=1 ? 8u : egret_frame2d_project_clip_version()>=1 ? 7u : 6u; };
     // Actual Metal retained target operations. Do not expose the descriptor
     // capability if this host has no physical/simulated Metal device.

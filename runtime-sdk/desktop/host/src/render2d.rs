@@ -26,6 +26,8 @@ enum Blend {
     Add,
     Multiply,
     Screen,
+    /// Leaves the plane of a group with less of what it holds, colour and alpha alike.
+    Erase,
     Replace,
 }
 
@@ -39,6 +41,10 @@ fn blend_state(blend: Blend) -> Option<wgpu::BlendState> {
         Blend::Add => Some(wgpu::BlendState { color: component(F::One, F::One), alpha: alpha(true) }),
         Blend::Multiply => Some(wgpu::BlendState { color: component(F::Dst, F::OneMinusSrcAlpha), alpha: alpha(false) }),
         Blend::Screen => Some(wgpu::BlendState { color: component(F::One, F::OneMinusSrc), alpha: alpha(false) }),
+        Blend::Erase => {
+            let left = component(F::Zero, F::OneMinusSrcAlpha);
+            Some(wgpu::BlendState { color: left, alpha: left })
+        }
     }
 }
 
@@ -162,8 +168,8 @@ pub struct Renderer2D {
     filter_layout: wgpu::BindGroupLayout,
     project_pipeline_layout: wgpu::PipelineLayout,
     project_module: wgpu::ShaderModule,
-    draw_pipelines: [Option<wgpu::RenderPipeline>; 4],
-    tint_pipelines: [Option<wgpu::RenderPipeline>; 4],
+    draw_pipelines: [Option<wgpu::RenderPipeline>; 5],
+    tint_pipelines: [Option<wgpu::RenderPipeline>; 5],
     quad_pipeline: wgpu::RenderPipeline,
     filter_pipeline: wgpu::RenderPipeline,
     composite_pipeline: wgpu::RenderPipeline,
@@ -364,8 +370,8 @@ impl Renderer2D {
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
             page_layout, filter_layout, project_pipeline_layout, project_module,
-            draw_pipelines: [Some(normal), Some(add), Some(multiply), None],
-            tint_pipelines: [None, None, None, None],
+            draw_pipelines: [Some(normal), Some(add), Some(multiply), None, None],
+            tint_pipelines: [None, None, None, None, None],
             quad_pipeline, filter_pipeline, composite_pipeline,
             arena: Vec::new(),
             arena_buffer: GrowBuffer::new("frame uniforms", wgpu::BufferUsages::UNIFORM),
@@ -690,7 +696,8 @@ impl Renderer2D {
             let started = Instant::now();
             let created = create_pipeline(&self.device, &self.project_pipeline_layout, &self.project_module, vertex,
                 fragment, &buffers, blend, self.format);
-            let names = if two_color { ["tint", "tintAdd", "tintMultiply", "tintScreen"] } else { ["normal", "add", "multiply", "screen"] };
+            let names = if two_color { ["tint", "tintAdd", "tintMultiply", "tintScreen", "tintErase"] }
+                else { ["normal", "add", "multiply", "screen", "erase"] };
             self.pipeline_ms.push((names[index], elapsed_ms(started)));
             if two_color { self.tint_pipelines[index] = Some(created) } else { self.draw_pipelines[index] = Some(created) }
         }
@@ -1211,7 +1218,9 @@ impl Drop for Renderer2D {
 }
 
 fn blend_of(policy: u32) -> Blend {
-    if policy & POLICY_SCREEN != 0 {
+    if policy & POLICY_ERASE != 0 {
+        Blend::Erase
+    } else if policy & POLICY_SCREEN != 0 {
         Blend::Screen
     } else if policy & POLICY_MULTIPLY != 0 {
         Blend::Multiply

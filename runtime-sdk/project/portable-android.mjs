@@ -113,6 +113,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
   const clipVersion=typeof native.projectClipVersion==='function' ? native.projectClipVersion() : 0;
   const tintVersion=typeof native.projectTintVersion==='function' ? native.projectTintVersion():0;
   const spineTintScreen=Number.isInteger(frameVersion)&&frameVersion>=8&&Number.isInteger(tintVersion)&&tintVersion>=1;
+  const groupErase=spineTintScreen&&tintVersion>=2;
   const affineClip=Number.isInteger(frameVersion) && frameVersion>=7 && Number.isInteger(clipVersion) && clipVersion>=1;
   // EGR6 existed before World3D lighting/HUD support; negotiate the latter separately.
   const worldVersion = advanced && typeof native.portableWorldVersion === 'function' ? native.portableWorldVersion() : 0;
@@ -176,7 +177,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       ...(images && {images}),
       ...(dynamicViewport && {viewport:viewportService})
     }));
-  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
+  },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,groupErase,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,adaptiveSamplers,adaptiveAnisotropy,sharedGameCapabilities});
   let opening, refused, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 

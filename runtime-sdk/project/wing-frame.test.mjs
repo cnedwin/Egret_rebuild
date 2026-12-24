@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test,{mock} from 'node:test';
-import {Shape,createEngine,createImageData2D} from '@egret/engine';
+import {DisplayObjectContainer,Shape,createEngine,createImageData2D} from '@egret/engine';
+import {encodeProjectFrame} from '../scene/project-frame.mjs';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {wingFrames} from './wing-frame.mjs';
 
@@ -9,15 +10,17 @@ import {wingFrames} from './wing-frame.mjs';
 const chart = (width,height) => createImageData2D({width,height,
   pixels:Uint8Array.from({length:width*height*4},(_,i)=>[i/4%width,Math.floor(i/4/width),0,255][i%4])});
 
-async function open(build,size=[4,4],options={}) {
+/** A game in a session of its own. `isOld` is for a player that has no draws that erase from a group. */
+async function open(build,size=[4,4],{isOld=false,...options}={}) {
   const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
     await play({...design,...options,setup:game=>build({game,egret,ui:egret.createSkinUi(game)})});
   });
   host.images.decode = async()=>chart(...size);
   draws(host);
+  if (isOld) host.sharedGameCapabilities = host.sharedGameCapabilities.filter(name=>name!=='ui.groupErase');
   const session = await start();
   let tick = 0;
-  return {session,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},
+  return {session,frame(){elapse(20);encode(session,++tick,{...renderer,groupErase:!isOld});return session.capture(tick);},
     async [Symbol.asyncDispose](){await session.close();}};
 }
 
@@ -110,20 +113,97 @@ test('what is erased from the stage shows the background of the game',async()=>{
   assert.deepEqual(view.session.adaptations,[]);
 });
 
-test('what a picture erases from the group of an effect is left out and told once',async()=>{
+/** What a frame draws, as the blend of each draw and how deep it is in groups. */
+function blends({commands,materials}) {
+  const list = [];
+  let depth = 0;
+  for (const {kind,reason,materialIndex} of commands) {
+    if (kind!=='barrier') list.push([materials[materialIndex].blend,depth]);
+    depth += (reason==='effect-enter')-(reason==='effect-exit');
+  }
+  return list;
+}
+
+test('what erases in the group of an effect takes away from it, and on the stage it shows the background',async()=>{
   const told = [];
-  await using view = await open(async({ui})=>{
+  const build = async({game,ui,egret:{Bitmap,createSharedMaterial2D}})=>{
     await ui.load(['assets/a.png']);
-    const box = ui.box({in:ui.screen(),x:0,y:0,width:40,height:40});
+    const box = ui.box({in:ui.screen(),x:0,y:0,width:40,height:40}), erase = createSharedMaterial2D({blend:'erase',light:[.5,.25,1,.75]});
+    const texture = await game.browser.loadTexture('assets/a.png'), hole = parent=>{
+      const made = parent.addChild(new Bitmap(texture));
+      made.sharedMaterial = erase;
+    };
     ui.picture({in:box,picture:'assets/a.png'});
-    ui.picture({in:box,x:2,picture:'assets/a.png',blend:'erase'});
+    hole(box);
+    // One that repeats, which is drawn in pieces.
+    ui.picture({in:box,x:4,width:10,height:6,picture:'assets/a.png',fill:'repeat',blend:'erase'});
     box.renderEffect = {blurRadius:2};
-    ui.picture({in:ui.screen(),x:60,y:0,picture:'assets/a.png',blend:'erase'});
-  },undefined,{onWarning:({code,message})=>told.push([code,message])});
-  const count = () => view.frame().commands.filter(({kind})=>kind!=='barrier').length;
-  assert.deepEqual([count(),count()],[2,2]);
-  assert.deepEqual(view.session.adaptations,['2d-erase-not-drawn']);
-  assert.deepEqual(told,[['2d-erase-not-drawn','What erases a part of a node with an effect, or of what lies over a world, is not drawn by a native player.']]);
+    hole(game.browser.stage);
+  };
+  const options = {background:0x0a80ff,onWarning:({code,message})=>told.push([code,message])};
+  await using view = await open(build,undefined,options);
+  const frame = view.frame(), drawn = frame.commands.filter(({kind})=>kind!=='barrier');
+  assert.deepEqual(blends(frame),[['normal',1],['erase',1],['erase',1],['normal',0]]);
+  // Its alpha is all that counts. The one with the same material on the stage has the colour of the background.
+  const [,hole,pieces,bare] = drawn.map(({materialIndex})=>frame.materials[materialIndex]);
+  assert.deepEqual([hole.light,hole.dark],[[1,1,1,.75],[0,0,0]]);
+  assert.deepEqual([pieces.addressU,pieces.addressV,pieces.light],['clamp-to-edge','clamp-to-edge',[1,1,1,1]]);
+  assert.equal(frame.geometries[drawn[2].geometryIndex].triangleCount>=12,true);
+  assert.ok(bare.light[2]>.99&&bare.dark[2]>.99&&bare.light[3]===.75);
+  // It is the same draw in the next frame, so that the encoder keeps what it made of it.
+  const next = view.frame();
+  assert.deepEqual([next.commands.includes(drawn[1]),next.materials.includes(hole)],[true,true]);
+  assert.deepEqual([view.session.adaptations,told],[[],[]]);
+
+  await using old = await open(build,undefined,{...options,isOld:true});
+  assert.deepEqual([blends(old.frame()),blends(old.frame())],[[['normal',1],['normal',0]],[['normal',1],['normal',0]]]);
+  assert.deepEqual(old.session.adaptations,['2d-erase-not-drawn']);
+  assert.deepEqual(told,[['2d-erase-not-drawn','What erases a part of a node with an effect, or of what lies over a world, is not drawn by this native player.']]);
+});
+
+test('what erases over a world does so in a group of all that was drawn before it',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), view = {width:80,height:80,clearAlpha:0};
+  const add = (blend,parent=engine.stage,color=0x3366cc) => {
+    const shape = new Shape();
+    shape.graphics.beginFill(color,.5).drawRect(10*parent.numChildren,0,30,30).endFill();
+    shape.blendMode = blend;
+    parent.addChild(shape);
+    return shape;
+  };
+  const told = [];
+  function draws(captured,sharedGameCapabilities=['ui.groupErase']) {
+    const frames = wingFrames({sharedGameCapabilities,scope:engine.createScope(),views:{frame:view}},{report:name=>told.push(name),currentPages:()=>[],publish(){}});
+    frames.begin({...captured,commands:[]});
+    const frame = frames.draw(1,()=>captured);
+    encodeProjectFrame(frame,1,new Map(),{...renderer,groupErase:sharedGameCapabilities.length>0});
+    return blends(frame);
+  }
+  const box = new DisplayObjectContainer();
+  add('normal');
+  engine.stage.addChild(box);
+  add('normal',box);
+  box.renderEffect = {blurRadius:1};
+  const eraser = add('erase');
+  add('normal');
+  assert.deepEqual(draws(engine.captureSharedFrame(view)),[['normal',1],['normal',2],['erase',1],['normal',0]]);
+  assert.deepEqual(told,[]);
+  assert.deepEqual(draws(engine.captureSharedFrame(view),[]),[['normal',0],['normal',1],['normal',0]]);
+  assert.deepEqual(told.splice(0),['2d-erase-not-drawn']);
+  // A player has four groups one in the other at most, and eight in a frame. Then the rest is drawn, and this is told.
+  let inner = box;
+  for (let i=0;i<3;i++) {
+    const next = new DisplayObjectContainer();
+    inner.addChild(next);
+    next.renderEffect = {blurRadius:1};
+    add('normal',inner = next);
+  }
+  assert.deepEqual(draws(engine.captureSharedFrame(view)).map(([blend])=>blend),Array(6).fill('normal'));
+  assert.deepEqual(told.splice(0),['2d-effect-limit']);
+  // Below the last one that erases there is nothing to set apart.
+  eraser.parent.addChildAt(eraser,0);
+  assert.deepEqual(draws(engine.captureSharedFrame(view)).slice(0,3),[['erase',1],['normal',0],['normal',1]]);
+  assert.deepEqual(told,[]);
+  await engine.dispose();
 });
 
 test('a frame with more effects than a player draws keeps the masks, and the bounds of one that it leaves out',async()=>{
@@ -289,6 +369,30 @@ test('a player that has no room for all pages has those of the frame and of the 
   assert.equal(draw(b),'b of bdeg');
   scope.dispose();
   await engine.dispose();
+});
+
+test('a frame with too many effects keeps the groups that something is erased from, and erases nothing without its group',async()=>{
+  const told = [], groupsOf = ({commands})=>commands.filter(({reason})=>reason==='effect-enter').length;
+  const build = (count,erasing) => ({ui,egret:{Shape}})=>{
+    for (let i=0;i<count;i++) {
+      const box = ui.box({in:ui.screen(),x:20*i,y:0,width:16,height:16});
+      ui.shape({in:box,width:16,height:16,color:0x3366cc});
+      box.renderEffect = {};
+      if (!erasing.includes(i)) continue;
+      const hole = new Shape();
+      hole.graphics.beginFill(0).drawCircle(8,8,4).endFill();
+      hole.blendMode = 'erase';
+      box.addChild(hole);
+    }
+  };
+  // The last ones go first, but for those that erase.
+  await using some = await open(build(10,[8,9]),undefined,{onWarning:({code,message})=>told.push([code,message])});
+  const frame = some.frame();
+  assert.equal(groupsOf(frame),8);
+  assert.deepEqual(blends(frame).map(([blend,depth])=>blend[0]+depth).join(' '),'n1 n1 n1 n1 n1 n1 n0 n0 n1 e1 n1 e1');
+  assert.deepEqual(told.map(([code])=>code),['2d-effect-limit']);
+  await using all = await open(build(10,[0,1,2,3,4,5,6,7,8,9]));
+  assert.equal(blends(all.frame()).map(([blend,depth])=>blend[0]+depth).join(' '),'n1 e1 '.repeat(8)+'n0 n0');
 });
 
 /** The corners of all triangles in the order in which they are drawn, each with its place and its colour. */
