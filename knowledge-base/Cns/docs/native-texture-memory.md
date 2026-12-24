@@ -57,3 +57,5 @@
 3. 把应用放到后台一分钟再叫回来。应显示同一张图片，游戏继续运行。
 4. 把第 3 步重复十次，与第一次的应用内存比较：安卓用 `adb shell dumpsys meminfo <包名>`，iOS 用 Xcode 的内存仪表，鸿蒙用 DevEco Studio 的分析器。
 5. 记录型号、内存、系统版本和最大值。
+
+2026-12-25 用 16 张 2048×2048 和 6 张 4096×4096 的图片各跑了三分钟。Galaxy Z Fold7 上分别在 467 至 588 MiB 和 437 至 700 MiB 之间来回，没有持续增长；切后台十次，画面都对，显存不变。iPhone 15 Pro Max 上分别稳定在约 423 MiB 和 565 MiB。iPhone 的切后台和内存警告只在模拟器里核对过。完整记录在 `verification/devices/native-custom-shaders-pictures-fold7-20261225.json` 和 `verification/devices/native-custom-shaders-pictures-iphone-20261225.json`。
