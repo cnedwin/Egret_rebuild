@@ -51,6 +51,8 @@ for (const name of ['motion.ts', 'picture.ts'])
     name,
     `import { performance, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
+put('effects.ts', fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit/effects.ts'), 'utf8'));
+const { haloed } = await import(pathToFileURL(path.join(project, 'effects.ts')).href);
 const { move, stopMoves, repeat, clip, holdTime } = await import(pathToFileURL(path.join(project, 'motion.ts')).href),
   { uncaught, page } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
 
@@ -366,4 +368,141 @@ test('RK09 what moves stands still while the player is away, and is where it wou
     go(3);
     assert.equal(Math.round(thing.x * 100) / 100, 252.96);
   });
+});
+
+/**
+ * The light around a picture as the kit first painted it, one point after the other. It was measured against Egret 5, so
+ * every faster way has to give the same bytes.
+ */
+function lightOf({ imageData, sourceRect, width, height }, halo) {
+  const { color, alpha = 1, blur = 6, blurY = blur, strength = 2, distance = 0, angle = 0 } = halo,
+    away = (degrees, far) => [Math.cos((degrees * Math.PI) / 180) * far, Math.sin((degrees * Math.PI) / 180) * far],
+    looks = [1, 2, 3, 4, 5, 6].flatMap(ring => {
+      const share = (7 - ring) / 22.75 / 24;
+      return [
+        ...Array.from({ length: 24 }, (_, i) => [...away(i * 15, ring / 7), share]),
+        ...Array.from({ length: 4 }, (_, i) => [...away(-3.75 - i * 7.5, ring / 7), share / 2])
+      ];
+    }),
+    [dx, dy] = away(angle, distance),
+    [left, top] = [Math.max(0, Math.ceil(blur - dx)), Math.max(0, Math.ceil(blurY - dy))],
+    across = width + left + Math.max(0, Math.ceil(blur + dx)),
+    down = height + top + Math.max(0, Math.ceil(blurY + dy)),
+    from = egret.copyImageData2DPixels(imageData),
+    pixel = (x, y) => ((y + sourceRect.y) * imageData.width + x + sourceRect.x) * 4,
+    light = new Float32Array(across * down),
+    reach = new Map(),
+    page = new Uint8Array(across * down * 4);
+  for (const [lookX, lookY, share] of looks) {
+    const x = dx - lookX * blur,
+      y = dy - lookY * blurY;
+    for (const [cx, cy] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1]
+    ]) {
+      const [px, py] = [Math.floor(x) + cx, Math.floor(y) + cy],
+        part = share * (1 - Math.abs(x - px)) * (1 - Math.abs(y - py)),
+        known = reach.get(`${px} ${py}`);
+      if (known !== undefined) known[2] += part;
+      else if (part > 0) reach.set(`${px} ${py}`, [px, py, part]);
+    }
+  }
+  for (const [x, y, part] of reach.values())
+    for (let row = 0; row < height; row++)
+      for (let column = 0; column < width; column++)
+        light[(row + y + top) * across + column + x + left] += part * from[pixel(column, row) + 3];
+  for (let y = 0; y < down; y++)
+    for (let x = 0; x < across; x++) {
+      const inside = x >= left && y >= top && x < left + width && y < top + height,
+        at = inside ? pixel(x - left, y - top) : 0,
+        own = inside ? from[at + 3] / 255 : 0,
+        lit = Math.min(1, (light[y * across + x] / 255) * strength * alpha) * (1 - own),
+        to = (y * across + x) * 4;
+      if (own + lit === 0) continue;
+      for (let i = 0; i < 3; i++)
+        page[to + i] = Math.round(
+          ((inside ? from[at + i] * own : 0) + ((color >> (16 - 8 * i)) & 255) * lit) / (own + lit)
+        );
+      page[to + 3] = Math.round((own + lit) * 255);
+    }
+  return { across, down, left, top, page };
+}
+
+test('RK10 the light around a picture is painted in steps, and is what it was point by point to the last bit', async () => {
+  let seed = 7;
+  const chance = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32,
+    painted = [];
+  const game = {
+    browser: {
+      textureFromPixels: async (across, down, page) => {
+        painted.push({ across, down, page });
+        return {};
+      }
+    }
+  };
+  /** A picture on a page of others: a disc that fades out, a box with hard edges, dust, or nothing. */
+  const pictureOf = (kind, width, height) => {
+    const [pageWidth, pageHeight, x, y] = [width + 7, height + 5, 3, 2],
+      pixels = new Uint8Array(pageWidth * pageHeight * 4).map(() => 255 * chance());
+    for (let row = 0; row < height; row++)
+      for (let column = 0; column < width; column++) {
+        const at = ((row + y) * pageWidth + column + x) * 4,
+          far = Math.hypot((column + 0.5) / width - 0.5, (row + 0.5) / height - 0.5) * 2;
+        pixels[at + 3] = {
+          disc: Math.max(0, 255 * (1 - far)),
+          box: far < 0.6 ? 255 : 0,
+          dust: chance() < 0.02 ? 255 * chance() : 0,
+          any: 255 * chance(),
+          none: 0
+        }[kind];
+      }
+    const imageData = egret.createImageData2D({ width: pageWidth, height: pageHeight, pixels });
+    return { value: { imageData, sourceRect: { x, y, width, height }, width, height } };
+  };
+  const cases = [
+    ['disc', 48, 40, { color: 0xff9a3c, alpha: 0.9, blur: 18 }],
+    ['disc', 33, 57, { color: 0x102030, blur: 9, distance: 12, angle: 45, strength: 1 }],
+    ['disc', 40, 40, { color: 0xffffff, alpha: 0.35, blur: 7.5, blurY: 2.25, strength: 6 }],
+    ['box', 31, 30, { color: 0, blur: 10, distance: 40, angle: 200, strength: 0.7 }],
+    ['box', 24, 24, { color: 0x00ff80, blur: 60, strength: 255 }],
+    ['dust', 50, 34, { color: 0x8040ff, blur: 5 }],
+    ['any', 37, 29, { color: 0x336699 }],
+    ['any', 20, 20, { color: 0xc0ffee, blur: 0, distance: 3, angle: 90 }],
+    ['none', 16, 16, { color: 0xffffff, blur: 4 }],
+    ...Array.from({ length: 12 }, () => [
+      ['disc', 'box', 'dust', 'any'][Math.floor(4 * chance())],
+      1 + Math.floor(40 * chance()),
+      1 + Math.floor(40 * chance()),
+      {
+        color: Math.floor(0x1000000 * chance()),
+        alpha: chance(),
+        blur: 24 * chance(),
+        blurY: 24 * chance(),
+        strength: 5 * chance(),
+        distance: 20 * chance(),
+        angle: 360 * chance()
+      }
+    ])
+  ];
+  for (const [kind, width, height, halo] of cases) {
+    const art = pictureOf(kind, width, height),
+      { left, top } = await haloed(game, art, halo),
+      { page, ...size } = lightOf(art.value, halo),
+      made = painted.pop();
+    assert.deepEqual({ across: made.across, down: made.down, left, top }, size, `${kind} ${JSON.stringify(halo)}`);
+    assert.ok(Buffer.from(made.page).equals(page), `${kind} ${width} × ${height} ${JSON.stringify(halo)}`);
+  }
+  // Something else has its turn while a large picture is painted.
+  let turns = 0,
+    done = false;
+  const other = () => {
+    turns++;
+    if (!done) setTimeout(other, 0);
+  };
+  setTimeout(other, 0);
+  await haloed(game, pictureOf('disc', 300, 300), { color: 0xff9a3c, blur: 24 });
+  done = true;
+  assert.ok(turns > 1, `${turns}`);
 });
