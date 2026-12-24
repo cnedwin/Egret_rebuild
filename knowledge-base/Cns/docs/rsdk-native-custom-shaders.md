@@ -81,4 +81,4 @@ node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
 
 在 Apple M4 Pro 的 Metal 上，140 个颜色都相差不超过 1（满分 255），其中一例允许 2；另一个渲染器拿到同样的说明后，画出的字节相同。一千个参数不同的物体是一次绘制。没有在 Windows、Direct3D 12 和 Vulkan 上运行。
 
-`node runtime-sdk/ios/check-metal-project.mjs` 在 Mac 上用 iOS 播放器的渲染器画同样的画面：一次当场编译文字，一次用提前编好的库。在同一台 Mac 上，两次的 140 个颜色全部通过；清理之后换一个新的渲染器，画出的字节相同。没有在 iPhone 上运行。
+`node runtime-sdk/ios/check-metal-project.mjs` 在 Mac 上用 iOS 播放器的渲染器画同样的画面：一次当场编译文字，一次用提前编好的库。在同一台 Mac 上，两次的 140 个颜色全部通过；清理之后换一个新的渲染器，画出的字节相同。在 iPhone 模拟器里跑过三个小游戏：十二种效果、叠在 World3D 场景上的、读屏幕的；切到后台再回来仍然正确，写错的着色器只让它自己的物体照常显示。没有在 iPhone 上运行。
