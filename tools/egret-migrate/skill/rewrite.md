@@ -704,7 +704,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 
 - **An error in `update`, in `game.after` or in a listener of a node stops the game.** One in a button, a list or a motion of `src/kit` ends that call alone, as in Egret 5, and the page hears of it.
 - **A removed node throws when it is written to.** Give `owner` to a `repeat` and to a `move` of a plain object, tie listeners with `part.own`, and look at `root.isDisposed` after every `await`.
-- **Show the game in Wing's window only while it runs.** When the stage reports an error, be it a half-written file or an engine before 7.5.0, Wing 1.7.0 repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
+- **Show the game in Wing's window only while it runs.** When the stage reports an error, be it a half-written file or an engine before 7.5.0, Wing repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
 - `setup` in `main.ts` runs again at every change of screen, and nothing of the old screen is left by then.
 - What `game.sprite` makes ends with the screen, not with the window that it lies in. In a window write `box.addChild(new Sprite())` and draw into its `graphics`: it ends with the window, and its motions with it.
 - Rows are used again: a listener added in `onShow` is added once more each time. Set the `onTap` of a button there, or use that of the list. Take away what you put into the row the last time.

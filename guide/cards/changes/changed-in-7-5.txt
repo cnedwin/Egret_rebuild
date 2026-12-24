@@ -23,6 +23,9 @@ Engine 7.5.0 adds screens built from a design and lifts limits that games ran in
 - Pass `orientation: 'portrait'` or `'landscape'` to `play` or `createBrowserGame` for a game that is made for one way of holding a phone. The picture turns by a right angle when the window lies the other way. See `screen-orientation`.
 - Pass `frameRate: 30` to save power, and set `game.frameRate` to change it in the settings of a game. See `frame-rate`.
 - Pass `pixelRatio: 'screen'` to draw as many pixels as the screen shows, also in a large window. See `play-resolution`.
+- Leave a game for minutes and come back: it goes on, where the WebGL2 Host used to stop with `WEBGL2_SYNC_TIMEOUT` after thirty seconds. See `context-loss`.
+- Fill the window with `fit: 'expand'` or a `fixed` fit without a line of the page at its edges. See `mobile-viewport`.
+- Change large titles as often as you like. Words that are gone make room for new ones, where new ones used to stay away once 16 MiB had been drawn.
 - Rely on `game.after` and `game.every` for whole frames: a timer of six frames rings on the sixth.
 - Fill shapes with gradients of any size. They follow the shape without stray colours, and a glow costs tens of triangles instead of thousands. See `geometry-budget-2d`.
 - Check gradient boxes that are turned and no square. `Matrix.createGradientBox` turns first and scales afterwards. If you swapped the width and height to make up for the old order, swap them back.

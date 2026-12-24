@@ -704,7 +704,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 
 - **`update`、`game.after` 或节点的监听里抛了错，整局游戏就停下。** 按钮、列表和 `src/kit` 的动画里抛错，和白鹭 5 一样只丢掉那一次，页面会知道。
 - **往已经拆掉的东西上写值会报错。** `repeat` 要给 `owner`，`move` 动的是普通对象时也要给；监听用 `part.own` 绑在部件上；每个 `await` 之后先看 `root.isDisposed`。
-- **游戏能运行的时候，才在 Wing 的窗口里打开它。** 舞台一报错，不管是文件写到一半，还是引擎早于 7.5.0，Wing 1.7.0 都会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
+- **游戏能运行的时候，才在 Wing 的窗口里打开它。** 舞台一报错，不管是文件写到一半，还是引擎早于 7.5.0，Wing 都会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
 - 每次换画面，`main.ts` 里的 `setup` 都会再运行一遍，那时旧画面的东西已经全没了。
 - `game.sprite` 做出来的东西跟着画面结束，不跟着它所在的窗口结束。在窗口里写 `box.addChild(new Sprite())`，再往它的 `graphics` 里画：窗口关掉时，它和它身上的动作一起结束。
 - 行会反复使用：在 `onShow` 里加监听，每次都会多加一个。应当在那里设按钮的 `onTap`，或者用列表自己的。上一次往行里放的东西要先拿掉。
