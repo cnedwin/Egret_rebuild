@@ -22,6 +22,11 @@
       "criticalComment": true
     },
     {
+      "path": "tests/rendering/shared-texture-pressure-sequences.test.mjs",
+      "originRole": "First-party public behavior sequences of frames, effects, layers, staged frames, losses and memory refusals chosen by seeds, on both shared Hosts with test-owned ports; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/fixtures/texture-pressure.mjs",
       "originRole": "First-party fixture: shared Hosts on test-owned WebGL2 and WebGPU ports whose textures take room of a stated capacity; Apache-2.0.",
       "criticalComment": true

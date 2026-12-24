@@ -265,7 +265,10 @@ export interface SharedWebGPUHostStatus {
 /** A layer drawn once and kept on the GPU: update it, or dispose of it. */
 export interface SharedWebGPULayer2D {
   readonly state: 'empty' | 'ready' | 'stale' | 'disposed';
-  /** Bake a transparent Engine capture. The current revision remains usable until the replacement completes. */
+  /**
+   * Bake a transparent Engine capture. The current revision remains usable until the replacement completes, and stays
+   * when the bake fails, as it does with `WEBGPU_OUT_OF_MEMORY` when the device has no room for one of its pictures.
+   */
   update(frame: SharedRenderFrame2D): Promise<void>;
   dispose(): void;
 }
@@ -568,6 +571,8 @@ interface Submission {
   projectionPlan: ProjectionPlan2D | undefined;
   projections: (Uint8Array<ArrayBuffer> | undefined)[];
   imageUse: PageUse | undefined;
+  /** One transparent texel: what the draws of a page the device had no room for sample in this frame. */
+  blankPage?: WebGPUPage;
   /** The device had no memory for something of this frame. Its other errors follow from that. */
   outOfMemory?: EgretError;
   bufferPlan: RetentionPlan;
@@ -653,8 +658,6 @@ class WebGPUHostImplementation {
   private closingBuffers: readonly RetentionHandle[] = [];
   private imageEnabled = false;
   private readonly residency: SharedPageResidency2D<WebGPUPage>;
-  /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
-  private blankPage: WebGPUPage | undefined;
   /** Pages no longer found whose textures are not known to be deleted. */
   private readonly imageCleanup = new Set<PageEntry>();
   private ticket: Ticket | undefined;
@@ -933,6 +936,7 @@ class WebGPUHostImplementation {
     let failure = record.failure;
     if (!failure && slot.disposed) failure = error('WEBGPU_LAYER_DISPOSED');
     if (!failure && (this.state !== 'active' || !this.layerReady(revision))) failure = this.stateError();
+    if (!failure && write.short) failure = error('WEBGPU_OUT_OF_MEMORY');
     if (!failure && (this.unsafe || record.unsafe)) failure = error('WEBGPU_CLOSE_UNSAFE', this.unsafeCause);
     if (revision) {
       const index = record.textures.indexOf(revision.resource);
@@ -1971,14 +1975,7 @@ class WebGPUHostImplementation {
       pages = this.residency.relieve(),
       handles = this.bufferPool.detachIdleForClose();
     this.resourceTotal('readyCapacityEvictions', pages.length);
-    const blank = this.blankPage;
-    this.blankPage = undefined;
     try {
-      // It may be what there was no room for. The next frame that needs it makes another.
-      if (blank) {
-        this.bindingCache.invalidateTexture(blank);
-        for (const cause of cleanupWebGPUTexture(blank.resource)) throw cause;
-      }
       for (const entry of pages) this.destroyPage(entry);
       for (const handle of handles) this.destroyPooledBuffer(handle);
     } catch (cause) {
@@ -2181,8 +2178,9 @@ class WebGPUHostImplementation {
     if (entry) return this.makePage(record, gate, index, entry);
     const size = { width: 1, height: 1, levels: 1 };
     // A texture starts as zero, which is transparent: nothing is written.
-    return (this.blankPage ??= this.pageTexture(record, gate, 'rgba8unorm-srgb', size, 4, page => {
-      this.blankPage = page;
+    // Each frame has its own: one another frame made may be what there was no memory for.
+    return (record.blankPage ??= this.pageTexture(record, gate, 'rgba8unorm-srgb', size, 4, page => {
+      record.textures.push(page.resource);
     }));
   }
   /**
@@ -2293,10 +2291,6 @@ class WebGPUHostImplementation {
   }
   private closeImageResidency(): void {
     this.invalidateImageResidency();
-    const blank = this.blankPage;
-    this.blankPage = undefined;
-    for (const cause of blank ? cleanupWebGPUTexture(blank.resource) : [])
-      this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
     for (const entry of new Set([...this.residency.release(), ...this.imageCleanup])) {
       try {
         this.destroyPage(entry);
@@ -3387,6 +3381,7 @@ class WebGPUHostImplementation {
     for (const { maskPageIndex } of p.storage.prepared.effects.groups)
       if (maskPageIndex !== undefined) realize(maskPageIndex);
     this.tryPage(record, gate, outcomes);
+    if (record.layerWrite) record.layerWrite.short = plan.missing.size > 0;
     // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its
     // uniform buffers. Each is written once, with every row or block it holds.
     const uploads = p.uploads!,
@@ -3469,9 +3464,9 @@ class WebGPUHostImplementation {
       if (sampled) entries.push({ binding: 1, resource: view! }, { binding: 2, resource: sampler! });
       // A batch of several pages has a view for each of the eight units of its pipeline. A unit the batch does not name
       // holds the first page again; no vertex selects it. The cache knows a group by one page, so this group is made
-      // for the record and kept by it alone.
-      if (draw.pages.length > 1) {
-        for (let unit = 1; unit < SHARED_BATCH_PAGES_2D; unit++)
+      // for the record and kept by it alone. So is the group of a page left out, whose texture goes with the record.
+      if (draw.pages.length > 1 || (sampled && !image)) {
+        for (let unit = 1; draw.pages.length > 1 && unit < SHARED_BATCH_PAGES_2D; unit++)
           entries.push({
             binding: 2 + unit,
             resource: unit < draw.pages.length ? realized.get(draw.pages[unit]!)!.view! : view!
