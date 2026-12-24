@@ -74,7 +74,7 @@ async function asAsked({ hang, fail, times }) {
   if (fail === command) refuse('STAND_IN_FAILED', 'The stand-in was told to fail.');
   if (fail === `${command} breaks off`) throw new TypeError('The stand-in broke off.');
   if (hang !== command) return;
-  log({ hanging: true });
+  log({ hanging: true, pid: process.pid });
   await new Promise(resolve => setTimeout(resolve, 60_000));
 }
 

@@ -251,9 +251,18 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
               // The UI may report its last change after cancel or after a replacement dialog opens.
               // Keep the native session identity until this call settles and ignore aborted events.
               if (nextEditorId > 0x7fffffff) throw new RangeError('Text editor session limit reached');
-              const id = nextEditorId++;
+              const id = nextEditorId++, session = {onFocus,onChange,signal,text,editor:undefined};
               request.editorId = id;
-              editorEvents.set(id,{onFocus,onChange,signal});
+              // Only a host with `host.textEditorValue` has its field show what the game makes of the words.
+              if (native.textEditorValueVersion?.() === 1) session.editor = Object.freeze({setText(value) {
+                if (typeof value !== 'string' || value.length > 8192) throw new RangeError('Expected up to 8192 UTF-16 units');
+                if (editorEvents.get(id) !== session || value === session.text) return;
+                const was = session.text;
+                session.text = value;
+                // A host whose field has other words by now has told of them, or is about to.
+                editHost.call('egret.setEditorText',{editorId:id,text:value,was},signal ?? lifetime.signal).catch(()=>{});
+              }});
+              editorEvents.set(id,session);
               try {
                 return editHost.call('egret.editText',request,signal ?? lifetime.signal).finally(()=>editorEvents.delete(id));
               } catch(error) { editorEvents.delete(id);throw error; }
@@ -284,8 +293,11 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       if (event.type === 'editorFocus' || event.type === 'editorChange') {
         const session = editorEvents.get(event.id);
         if (!session || session.signal?.aborted) return;
-        if (event.type === 'editorFocus') session.onFocus?.();
-        else if (typeof event.text === 'string') session.onChange?.(event.text);
+        if (event.type === 'editorFocus') session.onFocus?.(session.editor);
+        else if (typeof event.text === 'string') {
+          session.text = event.text;
+          session.onChange?.(event.text);
+        }
         return;
       }
       game?.input?.(event);

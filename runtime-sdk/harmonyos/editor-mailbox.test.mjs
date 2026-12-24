@@ -42,6 +42,55 @@ test('a game learns whether the editor of its host hides a password',async()=>{
     await session.close();
   }
 });
+test('what a game writes into its open field reaches the host once, and only after the words that it was told last',async()=>{
+  for(const textEditorValue of [false,true]){
+    const events=[];
+    let host,services;
+    const session=createHarmonySession(value=>{host=value;return openEngineProject({width:8,height:8,create(given){services=given;return {};}},value,{clock:()=>0});},{},undefined,{textEditorValue});
+    await session.ready;
+    assert.equal(host.sharedGameCapabilities.includes('host.textEditorValue'),textEditorValue);
+    let editor;
+    const result=services.editText({text:'a',maxLength:4,onFocus(given){editor=given;events.push('focus');},onChange:text=>events.push(text)});
+    const [{id}]=session.editorRequests();
+    session.editorEvent(id,'focus','');
+    if(!textEditorValue){
+      // An older host is not asked for what it cannot do.
+      assert.equal(editor,undefined);
+      session.editorResult(id,false,'');
+      assert.deepEqual(await result,{status:'canceled'});
+      await session.close();
+      continue;
+    }
+    editor.setText('a');
+    assert.deepEqual(session.editorRequests(),[],'words that it has are not written');
+    session.editorEvent(id,'change','a1');
+    editor.setText('a');
+    editor.setText('ab');
+    assert.deepEqual(session.editorRequests(),[{id,text:'ab',was:'a1'}],'of two before the host asks the last one counts');
+    editor.setText('abcdef');
+    assert.deepEqual(session.editorRequests(),[{id,text:'abcd',was:'ab'}]);
+    // What is typed meanwhile makes it stale.
+    editor.setText('x');
+    session.editorEvent(id,'change','abc2');
+    assert.deepEqual(session.editorRequests(),[]);
+    editor.setText('y');
+    assert.deepEqual(session.editorRequests(),[{id,text:'y',was:'abc2'}]);
+    assert.throws(()=>editor.setText(1),RangeError);
+    await assert.rejects(host.host.call('egret.setEditorText',{editorId:1,text:'z'}),/Invalid editor text/);
+    assert.equal(session.editorResult(id,true,'y'),true);
+    assert.deepEqual(await result,{status:'confirmed',text:'y'});
+    // Its field is closed, and that of another is not written into.
+    const next=services.editText({text:'n',onFocus(){}});
+    const [other]=session.editorRequests();
+    session.editorEvent(other.id,'focus','');
+    editor.setText('late');
+    assert.deepEqual(session.editorRequests(),[]);
+    session.editorResult(other.id,false,'');
+    await next;
+    assert.deepEqual(events,['focus','a1','abc2']);
+    await session.close();
+  }
+});
 test('editor cancellation, background, close, validation and network isolation share the session lifetime',async()=>{
   let host;
   const s=createHarmonySession(value=>{host=value;return scene({events:[]});},{},undefined,true);

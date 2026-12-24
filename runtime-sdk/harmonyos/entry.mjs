@@ -13,6 +13,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
       globalThis.EgretHarmonyViewportVersion === 1,
     // An older host has an editor that shows a password.
     textEditorPassword:globalThis.EgretHarmonyTextEditorPasswordVersion === 1,
+    // An older host keeps what a game takes away from the words in its editor.
+    textEditorValue:globalThis.EgretHarmonyTextEditorValueVersion === 1,
     // The names of what the phone has for this game. An older host has none.
     senses:globalThis.EgretHarmonySenses,
     projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,

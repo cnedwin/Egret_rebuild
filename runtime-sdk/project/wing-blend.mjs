@@ -7,9 +7,10 @@
 // colours. Over a ground of many colours no one draw is right.
 // There, what covers much of the stage, as the veil behind a window does, becomes two draws, with numbers for each code,
 // and so do a few small fills, where one opacity is far from right for a code, as for a green that is half there.
+// In the group of an effect there is only one draw for it, which comes as near as one does.
 import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
-import {erasedFrom, isWipe, wingErase} from './wing-erase.mjs';
+import {depthOf, erasedFrom, isWipe, wingErase} from './wing-erase.mjs';
 import {ADDS, finer, opacityInLight, toCode, toLight, wingGlow} from './wing-glow.mjs';
 import {boxOf, colourOf, graded, groundsOf, outlineOf, shownBy, wideOf} from './wing-ground.mjs';
 import {BYTES, cornersOf, sizeOf} from './wing-packet.mjs';
@@ -38,6 +39,39 @@ function overGround(codes, opacity, ground) {
   return {opacity:cover, light:after.map((light, i) => within((light - (1 - cover) * under[i]) / cover))};
 }
 const within = value => Math.max(0, Math.min(1, value));
+/**
+ * The colour and the opacity with which one draw is nearest to a fill of a page over all of these grounds. It leaves a
+ * share of the light that is there and adds to that of each code, as the least squares of the codes tell.
+ */
+function overAll(codes, opacity, grounds) {
+  const lanes = codes.map((code, i) => {
+    const places = grounds.map(ground => {
+      const under = toLight(ground[i]), after = toLight(code * opacity + ground[i] * (1 - opacity));
+      // The darker it is, the more a little light changes the code.
+      return {under, after, weight:Math.max(.01, after) ** (2 / 2.4 - 2)};
+    });
+    const all = places.reduce((sum, {weight}) => sum + weight, 0), meanOf = value => places.reduce((sum, place) => sum + place.weight * place[value], 0) / all;
+    // What does not change with the share: the mean of the places, or black or full light, beyond which no draw has a
+    // colour. Under black what is black stays black.
+    return code === 0 ? {places, pivot:{under:0, after:0}, light:0} : {places, pivot:{under:meanOf('under'), after:meanOf('after')}, light:undefined};
+  });
+  for (;;) {
+    let above = 0, below = 0;
+    for (const {places, pivot} of lanes) for (const {under, after, weight} of places) {
+      above += weight * (after - pivot.after) * (under - pivot.under);
+      below += weight * (under - pivot.under) ** 2;
+    }
+    const share = within(above / below), cover = 1 - share;
+    const lights = lanes.map(({pivot, light}) => light ?? (pivot.after - share * pivot.under) / cover);
+    const beyond = lights.findIndex(light => !(light >= 0 && light <= 1));
+    if (beyond < 0) return {opacity:cover, light:lights};
+    const light = lights[beyond] > 1 ? 1 : 0;
+    lanes[beyond] = {...lanes[beyond], pivot:{under:light, after:light}, light};
+  }
+}
+/** Tells that a group is laid over the stage as it is: what is in it looks as if it was drawn there. */
+const isBare = ({blurRadius, colorMatrix, glow, maskRect}) => !(blurRadius > 0) && glow === undefined && maskRect === undefined &&
+  (colorMatrix === undefined || colorMatrix.every((value, i) => value === (i % 6 === 0 ? 1 : 0)));
 /** The opacity and the two tints with which a picture of this mean colour looks over a ground as one that is half there does in a page. */
 function fadedOver(codes, opacity, ground) {
   const under = ground.map(toLight), own = codes.map(toLight), after = codes.map((code, i) => toLight(code * opacity + ground[i] * (1 - opacity)));
@@ -56,6 +90,8 @@ const LEAST = 1 / 1024, WIDE = 1 / 64, FAINT = 1 / 4096;
 const AGAIN = 32;
 // How many of what erases from groups are looked at in a frame, for what they erase from.
 const ERASERS = 64;
+// In how many places in a row and in a column it is looked at what is under a wide fill in a group.
+const LOOKS = 6;
 // How far a code of a smaller fill may be from that of a page, and how many of a frame get two draws where one is further.
 const FAR = .08, FEW = 48;
 // What two draws of shapes may take of the packet of a frame: this much of any, and more of one that has room up to here.
@@ -311,21 +347,23 @@ function fadingOf({commands, materials, regions, pages, geometries, width, heigh
 }
 
 const pages = new WeakMap();
-let opacities;
+let opacities, greys;
 /** The dots of a page of pictures, each with its opacity for linear light. */
 function soften(dots) {
   // One of sixteen greys for the mean of the three codes, and all the opacities for each.
   opacities ??= Uint8Array.from({length:4096}, (_, i) => Math.round(255 * opacityInLight((i >> 8) / 15, (i & 255) / 255)));
-  const words = new Uint32Array(dots.buffer, dots.byteOffset, dots.length / 4), isSoft = word => word >>> 24 > 0 && word >>> 24 < 255;
+  greys ??= Uint16Array.from({length:766}, (_, sum) => Math.floor((sum + 25) / 51) << 8);
+  // As signed words the clear and the solid dots are one range around zero. Two comparisons tell them where scripts are
+  // not compiled, and most dots of a picture are of these.
+  const words = new Int32Array(dots.buffer, dots.byteOffset, dots.length / 4), {length} = words;
   // A large picture without a soft dot here and there has none, or a few at its edges.
-  const step = words.length > 65536 ? 61 : 1;
+  const step = length > 65536 ? 61 : 1;
   let first = 0;
-  while (first < words.length && !isSoft(words[first])) first += step;
-  if (first < words.length) for (let i = 0; i < words.length; i++) {
-    const word = words[i], alpha = word >>> 24;
-    if (alpha === 0 || alpha === 255) continue;
-    const at = 4 * i, grey = Math.floor((dots[at] + dots[at + 1] + dots[at + 2] + 25) / 51);
-    dots[at + 3] = opacities[grey << 8 | alpha];
+  while (first < length && words[first] >= -0x1000000 && words[first] < 0x1000000) first += step;
+  if (first < length) for (let i = step === 1 ? first : 0; i < length; i++) {
+    const word = words[i];
+    if (word >= -0x1000000 && word < 0x1000000) continue;
+    dots[4 * i + 3] = opacities[greys[(word & 255) + (word >> 8 & 255) + (word >> 16 & 255)] | word >>> 24];
   }
   return dots;
 }
@@ -355,7 +393,8 @@ export function wingBlend(hasTints, erases = false) {
   const settled = new WeakMap(), small = new WeakMap();
   // The meshes of pictures that are half there at their corners, each as it was made last.
   const faded = new WeakMap();
-  let given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0, fading = new Map();
+  let given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0, inside = 0;
+  let fading = new Map();
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
     let kept = made.get(command);
@@ -479,6 +518,7 @@ export function wingBlend(hasTints, erases = false) {
   /** The place under a draw whose look depends on the ground that it has there. */
   function placeOf(frame, command) {
     const {kind, opacity, fillAlpha, matrix, clips, geometryIndex, regionIndex, materialIndex} = command;
+    if (kind === 'barrier') inside += depthOf(command);
     if (opacity === 0) return undefined;
     const blend = kind === 'barrier' ? undefined : frame.materials[materialIndex].blend;
     if (blend === 'erase') return erases && ++erasers <= ERASERS ?
@@ -494,7 +534,8 @@ export function wingBlend(hasTints, erases = false) {
       // Not all of them are looked at in one frame.
       small.set(command, {ground:small.get(command)?.ground, next:serial + AGAIN + (turn = (turn + 5) % AGAIN)});
     }
-    if (kind === 'rect') return opacity * fillAlpha > 0 && opacity * fillAlpha < 1 ? command : undefined;
+    if (kind === 'rect') return !(opacity * fillAlpha > 0 && opacity * fillAlpha < 1) ? undefined :
+      inside > 0 && shareOf(frame, matrix, rect) >= WIDE ? {kind, matrix, clips, rect, grid:LOOKS} : command;
     const {source, builtin} = frame.pages[frame.regions[regionIndex].pageIndex], place = {kind:'rect', matrix, clips, rect};
     if (builtin !== 'solid-white') return (opacity < 1 || kind === 'mesh' && isFaded(frame.geometries[geometryIndex])) && isImageData2D(source) ? place : undefined;
     const {most, isSoft} = lit(frame.geometries[geometryIndex]);
@@ -504,7 +545,9 @@ export function wingBlend(hasTints, erases = false) {
     if (frame === last) return result;
     last = frame;
     const picker = pickerOf(frame), alone = erases && frame.outputAlpha !== 'opaque' ? erasedFrom(frame.commands, frame.materials) : 0;
-    let {commands, geometries} = frame, groups = 0;
+    // Whether each group that is open is laid over the stage as it is.
+    const groups = [];
+    let {commands, geometries} = frame;
     // The brightest ground under the draws of each shape that covers no place twice.
     const brightest = new Map();
     for (const command of frame.commands) {
@@ -519,7 +562,8 @@ export function wingBlend(hasTints, erases = false) {
         if (commands === frame.commands) commands = [...commands];
         commands[i] = fadedGroup(command, underOf(command));
       }
-      if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
+      if (reason === 'effect-enter') groups.push(isBare(command.effect));
+      else if (reason === 'effect-exit') groups.pop();
       if (kind === 'barrier' || opacity === 0 || frame.materials[materialIndex].blend !== 'normal') return;
       const ground = underOf(command);
       let next = command;
@@ -528,8 +572,11 @@ export function wingBlend(hasTints, erases = false) {
         if (opacity * fillAlpha === 0 || opacity * fillAlpha === 1) return;
         const codes = [fillColor >>> 16, fillColor >>> 8 & 255, fillColor & 255].map(code => code / 255);
         next = again(command, undefined, ground, (under, isEven) => {
-          const over = isEven ? overGround(codes, opacity * fillAlpha, under) : {opacity:opacityInLight(meanOf(codes), opacity * fillAlpha, under && meanOf(under))};
-          return {opacity:over.opacity, fillAlpha:1, ...(isEven && {fillColor:over.light.reduce((sum, light) => sum << 8 | Math.round(255 * toCode(light)), 0)})};
+          // A blur, a glow, a mask or other colours make something else of a group than what its draws were fitted to.
+          const part = opacity * fillAlpha, isFitted = groups.length > 0 && groups.every(Boolean) && ground?.all.length > 1;
+          const over = isEven ? overGround(codes, part, under) : isFitted ? overAll(codes, part, ground.all) :
+            {opacity:opacityInLight(meanOf(codes), part, under && meanOf(under))};
+          return {opacity:over.opacity, fillAlpha:1, ...(over.light && {fillColor:over.light.reduce((sum, light) => sum << 8 | Math.round(255 * toCode(light)), 0)})};
         }, (made, under, isEven) => isEven ? undefined : partsFill([{codes, opacity:opacity * fillAlpha}]));
       } else {
         const {packed, pageIndex} = frame.regions[regionIndex], {source, builtin} = frame.pages[pageIndex];
@@ -563,7 +610,7 @@ export function wingBlend(hasTints, erases = false) {
         }
       }
       if (next === command) return;
-      if (groups === 0 && i >= alone) picker.look(next);
+      if (groups.length === 0 && i >= alone) picker.look(next);
       if (commands === frame.commands) commands = [...commands];
       commands[i] = next;
     });
@@ -578,7 +625,7 @@ export function wingBlend(hasTints, erases = false) {
       serial++;
       fading = fadingOf(frame);
     }
-    erasers = 0;
+    erasers = inside = 0;
     const isLooked = isNew && (frame.outputAlpha === 'opaque' || erases && frame.materials.some(({blend}) => blend === 'erase'));
     const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases) : undefined;
     const underOf = command => {

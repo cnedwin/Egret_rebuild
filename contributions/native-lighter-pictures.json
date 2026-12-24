@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/native-lighter-pictures.json",
+      "originRole": "First-party bilingual changelog entry for the pictures of a 2D game in a native player. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -574,7 +574,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`。剪出来的边是硬的，用一圈边框盖住 |
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里不能用 |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上 |
 | `CustomFilter` | 没有对应的：用图片或序列帧重做效果，并写进记录 |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 

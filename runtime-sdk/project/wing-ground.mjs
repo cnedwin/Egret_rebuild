@@ -269,6 +269,11 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
     look(left + .5 * wide, top + .5 * tall);
     if (Math.max(wide, tall) > size / 2) for (const [x, y] of AROUND) look(left + x * wide, top + y * tall);
   }
+  /** A place in each square of a grid over a box, no two of them above or beside each other, so that no stripes are missed. */
+  const gridOf = ({left, right, top, bottom}, count) => Array.from({length:count * count}, (_, i) => {
+    const column = i % count, row = Math.floor(i / count);
+    return [left + (column + (row + .5) / count) / count * (right - left), top + (row + (column + .5) / count) / count * (bottom - top)];
+  });
   return {
     /** Tells of the group of an effect that begins or ends. */
     pass({reason, effect}) {
@@ -301,22 +306,24 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
     },
     /**
      * The colour under a draw, at its middle and around it, or at some corners of a mesh, and how far it differs between
-     * these places: `{codes, spread, inside}`. In a group it is what was drawn there before, with what is under the group
-     * where that shows through, and `inside` is the part of it that is in the group.
+     * these places: `{codes, spread, all, inside}`, with what is at each of them in `all`. In a group it is what was drawn
+     * there before, with what is under the group where that shows through, and `inside` is the part of it that is in the
+     * group. `grid` tells for how many places in a row and a column of what is large.
      */
-    under({kind, matrix, rect, clips, geometryIndex}) {
-      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0];
-      let count = 0, inside = 1;
+    under({kind, matrix, rect, clips, geometryIndex, grid}) {
+      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], all = [];
+      let inside = 1;
       function look(x, y) {
-        const {all, own} = shownAt(x, y), through = 1 - all[3];
+        const {all:shown, own} = shownAt(x, y), through = 1 - shown[3], codes = [0, 0, 0];
         if (group !== STAGE && own[3] < inside) inside = own[3];
         for (let i = 0; i < 3; i++) {
-          const mixed = all[i] + through * clear[i], code = mixed > 1 ? 1 : mixed;
+          const mixed = shown[i] + through * clear[i], code = mixed > 1 ? 1 : mixed;
+          codes[i] = code;
           sum[i] += code;
           if (code < low[i]) low[i] = code;
           if (code > high[i]) high[i] = code;
         }
-        count++;
+        all.push(codes);
       }
       if (kind === 'mesh') {
         const {positions, vertexCount} = geometries[geometryIndex], {a, b, c, d, tx, ty} = matrix, step = Math.ceil(vertexCount / 8);
@@ -324,8 +331,9 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
         const near = (value, size) => Math.max(0, Math.min(size - .5, value));
         for (let i = 0; i < 2 * vertexCount; i += 2 * step)
           look(near(a * positions[i] + c * positions[i + 1] + tx, width), near(b * positions[i] + d * positions[i + 1] + ty, height));
-      } else lookAround(seenOf(matrix, rect, clips), look);
-      return {codes:sum.map(value => value / count), spread:Math.max(...high.map((value, i) => value - low[i])), inside};
+      } else if (grid) for (const [x, y] of gridOf(seenOf(matrix, rect, clips), grid)) look(x, y);
+      else lookAround(seenOf(matrix, rect, clips), look);
+      return {codes:sum.map(value => value / all.length), spread:Math.max(...high.map((value, i) => value - low[i])), all, inside};
     },
     /**
      * What a draw erases from: the colour that its group has there, how much that covers where it covers most, and the mean

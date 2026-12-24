@@ -659,7 +659,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #endif
     bridge[@"networkWake"] = ^{ [owner queueNetworkDrain]; };
     bridge[@"networkClose"] = ^{ GameHost *host=owner;if(host){[host->_network close];host->_network=nil;} };
-    bridge[@"textEditorVersion"] = bridge[@"textEditorPasswordVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_editor ? 1 : 0; };
+    bridge[@"textEditorVersion"] = bridge[@"textEditorPasswordVersion"] = bridge[@"textEditorValueVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_editor ? 1 : 0; };
     bridge[@"editorWake"] = ^{ [owner queueEditorDrain]; };
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };

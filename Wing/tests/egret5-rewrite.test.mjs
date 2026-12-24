@@ -136,7 +136,8 @@ export default async player => {
     [read, write, run, asked],
     ['read', 'write', 'run', 'fetch'].map(name => name + ' ERR_ACCESS_DENIED')
   );
-  assert.equal(environment, 'environment ');
+  // Windows gives these to every program. Nothing of Wing's own goes along.
+  assert.equal(environment, 'environment ' + (process.platform === 'win32' ? 'HOMEDRIVE,HOMEPATH,PATH' : ''));
 
   // What stops a file is told in its words, and one that ends its own process does not hang the comparison.
   put(dir, {
@@ -541,7 +542,16 @@ test('the window stays with the import it shows, and a check answers for the fol
   await settled((await begin({ source: boat })).id, one => one.progress?.pictures === 2);
   const { page, id, view, errors } = await openWindow(t, app);
   await view('running').waitFor();
+  // The answer to the press comes after the window heard that the import stopped, and is older than that.
+  await page.route('**/api/egret5/imports/*/stop', async route => {
+    const response = await route.fetch();
+    await view('stopped').waitFor();
+    await route.fulfill({ response });
+  });
+  const pressed = page.waitForResponse('**/api/egret5/imports/*/stop');
   await id('egret5-stop').click();
+  await (await pressed).finished();
+  await page.waitForTimeout(100);
   await view('stopped').waitFor();
   assert.match(await id('egret5-says').innerText(), /停在“看原来的游戏”，做好的部分都留着，可以接着做/);
 

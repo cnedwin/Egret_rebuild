@@ -301,7 +301,7 @@ export async function runMigrate(tools, command, args, { cwd, signal, onLine = (
     else signal?.addEventListener('abort', stop, { once: true });
     child.stdout.setEncoding('utf8').on('data', text => (out += text));
     child.stderr.setEncoding('utf8').on('data', text => {
-      const lines = (last + text).split('\n');
+      const lines = (last + text).split(/\r?\n/);
       last = lines.pop();
       for (const line of lines) {
         told = (told + line + '\n').slice(-6000);
@@ -342,7 +342,7 @@ export async function runMigrate(tools, command, args, { cwd, signal, onLine = (
 
 /** What a program that broke off wrote last. Node puts the error above the lines that tell where it came from. */
 function lastWords(text) {
-  const lines = text.trim().split('\n');
+  const lines = text.trim().split(/\r?\n/);
   return lines.findLast(line => /^\w*Error(?: \[\w+\])?: ./.test(line)) ?? lines.slice(-3).join(' ');
 }
 

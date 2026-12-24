@@ -123,6 +123,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         registered.put("egret.waitForBack", (json, reply) -> back.waitForBack(reply));
         registered.put("egret.editText", (json, reply) -> controls.openEditor(json, reply));
+        registered.put("egret.setEditorText", (json, reply) -> controls.writeEditor(json, reply));
         registered.put("egret.music.describe", (json, reply) -> music.describe(project, json, reply));
         registered.put("egret.music.once", (json, reply) -> music.once(project, json, reply));
         registered.put("egret.music.volume", music::volume);
