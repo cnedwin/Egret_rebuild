@@ -52,7 +52,7 @@ test('the compatibility catalog and all enabled first-level web bindings agree i
       actual.push(symbol);
     }
   }
-  assert.equal(actual.length, 160);
+  assert.equal(actual.length, 161);
   assert.deepEqual(declared.toSorted(), actual.sort());
 });
 

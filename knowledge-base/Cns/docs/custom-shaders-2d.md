@@ -74,7 +74,15 @@ enemy.setShaderParameter('progress', 0.4);
 
 `new CustomFilter(vertexSource, fragmentSource, uniforms)` 接受白鹭 5 的源码：`precision`、`varying`、`texture2D`、`gl_FragColor`、`vTextureCoord`、`uSampler`、`vColor` 和 `uTextureSize`。顶点源码可以是空字符串；会移动顶点的顶点源码会被拒绝，提示信息说明怎样改用 `customVertex`。
 
-`uniforms` 就是你传入的那个对象。每一帧都读取它的值，里层的字段也一样，所以对 `filter.uniforms.center` 做缓动照常有效。没有值或值不合格的参数按 0 处理。语言说明列出了[哪些写法搬不过来](shader-language-2d.md)。
+`uniforms` 就是你传入的那个对象。每一帧都读取它的值，里层的字段也一样，所以对 `filter.uniforms.center` 做缓动照常有效。没有值或值不合格的参数按 0 处理。
+
+源码看到的内容与白鹭 5 相同：
+
+- 单独一张位图、只有一个滤镜、没有 `padding` 时，边画边上色。这时 `vTextureCoord` 按整张图计算，向下为正，`uTextureSize` 是整张图的大小。对象只显示图集的一块时，0 到 1 指的是整张图集，不是这一块。拼图工具用 `createTextureView` 做出的图算作独立的一张。
+- 其他情况（容器、形状、多个滤镜或有 `padding`）先画成一张图。`vTextureCoord` 在这张图上从 0 到 1，向上为正。
+- 越过边缘时，沿用最边上的像素。两个像素之间按存储的颜色值混合，不按光照混合。材质写了 `filter: 'nearest'` 时保留清晰的像素块。
+
+单独的文字和网格，按自己的图从 0 到 1 计算。语言说明列出了[哪些写法搬不过来](shader-language-2d.md)。
 
 ## 限制
 

@@ -19,6 +19,10 @@ import { keysUnder, readResources } from './resources.mjs';
 import { describeStage, outline } from './scene-page.mjs';
 import { readSkin } from './skins.mjs';
 import { readSources } from './sources.mjs';
+import { combineShaders } from '../shaders/convert.mjs';
+import { gatherShaders } from '../shaders/evidence.mjs';
+import { pictureShaders, tellShaders, watchPace, watchShaders } from '../shaders/evidence-page.mjs';
+import { shaderNotes } from '../shaders/verdict.mjs';
 
 const NOT_SKINS = /^(?:bin-debug|bin-release|libs|node_modules|template|scripts)\//;
 export const SOUND = /\.(?:mp3|ogg|wav|m4a|aac|webm)$/i;
@@ -241,7 +245,7 @@ export function nameSounds(owner, resources) {
 const plural = (number, one, many = one + 's') => `${number} ${number === 1 ? one : many}`;
 
 /** What a person or an agent reads first in the folder, in English or in Chinese. */
-export function readme(ledger, chinese = false) {
+export function readme(ledger, chinese = false, shaders = []) {
   const { migrate, engine, page, modules, units, skins, resources, drawn, missing, outside, stops, play } = ledger,
     say = (english, words) => (chinese ? words : english),
     all = units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file }))),
@@ -301,6 +305,13 @@ export function readme(ledger, chinese = false) {
       '| `skins.json` | 每份皮肤的结构树：位置、状态、绑定和动画 |'
     )
   );
+  if (shaders.length)
+    lines.push(
+      say(
+        '| `shaders.json` | Every shader of the game with its source, its numbers and how they moved. `shaders/` holds the picture that each was given |',
+        '| `shaders.json` | 游戏自己的每个着色器：源码、参数和参数的变化。`shaders/` 里是交给它们处理的图 |'
+      )
+    );
   if (play)
     lines.push(
       say(
@@ -380,6 +391,14 @@ export function readme(ledger, chinese = false) {
       (play.unanswered ?? []).map(address => `- ${address}`)
     );
   }
+  section(
+    say('Shaders of its own', '自定义着色器'),
+    say(
+      'Each `egret.CustomFilter` with what becomes of it. `rewrite` writes it to `src/shaders/`; `shaders.json` holds its source, its numbers and how they moved.',
+      '每个 `egret.CustomFilter` 和它的转换结论。`rewrite` 会把它写进 `src/shaders/`；`shaders.json` 里有源码、参数和参数的变化。'
+    ),
+    shaders.flatMap(one => shaderNotes(one, say))
+  );
   section(
     say('Nothing calls these', '没有代码用到的'),
     say(
@@ -485,7 +504,8 @@ export function settingsOf(written, ran = {}) {
 async function playOnce(browser, { run, name, storage }, { options, several, out, start, keys, words, ...shared }) {
   const milliseconds = (options.seconds ?? 300) * 1000,
     counted = [],
-    scenes = [];
+    scenes = [],
+    shaders = [];
   const count = page => page.coverage.startJSCoverage({ resetOnNavigation: false });
   const side = await openSide(browser, 'old', {
     ...{ ...shared, classic: true, view: viewOf(options.view, start), density: options.density ?? 1 },
@@ -493,14 +513,24 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
     ...{ out: path.join(out, 'pictures'), prefix: '' },
     // `level` may have a picture `2-start`, and `level-2` one called `start`.
     fileOf: label => shared.fileOf(several ? `${name}: ${label}` : label),
-    before: async page => (await preparePage(page), await count(page))
+    before: async page => (await preparePage(page), await page.addInitScript(watchShaders), await count(page))
   });
   const sounds = listenTo(side),
     { shot, reload } = side;
+  /** What each page saw of shaders, with the pictures that they were given. */
+  let pictures = [];
+  const takeShaders = async () => pictures.push(...((await side.page.evaluate(pictureShaders).catch(() => [])) ?? [])),
+    keepShaders = async () => {
+      await takeShaders();
+      const told = (await side.page.evaluate(tellShaders).catch(() => [])) ?? [];
+      if (told.length) shaders.push({ ...(several && { steps: name }), told, pictures });
+      pictures = [];
+    };
   const stopCount = async () => counted.push(...(await side.page.coverage.stopJSCoverage().catch(() => [])));
   // Loading the page anew forgets what ran in it, so the browser is asked before.
   side.reload = async to => {
     await stopCount();
+    await keepShaders();
     await count(side.page);
     await reload(to);
   };
@@ -526,6 +556,7 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
       scene.shows = [...worn];
     }
     scenes.push(scene);
+    await takeShaders();
     for (const frames of LATER) await side.step(frames);
   };
   await playSide(
@@ -542,6 +573,12 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
     milliseconds
   );
   await stopCount();
+  await keepShaders();
+  // Whether a number moves by the frame or by the time shows once frames take longer. The game is over by now.
+  if (shaders.at(-1)?.told.some(one => one.samples.length > 1)) {
+    const longer = await side.page.evaluate(watchPace).catch(() => []);
+    for (const [index, { samples }] of longer.entries()) shaders.at(-1).told[index].pace = samples;
+  }
   const settings = await side.page.evaluate(pageSettings).catch(() => ({}));
   const { failures, frames, egret } = side,
     errors = [...side.errors.values()],
@@ -550,7 +587,7 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
     drawn = await side.page.evaluate(drawnPictures, words).catch(() => []);
   await side.close();
   return {
-    ...{ scenes, counted, frames, errors, unanswered, drawn, settings, engine: egret },
+    ...{ shaders, scenes, counted, frames, errors, unanswered, drawn, settings, engine: egret },
     sounds: sounds.map(one => ({ ...(several && { steps: name }), ...one })),
     failures: failures.map(one => (several ? `${name}: ${one}` : one))
   };
@@ -576,7 +613,7 @@ async function play(options, steps, shared) {
         query: queryOf(options, one.query)
       }).catch(({ message }) => ({
         // As when a page never finishes loading. What the others saw and what was read stay.
-        ...{ scenes: [], sounds: [], counted: [], drawn: [], errors: [], unanswered: [], frames: 0 },
+        ...{ scenes: [], sounds: [], counted: [], drawn: [], shaders: [], errors: [], unanswered: [], frames: 0 },
         failures: [`${one.name}: ${message.split('\n')[0]}`]
       }));
     });
@@ -587,7 +624,7 @@ async function play(options, steps, shared) {
   const all = name => played.flatMap(one => one[name]),
     drawn = new Map(all('drawn').map(one => [one.name, one]));
   return {
-    ...{ scenes: all('scenes'), sounds: all('sounds'), counted: all('counted') },
+    ...{ scenes: all('scenes'), sounds: all('sounds'), counted: all('counted'), shaders: all('shaders') },
     drawn: [...drawn.values()].map(({ name, width, height, png }) => {
       const file = `drawn/${fileOf(name)}.png`;
       fs.mkdirSync(path.join(shared.out, 'drawn'), { recursive: true });
@@ -672,7 +709,7 @@ async function studyInto(out, options) {
   const found =
     project.kind === 'project'
       ? readSources({ compiler, project, entry: page['entry-class'], resources: items, parts, skins })
-      : { units: [], outside: [], uses: new Map(), problems: [] };
+      : { units: [], outside: [], uses: new Map(), problems: [], shaders: [] };
   const { themes, problems: unread } = readThemes(owner);
   linkSkins(found.units, skins, themes);
   const pictures = [...items.values()].filter(one => one.type === 'image').map(one => one.name),
@@ -763,11 +800,23 @@ async function studyInto(out, options) {
     fs.mkdirSync(path.dirname(path.join(out, name)), { recursive: true });
     fs.writeFileSync(path.join(out, name), text);
   };
+  const shaders = combineShaders(found.shaders, gatherShaders(seen?.shaders ?? [])).map(({ png, ...one }) => {
+    if (!png) return one;
+    const picture = `shaders/${one.name}.png`;
+    write(picture, Buffer.from(png, 'base64'));
+    return { ...one, picture };
+  });
+  ledger.shaders = shaders.map(({ name, status, places }) => ({
+    ...{ name, status },
+    at: places.map(one => `${one.file}:${one.line}`)
+  }));
+  if (shaders.length)
+    write('shaders.json', json({ schemaVersion: 1, frameRate: Number(ledger.page['frame-rate']) || 30, shaders }));
   write('ledger.json', json(ledger));
   write('design/ledger.json', json(blankLedger(found.units)));
   write('skins.json', json(skins.map(({ worn, ...one }) => one)));
-  write('README.md', readme(ledger));
-  write('README.zh-CN.md', readme(ledger, true));
+  write('README.md', readme(ledger, false, shaders));
+  write('README.zh-CN.md', readme(ledger, true, shaders));
   const all = found.units.flatMap(unit => unit.does);
   return {
     ...{ status: stops.length ? 'incomplete' : 'studied', out, stops, notes: built.notes },
@@ -779,6 +828,7 @@ async function studyInto(out, options) {
       ...{ pictures: seen.scenes.length, drawn: drawn.length },
       failures: seen.failures
     }),
+    ...(shaders.length && { shaders: shaders.map(({ name, status }) => ({ name, status })) }),
     ...{ skins: skins.length, resources: resources.length, outside: found.outside.map(one => one.name) },
     ...{ problems: ledger.problems, seconds: Math.round((Date.now() - began) / 100) / 10 }
   };

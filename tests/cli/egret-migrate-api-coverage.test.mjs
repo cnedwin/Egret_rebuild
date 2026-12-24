@@ -62,7 +62,7 @@ function inspectSource(t, source) {
 test('gap-report resolves direct and indexed namespace accesses through comments, parentheses and template expressions', t => {
   const lines = [
     'const geo = (egret /* type */) . Geolocation;',
-    'const shader = ((egret))?.["CustomFilter"];',
+    'const shader = ((egret))?.["DeviceOrientation"];',
     'const msg = `egret.Motion ${{ key: `video: ${egret?.Video}` }.key}`;',
     "const login = wx /* bridge */ ['login'];",
     "const text = eui[`Label`]; RES?.getRes('font');",
@@ -74,7 +74,7 @@ test('gap-report resolves direct and indexed namespace accesses through comments
   assert.deepEqual(report.supportedApisUsed, ['RES.getRes', 'egret.Shape', 'eui.Label']);
   assert.deepEqual(
     report.issues.api.map(({ symbol, line, column }) => [symbol, line, column]),
-    ['egret.Geolocation', 'egret.CustomFilter', 'egret.Video', 'wx.login'].map((name, i) => [
+    ['egret.Geolocation', 'egret.DeviceOrientation', 'egret.Video', 'wx.login'].map((name, i) => [
       name,
       i + 1,
       lines[i].lastIndexOf(name.split('.')[0]) + 1
@@ -91,7 +91,7 @@ test('gap-report skips inert text, regex literals and unrelated properties while
   const rows = [
     'const str = "🚀 egret.Video"; /* 🧪 */ egret.Motion;',
     'const pattern = /[a/]egret.Video\\/wx.login/i; const n = points / egret.Video / size;',
-    'const tpl = `egret.CustomFilter \\${egret.Video}`; // egret.Video',
+    'const tpl = `egret.DeviceOrientation \\${egret.Video}`; // egret.Video',
     'state.egret.Video; state?.wx.login(); 项目egret.Video; $egret.Video; read(egret).Video;',
     '/* egret.Geolocation */ egret.DeviceOrientation;'
   ];
@@ -190,7 +190,7 @@ test('gap-report follows a wrapped namespace cast and literal global keys withou
     [
       '(egret as any).Video; read(egret as any).Video;',
       'globalThis["egret"].Video; state["egret"].Video;',
-      "window?.['egret']?.['CustomFilter']; state.globalThis['egret'].Video;"
+      "window?.['egret']?.['DeviceOrientation']; state.globalThis['egret'].Video;"
     ].join('\n')
   );
   assert.deepEqual(
@@ -198,7 +198,7 @@ test('gap-report follows a wrapped namespace cast and literal global keys withou
     [
       [1, 'egret.Video'],
       [2, 'egret.Video'],
-      [3, 'egret.CustomFilter']
+      [3, 'egret.DeviceOrientation']
     ]
   );
 });

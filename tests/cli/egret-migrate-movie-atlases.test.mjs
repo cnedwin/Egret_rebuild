@@ -7,6 +7,8 @@ import path from 'node:path';
 import { PNG } from 'pngjs';
 import { convertProject } from '../../tools/egret-migrate/convert.mjs';
 import { rebuildProject } from '../../tools/egret-migrate/rebuild.mjs';
+import { largestPicture } from '../../tools/egret-migrate/compat/versions.mjs';
+import { sliceMovieAtlas } from '../../tools/egret-migrate/movie-atlases.mjs';
 
 test('a large movie atlas preserves all RGBA bytes, cross-page regions, source keys and rebuild settings', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-movie-atlas-'));
@@ -85,4 +87,14 @@ test('a large movie atlas preserves all RGBA bytes, cross-page regions, source k
   assert.deepEqual(reconstructed, pixels);
   const rebuilt = await rebuildProject({ source: out, out: path.join(temp, 'rebuilt'), esbuild });
   assert.deepEqual(rebuilt.resourceTransforms, report.resourceTransforms);
+});
+
+test('the largest picture is that of the target engine', () => {
+  assert.deepEqual(
+    ['7.2.6', '7.4.0', '7.4.9', '7.5.0', '7.5.0-rc.1', '7.10.2', '8.0.0'].map(largestPicture),
+    [4194304, 4194304, 4194304, 16777216, 16777216, 16777216, 16777216]
+  );
+  const image = PNG.sync.write(new PNG({ width: 2049, height: 2048 }));
+  assert.equal(sliceMovieAtlas(image, 'pages', '7.4.0').tiles.length > 1, true);
+  assert.equal(sliceMovieAtlas(image, 'pages', '7.5.0'), undefined);
 });

@@ -139,7 +139,7 @@ test('API review follows selected scripts and can stop conversion before compila
   const { folder, write } = oldProject(t);
   write('engine.mjs', '/*! Egret engine 7.2.4 */\nexport {};');
   write('src/Main.ts', 'class Main extends egret.Sprite { start() { new egret["Video"](); wx.login(); } }');
-  write('src/Unused.ts', 'new egret.CustomFilter();');
+  write('src/Unused.ts', 'new egret.DeviceOrientation();');
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-strict-'));
   t.after(() => fs.rmSync(target, { recursive: true, force: true }));
   const out = path.join(target, 'new');
@@ -396,7 +396,7 @@ test('semantic strict review follows the selected program through rebuilds and u
     'src/Main.ts',
     'class Main extends api.Sprite { run(egret:any){ egret.Fake; new api.Video(); api.Event.REMOVED; } }'
   );
-  write('src/Unused.ts', 'new egret.CustomFilter();');
+  write('src/Unused.ts', 'new egret.DeviceOrientation();');
   const review = inspectRoutes(folder, { typescript }).routes.web.apiReview;
   assert.deepEqual(
     review.issues.map(x => x.symbol),
@@ -410,7 +410,7 @@ test('semantic strict review follows the selected program through rebuilds and u
   const gap = runGapReport({ source: folder, typescript });
   assert.deepEqual(
     gap.issues.api.map(x => x.symbol),
-    ['egret.Video', 'egret.CustomFilter']
+    ['egret.Video', 'egret.DeviceOrientation']
   );
   const out = path.join(target, 'new');
   let calls = 0;

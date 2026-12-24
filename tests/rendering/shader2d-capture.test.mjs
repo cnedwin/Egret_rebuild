@@ -23,6 +23,19 @@ engine.assets.register(type, {
   load: async () => egret.createTexture(pixels(8, 8)),
   dispose: value => value.dispose()
 });
+const views = egret.createAssetType('shader2d-capture-view', egret.isTexture);
+engine.assets.register(views, {
+  load: async () =>
+    egret.createTextureView(pixels(8, 8), {
+      packed: { x: 2, y: 2, width: 4, height: 4 },
+      logicalWidth: 4,
+      logicalHeight: 4,
+      trimX: 0,
+      trimY: 0,
+      quarterTurn: 0
+    }),
+  dispose: value => value.dispose()
+});
 const lease = scope.use(await engine.assets.acquire(egret.createAssetRef(type, 'one'), { signal: scope.signal }));
 const bitmap = (x = 0, y = 0) => {
   const node = new egret.Bitmap(lease);
@@ -311,6 +324,45 @@ test(
     parent.removeChild(second);
     frame = capture();
     assert.equal(frame.shaders[0].drawing, 'direct');
+  })
+);
+
+test(
+  'a CustomFilter drawn straight counts over the whole image, as Egret 5 did, and reads its stored codes smoothly',
+  scene(async stage => {
+    const filter = new CustomFilter('', legacy, { power: 1, center: { x: 0, y: 0 } }),
+      node = bitmap(),
+      other = bitmap(20, 0),
+      materialOf = (frame, i) => frame.materials[draws(frame)[i].materialIndex];
+    await filter.ready;
+    node.sourceRect = { x: 2, y: 4, width: 4, height: 2 };
+    node.filters = [filter];
+    stage.addChild(node);
+    stage.addChild(other);
+    let frame = capture();
+    const { samplingDomain, filter: read, addressU, mipmapFilter } = materialOf(frame, 0);
+    assert.deepEqual([samplingDomain, read, addressU, mipmapFilter], ['page', 'linear-srgb', 'clamp-to-edge', 'none']);
+    assert.deepEqual(frame.regions[draws(frame)[0].regionIndex].packed, { x: 2, y: 4, width: 4, height: 2 });
+    // Its neighbour without a filter is drawn as ever.
+    assert.deepEqual([materialOf(frame, 1).samplingDomain, materialOf(frame, 1).filter], ['region', 'nearest']);
+    // Hard dots that were asked for stay, and so do the colours and the blend of the object.
+    node.sharedMaterial = egret.createSharedMaterial2D({ filter: 'nearest', light: [1, 0.5, 1, 1], blend: 'screen' });
+    frame = capture();
+    const kept = materialOf(frame, 0);
+    assert.deepEqual([kept.samplingDomain, kept.filter, kept.blend, kept.light[1]], ['page', 'nearest', 'screen', 0.5]);
+    // A picture that was packed into a page is a whole one to the game, and counts over itself.
+    const packed = scope.use(
+        await engine.assets.acquire(egret.createAssetRef(views, 'view'), { signal: scope.signal })
+      ),
+      small = new egret.Bitmap(packed);
+    small.filters = [filter];
+    stage.addChild(small);
+    frame = capture();
+    assert.deepEqual([materialOf(frame, 2).samplingDomain, materialOf(frame, 2).filter], ['region', 'linear-srgb']);
+    stage.removeChild(small);
+    // Without the filter the same object has its own material again.
+    node.filters = null;
+    assert.equal(materialOf(capture(), 0).samplingDomain, 'region');
   })
 );
 

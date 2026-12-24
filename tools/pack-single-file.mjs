@@ -25,7 +25,9 @@ export const SINGLE_FILE_ENTRIES = Object.freeze([
   '@egret/engine/play',
   '@egret/engine',
   '@egret/engine/kit',
-  '@egret/engine/web/game'
+  '@egret/engine/web/game',
+  // Custom 2D shaders, and Egret 5's CustomFilter for the games Egret Migrate converts.
+  '@egret/engine/shader2d'
 ]);
 /** The entries of the file for a 3D game: those of the other, and World3D with its WebGL2 renderer and `play3d`. */
 export const SINGLE_FILE_ENTRIES_3D = Object.freeze([
@@ -387,8 +389,8 @@ async function main(args) {
   const files = [['llms.txt', guide.bytes]],
     made = [];
   for (const [base, entries, what, works] of [
-    ['egret2d', [...SINGLE_FILE_ENTRIES, ...extraEntries], 'the 2D engine', 'play'],
-    ['egret3d', [...SINGLE_FILE_ENTRIES_3D, ...extraEntries], 'the 2D and the 3D engine', 'play3d']
+    ['egret2d', [...new Set([...SINGLE_FILE_ENTRIES, ...extraEntries])], 'the 2D engine', 'play'],
+    ['egret3d', [...new Set([...SINGLE_FILE_ENTRIES_3D, ...extraEntries])], 'the 2D and the 3D engine', 'play3d']
   ]) {
     const namespaces = [];
     for (const entry of entries) namespaces.push([entry, await import(pathToFileURL(modules.get(entry)).href)]);

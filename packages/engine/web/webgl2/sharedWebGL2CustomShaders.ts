@@ -272,12 +272,14 @@ vec4 s2d_read(vec2 uv) {
       `    return s2d_shown(${shader.appliesTint ? 'value' : 's2d_colored(value)'});
 }
 vec4 s2d_source(vec2 uv) {
-    bvec2 beside = notEqual(uv, clamp(uv, vec2(0.0), vec2(1.0)));
 ` +
-      // An axis that repeats has no edge.
-      (solid
-        ? '    return any(beside) ? vec4(0.0) : s2d_read(uv);\n'
-        : `    bvec2 ends = equal(samplerPolicy.xy, uvec2(0u));
+      // An axis that repeats has no edge. Past an edge, a source written for Egret 5 reads the last texels.
+      (shader.appliesTint
+        ? '    return s2d_read(uv);\n'
+        : solid
+          ? '    return uv == clamp(uv, vec2(0.0), vec2(1.0)) ? s2d_read(uv) : vec4(0.0);\n'
+          : `    bvec2 beside = notEqual(uv, clamp(uv, vec2(0.0), vec2(1.0)));
+    bvec2 ends = equal(samplerPolicy.xy, uvec2(0u));
     return (beside.x && ends.x) || (beside.y && ends.y) ? vec4(0.0) : s2d_read(uv);
 `) +
       `}
@@ -328,7 +330,12 @@ vec4 s2d_tint() { return vec4(1.0); }
 ` +
       shared(shader, hardware, true) +
       `vec4 s2d_source(vec2 uv) {
-    if (any(notEqual(uv, clamp(uv, vec2(0.0), vec2(1.0))))) { return vec4(0.0); }
+${
+  // Past the edge of the picture, a source written for Egret 5 reads its last texels.
+  shader.appliesTint
+    ? '    vec2 edge = min(0.5 * s2d_pixelSize(), vec2(0.5));\n    uv = clamp(uv, edge, vec2(1.0) - edge);'
+    : '    if (any(notEqual(uv, clamp(uv, vec2(0.0), vec2(1.0))))) { return vec4(0.0); }'
+}
     vec4 box = s2d_rows[5];
     return s2d_seen(s2d_part(S2D_picture, s2d_by(6, uv) - box.xy, box.zw));
 }

@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/egret-migrate/shaders/bench-page.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/bench.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/compiler.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/constants.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/convert.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/evidence-page.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/evidence.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/find.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/judge.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/project.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/shaders/verdict.mjs",
+      "originRole": "First-party migration of the custom shaders of classic games: finding, watching, writing and comparing them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-shaders.test.mjs",
+      "originRole": "First-party controls for the migration of custom shaders, with made-up pictures and page stand-ins. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -47,6 +47,45 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `REVIEW_LEDGER` | `design/ledger.json` of the project is not valid JSON. | Correct the syntax. |
 | `REVIEW_OUTPUT` | The output folder exists already. | Name a new folder. |
 
+## Shaders
+
+`study`, `rewrite`, `review` and `gap-report --typescript` say of every `CustomFilter` whether it goes over by itself, goes over and wants a look, or needs a hand. Each note has the line of the TypeScript, the line of the shader and the next step. What the shader compiler of Egret 7 refuses stands here too, as `SHADER_` before its own code.
+
+| Code | What the tool found | What to do |
+| --- | --- | --- |
+| `SHADER_SOURCE_FROM_RUN` | The source is put together while the game runs. It was taken from there. | Look for another one that the game makes elsewhere, and play there too. |
+| `SHADER_SOURCE_UNKNOWN` | Neither the sources nor the run gave the text of the shader. | Play to where the game uses it: `study --steps <file>`. Or write the text into the sources as a constant. |
+| `SHADER_SOURCE_EMPTY` | The fragment shader is empty, so the original drew nothing with it. | Take the filter away, or find out what the game meant. |
+| `SHADER_INNER_FIELD` | The game writes to a field inside Egret 5, such as `$fragmentSrc`. | Make one filter for each text and change `filters` instead. |
+| `SHADER_VERTEX_DEFAULT` | The vertex shader does what the usual one does, and is left to the engine. | Nothing to do. |
+| `SHADER_VERTEX_MOVES` | The vertex shader moves corners, which a 2D shader of Egret 7 does not do. | Move the place that is read in the fragment shader, or draw with a `Mesh2D` whose corners the game moves. |
+| `SHADER_SECOND_PICTURE` | The shader reads a second picture. The game bound it itself, or the shader read the object's own picture twice. | Write it with `createShader2D` and name the picture under `textures`. |
+| `SHADER_UNIFORM_MISSING` | The shader reads a uniform that the game never gave a value. It was 0. | Check that 0 is meant. |
+| `SHADER_UNIFORM_LIST` | A uniform holds something else than a number or `{ x, y, z, w }`. | Give a number for each name. |
+| `SHADER_TEXTURE_SIZE` | The shader reads `uTextureSize`: the whole atlas for a picture drawn directly, the object for one drawn over an offscreen canvas. | Look at the pictures of `review`, above all when the picture now lies in another atlas. |
+| `SHADER_SCREEN_PLACE` | The shader reads `gl_FragCoord`, so it depends on the size of the canvas. | Use the place on the picture instead, or compare at every size that matters. |
+| `SHADER_SHEET_COORDINATES` | Places are those on the whole atlas, because the object shows a part of one. | `convert` keeps the atlas, and nothing changes. `rewrite` cuts it into pictures, and a place then goes from 0 to 1 over the object: reckon with the scaled coordinates that the note gives. |
+| `SHADER_TWO_WAYS` | The original drew it directly at times and over an offscreen canvas at others. Places differ between the two. | Compare both. |
+| `SHADER_PADDING` | The filter draws beyond its object. | Look at the edges in the pictures. |
+| `SHADER_IN_A_ROW` | The object wears more than one filter. | Keep their order. `convert` takes no `CustomFilter` together with another kind. |
+| `SHADER_UNDER_CACHE` | It lies under `cacheAsBitmap`, so the original drew it only when the cache was made anew. | Decide whether it should move. |
+| `SHADER_WITHOUT_ALPHA` | The shader gives no heed to the opacity of the object. | Nothing, unless the object fades. |
+| `SHADER_LOW_PRECISION` | `lowp` or `mediump` is asked for, and Egret 7 counts more finely. | Look at the pictures when it hides a random pattern. |
+| `SHADER_BY_FRAME` | A number moves by a step in each frame. The new file moves it by the second, as fast as the original was meant to be. | Give `advance…` the seconds of the frame. |
+| `SHADER_MOVES_ITS_OWN_WAY` | The game moves a number with more than a step in every frame: there and back, by a tween, or by the time that passed. | Write those lines again and set `filter.uniforms`. |
+| `SHADER_NOT_SEEN` | The run did not come to where the game draws it. | Add a `--steps` that goes there and run `study` again. |
+| `SHADER_OLD_NOT_DRAWN` | Egret 5 of the original could not draw the shader here. | Read the errors beside it, and run `review` where a graphics card is at hand. |
+| `SHADER_OLD_NO_EFFECT` | The original looks the same with the shader and without, so nothing is proved. | Play to a moment where it shows. |
+| `SHADER_OLD_STOOD_STILL` | The original looks the same at every moment, though its numbers move. | Run `study` longer, or with other steps. |
+| `SHADER_FEW_MOMENTS` | A shader that moves is judged by three moments or more. | Run `study` longer there. |
+| `SHADER_NEW_NOT_DRAWN` | The file of the new project could not be drawn. | Read the errors beside it. |
+| `SHADER_NEW_NO_EFFECT` | The new side looks the same with the shader and without. | Check the names of its uniforms and `filters`. |
+| `SHADER_NEW_STANDS_STILL` | The original moves and the new side does not. A picture in the place of a shader is not the shader. | Use the shader, and call `advance…` in every frame. |
+| `SHADER_PICTURE_DIFFERS` | More than 2 % of the dots differ at some moment. | Lay the two pictures beside each other. The notes of the shader name what may cause it. |
+| `SHADER_SOFTWARE_RENDERER` | The pictures were drawn by software. | Run `review` on a machine with a graphics card before you speak of real devices. |
+| `SHADER_NOT_WORN` | The original wore the shader on the way that was played, and the new game does not. | Set `filters` where the original did. |
+| `SHADER_NUMBERS_STAND_STILL` | The new game wears the shader, and its numbers never move. | Call `advance…` in every frame of the screen. |
+
 ## port: what stops it
 
 These codes are in `details.problems` of `PORT_REFUSED`. Nothing has been written yet, so you can settle them all and run the same command again.
@@ -241,8 +280,9 @@ These errors come from a game that `convert` made. Correct the converted source 
 | `LEGACY_BONES_UNSUPPORTED` | The DragonBones factory got data that was not converted, such as a skeleton that the game downloads itself. Or it was asked for an armature, skin or animation that does not exist. | Use skeletons that were converted with `--auto-bones` or `--bones <json>`, and add the atlas before you build the armature. Or use `port`. |
 | `LEGACY_WEB_EVENT_UNSUPPORTED` | An event was not accepted: its name is empty or too long, there are over 1024 different names, the listener is not a function, a touch event is not a `TouchEvent`, the game itself sent `addedToStage` or `removedFromStage`, or the event is still being sent. | Use fixed names and a new event object each time. Send touch events with `egret.TouchEvent.dispatchTouchEvent`. |
 | `LEGACY_WEB_EVENT_POOL` | `egret.Event.create` got a class that is not an event. Or an event was released twice, released while it was being sent, or used after its release. | Release each event once, after it was sent, and do not keep it. |
-| `LEGACY_FILTER_UNSUPPORTED` | `filters` holds an object that is not a `ColorMatrixFilter`, `BlurFilter`, `GlowFilter` or `DropShadowFilter` of this game. | Use one of these four. A converted game has no `CustomFilter`: write that shader again as a `RenderEffect2D` or `SharedMaterial2D` of Egret 7, or use `port`. |
-| `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` is not an array, or it holds two filters of one kind. An object takes one `ColorMatrixFilter`, one `BlurFilter`, and one `GlowFilter` or `DropShadowFilter`. | Combine colour matrices into one, or put the second filter on a parent container. Or use `port`. |
+| `LEGACY_FILTER_UNSUPPORTED` | `filters` holds an object that is not a `ColorMatrixFilter`, `BlurFilter`, `GlowFilter`, `DropShadowFilter` or `CustomFilter` of this game. | Use one of these five, or use `port`. |
+| `LEGACY_SHADER_UNSUPPORTED` | The game makes a `CustomFilter`, and the player beneath it has none. | In a browser: convert again with Egret 7.5.0 or later. On Android: the player of converted games does not run shaders; take the filter away there. |
+| `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` is not an array, or it holds two filters of one kind. An object takes one `ColorMatrixFilter`, one `BlurFilter`, and one `GlowFilter` or `DropShadowFilter`; or only `CustomFilter`s. | Combine colour matrices into one, or put the second filter on a parent container. Or use `port`. |
 | `LEGACY_FILTER_RADIUS_UNSUPPORTED` | A filter value is out of range. The blur of a `BlurFilter` goes from 0 to 8, that of a glow or shadow from 0 to 16, and a shadow moves by at most 256. | Use a smaller value, or use `port`. |
 | `LEGACY_FILTER_CONFLICT` | The object has `filters`, and the code also set a colour matrix, blur, glow or outline through `renderEffect`. | Use one of the two, or put one of them on a parent container. |
 | `LEGACY_FILTER_CLOSED` | A filter was set on an object that is disposed, or after the game was closed. | Cancel the callback that still changes the object. |

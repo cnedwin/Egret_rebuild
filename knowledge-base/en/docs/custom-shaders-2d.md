@@ -74,7 +74,15 @@ A game drawn on demand goes on drawing while an object that reads `time` is on t
 
 `new CustomFilter(vertexSource, fragmentSource, uniforms)` takes the sources of Egret 5: `precision`, `varying`, `texture2D`, `gl_FragColor`, `vTextureCoord`, `uSampler`, `vColor` and `uTextureSize`. The vertex source may be empty. One that moves corners is refused, with a message that shows the way to `customVertex`.
 
-`uniforms` stays the object you gave. Its values are read for every frame, also fields deep inside, so tweens on `filter.uniforms.center` work as before. A uniform with no value or a wrong one is 0. The language guide lists [what cannot come over](shader-language-2d.md).
+`uniforms` stays the object you gave. Its values are read for every frame, also fields deep inside, so tweens on `filter.uniforms.center` work as before. A uniform with no value or a wrong one is 0.
+
+What the source sees follows Egret 5:
+
+- One bitmap alone, with one filter and no `padding`, is coloured as it is drawn. `vTextureCoord` then counts over the whole image, downwards, and `uTextureSize` is the size of that image. For a piece of an atlas, 0 to 1 is the atlas and not the piece. A `createTextureView`, as packers make, counts as an image of its own.
+- Anything else, a container, a shape, several filters or `padding`, becomes one picture first. `vTextureCoord` runs from 0 to 1 over that picture, upwards.
+- Past an edge the last pixels go on. Between pixels the stored colours are mixed, not light. A material with `filter: 'nearest'` keeps hard dots.
+
+Text and meshes on their own count from 0 to 1 over their own picture. The language guide lists [what cannot come over](shader-language-2d.md).
 
 ## Limits
 

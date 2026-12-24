@@ -23,6 +23,8 @@ import { takeSkeletons } from './skeletons.mjs';
 import { readSkin } from './skins.mjs';
 import { blankLedger, settingsOf } from './study.mjs';
 import { toTables, valueText } from './tables.mjs';
+import { shaderFile } from '../shaders/convert.mjs';
+import { shaderNotes } from '../shaders/verdict.mjs';
 import { createViews } from './views.mjs';
 import { wireSkins } from './wiring.mjs';
 
@@ -688,6 +690,23 @@ async function begin(options, out) {
     ];
   for (const file of filesUnder(path.join(HERE, 'kit')))
     if (!unused.includes(path.basename(file))) write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
+  // The shaders of the original, each in a file of its own.
+  const shaders = [];
+  if (isFile(path.join(study, 'shaders.json'))) {
+    const kept = JSON.parse(readText(path.join(study, 'shaders.json')));
+    for (const one of kept.shaders) {
+      const made = shaderFile(one, { frameRate: frameRate || kept.frameRate, say });
+      if (made) write(made.file, made.text);
+      shaders.push({
+        ...{ name: one.name, status: one.status, at: one.places.map(place => `${place.file}:${place.line}`) },
+        ...(made && { file: made.file, create: made.create, advance: made.advance }),
+        notes: one.notes,
+        lines: shaderNotes(one, say)
+      });
+    }
+  }
+  if (shaders.length)
+    write('design/shaders.json', json({ schemaVersion: 1, shaders: shaders.map(({ lines, ...one }) => one) }));
   write(
     'src/stage.ts',
     [
@@ -1151,6 +1170,7 @@ async function begin(options, out) {
         config: dataFiles.at(-1).path,
         actors,
         libraries,
+        shaders,
         screens,
         left: assets.left,
         problems,
@@ -1172,6 +1192,7 @@ async function begin(options, out) {
     skins: views.files.length,
     controls: views.used.controls.size,
     tables: Object.keys(tables).length,
+    ...(shaders.length && { shaders: shaders.map(({ name, status, file }) => ({ name, status, file })) }),
     actors: actors.map(({ id, notes }) => ({ id, notes })),
     modules: { kept, anew: anew.map(one => one.file + '.ts') },
     libraries,
