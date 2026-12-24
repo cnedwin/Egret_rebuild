@@ -327,10 +327,10 @@ test('a frame that is too large for the packet with a colour at every corner has
     }
     shows = game;
   };
-  await using one = await open(build(false));
+  await using one = await open(build(false),undefined,{blendSpace:'linear'});
   const whole = one.frame();
   assert.equal(whole.commands.length,1);
-  await using all = await open(build(true));
+  await using all = await open(build(true),undefined,{blendSpace:'linear'});
   const frame = all.frame();
   assert.equal(shows.browser.getFrameUsage().refusedFrames,0);
   // Each is its three discs and the box now. A disc has its colour in its material, and the meshes are shared.
