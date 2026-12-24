@@ -187,10 +187,12 @@ export function installWingShaders({
     redraw();
   }
 
-  async function apply({ path, object, values }) {
-    const answer = (ok, problems = []) => post('shader-applied', { path, object, ok, problems });
+  /** `at` is a point of the stage page, for a shader dropped there: the object under it wears it. */
+  async function apply({ path, object: given, at, values, textures }) {
+    const object = given ?? (at ? controller()?.pickEntity(at.x, at.y)?.id : undefined);
+    const answer = (ok, problems = []) => post('shader-applied', { path, object, ok, problems, pictures: true });
     try {
-      const layout = await controller().setEntityShader(object, path ?? null, values);
+      const layout = await controller().setEntityShader(object, path ?? null, values, textures);
       redraw();
       answer(true);
       post('layout-updated', { layout });

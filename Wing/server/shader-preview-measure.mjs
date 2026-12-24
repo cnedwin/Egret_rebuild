@@ -50,6 +50,39 @@ export function leaked(before, after) {
 }
 
 /**
+ * The share of the pixels empty in `before` that are drawn on in `after` although the object is not near: nothing of it
+ * lies within `side` pixels to the left or right, `down` pixels below what it draws or `up` pixels above. A filter may
+ * draw around its object, and this tells a flame or a glow from a tint of the whole rectangle or a speck far away.
+ */
+export function strayed(before, after, width, { side, up, down }) {
+  const height = before.length / width,
+    // How many pixels of the object lie above and to the left, so that any rectangle is counted in four reads.
+    sums = new Uint32Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y++)
+    for (let x = 0, row = 0; x < width; x++) {
+      if (before[y * width + x] > 1) row++;
+      sums[(y + 1) * (width + 1) + x + 1] = sums[y * (width + 1) + x + 1] + row;
+    }
+  const near = (x, y) => {
+    const left = Math.max(x - side, 0),
+      right = Math.min(x + side + 1, width),
+      top = Math.max(y - down, 0) * (width + 1),
+      bottom = Math.min(y + up + 1, height) * (width + 1);
+    return sums[bottom + right] - sums[bottom + left] - sums[top + right] + sums[top + left] > 0;
+  };
+  let empty = 0,
+    stray = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
+      if (before[index] > 1) continue;
+      empty++;
+      if (after[index] > 4 && !near(x, y)) stray++;
+    }
+  return empty ? stray / empty : 0;
+}
+
+/**
  * The share of half covered pixels whose own color is much darker than every solid pixel within two of them: the dark
  * line around a picture whose alpha was multiplied twice, or not at all.
  */
