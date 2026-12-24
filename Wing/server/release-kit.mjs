@@ -333,7 +333,8 @@ export function codeFacts(code) {
         text
       ),
     ads: /\.commercial\.rewardedAd\s*\(/.test(text),
-    location: /\bgeolocation\b/.test(text)
+    location: /\bgeolocation\b/.test(text),
+    motion: /device(?:orientation|motion)\b/.test(text)
   };
 }
 
@@ -536,6 +537,11 @@ export function releaseProblems(release, icon, facts = {}) {
     }
     if (facts.ads && !ids.rewardedAdUnit) {
       problems.push({ target: host, text: `游戏会播放激励视频，但没填${label}广告单元 ID：不放广告，奖励直接发放` });
+    }
+    const senses = [facts.motion && '方向和加速度', facts.location && '位置'].filter(Boolean).join('、');
+    if (senses) {
+      const text = `游戏会读取手机的${senses}：请在${label}小游戏后台写进隐私保护指引，并按后台的提示开通相应的接口`;
+      problems.push({ target: host, text });
     }
   }
   if (!release.storeUrl) problems.push({ target: 'playable', text: '没填商店链接：试玩广告的下载按钮没有去处' });

@@ -636,8 +636,8 @@ function scopedWechatScript(source, scope, platform, senses = []) {
   // The IDE's ambient OffscreenCanvas rejects host ImageBitmaps.
   // Out-of-realm raster work must use the game document's tt-backed canvas.
   const names =
-    (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
     (senses.length ? 'DeviceOrientationEvent DeviceMotionEvent GeolocationPositionError ' : '') +
+    (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
     'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
   return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${scope} || globalThis);\n`;
 }
@@ -1480,14 +1480,11 @@ try {
         : `3. AppID：${ids.appId || 'testappid（在抖音开发者工具的小游戏窗口预览或调试，不能上传版本）'}。`,
       `4. 激励视频广告单元：${ids.rewardedAdUnit || '未填写（不放广告，奖励直接发放）'}。`,
       '5. 商店介绍、隐私说明和截图在源码包的 `store/` 目录。',
-      ...[
-        release.analyticsUrl &&
-          `游戏会把匿名的游玩记录发到 ${release.analyticsUrl}：请把 ${new URL(release.analyticsUrl).host} 加入小游戏后台的 request 合法域名。`,
-        senses.length &&
-          `游戏会读取手机的${senses.map(name => (name === 'motion' ? '方向和加速度' : '位置')).join('、')}：请在小游戏后台写进隐私保护指引，并按后台的提示开通相应的接口。`
-      ]
-        .filter(Boolean)
-        .map((line, at) => `${6 + at}. ${line}`),
+      ...(release.analyticsUrl
+        ? [
+            `6. 游戏会把匿名的游玩记录发到 ${release.analyticsUrl}：请把 ${new URL(release.analyticsUrl).host} 加入小游戏后台的 request 合法域名。`
+          ]
+        : []),
       ...(missing.length ? ['', '## 上传前还差', '', ...missing.map(problem => `- ${problem.text}`)] : [])
     ].join('\n') + '\n'
   );

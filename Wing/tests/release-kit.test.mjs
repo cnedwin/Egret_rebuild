@@ -136,13 +136,13 @@ test("a game's icon is its drawn icon slot, else its name's first character", t 
 
 test('the privacy note says what the code does, and the problems say what keeps the game from each store', t => {
   const release = readRelease(folder(t, { 'release.json': LISTING }));
-  assert.deepEqual(codeFacts("game.text('hi')"), { network: false, ads: false, location: false });
+  assert.deepEqual(codeFacts("game.text('hi')"), { network: false, ads: false, location: false, motion: false });
   const quiet = privacyNote(release, codeFacts("game.text('hi')"), 'zh');
   assert.match(quiet, /^# 《五行照夜》隐私说明\n\n适用版本：1\.2\.0/);
   assert.match(quiet, /游戏不连接网络/);
   assert.doesNotMatch(quiet, /激励视频/);
   const facts = codeFacts("await fetch('/score'); wing.commercial.rewardedAd({ placement: 'x' });");
-  assert.deepEqual(facts, { network: true, ads: true, location: false });
+  assert.deepEqual(facts, { network: true, ads: true, location: false, motion: false });
   const english = privacyNote(release, facts, 'en');
   assert.match(english, /The game connects to the network/);
   assert.match(english, /rewarded video ad/);
@@ -157,7 +157,11 @@ test('the privacy note says what the code does, and the problems say what keeps 
     privacyNote(release, located, 'en'),
     /collects no name, contact or device identifier\.\n- When you allow it/
   );
-  assert.ok(releaseProblems(release, { drawn: true }, located).some(({ text }) => /读取位置/.test(text)));
+  const told = releaseProblems(release, { drawn: true }, located).filter(({ text }) => /位置/.test(text));
+  assert.deepEqual(
+    told.map(({ target }) => target),
+    ['all', 'wechat', 'douyin']
+  );
 
   const problems = releaseProblems(release, { drawn: false }, facts);
   const of = target => problems.filter(problem => problem.target === target).map(problem => problem.text);

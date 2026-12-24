@@ -214,7 +214,10 @@ for (const [platform, name] of [
     const { permission, requiredPrivateInfos } = JSON.parse(strFromU8(files['game.json']));
     assert.deepEqual(permission, { 'scope.userLocation': { desc: '在图上标出您的位置' } });
     assert.deepEqual(requiredPrivateInfos, platform === 'wechat' ? ['getLocation'] : undefined);
-    assert.match(strFromU8(files['README-WECHAT.md']), /^6\. 游戏会读取手机的方向和加速度、位置：/m);
+    assert.match(
+      strFromU8(files['README-WECHAT.md']),
+      /^- 游戏会读取手机的方向和加速度、位置：请在(?:微信|抖音)小游戏后台/m
+    );
     // The game reads a bare name from its page as well.
     assert.match(strFromU8(files['wing-bundle.js']), /DeviceOrientationEvent[^}]*\}\s*=\s*globalThis/);
 
