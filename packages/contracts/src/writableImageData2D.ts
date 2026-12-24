@@ -13,9 +13,9 @@ export interface ImageChanges2D {
   /** Rectangles that hold every pixel written since; undefined when the whole image is to be sent. */
   readonly rects: readonly ImageRect2D[] | undefined;
 }
-/** Writes remembered one by one. A host that is further behind sends the whole image. */
+/** Rectangles remembered of an image. Past it two that follow one another are remembered as the one around them. */
 const REMEMBERED = 32;
-/** More rectangles than this are sent as the one around them. */
+/** The most rectangles sent at once: of more, those are joined that bring the fewest other pixels with them. */
 const MOST_RECTS = 8;
 
 const area = ({ width, height }: ImageRect2D): number => width * height;
@@ -29,6 +29,8 @@ function around(a: ImageRect2D, b: ImageRect2D): ImageRect2D {
     height: Math.max(a.y + a.height, b.y + b.height) - y
   };
 }
+/** What sending one rectangle around two costs in pixels, over sending both. */
+const waste = (a: ImageRect2D, b: ImageRect2D): number => area(around(a, b)) - area(a) - area(b);
 /** Joins rectangles where one around two holds few pixels that neither does: an upload costs something of its own. */
 function merge(rects: readonly ImageRect2D[]): ImageRect2D[] {
   const merged: ImageRect2D[] = [];
@@ -44,27 +46,44 @@ function merge(rects: readonly ImageRect2D[]): ImageRect2D[] {
     }
     merged.push(rect);
   }
-  return merged.length > MOST_RECTS ? [merged.reduce(around)] : merged;
+  while (merged.length > MOST_RECTS) {
+    let first = 0,
+      second = 1,
+      least = Infinity;
+    for (let i = 0; i < merged.length; i++)
+      for (let j = i + 1; j < merged.length; j++) {
+        const cost = waste(merged[i]!, merged[j]!);
+        if (cost < least) [first, second, least] = [i, j, cost];
+      }
+    merged[first] = around(merged[first]!, merged.splice(second, 1)[0]!);
+  }
+  return merged;
 }
 
 /** The writes of one image. */
 export class ImageWrites2D {
   private version = 1;
+  /** The oldest first; the version of one is that of the last write in it. */
   private readonly log: { readonly version: number; readonly rect: ImageRect2D }[] = [];
 
   public add(rect: ImageRect2D): void {
     const { log } = this;
-    this.version++;
-    log.push({ version: this.version, rect });
-    if (log.length > REMEMBERED) log.shift();
+    log.push({ version: ++this.version, rect });
+    if (log.length <= REMEMBERED) return;
+    let at = 1,
+      least = Infinity;
+    for (let i = 1; i < log.length; i++) {
+      const cost = waste(log[i - 1]!.rect, log[i]!.rect);
+      if (cost < least) [at, least] = [i, cost];
+    }
+    // A host that has seen the older of the two is sent it again: more than it needs, and never less.
+    const { version, rect: later } = log[at]!;
+    log.splice(at - 1, 2, { version, rect: around(log[at - 1]!.rect, later) });
   }
   public since(version: number): ImageChanges2D {
-    const { log } = this,
-      missed = this.version - version;
     return {
       version: this.version,
-      rects:
-        version < 1 || missed > log.length ? undefined : merge(log.slice(log.length - missed).map(({ rect }) => rect))
+      rects: version < 1 ? undefined : merge(this.log.filter(entry => entry.version > version).map(({ rect }) => rect))
     };
   }
 }

@@ -715,6 +715,11 @@ export class SharedPageResidency2D<R extends object> {
     this.refusals++;
     this.lowerCeiling(this.recent.peak);
   }
+  /** Nobody waits for the page of this image any more: it stays as long as any other. */
+  public forgo(source: object): void {
+    const held = this.slots.get(source)?.page?.held;
+    if (held !== undefined) this.arrived(held);
+  }
   private await(entry: Entry<R>): void {
     this.awaitedUntil = this.frame + AWAITED_FRAMES;
     if (entry.awaited || !entry.listed || entry.pins > 0) return;
