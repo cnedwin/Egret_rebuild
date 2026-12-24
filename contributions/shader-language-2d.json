@@ -8,7 +8,8 @@
     },
     {
       "path": "packages/engine/rendering/shader2d/shaderDiagnosticText2D.ts",
-      "originRole": "First-party English and Chinese sentences of the findings of the 2D shader language; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party English and Chinese sentences of the findings of the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     },
     {
       "path": "packages/engine/rendering/shader2d/shaderTokens2D.ts",
@@ -52,15 +53,18 @@
     },
     {
       "path": "packages/engine/rendering/shader2d/shaderGlsl2D.ts",
-      "originRole": "First-party GLSL ES 3.00 words of the 2D shader printer; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party GLSL ES 3.00 words of the 2D shader printer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     },
     {
       "path": "packages/engine/rendering/shader2d/shaderWgsl2D.ts",
-      "originRole": "First-party WGSL words of the 2D shader printer; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party WGSL words of the 2D shader printer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     },
     {
       "path": "packages/engine/rendering/shader2d/shaderMsl2D.ts",
-      "originRole": "First-party Metal words of the 2D shader printer; independently authored with AI assistance; Apache-2.0."
+      "originRole": "First-party Metal words of the 2D shader printer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     },
     {
       "path": "packages/engine/rendering/shader2d/shaderCompiler2D.ts",
