@@ -133,7 +133,7 @@ node --test runtime-sdk/harmonyos/viewport.test.mjs
 
 ## 独立高级 2D
 
-独立的 `openGame(host)` 入口可使用共享 GLES3 渲染器执行不透明的项目帧。EGR3 处理裁边与旋转图集，EGR4 按绘制顺序交错索引贴图网格及四边形，EGR5 增加已支持的相乘／相加混合、线性采样及逐顶点颜色，EGR6 为颜色矩阵及光晕等已支持的隔离子树特效提供边界。普通 EGR2 保留原路径。混合 World3D 场景仍使用透明 EGR2 界面。渲染器沿用单包 2 MiB、图集页数及页字节上限。
+独立的 `openGame(host)` 入口可使用共享 GLES3 渲染器执行不透明的项目帧。EGR3 处理裁边与旋转图集，EGR4 按绘制顺序交错索引贴图网格及四边形，EGR5 增加已支持的相乘／相加混合、线性采样及逐顶点颜色，EGR6 为颜色矩阵及光晕等已支持的隔离子树特效提供边界，EGR8 增加滤色混合、双色着色和组内擦除。普通 EGR2 保留原路径。混合 World3D 场景仍使用透明 EGR2 界面。渲染器沿用单包 2 MiB、图集页数及页字节上限。
 
 游戏可通过 `currentPages()` 发布新的不可变快照。独立 2D 的变化槽位由原生上传替换纹理，移除的槽位在绘制前释放。进入新 EGL 代次后，下一帧之前重新上传完整的当前快照。
 
@@ -307,7 +307,7 @@ const result = await editText({
 if (result.status === 'confirmed') saveLabel(result.text);
 ```
 
-底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。加上 `password: true` 后，弹窗里是单行圆点，弹出密码键盘；输入框要求数字时弹出数字密码键盘。内容不能复制，系统不自动填充，也不提示保存。能这样隐藏内容的宿主会声明 `host.textEditorPassword`。此接口不暴露原生输入法组字候选。
+底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。加上 `password: true` 后，弹窗里是单行圆点，弹出密码键盘；输入框要求数字时弹出数字密码键盘。内容不能复制，系统不自动填充，也不提示保存。能这样隐藏内容的宿主会声明 `host.textEditorPassword`。声明了 `host.textEditorValue` 的宿主允许游戏在输入过程中改写弹窗里的文字，例如去掉不允许的字符。此接口不暴露原生输入法组字候选。
 
 一个弹窗持有一个请求，新请求会退休前一个弹窗，Abort 取消时请求以 AbortError 拒绝。切后台取消编辑且不提交文本，重新前台后可重新发起编辑；关闭时拒绝未完成调用，移除的 UI 不再持有键盘。UI 同时按请求 ID 和页面代次隔离过期回调。打开遮罩时取消已按下的游戏触点，编辑触控不会触发背后的游戏。本地文字编辑不增加网络授权，离线 origin 政策保持不变。
 

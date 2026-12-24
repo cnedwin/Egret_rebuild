@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { workbenchFetch as fetch } from '../workbench/request';
 
 /** Something that is missing or went wrong, with what the creator can do about it (`server/egret5-check.mjs`). */
@@ -127,20 +127,35 @@ export async function askImports(path: string, body?: unknown) {
   return data;
 }
 
+/**
+ * What is known of an import: `one`, or what the list holds of it where that is newer. The answer to a press of a button
+ * is made before what the button does, and may come after the server has told of that.
+ */
+function newer(list: ImportSnapshot[] | null, one: ImportSnapshot): ImportSnapshot {
+  const held = list?.find(other => other.id === one.id);
+  return held && held.updatedAt > one.updatedAt ? held : one;
+}
+
 /** Every import of this computer, read when a view of them opens and kept up by what the server tells. */
 export function useImports() {
   const [imports, setImports] = useState<ImportSnapshot[] | null>(null);
   const [agent, setAgent] = useState<ImportAgent | null>(null);
+  const isRead = useRef(false);
   const read = useCallback(async (): Promise<ImportSnapshot[]> => {
-    const data = await askImports('imports');
-    setImports(data.imports);
+    const data: { imports: ImportSnapshot[]; agent?: ImportAgent } = await askImports('imports');
+    isRead.current = true;
+    setImports(list => data.imports.map(one => newer(list, one)));
     setAgent(data.agent ?? null);
     return data.imports;
   }, []);
   const take = useCallback((one: ImportSnapshot) => {
-    setImports(list => [one, ...(list ?? []).filter(other => other.id !== one.id)]);
+    setImports(list => (newer(list, one) === one ? [one, ...(list ?? []).filter(other => other.id !== one.id)] : list));
   }, []);
+  /** Reads the list again, where it was read: what the server told while the window was cut off from it was missed. */
+  const catchUp = useCallback(() => {
+    if (isRead.current) read().catch(() => {});
+  }, [read]);
   const drop = useCallback((id: string) => setImports(list => (list ?? []).filter(one => one.id !== id)), []);
-  return { imports, agent, read, take, drop };
+  return { imports, agent, read, take, drop, catchUp };
 }
 export type Imports = ReturnType<typeof useImports>;

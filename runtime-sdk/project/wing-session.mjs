@@ -32,6 +32,7 @@ import {wingGlyphFont} from './wing-glyphs.mjs';
 import {surfaceHoverInput} from './wing-hover.mjs';
 import {absentNames} from './wing-names.mjs';
 import {pageFrames,wingBrowser,wingPage} from './wing-page.mjs';
+import {wingPhotos} from './wing-photo.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
 import {wingMeasureText,wingSkinUi} from './wing-skin.mjs';
 import {wingTextInputs} from './wing-text-input.mjs';
@@ -226,6 +227,10 @@ async function run(host, services, {width,height,mode,background = 0,language,st
   const {surface,input,hover:hovered,wheel,key,pause,resume,resizeSurface,resized,dispose} = inputs;
   hostPorts.canvas = surface;
   const pump = framePump(hostPorts), page = pageFrames(report);
+  // The canvas of a page is read for a photograph. This one has no dots, and paints what is on the stage on another.
+  const photos = wingPhotos({capture:options => services.engine.captureSharedFrame(options),
+    createCanvas:(width, height) => hostPorts.createCanvas(width, height)});
+  surface.photograph = photos.take;
   const design = {width,height};
   let active, attachedSun, setupFailure, drawn, fitStage, hoverInput, requested = false, closed = false;
   // Native atlas labels rasterize at the host's text density. Measure with
@@ -388,6 +393,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     try { await active?.dispose(); }
     finally {
       textInputs.dispose();
+      photos.dispose(Error('The game was closed before its photograph was ready'));
       page.dispose();
       world?.dispose();
       dispose();
@@ -406,9 +412,10 @@ async function run(host, services, {width,height,mode,background = 0,language,st
       }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
-        const hasDrawn = pump.update(now);
+        const began = performance.now(), hasDrawn = pump.update(now);
         page.draw(now);
         textInputs.frame(now-(drawn ?? now));
+        photos.work(began, now-(drawn ?? now));
         if (host.setCursor) showCursor();
         drawn = now;
         if (!hasDrawn && frames.canKeep()) services.keepFrame();

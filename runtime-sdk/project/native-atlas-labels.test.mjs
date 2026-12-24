@@ -283,3 +283,30 @@ test('the byte limits grow with the square of a density above two and stay as th
   assert.equal(await admitted({pixelRatio:4,maxLabelBytes:64*MiB,maxPageBytes:96*MiB}),true);
   assert.equal(await admitted({pixelRatio:4,maxLabelBytes:128*MiB+1}),false);
 });
+
+test('a label too large for one picture at its density is drawn whole with fewer pixels, not cut off',async()=>{
+  const lines=Array.from({length:30},(_,i)=>'Line '+(i+1)+' of a long page').join('\n');
+  const shown=async(pixelRatio,strokeWidth)=>{
+    const engine=await createEngine({host:captureHost()}),scope=engine.createScope(),provider=raster(),pictures=[];
+    const atlas=createNativeAtlasLabels({engine,scope,pixelRatio,raster:{measureTextInk:provider.measureTextInk,drawText(width,height,runs){
+      pictures.push({width,height,runs});return provider.drawText(width,height,runs);
+    }}});
+    try {
+      const label=await atlas.createAtlasLabel({text:lines,fontSize:24,strokeWidth});await label.ready;
+      return {picture:pictures.at(-1),bounds:label.bounds};
+    } finally {atlas.dispose();scope.dispose();await engine.dispose();}
+  };
+  const small=await shown(1,3),{picture:{width,height,runs},bounds}=await shown(4,3);
+  assert.equal(runs.length,30);
+  const {size}=runs[0],density=size/24;
+  assert(density>1&&density<4,'drawn with '+density+' pixels for a unit');
+  for(const [i,{text,x,y,strokeWidth,maxWidth,...run}] of runs.entries()) {
+    assert.equal(run.size,size);
+    assert(Math.abs(strokeWidth-3*density)<1e-9);
+    // The font of this raster takes .8 of its size above the line and .2 below it, and .8 for a letter.
+    assert(x>=strokeWidth&&x+text.length*size*.8+strokeWidth<=width,'line '+(i+1)+' is as wide as the picture allows');
+    assert(maxWidth>=text.length*size*.8-1e-9,'line '+(i+1)+' is not made narrower');
+    assert(y>=strokeWidth&&y+size+strokeWidth<=height,'line '+(i+1)+' stands in the picture');
+  }
+  for(const side of ['width','height'])assert(Math.abs(bounds[side]-small.bounds[side])<4,side+' as at a density of one');
+});

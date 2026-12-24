@@ -69,7 +69,7 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
     (id,ok)=>scene.hostResult(id,ok)) : undefined;
   const native=mailbox || network || gameCenter || apple || senses ? Object.assign(Object.create(bridge),{
     hostStart(id,action,json){
-      if(action==='egret.editText' && mailbox){
+      if((action==='egret.editText' || action==='egret.setEditorText') && mailbox){
         const accepted=mailbox.bridge.hostStart(id,action,json);
         if(accepted)bridge.editorWake();
         return accepted;
@@ -115,6 +115,7 @@ export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : []),
     ...(editorAdmitted && bridge.textEditorPasswordVersion?.()===1 ? ['host.textEditorPassword'] : []),
+    ...(editorAdmitted && bridge.textEditorValueVersion?.()===1 ? ['host.textEditorValue'] : []),
     ...(gameCenterAdmitted ? ['host.gameCenter'] : []),
     ...applePlugins.map(name=>'host.'+name),
     ...senseNames,

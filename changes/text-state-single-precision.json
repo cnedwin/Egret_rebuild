@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Text with an outline or a shadow of any size is drawn",
+    "body": "Browsers keep the line width, the blur and the offset of a canvas in single precision. The engine read back 7.440000057 where it had written 7.44, took the canvas for one that cannot do it, and left the whole text out with the warning `TEXT_RASTER_FAILED`. An outline 3.72 wide did so everywhere, and a shadow did on a phone where the stage is not scaled by a whole number. The nearest number of single precision now counts as the one that was written. A canvas that keeps any other value is still refused."
+  },
+  "zh": {
+    "title": "任意粗细的描边和投影都能正常显示",
+    "body": "浏览器用单精度保存画布的线宽、模糊和偏移。引擎写入 7.44，读回来是 7.440000057，就当成画布不支持，整段文字都不画，只留下 `TEXT_RASTER_FAILED` 警告。描边宽 3.72 在哪里都会这样；舞台缩放不是整数的手机上，带投影的文字也会这样。现在读回最接近的单精度数值就算写入成功；读回其他数值的画布仍然会被拒绝。"
+  }
+}

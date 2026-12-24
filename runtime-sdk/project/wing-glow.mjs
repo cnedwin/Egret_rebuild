@@ -6,14 +6,17 @@
 // is as strong as the codes are, of which there is more the brighter the ground. So a player gets these two for every
 // glow, each with its part as a tint. The parts are different for the three codes, as the ground is.
 import {createImageData2D, isImageData2D} from '@egret/engine';
-import {colourOf, dotsOf, shownBy} from './wing-ground.mjs';
+import {colourOf, dotsOf, shownBy, wideOf} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
-/** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. */
+/**
+ * The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. The
+ * end of a fade, as of one that takes a tenth away at a time, is a little beside nothing or all, and stays within them.
+ */
 export function opacityInLight(mean, opacity, under = .6 - .3 * mean) {
   const from = toLight(under), to = toLight(mean);
-  return Math.abs(to - from) < .001 ? opacity : (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from);
+  return Math.abs(to - from) < .001 ? opacity : Math.max(0, Math.min(1, (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from)));
 }
 /** The light that a page adds with a code over a ground of another, all from 0 to 1. */
 export const lightAdded = (code, ground) => Math.min(1, toLight(ground + code) - toLight(ground));
@@ -122,17 +125,26 @@ const edge = (a, b) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
  * what looks there as it does in a page is a curve. An edge is cut the same way in both triangles that have it.
  */
 export function finer(mesh, far = APART) {
-  const {positions:p, uvs, lightColors, darkColors, indices} = mesh, soft = [], seen = [];
-  for (let i = 0; i < indices.length; i += 3) {
-    const a = indices[i], b = indices[i + 1], c = indices[i + 2];
-    const u = lightColors[4 * b + 3] - lightColors[4 * a + 3], v = lightColors[4 * c + 3] - lightColors[4 * a + 3];
+  const {uvs, lightColors, darkColors, indices} = mesh, p = wideOf(mesh.positions), opacities = wideOf(lightColors);
+  // For each triangle whether its opacities are alike, or far apart along a way that is too short to be seen, or along one that is.
+  const kinds = new Uint8Array(indices.length / 3);
+  /** Whether a change along the side between two corners is not seen. No way along the change itself is longer than that. */
+  const isShort = (a, b) => (p[2 * a] - p[2 * b]) ** 2 + (p[2 * a + 1] - p[2 * b + 1]) ** 2 < .99 * SEEN ** 2;
+  let isCut = false;
+  for (let i = 0, at = 0; i < indices.length; i += 3, at++) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2], from = opacities[4 * a + 3];
+    const u = opacities[4 * b + 3] - from, v = opacities[4 * c + 3] - from;
+    if (u === 0 && v === 0) continue;
     const change = Math.max(Math.abs(u), Math.abs(v), Math.abs(u - v));
     if (change <= far) continue;
+    kinds[at] = 1;
+    if ((change === Math.abs(v) && isShort(a, c)) || (change === Math.abs(u) && isShort(a, b)) || (change === Math.abs(u - v) && isShort(b, c))) continue;
     const x = p[2 * b] - p[2 * a], y = p[2 * b + 1] - p[2 * a + 1], s = p[2 * c] - p[2 * a], t = p[2 * c + 1] - p[2 * a + 1];
-    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) seen.push(i);
-    else soft.push(i);
+    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) [kinds[at], isCut] = [2, true];
   }
-  if (!seen.length) return mesh;
+  if (!isCut) return mesh;
+  const soft = [], seen = [];
+  kinds.forEach((kind, i) => { if (kind > 0) (kind === 1 ? soft : seen).push(3 * i); });
   // What lies along a change that is seen is cut with it, also where a soft edge begins there.
   const whole = new Set();
   for (const i of soft) for (let j = 0; j < 3; j++) whole.add(edge(indices[i + j], indices[i + (j + 1) % 3]));
@@ -168,9 +180,13 @@ export function finer(mesh, far = APART) {
     ...(darks && {darkColors:darks}), indices:Uint32Array.from(order)};
 }
 
+const STAGE = Object.freeze({a:1, b:0, c:0, d:1, tx:0, ty:0});
+/** These clips, and a box of the stage. */
+const within = (clips, {left, top, right, bottom}) => [...clips, {matrix:STAGE, rect:{x:left, y:top, width:right - left, height:bottom - top}}];
+
 /**
  * Makes the light that a frame adds look in a player as it does in a page that mixes colours by their codes. `underOf`
- * tells which ground a page shows under a draw: `{codes}`.
+ * tells which ground a page shows under a draw: `{codes}`, with `{solid, open}` for one that is partly over nothing.
  */
 export function wingGlow() {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
@@ -204,26 +220,28 @@ export function wingGlow() {
       return all[index].command;
     }
     // The second pictures of glows that follow each other come after the first ones, so that draws of one picture stay together.
-    let groups = 0, second = [];
+    let second = [];
     frame.commands.forEach((command, i) => {
-      const {kind, reason, opacity, materialIndex, regionIndex, geometryIndex} = command, material = frame.materials[materialIndex];
+      const {kind, opacity, materialIndex, regionIndex, geometryIndex} = command, material = frame.materials[materialIndex];
       const part = kind === 'barrier' ? undefined : ADDS[material.blend];
       if (part === undefined || i > final) {
         next.commands.push(...second, command);
         second = [];
-        if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
         return;
       }
       const {samplingDomain, light, dark} = material, region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
       const box = samplingDomain === 'page' ? {x:0, y:0, width:page?.source.width, height:page?.source.height} : region?.packed;
       const isPicture = region !== undefined && page.builtin === undefined, isTinted = colors => colors?.some(value => value !== 0);
-      // In the group of an effect there is nothing under a glow yet. It covers like any picture.
-      if (groups > 0 || opacity === 0 || (isTinted(dark) && !(isPicture && kind === 'image')) ||
+      const {codes:shown, solid, open} = underOf(command);
+      if (opacity === 0 || (open !== undefined && solid === undefined) || (isTinted(dark) && !(isPicture && kind === 'image')) ||
           (isPicture && (!isImageData2D(page.source) || box.width * box.height > LARGEST))) {
         next.commands.push(command);
         return;
       }
-      const mesh = frame.geometries[geometryIndex], ground = underOf(command).codes.map(code => Math.min(BRIGHTEST, code));
+      // Where the group of an effect has nothing under a glow yet, it covers like any picture.
+      open?.forEach(box => next.commands.push({...command, clips:within(command.clips, box)}));
+      const mesh = frame.geometries[geometryIndex], ground = shown.map(code => Math.min(BRIGHTEST, code));
+      const clips = open === undefined ? command.clips : within(command.clips, solid);
       const opacitiesOf = tones => ground.map((under, channel) => opacity * light[3] * tones[channel] * part(under));
       let codes = light.slice(0, 3).map(toCode), covers = NONE, shapes = [mesh], over = ground;
       if (isPicture && isTinted(kind === 'mesh' ? mesh.darkColors : dark)) {
@@ -242,7 +260,7 @@ export function wingGlow() {
       if (kind === 'rect') {
         const {fillColor, fillAlpha} = command, code = channel => (fillColor >>> 16 - 8 * channel & 255) / 255 * fillAlpha, opacities = opacitiesOf(codes);
         const color = ground.reduce((sum, under, channel) => sum << 8 | Math.round(255 * toCode(lightAdded(code(channel) * opacities[channel], under))), 0);
-        next.commands.push(drawn(command, 0, material, [1, 1, 1, 1], {fillColor:color, fillAlpha:1}));
+        next.commands.push(drawn(command, 0, material, [1, 1, 1, 1], {clips, fillColor:color, fillAlpha:1}));
         return;
       }
       let index = 0;
@@ -252,7 +270,7 @@ export function wingGlow() {
         for (const which of [0, 1]) {
           const tints = shares.map(share => share[which]), most = Math.max(...tints);
           if (most < FAINT) continue;
-          const look = {regionIndex};
+          const look = {clips, regionIndex};
           if (isPicture) {
             const picture = pictureOf(page.source, box, which, half === 1), pageIndex = place('pages', picture, {source:picture});
             look.regionIndex = place('regions', [regionIndex, which, half, samplingDomain].join(),

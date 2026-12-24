@@ -1332,6 +1332,50 @@ test('a photograph with a density of its own may be the first thing that a game 
   assert.deepEqual((await photograph(game, lamp, { width: 10, height: 10, density: 2 })).seen, ['lamp']);
 });
 
+test('an installed game paints its photograph itself, and shows and stops nothing for it', async t => {
+  const { photograph } = await kit(),
+    { game, stage, add } = await kitPage(t),
+    box = add(game.ui, 'box'),
+    asked = [],
+    { canvas, browser } = game,
+    photo = {},
+    refuse = () => assert.fail('the page way');
+  Object.assign(browser, {
+    drawFrame: refuse,
+    loop: { state: 'running', stop: refuse, start: refuse },
+    getStartupTiming: () => ({ firstSubmitMs: 0 })
+  });
+  add(game.ui, 'sign');
+  Object.assign(box, { x: 30, scaleX: 2, visible: false });
+  canvas.photograph = async size => {
+    const names = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)).filter(one => one.visible),
+      { x, y, scaleX, numChildren } = names[0];
+    asked.push({
+      size,
+      x,
+      y,
+      scaleX,
+      numChildren,
+      node: names[0].getChildAt(0).name,
+      seen: names[0].getChildAt(0).visible
+    });
+    return photo;
+  };
+  assert.equal(await photograph(game, box, { x: 5, y: 2, width: 10.2, height: 10, density: 2 }), photo);
+  assert.deepEqual(asked, [
+    { size: { width: 21, height: 20, density: 1 }, x: -10, y: -4, scaleX: 2, numChildren: 1, node: 'box', seen: true }
+  ]);
+  assert.deepEqual(
+    [box.parent, box.x, box.scaleX, box.visible, game.ui.getChildIndex(box)],
+    [game.ui, 30, 2, false, 0]
+  );
+  // What has gone in the meantime is refused, as in a page.
+  const late = photograph(game, box, { width: 10, height: 10 });
+  box.dispose();
+  await assert.rejects(late, /disposed/);
+  assert.equal(asked.length, 1);
+});
+
 test('what is removed before its photograph is taken leaves the screen as it was', async t => {
   const { photograph } = await kit(),
     { game, stage, add } = await kitPage(t),

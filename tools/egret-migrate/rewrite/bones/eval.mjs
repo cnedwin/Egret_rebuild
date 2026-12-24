@@ -169,7 +169,7 @@ function paced(keys, row, { duration: total, playTimes }, turning = []) {
     keys.forEach((key, i) => {
       const next = keys[i + 1] ?? (loops ? keys[0] : null),
         change = next && key.ease ? next.v.map((v, k) => v - key.v[k]) : null;
-      if (change && !keys[i + 1]) for (const k of turning) change[k] = wrapAngle(change[k]);
+      if (change && !keys[i + 1] && !key.spins) for (const k of turning) change[k] = wrapAngle(change[k]);
       const at = begin + key.f,
         until = i + 1 < keys.length ? begin + next.f : begin + total,
         [a, b] = [Math.max(start, at), Math.min(end, until)],
@@ -206,7 +206,10 @@ function unwind(keys, column, spins) {
   }
   return keys;
 }
-/** The values of a track at a frame. A looping clip whose last key has a length tweens back to the first key. */
+/**
+ * The values of a track at a frame. A looping clip whose last key has a length tweens back to the first key: angles take
+ * the short way there, but the runtimes never did that for keys that hold place, angle and size in one (`spins`).
+ */
 export function sample(keys, frame, loop, angles = []) {
   let i = keys.length - 1;
   while (i > 0 && keys[i].f > frame) i--;
@@ -217,7 +220,7 @@ export function sample(keys, frame, loop, angles = []) {
   const e = key.ease.at((frame - key.f) / key.n);
   return key.v.map((v, k) => {
     let d = next.v[k] - v;
-    if (!keys[i + 1] && angles.includes(k)) d = wrapAngle(d);
+    if (!keys[i + 1] && !key.spins && angles.includes(k)) d = wrapAngle(d);
     return v + d * e;
   });
 }
@@ -297,10 +300,13 @@ const LINES = {
 };
 
 function readClip(raw, armature, problems) {
+  const duration = Math.max(1, Math.ceil(num(raw.duration, 1))),
+    repeats = armature.runtime56 ? duration > 1 : num(raw.duration, 0) > 0;
   const clip = {
-    name: raw.name,
-    duration: Math.max(1, num(raw.duration, 1)),
-    playTimes: num(raw.playTimes, 1),
+    name: raw.name || 'default',
+    duration,
+    // A clip without a length plays once, whatever the file says, and before DragonBones 5.7 one of a single frame did too.
+    playTimes: repeats ? num(raw.playTimes, 1) : 1,
     fadeIn: num(raw.fadeInTime, 0),
     // A clip with scale 2 takes twice as long.
     stretch: num(raw.scale, 1) || 1,
@@ -356,7 +362,7 @@ function readClip(raw, armature, problems) {
       if (all) {
         const pick = columns => all.map(k => ({ ...k, v: columns.map(c => k.v[c]) }));
         row.move = pick([0, 1]);
-        row.turn = pick([2, 3]);
+        row.turn = pick([2, 3]).map(k => ({ ...k, spins: true }));
         row.size = pick([4, 5]);
       }
     }
@@ -446,8 +452,12 @@ function readClip(raw, armature, problems) {
 /** What a key adds to the points of a mesh or a surface: numbers from one place in the list on. */
 const bentBy = key => ({ from: num(key.offset, 0), values: key.vertices ?? key.value ?? [] });
 
-/** Reads one `*_ske.json` of version 4 or later. `problems` collects what the data asks for and this reader leaves out. */
-export function readDragonBones(ske) {
+/**
+ * Reads one `*_ske.json` of version 4 or later. `problems` collects what the data asks for and this reader leaves out.
+ * `runtime56` says that the game ran on DragonBones 5.6 or before: the strength of IK, clips of one frame, and slants at
+ * the end of a round went otherwise.
+ */
+export function readDragonBones(ske, { runtime56 = false } = {}) {
   if (!ske || !Array.isArray(ske.armature))
     throw new TypeError(
       say('This is no DragonBones skeleton: it has no armature.', '不是龙骨骨架 JSON（缺 armature）')
@@ -543,7 +553,7 @@ export function readDragonBones(ske) {
     const armature = {
       name: a.name,
       type: a.type,
-      fps: num(a.frameRate, num(ske.frameRate, 24)),
+      fps: num(a.frameRate, num(ske.frameRate, 24)) || 24,
       bones: sorted,
       slots,
       skins,
@@ -551,6 +561,7 @@ export function readDragonBones(ske) {
       paths,
       constraints,
       problems,
+      runtime56,
       aabb: a.aabb
     };
     armature.clips = (a.animation ?? []).map(n => readClip(n, armature, problems));
@@ -635,7 +646,7 @@ export function localPose(armature, clip, frame, loop = clip?.playTimes === 0) {
       row = clip?.bones.get(i);
     if (row?.move) [t.x, t.y] = sample(row.move, frame, loop).map((v, k) => v + (k ? b.bind.y : b.bind.x));
     if (row?.turn) {
-      const [r, s] = sample(row.turn, frame, loop, [0]);
+      const [r, s] = sample(row.turn, frame, loop, armature.runtime56 ? [0] : [0, 1]);
       t.rotation += r;
       t.skew += s;
     }
@@ -647,6 +658,9 @@ export function localPose(armature, clip, frame, loop = clip?.playTimes === 0) {
     return t;
   });
 }
+
+/** Where the x axis of a bone points: a negative width turns it round. Without a width it points nowhere, and its own angle counts. */
+const pointing = (m, angle) => (Math.abs(m[0]) + Math.abs(m[1]) > 1e-9 ? turnOf(m) : angle);
 
 /**
  * World matrices from local transforms: how a bone inherits, then the constraints in their order. `weights` are the
@@ -676,7 +690,7 @@ export function worldPose(armature, locals, { weights = null, bends = null, show
     }
     if (b.parent < 0) {
       world[i] = toMatrix(t);
-      turn[i] = t.rotation;
+      turn[i] = pointing(world[i], t.rotation);
       return;
     }
     const surface = bones[b.parent].grid ? bones[b.parent] : null,
@@ -696,10 +710,15 @@ export function worldPose(armature, locals, { weights = null, bends = null, show
       turn[i] = turnOf(world[i]);
       return;
     }
-    // What counts is where the x axis of the parent points: a negative width turns it round. A bone without width points nowhere.
-    const above = !surface && Math.abs(p[0]) + Math.abs(p[1]) > 1e-9 ? turnOf(p) : turn[b.parent];
+    const above = surface ? turn[b.parent] : pointing(p, turn[b.parent]);
     if (b.scales && !surface) {
-      const own = b.turns ? t : { ...t, rotation: t.rotation - above };
+      let undone = above;
+      if (locals[b.parent].sx < 0) {
+        // The runtime did not see that a negative width turns the parent round. Where it read the turn from a matrix, it is less than a quarter.
+        const { parent, scales } = bones[b.parent];
+        undone = parent < 0 || !scales ? above + Math.PI : Math.atan(p[1] / p[0]) || 0;
+      }
+      const own = b.turns ? t : { ...t, rotation: t.rotation - undone };
       world[i] = multiply(p, toMatrix(own));
       if (!b.moves) world[i] = [...world[i].slice(0, 4), t.x, t.y];
       turn[i] = turnOf(world[i]);
@@ -713,7 +732,7 @@ export function worldPose(armature, locals, { weights = null, bends = null, show
         if (mirrored) own.skew += Math.PI;
       }
       world[i] = toMatrix(own);
-      turn[i] = own.rotation;
+      turn[i] = pointing(world[i], own.rotation);
     }
   };
   for (let i = 0; i < bones.length; i++) place(i);
@@ -778,21 +797,29 @@ function solve(armature, world, turn, c) {
     want = straight + (c.bend === mirrored ? corner : -corner);
   } else if (upper + length > reach && upper < length) want = straight + Math.PI;
   const now = Math.atan2(tip[5] - root[5], tip[4] - root[4]);
-  const swing = wrapAngle(want - now) * c.weight;
+  const whole = wrapAngle(want - now),
+    swing = whole * c.weight;
   turn[c.root] += swing;
   world[c.root] = face(root, turn[c.root]);
   const knee = [root[4] + Math.cos(now + swing) * upper, root[5] + Math.sin(now + swing) * upper];
   const aim = Math.atan2(goal[1] - knee[1], goal[0] - knee[0]);
-  turn[c.bone] += wrapAngle(aim - turn[c.bone]) * c.weight;
+  // The lower bone turns with the upper one and bends on its own. Each takes its short way, which only shows below full strength.
+  turn[c.bone] += (whole + wrapAngle(aim - whole - turn[c.bone])) * c.weight;
   world[c.bone] = face([...tip.slice(0, 4), ...knee], turn[c.bone]);
 }
 
 /**
- * How strong a constraint is while a clip has keys for it. Measured, not what an editor shows: only a key with an easing
- * towards a next key sets the strength, at once and without a transition, and until such a key comes the constraint is off.
+ * How strong a constraint is while a clip has keys for it. Up to DragonBones 5.6 (`eases`) it passes from key to key as an
+ * editor shows it. Measured in 5.7: only a key with an easing towards a next key sets the strength, at once and without a
+ * transition, and until such a key comes the constraint is off. In a clip that runs in a loop the last key eases too,
+ * towards the first.
  */
-function strengthAt(keys, frame) {
-  for (let i = keys.length - 2; i >= 0; i--) if (keys[i].ease && keys[i].f <= frame) return keys[i].v;
+function strengthAt(keys, frame, loop, eases) {
+  if (eases) return [sample(keys, frame, loop)[0], (keys.findLast(k => k.f <= frame) ?? keys[0]).v[1]];
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const next = i < keys.length - 1 || (loop && i > 0);
+    if (next && keys[i].ease && keys[i].f <= frame) return keys[i].v;
+  }
   return [0, 1];
 }
 
@@ -800,33 +827,42 @@ function strengthAt(keys, frame) {
 export const bendsAt = (clip, frame, loop = clip?.playTimes === 0) =>
   clip?.bends.size ? new Map([...clip.bends].map(([i, keys]) => [i, sample(keys, frame, loop)])) : null;
 
-/** Bones, slots and draw order of one clip at one frame. */
-export function poseAt(armature, clip, frame, { loop = clip?.playTimes === 0, skin = 'default', displays = {} } = {}) {
-  const locals = localPose(armature, clip, frame, loop);
-  let weights = null;
-  if (clip?.ik.size) weights = new Map([...clip.ik].map(([n, keys]) => [n, strengthAt(keys, frame)]));
-  const shows = armature.slots.map((s, i) => {
-    const show = clip?.slots.get(i)?.show,
-      list = displaysOf(armature, skin, s.name);
-    return Math.min(list.length - 1, displays[s.name] ?? (show ? sample(show, frame, loop)[0] : s.show));
-  });
-  const shown = armature.slots.map((s, i) => displaysOf(armature, skin, s.name)[shows[i]] ?? null),
-    world = worldPose(armature, locals, { weights, bends: bendsAt(clip, frame, loop), shown });
+/** Which display a slot shows in a clip at a frame, and its colour with all that it hangs on. */
+export function lookOf(
+  armature,
+  clip,
+  frame,
+  i,
+  { loop = clip?.playTimes === 0, skin = 'default', displays = {} } = {}
+) {
+  const slot = armature.slots[i],
+    row = clip?.slots.get(i),
+    list = displaysOf(armature, skin, slot.name),
+    show = Math.min(list.length - 1, displays[slot.name] ?? (row?.show ? sample(row.show, frame, loop)[0] : slot.show)),
+    color = row?.color ? sample(row.color, frame, loop) : slot.color;
   /** How much of a bone or a slot can be seen, with all that it hangs on. */
-  const seen = (rows, one, i) =>
-    one ? (rows?.get(i)?.alpha ? sample(rows.get(i).alpha, frame, loop)[0] : one.alpha) * boneSeen(one.parent) : 1;
-  const boneSeen = i => seen(clip?.bones, armature.bones[i], i);
+  const seen = (rows, one, at) =>
+      one ? (rows?.get(at)?.alpha ? sample(rows.get(at).alpha, frame, loop)[0] : one.alpha) * boneSeen(one.parent) : 1,
+    boneSeen = at => seen(clip?.bones, armature.bones[at], at),
+    alpha = seen(clip?.slots, { alpha: slot.alpha, parent: slot.bone }, i);
+  return { show, display: list[show] ?? null, color: alpha === 1 ? color : [color[0] * alpha, ...color.slice(1)] };
+}
+/** Bones, slots and draw order of one clip at one frame. */
+export function poseAt(armature, clip, frame, options = {}) {
+  const { loop = clip?.playTimes === 0 } = options,
+    locals = localPose(armature, clip, frame, loop);
+  let weights = null;
+  if (clip?.ik.size)
+    weights = new Map([...clip.ik].map(([n, keys]) => [n, strengthAt(keys, frame, loop, armature.runtime56)]));
+  const looks = armature.slots.map((_, i) => lookOf(armature, clip, frame, i, options)),
+    shown = looks.map(look => look.display),
+    world = worldPose(armature, locals, { weights, bends: bendsAt(clip, frame, loop), shown });
   const slots = armature.slots.map((s, i) => {
-    const row = clip?.slots.get(i),
-      color = row?.color ? sample(row.color, frame, loop) : s.color,
-      alpha = seen(clip?.slots, { alpha: s.alpha, parent: s.bone }, i),
-      display = shown[i];
+    const display = shown[i];
     return {
       name: s.name,
       bone: s.bone,
-      show: shows[i],
-      display,
-      color: alpha === 1 ? color : [color[0] * alpha, ...color.slice(1)],
+      ...looks[i],
       blend: s.blend,
       // On a surface a picture goes as one piece, with the place that it hangs by.
       matrix: display && display.type !== 'mesh' ? under(world[s.bone], ...display.matrix.slice(4)) : world[s.bone]
@@ -878,11 +914,12 @@ export function orderOf(armature, pairs) {
 }
 
 /** The offsets a deform track gives each vertex of a mesh at a frame, in the mesh's own space, or null. */
-export function deformAt(clip, slot, display, frame, count, loop = clip?.playTimes === 0) {
-  const d = clip?.deforms.find(x => x.slot === slot && x.display === display);
+export function deformAt(clip, slot, display, frame, count, skin = 'default') {
+  const rows = clip?.deforms.filter(x => x.slot === slot && x.display === display),
+    d = rows?.find(x => (x.skin || 'default') === skin) ?? rows?.[0];
   if (!d) return null;
   const full = d.keys.map(k => ({ ...k, v: spread(k.v, count) }));
-  return sample(full, frame, loop);
+  return sample(full, frame, clip.playTimes === 0);
 }
 export const spread = (key, count) => {
   const v = new Array(count * 2).fill(0);

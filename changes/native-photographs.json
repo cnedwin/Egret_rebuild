@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A migrated game takes photographs in its installed form too",
+    "body": "The `photograph` of a game that the migration tool rewrote gives a picture of a node and all in it, such as the scene on a postcard. A page reads it from its canvas. An installed game has no such canvas, so it refused, and the postcard stayed without its scene.\n\nIt now works on Android, iOS, HarmonyOS and the PC, with the players as they are. What is on the stage at that moment is captured, and painted with the pictures, words, shapes, clips, masks, blends and filters that a page shows. A frame spends at most half of its time on it, so that the game goes on, also where scripts are not compiled. A photograph as large as a postcard may take a second or more there. Nothing of it is seen on the screen.\n\nGive the canvas to `game.browser.textureFromCanvas`. Its `toDataURL` throws, as a player has nowhere to save a picture. A page takes its photographs as before. A game that was rewritten earlier takes the new `src/kit/effects.ts`."
+  },
+  "zh": {
+    "title": "迁移来的游戏装成应用以后也能拍照",
+    "body": "迁移工具改写的游戏可以用 `photograph` 把一个节点和它里面的内容拍成图片，例如明信片上的场景。网页从自己的画布读取像素，装成应用以后没有这样的画布，所以一直拒绝，明信片上也就没有场景。\n\n现在 Android、iOS、鸿蒙和 PC 上都能拍，播放器不用更换。那一刻舞台上的内容先记下来，再把图片、文字、图形、裁剪、遮罩、混合和滤镜照网页的样子画出来。每帧最多用掉一半时间，脚本不能编译的平台上游戏也照常进行；明信片那么大的照片在那里可能要一秒以上。屏幕上看不到拍照的过程。\n\n拍好的画布交给 `game.browser.textureFromCanvas` 使用。它的 `toDataURL` 会抛出错误，因为播放器没有地方保存图片。网页里的拍照不变。以前改写的游戏请换上新的 `src/kit/effects.ts`。"
+  }
+}

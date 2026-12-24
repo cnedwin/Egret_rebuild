@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/native-field-words.json",
+      "originRole": "First-party bilingual changelog entry for the text editors of the native players. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

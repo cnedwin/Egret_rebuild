@@ -84,7 +84,10 @@ function setState<K extends keyof TextContext>(context: TextContext, key: K, val
     throw new EgretError('WEB_TEXT_STATE_UNSUPPORTED');
   }
   context[key] = value;
-  if (context[key] !== value) throw new EgretError('WEB_TEXT_STATE_UNSUPPORTED');
+  const kept: unknown = context[key];
+  // Browsers keep a line width, a blur and an offset in single precision, so 7.44 comes back as the nearest such number.
+  if (kept !== value && !(typeof value === 'number' && kept === Math.fround(value)))
+    throw new EgretError('WEB_TEXT_STATE_UNSUPPORTED');
 }
 
 function drawingState(context: TextContext, request: TextRasterRequest, font: string, compatible: boolean): void {

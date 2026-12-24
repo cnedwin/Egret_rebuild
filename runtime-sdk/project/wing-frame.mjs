@@ -35,17 +35,26 @@ const ADDRESS = {
 };
 // The engine copies the numbers of a mesh for its own packages with this.
 const copyNumbers = createSharedGeometry2D[Symbol.for('egret.contracts.sharedGeometry2D.copy')], numbers = new WeakMap();
+// The engine looks through this many whole numbers in one call.
+const CALLED = 4096;
+/** Tells that an array of floats has nothing but 0. One call to the engine tells it of many, where a step of a loop is dear. */
+function isBlank(lane) {
+  const bits = new Uint32Array(lane.buffer);
+  for (let i = 0; i < bits.length; i += CALLED) if (Math.max.apply(null, bits.subarray(i, i + CALLED)) !== 0) return false;
+  return true;
+}
 /**
  * A mesh with its numbers in typed arrays. The engine tells them in frozen lists, which JavaScriptCore is slow to make
- * and to read, most of all in an iOS app, where it compiles nothing.
+ * and to read, most of all in an iOS app, where it compiles nothing. One that nothing tints has no dark colours.
  */
-function numbersOf(mesh) {
+export function numbersOf(mesh) {
   let found = numbers.get(mesh);
   if (found === undefined) {
     const {vertexCount, indexCount, triangleCount} = mesh;
     found = {vertexCount, indexCount, triangleCount, positions:new Float32Array(2 * vertexCount), uvs:new Float32Array(2 * vertexCount),
       lightColors:new Float32Array(4 * vertexCount), darkColors:new Float32Array(3 * vertexCount), indices:new Uint16Array(indexCount)};
     if (copyNumbers?.(mesh, found) !== true) found = mesh;
+    else if (isBlank(found.darkColors)) found.darkColors = undefined;
     numbers.set(mesh, found);
   }
   return found;

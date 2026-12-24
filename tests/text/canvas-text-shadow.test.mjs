@@ -139,3 +139,41 @@ test('TS04 a text field keeps the shadow it was given, and its metrics hold it',
   base.scope.dispose();
   await base.cache.whenIdle();
 });
+
+test('TS05 a stroke and a shadow of any size are painted on a canvas that keeps its numbers in single precision', async t => {
+  const single = new Set(['shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'lineWidth']);
+  let wrong = 0;
+  const native = realm(t),
+    strokes = [];
+  Object.assign(native.Context.prototype, {
+    strokeStyle: '#000000',
+    lineJoin: 'miter',
+    strokeText() {
+      strokes.push(this.lineWidth);
+    }
+  });
+  // What Chromium and Firefox do: a number comes back as the nearest one of single precision.
+  for (const key of single)
+    Object.defineProperty(native.Context.prototype, key, {
+      configurable: true,
+      get() {
+        return this.values[key] ?? 1;
+      },
+      set(value) {
+        this.values[key] = Math.fround(value) + (value === 0 ? 0 : wrong);
+      }
+    });
+  const provider = (await factory())(),
+    base = await setup(t, provider),
+    shadow = { color: 0x102030, alpha: 0.35, offsetX: 1.1, offsetY: 2.3, blur: 3.7 };
+  for (const density of [1, 1.7, 2.3]) {
+    const result = await base.cache.acquire(wcRequest({ density, strokeWidth: 3.72, strokeColor: 0x22aa44, shadow }));
+    assert.equal(strokes.at(-1), Math.fround(7.44), `density ${density}`);
+    release(result);
+  }
+  // A canvas that keeps something else still does not do what is asked of it.
+  wrong = 0.01;
+  await assert.rejects(base.cache.acquire(wcRequest({ density: 3, shadow })), errorIs('TEXT_RASTER_FAILED'));
+  await base.cache.whenIdle();
+  assert.equal(base.cache.getStatus().activeCallerLeases, 0);
+});

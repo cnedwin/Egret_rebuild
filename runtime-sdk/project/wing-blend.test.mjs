@@ -363,6 +363,36 @@ test('what is all but gone at the end of a fade leaves the ground as it is, and 
   }
 });
 
+test('a gradient, a picture and a group that are all but gone, or all but whole, do not stop the game',async()=>{
+  // What is left where a tenth is taken away ten times, and what is there after as many are added, among others.
+  const few = [2**-53,1.3877787807814457e-16,1e-17,1e-14], parts = [...few,...few.map(part=>1-part),.3], colors = [0,0x1d3532,0x808080,0xc03020,0xffffff];
+  const soft = (color,alpha,end)=>[{offset:0,color,alpha},{offset:1,color,alpha:end}], plain = i => [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,parts[i],0];
+  for (const ground of colors) {
+    let step = 0;
+    const shapes = [];
+    await using view = await open(async scene=>{
+      const {game,egret} = scene, texture = await game.browser.loadTexture('assets/a.png'), group = new egret.DisplayObjectContainer();
+      shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+      colors.forEach((color,row)=>[
+        (graphics,part)=>graphics.beginRadialGradientFill(20,20+30*row,14,soft(color,part,0)).drawCircle(20,20+30*row,14).endFill(),
+        (graphics,part)=>graphics.beginLinearGradientFill(40,0,90,0,soft(color,part,.7)).drawRect(40,10+30*row,50,20).endFill(),
+        (graphics,part)=>graphics.beginFill(color,.5).drawRect(100,10+30*row,50,20).endFill()
+          .beginLinearGradientFill(105,0,145,0,soft(color^0xffff,part,1)).drawRect(105,12+30*row,40,16).endFill()
+      ].forEach(draw=>shapes.push({draw,made:shape(scene,()=>{})})));
+      const picture = new egret.Bitmap(texture);
+      group.addChild(picture);
+      group.addChild(shapes[1].made);
+      game.browser.stage.addChild(group);
+      shapes.push({draw(){[picture.alpha,group.renderEffect] = [parts[step],{colorMatrix:plain(step)}];},made:shape(scene,()=>{})});
+    });
+    // A shape that stays for a frame is made for the ground under it.
+    for (;step<parts.length;step++) {
+      for (const {draw,made} of shapes) draw(made.graphics.clear(),parts[step]);
+      for (let i=0;i<3;i++) view.frame();
+    }
+  }
+});
+
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
   const told = [], many = 4000, wide = 60;
   let dots;
@@ -438,8 +468,9 @@ test('the corners of a shape that cover nothing or all stay, and those between a
     const {lightColors} = frame.geometries[geometryIndex];
     return [opacity,[...new Set(Array.from(lightColors.filter((_,i)=>i%4===3),value=>value.toFixed(3)))].sort()];
   });
-  const frame = view.frame(), [panel,disc,shade] = opacities(frame), of = (color,opacity)=>opacityInLight(mean(color),opacity);
-  assert.deepEqual(panel,[1,[of(0x120e30,.75).toFixed(3),'1.000']]);
+  // A shape of one colour is made for a ground that is a step brighter than the one that it has.
+  const frame = view.frame(), [panel,disc,shade] = opacities(frame), of = (color,opacity)=>opacityInLight(mean(color),opacity,.625);
+  assert.deepEqual(panel,[1,[opacityInLight(mean(0x120e30),.75).toFixed(3),'1.000']]);
   assert.equal(disc[0],1);
   assert.deepEqual([disc[1][0],disc[1].at(-1)],['0.000','1.000']);
   assert.ok(disc[1].includes(of(0xffffff,.3).toFixed(3)),disc[1].join());
@@ -450,6 +481,37 @@ test('the corners of a shape that cover nothing or all stay, and those between a
   assert.equal(mesh(view.frame()),still);
   made.visible = false;
   assert.equal(opacities(view.frame()).length,2);
+});
+
+test('a soft circle looks as in a page over the ground that it has, and is one mesh for all its draws',async()=>{
+  const color = 0x3c6ea0, places = [[0xd6edf1,80],[0x808080,240]], circles = [];
+  const soft = (scene,x,y)=>shape(scene,graphics=>graphics.beginRadialGradientFill(x,y,60,
+    [{offset:0,color,alpha:.5},{offset:1,color,alpha:0}]).drawCircle(x,y,60).endFill());
+  const isCircle = ({kind})=>kind==='mesh';
+  for (const isShared of [false,true]) {
+    circles.length = 0;
+    await using view = await open(scene=>{
+      for (const [ground,x] of places) shape(scene,graphics=>graphics.beginFill(ground).drawRect(x-80,0,160,200).endFill());
+      for (const [,x] of places) circles.push(isShared ? Object.assign(soft(scene,0,0),{x,y:100}) : soft(scene,x,100));
+    });
+    const frame = view.frame();
+    if (isShared) {
+      const meshOf = frame=>frame.commands.filter(isCircle).map(({geometryIndex})=>frame.geometries[geometryIndex]), [mesh,other] = meshOf(frame);
+      assert.equal(mesh,other);
+      const [one,two] = frame.commands.filter(isCircle).map(({opacity})=>opacity);
+      assert.ok(one>.95&&two<one,[one,two].join());
+      // It stays the same for as long as its grounds are near to those that it had.
+      circles[0].x += 15;
+      assert.deepEqual(meshOf(view.frame()),[mesh,mesh]);
+      continue;
+    }
+    for (const [ground,x] of places) for (const far of [0,15,30,45]) {
+      const part = .5*(1-far/60), page = codes(color).map((code,i)=>255*(code*part+codes(ground)[i]*(1-part))), player = shownAt(frame,x+far+.3,100.2);
+      // One opacity is right for the mean of the three codes.
+      const off = Math.abs(page.reduce((sum,value,i)=>sum+value-player[i],0))/3;
+      assert.ok(off<3,[ground.toString(16),far,off,page,player].join(' '));
+    }
+  }
 });
 
 test('a gradient looks in a player as in a page all along it, and not at its two ends only',async()=>{
@@ -528,6 +590,59 @@ test('the soft dots of a picture get the opacity for linear light, and words do 
     const words = pages.filter(({slot})=>slot>=192);
     assert.ok(words.length>0);
     for (const page of words) assert.deepEqual(page.pixels(),copyImageData2DPixels(page.source));
+  }
+});
+
+test('a group that the colour matrix of its effect makes half there looks in a player nearly as in a page over its ground',async()=>{
+  const matrix = [.42,.1,.05,0,6,.12,.26,.05,0,0,.1,.08,.2,0,0], colors = [[90,130,70],[60,50,150]], ground = codes(0xf6d488);
+  let group, inner;
+  await using view = await open(async({game,egret})=>{
+    const {stage} = game.browser, add = async(parent,color,x)=>Object.assign(parent.addChild(new egret.Bitmap(
+      await game.browser.textureFromPixels(4,4,Uint8Array.from({length:64},(_,i)=>[...color,255][i%4])))),{x,y:40,scaleX:20,scaleY:20});
+    shape({game,egret},graphics=>graphics.beginFill(0xf6d488).drawRect(0,0,320,200).endFill());
+    group = stage.addChild(new egret.Sprite());
+    inner = group.addChild(new egret.Sprite());
+    await add(inner,colors[0],40);
+    await add(group,colors[1],140);
+  });
+  const entered = ()=>view.frame().commands.filter(({reason})=>reason==='effect-enter');
+  const seen = colors.map(color=>[0,5,10].map(row=>(color.reduce((sum,value,i)=>sum+matrix[row+i]*value,matrix[row+4]))/255));
+  for (const alpha of [.94,.6,.25]) {
+    group.renderEffect = {colorMatrix:[...matrix,0,0,0,alpha,0]};
+    const [command] = entered(), given = command.effect.colorMatrix[18];
+    assert.deepEqual(command.effect.colorMatrix.filter((_,i)=>i!==18),[...matrix,0,0,0,0]);
+    const most = cover=>Math.max(...seen.flatMap(color=>color.map((code,i)=>
+      255*Math.abs(toCode(toLight(code)*cover+toLight(ground[i])*(1-cover))-code*alpha-ground[i]*(1-alpha)))));
+    assert.ok(most(given)<9&&most(given)<most(alpha)/2,[alpha,given,most(given),most(alpha)].join());
+  }
+  // What is in another group is over what is under that one, and an effect that covers all stays as it is.
+  group.renderEffect = {colorMatrix:[...matrix,0,0,0,1,0]};
+  inner.renderEffect = {colorMatrix:[...matrix,0,0,0,.5,0]};
+  const [outer,own] = entered().map(({effect})=>effect.colorMatrix[18]);
+  assert.equal(outer,1);
+  const [mean,under] = [seen[0],ground].map(color=>color.reduce((sum,code)=>sum+code)/3);
+  assert.ok(Math.abs(own-opacityInLight(mean,.5,under))<.02,String(own));
+});
+
+test('each soft dot is told from the clear and the solid ones, in a large picture from a look at it here and there',async()=>{
+  const wide = 300, few = new Uint8Array(4*256*8), many = new Uint8Array(4*wide*wide), rare = new Uint8Array(4*wide*wide);
+  // All the opacities, of eight colours from a dark to a bright one.
+  for (let i = 0; i < few.length/4; i++) few.set([(i>>8)*36,i*7%256,(i>>8)*31,i%256],4*i);
+  for (let i = 0; i < wide*wide; i++) for (const dots of [many,rare]) dots.set([i%256,255,i%7*40,i%3 ? 255 : 0],4*i);
+  for (const i of [1,62,61*700,wide*wide-1]) many.set([250,240,230,128],4*i);
+  rare.set([250,240,230,128],4*62);
+  const pictures = [[256,8,few],[wide,wide,many],[wide+1,wide,Uint8Array.from({length:4*(wide+1)*wide},(_,i)=>rare[i]??0)]];
+  await using view = await open(async({game,egret})=>{
+    for (const [width,height,dots] of pictures) game.browser.stage.addChild(new egret.Bitmap(await game.browser.textureFromPixels(width,height,dots)));
+  });
+  view.frame();
+  for (const [width,height,dots] of pictures) {
+    const given = view.session.currentPages().find(({source})=>source.width===width&&source.height===height).pixels(), wanted = dots.slice();
+    if (width!==wide+1) for (let at = 0; at < dots.length; at += 4) if (dots[at+3]>0&&dots[at+3]<255) {
+      const grey = Math.floor((dots[at]+dots[at+1]+dots[at+2]+25)/51)/15;
+      wanted[at+3] = Math.round(255*opacityInLight(grey,dots[at+3]/255));
+    }
+    assert.ok(Buffer.from(given).equals(Buffer.from(wanted)),`${width}x${height}`);
   }
 });
 

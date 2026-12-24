@@ -479,8 +479,8 @@ test('a watch goes on when a player had no room to ask, and hears of it once eac
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { navigator, load, asked, answer } = phone(t),
     told = [];
-  const wait = async () => {
-    t.mock.timers.tick(500);
+  const wait = async (time = 500) => {
+    t.mock.timers.tick(time);
     await rest();
   };
   load.isFull = true;
@@ -497,14 +497,17 @@ test('a watch goes on when a player had no room to ask, and hears of it once eac
   assert.deepEqual(told.splice(0), ['error 2', 'once 2']);
   load.isFull = false;
   asked();
-  await wait();
+  // Twice as long after each time that it was refused.
+  await wait(999);
+  assert.deepEqual(asked(), []);
+  await wait(1);
   assert.deepEqual(asked(), ['location {"permission":true}']);
   load.isFull = true;
   await answer('permission', { granted: true });
   await wait();
   load.isFull = false;
   assert.deepEqual(asked(), new Array(2).fill('location {"highAccuracy":false,"after":0}'));
-  await wait();
+  await wait(1000);
   await answer('location', { at: 1, ...here, timestamp: 1 });
   assert.deepEqual(told, ['error 2', 31.2]);
 });

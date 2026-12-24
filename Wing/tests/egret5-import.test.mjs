@@ -424,6 +424,15 @@ test('an import that Wing gave up as stalled begins again only when its command 
   assert.deepEqual([state, error.code], ['failed', 'BUILD_STALLED']);
 });
 
+/** Whether a process is there. */
+function isAlive(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
 test('a stop ends the browser and keeps what is done, and the import goes on after it or after Wing was closed', async t => {
   const served = await registry(t),
     home = tempDir(t, 'egret5-home'),
@@ -447,9 +456,14 @@ test('a stop ends the browser and keeps what is done, and the import goes on aft
   const stopped = await first.settled(id);
   assert.equal(stopped.state, 'stopped');
   assert.match(stopped.says, /可以接着做/);
-  assert.ok(
-    first.calls().some(call => call.closed),
-    'the command was told to end, and closed its browser itself'
+  // Windows has no signal that a command could answer: there Wing ends it and its browser.
+  const isAnswered = process.platform !== 'win32',
+    ended = () => first.calls().filter(call => call.closed).length;
+  assert.equal(ended(), isAnswered ? 1 : 0, 'the command was told to end, and closed its browser itself');
+  assert.deepEqual(
+    first.calls().flatMap(call => (call.hanging && isAlive(call.pid) ? [call.pid] : [])),
+    [],
+    'no command goes on'
   );
   const here = () => fs.readdirSync(path.join(home, 'imports', id)).sort();
   assert.deepEqual(here(), ['import.json'], 'half a study does not pass for a whole one');
@@ -458,7 +472,7 @@ test('a stop ends the browser and keeps what is done, and the import goes on aft
   await first.ask(`/api/egret5/imports/${id}/resume`, {});
   await first.settled(id, one => one.progress?.pictures === 2);
   await first.close();
-  assert.equal(first.calls().filter(call => call.closed).length, 2);
+  assert.equal(ended(), isAnswered ? 2 : 0);
   fs.rmSync(path.join(source, 'stand-in.json'));
   // A Wing that broke off leaves its commands at work, each in a folder of its own, which is cleared away.
   const left = [

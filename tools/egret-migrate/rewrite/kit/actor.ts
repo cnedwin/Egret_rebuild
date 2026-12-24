@@ -130,14 +130,14 @@ interface Clip {
   readonly bones: { readonly bone: number; readonly at: number; readonly track: Track }[];
   readonly shows: Map<number, { readonly t: number[]; readonly names: (string | null)[] }>;
   readonly colors: Map<number, (Track | undefined)[]>;
-  readonly bends: { readonly slot: number; readonly picture: Picture; readonly track: Track; readonly shapes: number[][] }[];
+  readonly bends: { readonly slot: number; readonly picture: Picture; readonly times: number[]; readonly track: Track; readonly shapes: number[][] }[];
   readonly orders: { readonly t: number; readonly order: number[] }[];
   /** Which of its displays a slot turns to, where more than a picture hangs on that. */
   readonly turns: Map<number, { readonly t: number[]; readonly at: number[] }>;
   readonly words: Word[];
   /** Whether any of its words stands after its beginning. */
   readonly late: boolean;
-  /** For every bone that keeps its own direction: how this clip turns the bones above it. */
+  /** For every bone that keeps its own direction: how this clip turns it, and the bones above it, whose turns its keys undo. */
   readonly above: { readonly bone: number; readonly tracks: Track[] }[];
 }
 /** What stands at a moment of a clip: a mark for the game, a sound, or an order to play something else. */
@@ -478,7 +478,11 @@ export class Rig {
         // Kept as the distance from the resting pose, so that clips can be mixed by adding.
         fields.forEach((field, i) => clip.bones.push({ bone: b, at: b * PARTS + part + i, track: trackOf(keys, k => k[field!] ?? (size ? 1 : 0), i, size ? 1 : 0) }));
       }
-    for (const { bone, above } of this.upright) clip.above.push({ bone, tracks: clip.bones.filter(t => t.at === t.bone * PARTS + 2 && above.includes(t.bone)).map(t => t.track) });
+    const turns = clip.bones.filter(t => t.at === t.bone * PARTS + 2);
+    for (const { bone, above } of this.upright) {
+      clip.above.push({ bone, tracks: turns.filter(t => t.bone === bone || above.includes(t.bone)).map(t => t.track) });
+      clip.bones.splice(0, Infinity, ...clip.bones.filter(t => t.at !== bone * PARTS + 2));
+    }
     for (const [slot, lines] of Object.entries<any>(a.slots ?? {})) {
       const s = this.slotAt.get(slot)!, color: (Track | undefined)[] = [];
       if (lines.attachment) clip.shows.set(s, { t: lines.attachment.map((k: any) => k.time ?? 0), names: lines.attachment.map((k: any) => k.name ?? null) });
@@ -499,7 +503,7 @@ export class Rig {
           });
           // The curve between two shapes runs from 0 to 1: make it run from one shape's number to the next one's.
           const steps = lines.deform.map((k: any, i: number) => ({ ...k, at: i, curve: Array.isArray(k.curve) ? [k.curve[0], i + k.curve[1], k.curve[2], i + k.curve[3]] : k.curve }));
-          clip.bends.push({ slot: s, picture, track: trackOf(steps, k => k.at), shapes });
+          clip.bends.push({ slot: s, picture, times: steps.map((k: any) => k.time ?? 0), track: trackOf(steps, k => k.at), shapes });
         }
     for (const key of a.drawOrder ?? []) {
       const order = new Array<number>(count).fill(-1), moved = new Set<number>();
@@ -718,6 +722,8 @@ export class Actor extends Sprite {
   readonly #left: Float64Array;
   #order: readonly number[];
   readonly #plain: readonly number[];
+  /** The order that the figure, and after it each nested armature, spoke of last. */
+  readonly #lines: (readonly number[] | undefined)[] = [];
   readonly #meshes: Mesh2D<SharedGeometry2D>[] = [];
   #shape = '';
   #told: Told[] = [];
@@ -1031,8 +1037,9 @@ export class Actor extends Sprite {
     if (order.stop) {
       if (run && (order.stop === true || prefix + order.stop === run.clip.name)) run.speed = 0;
     } else if (order.go && run) run.speed ||= 1;
-    else if (order.go && owner >= 0) for (const first of rig.nested[owner]!.start) this.#obey(first, owner);
-    else {
+    else if (order.go && owner >= 0) {
+      for (const first of rig.nested[owner]!.start) if (!first.go) this.#obey(first, owner);
+    } else {
       const name = order.go ? rig.first : prefix + (order.play ?? order.hold), seconds = rig.seconds(name), from = order.from && seconds ? { from: order.from / seconds } : {};
       if (order.hold) this.#put(layer, name, { ...from, speed: 0, times: 0 }, true);
       else this.#put(layer, name, { ...from, fade: order.fade ?? rig.old.clips?.[name]?.fade ?? 0, ...(order.times === undefined ? {} : { times: order.times }) });
@@ -1111,21 +1118,30 @@ export class Actor extends Sprite {
     const { clip, times } = run, length = clip.seconds, from = run.total, first = !run.started, own = run.layer.owner < 0;
     run.started = true;
     run.total += dt * run.speed;
-    if (length <= 0) return;
     const whole = times ? times * length : Infinity, to = Math.min(run.total, whole);
     const say = ({ event, sound, order }: Word) => {
       if (order) orders.push(order);
       else if (sound !== undefined) this.#told.push({ kind: 'sound', event });
       else if (own) this.#told.push({ kind: 'mark', event });
     };
-    let begun = false;
+    if (length <= 0) {
+      // A clip that is a single pose is over at once.
+      if (run.speed <= 0) return;
+      clip.words.forEach(say);
+      if (own) this.#told.push({ kind: 'loop', run }, { kind: 'end', run });
+      run.done = true;
+      return;
+    }
+    // Divided, a time a hair before the end of a repeat may come out as the next one, and so may what stands at the end of one when added up.
+    let begun = false, lap = Math.floor(from / length);
+    if (lap * length > from) lap--;
     if (run.speed > 0)
-      for (let lap = Math.floor(from / length); lap * length <= to && lap * length < whole; lap++) {
+      for (; lap * length <= to && lap * length < whole; lap++) {
+        const end = (lap + 1) * length;
         for (const word of clip.words) {
-          const at = lap * length + word.event.time;
+          const at = Math.min(end, lap * length + word.event.time);
           if (at <= to && (at > from || (first && at === from)) && !(begun && word.event.time === 0)) say(word);
         }
-        const end = (lap + 1) * length;
         if (end <= from || end > to) continue;
         // DragonBones came past the marks at the start before it told that the clip begins anew, unless those are all it has.
         begun = clip.late && end < whole;
@@ -1182,11 +1198,23 @@ export class Actor extends Sprite {
           if (full) said.tone[i] = want[c]!;
         }
       });
-      if (!full || run.held || (nested && !clip.orders.length)) continue;
+      if (!full || run.held) continue;
       const order = clip.orders.filter(o => o.t <= time).at(-1)?.order ?? this.#plain;
-      if (order !== said.order) this.#order = said.order = order;
+      if (order !== said.order) this.#line(owner, (said.order = order));
     }
     this.#wake(owner);
+  }
+  /** The figure says where its slots lie. What is nested in one lies there as a whole and only sorts its own slots. */
+  #line(owner: number, order: readonly number[]): void {
+    const { nested, slots } = this.rig;
+    this.#lines[owner + 1] = order;
+    let all = this.#lines[0] ?? this.#plain;
+    nested.forEach(({ mask }, i) => {
+      const isIn = (s: number) => mask[slots[s]!.bone] === 1, own = this.#lines[i + 1]?.filter(isIn);
+      let next = 0;
+      if (own) all = all.map(s => (isIn(s) ? own[next++]! : s));
+    });
+    this.#order = all;
   }
 
   /** Mixes the clips and places the bones, as a, b, c, d, x, y with y up. */
@@ -1201,8 +1229,14 @@ export class Actor extends Sprite {
         const share = shareOf(run), time = clipTime(run);
         if (share <= 0) continue;
         sum += share;
-        for (const { bone, at, track } of run.clip.bones) if (!mask || mask[bone]) local[at]! += valueAt(track, time, 0) * share * left[bone]!;
-        for (const { bone, tracks } of run.clip.above) if (!mask || mask[bone]) for (const track of tracks) local[bone * PARTS + 2]! += valueAt(track, time, 0) * share * left[bone]!;
+        // A clip that goes takes no whole turns along, as in DragonBones: each bone leaves it the short way.
+        const turn = (v: number) => (run.leaving ? v - 360 * Math.round(v / 360) : v);
+        for (const { bone, at, track } of run.clip.bones) {
+          if (mask && !mask[bone]) continue;
+          const value = valueAt(track, time, 0), part = at - bone * PARTS;
+          local[at]! += (part === 2 || part > 4 ? turn(value) : value) * share * left[bone]!;
+        }
+        for (const { bone, tracks } of run.clip.above) if (!mask || mask[bone]) local[bone * PARTS + 2]! += turn(tracks.reduce((sum, track) => sum + valueAt(track, time, 0), 0)) * share * left[bone]!;
       }
       for (let b = 0; b < left.length; b++) if (!mask || mask[b]) left[b]! *= Math.max(0, 1 - sum);
     }
@@ -1274,9 +1308,10 @@ export class Actor extends Sprite {
         const share = shareOf(run) * left, bend = share > 0 ? bendOf(run) : undefined;
         sum += shareOf(run);
         if (!bend) continue;
-        const step = valueAt(bend.track, clipTime(run), -1);
-        if (step < 0) continue;
-        const i = Math.floor(step), a = bend.shapes[i]!, b = bend.shapes[i + 1] ?? a, part = step - i;
+        // A curve may swing past the shape that it goes to, or back behind the one it comes from.
+        const time = clipTime(run), i = keyAt(bend.times, time), a = bend.shapes[i], b = bend.shapes[i + 1] ?? a;
+        if (!a || !b) continue;
+        const part = valueAt(bend.track, time, i) - i;
         if (!bent) points = bent = Float64Array.from(picture.points);
         for (let k = 0; k < bent.length; k++) bent[k]! += (a[k]! + (b[k]! - a[k]!) * part) * share;
       }

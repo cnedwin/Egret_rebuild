@@ -47,10 +47,23 @@ export function createNativeEditorMailbox(notify, event) {
     }
     return true;
   }
+  // What a game writes into its open field follows the words that it was told last. The host takes it over where the
+  // field still has those. Of two that the host has not asked for yet the last one counts.
+  function write(id,json){
+    const {editorId,text,was}=JSON.parse(json)??{};
+    if(typeof text!=='string'||typeof was!=='string'||text.length>8192||was.length>8192)throw TypeError('Invalid editor text');
+    const job=current;
+    if(active&&job?.focused&&job.options.editorId===editorId)job.draft={text:limitText(text,job.options),was:job.draft?.was??was};
+    replies.set(id,'null');
+    try {notify(id,true);}
+    finally {replies.delete(id);}
+    return true;
+  }
 
   return {
     bridge:{
       hostStart(id,action,json){
+        if(action==='egret.setEditorText')return write(id,json);
         if(action!=='egret.editText')return false;
         if(!active||closed)throw Error('Editor requires a foreground game');
         const options=optionsFrom(json);
@@ -69,6 +82,10 @@ export function createNativeEditorMailbox(notify, event) {
         current.pulled=true;
         pending.push({id:current.id,options:current.options});
       }
+      if(active&&current?.draft){
+        pending.push({id:current.id,...current.draft});
+        current.draft=undefined;
+      }
       return pending;
     },
     deliver(id,confirmed,text){
@@ -86,6 +103,7 @@ export function createNativeEditorMailbox(notify, event) {
         return true;
       }
       if(type==='change'&&job.focused&&typeof text==='string'&&text.length<=8192){
+        job.draft=undefined;
         event(Object.freeze({type:'editorChange',id:job.options.editorId,text:limitText(text,job.options)}));
         return true;
       }
