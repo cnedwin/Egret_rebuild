@@ -586,6 +586,49 @@ test('timers and the state of the page follow the player', async t => {
   assert.deepEqual([told, window.navigator.userActivation.hasBeenActive], [['pointerdown'], true]);
 });
 
+test('an error that nothing in a game catches stops what threw it alone, and the window hears of it', async t => {
+  const { window, hostPorts } = await page(t),
+    told = [],
+    logged = [],
+    { error } = console;
+  t.after(() => (console.error = error));
+  console.error = cause => logged.push(cause.message);
+  const fails = name => () => {
+    throw new Error(name);
+  };
+  window.addEventListener('error', event => {
+    told.push(event.message);
+    if (event.error.message === 'known') event.preventDefault();
+  });
+  let ran = 0;
+  for (const name of ['timer', 'known']) window.setTimeout(fails(name));
+  window.setTimeout((...values) => (ran += values.length), 0, 'a', 'b');
+  window.queueMicrotask(fails('microtask'));
+  window.requestAnimationFrame(fails('frame'));
+  window.requestAnimationFrame(() => ran++);
+  new window.ResizeObserver(fails('size')).observe(hostPorts.canvas);
+  const timer = window.setInterval(fails('interval'), 0);
+  await new Promise(done => setTimeout(done, 10));
+  hostPorts.events.emit('tick');
+  window.clearInterval(timer);
+  const names = ['microtask', 'timer', 'known', 'size', 'frame', 'interval'];
+  assert.deepEqual(
+    told,
+    names.map(name => 'Error: ' + name)
+  );
+  assert.deepEqual([logged, ran], [names.filter(name => name !== 'known'), 3]);
+  // The function under this name has a form of its own.
+  window.onerror = (message, source, line, column, cause) => {
+    told.push([message, cause.message]);
+    return cause.message === 'mine';
+  };
+  told.length = logged.length = 0;
+  for (const name of ['mine', 'other']) window.requestAnimationFrame(fails(name));
+  hostPorts.events.emit('tick');
+  assert.deepEqual(told, [['Error: mine', 'mine'], 'Error: mine', ['Error: other', 'other'], 'Error: other']);
+  assert.deepEqual(logged, ['other']);
+});
+
 test('files of the package and pictures in a text are read as in a page', async t => {
   const red = [255, 0, 0, 255],
     { window } = await page(t, {

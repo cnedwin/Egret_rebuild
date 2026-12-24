@@ -755,7 +755,7 @@ export function createSurface(raster, width = 300, height = 150, copyImageData2D
 
 // Native input and scratch canvases have one owner. Report their actual
 // logical extents on the game clock, including the first observation.
-export function canvasObservers(screen, signal) {
+export function canvasObservers(screen, signal, report) {
   const surfaces = new WeakSet();
   const observers = new Set();
   class HTMLCanvasElement {
@@ -797,7 +797,12 @@ export function canvasObservers(screen, signal) {
         const contentRect = { width, height, top: 0, left: 0, x: 0, y: 0, right: width, bottom: height };
         entries.push({ target, contentRect });
       }
-      if (entries.length) this.#notify(entries, this);
+      if (entries.length === 0) return;
+      try {
+        this.#notify(entries, this);
+      } catch (error) {
+        report(error);
+      }
     }
   }
   signal.addEventListener(
