@@ -25,7 +25,9 @@ export const SINGLE_FILE_ENTRIES = Object.freeze([
   '@egret/engine/play',
   '@egret/engine',
   '@egret/engine/kit',
-  '@egret/engine/web/game'
+  '@egret/engine/web/game',
+  // Custom 2D shaders, and Egret 5's CustomFilter for the games Egret Migrate converts.
+  '@egret/engine/shader2d'
 ]);
 /** The entries of the file for a 3D game: those of the other, and World3D with its WebGL2 renderer and `play3d`. */
 export const SINGLE_FILE_ENTRIES_3D = Object.freeze([
