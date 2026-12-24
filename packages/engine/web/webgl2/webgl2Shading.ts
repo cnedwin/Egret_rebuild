@@ -279,6 +279,7 @@ export class SharedWebGL2Shading {
    * this one replaces, or for each way one is usually drawn.
    */
   public async prepare(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
+    if (this.#ended) return;
     const entries = shaders.map(shader => {
       const entry = this.#entry(shader);
       if (entry.finding !== undefined) shader.report(this.#host.host, entry.finding);
