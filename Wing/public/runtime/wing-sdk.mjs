@@ -6448,11 +6448,14 @@ function createWingController(mode, initialConfig, kit = null) {
     const scale = Math.abs(spec.scale || 1);
     const w = (Number(spec.width) || 140) * scale;
     const h = (Number(spec.height) || 44) * scale;
-    const screen = shownRect();
-    const { x: left, y: top, width: dw, height: dh } = screen;
+    const { x: left, y: top, width: dw, height: dh } = shownRect();
     const narrow = runtime.designWidth < 620;
     const at = (x, y) => ({ x: Math.round(left + x), y: Math.round(top + y) });
-    const insets = widgetInsets(screen);
+    const insets = widgetInsets({ x: left, y: top, width: dw, height: dh });
+    // Where the safe part is clear of the platform's button, a control needs no more room than that at the top, and at
+    // the side as much as the button takes there.
+    const topInset = least => (runtime.wholeWindow ? insets.top : Math.max(insets.top, least));
+    const besideCapsule = (usual, margin) => (runtime.wholeWindow ? Math.max(usual, margin + insets.right) : usual);
     const anchor = spec.anchor || 'free';
     if (anchor === 'top-left-safe') {
       const marginX = narrow ? 12 : 18;
@@ -6461,20 +6464,20 @@ function createWingController(mode, initialConfig, kit = null) {
     }
     if (anchor === 'top-center-safe') {
       // On narrow portrait screens (e.g. 450x800), stack top-center below the left currency pill & right capsule row so HUD bars never collide.
-      const rowY = narrow ? 66 + Math.max(insets.top, 4) : 16 + insets.top;
+      const rowY = narrow ? 66 + topInset(4) : 16 + insets.top;
       return at(dw * 0.5, rowY + h * 0.5);
     }
     if (anchor === 'top-right-capsule-safe') {
       // Automatically avoids WeChat / Douyin Mini-Game top-right 87x32 capsule button while keeping clear of top-left HUD on portrait screens!
       if (narrow) {
-        const rightEdge = dw - 102;
+        const rightEdge = dw - besideCapsule(102, 12);
         const minLeft = 166 + insets.left;
         if (rightEdge - w >= minLeft) {
-          return at(rightEdge - w * 0.5, 14 + Math.max(insets.top, 4) + h * 0.5);
+          return at(rightEdge - w * 0.5, 14 + topInset(4) + h * 0.5);
         }
-        return at(dw - 14 - insets.right - w * 0.5, 66 + Math.max(insets.top, 4) + h * 0.5);
+        return at(dw - 14 - insets.right - w * 0.5, 66 + topInset(4) + h * 0.5);
       }
-      return at(dw - 116 - w * 0.5, 16 + Math.max(insets.top, 6) + h * 0.5);
+      return at(dw - besideCapsule(116, 20) - w * 0.5, 16 + topInset(6) + h * 0.5);
     }
     if (anchor === 'bottom-left-safe') {
       const marginX = narrow ? 12 : 20;
@@ -8434,15 +8437,19 @@ export async function wingPlay(options) {
   const weappInsets = typeof globalThis !== 'undefined' ? globalThis.__WING_SAFE_INSETS__ : undefined;
   // A mini-game that asks for the whole window makes its canvas in an element of that size and fits it there, as in a
   // page. Without that it is given the canvas which the package fits below the platform's button.
-  const weappWindow =
+  const fillWindow =
     wholeWindow && !options.canvas && !options.parent && typeof globalThis !== 'undefined'
-      ? globalThis.__WING_WEAPP_WHOLE_WINDOW__?.({
-          design: { width: options.width, height: options.height },
-          portrait: options.portrait,
-          fit: options.fit,
-          wholeScale: options.wholeScale
-        })
+      ? globalThis.__WING_WEAPP_WHOLE_WINDOW__
       : undefined;
+  const weappWindow =
+    fillWindow &&
+    (await fillWindow({
+      design: { width: options.width, height: options.height },
+      portrait: options.portrait,
+      fit: options.fit,
+      wholeScale: options.wholeScale,
+      pixelRatio: options.pixelRatio
+    }));
   ctrl.runtime.wholeWindow = Boolean(weappWindow);
   const rawGame = await egret2d.play({
     ...playOptions,

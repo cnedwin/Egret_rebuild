@@ -918,8 +918,9 @@ function installWechatHost(is3d, resolve, landscape) {
     );
   }
 
-  // A 2D game that fills the whole window makes its canvas in this element and places it by its own `fit`.
-  let frame;
+  // A 2D game that fills the whole window makes its canvas in `frame` and places it there by its own `fit`. `area` is
+  // where that element is in the window.
+  let frame, area;
   function canvasIn(element) {
     if (element.tagName === 'CANVAS') return element;
     for (const child of element.children ?? []) {
@@ -927,24 +928,25 @@ function installWechatHost(is3d, resolve, landscape) {
       if (canvas) return canvas;
     }
   }
-  // Where such a game placed its canvas. One with as many pixels as it covers is shown pixel for pixel: two roundings
-  // that differ by one would blur the whole picture.
+  // Where such a game placed its canvas. One with as many pixels as it covers is shown pixel for pixel, as a picture
+  // stretched by a pixel is blurred all over. The canvas and the screen are rounded each on their own, and where a pixel
+  // ratio is no whole number the two sides of the screen are not quite as dense: that comes to three pixels at most.
   function placed(canvas) {
     const { style } = canvas;
     const along = (start, length, pixels, density) => {
       const covered = length * density;
-      const size = Math.abs(pixels - covered) <= 1 ? pixels : Math.round(covered);
+      const size = Math.abs(pixels - covered) <= 3 ? pixels : Math.round(covered);
       return [Math.round((start + length / 2) * density - size / 2) / density, size / density];
     };
     const [x, w] = along(
-      parseFloat(style.marginLeft) || 0,
-      parseFloat(style.width) || width,
+      area.x + (parseFloat(style.marginLeft) || 0),
+      parseFloat(style.width) || area.width,
       canvas.width,
       screen.width / width
     );
     const [y, h] = along(
-      parseFloat(style.marginTop) || 0,
-      parseFloat(style.height) || height,
+      area.y + (parseFloat(style.marginTop) || 0),
+      parseFloat(style.height) || area.height,
       canvas.height,
       screen.height / height
     );
@@ -961,7 +963,10 @@ function installWechatHost(is3d, resolve, landscape) {
   // instance-only override would leave hit testing on the full window.
   const rectangle = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function () {
-    return shown()?.includes(this) ? place(this) : rectangle.call(this);
+    if (shown()?.includes(this)) return place(this);
+    // What such a game makes around its canvas is as large as the element it is in.
+    for (let at = frame && this; at; at = at.parentNode) if (at === frame) return area;
+    return rectangle.call(this);
   };
   // The bundled modules keep this function from before a game can ask for the whole window.
   const request = host.requestAnimationFrame;
@@ -1085,42 +1090,78 @@ function installWechatHost(is3d, resolve, landscape) {
   }
 
   // Asked by `wingPlay` for a game that fills the whole window itself (`wholeWindow`), with what `planScreen` of the
-  // engine takes but the window. Gives the element to make its canvas in, as large as the window, what covers the
-  // edges, kept up to date there, and how many pixels to draw a unit with.
+  // engine takes but the window, and the pixels a unit where the game chose them. Gives the element to make its canvas
+  // in, what covers the edges of that element, kept up to date there, and how many pixels to draw a unit with.
   const insets = {};
-  host.__WING_WEAPP_WHOLE_WINDOW__ = stage => {
+  // A canvas passes neither the textures of the plainest phone on a side, nor what leaves the engine room for an effect
+  // over all of it.
+  const longest = 4096;
+  const largest = 5.58e6;
+  let stage, pixelRatio, look;
+  // The game has the window, or the middle of it where its canvas would grow too large, which ends a game: the canvas
+  // keeps the pixels a unit it started with, whatever becomes of the window. A game that chose them is left to it.
+  function follow() {
+    measure();
+    let [w, h] = [width, height];
+    // Twice, as the middle of a tall window can be a wide one, which is for the other design of a game that gives two.
+    for (let looks = 2; pixelRatio && looks > 0; looks--) {
+      try {
+        const plan = host.Egret.planScreen({ ...stage, box: { width: w, height: h } });
+        const most = side =>
+          plan.scale * Math.floor(Math.min(longest, largest / (side * pixelRatio)) / pixelRatio + 1e-9);
+        // The stage is fitted by one side of the design, and the other follows the window.
+        if (plan.scale === w / plan.design.width) h = Math.min(h, most(plan.width));
+        else w = Math.min(w, most(plan.height));
+      } catch {}
+    }
+    area = new host.DOMRectReadOnly((width - w) / 2, (height - h) / 2, w, h);
+    [frame.clientWidth, frame.clientHeight] = [w, h];
+    const free = ({ top, right, bottom, left }) =>
+      Math.max(0, width - left - right) * Math.max(0, height - top - bottom);
+    const edges = beside && free(beside) > free(below) ? beside : below;
+    insets.top = Math.max(0, edges.top - area.top);
+    insets.right = Math.max(0, edges.right - (width - area.right));
+    insets.bottom = Math.max(0, edges.bottom - (height - area.bottom));
+    insets.left = Math.max(0, edges.left - area.left);
+  }
+  host.__WING_WEAPP_WHOLE_WINDOW__ = async asked => {
     if (!composite && !compose()) return;
+    stage = asked;
+    pixelRatio = undefined;
     if (!frame) {
       frame = document.createElement('div');
       document.body.appendChild(frame);
-      const follow = () => {
-        measure();
-        frame.clientWidth = width;
-        frame.clientHeight = height;
-        const room = ({ top, right, bottom, left }) =>
-          Math.max(0, width - left - right) * Math.max(0, height - top - bottom);
-        Object.assign(insets, beside && room(beside) > room(below) ? beside : below);
-      };
       follow();
-      host.__WING_WEAPP_FOLLOW_WINDOW__(follow);
+      look = host.__WING_WEAPP_FOLLOW_WINDOW__(follow);
+    } else look();
+    // A phone can start a game before it has turned the way the package says it is held. Give it a second to, so that
+    // the game is set up for the window it will have. The nearly square window of an unfolded phone is as it should be.
+    const turning = () => width > height !== landscape && Math.max(width, height) > 1.25 * Math.min(width, height);
+    for (let looks = 10; looks > 0 && turning(); looks--) {
+      await new Promise(done => setTimeout(done, 100));
+      look();
     }
-    let pixelRatio;
     // Art drawn at whole steps keeps a pixel a unit. What has no plan is refused by the engine in its own words.
-    if (!stage.wholeScale) {
+    if (asked.pixelRatio === undefined && !asked.wholeScale) {
       try {
-        // A phone can start a game before it has turned, and the canvas keeps its density when it does.
-        const box = width > height === landscape ? { width, height } : { width: height, height: width };
-        const plan = host.Egret.planScreen({ ...stage, box });
-        // As many pixels as the picture covers. No side passes the textures of the plainest phone, and the whole
-        // leaves room for an effect over all of it. The engine draws words at half a pixel to four pixels a unit.
+        const { design, portrait, fit } = asked;
+        const box = turning() ? { width: height, height: width } : { width, height };
+        const plan = host.Egret.planScreen({ ...asked, box });
+        // As many pixels as the picture covers. The engine draws words at half a pixel to four pixels a unit. The bounds
+        // hold for other windows too, where the stage takes a side of either design that the fit goes by, and with the
+        // three fits that never show less than the design all of either.
+        const fitted = ({ width, height }) =>
+          fit === 'fixedWidth' ? [width] : fit === 'fixedHeight' ? [height] : [width, height];
+        const sizes = portrait && !/^fixed[WH]/.test(fit) ? [plan, design, portrait] : [plan];
         const most = Math.min(
           4,
-          4096 / Math.max(plan.width, plan.height),
-          Math.sqrt(5.5e6 / (plan.width * plan.height))
+          longest / Math.max(plan.width, plan.height, ...fitted(design), ...fitted(portrait ?? design)),
+          ...sizes.map(size => Math.sqrt(largest / (size.width * size.height)))
         );
         pixelRatio = Math.max(0.5, Math.min(plan.scale * (screen.width / width) * (1 - 1e-9), most));
       } catch {}
     }
+    follow();
     return { parent: frame, insets, pixelRatio };
   };
 }
