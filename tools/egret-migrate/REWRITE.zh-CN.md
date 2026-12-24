@@ -100,6 +100,7 @@ npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game -
 | EXML 皮肤 | `src/skins/` 里的函数，部件、位置、状态和动画都一样 |
 | JSON 文件 | `tables.json` 里的数据表，可以在 Wing 里改。不是一行行条目的，变成 `src/data/` 里的模块 |
 | 龙骨 2 到 5.6 的骨架，JSON 或二进制 `.dbbin` | 白鹭 7 的骨骼动画，Wing 的编辑器能打开，声音、事件和碰撞框都在。IK、路径约束和曲面变成普通的关键帧 |
+| 粒子编辑器的配置、Tiled 的 `.tmx` 地图 | 用 `src/kit/` 里的两个帮手照原样播放。地图变成槽位，内容是 Tiled 的 JSON 格式 |
 | 脚本库 | `src/sdk/` 里的模块 |
 | 与引擎无关的规则 | 原来位置上的模块 |
 | 其余代码 | `design/original/src/`，旁边有原作的画面，供对照阅读 |

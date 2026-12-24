@@ -100,6 +100,7 @@ npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game -
 | EXML skins | Functions in `src/skins/` with the same parts, places, states and motions |
 | JSON files | Tables that Wing edits, in `tables.json`. What is no list of rows becomes a module in `src/data/` |
 | DragonBones 2 to 5.6, as JSON or binary `.dbbin` | Skeletons of Egret 7, which Wing's editor opens, with their sounds, events and hit areas. IK, path constraints and surfaces become plain keys |
+| Files of the particle editor, `.tmx` maps of Tiled | Play as before, with two parts of `src/kit/`. A map becomes a slot in the JSON form of Tiled |
 | Script libraries | Modules in `src/sdk/` |
 | Rules that never touch the engine | Modules in their old places |
 | All other code | `design/original/src/`, to be read beside the pictures of the original |

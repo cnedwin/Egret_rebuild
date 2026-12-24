@@ -452,13 +452,22 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `X.instance`, static classes | a module that exports one object |
 | `namespace`, `reference`, the order in `tsconfig.json` | `import` and `export` |
 | `enum`, parameter properties | fine in the game. A module that a test loads has none: Node only takes types away |
-| `RES.loadGroup('battle')` | `await loadGroup('battle')` |
+| `RES.loadGroup('battle')`, `GROUP_PROGRESS`, `PromiseTaskReporter` | `await loadGroup('battle', share => {})`, with a share from 0 to 1 |
+| `RES.createGroup('mine', names)`, `destroyRes` | `await ui.load(names)`. What was loaded stays until the game ends, and is not given back |
+| `RES.hasRes('light_png')` | `wing.asset('light_png') !== null` |
 | `RES.getRes('light_png')`, `getResAsync` | `ui.pictures.art('light_png')` after `await ui.load('light_png')` |
+| `SpriteSheet`, `getTexture('coin')` | each part of a sheet has a name of its own: `ui.pictures.art('coin')`. A sheet of more than 1000 parts stays whole, and `design.md` names it. To cut a part from a picture: `const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
 | A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
-| `HttpRequest`, `URLLoader`, `WebSocket`, `ByteArray` | `await fetch(url)`, `new WebSocket(url)`, `new DataView(new ArrayBuffer(8))` |
+| `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. In a mini game that Wing exports, `fetch` only reads, and `wx.request` sends |
+| `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The mini game has none: `wx.connectSocket` |
+| `ByteArray` | `const view = new DataView(buffer)`, `view.getInt32(0)`, with the high byte first as before. `readUTF()`: `getUint16(at)` says how many bytes follow, for `new TextDecoder().decode(bytes)` |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. The mini game has none: turn the XML into JSON beforehand |
+| `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, `'wx' in window` |
+| `Point.distance(a, b)`, `Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`, plain objects |
+| `egret.getDefinitionByName(name)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
 | `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out. `update` goes on while only another window is in front: stop the rules that run there yourself |
@@ -493,6 +502,7 @@ The skins are converted. This is for the code that works with their parts. [Skin
 | `HSlider`, `VSlider`, `CHANGE_END` | `slider.value = 40`, `slider.onChange = value => {}`, `slider.onEnd = value => {}` |
 | `ProgressBar`, `labelFunction`, `slideDuration` | `bar.value = 40`, `words: (value, max) => value + '/' + max`, `seconds: 0.2` |
 | `Scroller`, `viewport.scrollV`, `scrollPolicyH` | `scroll.scrollY = 0`, `scroll.scrollTo({ y: 300 }, 0.3)`, `horizontal: false` |
+| `egret.ScrollView`, `setContent(list)`, `setScrollTop(300, 200)` | `const scroll = ui.scroll({ in: root, width: 200, height: 300 })`, `ui.box({ in: scroll, width: 200, height: 900 }).addChild(list)`, `scroll.scrollTo({ y: 300 }, 0.2)` |
 | `List`, `dataProvider`, `ArrayCollection` | `list.items = items`, `list.splice(0, 1)`, `list.refresh(2)` |
 | `ItemRenderer`, `dataChanged` | `update(item)` in the skin of the row, and `list.fill(items, { onShow: ({ parts }, item) => parts.look(item.ready ? 'ready' : 'doing') })` |
 | `ITEM_TAP`, `CHANGE`, `selectedIndex` | `list.fill(items, { onTap: (item, index, onButton) => {}, onSelect: index => {} })`, `list.selected = 0` |
@@ -531,6 +541,8 @@ part.on(pointer.events.move, ({ payload }) => {
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
+| `anchorOffsetX`, `skewX`, `getBounds()`, `localToGlobal()`, `getChildByName()`, `setChildIndex()`, `beginGradientFill()` | the same. `swapChildren` is two calls of `setChildIndex` |
+| `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`, and compare it with `node.getBounds()` |
 | `bitmap.texture = other`, `width`, `height` | `node.textureLease = art; resize(node, 96, 96)` |
 | `scale9Grid` of x, y, w, h | Borders with fixed numbers are in `SLICES` already, and `ui.picture` uses them by itself; `design.md` names those that could not be read. Outside of `ui`: `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`. Right is the width of the picture − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
@@ -559,6 +571,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `Tween.get(node).to({ x: 9 }, 300, Ease.backOut).wait(200).call(done)` | `move(game, node, [{ to: { x: 9 }, seconds: 0.3, ease: 'backOut' }, { wait: 0.2 }, { call: done }])` |
+| `Ease.getPowOut(4)`, `Ease.getBackOut(3)` | a function: `ease: t => 1 - (1 - t) ** 4`, `ease: t => 1 + (t - 1) ** 2 * (4 * (t - 1) + 3)` |
 | `Tween.get(node, { loop: true })`; the last argument `true` | `move(game, node, [{ to: { alpha: 0 }, seconds: 1 }], { loop: true })`; `replace: true` |
 | A tween of `left`, `bottom` or a number of your own | `move(game, PLAIN, [{ to: { x: 40 }, seconds: 0.3 }], { owner: part, onChange: () => part.place({ left: PLAIN.x }) })` |
 | `Tween.removeTweens(node)`, `pauseTweens` | `stopMoves(game, node)`, `move(game, node, []).paused = true` |
@@ -569,14 +582,17 @@ part.on(pointer.events.move, ({ payload }) => {
 | `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
 | `egret.getTimer()` | `game.time * 1000`, which stands still in a pause |
 | `MovieClip`, `gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
-| Particles | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
+| `FRAME_LABEL`, `LOOP_COMPLETE`, `gotoAndStop(3)`, `frameRate` | `onLabel: name => {}`, `onLap: draw`, `mc.stop(3)`, `mc.rate = 10`. `mc.frame` and `mc.frames` tell where it is |
+| `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |
+| Particles that no file describes | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`. Buttons and rows have an `onTap` of their own |
 | `TOUCH_BEGIN`, `TOUCH_MOVE`, `TOUCH_END` | `node.on(pointer.events.begin, ({ payload }) => {})`; move and end go to the thing that was pressed |
 | `stageX`, `localX`, `touchPointID` | `payload.globalX`, `box.globalToLocal(x, y)`, `payload.session` |
 | A listener on the stage | `pointer.observe(({ kind, contact }) => {})` |
 | `touchEnabled = false` for a whole group | `box.touchEnabled = false; box.touchChildren = false` |
 | A group that is touched as one | `box.touchEnabled = true; box.touchChildren = false; box.hitArea = { x: 0, y: 0, width: 300, height: 80 }` |
-| Two fingers; dragging into a slot | `game.gestures(box, { pinch: () => {} })`; `game.dragAndDrop()` |
+| Two fingers, `GestureManager`; dragging into a slot | `game.gestures(box, { pinch: ({ scale }) => {}, doubleTap: done, hold: done, swipe: ({ direction }) => {} })`; `game.dragAndDrop()`. `scale` counts from where the fingers began, and `dScale` did from the last event |
+| `mouse.MouseEvent.ROLL_OVER`, `MOUSE_MOVE`, `MOUSE_WHEEL`, `setButtonMode` | in `update`: `game.pointer.over(node)`, `game.pointer.x`, `game.pointer.wheel`, `game.canvas.style.cursor = 'pointer'` |
 
 A rule that has to come out the same on every computer runs in steps of one length, apart from the drawing:
 
@@ -590,6 +606,36 @@ function update(seconds: number): void {
   draw();
 }
 ```
+
+### Particles and maps of Tiled
+
+`rewrite` brings over the files of the particle editor, in `src/data/particles.ts`, and the `.tmx` maps, each as a slot. `src/kit/particles.ts` and `src/kit/tilemap.ts` show them as the old libraries did.
+
+```ts
+const file = PARTICLES.fire_json;
+await ui.load(file.picture);
+const fire = particles(game, { file, art: ui.pictures.art(file.picture)!, layer: box, x: 320, y: 500, onEnd: done });
+fire.start(1.5);
+fire.emitterX = 40;
+fire.stop(true);
+
+const cave = tilemap(game, { tiles: await loadTiles(ui, wing.asset('cave_tmx')), layer: box });
+const { column, row } = cave.cellAt(100, 80);
+cave.layer('floor').set(column, row, 0);
+const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
+```
+
+| Egret 5 | Egret 7 |
+| --- | --- |
+| `start(1500)`, `Event.COMPLETE` | `fire.start(1.5)`, in seconds; `onEnd: done` |
+| `emitterX`, `gravityY`, `maxParticles`, `startSize` and the like | the same names, in milliseconds and degrees as in the file |
+| `changeTexture(texture)` | `fire.art = art` |
+| `getLayers()`, `getObjects()` | `cave.layers`, `cave.layer('marks').objects` |
+| `getTileId(x, y)`, for a place on the map | `cave.cellAt(x, y)`, then `cave.layer('floor').at(column, row)` |
+| `setTile(3, 4, 12)`, `clearTile(3, 4)` | `cave.layer('floor').set(3, 4, 12)`, `cave.layer('floor').set(3, 4, 0)` |
+| `showHideBackground(true)` | a rectangle of your own under the map, in `cave.file.backgroundcolor` |
+
+A map comes over in the JSON form of Tiled. The property `slot` in it says which picture is meant. As before, a group of layers is not shown, and the offset of a layer has no effect. Some 30,000 tiles can be seen at once.
 
 ### Skeletons and sound
 
@@ -612,6 +658,7 @@ function update(seconds: number): void {
 | `getTextureDisplay('hat_b')` | `hero.rig.picture('hat_b')` |
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | Music, `play(12, 0)`, `channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`, `musicTime()`; `setMusicVolume(0.3)`, `holdMusic(true)`, `stopMusic()` |
+| `SOUND_COMPLETE`, to begin the music again | nothing: `playMusic` goes round by itself |
 
 ## 5. What to keep, and what Egret 7 cannot do
 

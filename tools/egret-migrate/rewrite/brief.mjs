@@ -60,6 +60,8 @@ export function briefText({
 }) {
   const units = ledger.units,
     count = list => list.length,
+    systems = Object.keys(assets.particles),
+    maps = Object.values(assets.maps),
     thingsIn = source => units.reduce((sum, unit) => sum + (unit.file === source ? unit.does.length : 0), 0),
     things = modules.reduce((sum, { source }) => sum + thingsIn(source), 0);
   const rows = inOrder(modules, units).map(({ file, place, source }) => {
@@ -115,6 +117,16 @@ export function briefText({
     ...(actors.length
       ? [
           `| ${say('Characters with bones', '骨骼角色')} | ${actors.length} | \`src/data/actors.ts\`, \`src/kit/actor.ts\` |`
+        ]
+      : []),
+    ...(systems.length
+      ? [
+          `| ${say('Particle systems', '粒子配置')} | ${systems.length} | \`src/data/particles.ts\`, \`src/kit/particles.ts\` |`
+        ]
+      : []),
+    ...(maps.length
+      ? [
+          `| ${say('Maps of Tiled', 'Tiled 地图')} | ${maps.length} | ${maps.map(id => `\`${id}\``).join(', ')}, \`src/kit/tilemap.ts\` |`
         ]
       : []),
     ...(kept.length

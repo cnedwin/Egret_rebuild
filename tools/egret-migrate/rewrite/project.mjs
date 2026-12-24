@@ -29,7 +29,7 @@ const BESIDE = path.dirname(fileURLToPath(import.meta.url)),
   // What a new project begins with lies beside this file. The published commands are one file, with it in `rewrite`.
   HERE = [BESIDE, path.join(BESIDE, 'rewrite')].find(folder => fs.existsSync(path.join(folder, 'template'))),
   NOT_SKINS = /^(?:bin-debug|bin-release|libs|node_modules|template|scripts)\//,
-  OFFICIAL = /^(?:egret|eui|res|assetsmanager|tween|game|socket|dragonBones|particle|gui|promise)$/i,
+  OFFICIAL = /^(?:egret|eui|res|assetsmanager|tween|game|socket|dragonBones|particle|tiled|gui|promise)$/i,
   posix = file => file.split(path.sep).join('/'),
   readText = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 
@@ -593,7 +593,14 @@ async function begin(options, out) {
     }
   // Wing writes these anew whenever it opens and checks the project.
   write('.gitignore', 'types/\n.wing/health.json');
-  const unused = [...(actors.length ? [] : ['actor.ts']), ...(friends.length ? [] : ['shared-canvas.ts'])];
+  // These parts of the kit are for games that have such things, or whose code asks for them.
+  const asksFor = name => own.some(file => new RegExp(`\\b${name}\\.[A-Z]`).test(readText(file))),
+    unused = [
+      ...(actors.length ? [] : ['actor.ts']),
+      ...(friends.length ? [] : ['shared-canvas.ts']),
+      ...(Object.keys(assets.particles).length || asksFor('particle') ? [] : ['particles.ts']),
+      ...(Object.keys(assets.maps).length || asksFor('tiled') ? [] : ['tilemap.ts'])
+    ];
   for (const file of filesUnder(path.join(HERE, 'kit')))
     if (!unused.includes(path.basename(file))) write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
   write(
@@ -653,7 +660,9 @@ async function begin(options, out) {
     const pictures = [
         ...new Set(
           keys.flatMap(name =>
-            resources.items.get(name)?.holds === 'sheet' ? partsOf(name) : [isPicture(name)].filter(Boolean)
+            resources.items.get(name)?.holds === 'sheet'
+              ? partsOf(name)
+              : [isPicture(name) ?? assets.particles[name]?.picture].filter(Boolean)
           )
         )
       ],
@@ -718,6 +727,11 @@ async function begin(options, out) {
     write(
       'src/data/clips.ts',
       `/** Pictures shown one after another: the slot of the sheet, the clips on it, and where each picture lies. */\nexport const CLIPS = ${valueText(assets.clips)};\n`
+    );
+  if (Object.keys(assets.particles).length)
+    write(
+      'src/data/particles.ts',
+      `/** The particle systems by name, as the editor of Egret 5 wrote them: \`particles\` in \`src/kit/particles.ts\` shows one. */\nexport const PARTICLES = ${valueText(assets.particles)};\n`
     );
   if (Object.keys(assets.texts).length)
     write(
