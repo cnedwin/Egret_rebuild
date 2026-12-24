@@ -148,6 +148,36 @@ test('retire a resize-refused native draw without acknowledgement or a new devic
   } finally {await player.close();}
 });
 
+test('a surface that loses its size while a frame is under way does not end the game',async()=>{
+  let measured=viewport(1,400,300);
+  const calls=[];
+  const native={projectViewportVersion:()=>1,projectViewport:()=>JSON.stringify(measured),page(){},releasePage(){}};
+  const player=createAndroidPortableProject({width:320,height:180,dynamicViewport:true,async openGame(host){
+    let width=400,height=300;
+    const engine=await createEngine({host});
+    return {get width(){return width;},get height(){return height;},pages:[],
+      capture(){return engine.captureSharedFrame({width,height,clearColor:0,clearAlpha:1,outputAlpha:'opaque'});},
+      resize(next){width=next.width;height=next.height;calls.push(['resize',next.revision]);},
+      confirmFrame(index){calls.push(['confirm',index]);},
+      retireFrame(index){calls.push(['retire',index]);},
+      close(){return engine.dispose();}
+    };
+  }},native);
+  try {
+    await player.start();
+    assert.deepEqual(dimensions(player.frame(0,1,-1)),[400,300]);
+    assert.equal(player.confirmFrame(0,1),true);
+    // A window folds away between the request for a frame and its capture. The player retires what no surface shows.
+    measured=null;
+    assert.deepEqual(dimensions(player.frame(16,1,0)),[400,300]);
+    assert.equal(player.retireViewportFrame(1,1),true);
+    measured=viewport(2,300,500);
+    assert.deepEqual(dimensions(player.frame(32,1,0)),[300,500]);
+    assert.equal(player.confirmFrame(2,1),true);
+    assert.deepEqual(calls,[['confirm',0],['retire',1],['resize',2],['confirm',2]]);
+  } finally {await player.close();}
+});
+
 test('an old RSL1 capture retires before a fresh-size World3D packet replaces it',async()=>{
   let measured=viewport(1,400,300),world;
   const native={projectViewportVersion:()=>1,projectViewport:()=>JSON.stringify(measured),page(){},releasePage(){},

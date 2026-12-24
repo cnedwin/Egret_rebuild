@@ -115,6 +115,21 @@ test('the stage grows where a game with the whole surface asks for bars, and is 
   }
 });
 
+test('a game goes on while a bar of the system covers all of its window',async()=>{
+  let places;
+  const {player,measure,frame} = android(portrait,({play})=>play({...portrait,setup(){},arrange(layout){places = layout;}}));
+  measure(surface(1,360,800));
+  await player.start();
+  try {
+    assert.deepEqual(frame(),[720,1600]);
+    measure(surface(2,300,58,{left:0,top:58,right:0,bottom:0}));
+    const [width,height] = frame(), {screen,safe} = places;
+    assert.deepEqual([screen.width,screen.height,safe.width,safe.height,safe.y],[width,height,width,0,screen.y+height]);
+    measure(surface(3,360,800));
+    assert.deepEqual(frame(),[720,1600]);
+  } finally { await player.close(); }
+});
+
 test('a frame that holds too much leaves the background, on a surface that has changed and at the start',async()=>{
   const warnings = [];
   let crowd, stage;
