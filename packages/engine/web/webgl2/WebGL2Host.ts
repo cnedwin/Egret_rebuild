@@ -1074,7 +1074,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.generationGate(token);
       this.pageFormats = pageFormats;
       this.state = 'active';
-      this.turns.schedule();
+      this.turns.resume();
       this.generationFailure = null;
       const ended = clock();
       this.startupTiming = Object.freeze({
