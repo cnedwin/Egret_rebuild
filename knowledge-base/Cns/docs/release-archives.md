@@ -31,7 +31,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **修正**。时长正好是整数帧的定时器按时响起，不再晚一帧。触摸和悬停的监听函数出错时，会交给页面的错误处理。大标题一个接一个地换，也会一直显示；过去画满 16 MiB 之后就不再出现。输入框会保留自己的监听函数写进去的字。不再画的图形会放掉图片，为图形保留的数据也有了上限。
 - **升级已有游戏**。如果过去给转了角度的渐变框写反了宽和高，请改回来。损坏的 PNG 现在以 `WEB_PNG_STRUCTURE_INVALID` 拒绝。一帧超出上限不再让游戏停住，测试时请接上 `onWarning`，需要像以前那样停下时可以在那里停。
 
-[7.5 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.5.0/guide/cards/changes/changed-in-7-5.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)。[RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) 和[桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 能在手机和电脑的安装包里显示 `createSkinUi` 的界面。Wing 1.7.0 和 RSDK 1.2.1 内置引擎 7.4.0，在 Wing 1.7.0 工程的引擎菜单里选择 7.5.0 即可换用。
+[7.5 指南](https://github.com/cnedwin/Egret_rebuild/blob/v7.5.0/guide/cards/changes/changed-in-7-5.txt)列出了新增 API。锁定旧版本的项目仍可[下载 7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0)。[RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) 和[桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 能在手机和电脑的安装包里显示 `createSkinUi` 的界面。[Wing 1.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0) 和 RSDK 1.3.0 内置引擎 7.5.0，Wing 1.7.0 和 RSDK 1.2.1 内置 7.4.0。在 Wing 1.7.0 工程的引擎菜单里选择 7.5.0 即可换用。
 
 Migrate 1.5.0 为新工程选择引擎 7.5.0。重建沿用已记录的引擎。换版请用 `upgrade` 输出到新目录，并在同一来源下检查存档。
 
