@@ -2619,6 +2619,17 @@ for (const file of [
   'dist/web/shared/memoryPressure.d.ts'
 ])
   currentSceneLiteralClosure['packages/engine/' + file] = [];
+// Custom 2D shaders on WebGL2: the Host loads their programs and templates with the first frame that has one, and names
+// the types of that module.
+const customShading2D = '../../rendering/sharedShading2D.js',
+  preparedFrame2D = '../../rendering/prepareSharedDraws2D.js';
+reviseClosureEdges('packages/engine/web/webgl2/WebGL2Host.ts', [
+  './webgl2Shading.js',
+  preparedFrame2D,
+  customShading2D,
+  customShading2D
+]);
+reviseClosureEdges('packages/engine/dist/web/webgl2/WebGL2Host.js', [customShading2D]);
 // Both Hosts keep the sizes of their effect targets between frames, and the preparation carries them.
 for (const file of [
   'web/webgl2/WebGL2Host.ts',
