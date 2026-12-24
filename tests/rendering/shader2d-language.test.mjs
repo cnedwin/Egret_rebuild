@@ -667,3 +667,26 @@ test('Egret 5: the sample filters print for both ways of drawing', () => {
       assert.deepEqual(lintWgsl(wgslTemplate(printShaderWgsl2D(checked.fragment, checked.layout))), []);
     }
 });
+
+test('the examples of the documents are accepted', () => {
+  for (const language of ['en', 'Cns']) {
+    const page = readFileSync(
+      new URL(`../../knowledge-base/${language}/docs/shader-language-2d.md`, import.meta.url),
+      'utf8'
+    );
+    const blocks = [...page.matchAll(/```glsl\n([^]*?)```/g)].map(match => match[1]);
+    assert.equal(blocks.length, 3);
+    const [, example] = /const input = (\{[^]*?\n\});/.exec(page);
+    const dissolve = new Function(`return ${example}`)();
+    assert.deepEqual(check(blocks[0]).findings, []);
+    assert.deepEqual(checkShader2D(describeShader2D({ ...input, vertex: blocks[1] })).findings, []);
+    assert.deepEqual(checkShader2D(describeShader2D(dissolve)).findings, []);
+    assert.deepEqual(
+      legacy(blocks[2]).findings.map(one => one.code),
+      ['LOW_PRECISION']
+    );
+    // Every limit of the table is the one in use.
+    const numbers = page.replace(/(\d) (\d{3})/g, '$1$2');
+    for (const value of Object.values(SHADER_LIMITS_2D)) assert.match(numbers, new RegExp(`\\b${value}\\b`));
+  }
+});
