@@ -34,6 +34,7 @@ final class ProjectAssets {
     final boolean dynamicViewport;
     final boolean adaptiveFrames;
     final boolean nativeWindowControls;
+    final Set<String> senses = new HashSet<>();
 
     ProjectAssets(Context context, String root) throws Exception {
         this.assets = context.getAssets();
@@ -78,6 +79,10 @@ final class ProjectAssets {
         Object windowControls=manifest.opt("nativeWindowControls");
         if(manifest.has("nativeWindowControls")&&!(windowControls instanceof Boolean))throw new IOException("Expected nativeWindowControls boolean");
         nativeWindowControls=Boolean.TRUE.equals(windowControls);
+        if (manifest.has("nativeSenses")) {
+            JSONArray named = manifest.getJSONArray("nativeSenses");
+            for (int i = 0; i < named.length(); i++) senses.add(named.getString(i));
+        }
         width = manifest.getInt("width");
         height = manifest.getInt("height");
         if (width < 1 || width > 16384 || height < 1 || height > 16384)

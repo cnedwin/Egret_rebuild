@@ -4,7 +4,8 @@ import { createHarmonyAssetReads } from './asset-reads.mjs';
 import { createHarmonyNetworkMailbox } from './network-mailbox.mjs';
 import { createHarmonyMedia } from './raster.mjs';
 import { createHarmonyEditorMailbox } from './editor-mailbox.mjs';
-import { withSharedGameMedia } from '../project/shared-game-capabilities.mjs';
+import { senseCapabilities, withSharedGameMedia } from '../project/shared-game-capabilities.mjs';
+import { createNativeRequestMailbox } from '../project/network-mailbox.mjs';
 import { checkViewport } from '../project/portable-viewport.mjs';
 
 function decodeProgramCatalog(encoded){
@@ -54,7 +55,7 @@ function measuredSurface() {
 }
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, senses: named = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -63,6 +64,8 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   const surface = measuredSurface(), viewportService = Object.freeze({get current() { return viewport; }});
   const reads = createHarmonyAssetReads(manifest, (id, status) => scene.textResult(id, status));
   const network = networkEnabled ? createHarmonyNetworkMailbox((id, ok) => scene.hostResult(id, ok)) : undefined;
+  const senseNames = senseCapabilities(named);
+  const senses = createNativeRequestMailbox(senseNames.map(name => name.replace('host.', 'egret.')), (id, ok) => scene.hostResult(id, ok));
   const editor = createHarmonyEditorMailbox((id,ok)=>scene.hostResult(id,ok),event=>scene.editorEvent(event));
   // The renderer owner takes one catalog per native tick, including while opening.
   const programJobs=new Map(),layerJobs=new Map();
@@ -76,6 +79,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
         programJobs.set(id,{id,data:decodeProgramCatalog(JSON.parse(json).catalog)});return true;
       }
       if (action==='egret.editText') return editor.bridge.hostStart(id,action,json);
+      if (senses.bridge.hostStart(id,action,json)) return true;
       if (network) return network.bridge.hostStart(id,action,json);
       throw Object.assign(Error('This player has no channel service'),{name:'NotSupportedError'});
     },
@@ -88,8 +92,8 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       const isReady=action==='egret.layerReady';const pages=isReady?[]:published??[];if(!isReady)published=undefined;
       layerJobs.set(id,{id,ownerOperation:isReady?2:Number(action==='egret.layerBake'),data,pages,epoch:knownLayerEpoch});return true;
     }}),
-    hostCancel(id) { programJobs.delete(id);layerJobs.delete(id); editor.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
-    hostTake(id) {const layer=layerJobs.get(id);if(layer?.response!==undefined){layerJobs.delete(id);return layer.response;}const job=programJobs.get(id);if(job?.response!==undefined){programJobs.delete(id);return job.response;}return editor.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
+    hostCancel(id) { programJobs.delete(id);layerJobs.delete(id); editor.bridge.hostCancel(id); senses.bridge.hostCancel(id); network?.bridge.hostCancel(id); },
+    hostTake(id) {const layer=layerJobs.get(id);if(layer?.response!==undefined){layerJobs.delete(id);return layer.response;}const job=programJobs.get(id);if(job?.response!==undefined){programJobs.delete(id);return job.response;}return editor.bridge.hostTake(id) ?? senses.bridge.hostTake(id) ?? network?.bridge.hostTake(id); },
     ...(saves && {
       saveRead: key => JSON.stringify({ value: saves.read(key) }),
       saveWrite: (key, value) => saves.write(key, value),
@@ -140,7 +144,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   }, 'HarmonyOS', {
     dynamicViewport,advanced2D:true,alphaMask,staticLayers:layersAdmitted,staticLayersWorldHud:layersAdmitted&&projectLayerVersion>=2,srgbBlend:Number.isInteger(projectSrgbBlendVersion)&&projectSrgbBlendVersion>=1,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,adaptiveAnisotropy,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
-      ...(textEditorPassword ? ['host.textEditorPassword'] : []),
+      ...(textEditorPassword ? ['host.textEditorPassword'] : []),...senseNames,
       ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : []),...(nativeProgramPrewarm?['world3d.nativeProgramPrewarm']:[])]
   });
   const opening = scene.start().then(result => { layout = result; return result; });
@@ -187,6 +191,8 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     editorRequests: editor.pull,
     editorResult: editor.deliver,
     editorEvent: editor.event,
+    senseRequests: senses.pull,
+    senseResult: senses.deliver,
     networkRequests: () => network?.pull() ?? [],
     networkResult: (id, ok, text) => network?.deliver(id, ok, text),
     pages(freshDevice=true) {
@@ -235,7 +241,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
     },
     resume() { editor.resume(); scene.resume(); },
     close() {
-      closing ??= scene.close().finally(() => { editor.close();programJobs.clear();layerJobs.clear();layerRestore=undefined;layout = undefined; });
+      closing ??= scene.close().finally(() => { editor.close();senses.close();programJobs.clear();layerJobs.clear();layerRestore=undefined;layout = undefined; });
       return closing;
     }
   });

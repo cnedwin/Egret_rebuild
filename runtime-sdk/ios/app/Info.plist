@@ -8,6 +8,7 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSRequiresIPhoneOS</key><true/>
     @EGRET_QA_PLIST_SETTINGS@
+    @EGRET_PURPOSES@
     <key>UIApplicationSceneManifest</key>
     <dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
     <key>UILaunchScreen</key><dict/>

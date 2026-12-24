@@ -104,6 +104,7 @@ const harmonyos = new Set([
     'clock.mjs', 'asset-layout.mjs', 'asset-reads.mjs', 'packaged-assets.mjs',
     'check-prepared.mjs', 'check-save-entry.mjs', 'check-network-entry.mjs', 'check-editor-panel.mjs',
     'raster.mjs', 'network-mailbox.mjs', 'editor-mailbox.mjs', 'network/NetworkProvider.ets',
+    'senses.mjs', 'senses/PhoneVibration.ets', 'senses/PhoneMotion.ets', 'senses/PhoneLocation.ets',
     'examples/editor-panel.mjs', 'examples/advanced-2d.mjs', 'examples/advanced-world3d.mjs', 'examples/network-probe.mjs', 'examples/raster-panel.mjs',
     'examples/prepare-raster-panel.mjs', 'examples/audio-probe.mjs', 'examples/prepare-audio-probe.mjs',
     'examples/touch-square.mjs', 'examples/save-lantern.mjs',

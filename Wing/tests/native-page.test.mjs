@@ -435,7 +435,7 @@ test('a scene that goes while its sound is suspended leaves that of the next one
 });
 
 /** The page of a game with these files, on a player that a test plays. */
-async function page(t, { files = {}, boot = {}, desk = false, voices = false, ...session } = {}) {
+async function page(t, { files = {}, boot = {}, desk = false, voices = false, phone = {}, ...session } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-page-')),
     entry = path.join(dir, 'ports.mjs'),
     kit = path.join(wing, 'vendor/egret2d/egret2d.mjs');
@@ -480,6 +480,7 @@ async function page(t, { files = {}, boot = {}, desk = false, voices = false, ..
         signal: life.signal,
         platform: desk ? 'Desktop' : 'Android',
         keyboardAndMouse: desk,
+        ...phone,
         assets: {
           readText: async name => new TextDecoder().decode(packed[name]),
           async *readChunks(name) {
@@ -654,6 +655,32 @@ test('timers and the state of the page follow the player', async t => {
   assert.deepEqual(told.splice(0), ['early']);
   events.emit('pointerdown', event);
   assert.deepEqual([told, window.navigator.userActivation.hasBeenActive], [['pointerdown'], true]);
+});
+
+test('the senses of a phone are names of its page, and it asks for them between two frames', async t => {
+  const { window, hostPorts } = await page(t);
+  assert.deepEqual(
+    [window.navigator.vibrate, window.navigator.geolocation, window.DeviceMotionEvent],
+    [undefined, undefined, undefined]
+  );
+  hostPorts.events.emit('tick');
+  const asked = [],
+    phone = {
+      sharedGameCapabilities: ['host.vibrate', 'host.motion', 'host.location'],
+      host: { call: (action, value) => new Promise(() => asked.push([action, value])) }
+    };
+  const held = await page(t, { phone });
+  const { navigator } = held.window;
+  assert.equal(navigator.vibrate(30), true);
+  assert.ok('geolocation' in navigator && 'ondeviceorientation' in held.window);
+  held.window.addEventListener('devicemotion', () => {});
+  held.hostPorts.events.emit('tick');
+  held.hostPorts.events.emit('blur');
+  assert.deepEqual(asked, [
+    ['egret.vibrate', { pattern: [30] }],
+    ['egret.motion', { orientation: false, motion: true, after: 0 }],
+    ['egret.motion', { stop: true }]
+  ]);
 });
 
 test('files of the package and pictures in a text are read as in a page', async t => {

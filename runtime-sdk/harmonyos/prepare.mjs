@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { workspaceModules } from '../../tools/pack-single-file.mjs';
 import { readProject } from '../ios/packaged-assets.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
+import { stageSenses } from './senses.mjs';
 import { readNetworkProfile } from '../project/network-profile.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
 
@@ -74,13 +75,15 @@ try {
     profile.app.products[0].compatibleSdkVersion = '6.1.0(23)';
     await writeFile(profileFile, JSON.stringify(profile, null, 2) + '\n');
   }
-  if (project?.orientation || values.target === 'openharmony-api20' || origins || values['js-inspector']) {
+  const permissions = [...(origins || values['js-inspector'] ? [{name:'ohos.permission.INTERNET'}] : []),
+    ...await stageSenses(stage, project)];
+  if (project?.orientation || values.target === 'openharmony-api20' || permissions.length) {
     const moduleFile = path.join(stage, 'entry/src/main/module.json5');
     const module = JSON.parse(await readFile(moduleFile, 'utf8'));
     if (project?.orientation) module.module.abilities[0].orientation = project.orientation;
     // The public SDK publishes the handheld system capabilities as "default".
     if (values.target === 'openharmony-api20') module.module.deviceTypes = ['default'];
-    if (origins || values['js-inspector']) module.module.requestPermissions = [{name:'ohos.permission.INTERNET'}];
+    if (permissions.length) module.module.requestPermissions = permissions;
     await writeFile(moduleFile, JSON.stringify(module, null, 2) + '\n');
   }
   if (values['advanced-world3d'] || values['js-inspector']) {
@@ -150,7 +153,7 @@ try {
   }
   if (project?.capabilities !== undefined || values['capability-report']) {
     const report=analyzeGameCapabilities({target:values.target,required:project?.capabilities,metafile:result.metafile,
-      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(origins),
+      projectRoot:values.project ?? path.dirname(gameEntry),workspaceRoot:root,networkEnabled:Boolean(origins),senses:project?.senses,
       advancedWorld3D:values['advanced-world3d'],enforced:project?.capabilities!==undefined});
     if (project?.capabilities !== undefined) enforceGameCapabilities(report);
     await writeFile(path.join(stage,'native-capabilities.json'),JSON.stringify(report,null,2)+'\n');

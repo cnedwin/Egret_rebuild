@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/native-senses.mjs",
+      "originRole": "First-party page calls of a native game for the vibration, motion and location of its phone, with the angles of the W3C orientation events derived from a quaternion; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/server/weapp-senses.mjs",
+      "originRole": "First-party adapter that gives a WeChat or Douyin mini-game the motion and location of a page, with the attitude of the phone derived from its accelerometer and gyroscope; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/native-senses.test.mjs",
+      "originRole": "First-party behavior tests of the vibration, motion and location calls of a native game, with expected angles in five poses; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/weapp-senses.test.mjs",
+      "originRole": "First-party behavior tests of the motion and location of exported mini-games with simulated platform interfaces; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/PhoneLocation.java",
+      "originRole": "First-party Android adapter that asks the system for the permission and the location of the phone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/ProjectLocation.java",
+      "originRole": "First-party lifecycle of the location that an Android game asks for, without a system interface of its own; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/ProjectMotion.java",
+      "originRole": "First-party Android sensor adapter for the attitude, acceleration and turn rate of a phone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/ProjectSenses.java",
+      "originRole": "First-party Android host of the vibration, motion and location requests of a game; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/src/org/egret/runtime/player/SenseFeed.java",
+      "originRole": "First-party one-value feed between the sensors of an Android phone and the script of a game; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/android/player/test/org/egret/runtime/player/ProjectSensesTest.java",
+      "originRole": "First-party unit tests of the Android sense requests with test-owned sources and permissions; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/PhoneSenses.ets",
+      "originRole": "First-party HarmonyOS host page part that hands the sense requests of a game to the modules that its package has; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/ets/pages/SenseList.ets",
+      "originRole": "First-party list of the sense modules in a HarmonyOS package, which the packer writes for the game; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/senses.mjs",
+      "originRole": "First-party HarmonyOS packer step that adds the sense modules, permissions and purpose text that a game uses; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/senses.test.mjs",
+      "originRole": "First-party behavior tests of the HarmonyOS sense modules with substituted system interfaces, and of their packer step; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/senses/PhoneLocation.ets",
+      "originRole": "First-party HarmonyOS adapter for the permission and the location of the phone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/senses/PhoneMotion.ets",
+      "originRole": "First-party HarmonyOS sensor adapter for the attitude, acceleration and turn rate of a phone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/harmonyos/senses/PhoneVibration.ets",
+      "originRole": "First-party HarmonyOS vibration adapter that plays the pattern of a page; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneLocation.h",
+      "originRole": "First-party iOS location adapter interface; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneLocation.m",
+      "originRole": "First-party iOS adapter that asks the system for the permission and the location of the phone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneMotion.h",
+      "originRole": "First-party iOS motion adapter interface; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneMotion.m",
+      "originRole": "First-party iOS motion adapter for the attitude, acceleration and turn rate of a phone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneSenses.h",
+      "originRole": "First-party iOS sense host interface; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneSenses.m",
+      "originRole": "First-party iOS host of the vibration, motion and location requests of a game; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneVibration.h",
+      "originRole": "First-party iOS vibration adapter interface; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/PhoneVibration.m",
+      "originRole": "First-party iOS vibration adapter that plays the pattern of a page with the haptic engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/senses.test.mjs",
+      "originRole": "First-party checks of the sense modules, frameworks and permission texts that an iOS package has; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -123,6 +123,30 @@ test('a mesh has a corner wherever its opacity has changed much, and both triang
   assert.equal(finer(edge),edge);
 });
 
+test('a shape that fades from side to side ends in a soft edge, which has its corners too',()=>{
+  // A rectangle that fades from the left to the right, and above it an edge of one unit that fades to nothing.
+  const mesh = {vertexCount:6,indexCount:12,triangleCount:4,indices:Uint16Array.of(0,1,2,2,1,3,4,1,0,4,5,1),
+    positions:Float32Array.of(0,0,80,0,0,40,80,40,0,-1,80,-1),uvs:new Float32Array(12),
+    lightColors:Float32Array.from([.25,1,.25,1,0,0].flatMap(alpha=>[1,1,1,alpha]))};
+  const {positions:p,lightColors:light,indices} = finer(mesh), edges = new Map();
+  let area = 0;
+  for (let i=0;i<indices.length;i+=3) {
+    const [a,b,c] = indices.slice(i,i+3);
+    area += ((p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]))/2;
+    for (const pair of [[a,b],[b,c],[c,a]]) {
+      const key = pair.sort((one,other)=>one-other).join();
+      edges.set(key,(edges.get(key) ?? 0)+1);
+    }
+  }
+  assert.ok(Math.abs(area-80*41)<1e-3,String(area));
+  const along = [...edges].map(([key,count])=>({count,ends:key.split(',').map(Number)})).filter(({ends})=>ends.every(i=>p[2*i+1]===0));
+  // Eight pieces, each between the rectangle and its edge.
+  assert.deepEqual([along.length,...new Set(along.map(({count})=>count))],[8,2]);
+  for (const {ends:[a,b]} of along) assert.ok(Math.abs(Math.abs(light[4*a+3]-light[4*b+3])-.75/8)<1e-6);
+  // The edge itself has no corners between its two sides.
+  for (let i=0;i<p.length;i+=2) assert.ok(p[i+1]>=0||p[i+1]===-1);
+});
+
 test('a shape that adds light does too, of one colour or of many',async()=>{
   for (const color of [0x101418,0x3a5a8a,0xc0d8e0]) {
     const page = [0xff,0xc1,0x5e].map((value,i)=>255*Math.min(1,codes(color)[i]+value/255*.3));

@@ -90,20 +90,21 @@ const edge = (a, b) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
  * what looks there as it does in a page is a curve. An edge is cut the same way in both triangles that have it.
  */
 export function finer(mesh) {
-  const {positions:p, uvs, lightColors, darkColors, indices} = mesh, soft = [];
-  let isSeen = false;
+  const {positions:p, uvs, lightColors, darkColors, indices} = mesh, soft = [], seen = [];
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2];
     const u = lightColors[4 * b + 3] - lightColors[4 * a + 3], v = lightColors[4 * c + 3] - lightColors[4 * a + 3];
     const change = Math.max(Math.abs(u), Math.abs(v), Math.abs(u - v));
     if (change <= APART) continue;
     const x = p[2 * b] - p[2 * a], y = p[2 * b + 1] - p[2 * a + 1], s = p[2 * c] - p[2 * a], t = p[2 * c + 1] - p[2 * a + 1];
-    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) isSeen = true;
+    if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) seen.push(i);
     else soft.push(i);
   }
-  if (!isSeen) return mesh;
+  if (!seen.length) return mesh;
+  // What lies along a change that is seen is cut with it, also where a soft edge begins there.
   const whole = new Set();
   for (const i of soft) for (let j = 0; j < 3; j++) whole.add(edge(indices[i + j], indices[i + (j + 1) % 3]));
+  for (const i of seen) for (let j = 0; j < 3; j++) whole.delete(edge(indices[i + j], indices[i + (j + 1) % 3]));
   const lanes = [[p, 2], [uvs, 2], [lightColors, 4], ...(darkColors ? [[darkColors, 3]] : [])].map(([from, count]) => ({all:[...from], count}));
   const light = lanes[2].all, middles = new Map(), order = [];
   const apart = (a, b) => whole.has(edge(a, b)) ? 0 : Math.abs(light[4 * a + 3] - light[4 * b + 3]);
@@ -116,17 +117,20 @@ export function finer(mesh) {
     }
     return middles.get(key);
   }
-  function cut(a, b, c) {
+  function cut(a, b, c, isSoft) {
     const most = Math.max(apart(a, b), apart(b, c), apart(c, a));
     if (most <= APART) order.push(a, b, c);
-    else if (apart(a, b) < most) cut(b, c, a);
+    else if (apart(a, b) < most) cut(b, c, a, isSoft);
     else {
       const between = middle(a, b);
-      cut(a, between, c);
-      cut(between, b, c);
+      // Nothing is cut across a soft edge. Two of its corners are always far apart, so that would never end.
+      if (isSoft) whole.add(edge(between, c));
+      cut(a, between, c, isSoft);
+      cut(between, b, c, isSoft);
     }
   }
-  for (let i = 0; i < indices.length; i += 3) cut(indices[i], indices[i + 1], indices[i + 2]);
+  const softOnes = new Set(soft);
+  for (let i = 0; i < indices.length; i += 3) cut(indices[i], indices[i + 1], indices[i + 2], softOnes.has(i));
   const [positions, textures, lights, darks] = lanes.map(({all}) => Float32Array.from(all));
   return {...mesh, vertexCount, indexCount:order.length, triangleCount:order.length / 3, positions, uvs:textures, lightColors:lights,
     ...(darks && {darkColors:darks}), indices:Uint32Array.from(order)};

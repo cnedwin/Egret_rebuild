@@ -129,7 +129,8 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
     return result;
 }
 
-void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow) {
+void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
+        const std::string& senses) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -179,6 +180,9 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyViewportVersion", Number(fillsWindow ? 1 : 0)), "publish surface measure");
         // The text editor of the page hides a password.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorPasswordVersion", Number(1)), "publish password editor");
+        // The senses of the phone that the page has for this game, by name.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonySenses", String(senses.data(), senses.size())), "publish senses");
+        hasSenses_ = !senses.empty();
 #if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
         OH_JSVM_OpenInspector(env_, "127.0.0.1", 9229);
 #endif
@@ -483,6 +487,22 @@ void JsScene::NetworkResult(uint32_t id, bool ok, const std::string& text) {
     const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
     Call("EgretHarmonyNetworkResult", args, 3);
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "network completion microtasks");
+}
+
+std::string JsScene::SenseRequests() {
+    if (!hasSenses_) return {};
+    Scope active(*this);
+    return Text(Call("EgretHarmonySenseRequests"), 128 * 1024);
+}
+
+void JsScene::SenseResult(uint32_t id, bool ok, const std::string& text) {
+    if (!hasSenses_ || text.size() > 65536) throw std::runtime_error("Invalid Harmony sense reply");
+    Scope active(*this);
+    JSVM_Value success;
+    Require(OH_JSVM_GetBoolean(env_, ok, &success), "sense result status");
+    const JSVM_Value args[] = { Number(id), success, String(text.data(), text.size()) };
+    Call("EgretHarmonySenseResult", args, 3);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "sense completion microtasks");
 }
 
 std::string JsScene::AudioRequests() {

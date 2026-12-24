@@ -139,6 +139,21 @@ class DistributionTests(unittest.TestCase):
             (self.app / "Info.plist").write_bytes(plistlib.dumps(info))
             (self.app / "debug.js.map").write_text("debug")
             self.assertFalse(inspect_release(self.app)["ok"])
+        (self.app / "debug.js.map").unlink()
+        (self.app / "EgretPlayer").write_bytes(b"fixture")
+        # A reason for the location and a player that can look for it come together, or not at all.
+        for symbols, purpose, ok in [(["_malloc"], None, True), (["_malloc"], "Where you are", False),
+                                     (["_OBJC_CLASS_$_CLLocationManager"], None, False),
+                                     (["_OBJC_CLASS_$_CLLocationManager"], "Where you are", True)]:
+            changed = {**info, **({"NSLocationWhenInUseUsageDescription": purpose} if purpose else {})}
+            (self.app / "Info.plist").write_bytes(plistlib.dumps(changed))
+            with self.subTest(symbols=symbols, purpose=purpose), \
+                    patch("ios_distribution.inspect_privacy", return_value={"ok": True, "issues": []}), \
+                    patch("ios_privacy._tool", return_value=symbols):
+                report = inspect_release(self.app)
+                self.assertEqual([issue["code"] for issue in report["issues"]], [] if ok else ["location-purpose"])
+                self.assertEqual(any("PreciseLocation" in line for line in report["manualReview"]), purpose is not None)
+        (self.app / "EgretPlayer").unlink()
         with patch("ios_distribution.inspect_privacy", return_value={"ok": False, "issues": [{"code": "missing"}]}):
             report = inspect_release(self.app)
             self.assertFalse(report["ok"])

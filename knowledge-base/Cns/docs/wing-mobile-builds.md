@@ -176,6 +176,10 @@ Android 用系统自带的播放器播放 MP3、Ogg 和 AAC，有两处和网页
 
 **`fit`。** `fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 和 `'fixedWide'` 在 Android、iOS 和鸿蒙上占满应用在屏幕上的区域，在 PC 上占满整个窗口，与网页占满窗口一样。在鸿蒙上，状态栏和导航栏会收起，`game.safe` 会让开挖孔、导航条和仍然显示的系统栏。区域变化时，例如在 iPad 上改变窗口大小，`game.browser.onScreenChange` 会通知游戏，`arrange` 重新执行。打包时会在游戏代码里查找 `fit: 'fixedWidth'` 这样的写法，所以请直接写出这个词。
 
+**震动、方向感应和定位。** 在 Android、iOS 和鸿蒙上，`navigator.vibrate`、`deviceorientation` 和 `devicemotion` 事件、`navigator.geolocation` 照网页的写法就能用，单位、角度范围和三种错误码都与网页相同。三个角度按设备本身计算，不随画面转动。`alpha` 的零点由系统决定，不一定指北，所以 `absolute` 是 `false`。手机平放、屏幕朝上时，`accelerationIncludingGravity.z` 约为 9.8；iPhone 的 Safari 给出的这组数符号相反。有代码监听这两种事件时传感器才工作，应用切到后台就停。iPad 不会震动，PC 上三样都没有。缺少的功能在 `navigator` 和 `window` 上也没有名字，请先判断再用，例如 `navigator.vibrate?.(60)`。鸿蒙这一部分只在电脑上检查过，还没有在真机上核对。
+
+打包时会在游戏代码里查找这些名字，只为用到的功能申请权限，没用到的游戏不会多出任何权限。游戏第一次读取位置时，系统会询问玩家；玩家不同意，游戏收到错误码 1。iOS 和鸿蒙会同时显示一句用途说明，请在 `wing.project.json` 里用 `"locationPurpose"` 写明，限一行，最多 200 个字符。不写时用一句通用的中英文说明。上架时请在商店的隐私问卷里如实填写位置的用途。游戏把位置发到服务器时，iOS 还要在 `native/ios/PrivacyInfo.xcprivacy` 里声明。微信和抖音小游戏也能读取方向和位置，做法见 `Wing/README.zh-CN.md` 的“调试微信小游戏”一节。
+
 **iOS 的刘海和底部横条。** 舞台会延伸到它们下面，`game.safe` 是没被遮住的部分。游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`，舞台就避开它们，与浏览器里一样，周围填游戏的 `background` 颜色。iPhone 上保持工程设定的方向。iPad 的窗口可以是任何形状：写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在另一种形状的窗口里完整显示，四周留边。
 
 **帧率和清晰度。** `frameRate`、`renderMode: 'on-demand'`、`onFrameTiming`、`beforeRender`、`afterFrame` 和 `renderRetry` 的作用与网页相同。屏幕刷新得更快时，两帧之间保持上一帧画面。画面总是按播放器自己的像素绘制，`pixelRatio` 只决定文字的精细程度、`game.canvas` 的像素数和 `devicePixelRatio`，`'screen'` 也可以用。

@@ -66,6 +66,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private PlayerInput controls;
     private final ProjectMusic music = new ProjectMusic();
     private final ProjectBack back;
+    ProjectSenses senses;
     private final PlayerAudio audio = new PlayerAudio(this);
     final ProjectPortableAudio portableAudio = new ProjectPortableAudio(ui);
     private final Choreographer.FrameCallback tick = this::tick;
@@ -130,12 +131,16 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         registered.put("egret.music.stop", (json, reply) -> { music.stop(); reply.resolve("true"); return null; });
         registered.put("egret.prepareWorldPrograms", this::prepareWorldPrograms);
         registered.put("egret.windowControl",this::windowControl);
+        registered.put("egret.vibrate", (json, reply) -> senses.vibrate(json, reply));
+        registered.put("egret.motion", (json, reply) -> senses.motion(json, reply));
+        registered.put("egret.location", (json, reply) -> senses.location(json, reply));
         hostServices = new ProjectHostServices(registered, task -> ui.post(task), (id, ok) -> {
             if (!ending && scripts != null) scripts.invoke("EgretPlayerProject.hostResult(" + id + "," + ok + ")");
         }, error -> ui.post(() -> notifyError("Channel cleanup failed: " + error.getClass().getSimpleName())));
         setBackgroundColor(Color.BLACK);
         try {
             project = new ProjectAssets(activity, projectAssetDir);
+            senses = new ProjectSenses(activity, project.senses);
             framePacer = new PlayerFramePacer(project.nativeFrameRate, project.adaptiveFrames);
             graphics = new PlayerGraphics(this);
             surface = new GLSurfaceView(activity);
@@ -285,6 +290,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             surfacePaused = false;
         }
         back.setForeground(true);
+        senses.setForeground(true);
         music.setForeground(true);
         portableAudio.setForeground(true);
         scripts.resumeVm();
@@ -296,6 +302,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private void deactivate() {
         if (!foreground) return;
         back.setForeground(false);
+        senses.setForeground(false);
         music.setForeground(false);
         portableAudio.setForeground(false);
         controls.stop();
@@ -719,6 +726,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         invalidatePresentation();
         back.clear();
         hostServices.close();
+        if (senses != null) senses.close();
         music.stop();
         portableAudio.close();
         wanted = false;

@@ -4,6 +4,8 @@ import type { TickResult } from '../../cpp/types/libegret_runtime/index';
 import { NetworkProvider } from './NetworkProvider';
 import { fillsWindow, measureSurface, SurfaceViewport } from './SurfaceViewport';
 import { AudioPlayers } from './AudioPlayers';
+import { PhoneSenses, SenseReply } from './PhoneSenses';
+import { sensesOf } from './SenseList';
 import displaySync from '@ohos.graphics.displaySync';
 import window from '@ohos.window';
 import type common from '@ohos.app.ability.common';
@@ -64,6 +66,7 @@ struct Index {
   private nativeFrameRate: number = 0;
   private hostOpen: boolean = false;
   private network: NetworkProvider | undefined = undefined;
+  private senses: PhoneSenses | undefined = undefined;
   private singleLine: TextInputController = new TextInputController();
   private multiLine: TextAreaController = new TextAreaController();
   @State editing: ActiveEditor | undefined = undefined;
@@ -116,7 +119,12 @@ struct Index {
       this.nativeFrameRate = Number(rate);
       this.fillsWindow = fillsWindow(context.resourceManager) && this.watchWindow(context as common.UIAbilityContext);
       const script = context.resourceManager.getRawFileContentSync('scene.js');
-      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow);
+      const answer: SenseReply = (id, ok, text) => {
+        if (!this.hostOpen) return;
+        try { egret.senseResult(id, ok, text); } catch (error) { this.fail(String(error)); }
+      };
+      this.senses = new PhoneSenses(sensesOf(context as common.UIAbilityContext, answer), answer);
+      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow, this.senses.names);
       this.hostOpen = true;
       this.network = new NetworkProvider((id, ok, text) => {
         if (!this.hostOpen) return;
@@ -140,6 +148,8 @@ struct Index {
     this.audio = undefined;
     this.network?.close();
     this.network = undefined;
+    this.senses?.stop();
+    this.senses = undefined;
     this.controller.changed = () => {};
     this.controller.destroyed = () => {};
     this.unwatchWindow();
@@ -165,6 +175,8 @@ struct Index {
     this.audio = undefined;
     this.network?.close();
     this.network = undefined;
+    this.senses?.stop();
+    this.senses = undefined;
     if (this.hostOpen) {
       this.hostOpen = false;
       try { egret.close(); } catch (error) { this.failure += '; ' + String(error); }
@@ -175,7 +187,10 @@ struct Index {
     if (!this.hostOpen) return;
     const active = this.foreground && this.pageShown;
     try {
-      if (!active) this.clearEditor();
+      if (!active) {
+        this.clearEditor();
+        this.senses?.stop();
+      }
       egret.active(active);
       // No frame follows while the page is away, so its players are held here.
       this.audio?.hold(!active);
@@ -269,6 +284,7 @@ struct Index {
       const frame: TickResult = egret.tick(8 - this.pendingReads);
       if (frame.networkJobs) this.network?.dispatch(frame.networkJobs);
       if (frame.editorJobs) this.dispatchEditors(frame.editorJobs);
+      if (frame.senseJobs) this.senses?.dispatch(frame.senseJobs);
       if (frame.audioJobs) this.audio?.dispatch(frame.audioJobs);
       if (frame.reads) {
         for (const read of frame.reads) {
