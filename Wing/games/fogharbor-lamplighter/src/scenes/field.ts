@@ -14,6 +14,7 @@ import { finishGame, goto, pendingDraftSave, saveGame, takeDraftCard } from '../
 import { cameraCenter } from '../tides.ts';
 import { damageFigures } from './damageFigures.ts';
 import { dischargeTrace } from './dischargeTrace.ts';
+import { makeReadings } from './readings.ts';
 import { inSight, sightOf } from './sight.ts';
 import { lamplight, nightfall, softSpot } from './softLight.ts';
 import { backdrop, onStage } from './view.ts';
@@ -59,7 +60,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const terrain=layer(),dusk=layer(),groundLight=layer(),gemsLayer=layer(),omenFloor=layer(),foeLayer=layer();
   const river=starRiver(game,gemsLayer,data.rules.gemCap);
   const champions=layer(),plate=layer(),heroLayer=layer(),lightning=layer(),zone=layer();
-  const numbers=damageFigures(game,layer());
+  const numbers=damageFigures(game,layer()),readings=makeReadings(game);
   // The readings and signals of a voyage. They go together when a choice is laid over the field.
   const chrome=game.sprite(undefined,game.ui);
   plate.visible=false;
@@ -70,13 +71,13 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const drawWeapons=makeWeaponEffects(game,lightning,cardArt,omenFloor);
   const swarm=makeSwarm(game,wing,foeLayer);
   const signals=makeTideSignals(game,wing,zone,chrome);
-  const artLoads:Promise<unknown>[]=[numbers.ready,air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
+  const artLoads:Promise<unknown>[]=[numbers.ready,readings.ready,air.ready,beaconView.ready,cardArt.ready,shore.ready,swarm.ready,signals.ready,river.ready];
   const hero = actorArt(wing,data.character.slot, { layer: heroLayer, x: 0, y: 0,
     width: 44, height: 51, label: data.character[wing.language], role: 'player', fallbackDraw: () => {} });
   const joints=data.character.id==='cen' ? lampwright(game,wing,heroLayer,hero) : undefined;
   if(joints)artLoads.push(joints.ready);
   const marks=contactInk(game,zone);
-  const encounters=makeEncounterView(game,wing,omenFloor,champions,chrome);
+  const encounters=makeEncounterView(game,wing,omenFloor,champions,chrome,readings);
   const fieldScope=game.scope;
   const pickupSizes=new Map(data.pickups.map(row=>[row.id,row.size]));
   const dropBatches=new Map<string,ReturnType<typeof spriteSheetBatch>>();
@@ -117,7 +118,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
       .beginLinearGradientFill(0,H-30,0,foot,thin).drawRect(s.x,H-30,s.width,foot-H+30).endFill();
   });
   game.ui.setChildIndex(chrome,game.ui.numChildren-1);
-  const hud = makeFieldHud(game, wing, run, cardArt, chrome);
+  const hud = makeFieldHud(game, wing, run, cardArt, chrome, readings);
   const fusion=makeEvolutionView(game,wing,cardArt,lens,plate,zone);
   // While a choice is laid over it, the field stands still behind frosted glass. A host that leaves filters out shows it
   // sharp under the same dark sheet.

@@ -4,6 +4,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { data, enemyOf } from '../data.ts';
 import type { Hazard, Run } from '../state.ts';
 import { cream, gold, ink, mist, type } from './paper.ts';
+import type { Readings } from './readings.ts';
 import { inSight, sightOf } from './sight.ts';
 import { edgeLayer } from './view.ts';
 
@@ -70,7 +71,7 @@ function emblem(g:Graphics,id:string){
   g.endFill();
 }
 
-export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bodies:Sprite,chrome:Sprite) {
+export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bodies:Sprite,chrome:Sprite,readings:Readings) {
   const charts=game.sprite(undefined,floor);
   const actors=new Map<string,Sprite>(), plates=new Map<string,Sprite>();
   const slotsById=new Map<number,Sprite>(), pouchSprites=new Map<number,Sprite>();
@@ -93,7 +94,7 @@ export function makeEncounterView(game:PlayGame,wing:WingContext,floor:Sprite,bo
     .moveTo(13,74).lineTo(947,74).lineTo(939,108).lineTo(21,108).lineTo(13,74).endFill(),head);
   const name=type(game,'',30,86,18,cream,true,strip,'left',3);
   const health=game.sprite(undefined,strip);
-  const value=type(game,'',928,86,18,cream,true,strip,'right',3);
+  const value=readings.add(strip,928,86,18,cream,'right');
   const intent=type(game,'',478,86,18,gold,false,strip,'center',3);
   strip.visible=false;
   const positionMarker=game.sprite(undefined,chrome);

@@ -8,6 +8,7 @@ import { joystick } from '../input.ts';
 import { xpNeeded } from '../rules.ts';
 import { state } from '../state.ts';
 import { W, H } from '../stage.ts';
+import type { Reading, Readings } from './readings.ts';
 import { lamplight, softSpot } from './softLight.ts';
 import { edgeLayer, onStage } from './view.ts';
 
@@ -17,7 +18,7 @@ const glass = 0x8ef5e6;
 const ink = 0x071c29;
 type Run = NonNullable<typeof state.run>;
 
-function write(label: PlayText, words: string) {
+function write(label: PlayText | Reading, words: string) {
   if (label.text !== words) label.text = words;
 }
 /** A plate that is firm under the words and gone where it meets the open sea. */
@@ -31,7 +32,7 @@ function fade(g: Graphics, from: number, to: number, y: number, height: number, 
 }
 
 /** The readings of a voyage. They keep to the edges of the window, clear of a notch, and every word has a dark edge. */
-export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, art: GearArt, base: Sprite) {
+export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, art: GearArt, base: Sprite, readings: Readings) {
   const left = edgeLayer(game, wing, -1, -1, base), middle = edgeLayer(game, wing, 0, -1, base);
   const right = edgeLayer(game, wing, 1, -1, base), foot = edgeLayer(game, wing, 0, 1, base);
   const label = (words: string, x: number, y: number, size: number, color: number, layer: Sprite,
@@ -51,7 +52,7 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
     void game.image(portrait, { x: 42, y: 42, height: 48, layer: left }).catch(() => {});
   }
   label(data.character[wing.language], 82, 30, 21, paper, left);
-  const hp = label('', 296, 30, 19, paper, left, 'right');
+  const hp = readings.add(left, 296, 30, 19, paper, 'right');
   const health = game.sprite(undefined, left);
 
   game.sprite(g => {
@@ -70,7 +71,7 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
 
   game.sprite(g => fade(g, 868, 640, 12, 50), right);
   const level = label('', 858, 27, 20, glass, right, 'right');
-  const xp = label('', 858, 48, 17, paper, right, 'right');
+  const xp = readings.add(right, 858, 48, 17, paper, 'right');
 
   // The charge of what is evolved. It hangs under the keeper, or under the health of the whale.
   const chargePanel=game.sprite(undefined,left);
@@ -137,9 +138,9 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
 
   const stats = game.sprite(g => fade(g, 14, 330, H - 42, 30, .84), edgeLayer(game, wing, -1, 1, base));
   label(data.map[wing.language], 25, H - 27, 17, paper, stats);
-  const kills = label('', 176, H - 27, 17, glass, stats);
+  const kills = readings.add(stats, 176, H - 27, 17, glass);
   const purse = game.sprite(g => fade(g, W - 14, W - 190, H - 42, 30, .84), edgeLayer(game, wing, 1, 1, base));
-  const coins = label('', W - 25, H - 27, 18, 0xffd98f, purse, 'right');
+  const coins = readings.add(purse, W - 25, H - 27, 18, 0xffd98f, 'right');
 
   const guide = game.sprite(g => {
     for (const side of [-1, 1]) g.beginLinearGradientFill(0, 0, side * 330, 0, [{ offset: 0, color: ink, alpha: .9 },
@@ -150,7 +151,12 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
   const cue = label('', 0, 0, 21, paper, guide, 'center');
   const greeting=data.voiceLines.find(line=>line.id===initial.characterId+'-out')?.[wing.language]??'';
   const starter=data.weapons.find(w=>w.id===data.character.starter)!;
+  // The stick is drawn once: under a finger only its two parts move.
   const stick = game.sprite(undefined, base);
+  const rim = game.sprite(g => g.beginRadialGradientFill(0, 0, 48, [{ offset: 0, color: ink, alpha: .16 },
+    { offset: 1, color: ink, alpha: .5 }]).lineStyle(1.6, glass, 0.8).drawCircle(0, 0, 48).endFill(), stick);
+  const knob = game.sprite(g => g.beginRadialGradientFill(0, 0, 24, [{ offset: 0, color: 0xffe6a8 },
+    { offset: .5, color: 0xf5ae48, alpha: .95 }, { offset: 1, color: 0xf5ae48, alpha: 0 }]).drawCircle(0, 0, 24).endFill(), stick);
   let oldMax = -1;
   let oldHp = -1, oldXp = -1, oldLevel = -1, oldTime = -1, oldKills = -1, oldCoins = -1;
   let gearVersion = '';
@@ -226,12 +232,8 @@ export function makeFieldHud(game: PlayGame, wing: WingContext, initial: Run, ar
     stick.visible = held.active;
     if (held.active) {
       stick.x = held.x; stick.y = held.y;
-      const reach = data.input.stickRadius;
-      stick.graphics.clear().beginRadialGradientFill(0, 0, reach, [{ offset: 0, color: ink, alpha: .16 },
-        { offset: 1, color: ink, alpha: .5 }]).lineStyle(1.6, glass, 0.8).drawCircle(0,0,reach).endFill()
-        .lineStyle().beginRadialGradientFill(held.dx, held.dy, 24, [{ offset: 0, color: 0xffe6a8 },
-          { offset: .5, color: 0xf5ae48, alpha: .95 }, { offset: 1, color: 0xf5ae48, alpha: 0 }])
-        .drawCircle(held.dx,held.dy,24).endFill();
+      knob.x = held.dx; knob.y = held.dy;
+      rim.scaleX = rim.scaleY = data.input.stickRadius / 48;
     }
   }
   update(initial);

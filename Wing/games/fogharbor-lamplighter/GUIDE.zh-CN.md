@@ -96,7 +96,7 @@
 | `src/scenes/workshop.ts`、`harborOffice.ts`、`receiptOutfit.ts` | 灯棚、借火人名册与港区海图、船票上的「下航整备」面板 |
 | `src/scenes/softLight.ts` | 战斗里的光、影子和夜色：没有边的小图（`softSpot`、`nightfall`） |
 | `src/scenes/view.ts`、`sight.ts` | 铺满窗口的背景（`backdrop`、`coverArt`）、贴着安全区的层（`edgeLayer`）、页首页脚的渐变；窗口看得见的海面范围（`sightOf`、`inSight`） |
-| `src/scenes/harborUi.ts`、`damageFigures.ts` | 列表的一行、滚动条、提示条和突出数字的句子；战场上的伤害数字 |
+| `src/scenes/harborUi.ts`、`damageFigures.ts`、`readings.ts` | 列表的一行、滚动条、提示条和突出数字的句子；战场上的伤害数字；一直在变的读数 |
 | `src/scenes/paper.ts`、`shellViews.ts`、`gearArt.ts`、`effectTexture.ts` | 主题、文字、按钮与键盘导航；按舞台单位重排 Wing 的对话框；共用的装备图片；预先烘焙的特效纹理 |
 
 `game.mjs` 只导入 `src/main.ts`。代码之外，`checks/` 存放一项素材检查、两项浏览器检查和一个帧率分析器（见「质量标准」）。下文的模块路径均从 `src/` 算起。
@@ -374,7 +374,7 @@
 - **灯真的照亮海床。** `src/scenes/softLight.ts` 用 `game.browser.textureFromPixels` 做两张没有边的小图：`softSpot` 是一团柔光，用 `blendMode = 'add'` 把光加在石板上，换成深色、关掉 `light` 就是影子；`nightfall` 是中间透明、越往外越暗的夜色。`src/scenes/field.ts` 把它们铺在地面上，跟着借火人走，在敌人和盐星下面，不会挡住要看的东西。`softSpot` 后面的两个数字是光照到多宽、多高，`strength` 是最亮处有多亮；`nightfall` 的 130 和 700 是从哪里开始变暗、到哪里最暗。一张图不管放多大都只有四个角；安装包一帧能画的角有上限，所以战斗里反复出现的光用图，单独一处的光（标题、卡片、铜印）用渐变形状。
 - **点亮的航标会射出光束。** `src/scenes/beaconView.ts` 的 `pool` 是脚下的一圈暖光，`beams` 是两道缓缓扫过海面的光：一道就是一个从亮到无的渐变形状，`smoothing = 8` 让边缘化开。`r.time*21` 里的 21 是每秒转过的度数。打开「减少晃动和闪光」，或敌人太多、手机吃力时，只留光圈。闪电也不再是一根根线：`field.ts` 用 `dischargeTrace` 把所有电弧画成一个网格，白芯外面带一圈柔和的青光，17 是连同柔光的宽度。
 - **字自带描边。** `src/scenes/paper.ts` 的 `type` 最后一个参数是描边粗细；战场读数（`fieldHud.ts` 的 `label`）和标题（`screens.ts` 的 `face`）也都写了 `stroke`。描边和字画在同一张图里，不占一帧里有限的滤镜名额。字看得清了，底板就可以从实心方框换成向海面渐隐的一条。
-- **伤害数字一次画好，反复使用。** `src/scenes/damageFigures.ts` 用 `createGlyphFont` 把 0 到 9、`×` 和 `+` 连同深色描边画成一张图，之后几十个数字一起跳也不用重新排字。`field.ts` 里两处 `numbers.show` 决定字号和颜色：越痛越大、越黄，一次扫清的「×230」最大。
+- **伤害数字一次画好，反复使用。** `src/scenes/damageFigures.ts` 用 `createGlyphFont` 把 0 到 9、`×` 和 `+` 连同深色描边画成一张图，之后几十个数字一起跳也不用重新排字。`field.ts` 里两处 `numbers.show` 决定字号和颜色：越痛越大、越黄，一次扫清的「×230」最大。体力、灯阶、盐星、击退和港币几乎每一下都在变，`src/scenes/readings.ts` 用同样的办法：`readings.add` 放一个读数，之后只改它的 `text`，前面的文字是一张图，后面的数字换几个角就行，低端手机也不会因为数字跳动变慢。
 - **一句话里，新数值最醒目。** `src/scenes/harborUi.ts` 的 `figures` 用 `textRuns` 把数字单独放大、加粗、换成琥珀色；像「伤害 18 → 26」这样的升级只突出箭头后面的新值。图纸、名册、海图和续灯面板都用 `marked` 写这样的句子。表格里的文字也可以自己标，直接写 `<b>` 或 `<font color="#a7d5cf">`。
 - **修灯营地是一张真正的列表。** `src/scenes/workshop.ts` 用 `createSkinUi` 的 `ui.list`：手指可以上下拖，只建看得见的几行，按下会缩一缩，选中有金边。一行的样子在 `harborUi.ts` 的 `benchRow`，滚动条是 `cord`，购买后的提示是 `slip`。皮肤界面自己不管键盘，所以方向键、Tab 和手柄仍由 `update` 处理，再用 `scrollToItem` 把选中的行滚到中间。
 - **选牌时，战场隔着一层毛玻璃。** `field.ts` 的 `frostOver` 给整片海面加上 `renderEffect = { blurRadius }`，在 0.16 秒内虚化到 `frostRadius`（现在是 6，最大 8），选完就取消，平时不占滤镜名额。上面还有一层深色底，安装包因为滤镜太多而省掉虚化时，字照样看得清。
@@ -405,7 +405,7 @@
 | `game.timeScale`、`game.random`、`game.reducedMotion` | 自动试玩速度、新航次的种子、减少动态效果 | `scenes/field.ts`、`session.ts` |
 | `game.show` | 按舞台单位显示 Wing 对话框 | `scenes/shellViews.ts` |
 | `createSkinUi`、`textRuns` | 修灯营地的列表和提示条、突出数字的句子 | `scenes/harborUi.ts`、`scenes/workshop.ts`、`scenes/draft.ts`、`scenes/harborOffice.ts`、`scenes/rescueView.ts` |
-| `createGlyphFont` | 战场上的伤害数字 | `scenes/damageFigures.ts` |
+| `createGlyphFont` | 战场上的伤害数字和一直在变的读数 | `scenes/damageFigures.ts`、`scenes/readings.ts` |
 | `textureFromPixels`、`blendMode` | 提灯、航标和影子的柔光小图 | `scenes/softLight.ts` |
 | `beginRadialGradientFill`、`beginLinearGradientFill`、`smoothing` | 标题和铜印的光、光束、月光、雾带和渐隐的底板 | `scenes/screens.ts`、`scenes/field.ts`、`scenes/beaconView.ts`、`scenes/harborAir.ts`、`scenes/view.ts`、`scenes/fieldHud.ts` |
 | `renderEffect`（`blurRadius`、`glow`） | 选牌时虚化战场，选中的图纸和铜印发光 | `scenes/field.ts`、`scenes/draft.ts`、`scenes/evolutionView.ts` |
