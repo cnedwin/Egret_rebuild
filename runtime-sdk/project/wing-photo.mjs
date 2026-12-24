@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Photographs of the stage. A page reads the dots of its canvas for one. A native player keeps no canvas, so what is on
 // the stage is captured at once and painted here afterwards, dot by dot and as a page mixes it: by the codes of the
-// colours, not by light. A frame of the display goes on with it for a few milliseconds only, so that the game does not
-// stop for it, also where scripts are not compiled. There a call and a number that is no whole one of 31 bits are dear.
+// colours, not by light. Every frame of the display goes on with it for a few milliseconds only, so that the game does
+// not stop for it, also where scripts are not compiled. A call, and a number that is no whole one of 31 bits, are dear there.
 //
 // A dot is a word of four bytes, red in the lowest one, with its colour times its alpha. Two of its bytes at a time are
 // multiplied by a part from 0 to 128, which leaves room for both products in 31 bits.
@@ -15,8 +15,10 @@ import {refusal} from './wing-names.mjs';
 const PAIR = 0xff00ff, HALF = 0x400040, CARRY = 0x1000100, SOLID = -0x1000000, WHOLE = 128;
 // A place in a picture is told in these parts of a dot, which leaves room for 32768 of them.
 const FINE = 65536, FAR = 30000;
-// How many milliseconds of a frame a photograph takes, and how many bytes of pictures it holds at once.
-const SLICE = 4, HELD = 24 * 1024 * 1024;
+// A photograph goes on until so many milliseconds after its frame began, or for this long at least.
+const FRAME = 8, LEAST = 3;
+// How many bytes of pictures it holds at once.
+const HELD = 24 * 1024 * 1024;
 // The effects of a page reach so many dots at most.
 const REACH = 16;
 
@@ -47,25 +49,32 @@ function over(under, dot, part) {
   }
   return high << 8 | low | (under >> 24 === -1 ? SOLID : 0);
 }
-/** What the other blends of a page make of two dots, for each byte: `s` of the draw, `d` of what is there, `alpha` of the draw. */
-const BLENDS = {
-  'add-accumulate':(s, d) => Math.min(255, s + d),
-  'add-preserve':(s, d, alpha, isAlpha) => isAlpha ? d : Math.min(255, s + d),
-  'multiply-factor':(s, d, alpha, isAlpha) => Math.min(255, (isAlpha ? s : times(s, d)) + times(d, 255 - alpha)),
-  screen:(s, d) => s + times(d, 255 - s),
-  erase:(s, d, alpha) => times(d, 255 - alpha)
-};
 /** A dot between two others, `part` of 128 on the way to the second. */
 function between(one, two, part) {
   const rest = WHOLE - part;
   return ((one >>> 8 & PAIR) * rest + (two >>> 8 & PAIR) * part + HALF >>> 7 & PAIR) << 8 | (one & PAIR) * rest + (two & PAIR) * part + HALF >>> 7 & PAIR;
 }
-const mixers = {normal:over};
-for (const [name, blend] of Object.entries(BLENDS)) mixers[name] = (under, dot, part) => {
-  if (part < WHOLE) dot = over(0, dot, part);
-  const alpha = dot >>> 24;
-  return blend(alpha, under >>> 24, alpha, true) << 24 | blend(dot >>> 16 & 255, under >>> 16 & 255, alpha, false) << 16 |
-    blend(dot >>> 8 & 255, under >>> 8 & 255, alpha, false) << 8 | blend(dot & 255, under & 255, alpha, false);
+/** Two dots added, as light is. */
+function sum(under, dot, part) {
+  const low = ((dot & PAIR) * part + HALF >>> 7 & PAIR) + (under & PAIR), high = ((dot >>> 8 & PAIR) * part + HALF >>> 7 & PAIR) + (under >>> 8 & PAIR);
+  return ((low | high) & CARRY) === 0 ? high << 8 | low : heldPair(high) << 8 | heldPair(low);
+}
+/** What the blends of a page make of a dot and `part` of another one over it. */
+const mixers = {
+  normal:over,
+  'add-accumulate':sum,
+  'add-preserve':(under, dot, part) => sum(under, dot, part) & 0xffffff | under & SOLID,
+  'multiply-factor'(under, dot, part) {
+    const own = over(0, dot, part), alpha = own >>> 24, rest = 255 - alpha;
+    return alpha + times(under >>> 24, rest) << 24 | times(under >>> 16 & 255, (own >>> 16 & 255) + rest) << 16 |
+      times(under >>> 8 & 255, (own >>> 8 & 255) + rest) << 8 | times(under & 255, (own & 255) + rest);
+  },
+  screen(under, dot, part) {
+    const own = over(0, dot, part), alpha = own >>> 24, blue = own >>> 16 & 255, green = own >>> 8 & 255, red = own & 255;
+    return alpha + times(under >>> 24, 255 - alpha) << 24 | blue + times(under >>> 16 & 255, 255 - blue) << 16 |
+      green + times(under >>> 8 & 255, 255 - green) << 8 | red + times(under & 255, 255 - red);
+  },
+  erase:(under, dot, part) => between(under, 0, (dot >>> 24) * part + WHOLE >> 8)
 };
 /** How much there is of an opacity, from 0 to 128. */
 const partOf = opacity => opacity <= 0 ? 0 : opacity >= 1 ? WHOLE : Math.round(WHOLE * opacity);
@@ -140,33 +149,30 @@ function cutRow(sides, row, span) {
 
 /** One row of a picture that lies straight, so that one line of it, or a mix of two, is under all of the row. */
 function straightRow(dots, at, end, source, u, v, du, part, mix) {
-  const {words, dotOf, isPlain, isSmooth, across, limit} = source, j = Math.floor(v), below = isSmooth ? Math.floor((v - j) * WHOLE) : 0;
-  const upper = source.lineAt(j), lower = below === 0 ? upper : source.lineAt(j + 1), isOver = mix === over;
-  // Where a picture that repeats begins again.
-  const wrap = source.wraps && limit > 0 ? limit : Infinity;
-  function columnAt(i) {
-    const k = i >= 0 && i < limit ? i : source.columnAt(i);
-    if (k < 0) return 0;
-    let p = upper < 0 ? 0 : words[upper + k * across];
-    if (!isPlain || p >> 24 !== -1) p = dotOf(p);
-    if (below === 0) return p;
-    let q = lower < 0 ? 0 : words[lower + k * across];
-    if (!isPlain || q >> 24 !== -1) q = dotOf(q);
-    return p === q ? p : between(p, q, below);
-  }
-  const step = Math.round(du * FINE);
-  let place = Math.floor(u * FINE), column = NaN, near = 0, far = 0;
+  const {isSmooth, wraps, width} = source, j = Math.floor(v), below = isSmooth ? Math.floor((v - j) * WHOLE) : 0, isWhole = mix === over && part === WHOLE;
+  // Two columns are next to each other for a smooth picture. One that repeats begins again after its last one.
+  const last = Math.floor(u + du * (end - at - 1)), from = wraps ? -1 : Math.max(-1, Math.min(Math.floor(u), last)), to = wraps ? width + 1 :
+    Math.min(width + 1, Math.max(Math.floor(u), last) + 3);
+  const upper = source.lineOf(j, from, to), lower = below === 0 ? upper : source.lineOf(j + 1, from, to), above = WHOLE - below;
+  const step = Math.round(du * FINE), round = width * FINE;
+  // A line has one dot more before its first one, so that a column is one further there.
+  let place = Math.floor(u * FINE) + FINE, column = -9, near = 0, far = 0;
   for (; at < end; at++, place += step) {
     let i = place >> 16;
     if (i !== column) {
-      if (i >= wrap) {
-        place -= wrap * FINE;
-        column -= wrap;
-        i -= wrap;
+      while (i > width && wraps) {
+        place -= round;
+        column -= width;
+        i -= width;
       }
-      near = isSmooth && i === column + 1 ? far : columnAt(i);
-      far = isSmooth ? columnAt(i + 1) : near;
-      column = i;
+      if (i === column + 1) near = far;
+      else near = upper[i] === lower[i] ? upper[i] : between(upper[i], lower[i], below);
+      if (isSmooth) {
+        const p = upper[i + 1], q = lower[i + 1];
+        far = p === q ? p : ((p >>> 8 & PAIR) * above + (q >>> 8 & PAIR) * below + HALF >>> 7 & PAIR) << 8 |
+          (p & PAIR) * above + (q & PAIR) * below + HALF >>> 7 & PAIR;
+      } else far = near;
+      column = isSmooth ? i : -9;
     }
     let dot = near;
     if (near !== far) {
@@ -174,8 +180,8 @@ function straightRow(dots, at, end, source, u, v, du, part, mix) {
       dot = ((near >>> 8 & PAIR) * left + (far >>> 8 & PAIR) * right + HALF >>> 7 & PAIR) << 8 |
         (near & PAIR) * left + (far & PAIR) * right + HALF >>> 7 & PAIR;
     }
-    if (isOver && part === WHOLE && dot >> 24 === -1) dots[at] = dot;
-    else if (dot !== 0) dots[at] = mix(dots[at], dot, part);
+    if (dot === 0) continue;
+    dots[at] = isWhole && dot >> 24 === -1 ? dot : mix(dots[at], dot, part);
   }
 }
 /** One row of a picture that is turned. */
@@ -195,6 +201,7 @@ function turnedRow(dots, at, end, source, u, v, du, dv, part, mix) {
         b = words[place + across];
         c = words[place + down];
         d = words[place + down + across];
+        if ((a | b | c | d) === 0) continue;
         if (!isPlain || (a & b & c & d) >> 24 !== -1) {
           a = dotOf(a);
           b = dotOf(b);
@@ -243,6 +250,21 @@ function fadingRow(dots, at, end, dot, share, step, mix) {
     const part = share >= WHOLE << 16 ? WHOLE : share >> 16;
     if (part <= 0) continue;
     dots[at] = isOver ? between(dots[at], dot, part) : mix(dots[at], dot, part);
+  }
+}
+/**
+ * One row of a colour that goes on to another one. It is worked out at every eighth dot, and goes on evenly from one of
+ * them to the next. `share` and `step` tell how much there is of it, as in a row that fades, and `dotAt` what it is.
+ */
+function shadedRow(dots, at, end, dotAt, share, step, mix) {
+  let one = dotAt(0);
+  for (let along = 8; at < end; along += 8) {
+    const two = dotAt(along);
+    for (let i = 0; i < WHOLE && at < end; i += 16, at++, share += step) {
+      const part = share >= WHOLE << 16 ? WHOLE : share >> 16;
+      if (part > 0) dots[at] = mix(dots[at], one === two ? one : between(one, two, i), part);
+    }
+    one = two;
   }
 }
 
@@ -304,8 +326,40 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
       const at = row(j, size.height) - top;
       return at >= 0 && at < lines ? first + at * down : -1;
     }
-    const {dotOf, isPlain} = makerOf(tint);
-    made = {image, words, dotOf, isPlain, isSmooth:filter !== 'nearest', across, down, first, width:size.width, height:size.height, columnAt, lineAt,
+    const {dotOf, isPlain} = makerOf(tint), kept = [];
+    /** Tells the dots of a line from one column to another. */
+    function fill({dots, place}, from, to) {
+      dots.fill(0, from + 1, to + 1);
+      if (place < 0) return;
+      const start = Math.max(from, left), end = Math.min(to, left + columns);
+      if (across === 1 && start < end) dots.set(words.subarray(place + start - left, place + end - left), start + 1);
+      else for (let i = start; i < end; i++) dots[i + 1] = words[place + (i - left) * across];
+      for (let i = start + 1; i <= end; i++) {
+        const word = dots[i];
+        if (word !== 0 && (!isPlain || word >> 24 !== -1)) dots[i] = dotOf(word);
+      }
+      for (const i of [-1, size.width]) if (from <= i && i < to) {
+        const at = columnAt(i);
+        dots[i + 1] = at < 0 ? 0 : dotOf(words[place + at * across]);
+      }
+    }
+    /** The dots of a line, at least those of some columns. The next row asks for the same lines, so the last ones are kept. */
+    function lineOf(j, from, to) {
+      const place = lineAt(j), known = kept.findIndex(line => line.place === place);
+      const line = known >= 0 ? kept.splice(known, 1)[0] : kept.length < 3 ? {dots:new Int32Array(size.width + 2)} : kept.shift();
+      if (known < 0) Object.assign(line, {place, from, to:from});
+      if (from < line.from) {
+        fill(line, from, line.from);
+        line.from = from;
+      }
+      if (to > line.to) {
+        fill(line, line.to, to);
+        line.to = to;
+      }
+      kept.push(line);
+      return line.dots;
+    }
+    made = {image, words, dotOf, isPlain, isSmooth:filter !== 'nearest', across, down, first, width:size.width, height:size.height, lineOf,
       isRepeating:addressU !== 'clamp-to-edge' || addressV !== 'clamp-to-edge', wraps:addressU === 'repeat',
       // As far as these a dot is there without a look at the edges.
       limit:isWhole ? columns : 0, lines:isWhole ? lines : 0,
@@ -365,7 +419,7 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
         const dot = source.dotAt(Math.floor(u + i * du), Math.floor(v + i * dv));
         if (dot !== 0) dots[at + i] = mix(dots[at + i], dot, part);
       }
-    } else if (Math.abs(dv) * count < 1 / WHOLE) straightRow(dots, at, end, source, u, v, du, part, mix);
+    } else if (Math.abs(dv) * count < 1 / WHOLE && (source.wraps ? du > 0 : Math.min(u, u + du * count) >= -1 && Math.max(u, u + du * count) < source.width)) straightRow(dots, at, end, source, u, v, du, part, mix);
     else turnedRow(dots, at, end, source, u, v, du, dv, part, mix);
   }
 
@@ -404,16 +458,16 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
   }
 
   /**
-   * One row of a mesh whose corners differ in more than how much there is of them. All of it is worked out for each dot:
+   * One row of a mesh with a picture whose corners do not have the same colours. All of it is worked out for each dot:
    * `value` has the place in the picture, the light with its alpha and the dark, and `step` how they go on.
    */
   function variedRow(dots, at, end, source, {light, dark}, opacity, mix, value, step) {
     let [u, v, red, green, blue, alpha, darkRed, darkGreen, darkBlue] = value;
-    const own = [0, 0, 0], shift = source?.isSmooth ? .5 : 0, share = opacity * light[3];
+    const own = [0, 0, 0], shift = source.isSmooth ? .5 : 0, share = opacity * light[3];
     for (; at < end; at++) {
       const part = partOf(share * alpha);
-      let word = SOLID | 0xffffff;
-      if (source !== undefined && part > 0) {
+      let word = 0;
+      if (part > 0) {
         const x = Math.floor(u - shift), y = Math.floor(v - shift);
         word = source.dotAt(x, y);
         if (shift > 0) {
@@ -422,7 +476,7 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
         }
       }
       const cover = word >>> 24;
-      if (cover > 0 && part > 0) {
+      if (cover > 0) {
         for (let i = 0; i < 3; i++) {
           const code = Math.min(255, Math.round((word >>> 8 * i & 255) * 255 / cover)), lit = LIGHTS[code];
           const all = i === 0 ? lit * red + (1 - lit) * darkRed : i === 1 ? lit * green + (1 - lit) * darkGreen : lit * blue + (1 - lit) * darkBlue;
@@ -463,6 +517,7 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
     // The corner whose colour was asked for last, with what is drawn in it. Many corners have one colour.
     let known = -1, dot = 0, source;
     for (let i = 0; i < indices.length; i += 3) {
+      if (i % 192 === 0 && isLate()) yield;
       // The corners from the top down, so that two triangles find the same dots along a side that they share.
       let one = indices[i], two = indices[i + 1], three = indices[i + 2], other;
       if (isAbove(two, one)) { other = one; one = two; two = other; }
@@ -505,9 +560,11 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
         if (left < right && rowOf(area, row) && Math.max(span[0], left) < Math.min(span[1], right)) {
           const begin = Math.max(span[0], left), stop = Math.min(span[1], right), at = row * width + begin, along = begin + .5 - x[one];
           const here = j => values[3 * j] + values[3 * j + 1] * along + values[3 * j + 2] * below;
-          if (isBuiltin && isSimple) {
-            if (isEven) plainRow(dots, at, at + stop - begin, dot, partOf(first * share), mix);
-            else fadingRow(dots, at, at + stop - begin, dot, Math.floor(WHOLE * FINE * share * here(0) + FINE / 2), Math.trunc(WHOLE * FINE * share * values[1]), mix);
+          if (isBuiltin && isEven && isSimple) plainRow(dots, at, at + stop - begin, dot, partOf(first * share), mix);
+          else if (isBuiltin) {
+            const alpha = isSimple ? 0 : 5, much = Math.floor(WHOLE * FINE * share * here(alpha) + FINE / 2), goesOn = Math.trunc(WHOLE * FINE * share * values[3 * alpha + 1]);
+            if (isSimple) fadingRow(dots, at, at + stop - begin, dot, much, goesOn, mix);
+            else shadedRow(dots, at, at + stop - begin, along => dotOfTint(tintOf(material, [2, 3, 4].map(j => here(j) + along * values[3 * j + 1]))), much, goesOn, mix);
           } else if (isSimple) {
             const shift = source.isSmooth ? .5 : 0;
             pictureRow(dots, row, begin, stop, source, here(0) - shift, here(1) - shift, values[1], values[4], partOf(first * share), mix);
@@ -664,8 +721,9 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
   const {dots} = layer;
   for (let row = 0; row < height; row++) {
     for (let at = row * width, end = at + width; at < end; at++) {
-      const dot = dots[at], alpha = dot >>> 24;
-      if (alpha === 255 || dot === 0) continue;
+      const dot = dots[at];
+      if (dot >> 24 === -1 || dot === 0) continue;
+      const alpha = dot >>> 24;
       const part = shift => Math.min(255, Math.round((dot >>> shift & 255) * 255 / alpha)) << shift;
       dots[at] = alpha === 0 ? 0 : alpha << 24 | part(16) | part(8) | part(0);
     }
@@ -699,11 +757,11 @@ export function wingPhotos({capture, createCanvas, now = () => performance.now()
         }});
       });
     },
-    /** Goes on with the first one that is not ready, for a part of a frame. */
-    work() {
+    /** Goes on with the first one that is not ready, for what the game leaves of a frame that `began` at this time. */
+    work(began) {
       if (waiting.length === 0) return;
       const [{goOn, reject}] = waiting;
-      try { if (goOn(now() + SLICE)) waiting.shift(); }
+      try { if (goOn(Math.max(now() + LEAST, began + FRAME))) waiting.shift(); }
       catch (error) {
         waiting.shift();
         reject(error);
