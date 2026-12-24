@@ -11,6 +11,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
 const wing = path.resolve(import.meta.dirname, '..');
 const STUDIO = 'game-studio.test.mjs';
@@ -190,7 +191,7 @@ function studioTests() {
       // A 3D skeleton draws more, and the runners draw in software.
       seconds: name.endsWith('3d') ? [57, 81] : [40, 51]
     })),
-    // On Windows the replay took 143 to 526 s in those runs.
+    // On Windows the replay took 143 to 526 s in those runs, and 674 to 725 s in another one of December 23.
     { name: 'replays', pattern: '^a game real Codex wrote is replayed through the studio', seconds: [119, 476] },
     {
       name: 'studio playtests',
@@ -255,17 +256,31 @@ export function partRuns(parts, index) {
   return runs;
 }
 
+/** What the command line asks for. Undefined when any of it is unknown, rather than the parts of another runner. */
+function commandLine(args) {
+  try {
+    const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { runner: { type: 'string' }, plan: { type: 'boolean' } }
+    });
+    const { runner = RUNNERS[process.platform === 'win32' ? 1 : 0], plan = false } = values;
+    const [part = '1/1', ...others] = positionals;
+    const [index, total] = /^\d+\/\d+$/.test(part) ? part.split('/').map(Number) : [];
+    if (!others.length && index >= 1 && index <= total && RUNNERS.includes(runner))
+      return { index, total, runner, plan };
+  } catch {}
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
-  const args = process.argv.slice(2);
-  const [index, total] = (args.find(arg => /^\d+\/\d+$/.test(arg)) || '1/1').split('/').map(Number);
-  const named = args.indexOf('--runner');
-  const runner = named < 0 ? RUNNERS[process.platform === 'win32' ? 1 : 0] : args[named + 1];
-  if (!(total >= 1 && index >= 1 && index <= total && RUNNERS.includes(runner))) {
+  const asked = commandLine(process.argv.slice(2));
+  if (!asked) {
     console.error(`Usage: node scripts/test-shard.mjs <part>/<parts> [--runner ${RUNNERS.join('|')}] [--plan]`);
     process.exit(2);
   }
+  const { index, total, runner } = asked;
   const parts = planParts(total, runner);
-  if (args.includes('--plan')) {
+  if (asked.plan) {
     console.log(
       JSON.stringify(
         parts.map((part, at) => ({ ...part, runs: partRuns(parts, at) })),

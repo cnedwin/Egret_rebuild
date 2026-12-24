@@ -12,7 +12,7 @@ const files = fs.readdirSync(path.join(wingDir, 'tests')).filter(file => file.en
 const STUDIO = 'game-studio.test.mjs';
 
 /** What CI runs, read from its workflow: each runner with the number of parts its tests are shared out in. */
-const workflow = fs.readFileSync(path.join(wingDir, '..', '.github', 'workflows', 'wing.yml'), 'utf8');
+const workflow = fs.readFileSync(new URL('../../.github/workflows/wing.yml', import.meta.url), 'utf8');
 const matrix = workflow.slice(workflow.indexOf('\n      matrix:'), workflow.indexOf('\n    runs-on: ${{ matrix.os }}'));
 const ci = [...matrix.matchAll(/- os: (\S+)\s+total: (\d+)/g)].map(([, runner, total]) => [runner, Number(total)]);
 
@@ -37,13 +37,16 @@ test('CI starts every part of each runner’s plan, and names the runner whose t
   );
   const script = path.join(wingDir, 'scripts', 'test-shard.mjs');
   const plan = (...args) => spawnSync(process.execPath, [script, ...args, '--plan'], { encoding: 'utf8' });
-  const [runner, total] = ci.find(([runner]) => runner === 'windows-latest');
-  assert.deepEqual(
-    JSON.parse(plan(`1/${total}`, '--runner', runner).stdout).map(part => part.units.map(unit => unit.name)),
-    planParts(total, runner).map(part => part.units.map(unit => unit.name))
-  );
-  // A runner without times of its own is refused, not planned by another's.
-  assert.equal(plan('1/2', '--runner', 'macos-15').status, 2);
+  for (const [runner, total] of ci)
+    for (const named of [['--runner', runner], [`--runner=${runner}`]])
+      assert.deepEqual(
+        JSON.parse(plan(`1/${total}`, ...named).stdout).map(part => part.units.map(unit => unit.name)),
+        planParts(total, runner).map(part => part.units.map(unit => unit.name)),
+        named.join(' ')
+      );
+  // A runner without times of its own is refused, not planned by another's, and so is anything written wrong.
+  for (const wrong of ['1/2 --runner macos-15', '1/2 --runner=macos-15', '1/2 --runner', '1/2 --runer x', '1-2', '3/2'])
+    assert.equal(plan(...wrong.split(' ')).status, 2, wrong);
   assert.throws(() => planParts(2, 'macos-15'), /macos-15/);
 });
 
