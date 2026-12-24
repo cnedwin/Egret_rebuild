@@ -19,7 +19,11 @@ import type {
   ImageData2D,
   SharedRenderFrame2D
 } from '@egret/contracts';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import type {
   SharedFrameUpload,
   SharedFrameUploadOptions,
@@ -1957,6 +1961,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   ): Promise<boolean> {
     if (!arePageImages(images)) throw glFailure('WEBGL2_OPTIONS_INVALID', new TypeError('Images to prepare'));
     return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  public getTextureStatus(): SharedTextureStatus {
+    return this.preparation.status(this.snapshot().pendingColorBytes, this.pool.getStatus().idleBytes);
   }
   public holdLargeFrames(waitMs: number): void {
     this.largeFrameWait = waitMs > 0 ? waitMs : 0;

@@ -7,7 +7,11 @@ import type {
   SharedRenderHostAdapter
 } from '@egret/contracts';
 import type { SharedImagePreparation } from '../shared/pagePreparation2D.js';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '../shared/sharedFrameUpload.js';
 
 /** Cache decisions, freshly packed vertex rows and planned 2D batches for one frame. */
@@ -261,6 +265,8 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
   requestReadback(): Promise<SharedWebGL2Readback>;
   getStatus(): WebGL2HostStatus;
   getSharedStatus(): SharedWebGL2HostStatus;
+  /** Where the memory of 2D images is, and how the device's part of it is kept. */
+  getTextureStatus?(): SharedTextureStatus;
   /** Draw calls of the last frame drawn: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
   /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */

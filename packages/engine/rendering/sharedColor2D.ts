@@ -311,6 +311,12 @@ type Changes = (
 const capabilities = copyImageData2DPixels as unknown as { readonly [key: symbol]: unknown };
 const copyRows = capabilities[Symbol.for('egret.contracts.imageData2D.rows')] as CopyRows | undefined;
 const changes = capabilities[Symbol.for('egret.contracts.imageData2D.changes')] as Changes | undefined;
+const heldBytes = capabilities[Symbol.for('egret.contracts.imageData2D.heldBytes')] as
+  | ((image: ImageData2D) => number)
+  | undefined;
+/** Bytes an image keeps in memory: none for one that reads its pixels again when they are asked for. */
+export const sharedPageSourceBytes = (image: ImageData2D | CompressedImageData2D): number =>
+  isCompressedImageData2D(image) ? image.byteLength : (heldBytes?.(image) ?? image.byteLength);
 /** What was written to an image since a version of it; undefined for one whose pixels never change. */
 export function sharedPageChanges(image: object, since: number): ReturnType<Changes> {
   return changes?.(image, since);

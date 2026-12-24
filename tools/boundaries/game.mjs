@@ -28,6 +28,7 @@ const gameTypes = [
     'BrowserStatsSample',
     'BrowserStatsSnapshot',
     'MemoryPressureLevel',
+    'SharedTextureStatus',
     'StaticGraphicsTextureOptions'
   ],
   gameValues = ['createBrowserGame', 'createBrowserStatsPanel', 'reportMemoryPressure'];
@@ -87,6 +88,7 @@ const gameImports = {
     './game/browserGameParagraph.js',
     './game/browserGameGlyphFont.js',
     './shared/memoryPressure.js',
+    './shared/sharedDeviceSession.js',
     './shared/staticGraphicsTexture.js'
   ],
   'dist/web/game.js': ['./game/BrowserGame.js', './game/BrowserStatsPanel.js', './shared/memoryPressure.js'],
@@ -96,11 +98,18 @@ const gameImports = {
     './game/browserGameParagraph.js',
     './game/browserGameGlyphFont.js',
     './shared/memoryPressure.js',
+    './shared/sharedDeviceSession.js',
     './shared/staticGraphicsTexture.js'
   ],
-  'web/game/BrowserGame.ts': [...gameEntries, '../shared/staticGraphicsTexture.js', '../ktx2/BrowserKtx2.js'],
+  'web/game/BrowserGame.ts': [
+    ...gameEntries,
+    '../shared/sharedDeviceSession.js',
+    '../shared/staticGraphicsTexture.js',
+    '../ktx2/BrowserKtx2.js'
+  ],
   'dist/web/game/BrowserGame.js': gameEntries,
   'dist/web/game/BrowserGame.d.ts': [
+    '../shared/sharedDeviceSession.js',
     '../shared/staticGraphicsTexture.js',
     '../text/browserTextWork.js',
     './browserGameLabels.js',

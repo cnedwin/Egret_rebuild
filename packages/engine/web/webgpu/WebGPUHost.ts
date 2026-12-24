@@ -1,6 +1,10 @@
 import type { CancellationSignal } from '@egret/contracts';
 import { AwakeWait } from '../shared/awakeWait.js';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import {
   addResourceTotal,
   createImagesHighWater,
@@ -333,6 +337,8 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
   stageSharedFrame(frame: SharedRenderFrame2D, options?: SharedFrameUploadOptions): SharedFrameUpload;
   requestReadback(): Promise<SharedWebGPUReadback>;
   getSharedStatus(): SharedWebGPUHostStatus;
+  /** Where the memory of 2D images is, and how the device's part of it is kept. */
+  getTextureStatus?(): SharedTextureStatus;
   /** Draw calls of the last frame encoded: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
   /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
@@ -1995,6 +2001,9 @@ class WebGPUHostImplementation {
   ): Promise<boolean> {
     if (!arePageImages(images)) throw error('WEBGPU_OPTIONS_INVALID', new TypeError('Images to prepare'));
     return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  public getTextureStatus(): SharedTextureStatus {
+    return this.preparation.status(this.pendingColorBytes, this.resourceStatus().current.reusable.idleBytes);
   }
   public holdLargeFrames(waitMs: number): void {
     this.largeFrameWait = waitMs > 0 ? waitMs : 0;

@@ -291,6 +291,16 @@ export function copyImageData2DPixels(image: ImageData2D): Uint8Array<ArrayBuffe
     throw unreadable(cause);
   }
 }
+/** How many bytes of pixels an image keeps in memory: none for one that reads them again. */
+function imageData2DHeldBytes(image: ImageData2D): number {
+  return typeof apply(weakGet, owned, [image]) === 'function' ? 0 : image.byteLength;
+}
+Object.defineProperty(copyImageData2DPixels, Symbol.for('egret.contracts.imageData2D.heldBytes'), {
+  value: imageData2DHeldBytes,
+  enumerable: false,
+  writable: false,
+  configurable: false
+});
 Object.defineProperty(copyImageData2DPixels, Symbol.for('egret.contracts.imageData2D.changes'), {
   value: imageData2DChanges,
   enumerable: false,

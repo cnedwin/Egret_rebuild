@@ -14,8 +14,10 @@ import {
   sharedPageChanges,
   sharedPageChainBytes2D,
   sharedPageLevelLayout2D,
-  sharedPageLevels2D
+  sharedPageLevels2D,
+  sharedPageSourceBytes
 } from '../../rendering/sharedColor2D.js';
+import type { SharedTextureStatus } from './sharedDeviceSession.js';
 import type {
   SharedPageEntry2D,
   SharedPageNeed2D,
@@ -109,11 +111,8 @@ export class PagePreparation2D<R extends object> {
   private holdAgainAt = -Infinity;
   /** Bytes written in a millisecond, conversion included. */
   private rate: number | undefined;
-  /** Bytes written to pages whose pixels were replaced. */
-  public updatedBytes = 0;
-  /** Bytes and pages written ahead of a frame. */
-  public writtenBytes = 0;
-  public writtenPages = 0;
+  /** Bytes of the last frame written to pages whose pixels were replaced. */
+  private updatedBytes = 0;
 
   public constructor(
     private readonly residency: SharedPageResidency2D<R>,
@@ -125,14 +124,41 @@ export class PagePreparation2D<R extends object> {
   public get waiting(): number {
     return this.tasks.size;
   }
-  /** The bytes those images take on the device. */
-  public get waitingBytes(): number {
-    let bytes = 0;
+  /** Where the memory of images is, with what the Host tells of its targets and of what it keeps for reuse. */
+  public status(targets: number, idle: number): SharedTextureStatus {
+    const pages = this.residency.status();
+    let sources = 0,
+      waiting = 0;
+    for (const image of this.residency.sources()) sources += sharedPageSourceBytes(image as PageImage);
     for (const task of this.tasks) {
       const image = read(task);
-      if (image) bytes += bytesOf(image, task.levels);
+      if (image) waiting += bytesOf(image, task.levels);
     }
-    return bytes;
+    return Object.freeze({
+      bytes: Object.freeze({
+        sources,
+        drawn: pages.workingBytes,
+        uploaded: pages.madeBytes + this.updatedBytes,
+        waiting,
+        resident: pages.allocatedBytes - pages.releasingBytes,
+        releasing: pages.releasingBytes,
+        targets,
+        idle
+      }),
+      budgetBytes: pages.budgetBytes,
+      deviceLimitBytes: pages.ceilingBytes,
+      peakDrawnBytes: pages.peakWorkingBytes,
+      hits: pages.hits,
+      misses: pages.misses,
+      hitRate: pages.hits + pages.misses === 0 ? 1 : pages.hits / (pages.hits + pages.misses),
+      waiting: this.tasks.size,
+      prepared: pages.prepared,
+      evictions: pages.evictions,
+      returns: pages.returns,
+      allocationFailures: pages.refusals,
+      halved: pages.halved,
+      missing: pages.missing
+    });
   }
 
   /** Queues images. With `ahead` they wait for idle time and room, and nobody waits for them. */
@@ -363,7 +389,6 @@ export class PagePreparation2D<R extends object> {
         bytesPerRow,
         data
       });
-      this.writtenBytes += data.byteLength;
       task.row += count;
       if (task.row === rows) {
         task.level++;
@@ -382,7 +407,6 @@ export class PagePreparation2D<R extends object> {
       return true;
     }
     task.entry = undefined;
-    this.writtenPages++;
     if (!this.residency.finishPreparation(entry, task.batches.length > 0)) this.port.remove(entry);
     this.end(task, true);
     return true;
@@ -393,6 +417,7 @@ export class PagePreparation2D<R extends object> {
    */
   public refresh(needs: readonly SharedPageNeed2D[], plan: SharedPagePlan2D<R>): void {
     let begun = false;
+    this.updatedBytes = 0;
     for (const { index, source, encoding } of needs) {
       const made = plan.made.get(index),
         entry = made ?? plan.hits.get(index) ?? plan.standins.get(index),

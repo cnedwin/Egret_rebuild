@@ -26,6 +26,7 @@ import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
 import { createGameFrameUsage, heldTooMuch, waitsForRoom } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
+import type { SharedTextureStatus } from '../shared/sharedDeviceSession.js';
 import { boundsOf } from '../internal/stageQueries.js';
 import { createTextRasterCache } from '@egret/engine/text';
 import type { TextRasterCache } from '@egret/engine/text';
@@ -248,6 +249,8 @@ export interface BrowserGame {
     getStatus(): { readonly pendingFrames: number };
     whenIdle(): Promise<void>;
     readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+    /** Where the memory of the game's images is: in the page, on the graphics device, and on the way there. */
+    getTextureStatus?(): SharedTextureStatus;
   };
   /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
   readonly staticLayers?: BrowserGameStaticLayers;
@@ -745,6 +748,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   } = readGameOptions(options);
   let screen = planFor({ width, height });
   let redrawAfterMemory: (() => void) | undefined;
+  let memoryShort: ((cause: unknown) => void) | undefined;
   // Measure the selected module and native host separately. Neither needs to load the other backend.
   const open = async (chosen: BrowserGameBackend) => {
     const opening = performance.now();
@@ -760,8 +764,10 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               enableEffects,
               ...(options.staticLayers === true ? { enableLayers: true } : {}),
               // WebGPU tells after a frame that there was no memory for it: it was not drawn, and is asked for again.
-              onDiagnostic: ({ code, phase }) => {
-                if (code === 'WEBGPU_OUT_OF_MEMORY' && phase === 'frame') redrawAfterMemory?.();
+              onDiagnostic: ({ code, phase, cause }) => {
+                if (code !== 'WEBGPU_OUT_OF_MEMORY' || phase !== 'frame') return;
+                redrawAfterMemory?.();
+                memoryShort?.(cause);
               },
               // The game owns the device the Host makes, and the Host makes another when it is lost, as a WebGL2
               // Host restores its context.
@@ -771,6 +777,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         : await import('../webgl2.js').then(module => {
             moduleReady = performance.now();
             return module.createSharedWebGL2Host({
+              onDiagnostic: ({ code, phase, cause }) => {
+                if (code === 'WEBGL2_OUT_OF_MEMORY' && phase === 'frame') memoryShort?.(cause);
+              },
               canvas,
               pixelRatio,
               blendSpace,
@@ -953,6 +962,30 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         if (onError === undefined) throw cause;
         onError(cause);
       }
+    };
+    let toldShortAt = -Infinity;
+    memoryShort = cause => {
+      // Told once while it lasts. A game that has gone on for a minute without is told of the next one.
+      const now = performance.now(),
+        since = now - toldShortAt;
+      toldShortAt = now;
+      if (since < 60000) return;
+      const { bytes, halved, missing } = host.getTextureStatus!(),
+        MiB = (value: number): number => Math.ceil(value / 1048576);
+      warn({
+        code: 'TEXTURE_MEMORY_SHORT',
+        message:
+          'The graphics device had no room for the images of a frame, which draws from ' +
+          MiB(bytes.drawn) +
+          ' MiB of them, with ' +
+          MiB(bytes.resident) +
+          ' MiB on the device: ' +
+          halved +
+          ' are drawn at half their size and ' +
+          missing +
+          ' are left out. Use smaller or compressed images, or fewer at a time.',
+        cause
+      });
     };
     // What the last frame drawn held of a frame's images, and the frames not drawn for holding too much.
     const frameUsage = createGameFrameUsage(warn);

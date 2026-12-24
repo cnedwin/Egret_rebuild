@@ -127,6 +127,8 @@ export interface SharedPageResidencyStatus2D {
   readonly workingBytes: number;
   /** The most any of the last 120 frames drew from. */
   readonly peakWorkingBytes: number;
+  /** Pages the last frame had to make. */
+  readonly madeBytes: number;
   /** Textures that exist, whatever their state. */
   readonly allocatedBytes: number;
   /** Textures begun frames have yet to make. */
@@ -266,6 +268,10 @@ export class SharedPageResidency2D<R extends object> {
   private hits = 0;
   private misses = 0;
   private preparedPages = 0;
+  private madeBytes = 0;
+  /** Every image that was asked for and may still be in memory. Those that are gone are dropped as the list doubles. */
+  private known: WeakRef<object>[] = [];
+  private knownLimit = 256;
   private awaitedBytes = 0;
   private awaitedUntil = 0;
   private evictions = 0;
@@ -298,7 +304,13 @@ export class SharedPageResidency2D<R extends object> {
   }
   private slot(need: SharedPageNeed2D): Slot<R> {
     let slots = this.slots.get(need.source);
-    if (slots === undefined) this.slots.set(need.source, (slots = {}));
+    if (slots === undefined) {
+      this.slots.set(need.source, (slots = {}));
+      if (typeof WeakRef === 'function') {
+        this.known.push(new WeakRef(need.source));
+        if (this.known.length > this.knownLimit) this.knownLimit = Math.max(256, 2 * [...this.sources()].length);
+      }
+    }
     return (slots[need.encoding] ??= {
       held: undefined,
       grade: 'whole',
@@ -491,6 +503,7 @@ export class SharedPageResidency2D<R extends object> {
     this.reservedBytes += plan.reserved = plan.bytes;
     this.recent.push(plan.working);
     this.working = plan.working;
+    this.madeBytes = plan.bytes;
     this.hits += plan.hits.size;
     this.misses += plan.made.size;
     this.countShort(plan);
@@ -1047,12 +1060,21 @@ export class SharedPageResidency2D<R extends object> {
   public *ready(): IterableIterator<SharedPageEntry2D<R>> {
     for (let entry = this.oldest; entry !== undefined; entry = entry.next) yield entry;
   }
+  /** The images that were asked for and are still in memory. */
+  public *sources(): Generator<object> {
+    this.known = this.known.filter(known => known.deref() !== undefined);
+    for (const known of this.known) {
+      const source = known.deref();
+      if (source !== undefined) yield source;
+    }
+  }
   public status(): SharedPageResidencyStatus2D {
     return Object.freeze({
       budgetBytes: Math.floor(this.allowance(0)),
       ceilingBytes: this.ceiling === Infinity ? undefined : this.ceiling,
       workingBytes: this.working,
       peakWorkingBytes: this.recent.peak,
+      madeBytes: this.madeBytes,
       allocatedBytes: this.allocatedBytes,
       reservedBytes: this.reservedBytes,
       releasingBytes: this.releasing,

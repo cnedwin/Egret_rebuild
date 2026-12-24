@@ -2410,6 +2410,43 @@ test('BG31 a frame there was no memory for is drawn on a later beat, on demand t
   }
 });
 
+// Break caught: a game whose pictures the device had no room for went on with holes in them and told nobody.
+test('BG45 a device without room for a picture is told as one warning, with where the memory is', async t => {
+  const ports = glCanvas(),
+    warnings = [],
+    { texStorage2D } = ports.gl;
+  // There is never room for the picture, whole or at half its size; for all else there is.
+  ports.gl.texStorage2D = (...args) => {
+    texStorage2D(...args);
+    if ([150, 300].includes(args[3])) ports.errors.push(1285);
+  };
+  const { game, errors, step } = await steppedGame(t, ports, false, { onWarning: warning => warnings.push(warning) });
+  try {
+    const node = game.scope.use(
+      new egret.Bitmap(await game.textureFromPixels(300, 200, new Uint8Array(4 * 300 * 200).fill(255)))
+    );
+    game.stage.addChild(node);
+    game.loop.start();
+    for (let i = 0; i < 4; i++) {
+      step(16 * i);
+      await game.host.whenIdle();
+    }
+    assert.deepEqual(
+      warnings.map(({ code }) => code),
+      ['TEXTURE_MEMORY_SHORT']
+    );
+    assert.match(warnings[0].message, /0 are drawn at half their size and 1 are left out/);
+    const status = game.host.getTextureStatus();
+    assert.ok(status.allocationFailures > 0);
+    assert.equal(status.missing, 1);
+    assert.equal(status.bytes.resident, 0);
+    assert.equal(status.bytes.sources, 4 * 300 * 200);
+    assert.deepEqual(errors, []);
+  } finally {
+    await game.dispose();
+  }
+});
+
 test('BG27 play tells how many units a CSS pixel is in the window as it is now', async t => {
   const { play } = await import('@egret/engine/play');
   const page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), width: 390, height: 844, empty: true });

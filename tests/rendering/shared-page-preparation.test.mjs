@@ -167,3 +167,47 @@ for (const [name, pressure] of backends) {
       await idle();
     }));
 }
+
+for (const [name, pressure] of backends) {
+  // Break caught: one number stood for several things, so that nobody could tell what filled a device.
+  test(`WP09 ${name}: a Host tells where the memory of images is, each byte in one place`, () =>
+    pressure({}, async ({ host, page, draw, idle, hold, release, settle }) => {
+      const status = () => host.getTextureStatus(),
+        first = status();
+      assert.deepEqual(
+        [Object.values(first.bytes).every(value => value === 0), first.hitRate, first.missing, first.waiting],
+        [true, 1, 0, 0]
+      );
+      const image = picture(1024),
+        smaller = egret.createSharedMaterial2D({ filter: 'linear', mipmapFilter: 'linear' }),
+        chain = (4 * MiB * 4) / 3,
+        nodes = [
+          await page(1024, 1024, { image }),
+          await page(1024, 1024, { image: picture(1024), material: smaller })
+        ];
+      hold();
+      draw(...nodes);
+      const drawing = status();
+      assert.ok(drawing.bytes.targets > 0, 'the frame has not finished');
+      assert.equal(drawing.bytes.drawn, drawing.bytes.uploaded);
+      assert.ok(Math.abs(drawing.bytes.drawn - 4 * MiB - chain) < 64);
+      release();
+      await settle();
+      await idle();
+      const rest = status();
+      assert.deepEqual([rest.bytes.targets, rest.bytes.sources], [0, 8 * MiB]);
+      assert.equal(rest.bytes.resident, drawing.bytes.drawn);
+      assert.ok(rest.bytes.idle > 0);
+      draw(...nodes);
+      await idle();
+      const again = status();
+      assert.deepEqual([again.hits, again.misses, again.hitRate, again.bytes.uploaded], [2, 2, 0.5, 0]);
+      const done = host.prepareSharedImages([picture(512)]);
+      assert.deepEqual([status().waiting, status().bytes.waiting], [1, MiB]);
+      await done;
+      assert.deepEqual([status().waiting, status().prepared, status().bytes.waiting], [0, 1, 0]);
+      assert.ok(status().budgetBytes >= 64 * MiB);
+      assert.equal(status().deviceLimitBytes, undefined);
+      assert.ok(Object.isFrozen(status()) && Object.isFrozen(status().bytes));
+    }));
+}
