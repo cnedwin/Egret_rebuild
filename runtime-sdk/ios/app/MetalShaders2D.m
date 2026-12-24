@@ -23,8 +23,9 @@ enum { Tries = 3 };
 static NSUInteger lineCount(NSString *text) {
     return [text componentsSeparatedByString:@"\n"].count - 1;
 }
+// Which function is wrong is told only where the words of the system say it.
 static NSDictionary *failed(NSString *stage, NSString *log) {
-    return @{@"stage":stage, @"part":@"fragment", @"log":[log substringToIndex:MIN(log.length,2000u)]};
+    return @{@"stage":stage, @"log":[log substringToIndex:MIN(log.length,2000u)]};
 }
 // Yes for the first word, no for the second, and nothing for anything else.
 static BOOL readsChoice(NSDictionary *from, NSString *key, NSString *yes, NSString *no, BOOL *value) {
@@ -81,7 +82,11 @@ static BOOL readsChoice(NSDictionary *from, NSString *key, NSString *yes, NSStri
         local ? 2 : 0, premultiplied, tints, made->vertex != nil, made->filters, data, repeat, smooth];
     [_changed lock];
     BOOL taken = !_programs[@(number)] && _programs.count < MaxPrograms;
-    if (taken) _programs[@(number)] = made;
+    if (taken) {
+        _programs[@(number)] = made;
+        // The usual pipeline is built at once, and one for another blend when a draw first has it.
+        [self ask:number blend:made->filters ? EgretShaderFilter2D : 0];
+    }
     [_changed unlock];
     if (taken && [said[@"usesScreen"] isEqual:@YES]) _readsScreen = YES;
     return taken;
@@ -120,8 +125,10 @@ static NSDictionary *compileFailure(ShaderProgram2D *program, NSString *before, 
     NSInteger line = [log substringWithRange:[found rangeAtIndex:1]].integerValue - (NSInteger)lineCount(before);
     // Each function text ends with a line of its own, wherever the text does.
     NSInteger fragmentLines = (NSInteger)lineCount(program->fragment) + 1;
-    if (line >= 1 && line <= fragmentLines) said[@"line"] = @(line);
-    else if (program->vertex && line > fragmentLines && line <= fragmentLines + (NSInteger)lineCount(program->vertex) + 1) {
+    if (line >= 1 && line <= fragmentLines) {
+        said[@"part"] = @"fragment";
+        said[@"line"] = @(line);
+    } else if (program->vertex && line > fragmentLines && line <= fragmentLines + (NSInteger)lineCount(program->vertex) + 1) {
         said[@"part"] = @"vertex";
         said[@"line"] = @(line - fragmentLines);
     }

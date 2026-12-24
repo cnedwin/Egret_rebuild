@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createCapturedProjectEncoder, encodeProjectFrame} from './project-frame.mjs';
-import {SHADER_MAGIC, SHADER_WINDOW, shaderBounds} from './project-shaders.mjs';
+import {SHADER_MAGIC, SHADER_WINDOW, asEgret5Drew, shaderBounds} from './project-shaders.mjs';
 
 const image = {width:8, height:8}, noise = {width:4, height:4};
 const pages = new Map([[image, 3], [noise, 9]]);
@@ -98,4 +98,87 @@ test('a group names its filters with the box that their uv runs over', () => {
   assert.deepEqual([floats(72), floats(100)], [[-22, 2, 40, 18], [-23, 1, 42, 20]]);
   // Without a program the group is still one, as its other effects may need it.
   assert.equal(new DataView(encode(value, {number:() => 0}).bytes.buffer).getUint32(28, true), 2);
+});
+
+test('what is drawn so far is copied before a shader that reads it, where something else was drawn since the last copy', () => {
+  const reads = shader({usesScreen:true, rowVectors:0}), plain = shader({id:'p', rowVectors:0}), filter = shader({id:'f', drawing:'offscreen', rowVectors:0, usesScreen:true});
+  const numbers = new Map([[reads, 5], [plain, 6], [filter, 7]]), refused = [];
+  const programs = {number:shader => numbers.get(shader), refused:(shader, reason) => refused.push([shader.id, reason])};
+  const use = index => ({use:index, row:0}), reader = (x, y = 0) => picture(x, y, use(0)), other = (x, y = 0) => picture(x, y, use(1));
+  const enter = (id, effect = {}) => ({kind:'barrier', reason:'effect-enter', boundaryId:id, effect:{clips:[], blurRadius:0, ...effect}});
+  const exit = id => ({kind:'barrier', reason:'effect-exit', boundaryId:id}), filtered = {shaders:[{use:2, row:0, padding:0}]};
+  /** What each use of a program in the packet says, in the order of the commands: 8 where it is copied first, and the number. */
+  function copies(...commands) {
+    refused.length = 0;
+    const packet = encode(frame(commands, {shaders:[reads, plain, filter], shaderUses:[0, 1, 2].map(shaderIndex => ({shaderIndex, pages:[]}))}), programs);
+    const {view} = packet, {start} = trailer(packet), found = [];
+    // Records of 4 + 64 bytes and, with a shader, 12 more. A group has 28 bytes, or with a filter 56, and its end 4.
+    for (let at = 32; at < start;) {
+      const kind = view.getUint32(at, true);
+      if (kind === 129) { at += 4; continue; }
+      if (kind === 128) {
+        const has = view.getUint32(at + 4, true) & 32;
+        if (has) found.push([view.getUint16(at + 28, true), view.getUint32(at + 36, true)].join());
+        at += has ? 56 : 28;
+        continue;
+      }
+      at += 68;
+      if (kind & 8192) {
+        found.push([view.getUint16(at, true), view.getUint32(at + 8, true)].join());
+        at += 12;
+      }
+    }
+    return found;
+  }
+  // One after another they share a copy, wherever they lie.
+  assert.deepEqual(copies(reader(0), reader(4), reader(40)), ['5,8', '5,0', '5,0']);
+  assert.deepEqual(copies(reader(0), other(30), reader(4), reader(5)), ['5,8', '6,0', '5,8', '5,0']);
+  // What is not seen covers nothing, and does not read. A vertex function may take a picture onto the stage.
+  assert.deepEqual(copies(reader(0), other(80), {...other(30), clips:[{matrix:at(0, 0), rect:{x:0, y:0, width:8, height:8}}]}, reader(4)), ['5,8', '6,0', '6,0', '5,0']);
+  assert.deepEqual(copies(reader(-40), other(0), reader(4)), ['6,0', '5,8']);
+  // A group has a target of its own, and what it shows lies in the one around it. An empty one shows nothing.
+  assert.deepEqual(copies(reader(0), enter(1), reader(4), reader(5), exit(1), reader(6)), ['5,8', '5,8', '5,0', '5,8']);
+  assert.deepEqual(copies(reader(0), enter(1), exit(1), reader(6)), ['5,8', '5,0']);
+  // Its filters read what lies behind it, at its end: here the copy of the draw before it.
+  assert.deepEqual(copies(reader(0), enter(1, filtered), other(4), exit(1), reader(6)), ['5,8', '7,0', '6,0', '5,8']);
+  assert.deepEqual(copies(other(0), enter(1, filtered), reader(4), exit(1), other(9)), ['6,0', '7,8', '5,8', '6,0']);
+  // Nothing of a group is read that no one sees.
+  assert.deepEqual(copies(other(0), enter(1, {...filtered, clips:[{matrix:at(90, 0), rect:{x:0, y:0, width:8, height:8}}]}), reader(4), exit(1)), ['6,0']);
+  assert.deepEqual(refused, []);
+  // Past 16 copies the last one serves, but not that of another target.
+  const many = Array.from({length:16}, () => [other(0), reader(4)]).flat();
+  assert.deepEqual(copies(...many, other(0), reader(4), enter(1), reader(4), other(0), reader(4), exit(1), reader(4)).slice(32), ['6,0', '5,0', '5,8', '6,0', '5,0', '5,8']);
+  assert.deepEqual(refused, [['s', 'copies'], ['s', 'copies']]);
+});
+
+test('a source of Egret 5 draws a picture that is cut from an image as a mesh over all of the image', () => {
+  const legacy = shader({drawing:'direct', alpha:'premultiplied', appliesTint:true, rowVectors:0});
+  const sampled = {...material('normal'), filter:'linear-srgb', minFilter:'linear-srgb', magFilter:'linear-srgb', samplingDomain:'page'};
+  const sheet = {width:32, height:16}, slots = new Map([[sheet, 4]]);
+  const cut = quarterTurn => ({pageIndex:0, packed:{x:8, y:4, width:16, height:8}, logicalWidth:quarterTurn % 2 ? 8 : 16, logicalHeight:quarterTurn % 2 ? 16 : 8, trimX:0, trimY:0, quarterTurn});
+  const whole = {pageIndex:0, packed:{x:0, y:0, width:32, height:16}, logicalWidth:32, logicalHeight:16, trimX:0, trimY:0, quarterTurn:0};
+  const drawn = picture(8, 8, {use:0, row:0}), rect = quarterTurn => ({x:0, y:0, width:quarterTurn % 2 ? 8 : 16, height:quarterTurn % 2 ? 16 : 8});
+  const shown = (region, command = drawn) => frame([command], {materials:[sampled], regions:[region], pages:[{source:sheet}], shaders:[legacy], shaderUses:[{shaderIndex:0, pages:[]}], shaderRows:new Float32Array(0)});
+  // The corners go round from the top left. A turned picture begins at another corner of its place in the image.
+  const places = [[.25, .25], [.75, .25], [.75, .75], [.25, .75]];
+  for (const turn of [0, 1, 2, 3]) {
+    const {commands:[mesh], geometries:[geometry], materials:[mixed]} = asEgret5Drew(shown(cut(turn), {...drawn, rect:rect(turn)}));
+    assert.deepEqual([mesh.kind, mesh.shader, mesh.matrix], ['mesh', drawn.shader, drawn.matrix]);
+    assert.deepEqual([...geometry.uvs], [0, 1, 2, 3].flatMap(corner => places[(corner + turn) % 4]), 'turned by ' + turn);
+    assert.deepEqual([...geometry.positions], turn % 2 ? [0, 0, 8, 0, 8, 16, 0, 16] : [0, 0, 16, 0, 16, 8, 0, 8]);
+    assert.deepEqual([mixed.filter, mixed.minFilter, mixed.magFilter, mixed.codeFilter], ['linear', 'linear', 'linear', true]);
+  }
+  // Its corners are the same from frame to frame, and a picture that is all of its image stays one.
+  const again = shown(cut(0));
+  assert.equal(asEgret5Drew(again).geometries[0], asEgret5Drew(shown(cut(0))).geometries[0]);
+  assert.equal(asEgret5Drew(shown(whole)).commands[0], drawn);
+  assert.equal(asEgret5Drew(frame([drawn], {shaders:[shader()]})).commands[0], drawn);
+  const encoder = shaders => createCapturedProjectEncoder({affineClip:true, spineTintScreen:true, groupErase:true, shaders});
+  // The use of the program is the end of its record: its flags say that codes are mixed.
+  const packet = encoder(ready).encode(again, 7, slots), {start} = trailer({bytes:packet, view:new DataView(packet.buffer)});
+  assert.equal(new DataView(packet.buffer).getUint32(start - 4, true) & 1, 1);
+  // The same picture is drawn while the program is not ready, and by a player that has no shaders.
+  const plain = encoder({number:() => 0}).encode(again, 7, slots);
+  assert.equal(new DataView(plain.buffer).getUint32(0, true) & 0xffffff, 0x524745);
+  assert.deepEqual(encoder(undefined).encode(again, 7, slots), plain);
 });

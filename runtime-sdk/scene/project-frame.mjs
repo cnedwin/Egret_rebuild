@@ -4,7 +4,7 @@
 // corners, two UV corners and the intersected logical clip (left,top,right,bottom).
 import {EFFECT_MAGIC, EFFECT_EXIT, MAX_EFFECT_GROUPS, MAX_EFFECT_DEPTH, prepareProjectEffect, writeEffectEnter} from './project-effects.mjs';
 import {AFFINE_MAGIC, AFFINE_DRAW, createProjectClipTable, nonAxisClip} from './project-clips.mjs';
-import {SHADER_BLENDS, SHADER_CODES, SHADER_DRAW, SHADER_MAGIC, SHADER_SOFT_PICTURE, SHADER_SOFT_RESULT, SHADER_USE_BYTES, SHADER_VECTORS,
+import {asEgret5Drew, SHADER_BLENDS, SHADER_CODES, SHADER_DRAW, SHADER_MAGIC, SHADER_SOFT_PICTURE, SHADER_SOFT_RESULT, SHADER_USE_BYTES, SHADER_VECTORS,
   planShaders, writeShaderUse} from './project-shaders.mjs';
 
 export const PROJECT_FRAME_MAGIC = 0x32524745;
@@ -384,6 +384,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
   if (!Number.isInteger(frameId) || frameId < 0 || frameId > 0xffffffff ||
       [frame.width, frame.height].some(v => !Number.isInteger(v) || v < 1 || v > 16384))
     throw new RangeError('Invalid project frame header');
+  frame = asEgret5Drew(frame);
   // A picture that a shader reads as data is a page of its own for an engine and the same one for a player.
   const used = new Set(), shared = new Set(frame.pages.filter(page => page.encoding === 'data').map(page => page.source));
   const slots = frame.pages.map(page => {
@@ -428,8 +429,9 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
         stack ??= [];
         if (++groupCount > MAX_EFFECT_GROUPS || stack.length >= MAX_EFFECT_DEPTH)
           throw new RangeError('Project effect group limit exceeded');
-        const plan=affinePlan(effect.clips);
-        const group = prepareProjectEffect(effect, plan?.clip??clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask, plan?.id, shaderPlan && effect.shaders?.length ? shaderPlan.group(command) : undefined);
+        const plan=affinePlan(effect.clips), clip=plan?.clip??clipBounds(effect.clips, frame.width, frame.height);
+        const group = prepareProjectEffect(effect, clip, slots, alphaMask, plan?.id, shaderPlan && effect.shaders?.length ? shaderPlan.group(command, clip) : undefined);
+        shaderPlan?.enter(group);
         stack.push(command.boundaryId);
         groups.set(command, group);
         markerBytes += group.length;
@@ -438,6 +440,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
         needsTypedDraws = true;
       } else if (command.reason === 'effect-exit') {
         if (!stack?.length || stack.pop() !== command.boundaryId) throw new Error('Unbalanced project effect boundary');
+        shaderPlan?.exit();
         markerBytes += 4;
         markerCount++;
       } else if (!barriers.has(command.reason)) throw new Error('Unsupported project barrier: ' + command.reason);
@@ -447,13 +450,11 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       const policy = flags[index] ??= materialFlags(frame.materials[index],spineTintScreen,groupErase);
       // Outside a group it would cut through the stage, or the world under it.
       if ((policy & ERASE) && !stack?.length) throw new Error('Unsupported project eraser outside an effect group');
-      if (shaderPlan && command.shader) {
-        const use = shaderPlan.draw(command, SHADER_BLENDS[frame.materials[index].blend]);
-        if (use) {
-          uses.set(command, use);
-          shaderBytes += SHADER_USE_BYTES;
-          needsTypedDraws = true;
-        }
+      const use = shaderPlan?.draw(command, SHADER_BLENDS[frame.materials[index].blend]);
+      if (use) {
+        uses.set(command, use);
+        shaderBytes += SHADER_USE_BYTES;
+        needsTypedDraws = true;
       }
       const plan=affinePlan(command.clips);
       if(plan){clipPlans??=new Map();clipPlans.set(command,plan);}

@@ -366,7 +366,7 @@ fn variant_source(source: &str, variant: Variant) -> String {
 /// Background threads for a machine with this many hardware threads: a
 /// quarter of them, one to four, so the script and the render thread keep
 /// their cores.
-fn warm_threads(parallelism: usize) -> usize {
+pub fn warm_threads(parallelism: usize) -> usize {
     (parallelism / 4).clamp(1, 4)
 }
 

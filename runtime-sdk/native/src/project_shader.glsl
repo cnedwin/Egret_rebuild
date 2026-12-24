@@ -73,7 +73,8 @@ vec4 s2d_param(int slot) { return s2d_rows[S2D_SLOT + S2D_HEAD + slot]; }
 #ifdef S2D_USES_TIME
 float s2d_time() { return s2d_clock; }
 #endif
-#if S2D_HEAD == 2
+// The vertices of a filter have no row, and ask for no place.
+#if S2D_HEAD == 2 && defined(S2D_SLOT)
 // From units of the stage to those of the node, whose matrix stands before the parameters: a b c d, tx ty 0 0.
 vec2 s2d_to_local(vec2 at) {
     vec4 m = s2d_rows[S2D_SLOT];
@@ -175,6 +176,7 @@ vec4 s2d_mixed(vec4 value, bool codes) {
     return vec4(codes ? color : s2d_coded(color), min(value.a, 1.0));
 }
 // Outside of a picture there is nothing. What lies on its edge may be a little beside it by the rounding of its corners.
+// A source of Egret 5 reads the last texels of its picture there.
 bool s2d_outside(vec2 uv) {
     return any(lessThan(uv, vec2(-1.0 / 65536.0))) || any(greaterThan(uv, vec2(1.0 + 1.0 / 65536.0)));
 }
@@ -206,14 +208,21 @@ bool s2d_outside(vec2 uv) {
 // The picture of a filter is the plane of the group. Beyond the stage there is nothing of it.
 uniform highp sampler2D s2d_plane;
 vec4 s2d_picture(vec2 uv) {
+#ifdef S2D_TINTS
+    vec2 edge = min(0.5 * s2d_logical / s2d_physical / s2d_bounds.zw, vec2(0.5));
+    uv = clamp(uv, edge, 1.0 - edge);
+#else
     if (s2d_outside(uv)) { return vec4(0.0); }
+#endif
     vec2 p = (s2d_bounds.xy + uv * s2d_bounds.zw) * s2d_physical / s2d_logical - 0.5;
     S2D_PLANE_READ(s2d_plane, p, false, (s2d_flags & S2D_SOFT_PICTURE) != 0)
     return s2d_mixed(total, true);
 }
 #else
 vec4 s2d_picture(vec2 uv) {
+#ifndef S2D_TINTS
     if (s2d_outside(uv)) { return vec4(0.0); }
+#endif
     vec2 size = vec2(textureSize(s2d_page, 0));
     ivec2 lo = ivec2(floor(s2d_region.xy * size + 0.5)), end = ivec2(floor(s2d_region.zw * size + 0.5));
     bool codes = (s2d_flags & S2D_CODES) != 0, soft = (s2d_flags & S2D_SOFT_PICTURE) != 0, smoothly = (s2d_flags & S2D_LINEAR) != 0;

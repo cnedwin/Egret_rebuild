@@ -66,6 +66,14 @@ test('what the player says of a wrong program goes to its author once, and it is
     assert.equal(shaders.programs.number(bad, 0, false), 0);
   }
   assert.deepEqual(told, [['report', 'bad', {stage:'compile', target:'wgsl', part:'fragment', log:'unknown name', line:3}]]);
+  // A driver that joins two functions does not always say which one it refuses, and nobody guesses.
+  const joined = player({stage:'link', part:'other', log:'too many inputs'}), apart = createPlayerShaders(joined, signal);
+  apart.begin(false);
+  apart.programs.number(program('joined', told), 0, false);
+  joined.finish(2);
+  apart.begin(false);
+  assert.equal(apart.programs.number(program('joined', told), 0, false), 0);
+  assert.deepEqual(told.at(-1), ['report', 'joined', {stage:'link', target:'wgsl', log:'too many inputs'}]);
   // One that has no words in the language of the player is told of as well, after they were asked for.
   const mute = program('mute', told, {text:() => undefined});
   await shaders.host.prepareShaders2D([mute]);
@@ -158,4 +166,37 @@ test('what a shader erases from the stage is cut out of a group, and has the sha
     assert.deepEqual(drawn, hasRoom ? [[1, 'erase', true], [0, 'normal', false]] : [[0, 'normal', false], [0, 'normal', false]]);
     await game.close();
   }
+});
+
+test('a Wing game draws a CustomFilter of Egret 5 on a picture that is cut from a sheet', async () => {
+  const bridge = player(), shaders = createPlayerShaders(bridge, signal), encoder = createCapturedProjectEncoder({...renderer, shaders:shaders.programs}), warnings = [];
+  let filter;
+  const one = fixture('2d', async session => {
+    const {egret} = session;
+    await session.play({...design, onWarning:warning => warnings.push(warning), async setup(game) {
+      const sheet = game.scope.use(await game.browser.textureFromPixels(16, 8, new Uint8Array(512).fill(255))), cut = new egret.Bitmap(sheet);
+      cut.sourceRect = {x:8, y:0, width:8, height:8};
+      filter = new egret.CustomFilter('', 'precision mediump float; varying vec2 vTextureCoord; uniform sampler2D uSampler; void main(void) { gl_FragColor = texture2D(uSampler, vTextureCoord); }');
+      cut.filters = [filter];
+      game.world.addChild(cut);
+    }});
+  });
+  draws(one.host);
+  one.host.shaders2D = shaders.host;
+  one.host.sharedGameCapabilities = [...one.host.sharedGameCapabilities, 'ui.customShader2D'];
+  const game = await one.open();
+  let tick = 0;
+  function frame() {
+    one.elapse(16);
+    const captured = game.capture(++tick), pages = new Map(game.currentPages().map(({source, slot}) => [source, slot]));
+    shaders.begin(false);
+    return new DataView(encoder.encode(captured, tick, pages).buffer);
+  }
+  assert.equal((await filter.ready).state, 'ready');
+  // It is drawn at once, and with its program as soon as the player has that.
+  assert.notEqual(frame().getUint32(0, true), SHADER_MAGIC);
+  bridge.finish();
+  assert.equal(frame().getUint32(0, true), SHADER_MAGIC);
+  assert.deepEqual(warnings, []);
+  await game.close();
 });

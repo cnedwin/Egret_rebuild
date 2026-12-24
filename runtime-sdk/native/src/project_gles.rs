@@ -261,7 +261,7 @@ impl ProjectPipeline {
         self.world.as_mut()?.prewarm_programs(catalog)
     }
     /// Builds some of the custom 2D shaders that the scripts of the game asked for, and gives how many are left.
-    pub(crate) unsafe fn build_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>)->usize{self.shaders.build(list)}
+    pub(crate) unsafe fn build_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>)->usize{self.shaders.build(list,self.resolve_vao)}
     pub(crate) unsafe fn adopt_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>){self.shaders.adopt(list)}
     pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
     pub(crate) fn accepted_world_size(&self) -> [u32;2] { self.accepted_world_size }
@@ -398,7 +398,9 @@ impl ProjectPipeline {
         let around=header.shaders.as_ref().map(|frame|Surroundings{frame,header,physical,pages,opaque});
         // A draw or a filter with a custom shader has left its own program and vertices bound.
         let mut is_left=false;
+        let mut bound=None;
         for batch in batches {
+            if let Some(around)=around.as_ref().filter(|_|bound.is_some()&&batch.shader.is_none()){self.shaders.leave(around,&mut bound);}
             if batch.policy==crate::frame::EFFECT_ENTER {
                 self.effects.enter(depth);
                 depth+=1;
@@ -408,12 +410,14 @@ impl ProjectPipeline {
                 depth-=1;
                 let group=&header.effects[batch.first as usize];
                 let [_,_,w,h]=crate::frame::scissor(group.clip,header.size,physical);
-                if let Some(around)=around.as_ref().filter(|_|w!=0&&h!=0){
-                    // What a filter reads behind its group is what lies there by now.
-                    let behind=if depth==0{self.target}else{self.effects.planes(depth-1).0.framebuffer};
+                if let Some(around)=&around{
+                    // What a filter reads behind its group is what lies there by now. The copy is made for draws after it too.
+                    let behind=if depth==0{self.target}else{self.effects.framebuffer(depth-1)};
                     for shader in &group.shaders{
+                        if shader.copies!=0{self.shaders.copy_screen(behind);}
+                        if w==0||h==0{continue;}
                         let (plane,into)=self.effects.planes(depth);
-                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,behind,self.resolve_vao){self.effects.replace(depth);}
+                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,self.resolve_vao){self.effects.replace(depth);}
                     }
                 }
                 self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id));
@@ -424,14 +428,18 @@ impl ProjectPipeline {
                 continue;
             }
             let [x, y, w, h] = batch.scissor(header.size, physical);
-            if w == 0 || h == 0 { continue; }
             if let (Some(shader),Some(around))=(&batch.shader,&around){
-                blend(batch.policy);
-                let target=if depth==0{self.target}else{self.effects.planes(depth-1).0.framebuffer};
-                self.shaders.draw(around,batch,shader,target,[x,y,w,h],clip_rows(header,batch.clip_id));
+                if shader.copies!=0{
+                    self.shaders.leave(around,&mut bound);
+                    self.shaders.copy_screen(if depth==0{self.target}else{self.effects.framebuffer(depth-1)});
+                }
+                if w==0||h==0{continue;}
+                if !is_left||last_policy!=Some(batch.policy){blend(batch.policy);last_policy=Some(batch.policy);}
+                self.shaders.draw(around,batch,shader,[x,y,w,h],clip_rows(header,batch.clip_id),&mut bound);
                 is_left=true;
                 continue;
             }
+            if w == 0 || h == 0 { continue; }
             if is_left{
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);
@@ -477,6 +485,7 @@ impl ProjectPipeline {
                 glDrawArrays(TRIANGLES, batch.first, batch.count);
             }
         }
+        if let Some(around)=&around{self.shaders.leave(around,&mut bound);}
         glDisable(SCISSOR_TEST);
         glDisable(BLEND);
         glBindFramebuffer(FRAMEBUFFER, 0);

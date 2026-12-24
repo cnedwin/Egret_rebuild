@@ -133,6 +133,8 @@ struct Plane {
 /// Plan of one isolated effect group exit, made before any pass is recorded.
 struct ExitPlan {
     empty: bool,
+    /// What lies behind the group is copied first.
+    is_copied: bool,
     blur: bool,
     glow: bool,
     blur_h: u32,
@@ -352,8 +354,8 @@ fn put<T: Copy>(arena: &mut [u8], at: usize, value: T) {
 impl Renderer2D {
     /// `format` is the stage format: pipelines and effect planes follow it,
     /// pages stay 8-bit sRGB.
-    /// `inline_shaders` builds custom shaders when they are asked for, as offscreen runs do.
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, inline_shaders: bool) -> Self {
+    /// `shader_threads` build custom shaders. With none they are built where they are asked for, as offscreen runs do.
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, shader_threads: usize) -> Self {
         let decoder = unsafe { egret_frame2d_create() };
         assert!(!decoder.is_null(), "decoder allocation");
         let codes_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -424,7 +426,7 @@ impl Renderer2D {
         let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
             "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
         let shader_layouts = shader_layouts(&device);
-        let shaders = Shaders::new(device.clone(), format, shader_layouts.pipeline.clone(), inline_shaders);
+        let shaders = Shaders::new(device.clone(), format, shader_layouts.pipeline.clone(), shader_threads);
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, peak_bytes: 0, codes_bind, uniform_layout,
@@ -507,6 +509,7 @@ impl Renderer2D {
 
     pub fn world_supported(&self) -> bool { self.world_supported }
     pub fn shaders(&mut self) -> &mut Shaders { &mut self.shaders }
+    pub fn shaders_timing(&self) -> crate::shader2d::Timing { self.shaders.timing() }
 
     /// Registers the shaders that a renderer on another device had, under the same numbers.
     pub fn adopt_shaders(&mut self, descriptions: Vec<(u32, String)>) -> Result<(), String> {
@@ -988,6 +991,8 @@ impl Renderer2D {
         self.arena.clear();
         let zero_clips = self.clip_record(&[], scene.logical_size, width, height)?;
         let mut steps = Vec::with_capacity(commands.len());
+        // The draws before which what is drawn so far is copied, in their order.
+        let mut copies: Vec<usize> = Vec::new();
         let mut last_clips: (*const AffineClip2D, usize, u32) = (std::ptr::null(), usize::MAX, zero_clips);
         for (index, command) in commands.iter().enumerate() {
             match command.kind {
@@ -1018,6 +1023,7 @@ impl Renderer2D {
                         put(&mut base, 176, mask.rect);
                     }
                     let empty = effect.scissor[2] == 0 || effect.scissor[3] == 0;
+                    let mut is_copied = false;
                     let blur_h = self.filter_record(&base, 0, effect.blur_radius[0]);
                     let blur_v = self.filter_record(&base, 1, effect.blur_radius[1]);
                     let spread_h = self.filter_record(&base, 2, effect.spread_radius[0]);
@@ -1028,6 +1034,7 @@ impl Renderer2D {
                         let uses = unsafe { egret_frame2d_get_effect_shaders(self.decoder, effect_index, &mut count) };
                         for shader in unsafe { slice(uses, count) } {
                             let program = programs.get(shader.program as usize).ok_or("invalid shader of an effect")?;
+                            is_copied |= shader.copies != 0;
                             // Without its program the group stays as it was before this filter.
                             let Some(pipeline) = self.shaders.pipeline(program.number, FILTER) else { continue };
                             filters.push(FilterPlan { pipeline, record: self.shader_record(frame, shader, true, scene.logical_size, width, height),
@@ -1035,13 +1042,22 @@ impl Renderer2D {
                         }
                     }
                     steps.push(Step::Exit(ExitPlan {
-                        filters, empty, blur: effect.blur_radius[0] != 0 || effect.blur_radius[1] != 0,
+                        filters, is_copied, empty, blur: effect.blur_radius[0] != 0 || effect.blur_radius[1] != 0,
                         glow: effect.has_glow != 0, blur_h, blur_v, spread_h, composite, clips,
                         mask: mask.map(|mask| mask.page), scissor: effect.scissor,
                     }));
                     last_clips = (std::ptr::null(), usize::MAX, zero_clips);
                 }
                 _ => {
+                    let shader = if command.kind == KIND_SHADER {
+                        let shader = unsafe { egret_frame2d_get_command_shader(self.decoder, index).as_ref() }.ok_or("missing shader of a draw")?;
+                        if shader.copies != 0 {
+                            copies.push(index);
+                        }
+                        Some(shader)
+                    } else {
+                        None
+                    };
                     if command.scissor[2] == 0 || command.scissor[3] == 0 {
                         steps.push(Step::Skip);
                         continue;
@@ -1055,8 +1071,7 @@ impl Renderer2D {
                         last_clips = (clip_set, count, record);
                         record
                     };
-                    if command.kind == KIND_SHADER {
-                        let shader = unsafe { egret_frame2d_get_command_shader(self.decoder, index).as_ref() }.ok_or("missing shader of a draw")?;
+                    if let Some(shader) = shader {
                         let frame = shader_frame.ok_or("missing shader frame")?;
                         let program = programs.get(shader.program as usize).ok_or("invalid shader of a draw")?;
                         let blend = match blend_of(command.policy) {
@@ -1122,6 +1137,14 @@ impl Renderer2D {
         let mut bind = true;
         let mut depth = 0usize;
         for (index, step) in steps.iter().enumerate() {
+            if copies.binary_search(&index).is_ok() {
+                pass = None;
+                let current = if depth > 0 { self.planes[depth - 1].view.clone() } else { target.clone() };
+                self.copy_screen(&current, encoder)?;
+                pass = Some(Self::begin(encoder, &current, wgpu::LoadOp::Load));
+                self.stats.passes += 1;
+                bind = true;
+            }
             match step {
                 Step::Skip => {}
                 Step::Enter => {
@@ -1173,13 +1196,6 @@ impl Renderer2D {
                 Step::Shader { pipeline, draw, clips, window, textures, screen } => {
                     let command = &commands[index];
                     let Some(rect) = scissor(command.scissor, width, height) else { continue };
-                    if *screen {
-                        pass = None;
-                        let current = if depth > 0 { self.planes[depth - 1].view.clone() } else { target.clone() };
-                        self.copy_screen(&current, encoder)?;
-                        pass = Some(Self::begin(encoder, &current, wgpu::LoadOp::Load));
-                        self.stats.passes += 1;
-                    }
                     let page = self.pages.get(&command.page).ok_or("missing project page")?;
                     let pictures = self.shader_pictures(&page.view, textures, *screen)?;
                     let current = pass.as_mut().ok_or("no render pass")?;
@@ -1232,6 +1248,11 @@ impl Renderer2D {
     fn exit_group(&mut self, plan: &ExitPlan, depth: usize, target: &wgpu::TextureView, width: u32, height: u32,
         encoder: &mut wgpu::CommandEncoder) -> Result<wgpu::RenderPass<'static>, String> {
         let zero_clips = 0;
+        if plan.is_copied {
+            // A filter sees what is behind its group. Draws after it may read that copy too.
+            let behind = if depth > 0 { &self.planes[depth - 1].view } else { target };
+            self.copy_screen(behind, encoder)?;
+        }
         if plan.empty {
             let parent = if depth > 0 { self.planes[depth - 1].view.clone() } else { target.clone() };
             self.stats.passes += 1;
@@ -1239,11 +1260,6 @@ impl Renderer2D {
         }
         if depth + 1 >= self.planes.len() && (plan.blur || plan.glow) {
             return Err("missing effect scratch plane".into());
-        }
-        if plan.filters.iter().any(|filter| filter.screen) {
-            // A filter sees what is behind its group.
-            let behind = if depth > 0 { &self.planes[depth - 1].view } else { target };
-            self.copy_screen(behind, encoder)?;
         }
         self.run_filters(&plan.filters, depth, encoder)?;
         if plan.blur {

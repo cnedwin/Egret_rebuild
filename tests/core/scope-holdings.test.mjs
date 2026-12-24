@@ -502,6 +502,16 @@ const PARAGRAPH_PROVIDER = Object.freeze({
   }
 });
 
+/** The factories of custom 2D shaders, and a shader that they share. */
+async function shaderFactories() {
+  const { createShader2D, createShaderFilter2D, createShaderMaterial2D } = await import('@egret/engine/shader2d');
+  const shader = createShader2D({
+    name: 'same',
+    fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return color; }'
+  });
+  return { createShaderFilter2D, createShaderMaterial2D, shader };
+}
+
 // List 1 of the completeness check below: the factories that take a scope and whose values leave it when they end,
 // by the name the check gives each, with every way their values can end. `settle` runs after every value was asked
 // to end, for the ways that end with the clock; `finish` runs after the scope closed.
@@ -622,6 +632,16 @@ const LEAVES_WHEN_IT_ENDS = {
       };
     },
     make: ({ engine, scope, createDragAndDrop, layer, input }) => createDragAndDrop({ engine, scope, input, layer }),
+    ways: { dispose: { end: value => value.dispose() } }
+  },
+  'engine/web/shader2d/shaderMaterial2D#createShaderMaterial2D': {
+    prepare: () => shaderFactories(),
+    make: ({ scope, createShaderMaterial2D, shader }) => createShaderMaterial2D(scope, { shader }),
+    ways: { dispose: { end: value => value.dispose() } }
+  },
+  'engine/web/shader2d/shaderMaterial2D#createShaderFilter2D': {
+    prepare: () => shaderFactories(),
+    make: ({ scope, createShaderFilter2D, shader }) => createShaderFilter2D(scope, { shader }),
     ways: { dispose: { end: value => value.dispose() } }
   },
   'engine/paragraph#createParagraph': {

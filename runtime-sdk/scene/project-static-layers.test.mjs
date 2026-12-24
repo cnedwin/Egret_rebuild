@@ -41,6 +41,8 @@ test('native layer encode retains actual transparent EGR bytes; no placements ke
     assert.throws(()=>encodeLayerBake({...f.frame,clearAlpha:1},9,4,new Map()),/transparent/);
     assert.throws(()=>encodeLayerBake({...f.frame,width:2049},9,4,new Map()),/dimension/);
     assert.throws(()=>encodeLayerBake({...f.frame,commands:[{kind:'mesh'}]},9,4,new Map()),/rectangles and images/);
+    assert.throws(()=>encodeLayerBake({...f.frame,shadersReading:true},9,4,new Map()),/custom shaders/);
+    assert.throws(()=>encodeLayerBake({...f.frame,commands:f.frame.commands.map(command=>({...command,shader:{use:0,row:0}}))},9,4,new Map()),/custom shaders/);
     assert.throws(()=>encodeLayerFrame(Uint8Array.from([69,51,68,66]),[{id:9,revision:3,x:0,y:0,width:1,height:1}]),/2D/);
   }finally{await f.close();}
 });

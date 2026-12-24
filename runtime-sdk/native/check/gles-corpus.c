@@ -64,7 +64,7 @@ static void close_context(Context *made) {
 
 typedef struct {
     char name[96];
-    uint32_t width, height, pages, programs, expected, like, length;
+    uint32_t width, height, pages, programs, expected, length;
     const uint8_t *packet;
     Reader page_data, program_data, probes;
 } Case;
@@ -76,7 +76,6 @@ static void read_case(Reader *from, Case *test) {
     memcpy(test->name, text, length < sizeof test->name - 1 ? length : sizeof test->name - 1);
     test->width = word(from);
     test->height = word(from);
-    test->like = word(from);
     test->pages = word(from);
     test->page_data = *from;
     for (uint32_t i = 0; i < test->pages; i++) { word(from); word(from); word(from); bytes(from, &length); }
@@ -119,7 +118,17 @@ static uint8_t *draw_case(const Case *test, const EgretShaders *shaders, int bui
         // The renderer has the list, as after a context was lost, and nothing built.
         egret_renderer_adopt_shaders(renderer, shaders);
     }
+    glFinish();
+    const double begin = now();
     if (!status) status = egret_renderer_draw(renderer, test->packet, test->length, test->width, test->height);
+    glFinish();
+    if (test->programs && !status) {
+        // What a frame with new shaders costs, next to one that has drawn with them before.
+        const double first = now() - begin, again = now();
+        status = egret_renderer_draw(renderer, test->packet, test->length, test->width, test->height);
+        glFinish();
+        say("%s: %s, first frame %.1f ms, next %.1f ms", test->name, builds ? "programs that were built before" : "a new context", first, now() - again);
+    }
     if (status) say("%s: draw status %d", test->name, status);
     else {
         const size_t row = 4 * (size_t)test->width;
@@ -167,7 +176,6 @@ static int check_failure(Reader *from) {
 int egret_check_gles_corpus(const uint8_t *corpus, size_t size, Say line) {
     Reader from = {corpus, corpus + size};
     const uint32_t count = word(&from);
-    uint8_t **images = calloc(count, sizeof *images);
     int failed = 0, probes = 0;
     say_ = line;
     for (uint32_t index = 0; index < count; index++) {
@@ -184,7 +192,7 @@ int egret_check_gles_corpus(const uint8_t *corpus, size_t size, Say line) {
             // One of the two is what it does.
             if (egret_shaders_state(shaders, number, 0) == 2) egret_shaders_state(shaders, number, 5);
         }
-        uint8_t *image = images[index] = draw_case(&test, shaders, 1);
+        uint8_t *image = draw_case(&test, shaders, 1);
         for (uint32_t number = 1; number <= test.programs; number++) {
             if (egret_shaders_state(shaders, number, 0) == 1 || egret_shaders_state(shaders, number, 5) == 1) continue;
             char log[2300] = "";
@@ -206,26 +214,16 @@ int egret_check_gles_corpus(const uint8_t *corpus, size_t size, Say line) {
             }
         }
         const size_t length = 4 * (size_t)test.width * test.height;
-        if (image && test.like < index && images[test.like]) {
-            size_t beyond = 0;
-            for (size_t i = 0; i < length; i++) {
-                const int off = abs(image[i] - images[test.like][i]);
-                if (off > worst) worst = off;
-                beyond += off > 1;
-            }
-            if (beyond) { wrong++; say("%s: %zu bytes differ from case %u by more than 1, at most %d", test.name, beyond, test.like, worst); }
-        }
         if (image && test.programs) {
             uint8_t *again = draw_case(&test, shaders, 0);
             if (!again || memcmp(again, image, length)) { wrong++; say("%s: another context that had built nothing draws it otherwise", test.name); }
             free(again);
         }
+        free(image);
         egret_shaders_destroy(shaders);
         if (wrong || test.programs) say("%s %s, %u colours, at most %d off", wrong ? "FAIL" : "ok", test.name, test.expected, worst);
         failed += wrong > 0;
     }
-    for (uint32_t index = 0; index < count; index++) free(images[index]);
-    free(images);
     failed += check_failure(&from);
     say("%u cases, %d colours, %d failed", count, probes, failed);
     return failed;

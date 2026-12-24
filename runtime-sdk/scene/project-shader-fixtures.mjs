@@ -42,7 +42,7 @@ const PICTURES = {
   packed:from(16, 8, (x, y) => x < 8 ? texel(x, y) : [255, 0, 255, 255])
 };
 const VIEWS = {
-  a:{source:'a'}, clear:{source:'clear'}, many:{source:'many'}, halves:{source:'halves'}, data:{source:'data'},
+  a:{source:'a'}, clear:{source:'clear'}, many:{source:'many'}, halves:{source:'halves'}, data:{source:'data'}, sheet:{source:'packed'},
   // A packed picture that was turned and had its empty column taken away.
   turnedA:{source:'a', packed:{x:0, y:0, width:8, height:8}, logicalWidth:10, logicalHeight:11, trimX:1, trimY:2, quarterTurn:1},
   turned:{source:'packed', packed:{x:0, y:0, width:8, height:8}, logicalWidth:10, logicalHeight:11, trimX:1, trimY:2, quarterTurn:1}
@@ -106,14 +106,41 @@ async function open() {
       engine.stage.addChild(group);
       return group;
     },
-    material:(name, more) => made(createShaderMaterial2D, name, more), filter:(name, more) => made(createShaderFilter2D, name, more)
+    material:(name, more) => made(createShaderMaterial2D, name, more), filter:(name, more) => made(createShaderFilter2D, name, more),
+    /** A filter with a source of Egret 5, of which `body` is what its main function does. */
+    egret5(body, uniforms) {
+      return this.waits(new CustomFilter('', `precision mediump float;\nvarying vec2 vTextureCoord;\nvarying vec4 vColor;\nuniform sampler2D uSampler;\nuniform float amount;\nvoid main(void) { ${body} }`, uniforms));
+    }
   };
 }
 /** The probes of a box of 16 by 16 at a place: some of its pixels, each with the colour of its place in it. */
 const probes = (left, top, color, tolerance = 1) => [[1, 1], [5, 9], [14, 2], [10, 13]].map(([x, y]) => [left + x, top + y, ...color((x + .5) / 16, (y + .5) / 16, x, y), tolerance]);
 const flat = (left, top, color, tolerance) => probes(left, top, () => color, tolerance);
 
-/** Each case builds a scene and says what is expected of it, or that it is to look as the case `like` does. */
+const EDGE = 1 / 64;
+/**
+ * Every pixel that the pictures alone decide, over what is under them: `[picture, matrix, tint, opacity, blend, clip]`
+ * each, whose matrix `[a, b, c, d, x, y]` takes texels to the stage. The middle of a pixel that lies on a line between two
+ * texels, or on an edge, may fall on either side of it, so such pixels are left out.
+ */
+function painted(pictures) {
+  const all = [];
+  for (let y = 0; y < HEIGHT; y++) pixels: for (let x = 0; x < WIDTH; x++) {
+    let color = BACK;
+    for (const {width, height, texel, matrix:[a, b, c, d, tx, ty], white = [1, 1, 1], black = [0, 0, 0], alpha = 1, mode, clip} of pictures) {
+      const px = x + .5 - tx, py = y + .5 - ty, scale = a*d - b*c, u = (d*px - c*py) / scale, v = (a*py - b*px) / scale;
+      const [left, top, right, bottom] = clip ?? [0, 0, width, height];
+      if (u < left - EDGE || v < top - EDGE || u > right + EDGE || v > bottom + EDGE) continue;
+      if ([u, v].some(at => Math.abs(at - Math.round(at)) <= EDGE)) continue pixels;
+      const [r, g, blue, opacity] = texel(Math.floor(u), Math.floor(v));
+      color = over([r, g, blue].map((value, i) => code(light(value / 255) * white[i] + (1 - light(value / 255)) * black[i])), opacity / 255 * alpha, color, mode);
+    }
+    all.push([x, y, ...color, 1]);
+  }
+  return all;
+}
+
+/** Each case builds a scene and says what is expected of it. */
 const CASES = {
   parameters(s) {
     s.picture('a', 0, 0, {material:s.material('same')});
@@ -143,7 +170,8 @@ const CASES = {
     return [...flat(0, 0, over(units(A), 128 / 255)), ...flat(16, 0, over(units(A), .5)), ...flat(32, 0, over(units(A), .125)),
       ...flat(48, 0, over([tinted[0] / 2, tinted[1] / 2, (tinted[2] + 1) / 2]))];
   },
-  // The function returns what it gets, so everything is where and how it is without it: see `like`.
+  // The function returns what it gets, so everything is where and how it is without it. Both ways are held to the colours
+  // of the formulas, not to each other: where a picture is not opaque, cards round the two up to 2 apart, and each by 1.
   pictures(s, plain) {
     const material = plain ? undefined : s.material('same');
     s.picture('many', 1, 1, {size:22, material});
@@ -151,6 +179,14 @@ const CASES = {
     const turned = s.picture('many', 58, 4, {size:18, rotation:30, alpha:.7, material, sharedMaterial:egret.createSharedMaterial2D({light:[1, .5, .25, .9], dark:[.1, 0, .3]})});
     turned.clipRect = {x:1, y:1, width:5, height:6};
     s.picture('many', 47, 22, {size:8, blendMode:'multiply', material});
+    const many = {width:8, height:8, texel}, cos = Math.cos(Math.PI / 6) * 18 / 8, sin = Math.sin(Math.PI / 6) * 18 / 8;
+    return painted([
+      {...many, matrix:[22 / 8, 0, 0, 22 / 8, 1, 1]},
+      // Of 10 by 11 units, whose left column and upper two rows were trimmed. It lies in its page turned by a quarter.
+      {...many, matrix:[2, 0, 0, 20 / 11, 28, 40 / 11], texel:(x, y) => texel(7 - y, x)},
+      {...many, matrix:[cos, sin, -sin, cos, 58, 4], white:[1, .5, .25], black:[.1, 0, .3], alpha:.7*.9, clip:[1, 1, 6, 7]},
+      {...many, matrix:[1, 0, 0, 1, 47, 22], mode:'multiply'}
+    ]);
   },
   blends(s) {
     for (const [i, blendMode] of ['add', 'multiply', 'screen'].entries()) s.picture('a', 16*i, 0, {blendMode, material:s.material('half')});
@@ -174,14 +210,29 @@ const CASES = {
     return [[4, 8, ...A, 1], [12, 8, ...BACK, 0], [36, 8, ...A, 1], [44, 8, ...BACK, 0]];
   },
   screen(s) {
+    const invert = s.material('invert'), inverse = rgb => rgb.map(value => 255 - value);
     s.picture('a', 8, 0);
-    s.picture('a', 0, 0, {material:s.material('invert')});
-    // The second one is on the first, and sees what that drew.
-    s.picture('a', 4, 0, {material:s.material('invert')});
+    s.picture('a', 0, 0, {material:invert});
+    // The second one is on the first and right after it: it reads the same copy, and does not see what that drew.
+    s.picture('a', 4, 0, {material:invert});
     // A filter sees what is behind its group.
     s.group([s.filter('invert')], s.picture('a', 40, 0));
-    const inverse = rgb => rgb.map(value => 255 - value);
-    return [[2, 8, ...inverse(BACK), 1], [6, 8, ...BACK, 1], [12, 8, ...A, 1], [18, 8, ...inverse(A), 1], [22, 8, ...A, 0], [50, 8, ...inverse(BACK), 1]];
+    // The group is something else, so this one sees what the two before it drew.
+    s.picture('a', 2, 4, {material:invert});
+    return [[1, 2, ...inverse(BACK), 1], [3, 2, ...inverse(BACK), 1], [12, 2, ...inverse(A), 1], [19, 2, ...inverse(A), 1], [22, 8, ...A, 0], [50, 8, ...inverse(BACK), 1],
+      [1, 8, ...inverse(BACK), 1], [5, 8, ...BACK, 1], [12, 8, ...A, 1], [19, 8, ...inverse(A), 1], [5, 18, ...inverse(BACK), 1]];
+  },
+  // A frame copies what is drawn so far 16 times. What reads the screen after that has the last copy, and in a group a new one.
+  screenCopies(s) {
+    const invert = s.material('invert'), inverse = rgb => rgb.map(value => 255 - value);
+    for (let i = 0; i < 18; i++) {
+      // Only what is seen counts as drawn, so each of the first pictures comes with a new copy.
+      s.picture('a', 48, 16);
+      s.picture('a', 0, 0, {material:invert});
+      if (i < 3) s.picture('a', 100, 0);
+    }
+    s.group([s.filter('same')], s.picture('a', 24, 0), s.picture('a', 24, 0, {material:invert}));
+    return [[8, 8, ...BACK, 1], [32, 8, ...inverse(A), 1]];
   },
   corners(s) {
     s.picture('a', 0, 0, {material:s.material('moved')});
@@ -204,6 +255,17 @@ const CASES = {
     const flashed = units(A).map(value => (value + 1) / 2);
     return [...flat(0, 0, over(flashed, .5)), ...probes(16, 0, (u, v) => over([u, v, 0])), ...probes(32, 0, (u, v) => over([u, v, 0])), ...flat(48, 0, over([.125, .125, 0], .5))];
   },
+  // A filter that knows the place of a pixel in the units of the node that has it.
+  placeInFilter(s) {
+    s.group([s.filter('place')], s.picture('a', 0, 0));
+    return probes(0, 0, (u, v) => over([u, v, 0]));
+  },
+  // Materials inside a group that has no shader of its own, and that needs no more than one plane.
+  insideGroup(s) {
+    const group = s.group(null, s.picture('a', 0, 0, {material:s.material('flash')}), s.picture('a', 32, 0));
+    group.renderEffect = {colorMatrix:[0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0]};
+    return [...flat(0, 0, units(A).map(value => (value + 1) / 2).reverse().map(value => 255 * value), 1), ...flat(32, 0, [...A].reverse(), 1)];
+  },
   // Over a World3D scene, here its background alone, whose colours are light: a shader that reads what is drawn sees it.
   world(s) {
     s.picture('a', 0, 0, {material:s.material('half')});
@@ -212,7 +274,7 @@ const CASES = {
   },
   // Sources of Egret 5: what they are given and give is multiplied by the opacity.
   egret5(s) {
-    const filter = (body, uniforms) => s.waits(new CustomFilter('', `precision mediump float;\nvarying vec2 vTextureCoord;\nvarying vec4 vColor;\nuniform sampler2D uSampler;\nuniform float amount;\nvoid main(void) { ${body} }`, uniforms));
+    const filter = (body, uniforms) => s.egret5(body, uniforms);
     s.picture('clear', 0, 0, {filters:[filter('gl_FragColor = texture2D(uSampler, vTextureCoord);')]});
     s.picture('clear', 16, 0, {filters:[filter('gl_FragColor = texture2D(uSampler, vTextureCoord) * amount;', {amount:.5})]});
     s.picture('a', 32, 0, {filters:[filter('gl_FragColor = vec4(0.5, 0.0, 0.0, 0.0);')]});
@@ -220,6 +282,17 @@ const CASES = {
     s.picture('a', 48, 0, {alpha:.5, filters:[filter('gl_FragColor = vec4(vTextureCoord, 0.0, 1.0) * vColor;')]});
     const more = BACK.map((below, i) => byte(light(below / 255) + (i === 0 ? light(.5) : 0)));
     return [...flat(0, 0, over(units(A), 128 / 255), 1), ...flat(16, 0, over(units(A), 64 / 255), 1), ...flat(32, 0, more, 1), ...probes(48, 0, (u, v) => over([u, v, 0], .5), 1)];
+  },
+  // Their coordinates run over the whole image that a picture is cut from. They read its neighbours there, past the edge of
+  // the image or of the picture of a filter its last texels, and codes that are mixed as they are.
+  egret5Edges(s) {
+    const [left, right] = [0, 8].map(x => ({x, y:0, width:8, height:8})), beside = 'gl_FragColor = texture2D(uSampler, vTextureCoord + vec2(0.5, 0.0));';
+    s.picture('sheet', 0, 0, {sourceRect:right, filters:[s.egret5('gl_FragColor = vec4(vTextureCoord, 0.0, 1.0);')]});
+    s.picture('sheet', 16, 0, {sourceRect:left, filters:[s.egret5(beside)]});
+    s.picture('sheet', 32, 0, {sourceRect:right, filters:[s.egret5(beside)]});
+    s.picture('halves', 48, 0, {size:32, filters:[s.egret5('gl_FragColor = texture2D(uSampler, vec2(0.5, 0.5));')]});
+    s.picture('a', 0, 16, {filters:[s.egret5(beside), s.egret5('gl_FragColor = texture2D(uSampler, vTextureCoord);')]});
+    return [...probes(0, 0, (u, v) => over([.5 + u / 2, v, 0])), ...flat(16, 0, [255, 0, 255]), ...flat(32, 0, [255, 0, 255]), ...flat(48, 0, [128, 128, 128]), ...flat(0, 16, A)];
   }
 };
 
@@ -257,7 +330,7 @@ export async function writeShaderFixtures(dir) {
         writeFileSync(join(dir, file), egret.copyImageData2DPixels(source));
         return {slot, width:source.width, height:source.height, file};
       });
-      cases.push({name:title, physical:[WIDTH, HEIGHT], pages, programs, expected:expected ?? [], ...(name === 'world' && {world:true}), ...(name === 'pictures' && !plain && {like:name + '-plain'})});
+      cases.push({name:title, physical:[WIDTH, HEIGHT], pages, programs, expected:expected ?? [], ...(name === 'world' && {world:true})});
     } finally {
       scene.scope.dispose();
       await scene.engine.dispose();

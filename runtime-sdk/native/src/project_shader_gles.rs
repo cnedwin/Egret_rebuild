@@ -15,9 +15,12 @@ const SMOOTH: i32 = 16;
 /// Texture units: the picture, the extra ones, and what is drawn already.
 const EXTRAS: u32 = 1;
 const CANVAS: u32 = 5;
-/// How many programs a driver that builds on threads of its own is given at once, and how many are finished in one step.
+/// How many programs a driver has at once, of which it is given one in a step, and how many are finished in one step.
 const AT_ONCE: usize = 4;
 const FINISHED: usize = 2;
+/// A driver that does not tell when it is done is not asked before so many steps. Many of those build on threads all the
+/// same, and to ask one of them sooner is to wait for it.
+const PATIENCE: usize = 4;
 
 struct Uniforms {
     logical: i32,
@@ -30,7 +33,7 @@ struct Uniforms {
     affine: Option<AffineUniforms>,
 }
 
-/// A program on this context: given to the driver, or ready with the places of its uniforms.
+/// A program on this context: given to the driver, linked with the places of its uniforms, or ready after a first draw.
 struct Built {
     source: Arc<Program>,
     name: u32,
@@ -38,6 +41,9 @@ struct Built {
     /// The first line of the author's function in each of the two.
     lines: [usize; 2],
     uniforms: Option<Uniforms>,
+    has_drawn: bool,
+    /// The steps since the driver has it.
+    steps: usize,
 }
 
 unsafe fn log_of(length: unsafe extern "C" fn(u32, u32, *mut i32), read: unsafe extern "C" fn(u32, i32, *mut i32, *mut std::ffi::c_char), name: u32) -> String {
@@ -63,7 +69,7 @@ impl Built {
         let name = glCreateProgram();
         for shader in stages { glAttachShader(name, shader); }
         glLinkProgram(name);
-        Self { source, name, stages, lines: [sources.vertex.1, sources.fragment.1], uniforms: None }
+        Self { source, name, stages, lines: [sources.vertex.1, sources.fragment.1], uniforms: None, has_drawn: false, steps: 0 }
     }
 
     unsafe fn is_done(&self) -> bool {
@@ -72,14 +78,14 @@ impl Built {
         done != 0
     }
 
-    /// Waits for the driver, and says whether the program draws. Where it does not, its source has the reason.
+    /// Waits for the driver, and says whether the program is linked. Where it is not, its source has the reason.
     unsafe fn finish(&mut self) -> bool {
         let mut linked = 0;
         glGetProgramiv(self.name, LINK_STATUS, &mut linked);
         if linked != 0 { self.uniforms = self.locate(); }
         let error = glGetError();
         if self.uniforms.is_some() && error == 0 {
-            self.source.succeeded();
+            // Its first draw is still to come.
         } else if linked == 0 && error == 0 && self.name != 0 {
             let wrong = self.stages.iter().position(|stage| {
                 let mut compiled = 0;
@@ -87,11 +93,11 @@ impl Built {
                 compiled == 0
             });
             match wrong {
-                Some(i) => self.source.refused("compile", ["vertex", "fragment"][i], self.lines[i], &log_of(glGetShaderiv, glGetShaderInfoLog, self.stages[i])),
-                None => self.source.refused("link", "fragment", self.lines[1], &log_of(glGetProgramiv, glGetProgramInfoLog, self.name)),
+                Some(i) => self.source.refused("compile", Some(["vertex", "fragment"][i]), self.lines[i], &log_of(glGetShaderiv, glGetShaderInfoLog, self.stages[i])),
+                None => self.source.refused("link", None, 0, &log_of(glGetProgramiv, glGetProgramInfoLog, self.name)),
             }
         } else {
-            self.source.refused("device", "fragment", usize::MAX, &format!("GL error {error:#x}"));
+            self.source.refused("device", None, 0, &format!("GL error {error:#x}"));
         }
         for stage in std::mem::take(&mut self.stages) { glDeleteShader(stage); }
         self.uniforms.is_some() && error == 0
@@ -129,6 +135,10 @@ pub(super) struct Surroundings<'a> {
     pub opaque: &'a [bool; PAGE_SLOTS],
 }
 
+/// What a draw with a custom shader has left bound besides its page.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Bound { shader: EgretShaderUse2D, smooth: bool, clip: u32 }
+
 #[derive(Default)]
 pub(super) struct Shaders {
     list: Option<Arc<EgretShaders>>,
@@ -162,9 +172,10 @@ impl Shaders {
         self.list = Some(list);
     }
 
-    /// One step of building what the scripts asked for, for each frame and for each time that they wait: a driver with
-    /// threads gets a few programs and is asked for those that are done, and one without builds one. Gives how many are left.
-    pub unsafe fn build(&mut self, list: Arc<EgretShaders>) -> usize {
+    /// One step of building what the scripts asked for, for each frame and for each time that they wait: a program is given
+    /// to the driver, those that are done are finished, and one that is linked draws for the first time before the scripts
+    /// hear that it is ready. `quads` is the vertex array of the filters. Gives how many are left.
+    pub unsafe fn build(&mut self, list: Arc<EgretShaders>, quads: u32) -> usize {
         self.adopt(list.clone());
         // A number may be given again to another program after the first was given back.
         self.programs.retain(|number, built| {
@@ -173,20 +184,27 @@ impl Shaders {
             kept
         });
         let parallel = *self.parallel.get_or_insert_with(|| builds_in_parallel());
+        if let Some(number) = self.programs.iter().find(|(_, built)| built.uniforms.is_some() && !built.has_drawn).map(|(number, _)| *number) {
+            self.draw_first(number, quads);
+        }
         let mut finished = 0;
         self.programs.retain(|_, built| {
-            if built.uniforms.is_some() || finished == FINISHED || (parallel && !built.is_done()) { return true; }
+            if built.uniforms.is_some() || finished == FINISHED { return true; }
+            built.steps += 1;
+            if if parallel { !built.is_done() } else { built.steps < PATIENCE } { return true; }
             finished += 1;
             let draws = built.finish();
             if !draws { built.delete(); }
             draws
         });
         let mut waiting = self.programs.values().filter(|built| built.uniforms.is_none()).count();
-        let mut left = waiting;
+        let mut left = waiting + self.programs.values().filter(|built| built.uniforms.is_some() && !built.has_drawn).count();
+        // To take a source costs a driver some milliseconds even where it builds on threads.
+        let room = AT_ONCE.min(waiting + 1);
         for program in list.all() {
             if self.programs.contains_key(&program.number) || !program.is_wanted() { continue; }
             left += 1;
-            if waiting < if parallel { AT_ONCE } else { 1 } {
+            if waiting < room {
                 waiting += 1;
                 self.programs.insert(program.number, Built::start(program));
             }
@@ -206,10 +224,62 @@ impl Shaders {
         }
         for program in &frame.programs {
             let Some(built) = self.programs.get_mut(&program.number).filter(|built| built.uniforms.is_none()) else { continue };
-            if !built.finish() {
+            if built.finish() {
+                // The frame that waits is its first draw.
+                built.has_drawn = true;
+                built.source.succeeded();
+            } else {
                 built.delete();
                 self.programs.remove(&program.number);
             }
+        }
+    }
+
+    /// Has a program draw where nobody sees it. Many a driver compiles once more when it first draws, for the blend, the
+    /// target and the vertices that it then has, and a frame of the game would stand still for that.
+    unsafe fn draw_first(&mut self, number: u32, quads: u32) {
+        const SIZE: i32 = 4;
+        let corner = |x: f32, y: f32| EgretShaderVertex2D { position: [x, y], ..std::mem::zeroed() };
+        let corners = [corner(0., 0.), corner(2. * SIZE as f32, 0.), corner(0., 2. * SIZE as f32)];
+        let filters = self.programs.get(&number).is_some_and(|built| built.source.description.filters);
+        // Without what a draw needs the program is ready all the same, and its first frame does the rest.
+        if let Some(target) = self.create().then(|| super::effects::Target::create([SIZE as u32; 2])).flatten() {
+            glBindVertexArray(self.vao);
+            let has_buffers = self.write(0, ARRAY_BUFFER, corners.as_ptr().cast(), size_of_val(&corners), size_of_val(&corners))
+                && self.write(1, ELEMENT_ARRAY_BUFFER, [0u32, 1, 2].as_ptr().cast(), 12, 12)
+                && self.write(2, UNIFORM_BUFFER, ptr::null(), 0, WINDOW_BYTES);
+            if let Some((built, uniforms)) = self.programs.get(&number).filter(|_| has_buffers).and_then(|built| Some((built, built.uniforms.as_ref()?))) {
+                glBindFramebuffer(FRAMEBUFFER, target.framebuffer);
+                glViewport(0, 0, SIZE, SIZE);
+                glDisable(SCISSOR_TEST);
+                glUseProgram(built.name);
+                for place in [uniforms.logical, uniforms.physical] { glUniform2f(place, SIZE as f32, SIZE as f32); }
+                glUniform4f(uniforms.bounds, 0., 0., SIZE as f32, SIZE as f32);
+                glBindBufferRange(UNIFORM_BUFFER, 0, self.buffers[2], 0, WINDOW_BYTES as isize);
+                if let Some(affine) = &uniforms.affine {
+                    affine.stage([SIZE as f32; 2], [SIZE as u32; 2]);
+                    affine.bind(&[]);
+                }
+                if filters {
+                    glDisable(BLEND);
+                    glBindVertexArray(quads);
+                    glDrawArrays(TRIANGLES, 0, 6);
+                } else {
+                    glEnable(BLEND);
+                    super::blend(0);
+                    glDrawElements(TRIANGLES, 3, UNSIGNED_INT, ptr::null());
+                }
+                glFlush();
+            }
+            glBindFramebuffer(FRAMEBUFFER, 0);
+            target.destroy();
+        }
+        glBindVertexArray(0);
+        glUseProgram(0);
+        while glGetError() != 0 {}
+        if let Some(built) = self.programs.get_mut(&number) {
+            built.has_drawn = true;
+            built.source.succeeded();
         }
     }
 
@@ -296,8 +366,8 @@ impl Shaders {
         glDeleteTextures(1, &self.screen[1]);
     }
 
-    /// Copies what a target has by now, for a program that reads it, and leaves the target bound.
-    unsafe fn copy_screen(&self, from: u32) {
+    /// Copies what a target has by now, for the programs that read it from here on, and leaves the target bound.
+    pub unsafe fn copy_screen(&self, from: u32) {
         let [w, h] = self.screen_size.map(|size| size as i32);
         glDisable(SCISSOR_TEST);
         glBindFramebuffer(FRAMEBUFFER, from);
@@ -307,13 +377,12 @@ impl Shaders {
     }
 
     /// Binds a program with what a use of it says. None where it cannot draw.
-    unsafe fn begin(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, target: u32, flags: i32) -> Option<&Uniforms> {
+    unsafe fn begin(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, flags: i32) -> Option<&Uniforms> {
         let program = around.frame.programs.get(shader.program as usize)?;
         let built = self.programs.get(&program.number)?;
         let uniforms = built.uniforms.as_ref()?;
         let description = &built.source.description;
         if description.uses_screen {
-            self.copy_screen(target);
             glActiveTexture(TEXTURE0 + CANVAS);
             glBindTexture(TEXTURE_2D, self.screen[1]);
         }
@@ -347,24 +416,35 @@ impl Shaders {
         glActiveTexture(TEXTURE0);
     }
 
-    /// Draws a batch into the target that is bound. The blend is set already.
-    pub unsafe fn draw(&self, around: &Surroundings<'_>, batch: &Batch, shader: &EgretShaderUse2D, target: u32, scissor: [i32; 4], clips: &[EgretAffineClip2D]) {
-        let Some(uniforms) = self.begin(around, shader, target, if batch.policy & LINEAR != 0 { SMOOTH } else { 0 }) else { return };
-        if let Some(affine) = &uniforms.affine {
-            affine.stage(around.header.size, around.physical);
-            affine.bind(clips);
+    /// Draws a batch into the target that is bound. The blend is set already. `bound` is what the draw before it has left
+    /// bound: a crowd whose pictures are on several pages is as many draws of one program, and only the page is new to
+    /// each. What is bound stays so until `leave`.
+    pub unsafe fn draw(&self, around: &Surroundings<'_>, batch: &Batch, shader: &EgretShaderUse2D, scissor: [i32; 4], clips: &[EgretAffineClip2D], bound: &mut Option<Bound>) {
+        let next = Bound { shader: *shader, smooth: batch.policy & LINEAR != 0, clip: batch.clip_id };
+        if *bound != Some(next) {
+            self.leave(around, bound);
+            let Some(uniforms) = self.begin(around, shader, if next.smooth { SMOOTH } else { 0 }) else { return };
+            if let Some(affine) = &uniforms.affine {
+                affine.stage(around.header.size, around.physical);
+                affine.bind(clips);
+            }
+            glEnable(SCISSOR_TEST);
+            glBindVertexArray(self.vao);
+            *bound = Some(next);
         }
-        glEnable(SCISSOR_TEST);
         glScissor(scissor[0], scissor[1], scissor[2], scissor[3]);
         glBindTexture(TEXTURE_2D, around.pages[batch.page]);
-        glBindVertexArray(self.vao);
         glDrawElements(TRIANGLES, batch.count, UNSIGNED_INT, (batch.first as usize * 4) as *const c_void);
-        self.end(around, shader);
+    }
+
+    /// Ends a run of draws with one use of a program.
+    pub unsafe fn leave(&self, around: &Surroundings<'_>, bound: &mut Option<Bound>) {
+        if let Some(bound) = bound.take() { self.end(around, &bound.shader); }
     }
 
     /// Draws what a filter makes of a plane into another one. False where it cannot, and the plane stays as it is.
-    pub unsafe fn filter(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, plane: u32, into: u32, behind: u32, vao: u32) -> bool {
-        let Some(uniforms) = self.begin(around, shader, behind, SMOOTH) else { return false };
+    pub unsafe fn filter(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, plane: u32, into: u32, vao: u32) -> bool {
+        let Some(uniforms) = self.begin(around, shader, SMOOTH) else { return false };
         let [left, top, width, height] = shader.bounds;
         glUniform4f(uniforms.bounds, left, top, width, height);
         glUniform1i(uniforms.filter_row, shader.row as i32);
