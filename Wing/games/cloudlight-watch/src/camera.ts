@@ -159,6 +159,13 @@ export function screenPoint(c: Camera, x: number, y: number, z: number, title = 
     return { x: 480 + (dx * Math.cos(a) - dz * Math.sin(a)) * k, y: 270 - (-dx * Math.sin(a) * Math.sin(b) + dy * Math.cos(b) - dz * Math.cos(a) * Math.sin(b)) * k };
 }
 
+/** Where a place in the world is on the stage, seen through any shot: one that follows the whale turns by itself. */
+export function framePoint(f: Frame, x: number, y: number, z: number, lens: Lens) {
+    const back = f.x - f.tx, up = f.y - f.ty, side = f.z - f.tz;
+    const yaw = Math.atan2(back, side) * 180 / Math.PI, pitch = Math.atan2(up, Math.hypot(back, side)) * 180 / Math.PI;
+    return screenPoint({ yaw, pitch, distance: 0 }, x, y, z, false, lens, f);
+}
+
 /** Cast the stage contact onto the brass surface, including the title's off-centre lens. */
 export function pickPlot(c: Camera, plots: readonly Plot[], x: number, y: number, title = false, lens:Lens) {
     const f = cameraFrame(c, title, lens);

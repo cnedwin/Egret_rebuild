@@ -1,4 +1,4 @@
-import {projectToViewport3D} from '@egret/3d';
+import {place,shift} from '../edges.ts';
 import {enemyKind} from '../data.ts';
 import {state,type Guard} from '../state.ts';
 import {group,ink,plate,type Game} from './paper.ts';
@@ -29,13 +29,14 @@ export function fieldMarks(g:Game,hud:ReturnType<typeof group>,touch:boolean){
     if(!guard)return;
     const kind=enemyKind(guard.kind);
     point[0]=guard.x;point[1]=kind.eyeHeight;point[2]=guard.z;
-    projectToViewport3D(g.camera.node,point,960,540,screen);
+    place(g,point,screen);
     // If a guard slips behind a thumb zone, keep the pointer in the clear
     // strip instead of laying a false target over the button or player's body.
-    const left=touch?366:32,right=touch?622:928;
-    const clear=screen.onScreen && screen.x>=left && screen.x<=right && screen.y>=160 && screen.y<=407;
+    const near=shift(g,'left','top'),far=shift(g,'right','bottom');
+    const left=(touch?366:32)+near.x,right=(touch?622:928)+far.x,top=near.y,foot=Math.min(0,far.y);
+    const clear=screen.onScreen && screen.x>=left && screen.x<=right && screen.y>=160+top && screen.y<=407+foot;
     mark.x=Math.max(left,Math.min(right,screen.x));
-    mark.y=Math.max(touch?151:137,Math.min(380,screen.y-20));
+    mark.y=Math.max((touch?164:137)+top,Math.min(380+foot,screen.y-20));
     const warning=guard.windup>0;
     aim.visible=!warning&&!hurt&&!centered;
     lock.visible=!warning&&!hurt&&centered;

@@ -17,6 +17,7 @@ import {makeFoldlamp} from './rainGear.ts';
 import {makeWatch,warningLift,type WatchPose} from './patrolArt.ts';
 import {bellSpire} from './bellSpire.ts';
 import {dockWeather,poolGeometry,freeDistance} from './dockfx.ts';
+import {softLights} from './softLight.ts';
 import {connectStreetQueries} from './nativeStreet.ts';
 import {createStreetAudio} from './sound.ts';
 
@@ -41,8 +42,15 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     const [width,height,depth]=model.size;return {width,height,depth,fallback:()=>model.add(game,{x,y,z})};
   }
   function place(body:PlayThing3D,x:number,z:number,y=0){things.push(body);body.x=x;body.z=z;body.y=y;return body;}
-  function own<T extends Object3D>(node:T){extra.push(node);game.scene.addChild(node);return node;}
+  function own<T extends Object3D>(node:T){
+    // What is added here is light or a mark on the deck. A mesh casts a shadow unless told not to, and light has none.
+    if(node instanceof Mesh3D)node.castShadow=node.receiveShadow=false;
+    extra.push(node);game.scene.addChild(node);return node;
+  }
   const floor=.022;
+  // A window narrower than the design keeps the width of the street in view; a wider one shows more of it on both sides.
+  game.camera.keepWidthBelow=960/540;
+  const lights=softLights(game);
   const map=title?content.maps[0]:content.map,quay=map.id==='quay';
   game.follow();game.look({
     background:0x324b70,sky:0xc3ddff,ground:0x465781,light:title?.87:.83,
@@ -143,10 +151,11 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     const mat=createUnlitMaterial3D({color:col,vertexColors:true,side:'double',depthWrite:false,blending:'additive',opacity:alpha,fog:false});
     materials.push(mat);const node=own(new Mesh3D(spotGeo,mat));node.setScale(r,1,r);node.setPosition(x,y,z);node.renderOrder=1;return node;
   }
-  for(const [x,z,turn] of lamps){
+  // The lit glass hangs from the swan neck, on the side the post is turned to.
+  const glasses=lamps.map(([x,z,turn])=>{
     const lamp=place(wing.slot3d('quay-lamppost',opts(lampPost,x,z)),x,z);lamp.rotationY=turn;
-    pool(x+.6,z,title?2.1:1.1,0xe9b977,title?.14:.065);
-  }
+    return {x:x+.73*Math.cos(turn/degrees),y:3.1,z:z-.73*Math.sin(turn/degrees)};
+  });
   for(const [x,z] of [lamps[0],lamps[1],lamps[4]]){
     // 街头灯留一圈低亮度灯脚；出勤时把暖色高光留给折灯与登舱信号。
     if(!title && x===lamps[0][0] && z===lamps[0][1])continue;
@@ -252,6 +261,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   const alarmCores=new Map<string,Mesh3D[]>();
   materials.push(alarmInk);
   const eyePairs=new Map<string,[Mesh3D,Mesh3D]>();
+  const stares:{x:number;y:number;z:number;width:number;strength:number}[]=[];
   const guards=title?map.patrols.map(g=>({id:g.id,kind:g.kind,...g.route[0]})):state.guards;
   const watchPoses=new Map<string,WatchPose>();
   const sectors=new Map<string,Mesh3D>();
@@ -404,6 +414,10 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
       muzzle.x=x;muzzle.y=muzzleHeight;muzzle.z=z;
       tracer.x=x+sx*end*.5;tracer.y=muzzleHeight;tracer.z=z+sz*end*.5;tracer.rotationY=a*degrees;tracer.scaleZ=end;tracer.visible=true;
       game.burst(x,muzzleHeight,z,{color:0xeab45a,count:3,speed:1.8,gravity:6,life:.38,size:.044});
+      if(!game.reducedMotion){
+        lights.flash(x,muzzleHeight,z,1.9,0xffd08a,.95,.1);
+        lights.flash(x,.06,z,4.4,0xffb86a,.42,.12,true);
+      }
       const shell=shells[nextShell++%shells.length];shell.age=0;shell.vx=sz*1.7+sx*.2;shell.vz=-sx*1.7+sz*.2;shell.vy=2.05;
       shell.body.visible=true;shell.body.x=x;shell.body.y=muzzleHeight;shell.body.z=z;
     }
@@ -427,8 +441,12 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
       const actor=guardBodies.get(e.id||'');if(actor)wing.act(actor,'hit');
       flashes.set(e.id||'',now+.085);sparks.x=e.x;sparks.z=e.z;sparks.y=.99;sparks.visible=true;
       game.burst(e.x,.95,e.z,{color:0xfff3d4,count:7,speed:2.7,gravity:5,life:.25,size:.046});
+      if(!game.reducedMotion)lights.flash(e.x,1,e.z,1.35,0xfff0cf,.75,.16);
     }
-    if(e.type==='enemyshot')game.burst(e.x,1.8,e.z,{color:0xffa75c,count:5,speed:2,gravity:4,life:.14,size:.055});
+    if(e.type==='enemyshot'){
+      game.burst(e.x,1.8,e.z,{color:0xffa75c,count:5,speed:2,gravity:4,life:.14,size:.055});
+      if(!game.reducedMotion)lights.flash(e.x,1.8,e.z,1.7,0xff9c58,.8,.14);
+    }
     if(e.type==='call')game.burst(e.x,1.6,e.z,{color:0xe4b852,count:4,speed:1.4,gravity:1,life:.30,size:.075});
     if(e.type==='fall'&&e.id)fall(e.id);
     if(e.type==='pulse'&&!game.reducedMotion){const d=Math.hypot(e.x-state.player.x,e.z-state.player.z),keeper=state.guards.find(g=>g.id===e.id);if(d<10)game.shake(.13,.18);if(keeper&&d<=enemyKind(keeper.kind).pulseRange)game.hitStop(.045);}
@@ -439,6 +457,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
     if(e.type==='roll')wing.act(player,'jump');
     if(e.type==='bell'){
       bellAt=now;
+      if(!game.reducedMotion)lights.flash(clockX,6.59*clockScale*1.22,clockZ+1.4*clockScale,9*clockScale,0xffe3a4,.34,.9);
       if(filmedGate!==state.rallyExitId){filmedGate=state.rallyExitId;firstChime=now;}
     }
     if(e.type==='win'){
@@ -449,9 +468,54 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
   }
   function aimAt(x:number,y:number){
     // 鼠标/触屏转换到归一化设备坐标，射线与角色脚下平面相交，得到规则使用的世界方位角。
-    ray.setFromCamera(x/960*2-1,1-y/540*2,game.camera.node);
+    // The camera fills the window, which reaches past the design on a long phone: count from the window's own corner.
+    const shown=game.screen;
+    ray.setFromCamera((x-shown.x)/shown.width*2-1,1-(y-shown.y)/shown.height*2,game.camera.node);
     const r=ray.direction,origin=ray.origin;if(Math.abs(r[1])<.001)return displayAngle;
     const far=-origin[1]/r[1];return Math.atan2(origin[0]+r[0]*far-player.x,origin[2]+r[2]*far-player.z);
+  }
+  /** Every halo, pool and reflection of a frame. A lamp far off in the fog loses its core and keeps a wide, faint glow. */
+  function shine(dt:number,hand:{x:number;z:number;fx:number;fz:number;height:number;held:boolean},signal?:{x:number;z:number;radius:number}){
+    const view=game.camera,reach=title?52:27,still=game.reducedMotion;
+    lights.begin(title?{x:view.x,y:view.y,z:view.z,tx:hand.x-1.32,ty:2.55,tz:hand.z-3.8}
+      :{x:framedX,y:framedHeight,z:view.z,tx:framedX,ty:.28,tz:framedZ});
+    for(const lamp of glasses){
+      if(!lights.near(lamp.x,lamp.z,reach))continue;
+      const away=Math.max(0,Math.min(1,(Math.hypot(lamp.x-hand.x,lamp.z-hand.z)-5)/15));
+      lights.halo(lamp.x,lamp.y,lamp.z,1.5+1.4*away,0xffcf8f,.74-.34*away);
+      lights.halo(lamp.x,lamp.y,lamp.z,4.8+2.2*away,0xf2a45a,.14);
+      lights.pool(lamp.x,lamp.z,title?5.8:4.8,0xffb465,title?.28:.19);
+      lights.sheen(lamp.x,lamp.z,1.5,4.4,0xffc987,title?.22:.1);
+    }
+    if(lights.near(clockX,clockZ,reach+12)){
+      const rise=clockScale*1.22;
+      lights.halo(clockX,6.59*rise,clockZ+1.4*clockScale,5.2*clockScale,0xffdf9c,.3);
+      lights.halo(clockX,2.48*rise,clockZ+1.3*clockScale,3.4*clockScale,0xffb661,.2);
+    }
+    if(hand.held){
+      const {x,z,fx,fz,height}=hand,flame=still?1:1+.05*Math.sin(now*11.3)+.03*Math.sin(now*23.7);
+      const mx=x+.43*fz+fx*.74,mz=z-.43*fx+fz*.74,open=.5+.5*fz;
+      lights.halo(mx,height,mz,.42,0xfff3d2,.95*flame,.2);
+      lights.halo(mx,height,mz,1.15+.55*open,0xffce84,(.46+.34*open)*flame,.2);
+      // The beam thins out with distance: three soft bodies of lit fog, cut off by the first wall.
+      const end=freeDistance(mx,mz,fx,fz,map.walls,content.salvager.lightRange);
+      for(const [d,width,strength] of [[1.5,1.8,.2],[3.2,3,.13],[5.6,4.6,.085]])
+        if(d<end)lights.halo(mx+fx*d,Math.max(.4,height-.17*d),mz+fz*d,width,0xffc77a,strength*flame,.1);
+      const landing=Math.min(end-.4,6.6);
+      if(landing>1)lights.pool(mx+fx*landing,mz+fz*landing,5.4,0xffc171,.16*flame);
+    }
+    for(const eye of stares){
+      lights.halo(eye.x,eye.y,eye.z,eye.width,0xff5a45,eye.strength,.3);
+      lights.sheen(eye.x,eye.z,.42,1.9,0xff5a45,.12);
+    }
+    stares.length=0;
+    if(signal){
+      const pulse=still?.5:.5+.5*Math.sin(now*2.9);
+      lights.halo(signal.x,3.5,signal.z-1,4.2,0xa9f5d3,.24+.1*pulse);
+      lights.pool(signal.x,signal.z,signal.radius*3.8,0x7fe6c4,.15+.07*pulse,.36);
+      lights.sheen(signal.x,signal.z+signal.radius*.7,1.5,6.4,0xa2f6db,.15+.06*pulse,.066);
+    }
+    lights.end(dt);
   }
   function update(seconds:number,extractionProgress=0,covered=false){
     if(dead)return;const dt=Math.min(.15,Math.max(0,seconds));now+=dt;
@@ -619,7 +683,7 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
           const rim=strikeOutline(guard),positions=[0,0,0],indices:number[]=[];
           rim.forEach((v,i)=>{positions.push(v.x,0,v.z);if(i)indices.push(0,i,i+1);});
           sector=new Mesh3D(createGeometry3D({positions,indices}),sectorInk);
-          sector.setPosition(guard.x,.096,guard.z);sector.renderOrder=3;
+          sector.setPosition(guard.x,.096,guard.z);sector.renderOrder=3;sector.castShadow=false;
           game.scene.addChild(sector);sectors.set(id,sector);
         }
         sector.visible=clear;
@@ -649,6 +713,8 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
         eye.setRotation(.59,0,0);
         const flare=(inBeam?1.23:1)*(bellEyes?1.12+(game.reducedMotion?0:.10*Math.cos(now*5)):1);
         eye.setScale((eyeOnly||bellEyes?.29:.18)*flare,1,(eyeOnly||bellEyes?.22:.15)*flare);
+        // Out in the fog two eyes are all there is of a guard: a wide glow, and less of one once its body shows.
+        if(glint)stares.push({x:eye.position[0],y:eye.position[1]+.05,z:eye.position[2],width:(eyeOnly?1.25:.72)*flare,strength:eyeOnly?.62:.42});
       });
     }
     if(weightBody){
@@ -715,11 +781,12 @@ export function createStreet(game:Play3DGame,wing:WingContext<Play3DGame>,title=
       (gate.rim.material as Material3D).opacity=final?.94:live?.65:.13;
       gate.body.y=gate.exit.id===state.openExitId?floor+extractionProgress*1.25:floor;
     }
+    shine(dt,{x,z,fx,fz,height:bodyY+1.3*stanceHeight,held:!roll},calling?.exit);
     const since=now-bellAt;hammer.rotationZ=game.reducedMotion?0:since<2.5?Math.sin(since*10)*47*Math.exp(-since*1.25):Math.sin(now*1.15)*3;
   }
   update(0);
   return {update,effect,aimAt,pauseAudio:audio.pause,pulseDrawer(id:string){pulsedDrawer=id;pulseUntil=now+1.15;},dispose(){
-    if(dead)return;dead=true;disconnectQueries?.();audio.dispose();weather.dispose();
+    if(dead)return;dead=true;disconnectQueries?.();audio.dispose();weather.dispose();lights.dispose();
     for(const id of sectors.keys())clearSector(id);
     for(const c of corpses.values())c.rag.dispose();
     for(const d of decals){d.node.removeFromParent();d.node.geometry.dispose();}

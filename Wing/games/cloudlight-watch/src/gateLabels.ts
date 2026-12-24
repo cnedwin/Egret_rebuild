@@ -1,5 +1,6 @@
 import { gatePlates, forecastPulse } from './gateSignals.ts';
 import { panel,label,amber,ivory,muted } from './interface.ts';
+import { spare } from './edges.ts';
 import type { Content } from './content.ts';
 import type { Game } from './data.ts';
 import type { Run } from './state.ts';
@@ -27,7 +28,8 @@ export function gateLabels(g:Game,c:Content,r:Run){
             forecast[i].alpha=.8+.2*pulse;
             return pulse;
         });
-        const locations=visible?gatePlates(c,r,frame):[];
+        const edge=spare(g);
+        const locations=visible?gatePlates(c,r,frame,edge):[];
         for(const [i,marker] of markers.entries()){
             for(const piece of [marker.stem,marker.rim,marker.face,marker.letter])piece.visible=visible;
             if(!visible)continue;
@@ -40,7 +42,7 @@ export function gateLabels(g:Game,c:Content,r:Run){
             marker.letter.color=pulse>.15?ivory:active?amber:muted;
             marker.rim.alpha=active?.55+.45*pulse:.25;
             marker.rim.scaleX=marker.rim.scaleY=1+.16*pulse;
-            const ax=Math.max(2,Math.min(958,anchor.x)),ay=Math.max(75,Math.min(r.selected?264:434,anchor.y));
+            const ax=Math.max(2+edge.left,Math.min(958+edge.right,anchor.x)),ay=Math.max(75+edge.top,Math.min((r.selected?264:434)+edge.bottom,anchor.y));
             marker.stem.x=(cx+ax)/2;marker.stem.y=(cy+ay)/2;
             marker.stem.scaleY=Math.hypot(ax-cx,ay-cy);
             marker.stem.rotation=Math.atan2(cy-ay,cx-ax)*180/Math.PI-90;

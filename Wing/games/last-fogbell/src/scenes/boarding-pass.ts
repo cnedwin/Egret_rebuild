@@ -1,5 +1,6 @@
 import type { Game, Wing } from './paper.ts';
 import type { button } from './paper.ts';
+import type { Layer } from '../edges.ts';
 
 const tar=0x071822;
 const brass=0xffbd6b;
@@ -23,8 +24,9 @@ export function boardingPass(control:ReturnType<typeof button>) {
   }
 }
 
-/** The shipping mark is painted once. Only the reflection moves across the diver's eyepiece. */
-export function harborMark(game:Game,wing:Wing) {
+/** The shipping mark is painted once. Only the reflection moves across the diver's eyepiece: `mark` holds the first, and
+ * `portrait` the second, so both stay where they belong when the window is wider than the design. */
+export function harborMark(game:Game,wing:Wing,mark:Layer,portrait:Layer) {
   const stamp=game.sprite(g=>{
     g.beginFill(tar,.76).moveTo(0,0).lineTo(200,0).lineTo(200,42).lineTo(12,42)
       .lineTo(0,30).lineTo(0,0).endFill();
@@ -35,7 +37,7 @@ export function harborMark(game:Game,wing:Wing) {
     g.lineStyle().beginFill(0xb2ffff).drawCircle(38,29,1.9).endFill();
     for(let i=0;i<3;i++)g.beginFill(brass).moveTo(171+9*i,13).lineTo(176+9*i,13)
       .lineTo(169+9*i,29).lineTo(164+9*i,29).endFill();
-  },game.ui);
+  },mark);
   stamp.x=746;stamp.y=18;
   stamp.touchEnabled=false;
   const name=game.text(wing.language==='zh'?'白鹭引擎 7':'Egret Engine 7',
@@ -51,7 +53,7 @@ export function harborMark(game:Game,wing:Wing) {
       {offset:.5,color:0xffffff,alpha:.94},{offset:.62,color:0xc4feff,alpha:.42},
       {offset:1,color:0x85f6ff,alpha:0}
     ]).drawRect(-86,-1,172,2).endFill();
-  },game.ui);
+  },portrait);
   lens.touchEnabled=false;
   return (t:number)=>{
     const calm=game.reducedMotion||wing.settings.values.calm;

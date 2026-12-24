@@ -8,6 +8,7 @@ import { registerScreens } from './scenes/screens.ts';
 import { installSounds } from './sound.ts';
 import { createState,report,state } from './state.ts';
 import { W, H } from './stage.ts';
+import { clearEdges, placeEdges } from './edges.ts';
 
 import { ticketTheme } from './scenes/theme.ts';
 import { useLanguage } from './scenes/paper.ts';
@@ -18,10 +19,14 @@ let initialized = false;
 let shellPending=false;
 let resumeTitle:()=>void;
 
+// The street fills a phone or a wide monitor to its edges, and `pixelRatio: 'screen'` draws words and pictures at the
+// size they are shown at. The design stays 960 × 540; `edges.ts` keeps what belongs to a corner at that corner.
 await wingPlay3d({
-  width: W, height: H, uiScale: { min: .9 }, background: 0x10252b,
+  width: W, height: H, fit: 'expand', pixelRatio: 'screen', uiScale: { min: .9 }, background: 0x10252b,
   pauseButton: { x: 914, y: 44 },
+  arrange: placeEdges,
   async setup(game, wing) {
+    clearEdges();
     if (!initialized) {
       bindTuning(wing);
       loadData(wing);
