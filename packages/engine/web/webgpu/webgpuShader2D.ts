@@ -588,7 +588,12 @@ export class WebGPUShaderPrograms2D {
       place = program.id + kind;
     let modules = this.#modules.get(place);
     if (modules === undefined) this.#modules.set(place, (modules = this.#read(program, shader, kind, device)));
-    if (shader.usesScreen) this.copy ??= await (this.#copy ??= this.#makeCopy(device));
+    if (shader.usesScreen) {
+      const copy = await (this.#copy ??= this.#makeCopy(device));
+      // An answer of a device that is gone says nothing about the copy that the next one has made meanwhile.
+      if (this.#device !== device) return undefined;
+      this.copy ??= copy;
+    }
     const made = await modules;
     if (made === undefined || this.#device !== device) return undefined;
     const layouts = this.#layoutsOf(shader, kind, device),

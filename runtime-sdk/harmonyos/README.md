@@ -44,6 +44,15 @@ A new project has no product signature. The first command produces an unsigned H
 
 When the portable game's `project.json` declares `orientation: "landscape"` or `"portrait"`, its generated EntryAbility manifest uses that startup direction. With no orientation, the system retains its default behavior. [Module configuration](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/module-configuration-file/)
 
+## How fast the scripts of a game run
+
+HarmonyOS runs the scripts of an app without a just-in-time compiler. On a Mac the scripts of the template Lantern Bay Market took about five times as long without one. On a phone with a Maleoon 910, 18 to 27 ms of a frame were scripts in two templates of Wing, and about 1 ms was drawing.
+
+- An app gets the compiler with the restricted permission `ohos.permission.kernel.ALLOW_EXECUTABLE_FORT_MEMORY`. Apply for it in AppGallery Connect and say what the app needs it for. See [Applying for the JIT permission](https://gitcode.com/openharmony/docs/blob/master/en/application-dev/napi/jsvm-apply-jit-profile.md) of OpenHarmony.
+- Once it is granted, sign with the new profile and add the permission to `requestPermissions` in `entry/src/main/module.json5` of the exported project. An app that names it without the grant cannot be installed, so an export does not name it. A device in Secure Shield mode has the compiler off for every app.
+- This project was not run with the permission. Its effect on a phone is not measured.
+- Without it, draw less with scripts: move and fade shapes instead of drawing them anew, keep the count of moving nodes down, and use shaders for effects that would change many nodes in every frame.
+
 ## Prepare the Lantern Shadows 2D game
 
 The existing native Lantern Shadows adapter consumes the same engine project definition on Android and through the portable HarmonyOS host. Use the actual [Lantern Shadows demo revision](https://github.com/cnedwin/PortedGamesEgret/tree/7b774670237666d73247cc793c55530f7f7c1e5f/LanternShadows) and a licensed TrueType font that covers its labels. The preparation step checks the existing pinned campaign, image and Spine sources, preserves their notices, converts the bounded image strips to straight RGBA, and prepares actual measured glyph pages from the selected font. Supply the font's original license. The font binary stays on the build machine; the exported game contains its glyph images, metrics, notice and input fingerprint.

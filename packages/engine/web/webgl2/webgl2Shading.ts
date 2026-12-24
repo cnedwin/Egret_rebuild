@@ -356,7 +356,8 @@ export class SharedWebGL2Shading {
         ({ finding, variants }) => finding === undefined && [...variants.values()].some(v => v.state !== 'ready')
       )
     ) {
-      if (this.#queue.length === 0 && !this.#running) break;
+      // Nothing waits for what the driver still has once the Host has ended.
+      if (this.#ended || (this.#queue.length === 0 && !this.#running)) break;
       await new Promise<void>(done => this.#waiters.push(done));
     }
     this.#asked--;
@@ -490,7 +491,12 @@ export class SharedWebGL2Shading {
       left = this.#host.now();
     }
     while (this.#ended && native?.parallelPrograms && !native.invalidated && this.#native === native) {
-      this.#sent = this.#sent.filter(one => !this.#isBuilt(native, one));
+      try {
+        this.#sent = this.#sent.filter(one => !this.#isBuilt(native, one));
+      } catch {
+        // The Host waited long enough and has let go of the context.
+        this.#sent = [];
+      }
       if (this.#sent.length === 0) break;
       await this.#turn(8);
     }

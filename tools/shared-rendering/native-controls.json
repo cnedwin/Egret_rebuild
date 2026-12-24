@@ -170,12 +170,12 @@
     "to": "if (format !== 'bgra8unorm')",
     "implementation": "Invert the actual storage-format normalization condition so the final raw R/B channels are swapped for either accepted storage format.",
     "original": {
-      "bytes": 192906,
-      "sha256": "67abb4fba8c56cd5d501b08aa34c0acb40ebbd3fbf2c90d60b15e8e0b7164432"
+      "bytes": 193097,
+      "sha256": "607ebc669e13c0a2fcdd131b6f50edb2daa22f724d920378adc3a1b413ceb012"
     },
     "changed": {
-      "bytes": 192906,
-      "sha256": "b13b2ea7a4923c7176260119ce167670a709fe850d1626eefa7c6603248f4ae1"
+      "bytes": 193097,
+      "sha256": "580ffc6a7e3853f32b6fbf14e4a2a135cf560cdbcb69c613c77838e1b0dc09be"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
