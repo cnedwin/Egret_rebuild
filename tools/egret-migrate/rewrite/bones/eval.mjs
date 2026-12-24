@@ -1,47 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// Reads DragonBones JSON (4.x, 5.0, 5.5) and works out what the Egret 5 runtime shows at any moment of a clip.
+// Reads DragonBones JSON (4.x, 5.0, 5.5, 5.6) and works out what the Egret 5 runtime shows at any moment of a clip.
 // It is written from the published data format and from measurements of the running engine, not from its source.
 // The converter samples it, and every number it gives was compared with the original engine.
 //
 // Conventions: positions in pixels, Y down, angles in radians, time in frames. A matrix is [a, b, c, d, tx, ty].
 
+import { apply, invert, multiply, toMatrix, turnOf, wrapAngle } from './matrix.mjs';
+import { follow, pointsOf, trail } from './path.mjs';
+import { laidOn, sheetsOf, under } from './surface.mjs';
+
+export { apply, invert, multiply, sheetsOf, toMatrix, under, wrapAngle };
 const RAD = Math.PI / 180;
 const TAU = Math.PI * 2;
 /** What messages say, in the language of whoever reads them. */
 export const words = { say: en => en };
 const say = (en, zh) => words.say(en, zh);
-/** The short way round. Exactly half a turn goes the positive way, whichever sign it was written with. */
-export const wrapAngle = a => {
-  a %= TAU;
-  return a > Math.PI ? a - TAU : a <= -Math.PI ? a + TAU : a;
-};
-export const multiply = (p, l) => [
-  p[0] * l[0] + p[2] * l[1],
-  p[1] * l[0] + p[3] * l[1],
-  p[0] * l[2] + p[2] * l[3],
-  p[1] * l[2] + p[3] * l[3],
-  p[0] * l[4] + p[2] * l[5] + p[4],
-  p[1] * l[4] + p[3] * l[5] + p[5]
-];
-export const invert = m => {
-  const d = m[0] * m[3] - m[1] * m[2];
-  if (!d) return [0, 0, 0, 0, 0, 0];
-  const a = m[3] / d,
-    b = -m[1] / d,
-    c = -m[2] / d,
-    e = m[0] / d;
-  return [a, b, c, e, -(a * m[4] + c * m[5]), -(b * m[4] + e * m[5])];
-};
-export const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-/** A transform has x, y, rotation (of its x axis), skew (extra turn of its y axis), sx, sy. */
-export const toMatrix = t => {
-  const r = t.rotation,
-    q = t.rotation + t.skew;
-  return [Math.cos(r) * t.sx, Math.sin(r) * t.sx, -Math.sin(q) * t.sy, Math.cos(q) * t.sy, t.x, t.y];
-};
-/** The rotation the runtime reads back from a matrix: that of its x axis. */
-const turnOf = m => Math.atan2(m[1], m[0]);
-
 /** Some exporters wrote numbers and yes or no as texts; the runtime took those too. */
 export const num = (v, d) => {
   if (typeof v === 'string') v = v === 'NaN' ? NaN : Number(v) || 0;
@@ -73,7 +46,10 @@ const readColor = c => [
 ];
 export const PLAIN = Object.freeze([1, 1, 1, 1, 0, 0, 0, 0]);
 const DISPLAYS = ['image', 'armature', 'mesh', 'boundingbox', 'path'],
-  AREAS = ['rectangle', 'ellipse', 'polygon'];
+  AREAS = ['rectangle', 'ellipse', 'polygon'],
+  BONES = ['bone', 'surface'],
+  GAPS = ['length', 'fixed', 'percent'],
+  TURNS = ['tangent', 'chain', 'chainscale'];
 /** Kinds were written as words, in any case, or as numbers. What nobody knows is of the first kind. */
 const kindOf = (value, kinds) =>
   (typeof value === 'string' ? kinds.find(kind => kind === value.toLowerCase()) : kinds[num(value, 0)]) ?? kinds[0];
@@ -308,6 +284,18 @@ function saidBy(key, bone, slot) {
 }
 const ordersOf = actions => (actions ? saidBy({ actions }) : []);
 
+/** Lines of the list `timeline` by their number: whose they are, what they change, and how a key says it. */
+const LINES = {
+  11: ['bone', 'move', k => [num(k.x, 0), num(k.y, 0)]],
+  12: ['bone', 'turn', k => [num(k.x, 0) * RAD, num(k.y, 0) * RAD]],
+  13: ['bone', 'size', k => [num(k.x, 1), num(k.y, 1)]],
+  20: ['slot', 'show', k => [num(k.value, 0)]],
+  21: ['slot', 'color', k => readColor(k.value ?? k.color)],
+  23: ['slot', 'z', k => [num(k.value, 0)]],
+  24: ['slot', 'alpha', k => [num(k.value, 1)]],
+  60: ['bone', 'alpha', k => [num(k.value, 1)]]
+};
+
 function readClip(raw, armature, problems) {
   const clip = {
     name: raw.name,
@@ -319,13 +307,17 @@ function readClip(raw, armature, problems) {
     bones: new Map(),
     slots: new Map(),
     deforms: [],
+    bends: new Map(),
     order: null,
     events: [],
     ik: new Map()
   };
   const total = clip.duration,
     boneOf = new Map(armature.bones.map((b, i) => [b.name, i]));
-  const shifted = ['ffd', 'ik'].flatMap(k => raw[k] ?? []).filter(t => num(t.scale, 1) !== 1 || num(t.offset, 0) !== 0);
+  const more = raw.timeline ?? [],
+    shifted = [...['ffd', 'ik'].flatMap(k => raw[k] ?? []), ...more.filter(t => !LINES[t.type])].filter(
+      t => num(t.scale, 1) !== 1 || num(t.offset, 0) !== 0
+    );
   if (shifted.length)
     problems.push(
       say(
@@ -334,12 +326,10 @@ function readClip(raw, armature, problems) {
       )
     );
   // What one round of the clip holds is what every round shows.
-  const uneven = ['bone', 'slot']
-    .flatMap(k => raw[k] ?? [])
-    .filter(t => {
-      const pace = num(t.scale, 1) || 1;
-      return clip.playTimes > 1 ? pace !== 1 || num(t.offset, 0) : !clip.playTimes && !Number.isInteger(1 / pace);
-    });
+  const uneven = [...['bone', 'slot'].flatMap(k => raw[k] ?? []), ...more.filter(t => LINES[t.type])].filter(t => {
+    const pace = num(t.scale, 1) || 1;
+    return clip.playTimes > 1 ? pace !== 1 || num(t.offset, 0) : !clip.playTimes && !Number.isInteger(1 / pace);
+  });
   if (uneven.length)
     problems.push(
       say(
@@ -397,12 +387,43 @@ function readClip(raw, armature, problems) {
   }
   for (const d of raw.ffd ?? []) {
     const slot = armature.slots.findIndex(x => x.name === d.slot);
-    const keys = track(d.frame, k => ({ from: num(k.offset, 0), values: k.vertices ?? [] }), total);
+    const keys = track(d.frame, bentBy, total);
     if (slot >= 0 && keys) clip.deforms.push({ slot, display: d.name, skin: d.skin ?? '', keys });
   }
   for (const c of raw.ik ?? []) {
     const keys = track(c.frame, k => [num(k.weight, 1), yes(k.bendPositive, true) ? 1 : 0], total);
     if (keys) clip.ik.set(c.name, keys);
+  }
+  // From 5.6 on a clip can have lines of further kinds. They stand together in one list, each with a number for its kind.
+  for (const t of more) {
+    const bone = boneOf.get(t.name) ?? -1,
+      slot = armature.slots.findIndex(x => x.name === t.name),
+      [whose, field, read] = LINES[t.type] ?? [];
+    if (read) {
+      const [at, rows] = whose === 'bone' ? [bone, clip.bones] : [slot, clip.slots],
+        keys = at < 0 ? null : paced(track(t.frame, read, total), t, clip, field === 'turn' ? [0] : []);
+      if (!keys) continue;
+      if (field === 'show')
+        keys.forEach(k => Object.assign(k, { ease: null, v: [Math.min(armature.slots[at].last, k.v[0])] }));
+      if (!rows.has(at)) rows.set(at, {});
+      rows.get(at)[field] = keys;
+    } else if (t.type === 30) {
+      const keys = track(t.frame, k => [num(k.y, 1), num(k.x, 1) > 0 ? 1 : 0], total);
+      if (keys) clip.ik.set(t.name, keys);
+    } else if (t.type === 22) {
+      const keys = track(t.frame, bentBy, total);
+      if (slot >= 0 && keys) clip.deforms.push({ slot, display: t.name, skin: '', keys });
+    } else if (t.type === 50) {
+      const count = armature.bones[bone]?.grid?.points.length,
+        keys = count && track(t.frame, k => spread(bentBy(k), count / 2), total);
+      if (keys) clip.bends.set(bone, keys);
+    } else if (t.type >= 40 && t.type <= 42)
+      problems.push(
+        say(
+          `The clip ${raw.name} drives the clip ${t.name}, which was left out.`,
+          `动画 ${raw.name} 用时间轴带动另一个动画 ${t.name}，没有实现`
+        )
+      );
   }
   if (raw.zOrder?.frame?.length) clip.order = track(raw.zOrder.frame, k => k.zOrder ?? [], total);
   // What a clip says stands beside its figure, and on the keys of bones and slots. The runtime puts it all on one line.
@@ -422,6 +443,9 @@ function readClip(raw, armature, problems) {
   return clip;
 }
 
+/** What a key adds to the points of a mesh or a surface: numbers from one place in the list on. */
+const bentBy = key => ({ from: num(key.offset, 0), values: key.vertices ?? key.value ?? [] });
+
 /** Reads one `*_ske.json` of version 4 or later. `problems` collects what the data asks for and this reader leaves out. */
 export function readDragonBones(ske) {
   if (!ske || !Array.isArray(ske.armature))
@@ -438,7 +462,8 @@ export function readDragonBones(ske) {
       moves: yes(b.inheritTranslation, true),
       turns: yes(b.inheritRotation, true),
       scales: yes(b.inheritScale, true),
-      type: b.type
+      alpha: num(b.alpha, 1),
+      grid: kindOf(b.type, BONES) === 'surface' ? gridOf(b) : null
     }));
     // Parents first, otherwise in the file's order.
     const sorted = [],
@@ -456,13 +481,8 @@ export function readDragonBones(ske) {
     }
     for (const b of sorted) {
       b.parent = b.parentName ? sorted.findIndex(s => s.name === b.parentName) : -1;
-      if (b.type && b.type !== 'bone')
-        problems.push(
-          say(
-            `The bone ${b.name} is a ${b.type}. It moves as a plain bone.`,
-            `骨骼 ${b.name} 是“${b.type}”类型（曲面），按普通骨骼处理`
-          )
-        );
+      // The bone that a surface lies on, through any others between them.
+      if (b.grid) b.base = sorted[b.parent]?.grid ? sorted[b.parent].base : b.parent;
     }
     const slots = (a.slot ?? []).map(s => ({
       name: s.name,
@@ -470,6 +490,8 @@ export function readDragonBones(ske) {
       show: num(s.displayIndex, 0),
       blend: s.blendMode ?? 'normal',
       color: readColor(s.color),
+      alpha: num(s.alpha, 1),
+      z: num(s.zIndex, 0),
       orders: ordersOf(s.actions)
     }));
     const skins = (a.skin?.length ? a.skin : [{ name: '', slot: [] }]).map(sk => ({
@@ -494,13 +516,30 @@ export function readDragonBones(ske) {
         weight: num(k.weight, 1)
       };
     });
-    if (a.path?.length)
-      problems.push(
-        say(
-          `The path constraints ${a.path.map(p => p.name).join(', ')} were left out.`,
-          `路径约束 ${a.path.map(p => p.name).join('、')} 没有实现`
-        )
-      );
+    const paths = (a.path ?? []).flatMap(p => {
+      const slot = slots.findIndex(s => s.name === p.target),
+        list = skins.find(k => k.name === 'default')?.displays.get(p.target) ?? [],
+        path = list.find(d => d?.type === 'path' && d.name === (p.targetDisplay ?? p.target)),
+        laid = (p.bones ?? []).map(name => sorted.findIndex(b => b.name === name)).filter(i => i >= 0);
+      if (slot < 0 || !path || !laid.length) return [];
+      return {
+        name: p.name,
+        slot,
+        path,
+        bones: laid,
+        byShare: kindOf(p.positionMode, ['percent', 'fixed']) === 'percent',
+        gaps: kindOf(p.spacingMode, GAPS),
+        turn: kindOf(p.rotateMode, TURNS),
+        position: num(p.position, 0),
+        spacing: num(p.spacing, 0),
+        offset: num(p.rotateOffset, 0),
+        turns: num(p.rotateMix, 1),
+        moves: num(p.translateMix, 1)
+      };
+    });
+    // Each of them has its turn when the first bone that it moves has.
+    const first = c => (c.path ? c.bones[0] : c.root < 0 ? c.bone : c.root),
+      constraints = [...ik, ...paths].sort((x, y) => first(x) - first(y));
     const armature = {
       name: a.name,
       type: a.type,
@@ -509,6 +548,8 @@ export function readDragonBones(ske) {
       slots,
       skins,
       ik,
+      paths,
+      constraints,
       problems,
       aabb: a.aabb
     };
@@ -523,6 +564,14 @@ export function readDragonBones(ske) {
   return { name: ske.name, version: ske.version, armatures };
 }
 
+/** The grid of a surface, unless the file has too few points for it. */
+function gridOf(b) {
+  const across = num(b.segmentX, 0),
+    down = num(b.segmentY, 0),
+    points = b.vertices ?? [];
+  return across > 0 && down > 0 && points.length >= (across + 1) * (down + 1) * 2 ? { across, down, points } : null;
+}
+
 function readDisplay(d, bones, rawBones, problems) {
   if (!d) return null;
   const type = kindOf(d.type, DISPLAYS);
@@ -532,14 +581,14 @@ function readDisplay(d, bones, rawBones, problems) {
     out.pivot = d.pivot ? [num(d.pivot.x, 0), num(d.pivot.y, 0)] : [0.5, 0.5];
     if (d.pin) out.pin = [d.pin.x, d.pin.y];
   }
-  if (type === 'mesh') {
+  if (type === 'mesh' || type === 'path') {
     if (d.share) {
       out.share = d.share;
       return out;
     }
     out.vertices = d.vertices;
-    out.uvs = d.uvs;
-    out.triangles = d.triangles;
+    if (type === 'mesh') Object.assign(out, { uvs: d.uvs, triangles: d.triangles });
+    else Object.assign(out, { closed: yes(d.closed, false), even: yes(d.constantSpeed, false), lengths: d.lengths });
     if (d.weights?.length) {
       // weights: per vertex a count, then pairs of (bone index in the file's bone list, weight).
       const binds = new Map(),
@@ -557,6 +606,7 @@ function readDisplay(d, bones, rawBones, problems) {
           list.push({ ...binds.get(d.weights[i]), weight: d.weights[i + 1], pair: pair++ });
         out.influences.push(list);
       }
+      if (type === 'path') out.influences.forEach((list, i) => list.forEach(w => ([w.x, w.y] = localPoint(out, w, i))));
     }
   } else if (type === 'armature') out.orders = ordersOf(d.actions);
   else if (type === 'boundingbox') {
@@ -568,6 +618,15 @@ function readDisplay(d, bones, rawBones, problems) {
 }
 
 // ---- Posing -------------------------------------------------------------------------------------------------------
+
+/** Where a point of a mesh lies on one of the bones that pull it, with the numbers that a clip adds to the points. */
+export function localPoint(mesh, { pair, inverse }, i, offsets = null) {
+  const at = k => [
+    mesh.vertices[k * 2] + (offsets?.[k * 2] ?? 0),
+    mesh.vertices[k * 2 + 1] + (offsets?.[k * 2 + 1] ?? 0)
+  ];
+  return mesh.loose ? at(pair) : apply(inverse, ...apply(mesh.slotPose, ...at(i)));
+}
 
 /** The local transform of every bone at a frame, before parents and constraints. */
 export function localPose(armature, clip, frame, loop = clip?.playTimes === 0) {
@@ -589,23 +648,57 @@ export function localPose(armature, clip, frame, loop = clip?.playTimes === 0) {
   });
 }
 
-/** World matrices from local transforms: how a bone inherits, then the IK constraints in their order. */
-export function worldPose(armature, locals, weights = null) {
-  const { bones, ik } = armature;
+/**
+ * World matrices from local transforms: how a bone inherits, then the constraints in their order. `weights` are the
+ * strengths of the IK constraints, `bends` what the clip adds to the points of a surface, `shown` the display of each slot.
+ */
+export function worldPose(armature, locals, { weights = null, bends = null, shown = null } = {}) {
+  const { bones, constraints } = armature;
   const world = [],
-    turn = [];
+    turn = [],
+    sheets = sheetsOf(bones, bends);
+  /** How large a bone is, with the sign it was made with. */
+  const sizeOf = i => {
+    const m = world[i],
+      { sx, sy } = bones[i].bind;
+    return [
+      Math.hypot(m[0], m[1]) * (sx < 0 ? Math.sign(m[0]) : 1),
+      Math.hypot(m[2], m[3]) * (sy < 0 ? Math.sign(m[3]) : 1)
+    ];
+  };
   const place = i => {
     const b = bones[i],
       t = locals[i];
+    if (b.grid) {
+      world[i] = b.base < 0 ? sheets[i] : laidOn(world[b.base], sheets[i]);
+      turn[i] = turnOf(world[i]);
+      return;
+    }
     if (b.parent < 0) {
       world[i] = toMatrix(t);
       turn[i] = t.rotation;
       return;
     }
-    const p = world[b.parent];
+    const surface = bones[b.parent].grid ? bones[b.parent] : null,
+      p = under(world[b.parent], t.x, t.y);
+    if (surface && b.scales && surface.base >= 0) {
+      // On a surface it goes with the place it stands on, turns with the whole, and has the size of the bone below.
+      const [sx, sy] = sizeOf(surface.base),
+        [x, y] = apply(p, t.x, t.y);
+      world[i] = toMatrix({
+        ...t,
+        x,
+        y,
+        rotation: t.rotation + (b.turns ? turn[b.parent] : 0),
+        sx: t.sx * sx,
+        sy: t.sy * sy
+      });
+      turn[i] = turnOf(world[i]);
+      return;
+    }
     // What counts is where the x axis of the parent points: a negative width turns it round. A bone without width points nowhere.
-    const above = Math.abs(p[0]) + Math.abs(p[1]) > 1e-9 ? turnOf(p) : turn[b.parent];
-    if (b.scales) {
+    const above = !surface && Math.abs(p[0]) + Math.abs(p[1]) > 1e-9 ? turnOf(p) : turn[b.parent];
+    if (b.scales && !surface) {
       const own = b.turns ? t : { ...t, rotation: t.rotation - above };
       world[i] = multiply(p, toMatrix(own));
       if (!b.moves) world[i] = [...world[i].slice(0, 4), t.x, t.y];
@@ -624,13 +717,26 @@ export function worldPose(armature, locals, weights = null) {
     }
   };
   for (let i = 0; i < bones.length; i++) place(i);
-  for (const c of ik) {
-    if (c.bone < 0 || c.target < 0) continue;
-    const weight = weights?.get(c.name)?.[0] ?? c.weight;
-    const bend = weights?.has(c.name) ? !!weights.get(c.name)[1] : c.bend;
-    solve(armature, world, turn, { ...c, weight, bend });
+  for (const c of constraints) {
+    let solved;
+    if (c.path) {
+      // It works while the slot shows the path that it was made with.
+      if (shown && shown[c.slot] !== c.path) continue;
+      const home = armature.slots[c.slot].bone,
+        path = trail(c.path, pointsOf(c.path, world, home)),
+        m = world[home];
+      if (!path) continue;
+      follow(c, path, { bones, world, place, mirrored: m[0] * m[3] - m[1] * m[2] <= 0 });
+      for (const i of c.bones) turn[i] = turnOf(world[i]);
+      solved = new Set(c.bones);
+    } else {
+      if (c.bone < 0 || c.target < 0) continue;
+      const weight = weights?.get(c.name)?.[0] ?? c.weight;
+      const bend = weights?.has(c.name) ? !!weights.get(c.name)[1] : c.bend;
+      solve(armature, world, turn, { ...c, weight, bend });
+      solved = new Set([c.bone, c.root]);
+    }
     // Everything below the turned bones follows, the turned bones themselves stay as solved.
-    const solved = new Set([c.bone, c.root]);
     for (let i = 0; i < bones.length; i++) {
       let p = bones[i].parent;
       while (p >= 0 && !solved.has(p)) p = bones[p].parent;
@@ -690,24 +796,40 @@ function strengthAt(keys, frame) {
   return [0, 1];
 }
 
+/** What a clip adds to the points of each surface at a frame. */
+export const bendsAt = (clip, frame, loop = clip?.playTimes === 0) =>
+  clip?.bends.size ? new Map([...clip.bends].map(([i, keys]) => [i, sample(keys, frame, loop)])) : null;
+
 /** Bones, slots and draw order of one clip at one frame. */
 export function poseAt(armature, clip, frame, { loop = clip?.playTimes === 0, skin = 'default', displays = {} } = {}) {
   const locals = localPose(armature, clip, frame, loop);
   let weights = null;
   if (clip?.ik.size) weights = new Map([...clip.ik].map(([n, keys]) => [n, strengthAt(keys, frame)]));
-  const world = worldPose(armature, locals, weights);
+  const shows = armature.slots.map((s, i) => {
+    const show = clip?.slots.get(i)?.show,
+      list = displaysOf(armature, skin, s.name);
+    return Math.min(list.length - 1, displays[s.name] ?? (show ? sample(show, frame, loop)[0] : s.show));
+  });
+  const shown = armature.slots.map((s, i) => displaysOf(armature, skin, s.name)[shows[i]] ?? null),
+    world = worldPose(armature, locals, { weights, bends: bendsAt(clip, frame, loop), shown });
+  /** How much of a bone or a slot can be seen, with all that it hangs on. */
+  const seen = (rows, one, i) =>
+    one ? (rows?.get(i)?.alpha ? sample(rows.get(i).alpha, frame, loop)[0] : one.alpha) * boneSeen(one.parent) : 1;
+  const boneSeen = i => seen(clip?.bones, armature.bones[i], i);
   const slots = armature.slots.map((s, i) => {
-    const row = clip?.slots.get(i);
-    const list = displaysOf(armature, skin, s.name);
-    const show = Math.min(list.length - 1, displays[s.name] ?? (row?.show ? sample(row.show, frame, loop)[0] : s.show));
+    const row = clip?.slots.get(i),
+      color = row?.color ? sample(row.color, frame, loop) : s.color,
+      alpha = seen(clip?.slots, { alpha: s.alpha, parent: s.bone }, i),
+      display = shown[i];
     return {
       name: s.name,
       bone: s.bone,
-      show,
-      display: list[show] ?? null,
-      color: row?.color ? sample(row.color, frame, loop) : s.color,
+      show: shows[i],
+      display,
+      color: alpha === 1 ? color : [color[0] * alpha, ...color.slice(1)],
       blend: s.blend,
-      matrix: world[s.bone]
+      // On a surface a picture goes as one piece, with the place that it hangs by.
+      matrix: display && display.type !== 'mesh' ? under(world[s.bone], ...display.matrix.slice(4)) : world[s.bone]
     };
   });
   return { locals, world, slots, order: orderAt(armature, clip, frame) };
@@ -720,11 +842,23 @@ export const displaysOf = (armature, skin, slot) =>
 
 /** Slot indices from back to front. A key lists moved slots as pairs of slot index and places moved. */
 export function orderAt(armature, clip, frame) {
-  const plain = armature.slots.map((_, i) => i);
-  if (!clip?.order) return plain;
-  let i = clip.order.length - 1;
-  while (i > 0 && clip.order[i].f > frame) i--;
-  return orderOf(armature, clip.order[i].v);
+  let order = armature.slots.map((_, i) => i);
+  if (clip?.order) {
+    let i = clip.order.length - 1;
+    while (i > 0 && clip.order[i].f > frame) i--;
+    order = orderOf(armature, clip.order[i].v);
+  }
+  // A layer counts more than any place in the order.
+  const layers = armature.slots.map((s, i) => {
+    const z = clip?.slots.get(i)?.z;
+    return z ? sample(z, frame)[0] : s.z;
+  });
+  return layers.some(Boolean)
+    ? order
+        .map((slot, at) => [layers[slot] * 1000 + at, slot])
+        .sort((a, b) => a[0] - b[0])
+        .map(([, slot]) => slot)
+    : order;
 }
 export function orderOf(armature, pairs) {
   const count = armature.slots.length,
@@ -759,23 +893,20 @@ export const spread = (key, count) => {
 /** Mesh vertices in armature space. */
 export function meshPoints(mesh, world, slotMatrix, offsets) {
   const out = [];
-  const at = i => [
-    mesh.vertices[i * 2] + (offsets?.[i * 2] ?? 0),
-    mesh.vertices[i * 2 + 1] + (offsets?.[i * 2 + 1] ?? 0)
-  ];
   if (!mesh.influences) {
-    const m = multiply(slotMatrix, mesh.matrix);
-    for (let i = 0; i < mesh.vertices.length / 2; i++) out.push(...apply(m, ...at(i)));
+    // On a surface each point goes with its own place, and what the display says of itself does not count.
+    const m = slotMatrix.on ? null : multiply(slotMatrix, mesh.matrix);
+    for (let i = 0; i < mesh.vertices.length; i += 2) {
+      const [x, y] = [mesh.vertices[i] + (offsets?.[i] ?? 0), mesh.vertices[i + 1] + (offsets?.[i + 1] ?? 0)];
+      out.push(...apply(m ?? under(slotMatrix, x, y), x, y));
+    }
     return out;
   }
   for (let i = 0; i < mesh.influences.length; i++) {
     let x = 0,
       y = 0;
     for (const w of mesh.influences[i]) {
-      const q = apply(
-        world[w.bone],
-        ...(mesh.loose ? at(w.pair) : apply(w.inverse, ...apply(mesh.slotPose, ...at(i))))
-      );
+      const q = apply(world[w.bone], ...localPoint(mesh, w, i, offsets));
       x += q[0] * w.weight;
       y += q[1] * w.weight;
     }

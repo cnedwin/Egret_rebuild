@@ -12,29 +12,34 @@ import { createBonesRig } from '../../../../Wing/server/motionforge/lib/pose.mjs
 import {
   PLAIN,
   apply,
+  bendsAt,
   deformAt,
   displaysOf,
   invert,
   localPose,
   meshPoints,
   multiply,
-  orderOf,
+  orderAt,
   poseAt,
   readDragonBones,
+  sheetsOf,
   spread,
   toMatrix,
+  under,
   words,
   wrapAngle
 } from './eval.mjs';
-import { Channel, SUB, fitChannel } from './fit.mjs';
+import { Channel, SUB, fitChannel, fitPoints } from './fit.mjs';
 import { renewed } from './older.mjs';
 
 const say = (en, zh) => words.say(en, zh),
   listOf = names => names.join(', ');
-const DEG = 180 / Math.PI,
+const PLACE = [1, 0, 0, 1, 0, 0],
+  DEG = 180 / Math.PI,
   EPS = 1e-6;
 const FLASH = '.flash',
-  SIZE = '.size';
+  SIZE = '.size',
+  HOLD = '.hold';
 const round = (v, n = 4) => {
   const r = Math.round(v * 10 ** n) / 10 ** n;
   return Object.is(r, -0) ? 0 : r;
@@ -113,16 +118,18 @@ const isPlain = m =>
  */
 function planBones(part) {
   const { armature } = part,
-    { bones, ik, clips } = armature;
+    { bones, ik, paths, clips } = armature;
   const sized = bones.map(() => false);
   for (const clip of [null, ...clips])
     for (let f = 0; f <= (clip?.duration ?? 0); f++)
       poseAt(armature, clip, Math.min(f, (clip?.duration ?? 1) - 1e-3)).world.forEach(
         (m, i) => (sized[i] ||= !isPlain(m))
       );
+  // A surface stays where the bone below it is, for what hangs on it goes with its points and not with one place.
+  const onSurface = bones.map(b => !!bones[b.parent]?.grid);
   const split = bones.map(() => false);
-  bones.forEach(b => {
-    if (!b.scales && b.parent >= 0 && sized[b.parent]) split[b.parent] = true;
+  bones.forEach((b, i) => {
+    if (!b.grid && !b.scales && b.parent >= 0 && sized[b.parent] && !onSurface[i]) split[b.parent] = true;
   });
   // The part of a bone without its size hangs on the same part of its parent.
   for (let again = true; again; ) {
@@ -131,13 +138,17 @@ function planBones(part) {
       if (split[i] && b.parent >= 0 && sized[b.parent] && !split[b.parent]) split[b.parent] = again = true;
     });
   }
-  const solved = new Set(ik.flatMap(c => [c.bone, c.root]).filter(i => i >= 0));
+  const solved = new Set([...ik.flatMap(c => [c.bone, c.root]), ...paths.flatMap(c => c.bones)].filter(i => i >= 0));
   const nodes = [],
     full = [],
     bare = [];
   bones.forEach((b, i) => {
-    const up = b.parent < 0 ? null : b.scales ? full[b.parent] : (bare[b.parent] ?? full[b.parent]);
+    const up = b.parent < 0 ? null : b.scales || b.grid ? full[b.parent] : (bare[b.parent] ?? full[b.parent]);
     const add = node => nodes.push({ part, bone: i, length: b.length, ...node }) - 1;
+    if (b.grid) {
+      full[i] = add({ name: part.prefix + b.name, up, kind: 'bent', authored: false });
+      return;
+    }
     if (split[i]) {
       bare[i] = add({
         name: part.prefix + b.name,
@@ -153,17 +164,37 @@ function planBones(part) {
       b.turns &&
       b.moves &&
       !solved.has(i) &&
+      !onSurface[i] &&
       (b.scales || b.parent < 0 || !sized[b.parent]) &&
       !(b.parent < 0 && part.parent);
     full[i] = add({ name: part.prefix + b.name, up, kind: 'full', authored });
   });
-  Object.assign(part, { nodes, full, bare, sized, split, solved });
+  // An armature nested in a slot on a surface goes as one piece, with the place that it hangs by.
+  for (const child of part.children) {
+    const slot = armature.slots[child.parent.slot];
+    if (bones[slot.bone]?.grid)
+      child.hold =
+        nodes.push({
+          part,
+          bone: slot.bone,
+          length: 0,
+          name: child.prefix.slice(0, -1) + HOLD,
+          up: full[slot.bone],
+          kind: 'held',
+          spot: child.parent.matrix.slice(4),
+          authored: false
+        }) - 1;
+  }
+  Object.assign(part, { nodes, full, bare, sized, split, solved, onSurface });
 }
 
 /** The world matrix of every node of a part, relative to where the part hangs. */
 function nodeWorlds(part, world) {
   return part.nodes.map(n => {
-    const m = world[n.bone];
+    const m = world[n.bone],
+      { base } = part.armature.bones[n.bone];
+    if (n.kind === 'bent') return base < 0 ? PLACE : world[base];
+    if (n.kind === 'held') return under(m, ...n.spot);
     if (n.kind !== 'bare') return m;
     const r = Math.atan2(m[1], m[0]) + (part.signs[n.bone][0] < 0 ? Math.PI : 0);
     return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), m[4], m[5]];
@@ -193,7 +224,8 @@ function nodeLocals(part, clip, frame) {
     worlds = nodeWorlds(part, pose.world);
   return part.nodes.map((n, i) => {
     if (n.authored) return authoredLocal(pose.locals[n.bone]);
-    const sign = n.kind === 'bare' ? [1, 1] : part.signs[n.bone];
+    if (n.kind === 'bent' && n.up !== null) return [0, 0, 0, 0, 1, 1];
+    const sign = n.kind === 'full' || n.kind === 'size' ? part.signs[n.bone] : [1, 1];
     if (n.up === null) return takeApart(part.parent ? multiply(part.parent.matrix, worlds[i]) : worlds[i], sign);
     const up = worlds[n.up];
     // At the instant a parent is squeezed flat nothing can be said about its child.
@@ -213,8 +245,21 @@ function measureReach(ctx, part) {
       const pose = poseAt(armature, clip, f + 1e-3),
         worlds = nodeWorlds(part, pose.world),
         own = part.nodes.map((_, i) => [[worlds[i][4], worlds[i][5]]]);
+      for (const child of part.children.filter(c => c.hold !== undefined)) {
+        const across = Math.max(...child.reach);
+        for (const side of [-across, across])
+          own[child.hold].push(apply(multiply(worlds[child.hold], child.parent.matrix), side, side));
+      }
       for (const [i, s] of at) {
         const node = part.full[s.slot.bone];
+        if (armature.bones[s.slot.bone].grid) {
+          for (const d of displaysOf(armature, 'default', s.slot.name)) {
+            const points = d && bentPoints(part, d, ctx.regions.get(d.path), s.slot.bone, sheetsOf(armature.bones));
+            for (let k = 0; k < (points?.length ?? 0); k += 2)
+              own[node].push(apply(worlds[node], points[k], points[k + 1]));
+          }
+          continue;
+        }
         for (const d of displaysOf(armature, 'default', s.slot.name)) {
           if (d?.type === 'mesh' && d.vertices && !d.influences)
             for (let k = 0; k < d.vertices.length; k += 2)
@@ -299,7 +344,8 @@ const mixColors = (outer, inner) => {
 
 /** Slots of all parts from back to front, the nested ones where their slot is. */
 function planSlots(part, out = []) {
-  part.armature.slots.forEach((slot, at) => {
+  orderAt(part.armature, null, 0).forEach(at => {
+    const slot = part.armature.slots[at];
     out.push({ part, at, slot, name: part.prefix + slot.name });
     part.children.filter(c => c.parent.slot === at).forEach(c => planSlots(c, out));
   });
@@ -340,7 +386,40 @@ function nameDisplays(part, regions, note) {
 /** The point in pixels that a picture hangs by, from the corner of its frame. */
 const pinOf = ({ pin, pivot }, frame) => pin ?? [pivot[0] * frame.width, pivot[1] * frame.height];
 
-function attachmentOf(part, display, regions, regionName, slotNode, note) {
+/** The corners of the whole picture that a display shows, clockwise from the upper left one, before its slot moves it. */
+function cornersOf(display, { originalWidth: width, originalHeight: height, frame }) {
+  const pin = pinOf(display, frame),
+    [x, y] = [-pin[0] - frame.x, -pin[1] - frame.y];
+  return [
+    [x, y],
+    [x + width, y],
+    [x + width, y + height],
+    [x, y + height]
+  ].map(p => apply(display.matrix, ...p));
+}
+/**
+ * The points of a picture on a surface, y down, as they lie on the bone below: a mesh goes point by point, a plain
+ * picture as one piece. `null` for what is neither, or goes with bones of its own.
+ */
+function bentPoints(part, display, region, bone, sheets, offsets = null) {
+  if (display.type === 'mesh' && !display.influences && display.vertices)
+    return meshPoints(display, null, sheets[bone], offsets);
+  if (display.type !== 'image' || !region) return null;
+  const matrix = under(sheets[bone], ...display.matrix.slice(4));
+  return cornersOf(display, region).flatMap(p => apply(matrix, ...p));
+}
+const pictureMesh = (path, corners, width, height) => ({
+  type: 'mesh',
+  path,
+  uvs: [0, 0, 1, 0, 1, 1, 0, 1],
+  triangles: [0, 1, 2, 2, 3, 0],
+  vertices: corners.flatMap(p => [round(p[0]), round(-p[1])]),
+  hull: 4,
+  width,
+  height
+});
+
+function attachmentOf(part, display, regions, regionName, slot, note) {
   const region = regions.get(display.path);
   if (!region) {
     note(
@@ -354,31 +433,25 @@ function attachmentOf(part, display, regions, regionName, slotNode, note) {
   }
   // `frame` is the box the old pivots count from; the picture may reach beyond it.
   const { originalWidth: width, originalHeight: height, frame } = region,
-    D = display.matrix;
+    D = display.matrix,
+    bent = part.armature.bones[slot.bone].grid
+      ? bentPoints(part, display, region, slot.bone, sheetsOf(part.armature.bones))
+      : null;
+  if (display.type === 'image' && bent)
+    return pictureMesh(
+      regionName,
+      [0, 2, 4, 6].map(k => bent.slice(k, k + 2)),
+      width,
+      height
+    );
   if (display.type === 'image') {
     const t = { r: Math.atan2(D[1], D[0]), q: Math.atan2(-D[2], D[3]) },
       flipped = D[0] * D[3] - D[1] * D[2] < 0;
     const pin = pinOf(display, frame),
       box = [-pin[0] - frame.x, -pin[1] - frame.y];
     // A slanted picture is no rectangle any more: four corners say it exactly.
-    if (Math.abs(wrapAngle(t.q - t.r)) > 1e-6 && Math.abs(Math.abs(wrapAngle(t.q - t.r)) - Math.PI) > 1e-6) {
-      const corners = [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [0, 1]
-      ].map(([u, v]) => apply(D, box[0] + u * width, box[1] + v * height));
-      return {
-        type: 'mesh',
-        path: regionName,
-        uvs: [0, 0, 1, 0, 1, 1, 0, 1],
-        triangles: [0, 1, 2, 2, 3, 0],
-        vertices: corners.flatMap(p => [round(p[0]), round(-p[1])]),
-        hull: 4,
-        width,
-        height
-      };
-    }
+    if (Math.abs(wrapAngle(t.q - t.r)) > 1e-6 && Math.abs(Math.abs(wrapAngle(t.q - t.r)) - Math.PI) > 1e-6)
+      return pictureMesh(regionName, cornersOf(display, region), width, height);
     const middle = apply(D, box[0] + width / 2, box[1] + height / 2);
     const out = {
       type: 'region',
@@ -412,7 +485,7 @@ function attachmentOf(part, display, regions, regionName, slotNode, note) {
     count = mesh.influences?.length ?? mesh.vertices.length / 2;
   for (let i = 0; i < count; i++) {
     if (!mesh.influences) {
-      const p = apply(D, ...at(i));
+      const p = bent ? bent.slice(i * 2, i * 2 + 2) : apply(D, ...at(i));
       out.vertices.push(round(p[0]), round(-p[1]));
       continue;
     }
@@ -507,6 +580,75 @@ function fillGaps(c) {
     if (c.before[k] !== c.before[k]) c.before[k] = k < c.frames ? c.at[k * SUB] : c.at[last - 1];
 }
 
+/** A key of a bent mesh as the file has it: only the numbers from the first to the last that is not 0. */
+function deformKey({ f, values, curve }, time) {
+  const all = values.map(v => round(v, 3)),
+    key = { time: time(f) },
+    from = all.findIndex(v => v);
+  if (from >= 0) {
+    let to = all.length;
+    while (!all[to - 1]) to--;
+    if (from) key.offset = from;
+    key.vertices = all.slice(from, to);
+  }
+  if (curve)
+    key.curve =
+      typeof curve === 'string' ? curve : [time(curve[0]), round(curve[1], 5), time(curve[2]), round(curve[3], 5)];
+  return key;
+}
+
+/** Works a clip that bends a surface into the points of the pictures on it. */
+function bakeSurfaces(ctx, part, clip, { time, put }) {
+  const { armature } = part,
+    { bones } = armature,
+    frames = clip.duration;
+  armature.slots.forEach((slot, at) => {
+    if (!bones[slot.bone]?.grid) return;
+    // The surfaces below the picture, one on the other, with the keys that each has.
+    const below = [];
+    for (let i = slot.bone; bones[i]?.grid; i = bones[i].parent) below.push(clip.bends.get(i) ?? []);
+    for (const skin of armature.skins)
+      (skin.displays.get(slot.name) ?? []).forEach((d, i, list) => {
+        const name = part.names[at][i],
+          display = d && resolveShare(d, list),
+          region = display && ctx.regions.get(display.path);
+        if (!name || !region) return;
+        const own = clip.deforms.find(
+            x => x.slot === at && x.display === display.name && (x.skin || 'default') === skin.name
+          ),
+          rows = own ? [...below, own.keys] : below;
+        const pointsAt = f =>
+            bentPoints(
+              part,
+              display,
+              region,
+              slot.bone,
+              sheetsOf(bones, bendsAt(clip, f)),
+              own && deformAt(clip, at, display.name, f, display.vertices.length / 2)
+            ),
+          rest = bentPoints(part, display, region, slot.bone, sheetsOf(bones));
+        if (!rest || !rows.some(keys => keys.length)) return;
+        const channels = gather(
+          frames,
+          rest.length,
+          f => pointsAt(f).map((v, k) => (k % 2 ? rest[k] - v : v - rest[k])),
+          {
+            ends: clip.playTimes !== 0
+          }
+        );
+        if (channels.every(c => c.spread(0) < 1e-3)) return;
+        const keys = rows.flat(),
+          hints = new Map(keys.map(k => [k.f, handles(k.ease)]).filter(([, h]) => h));
+        put(
+          skin.name,
+          at,
+          name,
+          fitPoints(channels, ctx.tolerance, { anchors: keys.map(k => k.f), hints }).map(k => deformKey(k, time))
+        );
+      });
+  });
+}
+
 function convertClip(ctx, part, clip) {
   const { note, tolerance, duration: seconds } = ctx,
     frames = clip.duration,
@@ -546,7 +688,9 @@ function convertClip(ctx, part, clip) {
       const tol = c < 2 ? tolerance : size ? tolerance / part.reach[n] : (tolerance / part.reach[n]) * DEG;
       if (channel.spread(rest) <= tol * 0.1) continue;
       const anchors =
-        node.authored || node.kind !== 'full' || !part.solved.has(node.bone) ? anchorsOf(part, clip, node, c) : null;
+        node.authored || (node.kind !== 'held' && !part.solved.has(node.bone) && !part.onSurface[node.bone])
+          ? anchorsOf(part, clip, node, c)
+          : null;
       const base = size ? 0 : -rest,
         scale = size ? 1 / (rest || 1) : 1,
         digits = size ? 5 : 4;
@@ -642,6 +786,16 @@ function convertClip(ctx, part, clip) {
     if (Object.keys(row).length) slots[s.name] = row;
   }
 
+  // Pictures on a surface, which bend with it.
+  const put = (skin, at, name, track) => {
+    const slot = part.prefix + part.armature.slots[at].name,
+      rows = (attachments[skin] ??= {});
+    (rows[slot] ??= {})[name] = { deform: track };
+    if (ctx.slots.find(s => s.part === part && s.at === at)?.flash)
+      (rows[slot + FLASH] ??= {})[name] = { deform: track };
+  };
+  bakeSurfaces(ctx, part, clip, { time, put });
+
   // Meshes that are bent by hand.
   for (const d of clip.deforms) {
     const slot = part.armature.slots[d.slot],
@@ -662,16 +816,17 @@ function convertClip(ctx, part, clip) {
       size = mesh.vertices.length / 2,
       name = part.names[d.slot][index];
     if (name === null) continue; // the sheet lacks its picture
+    if (part.armature.bones[slot.bone]?.grid && !mesh.influences) continue; // done with its surface
     const vectors = d.keys.map(k => spread(k.v, size));
     if (vectors.every(v => v.every(x => !x))) continue;
     const keys = [];
     d.keys.forEach((k, i) => {
       const next = vectors[i + 1] ?? (clip.playTimes === 0 && k.n > 0 && k.ease ? vectors[0] : null);
       const change = next ? Math.max(...next.map((v, j) => Math.abs(v - vectors[i][j]))) : 0;
-      const put = (f, share, more) =>
+      const key = (f, share, more) =>
         keys.push({ f, values: share ? vectors[i].map((v, j) => v + (next[j] - v) * share) : vectors[i], ...more });
-      if (!next || !change || !k.n) return put(k.f, 0, k.n && next && !k.ease ? { curve: 'stepped' } : {});
-      if (!k.ease) return put(k.f, 0, { curve: 'stepped' });
+      if (!next || !change || !k.n) return key(k.f, 0, k.n && next && !k.ease ? { curve: 'stepped' } : {});
+      if (!k.ease) return key(k.f, 0, { curve: 'stepped' });
       const [ease] = gather(k.n, 1, f => [k.ease.at(Math.min(1, f / k.n))]);
       const hint = handles(k.ease),
         part2 = fitChannel(ease, Math.min(0.5, tolerance / change), {
@@ -686,52 +841,33 @@ function convertClip(ctx, part, clip) {
           Array.isArray(q.curve) && Math.abs(span) > 1e-9
             ? { curve: [k.f + q.curve[0], (q.curve[1] - q.v) / span, k.f + q.curve[2], (q.curve[3] - q.v) / span] }
             : {};
-        put(k.f + q.f, q.v, curve);
+        key(k.f + q.f, q.v, curve);
       });
     });
     if (keys.at(-1).f < frames && clip.playTimes === 0) keys.push({ f: frames, values: keys.at(-1).values });
-    const track = keys.map(k => {
-      const values = offsetsOf(mesh, k.values).map(v => round(v, 3)),
-        key = { time: time(k.f) };
-      let from = values.findIndex(v => v),
-        to = values.length;
-      if (from >= 0) {
-        while (!values[to - 1]) to--;
-        if (from) key.offset = from;
-        key.vertices = values.slice(from, to);
-      }
-      if (k.curve)
-        key.curve =
-          typeof k.curve === 'string'
-            ? k.curve
-            : [
-                round(seconds(clip, k.curve[0]), 6),
-                round(k.curve[1], 5),
-                round(seconds(clip, k.curve[2]), 6),
-                round(k.curve[3], 5)
-              ];
-      return key;
-    });
-    const target = ((attachments[skin.name] ??= {})[part.prefix + slot.name] ??= {});
-    target[name] = { deform: track };
-    if (ctx.slots.find(s => s.part === part && s.at === d.slot)?.flash)
-      (attachments[skin.name][part.prefix + slot.name + FLASH] ??= {})[name] = { deform: track };
+    put(
+      skin.name,
+      d.slot,
+      name,
+      keys.map(k => deformKey({ ...k, values: offsetsOf(mesh, k.values) }, time))
+    );
   }
 
   if (Object.keys(slots).length) out.slots = slots;
   if (Object.keys(bones).length) out.bones = bones;
   if (Object.keys(attachments).length) out.attachments = attachments;
-  if (clip.order) {
+  const turns = [...(clip.order ?? []), ...[...clip.slots.values()].flatMap(row => row.z ?? [])].map(k => k.f);
+  if (turns.length) {
     const at = new Map(ctx.list.map((s, i) => [s, i])),
       keys = [];
-    for (const k of clip.order) {
+    for (const f of [...new Set(turns)].sort((a, b) => a - b)) {
       const wanted = [];
-      for (const i of orderOf(part.armature, k.v)) wanted.push(...ctx.groups.get(part)[i]);
+      for (const i of orderAt(part.armature, clip, f)) wanted.push(...ctx.groups.get(part)[i]);
       // Slots of outer parts keep their places around this part's block.
       const block = ctx.groups.get(part).flat(),
         start = Math.min(...block.map(n => ctx.list.indexOf(n)));
       const offsets = wanted.map((name, i) => ({ slot: name, offset: start + i - at.get(name) })).filter(x => x.offset);
-      keys.push({ time: time(k.f), ...(offsets.length ? { offsets } : {}) });
+      keys.push({ time: time(f), ...(offsets.length ? { offsets } : {}) });
     }
     out.drawOrder = keys;
   }
@@ -902,8 +1038,12 @@ function colorAnchors(s, part, clip) {
   const frames = new Set();
   // A nested slot takes the colour of every slot around it.
   for (let p = s.part, at = s.at; p; at = p.parent?.slot, p = p.parent?.part) {
-    if (p === part) for (const k of clip.slots.get(at)?.color ?? []) frames.add(k.f);
-    if (p === part) break;
+    if (p !== part) continue;
+    const row = clip.slots.get(at);
+    for (const k of [...(row?.color ?? []), ...(row?.alpha ?? [])]) frames.add(k.f);
+    for (let i = p.armature.slots[at].bone; i >= 0; i = p.armature.bones[i].parent)
+      for (const k of clip.bones.get(i)?.alpha ?? []) frames.add(k.f);
+    break;
   }
   return [...frames].filter(Number.isInteger);
 }
@@ -959,15 +1099,23 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
     part.signs = part.armature.bones.map(b => [b.bind.sx < 0 ? -1 : 1, b.bind.sy < 0 ? -1 : 1]);
     planBones(part);
     nameDisplays(part, regions, note);
+    // Egret Bones has one bone that hangs on nothing. Where the old skeleton had several, one more holds them all.
+    if (!part.parent && part.nodes.filter(n => n.up === null).length > 1) {
+      let name = 'root';
+      while (part.nodes.some(n => n.name === name)) name += '.0';
+      bones.push({ name });
+    }
+    const trunk = bones[0]?.name ?? null;
     part.base = bones.length;
     // A size of nothing could not be multiplied back: then the pose it was drawn in has to do.
     part.start = startOf(part);
     if (part.start && nodeLocals(part, part.start, 1e-7).some(v => Math.abs(v[4]) < 1e-3 || Math.abs(v[5]) < 1e-3))
       part.start = null;
-    part.rest = nodeLocals(part, part.start, part.start ? 1e-7 : 0);
-    const hang = part.parent
-      ? part.parent.part.nodes[part.parent.part.full[part.parent.part.armature.slots[part.parent.slot].bone]].name
-      : null;
+    part.rest = nodeLocals(part, part.start, part.start ? 1e-7 : 0).map(row =>
+      row.map((v, c) => (v === v ? v : c > 3 ? 1 : 0))
+    );
+    const outer = part.parent?.part,
+      hang = outer ? outer.nodes[part.hold ?? outer.full[outer.armature.slots[part.parent.slot].bone]].name : trunk;
     part.nodes.forEach((n, i) => {
       const bone = { name: n.name },
         up = n.up === null ? hang : part.nodes[n.up].name,
@@ -988,13 +1136,46 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
           `骨骼 ${part.split.flatMap((s, i) => (s ? [part.armature.bones[i].name] : [])).join('、')} 拆成了两根：原名的管位置和转动，加 ${SIZE} 的管大小（旧数据里有子骨骼不跟着变大小）`
         )
       );
-    const baked = [...part.solved].map(i => part.armature.bones[i].name);
+    const { ik, paths, bones: old } = part.armature,
+      namesOf = list => [...new Set(list)].filter(i => i >= 0).map(i => old[i].name),
+      baked = namesOf(ik.flatMap(c => [c.bone, c.root]));
     if (baked.length)
       note(
         'near',
         say(
           `The IK constraints ${listOf(part.armature.ik.map(c => c.name))} are worked into the keys of ${listOf(baked)}. They play the same, but a limb does not follow by itself when its end is moved in the editor.`,
           `IK 约束 ${part.armature.ik.map(c => c.name).join('、')} 已经算进骨骼 ${baked.join('、')} 的关键帧：播放一样，但在编辑器里改了髋部或脚的目标点，腿不会自动跟着算`
+        )
+      );
+    if (paths.length)
+      note(
+        'near',
+        say(
+          `The path constraints ${listOf(paths.map(c => c.name))} are worked into the keys of ${listOf(namesOf(paths.flatMap(c => c.bones)))}. They play the same, but these bones do not follow by themselves when the path is changed in the editor.`,
+          `路径约束 ${paths.map(c => c.name).join('、')} 已经算进骨骼 ${namesOf(paths.flatMap(c => c.bones)).join('、')} 的关键帧：播放一样，但在编辑器里改了路径，这些骨骼不会自动跟着算`
+        )
+      );
+    // What the old player could not work out was never seen; it comes out as it was drawn.
+    const lost = paths
+      .filter(
+        c => (c.path.closed && c.path.even) || !c.path.influences || (c.turn === 'chainscale' && c.gaps === 'percent')
+      )
+      .map(c => c.name);
+    if (lost.length)
+      note(
+        'near',
+        say(
+          `The runtime of Egret 5 lost the bones on the path of ${listOf(lost)}, for it reads only half of a path whose points no bone pulls, cannot close one with an even pace, and stretches a chain with gaps in percent beyond all bounds. Here they go along the whole path.`,
+          `路径约束 ${lost.join('、')} 在白鹭 5 的播放器里会算丢骨骼：没有绑定骨骼的路径它只读一半的点，匀速的闭合路径它接不上口，间距按百分比的缩放链它会拉到无限远。这里按整条路径算`
+        )
+      );
+    const sheets = old.filter(b => b.grid).map(b => b.name);
+    if (sheets.length)
+      note(
+        'near',
+        say(
+          `The surfaces ${listOf(sheets)} are worked into what lies on them: pictures became meshes that bend with keys, bones have keys of their own. It plays the same; in the editor each of them is bent by itself, for there is no surface any more.`,
+          `曲面 ${sheets.join('、')} 已经算进挂在上面的东西：图片变成带变形关键帧的网格，骨骼有了自己的关键帧。播放一样；编辑器里没有曲面了，要改就逐个改这些网格`
         )
       );
     const alone = part.armature.bones.filter(b => !b.moves).map(b => b.name);
@@ -1069,7 +1250,7 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
       );
   }
   ctx.regions = regions;
-  for (const part of parts) measureReach(ctx, part);
+  for (const part of [...parts].reverse()) measureReach(ctx, part);
   if (
     !flash &&
     slots.some(s =>
@@ -1122,7 +1303,7 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
         const display = resolveShare(d, lists),
           key = s.part.names[s.at][i];
         if (key === null) return;
-        const made = attachmentOf(s.part, display, regions, display.path, s, note);
+        const made = attachmentOf(s.part, display, regions, display.path, s.slot, note);
         if (!made) return;
         if (made.path === key) delete made.path;
         (attachments[s.name] ??= {})[key] = made;
@@ -1312,17 +1493,24 @@ const isArea = display => display?.type === 'boundingbox';
 /** The areas that can be hit, by skin, slot and display, each as it lies on the bone of its slot, y down. */
 function hitsOf(ctx) {
   const hits = {},
-    where = new Set();
+    where = new Set(),
+    stiff = new Set();
   for (const part of ctx.parts)
     for (const skin of part.armature.skins)
       for (const [slot, list] of skin.displays)
         list.forEach((d, i) => {
-          if (!isArea(d) || !part.armature.slots.some(s => s.name === slot)) return;
+          const { bone } = part.armature.slots.find(s => s.name === slot) ?? {};
+          if (!isArea(d) || bone === undefined) return;
           where.add(part.prefix + slot);
+          const { grid } = part.armature.bones[bone],
+            matrix = grid
+              ? multiply(under(sheetsOf(part.armature.bones)[bone], ...d.matrix.slice(4)), d.matrix)
+              : d.matrix;
+          if (grid) stiff.add(part.prefix + slot);
           ((hits[skin.name] ??= {})[part.prefix + slot] ??= {})[i] = {
             type: d.shape,
-            ...(d.matrix.some((v, k) => Math.abs(v - PLACE[k]) > 1e-9)
-              ? { matrix: d.matrix.map((v, k) => round(v, k > 3 ? 4 : 6)) }
+            ...(matrix.some((v, k) => Math.abs(v - PLACE[k]) > 1e-9)
+              ? { matrix: matrix.map((v, k) => round(v, k > 3 ? 4 : 6)) }
               : {}),
             ...(d.vertices ? { vertices: d.vertices.map(v => round(v)) } : { width: d.width, height: d.height })
           };
@@ -1335,9 +1523,16 @@ function hitsOf(ctx) {
       `插槽 ${[...where].join('、')} 里有碰撞框：actor.containsPoint(x, y) 和 actor.intersectsSegment(x1, y1, x2, y2) 会给出碰到的插槽，坐标从角色原点算起。框总是跟着骨骼走；白鹭 5 要先对这个插槽调用 invalidUpdate() 才会跟上。Wing 的编辑器里看不到它们`
     )
   );
+  if (stiff.size)
+    ctx.note(
+      'near',
+      say(
+        `The areas to be hit in the slots ${listOf([...stiff])} lie on a surface. They go with the bone below it and do not bend.`,
+        `插槽 ${[...stiff].join('、')} 的碰撞框挂在曲面上：它们跟着曲面所在的骨骼走，不随曲面弯曲`
+      )
+    );
   return { hits };
 }
-const PLACE = [1, 0, 0, 1, 0, 0];
 /** Whether a slot of the result stands inside slot `at` of a part, or is it. */
 function covers(s, part, at) {
   for (let p = s.part, k = s.at; p; k = p.parent?.slot, p = p.parent?.part) if (p === part) return k === at;
@@ -1361,6 +1556,7 @@ export function compare(result, rig, { perFrame = 4 } = {}) {
         const byName = new Map(now.bones.map(b => [b.name, b]));
         const worlds = old.world.map(m => multiply(hang, m));
         part.armature.bones.forEach((b, i) => {
+          if (b.grid) return;
           const n = byName.get(part.nodes[part.full[i]].name),
             m = worlds[i],
             far = Math.max(b.length, 20);
@@ -1380,18 +1576,19 @@ export function compare(result, rig, { perFrame = 4 } = {}) {
               ];
           }
         });
+        const sheets = sheetsOf(part.armature.bones, bendsAt(clip, frame));
         for (const [i, s] of old.slots.entries()) {
-          if (s.display?.type !== 'mesh') continue;
+          if (s.display?.type !== 'mesh' && !(s.display && sheets[s.bone])) continue;
           const lists = displaysOf(part.armature, 'default', s.name),
             mesh = resolveShare(s.display, lists),
             draw = now.draws.find(d => d.slot === part.prefix + s.name);
           if (!draw) continue;
-          const points = meshPoints(
-            mesh,
-            worlds,
-            worlds[s.bone],
-            deformAt(clip, i, mesh.name, frame, mesh.vertices.length / 2)
-          );
+          const offsets = mesh.vertices && deformAt(clip, i, mesh.name, frame, mesh.vertices.length / 2),
+            { base } = part.armature.bones[s.bone],
+            flat = sheets[s.bone] && bentPoints(part, mesh, result.ctx.regions.get(mesh.path), s.bone, sheets, offsets),
+            points = flat
+              ? flat.flatMap((x, k) => (k % 2 ? [] : apply(base < 0 ? hang : worlds[base], x, flat[k + 1])))
+              : meshPoints(mesh, worlds, worlds[s.bone], offsets);
           for (let j = 0; j < points.length; j += 2)
             row.mesh = Math.max(
               row.mesh,
@@ -1407,8 +1604,9 @@ export function compare(result, rig, { perFrame = 4 } = {}) {
 function hangOf(part) {
   if (!part.parent) return [1, 0, 0, 1, 0, 0];
   const outer = part.parent.part,
-    world = restPose(outer).world[outer.armature.slots[part.parent.slot].bone];
-  return multiply(multiply(hangOf(outer), world), part.parent.matrix);
+    world = restPose(outer).world[outer.armature.slots[part.parent.slot].bone],
+    { matrix } = part.parent;
+  return multiply(multiply(hangOf(outer), under(world, ...matrix.slice(4))), matrix);
 }
 
 // ---- Files --------------------------------------------------------------------------------------------------------

@@ -206,3 +206,125 @@ export function fitChannel(channel, tolerance, { anchors = null, hints = null } 
   keys.push({ f: channel.frames, v: channel.at[last] });
   return keys;
 }
+
+/**
+ * Keys `{ f, values, curve }` for numbers that change together, as the points of a mesh do: from key to key one number
+ * runs from 0 to 1 for all of them. `channels` are x and y of the points in turn. A stretch goes on as long as the points
+ * keep to straight ways and to one pace. `anchors` are the frames at which the old clip had keys, `hints` their curves.
+ */
+export function fitPoints(channels, tolerance, { anchors = [], hints = null } = {}) {
+  const { frames } = channels[0],
+    keys = [],
+    at = u => channels.map(c => c.at[u]),
+    end = u => channels.map(c => c.end(u)),
+    far = (p, q) => {
+      let most = 0;
+      for (let i = 0; i < p.length; i += 2) most = Math.max(most, Math.hypot(p[i] - q[i], p[i + 1] - q[i + 1]));
+      return most;
+    },
+    jumps = new Set();
+  for (let k = 1; k <= frames; k++) if (far(at(k * SUB), end(k * SUB)) > tolerance * 0.1) jumps.add(k * SUB);
+  /** How far along the points are at every step between two, or null where they do not go straight. */
+  function way(from, to) {
+    const p = at(from),
+      q = end(to),
+      total = p.reduce((sum, v, i) => sum + (q[i] - v) ** 2, 0),
+      shares = [0];
+    let off = 0;
+    for (let u = from + 1; u < to; u++) {
+      if (jumps.has(u)) return null;
+      const now = at(u),
+        share = total ? now.reduce((sum, v, i) => sum + (v - p[i]) * (q[i] - p[i]), 0) / total : 0,
+        straight = p.map((v, i) => v + (q[i] - v) * share);
+      off = Math.max(off, far(now, straight));
+      if (off > tolerance / 2) return null;
+      shares.push(share);
+    }
+    return { p, q, shares: [...shares, 1], move: far(p, q), left: tolerance - off };
+  }
+  /** Within a frame: a key at every step that a line in time does not reach. */
+  function steps(from, to) {
+    while (from < to) {
+      const p = at(from);
+      let next = to;
+      for (; next > from + 1; next--) {
+        const q = end(next);
+        let good = true;
+        for (let u = from + 1; u < next && good; u++)
+          good =
+            far(
+              at(u),
+              p.map((v, i) => v + ((q[i] - v) * (u - from)) / (next - from))
+            ) <=
+            tolerance * 3;
+        if (good) break;
+      }
+      keys.push({ f: from / SUB, values: p });
+      from = next;
+    }
+  }
+  function lay(from, to, { p, q, shares, move, left }, hint) {
+    const f = from / SUB;
+    if (move <= tolerance * 0.1) keys.push({ f, values: p, ...(jumps.has(to) ? { curve: 'stepped' } : {}) });
+    else {
+      const pace = new Channel((to - from) / SUB);
+      shares.forEach((v, u) => {
+        pace.at[u] = v;
+        if (u % SUB === 0) pace.before[u / SUB] = v;
+      });
+      const marks = fitChannel(pace, Math.min(0.5, left / move), {
+        anchors: [],
+        hints: hint ? new Map([[0, hint]]) : null
+      });
+      marks.slice(0, -1).forEach(({ f: g, v, curve }, i) => {
+        const span = marks[i + 1].v - v;
+        keys.push({
+          f: f + g,
+          values: p.map((x, k) => x + (q[k] - x) * v),
+          ...(curve === 'stepped' ? { curve } : {}),
+          ...(Array.isArray(curve) && Math.abs(span) > 1e-9
+            ? { curve: [f + curve[0], (curve[1] - v) / span, f + curve[2], (curve[3] - v) / span] }
+            : {})
+        });
+      });
+    }
+  }
+  const marks = [...new Set([0, ...anchors.map(a => a * SUB), ...jumps, frames * SUB])]
+    .filter(u => u % SUB === 0 && u >= 0 && u <= frames * SUB)
+    .sort((a, b) => a - b);
+  marks.slice(0, -1).forEach((mark, i) => {
+    const limit = marks[i + 1];
+    for (let from = mark; from < limit; ) {
+      let to = limit,
+        found = way(from, to);
+      const hint = found && from === mark ? hints?.get(from / SUB) : null;
+      if (!found) {
+        // The furthest whole frame that can be reached: twice as far each time, then by halves.
+        let good = 0,
+          bad = (limit - from) / SUB;
+        for (let k = 1; k < bad; k *= 2) {
+          const one = way(from, from + k * SUB);
+          if (!one) bad = k;
+          else [good, found] = [k, one];
+        }
+        while (bad - good > 1) {
+          const middle = (good + bad) >> 1,
+            one = way(from, from + middle * SUB);
+          if (one) [good, found] = [middle, one];
+          else bad = middle;
+        }
+        to = from + Math.max(1, good) * SUB;
+      }
+      if (found) lay(from, to, found, hint);
+      else steps(from, to);
+      if (jumps.has(to) && keys.at(-1).curve !== 'stepped') keys.push({ f: to / SUB - 0.002, values: end(to) });
+      from = to;
+    }
+  });
+  keys.push({ f: frames, values: at(frames * SUB) });
+  const same = (a, b) => far(a.values, b.values) < 1e-3;
+  return keys.filter((k, i) => {
+    const [a, b] = [keys[i - 1], keys[i + 1]];
+    return !a || !b || a.curve || k.curve || !same(a, k) || !same(k, b);
+  });
+}
