@@ -37,7 +37,8 @@ export async function wingGlyphFont({scope,raster,views}, media, options) {
   if (min>max || max<1 || !Number.isFinite(min+max)) throw invalid();
   const columns=Math.min(max,Math.max(min,Math.ceil(Math.sqrt(chars.length*cellH/cellW))));
   const width=columns*cellW, height=Math.ceil(chars.length/columns)*cellH;
-  if (width*height>4194304) throw invalid();
+  // No picture of the engine is larger. A player with little room refuses its page by itself.
+  if (width>4096 || height>4096) throw invalid();
   const glyphs=chars.map((c,i)=>({id:c.codePointAt(0),x:i%columns*cellW,y:Math.floor(i/columns)*cellH,
     width:cellW,height:cellH,xoffset:0,yoffset:0,xadvance:cellW,page:0}));
   const font=parseBitmapFont({info:{face,size},common:{lineHeight:cellH,base,scaleW:width,scaleH:height},

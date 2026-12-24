@@ -34,6 +34,7 @@ function androidImages(native,signal) {
     const bytes = new Uint8Array(data);
     const result = JSON.parse(native.decodeImage(typeof bytes.toBase64 === 'function' ? bytes.toBase64() : base64(bytes)));
     if (result.error) throw new Error(result.error);
+    // This older way takes the pixels as text, for players that hold pages of 16 MiB at most.
     const {width,height,pixels} = result;
     if (!dimension(width) || !dimension(height) || width>4096 || height>4096 ||
         width*height>4194304 || typeof pixels!=='string' ||
