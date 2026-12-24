@@ -11,6 +11,10 @@ export const SHADER_CORNERS = 65536;
 const PROGRAMS = 64, FILTERS = 4, FOOTER = 16, PROGRAM = 8, LIMIT = 16777216;
 /** How a draw or a filter reads and mixes: see `custom.wgsl` of the desktop host. */
 export const SHADER_CODES = 1, SHADER_SOFT_PICTURE = 2, SHADER_SOFT_RESULT = 4;
+/** What is drawn so far is copied before this draw or filter, for it and for what reads the screen after it. */
+const SHADER_COPY = 8;
+/** How often a frame makes such a copy, as in a page. What reads the screen after that has the last copy of its target. */
+export const SHADER_SCREEN_COPIES = 16;
 const LOCAL = 1, TIME = 2, SCREEN = 4, VERTEX = 8, OFFSCREEN = 16;
 /** The blends of a draw in the numbers of a host, and what a filter does: it replaces a plane. */
 export const SHADER_BLENDS = Object.freeze({normal:0, 'add-accumulate':1, 'multiply-factor':2, screen:3, erase:4, filter:5});
@@ -70,6 +74,15 @@ function boxOf(geometry) {
   }
   return box;
 }
+/** The box in frame coordinates around a rectangle of another space. */
+function boxAt({a, b, c, d, tx, ty}, [left, top, right, bottom]) {
+  const x = [left, right].flatMap(x => [a*x + c*top + tx, a*x + c*bottom + tx]);
+  const y = [left, right].flatMap(x => [b*x + d*top + ty, b*x + d*bottom + ty]);
+  return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+}
+const edgesOf = ({x, y, width, height}) => [x, y, x + width, y + height];
+/** The box in frame coordinates of what a command draws, as if no clip was there. */
+const placeOf = (command, geometries) => boxAt(command.matrix, command.kind === 'mesh' ? boxOf(geometries[command.geometryIndex]) : edgesOf(command.rect));
 /**
  * The box of what each group with a shader draws, in frame coordinates and as if no clip was there: the uv of a filter
  * runs over it, so that a pattern stays where it is while a part of the group leaves the stage. By the command that opens it.
@@ -85,12 +98,7 @@ export function shaderBounds({commands, geometries}) {
       next = enter.effect.shaderBounds ?? box;
       if (enter.effect.shaders?.length) found.set(enter, next);
     } else if (command.kind !== 'barrier' && open.length > 0) {
-      const {a, b, c, d, tx, ty} = command.matrix;
-      const [left, top, right, bottom] = command.kind === 'mesh' ? boxOf(geometries[command.geometryIndex]) :
-        [command.rect.x, command.rect.y, command.rect.x + command.rect.width, command.rect.y + command.rect.height];
-      const x = [left, right].flatMap(x => [a*x + c*top + tx, a*x + c*bottom + tx]);
-      const y = [left, right].flatMap(x => [b*x + d*top + ty, b*x + d*bottom + ty]);
-      next = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+      next = placeOf(command, geometries);
     }
     const outer = open.at(-1)?.box;
     if (next === undefined || outer === undefined) continue;
@@ -102,15 +110,65 @@ export function shaderBounds({commands, geometries}) {
   return found;
 }
 
+/**
+ * Where a frame copies what is drawn so far, for the shaders that read it. The rule is that of a page (`sharedScreenReads2D.ts`):
+ * draws that read one after another share a copy and do not see each other, and it is made again once something else was drawn.
+ * But a page has a copy for each target, and a player one for all of them, so that one is made again as well where it is of
+ * another target.
+ */
+function screenCopies({width, height, geometries}) {
+  // By its depth, 0 for that of the frame. `isMade`: it was copied since it was cleared. `isDirty`: something that does not
+  // read was drawn since. `isDrawn`: there is something in it.
+  const open = [{isShown:true}];
+  let held, count = 0;
+  const shows = ([left, top, right, bottom]) => open.at(-1).isShown && left < right && top < bottom;
+  return {
+    shows,
+    /** Whether any of a draw is seen. What is not seen reads nothing and covers nothing. */
+    sees(command, isMoved) {
+      let box = [0, 0, width, height];
+      const cut = other => { box = box.map((edge, i) => i < 2 ? Math.max(edge, other[i]) : Math.min(edge, other[i])); };
+      // A vertex function may take a picture anywhere.
+      if (!isMoved) cut(placeOf(command, geometries));
+      for (const {matrix, rect} of command.clips) cut(boxAt(matrix, edgesOf(rect)));
+      return shows(box);
+    },
+    enter({filters, compositionClip}) { open.push({filters, isShown:shows(compositionClip)}); },
+    /** The filters of a group run where it ends, and what it shows is drawn into the target that it is in. */
+    exit(read) {
+      const {filters, isDrawn} = open.pop();
+      for (const filter of filters) if (filter.shader.usesScreen) read(filter);
+      if (isDrawn || filters.length > 0) Object.assign(open.at(-1), {isDrawn:true, isDirty:true});
+    },
+    drew(isReader) {
+      const target = open.at(-1);
+      target.isDrawn = true;
+      if (!isReader) target.isDirty = true;
+    },
+    /** What is next reads the target that is open: 1 copies it first, 0 has the last copy, and -1 has that though it is old. */
+    read() {
+      const target = open.at(-1), isKept = target.isMade && held === target;
+      if (isKept && !target.isDirty) return 0;
+      if (isKept && count >= SHADER_SCREEN_COPIES) return -1;
+      Object.assign(target, {isMade:true, isDirty:false});
+      held = target;
+      count++;
+      return 1;
+    }
+  };
+}
+
 const same = (a, b) => a === b || (a !== undefined && b !== undefined && a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.tx === b.tx && a.ty === b.ty);
 
 /**
  * Gathers what the shaders of one frame need. `programs.number(shader, blend, isFilter)` gives the number of a program that
  * the host has ready for it, or 0: then the draw is a plain one. `programs.refused(shader, reason)` is told of a draw that
- * is plain because the frame has no room for its row or no page for its picture.
+ * is plain because the frame has no room for its row or no page for its picture, and of one that reads an old copy of the
+ * screen. It hears of all commands of the frame in their order: `draw`, `group` and `enter` where a group begins, and `exit`.
  */
 export function planShaders(frame, slots, programs, table) {
   const {shaders, shaderUses, shaderRows} = frame, listed = [], places = new Map();
+  const copies = shaders.some(shader => shader.usesScreen) ? screenCopies(frame) : undefined;
   let length = 0, corners = 0, bounds, last;
   /** The first vector of a row of parameters, or -1 where the frame has no room for it. The same row is written once. */
   function place(shader, index, row, local, width) {
@@ -154,21 +212,38 @@ export function planShaders(frame, slots, programs, table) {
       (shader.usesTime ? TIME : 0) | (shader.usesScreen ? SCREEN : 0) | (shader.vertex ? VERTEX : 0) | (isFilter ? OFFSCREEN : 0)});
     return {number, at, textures, softens:frame.softened === true};
   }
+  function readScreen(reader, shader) {
+    const copy = copies.read();
+    if (copy < 0) programs.refused?.(shader, 'copies');
+    reader.copies = copy > 0;
+  }
   return {
-    draw:(command, blend) => use(command.shader, blend, false, command.kind !== 'mesh'),
+    draw(command, blend) {
+      const shader = command.shader && shaders[shaderUses?.[command.shader.use]?.shaderIndex], isSeen = copies?.sees(command, shader?.vertex);
+      // What reads the screen and is not seen is a plain draw. So it costs no copy.
+      const reader = command.shader && (isSeen || !shader?.usesScreen) ? use(command.shader, blend, false, command.kind !== 'mesh') : undefined;
+      if (isSeen) {
+        const isReader = reader !== undefined && shader.usesScreen;
+        if (isReader) readScreen(reader, shader);
+        copies.drew(isReader);
+      }
+      return reader;
+    },
+    enter(group) { copies?.enter(group); },
+    exit() { copies?.exit(filter => readScreen(filter, filter.shader)); },
     /** The filters of a group in their order, each with the box of its uv: what is drawn, and the padding up to it. */
-    group(command) {
+    group(command, clip) {
       bounds ??= shaderBounds(frame);
       const [left, top, right, bottom] = bounds.get(command) ?? [0, 0, 0, 0], filters = [];
       if (command.effect.shaders.length > FILTERS) throw new RangeError('Project shader filter limit exceeded');
       let padding = 0;
-      if (left < right && top < bottom) for (const shader of command.effect.shaders) {
+      if (left < right && top < bottom && copies?.shows(clip) !== false) for (const shader of command.effect.shaders) {
         if (!(shader.padding >= 0 && shader.padding <= 4096)) throw new RangeError('Invalid project shader padding');
         padding += shader.padding;
         const box = [left - padding, top - padding, right - left + 2*padding, bottom - top + 2*padding];
         if (!box.every(value => Math.abs(value) <= LIMIT)) throw new RangeError('Invalid project shader bounds');
         const filter = use(shader, SHADER_BLENDS.filter, true);
-        if (filter !== undefined) filters.push({...filter, box});
+        if (filter !== undefined) filters.push({...filter, box, shader:shaders[shaderUses[shader.use].shaderIndex]});
       }
       return filters;
     },
@@ -195,11 +270,11 @@ export function planShaders(frame, slots, programs, table) {
   };
 }
 
-export function writeShaderUse(view, at, {number, at:start, textures}, flags = 0) {
+export function writeShaderUse(view, at, {number, at:start, textures, copies}, flags = 0) {
   view.setUint16(at, number, true);
   view.setUint16(at + 2, start, true);
   for (let i = 0; i < 4; i++) view.setUint8(at + 4 + i, textures[i] ?? 0);
-  view.setUint32(at + 8, flags, true);
+  view.setUint32(at + 8, copies ? flags | SHADER_COPY : flags, true);
 }
 export function writeShaderFilters(view, at, filters) {
   view.setUint32(at, filters.length, true);

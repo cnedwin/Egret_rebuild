@@ -47,6 +47,9 @@ const CODES: u32 = 1;
 const SOFT_PICTURE: u32 = 2;
 /// What the function gives has the opacity of a page, and is mixed with that for linear light.
 const SOFT_RESULT: u32 = 4;
+/// What is drawn so far is copied before this, for a program that reads it. The scene decides it, and not a renderer: draws
+/// that read one after another share a copy, and a frame makes no more than so many. See `project-shaders.mjs`.
+const COPIES: u32 = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -89,6 +92,8 @@ pub struct EgretShaderUse2D {
     pub row: u32,
     pub textures: [u32; 4],
     pub flags: u32,
+    /// 1 where what is drawn so far is copied before it, whether the program can be used or not: others may read that copy.
+    pub copies: u32,
     /// For a filter: left, top, width and height in frame coordinates of what its uv runs over, padding included.
     pub bounds: [f32; 4],
 }
@@ -103,8 +108,8 @@ pub(crate) struct ShaderFrame {
     used: Vec<bool>,
     /// The corners of all grids so far.
     grids: usize,
-    /// The box of the last batch that reads the screen.
-    covered: [f32; 4],
+    /// Whether a copy of what is drawn was made already.
+    copied: bool,
 }
 
 fn half(bytes: &[u8], at: usize) -> u32 { u32::from(bytes[at]) | u32::from(bytes[at + 1]) << 8 }
@@ -158,7 +163,9 @@ impl ShaderFrame {
         let index = self.programs.iter().position(|program| program.number == number).ok_or(Error::Invalid)?;
         let program = self.programs[index];
         let stride = program.stride as usize;
-        if (program.flags & OFFSCREEN != 0) != filter || flags & !(if filter { 0 } else { CODES } | SOFT_PICTURE | SOFT_RESULT) != 0
+        let reads = program.flags & SCREEN != 0;
+        if (program.flags & OFFSCREEN != 0) != filter
+            || flags & !(if filter { 0 } else { CODES } | SOFT_PICTURE | SOFT_RESULT | if reads { COPIES } else { 0 }) != 0
             || (stride == 0 && start != 0) || start + stride > self.vectors.len() || start % WINDOW + stride > WINDOW {
             return Err(Error::Invalid);
         }
@@ -167,9 +174,11 @@ impl ShaderFrame {
             if (i < program.textures as usize) != (slot != 0) { return Err(Error::Invalid); }
             if slot != 0 && pages[slot as usize][0] == 0 { return Err(Error::MissingPage); }
         }
+        self.copied |= flags & COPIES != 0;
+        if reads && !self.copied { return Err(Error::Invalid); }
         self.used[index] = true;
         Ok(EgretShaderUse2D { program: index as u32, window: (start - start % WINDOW) as u32, row: (start % WINDOW) as u32,
-            textures, flags, bounds: [0.; 4] })
+            textures, flags: flags & !COPIES, copies: u32::from(flags & COPIES != 0), bounds: [0.; 4] })
     }
 
     pub fn filters(&mut self, bytes: &mut &[u8], pages: &[[u32; 2]; PAGE_SLOTS]) -> Result<Vec<EgretShaderUse2D>, Error> {
@@ -278,27 +287,17 @@ impl Scratch {
             }
         }
         let count = frame.indices.len() as i32 - first;
-        // A batch that reads the screen reads it once, so what lies over another draw of it starts the next batch.
-        let mut joins = true;
-        if frame.programs[shader.program as usize].flags & SCREEN != 0 {
-            let mut own = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-            for vertex in &frame.vertices[base as usize..] {
-                for axis in 0..2 {
-                    own[axis] = own[axis].min(vertex.position[axis]);
-                    own[axis + 2] = own[axis + 2].max(vertex.position[axis]);
-                }
-            }
-            let last = &mut frame.covered;
-            joins = own[2] <= last[0] || own[0] >= last[2] || own[3] <= last[1] || own[1] >= last[3];
-            if joins && batches.last().is_some_and(|before| before.shader == Some(shader)) {
-                *last = [last[0].min(own[0]), last[1].min(own[1]), last[2].max(own[2]), last[3].max(own[3])];
-            } else {
-                *last = own;
-            }
-        }
         let batch = Batch { opacity: 1., tint: None, region: [0., 0., 1., 1.], mapping: None, indexed: true, first, count,
             policy: batch.policy | SHADER, shader: Some(shader), ..batch };
-        if joins { super::append_batch(batches, batch) } else { batches.push(batch) }
+        // A copy is made before a batch, for all that follows.
+        if shader.copies != 0 {
+            batches.push(batch);
+            return Ok(());
+        }
+        // Draws that share the copy of the one before them may be one batch with it.
+        let (before, count) = (batches.last().and_then(|before| before.shader).map_or(0, |before| before.copies), batches.len());
+        super::append_batch(batches, Batch { shader: Some(EgretShaderUse2D { copies: before, ..shader }), ..batch });
+        if batches.len() > count { batches[count].shader = Some(shader); }
         Ok(())
     }
 }

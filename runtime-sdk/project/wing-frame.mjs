@@ -9,6 +9,7 @@ import {depthOf, erasedFrom} from './wing-erase.mjs';
 import {toLight} from './wing-glow.mjs';
 import {wingPacket} from './wing-packet.mjs';
 import {wingResidency} from './wing-residency.mjs';
+import {SHADER_SCREEN_COPIES} from '../scene/project-shaders.mjs';
 
 // What a player from before holds of pictures at once, in bytes. One that tells how much it keeps has `wingResidency`.
 const HELD = 64 * 1024 * 1024;
@@ -633,6 +634,9 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     usage,
     /** The encoder draws something without its custom shader, for this reason. */
     unshaded(reason, name) {
+      if (reason === 'copies') return leaveOut('2d-custom-shader-copies', `A frame copies what is drawn so far ${SHADER_SCREEN_COPIES} times at most, ` +
+        `for the custom shaders that read \`screen\`. More of them have something else drawn between them, and ${name} reads the last copy. ` +
+        'Draw what reads the screen one after another.');
       const why = {parameters:'their parameters take more than 4096 vectors of four numbers', programs:'a frame has 64 of them at most',
         corners:'the grids of their vertex functions have more than 65536 corners',
         picture:'one of its pictures has no page', surface:'this surface has none'}[reason];

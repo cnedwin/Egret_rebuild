@@ -429,8 +429,9 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
         stack ??= [];
         if (++groupCount > MAX_EFFECT_GROUPS || stack.length >= MAX_EFFECT_DEPTH)
           throw new RangeError('Project effect group limit exceeded');
-        const plan=affinePlan(effect.clips);
-        const group = prepareProjectEffect(effect, plan?.clip??clipBounds(effect.clips, frame.width, frame.height), slots, alphaMask, plan?.id, shaderPlan && effect.shaders?.length ? shaderPlan.group(command) : undefined);
+        const plan=affinePlan(effect.clips), clip=plan?.clip??clipBounds(effect.clips, frame.width, frame.height);
+        const group = prepareProjectEffect(effect, clip, slots, alphaMask, plan?.id, shaderPlan && effect.shaders?.length ? shaderPlan.group(command, clip) : undefined);
+        shaderPlan?.enter(group);
         stack.push(command.boundaryId);
         groups.set(command, group);
         markerBytes += group.length;
@@ -439,6 +440,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
         needsTypedDraws = true;
       } else if (command.reason === 'effect-exit') {
         if (!stack?.length || stack.pop() !== command.boundaryId) throw new Error('Unbalanced project effect boundary');
+        shaderPlan?.exit();
         markerBytes += 4;
         markerCount++;
       } else if (!barriers.has(command.reason)) throw new Error('Unsupported project barrier: ' + command.reason);
@@ -448,13 +450,11 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       const policy = flags[index] ??= materialFlags(frame.materials[index],spineTintScreen,groupErase);
       // Outside a group it would cut through the stage, or the world under it.
       if ((policy & ERASE) && !stack?.length) throw new Error('Unsupported project eraser outside an effect group');
-      if (shaderPlan && command.shader) {
-        const use = shaderPlan.draw(command, SHADER_BLENDS[frame.materials[index].blend]);
-        if (use) {
-          uses.set(command, use);
-          shaderBytes += SHADER_USE_BYTES;
-          needsTypedDraws = true;
-        }
+      const use = shaderPlan?.draw(command, SHADER_BLENDS[frame.materials[index].blend]);
+      if (use) {
+        uses.set(command, use);
+        shaderBytes += SHADER_USE_BYTES;
+        needsTypedDraws = true;
       }
       const plan=affinePlan(command.clips);
       if(plan){clipPlans??=new Map();clipPlans.set(command,plan);}

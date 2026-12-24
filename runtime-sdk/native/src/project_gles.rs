@@ -410,12 +410,14 @@ impl ProjectPipeline {
                 depth-=1;
                 let group=&header.effects[batch.first as usize];
                 let [_,_,w,h]=crate::frame::scissor(group.clip,header.size,physical);
-                if let Some(around)=around.as_ref().filter(|_|w!=0&&h!=0){
-                    // What a filter reads behind its group is what lies there by now.
+                if let Some(around)=&around{
+                    // What a filter reads behind its group is what lies there by now. The copy is made for draws after it too.
                     let behind=if depth==0{self.target}else{self.effects.framebuffer(depth-1)};
                     for shader in &group.shaders{
+                        if shader.copies!=0{self.shaders.copy_screen(behind);}
+                        if w==0||h==0{continue;}
                         let (plane,into)=self.effects.planes(depth);
-                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,behind,self.resolve_vao){self.effects.replace(depth);}
+                        if self.shaders.filter(around,shader,plane.texture,into.framebuffer,self.resolve_vao){self.effects.replace(depth);}
                     }
                 }
                 self.effects.composite(group,depth,self.target,physical,header.size,self.resolve_vao,group.mask.map(|mask|pages[mask.page]),clip_rows(header,group.clip_id));
@@ -426,14 +428,18 @@ impl ProjectPipeline {
                 continue;
             }
             let [x, y, w, h] = batch.scissor(header.size, physical);
-            if w == 0 || h == 0 { continue; }
             if let (Some(shader),Some(around))=(&batch.shader,&around){
+                if shader.copies!=0{
+                    self.shaders.leave(around,&mut bound);
+                    self.shaders.copy_screen(if depth==0{self.target}else{self.effects.framebuffer(depth-1)});
+                }
+                if w==0||h==0{continue;}
                 if !is_left||last_policy!=Some(batch.policy){blend(batch.policy);last_policy=Some(batch.policy);}
-                let target=if depth==0{self.target}else{self.effects.framebuffer(depth-1)};
-                self.shaders.draw(around,batch,shader,target,[x,y,w,h],clip_rows(header,batch.clip_id),&mut bound);
+                self.shaders.draw(around,batch,shader,[x,y,w,h],clip_rows(header,batch.clip_id),&mut bound);
                 is_left=true;
                 continue;
             }
+            if w == 0 || h == 0 { continue; }
             if is_left{
                 glUseProgram(draw.name);
                 glBindVertexArray(vao);

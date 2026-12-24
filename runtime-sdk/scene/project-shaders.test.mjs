@@ -100,6 +100,57 @@ test('a group names its filters with the box that their uv runs over', () => {
   assert.equal(new DataView(encode(value, {number:() => 0}).bytes.buffer).getUint32(28, true), 2);
 });
 
+test('what is drawn so far is copied before a shader that reads it, where something else was drawn since the last copy', () => {
+  const reads = shader({usesScreen:true, rowVectors:0}), plain = shader({id:'p', rowVectors:0}), filter = shader({id:'f', drawing:'offscreen', rowVectors:0, usesScreen:true});
+  const numbers = new Map([[reads, 5], [plain, 6], [filter, 7]]), refused = [];
+  const programs = {number:shader => numbers.get(shader), refused:(shader, reason) => refused.push([shader.id, reason])};
+  const use = index => ({use:index, row:0}), reader = (x, y = 0) => picture(x, y, use(0)), other = (x, y = 0) => picture(x, y, use(1));
+  const enter = (id, effect = {}) => ({kind:'barrier', reason:'effect-enter', boundaryId:id, effect:{clips:[], blurRadius:0, ...effect}});
+  const exit = id => ({kind:'barrier', reason:'effect-exit', boundaryId:id}), filtered = {shaders:[{use:2, row:0, padding:0}]};
+  /** What each use of a program in the packet says, in the order of the commands: 8 where it is copied first, and the number. */
+  function copies(...commands) {
+    refused.length = 0;
+    const packet = encode(frame(commands, {shaders:[reads, plain, filter], shaderUses:[0, 1, 2].map(shaderIndex => ({shaderIndex, pages:[]}))}), programs);
+    const {view} = packet, {start} = trailer(packet), found = [];
+    // Records of 4 + 64 bytes and, with a shader, 12 more. A group has 28 bytes, or with a filter 56, and its end 4.
+    for (let at = 32; at < start;) {
+      const kind = view.getUint32(at, true);
+      if (kind === 129) { at += 4; continue; }
+      if (kind === 128) {
+        const has = view.getUint32(at + 4, true) & 32;
+        if (has) found.push([view.getUint16(at + 28, true), view.getUint32(at + 36, true)].join());
+        at += has ? 56 : 28;
+        continue;
+      }
+      at += 68;
+      if (kind & 8192) {
+        found.push([view.getUint16(at, true), view.getUint32(at + 8, true)].join());
+        at += 12;
+      }
+    }
+    return found;
+  }
+  // One after another they share a copy, wherever they lie.
+  assert.deepEqual(copies(reader(0), reader(4), reader(40)), ['5,8', '5,0', '5,0']);
+  assert.deepEqual(copies(reader(0), other(30), reader(4), reader(5)), ['5,8', '6,0', '5,8', '5,0']);
+  // What is not seen covers nothing, and does not read. A vertex function may take a picture onto the stage.
+  assert.deepEqual(copies(reader(0), other(80), {...other(30), clips:[{matrix:at(0, 0), rect:{x:0, y:0, width:8, height:8}}]}, reader(4)), ['5,8', '6,0', '6,0', '5,0']);
+  assert.deepEqual(copies(reader(-40), other(0), reader(4)), ['6,0', '5,8']);
+  // A group has a target of its own, and what it shows lies in the one around it. An empty one shows nothing.
+  assert.deepEqual(copies(reader(0), enter(1), reader(4), reader(5), exit(1), reader(6)), ['5,8', '5,8', '5,0', '5,8']);
+  assert.deepEqual(copies(reader(0), enter(1), exit(1), reader(6)), ['5,8', '5,0']);
+  // Its filters read what lies behind it, at its end: here the copy of the draw before it.
+  assert.deepEqual(copies(reader(0), enter(1, filtered), other(4), exit(1), reader(6)), ['5,8', '7,0', '6,0', '5,8']);
+  assert.deepEqual(copies(other(0), enter(1, filtered), reader(4), exit(1), other(9)), ['6,0', '7,8', '5,8', '6,0']);
+  // Nothing of a group is read that no one sees.
+  assert.deepEqual(copies(other(0), enter(1, {...filtered, clips:[{matrix:at(90, 0), rect:{x:0, y:0, width:8, height:8}}]}), reader(4), exit(1)), ['6,0']);
+  assert.deepEqual(refused, []);
+  // Past 16 copies the last one serves, but not that of another target.
+  const many = Array.from({length:16}, () => [other(0), reader(4)]).flat();
+  assert.deepEqual(copies(...many, other(0), reader(4), enter(1), reader(4), other(0), reader(4), exit(1), reader(4)).slice(32), ['6,0', '5,0', '5,8', '6,0', '5,0', '5,8']);
+  assert.deepEqual(refused, [['s', 'copies'], ['s', 'copies']]);
+});
+
 test('a source of Egret 5 draws a picture that is cut from an image as a mesh over all of the image', () => {
   const legacy = shader({drawing:'direct', alpha:'premultiplied', appliesTint:true, rowVectors:0});
   const sampled = {...material('normal'), filter:'linear-srgb', minFilter:'linear-srgb', magFilter:'linear-srgb', samplingDomain:'page'};

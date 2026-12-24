@@ -210,14 +210,29 @@ const CASES = {
     return [[4, 8, ...A, 1], [12, 8, ...BACK, 0], [36, 8, ...A, 1], [44, 8, ...BACK, 0]];
   },
   screen(s) {
+    const invert = s.material('invert'), inverse = rgb => rgb.map(value => 255 - value);
     s.picture('a', 8, 0);
-    s.picture('a', 0, 0, {material:s.material('invert')});
-    // The second one is on the first, and sees what that drew.
-    s.picture('a', 4, 0, {material:s.material('invert')});
+    s.picture('a', 0, 0, {material:invert});
+    // The second one is on the first and right after it: it reads the same copy, and does not see what that drew.
+    s.picture('a', 4, 0, {material:invert});
     // A filter sees what is behind its group.
     s.group([s.filter('invert')], s.picture('a', 40, 0));
-    const inverse = rgb => rgb.map(value => 255 - value);
-    return [[2, 8, ...inverse(BACK), 1], [6, 8, ...BACK, 1], [12, 8, ...A, 1], [18, 8, ...inverse(A), 1], [22, 8, ...A, 0], [50, 8, ...inverse(BACK), 1]];
+    // The group is something else, so this one sees what the two before it drew.
+    s.picture('a', 2, 4, {material:invert});
+    return [[1, 2, ...inverse(BACK), 1], [3, 2, ...inverse(BACK), 1], [12, 2, ...inverse(A), 1], [19, 2, ...inverse(A), 1], [22, 8, ...A, 0], [50, 8, ...inverse(BACK), 1],
+      [1, 8, ...inverse(BACK), 1], [5, 8, ...BACK, 1], [12, 8, ...A, 1], [19, 8, ...inverse(A), 1], [5, 18, ...inverse(BACK), 1]];
+  },
+  // A frame copies what is drawn so far 16 times. What reads the screen after that has the last copy, and in a group a new one.
+  screenCopies(s) {
+    const invert = s.material('invert'), inverse = rgb => rgb.map(value => 255 - value);
+    for (let i = 0; i < 18; i++) {
+      // Only what is seen counts as drawn, so each of the first pictures comes with a new copy.
+      s.picture('a', 48, 16);
+      s.picture('a', 0, 0, {material:invert});
+      if (i < 3) s.picture('a', 100, 0);
+    }
+    s.group([s.filter('same')], s.picture('a', 24, 0), s.picture('a', 24, 0, {material:invert}));
+    return [[8, 8, ...BACK, 1], [32, 8, ...inverse(A), 1]];
   },
   corners(s) {
     s.picture('a', 0, 0, {material:s.material('moved')});

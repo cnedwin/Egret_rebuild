@@ -458,11 +458,22 @@ fn a_batch_ends_with_its_window_of_parameters_and_where_it_would_read_what_it_dr
     assert_eq!(decoder.decode(&shader_packet(&records, &rows, &[[7, 0, 1, 0, 0, 0, 0, 0]]), [16, 8]), 0);
     assert_eq!(decoder.commands().len(), 2);
     assert_eq!(unsafe { (*egret_frame2d_get_command_shader(decoder.handle, 1)).window }, 1024);
-    // A program that reads the screen joins the draws that lie beside each other, and no others.
-    let records = [0., 4., 5., 9.].map(|x| shaded(0, &at(x), 7, 0, [0; 4], 0));
-    assert_eq!(decoder.decode(&shader_packet(&records, &rows, &[[7, 0, 1, 4, 0, 0, 0, 0]]), [16, 8]), 0);
+    // Draws that read the screen join until one of them needs another copy of it, whether they overlap or not.
+    let reading = |flags: [u32; 4]| -> Vec<_> { [0., 1., 5., 9.].into_iter().zip(flags).map(|(x, flags)| shaded(0, &at(x), 7, 0, [0; 4], flags)).collect() };
+    let program = [[7, 0, 1, 4, 0, 0, 0, 0]];
+    assert_eq!(decoder.decode(&shader_packet(&reading([8, 0, 8, 0]), &rows, &program), [16, 8]), 0);
     assert_eq!(decoder.commands().iter().map(|c| c.count).collect::<Vec<_>>(), [12, 12]);
     assert_eq!(unsafe { (*egret_frame2d_get_shader_frame(decoder.handle)).reads_screen }, 1);
+    for index in 0..2 { assert_eq!(unsafe { ((*egret_frame2d_get_command_shader(decoder.handle, index)).copies, (*egret_frame2d_get_command_shader(decoder.handle, index)).flags) }, (1, 0)); }
+    // A draw of something else between them ends the batch, and what follows shares the copy all the same.
+    let mut records = reading([8, 0, 0, 0]);
+    records.insert(2, tagged(0, &at(12.)));
+    assert_eq!(decoder.decode(&shader_packet(&records, &rows, &program), [16, 8]), 0);
+    assert_eq!(decoder.commands().iter().map(|c| c.count).collect::<Vec<_>>(), [12, 6, 12]);
+    assert_eq!(unsafe { (*egret_frame2d_get_command_shader(decoder.handle, 2)).copies }, 0);
+    // The first of a frame has nothing to share, and a program that does not read the screen has no copy.
+    assert_eq!(decoder.decode(&shader_packet(&reading([0, 0, 0, 0]), &rows, &program), [16, 8]), 1);
+    assert_eq!(decoder.decode(&shader_packet(&reading([8, 0, 0, 0]), &rows, &[[7, 0, 1, 0, 0, 0, 0, 0]]), [16, 8]), 1);
 }
 
 #[test]
@@ -542,7 +553,7 @@ fn a_damaged_frame_with_shaders_never_points_beside_what_it_has() {
     let mut group = words([128, 32]);
     group.extend(words([0., 0., 16., 8.].map(f32::to_bits)));
     group.extend([words([1]), filter].concat());
-    let records = [group, shaded(16, &quad(), 7, 2, [1, 0, 0, 0], 0), shaded(16, &quad(), 7, 1026, [1, 0, 0, 0], 6), words([129]), tagged(16, &quad())];
+    let records = [group, shaded(16, &quad(), 7, 2, [1, 0, 0, 0], 8), shaded(16, &quad(), 7, 1026, [1, 0, 0, 0], 6), words([129]), tagged(16, &quad())];
     let good = shader_packet(&records, &vec![[1., 0., 0., 1.]; 1030], &[[7, 0, 2, 13, 1, 3, 2, 0], [9, 0, 2, 17, 1, 0, 0, 0]]);
     assert_eq!(decoder.decode(&good, [16, 8]), 0);
     let ends: Vec<usize> = (0..260).chain(good.len() - 60..good.len()).collect();

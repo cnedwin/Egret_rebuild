@@ -366,8 +366,8 @@ impl Shaders {
         glDeleteTextures(1, &self.screen[1]);
     }
 
-    /// Copies what a target has by now, for a program that reads it, and leaves the target bound.
-    unsafe fn copy_screen(&self, from: u32) {
+    /// Copies what a target has by now, for the programs that read it from here on, and leaves the target bound.
+    pub unsafe fn copy_screen(&self, from: u32) {
         let [w, h] = self.screen_size.map(|size| size as i32);
         glDisable(SCISSOR_TEST);
         glBindFramebuffer(FRAMEBUFFER, from);
@@ -377,13 +377,12 @@ impl Shaders {
     }
 
     /// Binds a program with what a use of it says. None where it cannot draw.
-    unsafe fn begin(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, target: u32, flags: i32) -> Option<&Uniforms> {
+    unsafe fn begin(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, flags: i32) -> Option<&Uniforms> {
         let program = around.frame.programs.get(shader.program as usize)?;
         let built = self.programs.get(&program.number)?;
         let uniforms = built.uniforms.as_ref()?;
         let description = &built.source.description;
         if description.uses_screen {
-            self.copy_screen(target);
             glActiveTexture(TEXTURE0 + CANVAS);
             glBindTexture(TEXTURE_2D, self.screen[1]);
         }
@@ -420,11 +419,11 @@ impl Shaders {
     /// Draws a batch into the target that is bound. The blend is set already. `bound` is what the draw before it has left
     /// bound: a crowd whose pictures are on several pages is as many draws of one program, and only the page is new to
     /// each. What is bound stays so until `leave`.
-    pub unsafe fn draw(&self, around: &Surroundings<'_>, batch: &Batch, shader: &EgretShaderUse2D, target: u32, scissor: [i32; 4], clips: &[EgretAffineClip2D], bound: &mut Option<Bound>) {
+    pub unsafe fn draw(&self, around: &Surroundings<'_>, batch: &Batch, shader: &EgretShaderUse2D, scissor: [i32; 4], clips: &[EgretAffineClip2D], bound: &mut Option<Bound>) {
         let next = Bound { shader: *shader, smooth: batch.policy & LINEAR != 0, clip: batch.clip_id };
         if *bound != Some(next) {
             self.leave(around, bound);
-            let Some(uniforms) = self.begin(around, shader, target, if next.smooth { SMOOTH } else { 0 }) else { return };
+            let Some(uniforms) = self.begin(around, shader, if next.smooth { SMOOTH } else { 0 }) else { return };
             if let Some(affine) = &uniforms.affine {
                 affine.stage(around.header.size, around.physical);
                 affine.bind(clips);
@@ -436,9 +435,6 @@ impl Shaders {
         glScissor(scissor[0], scissor[1], scissor[2], scissor[3]);
         glBindTexture(TEXTURE_2D, around.pages[batch.page]);
         glDrawElements(TRIANGLES, batch.count, UNSIGNED_INT, (batch.first as usize * 4) as *const c_void);
-        // The next draw may read what this one has drawn, and needs another copy of the screen.
-        let number = around.frame.programs[shader.program as usize].number;
-        if self.programs[&number].source.description.uses_screen { self.leave(around, bound); }
     }
 
     /// Ends a run of draws with one use of a program.
@@ -447,8 +443,8 @@ impl Shaders {
     }
 
     /// Draws what a filter makes of a plane into another one. False where it cannot, and the plane stays as it is.
-    pub unsafe fn filter(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, plane: u32, into: u32, behind: u32, vao: u32) -> bool {
-        let Some(uniforms) = self.begin(around, shader, behind, SMOOTH) else { return false };
+    pub unsafe fn filter(&self, around: &Surroundings<'_>, shader: &EgretShaderUse2D, plane: u32, into: u32, vao: u32) -> bool {
+        let Some(uniforms) = self.begin(around, shader, SMOOTH) else { return false };
         let [left, top, width, height] = shader.bounds;
         glUniform4f(uniforms.bounds, left, top, width, height);
         glUniform1i(uniforms.filter_row, shader.row as i32);
