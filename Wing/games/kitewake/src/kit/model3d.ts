@@ -1391,8 +1391,20 @@ function surfaceOf(part: PartData): Required<MaterialFinish> {
   return part.surface ?? MATERIALS[part.material];
 }
 
-/** The material of a mesh of parts of one kind: unlit for what glows, else as its material takes the light. */
+const materials = new Map<string, Material3D>();
+/**
+ * The material of a mesh of parts of one kind. Parts that are made and finished alike share one material in every
+ * model, so that the renderer has fewer of them to change between.
+ */
 function materialOf(part: PartData, grain?: ModelGrain): Material3D {
+  const key = JSON.stringify(part.glow ? 'glow' : [surfaceOf(part), grain]);
+  let material = materials.get(key);
+  if (!material) materials.set(key, (material = createMaterial(part, grain)));
+  return material;
+}
+
+/** Unlit for what glows, else as its finish takes the light, with the grain of what it is made of. */
+function createMaterial(part: PartData, grain?: ModelGrain): Material3D {
   if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
   const finish = surfaceOf(part);
   if (!grain || finish.metallic > 0.4) return createStandardMaterial3D({ vertexColors: true, ...finish });
