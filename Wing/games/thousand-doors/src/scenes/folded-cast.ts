@@ -183,5 +183,5 @@ export function makePuppet(game:PlayGame,w:WingContext,root:Sprite,e:Enemy,index
     }
     age+=dt;
   }
-  return {actor,sync,struck,pose,land(){age=0;weight=.48;}};
+  return {actor,body:joint,sync,struck,pose,land(){age=0;weight=.48;}};
 }

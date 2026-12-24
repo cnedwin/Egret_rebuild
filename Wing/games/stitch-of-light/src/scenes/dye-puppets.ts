@@ -58,7 +58,7 @@ export function dyePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: str
   }
   const ivory={colorMatrix:[0,0,0,0,255,0,0,0,0,242,0,0,0,0,204,0,0,0,1,0]};
   const hot={glow:{color:0xf64624,blur:6,strength:1.4}};
-  let flash=0;
+  let flash=0, shown:typeof ivory|typeof hot|undefined;
   function act(name:string){ w.act(slot,name);if(name==='hit')flash=tune(w,'hitFlashSeconds'); }
   function pose(p:Pose,time:number,dt:number) {
     root.x=p.x;root.y=p.y;root.visible=!p.dead;
@@ -87,7 +87,8 @@ export function dyePuppet(game: PlayGame, w: WingContext, layer: Sprite, id: str
       joints.left.rotation=swing;joints.right.rotation=-swing;
     }
     const effect=flash>0 && !game.reducedMotion?ivory:lit?hot:undefined;
-    if(slot.renderEffect!==effect)slot.renderEffect=effect;
+    // An effect is copied as it is set, so what is shown is remembered here, not read back.
+    if(shown!==effect)slot.renderEffect=shown=effect;
     flash=Math.max(0,flash-dt);
   }
   return {root,shadow,act,pose,width,height,shadowOffset};

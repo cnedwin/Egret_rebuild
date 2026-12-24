@@ -10,7 +10,7 @@
 
 原有皮影刻纹、暖色幕布、戏台和七段场景音乐全部保留。点两旁的影人换角，操纵杆跟着影人移动，选中的角色稍一欠身再立定。点「开演」，左手向右推，右手点「跳」，靠近第一位对手后依次点轻、轻、重。收招提示放在上方，脚下的落点始终可见。
 
-人物轮廓和雕花由原图决定。灯下浮尘和换角动作在减少动态效果时关闭。纸屑只在空中借力或命中时掠过，不参与碰撞判定。270 × 168 的椭圆渐变在边缘已完全透明，灯摆只需移动光圈本身。脚步、落地和换角使用短促的木板与纸响。
+人物轮廓和雕花由原图决定。灯下浮尘和换角动作在减少动态效果时关闭。纸屑只在空中借力或命中时掠过，不参与碰撞判定。灯光是一片加在布上的径向渐变，边缘完全透明，灯摆时只移动光斑本身。脚步、落地和换角使用短促的木板与纸响。
 
 《一灯缀夜》（A Stitch of Light）是一款横屏 2D 皮影动作闯关游戏。整个世界是一出演在灯照白布上的皮影戏：玩家从灯脚班的三位皮影侠客中挑一位登台，跑、二段跳、折袖闪身，用轻重交替的连击打过一场场由固定瓦片地图搭成的幕景，在每场尽头挑起幕穗；另两位侠客只在灯能蓄满、放出合击大招时登场。每一幕的最后一场由首领用提线拴住幕穗，首领血量降到一半时换成第二形态，布后的油灯同时被风吹得摇晃。梭台、压花板和风口闸挡在路上，每场都有一道暗帘通向第三枚灯芯，每次过关按用时、受伤和拾芯评一到三星，剧团的最佳星数解锁六项被动天赋。按文件清点：3 幕各 3 场（62 到 90 列、18 行的瓦片地图）、3 位侠客与 3 种合击大招、6 种敌偶、3 位首领（各有两形四招，共 12 招）、3 类机关（共摆放梭台 5 座、压花板 5 块、风口闸 5 道）、9 条暗线、27 枚灯芯、27 颗星、6 项天赋、20 张内容表、73 个图片槽、7 首配乐、24 个音效、6 句双语声口，以及 `plan.json` 中的 15 个系统。舞台为 960×540 横屏，支持触屏、键盘和手柄。
 
@@ -26,16 +26,16 @@
 | 进入竞技台 | 领演越过本场的 `arena.entryX` 时，`enterArena`（`src/boss.ts`）开战：首领站到 `arena.spawn`，第一名缚线戳签卒在 `firstPeg` 松开，`bossEntry` 换上 `boss-first` 配乐。首领未败时幕穗挑不起来（`src/rules.ts` 的 `step`） |
 | 半血门槛 | `damageBoss`（`src/boss.ts`）是挥击和合击每一拍共用的唯一入口。一形时它最多扣到 `hp − ceil(hp × threshold)`，所以任何一击都停在半血（鼓囊守 200 血中的 100）。到半血时设 `phase` 为 2、`intent: 'flip'`、`clock` 为 `flipTime`（0.95 秒），清掉籽弹和风纹，在领演一侧相距 `secondPegOffset` 处落下第二名缚线卒，并发出 `bossFlip`。换形期间 `damageBoss` 返回 0，`advanceAttack` 跳过首领；之后 `advanceBoss` 调用 `warn` 起第二形态的第一招 |
 | 摆角 | `lampMotion`（`src/lamp-motion.ts`）由首领行的 `lamp` 给出唯一一个角度：在 `flipTime` 的 0.16、0.39、0.59、0.78 处取关键帧（`peak` 的 1、−0.83、0.57、−0.38），按余弦缓动，之后是 `residual × sin(5.8 t)` 的微摆。影子的 `stretch` 和 `tilt` 随角度变化。鼓囊守摆 13°，影长 1.65 倍，倾斜 19°，微摆 3°；折染婆为 16°、1.72 倍、22°、3.5°；缄天匠为 18°、1.85 倍、25°、4° |
-| 油灯 | `hangLamp`（`src/scenes/lamp.ts`），只在有竞技台的幕景里搭建：挂在 (672, −8) 吊架上的 `oil-lamp` 槽随角度转动，灯盘反向转动角度的 0.27，油面反光反向转动 0.7；布面上一层紫色暗幕随倾斜加深（透明度 0.035 到 0.225）；暖光随角度移动（`lamp.ts:68–69`） |
+| 油灯 | `hangLamp`（`src/scenes/lamp.ts`），只在有竞技台的幕景里搭建：挂在 (672, −8) 吊架上的 `oil-lamp` 槽随角度转动，灯盘反向转动角度的 0.27，油面反光反向转动 0.7；布面上一层紫色暗幕随倾斜加深（透明度 0.035 到 0.225）；加在布上的暖光随角度移动（`lamp.ts:71–72`） |
 | 所有影子 | `cast`（`lamp.ts`）按同名槽位的 `shadowParts` 行从 `shadow-atlas` 裁出剪影，挂在逐帧采样的脚点上：领演（`src/scenes/level.ts`），每个敌偶、缚线卒、首领的两种形态及其风纹（`src/scenes/drum.ts`），幕穗、灯签、暗帘、灯芯、带操杆的压花板和风口闸（`src/scenes/stage-world.ts`）；每一段外露的瓦片还各加一条暗色长影。`update` 把每道影子的纵向缩放设为 0.80 × `stretch`，横斜设为 −13° + `tilt`，透明度设为 0.36 + 0.24 × 当前倾斜占满幅的比例 |
 | 第二形态 | `drumScene`（`src/scenes/drum.ts`）把两种形态都挂成槽位演员（`boss-<id>` 和 `boss-<id>-open`），各按首领的 `rigs` 行切成六个关节。换形期间纸偶侧身收窄（`turn.scaleX`，最窄到 0.12），在 `flipTime` 的 44% 处张开形态替换第一形态；张开形态带 `outline`，转身层带 `glow`（`renderEffect`）。首领名牌先显示该行的 `turnZh`（「风掀鼓翼」），之后显示新招式的名字 |
 | 声音与配乐 | `src/scenes/level.ts` 的 `feedback`：`bossFlip` 时播放 `wind`，换上 `boss-second` 配乐（`src/audio.ts` 的 `music` 不做淡入，直接从它留白的第一拍开始），并迸出 15 粒火星；经 `wing.emitEvent` 发出节点 `<boss>-flip` |
 | 支付合剪 | `startUltimate`（`src/ultimate.ts`）只响应合剪键新的一次按下（`ultimateHeld`），且灯能必须等于招式的 `cost`（100）：只扣一次，把施放点钉在领演的脚点和朝向上，并设置 `lastUltimateId`。施放期间 `step` 既不移动领演，也不出新的挥击 |
 | 三拍命中 | `advanceUltimate`（`src/ultimate.ts`）在 `pulses[].at`（0.28、0.49、0.70 秒）命中钉住的脚点前后 `front`、`back`、高 `height` 范围内所有存活的敌偶和首领，不做盾牌判定；`hurt`（`src/rules.ts`）在 `guardEnd`（0.72 秒）之前忽略伤害，施放在 `duration`（1.10 秒）结束。每次命中发出 `trioHit`，每次击败发出 `trioShred` |
-| 跃入 | `trioScene`（`src/scenes/trio.ts`）：舞台盖上暗幕，牌子上写着招式名和领演的合剪台词。按表中顺序的前两位其他侠客，最后是领演，以摆好姿势的纸偶（`makePuppet`）出场，放大到 1.22 倍（领演 1.42 倍），从画框外招式 `entries` 指定的方向起步（左侧 x −100、右侧 x 1060、上方 y −50），在 `entryEnd`（0.22 秒）前到达各自 `weave.passes` 路线的第一个点；领演自己的纸偶和影子在此期间隐藏（`level.ts:40`、`:214`） |
-| 交错与轨迹 | 0.22 到 0.72 秒，每道剪影沿路线的后两个点带弧度飞过，逢拍分别演 `jump` 和 `attack`。`trail-<seam/seal/goose>` 槽从 20% 起在打击中心展开，按 `weave.tilt` 倾斜，剪纸带 `outline`，承托它的飘带带 `glow`（`trio.ts:27–28`）。0.72 秒起剪影离场，领演落回脚点 |
-| 纸屑 | `trioShred` 时，`shred`（`stage-world.ts:174–186`）在 `confetti` 纹理上迸发一个粒子发射器，按敌偶的 `paperInk` 着色（首领用它缚线卒的颜色）：18 片纸屑，寿命 1.04 到 1.32 秒，受重力下落。纸偶演 `die`，并播放 `shred` |
-| 声口与命中 | `callLine` 播放领演的 `voice-<id>-trio` 台词并配 `trio` 音效；每一拍经 `wing.juice.popup` 显示伤害，第三拍另加震屏和命中停顿 |
+| 跃入 | `trioScene`（`src/scenes/trio.ts`）：舞台盖上暗幕，牌子上写着招式名和领演的合剪台词。按表中顺序的前两位其他侠客，最后是领演，以摆好姿势的纸偶（`makePuppet`）出场，放大到 1.22 倍（领演 1.42 倍），从画框外招式 `entries` 指定的方向起步（左侧 x −100、右侧 x 1060、上方 y −50），在 `entryEnd`（0.22 秒）前到达各自 `weave.passes` 路线的第一个点；领演自己的纸偶和影子在此期间隐藏（`level.ts:41`、`:218`） |
+| 交错与轨迹 | 0.22 到 0.72 秒，每道剪影沿路线的后两个点带弧度飞过，逢拍分别演 `jump` 和 `attack`。`trail-<seam/seal/goose>` 槽从 20% 起在打击中心展开，按 `weave.tilt` 倾斜，剪纸带 `outline`，承托它的飘带带 `glow`（`trio.ts:31–32`）。0.72 秒起剪影离场，领演落回脚点 |
+| 纸屑 | `trioShred` 时，`shred`（`stage-world.ts:200–212`）在 `confetti` 纹理上迸发一个粒子发射器，按敌偶的 `paperInk` 着色（首领用它缚线卒的颜色）：18 片纸屑，寿命 1.04 到 1.32 秒，受重力下落。纸偶演 `die`，并播放 `shred` |
+| 声口与命中 | `callLine` 播放领演的 `voice-<id>-trio` 台词并配 `trio` 音效；每一拍的伤害数字由 `leap`（`src/scenes/stage-interface.ts`）弹出，第三拍另加震屏和命中停顿 |
 | 上报 | `bossPhase`、`bossHp`、`bossIntent`、`bossMoveId`、`bossPhaseAge`、`lastUltimateId`、`ultimateAge` 和 `ultimatePulse` 经 `wing.state` 上报 |
 
 **减少动态效果。** `game.reducedMotion` 打开时（来自 Wing 的「减少晃动和闪光」或系统偏好），`lampMotion` 在整个换形期间把灯定在峰值角度，半血于是用一道固定的长影表示，灯盘和反光保持不动；首领不侧身收窄，滚圈不旋转，鼓翼不扇动。合击时三道剪影停在各自路线的固定点上，只变换身段，轨迹一出现就是原尺寸，暗幕更淡（0.52，而不是 0.93），纸屑由 18 片缓落的 6 片代替（`src/ultimate.ts` 的 `trioMotion`）。火星、扬尘、震屏、命中停顿、收场闪屏、推镜和受击闪白都省去；预兆、数字和轮廓保留。
@@ -59,6 +59,23 @@
 标题就是选角的台口：三具纸偶在亮布前候场，选中的一位站在前面，旁边是它的气血、身法、合击招式和登台台词，左侧写着第一场的名字和目标（「第一幕 · 晾签巷」「沿布向右，挑起幕穗」）。「开演」用选中的侠客打开晾签巷；有存档且选中的正是存档里的领演时，按钮变为「续演」，回到存档的幕景或它的结算页。底栏是「幕表」「设置」「制作人员」。
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」三个按钮。克隆会生成一个属于你的项目，模板本身保持不变。本作基于 `levels` 骨架制作（见 `wing.project.json` 的 `skeleton`），那里还写有 `"exampleOf": "levels"`：新游戏从这个骨架起步、且需求读出的类型与本作最接近时，Wing 会把本模板的 `src/`、`tests/`、两种语言的设计文档、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。`levels` 骨架有好几个范例模板，Wing 按从新游戏需求里读出的类型，对照每个模板自己的类型（`gameGenre`，本作为 `side-scroller`，以及从它的需求读出的类型）来挑选：平台跳跃类读本作，物理弹射类读《一响千门》，解谜类读《潮光显影》。
+
+## 用到的新能力
+
+下面每一条都能搬进自己的游戏。改动里面的数值，画面马上看得出差别。
+
+- **铺满长屏。** `src/main.ts` 写 `fit: 'expand'`，960 × 540 的设计区留在正中，两侧多出来的地方也归戏台；贴边的东西在 `src/scenes/screen-fit.ts` 的 `onScreen(() => …)` 里按 `safeEdges` 摆放，转屏、改窗口后自己回到边上，要改边距就改这些回调里的数。
+- **远景退后一步。** `src/scenes/stage-world.ts` 给整组远景一个 `blurRadius`，影人和台面就从布景里站了出来；`farBlur` 现在是 2，可取 0 到 8 的整数，越大越远。
+- **影人边缘透光。** 灯在布后，皮影四周会漏光：`src/scenes/chrome.ts` 的 `rim` 是一个 `glow`，套在装着全部影人的那一层上，一层只算一份滤镜；`blur` 管光有多宽，`strength` 管有多亮。
+- **灯光用渐变，不叠半透明圆。** `chrome.ts` 的 `lampLight` 画一片径向渐变，用 `blendMode = 'add'` 加在布上，照到的地方真的变亮，标题的油灯、每枚灯芯和灯满时的「合剪」键都用它；`across`、`down` 是光斑的半宽和半高，`strength` 是中心亮度。
+- **字带深边。** `chrome.ts` 的 `edgeOf` 给浅色字加深色描边，压在画上也读得清；原生安装包画描边、不画投影，所以不靠 `shadow`。描边宽取字号的 8%，限制在 2 到 4 之间，并取 0.5 的整数倍。
+- **伤害数字弹出来。** `src/scenes/stage-interface.ts` 的 `leap` 让带边的数字弹起、放大、淡走；字号、上升高度是 `size` 和 `rise`，减少晃动和闪光时只上升、不缩放。
+- **一句话里只亮要紧的数。** `chrome.ts` 的 `told` 用 `textRuns` 给用语表里填进 `{n}` 的值换色加粗，中英文语序不同也不必拆句；天赋谱「12 → 14」的新值另用朱红和 30 号字（`src/scenes/screens.ts`）。
+- **幕表是能滚动的列表。** `src/scenes/scene-cards.ts` 用 `createSkinUi` 做卡片和滚动区，只为看得见的场次建卡片，选中、按下、未开放各有样子；加一场只要在 `levels` 加一行，卡片大小和每行几张是文件开头的 `wide`、`high`、`columns`。
+- **大图轮着用。** 原生安装包里，同时留着的图片合计最多 48 MiB，每个像素算 4 字节。`src/scenes/curtain-art.ts` 的 `changeSet` 换幕时先撤下旧布景，再取下一幕的；`smallPrint` 把幕表上的九张图逐张读进来，缩成卡片大小，随即放掉原图，合计约 3 MiB。`smallWide`、`smallHigh` 是小图的像素数，越大越清楚，也越占内存。
+- **弹窗打开时，身后的戏台失焦。** `src/scenes/shell-layout.ts` 的 `soften` 给舞台和读数各加 `blurRadius: 5`，关上就撤掉；同一文件的 `lacquer` 是按钮、开关和面板的颜色。
+- **漆牌和血条。** `chrome.ts` 的 `board` 画渐变漆牌，`gauge` 用 `mask` 裁出条的长短，两端圆角不会被压扁，`notice` 是跟着字数变宽、自己离场的短提示；会变的读数写 `retainLastText: true`，换数字时不会空一下。
+- **滤镜要省着用。** 原生安装包一帧最多画 8 个带滤镜的节点，网页 32 个；这里平时用 2 个，首领登场或放绝招时 4 个，最多 5 个。滤镜套在一层上，不要套在每个影人上，去掉滤镜时画面也要站得住。
 
 ## 架构图
 
@@ -87,8 +104,8 @@
 | `src/credits.ts` | `bindCredits`：按当前语言显示制作人员的职责和署名 |
 | `src/scenes/screens.ts` | 注册 `title`、`map`、`talents`、`result` 和 `end`；`saveGame`、`setupPause`、`menuControl`、`finaleVisible`、`openRun`、`resume`、`actionStrip`（Tab 与肩键在底部按钮上移动焦点） |
 | `src/scenes/level.ts` | 注册 `level`：`openLevel` 搭建舞台、HUD、输入、纸偶、首领与合击的画面，按自动试玩的播放速度从累加器推进固定步，把事件转成反馈、统计和存档（`feedback`），并绘制（`draw`） |
-| `src/scenes/stage-world.ts` | `warmStage`；`hangStage`：白布和远景槽位、油灯暖光、摄像机、瓦片地图、暗帘、梭台、压花板、幕穗、灯签、灯芯、风口闸、粒子发射器（纸屑、火星、碎纸）、`query`、`update` |
-| `src/scenes/stage-interface.ts` | `stageInputs`（触屏摇杆、五个触屏键、经 `actionEdges` 合并的键盘与手柄、不可用原因）、`stageHud`（领演、气血、灯能、幕名与灯芯数、教学提示） |
+| `src/scenes/stage-world.ts` | `warmStage`；`hangStage`：白布、虚化的远景、油灯暖光、影人透光、摄像机、瓦片地图、暗帘、梭台、压花板、幕穗、灯签、灯芯、风口闸、粒子发射器（纸屑、火星、碎纸）、`query`、`update` |
+| `src/scenes/stage-interface.ts` | `stageInputs`（触屏摇杆、五个触屏键、经 `actionEdges` 合并的键盘与手柄、不可用原因；屏幕变化时按新的边重新安放）、`leap`（弹出的数字）、`stageHud`（领演、气血、灯能、幕名与灯芯数、教学提示，各贴屏幕的一边） |
 | `src/scenes/puppets.ts` | `makePuppet`：带操杆、画出的影子和前摇标记的槽位演员；`pose` |
 | `src/scenes/puppet-rig.ts` | `rigActor`：关节树及其取自 `rig-parts` 的骨片 |
 | `src/scenes/dye-puppets.ts` | `dyePuppet`：缺口蛾和爆穗团，从各自原画上切出铰接部件，带俯冲描线和爆圈 |
@@ -97,11 +114,14 @@
 | `src/scenes/trio.ts` | `trioScene`：合击的暗幕、牌子、剪影和轨迹 |
 | `src/scenes/vent.ts` | `hangVent`：风口闸的箭头、风纹、叶片和碎屑 |
 | `src/scenes/city.ts` | `morningCity`：终幕 |
-| `src/scenes/chrome.ts` | `theme`、颜色、`printLines`、`label`、`line`、`box`、`stage`、`puppet`、`button`、`sidebar`、`troupeName` |
-| `src/scenes/seals.ts` | `sealRow`（星印，结算页上逐枚压下）、`wickSockets` |
+| `src/scenes/chrome.ts` | `theme`、颜色；文字：`label`、`passage`（自动换行）、`told`（突出填进去的值）、`edgeOf`（描边）、`troupeName`；底板：`board`、`band`、`gauge`、`notice`、`line`、`box`、`button`、`sidebar`；灯光：`rim`、`lampLight`；场面：`page`（装着一个画面的字和按钮的那一层）、`house`、`stage`、`puppet` |
+| `src/scenes/screen-fit.ts` | `onScreen`、`arrangeScreen`、`safeEdges`、`acrossScreen`：贴边的东西怎样跟着屏幕走 |
+| `src/scenes/paper-ui.ts` | `paperUi`：全局共用的一个 `createSkinUi` 和滚动条的样子 |
+| `src/scenes/scene-cards.ts` | `sceneCards`：幕表的卡片和滚动列表 |
+| `src/scenes/seals.ts` | `sealRow`（星印，结算页上逐枚压下） |
 | `src/scenes/paper-glyph.ts` | `paperGlyph`：取 `ui-actions`、`ui-marks` 或 `missiles` 的一格 |
-| `src/scenes/curtain-art.ts` | `prepareCurtain`、`curtainPrint`（槽位接上之前先画已解码的原画）、`puppetTextureUrl` |
-| `src/scenes/shell-layout.ts` | `fitShellControls`、`fitShellSheet`：按主题重排 Wing 的暂停、设置和制作人员面板 |
+| `src/scenes/curtain-art.ts` | `prepareCurtain`、`changeSet`（换幕时撤下旧布景）、`curtainPrint`（槽位接上之前先画已解码的原画）、`hangPrint`（挂一张大图）、`smallPrint`（幕表用的小图）、`preparedPrint`、`printUrl`、`puppetTextureUrl` |
+| `src/scenes/shell-layout.ts` | `fitShellControls`、`fitShellSheet`：按主题重排 Wing 的暂停、设置和制作人员面板，换成漆牌，打开时虚化身后的戏台 |
 
 `game.mjs` 只导入 `src/main.ts`。`tools/render-score.mjs` 根据 `music` 各行写出 `assets/` 中的七段配乐 WAV，`tools/render-calls.mjs` 根据 `voices` 各行写出十二段离线声口，`tools/verify-release.mjs` 是一个发布检查，模板中没有其他地方调用它（见「质量标准」）。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里；`store/` 存放商店横幅和三张商店截图，由 `release.json` 指定，游戏本身从不加载。下文的模块路径均从 `src/` 算起。
 
@@ -111,12 +131,12 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走 `rules.ts` 的 `step(state, input, query)`，一个 1/60 秒的固定步，返回这一步的事件。`stageInputs` 经 `actionEdges` 把键盘、手柄和触屏转成 `Input`，所以在两个规则步之间按下又松开的一次点击也只算一次；自动试玩的 `steer` 返回同样的 `Input`。实玩时瓦片查询来自引擎的瓦片地图（`scenes/stage-world.ts` 中经 `tileAt` 一次性读入 `query`）；测试经 `gridQuery`（`data.ts`）读同样的行。各画面读取状态摆出纸偶的身段，并把事件转成声音、粒子、数字、存档和统计（`scenes/level.ts` 的 `feedback`）。`src/` 顶层的模块除 `main.ts`、`audio.ts`（它创建引擎的浏览器混音器）和 `menu-autoplay.ts`（它驱动画面上的操作）外，都不加载引擎的值，测试可以直接导入。
 
-**界面。** `scenes/chrome.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`；`fitShellControls`（`scenes/shell-layout.ts`）包装 `game.show`，用它重排 Wing 的暂停、设置和制作人员面板：注字至少 21，各行高 76，收尾的操作做成高 96 的主按钮。`label` 和 `printLines` 的字号从不小于注字。
+**界面。** `scenes/chrome.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`；`fitShellControls`（`scenes/shell-layout.ts`）包装 `game.show`，用它重排 Wing 的暂停、设置和制作人员面板：注字至少 21，各行高 76，收尾的操作做成高 96 的主按钮。`label` 和 `passage` 的字号从不小于注字。
 
 | 令牌 | 值 |
 | --- | --- |
 | `primary` / `onPrimary` | `0xf5c468` / `0x281b16` |
-| `secondary` / `onSecondary` | `0x35434b` / `0xfff1d4` |
+| `secondary` / `onSecondary` | `0x722f25` / `0xfff1d4` |
 | `danger` / `onDanger` | `0x963f37` / `0xfff5e2` |
 | `surface` / `onSurface` / `muted` | `0x251f25` / `0xfaedd2` / `0xc7b9a7` |
 | `font` | 大标题 48，标题 32，正文 24，注字 21 |
@@ -153,7 +173,7 @@
 | 折袖闪身（`dodgeCooldown`） | `movePlayer` 中的闪身；`hurt` 中的护身 | `ruleSets.dodge`；弦苇的「藏袖」 | `acrobatic-movement.test.ts`、`talents.test.ts`、`hazards-wind.test.ts` |
 | 机关借道（`ridingMechanismId`） | `shuttleAt` 和 `movePlayer` 中的登梭；`pressAt`、`advancePress`；`ventAt`、`ventDrift`、`advanceVentTeeth`；`hangVent` 和 `hangStage` 中的画面 | `hazards`；`levels.shuttles`、`presses`、`vents` | `routes-shuttle.test.ts`、`hazards-press.test.ts`、`hazards-wind.test.ts` |
 | 帘里藏路（`secretRouteId`） | `collect`；`hangStage` 中的暗帘；`stageHud` 中的提示 | `levels.secret` | `routes-shuttle.test.ts`、`routes-campaign.test.ts`、`ratings.test.ts` |
-| 拾芯聚灯（`wicksHeld`） | `collect`；`recordVictory` 中的 `wickBook`；`wickSockets` | `pickups`、`levels.wicks` | `wicks.test.ts`、`ratings.test.ts` |
+| 拾芯聚灯（`wicksHeld`） | `collect`；`recordVictory` 中的 `wickBook`；`stageHud` 右上角的三枚灯芯 | `pickups`、`levels.wicks` | `wicks.test.ts`、`ratings.test.ts` |
 | 三影合剪（`lastUltimateId`） | `startUltimate`、`advanceUltimate`、`trioMotion`；`trioScene`；`shred` | `ultimates`、`heroes.ultimateId`、合击的 `voices` | `ultimate.test.ts`、`trio-showcase.test.ts` |
 | 半灯翻相（`bossPhase`） | `enterArena`、`damageBoss`、`advanceBoss`、`warn`；`lampMotion`；`hangLamp`；`drumScene` | `bosses`、`bossMoves`、首领的 `rigs`、`shadowParts`、`levels.arena` | `bosses-drum.test.ts`、`bosses-dyer.test.ts`、`bosses-seamer.test.ts`、`lamp-motion.test.ts` |
 | 幕尾评星（`bestStarsTotal`） | `recordVictory`、`bestStarsTotal`；`result` 画面；`sealRow` | `levels.rating` | `ratings.test.ts`、`campaign-balance.test.ts` |
@@ -422,29 +442,29 @@
 
 | API | 用途 | 位置 |
 | --- | --- | --- |
-| `importTiledMap`（`@egret/2d`） | 把一场的各行转成单一正交瓦片层 `stage`，图块集 `paper` 有三块瓦片，各带 `material` 属性（`#` 为台面或土层，`=` 为单向板） | `src/scenes/stage-world.ts:3`、`:17–28` |
-| `createTileMap`、`tileAt`、`cull` | 以本幕的 `tiles-<id>` 图集为图块集纹理，按 16 格分块，每帧按摄像机视口裁块；材质经 `tileAt` 一次性读入规则扫掠所用的 `query` | `src/scenes/stage-world.ts:95–99`、`:105`、`:193–197`、`:212` |
-| 瓦片碰撞 | `moveBody` 以脚点为原点的包围盒逐列、逐行扫过 `#`，下落时也扫过 `=`；实玩时 `step` 拿到引擎的 `query`，测试中拿到对同样各行的 `gridQuery` | `src/movement.ts:104–141`；`src/scenes/level.ts:260`；`src/data.ts:228–230` |
-| `createCamera2D` | 跟随领演前方 108 处的点（`cameraLead`），转身时在 0.22 秒内移过去（`cameraTurn`），平滑 0.18，死区 96×54，以地图为边界 | `src/scenes/stage-world.ts:85–93`、`:209–211` |
-| `camera.zoomTo`、`camera.worldToScreen` | 命中推镜（重击 1.045、轻击 1.019，0.07 秒推近，停 0.11 秒，0.16 秒回正）；伤害数字和合击的屏幕空间入场按世界坐标定位 | `src/scenes/level.ts:57`、`:155–160`、`:236`；`src/scenes/trio.ts:44–45` |
+| `importTiledMap`（`@egret/2d`） | 把一场的各行转成单一正交瓦片层 `stage`，图块集 `paper` 有三块瓦片，各带 `material` 属性（`#` 为台面或土层，`=` 为单向板） | `src/scenes/stage-world.ts:3`、`:24–33` |
+| `createTileMap`、`tileAt`、`cull` | 以本幕的 `tiles-<id>` 图集为图块集纹理，按 16 格分块，每帧按摄像机视口裁块；材质经 `tileAt` 一次性读入规则扫掠所用的 `query` | `src/scenes/stage-world.ts:117–121`、`:127`、`:223–226`、`:243` |
+| 瓦片碰撞 | `moveBody` 以脚点为原点的包围盒逐列、逐行扫过 `#`，下落时也扫过 `=`；实玩时 `step` 拿到引擎的 `query`，测试中拿到对同样各行的 `gridQuery` | `src/movement.ts:104–141`；`src/scenes/level.ts:264`；`src/data.ts:228–230` |
+| `createCamera2D` | 跟随领演前方 108 处的点（`cameraLead`），转身时在 0.22 秒内移过去（`cameraTurn`），平滑 0.18，死区 96×54，以地图为边界 | `src/scenes/stage-world.ts:97–115`、`:239–241` |
+| `camera.zoomTo`、`camera.worldToScreen` | 命中推镜（重击 1.045、轻击 1.019，0.07 秒推近，停 0.11 秒，0.16 秒回正）；伤害数字和合击的屏幕空间入场按世界坐标定位 | `src/scenes/stage-world.ts:105–107`；`src/scenes/level.ts:58`、`:194`、`:276`；`src/scenes/trio.ts:51–52` |
 | 代码搭建的皮影骨架 | `rigActor` 由 `rigs` 的一行搭出关节树（先是髋，再把每块骨头按支点挂在父骨下），每块骨片是一个取 `rig-parts` 中 `sourceRect` 的 `Bitmap`；受击时所有骨片换到象牙色的一组（`flashOffset`） | `src/scenes/puppet-rig.ts:74–103`、`:130–148`、`:175–179` |
 | 纸偶身段 | `pose` 按呼吸、步态、起跳收膝、落地、出招的蓄与放、受击后仰、举盾和闪身，转动髋、躯干、头、上臂、前臂、手以及每条腿的大腿、小腿和脚；剪尾犬用四条腿走 | `src/scenes/puppets.ts:74–143` |
-| 铰接与双形态纸偶 | 缺口蛾和爆穗团从各自原画上切出 `left`、`right`、`core`；每位首领的两种形态切成六个关节，按招式摆出身段 | `src/scenes/dye-puppets.ts:37–57`、`:85–88`；`src/scenes/drum.ts:18–38`、`:194–226` |
-| `wing.act` | 向槽位演员派发攻击、跳、受击、落败、庆贺和闪身 | `src/scenes/puppets.ts:71`；`src/scenes/dye-puppets.ts:62`；`src/scenes/drum.ts:193`、`:286` |
-| `createParticleEmitter`（`@egret/2d`） | 受重力的纸屑（120）、`spark` 纹理上的加色火星（120）、合击碎纸（每种敌偶一个 `confetti` 发射器，按 `paperInk` 着色，18 或 6 片）和风口闸的碎屑（20）；在事件处迸发，随画面更新，随作用域释放 | `src/scenes/stage-world.ts:161–169`、`:174–191`、`:253–255`；`src/scenes/vent.ts:28–33`、`:48–52` |
-| 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光） | `src/scenes/trio.ts:27–28`；`src/scenes/drum.ts:159–160`、`:205`；`src/scenes/dye-puppets.ts:60`、`:89–90` |
-| 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:161`、`:250–251`；`src/scenes/dye-puppets.ts:59`、`:89–90` |
-| 椭圆径向渐变 | 270 × 168 暖色光圈随灯摆轻移，边沿透明 | `stage-world.ts`、`lamp.ts` |
-| `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:15–19`、`:37–57`、`:65–76`、`:81–88` |
-| `createBrowserAudio`（`@egret/engine/web/audio`） | 带 `music`、`voice` 两条总线和限幅器的引擎混音器：解码后的配乐 WAV 交叉淡入，随附声口录音，音量跟随 Wing 的设置，暂停时挂起 | `src/audio.ts:2`、`:28–50`、`:87–107`、`:120–146` |
-| `game.sfx`、`game.music` | 定义并播放 24 个配方（脚步音高左右交替，星印逐级升高）；配乐无法播放时用引擎生成的乐曲 | `src/audio.ts:74`、`:79`、`:132–137`；`src/scenes/seals.ts:38` |
-| `game.hitStop`、`game.shake`、`game.flash`、`game.burst`、`wing.juice.popup` | 打击手感：0.035 或 0.065 秒停顿，2 或 4 像素震屏，收场闪屏，火星，伤害数字 | `src/scenes/level.ts:58–73`、`:97–100`、`:150–161`、`:166–170`、`:191` |
-| `wingPlay`（`@egret/wing/runtime`） | 舞台、背景、暂停键、WebGL2 采样与合批、`setup`、`update` | `src/main.ts:16–50` |
+| 铰接与双形态纸偶 | 缺口蛾和爆穗团从各自原画上切出 `left`、`right`、`core`；每位首领的两种形态切成六个关节，按招式摆出身段 | `src/scenes/dye-puppets.ts:37–57`、`:85–88`；`src/scenes/drum.ts:21–41`、`:200–232` |
+| `wing.act` | 向槽位演员派发攻击、跳、受击、落败、庆贺和闪身 | `src/scenes/puppets.ts:83`；`src/scenes/dye-puppets.ts:62`；`src/scenes/drum.ts:199`、`:291` |
+| `createParticleEmitter`（`@egret/2d`） | 受重力的纸屑（120）、`spark` 纹理上的加色火星（120）、合击碎纸（每种敌偶一个 `confetti` 发射器，按 `paperInk` 着色，18 或 6 片）和风口闸的碎屑（20）；在事件处迸发，随画面更新，随作用域释放 | `src/scenes/stage-world.ts:191–199`、`:202–220`、`:290`；`src/scenes/vent.ts:28` |
+| 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光）；全部影人的透光（`rim`） | `src/scenes/trio.ts:31–32`；`src/scenes/drum.ts:165`、`:167`、`:211`；`src/scenes/dye-puppets.ts:60`、`:89–91`；`src/scenes/chrome.ts:134`；`src/scenes/stage-world.ts:173` |
+| 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:164`、`:166`、`:256–257`；`src/scenes/dye-puppets.ts:59`、`:89–91` |
+| `beginRadialGradientFill`、`beginLinearGradientFill`、`blendMode` | 加在布上的灯光、灯芯的光、漆牌和按键的明暗 | `scenes/chrome.ts` 的 `lampLight`、`board`、`gauge`，`scenes/stage-interface.ts`、`scenes/stage-world.ts` |
+| `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:25–62`、`:90`、`:101–112` |
+| `createBrowserAudio`（`@egret/engine/web/audio`） | 带 `music`、`voice` 两条总线和限幅器的引擎混音器：解码后的配乐 WAV 交叉淡入，随附声口录音，音量跟随 Wing 的设置，暂停时挂起 | `src/audio.ts:2`、`:31–53`、`:91–111`、`:124–150` |
+| `game.sfx`、`game.music` | 定义并播放 24 个配方（脚步音高左右交替，星印逐级升高）；配乐无法播放时用引擎生成的乐曲 | `src/audio.ts:78`、`:83`、`:136–141`；`src/scenes/seals.ts:38` |
+| `game.hitStop`、`game.shake`、`game.flash`、`game.burst`、`game.tween` | 打击手感：0.035 或 0.065 秒停顿，2 或 4 像素震屏，收场闪屏，火星，伤害数字 | `src/scenes/level.ts:59–73`、`:192–194`、`:230`；`src/scenes/stage-interface.ts:156` |
+| `wingPlay`（`@egret/wing/runtime`） | 铺满屏幕的舞台（`fit`、`orientation`、`wholeWindow`、`arrange`）、背景、暂停键、WebGL2 采样与合批、`setup`、`update` | `src/main.ts:17–25`、`:45` |
 | `wing.scenes` | 六个画面，标题带 `front` 及其 `resume` | `scenes/screens.ts`、`scenes/level.ts`、`main.ts` |
 | `wing.table`、`wing.tune` | 表格与滑杆 | `content.ts` |
 | `wing.text`、`wing.language` | 双语 | 各画面、`credits.ts`、`voice.ts` |
 | `wing.progress` | 带版本的存档 | `main.ts`、`scenes/screens.ts` |
-| `wing.ui.theme`、`wing.ui.button`、`wing.ui.toast`、`game.show` | 设计令牌、按角色区分的按钮、原因提示、重排 Wing 的面板 | `main.ts`、`scenes/chrome.ts`、`scenes/shell-layout.ts`、各画面 |
+| `wing.ui.theme`、`wing.ui.button`、`wing.ui.toast`、`game.show` | 设计令牌、按角色区分的按钮、存档失败的提示、重排 Wing 的面板 | `main.ts`、`scenes/chrome.ts`、`scenes/shell-layout.ts`、各画面 |
 | `wing.pause`、`wing.settings`、`wing.credits` | 暂停菜单项、标题上的设置和制作人员、音量与语言切换 | `scenes/screens.ts`、`audio.ts`、`credits.ts` |
 | `wing.slot2d`、`wing.asset`、`wing.say`、`wing.tag` | 可替换的图片与台词、带名称的演员和拾物 | 各画面、`audio.ts`、`voice.ts` |
 | `wing.commercial.track`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 统计、事件、逐帧状态、自动试玩 | `scenes/level.ts`、`scenes/screens.ts`、`main.ts`、`menu-autoplay.ts` |
@@ -453,6 +473,9 @@
 | `game.browser.loadTexture`、`Bitmap`、`beginBitmapFill`、`game.scope.use` | 画面出现前解码图片并以租约共享，图集取格，原画兜底绘制，清理 | `scenes/curtain-art.ts`、`scenes/paper-glyph.ts`、`scenes/puppet-rig.ts`、`scenes/stage-world.ts`、`scenes/lamp.ts`、`scenes/city.ts` |
 | `game.reducedMotion` | 减少动态效果 | 各画面 |
 | `game.sprite`、`text`、Graphics | 绘制 | 各画面 |
+| `createSkinUi`、`textRuns` | 幕表的滚动列表、自动换行的段落、一句话里不同颜色的数字、跟着字数变宽的牌子 | `scenes/paper-ui.ts`、`scenes/scene-cards.ts`、`scenes/chrome.ts` |
+| `copyImageData2DPixels`、`game.browser.textureFromPixels` | 把布景缩成幕表卡片用的小图 | `scenes/curtain-art.ts` |
+| `game.safe`、`game.screen` | 贴边的读数和按键躲开刘海与底部横条，背景铺满 | `scenes/screen-fit.ts`、`scenes/chrome.ts` 的 `house`、`band` |
 
 ## 制作过程
 

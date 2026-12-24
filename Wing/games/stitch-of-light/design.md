@@ -124,7 +124,7 @@ At run time content is read through `wing.table`, and the camera and hit feedbac
 
 ## Interface
 
-Primary actions use lamp-honey gold `#F5C468` with charred-twig text `#281B16`. Secondary actions use indigo lacquer `#35434B` with raw-silk text `#FFF1D4`. The danger colour is cooked vermilion `#963F37`, with text `#FFF5E2`. Panels use ink elm `#251F25`, body text `#FAEDD2`, and secondary information `#C7B9A7`. Readouts on the cloth sit on dark bookmarks, and the sheets print ink text on a light paper surface.
+Primary actions use lamp-honey gold `#F5C468` with charred-twig text `#281B16`. Secondary actions use cinnabar lacquer `#722F25` with raw-silk text `#FFF1D4`. The danger colour is cooked vermilion `#963F37`, with text `#FFF5E2`. Panels use ink elm `#251F25`, body text `#FAEDD2`, and secondary information `#C7B9A7`. Readouts on the cloth sit on dark bookmarks, and the sheets print ink text on a light paper surface.
 
 Layout is on the 960×540 stage. The theme's display, title, body and caption sizes are 48, 32, 24 and 21, and the corner radius is 8. Primary tags are 96 tall, secondary and text tags 76. On a 568×320 CSS-pixel landscape screen, for example, a 21-unit caption is about 12.4 pixels and a 76-unit short side about 45 pixels. Long scene names and teaching lines wrap by text width. At the top right 110 units are kept for the pause tag, and the scene name and wick count sit to its left. Character choices, scene tags and action keys all have screen-reader names that change with the language.
 

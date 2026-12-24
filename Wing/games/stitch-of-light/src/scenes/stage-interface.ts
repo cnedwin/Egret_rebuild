@@ -1,62 +1,66 @@
-import type { PlayGame, PlayText, Sprite } from '@egret/2d';
+import type { Graphics, PlayGame, PlayText, Sprite, TextRun } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { currentLevel, state } from '../state.ts';
 import { actLabel, bossMoveOf, content, enemyOf, heroOf } from '../data.ts';
-import { W, H } from '../stage.ts';
 import { canLift } from '../silk-lift.ts';
 import { actionEdges } from '../action-edges.ts';
 import { paperGlyph } from './paper-glyph.ts';
-import { printLines, theme } from './chrome.ts';
+import { paperUi } from './paper-ui.ts';
+import { board, cream, edge, edgeOf, gauge, gold, lampLight, notice, page, passage, theme } from './chrome.ts';
+import { onScreen, safeEdges } from './screen-fit.ts';
 
-/** touchStick and touchButton own separate pointers. Wing routes their axis
- * and press edges into the same PlayKeys sample used by keyboard and pad. */
-export function stageInputs(game:PlayGame, w:WingContext) {
-  const bottom=Math.min(H, game.safe.y+game.safe.height), right=Math.min(W,game.safe.x+game.safe.width);
+/** The words of the stage keep to their boards and keys, so they are drawn once and never measured by hand. */
+const printed = (color: number, size: number = theme.font.caption) => ({ size, color, ...edgeOf(color, size) });
+
+/** A round lacquered key: lit from above on the left, with a gold rim. */
+function keycap(radius: number, light: number, dark: number) {
+  return (g: Graphics) => g.lineStyle(2.5, 0xe8b863).beginRadialGradientFill(-radius * .3, -radius * .45, radius * 1.7, [
+    { offset: 0, color: light }, { offset: .55, color: dark }, { offset: 1, color: 0x14060a }
+  ]).drawCircle(0, 0, radius - 2).endFill()
+    .lineStyle(1, 0xfff0c0, .34).drawCircle(0, 0, radius - 6).lineStyle();
+}
+
+/** The stick and the keys as they stand on this screen. A touch control takes its touches where it was made, so they are
+ * mounted anew when the screen changes, and never moved. */
+function mountKeys(game:PlayGame, w:WingContext, run:(direction:number)=>void, tap:(key:string)=>void) {
+  const {left,right,bottom}=safeEdges(game);
   // Low in the corner, below the lead's feet: every scene starts the lead at x 80, above this stick.
-  const stick=game.touchStick({x:Math.max(0,game.safe.x)+84,y:bottom-58,radius:42,always:true});
+  const stick=game.touchStick({x:left+84,y:bottom-58,radius:42,always:true});
   const knob=stick.getChildAt(0) as Sprite;
   const disc=paperGlyph(game,w,stick,'ui-actions',0,0,0,97);
   stick.setChildIndex(disc,0);
   paperGlyph(game,w,knob,'ui-actions',1,0,0,44);
-  let readerMove = 0, dropRequested = false;
-  const taps = new Set<string>();
   // The stick keeps its native dragging and multi-touch. Its two sides can also
   // be activated independently, so a reader can keep running while choosing a jump.
   for (const direction of [-1,1]) {
     const side = game.sprite(g => g.beginFill(0, .001).drawRect(-38,-38,76,76).endFill(),stick);
     side.x = direction * 38;
     side.y = -32;
-    game.onTap(side, activation => { if (activation.source === 'semantic') readerMove = readerMove === direction ? 0 : direction; },
+    game.onTap(side, activation => { if (activation.source === 'semantic') run(direction); },
       { name: w.text(direction < 0 ? 'runLeft' : 'runRight') });
   }
   const lower = game.sprite(g => g.beginFill(0,.001).drawRect(-38,-38,76,76).endFill(),stick);
   lower.y = 44;
   // Use the same down+jump command as a finger pushing the stick down while jumping.
-  game.onTap(lower, activation => {
-    if (activation.source === 'semantic') { dropRequested = true; taps.add('space'); }
-  }, { name: w.text('dropThrough') });
+  game.onTap(lower, activation => { if (activation.source === 'semantic') tap('drop'); }, { name: w.text('dropThrough') });
   const buttons=[
-    {text:'touchJump', key:'space',dx:70,dy:72,r:50,color:theme.palette.primary},
-    {text:'touchLight',key:'j',dx:173,dy:64,r:39,color:0x322a2b},
-    {text:'touchHeavy',key:'k',dx:172,dy:158,r:39,color:0x51342c},
-    {text:'touchDodge',key:'l',dx:266,dy:110,r:39,color:0x2a4041},
-    {text:'touchTrio',key:'i',dx:70,dy:181,r:39,color:0x642e29}
+    {text:'touchJump', key:'space',dx:70,dy:72,r:50,light:0xffe9a6,dark:0xc97d24},
+    {text:'touchLight',key:'j',dx:173,dy:64,r:39,light:0x8d6250,dark:0x33191b},
+    {text:'touchHeavy',key:'k',dx:172,dy:158,r:39,light:0xb8643a,dark:0x4d2016},
+    {text:'touchDodge',key:'l',dx:266,dy:110,r:39,light:0x5fa09b,dark:0x153a3c},
+    {text:'touchTrio',key:'i',dx:70,dy:181,r:39,light:0xd6523f,dark:0x601519}
   ].map((def,i)=>{
     const button=game.touchButton(w.text(def.text),{x:right-def.dx,y:bottom-def.dy,
       radius:def.r,color:0xffcf80,key:def.key,always:true});
     const words=button.getChildAt(0) as PlayText;
-    const face=game.sprite(g=>g.lineStyle(1.4,0xe5bb77,.95).beginFill(def.color,.96)
-      .drawCircle(0,0,def.r-2).endFill(),button);
+    const face=game.sprite(keycap(def.r,def.light,def.dark),button);
     button.setChildIndex(face,0);
-    const glyph=paperGlyph(game,w,face,'ui-actions',i+2,0,-10,34);
-    words.y=16; words.size=theme.font.caption;
-    words.color=i===0 ? theme.palette.onPrimary : theme.palette.onSecondary;
-    game.onTap(button, activation => {
-      if (activation.source === 'semantic') taps.add(def.key);
-    }, { name: w.text(def.text) });
+    const glyph=paperGlyph(game,w,face,'ui-actions',i+2,0,i ? -12 : -10,i ? 38 : 46);
+    words.y=i ? 14 : 21; words.size=theme.font.caption;
+    Object.assign(words,{color:cream,stroke:3.5,strokeColor:i ? edge : 0x5a2a0c});
+    game.onTap(button, activation => { if (activation.source === 'semantic') tap(def.key); }, { name: w.text(def.text) });
     return {button,face,glyph,key:def.key};
   });
-  const level=currentLevel();
   const loop=game.sprite(g=>{
     g.lineStyle(3,0xffdc79).drawCircle(0,0,38);
     for (const side of [-1,1]) g.lineStyle(2,0xfff4b6).moveTo(side*23,-23)
@@ -64,11 +68,35 @@ export function stageInputs(game:PlayGame, w:WingContext) {
   },buttons[3].face);
   loop.visible=false;
   const trioButton=buttons[4].button;
-  const tag=game.sprite(g=>g.beginFill(0x302026).drawRoundRect(-30,-14,60,28,4).endFill(),trioButton);
-  tag.y=-56;
-  const amount=game.text('',{x:0,y:0,size:theme.font.caption,align:'center',baseline:'middle',bold:true,color:0xffe3a5,layer:tag});
-  const rim=game.sprite(g=>g.lineStyle(3,0xffdb7e).drawCircle(0,0,37),trioButton);
-  rim.visible=false;
+  const tag=game.sprite(g=>board(g,-33,-15,66,30,12),trioButton);
+  tag.y=-55;
+  const amount=game.text('',{x:0,y:0,align:'center',baseline:'middle',bold:true,retainLastText:true,...printed(0xffe3a5),layer:tag});
+  // With a full lamp the key itself is lit. The light is a gradient that is added to the stage behind the key.
+  const halo=lampLight(game,trioButton,0,0,76,76,.95,0xffb23e);
+  trioButton.setChildIndex(halo,0);
+  const rim=game.sprite(g=>g.lineStyle(3.5,0xffe39a).drawCircle(0,0,37),trioButton);
+  return {buttons,loop,
+    remove() { game.remove(stick); for(const {button} of buttons) game.remove(button); },
+    charge(share:number) {
+      halo.visible=rim.visible=share>=1; tag.visible=share<1;
+      if(amount.text!==Math.round(100*share)+'%') amount.text=Math.round(100*share)+'%';
+      if(halo.visible && !game.reducedMotion) halo.alpha=.72+.28*Math.sin(state.elapsed*5);
+    }
+  };
+}
+
+/** touchStick and touchButton own separate pointers. Wing routes their axis
+ * and press edges into the same PlayKeys sample used by keyboard and pad. */
+export function stageInputs(game:PlayGame, w:WingContext) {
+  const level=currentLevel(), max=content.rules.combat.maxEnergy;
+  let readerMove = 0, dropRequested = false;
+  const taps = new Set<string>();
+  const mount = () => mountKeys(game,w,
+    direction => { readerMove = readerMove === direction ? 0 : direction; },
+    key => { if (key === 'drop') { dropRequested = true; taps.add('space'); } else taps.add(key); });
+  let keys:ReturnType<typeof mountKeys> | undefined;
+  // The thumbs reach the corners of the screen, whatever its shape: outside the design on a long phone, clear of a notch.
+  onScreen(()=>{ keys?.remove(); keys=mount(); keys.charge(state.player.energy/max); });
   // Collapse aliases into one physical hold. Keep short press edges alive until a simulation tick consumes them.
   function action(...aliases:string[]) {
     const edges=actionEdges();
@@ -82,19 +110,17 @@ export function stageInputs(game:PlayGame, w:WingContext) {
   const jump=action('w','up','space','pad:a'), dodge=action('l','shift','pad:r1');
   const light=action('j','pad:x'), heavy=action('k','pad:y');
   const trio=action('i','u','pad:l1');
-  const max=content.rules.combat.maxEnergy;
   // A recovery notice must never sit between the player and the next foe.
-  let notice: Sprite | null = null;
+  let last:Sprite | undefined;
   function cue(reason:string, energy:number) {
-    if (notice?.parent) notice.visible=false;
-    notice=w.ui.toast(w.text(reason,{n:max-energy}),{seconds:reason==='waitStrike'?.36:.83}) as Sprite|null;
-    if (notice) notice.y=133;
+    if (last?.parent) last.visible=false;
+    last=notice(game,w,w.text(reason,{n:max-energy}),game.safe.y+134,reason==='waitStrike'?.36:.83);
   }
-  let down=false, move=0, lastEnergy=-1, dropTick=false;
+  let down=false, move=0, dropTick=false;
   return {
     get pressingDown() { return down || dropTick; },
     sample() {
-      const k=game.keys;
+      const k=game.keys, {buttons,loop,charge}=keys!;
       const axis=k.axis();
       if (Math.abs(axis.x)>0.18) readerMove=0;
       move=Math.abs(axis.x)>0.18?axis.x:readerMove;
@@ -115,12 +141,7 @@ export function stageInputs(game:PlayGame, w:WingContext) {
         if(reason && (k.pressed(key) || taps.has(key))) cue(reason,p.energy);
       });
       taps.clear();
-      if(state.player.energy!==lastEnergy) {
-        lastEnergy=state.player.energy;
-        rim.visible=lastEnergy>=max;
-        amount.text=Math.round(100*lastEnergy/max)+'%';
-        tag.visible=!rim.visible;
-      }
+      charge(p.energy/max);
     },
     next() {
       const command = {move,down:down || dropTick,jump:jump.read(true),dodge:dodge.read(true),light:light.read(),heavy:heavy.read(),ultimate:trio.read(true)};
@@ -130,78 +151,87 @@ export function stageInputs(game:PlayGame, w:WingContext) {
   };
 }
 
-function meter(game:PlayGame,layer:Sprite,x:number,y:number,width:number,color:number) {
-  const r=game.sprite(g=>g.beginFill(0x574039).drawRect(0,0,width,5).endFill(),layer);
-  r.x=x; r.y=y;
-  return game.sprite(g=>g.beginFill(color).drawRect(0,0,width,5).endFill(),r);
+/** A number that springs off a blow and fades. Light letters with a dark edge read on the cloth, on a puppet and in front
+ * of the lamp alike. */
+export function leap(game:PlayGame,words:string,x:number,y:number,color:number,size:number,rise=30,rim=0x4a130e) {
+  const number=game.text(words,{x,y,size,color,stroke:size>30?5.5:4,strokeColor:rim,bold:true,align:'center',baseline:'middle',layer:page(game)});
+  const large=game.reducedMotion ? 1 : 1.14;
+  if(!game.reducedMotion) number.scaleX=number.scaleY=.5;
+  game.tween(number).to({y:y-rise,scaleX:large,scaleY:large},.2,'backOut').to({y:y-rise-14,alpha:0},.46,'quadIn')
+    .call(()=>game.remove(number));
+}
+
+/** A gauge of the lead with its emblem, its name and its numbers. */
+function meter(game:PlayGame,w:WingContext,layer:Sprite,y:number,light:number,dark:number,emblem:number,name:string) {
+  const {track,fill}=gauge(game,layer,12,y,246,25,light,dark);
+  paperGlyph(game,w,track,'ui-marks',emblem,15,12.5,24);
+  game.text(name,{x:31,y:13,baseline:'middle',...printed(cream),layer:track});
+  const words=game.text('',{x:236,y:13,align:'right',baseline:'middle',bold:true,retainLastText:true,...printed(cream),layer:track});
+  return (value:number,most:number)=>{ fill(value/most); words.text=value+' / '+most; };
 }
 
 export function stageHud(game:PlayGame,w:WingContext) {
-  const level=currentLevel(), hero=heroOf(state.heroId);
-  const group=game.sprite(g=>g.beginFill(0x2d2224,0.96).drawRoundRect(0,0,249,86,6,6).endFill()
-    .beginFill(0xeaba64).drawRect(0,4,3,78).endFill(),game.ui);
-  group.x=Math.max(game.safe.x,0)+17; group.y=Math.max(game.safe.y,0)+14;
-  const name=w.language==='zh'?hero.nameZh:hero.nameEn;
-  const labelColor=0xffdfa4;
-  game.text(name,{x:13,y:4,size:24,color:labelColor,bold:true,layer:group});
-  paperGlyph(game,w,group,'ui-marks',2,18,46,22);
-  paperGlyph(game,w,group,'ui-marks',3,18,70,22);
-  game.text(w.text('hudVital'),{x:34,y:34,size:theme.font.caption,color:0xf3dcc4,layer:group});
-  game.text(w.text('hudFire'),{x:34,y:58,size:theme.font.caption,color:0xf3dcc4,layer:group});
-  const hp=meter(game,group,105,46,46,0xe9a19a), energy=meter(game,group,105,70,46,0xeabd64);
-  const hpText=game.text('',{x:237,y:32,align:'right',size:theme.font.caption,color:0xffe9d2,layer:group});
-  const energyText=game.text('',{x:237,y:56,align:'right',size:theme.font.caption,color:0xffdf95,layer:group});
-  const tallyWidth=246;
-  const tally=game.sprite(g=>g.beginFill(0x30242a,0.94).drawRoundRect(0,0,tallyWidth,67,6,6).endFill(),game.ui);
-  tally.x=Math.min(W,game.safe.x+game.safe.width)-110-tallyWidth; tally.y=group.y;
-  const stageName=w.text('stageTag',{act:actLabel(level,w.language),name:w.language==='zh'?level.nameZh:level.nameEn});
-  const stageLines=printLines(game,stageName,tallyWidth-12,theme.font.caption);
-  const tallyHeight=stageLines.length*24+38;
-  tally.graphics.clear().beginFill(0x30242a,.96).drawRoundRect(0,0,tallyWidth,tallyHeight,6).endFill();
-  stageLines.forEach((words,i)=>game.text(words,{x:tallyWidth/2,y:4+i*24,align:'center',size:theme.font.caption,color:0xedc38d,layer:tally}));
-  const wickText=game.text('',{x:tallyWidth/2,y:tallyHeight-32,align:'center',size:24,color:0xffeac6,bold:true,layer:tally});
-  const hints=game.hints([]);
-  const largeHint=game.sprite(undefined,game.ui);
-  const hintLeft=Math.max(0,game.safe.x)+136, hintRight=Math.min(W,game.safe.x+game.safe.width)-320;
-  const hintWidth=hintRight-hintLeft;
-  largeHint.x=(hintLeft+hintRight)/2;
-  const hintLines:PlayText[]=[];
+  const level=currentLevel(), hero=heroOf(state.heroId), zh=w.language==='zh';
+  const lead=game.sprite(g=>board(g,0,0,270,96),page(game));
+  game.text(zh?hero.nameZh:hero.nameEn,{x:15,y:20,baseline:'middle',bold:true,...printed(0xffdf9c,24),layer:lead});
+  const life=meter(game,w,lead,35,0xff9a7c,0xc22f28,2,w.text('hudVital'));
+  const lamp=meter(game,w,lead,64,0xffe699,0xd98a22,3,w.text('hudFire'));
+  // The scene, and its three wicks: each lights up in its place as it is found.
+  const tallyWidth=270, tally=game.sprite(g=>board(g,0,0,tallyWidth,72),page(game));
+  const stageName=w.text('stageTag',{act:actLabel(level,w.language),name:zh?level.nameZh:level.nameEn});
+  passage(game,w,stageName,tallyWidth/2,20,tallyWidth-16,26,theme.font.caption,0xf6cf93,{layer:tally,maxLines:1});
+  const wickText=game.text('',{x:tallyWidth/2+27,y:51,align:'center',baseline:'middle',bold:true,retainLastText:true,...printed(cream,23),layer:tally});
+  const wicks=level.wicks.map((_,i)=>{
+    const mount=game.sprite(undefined,tally);
+    mount.x=33+i*26; mount.y=50;
+    const light=lampLight(game,mount,0,0,21,21,.9);
+    const pic=w.slot2d('wick',{layer:mount,width:25,height:29,role:'decoration',fallbackDraw(){}});
+    return {light,pic};
+  });
+  // What to do now, on one board between the stick and the keys. The key to press is the bright word of the line.
+  const strip=paperUi(game,w).box({in:page(game),x:0,y:0,layout:'column',align:'center',justify:'end'});
+  const plate=paperUi(game,w).box({in:strip,layout:'row',padding:[8,20,7,18]});
+  const lacquer=game.sprite(undefined,plate);
+  const hint=paperUi(game,w).label({in:plate,align:'center',wordWrap:true,lineSpacing:3,...printed(cream)});
+  onScreen(()=>{
+    const {left,right,top,bottom}=safeEdges(game);
+    lead.x=left+14; lead.y=top+12;
+    // The pause seal stands in the corner, 76 wide.
+    tally.x=right-100-tallyWidth; tally.y=top+12;
+    strip.set({x:left+150,y:bottom-110,width:right-316-left-150,height:100});
+    hint.set({maxWidth:right-316-left-150-36});
+  });
   let hintId='';
   function teach(id:string,key:string,pad:string,touch:string,custom?:string) {
-    const compact=game.canvas.clientHeight<540 || game.device==='touch';
-    const printed=compact || game.device==='keyboard' || game.device==='mouse';
-    const signature=[id,printed,game.device,w.language].join('/');
+    const signature=[id,game.device,w.language].join('/');
     if(hintId===signature) return;
     hintId=signature;
-    largeHint.visible=printed;
-    if(printed) {
-      hints.set([]);
-      const keys:Record<string,string>={space:w.text('keySpace'),right:'→',down:'↓',j:'J / K',l:'L',k:'K',i:'I / U'};
-      // Directions print as arrows in both languages; pad buttons keep their printed names (A, RB, LB …).
-      const control=game.device==='touch'?w.text(touch):game.device==='gamepad'?(pad==='right'?'→':pad==='down'?'↓':pad.toUpperCase()):keys[key];
-      const lines=printLines(game,control+'   '+(custom??w.text(id)),hintWidth-24,theme.font.caption);
-      const height=lines.length*25+12;
-      largeHint.y=Math.min(H,game.safe.y+game.safe.height)-10-height/2;
-      largeHint.graphics.clear().beginFill(0x251d22,.96).drawRoundRect(-hintWidth/2,-height/2,hintWidth,height,6,6).endFill();
-      while(hintLines.length<lines.length) hintLines.push(game.text('',{x:0,y:0,size:theme.font.caption,align:'center',baseline:'middle',color:0xffedcf,layer:largeHint}));
-      hintLines.forEach((words,i)=>{
-        words.text=lines[i]??'';
-        words.y=(i-(lines.length-1)/2)*25;
-      });
-    } else hints.set([{action:custom??w.text(id),key,pad,touch:w.text(touch)}]);
+    const keys:Record<string,string>={space:w.text('keySpace'),right:'→',down:'↓',j:'J / K',l:'L',k:'K',i:'I / U'};
+    // Directions print as arrows in both languages; pad buttons keep their printed names (A, RB, LB …).
+    const control=game.device==='touch'?w.text(touch):game.device==='gamepad'?(pad==='right'?'→':pad==='down'?'↓':pad.toUpperCase()):keys[key];
+    const press:TextRun={text:control,color:gold,bold:true};
+    hint.text=[press,'   '+(custom??w.text(id))];
+    // The words are drawn a moment after they are set. Their board changes with them.
+    const frame=()=>{ if(!lacquer.isDisposed) board(lacquer.graphics.clear(),0,0,plate.width,plate.height,14); };
+    void hint.ready.then(frame,frame);
   }
   function lowStepAhead(x:number,y:number,facing:number) {
     const size=level.tileSize, row=Math.floor((y-1)/size);
     const col=Math.floor((x+facing*(content.rules.motion.width/2+size))/size);
     return level.map[row]?.[col]==='#' && level.map[row-1]?.[col]==='.';
   }
-  let lastHp=-1,lastEnergy=-1,lastWicks=-1;
+  let lastHp=-1,lastEnergy=-1,lastWicks='';
   const seam=content.secrets.find(s=>s.levelId===level.id);
   function update(pressingDown=false) {
     const p=state.player;
-    if(p.hp!==lastHp) {lastHp=p.hp; hp.scaleX=Math.max(0,p.hp/p.maxHp);hpText.text=p.hp+'/'+p.maxHp;}
-    if(p.energy!==lastEnergy) {lastEnergy=p.energy;energy.scaleX=p.energy/content.rules.combat.maxEnergy;energyText.text=p.energy+'/'+content.rules.combat.maxEnergy;}
-    if(state.pickedIds.length!==lastWicks) {lastWicks=state.pickedIds.length;wickText.text=w.text('hudWicks',{n:lastWicks,m:level.wicks.length});}
+    if(p.hp!==lastHp) {lastHp=p.hp;life(p.hp,p.maxHp);}
+    if(p.energy!==lastEnergy) {lastEnergy=p.energy;lamp(p.energy,content.rules.combat.maxEnergy);}
+    const found=state.pickedIds.join();
+    if(found!==lastWicks || !wickText.text) {
+      lastWicks=found;
+      wickText.text=w.text('hudWicks',{n:state.pickedIds.length,m:level.wicks.length});
+      wicks.forEach(({light,pic},i)=>{light.visible=state.pickedIds.includes(level.wicks[i].id);pic.alpha=light.visible?1:.3;});
+    }
     const near=state.foes.find(f=>f.hp>0 && Math.abs(f.x-p.x)<(enemyOf(f.kind)?.behavior === 'ranged'?260:170));
     const b=state.boss,move=b?.moveId?bossMoveOf(b.moveId):undefined;
     if(move && b?.intent==='windup'){
@@ -240,5 +270,6 @@ export function stageHud(game:PlayGame,w:WingContext) {
     else teach('teachRun','right','right','touchRun');
   }
   update();
-  return update;
+  /** `lampAt` is where the light of a wick flies to: the emblem of the lamp's bar. */
+  return {update,lampAt:()=>({x:lead.x+27,y:lead.y+76})};
 }

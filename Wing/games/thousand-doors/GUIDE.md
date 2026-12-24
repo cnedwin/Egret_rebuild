@@ -49,18 +49,34 @@ The brief in `wing.project.json` names two moments and asks for both to be seen 
 | Switch firecracker | tap it in the rack at the foot | 1–4 | LB, RB |
 | Choose a slip | tap a slip, then *Keep slip & continue* | 1–3 or ← →, then Enter | d-pad, A |
 | Bind or keep | *Bind and equip* or *Keep both*; *Previous* and *Next* page the pairs | ← → pages, ↑ ↓ or Tab moves the focus, Enter | d-pad, A |
-| Shop | the *Keepers*, *Venues* and *Crafts* tabs, *Previous* and *Next*, the primary button | 1–3 tabs, ↑ ↓ or Tab focus, ← → items, Enter | d-pad, A |
+| Shop | the *Keepers*, *Venues* and *Crafts* tabs; drag the list, tap a row to choose it, then the primary button | 1–3 tabs, ↑ ↓ or Tab focus, ↑ ↓ or ← → from row to row on the list, Enter | d-pad, A |
 | Pause | the seal at the top right | Esc | Start |
 
 The title screen is the street of wave 1 under the title plaque, with the six Corner Imps in place, the venue and the goal (*Lantern Stitch Lane · Hold 15 waves*) and the aim already on the corridor mouth: the first drag and release, or *Fire*, is a live shot that starts the run. *Workshop*, *Settings* and *Credits* sit in a row at the foot. While a night is unfinished the wide button reads *Continue* and goes back to where it was left; a night already won or lost is not continued, and *Fire* opens the next one.
 
 In Egret Wing's project hub a template's card offers 试玩母版 (play the original), 导读 (this guide) and 克隆为我的项目 (clone as my project). Cloning makes a project of your own; the template stays as it is. The game was built on the `levels` skeleton (`skeleton` in `wing.project.json`), and with `"exampleOf": "levels"` there Wing gives its agent this template's `src/`, `tests/`, design, `plan.json`, `tables.json`, `release.json` and this guide as the worked example when a new game starts from that skeleton and its brief reads closest to this game's kind (Wing compares the kinds it reads in the two briefs; a puzzle reads Tidelight instead).
 
+## New abilities in use
+
+Every item below can be carried into a game of your own. Change a value in it and the screen shows the difference at once.
+
+- **The whole of a long screen.** `src/main.ts` says `fit: 'expand'`: the 450 × 800 street stays in the middle with every coordinate of the rules where it was, and mirror images of the picture and the dusk go on around it (`hangStreet` and `dusk` in `src/scenes/street.ts`). The plaque and the readouts are drawn on `head(game)`, the buttons on `foot(game)`; `src/scenes/screen-fit.ts` keeps each of the two at its edge of `game.safe`.
+- **One picture for all the light.** As the game opens, `src/scenes/light.ts` works out one soft dot of 128 × 128 pixels. It is coloured, stretched to its size and added to the street, so the paving under it grows brighter. `lampLight` is a lamp, `ember` a drifting spark, `aura` the light around a plate and `makeBand` a burning fuse. `across` and `down` are half the width and height, `strength` the brightness of the middle and `color` its colour. The more gate fire is left, the brighter it is about the keeper's feet (`hearth` in `src/scenes/fight-view.ts`).
+- **Many lights: a picture, not gradients.** An added gradient is cut into hundreds of triangles, a picture is two. A web page draws at most 65,536 triangles in a frame, and a native app sends at most about 350 KB of shapes; dozens of lamps made of gradients are more than that, and the screen then stays at the frame before. Keep gradients for the dusk over the whole screen and for plates (`dusk` and `board` in `street.ts`).
+- **Fireworks that are drawn, not baked.** `fireFlower` in `src/scenes/fight-effects.ts` paints three strokes along every spoke, sharp at any size. The strokes are drawn once, and a bloom only changes its size and transparency; a lamp behind them lights the street. `petals` is the number of spokes and `radius` the size; the table `saluteBlooms` holds the places and colours of the six. A stroke with its own `beginFill` and `endFill` costs two or three triangles; many strokes in one fill are cut against each other into thousands.
+- **Numbers with a dark edge.** `edgeOf` in `street.ts` outlines light words; damage numbers have an edge of 4 units and read over lanterns and paper beasts (`numbers` in `fight-view.ts`). A native app draws an outline but no shadow, so nothing relies on `shadow`. The width is a whole number of half units.
+- **The first one hit is traced in gold.** `aimedAt` in `fight-view.ts` is one `outline`, on the single puppet that the gold line would strike first; `width` is how wide it is.
+- **A shop list that scrolls.** `src/scenes/shop-counter.ts` builds the list with `createSkinUi`, which makes parts only for the rows in sight and gives a chosen and a pressed row a look of their own. A row more in `heroes`, `arenas` or `permanentUpgrades` is one thing more for sale; `wide` and `high` at the head of the file set the size of a row. The kit leaves the keyboard alone, so arrow keys and gamepads still go through `update` in `src/scenes/workshop.ts`.
+- **Before and after at a glance.** `6 → 7` in the list is three runs of text, and the last of them is green and a size larger (`wareOf` in `src/scenes/workshop.ts`). `figures` in `src/scenes/paper-ui.ts` turns the numbers of a description gold with `textRuns`, and of a comparison only the one after the arrow.
+- **A firework for a purchase.** `celebrate` in `shop-counter.ts` opens a card with `ui.popups`: `enter` and `leave` hold its motion, `seconds` how long it stays, and a tap or a key sends it away.
+- **A street out of focus behind a sheet.** `soften` in `src/scenes/shell.ts` gives the street and the readouts `blurRadius: 5` while a sheet is open and takes it away when it closes. The street behind the stall, the binding and the ledger has `blurRadius: 6` (`hangBackdrop` in `street.ts`). It takes whole numbers from 0 to 8.
+- **Few filters.** A native app draws at most 8 nodes with a filter in a frame, a web page 32; the lane uses 1 here, and an open sheet at most 3. Give a filter to a whole layer, and make sure that the picture still stands without it.
+
 ## Architecture map
 
 | Module | What it holds |
 | --- | --- |
-| `src/main.ts` | Entry: `wingPlay` on 450×800 (`fit: 'contain'`) with the pause button at the top right and the semantics tree `reading`; `loadData`, the session, `wing.theme` and `wing.ui.theme`, the refitted dialogs, credits and audio, the scenes; rebuilds the current scene when the language changes; `wing.state` every frame |
+| `src/main.ts` | Entry: `wingPlay` on 450×800 (`fit: 'expand'`, `orientation: 'portrait'`) with the pause button at the top right and the semantics tree `reading`; `loadData`, the session, `wing.theme` and `wing.ui.theme`, the refitted dialogs, credits and audio, the scenes; rebuilds the current scene when the language changes; `wing.state` every frame |
 | `src/stage.ts` | `W`, `H` |
 | `src/data.ts` | Row types; `loadData` (the 20 tables through `wing.table`, falling back to the inline boot payload, Wing's `boot.json` or the packaged `tables.json` and `tuning.json`); `installTables` (indexes the rows, checks ids, wave numbers, formations, recipes, prices and lantern positions, and generates the missing *New*, *Level up* and charm slips); `gameRows`, `feel` (the live sliders), `countWord` (Chinese numerals), `countText` (English singulars) |
 | `src/state.ts` | `GameState` (version 3): the run, the profile (purse, permits, craft ranks) and the shot in flight in one object; `report` |
@@ -82,8 +98,8 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/signature-timing.ts` | `signatureTiming`, `wickBeat`, `salvoPose`, `weaveFrame`, `wickFrame`: the beats of the two signature moments |
 | `src/scenes/level.ts` | Registers `title` and `level`: the street, input, *Fire* and the aim arrows, the rack, the pause items, the last-imp slow motion, the demo's speed, and the saves and analytics of a shot |
 | `src/scenes/physics.ts` | `makeStreetPhysics`: the engine physics world, its bodies and the pinwheel joint, contact counting, corridor entry |
-| `src/scenes/fight-view.ts` | `makeFightView`: the status bar, imps and their motion, the aim line, trails, damage numbers, bounce sounds, thrown puppets |
-| `src/scenes/fight-effects.ts` | `makeFightEffects`: particle emitters for sparks and paper, blast rosettes, the salute's line and fireworks |
+| `src/scenes/fight-view.ts` | `makeFightView`: the status bar, imps and their motion, the aim line and the gold outline of its target, trails, damage numbers, bounce sounds, thrown puppets |
+| `src/scenes/fight-effects.ts` | `fireFlower` (one firework); `makeFightEffects`: particle emitters for sparks and paper, the flash of a contact, blast rosettes, the salute's line and fireworks |
 | `src/scenes/corridor-view.ts` | `makeCorridorView`: the arch, rails and pinwheel pictures, the 32 notches, the corridor plate |
 | `src/scenes/lane-lights.ts` | `makeLaneLights`: the twelve temple lanterns and their first-shot lighting |
 | `src/scenes/enemy-signs.ts` | `hangWaveCord` (the fifteen studs above the field), `makeEnemySigns` (intent marks on the ground, the boss nameplate), `markEnemy` |
@@ -91,15 +107,19 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/tube-rack.ts` | `mountTubeRack`, `tubeName` |
 | `src/scenes/first-watch-guide.ts` | `firstWatchGuide`: the drag-start band and the last-shot lesson |
 | `src/scenes/screens.ts` | Registers `draft`, `fusion`, `workshop`, `win` and `loss`: their buttons, focus and keys |
-| `src/scenes/draft.ts` | `mountSlips`, `printedLines` |
+| `src/scenes/draft.ts` | `mountSlips` |
 | `src/scenes/fusion.ts` | `mountRecipeBook`, `mountWeave` |
-| `src/scenes/workshop.ts` | `mountWorkshop`: the three counters |
+| `src/scenes/workshop.ts` | `mountWorkshop`: the three counters, purchases and focus |
+| `src/scenes/shop-counter.ts` | `counterList` (the list), `counterWindows` (the card that opens with a purchase) |
 | `src/scenes/dawn.ts` | `dawnGate`: the opening doors and fifteen studs at daybreak |
-| `src/scenes/street.ts` | `theme`, `label`, `cartouche`, `drawStreet` |
-| `src/scenes/street-cache.ts` | `mountStreetPrint`: the baked street texture |
+| `src/scenes/street.ts` | `theme`; words and plates: `label`, `edgeOf`, `board`, `plate`, `cartouche`; backdrops: `drawStreet`, `hangBackdrop`, `hangSign` |
+| `src/scenes/light.ts` | `lampLight`, `ember`, `aura`, `makeLight`, `makeBand`: every light, coloured from one soft dot |
+| `src/scenes/paper-ui.ts` | `paperUi` (one set of parts from `createSkinUi`), `passage` (words that break into lines), `figures`, `mainButton`, `notice`, `leap` |
+| `src/scenes/screen-fit.ts` | `arrangeScreen`, `onScreen`; the layers `page`, `head` and `foot`; `acrossScreen` |
 | `src/scenes/prints.ts`, `print-bindings.ts` | `mountPrint`, `mountCounterPrint`, `warmPrints`; the generated `indexedPrint` and `playRecordedLine` |
+| `src/scenes/still-prints.ts` | `hangPicture`, `hangSeal`: pictures that do not breathe (backdrops, the shop, the plaque, gates, seals) |
 | `src/scenes/reading.ts` | `reading` (the semantics tree), `readScene`, `readAimButton`, `readerHasFocus` |
-| `src/scenes/shell.ts` | `fitWingDialogs` (Wing's pause, settings and credits cards in the theme), `mountPauseSeal` |
+| `src/scenes/shell.ts` | `fitWingDialogs` (Wing's pause, settings and credits cards in the theme), `soften`, `mountPauseSeal` |
 
 `game.mjs` only imports `src/main.ts`. `scripts/generate-prints.mjs` writes `src/scenes/print-bindings.ts` from `wing.game.json`, and `scripts/verify-art.mjs` is a release check that nothing else calls (see *Quality it meets*). `types/` holds the engine's declarations that `tsconfig.json` maps the imports to. Below, modules are named by path from `src/`.
 
@@ -109,12 +129,12 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 **Rules and view.** Every input, the demo and the tests go through the same rule calls (`fireShot`, `selectTube`, `claimUpgrade`, `chooseFusion`, `purchase`). In play, `scenes/physics.ts` moves the shells with the engine's physics world and hands each contact to the pure rules (`impactEnemy`, `noteBounce`, `resolveSalvo`, `enterCorridor`); the balance tests run the same rules through `simulateShot`, which traces the same shapes with `nextSurface` at the same fixed step, and the aim line uses that tracer too. Apart from `main.ts` and `autoplay.ts`, which drives the scenes' controls, the modules at the top of `src/` load no engine value, directly or through the scenes, so the tests import them directly.
 
-**Interface.** `theme` in `scenes/street.ts` holds the tokens of the *Interface* section of `design.md`. `main.ts` passes it to `wing.ui.theme`, and `fitWingDialogs` (`scenes/shell.ts`) lays out Wing's pause, settings and credits cards with it, the closing action as the tall primary button. `label` never sets type below the caption size. Every label the game draws, and the words of the Wing cards it refits, are set in the one face `uiFont` (Microsoft YaHei); the title on the plaque has a display face, and the buttons of `wing.ui.button` keep Wing's own. `uiFont` lists Microsoft YaHei first, then PingFang SC, Noto Sans CJK SC and the system's sans face, so a device without Microsoft YaHei still shows a sans face.
+**Interface.** `theme` in `scenes/street.ts` holds the tokens of the *Interface* section of `design.md`. `main.ts` passes it to `wing.ui.theme`, and `fitWingDialogs` (`scenes/shell.ts`) lays out Wing's pause, settings and credits cards with it, the closing action as the tall primary button. `label` never sets type below the caption size. Every label the game draws, and the words of the Wing cards it refits, are set in the one face `uiFont` (Microsoft YaHei); the title on the plaque has a display face, and the buttons of `wing.ui.button` keep Wing's own. `mainButton` (`scenes/paper-ui.ts`) draws the primary button of a screen as a gold plate; it still is a `wing.ui.button`, which gives it its press, its sound and its name for a screen reader. `uiFont` lists Microsoft YaHei first, then PingFang SC, Noto Sans CJK SC and the system's sans face, so a device without Microsoft YaHei still shows a sans face.
 
 | Token | Value |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffca63` / `0x29180f` |
-| `secondary` / `onSecondary` | `0x303d56` / `0xfff0cf` |
+| `primary` / `onPrimary` | `0xffc441` / `0x491407` |
+| `secondary` / `onSecondary` | `0x284055` / `0xfff0cf` |
 | `danger` / `onDanger` | `0xa92c38` / `0xfff5de` |
 | `surface` / `onSurface` / `muted` | `0x172235` / `0xfff0cf` / `0xc8b99f` |
 | `font` | display 40, title 30, body 21, caption 18 |
@@ -129,7 +149,7 @@ Each screen has one primary action:
 | Fortune Slips | *Keep slip & continue* (*Keep the closing slip* on the last wave) | the three slips; *Inspect the binding seal* |
 | Twin-flame Binding | *Bind and equip*; *Skip ceremony* during the weave | *Keep both*, *Previous*, *Next* |
 | The recipe book | *Back to the slips*, *Back to the lane*, *Back to the ledger* or *Back to title* | *Next recipe* |
-| Lamplight Workshop | *Buy · {price}*, or *Owned · Equip for next watch* | *Keepers*, *Venues*, *Crafts*, *Previous*, *Next*, *Take the watch* (*Continue* during a run), *Back to title* |
+| Lamplight Workshop | *Buy · {price}*, or *Owned · Equip for next watch* | *Keepers*, *Venues*, *Crafts*, the list, *Take the watch* (*Continue* during a run), *Back to title* |
 | Daybreak at the Gates | *Send up a salute* | *Back to title* |
 | The gate went dark | *Stand watch again* | *Workshop*, *Back to title* |
 
@@ -288,7 +308,7 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 
 1. Pictures are the 62 `sprite2d` slots of `wing.game.json`, with their files in `assets/`: PNGs, and JPEGs for the five opaque scenes (`bg-alley`, `bg-quay`, `bg-workshop`, `dawn-gates`, `torn-gates`); Wing writes `slots.json`, the list its asset panel and preview read, from them. Replace a file under the same name or through the asset panel. The tables name the pictures they use (`slot` on keepers, venues, firecrackers, imps, bosses, charms and crafts).
 2. Every picture is mounted by its literal name through `indexedPrint` in `scenes/print-bindings.ts`, which `scripts/generate-prints.mjs` writes from `wing.game.json`, because Wing indexes literal slot names; a slot missing from it still loads through `wing.slots`. While a replacement decodes, imps, keepers and firecrackers show a drawn paper silhouette (`fallbackDraw`).
-3. The venue backdrops (`bg-alley`, `bg-quay`) are baked once with the night ink into a texture (`scenes/street-cache.ts`); a replaced picture is baked again on the next entry.
+3. `hangPicture` in `scenes/still-prints.ts` hangs the venue backdrops (`bg-alley`, `bg-quay`), the shop, the plaque and the gates of the ledger as still bitmaps, with the night ink as a gradient over them. On a long screen mirror images of a backdrop go on around it, so a replacement had better have no words near its edges.
 4. Sounds are the 21 recipes of the `sounds` table (`game.sfx.define`). Each has an `audio_sfx` slot `sfx-<id>` whose `sounds` list names it, and a file there replaces it.
 5. Opening and dawn use `festival-front`. Battles use `festival-lane`. The shop and loss share `festival-stall`. A creator can override the score with `theme-bgm`. Missing or unreadable files fall back to the six `music` rows.
 6. The six `audio_voice` slots hold no recording yet. With one, `wing.say` plays it (`playRecordedLine`); without, `speakKeeper` uses a local speech voice of the device (`preferredVoice`, `rate`, `pitch`) at the voice volume, and the line shows on screen as a subtitle.
@@ -361,7 +381,7 @@ A venue's mechanisms live in two solvers that must agree: the engine world built
 | Pause | `pauseButton` in `wingPlay`, dressed with the `ui-pause` seal (`mountPauseSeal`), Esc and Start; *Save progress*, *Lamplight Workshop* and *Save & go to title* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 1 around a version-3 game state with migrations; a save after every shot, settled shot, slip, binding and purchase, mid-flight included; a message when a save fails; the demo saves to `preview` |
 | Interface | `theme` through `wing.ui.theme`, Wing's dialogs refitted to it, one primary per screen, disabled buttons that say why |
-| Phone | portrait 450×800 with `fit: 'contain'`, one-thumb aiming by drag, tap or arrows, controls at least 64 units tall (76 for the primary), captions at least 18 units |
+| Phone | portrait 450×800 with `fit: 'expand'`, which fills a long screen and keeps clear of a notch, one-thumb aiming by drag, tap or arrows, controls at least 64 units tall (76 for the primary), captions at least 18 units |
 | Screen readers | the `@egret/engine/ui/semantics` tree: a status line per screen, the aim arrows as buttons, named slips, tubes and buttons |
 | New player | the first shot aimed at the corridor with one line, *Follow the gold line · Release or tap Fire*; the drag-start band until the player has steered; the last-shot lesson that marks the next row; Wing's key hints on the first turn on a desktop |
 | Music and sounds | three scene recordings and six fallback score presets, 21 synthesized sounds with a slot each, six keeper lines with slots and local speech, the music ducked at the big moments |
@@ -391,26 +411,32 @@ Every moment carries `moment()` from `telemetry.ts`: `run`, `level` (the wave), 
 | `world.addBody` | static walls, roof, lanterns, posts, rails and eave with `restitution` 1 and no friction; the corridor mouth and the imps as sensors; each shell as a dynamic circle | `src/scenes/physics.ts:40–45`, `:98`, `:105` |
 | `world.addJoint` (`distance`, `length: 0`) | pins the pinwheel's dynamic blade at its axle; the rules set its angle at each step | `src/scenes/physics.ts:68–71`, `:113–114` |
 | `world.onContact`, `world.step`, `world.removeBody`, `world.dispose` | contacts queued and handed to the rules, one chime per separation; fixed steps from an accumulator; bodies removed with their shells and imps; cleanup | `src/scenes/physics.ts:72–81`, `:141–204`; `:128`, `:238–241`; `:86`; `:242` |
-| The aim trajectory | the gold line traced by `trajectoryInfo` with the same launch point, radius, outlines and reflection as the bodies, bounded by `aimLength` and dotted beyond the blade | `src/rules.ts:304–349`; `src/mechanisms.ts:58`, `:83`; `src/scenes/fight-view.ts:225–264` |
-| The flight trail | positions sampled at each fixed step for `trailLife` (0.14 s), drawn as two layers with each blast's glyphs | `src/scenes/fight-view.ts:266–283`, `:284–340` |
-| `createParticleEmitter` (`@egret/engine/particles`) | eight additive spark emitters (4 to 14 sparks, 66 in all) and one paper emitter (36), fired with `burstAtMany` at the real contacts and cleared under reduced motion | `src/scenes/fight-effects.ts:3`, `:120–123`, `:126–133`, `:149`, `:162`, `:222–224` |
-| `game.browser.textureFromCanvas`, `Bitmap` | the static street baked with its night ink into one texture per picture and display density, released when replaced or when the scene's scope ends; the same upload for the salute's fireworks, the blast rosette and the lantern glows | `src/scenes/street-cache.ts:9–22`, `:24–28`, `:30–54`; `src/scenes/street.ts:49`; `src/scenes/fight-effects.ts:51`, `:101`; `src/scenes/lane-lights.ts:57` |
-| `game.timeScale` | the last-imp slow motion (`slowScale` 0.28 for `slowTime` 0.36 s of real time) and the demo's speed | `src/scenes/level.ts:164–175`, `:356`, `:366–369` |
-| `createUiSemantics` (`@egret/engine/ui/semantics`) | the semantics tree passed to `wingPlay`: a status line per screen and the two aim arrows as buttons | `src/scenes/reading.ts:2`, `:8`, `:18–26`, `:28–32`; `src/main.ts:19` |
+| The aim trajectory | the gold line traced by `trajectoryInfo` with the same launch point, radius, outlines and reflection as the bodies, bounded by `aimLength` and dotted beyond the blade | `src/rules.ts:304–349`; `src/mechanisms.ts:58`, `:83`; `src/scenes/fight-view.ts:241–287` |
+| The flight trail | positions sampled at each fixed step for `trailLife` (0.14 s), drawn as two layers with each blast's glyphs | `src/scenes/fight-view.ts:289–306`, `:307–346` |
+| `createParticleEmitter` (`@egret/engine/particles`) | eight additive spark emitters (4 to 14 sparks, 66 in all) and one paper emitter (36), fired with `burstAtMany` at the real contacts and cleared under reduced motion | `src/scenes/fight-effects.ts:3`, `:139–142`, `:145–152`, `:168`, `:182`, `:247–249` |
+| `fit: 'expand'`, `arrange`, `game.screen`, `game.safe` | the street fills the whole screen, and the readouts and buttons keep to the edges of the safe area | `src/main.ts:22`; `src/scenes/screen-fit.ts` |
+| `createSkinUi`, `ui.scroll`, `ui.list`, `ui.popups` | the list of the shop and the card of a purchase; words that break into lines | `src/scenes/paper-ui.ts:23`; `src/scenes/shop-counter.ts:96`, `:124` |
+| `textRuns`, `stroke`, `strokeColor`, `retainLastText` | only the figures of a sentence lit, light words with a dark edge, readouts that never blink | `src/scenes/paper-ui.ts:80`; `src/scenes/street.ts:29` |
+| `renderEffect` (`blurRadius`, `outline`) | the street out of focus behind sheets and pages; the puppet aimed at traced in gold | `src/scenes/shell.ts:69`; `src/scenes/street.ts:134`; `src/scenes/fight-view.ts:60` |
+| `game.browser.textureFromPixels`, `createSharedMaterial2D`, `NineSliceBitmap` | lamps, sparks, the light around a plate and the fuse: one soft dot, coloured and added to the street | `src/scenes/light.ts:20`, `:39`, `:84` |
+| `beginLinearGradientFill`, `beginRadialGradientFill` | the dusk and the plates; the strokes of a firework are drawn in plain colours | `src/scenes/street.ts`; `src/scenes/fight-effects.ts:45` |
+| `Bitmap` | the still backdrops, the shop, the plaque and the gates | `src/scenes/still-prints.ts` |
+| `game.timeScale` | the last-imp slow motion (`slowScale` 0.28 for `slowTime` 0.36 s of real time) and the demo's speed | `src/scenes/level.ts:170–184`, `:365`, `:375–378` |
+| `createUiSemantics` (`@egret/engine/ui/semantics`) | the semantics tree passed to `wingPlay`: a status line per screen and the two aim arrows as buttons | `src/scenes/reading.ts:2`, `:9`, `:19–27`, `:29–33`; `src/main.ts:20` |
 | `wingPlay` (`@egret/wing/runtime`) | stage, fit, background, pause button, semantics, `setup`, `update` | `main.ts` |
 | `wing.scenes` | seven screens, `front` on the title | `scenes/level.ts`, `scenes/screens.ts`, `main.ts` |
 | `wing.table`, `wing.tune` | tables and sliders | `data.ts` |
 | `wing.text`, `wing.language` | two languages | scenes, `main.ts`, `audio.ts` |
 | `wing.progress`, `wing.save` | versioned saves; the tutorial flags | `persistence.ts`, `scenes/level.ts`; `scenes/first-watch-guide.ts` |
-| `wing.theme`, `wing.ui.theme`, `wing.ui.button`, `wing.ui.toast`, `game.show` | tokens, buttons by role, reasons, Wing's dialogs refitted | `main.ts`, `scenes/shell.ts`, scenes |
+| `wing.theme`, `wing.ui.theme`, `wing.ui.button`, `wing.ui.toast`, `game.show` | tokens, buttons by role, the notice of a failed save, Wing's dialogs refitted | `main.ts`, `scenes/shell.ts`, scenes |
 | `wing.pause`, `wing.settings`, `wing.credits` | pause menu, settings and the voice volume, credits | scenes, `audio.ts` |
 | `wing.slot2d`, `wing.slots`, `wing.asset`, `wing.say`, `wing.act`, `wing.tag` | replaceable pictures and lines, puppet actions, named parts | `scenes/prints.ts`, `scenes/print-bindings.ts`, `scenes/fight-view.ts`, scenes |
-| `wing.juice.popup`, `wing.juice.squash`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | popups, squashed props, events, per-frame values, the demo | `scenes/level.ts`, `scenes/fight-view.ts`, `scenes/workshop.ts`, `main.ts`, `autoplay.ts` |
+| `wing.juice.squash`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | squashed props, events, per-frame values, the demo | `scenes/level.ts`, `scenes/fight-view.ts`, `scenes/workshop.ts`, `main.ts`, `autoplay.ts` |
 | `wing.commercial.track` | analytics | `scenes/level.ts`, `scenes/screens.ts`, `scenes/workshop.ts`, `scenes/first-watch-guide.ts`, `telemetry.ts` |
 | `game.keys`, `game.pointer`, `game.onTap`, `game.hints` | input; the first-turn key hints | `scenes/level.ts`, `scenes/screens.ts`, `scenes/workshop.ts`, `scenes/draft.ts`, `scenes/tube-rack.ts` |
 | `game.tween`, `after`, `burst`, `shake`, `hitStop`, `flash` | motion and feedback | scenes |
 | `game.sfx`, `game.music` | synthesized sounds with pitch and pan; generated scores and their intensity | `audio.ts` |
-| `game.browser.loadTexture`, `game.image`, `game.scope.use` | pictures warmed and decoded, particle textures, cleanup | `scenes/prints.ts`, `scenes/fight-effects.ts`, `scenes/street-cache.ts` |
+| `game.browser.loadTexture`, `game.image`, `game.scope.use` | pictures warmed and decoded, particle textures, cleanup | `scenes/prints.ts`, `scenes/still-prints.ts`, `scenes/fight-effects.ts` |
 | `game.reducedMotion` | calm play | scenes |
 | `game.sprite`, `text`, Graphics | drawing | scenes |
 

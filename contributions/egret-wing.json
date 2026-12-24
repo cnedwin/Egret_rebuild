@@ -6958,10 +6958,6 @@
       "originRole": "Official Egret Wing template game A Thousand Doors, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) made its art check read the Chinese design beside the English one and corrected three statements of its design to match its code. In the template's release fixes of 2026-12-08, Claude Code (Anthropic) corrected it after an independent release review."
     },
     {
-      "path": "Wing/games/thousand-doors/src/scenes/street-cache.ts",
-      "originRole": "Official Egret Wing template game A Thousand Doors, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) made its art check read the Chinese design beside the English one and corrected three statements of its design to match its code."
-    },
-    {
       "path": "Wing/games/thousand-doors/src/scenes/street.ts",
       "originRole": "Official Egret Wing template game A Thousand Doors, built in Wing's studio by OpenAI Codex CLI from a first-party brief and polished to Wing's template standard; its code, design, tests and store page AI-generated, its pictures drawn and its music and sounds synthesized by the same agent, kept as made apart from text normalization and a smaller style picture; Apache-2.0. Claude Code (Anthropic) made its art check read the Chinese design beside the English one and corrected three statements of its design to match its code. In the template's release fixes of 2026-12-08, Claude Code (Anthropic) corrected it after an independent release review."
     },

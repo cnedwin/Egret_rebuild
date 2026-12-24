@@ -12,7 +12,12 @@ import { moonWindow, scallopedStage } from './paper-stage.ts';
 import { hangThread } from './shadow-thread.ts';
 import { hangLamp } from './lamp.ts';
 import { hangVent } from './vent.ts';
-import { curtainPrint, puppetTextureUrl } from './curtain-art.ts';
+import { hangPrint, puppetTextureUrl } from './curtain-art.ts';
+import { lampLight, rim } from './chrome.ts';
+import { acrossScreen, onScreen } from './screen-fit.ts';
+
+/** How far out of focus the painted cloths behind the stage are, in stage units; 0 draws them sharp. */
+const farBlur = 2;
 
 /** Tiles in this atlas are top edge, soil, and a one-way woven plank. The tile
  * material used by the renderer is also what our swept-foot collision reads. */
@@ -49,42 +54,58 @@ export async function warmStage(game: PlayGame, wing: WingContext) {
 export async function hangStage(game: PlayGame, wing: WingContext) {
   const level = currentLevel();
   const stageArt={role:'scenery',fallbackDraw(){}};
-  const curtain={...stageArt,x: W/2, y: H/2, width: W, height: H, layer:game.world};
-  wing.slot2d('cloth',curtain);
-  // A slit in the printed hoop shows the dawn cloth behind it as the last thread releases.
-  const dawn=level.place==='place-mend' ? wing.slot2d('back-sky',curtain) : undefined;
-  if(dawn)dawn.alpha=.21;
-  const print=level.place==='place-drying'?'stage-back':level.place;
-  const backdrop = {...curtain, fallbackDraw:curtainPrint(wing,print)};
-  if (print === 'stage-back') wing.slot2d('stage-back', backdrop);
-  else wing.slot2d('place-' + print.slice(6), backdrop);
-  const alley=level.place==='place-drying'?wing.slot2d('back-alley',curtain):undefined;
-  if(alley)alley.alpha=0;
+  // The far cloths hang in one set, W × H in its own units and enlarged to cover the screen. The set is a little out of
+  // focus, one filter for all of it, so the puppets and the carved frame before it stand out from the painting.
+  const far=game.sprite(undefined,game.world);
+  far.renderEffect={blurRadius:farBlur};
+  const hang=(id:string,alpha=1)=>{
+    const cloth=hangPrint(game,wing,id,far);
+    cloth.x=W/2; cloth.y=H/2; cloth.alpha=alpha;
+    return cloth;
+  };
+  hang(level.place==='place-drying'?'stage-back':level.place);
+  // The dawn over the city lies behind the last thread, and comes through as it is untied.
+  const dawn=level.place==='place-mend' ? hang('back-sky',0) : undefined;
+  const alley=level.place==='place-drying' ? hang('back-alley',0) : undefined;
   const stitches=dawn && game.sprite(g=>{
     for(let i=0;i<13;i++){
       const t=(i+.5)/13,x=(464+148*t)*W/1024,y=(173+18*Math.sin(t*3.2)-27*t)*H/576;
       g.lineStyle(2,0x965c39).moveTo(x-3,y-6).lineTo(x+4,y+6);
       g.lineStyle(1,0xffe296).moveTo(x-3,y-7).lineTo(x+4,y+5);
     }
-  },game.world);
+  },far);
   if(stitches)stitches.alpha=0;
-  // The lamp fades to zero on this very ellipse. Drawing the gradient
-  // directly avoids rasterizing a second, identical alpha mask on entry.
-  const glow = game.sprite(g => g.beginRadialGradientFill(135,84,135,[
-    {offset:0,color:0xffcf72,alpha:0.16}, {offset:0.76,color:0xffc76c,alpha:0.045},
-    {offset:1,color:0xffc76c,alpha:0}],84).drawEllipse(0,0,270,168).endFill());
-  glow.x=350; glow.y=183;
-  // Keep the distant roof ornaments behind the action. This pale veil is
-  // strongest near the actors' heads and disappears into the upper cloth.
-  game.sprite(g=>g.beginLinearGradientFill(0,215,0,454,[
-    {offset:0,color:0xffdfa4,alpha:0}, {offset:0.57,color:0xffe1ad,alpha:0.36},
-    {offset:1,color:0xffdda2,alpha:0.49}]).drawRect(0,215,W,240).endFill());
-  const moon = level.place==='place-drying' ? moonWindow(game) : undefined;
-  const world = game.sprite();
-  const light=await hangLamp(game,wing,world,level,glow);
+  const moon = level.place==='place-drying' ? moonWindow(game,far) : undefined;
+  onScreen(()=>{
+    const {x,y,width,height}=game.screen, cover=Math.max((width+24)/W,(height+24)/H);
+    far.scaleX=far.scaleY=cover;
+    far.x=x+(width-W*cover)/2; far.y=y+(height-H*cover)/2;
+  });
+  // The lamp stands behind the middle of the cloth. Its light is added to the painting, which falls into the dusk of the
+  // house towards the edges of the screen.
+  acrossScreen(game,game.world,({graphics:g},x,y,width,height)=>{
+    g.beginRadialGradientFill(x+width/2,y+height*.46,width*.66,[
+      {offset:0,color:0x2a0d12,alpha:0},{offset:.5,color:0x2a0d12,alpha:.06},{offset:.8,color:0x220a10,alpha:.42},
+      {offset:1,color:0x16060b,alpha:.74}],height*.86).drawRect(x,y,width,height).endFill();
+  });
+  const glow=lampLight(game,game.world,490,250,430,300,.34);
+  // The window onto the stage is as wide as the screen and as high as the design; on a squarer screen it stands at the
+  // foot, where the thumbs are. The camera moves the world inside it.
+  const view=game.sprite(undefined,game.world), world=game.sprite(undefined,view);
+  const light=await hangLamp(game,wing,world,view,level,glow);
   const size = level.tileSize;
-  const camera = game.scope.use(createCamera2D({world,width:W,height:H,
+  const camera = game.scope.use(createCamera2D({world,width:game.screen.width,height:H,
     bounds:{x:0,y:0,width:level.map[0].length*size,height:Math.max(H,level.map.length*size)}}));
+  onScreen(()=>{
+    const {x,y,width,height}=game.screen;
+    view.x=x; view.y=y+height-H;
+    camera.resize(width,H);
+  });
+  /** Where a point of the world is on the screen, in the units of `game.ui`. */
+  const at=(x:number,y:number)=>{
+    const point=camera.worldToScreen(x,y);
+    return {x:point.x+view.x,y:point.y+view.y};
+  };
   const lead=tune(wing,'cameraLead'), turnTime=tune(wing,'cameraTurn');
   let look = state.player.facing * lead;
   const focus=()=>({x:state.player.x+look,y:state.player.y-H*.29});
@@ -139,12 +160,17 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
   const goal = wing.slot2d('goal',{...stageArt,x:level.goal.x,y:level.goal.y-62,width:78,height:124,layer:world});
   const anchor = wing.slot2d('anchor',{...stageArt,x:level.anchor.x,y:level.anchor.y-39,width:56,height:78,layer:world});
   const pickups = level.wicks.map((wick,i) => {
+    const light=lampLight(game,world,wick.x,wick.y,58,58,.8);
     const pic=wing.slot2d('wick',{...stageArt,x:wick.x,y:wick.y,width:32,height:38,layer:world});
     wing.tag(pic,{id:wick.id,role:"pickup",label:wing.language==="en"?content.wick.nameEn:content.wick.nameZh});
-    pic.visible=!state.pickedIds.includes(wick.id);
-    return {pic,wick,phase:i*1.8};
+    light.visible=pic.visible=!state.pickedIds.includes(wick.id);
+    return {pic,light,wick,phase:i*1.8};
   });
   const actors=game.sprite(undefined, world);
+  // One filter lights the edges of the whole company; the trio, which plays before a dark veil with filters of its own,
+  // does without it.
+  let rimmed=false;
+  const rims=(lit:boolean)=>{if(lit!==rimmed){rimmed=lit;actors.renderEffect=lit?rim:undefined;}};
   const thread=flap && await hangThread(game,wing,world,flap);
   let lift=0;
   light?.cast('goal',78,124,()=>({x:goal.x,y:goal.y+62,rotation:goal.rotation}));
@@ -217,9 +243,11 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     tiles.cull(view);
     moon?.(view.x);
     glow.alpha=game.reducedMotion ? .84 : .84+Math.sin(t*2.4)*.1;
-    for (const {pic,wick,phase} of pickups) {
-      pic.visible=!state.pickedIds.includes(wick.id) && (wick.id!==seam?.wickId || state.secretRouteId===seam.id);
-      if(pic.visible) {pic.y=wick.y+Math.sin(t*3.3+phase)*3; pic.rotation=Math.sin(t*2.1+phase)*4;}
+    for (const {pic,light,wick,phase} of pickups) {
+      light.visible=pic.visible=!state.pickedIds.includes(wick.id) && (wick.id!==seam?.wickId || state.secretRouteId===seam.id);
+      if(!pic.visible) continue;
+      light.y=pic.y=wick.y+Math.sin(t*3.3+phase)*3; pic.rotation=Math.sin(t*2.1+phase)*4;
+      light.alpha=game.reducedMotion ? .85 : .8+.2*Math.sin(t*4.1+phase);
     }
     goal.rotation=Math.sin(t*2.3)*1.2;
     lift=thread?.update(pressingDown) ?? 0;
@@ -261,7 +289,7 @@ export async function hangStage(game: PlayGame, wing: WingContext) {
     if(sparks.alive) sparks.update(dt);
     for(const emitter of shreds.values()) if(emitter.alive) emitter.update(dt);
   }
-  return {world,actors,camera,anchor,goal,presses,light,query,update,burst,shred,
+  return {world,view,far,at,rims,actors,camera,anchor,goal,presses,light,query,update,burst,shred,
     thread, liftPose:()=>lift, releaseThread:()=>thread?.release()};
 }
 
