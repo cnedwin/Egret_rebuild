@@ -337,3 +337,28 @@ test('WP15 WebGPU: a Host that closes takes what it had begun off the device', a
   });
   assert.equal(sized(left, 4096), 0);
 });
+
+for (const [name, pressure] of backends) {
+  // Break caught: a scene left while its pictures were being sent kept their room for a minute, and took the rest of it.
+  test(`WP16 ${name}: the pictures of a large scene that is left again wait like any others`, () =>
+    pressure({}, async ({ host, page, draw, idle, writes, held }) => {
+      host.holdLargeFrames(250);
+      const nodes = [];
+      for (let x = 0; x < 6; x++) nodes.push(await page(4096, 4096, { x, image: picture(4096, 4096, 100 + x) }));
+      const small = await page(64, 64),
+        status = () => host.getTextureStatus();
+      assert.equal(draw(...nodes).ok, false);
+      await until(() => writes().bytes > 64 * MiB);
+      for (let i = 0; i < 3; i++) {
+        assert.equal(draw(small).ok, true);
+        await idle();
+      }
+      await until(() => status().waiting === 0);
+      await idle();
+      assert.ok(sized(held, 4096) < 4, sized(held, 4096) + ' pictures of a scene nobody shows');
+      assert.ok(status().budgetBytes <= 256 * MiB);
+      host.holdLargeFrames(0);
+      assert.equal(draw(...nodes).ok, true, 'and it can be shown all the same');
+      await idle();
+    }));
+}

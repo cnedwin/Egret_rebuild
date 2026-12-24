@@ -109,6 +109,8 @@ export class PagePreparation2D<R extends object> {
   /** When the picture on the screen began to stay for a frame, and when it may again. */
   private heldSince: number | undefined;
   private holdAgainAt = -Infinity;
+  /** The images nobody else waits for that it stays for. */
+  private readonly heldFor = new Set<PageImage>();
   /** Bytes written in a millisecond, conversion included. */
   private rate: number | undefined;
   /** Bytes a frame wrote beside the pages it made: the rest of pages begun before it, and pixels replaced in others. */
@@ -309,6 +311,7 @@ export class PagePreparation2D<R extends object> {
       if (bytes <= LARGE_FRAME_BYTES || now < this.holdAgainAt) return false;
       this.heldSince = now;
     }
+    this.leave(needs);
     if (bytes > LAST_BYTES && now - this.heldSince < waitMs) {
       const batch: Batch = { images: new Set(), mipmaps: false, left: Infinity, all: true, resolve: () => undefined };
       for (const { source, levels } of missing) {
@@ -320,14 +323,33 @@ export class PagePreparation2D<R extends object> {
           task = undefined;
         }
         task ??= this.queue(image, levels, false);
-        if (task.batches.length === 0) task.batches.push(batch);
+        if (task.batches.length === 0) {
+          task.batches.push(batch);
+          this.heldFor.add(image);
+        }
       }
       this.step(HOLD_TURN_MS, true);
       if (missing.some(({ source }) => this.bySource.has(source))) return true;
     }
     this.heldSince = undefined;
+    this.heldFor.clear();
     this.holdAgainAt = this.now() + HOLD_AGAIN_MS;
     return false;
+  }
+  /** Images a picture stayed for that this frame does not draw wait like any others: another scene is shown. */
+  private leave(needs: readonly SharedPageNeed2D[]): void {
+    if (this.heldFor.size === 0) return;
+    const drawn = new Set(needs.map(need => need.source));
+    for (const image of this.heldFor) {
+      if (drawn.has(image)) continue;
+      this.heldFor.delete(image);
+      this.residency.forgo(image);
+      const task = this.bySource.get(image);
+      if (task === undefined) continue;
+      // The batch of a picture that stays has no images of its own, and nobody is told of it.
+      task.batches.splice(0, task.batches.length, ...task.batches.filter(batch => batch.images.size > 0));
+      if (task.batches.length === 0 && typeof WeakRef === 'function') task.source = new WeakRef(image);
+    }
   }
   /** Returns false when the time is over or the device has to answer first. */
   private advance(task: Task<R>, end: number, ask: boolean): boolean {
