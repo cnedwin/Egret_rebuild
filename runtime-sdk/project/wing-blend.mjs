@@ -12,7 +12,7 @@ import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
 import {depthOf, erasedFrom, isWipe, wingErase} from './wing-erase.mjs';
 import {ADDS, finer, opacityInLight, toCode, toLight, wingGlow} from './wing-glow.mjs';
-import {colourOf, groundsOf, outlineOf, shownBy, wideOf} from './wing-ground.mjs';
+import {boxOf, colourOf, graded, groundsOf, outlineOf, shownBy, wideOf} from './wing-ground.mjs';
 import {BYTES, cornersOf, sizeOf} from './wing-packet.mjs';
 
 // The grounds, one dim and one bright, over which two draws come out as in a page. Over others they come near. The dim one
@@ -107,27 +107,51 @@ function isFar({codes, opacity}) {
 
 const meshes = new WeakMap();
 /**
- * A mesh of plain colours for linear light, with the opacity and the colour of the corner that covers most, the mesh that
- * it was made from, and whether it is seen there how its opacity changes from corner to corner.
+ * What is known of a mesh of plain colours: the opacity and the mean code of the corner that covers most, the mesh with
+ * all the corners that show how its opacity changes, whether it has more of them, and whether it is half there at some.
  */
 function lit(mesh) {
   let found = meshes.get(mesh);
   if (found === undefined) {
-    const cut = finer(mesh), {lightColors:lane, vertexCount} = cut, colors = wideOf(lane), end = 4 * vertexCount;
-    let copy, most = 0, main = 0, mean = 0, red, green, blue;
+    const cut = finer(mesh), {lightColors, vertexCount} = cut, colors = wideOf(lightColors), end = 4 * vertexCount;
+    let most = 0, main = 0, isSoft = false;
     for (let i = 0; i < end; i += 4) {
       const opacity = colors[i + 3];
-      if (opacity === 0 || (opacity === 1 && most === 1)) continue;
-      if (colors[i] !== red || colors[i + 1] !== green || colors[i + 2] !== blue) {
-        [red, green, blue] = [colors[i], colors[i + 1], colors[i + 2]];
-        mean = (toCode(red) + toCode(green) + toCode(blue)) / 3;
-      }
-      if (opacity > most) [most, main] = [opacity, mean];
-      if (opacity < 1) (copy ??= lane.slice())[i + 3] = opacityInLight(mean, opacity);
+      if (opacity > most) [most, main] = [opacity, i];
+      if (opacity > 0 && opacity < 1) isSoft = true;
     }
-    meshes.set(mesh, found = {mesh:copy === undefined ? mesh : {...cut, lightColors:copy}, most, main, cut, isGradient:cut !== mesh});
+    meshes.set(mesh, found = {most, main:meanOf(codesAt(colors, main)), cut, isGradient:cut !== mesh, isSoft, given:undefined, level:undefined});
   }
   return found;
+}
+/** Such a mesh with the opacities of its corners for linear light, over a ground of this mean code. */
+function litOver(mesh, level) {
+  const found = lit(mesh);
+  if (!found.isSoft) return mesh;
+  if (found.given === undefined || found.level !== level) {
+    const {lightColors:lane, vertexCount} = found.cut, colors = wideOf(lane), end = 4 * vertexCount, lightColors = lane.slice();
+    let mean = 0, red, green, blue;
+    for (let i = 0; i < end; i += 4) {
+      const opacity = colors[i + 3];
+      if (opacity === 0 || opacity === 1) continue;
+      if (colors[i] !== red || colors[i + 1] !== green || colors[i + 2] !== blue) {
+        [red, green, blue] = [colors[i], colors[i + 1], colors[i + 2]];
+        mean = meanOf(codesAt(colors, i));
+      }
+      lightColors[i + 3] = opacityInLight(mean, opacity, level);
+    }
+    Object.assign(found, {level, given:{...found.cut, lightColors}});
+  }
+  return found.given;
+}
+// A shape that covers no place twice is made for a ground in steps of this, a little brighter than the brightest that it
+// is over. The opacity of a draw takes the rest, and can only take from what the shape covers. It is made again when that
+// ground has changed by more than these steps, as another one may have to be painted into a page.
+const LEVEL = 1 / 8, NEAR = 2.5;
+/** The ground for which a mesh is made that has one of this mean code as the brightest under it. */
+function levelOf(mesh, ground) {
+  const {given, level} = lit(mesh);
+  return given !== undefined && level !== undefined && ground <= level && ground > level - NEAR * LEVEL ? level : Math.min(1, LEVEL * Math.ceil(ground / LEVEL));
 }
 
 // What `of` makes of a mesh, once for each.
@@ -274,6 +298,54 @@ const isTwice = once(({positions:p, indices, vertexCount}) => {
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
 });
 
+/** Tells that all of a mesh is over what is under the shape, as one colour or one gradient is. */
+const isSingle = once(mesh => !isSeveral(mesh) || (runsOf(mesh).some(({isMixed}) => isMixed) && !isTwice(mesh)));
+
+/** The mean colour of a mesh of plain colours. */
+const meanOfMesh = once(({lightColors}) => {
+  const colors = wideOf(lightColors), sum = [0, 0, 0];
+  let all = 0;
+  for (let i = 0; i < colors.length; i += 4) {
+    codesAt(colors, i).forEach((code, channel) => sum[channel] += code * colors[i + 3]);
+    all += colors[i + 3];
+  }
+  return all === 0 ? undefined : sum.map(value => value / all);
+});
+/** The opacity that the colour matrix of an effect gives to all that is drawn in it. */
+const opacityOf = matrix => matrix !== undefined && [15, 16, 17, 19].every(i => matrix[i] === 0) && matrix[18] > 0 && matrix[18] < 1 ? matrix[18] : undefined;
+const ALL = Object.freeze({a:1, b:0, c:0, d:1, tx:0, ty:0});
+/**
+ * The groups of a frame that an effect makes half there, by the command that enters each: the opacity, the mean colour of
+ * what is in it as the effect makes it, and the place that it has on the stage.
+ */
+function fadingOf({commands, materials, regions, pages, geometries, width, height}) {
+  const found = new Map(), open = [];
+  if (!commands.some(({effect}) => opacityOf(effect?.colorMatrix) !== undefined)) return found;
+  for (const command of commands) {
+    const {kind, reason, effect, matrix, opacity, materialIndex, regionIndex, geometryIndex, fillColor, fillAlpha} = command;
+    if (reason === 'effect-enter') open.push({command, sum:[0, 0, 0], all:0, box:{left:width, top:height, right:0, bottom:0}});
+    else if (reason === 'effect-exit') {
+      const {command:enter, sum, all, box:{left, top, right, bottom}} = open.pop(), {colorMatrix, clips} = enter.effect, opacity = opacityOf(colorMatrix);
+      if (opacity === undefined || all === 0 || left >= right || top >= bottom) continue;
+      found.set(enter, {opacity, mean:meanOf(graded([...sum.map(value => value / all), 1], colorMatrix)) / opacity,
+        place:{kind:'rect', matrix:ALL, clips, rect:{x:left, y:top, width:right - left, height:bottom - top}}});
+    } else if (kind !== 'barrier' && open.length > 0 && materials[materialIndex].blend === 'normal') {
+      const mesh = geometries[geometryIndex], {packed, pageIndex} = regions[regionIndex] ?? {}, {source, builtin} = pages[pageIndex] ?? {}, {light} = materials[materialIndex];
+      const codes = kind === 'rect' ? [fillColor >>> 16, fillColor >>> 8 & 255, fillColor & 255].map(code => code / 255) :
+        builtin !== undefined ? meanOfMesh(mesh) : isImageData2D(source) ? colourOf(source, mesh === undefined ? packed : shownBy(mesh, packed)) : undefined;
+      if (codes === undefined) continue;
+      const {left, top, right, bottom} = boxOf(matrix, command.rect ?? outlineOf(mesh)), share = (right - left) * (bottom - top) * opacity * (fillAlpha ?? 1);
+      for (const group of open) {
+        codes.forEach((code, channel) => group.sum[channel] += share * code * toCode(light[channel]));
+        group.all += share;
+        group.box = {left:Math.min(group.box.left, Math.max(0, left)), top:Math.min(group.box.top, Math.max(0, top)),
+          right:Math.max(group.box.right, Math.min(width, right)), bottom:Math.max(group.box.bottom, Math.min(height, bottom))};
+      }
+    }
+  }
+  return found;
+}
+
 const pages = new WeakMap();
 let opacities, greys;
 /** The dots of a page of pictures, each with its opacity for linear light. */
@@ -322,6 +394,7 @@ export function wingBlend(hasTints, erases = false) {
   // The meshes of pictures that are half there at their corners, each as it was made last.
   const faded = new WeakMap();
   let given, last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0, erasers = 0, inside = 0;
+  let fading = new Map();
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
     let kept = made.get(command);
@@ -437,16 +510,22 @@ export function wingBlend(hasTints, erases = false) {
     }
     return parted = materials.length === frame.materials.length ? frame : {...frame, commands, materials, geometries};
   }
+  /** The command that enters the group of an effect which makes it half there, with the opacity for its ground. */
+  function fadedGroup(command, ground) {
+    const {opacity, mean} = fading.get(command), cover = opacityInLight(mean, opacity, ground && meanOf(ground.codes));
+    return {...command, effect:{...command.effect, colorMatrix:command.effect.colorMatrix.map((value, i) => i === 18 ? cover : value)}};
+  }
   /** The place under a draw whose look depends on the ground that it has there. */
   function placeOf(frame, command) {
     const {kind, opacity, fillAlpha, matrix, clips, geometryIndex, regionIndex, materialIndex} = command;
     if (kind === 'barrier') inside += depthOf(command);
-    if (kind === 'barrier' || opacity === 0) return undefined;
-    const {blend} = frame.materials[materialIndex];
+    if (opacity === 0) return undefined;
+    const blend = kind === 'barrier' ? undefined : frame.materials[materialIndex].blend;
     if (blend === 'erase') return erases && ++erasers <= ERASERS ?
       {kind:'rect', matrix, clips, rect:command.rect ?? outlineOf(frame.geometries[geometryIndex])} : undefined;
     // Under the stage of a game with a world is the world, which is not known here.
     if (frame.outputAlpha !== 'opaque') return undefined;
+    if (kind === 'barrier') return fading.get(command)?.place;
     if (blend !== 'normal') return hasTints && ADDS[blend] !== undefined ? command : undefined;
     const rect = command.rect ?? outlineOf(frame.geometries[geometryIndex]);
     if (shareOf(frame, matrix, rect) < LEAST) {
@@ -459,8 +538,8 @@ export function wingBlend(hasTints, erases = false) {
       inside > 0 && shareOf(frame, matrix, rect) >= WIDE ? {kind, matrix, clips, rect, grid:LOOKS} : command;
     const {source, builtin} = frame.pages[frame.regions[regionIndex].pageIndex], place = {kind:'rect', matrix, clips, rect};
     if (builtin !== 'solid-white') return (opacity < 1 || kind === 'mesh' && isFaded(frame.geometries[geometryIndex])) && isImageData2D(source) ? place : undefined;
-    const shape = frame.geometries[geometryIndex], {mesh, most} = lit(shape);
-    return most > 0 && (opacity * most < 1 || mesh !== shape) ? place : undefined;
+    const {most, isSoft} = lit(frame.geometries[geometryIndex]);
+    return most > 0 && (opacity * most < 1 || isSoft) ? place : undefined;
   }
   function fill(frame, underOf) {
     if (frame === last) return result;
@@ -469,36 +548,50 @@ export function wingBlend(hasTints, erases = false) {
     // Whether each group that is open is laid over the stage as it is.
     const groups = [];
     let {commands, geometries} = frame;
+    // The brightest ground under the draws of each shape that covers no place twice.
+    const brightest = new Map();
+    for (const command of frame.commands) {
+      const ground = command.kind === 'mesh' && frame.materials[command.materialIndex].blend === 'normal' ? underOf(command) : undefined;
+      if (ground === undefined || frame.pages[frame.regions[command.regionIndex].pageIndex].builtin !== 'solid-white') continue;
+      const shape = frame.geometries[command.geometryIndex], {isSoft, cut} = lit(shape);
+      if (isSoft && isSingle(cut)) brightest.set(shape, Math.max(brightest.get(shape) ?? 0, meanOf(ground.codes)));
+    }
     frame.commands.forEach((command, i) => {
       const {kind, reason, opacity, geometryIndex, regionIndex, materialIndex} = command;
+      if (fading.has(command)) {
+        if (commands === frame.commands) commands = [...commands];
+        commands[i] = fadedGroup(command, underOf(command));
+      }
       if (reason === 'effect-enter') groups.push(isBare(command.effect));
       else if (reason === 'effect-exit') groups.pop();
       if (kind === 'barrier' || opacity === 0 || frame.materials[materialIndex].blend !== 'normal') return;
-      // What a blur, a glow or a mask makes of a group has another ground than its draws.
-      const ground = groups.every(Boolean) ? underOf(command) : undefined;
+      const ground = underOf(command);
       let next = command;
       if (kind === 'rect') {
         const {fillColor, fillAlpha} = command;
         if (opacity * fillAlpha === 0 || opacity * fillAlpha === 1) return;
         const codes = [fillColor >>> 16, fillColor >>> 8 & 255, fillColor & 255].map(code => code / 255);
         next = again(command, undefined, ground, (under, isEven) => {
-          const part = opacity * fillAlpha, over = isEven ? overGround(codes, part, under) : groups.length > 0 && ground?.all.length > 1 ? overAll(codes, part, ground.all) :
+          // A blur, a glow, a mask or other colours make something else of a group than what its draws were fitted to.
+          const part = opacity * fillAlpha, isFitted = groups.length > 0 && groups.every(Boolean) && ground?.all.length > 1;
+          const over = isEven ? overGround(codes, part, under) : isFitted ? overAll(codes, part, ground.all) :
             {opacity:opacityInLight(meanOf(codes), part, under && meanOf(under))};
           return {opacity:over.opacity, fillAlpha:1, ...(over.light && {fillColor:over.light.reduce((sum, light) => sum << 8 | Math.round(255 * toCode(light)), 0)})};
         }, (made, under, isEven) => isEven ? undefined : partsFill([{codes, opacity:opacity * fillAlpha}]));
       } else {
         const {packed, pageIndex} = frame.regions[regionIndex], {source, builtin} = frame.pages[pageIndex];
         if (builtin === 'solid-white') {
-          const shape = frame.geometries[geometryIndex], {mesh, most, main, cut, isGradient} = lit(shape), whole = settle(shape, cut, opacity, ground);
+          const shape = frame.geometries[geometryIndex], {most, main, cut, isGradient, isSoft} = lit(shape), whole = settle(shape, cut, opacity, ground);
+          const level = brightest.has(shape) ? levelOf(shape, brightest.get(shape)) : undefined, mesh = whole === undefined ? litOver(shape, level) : shape;
           if (whole !== undefined) {
             if (geometries === frame.geometries) geometries = [...geometries];
             next = {...command, opacity:1, geometryIndex:geometries.push(whole) - 1};
-          } else if (mesh !== shape) {
+          } else if (isSoft) {
             if (geometries === frame.geometries) geometries = [...geometries];
             geometries[geometryIndex] = mesh;
           }
-          if (whole === undefined && most > 0 && (opacity * most < 1 || mesh !== shape)) next = again(command, shape, ground,
-            under => ({opacity:Math.min(1, opacityInLight(main, opacity * most, under && meanOf(under)) / opacityInLight(main, most))}),
+          if (whole === undefined && most > 0 && (opacity * most < 1 || isSoft)) next = again(command, mesh, ground,
+            under => ({opacity:Math.min(1, opacityInLight(main, opacity * most, under ? meanOf(under) : level) / opacityInLight(main, most, level))}),
             (made, under, isEven) => isGradient ? undefined :
               partsFill(fillsOf(shape)?.map(part => ({...part, opacity:opacity * part.opacity})), under, isEven, shape));
         } else if (kind === 'mesh' && isFaded(frame.geometries[geometryIndex]) && isImageData2D(source)) {
@@ -528,7 +621,10 @@ export function wingBlend(hasTints, erases = false) {
   return Object.assign(frame => {
     const isNew = frame !== given;
     given = frame;
-    if (isNew) serial++;
+    if (isNew) {
+      serial++;
+      fading = fadingOf(frame);
+    }
     erasers = inside = 0;
     const isLooked = isNew && (frame.outputAlpha === 'opaque' || erases && frame.materials.some(({blend}) => blend === 'erase'));
     const grounds = isLooked ? groundsOf(frame, command => placeOf(frame, command), toCode, erases) : undefined;

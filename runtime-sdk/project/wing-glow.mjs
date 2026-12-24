@@ -26,6 +26,8 @@ const BRIGHTEST = .75;
 const LARGEST = 1024 * 1024;
 // A tint below this shows nothing.
 const FAINT = 1 / 1024;
+// How much of what is under a glow is in the group of an effect with it, for it to be light that is added there.
+const COVERED = .95;
 
 const NONE = Object.freeze([0, 0, 0]), parts = [];
 /** How much of a glow's light, and how much of light as strong as its codes, a page adds with a part of the codes. */
@@ -213,21 +215,20 @@ export function wingGlow() {
       return all[index].command;
     }
     // The second pictures of glows that follow each other come after the first ones, so that draws of one picture stay together.
-    let groups = 0, second = [];
+    let second = [];
     frame.commands.forEach((command, i) => {
-      const {kind, reason, opacity, materialIndex, regionIndex, geometryIndex} = command, material = frame.materials[materialIndex];
+      const {kind, opacity, materialIndex, regionIndex, geometryIndex} = command, material = frame.materials[materialIndex];
       const part = kind === 'barrier' ? undefined : ADDS[material.blend];
       if (part === undefined || i > final) {
         next.commands.push(...second, command);
         second = [];
-        if (kind === 'barrier') groups += (reason === 'effect-enter') - (reason === 'effect-exit');
         return;
       }
       const {samplingDomain, light, dark} = material, region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
       const box = samplingDomain === 'page' ? {x:0, y:0, width:page?.source.width, height:page?.source.height} : region?.packed;
       const isPicture = region !== undefined && page.builtin === undefined, isTinted = colors => colors?.some(value => value !== 0);
-      // In the group of an effect there is nothing under a glow yet. It covers like any picture.
-      if (groups > 0 || opacity === 0 || (isTinted(dark) && !(isPicture && kind === 'image')) ||
+      // Where the group of an effect has nothing under a glow yet, it covers like any picture.
+      if (opacity === 0 || underOf(command).inside < COVERED || (isTinted(dark) && !(isPicture && kind === 'image')) ||
           (isPicture && (!isImageData2D(page.source) || box.width * box.height > LARGEST))) {
         next.commands.push(command);
         return;

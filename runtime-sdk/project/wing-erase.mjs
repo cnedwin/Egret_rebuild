@@ -21,10 +21,10 @@ export function erasedFrom(commands, materials) {
   });
   return end;
 }
-/** The part that a player takes away, for a page that takes this part of a colour that covers so much. */
-export function erasedInLight(mean, cover, part) {
-  const all = opacityInLight(mean, cover);
-  return all > 0 ? Math.max(0, Math.min(1, 1 - opacityInLight(mean, cover * (1 - part)) / all)) : part;
+/** The part that a player takes away, for a page that takes this part of a colour that covers so much of what is `under` it. */
+export function erasedInLight(mean, cover, part, under) {
+  const all = opacityInLight(mean, cover, under);
+  return all > 0 ? Math.max(0, Math.min(1, 1 - opacityInLight(mean, cover * (1 - part), under) / all)) : part;
 }
 
 // How far apart the opacities of two corners may be, how finely a mesh is looked at for which of its parts are over
@@ -46,10 +46,10 @@ function partsOf({indices, vertexCount}) {
   return [...parts.values()];
 }
 /**
- * A mesh that erases with the opacities at its corners for a colour that covers so much. Where a part of it is over
- * another one, it takes away from what that one has left.
+ * A mesh that erases with the opacities at its corners for a colour that covers so much of what is `under` it. Where a
+ * part of it is over another one, it takes away from what that one has left.
  */
-function holeOf(mesh, mean, cover) {
+function holeOf(mesh, mean, cover, under) {
   const cut = finer(mesh, FAR), {positions:p, lightColors} = cut, parts = partsOf(cut), colors = Float32Array.from(lightColors);
   const {x, y, width, height} = outlineOf(cut), left = new Float32Array(GRID * GRID).fill(1);
   const cornerOf = i => ({x:(p[2 * i] - x) / width * GRID - .5, y:(p[2 * i + 1] - y) / height * GRID - .47, part:lightColors[4 * i + 3]});
@@ -73,7 +73,7 @@ function holeOf(mesh, mean, cover) {
     }
     // Most of it is over one other part, or over none.
     const over = (places.length > 0 ? places : [middle]).map(place => left[place]).sort((a, b) => a - b), rest = over[over.length >> 1];
-    for (const corner of new Set(order)) colors[4 * corner + 3] = erasedInLight(mean, cover * rest, lightColors[4 * corner + 3]);
+    for (const corner of new Set(order)) colors[4 * corner + 3] = erasedInLight(mean, cover * rest, lightColors[4 * corner + 3], under);
     places.forEach((place, i) => { left[place] *= 1 - taken[i]; });
   }
   return {...cut, lightColors:colors};
@@ -92,9 +92,9 @@ const wipes = new WeakSet();
 /** Whether a picture was made here. Its dots have the opacity for a player already. */
 export const isWipe = image => wipes.has(image);
 /** A part of a picture whose dots take away in a player what they do in a page. Only their opacity counts. */
-function wipeOf(image, {x, y, width, height}, mean, cover) {
+function wipeOf(image, {x, y, width, height}, mean, cover, under) {
   const from = dotsOf(image), pixels = new Uint8Array(4 * width * height);
-  const parts = Uint8Array.from({length:256}, (_, part) => Math.round(255 * erasedInLight(mean, cover, part / 255)));
+  const parts = Uint8Array.from({length:256}, (_, part) => Math.round(255 * erasedInLight(mean, cover, part / 255, under)));
   for (let row = 0, to = 3; row < height; row++)
     for (let i = 4 * ((y + row) * image.width + x) + 3, end = i + 4 * width; i < end; i += 4, to += 4) pixels[to] = parts[from[i]];
   const made = createImageData2D({width, height, pixels});
@@ -103,7 +103,7 @@ function wipeOf(image, {x, y, width, height}, mean, cover) {
 }
 
 // The steps in which it is told what an eraser is over, and larger ones for its pictures: from black to white, and from
-// nothing to all.
+// nothing to all. The largest are for the brightness of what is under its group too, which changes as a scene moves.
 const STEPS = 32, GREYS = 8, COVERS = 4;
 const rounded = (value, steps) => Math.round(value * steps) / steps;
 /** What is not told is taken for a middle colour that covers all. */
@@ -121,8 +121,8 @@ function once(all, object, key, make) {
 
 /**
  * Makes what a frame erases from its groups look in a player as in a page. `heldOf` tells what the group of a draw has
- * where that erases: `{codes, cover}`. A stage that is not opaque is a group like the others. On one that is, what
- * erases shows the background, and stays as it is here.
+ * where that erases, and what is under it where that is known: `{codes, cover, under}`. A stage that is not opaque is a
+ * group like the others. On one that is, what erases shows the background, and stays as it is here.
  */
 export function wingErase() {
   // What a command became, given again as long as it is over the same, so that the encoder keeps what it made of it.
@@ -134,21 +134,22 @@ export function wingErase() {
     const now = (held.codes[0] + held.codes[1] + held.codes[2]) / 3, step = 1 / STEPS;
     let kept = made.get(command);
     // What is at the edge of a step does not go to and fro.
-    if (kept === undefined || Math.abs(now - kept.mean) > step || Math.abs(held.cover - kept.cover) > step)
-      made.set(command, kept = {mean:rounded(now, STEPS), cover:Math.max(step, rounded(held.cover, STEPS)), next:command});
+    if (kept === undefined || Math.abs(now - kept.mean) > step || Math.abs(held.cover - kept.cover) > step ||
+        (held.under === undefined) !== (kept.under === undefined) || Math.abs(held.under - kept.under) > step)
+      made.set(command, kept = {mean:rounded(now, STEPS), cover:Math.max(step, rounded(held.cover, STEPS)), under:held.under && rounded(held.under, STEPS), next:command});
     // How much of what its corners or its dots take away a faint one does, the alpha of its material with it.
-    const {mean, cover} = kept, {light:{3:alpha}} = material, faded = part => alpha === 0 ? 0 : Math.min(1, erasedInLight(mean, cover, part * alpha) / alpha);
+    const {mean, cover, under} = kept, {light:{3:alpha}} = material, faded = part => alpha === 0 ? 0 : Math.min(1, erasedInLight(mean, cover, part * alpha, under) / alpha);
     const look = {opacity:faded(kind === 'rect' ? opacity * fillAlpha : opacity), ...(kind === 'rect' && {fillAlpha:1})};
     if (kind === 'mesh' && isSoft(frame.geometries[geometryIndex])) {
-      const mesh = frame.geometries[geometryIndex], hole = once(holes, mesh, [mean, cover].join(), () => holeOf(mesh, mean, cover));
+      const mesh = frame.geometries[geometryIndex], hole = once(holes, mesh, [mean, cover, under].join(), () => holeOf(mesh, mean, cover, under));
       look.geometryIndex = place('geometries', hole, hole);
     }
     const region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
     if (page !== undefined && page.builtin === undefined && isImageData2D(page.source)) {
       const {source} = page, isPage = material.samplingDomain === 'page', box = isPage ? {x:0, y:0, width:source.width, height:source.height} : region.packed;
       if (box.width * box.height <= LARGEST) {
-        const grey = rounded(mean, GREYS), part = Math.max(1 / COVERS, rounded(cover, COVERS));
-        const wipe = once(pictures, source, [box.x, box.y, box.width, box.height, grey, part].join(), () => ({source:wipeOf(source, box, grey, part)}));
+        const grey = rounded(mean, GREYS), part = Math.max(1 / COVERS, rounded(cover, COVERS)), ground = under && rounded(under, COVERS);
+        const wipe = once(pictures, source, [box.x, box.y, box.width, box.height, grey, part, ground].join(), () => ({source:wipeOf(source, box, grey, part, ground)}));
         const pageIndex = place('pages', wipe, wipe);
         look.regionIndex = place('regions', regionIndex + ' ' + pageIndex, {...region, pageIndex,
           ...(!isPage && {packed:{x:0, y:0, width:box.width, height:box.height}})});
