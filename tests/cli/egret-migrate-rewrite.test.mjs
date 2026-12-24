@@ -507,7 +507,7 @@ class Friends extends egret.Sprite {
       },
       alone
     );
-    assert.deepEqual(kitOf(out), ['effects.ts', 'motion.ts', 'picture.ts']);
+    assert.deepEqual(kitOf(out), ['effects.ts', 'motion.ts', 'picture.ts', 'shading.ts']);
     assert.equal(read('src/main.ts'), template);
   }
 );

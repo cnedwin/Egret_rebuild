@@ -73,7 +73,7 @@ npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 | `loading` | 白鹭 7 正在加载，通常只有最初几帧。在 Safari 里，画布改变尺寸后也会有一小会儿 |
 | `unsupported` | 浏览器既没有 WebGL 2 也没有 WebGPU，或者白鹭 7 在这台设备上无法启动 |
 | `canvas-size` | 画布超过 16,777,216 像素。手机页面没有 `viewport` 标签时会遇到 |
-| `pictures` | 一帧用到的图片合计超过 64 MiB |
+| `pictures` | 一帧用到的图片合计超过 1 GiB；白鹭 7 早于 7.5.0 时是 64 MiB |
 | `failed` | 白鹭 7 有一帧没能画出来，例如图形设备被收回。一秒后重试；再次失败时，等待时间逐次加长 |
 | `slow` | 白鹭 7 连续一段时间用掉了一帧时间的 60% 以上：每秒 60 帧时是 10 毫秒，30 帧时是 20 毫秒。手机上最常见的原因是大半个屏幕加了滤镜或遮罩，而其中有东西一直在动。画面平静后会换回白鹭 7 |
 
