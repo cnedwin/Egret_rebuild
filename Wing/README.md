@@ -162,6 +162,28 @@ Run `npm run build` and `npm run verify:retro` from Wing to check template copie
 
 ---
 
+## Import an Egret 5 project
+
+**更多 → 导入白鹭 5 项目**, also a tab of the window for a new game, brings a game made with Egret 5 into Wing as an Egret 7 project.
+
+1. **Choose the folder** that holds `egretProperties.json`. Before anything runs, Wing says which game it found, what is missing and what to do about it.
+2. **Wing studies the original.** It reads the sources, and plays the old game by itself in a headless browser that reaches no network, keeping a picture of each screen. You see how far it is and can stop it. The next start goes on from what is done, and plays the old game again only if its files changed.
+3. **Wing makes the project.** Pictures, sounds, skins, skeletons, tables and texts are converted. `design.md` says what is left to write, `design/ledger.json` lists everything the old code does, and `design/original` keeps the old code and the pictures for reference. The project opens, runs, can be changed and exported. It shows a gallery of the converted screens until the game's logic is written.
+4. **交给 Agent 重写** has the agent chosen in AI Center write that logic anew, by the guide of Egret Migrate in `design/how.md`. After each round Wing checks the types, runs the tests, exports the game, plays the old and the new game with the same steps, compares them screen by screen, and gives the agent what it found. You see the ledger fill up and the pictures side by side. You can also write the game yourself, and choose **和原作对照一次** whenever you want to know how it stands.
+
+Wing calls a game finished only when every entry of the ledger is settled, no type error or failing test is left, and the comparison finds nothing a player would notice, in the window of the study, in a longer one and on a phone's sharp screen. Whatever differs on purpose needs a reason, which the report lists for you to read. Until then it says how many entries are open and how many screens differ, and lists the entries whose place it cannot find in the new game. A finished game that you change, or whose ledger you change, has to be compared again.
+
+What to know before you begin:
+
+- **A browser.** Playing and comparing need Edge, Chrome or Chromium. Without one Wing can still make the project from the sources, and take the pictures later.
+- **The engine of the old game.** The original can be played with Egret 5.1.0 or later. If the project holds no engine modules, or older ones, choose the folder of a newer Egret 5 engine when Wing asks for it. Projects of Egret 4 and earlier, and published games without sources, cannot be imported.
+- **Downloads.** The first import fetches Egret Migrate 1.5.0 and TypeScript 5.9.3 from npm, and Engine 7.5.0 too unless it is the engine Wing ships. Each is checked against its SHA-512. Later imports use them offline.
+- **Agent rounds.** A rewrite uses your own agent and its quota. A small game may take a few rounds and a large one many. Two rounds in a row without progress end it, and so does **停止**. The agent reads the project, with the old code in `design/original`, and sends what it reads to its own service, as in any other game.
+- **Not brought over.** Third-party libraries and servers behind the old game are named in `design.md` and need a decision from you.
+- **Your files.** The old project is read and never changed, its code runs only in that browser, and Wing uploads nothing. Pictures and reports are kept in `imports/` in Wing's home until you take the import off the list. The new project stays.
+
+---
+
 ## From a brief to a playable scene
 
 Describe the game in a sentence or two and attach pictures if you have some. With **开工前先给我看一页说明** on, an AI first writes one page: what the game is, a key question if needed (up to two on a page), what it decided for you, what you can play first, and a few pictures to choose the look from. The build starts when you choose **就按这个做**. Turn the switch off to build at once. Everything else is folded under **更多设置（不选就由 AI 定）**, such as how the main character moves and how much is built (**先做第一版给我试** or **一次做完**). You can close the dialog or write another idea while the AI works. The top bar indicates when a page is ready. With browser storage available, Wing remembers up to 20 recent ideas on this computer. The server keeps the ten newest drafts and spares older ones still in progress. Reattach any unsent pictures after reloading. **分步创作** lets you settle the art, the characters, the play and the music yourself. Wing builds the first version and stops, unless you chose **一次做完**. Play it, then ask for the next step from the roadmap, above the input box or in the health check, with whatever you want changed. A build that broke off after some steps were finished offers **继续这次制作**. Open the draft during a studio build. The stage distinguishes loading from receiving your first input. An input alone cannot tell you whether the game responded. Finish the loaded round before switching to a completed build. Draft saves are temporary.

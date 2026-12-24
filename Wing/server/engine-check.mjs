@@ -175,6 +175,22 @@ export async function checkProjectEngineUse(projectDir) {
   return { checked: true, problems };
 }
 
+/** Every type error in a modular project's own files, whatever it concerns. `checked` says whether the compiler ran. */
+export async function projectTypeErrors(projectDir) {
+  if (!engineCheckAvailable()) return { checked: false, problems: [] };
+  const dir = fs.realpathSync.native(projectDir);
+  ensureTsToolingFiles(dir);
+  const output = await runTsc(dir);
+  if (output === null) return { checked: false, problems: [] };
+  const problems = readReport(output).map(({ file, row, code, message }) => ({
+    file: path.relative(dir, path.resolve(dir, file)).split(path.sep).join('/'),
+    line: row,
+    code: `TS${code}`,
+    message
+  }));
+  return { checked: true, problems: problems.filter(one => !one.file.startsWith('types/')) };
+}
+
 /**
  * Values a type cannot refuse: a number where the engine wants one in a range. A 3D look's `fog` is how thick the air
  * is, 0 to about 0.06; a colour there, as three.js writes fog, hides the whole world.

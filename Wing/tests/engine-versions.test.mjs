@@ -742,6 +742,11 @@ test('offline with nothing kept, a game runs on the engine Wing ships, and says 
   assert.ok(
     playable.toString('utf8').includes('Egret engine ' + builtinEngine().version + ', the 2D engine in one file')
   );
+  // The very release Wing ships is here already: nothing is lacking, and nothing has to be downloaded.
+  const { version } = builtinEngine();
+  fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(fs.readFileSync(meta, 'utf8')), engine: version }, null, 2));
+  const { choice, engine } = (await api('/api/engines?project=moon')).body.project;
+  assert.deepEqual([choice, engine.builtin, engine.fallback, engine.wants], [version, true, '', null]);
 });
 
 test('Wing packs the repository built packages into the files the repository packer gives', {
