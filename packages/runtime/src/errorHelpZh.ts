@@ -375,7 +375,7 @@ export const ZH_WRITTEN: Readonly<Record<string, string>> = {
   SHADER2D_UNSUPPORTED:
     '这个渲染器或这个位置不能运行自定义 2D 着色器，或者不能运行这一种：例如静态层不接受读取时间或屏幕的着色器。具体不支持什么见 cause。',
   FRAME_SHADER_BUDGET:
-    '这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。',
+    '这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。如果 cause 说的是屏幕副本，这一帧已经画出：请把读取屏幕的对象挨着放，或者放进同一个滤镜里画。',
   KTX2_INVALID:
     '读取 KTX2 图片时给出的内容无效：文件不是白鹭内容构建写出的 2D 图片，或者请求、选项、转码器模块不对。是哪一项检查拒绝的，见 cause。',
   KTX2_TRANSCODE_FAILED: 'KTX2 图片转码失败：转码器无法启动、加载或运行，或者返回的不是所要求的内容。原因见 cause。',

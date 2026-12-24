@@ -507,3 +507,167 @@ test('programs of sources that nothing draws any more are let go', () =>
     assert.equal(f.live().filter(isCustom).length, 64);
     assert.equal(customDraws(await draw()), 1);
   }));
+
+test('a program for copies that always raises an error ends the preparation of the shaders that need it', () => {
+  // An error names no program, so the ones that went together go again one at a time: the copier too.
+  let tried = 0;
+  return using(async ({ f, host, scope }) => {
+    f.onCall = (name, [program]) => {
+      if (name !== 'linkProgram' || isCustom(program)) return;
+      if (++tried < 20) f.errors.push(1282);
+    };
+    const [reads, plain] = await prepare(
+      host,
+      scope,
+      createShader2D({
+        name: 'behind',
+        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+      }),
+      createShader2D({ name: 'plain', fragment: red })
+    );
+    f.onCall = undefined;
+    assert.deepEqual([reads.state, plain.state], ['failed', 'ready']);
+    assert.ok(tried <= 3, `${tried}`);
+    assert.deepEqual([shaders(host).refused, host.getStatus().state], [1, 'active']);
+  });
+});
+
+test('a context lost again while it comes back still gets the shaders it was compiling', () => {
+  let hold = true;
+  return using(
+    async ({ f, host, scope, add, draw }) => {
+      const shader = createShader2D({ name: 'red', fragment: red });
+      add().material = createShaderMaterial2D(scope, { shader });
+      const ready = prepare(host, scope, shader);
+      await until(() => f.events.some(([name, program]) => name === 'linkProgram' && isCustom(program)));
+      f.lose();
+      // Long enough that the compiler waits for the Host.
+      await pause(40);
+      f.restore();
+      await until(() => host.getStatus().state === 'restoring');
+      f.lose();
+      hold = false;
+      await pause();
+      f.restore();
+      await host.whenReady();
+      const [report] = await ready;
+      assert.equal(report.state, 'ready');
+      assert.equal(shaders(host).programs, 2);
+      assert.equal(customDraws(await draw()), 1);
+    },
+    { ports: linksWhen(() => !hold) }
+  );
+});
+
+test('a Host that has failed says of no shader that it is compiled', () =>
+  using(async ({ f, host, engine, scope, add, draw }) => {
+    const node = add();
+    await draw();
+    await draw();
+    f.errors.push(1282);
+    await assert.rejects(draw(), error => error.code === 'WEBGL2_VALIDATION');
+    assert.equal(host.getStatus().state, 'failed');
+    const shader = createShader2D({ name: 'red', fragment: red });
+    node.material = createShaderMaterial2D(scope, { shader });
+    await shader.ready;
+    const [real] = engine.captureSharedFrame(SIZE).shaders,
+      heard = [];
+    await host.prepareShaders2D([
+      {
+        ...Object.fromEntries(
+          ['id', 'name', 'drawing', 'alpha', 'rowVectors', 'usesScreen', 'vertex', 'textures'].map(key => [
+            key,
+            real[key]
+          ])
+        ),
+        text: (...given) => real.text(...given),
+        prepare: (...given) => real.prepare(...given),
+        report: () => heard.push('report'),
+        compiled: () => heard.push('compiled')
+      }
+    ]);
+    assert.deepEqual(heard, []);
+  }));
+
+test('shaders prepared before the Host starts are compiled when a frame draws with them', async () => {
+  const f = glPorts(),
+    host = createSharedWebGL2Host({ canvas: f.canvas });
+  f.canvas.width = f.canvas.height = 16;
+  await using(async ({ engine, scope, add }) => {
+    const shader = createShader2D({ name: 'red', fragment: red });
+    add().material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, shader).catch(() => {});
+    try {
+      await host.start();
+      const draw = () => host.renderSharedFrame(engine.captureSharedFrame(SIZE));
+      draw();
+      await host.whenIdle();
+      await until(() => shaders(host)?.programs > 0, 'the shaders of a Host that started later');
+      const from = f.events.length;
+      draw();
+      assert.equal(customDraws(f.events.slice(from)), 1);
+      await host.whenIdle();
+    } finally {
+      await host.close();
+    }
+  });
+});
+
+test('a frame that needs more than 16 copies of the screen is drawn, and that is told once', () => {
+  const told = [];
+  return using(
+    async ({ host, scope, add, draw }) => {
+      const shader = createShader2D({
+          name: 'behind',
+          fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+        }),
+        material = createShaderMaterial2D(scope, { shader });
+      const pair = () => {
+        add();
+        add().material = material;
+      };
+      for (let i = 0; i < 16; i++) pair();
+      await prepare(host, scope, shader);
+      await draw();
+      assert.deepEqual([shaders(host).screenCopies, shaders(host).screenCopiesSkipped, told.length], [16, 0, 0]);
+      pair();
+      for (let i = 0; i < 3; i++) await draw();
+      assert.deepEqual([shaders(host).screenCopies, shaders(host).screenCopiesSkipped], [64, 3]);
+      assert.deepEqual(
+        told.map(({ code, phase }) => [code, phase]),
+        [['FRAME_SHADER_BUDGET', 'frame']]
+      );
+      assert.match(told[0].cause.message, /more than 16 copies.*one right after another/);
+      assert.equal(host.getStatus().firstFailure, null);
+    },
+    { onDiagnostic: diagnostic => told.push(diagnostic) }
+  );
+});
+
+test('an error of a frame before it copies the screen at another size leaves nothing unknown', async () => {
+  let seen;
+  await using(async ({ f, host, engine, scope, add, draw }) => {
+    seen = host;
+    const shader = createShader2D({
+      name: 'behind',
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+    });
+    add();
+    add(4).material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, shader);
+    await draw();
+    // Every object the second size takes is there but the copy, so nothing asks before it.
+    f.onCall = name => {
+      if (name !== 'drawArrays') return;
+      f.onCall = undefined;
+      f.errors.push(1282);
+    };
+    assert.throws(
+      () => host.renderSharedFrame(engine.captureSharedFrame({ width: 12, height: 16 })),
+      error => error.code === 'WEBGL2_VALIDATION'
+    );
+    await host.whenIdle().catch(() => {});
+    assert.equal(host.getStatus().state, 'failed');
+  });
+  assert.equal(seen.getStatus().cleanupOutcome, 'safe');
+});

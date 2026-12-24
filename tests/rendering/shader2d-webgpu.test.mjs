@@ -322,6 +322,33 @@ test('what is drawn is copied for a shader that reads it, once for readers in a 
     const parts = record.events.filter(([name]) => name === 'setScissorRect').map(row => row.slice(1).join());
     assert.ok(parts.includes('2,0,10,4'), parts.join(' | '));
   }));
+test('a frame that needs more than 16 copies of the screen is drawn, and that is told once', async () =>
+  using(async ({ f, scope, add, frame }) => {
+    const told = [],
+      host = f.sharedHost({ onDiagnostic: diagnostic => told.push(diagnostic) });
+    await f.ready(host);
+    const shader = createShader2D({
+        name: 'glass',
+        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(screen, screenUv); }'
+      }),
+      material = createShaderMaterial2D(scope, { shader });
+    for (let i = 0; i < 17; i++) {
+      add();
+      add().material = material;
+    }
+    const ready = prepareShaders2D(host, [material]);
+    await settle(f);
+    await ready;
+    for (let i = 0; i < 3; i++) {
+      await submit(f, host, frame());
+      await settle(f);
+    }
+    assert.ok(host.getSharedStatus().resources.shaders.screenCopiesSkipped >= 2);
+    assert.deepEqual(
+      told.map(({ code, phase }) => [code, phase]),
+      [['FRAME_SHADER_BUDGET', 'frame']]
+    );
+  }));
 /** Puts a node right before another. */
 function engineOrder(node, before) {
   const { parent } = before;

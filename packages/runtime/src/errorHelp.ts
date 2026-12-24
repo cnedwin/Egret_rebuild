@@ -432,7 +432,7 @@ const WRITTEN: Readonly<Record<string, string>> = {
   SHADER2D_UNSUPPORTED:
     'This renderer or this place does not run custom 2D shaders, or not one of this kind: a static layer, for one, takes no shader that reads the time or the screen. What is not supported is in cause.',
   FRAME_SHADER_BUDGET:
-    'The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter.',
+    'The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter. When cause speaks of copies of the screen instead, the frame was drawn: put the objects that read the screen one right after another, or draw them under one filter.',
   KTX2_INVALID:
     'What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause.',
   KTX2_TRANSCODE_FAILED:
