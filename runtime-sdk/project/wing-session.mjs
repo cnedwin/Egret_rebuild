@@ -218,7 +218,7 @@ const MOST_PIXELS = 5.5e6;
 /** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
 const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
 
-async function run(host, services, {width,height,mode,background = 0,language,start}, world, frames, {readText,...media}) {
+async function run(host, services, {width,height,mode,background = 0,language,start}, world, frames, {readText,spare,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
@@ -319,7 +319,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     };
     if (host.shaders2D) host.shaders2D.onRefused = frames.unshaded;
     if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'),services.sharedGameCapabilities.includes('ui.groupErase'));
-    const browser = wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing,shaders:host.shaders2D});
+    const browser = wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing,shaders:host.shaders2D,prepare:frames.prepare});
     const game = {
       ...services.views, ...media, ...browser,
       get unitsPerCssPixel(){return browser.unitsPerCssPixel;},
@@ -388,7 +388,8 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     ...(desk && {createBrowserHoverInput:options => surfaceHoverInput(options,surface,report)}),
     play, play3d, play3dAttached, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),
     loadTexture3D:media.loadTexture3D, loadGltfFromUrl3D:media.loadGltfFromUrl3D,
-    browserSaveStorage:() => services.storage
+    browserSaveStorage:() => services.storage,
+    reportMemoryPressure:level => { if (level === 'moderate' || level === 'critical') spare(level); }
   };
   async function close() {
     if (closed) return;
@@ -458,6 +459,12 @@ export async function openWingGame(host, project, options = {}) {
   if (blendSpace === 'srgb') requires.push('ui.srgbBlend');
   const memory = host.textureMemory ?? {managed:false};
   let compact, frames, world, trimAssets, assetReport;
+  /** Memory is short, as the system or the game itself says. What else listens for it in the scripts hears of it too. */
+  function spare(level) {
+    trimAssets();
+    frames.trim(level);
+    globalThis[Symbol.for('egret.engine.memoryPressure')]?.(level);
+  }
   const game = await openSharedGame({
     width, height, clearColor:background, blendSpace, requires,
     create(services) {
@@ -468,7 +475,7 @@ export async function openWingGame(host, project, options = {}) {
       frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host),memory,takePage,isReady});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
-      return run(host,services,project,world,frames,media);
+      return run(host,services,project,world,frames,{...media,spare});
     }
   }, host, {
     // What the player can do besides is there for the game too, such as the network of a package that lists its servers.
@@ -484,9 +491,6 @@ export async function openWingGame(host, project, options = {}) {
       pagesLost:()=>frames.renew(),
       textureMemory:()=>({...frames.memory(),...assetReport()})
     }),
-    memoryPressure(level) {
-      trimAssets();
-      frames.trim(level);
-    },
+    memoryPressure:spare,
     capture:tick=>frames.draw(tick,()=>game.capture(tick),frame=>compact(frames.blend(frame)))});
 }

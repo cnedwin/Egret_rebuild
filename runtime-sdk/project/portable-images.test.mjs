@@ -3,60 +3,51 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
 import {createAndroidPortableProject} from './portable-android.mjs';
+import {createPortableImages,releaseDecoded} from './portable-images.mjs';
 
-const MiB = 1024 * 1024, HOOK = Symbol.for('egret.contracts.imageData2D.reloadable');
+const MiB = 1024 * 1024;
 const lifetime = () => new AbortController().signal;
 
 test('a large picture stays as it was packed once the graphics card has it, and is decoded again when it is asked for',async()=>{
-  // An engine that asks for pixels when they are needed. This one keeps the function beside an image of the same size.
-  const reads = new WeakMap(), former = Object.getOwnPropertyDescriptor(createImageData2D,HOOK);
-  createImageData2D[HOOK] = (width,height,read) => {
-    const image = createImageData2D({width,height,pixels:new Uint8Array(4*width*height)});
-    reads.set(image,read);
-    return image;
-  };
-  try {
-    const {createPortableImages,releaseDecoded} = await import('./portable-images.mjs?reloadable');
-    let decodes = 0, edge = 1024;
-    const images = createPortableImages({decodeImage(bytes) {
-      decodes++;
-      return {width:edge,height:edge,pixels:new Uint8Array(4*edge*edge).fill(new Uint8Array(bytes)[0])};
-    }},lifetime());
-    const first = images.decode(Uint8Array.of(7,8,9)), read = reads.get(first);
-    assert.equal(images.residentBytes(first),3);
-    assert.deepEqual([read()[0],read().length,decodes],[7,4*MiB,1],'the pixels wait for the card');
-    assert.equal(images.isReady(first),true);
-    releaseDecoded(first);
-    assert.equal(images.isReady(first),false);
-    releaseDecoded(first);
-    assert.deepEqual([read()[5],read()[6],decodes],[7,7,3]);
-    // What many pictures wait with is bounded, and the oldest is given up first.
-    edge = 2048;
-    const more = [1,2,3,4].map(n=>images.decode(Uint8Array.of(n)));
-    decodes = 0;
-    reads.get(more[3])();
-    reads.get(more[1])();
-    assert.equal(decodes,0);
-    reads.get(more[0])();
-    assert.equal(decodes,1);
-    images.release(more[2]);
-    reads.get(more[2])();
-    assert.equal(decodes,2,'nobody waited for it any more');
-    images.trim();
-    reads.get(more[3])();
-    assert.equal(decodes,3);
-    // A small picture, and one that is nearly as large packed, keep their pixels.
-    edge = 64;
-    const small = images.decode(Uint8Array.of(5));
-    assert.equal(reads.has(small),false);
-    assert.equal(images.isReady(small),true);
-    assert.equal(images.residentBytes(small),4*64*64);
-    assert.equal(copyImageData2DPixels(small)[0],5);
-    edge = 512;
-    assert.equal(reads.has(images.decode(new Uint8Array(600*1024))),false);
-  } finally {
-    if (former) Object.defineProperty(createImageData2D,HOOK,former); else delete createImageData2D[HOOK];
-  }
+  const kept = copyImageData2DPixels[Symbol.for('egret.contracts.imageData2D.heldBytes')];
+  let decodes = 0, edge = 1024;
+  const images = createPortableImages({decodeImage(bytes) {
+    decodes++;
+    return {width:edge,height:edge,pixels:new Uint8Array(4*edge*edge).fill(new Uint8Array(bytes)[0])};
+  }},lifetime());
+  const first = images.decode(Uint8Array.of(7,8,9)), read = () => copyImageData2DPixels(first);
+  assert.equal(images.residentBytes(first),3);
+  assert.equal(kept(first),0,'the image keeps no pixels itself');
+  assert.deepEqual([read()[0],read().length,decodes],[7,4*MiB,1],'the pixels wait for the card');
+  assert.equal(images.isReady(first),true);
+  releaseDecoded(first);
+  assert.equal(images.isReady(first),false);
+  releaseDecoded(first);
+  assert.deepEqual([read()[5],read()[6],decodes],[7,7,3]);
+  // What many pictures wait with is bounded, and the oldest is given up first.
+  edge = 2048;
+  const more = [1,2,3,4].map(n=>images.decode(Uint8Array.of(n)));
+  decodes = 0;
+  copyImageData2DPixels(more[3]);
+  copyImageData2DPixels(more[1]);
+  assert.equal(decodes,0);
+  copyImageData2DPixels(more[0]);
+  assert.equal(decodes,1);
+  images.release(more[2]);
+  copyImageData2DPixels(more[2]);
+  assert.equal(decodes,2,'nobody waited for it any more');
+  images.trim();
+  copyImageData2DPixels(more[3]);
+  assert.equal(decodes,3);
+  // A small picture, and one that is nearly as large packed, keep their pixels.
+  edge = 64;
+  const small = images.decode(Uint8Array.of(5));
+  assert.equal(kept(small),4*64*64);
+  assert.equal(images.isReady(small),true);
+  assert.equal(images.residentBytes(small),4*64*64);
+  assert.equal(copyImageData2DPixels(small)[0],5);
+  edge = 512;
+  assert.equal(kept(images.decode(new Uint8Array(600*1024))),MiB);
 });
 
 /** An Android player with a table of pages. It says what it was given and how. */

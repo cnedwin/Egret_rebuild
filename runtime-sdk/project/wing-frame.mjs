@@ -37,6 +37,8 @@ const ADDRESS = {
 };
 // The engine copies the numbers of a mesh for its own packages with this.
 const copyNumbers = createSharedGeometry2D[Symbol.for('egret.contracts.sharedGeometry2D.copy')], numbers = new WeakMap();
+// What was written to a picture whose pixels a game replaces: nothing for any other.
+const changesOf = copyImageData2DPixels[Symbol.for('egret.contracts.imageData2D.changes')];
 // The engine looks through this many whole numbers in one call.
 const CALLED = 4096;
 /** Tells that an array of floats has nothing but 0. One call to the engine tells it of many, where a step of a loop is dear. */
@@ -225,6 +227,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   const own = new Map(), bounds = new WeakMap(), cuts = new WeakMap(), patterns = new WeakMap();
   // When each picture was drawn last, by the count of frames.
   const seen = new WeakMap();
+  // The pictures that a game writes to, each as it was written last, and the pictures that it prepares.
+  const written = new WeakMap(), wanted = new Set();
   // Whether the player takes away from a group what is erased from it.
   const erases = services.sharedGameCapabilities?.includes('ui.groupErase') === true;
   let serial = 0, last, result, table, sources, bytes = 0, given, drawing = [];
@@ -244,6 +248,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   function giveBack() {
     for (const page of own.values()) page.release();
     own.clear();
+    for (const {tell} of wanted) tell(false);
+    wanted.clear();
     bakes.dispose();
   }
   services.scope.use({dispose() {
@@ -259,6 +265,32 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     table = next;
     sources = new Set(next.map(page => page.source));
     bytes = next.reduce((sum, page) => sum + sizeOf(page), 0);
+  }
+  /**
+   * A picture that the game writes to as it is now, and any other as it is. Everything here knows a picture by its
+   * identity, so one that was written to since is another one, and the player gets it whole.
+   */
+  function nowOf(source) {
+    const now = changesOf?.(source, 0);
+    if (now === undefined) return source;
+    const copy = written.get(source);
+    if (copy?.version === now.version) return copy.image;
+    own.get(copy?.image)?.release();
+    if (own.delete(copy?.image)) look();
+    const {width, height} = source, image = createImageData2D({width, height, pixels:copyImageData2DPixels(source)});
+    written.set(source, {version:now.version, image});
+    return image;
+  }
+  /** A frame with each picture that the game writes to as it is now. */
+  function settled(frame) {
+    let {pages} = frame;
+    frame.pages.forEach((page, i) => {
+      const source = page.source === undefined ? undefined : nowOf(page.source);
+      if (source === page.source) return;
+      if (pages === frame.pages) pages = [...pages];
+      pages[i] = {...page, source};
+    });
+    return pages === frame.pages ? frame : {...frame, pages};
   }
   /** Whether a page is of the world, which tells nothing here of what it draws. */
   const isOfWorld = page => page.worldColor === true || page.worldData === true;
@@ -352,12 +384,43 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       missing.size === 1 ? 'is' : 'are'} not drawn. Show fewer at once, or smaller ones.`);
     return withoutPictures(frame, missing);
   }
+  /**
+   * The pictures that a game prepares and this frame sends: as many as may go ahead of a frame, and one at least. Those
+   * that are there already stay. One for which there is no room beside what the frame shows is not waited for.
+   */
+  function next(shown) {
+    const early = new Set();
+    let free = residency.room - [...shown].reduce((sum, image) => sum + sizeOf(image), 0), fresh = 0;
+    for (const want of wanted) {
+      const {images, tell} = want;
+      let isThere = true;
+      for (const image of images) {
+        if (shown.has(image) || early.has(image)) continue;
+        if (residency.isRefused(image) || sizeOf(image) > free || !sources.has(image)) {
+          images.delete(image);
+          want.isShort = true;
+          continue;
+        }
+        if (!residency.has(image)) {
+          isThere = false;
+          if (fresh > 0 && fresh + sizeOf(image) > memory.upload) continue;
+          fresh += sizeOf(image);
+        }
+        free -= sizeOf(image);
+        early.add(image);
+      }
+      if (!isThere) continue;
+      wanted.delete(want);
+      tell(!want.isShort);
+    }
+    return early;
+  }
   /** The pages that a player gets which tells how much it keeps. */
   function planned() {
     // The world may have more now than when the frame was made.
     if (taken(result.pages) > most) stay();
     if (given?.table === table && given.frame === result && given.turn === turn) return given.pages;
-    const shown = imagesOf(result.pages), kept = residency.plan(table, page => isOfWorld(page) || shown.has(page.source));
+    const shown = imagesOf(result.pages), early = next(shown), kept = residency.plan(table, page => isOfWorld(page) || shown.has(page.source) || early.has(page.source));
     const before = given?.pages, isSame = before?.length === kept.size && before.every(page => kept.has(page));
     given = {table, frame:result, turn, pages:isSame ? before : Object.freeze(table.filter(page => kept.has(page)))};
     return given.pages;
@@ -585,6 +648,21 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       given = undefined;
     },
     memory:() => residency?.report(),
+    /** Sends pictures to the player before a frame shows them. Tells whether all of them are there then. */
+    prepare(images) {
+      look();
+      const list = new Set(images.map(nowOf));
+      for (const image of list) if (!sources.has(image)) {
+        const page = publish(image);
+        if (page === undefined) continue;
+        seen.set(image, serial);
+        own.set(image, page);
+        look();
+      }
+      // A player from before keeps what fits, and has it as soon as it is loaded.
+      if (residency === undefined || list.size === 0) return Promise.resolve([...list].every(image => sources.has(image)));
+      return new Promise(tell => { wanted.add({images:list, tell, isShort:false}); });
+    },
     /**
      * The frame that `capture` gives for a tick, with the draws that `shade` makes of its own, made for the player. Where
      * it holds too much, the last one stays, as in a page.
@@ -602,7 +680,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
         let isDrawn = next === latest ? repeat() : undefined;
         const frame = isDrawn === undefined ? opened(next) : undefined;
         while (isDrawn === undefined) try {
-          isDrawn = adapt(shade(frame));
+          isDrawn = adapt(shade(settled(frame)));
         } catch (cause) {
           if (!frames.blend.leave(cause?.code)) throw cause;
         }

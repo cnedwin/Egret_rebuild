@@ -111,7 +111,8 @@ test('a card without memory gets rid of what no frame shows, then goes without t
 /** A native player for a Wing game whose card has `card` bytes. It counts what goes there. */
 function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,warnings = [],isOld = false} = {}) {
   const files = Object.fromEntries(Array.from({length:count},(_,i)=>[`assets/${i}.png`,`assets/${i}.png`]));
-  const slots = new Map(), log = {uploads:0,releases:0,refused:0,most:0,sent:[]}, bytes = () => [...slots.values()].reduce((sum,size)=>sum+size,0);
+  const slots = new Map(), log = {uploads:0,releases:0,refused:0,most:0,sent:[],pixels:[]}, bytes = () => [...slots.values()].reduce((sum,size)=>sum+size,0);
+  const leases = [];
   let sprites, game, egret;
   const start = async ({egret:library,play})=>{
     egret = library;
@@ -119,7 +120,8 @@ function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,war
       game = opened;
       sprites = [];
       for (const name of Object.keys(files)) {
-        const sprite = new egret.Bitmap(await game.browser.loadTexture(name));
+        const lease = await game.browser.loadTexture(name), sprite = new egret.Bitmap(lease);
+        leases.push(lease);
         sprite.scaleX = sprite.scaleY = 16/edge;
         sprite.visible = false;
         game.browser.stage.addChild(sprite);
@@ -137,6 +139,7 @@ function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,war
       slots.set(slot,size);
       log.uploads++;
       log.sent.push(size);
+      if (size<MiB) log.pixels.push({slot,data:new Uint8Array(data).slice()});
       log.most = Math.max(log.most,bytes());
       return true;
     },
@@ -146,7 +149,7 @@ function player(card,{budget = 64*MiB,limit = 256*MiB,count = 16,edge = 2048,war
     {...design,mode:'2d',start,assets:files}),'Test',{advanced2D:true,alphaMask:true,affineClip:true,spineTintScreen:true,groupErase:true});
   let tick = 0;
   return {
-    scene, log, bytes, warnings, slots, get game(){return game;}, get egret(){return egret;}, get sprites(){return sprites;},
+    scene, log, bytes, warnings, slots, leases, get game(){return game;}, get egret(){return egret;}, get sprites(){return sprites;},
     show(...shown) { sprites.forEach((sprite,i)=>{sprite.visible = shown.includes(i);}); return scene.frame(tick++,1,-1,tick*16); },
     async [Symbol.asyncDispose](){await scene.close();}
   };
@@ -334,4 +337,82 @@ test('a picture that a scene gives back and asks for again is not decoded twice 
   const {browser} = view.game, again = await browser.loadTexture('assets/0.png');
   again.release();
   assert.equal(view.scene.textureMemory().loadedPictures,1);
+});
+
+test('a texture that the game writes to is sent again after each write, and once for each',async()=>{
+  await using view = player(256*MiB,{count:1});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  const {browser} = view.game, lease = await browser.createWritableTexture(256,256), size = 4*256*256;
+  const type = createAssetType('part',isTexture);
+  browser.engine.assets.register(type,{load:async()=>createTexture(lease.value.imageData,{x:0,y:0,width:128,height:128}),dispose:texture=>texture.dispose()});
+  for (const shown of [lease,await browser.engine.assets.acquire(createAssetRef(type,'one'))]) browser.stage.addChild(new view.egret.Bitmap(shown));
+  const sent = () => view.log.sent.filter(bytes=>bytes===size).length, pages = view.slots.size+1;
+  for (let i=0;i<4;i++) view.show();
+  assert.equal(sent(),1);
+  for (let i=1;i<=20;i++) {
+    lease.value.write({x:i,y:0,width:2,height:1},Uint8Array.of(255,0,0,255,0,i,0,255));
+    lease.value.write({x:i,y:9,width:1,height:1},Uint8Array.of(0,0,i,255));
+    for (let k=0;k<3;k++) view.show();
+    assert.equal(sent(),1+i);
+    const last = view.log.pixels.findLast(({data})=>data.length===size).data;
+    assert.deepEqual([...last.subarray(4*i,4*i+8)],[255,0,0,255,0,i,0,255]);
+  }
+  assert.ok(view.slots.size<=pages,'the pages of older contents are given back');
+  assert.deepEqual(view.warnings,[]);
+  await assert.rejects(browser.createWritableTexture(5000,1),{code:'BROWSER_GAME_OPTIONS_INVALID'});
+});
+
+test('textures are prepared before a frame shows them, a part in each frame, and what has no room is told',async()=>{
+  await using view = player(256*MiB,{budget:128*MiB,count:12});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  for (let i=0;i<15;i++) view.show();
+  view.scene.memoryPressure('moderate');
+  for (let i=0;i<8;i++) view.show();
+  const {browser} = view.game, some = view.leases.slice(0,4);
+  const before = view.log.uploads, prepared = browser.prepareTextures(some);
+  let result;
+  void prepared.then(value=>{result = value;});
+  for (let i=0;i<12&&result===undefined;i++) { view.show(); await new Promise(resolve=>setImmediate(resolve)); }
+  assert.equal(result,true);
+  assert.equal(view.log.uploads-before,4);
+  view.show(0,1,2,3);
+  assert.equal(view.log.uploads-before,4);
+  const all = browser.prepareTextures(view.leases.map(({value})=>value),{mipmaps:true});
+  for (let i=0;i<20;i++) { view.show(); await new Promise(resolve=>setImmediate(resolve)); }
+  assert.equal(await all,false,'twelve have no room beside each other');
+  assert.ok(view.bytes()<=128*MiB);
+  await assert.rejects(browser.prepareTextures(view.leases[0]),{code:'BROWSER_GAME_OPTIONS_INVALID'});
+});
+
+test('a game may say itself that memory is short, and a warning of the system reaches what else listens',async()=>{
+  await using view = player(256*MiB,{budget:128*MiB,count:6});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  for (let i=0;i<12;i++) view.show(0);
+  assert.equal(view.bytes(),6*BIG);
+  for (const odd of [undefined,'low',2]) view.egret.reportMemoryPressure(odd);
+  view.show(0);
+  assert.equal(view.bytes(),6*BIG);
+  view.egret.reportMemoryPressure('moderate');
+  view.show(0);
+  assert.equal(view.bytes(),BIG);
+  const key = Symbol.for('egret.engine.memoryPressure'), heard = [];
+  globalThis[key] = level=>heard.push(level);
+  try {
+    view.scene.memoryPressure('critical');
+    view.egret.reportMemoryPressure('moderate');
+  } finally { delete globalThis[key]; }
+  assert.deepEqual(heard,['critical','moderate']);
+});
+
+test('a picture of 4096 pixels on each side is drawn, and one that is larger is refused',async()=>{
+  await using view = player(256*MiB,{budget:64*MiB,count:3,edge:4096});
+  await view.scene.start();
+  assert.ok(view.scene.publish());
+  for (let i=0;i<9;i++) view.show(i%3);
+  assert.ok(view.log.most<=256*MiB&&view.bytes()>=64*MiB);
+  assert.deepEqual(view.warnings,[]);
+  assert.throws(()=>createImageData2D({width:4097,height:1,pixels:new Uint8Array(4*4097)}),RangeError);
 });
