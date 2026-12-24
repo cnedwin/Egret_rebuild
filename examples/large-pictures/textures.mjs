@@ -88,6 +88,6 @@ globalThis.__textures = {
     lost.loseContext();
     await new Promise(resolve => setTimeout(resolve, 100));
     lost.restoreContext();
-  },
+  }
 };
 globalThis.__texturesReady = true;
