@@ -159,6 +159,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
     ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
+      ...(native.textEditorPasswordVersion?.()===1?['host.textEditorPassword']:[]),
       ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[]),
       ...(native.windowControlsVersion?.()===1?['host.windowControls','input.keyboard']:[])] : [])
   ];

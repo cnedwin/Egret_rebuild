@@ -6,10 +6,13 @@ import android.app.AlertDialog;
 import android.graphics.PointF;
 import android.opengl.GLSurfaceView;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
+import android.text.method.PasswordTransformationMethod;
 import android.util.SparseArray;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -169,12 +172,23 @@ final class PlayerInput {
         edits++;
     }
 
+    /** Dots stand for what is typed. The field cannot be copied, no keyboard learns from it and no service offers to keep it. */
+    private static void hide(EditText field, boolean digits) {
+        field.setRawInputType(digits ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        field.setImeOptions(field.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+    }
+
     /** A dialog is a single input session. Dismissal and submission settle the same reply once. */
     Runnable openEditor(String json, ProjectHostServices.Reply reply) {
         try {
             JSONObject options = new JSONObject(json);
             String initial = options.optString("text", "");
             boolean multiline = options.optBoolean("multiline", false);
+            boolean password = options.optBoolean("password", false);
+            if (password && multiline) { reply.reject("Invalid editor request"); return null; }
             if (!owner.isPlaying() || activity.isFinishing() || activity.isDestroyed()) {
                 reply.reject("Editor requires a foreground game");
                 return null;
@@ -187,7 +201,9 @@ final class PlayerInput {
             int session = options.optInt("editorId", 0);
             boolean digitsOnly = options.optBoolean("digitsOnly", false);
             if (digitsOnly) field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789"));
-            if ("tel".equals(options.optString("inputMode"))) field.setRawInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            boolean telephone = "tel".equals(options.optString("inputMode"));
+            if (password) hide(field, digitsOnly || telephone);
+            else if (telephone) field.setRawInputType(InputType.TYPE_CLASS_PHONE);
             int maxLength = options.optInt("maxLength", 8192);
             if (maxLength < 1 || maxLength > 8192) { reply.reject("Invalid editor length"); return null; }
             field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(maxLength)});

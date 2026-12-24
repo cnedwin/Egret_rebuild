@@ -61,7 +61,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
   const available = [...shared];
-  available.push('host.textEditor');
+  available.push('host.textEditor',...(android?['host.textEditorPassword']:[]));
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');

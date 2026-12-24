@@ -83,6 +83,7 @@ test('target profiles distinguish explicit rendering and network admission', () 
     assert.deepEqual(android.unsupportedRequirements,['network','world3d.future']);
   assert.equal(android.profile.instancingVersion,1);
   assert.ok(android.available.includes('world3d.instancing'));
+  assert.ok(android.available.includes('host.textEditorPassword'));
   assert.deepEqual(analyzeGameCapabilities({target:'android',required,metafile:metadata,networkEnabled:true}).unsupportedRequirements,
     ['world3d.future']);
   const ios=analyzeGameCapabilities({target:'ios',required,metafile:metadata});
