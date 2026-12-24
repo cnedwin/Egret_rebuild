@@ -44,13 +44,16 @@ export function garageSteer(direction:number):boolean { return testWheel?.(Math.
 
 export function registerGarage(wing:Wing) {
   let preview:ReturnType<typeof createKart> | undefined;
-  let previewSilk:ReturnType<typeof hangKartSilk> | undefined;
+  // The silk of the kart on show, and of the seven that wait behind it.
+  let previewSilk:ReturnType<typeof hangKartSilk> | undefined, waitingSilk:typeof previewSilk;
   let focused=0, padDirection=0, confirmHeld=false, backHeld=false, ready=false;
   let wheelInput=0, tapDirection=0, tapTime=0, maxTurn=0;
   let displayTime=0;
   let changeRibbon:(()=>void)|undefined, ribbonHeld=false, viewingTail=false;
   let readAngle:PlayText;
   const displayYaw=-.075;
+  /** The draught of the shed comes over the bow, so that the silk streams out behind the karts, in sight. */
+  const draught=[1.4,1.1,-4.4] as const;
   let viewYaw=displayYaw;
   let highlight:Sprite;
   wing.scenes.register('garage',{
@@ -67,7 +70,7 @@ export function registerGarage(wing:Wing) {
         rim:{from:[4,2,-3],color:0xc6ebff,intensity:.92}});
       enableDuskShadows(game);
       game.camera.node.far=580;
-      w.scenes.scope.use({dispose(){previewSilk?.dispose();previewSilk=undefined;}});
+      w.scenes.scope.use({dispose(){previewSilk?.dispose();waitingSilk?.dispose();previewSilk=waitingSilk=undefined;}});
       const sky=paintSky(session.course ?? buildCourse(session.data.tracks[0]!));
       sky.mesh.setRotation(0,.38,0);
       game.scene.addChild(sky.mesh);
@@ -216,15 +219,20 @@ export function registerGarage(wing:Wing) {
           previewSilk?.dispose();preview?.dispose();
           preview=createKart(game,w,loadout.driverId,loadout.vehicleId,loadout.partId,true);
           preview.pose(.15,0,.35,displayYaw,0,0,0,-wheelInput*maxTurn,[0,0,0,0],0,0);
-          previewSilk=hangKartSilk(game,[preview]);previewSilk.update(0);
+          previewSilk=hangKartSilk(game,[preview],draught);previewSilk.update(0);
+          let arrived=false;
           gridLoadouts(session.data,loadout).slice(1).forEach((kit,i)=>{
             if(waiting[i]?.id===kit.driverId)return;
             waiting[i]?.kart.dispose();
             const kart=createKart(game,w,kit.driverId,kit.vehicleId,kit.partId);
             const side=(i%2===0?-1:1)*4.8,back=14+Math.floor(i/2)*3.6;
             kart.pose(side*.8-back*.6,0,-side*.6-back*.8,.64);
-            waiting[i]={id:kit.driverId,kart};
+            waiting[i]={id:kit.driverId,kart};arrived=true;
           });
+          if(arrived){
+            waitingSilk?.dispose();
+            waitingSilk=hangKartSilk(game,waiting.map(({kart})=>kart),draught);waitingSilk.update(0);
+          }
         }
       }
       preview=undefined;paint(true);
@@ -304,7 +312,7 @@ export function registerGarage(wing:Wing) {
       const viewTarget=(viewingTail||focused===2) && !target && !wheelInput?-2.233:displayYaw;
       viewYaw+=(viewTarget-viewYaw)*(game.reducedMotion?1:1-Math.exp(-dt*7));
       preview?.pose(.15,0,.35,viewYaw+.11*Math.sin(displayTime*.45),0,0,0,-wheelInput*maxTurn,undefined,displayTime);
-      previewSilk?.update(dt);
+      previewSilk?.update(dt);waitingSilk?.update(dt);
     }
   });
 }
