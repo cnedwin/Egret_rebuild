@@ -178,6 +178,66 @@ export function sample(keys, frame, loop, angles = []) {
 
 // ---- Reading ------------------------------------------------------------------------------------------------------
 
+/** The orders of DragonBones by the names they were written with, in lower case: what they do, and what stands behind. */
+const ORDERS = {
+  play: ['play', 'times'],
+  gotoandplay: ['play', 'from', 'times'],
+  fadein: ['play', 'fade', 'times'],
+  gotoandstop: ['hold', 'from'],
+  stop: ['stop']
+};
+/**
+ * An order to a figure, from any of the forms that the versions had: a name, `{ gotoAndPlay: name }`, `{ type, name }`
+ * or `[type, name, ...numbers]`. Gives `{ order, name }` with the numbers that were said, times in seconds. `spelled`
+ * marks the forms that the last runtimes of Egret 5 did not carry out any more.
+ */
+function readOrder(raw) {
+  if (typeof raw === 'string') return { order: 'play', name: raw };
+  const list = Array.isArray(raw),
+    key = list ? null : Object.keys(raw).find(k => ORDERS[k.toLowerCase()] && typeof raw[k] !== 'object'),
+    word = String(list ? raw[0] : (key ?? raw.type ?? 'play')).toLowerCase(),
+    [order, ...fields] = ORDERS[word] ?? ORDERS.play,
+    [name, ...numbers] = list ? raw.slice(1) : [key ? raw[key] : raw.name];
+  const read = { order, name: typeof name === 'string' ? name : '' };
+  if (list || (key && key !== 'gotoAndPlay')) read.spelled = list ? JSON.stringify(raw) : key;
+  if (list && order === 'play' && !read.name) read.order = 'go';
+  fields.forEach((field, i) => {
+    const n = num(numbers[i], -1);
+    if (n >= 0) read[field] = n;
+  });
+  return read;
+}
+/** What a key says, in the order in which the runtime says it: marks, sounds, and orders to play another clip. */
+function saidBy(key, bone, slot) {
+  const listOf = value =>
+    typeof value === 'string' || ORDERS[String(value?.[0]).toLowerCase()] ? [value] : Array.isArray(value) ? value : [];
+  const said = (value, kind) =>
+    listOf(value).map(one => {
+      const more = one && typeof one === 'object' && !Array.isArray(one) ? one : {},
+        type = String(more.type ?? '').toLowerCase(),
+        is = type === 'frame' ? 'mark' : type === 'sound' ? 'sound' : 'gotoAndPlay' in more ? 'order' : kind,
+        at = { bone: more.bone ?? bone, slot: more.slot ?? slot };
+      if (is === 'order') return { kind: is, ...readOrder(one), ...at };
+      const { ints, floats, strings } = more;
+      return {
+        kind: is,
+        name: String(typeof one === 'string' ? one : (more.name ?? '')),
+        ...at,
+        ints,
+        floats,
+        strings
+      };
+    });
+  return [
+    ...said(key.event, 'mark'),
+    ...said(key.sound, 'sound'),
+    ...said(key.action, 'order'),
+    ...said(key.events, 'mark'),
+    ...said(key.actions, 'order')
+  ].filter(one => one.name || one.order === 'stop' || one.order === 'go');
+}
+const ordersOf = actions => (actions ? saidBy({ actions }) : []);
+
 function readClip(raw, armature, problems) {
   const clip = {
     name: raw.name,
@@ -256,27 +316,22 @@ function readClip(raw, armature, problems) {
     if (keys) clip.ik.set(c.name, keys);
   }
   if (raw.zOrder?.frame?.length) clip.order = track(raw.zOrder.frame, k => k.zOrder ?? []);
-  let f = 0;
-  for (const k of raw.frame ?? []) {
-    const list = (k.events ?? []).map(e => ({ frame: f, ...e }));
-    if (k.event) list.push({ frame: f, name: k.event });
-    if (k.sound)
-      problems.push(
-        say(
-          `The clip ${raw.name} plays the sound ${k.sound} at frame ${f}. Play it from the code of the game.`,
-          `动画 ${raw.name} 第 ${f} 帧的声音 ${k.sound} 不会转过去，请在代码里放声音`
-        )
-      );
-    if (k.action || k.actions?.length)
-      problems.push(
-        say(
-          `The clip ${raw.name} starts another clip at frame ${f}. Do that from the code of the game.`,
-          `动画 ${raw.name} 第 ${f} 帧的跳转动作不会转过去，请在代码里切换动画`
-        )
-      );
-    clip.events.push(...list);
-    f += num(k.duration, 1);
+  // What a clip says stands beside its figure, and on the keys of bones and slots. The runtime puts it all on one line.
+  const speak = (frames, bone, slot) => {
+    let f = 0;
+    for (const k of frames ?? []) {
+      clip.events.push(...saidBy(k, bone, slot).map(one => ({ frame: f, ...one })));
+      f += num(k.duration, 1);
+    }
+  };
+  speak(raw.frame);
+  for (const b of raw.bone ?? [])
+    if (boneOf.has(b.name)) speak(b.frame, b.name, armature.slots.some(s => s.name === b.name) ? b.name : undefined);
+  for (const s of raw.slot ?? []) {
+    const slot = armature.slots.find(x => x.name === s.name);
+    if (slot) speak(s.displayFrame ?? s.frame, armature.bones[slot.bone]?.name, s.name);
   }
+  clip.events.sort((a, b) => a.frame - b.frame);
   return clip;
 }
 
@@ -335,7 +390,8 @@ export function readDragonBones(ske) {
       bone: sorted.findIndex(b => b.name === s.parent),
       show: num(s.displayIndex, 0),
       blend: s.blendMode ?? 'normal',
-      color: readColor(s.color)
+      color: readColor(s.color),
+      orders: ordersOf(s.actions)
     }));
     const skins = (a.skin?.length ? a.skin : [{ name: '', slot: [] }]).map(sk => ({
       name: !sk.name || sk.name === 'default' ? 'default' : sk.name,
@@ -372,9 +428,12 @@ export function readDragonBones(ske) {
       problems,
       aabb: a.aabb
     };
-    const start = (a.defaultActions ?? [])[0];
-    armature.start = start?.gotoAndPlay ?? start?.name ?? null;
     armature.clips = (a.animation ?? []).map(n => readClip(n, armature, problems));
+    // The clip that plays when none is named: of the default orders the last whose clip is there.
+    armature.start =
+      ordersOf(a.defaultActions)
+        .filter(one => one.order === 'play' && armature.clips.some(c => c.name === one.name))
+        .at(-1)?.name ?? null;
     return armature;
   });
   return { name: ske.name, version: ske.version, armatures };
@@ -410,7 +469,8 @@ function readDisplay(d, bones, rawBones, problems) {
         out.influences.push(list);
       }
     }
-  } else if (type !== 'armature') {
+  } else if (type === 'armature') out.orders = ordersOf(d.actions);
+  else {
     problems.push(
       say(
         `The display ${d.name} (${type}) is only there to be hit, and was left out.`,

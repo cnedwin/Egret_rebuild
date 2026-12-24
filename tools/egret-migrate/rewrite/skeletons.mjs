@@ -92,11 +92,15 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     for (const text of made.remarks) problems.push(`${picture}: ${text}`);
     for (const actor of made.actors) {
       const { animations, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
-        { clips, displays } = _wingBonesMeta.dragonBones,
+        { clips, displays, cues = {} } = _wingBonesMeta.dragonBones,
         shows = Object.entries(displays).filter(([, list]) => list.length > 1),
-        marks = Object.entries(animations).flatMap(([clip, { events }]) =>
-          events ? [[clip, [...new Set(events.map(event => event.name))]]] : []
-        );
+        marks = Object.entries(animations)
+          .map(([clip, { events = [] }]) => [
+            clip,
+            [...new Set(events.map(event => event.name))].filter(name => !cues[name])
+          ])
+          .filter(([, names]) => names.length),
+        sounds = [...new Set(Object.values(cues).flatMap(({ sound }) => sound ?? []))];
       actors.push({
         ...{ id: actor.id, armature: actor.armature, from: one.file, resource: one.name, height: actor.height },
         sums: {
@@ -105,7 +109,8 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
             clips: Object.fromEntries(Object.entries(clips).map(([clip, { plays }]) => [clip, plays]))
           },
           ...(shows.length && { shows: Object.fromEntries(shows) }),
-          ...(marks.length && { marks: Object.fromEntries(marks) })
+          ...(marks.length && { marks: Object.fromEntries(marks) }),
+          ...(sounds.length && { sounds })
         },
         notes: Object.fromEntries(Object.entries(actor.notes).map(([kind, list]) => [kind, [...list]]))
       });

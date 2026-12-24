@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Egret Migrate brings the sounds and orders of DragonBones clips along",
+    "body": "The sounds that stand in the clips of an armature now come into the project that `rewrite` begins, and one line in a scene plays them. A clip that orders another one, for its own figure or for an armature nested in it, does so by itself again, in the same step as in Egret 5. Events and orders that stand on the frames of a bone or a slot are read too, and nested armatures start over whenever they appear."
+  },
+  "zh": {
+    "title": "Egret Migrate 带上龙骨动画里的声音和跳转动作",
+    "body": "骨架动画里自带的声音，现在会进入 `rewrite` 建出的工程，场景里写一行就能播放。动画里安排的跳转会自动执行，不管是跳到自己的另一段动画，还是让嵌套的骨架换动画，时机都和白鹭 5 在同一步。写在骨骼帧、插槽帧上的事件和动作也会读到，嵌套的骨架每次出现都从头播放。"
+  }
+}

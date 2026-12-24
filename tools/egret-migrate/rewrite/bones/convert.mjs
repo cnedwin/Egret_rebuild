@@ -51,7 +51,7 @@ const BLENDS = { normal: 'normal', add: 'additive', 0: 'normal', 1: 'additive' }
 
 /** One armature of the result: its bones and slots carry `prefix`, `parent` is the slot of the outer part it sits in. */
 function collectParts(data, armature, skin, note, prefix = '', parent = null, depth = 0) {
-  const part = { armature, prefix, parent, children: [] };
+  const part = { armature, prefix, parent, children: [], orders: parent?.orders ?? [] };
   if (depth > 4)
     throw Error(
       say('Armatures are nested too deep, perhaps in each other: ', '嵌套骨架套得太深（可能互相嵌套）：') +
@@ -59,6 +59,7 @@ function collectParts(data, armature, skin, note, prefix = '', parent = null, de
     );
   armature.slots.forEach((slot, at) => {
     const list = displaysOf(armature, skin, slot.name);
+    let count = 0;
     list.forEach((d, show) => {
       if (d?.type !== 'armature') return;
       const inner = data.armatures.find(a => a.name === d.path) ?? data.armatures.find(a => a.name === d.name);
@@ -70,16 +71,11 @@ function collectParts(data, armature, skin, note, prefix = '', parent = null, de
             `插槽 ${slot.name} 里嵌套的骨架 ${d.path} 不在这份文件里，没有转`
           )
         );
+      const here = prefix + slot.name + (count++ ? `#${count}` : '') + '/',
+        // What a slot says to an armature in it counts for the display that it shows at first.
+        orders = d.orders.length ? d.orders : show === slot.show ? slot.orders : [];
       part.children.push(
-        collectParts(
-          data,
-          inner,
-          'default',
-          note,
-          prefix + slot.name + '/',
-          { part, slot: at, show, matrix: d.matrix },
-          depth + 1
-        )
+        collectParts(data, inner, 'default', note, here, { part, slot: at, show, matrix: d.matrix, orders }, depth + 1)
       );
     });
   });
@@ -89,11 +85,14 @@ const eachPart = (part, visit) => {
   visit(part);
   part.children.forEach(child => eachPart(child, visit));
 };
-/** The clip a nested armature plays by itself from the moment it is there. */
+const clipOf = (part, name) => part.armature.clips.find(c => c.name === name);
+/** The clip a nested armature plays by itself from the moment it is there. Of several orders the first one wins. */
 const startOf = part =>
-  part.parent
-    ? (part.armature.clips.find(c => c.name === part.armature.start) ?? part.armature.clips[0] ?? null)
-    : null;
+  !part.parent
+    ? null
+    : part.orders.length
+      ? (part.orders.map(o => clipOf(part, o.name)).find(Boolean) ?? null)
+      : (clipOf(part, part.armature.start) ?? part.armature.clips[0] ?? null);
 /** What a part shows while nothing is asked of it: the pose it was drawn in, or the first frame of the clip it starts by itself. */
 const restPose = part => poseAt(part.armature, part.start, part.start ? 1e-7 : 0);
 
@@ -707,23 +706,25 @@ function convertClip(ctx, part, clip) {
     }
     out.drawOrder = keys;
   }
-  if (clip.events.length) {
-    out.events = clip.events.map(e => ({
+  const marks = clip.events.map(e => ({ ...e, name: markOf(ctx, part, clip, e) })).filter(e => e.name);
+  if (marks.length) {
+    out.events = marks.map(e => ({
       time: time(e.frame),
       name: e.name,
       ...(e.ints?.length ? { int: Math.round(e.ints[0]) } : {}),
       ...(e.floats?.length ? { float: e.floats[0] } : {}),
       ...(e.strings?.length ? { string: e.strings[0] } : {})
     }));
-    for (const e of clip.events) {
+    for (const e of marks) {
       ctx.events.set(e.name, {});
+      if (e.kind === 'order') continue;
       if (e.bone || e.slot || e.ints?.length > 1 || e.floats?.length > 1 || e.strings?.length > 1)
         ctx.eventDetails.push({
           clip: part.prefix + clip.name,
           time: time(e.frame),
           name: e.name,
-          ...(e.bone ? { bone: e.bone } : {}),
-          ...(e.slot ? { slot: e.slot } : {}),
+          ...(e.bone ? { bone: part.prefix + e.bone } : {}),
+          ...(e.slot ? { slot: part.prefix + e.slot } : {}),
           ints: e.ints ?? [],
           floats: e.floats ?? [],
           strings: e.strings ?? []
@@ -739,6 +740,62 @@ function convertClip(ctx, part, clip) {
     track.push({ time: end, value: track.at(-1).value });
   }
   return out;
+}
+/**
+ * Sounds and orders stand on the line of the marks, where an editor shows them and can move them, each under a name that
+ * no mark has. What such a name means is said once, in `cues`. Gives null for what the old runtime let pass.
+ */
+function markOf(ctx, part, clip, e) {
+  if (e.kind === 'mark') return e.name;
+  if (e.kind === 'sound') {
+    ctx.sounds.set(e.name, [...new Set([...(ctx.sounds.get(e.name) ?? []), part.prefix + clip.name])]);
+    return cueNamed(ctx, 'sound:' + e.name, { sound: e.name });
+  }
+  const { prefix, armature, children } = part,
+    at = armature.slots.findIndex(s => s.name === e.slot),
+    bone = armature.bones.findIndex(b => b.name === e.bone);
+  // An order on a bone or a slot is for what is nested there, any other for the figure itself.
+  const inside = at >= 0 || bone >= 0,
+    whom = inside
+      ? children.filter(c => (at >= 0 ? c.parent.slot === at : armature.slots[c.parent.slot].bone === bone))
+      : [part],
+    heard = whom.filter(p => !e.name || clipOf(p, e.name));
+  if (!heard.length) {
+    ctx.note(
+      'note',
+      say(
+        `The clip ${part.prefix + clip.name} asks for a clip ${e.name} that ${inside ? `nothing in ${at >= 0 ? e.slot : e.bone} has` : 'is not there'}. The old game showed nothing of it either.`,
+        `动画 ${part.prefix + clip.name} 的帧上要跳到 ${e.name}，但${inside ? `${at >= 0 ? `插槽 ${e.slot}` : `骨骼 ${e.bone}`} 里没有带这个动画的嵌套骨架` : '没有这个动画'}：旧游戏里也不起作用，没有转`
+      )
+    );
+    return null;
+  }
+  const into = inside ? [...new Set(heard.map(p => prefix + armature.slots[p.parent.slot].name))] : null,
+    cue = orderCue(e, into);
+  if (e.spelled)
+    ctx.note(
+      'near',
+      say(
+        `The clip ${part.prefix + clip.name} says ${e.spelled}. The last runtimes of Egret 5 did not carry out this way of writing it. src/kit/actor.ts does: take the mark out of the clip if the game looked right without.`,
+        `动画 ${part.prefix + clip.name} 的帧动作写成 ${e.spelled}：白鹭 5 后来的播放器已经不理会这种写法，src/kit/actor.ts 会照字面执行；原游戏本来就没有这个动作的话，把这个标记删掉`
+      )
+    );
+  return cueNamed(ctx, `${e.order}:${into ? into.join('+') + '/' : prefix}${e.name}`.replace(/:$/, ''), cue);
+}
+const orderCue = ({ order, name, from, times, fade }, into = null) => ({
+  [order]: name || true,
+  ...(into ? { in: into } : {}),
+  ...(from ? { from } : {}),
+  ...(times === undefined ? {} : { times }),
+  ...(fade === undefined ? {} : { fade })
+});
+function cueNamed(ctx, name, cue) {
+  for (let n = 1; ; n++) {
+    const key = n > 1 ? `${name}#${n}` : name;
+    if (ctx.marks.has(key)) continue;
+    if (!ctx.cues.has(key)) ctx.cues.set(key, cue);
+    if (JSON.stringify(ctx.cues.get(key)) === JSON.stringify(cue)) return key;
+  }
 }
 const reaches = (o, end) =>
   Array.isArray(o)
@@ -830,11 +887,14 @@ function slotState(ctx, s, part, clip, frame) {
   const at = p => (p === part ? poseAt(p.armature, clip, frame) : restPose(p)),
     own = at(s.part).slots[s.at];
   let color = own.color,
-    visible = true;
+    visible = true,
+    within = true;
   for (let p = s.part; p.parent; p = p.parent.part) {
     const outer = at(p.parent.part).slots[p.parent.slot];
     color = mixColors(outer.color, color);
-    if (outer.show !== p.parent.show) visible = false;
+    // A clip of something nested shows it, also where the slot around it shows something else at rest.
+    within &&= p !== part;
+    if (within && outer.show !== p.parent.show) visible = false;
   }
   // Egret 5 rubs a picture out with "erase". On a picture without see-through places that is the same as painting it black.
   if (s.slot.blend === 'erase') color = [color[0], 0, 0, 0, color[4], 0, 0, 0];
@@ -850,8 +910,22 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
   const root = collectParts(data, armature, 'default', note),
     parts = [];
   eachPart(root, p => parts.push(p));
-  const duration = (clip, f) => (f / armature.fps) * clip.stretch;
-  const ctx = { note, tolerance, duration, events: new Map(), eventDetails: [], parts };
+  // Every armature counts frames of its own length, a nested one too.
+  const fps = new Map(parts.flatMap(p => p.armature.clips.map(c => [c, p.armature.fps]))),
+    duration = (clip, f) => (f / fps.get(clip)) * clip.stretch;
+  const ctx = {
+    note,
+    tolerance,
+    duration,
+    events: new Map(),
+    eventDetails: [],
+    parts,
+    cues: new Map(),
+    sounds: new Map()
+  };
+  ctx.marks = new Set(
+    parts.flatMap(p => p.armature.clips.flatMap(c => c.events.filter(e => e.kind === 'mark').map(e => e.name)))
+  );
 
   // Bones, with the resting pose of the old skeleton as the setup pose.
   const bones = [];
@@ -1039,7 +1113,9 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
     for (const clip of part.armature.clips) {
       const name = part.prefix + clip.name;
       animations[name] = convertClip(ctx, part, clip);
-      clips[name] = { plays: clip.playTimes, ...(clip.fadeIn ? { fade: clip.fadeIn } : {}) };
+      // Marks further on decide what comes first when the clip begins anew, even one that did nothing and was left out.
+      const late = clip.events.some(e => e.frame > 0) && !animations[name].events?.some(e => e.time > 0);
+      clips[name] = { plays: clip.playTimes, ...(clip.fadeIn ? { fade: clip.fadeIn } : {}), ...(late ? { late } : {}) };
       if (part.parent && (clip.slots.size || clip.deforms.length || clip.order))
         note(
           'near',
@@ -1049,9 +1125,10 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
           )
         );
     }
+  const rootsOf = p => p.nodes.filter(n => n.up === null).map(n => n.name);
   const layers = parts
-    .filter(p => p.parent && (p.armature.start || p.armature.clips.length))
-    .map(p => ({ clip: p.prefix + (p.armature.start ?? p.armature.clips[0].name), bones: [p.nodes[0].name] }));
+    .filter(p => p.parent && startOf(p))
+    .map(p => ({ clip: p.prefix + startOf(p).name, bones: rootsOf(p) }));
   if (layers.length)
     note(
       'note',
@@ -1065,6 +1142,16 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
           )} 并进了外层。它原来自己走时间：src/kit/actor.ts 会自动这样播；用 wing.slot2d 时要加叠加层 wing.setAnimationLayers(角色, ${JSON.stringify(layers.map(l => ({ animation: l.clip, mask: l.bones, loop: true })))})`
       )
     );
+  if (ctx.sounds.size) {
+    const list = [...ctx.sounds].map(([sound, where]) => `${sound} (${listOf(where)})`);
+    note(
+      'near',
+      say(
+        `Sounds stand in the clips: ${listOf(list)}. One line in the scene plays them: cast.onSound(({ name }) => playSound(\`\${name}_mp3\`)), with the names that the sounds of the game have.`,
+        `动画的帧上带声音：${list.join('、')}。在场景里写一行 cast.onSound(({ name }) => playSound(\`\${name}_mp3\`)) 就会放，名字按游戏里声音资源的叫法拼`
+      )
+    );
+  }
   if (slots.some(s => s.flash))
     note(
       'note',
@@ -1133,12 +1220,57 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
         }
       : {}),
     ...(layers.length ? { layers } : {}),
+    ...(parts.length > 1 ? { nested: parts.filter(p => p.parent).map(p => nestedPart(ctx, p, rootsOf(p))) } : {}),
+    ...turnsOf(ctx),
+    ...(ctx.cues.size ? { cues: Object.fromEntries(ctx.cues) } : {}),
     // Bones that keep their own direction, which kit/actor.ts honours under a layer or a nudge as well.
     ...(armature.bones.some(b => !b.turns) ? { upright: armature.bones.filter(b => !b.turns).map(b => b.name) } : {}),
     ...(ctx.eventDetails.length ? { events: ctx.eventDetails } : {}),
     ...(armature.start ? { start: armature.start } : {})
   };
   return { document, info, glowing, notes, parts, slots, ctx, fitted: !!skeleton };
+}
+/** What the actor needs to know of an armature that sat in a slot: when it shows, what it plays then, and how it was drawn. */
+function nestedPart(ctx, part, bones) {
+  const { prefix, parent, armature, orders } = part,
+    start = startOf(part);
+  // The pictures of the file are those with which its first clip begins. A clip without a word on a slot shows the drawn one.
+  const pictures = ctx.slots
+    .filter(s => s.part === part)
+    .map(s => [s.name, part.names[s.at][s.slot.show] ?? null, s.rest.attachment])
+    .filter(([, drawn, rest]) => drawn !== rest);
+  return {
+    slot: parent.part.prefix + parent.part.armature.slots[parent.slot].name,
+    display: parent.show,
+    prefix,
+    bones,
+    // Carried out one after the other: the last one stays.
+    start: orders.length
+      ? orders
+          .filter(o => !o.name || armature.clips.some(c => c.name === o.name))
+          .map(o => orderCue(o))
+          .reverse()
+      : start
+        ? [{ play: start.name }]
+        : [],
+    ...(pictures.length ? { pictures: Object.fromEntries(pictures.map(([name, drawn]) => [name, drawn])) } : {})
+  };
+}
+/** Which of its displays a slot turns to, for the slots where more than a picture hangs on that. */
+function turnsOf(ctx) {
+  const turns = {};
+  for (const part of ctx.parts)
+    part.armature.slots.forEach((slot, at) => {
+      if (!part.children.some(c => c.parent.slot === at)) return;
+      const clips = {};
+      for (const clip of part.armature.clips) {
+        const keys = (clip.slots.get(at)?.show ?? []).filter((k, i, all) => !i || k.v[0] !== all[i - 1].v[0]);
+        if (keys.length > 1 || (keys.length && keys[0].v[0] !== slot.show))
+          clips[part.prefix + clip.name] = keys.map(k => ({ time: round(ctx.duration(clip, k.f), 6), show: k.v[0] }));
+      }
+      turns[part.prefix + slot.name] = { rest: slot.show, ...(Object.keys(clips).length ? { clips } : {}) };
+    });
+  return Object.keys(turns).length ? { turns } : {};
 }
 /** Whether a slot of the result stands inside slot `at` of a part, or is it. */
 function covers(s, part, at) {
