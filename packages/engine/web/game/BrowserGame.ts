@@ -749,6 +749,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   let screen = planFor({ width, height });
   let redrawAfterMemory: (() => void) | undefined;
   let memoryShort: ((cause: unknown) => void) | undefined;
+  let shaderFailed: ((cause: unknown) => void) | undefined;
   // Measure the selected module and native host separately. Neither needs to load the other backend.
   const open = async (chosen: BrowserGameBackend) => {
     const opening = performance.now();
@@ -810,17 +811,22 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         (session.state === 'lost' && session.generationFailure?.code !== 'WEBGPU_RECOVERY_FAILED')
       );
     };
+    const tellFailure = gameDiagnostics(
+      onError,
+      ({ code, cause }) =>
+        code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined || waitsForRoom(cause))
+    );
     let engine: Engine;
     try {
       engine = await createEngineForProfile(
         {
           host: staticCache?.adapter ?? host,
           // A frame that held too much is told as a warning, where it is refused.
-          onDiagnostic: gameDiagnostics(
-            onError,
-            ({ code, cause }) =>
-              code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined || waitsForRoom(cause))
-          )
+          onDiagnostic(diagnostic) {
+            // A custom 2D shader that is wrong stops nothing: its objects are drawn without it.
+            if (diagnostic.code === 'SHADER2D_COMPILE_FAILED') shaderFailed?.(diagnostic.cause);
+            else tellFailure(diagnostic);
+          }
         },
         SHARED_FRAME_PROFILE_2D
       );
@@ -962,6 +968,14 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         if (onError === undefined) throw cause;
         onError(cause);
       }
+    };
+    shaderFailed = cause => {
+      const { cause: finding } = cause as { readonly cause?: { readonly message?: string } };
+      warn({
+        code: 'SHADER2D_COMPILE_FAILED',
+        message: 'A custom shader is wrong, and what has it is drawn without it: ' + finding?.message,
+        cause
+      });
     };
     let toldShortAt = -Infinity;
     memoryShort = cause => {

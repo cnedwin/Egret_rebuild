@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Opens the page in headless Edge and compares each of its cases, point by point, with colors worked out by hand:
 // tints, values of one object, alpha, extra pictures, positions, filters with padding, two filters in order, an Egret 5
-// CustomFilter, time, corners that move, and a source replaced while the page runs.
+// CustomFilter, time, corners that move, blend modes, copies of what is drawn, turned pieces of an atlas, nine slices,
+// words, meshes, a mistake in one shader, and a source replaced while the page runs.
 //
 //   node examples/custom-shaders/verify.mjs <absolute Playwright index.mjs> [webgl2|webgpu|both] [<screenshot folder>]
 import assert from 'node:assert/strict';
@@ -40,7 +41,7 @@ try {
   ]);
   for (const [backend, more] of runs) {
     const run = backend + more.replace('&', ' ');
-    const page = await browser.newPage({ viewport: { width: 256, height: 512 } }),
+    const page = await browser.newPage({ viewport: { width: 256, height: 1024 } }),
       problems = [];
     page.on('pageerror', error => problems.push(error.message));
     await page.goto(
@@ -100,7 +101,7 @@ try {
     const kept = await page.evaluate(() => __shaders.resources());
     // Two draws in a row share the copy of what is behind them, so it is made fewer times than it is read.
     assert.ok(
-      kept.programs > 0 && kept.compiling === 0 && kept.refused === 0 && kept.screenCopies > 0,
+      kept.programs > 0 && kept.compiling === 0 && kept.refused <= 1 && kept.screenCopies > 0,
       JSON.stringify(kept)
     );
     if (backend === 'webgl2') {
@@ -109,8 +110,10 @@ try {
       tell('after its context was lost', await drawn());
     }
     const status = await page.evaluate(() => __shaders.status());
-    assert.deepEqual([status.backend, status.size, status.errors, problems], [backend, [256, 512], [], []]);
-    if (status.warnings.length > 0) {
+    assert.deepEqual([status.backend, status.size, status.errors, problems], [backend, [256, 1024], [], []]);
+    // The case with a mistake is told once, however many frames there were.
+    const told = status.warnings.filter(one => one.startsWith('SHADER2D_COMPILE_FAILED') && one.includes('missing'));
+    if (told.length !== 1 || status.warnings.length !== 1) {
       failed++;
       console.log(`${run}: ${status.warnings.join('\n')}`);
     }

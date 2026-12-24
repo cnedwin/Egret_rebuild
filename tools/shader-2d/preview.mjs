@@ -232,7 +232,8 @@ export async function previewShaders(reports, options) {
               en: 'Nothing changed. Its parameters may rest at values without an effect: try --sweep <name> or --set <name>=<value>.',
               zh: '画面没有变化。参数可能停在没有效果的值上：试试 --sweep <名字> 或 --set <名字>=<值>。'
             });
-          if (dark > 0.15)
+          // A shader that paints a white picture chooses its own edge, so there is nothing to compare it with.
+          if (dark > 0.15 && picture !== 'white')
             notes.push({
               en: `${Math.round(dark * 100)} % more of the soft edge is dark than without the shader. If that is not meant, return straight colors, not colors multiplied by alpha.`,
               zh: `柔和边缘里变暗的部分比不带着色器时多 ${Math.round(dark * 100)} %。若不是有意的，请返回未预乘的颜色，不要先乘 alpha。`
