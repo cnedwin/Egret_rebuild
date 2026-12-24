@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Materials and filters: a shader with the values and the pictures of one use. The capture reads them through a port.
-import {
+import { EgretError, readShaderPicture2D, recordShaderChange, registerShaderPort2D } from '@egret/runtime';
+import type {
   AssetLease,
-  EgretError,
-  isTexture,
-  readTextureSnapshot,
-  recordShaderChange,
-  registerShaderPort2D
+  ObjectFilter2D,
+  ObjectMaterial2D,
+  Scope,
+  ShaderPort2D,
+  ShaderValue2D,
+  Texture
 } from '@egret/runtime';
-import type { ObjectFilter2D, ObjectMaterial2D, Scope, ShaderPort2D, ShaderValue2D, Texture } from '@egret/runtime';
 import { isImageData2D } from '@egret/contracts';
 import type { CompressedImageData2D, ImageData2D, SharedRenderHostAdapter, SharedShader2D } from '@egret/contracts';
 import { requireShaderParameter2D, declaredShaderLayout2D } from '../../rendering/shader2d/shaderDescription2D.js';
@@ -48,20 +49,12 @@ type Picture = () => ImageData2D | CompressedImageData2D;
 /** Checks a picture now and gives what reads it for every frame: a lease may be released, a texture disposed. */
 function pictureOf(field: string, value: unknown, data: boolean): Picture {
   if (isImageData2D(value)) return () => value;
-  const texture = (): Texture => (value instanceof AssetLease ? (value.value as Texture) : (value as Texture));
-  if (!isTexture(texture())) refuseInput(field, 'must be a texture, a lease of one, or image data');
-  const { image, sourceRect, viewRegion } = readTextureSnapshot(texture());
-  if (
-    viewRegion !== null ||
-    sourceRect.x !== 0 ||
-    sourceRect.y !== 0 ||
-    sourceRect.width !== image.width ||
-    sourceRect.height !== image.height
-  )
-    refuseInput(field, 'must be a whole picture, not a part of an atlas');
+  const image =
+    readShaderPicture2D(value) ??
+    refuseInput(field, 'must be a texture, a lease of one, or image data: a whole picture, not a part of an atlas');
   if (data && !isImageData2D(image))
     refuseInput(field, 'must be plain pixels for a texture of kind data, not compressed');
-  return () => readTextureSnapshot(texture()).image;
+  return () => readShaderPicture2D(value)!;
 }
 
 /** A row of the values of a material, written anew when a value or the layout changed. */

@@ -5,6 +5,8 @@
 import type { SharedShader2D } from '@egret/contracts';
 import type { DisplayObject } from './DisplayObject.js';
 import type { EngineContext } from './ownership.js';
+import { isAssetLease, readAssetLeaseValue } from './AssetLease.js';
+import { isTexture, readTextureSnapshot } from './Texture.js';
 import type { TextureImage2D } from './Texture.js';
 import {
   assertVisualMutable,
@@ -64,6 +66,18 @@ export interface ShaderPort2D {
 const ports = new WeakMap<object, ShaderPort2D>();
 export function shaderPortOf(owner: object): ShaderPort2D | undefined {
   return ports.get(owner);
+}
+/**
+ * The image of a texture, or of a lease of one, that a shader reads beside the picture it draws: undefined for a
+ * value that is no texture and for a part of an atlas, which a shader cannot tell from its neighbours.
+ */
+export function readShaderPicture2D(value: unknown): TextureImage2D | undefined {
+  const texture = isAssetLease(value) ? readAssetLeaseValue(value) : value;
+  if (!isTexture(texture)) return undefined;
+  const { image, sourceRect: r, viewRegion } = readTextureSnapshot(texture);
+  return viewRegion === null && r.x === 0 && r.y === 0 && r.width === image.width && r.height === image.height
+    ? image
+    : undefined;
 }
 /** Enrols a material or a filter that `@egret/engine/shader2d` made. */
 export function registerShaderPort2D(owner: object, port: ShaderPort2D): void {

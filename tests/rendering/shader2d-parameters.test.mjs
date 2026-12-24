@@ -39,11 +39,12 @@ test('a description is a frozen copy with every default filled in', () => {
   assert.deepEqual(
     [...shader.textures],
     [
-      ['noise', { wrap: 'clamp', filter: 'linear' }],
-      ['mask', { wrap: 'repeat', filter: 'nearest' }]
+      ['noise', { wrap: 'clamp', filter: 'linear', kind: 'color' }],
+      ['mask', { wrap: 'repeat', filter: 'nearest', kind: 'color' }]
     ]
   );
   assert.equal(shader.alpha, 'straight');
+  assert.deepEqual([shader.reach, shader.grid], [0, [1, 1]]);
   assert.ok(Object.isFrozen(shader) && Object.isFrozen(shader.uniforms.get('push').value));
   assert.equal('vertex' in shader, false);
 });
@@ -63,6 +64,11 @@ test('every wrong field is refused with its path', () => {
     ['fragment', { ...full(), fragment: '' }],
     ['vertex', { ...full(), vertex: 3 }],
     ['alpha', { ...full(), alpha: 'none' }],
+    ['reach', { ...full(), reach: 4 }],
+    ['reach', { ...full(), vertex: 'x', reach: 4097 }],
+    ['grid', { ...full(), grid: [2, 2] }],
+    ['grid', { ...full(), vertex: 'x', grid: [0, 2] }],
+    ['textures.noise.kind', { ...full(), textures: { noise: { kind: 'normal' } } }],
     ['uniforms', { ...full(), uniforms: [] }],
     ['uniforms.amount', uniform(1)],
     [

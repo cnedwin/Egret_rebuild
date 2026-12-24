@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Matrix2D, Rectangle2D, SharedRenderFrame2D } from '@egret/contracts';
 import { decodeSRGBByte } from '@egret/contracts';
+import type { PreparedFilter2D, SharedShading2D } from './sharedShading2D.js';
 /** Top-left coordinates in the backing surface. Siblings reuse a size but may have different origins. */
 interface EffectRect2D {
   readonly x: number;
@@ -19,6 +20,11 @@ export interface PreparedEffect2D {
   readonly radius: number;
   readonly spread: number;
   readonly uniform: Float32Array<ArrayBuffer>;
+  /**
+   * The custom filters that run on the group before its other passes, first to last; absent when none runs. The
+   * target of such a group may reach over the edges of the frame, so its `rect` may begin before 0.
+   */
+  readonly filters?: readonly PreparedFilter2D[];
 }
 /** The bytes of one group's uniform: 36 vectors of four floats. */
 export const EFFECT_UNIFORM_BYTES = 576;
@@ -157,6 +163,7 @@ type EffectEntry2D =
   | { readonly kind: 'barrier'; readonly ordinal: number }
   | {
       readonly kind: 'draw';
+      readonly command?: { readonly ordinal: number };
       readonly pageIndex: number | undefined;
       readonly polygons: readonly (readonly { readonly x: number; readonly y: number }[])[];
     };
@@ -174,7 +181,10 @@ function include(bounds: Extent, x: number, y: number): void {
   bounds.bottom = Math.max(bounds.bottom, y);
 }
 
-/** Keep all source taps, including the unshifted source for a glow. Clips and masks run only at composition. */
+/**
+ * Keep all source taps, including the unshifted source for a glow. Clips and masks run only at composition. `surface`
+ * is what the group is cut to: the frame, or more around it inside a group whose filters read further.
+ */
 function footprint(group: PreparedEffect2D, b: Extent, surface: EffectRect2D): EffectRect2D {
   const { uniform, radius, spread } = group;
   // A matrix may add alpha to transparent pixels, even on an otherwise empty surface.
@@ -184,14 +194,22 @@ function footprint(group: PreparedEffect2D, b: Extent, surface: EffectRect2D): E
     dy = uniform[121]!;
   // Allow a rasterization guard pixel for projected edges, then expand the blur before the offset spread.
   const pad = radius + 1;
-  const x = Math.max(0, Math.floor(b.left) - pad + Math.min(0, dx - spread));
-  const y = Math.max(0, Math.floor(b.top) - pad + Math.min(0, dy - spread));
-  const right = Math.min(surface.width, Math.ceil(b.right) + pad + Math.max(0, dx + spread));
-  const bottom = Math.min(surface.height, Math.ceil(b.bottom) + pad + Math.max(0, dy + spread));
+  const x = Math.max(surface.x, Math.floor(b.left) - pad + Math.min(0, dx - spread));
+  const y = Math.max(surface.y, Math.floor(b.top) - pad + Math.min(0, dy - spread));
+  const right = Math.min(surface.x + surface.width, Math.ceil(b.right) + pad + Math.max(0, dx + spread));
+  const bottom = Math.min(surface.y + surface.height, Math.ceil(b.bottom) + pad + Math.max(0, dy + spread));
   if (![x, y, right, bottom].every(Number.isSafeInteger) || x >= right || y >= bottom) return surface;
   return { x, y, width: right - x, height: bottom - y };
 }
 
+/** The part of an extent inside a limit, or undefined for none. */
+function cutTo(b: Extent, limit: EffectRect2D): Extent | undefined {
+  const left = Math.max(b.left, limit.x),
+    top = Math.max(b.top, limit.y),
+    right = Math.min(b.right, limit.x + limit.width),
+    bottom = Math.min(b.bottom, limit.y + limit.height);
+  return left < right && top < bottom ? { left, top, right, bottom } : undefined;
+}
 /**
  * Plan only from validated, clipped backing geometry. No retained vertex or draw block is changed.
  * Grow bounds outwards from children, then place the shared pair at each depth inside its actual parent.
@@ -201,22 +219,29 @@ export function fitEffectTargets2D(
   effects: PreparedEffects2D,
   entries: readonly EffectEntry2D[],
   width: number,
-  height: number
+  height: number,
+  shading?: SharedShading2D
 ): PreparedEffects2D {
   if (!effects.depth) return effects;
   const surface = { x: 0, y: 0, width, height };
   const levels = Array.from({ length: effects.depth }, () => ({ width: 1, height: 1 }));
   const bounds = effects.groups.map(() => ({ left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }));
   const regions: EffectRect2D[] = [];
+  const filters: (readonly PreparedFilter2D[] | undefined)[] = [];
   const stack: number[] = [];
   let next = 0;
   for (const entry of entries) {
     const index = stack[stack.length - 1];
     if (entry.kind === 'draw') {
       if (index !== undefined) {
+        const reach = entry.command === undefined ? 0 : (shading?.reachOf(entry.command.ordinal) ?? 0);
         for (const polygon of entry.polygons)
           for (const point of polygon) {
             include(bounds[index]!, point.x, point.y);
+            if (reach !== 0) {
+              include(bounds[index]!, point.x - reach, point.y - reach);
+              include(bounds[index]!, point.x + reach, point.y + reach);
+            }
             // Preserve sample ties on scaled textures when changing a target's coordinate system.
             if (entry.pageIndex !== undefined && (!Number.isInteger(point.x) || !Number.isInteger(point.y)))
               include(bounds[index]!, 0, 0);
@@ -227,7 +252,19 @@ export function fitEffectTargets2D(
     } else if (index !== undefined && effects.groups[index]!.exit === entry.ordinal) {
       stack.pop();
       const group = effects.groups[index]!;
-      const rect = footprint(group, bounds[index]!, surface);
+      const margin = shading?.marginOf(group.enter) ?? 0,
+        limit =
+          margin === 0 ? surface : { x: -margin, y: -margin, width: width + 2 * margin, height: height + 2 * margin };
+      const filtered = shading?.groupOf(group.enter);
+      if (filtered !== undefined) {
+        // The filters give the whole picture, not only what was drawn of it.
+        const cut = cutTo(filtered.extent, limit);
+        if (cut !== undefined) {
+          bounds[index] = cut;
+          filters[index] = filtered.filters;
+        }
+      }
+      const rect = footprint(group, bounds[index]!, limit);
       regions[index] = rect;
       const level = levels[group.depth - 1]!;
       level.width = Math.max(level.width, rect.width);
@@ -246,8 +283,9 @@ export function fitEffectTargets2D(
     const size = levels[group.depth - 1]!;
     const region = bounds[index]!.left === Infinity && group.uniform[143]! <= 0 ? parent : regions[index]!;
     const rect = {
-      x: Math.min(region.x, parent.x + parent.width - size.width),
-      y: Math.min(region.y, parent.y + parent.height - size.height),
+      // A filtered picture may reach over its parent, which then does not hold it back.
+      x: Math.min(region.x, Math.max(parent.x + parent.width, region.x + region.width) - size.width),
+      y: Math.min(region.y, Math.max(parent.y + parent.height, region.y + region.height) - size.height),
       ...size
     };
     ancestors[group.depth] = rect;
@@ -259,7 +297,8 @@ export function fitEffectTargets2D(
     uniform[15] = rect.y;
     uniform[26] = rect.x - parent.x;
     uniform[27] = rect.y - parent.y;
-    return { ...group, rect, parent };
+    const run = filters[index];
+    return run === undefined ? { ...group, rect, parent } : { ...group, rect, parent, filters: run };
   });
   return { ...effects, groups, levels };
 }
