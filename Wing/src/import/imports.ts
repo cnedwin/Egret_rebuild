@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useCallback, useState } from 'react';
+import { workbenchFetch as fetch } from '../workbench/request';
 
 /** Something that is missing or went wrong, with what the creator can do about it (`server/egret5-check.mjs`). */
 export interface ImportProblem {
@@ -49,7 +50,12 @@ export interface ImportReview {
   /** The game is alike in the other windows too, which a finished one has to be. */
   whole: boolean;
   passed: boolean;
-  /** The game was changed after it. */
+  /** Every entry of the ledger was settled as the tool reads it, and how many were not. */
+  settled: boolean;
+  unsettled: number;
+  /** Those of them that look settled, with what each lacks. */
+  refused: string[];
+  /** The game or its ledger was changed after it. */
   outdated: boolean;
   /** How many things still differ. */
   open: number;
@@ -125,10 +131,11 @@ export async function askImports(path: string, body?: unknown) {
 export function useImports() {
   const [imports, setImports] = useState<ImportSnapshot[] | null>(null);
   const [agent, setAgent] = useState<ImportAgent | null>(null);
-  const read = useCallback(async () => {
+  const read = useCallback(async (): Promise<ImportSnapshot[]> => {
     const data = await askImports('imports');
     setImports(data.imports);
     setAgent(data.agent ?? null);
+    return data.imports;
   }, []);
   const take = useCallback((one: ImportSnapshot) => {
     setImports(list => [one, ...(list ?? []).filter(other => other.id !== one.id)]);

@@ -8,14 +8,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { checkEgret5, explained } from '../server/egret5-check.mjs';
-import { ledgerOf } from '../server/egret5-import.mjs';
+import { BuildBusy, BuildJobs } from '../server/build-jobs.mjs';
+import { Egret5Imports, finishedWords, ledgerOf, studied } from '../server/egret5-import.mjs';
 import { builtinEngineVersion } from '../server/engine-versions.mjs';
 import {
   COMPILER_SHA256,
   COMPILER_VERSION,
   MIGRATE_ENGINE,
   MIGRATE_PACKAGE,
-  MIGRATE_VERSION
+  MIGRATE_VERSION,
+  MigrateError
 } from '../server/migrate-tool.mjs';
 import { oldGame, registry, sha256, startImportingWing as wing, tempDir } from './egret5-wing.mjs';
 import { isolateAgentDiscovery } from './wing-with-agent.mjs';
@@ -89,6 +91,9 @@ test('a folder is checked before anything is run, and what is missing is said wi
   const oldest = checkEgret5(oldGame(at('oldest'), { version: '5.0.14', files: without(ENGINE_FILES) }));
   assert.deepEqual(codes(oldest), ['MODULES_MISSING', 'ENGINE_TOO_OLD']);
   assert.match(oldest.problems[1].message, /5\.0\.14.*5\.1\.0/);
+  const noted = found => found.notes.filter(note => note.includes('resource'));
+  assert.equal(noted(checkEgret5(at('good'))).length, 1);
+  assert.deepEqual(noted(checkEgret5(oldGame(at('art'), { files: { 'resource/default.res.json': {} } }))), []);
   const library = { modules: [{ name: 'egret' }, { name: 'particles', path: './libs/particles' }] };
   assert.deepEqual(
     codes(checkEgret5(oldGame(at('library'), { files: { 'egretProperties.json': library, 'index.html': null } }))),
@@ -115,6 +120,14 @@ test('a folder is checked before anything is run, and what is missing is said wi
     checkEgret5(at('studio')).candidates.map(one => one.name),
     [path.join('client', 'project'), path.join('client', 'tool')]
   );
+
+  // A folder that this account may not read holds nothing for it, and does not end the search beside it.
+  fs.mkdirSync(at('closed/a private one'), { recursive: true });
+  oldGame(at('closed/game'));
+  fs.chmodSync(at('closed/a private one'), 0);
+  const beside = checkEgret5(at('closed'));
+  fs.chmodSync(at('closed/a private one'), 0o755);
+  assert.equal(beside.source, at('closed/game'));
 });
 
 test('what the tool says is put into plain words, and kept beside them', () => {
@@ -138,6 +151,10 @@ test('what the tool says is put into plain words, and kept beside them', () => {
     /它要用 wx，微信小游戏里才有/
   );
   assert.match(explained(begun('It threw `TypeError: x is null`. ')).message, /报了错：TypeError: x is null。/);
+  assert.match(
+    explained(begun('It threw `Error: #1001: 找不到入口类。`. ')).message,
+    /报了错：Error: #1001: 找不到入口类。$/
+  );
   assert.equal(explained(begun('')).message, '网页打开了，但游戏没有开始。');
   // What Wing has no words for is passed on as it was said.
   assert.deepEqual(explained({ code: 'NEW_CODE', message: 'Something new.' }), {
@@ -145,6 +162,26 @@ test('what the tool says is put into plain words, and kept beside them', () => {
     message: 'Something new.',
     help: ''
   });
+});
+
+test('errors of the old game are told beside its pictures, and what its sources lack beside the project', t => {
+  const folder = tempDir(t, 'egret5-trouble'),
+    play = errors => {
+      fs.writeFileSync(path.join(folder, 'ledger.json'), JSON.stringify({ play: { scenes: [], errors } }));
+      return studied(folder, { status: 'studied', problems: ["src/Main.ts:9 '}' expected."] });
+    };
+  const { problems, notes } = play([
+    'missing file: /resource/default.res.json',
+    'error: 1001 |     at onError (/libs/a.js:3:4)',
+    'exception: ReferenceError: wx is not defined |     at Main (/bin-debug/Main.js:88:25)',
+    'exception: Object'
+  ]);
+  assert.deepEqual(problems, ["src/Main.ts:9 '}' expected."]);
+  assert.deepEqual(
+    notes.map(note => note.message),
+    ['原来的游戏运行时出过错，画面可能不完整：缺文件 resource/default.res.json；ReferenceError: wx is not defined。']
+  );
+  assert.deepEqual(play(['error: Permissions policy violation']).notes, []);
 });
 
 test('the ledger is counted entry by entry, and an entry without a reason is still open', t => {
@@ -158,6 +195,13 @@ test('the ledger is counted entry by entry, and an entry without a reason is sti
   assert.equal(ledgerOf(dir), null);
   fs.writeFileSync(path.join(dir, 'design/ledger.json'), JSON.stringify({ units }));
   assert.deepEqual(ledgerOf(dir), { entries: 8, done: 2, changed: 1, dropped: 3, open: 2 });
+});
+
+test('a finished game is told with the screens that differ on purpose, which a player does see', () => {
+  const told = explained =>
+    finishedWords({ entries: 3 }, { screens: { same: 4, close: 1, explained, different: 0, missing: 0 } });
+  assert.match(told(0), /对照过 5 个画面，没有玩家看得见的差别。$/);
+  assert.match(told(2), /对照过 7 个画面，除了有意不同的 2 个，没有玩家看得见的差别。$/);
 });
 
 test('an import downloads its tools once, plays the old game, makes a project and says that it is no game yet', async t => {
@@ -216,18 +260,20 @@ test('an import downloads its tools once, plays the old game, makes a project an
   for (const name of ['study/original/web/index.html', 'import.json', '..%2F..%2Fworkspace.json', 'study/ledger.json'])
     assert.ok([400, 404].includes((await file(name)).status), name);
 
-  // The next import finds the tools here, without a registry.
+  // The next import finds the tools here, without a registry. A name may look like a flag of the tool.
   const asked = served.requests.length;
   const second = await settled((await begin({ source })).id);
-  assert.equal(second.title, 'Paper Boat');
-  assert.notEqual(second.project.id, made.project.id);
+  const third = await settled((await begin({ source, title: '--id' })).id);
+  assert.deepEqual([second.title, third.title], ['Paper Boat', '--id']);
+  assert.equal((await ask('/api/projects/' + third.project.id)).body.project.title, '--id');
+  assert.equal(new Set([made, second, third].map(one => one.project.id)).size, 3);
   assert.equal(served.requests.length, asked);
 
   // Taking an import off the list leaves the game it made.
   const { body: left } = await ask(`/api/egret5/imports/${id}/remove`, {});
   assert.deepEqual(
     left.imports.map(one => one.id),
-    [second.id]
+    [third.id, second.id]
   );
   assert.ok(fs.existsSync(opened.project.diskPath));
   assert.ok(!fs.existsSync(path.join(home, 'imports', id)));
@@ -271,6 +317,12 @@ test('a game that cannot be played waits for its creator, who goes on with an en
   const played = await settled(waiting.id);
   assert.equal(played.study.complete, true);
   assert.equal(played.project.id, made.project.id);
+  // The project was made without a picture of the original, and whoever writes the game goes by them.
+  const { body: opened } = await ask('/api/projects/' + made.project.id);
+  assert.deepEqual(fs.readdirSync(path.join(opened.project.diskPath, 'design/original/screens')), [
+    '000-start.jpg',
+    '001-menu.jpg'
+  ]);
   assert.equal(calls().findLast(call => call.command === 'study').flags['classic-modules'], engine);
 
   // Where the folder holds several projects, or none, there is nothing to begin with.
@@ -280,6 +332,96 @@ test('a game that cannot be played waits for its creator, who goes on with an en
   const refused = await ask('/api/egret5/imports', { source: path.join(several, 'gone') });
   assert.equal(refused.status, 400);
   assert.match(refused.body.error, /找不到这个文件夹/);
+});
+
+test('what is done stays: the old game is played again only when it is another one now', async t => {
+  const served = await registry(t),
+    { ask, begin, settled, calls } = await wing(t, { served }),
+    source = oldGame(tempDir(t, 'egret5-again'), { files: { 'stand-in.json': { fail: 'rewrite', times: 1 } } }),
+    played = () => calls().filter(call => call.command === 'study').length;
+  const { id, ...failed } = await settled((await begin({ source })).id);
+  assert.deepEqual([failed.state, failed.step, failed.study.complete], ['failed', 'project', true]);
+  // The window names the engine folder that it shows, which is none here.
+  await ask(`/api/egret5/imports/${id}/resume`, { classicEngine: '' });
+  const made = await settled(id);
+  assert.deepEqual([made.state, made.study.at, played()], ['made', failed.study.at, 1], made.says);
+
+  // A project that was deleted is made anew, and nothing of the one before it is told of this one.
+  await ask(`/api/egret5/imports/${id}/review`, {});
+  assert.ok((await settled(id)).review);
+  await ask(`/api/projects/${made.project.id}/delete`, {});
+  const { body: gone } = await ask('/api/egret5/imports/' + id);
+  assert.match(gone.import.says, /不在工作区里.*可以再建一个/);
+  await ask(`/api/egret5/imports/${id}/resume`, { classicEngine: '' });
+  const anew = await settled(id);
+  assert.notEqual(anew.project.id, made.project.id);
+  assert.deepEqual([anew.state, anew.review, anew.rewrite, played()], ['made', null, null, 1]);
+  assert.match(anew.says, /还没有和原作对照过/);
+
+  // Pictures of a game that was changed since would show another one.
+  await ask(`/api/projects/${anew.project.id}/delete`, {});
+  fs.appendFileSync(path.join(source, 'src/Main.ts'), '// mended\n');
+  await ask(`/api/egret5/imports/${id}/resume`, { classicEngine: '' });
+  assert.equal((await settled(id)).state, 'made');
+  assert.equal(played(), 2);
+});
+
+test('an import that cannot go on just now keeps all it had', async t => {
+  const home = tempDir(t, 'egret5-busy'),
+    study = { complete: false, pictures: [], stops: [], notes: [] },
+    record = {
+      ...{ schemaVersion: 1, id: 'waiting', title: 'Paper Boat', source: oldGame(tempDir(t, 'egret5-busy-game')) },
+      ...{ engineVersion: '5.2.10', classicEngine: '', withoutPlaying: false, createdAt: '', updatedAt: '' },
+      ...{ state: 'waiting', step: 'study', detail: '', problems: [], error: null, study, projectId: '', reviews: [] }
+    };
+  fs.mkdirSync(path.join(home, 'imports/waiting'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'imports/waiting/import.json'), JSON.stringify(record));
+  const imports = new Egret5Imports({
+    home,
+    projectDir: () => null,
+    jobs: {
+      start: () => {
+        throw new BuildBusy({ title: 'another build' });
+      }
+    }
+  });
+  const before = imports.get('waiting');
+  await assert.rejects(imports.resume('waiting', { withoutPlaying: true, playAgain: true }), { code: 'BUILD_RUNNING' });
+  assert.deepEqual(imports.get('waiting'), before);
+});
+
+test('an import that Wing gave up as stalled begins again only when its command has ended', async t => {
+  const home = tempDir(t, 'egret5-stalled'),
+    jobs = new BuildJobs({ stallMs: () => 1000 }),
+    ready = { needs: [] },
+    closed = Promise.withResolvers();
+  let playing = false;
+  const imports = new Egret5Imports({
+      ...{ home, jobs, createRoot: () => home, projectDir: () => null, browser: () => process.execPath },
+      tools: { state: () => ({ missing: [], online: false }), prepare: async () => ({ engine: 'engine.js' }) },
+      run: async (tools, command, args, { signal }) => {
+        if (command === 'doctor') return { commands: { study: ready, rewrite: ready } };
+        await new Promise(resolve => {
+          playing = true;
+          signal.addEventListener('abort', resolve);
+        });
+        // The command closes its browser, and what it wrote is cleared away after that.
+        await closed.promise;
+        throw new MigrateError('MIGRATE_STOPPED', '已停止');
+      }
+    }),
+    until = async seen => {
+      while (!seen()) await new Promise(resolve => setTimeout(resolve, 5));
+    },
+    { id } = await imports.start({ source: oldGame(tempDir(t, 'egret5-stalled-game')) });
+  await until(() => playing);
+  assert.equal(jobs.checkStalls(Date.now() + 60_000).length, 1);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await assert.rejects(imports.resume(id), { code: 'IMPORT_RUNNING' });
+  closed.resolve();
+  await until(() => !imports.running.size);
+  const { state, error } = imports.get(id);
+  assert.deepEqual([state, error.code], ['failed', 'BUILD_STALLED']);
 });
 
 test('a stop ends the browser and keeps what is done, and the import goes on after it or after Wing was closed', async t => {
@@ -292,7 +434,9 @@ test('a stop ends the browser and keeps what is done, and the import goes on aft
   const playing = await first.settled(id, one => one.progress?.pictures === 2);
   assert.equal(playing.step, 'study');
   assert.match(playing.detail, /已经拍下 2 张画面/);
-  assert.equal(playing.progress.latest, 'study/pictures/001-menu.png');
+  assert.match(playing.progress.latest, /^study-\w+\/pictures\/001-menu\.png$/);
+  const seen = await fetch(`${first.app.url}/api/egret5/imports/${id}/files/${playing.progress.latest}`);
+  assert.deepEqual([seen.status, seen.headers.get('content-type')], [200, 'image/png']);
   const { body: queue } = await first.ask('/api/builds');
   assert.deepEqual(
     queue.running.map(build => [build.kindName, build.title, build.stageName]),
@@ -307,7 +451,8 @@ test('a stop ends the browser and keeps what is done, and the import goes on aft
     first.calls().some(call => call.closed),
     'the command was told to end, and closed its browser itself'
   );
-  assert.ok(!fs.existsSync(path.join(home, 'imports', id, 'study')), 'half a study does not pass for a whole one');
+  const here = () => fs.readdirSync(path.join(home, 'imports', id)).sort();
+  assert.deepEqual(here(), ['import.json'], 'half a study does not pass for a whole one');
 
   // Closing Wing stops an import that is under way; the next Wing on this home knows it and can go on.
   await first.ask(`/api/egret5/imports/${id}/resume`, {});
@@ -315,10 +460,21 @@ test('a stop ends the browser and keeps what is done, and the import goes on aft
   await first.close();
   assert.equal(first.calls().filter(call => call.closed).length, 2);
   fs.rmSync(path.join(source, 'stand-in.json'));
+  // A Wing that broke off leaves its commands at work, each in a folder of its own, which is cleared away.
+  const left = [
+    path.join(home, 'imports', id, 'study-left/pictures'),
+    path.join(home, `games/.egret5-${id}-left/project`)
+  ];
+  for (const folder of left) fs.mkdirSync(folder, { recursive: true });
   const second = await wing(t, { home, served });
   assert.equal((await second.ask('/api/egret5/imports')).body.imports[0].state, 'stopped');
   await second.ask(`/api/egret5/imports/${id}/resume`, {});
-  assert.equal((await second.settled(id)).state, 'made');
+  const made = await second.settled(id);
+  assert.equal(made.state, 'made');
+  assert.deepEqual(here(), ['import.json', 'study']);
+  assert.deepEqual(fs.readdirSync(path.join(home, 'games')), [made.project.id]);
+  const outs = second.calls().flatMap(call => call.flags?.out ?? []);
+  assert.equal(new Set(outs).size, 4, 'three studies and a project');
 });
 
 test('without a browser, or where the tool fails, the import says so and claims nothing', async t => {
@@ -343,7 +499,8 @@ test('without a browser, or where the tool fails, the import says so and claims 
   fs.writeFileSync(path.join(source, 'stand-in.json'), JSON.stringify({ fail: 'rewrite breaks off' }));
   await ask(`/api/egret5/imports/${waiting.id}/resume`, { withoutPlaying: true });
   const { state, project, error } = await settled(waiting.id);
-  assert.deepEqual([state, project, error.message], ['failed', null, 'TypeError: The stand-in broke off.']);
+  assert.deepEqual([state, project, error.original], ['failed', null, 'TypeError: The stand-in broke off.']);
+  assert.match(error.message, /迁移工具自己出了错/);
   const { body: catalog } = await ask('/api/bootstrap');
   assert.ok(!catalog.projects.some(project => project.title === 'Paper Boat'), 'no half-made project is listed');
 });

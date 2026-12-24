@@ -315,10 +315,22 @@ test('the agent works by the guide in the project, round by round, until the gam
   fs.appendFileSync(path.join(dir, 'src/main.ts'), '// changed\n');
   const { body: changed } = await ask('/api/egret5/imports/' + made.id);
   assert.deepEqual([changed.import.complete, changed.import.review.outdated], [false, true]);
-  assert.match(changed.import.says, /还不能算完成；上次对照以后游戏又改过/);
+  assert.match(changed.import.says, /台账 3 条都有着落，但还不能算完成；上次对照以后工程又改过/);
   assert.equal((await ask(`/api/egret5/imports/${made.id}/review`, {})).status, 202);
   assert.equal((await settled(made.id)).state, 'done');
   assert.equal(asked().length, 3, 'a comparison asks no agent');
+  // One that is stopped takes nothing from the last that was made.
+  put(source, { 'stand-in.json': '{ "hang": "review" }' });
+  await ask(`/api/egret5/imports/${made.id}/review`, {});
+  await settled(made.id, () => calls().some(call => call.hanging));
+  await ask(`/api/egret5/imports/${made.id}/stop`, {});
+  const still = await settled(made.id);
+  assert.deepEqual([still.state, still.complete], ['done', true]);
+  // Nor does one that fails, which says why.
+  put(source, { 'stand-in.json': '{ "fail": "review" }' });
+  await ask(`/api/egret5/imports/${made.id}/review`, {});
+  const after = await settled(made.id);
+  assert.deepEqual([after.state, after.complete, after.error.code], ['done', true, 'STAND_IN_FAILED']);
 });
 
 test('rounds that bring nothing on end, and Wing says how far the game is and what is left', async t => {
@@ -358,7 +370,7 @@ test('rounds that bring nothing on end, and Wing says how far the game is and wh
 
 test('without an agent the project stays, and it can be compared all the same', async t => {
   const served = await registry(t),
-    { ask, begin, settled, calls, app } = await startImportingWing(t, { served }),
+    { ask, begin, settled, calls, app, home } = await startImportingWing(t, { served }),
     source = oldGame(tempDir(t, 'egret5-alone'), {
       files: { 'stand-in.json': { screens: [{}, { start: 'different' }] } }
     });
@@ -412,6 +424,53 @@ test('without an agent the project stays, and it can be compared all the same', 
     );
     put(dir, { [name]: whole });
   }
+
+  // The number of a comparison is on disk before its command runs, so that no other gets the same folder.
+  put(source, { 'stand-in.json': '{ "hang": "review" }' });
+  await ask(`/api/egret5/imports/${made.id}/review`, {});
+  await settled(made.id, () => calls().some(call => call.hanging));
+  const { flags } = calls().findLast(call => call.flags),
+    { compared: number } = JSON.parse(fs.readFileSync(path.join(home, 'imports', made.id, 'import.json'), 'utf8'));
+  assert.equal(path.basename(flags.out), `review-${number}`);
+  await ask(`/api/egret5/imports/${made.id}/stop`, {});
+  assert.equal((await settled(made.id)).state, 'stopped');
+});
+
+test('a game is not finished with a ledger that the tool does not take, however alike its screens are', async t => {
+  const served = await registry(t),
+    { ask, begin, settled } = await startImportingWing(t, { served }),
+    { id, project } = await settled((await begin({ source: oldGame(tempDir(t, 'egret5-ledger')) })).id),
+    dir = (await ask('/api/projects/' + project.id)).body.project.diskPath,
+    file = path.join(dir, 'design/ledger.json'),
+    look = async change => {
+      const ledger = JSON.parse(fs.readFileSync(file, 'utf8'));
+      change(ledger.units);
+      fs.writeFileSync(file, JSON.stringify(ledger));
+      const { body } = await ask('/api/egret5/imports/' + id);
+      await ask(`/api/egret5/imports/${id}/review`, {});
+      return [body.import, await settled(id)];
+    },
+    done = { status: 'done', at: 'src/main.ts:1' };
+  put(dir, { 'design/steps/mine.mjs': "export default async player => { await player.shot('start'); };\n" });
+  const [, short] = await look(units => {
+    for (const entry of [units['src/Main.ts'], units['src/Rules.ts']]) Object.assign(entry, done);
+    units['src/Main.ts'].does['4 tap'].status = 'done';
+  });
+  assert.deepEqual([short.review.passed, short.review.whole, short.ledger.open], [true, true, 0]);
+  assert.deepEqual([short.state, short.complete, short.review.settled], ['made', false, false]);
+  assert.match(short.says, /^台账都填了，但有 1 条不算数，还不能算完成。$/);
+  assert.deepEqual(short.review.refused, ['src/Main.ts 的“4 tap”：没有写明现在写在哪里']);
+  assert.equal(short.steps.find(step => step.id === 'rewrite').state, 'lacking');
+
+  // What is written into the ledger after a comparison was not looked at by it.
+  const [mended, whole] = await look(units => Object.assign(units['src/Main.ts'].does['4 tap'], done));
+  assert.deepEqual([mended.complete, mended.review.outdated], [false, true]);
+  assert.deepEqual([whole.state, whole.complete, whole.review.refused], ['done', true, []]);
+
+  // An entry is not settled by taking it out.
+  const [, less] = await look(units => delete units['src/Rules.ts']);
+  assert.deepEqual([less.complete, less.review.refused], [false, ['src/Rules.ts：台账里没有这一条了']]);
+  assert.match(less.says, /有 1 条不算数/);
 });
 
 test('an agent that cannot work here, or that is stopped, leaves the project as far as it was', async t => {
@@ -448,6 +507,76 @@ test('an agent that cannot work here, or that is stopped, leaves the project as 
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to run the built workbench in Chromium';
 
+/** The built workbench with the window for Egret 5 games open in it. `errors` are those that nothing in it caught. */
+async function openWindow(t, app) {
+  const { chromium } = await import('playwright-core'),
+    browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1360, height: 860 } }),
+    errors = [],
+    id = name => page.getByTestId(name),
+    view = state => page.locator(`[data-testid="egret5-view"][data-state="${state}"]`);
+  page.setDefaultTimeout(60_000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: 'five-lanterns' } });
+  await page.goto(app.url);
+  await id('open-more-menu').click();
+  await id('open-egret5-import').click();
+  return { page, id, view, errors };
+}
+
+test('the window stays with the import it shows, and a check answers for the folder in the field', {
+  skip
+}, async t => {
+  const served = await registry(t),
+    { app, begin, settled } = await startImportingWing(t, { served }),
+    boat = oldGame(tempDir(t, 'egret5-boat'), { files: { 'stand-in.json': { hang: 'study' } } }),
+    kite = oldGame(tempDir(t, 'egret5-kite'), { files: { 'index.html': '<title>Kite</title>' } });
+  await settled((await begin({ source: boat })).id, one => one.progress?.pictures === 2);
+  const { page, id, view, errors } = await openWindow(t, app);
+  await view('running').waitFor();
+  await id('egret5-stop').click();
+  await view('stopped').waitFor();
+  assert.match(await id('egret5-says').innerText(), /停在“看原来的游戏”，做好的部分都留着，可以接着做/);
+
+  // The answer about the first folder comes only when another one was asked about.
+  let answer;
+  await page.route('**/api/egret5/check', async route => {
+    const response = await route.fetch();
+    if (route.request().postDataJSON().source === boat) await new Promise(resolve => (answer = resolve));
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: '返回列表' }).click();
+  await id('egret5-source').fill(boat);
+  await id('egret5-check').click();
+  await id('egret5-source').fill(kite);
+  await id('egret5-check').click();
+  await id('egret5-found').getByText('找到了《Kite》').waitFor();
+  await id('egret5-title').fill('风筝');
+  const late = page.waitForResponse('**/api/egret5/check');
+  answer();
+  await (await late).finished();
+  await page.waitForTimeout(100);
+  assert.match(await id('egret5-found').innerText(), /找到了《Kite》/);
+  // Another look at the same game leaves the name its creator gave it.
+  await id('egret5-check').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="egret5-check"]').textContent === '检查');
+  assert.equal(await id('egret5-title').inputValue(), '风筝');
+
+  // An import opens at its top, however far down the list the window stands, and the keyboard stays in the window.
+  await page.setViewportSize({ width: 1000, height: 420 });
+  const card = page.locator('.modal-card').filter({ has: id('egret5-import') }),
+    listed = card.getByRole('button').filter({ hasText: 'Paper Boat' });
+  await listed.scrollIntoViewIfNeeded();
+  assert.ok((await card.evaluate(node => node.scrollTop)) > 0);
+  await listed.click();
+  await view('stopped').waitFor();
+  assert.deepEqual(await card.evaluate(node => [node.scrollTop, node.contains(document.activeElement)]), [0, true]);
+  await page.getByRole('button', { name: '返回列表' }).click();
+  await id('egret5-source').waitFor();
+  assert.deepEqual(errors, []);
+});
+
 test('in the window a game is checked, imported, opened, rewritten and shown beside its original', {
   skip
 }, async t => {
@@ -466,17 +595,7 @@ test('in the window a game is checked, imported, opened, rewritten and shown bes
     source = oldGame(tempDir(t, 'egret5-window'), {
       files: { 'stand-in.json': { screens: [{}, { start: 'close' }] } }
     });
-  const { chromium } = await import('playwright-core'),
-    browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1360, height: 860 } }),
-    id = name => page.getByTestId(name),
-    view = state => page.locator(`[data-testid="egret5-view"][data-state="${state}"]`);
-  page.setDefaultTimeout(60_000);
-  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: 'five-lanterns' } });
-  await page.goto(app.url);
-  await id('open-more-menu').click();
-  await id('open-egret5-import').click();
+  const { page, id, view, errors } = await openWindow(t, app);
   // A folder that holds no such game says so, before anything is run.
   await id('egret5-source').fill(tempDir(t, 'egret5-empty'));
   await id('egret5-check').click();
@@ -507,4 +626,5 @@ test('in the window a game is checked, imported, opened, rewritten and shown bes
   assert.equal((await page.request.get(app.url + report)).status(), 200);
   await id('egret5-open').click();
   await id('egret5-view').waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
 });

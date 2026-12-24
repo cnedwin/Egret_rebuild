@@ -39,6 +39,8 @@ const KEPT_REVIEWS = 2;
 const TOLD_CHARS = 9000;
 const SHOWN_SCREENS = 3;
 const NEXT_UNITS = 30;
+/** How many entries of the ledger the workbench lists that the tool does not take. */
+const TOLD_ENTRIES = 12;
 const LEDGER = 'design/ledger.json';
 const RANK = { missing: 0, different: 1, explained: 2, close: 3, same: 4 };
 /** What a model reached by its API may write here beside the files of any game. */
@@ -48,9 +50,9 @@ const stopped = () => new MigrateError('MIGRATE_STOPPED', '已停止');
 const plural = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : more}`;
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most)}…` : text);
 
-/** The files a game is made of, and those that say how far its rewrite is. */
-const GAME = { files: ['slots.json', 'tables.json', 'tuning.json', 'layout.json'], folders: ['src', 'assets'] };
-const WORK = { files: [...GAME.files, LEDGER], folders: [...GAME.folders, 'tests', STEPS_FOLDER] };
+/** What a comparison rests on: the files a game is made of, and its ledger. An agent works on its tests and steps too. */
+const GAME = { files: ['slots.json', 'tables.json', 'tuning.json', 'layout.json', LEDGER], folders: ['src', 'assets'] };
+const WORK = { files: GAME.files, folders: [...GAME.folders, 'tests', STEPS_FOLDER] };
 
 /**
  * Files of a project as one hash: whether a comparison still stands is told by it. Spaces in data do not count, since
@@ -119,7 +121,7 @@ export class Egret5Rewriter {
     if (!review && !ready) throw new ImportError(409, 'IMPORT_NO_AGENT', message);
   }
 
-  /** Whether the game was changed since a comparison. */
+  /** Whether the game or its ledger was changed since a comparison. */
   outdated(review, dir) {
     try {
       return this.print(dir) !== review.print;
@@ -219,7 +221,7 @@ export class Egret5Rewriter {
         : last.open
           ? `上次对照还有 ${last.open} 处不同`
           : '对照过的画面没有看得见的差别',
-      all = `还没有重写完：${openEntries(ledgerOf(dir))}；${seen}`;
+      all = `还没有重写完：${openEntries(ledgerOf(dir), last)}；${seen}`;
     record.rewrite.ended = why;
     this.say(record.projectId, `${all}。${why}\n\n在“更多 → 导入白鹭 5 项目”里看对照结果，也从那里接着写。`);
     throw Object.assign(new Error(`${all}。${why}`), { code: 'REWRITE_GOES_ON' });
@@ -271,8 +273,8 @@ export class Egret5Rewriter {
       if (unread) return { name: '', out: '', result: { ...NOT_COMPARED, ledger: work.ledger ?? NOT_COMPARED.ledger } };
       const name = `review-${(record.compared = (record.compared ?? 0) + 1)}`,
         out = path.join(home, name);
-      // Wing was closed while it made one of this name.
-      removeTree(out);
+      // A Wing that breaks off now does not give the next comparison the folder this command may still write into.
+      imports.save(record);
       await imports.command(
         record,
         tools,
@@ -313,6 +315,10 @@ export class Egret5Rewriter {
         compared: result.status !== 'not compared',
         lacks: result.status !== 'not compared' ? '' : lacking(record.study, { steps, trouble, unread }),
         whole: shown.length === 1 + otherViews(first.result.view).length,
+        // The tool reads the ledger closer than a count of its entries does.
+        settled,
+        unsettled: first.result.ledger.unfinished.length,
+        refused: unread ? [] : refused(first.result.ledger, dir),
         ...told(result, name, out, { steps, types, tests, trouble, unread }),
         report: name && `${name}/index.html`
       };
@@ -499,6 +505,30 @@ const REFUSED = {
   'no words': one => `${one.place} does not hold ${JSON.stringify(one.words)}`,
   'no line': one => `${one.place} is past the end of the file, which has ${one.lines} lines`
 };
+
+/** The same in the workbench's words, and what it says of an entry that the ledger does not hold any more. */
+const NOT_TAKEN = {
+  empty: () => '台账里没有这一条了',
+  status: one => `状态写的是 ${JSON.stringify(one.status)}，应当是 done、changed 或 dropped`,
+  'no reason': one => `标成了 ${one.status}，但没有写明原因`,
+  'no place': () => '没有写明现在写在哪里',
+  plan: one => `写的 ${one.place} 是计划，不是游戏的文件`,
+  'no file': one => `工程里没有它写的文件 ${one.place}`,
+  'no words': one => `它写的 ${one.place} 里没有 ${JSON.stringify(one.words)}`,
+  'no line': one => `它写的 ${one.place} 超出了文件的末尾，那个文件只有 ${one.lines} 行`
+};
+
+/** The entries of the ledger that look settled and are not, in the workbench's words. Those still empty are counted. */
+function refused({ unfinished }, dir) {
+  const units = readJsonOr(path.join(dir, LEDGER), null)?.units ?? {},
+    stands = ({ unit, thing }) => (thing ? units[unit]?.does?.[thing] : units[unit]),
+    rows = unfinished
+      .filter(one => one.why !== 'empty' || !stands(one))
+      .map(one => `${one.unit}${one.thing ? ` 的“${one.thing}”` : ''}：${NOT_TAKEN[one.why]?.(one) ?? one.why}`);
+  return rows.length > TOLD_ENTRIES
+    ? [...rows.slice(0, TOLD_ENTRIES), `……还有 ${rows.length - TOLD_ENTRIES} 条`]
+    : rows;
+}
 
 const passes = result => ['same', 'close'].includes(result?.status) && !result.stale;
 

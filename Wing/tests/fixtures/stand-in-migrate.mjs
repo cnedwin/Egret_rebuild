@@ -5,7 +5,7 @@
  *
  * - `stops`: what keeps the old game from being played, as `study` reports it, unless `--classic-modules` is given;
  * - `hang`: a command that never ends by itself;
- * - `fail`: a command that ends with an error;
+ * - `fail`: a command that ends with an error, and with `times` only that often;
  * - `screens`: what `review` finds of a screen by its name, for one comparison after another; `same` where it says
  *   nothing. The screens are those that the steps files take, which are played with a player that only counts.
  *
@@ -21,10 +21,11 @@ const PIXEL = Buffer.from(
 );
 const [command, ...rest] = process.argv.slice(2);
 const flags = { steps: [] };
-for (let index = 0; index < rest.length; index += 2) {
-  const name = rest[index].replace(/^--/, '');
-  if (name === 'steps') flags.steps.push(rest[index + 1]);
-  else flags[name] = rest[index + 1];
+while (rest.length) {
+  const [, name, given] = /^--([\w-]+)(?:=(.*))?$/s.exec(rest.shift()),
+    value = given ?? rest.shift();
+  if (name === 'steps') flags.steps.push(value);
+  else flags[name] = value;
 }
 const log = entry =>
   process.env.STAND_IN_MIGRATE_LOG &&
@@ -59,8 +60,17 @@ process.on('SIGTERM', () => {
   log({ closed: true });
   process.exit(143);
 });
+/** How often this command was called, this call among them. */
+const called = () =>
+  fs
+    .readFileSync(process.env.STAND_IN_MIGRATE_LOG, 'utf8')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line))
+    .filter(call => call.command === command && call.flags).length;
 /** Does what the old project asks for in place of the command's work. */
-async function asAsked({ hang, fail }) {
+async function asAsked({ hang, fail, times }) {
+  if (times && called() > times) return;
   if (fail === command) refuse('STAND_IN_FAILED', 'The stand-in was told to fail.');
   if (fail === `${command} breaks off`) throw new TypeError('The stand-in broke off.');
   if (hang !== command) return;
@@ -121,7 +131,7 @@ if (command === 'doctor') {
   );
 } else if (command === 'rewrite') {
   if (fs.existsSync(flags.out)) refuse('REWRITE_OUTPUT', `There is already a folder ${flags.out}.`);
-  read(path.join(flags.study, 'ledger.json'));
+  const { scenes } = read(path.join(flags.study, 'ledger.json')).play;
   await asAsked(settings(flags.source));
   const { id, title, out } = flags,
     empty = () => ({ at: '', status: '', note: '' }),
@@ -141,6 +151,7 @@ if (command === 'doctor') {
   write(path.join(out, 'design.md'), `# ${title}\n`);
   write(path.join(out, 'design/how.md'), '# How to rewrite the game\n');
   write(path.join(out, 'design/original/src/Main.ts'), 'class Main {}\n');
+  for (const { name } of scenes) write(path.join(out, `design/original/screens/${name}.jpg`), PIXEL);
   write(path.join(out, 'design/ledger.json'), {
     schemaVersion: 1,
     differences: {},

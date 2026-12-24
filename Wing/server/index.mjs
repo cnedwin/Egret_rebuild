@@ -550,10 +550,10 @@ export async function createWingServer(options = {}) {
     createRoot: getCreateRootDir,
     projectDir: id => workspace.resolveProject(id)?.dir ?? null,
     onChange: snapshot => broadcast('import-updated', { import: snapshot }),
-    async adopt({ projectId, dir, says, signal }) {
+    async adopt({ projectId, dir, says }) {
       ensureTsToolingFiles(dir);
       memory.appendChatMessage(projectId, { role: 'assistant', text: says });
-      await workspace.snapshotProject(projectId, '白鹭 5 导入基线', { signal });
+      await workspace.snapshotProject(projectId, '白鹭 5 导入基线');
       const { project } = loadProjectBundle(projectId);
       trackCreatedProject('import_egret5', project);
       broadcast('project-created', { project });

@@ -36,7 +36,7 @@ export const IMPORT_STEPS = Object.freeze([
 /** How often the pictures of a game being played are counted. */
 const LOOK_MS = 1500;
 /** What the pages of Wing may read of an import: pictures and reports, and never a page or script of the old game. */
-const SHOWN = /^(?:study\/pictures\/[^/]+\.png|study\/drawn\/[^/]+\.png|review-\d+\/[^/]+\.(?:png|html|txt))$/;
+const SHOWN = /^(?:study(?:-\w+)?\/pictures\/[^/]+\.png|study\/drawn\/[^/]+\.png|review-\d+\/[^/]+\.(?:png|html|txt))$/;
 
 /** A refusal whose message the workbench shows as it is. */
 export class ImportError extends Error {
@@ -50,6 +50,9 @@ export class ImportError extends Error {
 }
 
 const now = () => new Date().toISOString();
+/** How long a command and its browser may take to end. */
+const END_MS = 12_000;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms).unref());
 const readJson = file => readJsonOr(file, null);
 
 /** A folder's name for a game: small letters, digits and hyphens, and a tail that no other game has. */
@@ -66,6 +69,52 @@ function newProjectId(record, taken) {
   for (;;) {
     const id = `${name}-${crypto.randomBytes(2).toString('hex')}`;
     if (!taken(id)) return id;
+  }
+}
+
+/** Folders of an old project that its own tools write. */
+const BUILT = new Set(['bin-debug', 'bin-release', 'node_modules']);
+
+/**
+ * The files of an old project by their names, sizes and times, as one hash: pictures of the game stand as long as it is
+ * the same. What its tools built of it does not count.
+ */
+function printOfSources(folder) {
+  const all = crypto.createHash('sha256');
+  (function look(at) {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(at, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((one, other) => (one.name < other.name ? -1 : 1))) {
+      const file = path.join(at, entry.name);
+      if (entry.name.startsWith('.') || BUILT.has(entry.name)) continue;
+      if (entry.isDirectory()) look(file);
+      const found = entry.isFile() && fs.statSync(file, { throwIfNoEntry: false });
+      if (found) all.update(`${path.relative(folder, file)} ${found.size} ${found.mtimeMs}\n`);
+    }
+  })(folder);
+  return all.digest('hex');
+}
+
+/** Removes the folders below `root` that commands wrote what is named `kind` into. */
+function clearAway(root, kind) {
+  const names = fs.existsSync(root) ? fs.readdirSync(root) : [];
+  for (const name of names) if (name.startsWith(`${kind}-`)) removeTree(path.join(root, name));
+}
+
+/**
+ * Has `fill` write into a folder below `root` that no command had before, and clears it away when it is done. A command
+ * goes on by itself when Wing breaks off, and would write among what the next one makes, or remove it as it fails.
+ */
+async function inNewFolder(root, kind, fill) {
+  clearAway(root, kind);
+  try {
+    return await fill(path.join(root, `${kind}-${crypto.randomUUID().slice(0, 8)}`));
+  } finally {
+    clearAway(root, kind);
   }
 }
 
@@ -269,21 +318,41 @@ export class Egret5Imports {
     const found = checkEgret5(record.source, { classicEngine: classicEngine ?? record.classicEngine });
     const stop = found.problems.find(problem => problem.stops);
     if (stop) throw new ImportError(400, stop.code, `${stop.message}${stop.help}`);
-    if (classicEngine !== undefined) record.classicEngine = found.classicEngine?.folder ?? '';
-    if (withoutPlaying !== undefined) record.withoutPlaying = withoutPlaying === true;
-    // Another engine, or a browser that is here now, may play what could not be played.
-    if (playAgain || classicEngine !== undefined || (!record.withoutPlaying && !record.study?.complete))
-      record.study = null;
-    this.#go(record, { kind: 'import', buildId }, signal => this.#import(record, signal));
+    const engine = classicEngine === undefined ? record.classicEngine : (found.classicEngine?.folder ?? ''),
+      skips = withoutPlaying === undefined ? record.withoutPlaying : withoutPlaying === true,
+      // What could not be played is tried again, with another engine or a browser that is here now, unless the creator
+      // goes on without it. What was played stays.
+      tries = !record.study?.complete && (!skips || (withoutPlaying === undefined && engine !== record.classicEngine)),
+      again = playAgain === true || tries || !this.#stands(record);
+    this.#go(
+      record,
+      {
+        kind: 'import',
+        buildId,
+        from: { classicEngine: engine, withoutPlaying: skips, ...(again && { study: null }) }
+      },
+      signal => this.#import(record, signal)
+    );
     return this.snapshot(record);
   }
 
-  /** Runs one piece of an import as a build of Wing's, which the workbench shows and the creator can stop. */
-  #go(record, { kind, buildId }, work) {
+  /** Whether what is known of the old game still holds: its files are here, and the old project was not changed. */
+  #stands({ id, source, sources, study }) {
+    return Boolean(
+      study && sources === printOfSources(source) && fs.existsSync(path.join(this.folder(id), 'study/ledger.json'))
+    );
+  }
+
+  /**
+   * Runs one piece of an import as a build of Wing's, which the workbench shows and the creator can stop. `from` is what
+   * of the record changes with it, which stays as it was where no build can begin.
+   */
+  #go(record, { kind, buildId, from = {} }, work) {
     if (this.closed) throw new ImportError(503, 'IMPORT_CLOSED', 'Wing 正在关闭。');
     const job = this.jobs.start({ id: buildId, kind, title: record.title, projectId: record.projectId || null }),
       controller = new AbortController();
-    Object.assign(record, { state: 'running', buildId: job.id, error: null, problems: [], progress: null });
+    let working;
+    Object.assign(record, from, { state: 'running', buildId: job.id, error: null, problems: [], progress: null });
     this.save(record);
     const promise = this.jobs
       .run(
@@ -291,7 +360,7 @@ export class Egret5Imports {
         async () => {
           const forget = onBuildStop(() => controller.abort());
           try {
-            return await work(controller.signal);
+            return await (working = work(controller.signal));
           } finally {
             forget();
           }
@@ -301,7 +370,10 @@ export class Egret5Imports {
       .catch(error => {
         this.#ended(record, error, controller.signal);
       })
-      .finally(() => {
+      .finally(async () => {
+        // A build that Wing itself ended is over before its work, which clears up behind it and would take away what
+        // the next one made.
+        await Promise.race([Promise.allSettled([working]), wait(END_MS)]);
         this.running.delete(record.id);
         Object.assign(record, { buildId: '', detail: '', progress: null });
         if (this.records.has(record.id)) this.save(record);
@@ -352,7 +424,9 @@ export class Egret5Imports {
         code: 'IMPORT_WAITS',
         problems: record.study.stops
       });
-    if (!record.projectId || !this.projectDir(record.projectId)) await this.#make(record, tools, signal);
+    const dir = record.projectId && this.projectDir(record.projectId);
+    if (dir) await this.#bringScreens(record, { tools, dir, signal });
+    else await this.#make(record, tools, signal);
     record.state = 'made';
   }
 
@@ -427,44 +501,49 @@ export class Egret5Imports {
 
   async #study(record, tools, signal) {
     this.at(record, 'study', '正在读源码，拼出能断网运行的旧游戏');
-    const folder = path.join(this.folder(record.id), 'study');
-    removeTree(folder);
-    let report;
-    try {
-      report = await this.play(record, { tools, signal }, folder);
-    } catch (error) {
-      // A folder that is half written would pass for one that is whole.
-      removeTree(folder);
-      throw error;
-    }
-    record.study = studied(folder, report, { played: Boolean(this.browser()), engine: Boolean(record.classicEngine) });
+    const home = this.folder(record.id),
+      study = path.join(home, 'study'),
+      sources = printOfSources(record.source);
+    // One that is half written does not pass for one that is whole.
+    removeTree(study);
+    const report = await inNewFolder(home, 'study', async folder => {
+      const report = await this.play(record, { tools, signal }, folder);
+      await renameWithRetry(folder, study);
+      return report;
+    });
+    record.study = studied(study, report, { played: Boolean(this.browser()), engine: Boolean(record.classicEngine) });
+    record.sources = sources;
     this.save(record);
   }
 
-  /** Wing lists the folders that hold a project right below the root of new games. One still being made lies deeper. */
-  #staging(record) {
-    return path.join(this.createRoot(), `.egret5-${record.id}`);
-  }
-
-  async #make(record, tools, signal) {
-    this.at(record, 'project', '正在转换图片、界面、声音和数据');
-    const root = this.createRoot(),
-      staging = this.#staging(record),
-      made = path.join(staging, 'project'),
-      id = newProjectId(record, name => fs.existsSync(path.join(root, name)) || this.projectDir(name));
-    removeTree(staging);
-    fs.mkdirSync(staging, { recursive: true });
-    try {
+  /**
+   * Has the tool make the project `id`, and gives it to `take`. Wing lists the folders that hold a project right below
+   * the root of new games. One still being made lies deeper.
+   */
+  #convert(record, { tools, signal }, id, take) {
+    return inNewFolder(this.createRoot(), `.egret5-${record.id}`, async folder => {
+      fs.mkdirSync(folder, { recursive: true });
+      const made = path.join(folder, 'project');
       const report = await this.command(
         record,
         tools,
         'rewrite',
         [
           ...['--source', record.source, '--study', path.join(this.folder(record.id), 'study')],
-          ...['--out', made, '--id', id, '--title', record.title]
+          // A name may begin with a hyphen, as a flag does.
+          ...['--out', made, '--id', id, `--title=${record.title}`]
         ],
         { signal, onLine: () => heartbeat() }
       );
+      await take(made, report);
+    });
+  }
+
+  async #make(record, tools, signal) {
+    this.at(record, 'project', '正在转换图片、界面、声音和数据');
+    const root = this.createRoot(),
+      id = newProjectId(record, name => fs.existsSync(path.join(root, name)) || this.projectDir(name));
+    await this.#convert(record, { tools, signal }, id, async (made, report) => {
       this.at(record, 'project', '正在放进工作区');
       await renameWithRetry(made, path.join(root, id));
       record.projectId = id;
@@ -477,13 +556,28 @@ export class Egret5Imports {
         kept: report.modules?.kept?.length ?? 0,
         anew: report.modules?.anew?.length ?? 0,
         libraries: (report.libraries ?? []).map(one => one.name),
-        problems: (report.problems ?? []).slice(0, 60)
+        problems: [...new Set([...(record.study.problems ?? []), ...(report.problems ?? [])])].slice(0, 60)
       };
+      // What was written and compared before was another project, which is gone.
+      Object.assign(record, { reviews: [], rewrite: null });
       this.save(record);
-    } finally {
-      removeTree(staging);
-    }
-    await this.adopt({ projectId: id, dir: path.join(root, id), says: firstWords(record), signal });
+    });
+    // It stands in the workspace now. A stop does not leave it there without its first version and words.
+    await this.adopt({ projectId: id, dir: path.join(root, id), says: firstWords(record) });
+  }
+
+  /**
+   * A project made while the original could not be played has none of its pictures, which whoever writes the game goes
+   * by. Once it was played they are taken from a project the tool makes anew, and nothing else of that one.
+   */
+  async #bringScreens(record, { tools, dir, signal }) {
+    const screens = 'design/original/screens';
+    if (!record.study?.complete || fs.existsSync(path.join(dir, screens))) return;
+    this.at(record, 'project', '把原来的画面放进工程');
+    await this.#convert(record, { tools, signal }, record.projectId, async made => {
+      if (fs.existsSync(path.join(made, screens)))
+        fs.cpSync(path.join(made, screens), path.join(dir, screens), { recursive: true });
+    });
   }
 
   /** Has the game written anew by the creator's agent, or goes on with that, or compares it as it stands. */
@@ -495,6 +589,11 @@ export class Egret5Imports {
     await this.rewriter.admit(record, { dir, review });
     this.#go(record, { kind: review ? 'compare' : 'rewrite', buildId }, async signal => {
       const tools = await this.ready(record, signal);
+      if (!review)
+        await this.#bringScreens(record, { tools, dir, signal }).catch(error => {
+          // An agent can do without them, such as where the old project is gone by now.
+          if (signal.aborted) throw error;
+        });
       await this.rewriter.run(record, { ...options, tools, dir, review, signal, imports: this });
       record.state = 'made';
     });
@@ -513,7 +612,7 @@ export class Egret5Imports {
     if (this.running.has(id)) throw new ImportError(409, 'IMPORT_RUNNING', '这次导入正在进行，请先停止它。');
     this.records.delete(id);
     removeTree(this.folder(record.id));
-    removeTree(this.#staging(record));
+    clearAway(this.createRoot(), `.egret5-${record.id}`);
   }
 
   get(id) {
@@ -545,12 +644,19 @@ export class Egret5Imports {
   }
 
   /**
-   * Whether the game is finished: every entry settled, and compared since it was last changed, alike in every window it
-   * was seen in.
+   * Whether the game is finished: every entry settled as the tool reads the ledger too, and compared since anything of
+   * it was last changed, alike in every window it was seen in.
    */
   #finished(record, dir, ledger, review) {
     return Boolean(
-      dir && ledger && !ledger.open && record.study?.complete && review?.passed && review.whole && !review.outdated
+      dir &&
+        ledger &&
+        !ledger.open &&
+        record.study?.complete &&
+        review?.passed &&
+        review.whole &&
+        review.settled &&
+        !review.outdated
     );
   }
 
@@ -575,7 +681,8 @@ export class Egret5Imports {
       withoutPlaying: record.withoutPlaying,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
-      state: complete && record.state === 'made' ? 'done' : record.state,
+      // A finished game stays one when another comparison of it is stopped or fails.
+      state: complete && record.state !== 'running' ? 'done' : record.state,
       step: record.step,
       detail: record.detail,
       buildId: record.buildId ?? '',
@@ -603,13 +710,15 @@ export class Egret5Imports {
       tools: record.step !== 'tools',
       study: record.study?.complete === true,
       project: Boolean(dir),
-      rewrite: Boolean(ledger && !ledger.open),
+      rewrite: Boolean(ledger && !ledger.open && !refuses(review)),
       review: Boolean(review?.passed && review.whole && !review.outdated)
     }[step];
     if (done) return 'done';
     const trouble = record.step === step && ['failed', 'waiting', 'stopped'].includes(record.state);
     if (trouble || (step === 'study' && record.study)) return 'lacking';
-    return (step === 'rewrite' && record.rewrite) || (step === 'review' && review) ? 'lacking' : 'todo';
+    return (step === 'rewrite' && (record.rewrite || refuses(review))) || (step === 'review' && review)
+      ? 'lacking'
+      : 'todo';
   }
 
   /** Stops every import and waits for its browser to end. */
@@ -620,16 +729,13 @@ export class Egret5Imports {
       this.jobs.stop(buildId);
       controller.abort();
     }
-    await Promise.race([
-      Promise.allSettled(all.map(one => one.promise)),
-      new Promise(resolve => setTimeout(resolve, 12_000).unref())
-    ]);
+    await Promise.race([Promise.allSettled(all.map(one => one.promise)), wait(END_MS)]);
   }
 }
 
 /** What is kept of a study's report and of the pictures beside it. */
 export function studied(folder, report, { played = true, engine = false } = {}) {
-  const scenes = readJson(path.join(folder, 'ledger.json'))?.play?.scenes ?? [];
+  const { scenes = [], errors = [] } = readJson(path.join(folder, 'ledger.json'))?.play ?? {};
   let stops = (report.stops ?? []).map(stop => explained(stop, engine));
   // The tool was given no browser on purpose, so it is not the browser that failed.
   if (!played)
@@ -656,9 +762,30 @@ export function studied(folder, report, { played = true, engine = false } = {}) 
     resources: report.resources,
     outside: report.outside ?? [],
     stops,
-    notes: (report.notes ?? []).map(noted).filter(Boolean),
+    problems: (report.problems ?? []).slice(0, 20),
+    notes: [...(report.notes ?? []).map(noted).filter(Boolean), ...troubleOf(errors)],
     failures: (report.failures ?? []).slice(0, 10)
   };
+}
+
+/** What went wrong in the old game while it was played, for a creator who wonders at the pictures of it. */
+function troubleOf(errors) {
+  const said = errors.flatMap(error => {
+    const [, kind, text = ''] = /^(missing file|exception|logged exception): ([^|]+)/.exec(error) ?? [],
+      words = text.trim();
+    // An object that was thrown tells nothing of itself.
+    if (!words || words === 'Object') return [];
+    return [kind === 'missing file' ? `缺文件 ${words.replace(/^\//, '')}` : words];
+  });
+  if (!said.length) return [];
+  const more = said.length > 3 ? `，一共 ${said.length} 处` : '';
+  return [
+    {
+      code: 'STUDY_TROUBLE',
+      message: `原来的游戏运行时出过错，画面可能不完整：${said.slice(0, 3).join('；')}${more}。`,
+      original: errors.join('\n').slice(0, 2000)
+    }
+  ];
 }
 
 /** What the tool noted beside a study, where the creator should know it. */
@@ -686,11 +813,14 @@ function firstWords({ title, made, study, engineVersion }) {
   ].join('\n\n');
 }
 
-/** How many entries of a ledger (`ledgerOf`) are open, in words. */
-export function openEntries(ledger) {
-  return ledger
-    ? `台账 ${ledger.entries} 条里还有 ${ledger.open} 条没有着落`
-    : '台账 design/ledger.json 读不了，看不出写到哪里';
+/** Whether the tool, asked since the last change, did not take every entry of the ledger as settled. */
+const refuses = review => Boolean(review && !review.settled && !review.outdated);
+
+/** How many entries of a ledger (`ledgerOf`) are open, or not settled as the tool reads them (`review`), in words. */
+export function openEntries(ledger, review) {
+  if (!ledger) return '台账 design/ledger.json 读不了，看不出写到哪里';
+  if (ledger.open) return `台账 ${ledger.entries} 条里还有 ${ledger.open} 条没有着落`;
+  return refuses(review) ? `台账都填了，但有 ${review.unsettled} 条不算数` : `台账 ${ledger.entries} 条都有着落`;
 }
 
 /** Why a look compared no screen (`lacks`), in the workbench's words. */
@@ -704,8 +834,9 @@ export const UNCOMPARED = {
 
 /** What a finished game is said to be: what was settled, and how many screens that rests on. */
 export function finishedWords(ledger, { screens }) {
-  const seen = screens.same + screens.close + screens.explained;
-  return `重写完成：台账 ${ledger.entries} 条都有着落，和原作对照过 ${seen} 个画面，没有玩家看得见的差别。`;
+  const seen = screens.same + screens.close + screens.explained,
+    meant = screens.explained ? `，除了有意不同的 ${screens.explained} 个` : '';
+  return `重写完成：台账 ${ledger.entries} 条都有着落，和原作对照过 ${seen} 个画面${meant}，没有玩家看得见的差别。`;
 }
 
 /** One sentence of how far an import is, which never says more than was done and checked. */
@@ -722,12 +853,12 @@ function says(record, { dir, ledger, review, complete }) {
   if (complete) return finishedWords(ledger, review);
   const parts = [
     ledger?.open === 0
-      ? '台账都填好了，但还不能算完成'
+      ? `${openEntries(ledger, review)}，${refuses(review) ? '' : '但'}还不能算完成`
       : `新工程能打开和修改，但游戏还没有重写完：${openEntries(ledger)}`
   ];
   if (!study?.complete) parts.push('没有拍到原来的画面，还不能对照');
   else if (!review) parts.push('还没有和原作对照过');
-  else if (review.outdated) parts.push('上次对照以后游戏又改过，要再对照一次');
+  else if (review.outdated) parts.push('上次对照以后工程又改过，要再对照一次');
   else if (!review.compared) parts.push(`还没有比过画面：${UNCOMPARED[review.lacks]}`);
   else if (!review.passed) parts.push(`上次对照还有 ${review.open} 处不同`);
   else if (!review.whole) parts.push('这一种屏幕上对照通过了，还要换两种屏幕再对照一次');

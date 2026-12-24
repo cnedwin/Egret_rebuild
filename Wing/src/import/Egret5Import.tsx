@@ -58,17 +58,25 @@ export interface ImportHost {
 export function Egret5Import(host: ImportHost) {
   const { imports: held, activeId, fresh = false } = host;
   const { imports, read } = held;
-  // What the creator looks at: an import, or null for the form and the list.
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  // What the creator looks at: an import, or null for the form and the list. It is chosen once, when the list is here,
+  // so that an import that ends stays in view, and nothing takes the place of a form that is being filled in.
+  const [chosen, setChosen] = useState<string | null>();
   const [trouble, setTrouble] = useState('');
   useEffect(() => {
-    read().catch(error => setTrouble(error.message));
+    read().then(
+      list => {
+        const first =
+          list.find(one => one.state === 'running') ??
+          (fresh ? undefined : list.find(one => one.project?.id === activeId));
+        setChosen(first?.id ?? null);
+      },
+      error => {
+        setTrouble(error.message);
+        setChosen(null);
+      }
+    );
   }, [read]);
-  const first =
-    imports?.find(one => one.state === 'running') ??
-    (fresh ? undefined : imports?.find(one => one.project?.id === activeId));
-  const id = chosen === undefined ? first?.id : chosen;
-  const open = imports?.find(one => one.id === id);
+  const open = imports?.find(one => one.id === chosen);
   return (
     <div className="e5-import" data-testid="egret5-import">
       {trouble && (
@@ -78,6 +86,10 @@ export function Egret5Import(host: ImportHost) {
       )}
       {open ? (
         <ImportView key={open.id} host={host} one={open} onBack={() => setChosen(null)} />
+      ) : chosen === undefined ? (
+        <p className="e5-hint" role="status">
+          正在读取以前的导入…
+        </p>
       ) : (
         <>
           <ImportForm
@@ -190,19 +202,31 @@ function ImportForm({ host, onStarted }: { host: ImportHost; onStarted: (one: Im
   const [busy, setBusy] = useState<'' | 'check' | 'start'>('');
   const [trouble, setTrouble] = useState('');
   const titleId = useId();
+  // The last check asked for. The answer to one before it is about a folder that is no longer the one in the field.
+  const asked = useRef(0);
   const look = async (folder = source, classicEngine = engine) => {
-    if (busy || !folder.trim()) return;
+    if (busy === 'start' || !folder.trim()) return;
+    const turn = ++asked.current;
     setBusy('check');
     setTrouble('');
     try {
       const found: ImportCheck = await askImports('check', { source: folder, classicEngine });
+      if (turn !== asked.current) return;
       setCheck(found);
-      setTitle(found.title);
+      // A name the creator gave stays when the same game is checked again.
+      setTitle(title => (title && check?.source === found.source ? title : found.title));
     } catch (error) {
-      setTrouble((error as Error).message);
+      if (turn === asked.current) setTrouble((error as Error).message);
     } finally {
-      setBusy('');
+      if (turn === asked.current) setBusy('');
     }
+  };
+  const change = (folder: string) => {
+    asked.current++;
+    setSource(folder);
+    setCheck(null);
+    setTrouble('');
+    setBusy(busy => (busy === 'check' ? '' : busy));
   };
   const start = async (withoutPlaying: boolean) => {
     if (busy || !check?.source) return;
@@ -222,8 +246,7 @@ function ImportForm({ host, onStarted }: { host: ImportHost; onStarted: (one: Im
     }
   };
   const pick = (folder: string) => {
-    setSource(folder);
-    setCheck(null);
+    change(folder);
     void look(folder);
   };
   const wantsEngine = Boolean(engine || check?.problems.some(one => NEEDS_ENGINE.has(one.code)));
@@ -231,7 +254,8 @@ function ImportForm({ host, onStarted }: { host: ImportHost; onStarted: (one: Im
     <>
       <p className="e5-intro">
         选一个白鹭 5 工程的文件夹。Wing 读它的源码，断网运行一遍原来的游戏并拍下画面，再建一个白鹭 7
-        工程：图片、声音、界面、骨骼和文字都转好。游戏的逻辑随后照着原作逐项重写，写完再和原作逐屏对照。原来的文件夹不会改动，也不会上传。
+        工程：图片、声音、界面、骨骼和文字都转好。游戏的逻辑随后照着原作逐项重写，写完再和原作逐屏对照。原来的文件夹不会改动，Wing
+        也不上传任何东西。
       </p>
       <FolderField
         host={host}
@@ -239,10 +263,7 @@ function ImportForm({ host, onStarted }: { host: ImportHost; onStarted: (one: Im
         label="白鹭 5 工程文件夹"
         placeholder="里面有 egretProperties.json 的那个文件夹"
         value={source}
-        onChange={path => {
-          setSource(path);
-          setCheck(null);
-        }}
+        onChange={change}
         onPicked={pick}
         onEnter={() => void look()}
       >
@@ -384,6 +405,13 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
     if (made && !stood.current) host.onMade(made.id);
     stood.current = Boolean(made);
   }, [made?.id]);
+  // The window may stand far down its list, and the button that was pressed is gone. An import is read from its top,
+  // and the keyboard stays in the window.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.closest('.modal-card')?.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const again = (body: object = {}) => act('resume', { classicEngine: engine, ...body });
   return (
     <div className="e5-view" data-testid="egret5-view" data-state={state}>
@@ -391,7 +419,7 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
         <button type="button" onClick={onBack}>
           返回列表
         </button>
-        <h3>
+        <h3 ref={heading} tabIndex={-1}>
           {one.title}
           <small>白鹭 {one.engineVersion || 5}</small>
         </h3>
@@ -512,7 +540,7 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
           {!running && !one.complete && agent && (
             <p className="e5-hint">
               {agent.ready ? (
-                `由 ${agent.name} 照着台账一项项写，每一轮由 Wing 检查、测试、和原作对照。可以随时停下，下次接着写。`
+                `由 ${agent.name} 照着台账一项项写，每一轮由 Wing 检查、测试、和原作对照。它会读到工程里的旧代码，并发给它自己的服务。可以随时停下，下次接着写。`
               ) : (
                 <>
                   {agent.message}{' '}
@@ -563,7 +591,9 @@ function ImportView({ host, one, onBack }: { host: ImportHost; one: ImportSnapsh
 
 /** What was converted, and what the old project lacked. */
 function Made({ one, project }: { one: ImportSnapshot; project: NonNullable<ImportSnapshot['project']> }) {
-  const notes = [...(one.study?.notes.map(note => note.message) ?? []), ...project.problems];
+  // What went wrong while the old game ran stands beside its pictures.
+  const said = one.study?.notes.filter(note => note.code !== 'STUDY_TROUBLE') ?? [];
+  const notes = [...said.map(note => note.message), ...project.problems];
   return (
     <details className="e5-made">
       <summary>
@@ -587,9 +617,11 @@ function Made({ one, project }: { one: ImportSnapshot; project: NonNullable<Impo
 
 function Pictures({ one, pictures }: { one: ImportSnapshot; pictures: { name: string; file: string }[] }) {
   const [all, setAll] = useState(false);
+  const trouble = one.study?.notes.find(note => note.code === 'STUDY_TROUBLE');
   return (
     <section className="e5-pictures" aria-label="原来的画面">
       <h3>原来的画面，{pictures.length} 张</h3>
+      {trouble && <p className="e5-hint">{trouble.message}</p>}
       <div>
         {(all ? pictures : pictures.slice(0, SHOWN_PICTURES)).map(picture => (
           <a key={picture.file} href={fileOf(one, picture.file)} target="_blank" rel="noreferrer" title={picture.name}>
@@ -619,7 +651,7 @@ function ReviewView({ one, review }: { one: ImportSnapshot; review: ImportReview
   return (
     <section className="e5-review" aria-label="和原作的对照" data-testid="egret5-review-result">
       <h3>
-        {review.outdated ? '上次对照（之后游戏又改过）' : '和原作的对照'}
+        {review.outdated ? '上次对照（之后工程又改过）' : '和原作的对照'}
         {review.report && (
           <a href={fileOf(one, review.report)} target="_blank" rel="noreferrer">
             完整报告
@@ -641,6 +673,16 @@ function ReviewView({ one, review }: { one: ImportSnapshot; review: ImportReview
             <li key={index}>{failure}</li>
           ))}
         </ul>
+      )}
+      {review.refused.length > 0 && (
+        <>
+          <p>台账里这些条目填了，但不算数：</p>
+          <ul className="e5-problems" data-testid="egret5-refused">
+            {review.refused.map((entry, index) => (
+              <li key={index}>{entry}</li>
+            ))}
+          </ul>
+        </>
       )}
       {review.list.map(screen => (
         <figure key={screen.name} className={`e5-pair e5-pair-${screen.status}`}>

@@ -17,8 +17,16 @@ const MOST_FOLDERS = 3000;
 /** Folder names that say nothing of the game in them. */
 export const ANY_PROJECT = /^(?:project|client|code|game|src|source|app|web|basic|egret|egretproject)$/i;
 
-const isFile = file => fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
-const isFolder = file => fs.statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
+/** What stands at a path. Where this account may not look, nothing does. */
+const statOf = file => {
+  try {
+    return fs.statSync(file, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+};
+const isFile = file => statOf(file)?.isFile() === true;
+const isFolder = file => statOf(file)?.isDirectory() === true;
 const readText = file => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
 
 /** The entry of a folder with this name, whatever its case: projects made on Windows are not careful about it. */
@@ -250,6 +258,10 @@ export function checkEgret5(chosen, { classicEngine = '' } = {}) {
         told.notes.push(`工程写的是白鹭 ${named}，将用你选的 ${classic.version} 来跑；大多数游戏两者没有差别。`);
     }
   }
+  if (!entryOf(source, 'resource'))
+    told.notes.push(
+      '工程里没有 resource 文件夹。图片、声音和界面通常都在里面：缺了它，原来的画面会是空的，新工程里也没有素材。'
+    );
   told.problems.push(...whatKeepsItFromRunning(source, properties, named, classic));
   return told;
 }
@@ -309,10 +321,17 @@ const SAID = {
         `在原工程里改成没有 ${name} 也能开始，再试一次；也可以先不要画面，照源码建工程。`
       ];
     return [
-      thrown ? `网页打开了，但游戏没有开始，报了错：${thrown}。` : '网页打开了，但游戏没有开始。',
+      thrown
+        ? `网页打开了，但游戏没有开始，报了错：${thrown.replace(/[。.]+$/, '')}。`
+        : '网页打开了，但游戏没有开始。',
       '它可能在等登录、服务器或网址里的参数。Wing 运行原作时不联网，这样的游戏要先在原工程里改成不联网也能开始，再试一次；也可以先不要画面，照源码建工程。'
     ];
   },
+  // The tool gave no reason of its own.
+  MIGRATE_FAILED: () => [
+    '迁移工具自己出了错，没有做完。',
+    '请再试一次。还是这样，就先确认原来的工程在白鹭 5 里能编译通过；反馈这个问题时，请带上工具的原话。'
+  ],
   STUDY_SOURCE: () => ['这个文件夹不是白鹭 5 的工程。', '请重新选择。'],
   STUDY_OUTPUT: () => ['存放画面的文件夹已经在用。', '请再试一次。'],
   REWRITE_OUTPUT: () => ['新工程的位置已经有文件夹了。', '请再试一次。']
