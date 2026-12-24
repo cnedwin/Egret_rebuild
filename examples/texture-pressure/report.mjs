@@ -33,7 +33,8 @@ export function summarize(rows) {
     refused,
     held: rows.length - drawn.length - refused,
     seconds: rounded(seconds),
-    fps: seconds > 0 ? rounded(Math.max(0, drawn.length - 1) / seconds, 1) : undefined,
+    fps:
+      seconds > 0 ? rounded(rows.slice(1).filter(row => !row.fresh && row.draws > 0).length / seconds, 1) : undefined,
     frameMs: {
       mean: rounded(mean(gaps)),
       p95: rounded(percentile(gaps, 0.95)),
