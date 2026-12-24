@@ -6,6 +6,8 @@ export { createDragAndDrop } from '../../packages/engine/dist/web/gestures.js';
 export { isScreenPin, pinBox, planScreen } from '../../packages/engine/dist/web/screen.js';
 export { createSkinUi, textRuns } from '../../packages/engine/dist/web/skin.js';
 export { createBrowserGamepadInput } from '../../packages/engine/dist/web/gamepad.js';
+// It is given the frames of a player here. The player opens the game, so a game is not given this one.
+export { createBrowserFrameLoop } from '../../packages/engine/dist/web/loop.js';
 // These take the page as an option, or give the answer of a place without one.
 export { bindBrowserInputActions, browserLanguages, createBrowserImageTextureProvider, createBrowserWakeLock, decodeBrowserImage, fitBrowserImageSize, prefersReducedMotion, sniffBrowserImageFormat, textureFromCanvas, watchReducedMotion } from '../../packages/engine/dist/web/kit.js';
 // The part of World3D for browsers that needs no renderer of one. The camera controls listen to the surface they are given.

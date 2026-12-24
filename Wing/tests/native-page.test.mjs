@@ -478,7 +478,7 @@ function hear(target, ...types) {
 }
 
 test('the names of a page are there, and what a player cannot do says so', async t => {
-  const { window, log, life } = await page(t);
+  const { window, hostPorts, log, life } = await page(t);
   const { document } = window;
   const own = window.console;
   t.after(() => (window.console = own));
@@ -498,6 +498,10 @@ test('the names of a page are there, and what a player cannot do says so', async
     [true, true, true]
   );
   assert.deepEqual([window.innerWidth, window.innerHeight, document.body.clientWidth], [320, 200, 320]);
+  // The canvas of this player does not tell its pixels. Of one that has three to the unit, the page has as many.
+  assert.equal(window.devicePixelRatio, 1);
+  Object.assign(hostPorts.canvas, { width: 960, height: 600 });
+  assert.equal(window.devicePixelRatio, 3);
   assert.deepEqual(
     [window.matchMedia('(orientation: landscape)').matches, window.matchMedia('(min-width: 400px)').matches],
     [true, false]
