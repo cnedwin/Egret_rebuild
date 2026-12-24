@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "en": {
+    "title": "The shader editor of Wing opens soon on a computer without a graphics card",
+    "body": "On a computer that draws in software the preview of a game kept the processor busy, and a new shader took ten seconds or more to open. The preview now rests while the shader panel waits for an answer and goes on afterwards, or as soon as the game is touched. The editor opens before the list of shaders is read again."
+  },
+  "zh": {
+    "title": "电脑没有显卡时，Wing 的着色器编辑器也能很快打开",
+    "body": "电脑只能靠处理器画图时，游戏预览会一直占着处理器，新建的着色器要等十秒以上才打开。现在着色器面板等结果时，预览会先停画，结果回来后接着跑，点一下游戏也会马上继续。编辑器也不再等着色器列表重新读完才打开。"
+  }
+}
