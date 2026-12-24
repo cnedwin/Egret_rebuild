@@ -314,10 +314,10 @@
 - **铺满窗口**（`main.ts`、`scenes/room.ts`）。`fit: 'expand'` 让海湾铺满任何屏幕，`wholeWindow: true` 让小游戏用上整块屏幕，`arrange` 在窗口变化时重新摆放。设计尺寸仍是 450×800，棋盘不会变形。长屏多出的高度放在标题和棋盘之间，按键留在拇指够得到的下方，标题和暂停键按 `game.safe` 避开刘海。上下各能挪多远由 `room.ts` 的 `reach`（150）决定。普通显示器上另加 `pixelRatio: 'screen'`，按屏幕的像素出图，大窗口里的字和画不发虚；手机和高清屏本来就是每单位两个像素。
 - **柔光**（`scenes/light.ts`、`scenes/beam.ts`、`scenes/level.ts`）。启动时用 `game.browser.textureFromPixels` 画一张 512×256 的白色图，里面有圆光、星芒、光带、光束和光环。每处光只是 `Mesh2D` 里贴着它的一个四边形，颜色写在顶点上，所以一层里有上百处光也只画一次，电脑和手机的安装包也放得下。光的宽窄调 `glowWidth`，边缘有多软改 `light.ts` 的 `strength`。
 - **晶体绽放**（`scenes/level.ts`）。晶体刚点亮的 0.6 秒加上 `renderEffect` 的 `glow`，随后取下，所以平时只有给晶体染色的几处滤镜。强弱改 `blur`（14）和 `strength`（2.4）。没有滤镜时，光晕和星芒照样亮起。
-- **弹窗背后的虚化**（`scenes/sheet.ts`）。提示和重来的弹窗升起时，灯桌的 `blurRadius` 逐级加到 5，关掉时再清晰回来。`blurRadius` 只收 0 到 8 的整数。
+- **弹窗背后的虚化**（`scenes/sheet.ts`）。提示和重来的弹窗升起时，灯桌的 `blurRadius` 逐级加到 5，关掉时再清晰回来。`blurRadius` 只收 0 到 8 的整数。虚化加在 `game.world` 上，换页时它不会重建，所以每一页都用 `wing.scenes.scope.use` 登记收尾：无论谁换的页，弹窗先收掉，画面先变清晰。
 - **可滚动的航图**（`scenes/chart.ts`）。`createSkinUi` 把四章六十块画片放进一个列表，只创建看得见的几排。页签跳到各章，右侧的光条显示还有多长。画片、星星和锁用的是模板原有的图，新增章节会自动排进去。进度里的数字用 `TextRun` 放大。这个列表不管键盘和读屏，所以 `folio.ts` 把方向键交给航图的 `move`、`leaf` 和 `press`，让白框停在画片或「观全画」上，每一处另有一个透明的命名按钮。
 - **玻璃按键与金框**（`scenes/chrome.ts`、`scenes/pen.ts`）。按键、卡片和画框用渐变填充，`Graphics.smoothing` 给圆角一条软边。按键的亮边是垫在下面的一块，不是描线，因为带软边的线要多用两倍的三角形。铺满窗口的渐变和自己会淡出的形状用 `broad`，不加软边。
-- **压在画面上的字**（`scenes/chrome.ts` 的 `label`、`scenes/words.ts`）。标题和按键上的字用 `stroke` 与 `shadow`，在亮处暗处都看得清。描边宽度取四分之一的倍数。`paragraph` 按量出的宽度换行，中英文都不会出框。
+- **压在画面上的字**（`scenes/chrome.ts` 的 `label`、`scenes/words.ts`）。标题和按键上的字用 `stroke` 与 `shadow`，在亮处暗处都看得清。描边宽度取四分之一的倍数。`breakLines` 按量出的宽度换行，居中的几行长短接近，中英文都不会出框。关名太长时字号缩小，不压到暂停键。
 - **完成的画**（`scenes/painting-light.ts`、`scenes/folio.ts`）。灯塔的光、晨星、露珠和船灯取自同一张柔光图。长屏上画片会放大，用满标题和按键之间的高度。
 
 打开「减少晃动和闪光」后，光点停下，弹窗原地淡入，虚化减到 2，晶体不再绽放，画里的活光也收起。

@@ -29,9 +29,15 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
     return {root,veil,card};
   }
   function show() {
+    const calm=game.reducedMotion,soft=share*(2-share);
+    // The engine blurs by whole pixels, 8 at most.
+    const next=Math.round((calm?2:5)*soft);
+    if(next!==radius) {
+      radius=next;
+      for(const node of behind)if(!node.isDisposed)node.renderEffect=next?{blurRadius:next}:undefined;
+    }
     if(!parts || parts.root.isDisposed)return;
     const {root,veil,card}=parts;
-    const calm=game.reducedMotion,soft=share*(2-share);
     // Past its place and back, as paper that is put down.
     const rise=calm?1:1+2.2*(share-1)**3+1.2*(share-1)**2;
     root.visible=share>0;
@@ -39,18 +45,13 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
     card.alpha=Math.min(1,share*1.7);
     card.x=x;card.y=y+40*(1-rise);
     card.scaleX=card.scaleY=.93+.07*rise;
-    // The engine blurs by whole pixels, 8 at most.
-    const next=Math.round((calm?2:5)*soft);
-    if(next===radius)return;
-    radius=next;
-    for(const node of behind)if(!node.isDisposed)node.renderEffect=next?{blurRadius:next}:undefined;
   }
   return {
     get open() {return open;},
     set(on:boolean) {
       open=on;
       if(on) {parts??=made();game.toFront(parts.root);}
-      if(parts)parts.card.touchChildren=on;
+      if(parts && !parts.root.isDisposed)parts.card.touchChildren=on;
     },
     /** Each frame, also while the board waits. */
     step(dt:number) {
@@ -59,7 +60,7 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
       share=open?Math.min(1,share+dt/.28):Math.max(0,share-dt/.15);
       show();
     },
-    /** At once, as when the page is left. The page may already be gone. */
+    /** At once, as when the page is left. The page may already be gone, but the world behind it stays and must come back into focus. */
     drop() {open=false;share=0;show();},
   };
 }

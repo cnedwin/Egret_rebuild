@@ -321,6 +321,11 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         viewed=-1;sheet.set(false);
         page.layer.touchChildren=true;w.pause.enabled=priorPause;
       }
+      // Two quick keys, the editor or a restart can leave the page while a painting stands over it.
+      w.scenes.scope?.use({dispose:()=>{
+        if(viewed>=0) w.pause.enabled=priorPause;
+        sheet.drop();
+      }});
       /** A finished painting, as large as the window has room for. */
       function openPainting(at:number) {
         const ch=all[at],pool=poolOf(ch),missing=pool.filter(l=>!state.records[l.id]).length;
