@@ -2294,7 +2294,9 @@ test('BG35 a texture is on the device before it is drawn: on request, and in idl
     // Pixels written to a texture of the game are sent alone.
     const board = await game.createWritableTexture(256, 256);
     game.stage.addChild(game.scope.use(new egret.Bitmap(board)));
+    await game.host.whenIdle();
     step(16);
+    await game.host.whenIdle();
     uploaded = 0;
     board.value.write({ x: 8, y: 8, width: 4, height: 2 }, new Uint8ClampedArray(32).fill(255));
     step(32);
