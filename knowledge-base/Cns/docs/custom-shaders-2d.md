@@ -1,0 +1,91 @@
+# 自定义 2D 着色器
+
+[English](../../en/docs/custom-shaders-2d.md) | 简体中文
+
+`@egret/engine/shader2d` 让 2D 对象使用自己写的材质和滤镜，写法是 [2D 着色器语言](shader-language-2d.md)里的一个函数。它是可选入口：不导入它的游戏不会加载其中任何内容；读取和转换源码的部分，在第一次遇到需要转换的源码时才加载。
+
+```js
+import { createShader2D, createShaderMaterial2D } from '@egret/engine/shader2d';
+
+const dissolve = createShader2D({
+  name: 'dissolve',
+  uniforms: { progress: { type: 'float', value: 0, min: 0, max: 1 } },
+  textures: { noise: { kind: 'data', wrap: 'repeat' } },
+  fragment: `vec4 customFragment(vec4 color, vec2 uv) {
+    return texture(noise, uv).r < progress ? vec4(0.0) : color;
+  }`
+});
+enemy.material = createShaderMaterial2D(scope, { shader: dissolve, textures: { noise: noiseLease } });
+enemy.setShaderParameter('progress', 0.4);
+```
+
+## 该用哪一个
+
+| | 作用于 | 代价 |
+| --- | --- | --- |
+| `DisplayObject.material` | 对象里的每张图、每个图形和每段文字，在绘制时直接生效 | 不开分组。相邻、材质相同、图集页相同的对象合成一次绘制，各自的参数可以不同 |
+| `DisplayObject.filters` | 对象连同子节点画好以后的整张画面，最多四个，按顺序执行 | 一个效果分组；单张图上只有一个简单滤镜时不开分组 |
+| `filters` 里的 `CustomFilter` | 同上，源码是为白鹭 5 写的 | 同上 |
+
+同一个对象上，滤镜先于 `renderEffect` 执行。对象的 `alpha` 作用在滤镜的结果上。
+
+## 着色器
+
+`createShader2D(options)` 立即检查声明，不合格时抛出 `SHADER2D_INPUT_INVALID` 的 `EgretError`，`cause.field` 写明是哪个字段。源码稍后读取。源码还没读好、或者有错时，对象按没有着色器的样子绘制。
+
+| 字段 | 含义 |
+| --- | --- |
+| `name` | 提示信息里用的名字，1 到 64 个字符 |
+| `fragment`、`vertex` | `customFragment`、`customVertex`，或两者都写 |
+| `uniforms` | 最多 16 格、每格四个数：`{ type, value, min?, max?, step?, label? }`。类型有 `float`、`vec2`、`vec3`、`vec4` 和 `color` |
+| `textures` | 最多四张额外贴图：`{ kind, wrap, filter }`。默认的 `kind: 'color'` 是图片；`kind: 'data'` 存的是噪声、法线一类的数值，按存储的原值读取 |
+| `alpha` | `'straight'`（默认）或 `'premultiplied'` |
+| `reach` | 写了 `vertex` 就必填：一个角最多移动多远，单位是对象自己的单位，0 到 4096 |
+| `grid` | 配合 `vertex`：把图片分成几列几行，各 1 到 64。`[1, 1]` 只移动四个角 |
+| `compiled` | 构建游戏时由 `compileShader2D` 转好的文本 |
+
+返回值有 `state`（`compiling`、`ready`、`failed`），有从不拒绝、会给出报告的 `ready`，还有 `messages`。每条信息包含 `part`、`line`、`column`、`length`、`code`、`text` 和 `fix`，语言由 `setErrorLanguage` 决定。显卡驱动的拒绝用代码 `DRIVER`，行号仍是你的源码行。第一个用到失败着色器的画面还会向 `onDiagnostic` 报告一次 `SHADER2D_COMPILE_FAILED`。
+
+`replaceSource({ fragment, vertex })` 在游戏运行时更换函数。所有画过旧程序的 Host 都编好新程序后才切换；新程序失败时一直保留旧的。声明不能这样更换。
+
+`compileShader2D(options)` 返回可以写成 JSON 的数据。之后 `createShader2D({ ...options, compiled })` 立即可用，不加载转换器。数据与源码不符时会被忽略。
+
+## 材质与滤镜
+
+`createShaderMaterial2D(scope, { shader, uniforms, textures })` 和 `createShaderFilter2D(scope, { shader, uniforms, textures, padding })` 随 scope 结束，也可以调用 `dispose()`。
+
+- `uniforms` 按名字读写参数。类型不对或名字不存在时抛出 `SHADER2D_PARAMETER_INVALID`。
+- `setTexture(name, picture)` 更换额外贴图，可以给租约、纹理或图像数据，必须是整张图，不能是图集里的一块。
+- 滤镜的 `padding` 是 0 到 256，单位是对象自己的单位，表示画面每边多留多少。滤镜会画到对象外面时要给，例如发光和波浪。
+
+**参数从哪里来。** 对象使用往上最近的材质。参数先取材质的值，再从设材质的对象到这个对象，依次叠加各自用 `setShaderParameter` 设的值，离得最近的最后生效。`setShaderParameter(name, undefined)` 撤销自己的值。对象在某个材质之下时，材质没有的名字会被拒绝；不在材质之下时先记着。
+
+改参数只会重画画面，不重新计算几何。一行参数每格占 16 字节，一次绘制的各行合计不超过 16 KiB：同一图集的 1,000 个精灵各有一个 `vec4` 时是一次绘制，各有四个时是四次。
+
+按需渲染的游戏，只要舞台上有读取 `time` 的对象，或 `CustomFilter` 的字段在变，就会继续绘制。
+
+`prepareShaders2D(game, [material, filter])` 让 Host 在场景出现前编好程序，完成后逐个给出报告。不支持自定义着色器的 Host 会以 `SHADER2D_UNSUPPORTED` 拒绝。
+
+## 白鹭 5 的滤镜
+
+`new CustomFilter(vertexSource, fragmentSource, uniforms)` 接受白鹭 5 的源码：`precision`、`varying`、`texture2D`、`gl_FragColor`、`vTextureCoord`、`uSampler`、`vColor` 和 `uTextureSize`。顶点源码可以是空字符串；会移动顶点的顶点源码会被拒绝，提示信息说明怎样改用 `customVertex`。
+
+`uniforms` 就是你传入的那个对象。每一帧都读取它的值，里层的字段也一样，所以对 `filter.uniforms.center` 做缓动照常有效。没有值或值不合格的参数按 0 处理。语言说明列出了[哪些写法搬不过来](shader-language-2d.md)。
+
+## 限制
+
+- 一帧里“着色器加额外贴图”的组合最多 1,024 种，超出时是 `FRAME_SHADER_BUDGET`。
+- 滤镜是效果分组：一帧最多 32 个、最多嵌套四层，Host 要开 `effects: true`。
+- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。
+- 点按检测不知道被移动过的角：仍按对象没有着色器时的样子判断。
+
+## 帧与 Host
+
+这一节写给实现 Host 的人。抓到的帧要么同时有 `shaders`、`shaderUses` 和 `shaderRows`，要么一个都没有；有着色器读取时间时还有 `time`。
+
+- `shaders[i]` 是 `SharedShader2D`：`text(target, part)` 给出 `glsl`、`wgsl` 或 `msl` 的程序，`report(host, finding)` 接收拒绝，`compiled(host)` 接收成功。
+- `shaderUses[u]` 是一个着色器加上它各张额外贴图所在的页。带 `encoding: 'data'` 的页不解码。
+- 一次绘制有 `shader: { use, row, local }`：`row` 是它在 `shaderRows` 里的第一个向量，`local` 把帧里的一个单位换算到设了材质的节点。
+- 一个效果有 `shaders`：按顺序排列的滤镜，每个另有自己的 `padding`。
+
+不认识这些字段的 Host 按没有它们来绘制。认识的 Host 实现 `prepareShaders2D(shaders)`，并且在程序还没编好、或已被拒绝时，按普通画法绘制对象。

@@ -507,6 +507,7 @@
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | 帧不支持 `profile metadata`。 |
 | `FRAME_REENTRANT` | 在捕获一帧的过程中又请求了一帧。请在帧循环中绘制，不要在捕获的回调里绘制。 |
 | `FRAME_RENDER_FAILED` | Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。 |
+| `FRAME_SHADER_BUDGET` | 这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。 |
 | `FRAME_STAGE_INVALID` | 帧是从 Engine 的舞台捕获的，而这不是一个舞台。 |
 | `FRAME_TRANSFORM_INVALID` | 某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。 |
 
@@ -930,6 +931,15 @@
 | --- | --- |
 | `SEQ_PLAYER_DISPOSED` | 序列播放器已销毁，不再接受任何操作。 |
 | `SEQ_PLAYER_INVALID` | 交给序列播放器的内容无效。 |
+
+### SHADER2D
+
+| 错误码 | 含义 |
+| --- | --- |
+| `SHADER2D_COMPILE_FAILED` | 自定义 2D 着色器的源码有错，或者设备编译不了。用到它的对象会按没有着色器的样子画。文件、行、列和改法见 cause，全部问题见 shader.messages。 |
+| `SHADER2D_INPUT_INVALID` | 给自定义 2D 着色器的内容无效：createShader2D 的某个字段、某张贴图，或者材质、滤镜的某个选项。是哪一项、规则是什么，见 cause。 |
+| `SHADER2D_PARAMETER_INVALID` | 自定义 2D 着色器的参数名没有声明过，或者值的类型不对。float 给一个数；vec2、vec3、vec4 给同样个数的数组；color 给 0xRRGGBB。是哪一个见 cause。 |
+| `SHADER2D_UNSUPPORTED` | 这个渲染器或这个位置不能运行自定义 2D 着色器，或者不能运行这一种：例如静态层不接受读取时间或屏幕的着色器。具体不支持什么见 cause。 |
 
 ### SHARED_MATERIAL
 

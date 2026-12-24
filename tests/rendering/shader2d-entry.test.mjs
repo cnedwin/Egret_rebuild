@@ -1,5 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// The public entry of custom 2D shaders: what it checks, when, and what of it a game loads.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createEngine, createImageData2D, Sprite } from '@egret/engine';
 import {
   compileShader2D,
@@ -126,4 +131,50 @@ test('a Host is asked to compile, and a Host without custom shaders is refused',
   assert.match(asked[0].text('wgsl').text, /s2d_fragment/);
   assert.equal(asked[0].text('msl') === undefined, false, 'compileShader2D loaded the Metal printer before');
   assert.equal(asked[0].text('glsl', 'vertex'), undefined);
+});
+
+/** The files a module loads at once, through its static imports in the engine. */
+function loadedWith(entry) {
+  const seen = new Set(),
+    pending = [entry];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const [, target] of readFileSync(file, 'utf8').matchAll(
+      /^(?:import|export)\b[^;]*?from\s*["'](\.[^"']+)["']/gm
+    ))
+      pending.push(path.resolve(path.dirname(file), target));
+  }
+  return [...seen].map(file => path.relative(engineRoot, file).split(path.sep).join('/'));
+}
+const engineRoot = fileURLToPath(new URL('../../packages/engine', import.meta.url));
+test('a game without custom shaders loads nothing of them, and one with loads the translator only for a source', () => {
+  const { exports } = JSON.parse(readFileSync(path.join(engineRoot, 'package.json'), 'utf8'));
+  let entries = 0;
+  for (const [name, { import: file }] of Object.entries(exports)) {
+    if (typeof file !== 'string' || name === './shader2d') continue;
+    entries++;
+    assert.deepEqual(
+      loadedWith(path.join(engineRoot, file)).filter(one => one.includes('shader2d')),
+      [],
+      name
+    );
+  }
+  assert.ok(entries > 40);
+  const loaded = loadedWith(path.join(engineRoot, exports['./shader2d'].import));
+  assert.ok(loaded.includes('dist/web/shader2d/shaderMaterial2D.js'));
+  for (const lazy of [
+    'shaderCompiler',
+    'shaderCompiler2D',
+    'shaderGlsl2D',
+    'shaderWgsl2D',
+    'shaderMsl2D',
+    'shaderDiagnosticText2D'
+  ])
+    assert.equal(
+      loaded.some(file => file.endsWith(`/${lazy}.js`)),
+      false,
+      lazy
+    );
 });

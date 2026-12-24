@@ -564,7 +564,8 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       SharedMaterial2D:['SharedMaterialInput2D','SharedMaterial2D'],
       SharedGeometry2D:['SharedFloatArray2D','SharedIndexArray2D','SharedGeometryInput2D','SharedGeometry2D'],
       TextureViewRegion2D:['TextureViewRegionInput2D','TextureViewRegion2D'],
-      SharedRenderFrame2D:['SharedFrameProfile2D','SharedOutputAlpha2D','SharedBlendSpace2D','SharedFrameOptions2D','SharedPage2D','SharedRegion2D','SharedDrawState2D','SharedRectangleCommand2D','SharedImageCommand2D','SharedMeshCommand2D','SharedBarrierCommand2D','SharedEffect2D','SharedGlow2D','SharedRenderCommand2D','SharedRenderFrame2D','SharedRenderHostAdapter'],
+      SharedRenderFrame2D:['SharedFrameProfile2D','SharedOutputAlpha2D','SharedBlendSpace2D','SharedFrameOptions2D','SharedPage2D','SharedRegion2D','SharedDrawState2D','SharedRectangleCommand2D','SharedImageCommand2D','SharedMeshCommand2D','SharedBarrierCommand2D','SharedEffect2D','SharedGlow2D','SharedRenderCommand2D','SharedRenderFrame2D','SharedRenderHostAdapter',
+        'SharedShaderTarget2D','SharedShaderText2D','SharedShaderFinding2D','SharedShaderTexture2D','SharedShader2D','SharedShaderUse2D','SharedShaderCall2D','SharedShaderFilter2D'],
     };
     const append=(file,text)=>write(file,(existsSync(path.join(root,file))?readFileSync(path.join(root,file),'utf8'):'')+text);
     for(const [leaf,names]of Object.entries(sharedTypes)) {
@@ -586,10 +587,11 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
     write(fakeEngine,fakeOriginal.replace(allContracts,'export {'+exposedContractValues.join(',')+"} from '../../../packages/contracts/dist/index.js';\n"));
     append('packages/runtime/dist/Texture.js','export function createTextureView() {}\n');
     append('packages/runtime/dist/sharedFrameCapture.js','export function collectSharedFrameContent() {}\n');
+    append('packages/runtime/dist/displayShader.js','export function readShaderPicture2D() {}\nexport function recordShaderChange() {}\nexport function registerShaderPort2D() {}\n');
     write('packages/runtime/dist/sharedFrameCapture.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/sharedFrameCapture.d.ts')));
     write('packages/runtime/dist/Mesh2D.d.ts',readFileSync(path.join(repository,'packages/runtime/dist/Mesh2D.d.ts')));
     for(const relative of ['src/index.ts','dist/index.d.ts','dist/index.js']) {
-      append('packages/runtime/'+relative,"export {createTextureView} from './Texture.js';\nexport {collectSharedFrameContent} from './sharedFrameCapture.js';\n"+(!relative.endsWith('.js')?"export type {CapturedSharedContent2D} from './sharedFrameCapture.js';\n":''));
+      append('packages/runtime/'+relative,"export {createTextureView} from './Texture.js';\nexport {collectSharedFrameContent} from './sharedFrameCapture.js';\nexport {readShaderPicture2D,recordShaderChange,registerShaderPort2D} from './displayShader.js';\n"+(!relative.endsWith('.js')?"export type {CapturedSharedContent2D} from './sharedFrameCapture.js';\n":''));
       append('packages/engine/'+relative,"export {createTextureView} from '@egret/runtime';\n");
     }
     append(fakeEngine,"export {createTextureView} from '../../../packages/runtime/dist/index.js';\n");
@@ -2231,6 +2233,24 @@ function fixture({ imported, missingCachedLayerTypes, missingCachedLayerEffectTy
       const name = 'packages/engine/' + file;
       effectFixtureGraph[name] = [...(effectFixtureGraph[name] ?? m15FixtureGraph[name]), ...add.map(target => ['static', target])];
     }
+    // The part custom shaders take of preparing and packing a frame reads the contracts alone.
+    for (const [file, count] of [
+      ['rendering/prepareSharedDraws2D.ts', 2],
+      ['dist/rendering/prepareSharedDraws2D.js', 1],
+      ['dist/rendering/prepareSharedDraws2D.d.ts', 2],
+      ['rendering/packSharedDraws2D.ts', 1],
+      ['dist/rendering/packSharedDraws2D.d.ts', 1],
+      ['rendering/sharedEffects2D.ts', 1],
+      ['dist/rendering/sharedEffects2D.d.ts', 1],
+    ]) {
+      const name = 'packages/engine/' + file;
+      // A file without a row here already has its other edges on disk.
+      effectFixtureGraph[name] = [...(effectFixtureGraph[name] ?? []),
+        ...Array.from({ length: count }, () => ['static', './sharedShading2D.js'])];
+    }
+    for (const file of ['rendering/sharedShading2D.ts', 'dist/rendering/sharedShading2D.d.ts'])
+      effectFixtureGraph['packages/engine/' + file] = [['static', '@egret/contracts']];
+    effectFixtureGraph['packages/engine/dist/rendering/sharedShading2D.js'] = [];
     for (const file of ['web/shared/sharedPageResidency2D.ts', 'dist/web/shared/sharedPageResidency2D.js',
       'dist/web/shared/sharedPageResidency2D.d.ts']) effectFixtureGraph['packages/engine/' + file] = [];
     Object.assign(effectFixtureGraph,{

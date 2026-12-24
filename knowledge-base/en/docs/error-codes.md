@@ -507,6 +507,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | The profile metadata is not supported by a frame. |
 | `FRAME_REENTRANT` | A frame was asked for while another was being captured. Draw from the frame loop, not from inside a callback of the capture. |
 | `FRAME_RENDER_FAILED` | The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids. |
+| `FRAME_SHADER_BUDGET` | The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter. |
 | `FRAME_STAGE_INVALID` | A frame is captured from the stage of an Engine, and this is not one. |
 | `FRAME_TRANSFORM_INVALID` | A display object is placed where its corners are not finite numbers. Check its x, y, scale and rotation, and those of its parents. |
 
@@ -930,6 +931,15 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | --- | --- |
 | `SEQ_PLAYER_DISPOSED` | A sequence player was disposed and takes nothing more. |
 | `SEQ_PLAYER_INVALID` | What was given to a sequence player is not valid. |
+
+### SHADER2D
+
+| Code | Meaning |
+| --- | --- |
+| `SHADER2D_COMPILE_FAILED` | A custom 2D shader has a mistake or the device cannot compile it. Objects that use it are drawn without it. The file, line and column and what to do are in cause, and all findings are in shader.messages. |
+| `SHADER2D_INPUT_INVALID` | What was given to a custom 2D shader is not valid: a field of createShader2D, a texture, or an option of a material or filter. Which one and the rule are in cause. |
+| `SHADER2D_PARAMETER_INVALID` | A parameter of a custom 2D shader got a name it does not declare, or a value of another type. Give a float a number, a vec2, vec3 or vec4 a list of as many numbers, and a color 0xRRGGBB. Which one is in cause. |
+| `SHADER2D_UNSUPPORTED` | This renderer or this place does not run custom 2D shaders, or not one of this kind: a static layer, for one, takes no shader that reads the time or the screen. What is not supported is in cause. |
 
 ### SHARED_MATERIAL
 
