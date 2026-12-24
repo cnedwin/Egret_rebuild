@@ -363,6 +363,36 @@ test('what is all but gone at the end of a fade leaves the ground as it is, and 
   }
 });
 
+test('a gradient, a picture and a group that are all but gone, or all but whole, do not stop the game',async()=>{
+  // What is left where a tenth is taken away ten times, and what is there after as many are added, among others.
+  const few = [2**-53,1.3877787807814457e-16,1e-17,1e-14], parts = [...few,...few.map(part=>1-part),.3], colors = [0,0x1d3532,0x808080,0xc03020,0xffffff];
+  const soft = (color,alpha,end)=>[{offset:0,color,alpha},{offset:1,color,alpha:end}], plain = i => [1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,parts[i],0];
+  for (const ground of colors) {
+    let step = 0;
+    const shapes = [];
+    await using view = await open(async scene=>{
+      const {game,egret} = scene, texture = await game.browser.loadTexture('assets/a.png'), group = new egret.DisplayObjectContainer();
+      shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+      colors.forEach((color,row)=>[
+        (graphics,part)=>graphics.beginRadialGradientFill(20,20+30*row,14,soft(color,part,0)).drawCircle(20,20+30*row,14).endFill(),
+        (graphics,part)=>graphics.beginLinearGradientFill(40,0,90,0,soft(color,part,.7)).drawRect(40,10+30*row,50,20).endFill(),
+        (graphics,part)=>graphics.beginFill(color,.5).drawRect(100,10+30*row,50,20).endFill()
+          .beginLinearGradientFill(105,0,145,0,soft(color^0xffff,part,1)).drawRect(105,12+30*row,40,16).endFill()
+      ].forEach(draw=>shapes.push({draw,made:shape(scene,()=>{})})));
+      const picture = new egret.Bitmap(texture);
+      group.addChild(picture);
+      group.addChild(shapes[1].made);
+      game.browser.stage.addChild(group);
+      shapes.push({draw(){[picture.alpha,group.renderEffect] = [parts[step],{colorMatrix:plain(step)}];},made:shape(scene,()=>{})});
+    });
+    // A shape that stays for a frame is made for the ground under it.
+    for (;step<parts.length;step++) {
+      for (const {draw,made} of shapes) draw(made.graphics.clear(),parts[step]);
+      for (let i=0;i<3;i++) view.frame();
+    }
+  }
+});
+
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
   const told = [], many = 4000, wide = 60;
   let dots;

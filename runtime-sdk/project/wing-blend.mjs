@@ -28,6 +28,8 @@ function shareOfLight(code, opacity) {
   return [share, Math.max(0, after(BRIGHT) - share * toLight(BRIGHT))];
 }
 const meanOf = ([red, green, blue]) => (red + green + blue) / 3;
+/** The opacity of a draw that covers `wanted` where its corners cover `all`. Where these cover nothing, no opacity shows them. */
+const opacityOfPart = (wanted, all) => all > 0 ? Math.min(1, wanted / all) : 0;
 /** The colour and the opacity with which one draw looks over a ground of these codes as a fill does in a page. */
 function overGround(codes, opacity, ground) {
   const under = ground.map(toLight), after = codes.map((code, i) => toLight(code * opacity + ground[i] * (1 - opacity)));
@@ -75,7 +77,7 @@ const isBare = ({blurRadius, colorMatrix, glow, maskRect}) => !(blurRadius > 0) 
 /** The opacity and the two tints with which a picture of this mean colour looks over a ground as one that is half there does in a page. */
 function fadedOver(codes, opacity, ground) {
   const under = ground.map(toLight), own = codes.map(toLight), after = codes.map((code, i) => toLight(code * opacity + ground[i] * (1 - opacity)));
-  const cover = Math.max(...own.map((light, i) => Math.abs(light - under[i]) < .001 ? opacity : (after[i] - under[i]) / (light - under[i])));
+  const cover = Math.max(0, ...own.map((light, i) => Math.abs(light - under[i]) < .001 ? opacity : (after[i] - under[i]) / (light - under[i])));
   const wanted = after.map((light, i) => within((light - (1 - cover) * under[i]) / cover));
   return {opacity:cover, light:wanted.map((light, i) => own[i] > light ? light / own[i] : 1),
     dark:wanted.map((light, i) => own[i] < light ? (light - own[i]) / (1 - own[i]) : 0)};
@@ -591,7 +593,7 @@ export function wingBlend(hasTints, erases = false) {
             geometries[geometryIndex] = mesh;
           }
           if (whole === undefined && most > 0 && (opacity * most < 1 || isSoft)) next = again(command, mesh, ground,
-            under => ({opacity:Math.min(1, opacityInLight(main, opacity * most, under ? meanOf(under) : level) / opacityInLight(main, most, level))}),
+            under => ({opacity:opacityOfPart(opacityInLight(main, opacity * most, under ? meanOf(under) : level), opacityInLight(main, most, level))}),
             (made, under, isEven) => isGradient ? undefined :
               partsFill(fillsOf(shape)?.map(part => ({...part, opacity:opacity * part.opacity})), under, isEven, shape));
         } else if (kind === 'mesh' && isFaded(frame.geometries[geometryIndex]) && isImageData2D(source)) {
