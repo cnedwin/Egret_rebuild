@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineModel, ModelPiece, type Vec3 } from './kit/model3d.ts';
 
+/** The ends of a scarf or a headband that fly behind its wearer (src/streamers.ts): their colours from knot to tip. */
+export const scarves:Partial<Record<string,readonly (readonly number[])[]>>={
+  sui:[[0xffb629,0xffd668,0xff741c],[0xb43721,0xe8602c,0xb43721]],
+  lin:[[0xffbe52,0xffe08c,0xffbe52],[0xef7822,0xffb04c]],
+  lu:[[0xb46a32,0xe2a45c],[0x874228,0xb46a32]],
+  cen:[[0xffbe52,0xffdc8c],[0xd5792c,0xf2a650]]
+};
+
 /** The same seated pose fits either cockpit. Measurements here are in millimetres from the cushion. */
 export function driverModel(id:string){
   return defineModel('driver-'+id, m=>{
@@ -167,7 +175,9 @@ export function driverModel(id:string){
     // Head-local coordinates start between the eyes. The chin projects ahead of the neck.
     // Interpolate the actual polygonal facial profile to set each inlay flush with the cheek.
     const start=m.partsOf().length;
-    let streamerStart = -1;
+    // The still ends of a scarf stand for the moving ones in Wing's model view. They turn about the knot, in metres.
+    const scarfEnds=new Set<string>();
+    let scarfKnot:Vec3|undefined;
     const jaw=broad ? 1.18 : id==='ge' ? 1.05 : id==='yan' ? .88 : id==='sui'||id==='xiu' ? .92 : 1;
     const face:Row[]=[[-194,37*jaw,40,120],[-171,94*jaw,97,106],
       [-100,176*jaw,159,86],[-43,209,192,69],[46,217,190,68],[116,203,175,66],[172,145,133,63],[195,0,0,60]];
@@ -290,6 +300,8 @@ export function driverModel(id:string){
         at(141,6,-81,33,12),at(197,27,-123,31,10),at(249,6,-159,0,0)],4);
       sweep('lower-streamer',shadow,vertical,[at(0,0,0,27,16),at(54,-51,-56,29,11),
         at(118,-61,-113,38,13),at(173,-139,-149,0,0)],4);
+      scarfEnds.add('upper-streamer').add('lower-streamer');
+      scarfKnot=[x,y,z];
     }
 
     if(id==='yan'){
@@ -399,7 +411,8 @@ export function driverModel(id:string){
       form('kerchief-knot',0xf7891b,6,[[-19,36,32,-148,193],[21,58,61,-147,207],[87,41,36,-129,180]]);
       // The tie faces the chase camera. It echoes the fork in Suilan's
       // racing pennant and stays attached to the knot above the left ear.
-      streamerStart=m.partsOf().length;
+      scarfEnds.add('silk-shadow').add('festival-knot').add('gold-rib').add('short-fork');
+      scarfKnot=[193,23,-146];
       sweep('silk-shadow',0xb43721,vertical,[[193,23,-146,21,18],[237,15,-205,43,15],
         [267,-24,-311,49,10],[247,-65,-402,37,8],[266,-121,-518,0,0]],5);
       sweep('festival-knot',0xffb629,vertical,[[195,28,-145,18,12],[244,19,-205,39,15],
@@ -413,9 +426,9 @@ export function driverModel(id:string){
     const head=new ModelPiece(m.partsOf().slice(start));
     const neck = id==='ge'?784:805;
     head.move(0,neck,0);
-    for (let i=start;i<m.partsOf().length;i++){
-      m.partsOf()[i].swivel=streamerStart>=0&&i>=streamerStart
-        ? {name:'kerchief',at:[.193,.828,-.146]}
+    for(const part of m.partsOf().slice(start)){
+      part.swivel=scarfKnot&&scarfEnds.has(part.name)
+        ? {name:'kerchief',at:[scarfKnot[0]*.001,(scarfKnot[1]+neck)*.001,scarfKnot[2]*.001]}
         : {name:'look',at:[0,(neck-147)*.001,.038]};
     }
     const all=m.all(),[x,y,z]=all.middle;

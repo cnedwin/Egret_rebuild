@@ -1,4 +1,4 @@
-import type { Play3DGame } from '@egret/3d';
+import type { Play3DGame, Sprite } from '@egret/3d';
 import type { WingContext, WingUiButton } from '@egret/wing/runtime';
 import {raceShowcase} from '../showcase.ts';
 import { session, recordLessons, saveRace, settleRace } from '../session.ts';
@@ -14,6 +14,7 @@ import { approachingLakeLip, automaticFinishDelay, finalLapApproach, selfDrive, 
 import { startCourseMusic } from '../course-music.ts';
 import { featuresFor } from '../course-features.ts';
 import { ensureItems } from '../items.ts';
+import { corner, forButtons, pinPause } from '../screen.ts';
 
 export function registerRoad(wing: WingContext<Play3DGame>) {
   let world:ReturnType<typeof createRaceWorld>;
@@ -29,8 +30,8 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   let skid:ReturnType<Play3DGame['sfx']['loop']>|undefined;
   let silkWind:ReturnType<Play3DGame['sfx']['loop']>|undefined;
   let remainder=0, cleared=false, fastFinish=false, braking=false;
-  let skipButton:WingUiButton|undefined;
-  let displayedRemaining=-1,learnedCount=0;
+  let skipButton:WingUiButton|undefined,aside:Sprite;
+  let displayedRemaining=-1,learnedCount=0,pinned=false;
   function updateFinishStatus(w:WingContext<Play3DGame>) {
     const remaining=session.race.cars.filter(c=>c.finishMs===null).length;
     if(skipButton && remaining!==displayedRemaining) {
@@ -47,7 +48,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
   function offerResults(w:WingContext<Play3DGame>) {
     if(skipButton || session.race.cars[0].finishMs===null)return;
     // Wide enough for "Resolving · 7 still racing", which replaces the words once pressed.
-    skipButton=w.ui.button(w.text('pressToSkip'),{x:760,y:376,role:'secondary',width:300,size:20},()=>requestResults(w));
+    skipButton=w.ui.button(w.text('pressToSkip'),{x:760,y:376,role:'secondary',width:300,size:20,layer:forButtons(aside)},()=>requestResults(w));
   }
   function openResults(game:Play3DGame,w:WingContext<Play3DGame>) {
     settleRace(w);cleanup();w.pause.items([]);game.timeScale=1;void w.scenes.goto('end');
@@ -78,8 +79,9 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
       tools=createItemWorld(game,w,session.course,session.data);
       ensureItems(r,session.course,session.data);
       contacts=createVehicleContactProvider(session.course,session.data);
-      controls=createControls(game,w);learnedCount=0;
+      controls=createControls(game,w);learnedCount=0;pinned=false;
       hud=createHud(game,w);
+      aside=corner(game,w,{x:'right'});
       game.app.renderer.postProcess.bloomIntensity=w.tune('lakeBloom',session.tuning.lakeBloom);
       const landing=predictLakeLanding(r.cars[0],session.course,session.data,r.items?.seats[0]?.pendingSpin,contacts.tyreRay);
       hud.draw(r,controls,0,true,landing);
@@ -116,6 +118,7 @@ export function registerRoad(wing: WingContext<Play3DGame>) {
     },
     update(dt,game,w) {
       if(cleared) return;
+      if(!pinned){pinned=true;hud.dressPause(pinPause(game));}
       if(w.pause.paused) {controls.reset();return;}
       const race=session.race, car=race.cars[0];
       const step=session.data.raceRules[0].fixedStepS;

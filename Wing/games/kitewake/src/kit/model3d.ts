@@ -90,7 +90,7 @@
 //   part shine with its own colour, as a lamp or a crystal.
 // - A model is one mesh for each finish: a part that moves of its own, as a turret that turns or a wheel that
 //   spins, is a kind of its own, added as a thing that follows its body.
-import type { Geometry3D, Material3D, Play3DGame, PlayThing3D } from '@egret/3d';
+import type { Geometry3D, Material3D, Play3DGame, PlayThing3D, SurfaceKind3D } from '@egret/3d';
 import {
   Attribute3D,
   Mesh3D,
@@ -99,6 +99,7 @@ import {
   createDirectionalLight3D,
   createGeometry3D,
   createStandardMaterial3D,
+  createSurfaceMaterial3D,
   createUnlitMaterial3D,
   setColor3D
 } from '@egret/3d';
@@ -142,6 +143,25 @@ export interface ModelOptions {
    * from above and is lost among the things on the ground, so a model lit from its top reads as standing in it.
    */
   readonly shade?: number;
+  /** What it is made of; plain colours unless given. */
+  readonly grain?: ModelGrain;
+}
+
+/**
+ * What a model is made of: a pattern the shader draws over its colours, on every part but metal and what glows. It
+ * lies in the model's own coordinates, so it rides, leans and jumps with a thing that moves. On a smooth part, as a
+ * lacquered one, half of it shows through a clear coat.
+ */
+export interface ModelGrain {
+  readonly surface: SurfaceKind3D;
+  /** How many of the pattern's units fit in one unit of the model. */
+  readonly scale: number;
+  /** How much it darkens and lightens the colours, 0 to 1. */
+  readonly strength: number;
+  /** How deep it looks under light, 0 to 1. */
+  readonly bump: number;
+  /** The way it runs: up the model, or from its front to its back as the planks of a hull do. `'y'` unless given. */
+  readonly along?: 'y' | 'z';
 }
 
 /**
@@ -1371,10 +1391,53 @@ function surfaceOf(part: PartData): Required<MaterialFinish> {
   return part.surface ?? MATERIALS[part.material];
 }
 
-/** The material of a mesh of parts of one kind: unlit for what glows, else as its material takes the light. */
-function materialOf(part: PartData): Material3D {
+const materials = new Map<string, Material3D>();
+/**
+ * The material of a mesh of parts of one kind. Parts that are made and finished alike share one material in every
+ * model, so that the renderer has fewer of them to change between.
+ */
+function materialOf(part: PartData, grain?: ModelGrain): Material3D {
+  const key = JSON.stringify(part.glow ? 'glow' : [surfaceOf(part), grain]);
+  let material = materials.get(key);
+  if (!material) materials.set(key, (material = createMaterial(part, grain)));
+  return material;
+}
+
+/** Unlit for what glows, else as its finish takes the light, with the grain of what it is made of. */
+function createMaterial(part: PartData, grain?: ModelGrain): Material3D {
   if (part.glow) return createUnlitMaterial3D({ vertexColors: true });
-  return createStandardMaterial3D({ vertexColors: true, ...surfaceOf(part) });
+  const finish = surfaceOf(part);
+  if (!grain || finish.metallic > 0.4) return createStandardMaterial3D({ vertexColors: true, ...finish });
+  const { surface, scale, strength, bump } = grain;
+  const coated = finish.roughness < 0.5;
+  const material = createSurfaceMaterial3D({
+    surface,
+    space: 'object',
+    scale,
+    strength: coated ? strength / 2 : strength,
+    bump: coated ? bump / 4 : bump,
+    vertexColors: true,
+    ...finish
+  });
+  if (coated) {
+    material.clearcoat = 1;
+    material.clearcoatRoughness = 0.14;
+  }
+  return material;
+}
+
+/** The arrays of a mesh turned to stand on its back, so that a pattern which runs upwards runs along the model. */
+function onEnd<T extends { positions: Float32Array; normals: Float32Array }>(data: T): T {
+  const turn = (from: Float32Array): Float32Array => {
+    const to = new Float32Array(from.length);
+    for (let i = 0; i < from.length; i += 3) {
+      to[i] = from[i]!;
+      to[i + 1] = from[i + 2]!;
+      to[i + 2] = -from[i + 1]!;
+    }
+    return to;
+  };
+  return { ...data, positions: turn(data.positions), normals: turn(data.normals) };
 }
 
 // ---- Painting from a model sheet ----
@@ -1879,6 +1942,7 @@ class ModelKind {
     // Snapshot each part from the finished mesh. The review sees the same normals as the game, and
     // keeping separate copies prevents the inspector from changing the live model.
     const inspected = new Map<PartData, { positions: Float32Array; colors: Float32Array; normals?: Float32Array }>();
+    const { grain } = this.#options;
     const meshes = [...groups.values()].map(group => {
       const data = arrays(group, group[0]!.glow ? UNSHADED : shading);
       let start = 0;
@@ -1892,8 +1956,8 @@ class ModelKind {
         start = end;
       }
       return {
-        geometry: createGeometry3D(data),
-        material: materialOf(group[0]!),
+        geometry: createGeometry3D(grain?.along === 'z' ? onEnd(data) : data),
+        material: materialOf(group[0]!, grain),
         parts: group,
         paintable: !group[0]!.glow && !group[0]!.held
       };
@@ -2017,6 +2081,7 @@ class ModelKind {
       const mesh = new Mesh3D(geometry, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      if (this.#options.grain?.along === 'z') mesh.setRotation(Math.PI / 2, 0, 0);
       const pivot = parts[0]?.swivel;
       if (!pivot) root.addChild(mesh);
       else {

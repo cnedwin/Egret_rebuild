@@ -3,6 +3,7 @@ import type { Play3DGame } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 
 import { DrivingSource, thumbSteer } from './touch-driving.ts';
+import { shiftOf } from './screen.ts';
 
 type Finger = { role:'turn'|'brake'|'gas'|'drift'|'item'|'look'; startX:number; x:number; side:number };
 
@@ -29,20 +30,21 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) 
   const learned={throttle:false,steer:false,brake:false,drift:false,item:false};
   let automatic = wing.save.get<boolean>('touch-auto',true);
   const options = {signal:abort.signal, capture:true};
+  /** A finger in the units of the design. The stage reaches past the design to every edge of the canvas. */
   function stagePoint(event: PointerEvent) {
-    const rect = game.canvas.getBoundingClientRect();
-    const scale = Math.min(rect.width/game.width, rect.height/game.height) || 1;
-    return {x:(event.clientX-rect.left-(rect.width-game.width*scale)/2)/scale,
-      y:(event.clientY-rect.top-(rect.height-game.height*scale)/2)/scale};
+    const rect = game.canvas.getBoundingClientRect(),{x,y,width,height}=game.screen;
+    return {x:x+(event.clientX-rect.left)/(rect.width||1)*width,y:y+(event.clientY-rect.top)/(rect.height||1)*height};
   }
   function down(event: PointerEvent) {
     if (wing.scenes.current !== 'road' || wing.pause.paused || !(event.target instanceof HTMLCanvasElement)) return;
     const {x,y} = stagePoint(event);
-    if (x<0 || x>960 || y<0 || y>540) return;
-    if(x>866&&y<84){
-      // Wing draws its pause icon at (917,34). Include an outer 64-unit finger target
+    // The keys stand in the corners of the screen: read the finger from the corner it is in, as on the design.
+    const near=shiftOf(game,{x:'right',y:'top'}),low=shiftOf(game,{x:'right',y:'bottom'});
+    const right=x-near.x,upper=y-near.y,lower=y-low.y;
+    if(right>866&&upper<84){
+      // The pause icon stands at (917,34) of that corner. Include an outer 64-unit finger target
       // around the native 48-unit button while leaving its ordinary click handling intact.
-      const dx=Math.abs(x-917),dy=Math.abs(y-34);
+      const dx=Math.abs(right-917),dy=Math.abs(upper-34);
       if(event.pointerType!=='mouse' && dx<=32 && dy<=32 && (dx>24 || dy>24)){
         reset();wing.pause.open();event.preventDefault();
       }
@@ -50,8 +52,8 @@ export function createControls(game: Play3DGame, wing: WingContext<Play3DGame>) 
     }
     if (event.pointerType === 'touch' || event.pointerType === 'pen') { touch = true; keyboardDriving = false; }
     source.touchDown();
-    const role = x>=706 && x<=866 && y<=75 ? 'look' : y>=405 && x>=835 ? 'brake' : y>=405 && x>=715 ? 'drift' :
-      y>=405 && x>=598 ? 'item' : !automatic && y>=405 && x>=483 ? 'gas' : 'turn';
+    const role = right>=706 && right<=866 && upper<=75 ? 'look' : lower>=405 && right>=835 ? 'brake' : lower>=405 && right>=715 ? 'drift' :
+      lower>=405 && right>=598 ? 'item' : !automatic && lower>=405 && right>=483 ? 'gas' : 'turn';
     if (role==='item') itemTap=true;
     fingers.set(event.pointerId,{role,startX:x,x,side:x<480 ? -1 : 1});
   }

@@ -23,6 +23,7 @@ export function crossingNote(g:Play3DGame) {
    },dispose(){blade.dispose();echo.dispose();}};
 }
 /** 墨色接地影由三圈顶点色渐退，边缘不描圆，人物脚下保留贴地的深色。 */
+// Black that thins out to the edge darkens the ice as a multiplied ink would, and every platform draws it.
 export function contactInk(g:Play3DGame,radius:number){
  const positions:number[]=[],colors:number[]=[],indices:number[]=[];
  for(let band=0;band<4;band++)for(let i=0;i<=28;i++){
