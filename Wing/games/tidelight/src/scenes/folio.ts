@@ -370,7 +370,7 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         select(plate) {
           sound(game,'tap');selected=plate.index;
           enter.text=w.text('openPlate',{n:selected+1});
-          if(inChart) {inChart=false;chart.point(-1);page.point(0);}
+          if(inChart) {inChart=false;chart.leave();page.point(0);}
         },
         refuse(plate) {
           const pool=poolOf(all[chapterAt(plate.index)]);
@@ -390,15 +390,16 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
       page.step=()=>{
         const pressed=(...keys:string[])=>game.keys.pressed(...keys);
         if(viewed>=0) {if(pressed('enter','space','pad:a','escape')) closePainting();return;}
-        const into=()=>{inChart=true;page.point(0,false);chart.point(selected);};
-        if(!inChart) {keyStep(into);return;}
+        const into=()=>{inChart=true;page.point(0,false);};
+        const leaf=Number(pressed('PageDown','pad:r2'))-Number(pressed('PageUp','pad:l2'));
+        if(leaf) {into();chart.leaf(leaf);return;}
+        if(!inChart) {keyStep(()=>{into();chart.enter();});return;}
         const dx=Number(pressed('right','pad:right'))-Number(pressed('left','pad:left'));
         const dy=Number(pressed('down','pad:down'))-Number(pressed('up','pad:up'));
-        if(pressed('Tab','pad:r1','pad:l1')) {inChart=false;chart.point(-1);page.point(pressed('pad:l1') || game.keys.down('shift') ? page.choices.length-1 : 0);}
+        if(pressed('Tab','pad:r1','pad:l1')) {inChart=false;chart.leave();page.point(pressed('pad:l1') || game.keys.down('shift') ? page.choices.length-1 : 0);}
         else if(dx || dy) {
-          const next=chart.beside(dx,dy);
           sound(game,'tap',.83);
-          if(next<0) {inChart=false;chart.point(-1);page.point(0);} else chart.point(next);
+          if(!chart.move(dx,dy)) {inChart=false;chart.leave();page.point(0);}
         } else if(pressed('enter','space','pad:a')) chart.press();
       };
       animate=dt=>{

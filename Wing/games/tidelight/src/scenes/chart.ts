@@ -37,6 +37,8 @@ export interface ChartWork {
 }
 /** One row of the list: the heading of a chapter, or one strip of its painting. */
 interface Strip {readonly chapter:number;readonly row:number}
+/** Where the arrow keys can stand, in reading order: on the button that shows a finished painting, and on every plate. */
+interface Stop {readonly strip:number;readonly chapter:number;readonly col:number;readonly plate?:ChartPlate}
 type Look=(g:Graphics,width:number,height:number)=>void;
 
 const made=new WeakMap<PlayGame,SkinUi>();
@@ -86,10 +88,16 @@ function fitLine(label:SkinLabel,text:string,size:number,room:number) {
  */
 export function createChart(game:PlayGame,wing:WingContext,layer:Sprite,chapters:readonly ChartChapter[],work:ChartWork) {
   const ui=bayUi(game,wing);
-  let selected=work.selected,cursor=-1,chapter=0,bound=-1;
+  let selected=work.selected,chapter=0,bound=-1;
+  // Where the arrow keys stand, and the column they keep as they go up and down.
+  let cursor:Stop|undefined,lane=0;
   const strips:Strip[]=chapters.flatMap((ch,at)=>[{chapter:at,row:-1},...Array.from({length:ch.rows},(_,row)=>({chapter:at,row}))]);
-  const order=chapters.flatMap((ch,at)=>ch.plates.map(({plate,row,col})=>({plate,col,strip:strips.findIndex(s=>s.chapter===at && s.row===row)})));
-  const placeOf=(index:number)=>order.find(one=>one.plate.index===index);
+  const stops:Stop[]=strips.flatMap(({chapter:at,row},strip)=>{
+    const ch=chapters[at];
+    if(row<0)return ch.whole ? [{strip,chapter:at,col:ch.cols-1}] : [];
+    return ch.plates.filter(one=>one.row===row).sort((a,b)=>a.col-b.col).map(({col,plate})=>({strip,chapter:at,col,plate}));
+  });
+  const placeOf=(index:number)=>stops.find(one=>one.plate?.index===index);
 
   /** What a reader names and a finger presses in a part: what is painted in a skin is only its face. */
   function target(root:SkinBox,run:()=>void) {
@@ -153,6 +161,8 @@ export function createChart(game:PlayGame,wing:WingContext,layer:Sprite,chapters
       g.lineStyle(1.3,0xb9ecf6,.92).drawRoundRect(1,1,w-2,h-2,18).endFill();
     });
     const words=kit.label({in:view,centerX:0,centerY:0,bold:true,color:cream,maxLines:1});
+    const mark=kit.box({in:view,left:-1,right:-1,top:-1,bottom:-1});
+    face(kit,mark,(g,w,h)=>g.lineStyle(3.4,0xffffff).drawRoundRect(1.7,1.7,w-3.4,h-3.4,20).endFill());
     const read=target(view,()=>work.open((box as SkinRow<Strip>).item!.chapter));
     return {
       update(strip:Strip) {
@@ -162,6 +172,7 @@ export function createChart(game:PlayGame,wing:WingContext,layer:Sprite,chapters
         fitLine(name,ch.name,23,ch.whole?224:320);
         counts.text=counted(ch.counts,mist,15);
         view.place({visible:ch.whole});
+        mark.place({visible:!!cursor && !cursor.plate && cursor.chapter===strip.chapter});
         fitLine(words,work.view,17,90);
         read(work.view+' · '+ch.name);
       },
@@ -214,7 +225,7 @@ export function createChart(game:PlayGame,wing:WingContext,layer:Sprite,chapters
       shown=plate;
       if(!plate)return;
       ring.place({visible:plate.index===selected});
-      mark.place({visible:plate.index===cursor});
+      mark.place({visible:plate===cursor?.plate});
       if(!changed)return;
       parts.number.set({text:String(plate.index+1).padStart(2,'0'),color:plate.state==='locked'?0x93a9ca:cream});
       parts.lock.place({visible:plate.state==='locked'});
@@ -278,29 +289,45 @@ export function createChart(game:PlayGame,wing:WingContext,layer:Sprite,chapters
     list.scrollToItem(place.strip,seconds,'center');
     follow();
   }
+  /** Puts the white frame of the arrow keys on a stop and brings it into the middle of the window. */
+  function stand(stop:Stop) {
+    cursor=stop;
+    list.refresh();
+    bound=-1;
+    list.scrollToItem(stop.strip,game.reducedMotion?0:.18,'center');
+    follow();
+  }
   return {
-    root,ui,show,
-    get chapter() {return chapter;},
-    get cursor() {return cursor;},
-    /** Marks a plate for the arrow keys; -1 takes the mark away. */
-    point(index:number) {
-      cursor=index;
+    show,
+    /** The arrow keys come into the chart, at the plate that is selected. */
+    enter() {const stop=placeOf(selected);if(stop) {lane=stop.col;stand(stop);}},
+    leave() {cursor=undefined;list.refresh();},
+    /** One step of the arrow keys. False when it leads out of the chart, below the last row. */
+    move(dx:number,dy:number):boolean {
+      const here=cursor;
+      if(!here)return false;
+      if(dx) {
+        const stop=stops[stops.indexOf(here)+dx] ?? here;
+        lane=stop.col;stand(stop);
+        return true;
+      }
+      const rest=stops.filter(one=>dy>0?one.strip>here.strip:one.strip<here.strip);
+      if(!rest.length)return dy<0;
+      const strip=(dy>0?rest[0]:rest[rest.length-1]).strip,row=rest.filter(one=>one.strip===strip);
+      stand(row.find(one=>one.col===lane) ?? row[row.length-1]);
+      return true;
+    },
+    /** The chapter before or after, at the first place in it. */
+    leaf(by:number) {
+      const at=Math.max(0,Math.min(chapters.length-1,(cursor?.chapter ?? chapter)+by));
+      cursor=stops.find(one=>one.chapter===at);lane=0;
       list.refresh();
-      if(index>=0)show(index,game.reducedMotion?0:.18);
+      turnTo(at);
     },
-    /** The plate beside, above or below the one that is marked. None below the last row. */
-    beside(dx:number,dy:number):number {
-      const at=order.findIndex(one=>one.plate.index===cursor),here=order[at];
-      if(!here)return -1;
-      if(dx)return order[at+dx]?.plate.index ?? cursor;
-      const row=order.filter(one=>dy>0?one.strip>here.strip:one.strip<here.strip);
-      if(!row.length)return dy>0?-1:cursor;
-      const next=dy>0?row[0].strip:row[row.length-1].strip;
-      const beside=row.filter(one=>one.strip===next);
-      return (beside.find(one=>one.col===here.col) ?? beside[beside.length-1]).plate.index;
+    press() {
+      if(cursor?.plate)choose(cursor.plate);
+      else if(cursor)work.open(cursor.chapter);
     },
-    press() {const place=placeOf(cursor);if(place)choose(place.plate);},
-    turnTo,
     /** Gives the chart its place in the window. */
     lay(x:number,y:number,width:number,height:number) {
       root.place({x,y,width,height});
