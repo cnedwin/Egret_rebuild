@@ -8,6 +8,14 @@
     {
       "path": "guide/cards/changes/changed-in-7-5.txt",
       "originRole": "First-party offline guide to the Engine 7.5 release: screens from a design, text, pictures and effects. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/devices/engine-750-windows-rtx5090-20261224.json",
+      "originRole": "First-party record of the Engine 7.5.0 browser checks on a Windows PC. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/devices/engine-750-maleoon-20261224.json",
+      "originRole": "First-party record of the Engine 7.5.0 browser checks on a Maleoon 910 phone. Independently authored with AI assistance under Apache-2.0."
     }
   ],
   "documents": []

@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-24",
+  "device": {
+    "os": "Windows 11",
+    "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+    "display": "built-in panel at 240 Hz",
+    "browser": "Edge 159.0.4402.78",
+    "node": "26.7.0",
+    "playwright": "1.65.0"
+  },
+  "scope": "The browser checks of the Engine 7.5.0 work on a Windows PC, read from the reports of the machine that ran them. The commits are heads of pull request 943, which main holds as 29e20bc6b2e31c84cf0a5d5981e8104ba55f3141.",
+  "runs": [
+    {
+      "commit": "1eeb395b783db28a8411bf2e79ab73d6090c6261",
+      "check": "tools/browser-verify.mjs --suite shared-webgpu",
+      "result": "PASS",
+      "seconds": 145,
+      "cases": 30,
+      "points": 321,
+      "controls": 11,
+      "adapter": "nvidia / blackwell"
+    },
+    {
+      "commit": "1eeb395b783db28a8411bf2e79ab73d6090c6261",
+      "check": "tools/browser-verify.mjs --suite shared-webgl2",
+      "result": "PASS",
+      "seconds": 134,
+      "cases": 30,
+      "points": 321,
+      "channels": 1236,
+      "bleeds": 104,
+      "controls": 11,
+      "renderer": "ANGLE, Direct3D 11"
+    },
+    {
+      "commit": "1eeb395b783db28a8411bf2e79ab73d6090c6261",
+      "check": "tools/browser-verify.mjs --suite shader-variants",
+      "result": "PASS",
+      "seconds": 27,
+      "webgpuModules": 199,
+      "webgpuPipelines": 287,
+      "webgl2Programs": 164,
+      "lintFindings": 0
+    },
+    {
+      "commit": "1eeb395b783db28a8411bf2e79ab73d6090c6261",
+      "check": "examples/play/verify-png-kinds.mjs",
+      "result": "PASS",
+      "backends": [
+        "webgl2",
+        "webgpu"
+      ],
+      "kinds": 22,
+      "largestDifferenceOf255": 2
+    },
+    {
+      "commit": "f7c5471e9273b160e6ec69ded4fa64034a270159",
+      "check": "examples/play/verify-shapes-and-effects.mjs hardware",
+      "result": "PASS",
+      "backends": [
+        "webgl2",
+        "webgpu"
+      ],
+      "gradientGapOf255": {
+        "turnedBox": 2.5,
+        "boxSmallerThanItsShape": 2,
+        "fadingRing": 2.5,
+        "steepStops": 2.4
+      },
+      "circleEdgePixels": {
+        "radius150": [
+          -0.28,
+          0.02
+        ],
+        "radius80": [
+          -0.28,
+          0.06
+        ],
+        "radius96": [
+          -0.28,
+          0
+        ]
+      },
+      "effectGroups": {
+        "drawn": 32,
+        "gapOf255": 0,
+        "thirtyThird": "FRAME_EFFECT_BUDGET, the frame before stays, the game goes on and recovers"
+      },
+      "clip": {
+        "triangles": 24000,
+        "pointsChecked": 115150,
+        "wrong": 0
+      },
+      "tooManyTriangles": "FRAME_BUDGET_EXCEEDED, the frame before stays, the game goes on and recovers",
+      "backendsApartOf255": {
+        "gradientsAndCircles": 1,
+        "otherSixPictures": 0
+      }
+    },
+    {
+      "commit": "f7c5471e9273b160e6ec69ded4fa64034a270159",
+      "check": "tests/web/play-frame-rate-browser.mjs hardware",
+      "result": "PASS",
+      "checks": 24,
+      "framesASecond": {
+        "unlimited": 240,
+        "limit60": 60,
+        "limit30": 30,
+        "limitTakenOff": 240,
+        "startedAgainAt30": 30
+      },
+      "play3dAttachedASecond": 30
+    },
+    {
+      "commit": "637bdffce2f2e66b23b0e6960ad2a6183e9d8321",
+      "check": "examples/play/verify-orientation.mjs hardware",
+      "result": "PASS",
+      "backends": [
+        "webgl2",
+        "webgpu"
+      ],
+      "checksEach": 26,
+      "note": "The phone is Chromium's emulation. It stands for no real phone."
+    }
+  ],
+  "windowDrag": {
+    "commit": "637bdffce2f2e66b23b0e6960ad2a6183e9d8321",
+    "method": "A real Edge window narrowed from 1278 to 498 page pixels and widened again in about 120 steps, at a display scale of 1.5. Landscape and portrait games, fit expand and contain, both backends: eight runs of about 240 to 280 pictures each.",
+    "flashes": 0,
+    "pageErrors": 0,
+    "largestCentreDifferencePixels": 0.01,
+    "oneStepBehind": "11 single pictures of the eight runs had the canvas one step of the window behind, and the next picture had it right.",
+    "uncoveredEdge": "With fit expand, a line one screen pixel wide of the page's own colour shows at some window sizes, at rest as well. 4428c36e3177d609abd6013e46b5c3351fd6479c, main before this work, has the same lines at the same sizes. With contain there is none."
+  },
+  "notCovered": [
+    "Panels of 120, 144 and 165 Hz",
+    "32 groups of blur or shadow, and their cost",
+    "A device pixel ratio other than 1 in the pictures of shapes and effects"
+  ]
+}
