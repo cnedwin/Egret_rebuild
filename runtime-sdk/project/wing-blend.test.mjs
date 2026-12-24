@@ -289,10 +289,10 @@ test('a shape and the line around it are two draws each, one over the other, and
 
 test('a shape of many colours that stays as it is looks as in a page, each colour over what is under it',async()=>{
   // A dial: its shadow, its ring, its face, a pale part of the face, and two marks.
-  const draws = [[0x4b3a32,.14,6,80],[0xf2b441,1,0,80],[0xfff8ea,1,0,60],[0x8fd3e8,.28,0,40],[0xffffff,.55,-70,8],[0x5b8db8,.55,20,12]], ground = 0xdcefe6;
-  let made;
+  const draws = [[0x4b3a32,.14,6,80],[0xf2b441,1,0,80],[0xfff8ea,1,0,60],[0x8fd3e8,.28,0,40],[0xffffff,.55,-70,8],[0x5b8db8,.55,20,12]];
+  let made, under, ground = 0xdcefe6;
   await using view = await open(scene=>{
-    shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+    under = shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
     made = shape(scene,graphics=>{for (const [color,opacity,down,radius] of draws) graphics.beginFill(color,opacity).drawCircle(160,100+down,radius).endFill();});
   });
   const page = (x,y,alpha)=>draws.reduce((under,[color,opacity,down,radius])=>
@@ -306,11 +306,44 @@ test('a shape of many colours that stays as it is looks as in a page, each colou
   assert.deepEqual(blendsOf(frame),['normal','normal']);
   assert.ok(apart(frame)<3,String(apart(frame)));
   assert.equal(mesh(view.frame()),mesh(frame));
+  // Where the ground changes little by little it is right in each frame, and not only in every other one.
+  for (const [next,limit] of [[0xccdfd6,3],[0xbccfc6,3],[0xacbfb6,3]]) {
+    under.graphics.clear().beginFill(next).drawRect(0,0,320,200).endFill();
+    ground = next;
+    const found = apart(view.frame());
+    assert.ok(found<limit,[next.toString(16),found].join());
+    view.frame();
+  }
   for (const alpha of [.9,.8,.7]) {
     made.alpha = alpha;
     assert.notEqual(mesh(view.frame()),mesh(frame));
   }
   assert.ok(apart(view.frame(),.7)<3,String(apart(view.frame(),.7)));
+});
+
+test('a shape that has a gradient has its other fills over what is under each as well, and small ones beside each other too',async()=>{
+  const ground = 0x10182c, base = codes(ground).map(code=>255*code);
+  const look = async(draw,places,limit)=>{
+    await using view = await open(scene=>{
+      shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+      shape(scene,draw);
+    });
+    view.frame();
+    const frame = view.frame();
+    for (const [x,y,...fills] of places) {
+      const page = fills.reduce((under,[color,opacity])=>mixed(under,color,opacity),base), found = off(shownAt(frame,x,y),page);
+      assert.ok(found<limit,[x,y,found].join());
+    }
+  };
+  // A sky from one colour to another, a pale cloud half over it, a green box that is half there, and a line around it.
+  await look(graphics=>graphics.beginLinearGradientFill(20,0,20,100,[{offset:0,color:0x4060c0},{offset:1,color:0x4060c0}]).drawRect(20,0,120,100).endFill()
+    .beginLinearGradientFill(20,0,20,100,[{offset:0,color:0xe04020},{offset:1,color:0x2040e0}]).drawRect(200,0,100,100).endFill()
+    .beginFill(0xffffff,.3).drawRect(40,20,60,60).endFill().beginFill(0x00ff00,.5).drawRect(40,120,100,60).endFill().beginFill(0xff0000,.5).drawRect(40,120,100,6).endFill(),
+  [[70.3,50.1,[0x4060c0,1],[0xffffff,.3]],[90.3,150.1,[0x00ff00,.5]],[90.3,123.1,[0x00ff00,.5],[0xff0000,.5]]],4);
+  // A wall of small dots in one shape, two of them where it is looked at once.
+  const colors = [0xff8080,0x80ff80,0x8080ff], dots = Array.from({length:120},(_,i)=>[8+(i%40)*7.8,20+Math.floor(i/40)*12,colors[i%3]]);
+  await look(graphics=>{for (const [x,y,color] of dots) graphics.beginFill(color,.7).drawCircle(x,y,3.6).endFill();},
+    dots.map(([x,y,color])=>[x+.1,y+.2,[color,.7]]),4);
 });
 
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
