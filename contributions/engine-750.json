@@ -16,6 +16,26 @@
     {
       "path": "verification/devices/engine-750-maleoon-20261224.json",
       "originRole": "First-party record of the Engine 7.5.0 browser checks on a Maleoon 910 phone. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/devices/native-players-750-fold7-20261224.json",
+      "originRole": "First-party record of two games played from Android packages on a Galaxy Z Fold7 before the release. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/devices/native-players-750-iphone-20261224.json",
+      "originRole": "First-party record of two games played from iOS packages on an iPhone 15 Pro Max before the release. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/devices/native-players-750-macos-20261224.json",
+      "originRole": "First-party record of games run from desktop packages without a window on macOS before the release. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/devices/minigames-harmonyos-750-20261224.json",
+      "originRole": "First-party record of the mini-game packages in a simulated platform and of the HarmonyOS builds before the release. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "verification/migrate-150-package-20261224.json",
+      "originRole": "First-party record of the packed Egret Migrate 1.5.0 run on four Egret 5 games before the release. Independently authored with AI assistance under Apache-2.0."
     }
   ],
   "documents": []

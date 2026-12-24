@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "subject": "Two games in signed IPA packages of the public command line, played on an iPhone 15 Pro Max",
+  "date": "2026-12-24",
+  "devices": {
+    "phone": {
+      "model": "iPhone 15 Pro Max",
+      "system": "iOS 27.2.1",
+      "thermalState": "fair to serious (1 to 2) all the time, so the player held its limit of 30 frames a second; 60 frames a second were not measured"
+    },
+    "simulator": {
+      "model": "iPhone 18 Pro",
+      "system": "iOS 27.2",
+      "use": "screens at full size, going to the background and back, a pretended place, typing. No speed was taken from it."
+    },
+    "host": "macOS 27.2.1"
+  },
+  "commits": {
+    "tested": "3170f4184",
+    "repairs": [
+      "334640a62",
+      "5951a5357"
+    ],
+    "note": "The rounds below played the package of 3170f4184. After the repair 334640a62 both games were packed again and played once more on the phone, see afterTheRepair.",
+    "branch": "Commits of the release branch. The pull request joins them into one commit of main."
+  },
+  "engine": "7.5.0",
+  "how": "The packages came from `egret-wing mobile build ios <game> --format ipa`. A first run used them as they are. For the other runs the same command linked one test object that taps, swipes, types and counts frames, and a list of steps was put in the package before it was signed again on this machine. Nothing of it is in the repository.",
+  "packages": [
+    {
+      "game": "Night Lantern",
+      "orientation": "portrait",
+      "built": true,
+      "seconds": 55,
+      "bytes": 5038539,
+      "signature": "verified"
+    },
+    {
+      "game": "Wind Isle Postman",
+      "orientation": "landscape",
+      "built": true,
+      "seconds": 51,
+      "bytes": 6946149,
+      "signature": "verified"
+    }
+  ],
+  "storeCheck": "blocked for one reason, no app icon, as expected for these projects",
+  "pauses": {
+    "unit": "longest time between two frames, milliseconds",
+    "enterBattle": {
+      "runs": [
+        60,
+        83,
+        52,
+        46,
+        47
+      ],
+      "median": 52,
+      "secondsUntilPlayable": [
+        0.52,
+        0.48,
+        0.26,
+        0.3,
+        0.3
+      ]
+    },
+    "openRouteMap": {
+      "runs": [
+        383,
+        135,
+        133,
+        133
+      ],
+      "median": 134,
+      "secondsUntilPlayable": [
+        1.54,
+        1.25,
+        1.22,
+        1.25
+      ]
+    },
+    "backToHall": {
+      "runs": [
+        83,
+        62,
+        63
+      ],
+      "median": 63,
+      "secondsUntilPlayable": [
+        1.15,
+        1.15,
+        1.15
+      ]
+    },
+    "takeOff": {
+      "runs": [
+        584,
+        36,
+        37
+      ],
+      "median": 37,
+      "secondsUntilPlayable": [
+        2.43,
+        1.94,
+        1.94
+      ],
+      "firstInOtherSessions": [
+        634,
+        617
+      ]
+    },
+    "openPanels": "54 to 184, except the ones below",
+    "firstOpening": {
+      "weatherInstrument": 566,
+      "surveyTable": 296,
+      "stampPainter": 250,
+      "telegraphRoom": 233,
+      "shopWithManyPictures": 150
+    }
+  },
+  "frames": {
+    "wholeFlight": {
+      "frames": 1209,
+      "perSecond": 30.0,
+      "longestMs": 59,
+      "averageWorkMs": 9.6
+    },
+    "nineFlights": {
+      "perSecond": 30.0,
+      "longestMs": 61,
+      "averageWorkMs": 9.3
+    },
+    "dragRouteMap": {
+      "perSecond": 30.0,
+      "longestMs": 36,
+      "averageWorkMs": 10.5
+    },
+    "zoomRouteMap": {
+      "perSecond": 30.0,
+      "longestMs": 52
+    },
+    "wholeBattle": {
+      "seconds": 41.7,
+      "perSecond": 29.9,
+      "longestMs": 83,
+      "averageWorkMs": 10.4
+    }
+  },
+  "longPlay": [
+    {
+      "game": "Wind Isle Postman",
+      "what": "21 panels opened and closed, a minute of random taps, nine flights in a row",
+      "minutes": 7.3,
+      "errors": 0,
+      "memoryMB": {
+        "start": 221,
+        "beforeFlights": 264,
+        "flights": "287 to 291, no growth"
+      }
+    },
+    {
+      "game": "Night Lantern",
+      "what": "16 battles in a row",
+      "minutes": 6.7,
+      "errors": 0,
+      "memoryMB": {
+        "first": 209,
+        "last": 244,
+        "note": "about 2 to 3 for each battle, see problems"
+      }
+    },
+    {
+      "game": "Night Lantern",
+      "what": "24 panels opened and closed, a minute of random taps",
+      "errors": 0,
+      "memoryMB": "193 to 215",
+      "longestMs": 100
+    }
+  ],
+  "roomForPictures": {
+    "where": "simulator, in one session without a break",
+    "what": "Wind Isle Postman: fifteen panels, the thirty pieces of the archive, the sorting table, the route map and all twelve routes with their weather",
+    "roomLeftOf48MiB": {
+      "atTheStart": 17,
+      "afterPanels": 17,
+      "afterArchive": 17,
+      "afterSortingAndMap": 17,
+      "afterTwelveRoutes": 15,
+      "backInTheHall": 15
+    },
+    "errors": 0
+  },
+  "afterTheRepair": {
+    "commit": "334640a62",
+    "nightLantern": {
+      "on": "iPhone 15 Pro Max",
+      "what": "map, a whole battle, results with the photograph released by the two added lines",
+      "errors": 0,
+      "battle": {
+        "seconds": 65.0,
+        "perSecond": 30.0,
+        "longestMs": 83
+      },
+      "memoryMB": "198 to 217"
+    },
+    "windIsle": {
+      "on": "iPhone 15 Pro Max",
+      "what": "21 panels opened and closed, a minute of random taps, then twelve flights in a row",
+      "minutes": 9.2,
+      "errors": 0,
+      "flights": {
+        "perSecond": 30.0,
+        "longestMs": 60,
+        "averageWorkMs": 9.3
+      },
+      "longestMs": {
+        "randomTaps": 368,
+        "firstTakeOff": 600
+      },
+      "memoryMB": {
+        "panels": 218,
+        "afterRandomTaps": 273,
+        "flights": "298 to 300, no growth"
+      }
+    }
+  },
+  "postcard": {
+    "secondsFromTapToPhotograph": "about 2.6 on the first opening, 1.9 to 2.0 for each new line",
+    "framesMeanwhile": "30 a second, longest 46 ms, no flicker",
+    "abuse": "four quick taps, closed at once and opened again, closed half-way: no fault the player sees",
+    "background": "in the simulator the photograph is there after a return; it takes 0.3 s there, so a return in the middle of one was not met"
+  },
+  "text": {
+    "before": "A notice of forty long lines stopped with `Native text atlas page budget reached`, on the phone and in the simulator. Its page was blank, and when the panel opened with it, every word of the panel was missing.",
+    "cause": "Each line of formatted text wider than a page of the atlas, 511 units at the density of the phone, took one of sixteen pages.",
+    "after": "All forty lines, eighty with their breaks, are on the phone from the first to the last, with no error. The longest letters of the game are whole as well."
+  },
+  "input": {
+    "name": "eight characters at most, blanks taken out as the game does, in the field of the system as well as in the game",
+    "password": "dots while typing and after it, shown only with the box of the game ticked",
+    "buttons": "in the language of the system: Chinese on the phone, Cancel and Done in the simulator in English"
+  },
+  "background": "simulator only: home, a panel, route map, battle, flight, results, postcard, and in the middle of typing. Each goes on; battle and flight wait in their pause.",
+  "otherItems": {
+    "guideRing": "bright ring and dark surroundings as in a page",
+    "archive": "all 30 pieces opened, no fault",
+    "sorting": "a whole round on the phone and in the simulator",
+    "sensors": "direction and acceleration are real readings on the phone",
+    "vibration": "the switch of the game goes off and on and calls the phone without an error; nobody felt it",
+    "place": "only a pretended place, in the simulator",
+    "language": "English and back at once",
+    "keepAwake": "only in the simulator, with 78c8534a0: the idle timer of the system is off while the game asks for a lit screen, on in the background, off again on the return, and on when the game lets go"
+  },
+  "problems": [
+    {
+      "what": "Night Lantern keeps the photograph of each results page. A package has room for 48 MiB of pictures. In one session of thirty battles in the simulator the photograph was missing from the 19th battle on, and its usual picture stood there. With the room filled on purpose, the background of the map did not load either.",
+      "where": "the code of the game, not of this repository",
+      "checked": "With two added lines that release the photograph when its panel closes, all thirty battles had their photograph, in the simulator and on the phone, where the memory stayed at 208 to 214 MB.",
+      "severity": "medium, in long sessions"
+    },
+    {
+      "what": "The first opening of the weather instrument stops for 0.57 s, the survey table 0.30 s",
+      "where": "vector drawing without a compiler of scripts",
+      "severity": "low"
+    },
+    {
+      "what": "A name of five characters and the rank wrap to two lines in the hall of Wind Isle Postman, 0.3 of a pixel too wide for its box with the font of the iPhone",
+      "where": "layout of the game",
+      "severity": "low"
+    },
+    {
+      "what": "The log has an error each time a postcard is made, since a package makes no file of a photograph. The game goes on.",
+      "where": "known limit",
+      "severity": "none for players"
+    }
+  ],
+  "notSeen": [
+    "60 frames a second, as the phone was warm",
+    "return from the background on the phone: iOS ends this app there",
+    "whether the vibration can be felt",
+    "Safari on the iPhone",
+    "turning the phone"
+  ]
+}

@@ -1,0 +1,494 @@
+{
+  "schema": 1,
+  "line": "HarmonyOS builds and mini-game packages",
+  "date": "2026-12-24",
+  "devices": {
+    "phone": "none; no phone was used in this line",
+    "browser": "Microsoft Edge 159.0.4402.72, headless, on macOS 27.2.1, with a stand-in of the objects wx and tt that gives a game only the names of those platforms",
+    "harmonyos": "DevEco Studio 26.0.1, HarmonyOS SDK 26.0.1.130, command line tools without a network; no HarmonyOS device",
+    "node": "24.22.3"
+  },
+  "commits": {
+    "reviewed": "b44eb6e77",
+    "repairs": [
+      "5749df941",
+      "1462fc0d5",
+      "5cd965a04",
+      "b1f12ce3e",
+      "14ae64d63"
+    ],
+    "note": "Commits of the release branch. The pull request joins them into one commit of main."
+  },
+  "load": "The machine ran many other checks at the same time (load average up to 950). Frame rates are lower bounds and no measurements of speed.",
+  "harmonyos": {
+    "hap": [
+      {
+        "game": "Night Lantern",
+        "built": true,
+        "bytes": 10991743
+      },
+      {
+        "game": "Wind Isle Postman",
+        "built": true,
+        "bytes": 13348269,
+        "told": "two addresses that are not https or wss"
+      }
+    ],
+    "scriptTests": "65 of 65 passed",
+    "rustTests": "182 of 182 passed, one warning of an unused import",
+    "playedInTheStandInOfTheHost": [
+      "panels",
+      "settings and a new name of at most eight characters",
+      "password dots, and no password in what is saved",
+      "a fight",
+      "the sorting desk",
+      "folding, unfolding and split screen",
+      "background and return",
+      "a lost graphics device"
+    ],
+    "randomTaps": [
+      {
+        "game": "Night Lantern",
+        "taps": 1500,
+        "frames": 15609,
+        "problems": 0,
+        "largestBatchOfAtlasesMiB": 30.2
+      },
+      {
+        "game": "Wind Isle Postman",
+        "taps": 1500,
+        "frames": 15027,
+        "problems": 0,
+        "largestBatchOfAtlasesMiB": 64.0,
+        "limitMiB": 64,
+        "timesItDidNotFit": 0
+      }
+    ],
+    "note": "The packages were built before the five repairs, which change mini games only."
+  },
+  "miniGames": {
+    "packages": {
+      "Night Lantern, wechat": {
+        "archiveBytes": 5935389,
+        "allBytes": 7916358,
+        "mainPackageBytes": 2282621,
+        "limits": "main package 4 MiB; all 30 MiB",
+        "withinLimits": true,
+        "wingSandbox": "passed, no error, no warning",
+        "stillToDo": [
+          "APP_ID"
+        ]
+      },
+      "Night Lantern, douyin": {
+        "archiveBytes": 5936091,
+        "allBytes": 7917317,
+        "mainPackageBytes": 2283580,
+        "limits": "main package 4 MiB; one part 20 MiB; all 20 MiB",
+        "withinLimits": true,
+        "wingSandbox": "passed, no error, no warning",
+        "stillToDo": [
+          "APP_ID"
+        ]
+      },
+      "Wind Isle Postman, wechat": {
+        "archiveBytes": 8245782,
+        "allBytes": 10974929,
+        "mainPackageBytes": 3274687,
+        "limits": "main package 4 MiB; all 30 MiB",
+        "withinLimits": true,
+        "wingSandbox": "passed, no error, no warning",
+        "stillToDo": [
+          "APP_ID"
+        ]
+      },
+      "Wind Isle Postman, douyin": {
+        "archiveBytes": 8246556,
+        "allBytes": 10976059,
+        "mainPackageBytes": 3275817,
+        "limits": "main package 4 MiB; one part 20 MiB; all 20 MiB",
+        "withinLimits": true,
+        "wingSandbox": "passed, no error, no warning",
+        "stillToDo": [
+          "APP_ID"
+        ]
+      }
+    },
+    "longPlay": [
+      {
+        "game": "Night Lantern",
+        "platform": "douyin",
+        "seconds": 356,
+        "panelsOpenedAndClosed": 20,
+        "randomTaps": 301,
+        "timesInTheBackground": 2,
+        "roundsPlayed": 1,
+        "heapMiBAfterCollection": [
+          {
+            "at": 15,
+            "heap": 38.7,
+            "texturesAlive": 60,
+            "framesPerSecond": 54.7
+          },
+          {
+            "at": 58,
+            "heap": 49,
+            "texturesAlive": 95,
+            "framesPerSecond": 55.3
+          },
+          {
+            "at": 118,
+            "heap": 63.8,
+            "texturesAlive": 138,
+            "framesPerSecond": 50
+          },
+          {
+            "at": 244,
+            "heap": 53.1,
+            "texturesAlive": 100,
+            "framesPerSecond": 59.1
+          },
+          {
+            "at": 356,
+            "heap": 55.1,
+            "texturesAlive": 125,
+            "framesPerSecond": 57
+          }
+        ],
+        "errors": 0
+      },
+      {
+        "game": "Night Lantern",
+        "platform": "wechat",
+        "seconds": 370,
+        "panelsOpenedAndClosed": 20,
+        "randomTaps": 295,
+        "timesInTheBackground": 2,
+        "roundsPlayed": 2,
+        "heapMiBAfterCollection": [
+          {
+            "at": 18,
+            "heap": 36.2,
+            "texturesAlive": 62,
+            "framesPerSecond": 53.8
+          },
+          {
+            "at": 59,
+            "heap": 50.5,
+            "texturesAlive": 97,
+            "framesPerSecond": 55
+          },
+          {
+            "at": 124,
+            "heap": 64.7,
+            "texturesAlive": 135,
+            "framesPerSecond": 49.6
+          },
+          {
+            "at": 262,
+            "heap": 55.7,
+            "texturesAlive": 136,
+            "framesPerSecond": 58.2
+          },
+          {
+            "at": 370,
+            "heap": 54.9,
+            "texturesAlive": 126,
+            "framesPerSecond": 56.8
+          }
+        ],
+        "errors": 0
+      },
+      {
+        "game": "Wind Isle Postman",
+        "platform": "wechat",
+        "seconds": 415,
+        "panelsOpenedAndClosed": 20,
+        "randomTaps": 145,
+        "timesInTheBackground": 3,
+        "roundsPlayed": 3,
+        "heapMiBAfterCollection": [
+          {
+            "at": 21,
+            "heap": 72.1,
+            "texturesAlive": 55,
+            "framesPerSecond": 43.2
+          },
+          {
+            "at": 74,
+            "heap": 111.5,
+            "texturesAlive": 135,
+            "framesPerSecond": 30.9
+          },
+          {
+            "at": 142,
+            "heap": 147,
+            "texturesAlive": 201,
+            "framesPerSecond": 29.3
+          },
+          {
+            "at": 225,
+            "heap": 139,
+            "texturesAlive": 245,
+            "framesPerSecond": 30.2
+          },
+          {
+            "at": 323,
+            "heap": 142.6,
+            "texturesAlive": 268,
+            "framesPerSecond": 35.5
+          },
+          {
+            "at": 415,
+            "heap": 148.8,
+            "texturesAlive": 259,
+            "framesPerSecond": 26.8
+          }
+        ],
+        "errors": 3,
+        "errorKind": "ImageData is not a constructor; canvas.toDataURL is not a function; both repaired after this run, see fixed"
+      },
+      {
+        "game": "Wind Isle Postman",
+        "platform": "douyin",
+        "seconds": 416,
+        "panelsOpenedAndClosed": 20,
+        "randomTaps": 145,
+        "timesInTheBackground": 3,
+        "roundsPlayed": 3,
+        "heapMiBAfterCollection": [
+          {
+            "at": 20,
+            "heap": 73.4,
+            "texturesAlive": 57,
+            "framesPerSecond": 40.4
+          },
+          {
+            "at": 74,
+            "heap": 107.9,
+            "texturesAlive": 139,
+            "framesPerSecond": 31.2
+          },
+          {
+            "at": 143,
+            "heap": 144.2,
+            "texturesAlive": 205,
+            "framesPerSecond": 29
+          },
+          {
+            "at": 231,
+            "heap": 134.8,
+            "texturesAlive": 251,
+            "framesPerSecond": 28.2
+          },
+          {
+            "at": 326,
+            "heap": 138.3,
+            "texturesAlive": 285,
+            "framesPerSecond": 35.2
+          },
+          {
+            "at": 416,
+            "heap": 145.3,
+            "texturesAlive": 262,
+            "framesPerSecond": 28.4
+          }
+        ],
+        "errors": 3,
+        "errorKind": "ImageData is not a constructor; canvas.toDataURL is not a function; both repaired after this run, see fixed"
+      }
+    ],
+    "friendsRanking": [
+      {
+        "platform": "douyin",
+        "openDataContextInPackage": true,
+        "drawsIn30FramesAtHome": 0,
+        "whileOpen": 31,
+        "afterClosing": 0,
+        "afterTheBackground": 31,
+        "heapMiBBeforeAndAfterTenOpenings": [
+          37,
+          42.3
+        ],
+        "errors": 0
+      },
+      {
+        "platform": "wechat",
+        "openDataContextInPackage": true,
+        "drawsIn30FramesAtHome": 0,
+        "whileOpen": 30,
+        "afterClosing": 0,
+        "afterTheBackground": 30,
+        "heapMiBBeforeAndAfterTenOpenings": [
+          37.2,
+          42.5
+        ],
+        "errors": 0
+      }
+    ],
+    "slowGpu": [
+      {
+        "package": "before 5749df941",
+        "frameHeldMs": 250,
+        "result": "WEBGL2_SYNC_TIMEOUT after 9 frames, the game stopped"
+      },
+      {
+        "package": "after",
+        "frameHeldMs": 250,
+        "result": "232 frames in 4 s, no error"
+      },
+      {
+        "package": "after",
+        "frameHeldMs": 800,
+        "result": "229 frames in 4 s, no error"
+      }
+    ],
+    "finalPackagePlayed": [
+      {
+        "game": "Wind Isle Postman",
+        "platform": "wechat",
+        "steps": "draw",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 74,
+        "pictures": 40,
+        "failedParts": [],
+        "errors": []
+      },
+      {
+        "game": "Wind Isle Postman",
+        "platform": "douyin",
+        "steps": "setting",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 116,
+        "pictures": 49,
+        "failedParts": [],
+        "errors": []
+      },
+      {
+        "game": "Wind Isle Postman",
+        "platform": "douyin",
+        "steps": "sort",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 119,
+        "pictures": 31,
+        "failedParts": 1,
+        "errors": [],
+        "note": "Only the last part, two fingers by the protocol of the browser, cannot run in the stand-in."
+      },
+      {
+        "game": "Wind Isle Postman",
+        "platform": "wechat",
+        "steps": "share",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 127,
+        "pictures": 0,
+        "failedParts": 7,
+        "errors": [
+          "thrown: TypeError: document.body.append is not a function"
+        ],
+        "note": "The steps wait for a picture that a web page lays over the canvas. A mini game shows none, so they cannot pass here. The panel was then tried by hand steps on the last package."
+      },
+      {
+        "game": "Wind Isle Postman",
+        "platform": "douyin",
+        "steps": "share",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 122,
+        "pictures": 0,
+        "failedParts": 7,
+        "errors": [
+          "thrown: TypeError: document.body.append is not a function"
+        ],
+        "note": "The steps wait for a picture that a web page lays over the canvas. A mini game shows none, so they cannot pass here. The panel was then tried by hand steps on the last package."
+      },
+      {
+        "game": "Night Lantern",
+        "platform": "wechat",
+        "steps": "first",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 23,
+        "pictures": 10,
+        "failedParts": [],
+        "errors": []
+      },
+      {
+        "game": "Night Lantern",
+        "platform": "douyin",
+        "steps": "first",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 23,
+        "pictures": 10,
+        "failedParts": [],
+        "errors": []
+      },
+      {
+        "game": "Night Lantern",
+        "platform": "wechat",
+        "steps": "settings",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 30,
+        "pictures": 13,
+        "failedParts": [],
+        "errors": []
+      },
+      {
+        "game": "Night Lantern",
+        "platform": "douyin",
+        "steps": "settings",
+        "package": "with all repairs but 14ae64d63",
+        "seconds": 30,
+        "pictures": 13,
+        "failedParts": [],
+        "errors": []
+      }
+    ],
+    "postcard": [
+      {
+        "platform": "wechat",
+        "package": "last",
+        "cardWithItsScene": true,
+        "share": "the game counted it and gave its gift; its own placeholder of a platform answers, no call of the platform is made",
+        "save": "refused with a message to the developer, the player sees nothing",
+        "errors": [
+          "rejection: Error: A mini-game opens no address and saves no file of a link. Save a picture with saveImageToPhotosAlbum of the platform."
+        ]
+      },
+      {
+        "platform": "douyin",
+        "package": "last",
+        "cardWithItsScene": true,
+        "share": "the game counted it and gave its gift; its own placeholder of a platform answers, no call of the platform is made",
+        "save": "refused with a message to the developer, the player sees nothing",
+        "errors": [
+          "rejection: Error: A mini-game opens no address and saves no file of a link. Save a picture with saveImageToPhotosAlbum of the platform."
+        ]
+      }
+    ],
+    "playedBeforeTheLastRepairs": [
+      "Night Lantern, both platforms: start, notice, signing in, letters, shop, wardrobe, book, ranking, settings, map, a whole fight with skills, blessings and pause, a won and a lost result",
+      "Wind Isle Postman, both platforms or one of them: the guide with its lit circle, all panels of the hall, letters, the map, two flights and more, delivery, result, album, shop, bag, duties, weather station, telegraph, a reload with the save kept",
+      "archive: ten exhibits and more"
+    ]
+  },
+  "fixed": [
+    "A phone counts microseconds in getPerformance().now(): the 30 s that a frame may wait were over after some 30 looks.",
+    "A text box in Douyin threw at the first tap.",
+    "new Path2D and new ImageData threw: the sorting desk showed neither letters nor bags.",
+    "TextEncoder, TextDecoder, atob, btoa and HTMLAudioElement are missing on some phones.",
+    "canvas.toDataURL and toTempFilePath were hidden: a drawn stamp was not saved and a postcard gave no picture.",
+    "A text box went blank while it was typed in.",
+    "document.body.append and the remove of a picture were missing: the postcard panel reported an error each time it opened."
+  ],
+  "notWorking": [
+    "Saving the postcard in a mini game: the game saves with a link of a page, which these platforms do not have.",
+    "Sharing calls no platform until the game connects its own."
+  ],
+  "notChecked": [
+    "any real phone, WeChat, Douyin or HarmonyOS device",
+    "whether a tap beside the keyboard closes it on a phone",
+    "motion, vibration and location of a phone",
+    "the reading of the location, which was not started on purpose",
+    "upload to a platform, which needs an app id",
+    "sound by ear",
+    "frame rate on a phone"
+  ]
+}
