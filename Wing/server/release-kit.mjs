@@ -332,7 +332,8 @@ export function codeFacts(code) {
       /\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bsendBeacon\s*\(|\b(?:wx|tt)\.(?:request|connectSocket|uploadFile)\s*\(/.test(
         text
       ),
-    ads: /\.commercial\.rewardedAd\s*\(/.test(text)
+    ads: /\.commercial\.rewardedAd\s*\(/.test(text),
+    location: /\bgeolocation\b/.test(text)
   };
 }
 
@@ -388,7 +389,8 @@ export function privacyNote(release, facts = {}, lang = 'zh') {
           ? '- 游戏会连接网络。发布前请在这里写明它发送什么、发给谁、为什么。'
           : reports
             ? null
-            : '- 游戏不连接网络，不收集你的姓名、联系方式、位置或设备标识。',
+            : `- 游戏不连接网络，不收集你的姓名、联系方式${facts.location ? '' : '、位置'}或设备标识。`,
+        facts.location ? '- 经你同意后，游戏会读取设备的位置。发布前请在这里写明用来做什么。' : null,
         facts.ads
           ? '- 你选择观看时，游戏会播放平台的激励视频广告。广告由微信或抖音的广告平台提供，按平台自己的隐私政策处理数据。'
           : null,
@@ -407,7 +409,10 @@ export function privacyNote(release, facts = {}, lang = 'zh') {
           ? '- The game connects to the network. Before release, say here what it sends, to whom and why.'
           : reports
             ? null
-            : '- The game does not connect to the network and collects no name, contact, location or device identifier.',
+            : `- The game does not connect to the network and collects no name, contact${facts.location ? '' : ', location'} or device identifier.`,
+        facts.location
+          ? '- When you allow it, the game reads the location of your device. Before release, say here what for.'
+          : null,
         facts.ads
           ? "- When you choose to watch one, the game plays a rewarded video ad of its platform. The ads come from WeChat's or Douyin's ad platform, which handles data under its own privacy policy."
           : null,
@@ -510,6 +515,7 @@ export function releaseProblems(release, icon, facts = {}) {
   if (!icon?.drawn) all('还没有画好的图标（icon 槽位），导出时用游戏名的第一个字生成图标');
   if (!release.privacyContact) all('隐私说明里还没有联系方式');
   if (facts.network) all('游戏代码会联网，隐私说明需要写明发送了什么、发给谁');
+  if (facts.location) all('游戏会读取位置，隐私说明需要写明用来做什么');
   for (const [host, label] of [
     ['wechat', '微信'],
     ['douyin', '抖音']
