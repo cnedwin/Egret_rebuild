@@ -820,6 +820,51 @@ test('the stage is drawn as often as in the original, and has the whole window o
   for (const one of [slow, usual]) assert.match(one, /^ {2}wholeWindow: true$/m);
 });
 
+// Break caught: the page that Wing exports reaches under a phone's notch and grows when a field is tapped, which that of
+// the original did not, and it is dark at the edges of a game with a bright sky.
+test('the page around the game has the viewport and the colour of the original', compiles, async () => {
+  const files = small('5.4.1'),
+    meta = '<meta content="width=device-width, initial-scale = 1; user-scalable=no,`${1}`" name=viewport>',
+    begunWith = html => begin({ ...files, 'index.html': html }, alone),
+    { out, read } = await begunWith(files['index.html'].replace('<body', `${meta}\n<body style="background: #8FD3E8"`)),
+    bare = (await begunWith(files['index.html'])).read('src/stage.ts');
+  const page = "export const PAGE = {\\n? *color: '(#\\w+)',\\n? *viewport: '([^']*)'\\n? *} as const;",
+    said = text => new RegExp(page).exec(text)?.slice(1);
+  assert.deepEqual(said(bare), ['#112233', '']);
+  assert.deepEqual(said(read('src/stage.ts')), ['#8fd3e8', 'width=device-width,initial-scale=1,user-scalable=no']);
+
+  const { dressPage } = await import(pathToFileURL(path.join(out, 'src/app/page.ts'))),
+    before = Object.getOwnPropertyDescriptor(globalThis, 'document'),
+    metas = { viewport: 'viewport-fit=cover', 'theme-color': '#0B141B' },
+    show = document => {
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: document });
+      dressPage();
+      return document;
+    };
+  try {
+    const { body, documentElement } = show({
+      head: {
+        querySelector(asked) {
+          const name = /^meta\[name="(.+)"\]$/.exec(asked)[1];
+          return name in metas ? { setAttribute: (key, value) => key === 'content' && (metas[name] = value) } : null;
+        }
+      },
+      body: { style: { background: '#0B141B' } },
+      documentElement: { style: {} }
+    });
+    assert.deepEqual(metas, {
+      viewport: 'width=device-width,initial-scale=1,user-scalable=no',
+      'theme-color': '#8fd3e8'
+    });
+    assert.deepEqual([body.style.background, documentElement.style.background], ['#8fd3e8', '#8fd3e8']);
+    // The page that a host of mini games stands in for has none of this.
+    for (const none of [{}, { head: {} }, { head: { querySelector: () => null } }]) show(none);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'document', before);
+    else delete globalThis.document;
+  }
+});
+
 test('a game that turned its stage with the window still does, whatever the page called it', compiles, async () => {
   const turned = async orientation =>
     /orientation: '(\w+)'/.exec((await begin(small('5.4.1', { orientation }), alone)).read('src/stage.ts'))?.[1];

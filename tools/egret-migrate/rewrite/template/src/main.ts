@@ -1,11 +1,13 @@
 /** The entry: the stage, the screens, and what Wing reads of the game in every frame. */
 import { wingPlay } from '@egret/wing/runtime';
+import { dressPage } from './app/page.ts';
 import { openSound } from './app/sound.ts';
 import { engineIsReady, openUi } from './app/ui.ts';
 import { registerGallery } from './scenes/gallery.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
+dressPage();
 await wingPlay({
   ...STAGE,
   // As many pixels as the screen shows, as the original draws. Engines before 7.5.0 take numbers alone.

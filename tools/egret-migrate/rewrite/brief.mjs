@@ -132,6 +132,11 @@ export function briefText({
       .map(one => `| ${say('Library', '第三方库')} ${one.name} | ${one.names.length} | \`${one.file}\` |`),
     '',
     say(
+      '`src/stage.ts` has the size of the original, how it fills a window, and the colour and viewport of its page.',
+      '`src/stage.ts` 里是原作的舞台大小、铺满窗口的方式，以及原作网页的底色和视口设置。'
+    ),
+    '',
+    say(
       '`GROUPS` in `src/data/pictures.ts` tells what the original loaded together. Load a group as `src/scenes/loading.ts` loads the first one, and its effects with `loadSounds(GROUPS[name].sounds)` from `src/app/sound.ts`.',
       '原作一起载入的东西列在 `src/data/pictures.ts` 的 `GROUPS` 里。装一组时照 `src/scenes/loading.ts` 装第一组的写法，音效用 `src/app/sound.ts` 的 `loadSounds(GROUPS[组].sounds)`。'
     ),

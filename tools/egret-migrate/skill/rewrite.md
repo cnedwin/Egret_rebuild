@@ -106,8 +106,9 @@ export const GM = {} as { game: PlayGame; wing: WingContext; ui: SkinUi };
 ```ts
 // src/main.ts
 import { wingPlay } from '@egret/wing/runtime';
+import { dressPage } from './app/page.ts';
 import { openSound, playSound } from './app/sound.ts';
-import { openUi } from './app/ui.ts';
+import { engineIsReady, openUi } from './app/ui.ts';
 import { GM } from './core/GM.ts';
 import { SaveData } from './core/SaveData.ts';
 import { screen } from './core/SceneMgr.ts';
@@ -115,10 +116,17 @@ import { registerHome } from './home/HomeScene.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
+// These lines of the template stay: the page as the original had it, and a word until Wing has fetched Egret 7.5.0.
+dressPage();
 await wingPlay({
   ...STAGE,
+  pixelRatio: engineIsReady ? 'screen' : 1,
   pauseButton: false,
   async setup(game, wing) {
+    if (!engineIsReady) {
+      game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
+      return;
+    }
     // Every change of screen comes through here again; what is made once stays.
     if (GM.game === undefined) {
       Object.assign(GM, { game, wing, ui: openUi(game, wing) });
@@ -131,6 +139,7 @@ await wingPlay({
     await wing.scenes.start('loading', game);
   },
   update(seconds, game, wing) {
+    if (!engineIsReady) return;
     wing.scenes.step(seconds, game);
     screen?.cast.update(seconds);
     wing.state({ scene: wing.scenes.current, windows: screen?.popups.stack.length ?? 0, outcome: 'playing' });

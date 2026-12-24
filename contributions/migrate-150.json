@@ -393,6 +393,11 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/rewrite/template/src/app/page.ts",
+      "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/rewrite/template/src/app/sound.ts",
       "originRole": "First-party file of the project that `egret-migrate rewrite` begins. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true

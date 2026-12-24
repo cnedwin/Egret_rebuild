@@ -507,7 +507,17 @@ async function begin(options, out) {
       /\bbody\b[^{}]*\{[^}]*?background(?:-color)?\s*:\s*#([0-9a-f]{6}|[0-9a-f]{3})\b/i.exec(html)?.[1] ??
       '000000',
     background = colour.length === 3 ? [...colour].map(one => one + one).join('') : colour,
-    fontFamily = said('fontFamily') ?? 'Arial';
+    fontFamily = said('fontFamily') ?? 'Arial',
+    // What the page asked for around the stage: words and numbers alone, as they go into the code.
+    viewport = (
+      /\bcontent\s*=\s*(["'])([^"']*)\1/i.exec(
+        /<meta\b[^>]*\bname\s*=\s*["']?viewport\b[^>]*>/i.exec(html)?.[0]
+      )?.[2] ?? ''
+    )
+      .split(/[,;]/)
+      .map(one => one.replaceAll(/\s/g, ''))
+      .filter(one => /^[\w-]+=[\w.-]+$/.test(one))
+      .join(',');
   /** Up to 5.3 the engine let a number begin a line, and 5.4 no longer did. */
   const older = /^(?:[1-4]\.|5\.[0-3](?:\.|$))/.test(project.version ?? '5.3'),
     rule =
@@ -543,7 +553,10 @@ async function begin(options, out) {
         : []),
       '  // In WeChat and Douyin the game has the whole window, as it had with Egret 5.',
       '  wholeWindow: true',
-      '} as const;'
+      '} as const;',
+      '',
+      '/** The page around the stage: its colour, and the viewport that it asked for. */',
+      `export const PAGE = { color: '#${background.toLowerCase()}', viewport: '${viewport}' } as const;`
     ].join('\n')
   );
 
