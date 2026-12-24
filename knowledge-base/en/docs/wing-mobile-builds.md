@@ -144,14 +144,14 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 
 **Text fields.** On a phone, a field opens the editor of the device and shows what is typed there. That editor cannot hide letters, so a field with `password` does not open, and `onError` tells why. On a PC the keyboard types into the field. The arrow keys, Home and End move the caret, Shift selects, Backspace and Delete remove, a click places the caret and a drag selects. Enter finishes a field of one line and Escape cancels it. A PC game gets neither an input method nor the clipboard yet, so a player cannot type Chinese there.
 
-**Sound.** `createBrowserAudio` gives the mixer of the player, whose `decode` and `stream` take the files of the package. `decode` also takes a 16-bit PCM WAV that the game computes. On PC a game sounds as it does in a page:
+**Sound.** `createBrowserAudio` gives the mixer of the player, whose `decode` and `stream` take the files of the package. `decode` also takes a 16-bit PCM WAV that the game computes. On PC and Android a game sounds as it does in a page:
 
 - The `pitch`, `rate`, `pan` and volume of an effect can change while it plays.
 - The effects of `game.sfx.define` and the music that `game.music` composes are heard.
-- Music and loops go on from their place after a pause, or begin at a place that you give: WAV, MP3 and Ogg files alike.
+- Music and loops go on from their place after a pause, or begin at a place that you give: WAV, MP3 and Ogg files alike, and AAC on Android.
 - Up to 32 sounds play at once. One more stops the least important, by the rules of a page.
 
-On Android, iOS and HarmonyOS an effect with a `pitch` or `rate` other than 1 is not heard, nor is the music that `game.music` composes, so give the game a recording. A paused WAV file goes on from its place, and MP3, Ogg and AAC files start again from the beginning. A sound keeps the `pan` that it began with, and up to 24 sounds play at once.
+On iOS and HarmonyOS an effect with a `pitch` or `rate` other than 1 is not heard, nor is the music that `game.music` composes, so give the game a recording. A paused WAV file goes on from its place, and MP3, Ogg and AAC files start again from the beginning. A sound keeps the `pan` that it began with, and up to 24 sounds play at once.
 
 The `playbackRate` of an `Audio` element changes the pitch as well, which a page keeps by default. The native mixer has no limiter as `play` has in a page, so many loud sounds at once can clip.
 

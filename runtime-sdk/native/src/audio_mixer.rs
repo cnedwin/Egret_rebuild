@@ -159,6 +159,8 @@ struct Voice {
     playing: bool,
     /// Made, and waiting for the others that are to begin with it.
     held: bool,
+    /// Those that begin together, until the last of them has its clip.
+    group: u32,
     clip: Option<Arc<Clip>>,
 }
 impl Voice {
@@ -257,8 +259,22 @@ impl Dynamics {
     }
 }
 
+/// Takes a lock that others hold for a moment only, or gives up after some microseconds. An audio callback must not wait
+/// for them, and giving up at once would leave a gap in the sound.
+fn briefly<T>(lock: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
+    for _ in 0..256 {
+        match lock.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
+        }
+    }
+    None
+}
+
 struct State {
     voices: Vec<Voice>,
+    groups: u32,
     cache: Vec<(String, Arc<Clip>)>,
     stored: Vec<(String, Arc<Clip>)>,
     next: u32,
@@ -304,6 +320,7 @@ impl Mixer {
     fn new() -> Self {
         Self(Mutex::new(State {
             voices: Vec::with_capacity(MAX_VOICES),
+            groups: 0,
             cache: Vec::new(),
             stored: Vec::new(),
             next: 1,
@@ -366,6 +383,7 @@ impl Mixer {
                     alive: true,
                     playing,
                     held,
+                    group: 0,
                     clip: None,
                 });
                 id
@@ -496,10 +514,14 @@ impl Mixer {
     fn position(&self, id: u32) -> f64 {
         self.state().voices.iter().find(|v| v.id == id && v.alive).map_or(-1.0, Voice::position)
     }
-    /// Lets every voice that was made since be heard, all from the same frame.
+    /// Lets every voice that was made since be heard, all from the same frame: once the last of them has its clip.
     fn begin(&self) {
-        for voice in &mut self.state().voices {
+        let mut state = self.state();
+        let group = state.groups.wrapping_add(1).max(1);
+        state.groups = group;
+        for voice in state.voices.iter_mut().filter(|voice| voice.held) {
             voice.held = false;
+            voice.group = group;
         }
     }
     /// Keeps a sound a script made, under a name no packaged file has.
@@ -537,6 +559,7 @@ impl Mixer {
     fn active(&self, value: bool) {
         self.state().active = value;
     }
+    /// Retires what an output that ended has played. The sounds of a script stay, for it cannot make them again.
     fn clear(&self) {
         let retired = {
             let mut state = self.state();
@@ -546,7 +569,6 @@ impl Mixer {
             (
                 std::mem::take(&mut state.voices),
                 std::mem::take(&mut state.cache),
-                std::mem::take(&mut state.stored),
             )
         };
         drop(retired);
@@ -555,19 +577,26 @@ impl Mixer {
     // On rare lock contention it outputs silence without advancing voice positions.
     fn render(&self, output: &mut [i16]) {
         output.fill(0);
-        let mut state = match self.0.try_lock() {
-            Ok(guard) => guard,
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-            Err(TryLockError::WouldBlock) => return,
+        let Some(mut state) = briefly(&self.0) else {
+            return;
         };
         if !state.active {
             return;
+        }
+        for i in 0..state.voices.len() {
+            let group = state.voices[i].group;
+            let waits = |v: &Voice| v.group == group && v.alive && !(v.playing && v.clip.is_some());
+            if group != 0 && !state.voices.iter().any(waits) {
+                for voice in state.voices.iter_mut().filter(|v| v.group == group) {
+                    voice.group = 0;
+                }
+            }
         }
         let (mut audible, mut lp, mut rp) = (0u64, 0u32, 0u32);
         for frame in output.chunks_exact_mut(2) {
             let (mut l, mut r) = (0.0f32, 0.0f32);
             for v in &mut state.voices {
-                if v.alive && v.playing && !v.held {
+                if v.alive && v.playing && !v.held && v.group == 0 {
                     let (a, b) = v.next();
                     l += a;
                     r += b;
@@ -606,7 +635,7 @@ impl Mixer {
                 .iter()
                 .filter(|v| v.alive && v.clip.is_some())
                 .count() as u32,
-            cache_bytes: state.cache.iter().chain(&state.stored).map(|v| v.1.bytes()).sum::<usize>() as u32,
+            cache_bytes: state.cache.iter().map(|v| v.1.bytes()).sum::<usize>() as u32,
         }
     }
 }
@@ -943,10 +972,9 @@ mod ffi {
             }
             let output = unsafe { slice::from_raw_parts_mut(data, values) };
             // Never wait for output retirement, another callback, or host control.
-            match outputs().try_lock() {
-                Ok(registry) => registry.render(token, output),
-                Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().render(token, output),
-                Err(TryLockError::WouldBlock) => output.fill(0),
+            match briefly(outputs()) {
+                Some(registry) => registry.render(token, output),
+                None => output.fill(0),
             }
         });
     }
@@ -1182,9 +1210,8 @@ mod tests {
         voice(&mixer, "pcm:1", 2.0 / 48000.0, true, 1.0);
         mixer.begin();
         assert_eq!(left(&mixer, 7), [3000, 4000, 1000, 2000, 3000, 4000, 1000]);
-        // A whole round further on is the same place; what is over is not heard.
+        // A whole round further on is the same place; what is over is not heard. The sound outlives its voices.
         mixer.clear();
-        assert!(mixer.store("pcm:1", &wav(&[1000, 2000, 3000, 4000], 1, 48000)));
         voice(&mixer, "pcm:1", 6.0 / 48000.0, true, 1.0);
         mixer.begin();
         assert_eq!(left(&mixer, 2), [3000, 4000]);
@@ -1205,6 +1232,25 @@ mod tests {
         mixer.begin();
         assert_eq!(left(&mixer, 3), [2000, 4000, 6000]);
         assert!(!mixer.alive(first) && !mixer.alive(second));
+        // One whose clip is still read holds the others back, and one that is given up does not.
+        let made = |mixer: &Mixer| mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        });
+        let (ready, late) = (voice(&mixer, "pcm:1", 0.0, false, 1.0), made(&mixer));
+        mixer.begin();
+        let alone = voice(&mixer, "pcm:1", 2.0 / 48000.0, false, 1.0);
+        mixer.begin();
+        assert_eq!(left(&mixer, 2), [3000, 0]);
+        assert!(!mixer.alive(alone) && mixer.alive(ready));
+        assert_eq!(mixer.position(ready), 0.0);
+        assert!(mixer.load(late, "a file", &wav(&[100, 200, 300], 1, 48000)));
+        assert_eq!(left(&mixer, 3), [1100, 2200, 3300]);
+        voice(&mixer, "pcm:1", 0.0, false, 1.0);
+        let never = made(&mixer);
+        mixer.begin();
+        assert_eq!(left(&mixer, 1), [0]);
+        assert!(mixer.stop(never));
+        assert_eq!(left(&mixer, 1), [1000]);
     }
 
     #[test]
@@ -1244,12 +1290,11 @@ mod tests {
         let late = mixer.reserve(0, 0, false, 1.0, 0.0);
         assert_eq!(mixer.cached(late, "pcm:1"), 0);
         assert!(mixer.stop(id));
-        assert_eq!(mixer.stats().cache_bytes, 0);
         let large = wav(&vec![0; 1 << 22], 1, 48000);
         let held = (0..MAX_STORED).take_while(|n| mixer.store(&format!("pcm:{n}"), &large)).count();
         assert_eq!(held, MAX_STORED_BYTES / (1 << 23));
-        mixer.clear();
-        assert!(mixer.store("pcm:0", &large));
+        assert!(!mixer.store("pcm:more", &large));
+        assert!(mixer.forget("pcm:0") && mixer.store("pcm:more", &large));
     }
 
     #[test]
