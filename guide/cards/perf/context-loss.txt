@@ -2,7 +2,7 @@
 id: context-loss
 title: A browser game after a lost context or device: what goes on and what to bake again
 applies: [engine, web, play]
-triggers: [onContextChange, game.onContextChange, BrowserGame.onContextChange, WEBGL2_LAYER_NOT_READY, WEBGPU_LAYER_NOT_READY, "context lost", "context restored", "device lost", "device restored", "gpu reset", "webglcontextlost", "rebake layers", "background layer gone", "taps dead after context loss", "上下文恢复", "设备恢复", "恢复后点击无效", "背景层丢失"]
+triggers: [onContextChange, game.onContextChange, BrowserGame.onContextChange, WEBGL2_LAYER_NOT_READY, WEBGPU_LAYER_NOT_READY, "context lost", "context restored", "device lost", "device restored", "gpu reset", "webglcontextlost", "rebake layers", "background layer gone", "taps dead after context loss", WEBGL2_SYNC_TIMEOUT, WEBGL2_RESTORE_TIMEOUT, "frozen after switching apps", "切后台回来卡住", "上下文恢复", "设备恢复", "恢复后点击无效", "背景层丢失"]
 local: [showNotice, bakeBackground]
 baseline: 7.3.0
 evidence:
@@ -29,6 +29,7 @@ Rules:
 
 - Bake retained GPU layers (`staticLayers: true`) again on `'restored'` and place them anew. A stale placement is dropped at the next frame and the cache's `revision` changes; before 7.3 such a game stopped with `WEBGL2_LAYER_NOT_READY` or `WEBGPU_LAYER_NOT_READY`.
 - On WebGL2, pointer and hover input wait from the loss until that first frame, then go on by themselves. An input the game suspended with `setInteractive(false)` stays suspended.
+- Since 7.5 the time a page is out of view, or stopped by a phone or a sleeping computer, does not count toward the waits of a Host, so a game goes on when its player is back from another app. Before that it could stop with `WEBGL2_SYNC_TIMEOUT` or `WEBGL2_RESTORE_TIMEOUT` after a while away.
 - A loss that is not restored is told to `onError` as the failure of the next frame, and the loop stops: show it with a way to reload.
 - The call returns the listener's removal; listeners end with the game. A listener that throws is told to `onError`, or to the page, and the game goes on.
 

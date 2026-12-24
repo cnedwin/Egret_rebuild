@@ -18,7 +18,7 @@ Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 cha
 - A save write that the next launch would not read, such as NaN or a `Set`, is refused. `createSaveStore({ guard: true })` never writes over another tab's save: `SAVE_STORE_CONFLICT`. See [saves in two pages](guide/cards/game/save-guard.txt).
 - A `Scope` lets go of disposed display objects, released leases and retired tweens; `scope.size` and `scope.forget(value)` are new. See [what a scope holds](guide/cards/structure/scope-lifetime.txt).
 - A pick over `maxNodes` refuses one sample, and the input goes on; `createBrowserGame({ inputMaxNodes })` sets it for pointer and hover. See [the pick budget](guide/cards/input/pick-budget.txt).
-- A browser game goes on after a lost context; `BrowserGame.onContextChange` says when to bake kept layers again. See [a lost context](guide/cards/perf/context-loss.txt).
+- A browser game goes on after a lost context; `BrowserGame.onContextChange` says when to bake kept layers again. From 7.5.0 it also goes on when its player is back from another app after a while. See [a lost context](guide/cards/perf/context-loss.txt).
 - `InstancedMesh3D.count` stays within `capacity`; `engine.assets.unregister(type)` ends an asset type; a seeded `normal()` gives other numbers from its second call; the WeChat export copies only the data files the code names. The card lists every change.
 
 ## Choose what you need
