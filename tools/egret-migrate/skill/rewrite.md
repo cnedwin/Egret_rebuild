@@ -450,10 +450,10 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getResByUrl(url)`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
 | A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
-| `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok` |
-| `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)` |
+| `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. In a mini game that Wing exports, `fetch` only reads, and `wx.request` sends |
+| `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The mini game has none: `wx.connectSocket` |
 | `ByteArray` | `const view = new DataView(buffer)`, `view.getInt32(0)`, with the high byte first as before. `readUTF()`: `getUint16(at)` says how many bytes follow, for `new TextDecoder().decode(bytes)` |
-| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')` |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. The mini game has none: turn the XML into JSON beforehand |
 | `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, `'wx' in window` |
 | `Point.distance(a, b)`, `Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`, plain objects |
 | `egret.getDefinitionByName(name)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()` |
@@ -461,8 +461,6 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
 | `window.platform`, `wx.*`, scripts of an SDK | the module that held them, with the same calls: `src/Platform.ts`, `src/sdk/`. Always write `window.platform`, and `window.innerWidth`, `window.devicePixelRatio`: a mini game does not find them without `window` |
 | `ExternalInterface` | `src/Platform.ts` too; name in `design.md` what the app around the game has to offer |
-
-In a mini game that Wing exports, `fetch` only reads: it sends no `method`, `headers` or `body`. There is no `WebSocket` and no `DOMParser`. Send with `wx.request` and connect with `wx.connectSocket`, both in `src/Platform.ts`, and turn XML into JSON beforehand.
 
 ### Interface
 
