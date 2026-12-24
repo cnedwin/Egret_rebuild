@@ -96,13 +96,16 @@ export function label(game:PlayGame,layer:Sprite,text:string,x:number,y:number,s
 
 /** A sheet of deep glass: lighter at its top, with a thin bright rim. */
 export function glass(g:Graphics,x:number,y:number,width:number,height:number,corner=26) {
-  const left=x-width/2,top=y-height/2;
-  g.lineStyle(0).beginFill(0x040b28,.42).drawRoundRect(left-1,top+5,width+2,height,corner+2).endFill();
+  const left=x-width/2,top=y-height/2,soft=g.smoothing;
+  broad(g).lineStyle(0).beginFill(0x040b28,.42).drawRoundRect(left-1,top+5,width+2,height,corner+2).endFill();
+  // The rim is what shows of a brighter plate below the glass. A line would take three times the corners.
+  g.smoothing=soft;
+  g.beginFill(0x8fc4e0).drawRoundRect(left+.6,top+.6,width-1.2,height-1.2,corner-1.2).endFill();
   g.beginLinearGradientFill(0,top,0,top+height,[
     {offset:0,color:0x2f659a},{offset:.42,color:0x1a3f77},{offset:1,color:0x0e2656}
-  ]).drawRoundRect(left,top,width,height,corner).endFill();
-  g.lineStyle(1.4,0xa7ddf4,.8).drawRoundRect(left+1.5,top+1.5,width-3,height-3,corner-3).endFill();
-  g.lineStyle(1.2,0xffffff,.3).moveTo(left+corner/2+4,top+4).lineTo(left+width-corner/2-4,top+4).endFill();
+  ]).drawRoundRect(left+2,top+2,width-4,height-4,corner-4).endFill();
+  broad(g).lineStyle(1.2,0xffffff,.3).moveTo(left+corner/2+4,top+4).lineTo(left+width-corner/2-4,top+4).endFill();
+  g.smoothing=soft;
   return g;
 }
 
@@ -123,8 +126,10 @@ export function gilt(g:Graphics,left:number,top:number,width:number,height:numbe
 }
 /** The same moulding with its shadow on the wall behind it. */
 export function mounted(g:Graphics,left:number,top:number,width:number,height:number,band=10) {
-  g.lineStyle(0).beginFill(0x030a20,.3).drawRoundRect(left-band-3,top-band+2,width+2*band+6,height+2*band+7,14).endFill();
+  const soft=g.smoothing;
+  broad(g).lineStyle(0).beginFill(0x030a20,.3).drawRoundRect(left-band-3,top-band+2,width+2*band+6,height+2*band+7,14).endFill();
   g.beginFill(0x030a20,.42).drawRoundRect(left-band-1,top-band+3,width+2*band+2,height+2*band+2,8).endFill();
+  g.smoothing=soft;
   gilt(g,left,top,width,height,band);
 }
 
@@ -170,16 +175,23 @@ function seaGlass(g:Graphics,width:number,height:number,waits:boolean) {
   if(!waits)broad(g).lineStyle(1.3,0xffffff,.42).moveTo(x+round/2+2,y+3.6).lineTo(-x-round/2-2,y+3.6).endFill();
 }
 
+/** The face of a key with a bright line just inside its edge: the line is a plate between two faces of the same light. */
+function key(g:Graphics,x:number,y:number,width:number,height:number,round:number,
+  light:readonly {readonly offset:number;readonly color:number}[],line:number) {
+  for(const [inset,rim] of [[0,false],[1.8,true],[3.4,false]] as const) {
+    (rim ? g.beginFill(line) : g.beginLinearGradientFill(0,y,0,-y,light))
+      .drawRoundRect(x+inset,y+inset,width-2*inset,height-2*inset,round-2*inset).endFill();
+  }
+}
+
 /** The look of the one key that a page is about: the light of the dawn on it, and slate while it waits. */
 function dawn(g:Graphics,width:number,height:number,waits:boolean) {
   const x=-width/2,y=-height/2,round=34;
   g.clear();g.smoothing=edge();
   g.lineStyle(0).beginFill(waits?0x16264d:0x8a3b4c).drawRoundRect(x,y+4,width,height,round).endFill();
-  g.beginLinearGradientFill(0,y,0,-y,waits
+  key(g,x,y,width,height,round,waits
     ? [{offset:0,color:0x6d82a8},{offset:1,color:0x43587f}]
-    : [{offset:0,color:0xffe8b0},{offset:.42,color:0xffc381},{offset:1,color:0xf68c5f}]
-  ).drawRoundRect(x,y,width,height,round).endFill();
-  g.lineStyle(1.6,waits?0xa9bcd8:0xfff7dc,waits?.6:.95).drawRoundRect(x+2.6,y+2.6,width-5.2,height-5.2,round-5).endFill();
+    : [{offset:0,color:0xffe8b0},{offset:.42,color:0xffc381},{offset:1,color:0xf68c5f}],waits?0x8b9ebd:0xfff5d8);
   if(!waits)broad(g).lineStyle(1.6,0xffffff,.7).moveTo(x+22,y+6.4).lineTo(-x-22,y+6.4).endFill();
 }
 
@@ -187,8 +199,7 @@ function rust(g:Graphics,width:number,height:number) {
   const x=-width/2,y=-height/2,round=30;
   g.clear();g.smoothing=edge();
   g.lineStyle(0).beginFill(0x4d1c2a).drawRoundRect(x,y+4,width,height,round).endFill();
-  g.beginLinearGradientFill(0,y,0,-y,[{offset:0,color:0xd97a5c},{offset:1,color:0x963a3a}]).drawRoundRect(x,y,width,height,round).endFill();
-  g.lineStyle(1.4,0xffd9bf,.85).drawRoundRect(x+2.4,y+2.4,width-4.8,height-4.8,round-5).endFill();
+  key(g,x,y,width,height,round,[{offset:0,color:0xd97a5c},{offset:1,color:0x963a3a}],0xf0c6ab);
 }
 
 export interface ToolButton {readonly node:PlayButton; waits(on:boolean):void}
