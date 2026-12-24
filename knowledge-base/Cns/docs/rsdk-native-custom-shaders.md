@@ -104,4 +104,6 @@ node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
 
 `runtime-sdk/native/check-gles-project.mjs` 用 Android 和鸿蒙播放器的渲染器画全部 2D 核对画面，包括上面这些：可以在电脑上用 ANGLE 跑，也可以放进手机上的应用里跑。带着色器的画面还会在一个什么都没编译过的新上下文里再画一次。在 Apple M4 Pro 的 ANGLE 上，以及 Galaxy Z Fold7（Adreno 830）上，57 帧、4919 个颜色全部通过（后来加的第 58 帧里，顶点函数会读图片一个像素的大小，只在这台 Mac 上通过）：着色器的颜色相差不超过 1，第二个上下文画出的字节相同，写错的程序说出了行号。手机上最长的一步编译用了 18 毫秒。Android 播放器里跑过几个小游戏：十二种效果、一千个参数不同的物体、叠在 World3D 场景上的效果，切到后台再回来仍然正确。鸿蒙安装包已经打出，宿主在没有手机的情况下测试过；没有在鸿蒙设备上运行。
 
-`node runtime-sdk/ios/check-metal-project.mjs` 在 Mac 上用 iOS 播放器的渲染器画同样的画面：一次当场编译文字，一次用提前编好的库。在同一台 Mac 上，两次的 156 个颜色全部通过；清理之后换一个新的渲染器，画出的字节相同。在 iPhone 模拟器里跑过三个小游戏：十二种效果、叠在 World3D 场景上的、读屏幕的；切到后台再回来仍然正确，写错的着色器只让它自己的物体照常显示。没有在 iPhone 上运行。
+`node runtime-sdk/ios/check-metal-project.mjs` 在 Mac 上用 iOS 播放器的渲染器画同样的画面：一次当场编译文字，一次用提前编好的库。在同一台 Mac 上，两次的 156 个颜色全部通过；清理之后换一个新的渲染器，画出的字节相同。在 iPhone 模拟器里跑过三个小游戏：十二种效果、叠在 World3D 场景上的、读屏幕的；切到后台再回来仍然正确，写错的着色器只让它自己的物体照常显示。
+
+2026-12-25 在 Galaxy Z Fold7 和 iPhone 15 Pro Max 上运行了十二种效果、一千个每帧改参数的物体、叠在 World3D 场景上的效果和写错的着色器，画面与电脑版同一时刻一致。十三个程序在 Fold7 上第一次编译用了 409 毫秒，再次启动 116 毫秒；在 iPhone 上是 2347 和 68 毫秒。Android 在两帧之间分步编译，iPhone 在另外的线程上编译。十二种效果同屏，两台都是每秒 60 帧。两张图片交替的一千个物体，Fold7 约 50 帧，iPhone 39 帧；iPhone 约 95 秒后发热，播放器按设计降到 30 帧。数字和没有测的内容见 `verification/devices/native-custom-shaders-pictures-fold7-20261225.json` 和 `verification/devices/native-custom-shaders-pictures-iphone-20261225.json`。
