@@ -126,7 +126,17 @@ The keyboard of a phone can leave an upright window wider than it is tall. While
 
 ### The styles of a turned canvas
 
-To turn the game, the engine writes `transform`, `min-width` and `min-height` to the style of the canvas, besides the size and margins that every fit writes. The page's own values of these three are back once the game is upright or has ended. `game.screen.left` and `top` are counted in the turned space; for a game in its box beside a mouse, from the corner of the element.
+Every fit writes the size, `margin-left` and `margin-top` of the canvas. To turn it, the engine also writes these to its style:
+
+- `transform`, `transform-origin` and `transition`. The game turns at once, also on a page that eases such changes.
+- `min-width`, `max-width`, `min-height` and `max-height`. The canvas is laid out as wide as the phone is tall, and a rule of the page such as `max-width: 100%` does not shrink it.
+- `margin-right` and `margin-bottom`. The canvas takes no more room than its element has, and does not widen a flex item or a grid cell.
+
+Beside a mouse, a game in its box has `transition` and the four sizes. Where margins do not bring it to the middle, as on a page that is written from right to left, it also has `position: relative`, `left`, `top`, `right` and `bottom`.
+
+The page's own values of all these are back once the game is shown as without the option, or has ended.
+
+`game.screen.left` and `top` are counted in the turned space; for a game in its box beside a mouse, from the corner of the element.
 
 ## Pinning a box to the edges
 
@@ -203,10 +213,11 @@ Return the nonempty scene name actually reached, after checking readiness. The r
   - a tap in the page reaches a button that `arrange` placed in the safe part.
 - The same browser screen-fit fixture shrinks and enlarges an embedded 200 × 100 design through CSS scales 2 → 0.9 → 3. Its arrange callback keeps a 44 CSS-pixel button, the safe and design rectangles stay the same, the two actual changes notify once each, and the final mouse tap reaches the button.
 - `tests/native/wechat-minigame.test.mjs` checks that the adapter reports WeChat's safe area as the page's insets, and that a game with an `orientation` is shown there as without one.
-- `tests/web/browser-game.test.mjs` (BG28 to BG40) checks `orientation` in Node, on a stand-in for a page that lays its canvas out by the CSS the engine writes:
+- `tests/web/browser-game.test.mjs` (BG28 to BG44) checks `orientation` in Node, on a stand-in for a page that lays its canvas out by the CSS the engine writes:
   - a landscape and a portrait game with every fit, turned, and in the box beside a mouse;
   - fingers, a mouse, a pen and hover in the corners and the middle, and the sticks and buttons of `play`;
-  - the safe part, a phone turned there and back, and text that is being typed;
+  - the safe part, a phone turned there and back, also while the page hides the canvas, and text that is being typed;
+  - elements that centre the canvas, grow with it, show it at another scale or are written from right to left, and page rules that size, move or ease canvases: it lies in the middle of its element, to a pixel of the screen;
   - a game with `'any'` writes and reads exactly what one without the option does.
 - `examples/play/verify-orientation.mjs` checks it in headless Edge, on WebGL2 and on WebGPU. The windows are 390 × 844 and 844 × 390 with emulated touch, at two and three device pixels to a CSS pixel, and 1440 × 900 and 600 × 900 with a mouse. In each it presses five targets at the places where they are seen. On the emulated phones it also drags, uses a stick, a button and a text field, takes away the height of a keyboard, and turns the window there and back twice. Half of these phones have their notch and home bar from the browser's own `safe-area-inset` values, the others from `__egretAgent.insets`. The field of `createBrowserTextEditor` is opened and typed in over a turned canvas as well. The picture of a turned game, turned back, is the picture of the upright game: under 1% of the pixels differ, and it is as sharp.
 - SCR06 and SCR07 check the four fixed modes against Egret 5's arithmetic, on spaces taller and wider than the design, and the whole steps, including a page of two device pixels to a CSS pixel.

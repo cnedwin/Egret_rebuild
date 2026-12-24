@@ -20,7 +20,7 @@ export interface GameStand {
 export interface GameOrientation {
   /** How the game is shown in an element of this size; undefined when it is as always, upright in all of it. */
   stand(box: ScreenSize): GameStand | undefined;
-  /** Calls `again` when the same element may be answered otherwise than before. Returns the removal. */
+  /** Calls `again` when the element may be another, or be answered otherwise, than before. Returns the removal. */
   watch(again: () => void): () => void;
 }
 
@@ -61,10 +61,10 @@ export function createGameOrientation(
     return takesText(focused);
   };
   /** Whether the device is held in the hand: its main pointer is a finger. */
-  const inHand = (): boolean =>
-    typeof view.matchMedia === 'function'
-      ? view.matchMedia('(pointer: coarse)').matches === true
-      : Number(view.navigator?.maxTouchPoints) > 0;
+  const inHand = (): boolean => {
+    const pointer = view.matchMedia?.('(pointer: coarse)');
+    return pointer ? pointer.matches === true : Number(view.navigator?.maxTouchPoints) > 0;
+  };
   let turns: boolean | undefined;
   /** Whether the page turns an element that asks for it, tried once on an element that shows nothing. */
   const pageTurns = (): boolean => {
@@ -129,8 +129,12 @@ export function createGameOrientation(
       const pointer = view.matchMedia?.('(pointer: coarse)');
       decideAgain = () => again();
       pointer?.addEventListener?.('change', decideAgain);
+      // Of a window of another size no observer tells while the canvas holds its element open, as in a flex container.
+      // What lies over the canvas is placed again on this event too, and is to find it in its new place.
+      view.addEventListener?.('resize', decideAgain);
       return () => {
         pointer?.removeEventListener?.('change', decideAgain);
+        view.removeEventListener?.('resize', decideAgain);
         if (waiting !== undefined) view.clearTimeout!(waiting);
       };
     }

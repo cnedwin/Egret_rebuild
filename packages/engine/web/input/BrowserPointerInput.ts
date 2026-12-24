@@ -264,6 +264,11 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
       let current: unknown = surface;
       const seen = new Set<unknown>(),
         turn = canvasTurn(surface);
+      if (turn !== 0) {
+        // Of a canvas that the page hides a browser tells no transform: one the engine has turned is looked for first.
+        const now = measure(turn);
+        if (!mapped(now)) return now;
+      }
       // Ordinary ancestors only: shadow roots and anything that turns, skews or mirrors the canvas are refused, but for
       // the quarter turn the engine itself gives the canvas.
       while (current !== document) {
@@ -315,6 +320,10 @@ export function createBrowserPointerInput(options: PointerInputOptions): Pointer
         }
         current = dom(parentNode, current);
       }
+      return measure(turn);
+    }
+    /** The rectangle of the canvas, which the engine shows with this turn; one without a size is an ordinary state. */
+    function measure(turn: CanvasTurn): Rectangle | Unmapped {
       const value = dom(rectangle, surface);
       const left = dom(rectLeft, value),
         top = dom(rectTop, value),

@@ -198,8 +198,9 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
       const scale = read('scale');
       const turn = current === surface ? canvasTurn(surface) : 0;
       if (turn !== 0) {
-        // The one turn there may be is the engine's own, of the canvas.
-        if (!isTurnTransform(transform, turn)) throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
+        // The one turn there may be is the engine's own, of the canvas. While the page hides it a browser tells of none.
+        if (!isTurnTransform(transform, turn) && measure(surface).width > 0)
+          throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
       } else if (transform !== 'none') {
         const matrix = /^matrix\(([^)]*)\)$/.exec(transform)?.[1]?.split(',').map(Number);
         if (
