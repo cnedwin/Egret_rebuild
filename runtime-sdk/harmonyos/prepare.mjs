@@ -45,7 +45,8 @@ const project = values.project ? await readProject(path.resolve(values.project))
 const gameEntry = project?.entry ?? (values.entry ? path.resolve(values.entry) : path.join(root, 'runtime-sdk/harmonyos/examples/touch-square.mjs'));
 const template = path.join(root, 'runtime-sdk/harmonyos/project');
 try { await lstat(target); throw Error("Output must be a new directory"); } catch (error) { if (error.code !== "ENOENT") throw error; }
-await mkdir(path.dirname(target), { recursive: true });
+// Windows refuses to make the root of a drive, which is there already.
+if (path.dirname(target) !== path.parse(target).root) await mkdir(path.dirname(target), { recursive: true });
 const stage = await mkdtemp(path.join(path.dirname(target), '.egret-harmony-'));
 try {
   const esbuild = createRequire(import.meta.url)(path.resolve(values.esbuild));

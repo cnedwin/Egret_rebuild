@@ -23,6 +23,14 @@ uniform int s2d_flags;
 #define S2D_SOFT_RESULT 4
 #define S2D_LINEAR 16
 
+// The codes of a texel of a page. A page may give light, and then the sampler that the host binds gives its codes, which
+// `texelFetch` would not ask.
+#ifdef S2D_LIGHT_PAGES
+#define S2D_TEXEL(image, at, size) textureLod(image, (vec2(at) + 0.5) / vec2(size), 0.0)
+#else
+#define S2D_TEXEL(image, at, size) texelFetch(image, at, 0)
+#endif
+
 #ifdef S2D_VERTEX
 #ifndef S2D_FILTERS
 layout(location=0) in vec2 inPosition;
@@ -245,7 +253,7 @@ vec4 s2d_picture(vec2 uv) {
         } else {
             at = clamp(at + lo, lo, end - 1);
         }
-        vec4 texel = texelFetch(s2d_page, at, 0);
+        vec4 texel = S2D_TEXEL(s2d_page, at, size);
         if (texel.a <= 0.0) { continue; }
         vec3 code = texel.rgb;
         if (texel.a < 1.0) { code = s2d_coded(clamp(s2d_lit(code) / texel.a, 0.0, 1.0)); }
@@ -296,7 +304,8 @@ vec4 s2d_shown(vec4 result, float opacity) {
     code = alpha > 0.0 ? clamp(result.rgb / max(alpha, 1.0 / 1048576.0), 0.0, 1.0) : vec3(0.0);
 #endif
     float cover = alpha * opacity;
-    if ((s2d_flags & S2D_SOFT_RESULT) != 0) { cover = s2d_light_alpha((code.r + code.g + code.b) / 3.0, cover); }
+    // What is opaque or not there at all is so in both.
+    if ((s2d_flags & S2D_SOFT_RESULT) != 0 && cover > 0.0 && cover < 1.0) { cover = s2d_light_alpha((code.r + code.g + code.b) / 3.0, cover); }
     return vec4(s2d_lit(code) * cover + more, cover);
 }
 void main() {

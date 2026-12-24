@@ -25,6 +25,14 @@ A phone sold with 4 GB usually reports about 3.7 GB and keeps 112 MiB; one that 
 
 A picture has at most 4096 pixels on each side. The image limits of the engine that the game uses apply as well.
 
+## How much one frame can draw
+
+A native player takes at most 4,096 draws of a frame, and 360,472 bytes of them with all of their corners. A page has no such limit of bytes. What `Graphics` draws round, smooth or with an outline has many corners, so a full interface can need more.
+
+- Such a frame is first made smaller in ways that nobody sees: what is beside the stage is left out, one colour is told once for many corners, and shapes that stay as they are become pictures. These pictures take at most eight pages of 1024 by 1024 pixels, or four in a player without the report.
+- Where that is not enough, the frame is drawn without the shapes that have the most corners, and the game gets one warning with the code `2d-frame-size`. It tells how many draws the frame has and how many of them are missing. The rest of the frame is always shown.
+- A shape that is drawn anew in every frame cannot become a picture. Move, turn, scale or fade it instead of drawing it again, and use a picture of the game for a large drawing with many corners.
+
 ## Pictures in the memory of the scripts
 
 Decoded pictures are counted apart from the graphics card. With an engine that can ask for the pixels of an image again, a picture whose pixels take 1 MiB or more, and at least twice its packed size, keeps its packed bytes, gives up its pixels after they were sent and is decoded again when the graphics card needs it. With another engine the pixels stay. Pictures that a game painted itself always keep their pixels, because nothing can make them again.

@@ -26,7 +26,7 @@ import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
 import { createGameFrameUsage, heldTooMuch, waitsForRoom } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
-import type { SharedTextureStatus } from '../shared/sharedDeviceSession.js';
+import type { SharedHostResourceStatus, SharedTextureStatus } from '../shared/sharedDeviceSession.js';
 import { boundsOf } from '../internal/stageQueries.js';
 import { createTextRasterCache } from '@egret/engine/text';
 import type { TextRasterCache } from '@egret/engine/text';
@@ -251,6 +251,8 @@ export interface BrowserGame {
     readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
     /** Where the memory of the game's images is: in the page, on the graphics device, and on the way there. */
     getTextureStatus?(): SharedTextureStatus;
+    /** What the Host holds and has done; `resources.shaders` counts custom shaders and the copies made for `screen`. */
+    getSharedStatus?(): { readonly resources: SharedHostResourceStatus };
   };
   /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
   readonly staticLayers?: BrowserGameStaticLayers;
@@ -336,7 +338,7 @@ export interface BrowserGame {
   createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
   /**
    * A line of text drawn on a page of images it shares with other such labels, so that many short labels on one screen
-   * take a few of the 64 images a frame may hold, and give back their place in the text cache once drawn. The words
+   * take a few images and are drawn together, and give back their place in the text cache once drawn. The words
    * are drawn as `createLabel` draws them. A label's display, its parent or an ancestor disposed ends it.
    */
   createAtlasLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameAtlasLabel>;
@@ -351,7 +353,8 @@ export interface BrowserGame {
   /**
    * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
    * measures what the frame holds, and leaves a frame of more images, effects or shapes than a frame may hold undrawn,
-   * with a warning, and gives undefined for it. Other failures are thrown.
+   * with a warning, and gives undefined for it, as it does while more than 64 MiB of new pictures are sent ahead of a
+   * frame. Other failures are thrown.
    */
   drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
   /**
@@ -748,7 +751,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
   } = readGameOptions(options);
   let screen = planFor({ width, height });
   let redrawAfterMemory: (() => void) | undefined;
-  let memoryShort: ((cause: unknown) => void) | undefined;
+  let memoryShort: ((cause: unknown) => void) | undefined, copiesShort: ((cause: unknown) => void) | undefined;
   let shaderFailed: ((cause: unknown) => void) | undefined;
   // Measure the selected module and native host separately. Neither needs to load the other backend.
   const open = async (chosen: BrowserGameBackend) => {
@@ -766,6 +769,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               ...(options.staticLayers === true ? { enableLayers: true } : {}),
               // WebGPU tells after a frame that there was no memory for it: it was not drawn, and is asked for again.
               onDiagnostic: ({ code, phase, cause }) => {
+                if (code === 'FRAME_SHADER_BUDGET') copiesShort?.(cause);
                 if (code !== 'WEBGPU_OUT_OF_MEMORY' || phase !== 'frame') return;
                 redrawAfterMemory?.();
                 memoryShort?.(cause);
@@ -779,6 +783,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             moduleReady = performance.now();
             return module.createSharedWebGL2Host({
               onDiagnostic: ({ code, phase, cause }) => {
+                if (code === 'FRAME_SHADER_BUDGET') copiesShort?.(cause);
                 if (code === 'WEBGL2_OUT_OF_MEMORY' && phase === 'frame') memoryShort?.(cause);
               },
               canvas,
@@ -977,6 +982,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         cause
       });
     };
+    copiesShort = cause => warn({ code: 'FRAME_SHADER_BUDGET', message: (cause as Error).message, cause });
     let toldShortAt = -Infinity;
     memoryShort = cause => {
       // Told once while it lasts. A game that has gone on for a minute without is told of the next one.

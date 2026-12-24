@@ -85,7 +85,11 @@ try {
     execFileSync('cc', ['-O1', '-Wall', '-I', resolve(values.headers), '-I', join(here, 'include'), join(here, 'check/gles-corpus.c'), resolve(values.archive),
       '-L', libraries, '-lGLESv2', '-lEGL', '-o', program], {stdio:'inherit'});
     // The libraries of a browser name each other by the directory that they are started in.
-    execFileSync(program, [corpus], {stdio:'inherit', cwd:libraries});
+    // Pages are read in another way where a phone lacks an extension, and the second run does without it.
+    for (const missing of ['', 'GL_EXT_texture_sRGB_decode']) {
+      console.log(missing ? `Without ${missing}` : 'With every extension of this computer');
+      execFileSync(program, [corpus], {stdio:'inherit', cwd:libraries, env:{...process.env, EGRET_GLES_WITHOUT:missing}});
+    }
   }
 } finally {
   rmSync(dir, {recursive:true, force:true});

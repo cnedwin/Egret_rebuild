@@ -80,7 +80,8 @@ impl Description {
         Ok(made)
     }
 
-    pub fn sources(&self) -> Sources {
+    /// `light_pages` is for a context whose pages give light: see `code_sampler` in gles.rs.
+    pub fn sources(&self, light_pages: bool) -> Sources {
         let stage = |is_vertex: bool, function: &str| {
             let mut text = String::from(HEAD);
             let mut define = |name: &str, on: bool| if on { text.push_str(&format!("#define {name}\n")); };
@@ -90,6 +91,7 @@ impl Description {
             define("S2D_FILTERS", self.filters);
             define("S2D_MOVES", self.vertex.is_some());
             define("S2D_ROWS", self.has_rows);
+            define("S2D_LIGHT_PAGES", light_pages);
             for name in &self.calls[usize::from(is_vertex)] {
                 if let Some(name) = name.strip_prefix("s2d_") { define(&format!("S2D_USES_{}", name.to_ascii_uppercase()), true); }
             }
@@ -283,7 +285,7 @@ mod tests {
     #[test]
     fn a_line_of_the_driver_is_found_in_the_function_of_the_author() {
         let one = Description::parse(&described("a\nb\nc\n", ",\"usesLocal\":true,\"vertex\":\"v\\nw\"")).unwrap();
-        let Sources { vertex, fragment } = one.sources();
+        let Sources { vertex, fragment } = one.sources(false);
         assert_eq!(fragment.0.lines().nth(fragment.1 - 1), Some("a"));
         assert_eq!(vertex.0.lines().nth(vertex.1 - 1), Some("v"));
         let at = |line: usize| format!("ERROR: 0:{line}: 'x' : undeclared identifier\n\0");
@@ -300,11 +302,11 @@ mod tests {
 
     #[test]
     fn a_program_has_only_what_it_calls() {
-        let plain = Description::parse(&described("f", "")).unwrap().sources();
+        let plain = Description::parse(&described("f", "")).unwrap().sources(false);
         for absent in ["#define S2D_ROWS", "#define S2D_USES_", "s2d_extra"] { assert!(!plain.fragment.0.contains(absent), "{absent}"); }
         let more = "{\"drawing\":\"offscreen\",\"alpha\":\"premultiplied\",\"rowVectors\":1,\"bridge\":[\"s2d_param\",\"s2d_texture1\"],\"fragment\":\"f\",\
             \"textures\":[{\"kind\":\"data\"},{\"kind\":\"color\",\"wrap\":\"repeat\",\"filter\":\"linear\"}]}";
-        let Sources { vertex, fragment } = Description::parse(more).unwrap().sources();
+        let Sources { vertex, fragment } = Description::parse(more).unwrap().sources(false);
         for present in ["#define S2D_ROWS\n", "#define S2D_USES_PARAM\n", "#define S2D_FILTERS\n", "#define S2D_REPEAT1 1\n", "s2d_extra1;", "#if S2D_DATA1 == 1"] {
             assert!(fragment.0.contains(present), "{present}");
         }

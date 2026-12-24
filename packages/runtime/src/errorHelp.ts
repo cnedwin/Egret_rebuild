@@ -358,7 +358,7 @@ const WRITTEN: Readonly<Record<string, string>> = {
   FRAME_IMAGE_BUDGET:
     'The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage.',
   FRAME_EFFECT_BUDGET:
-    'The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it.',
+    'The frame has more effect groups than it takes: 32 nodes with `filters` or a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it.',
   TEXTURE_MEMORY_SHORT:
     'A warning of the browser game, not an error: the device had no room for the pictures a frame draws, so some are drawn at half their size or left out; draw fewer or smaller pictures at once, or use KTX2 pictures.',
   FRAME_IMAGES_NEAR_LIMIT:
@@ -432,7 +432,7 @@ const WRITTEN: Readonly<Record<string, string>> = {
   SHADER2D_UNSUPPORTED:
     'This renderer or this place does not run custom 2D shaders, or not one of this kind: a static layer, for one, takes no shader that reads the time or the screen. What is not supported is in cause.',
   FRAME_SHADER_BUDGET:
-    'The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter.',
+    'The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter. When cause speaks of copies of the screen instead, the frame was drawn: put the objects that read the screen one right after another, or draw them under one filter.',
   KTX2_INVALID:
     'What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause.',
   KTX2_TRANSCODE_FAILED:

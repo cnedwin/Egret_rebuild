@@ -54,7 +54,7 @@ export RUSTY_V8_ARCHIVE=<下载的静态库文件>
 (cd runtime-sdk/desktop/host && cargo build --locked --release)
 ```
 
-要在 `runtime-sdk/desktop/host` 目录里构建：Cargo 只有在这个目录里运行时才读取其中的 `.cargo/config.toml`，Windows 版需要它来启用 ANGLE；环境里设置的 `RUSTFLAGS` 变量会取代它。首次构建会拉取[锁定的 crate](host/Cargo.lock)。
+要在 `runtime-sdk/desktop/host` 目录里构建：Cargo 只有在这个目录里运行时才读取其中的 `.cargo/config.toml`，Windows 版需要它来启用 ANGLE；环境里设置的 `RUSTFLAGS` 变量会取代它。首次构建会拉取[锁定的 crate](host/Cargo.lock)。Windows 上源码和 Cargo 缓存不在同一个盘时，V8 的构建脚本会报 “Failed to create symlink” 并停下；把 `CARGO_TARGET_DIR` 设到 Cargo 缓存所在盘的一个目录即可。
 
 在 Windows 上使用 GL 档，要把 ANGLE 的 `libEGL.dll` 和 `libGLESv2.dll` 放到可执行文件旁边，或用 `--library-dir` 指定它们所在的目录；使用 DXC 时对 `dxcompiler.dll` 也这样处理。测试机可以从已安装的 Chromium 系浏览器借用这两个 ANGLE 库，前提是其中的 `libGLESv2.dll` 是好几 MB 的完整版本；在测试机上，Edge 159 两个文件都没带，一个 Chromium 版本带的是没有导出表的空壳。工作流会在运行器已安装的浏览器里查找。游戏随包附带哪个版本、以及相应的许可声明，尚未确定。
 

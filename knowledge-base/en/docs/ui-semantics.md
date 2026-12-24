@@ -358,6 +358,7 @@ Operator faults were written into the built list helper one at a time: 108, and 
 - Nodes for the leaves and the layers of the managed UI are the application's own, measured with [`semanticBoxOf`](#boxes-and-layers-of-the-managed-ui). The rows of a virtual list have [a helper](#a-managed-virtual-list).
 - Selecting a range of rows at once, as with Shift and the arrow keys, is the application's; the multiple selection example shows one way.
 - A projection of the native editor itself. The editor is its own element.
+- Screen readers in native packages of Wing. Nothing there reads the tree, so it is described again only when the game reads `snapshot`, calls `perform` or `publish`, and once a second for what observes it. A page describes it with every frame.
 
 ## November 27 device follow-up
 

@@ -28,6 +28,8 @@ ohpm install --all
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 ```
 
+A package built with `buildMode=debug` writes the console of the game to the log of the system, under the tag `EgretGame`: `hdc shell hilog -T EgretGame` shows it. An error that the game survives, such as a label that could not be drawn, is told there and nowhere else. Every two seconds a line says how many frames were shown, the mean and the longest time of each step of them, from the timers and the script of the game to the drawing and the wait for the screen, and how much they drew. A release package writes none of it.
+
 A signed release must be built with your signing configuration and `-p buildMode=release`; installation and App Pack packaging depend on the applicable SDK and vendor tools. No credentials belong in the engine repository.
 
 With the commercial DevEco Studio 26.0.1 Windows layout, the generated project can also be built directly from the local command line. Supply the installation root. The driver runs the bundled Ohpm and Hvigor with their own Node, JDK and SDK, after cross-compiling the Rust archive with the selected Rust 1.100.0 toolchain.

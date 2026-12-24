@@ -47,7 +47,8 @@ if (!network && project?.capabilities?.includes('network'))
   throw Error('The project requires network: supply --network <network-profile.json> with the origins it may reach.');
 try { await lstat(target); throw Error('Prepared scene destination already exists'); }
 catch (error) { if (error.code !== 'ENOENT') throw error; }
-await mkdir(path.dirname(target), {recursive: true});
+// Windows refuses to make the root of a drive, which is there already.
+if (path.dirname(target) !== path.parse(target).root) await mkdir(path.dirname(target), {recursive: true});
 const stage = await mkdtemp(path.join(path.dirname(target), '.egret-desktop-'));
 try {
   const esbuild = createRequire(import.meta.url)(path.resolve(values.esbuild));
