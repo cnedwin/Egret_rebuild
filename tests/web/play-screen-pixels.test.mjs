@@ -159,8 +159,12 @@ test('SP06 a stage that fills the window is as large as it, in whole units, and 
           const canvas = page.boxOf(page.canvas),
             around = page.boxOf(holder),
             { width: wide, height: high } = browser.frame;
-          for (const side of ['left', 'top', 'width', 'height'])
-            assert.ok(Math.abs(canvas[side] - around[side]) < 2e-3, `${name}, ${side}: ${canvas[side]}`);
+          assert.deepEqual([canvas.left, canvas.top], [around.left, around.top], name);
+          // No smaller, nor larger by a step in which a page is laid out.
+          for (const side of ['width', 'height']) {
+            const more = canvas[side] - around[side];
+            assert.ok(more > -1e-9 && more < 1 / 64 / ratio, `${name}, ${side}: ${canvas[side]}`);
+          }
           assert.deepEqual([browser.screen.left, browser.screen.top], [0, 0], name);
           assert.deepEqual(browser.screen.safe, { x: 0, y: 0, width: wide, height: high }, name);
           for (const [x, y] of [
@@ -194,26 +198,77 @@ test('SP07 the window is measured in its own pixels, whatever the page shows it 
     let size;
     const look = { width: 411.4, height: 731.4, ratio: 2, scale },
       seen = (_holder, browser, page) =>
-        (size = [page.canvas.style.width, page.canvas.style.height, browser.screen.scale]);
+        (size = [
+          parseFloat(page.canvas.style.width),
+          parseFloat(page.canvas.style.height),
+          browser.screen.scale * 720
+        ]);
     await drawn({ look, ratio: 2, seen, width: 720, height: 1280, fit: 'fixedWidth' });
-    assert.deepEqual(size, ['411.4px', '731.4px', 411.4 / 720], String(scale));
+    [411.4, 731.4, 411.4].forEach((side, index) =>
+      assert.ok(Math.abs(size[index] - side) < 1 / 128, `${scale}: ${size}`)
+    );
   }
 });
 
-// Break caught: a line in the colour the canvas is cleared to at the right or below, at 125 % or 150 % of a desktop.
-test('SP08 the stage covers more than half of the last pixels of its canvas, whatever their ratio', async () => {
-  for (const game of [LANDSCAPE, PORTRAIT, { width: 333, height: 201 }])
+// Break caught: a line in the colour the canvas is cleared to at the right or below, on a desktop at 125 % or 150 %, and
+// in a page shown at 110 % or 67 %, where a side of 375 or of 750 units ends a hair beyond the middle of a pixel.
+test('SP08 the stage covers the middle of the last pixels of its canvas for certain, whatever their ratio', async () => {
+  // A GPU may place an edge no finer than to a sixteenth of a pixel. A browser tells its ratio in 32 bits.
+  const least = 0.5 + 1 / 16,
+    [zoomedIn, zoomedOut] = [Math.fround(1.1), Math.fround(0.67)];
+  for (const game of [LANDSCAPE, PORTRAIT, { width: 333, height: 201 }, { width: 750, height: 375 }])
     for (const [width, height] of [
       [1920, 950],
       [1366, 657],
       [391, 845]
     ])
-      for (const pixelRatio of [0.9420289855, 1, 1.1, 1.25, 1.5, 2.625]) {
+      for (const pixelRatio of [zoomedOut, 0.9420289855, 1, 1.1, zoomedIn, 1.25, 1.5, 2.625]) {
         const { pixels, stage } = await drawn({ look: { width, height }, pixelRatio, ...game });
         pixels.forEach((count, side) => {
           const covered = stage[side] * pixelRatio - (count - 1),
             name = `${game.width} x ${game.height} in ${width} x ${height} at ${pixelRatio}: ${count} of ${stage[side] * pixelRatio}`;
-          assert.ok(covered > 0.5 - 1e-9 && covered <= 1.5 + 1e-9, name);
+          assert.ok(covered > least - 1e-9 && covered <= 1 + least + 1e-9, name);
         });
       }
+});
+
+// Break caught: a line of what is behind the canvas at the right of an element in the midst of a page, or below it.
+test('SP09 a canvas is laid out as large as an element of any size, which is told to a few digits', async () => {
+  for (const ratio of [Math.fround(1.1), 1.25, 1.5, 2, 2.625])
+    for (let step = 0; step < 24; step++) {
+      // A browser lays out in 64ths of a pixel of the screen, and takes a size down to one.
+      const steps = [18_000 + 37 * step, 40_000 + 53 * step],
+        [width, height] = steps.map(count => count / 64 / ratio),
+        seen = (_holder, _browser, { canvas: { style } }) =>
+          assert.deepEqual(
+            [style.width, style.height].map(side => Math.floor(Math.fround(parseFloat(side) * ratio) * 64)),
+            steps,
+            `${width} x ${height} at ${ratio}: ${style.width} x ${style.height}`
+          );
+      await drawn({ look: { width, height, ratio }, ratio, seen, ...PORTRAIT, orientation: 'any' });
+    }
+});
+
+// Break caught: a line of the page above a turned game, as thick as a pixel of the screen, whose last line is cut off.
+test('SP10 a game that is turned lies on all of a window that is no whole number of pixels', async () => {
+  for (const [across, down, ratio] of [
+    [1920, 1080, 2.625],
+    [2400, 1080, 2.75],
+    [2340, 1080, 2.8125]
+  ])
+    for (const [game, width, height] of [
+      [PORTRAIT, across, down],
+      [LANDSCAPE, down, across]
+    ]) {
+      const seen = (holder, _browser, page) => {
+        const canvas = page.boxOf(page.canvas),
+          around = page.boxOf(holder);
+        for (const side of ['left', 'top', 'width', 'height'])
+          assert.ok(
+            Math.abs(canvas[side] - around[side]) * ratio < 0.01,
+            `${width} x ${height} at ${ratio}, ${side}: ${canvas[side]}`
+          );
+      };
+      await drawn({ look: { width: width / ratio, height: height / ratio, ratio }, ratio, seen, ...game });
+    }
 });

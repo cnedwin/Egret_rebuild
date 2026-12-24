@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the screen shows of a game, pixel by pixel, on WebGL2 and on WebGPU. A stage that fills its element leaves no line
-// of the page, nor of what its canvas is cleared to, at an edge: in elements of odd, even and broken sizes, at the
-// browser's own pixel ratios. An emulated ratio lays elements out on whole pixels of the page and hides such a line. And
-// words of each kind show whatever the pixel ratio of the canvas, those too that a label is given by a promise that is
-// settled already.
+// of the element, nor of what its canvas is cleared to, at an edge: in elements of odd, even and broken sizes, at the
+// browser's own pixel ratios, and turned by a quarter on a touch screen. An emulated ratio lays elements out on whole
+// pixels of the page and hides such a line. And words of each kind show whatever the pixel ratio of the canvas, those too
+// that a label is given by a promise that is settled already.
 // Usage: node examples/play/verify-screen-pixels.mjs <absolute Playwright index.mjs> <new absolute output directory>
 //   <absolute Chromium or Edge executable>
 import assert from 'node:assert/strict';
@@ -22,24 +22,39 @@ assert.ok(
 const { chromium } = await import(pathToFileURL(playwrightFile).href);
 
 const BACKENDS = ['webgl2', 'webgpu'],
-  /** Pixels of the screen in one of the page: a desktop at 100, 125 and 150 %, and phones. */
-  RATIOS = [1, 1.25, 1.5, 2.625, 3.5],
+  /** Pixels of the screen in one of the page: a desktop at 100, 125 and 150 %, a page shown at 67 or 110 %, and phones. */
+  RATIOS = [1, 1.25, 1.5, 0.67, 1.1, 2.625, 3.5],
   /** The fits with which the stage takes all of its element. */
   FILLING = [
     { fit: 'expand', width: 360, height: 640 },
     { fit: 'fixedWidth', width: 414, height: 736 },
+    { fit: 'fixedWidth', width: 750, height: 1334 },
     { fit: 'fixedHeight', width: 667, height: 375 },
     { fit: 'fixedNarrow', width: 640, height: 1136 },
     { fit: 'fixedWide', width: 640, height: 1136 }
   ],
-  /** Elements of the page: a phone's whole one, those of a phone of 1080 by 1920 pixels both ways, and windows. */
+  /**
+   * Elements of the page: a phone's whole one, those of a phone of 1080 by 1920 pixels both ways, windows, and one in the
+   * midst of a page, with its place: it is laid out a 64th of a pixel larger than its computed size says.
+   */
   SIZES = [
     [390, 844],
     [1080 / 2.625, 1920 / 2.625],
     [1920 / 2.625, 1080 / 2.625],
     [853, 1279],
-    [961, 541]
+    [961, 541],
+    [1052.297, 621.782, 0.985, 1.719]
   ],
+  /** Games that are turned in a window of the other shape, and pixel ratios of touch screens with a window in pixels. */
+  TURNED = [
+    { fit: 'expand', width: 720, height: 1280, orientation: 'portrait' },
+    { fit: 'fixedHeight', width: 1280, height: 720, orientation: 'landscape' }
+  ],
+  TOUCH = new Map([
+    [1.5, [1079, 1601]],
+    [2.625, [1080, 1920]],
+    [2.75, [1080, 2340]]
+  ]),
   /** Pixels of the canvas for a unit: words are pictures of 0.5 to 4 of them. The first is what the others are held to. */
   WORDS = [2, 0.3, 4.6, 7, 'screen'];
 
@@ -54,14 +69,14 @@ const html =
   '<script type="importmap">' +
   JSON.stringify({ imports }) +
   '</script>' +
-  // Blue is the page, green what a canvas is cleared to, and red the stage.
+  // Blue is the page, green the element of a game and what its canvas is cleared to, and red the stage.
   '<body style="margin:0;background:#00f"></body></html>';
 
 /** Begins a game that paints all of its stage red, in an element of the page. */
 const beginRed = async ({ backend, pixelRatio, ...design }) => {
   const { play } = await import('@egret/engine/play'),
     parent = document.createElement('div');
-  parent.style.cssText = 'position:absolute;left:0;top:0;width:300px;height:300px';
+  parent.style.cssText = 'position:absolute;left:0;top:0;width:300px;height:300px;background:#0f0';
   document.body.replaceChildren(parent);
   let red, was;
   const paint = game => {
@@ -89,12 +104,11 @@ const beginRed = async ({ backend, pixelRatio, ...design }) => {
   });
   globalThis.shown = shown;
 };
-/** Gives the element a size, and tells the canvas and the stage once they are drawn for it. */
-const resize = async ([width, height]) => {
+/** Gives the element a size and a place, and tells the canvas and the stage once they are drawn for it. */
+const resize = async ([width, height, left = 0, top = 0]) => {
   const { parent, game } = globalThis.shown,
     turn = () => new Promise(resolve => requestAnimationFrame(resolve));
-  parent.style.width = width + 'px';
-  parent.style.height = height + 'px';
+  for (const [name, value] of Object.entries({ width, height, left, top })) parent.style[name] = value + 'px';
   await turn();
   await turn();
   const from = globalThis.shown.frames;
@@ -203,19 +217,26 @@ function ink(picture, ratio, { left, top, right, bottom }) {
 const colour = (picture, x, y) => [
   ...picture.data.subarray((y * picture.width + x) * 4, (y * picture.width + x) * 4 + 3)
 ];
+/** How many pixels of a picture are green, and the place of the first of them. */
+function bare({ data, width }) {
+  const found = { count: 0, first: undefined };
+  for (let at = 1; at < data.length; at += 4)
+    if (data[at] > 8 && found.count++ === 0) found.first = [(at >> 2) % width, Math.floor((at >> 2) / width)];
+  return found;
+}
 
 fs.mkdirSync(output);
 const report = { edges: [], words: [] },
   server = createExampleServer();
 /** Opens the page in a browser whose screen has this many pixels in one of the page's. */
-async function withPage(origin, ratio, run) {
+async function withPage(origin, ratio, hasTouch, run) {
   const browser = await chromium.launch({
     executablePath,
     args: ['--no-proxy-server', '--force-device-scale-factor=' + ratio, '--window-size=1100,1500']
   });
   try {
     report.browser = browser.version();
-    const page = await (await browser.newContext({ viewport: null })).newPage(),
+    const page = await (await browser.newContext({ viewport: null, hasTouch })).newPage(),
       errors = [];
     page.on('pageerror', error => errors.push(String(error)));
     page.on('console', message => message.type() === 'error' && errors.push(message.text()));
@@ -223,7 +244,8 @@ async function withPage(origin, ratio, run) {
       route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
     );
     await page.goto(origin + '/pixels');
-    assert.equal(await page.evaluate(() => devicePixelRatio), ratio);
+    // It is told in 32 bits: 1.1 is 1.100000023841858.
+    assert.equal(await page.evaluate(() => devicePixelRatio), Math.fround(ratio));
     await run(page, errors);
   } finally {
     await browser.close();
@@ -234,58 +256,74 @@ const end = page =>
     await globalThis.shown.game.dispose();
   });
 
-async function verifyEdges(page, errors, backend, ratio) {
-  const result = { backend, ratio, looked: 0, open: [], errors, passed: false };
+const verifyEdges = (page, errors, backend, ratio) => lookAtEdges(page, errors, backend, ratio, FILLING, SIZES);
+/** A window has whole pixels of the screen, and mostly parts of one of the page. */
+const verifyTurned = (page, errors, backend, ratio) => {
+  const [short, long] = TOUCH.get(ratio).map(side => side / ratio);
+  return lookAtEdges(page, errors, backend, ratio, TURNED, [
+    [short, long],
+    [long, short]
+  ]);
+};
+async function lookAtEdges(page, errors, backend, ratio, designs, sizes) {
+  const turned = designs === TURNED,
+    result = { backend, ratio, turned, looked: 0, open: [], errors, passed: false };
   report.edges.push(result);
-  for (const design of FILLING)
+  for (const design of designs)
     for (const pixelRatio of [undefined, 'screen']) {
       await page.evaluate(beginRed, { ...design, backend, pixelRatio });
-      for (const size of SIZES) {
-        const name = [backend, ratio, design.fit, pixelRatio ?? 'usual', ...size.map(side => side.toFixed(1))].join(
-            ' '
-          ),
+      for (const size of sizes) {
+        const [width, height, x = 0, y = 0] = size,
+          shape = [design.orientation, design.fit, design.width].filter(Boolean),
+          name = [backend, ratio, ...shape, pixelRatio ?? 'usual', ...size.map(side => side.toFixed(1))].join(' '),
           got = await page.evaluate(resize, size),
-          [width, height] = size,
-          clip = { x: 0, y: 0, width: Math.ceil(width) + 2, height: Math.ceil(height) + 2 },
+          clip = { x: 0, y: 0, width: Math.ceil(x + width) + 2, height: Math.ceil(y + height) + 2 },
           bytes = await page.screenshot({ clip }),
           picture = PNG.sync.read(bytes),
-          // The last pixels of the screen that the element covers whole.
-          right = Math.floor(width * ratio + 1e-3) - 1,
-          bottom = Math.floor(height * ratio + 1e-3) - 1,
+          // The first and the last pixels of the screen that the element covers whole.
+          [left, top] = [x, y].map(side => Math.ceil(side * ratio - 1e-3)),
+          [right, bottom] = [x + width, y + height].map(side => Math.floor(side * ratio + 1e-3) - 1),
+          [across, down] = [(left + right) >> 1, (top + bottom) >> 1],
           seen = {
-            left: colour(picture, 0, bottom >> 1),
-            top: colour(picture, right >> 1, 0),
-            right: colour(picture, right, bottom >> 1),
-            bottom: colour(picture, right >> 1, bottom)
-          };
+            left: colour(picture, left, down),
+            top: colour(picture, across, top),
+            right: colour(picture, right, down),
+            bottom: colour(picture, across, bottom)
+          },
+          bared = bare(picture);
         result.looked++;
         const open = Object.entries(seen).filter(([, [red, green, blue]]) => red < 248 || green > 8 || blue > 8);
-        if (open.length) {
+        if (open.length || bared.count) {
           if (!result.open.length)
             fs.writeFileSync(path.join(output, `open-${name.replace(/[^\w.-]+/gu, '-')}.png`), bytes);
-          result.open.push({ name, seen: Object.fromEntries(open), ...got });
+          result.open.push({ name, seen: Object.fromEntries(open), bared, ...got });
         }
         // One picture for each way of drawing and each ratio: the window that shows the line best without the repair.
         if (design.fit === 'expand' && pixelRatio === undefined && width === 853)
           fs.writeFileSync(path.join(output, `edges-${backend}-${ratio}.png`), bytes);
         assert.ok(got.stage.slice(2).every(Number.isSafeInteger), `${name}: a stage of ${got.stage.slice(2)}`);
+        // examples/play/verify-orientation.mjs looks at where a turned game is touched.
+        if (turned) continue;
         // A mouse is told where the canvas shows it, from corner to corner.
-        for (const [x, y] of [
+        for (const [atX, atY] of [
           [1, 1],
           [Math.floor(width / 3), Math.floor(height / 2)],
           [Math.ceil(width) - 1, Math.ceil(height) - 1]
         ]) {
-          await page.mouse.move(x, y);
+          await page.mouse.move(Math.ceil(x) + atX, Math.ceil(y) + atY);
           const at = await page.evaluate(() => {
               const { x, y } = globalThis.shown.game.pointer;
               return [x, y];
             }),
-            [left, top, across, down] = got.canvas,
+            [boxX, boxY, boxWidth, boxHeight] = got.canvas,
             [fromX, fromY, wide, high] = got.stage,
-            due = [fromX + ((x - left) / across) * wide, fromY + ((y - top) / down) * high];
+            due = [
+              fromX + ((Math.ceil(x) + atX - boxX) / boxWidth) * wide,
+              fromY + ((Math.ceil(y) + atY - boxY) / boxHeight) * high
+            ];
           assert.ok(
             at.every((side, index) => Math.abs(side - due[index]) < 0.05),
-            `${name}: a mouse at ${[x, y]} is told at ${at}, and not at ${due}`
+            `${name}: a mouse at ${[atX, atY]} is told at ${at}, and not at ${due}`
           );
         }
       }
@@ -338,14 +376,15 @@ try {
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port,
     failures = [],
-    run = async (part, ratio) => {
+    run = async (part, ratio, hasTouch = false) => {
       for (const backend of BACKENDS)
-        await withPage(origin, ratio, (page, errors) => part(page, errors, backend, ratio)).catch(cause =>
+        await withPage(origin, ratio, hasTouch, (page, errors) => part(page, errors, backend, ratio)).catch(cause =>
           failures.push(`${part.name} ${backend} ${ratio}: ${cause instanceof Error ? cause.message : cause}`)
         );
     };
   await run(verifyWords, 2);
   for (const ratio of RATIOS) await run(verifyEdges, ratio);
+  for (const ratio of TOUCH.keys()) await run(verifyTurned, ratio, true);
   report.failures = failures;
   report.passed = !failures.length;
   if (failures.length) process.exitCode = 1;
@@ -355,6 +394,6 @@ try {
   fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
 }
 for (const { backend, pixelRatio, passed } of report.words) console.log('words', backend, pixelRatio, passed);
-for (const { backend, ratio, looked, open, passed } of report.edges)
-  console.log('edges', backend, ratio, 'looked at', looked, 'open', open.length, passed);
+for (const { backend, ratio, turned, looked, open, passed } of report.edges)
+  console.log(turned ? 'turned' : 'edges', backend, ratio, 'looked at', looked, 'open', open.length, passed);
 for (const failure of report.failures ?? []) console.error(failure);

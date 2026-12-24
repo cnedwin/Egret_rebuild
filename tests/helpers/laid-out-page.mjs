@@ -48,8 +48,8 @@ function matrixOf(transform) {
  * pixels of the screen in one of its own. With `turns` false it stands in for a page, as a mini-game does, whose
  * computed styles know no transform; with `media` false it has no `matchMedia`, and with a function that one. An
  * `empty` page has no canvas in it: the first one the engine makes is the page's. A canvas with `display: none`, or out
- * of the page, has no place there and no size. The `clientWidth` and `clientHeight` of an element are whole numbers, as in
- * a browser; the parts of a pixel are in its computed size and in its rectangle.
+ * of the page, has no place there and no size. The `clientWidth` and `offsetWidth` of an element and its like are whole
+ * numbers, as in a browser; the parts of a pixel are in its computed size and in its rectangle.
  */
 export function laidOutPage({
   ports,
@@ -274,6 +274,13 @@ export function laidOutPage({
     }
     get clientHeight() {
       return Math.round(sizeOf(this).height);
+    }
+    // One without a border is as large with it.
+    get offsetWidth() {
+      return this.clientWidth;
+    }
+    get offsetHeight() {
+      return this.clientHeight;
     }
     setSelectionRange(start, end) {
       this.selectionStart = start;

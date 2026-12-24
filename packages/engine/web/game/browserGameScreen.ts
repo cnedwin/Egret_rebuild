@@ -48,33 +48,43 @@ function agentInsets(): ScreenInsets | undefined {
 }
 
 /**
- * The size of an element inside its borders, in its own pixels and parts of one. `clientWidth` and `clientHeight` are
- * whole numbers: in a phone's window that is 411.43 pixels wide they say 411, and a canvas of that size would leave a
+ * The size of an element inside its borders, or with them, in its own pixels and parts of one. `clientWidth` and its like
+ * are whole numbers: in a phone's window that is 411.43 pixels wide they say 411, and a canvas of that size would leave a
  * line of the page beside it. The computed size has the part, and not the scale of a transform around the element,
  * which its rectangle on the page has.
  */
-export function sizeInside(element: HTMLElement): ScreenSize {
+function sizeOf(element: HTMLElement, withBorders: boolean): ScreenSize {
   const view = (element.ownerDocument as Document | null | undefined)?.defaultView,
     style = typeof view?.getComputedStyle === 'function' ? view.getComputedStyle(element) : undefined,
     ratio = Number(view?.devicePixelRatio),
     read = (value: string | undefined): number => Number.parseFloat(value ?? '');
-  const inside = (whole: number, side: 'width' | 'height', from: 'Left' | 'Top', to: 'Right' | 'Bottom'): number => {
-    const size = read(style?.[side]),
+  const along = (whole: number, side: 'width' | 'height', from: 'Left' | 'Top', to: 'Right' | 'Bottom'): number => {
+    const borders = (): number => read(style?.[`border${from}Width`]) + read(style?.[`border${to}Width`]),
+      padding = (): number => read(style?.[`padding${from}`]) + read(style?.[`padding${to}`]),
+      told = read(style?.[side]),
       exact =
         style?.boxSizing === 'border-box'
-          ? size - read(style[`border${from}Width`]) - read(style[`border${to}Width`])
-          : size + read(style?.[`padding${from}`]) + read(style?.[`padding${to}`]);
+          ? told - (withBorders ? 0 : borders())
+          : told + padding() + (withBorders ? borders() : 0);
     // One with a scroll bar, or whose size is not computed, as that of an inline element, is as large as it says.
-    if (!(whole > 0) || !finite(exact) || Math.abs(exact - whole) >= 1) return whole;
-    // It is told to a few digits. An element that takes whole pixels of the screen, as a window does, takes just those.
+    if (!(whole > 0) || !finite(exact) || exact === whole || Math.abs(exact - whole) >= 1) return whole;
     const pixels = exact * ratio;
-    return Math.abs(pixels - Math.round(pixels)) < 0.02 ? Math.round(pixels) / ratio : exact;
+    if (!(ratio > 0) || !finite(pixels)) return exact;
+    // It is told to a few digits. An element that takes whole pixels of the screen, as a window does, takes just those.
+    if (Math.abs(pixels - Math.round(pixels)) < 0.01) return Math.round(pixels) / ratio;
+    // Any other is laid out in steps of a 64th of a pixel, and a size is taken down to one. By the digits alone a canvas
+    // can be a step smaller than its element, and a line of what is behind it is seen where a pixel of the screen ends
+    // between the two. Half a step more is the element's own size again.
+    return exact + 1 / (128 * Math.max(1, ratio));
   };
   return {
-    width: inside(element.clientWidth, 'width', 'Left', 'Right'),
-    height: inside(element.clientHeight, 'height', 'Top', 'Bottom')
+    width: along(withBorders ? element.offsetWidth : element.clientWidth, 'width', 'Left', 'Right'),
+    height: along(withBorders ? element.offsetHeight : element.clientHeight, 'height', 'Top', 'Bottom')
   };
 }
+
+/** The room that an element has for a canvas: its size inside its borders. */
+export const sizeInside = (element: HTMLElement): ScreenSize => sizeOf(element, false);
 
 /** What a game's canvas is fitted by. */
 export interface GameCanvasFit {
@@ -187,8 +197,9 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
   /** The middle of an element of `box` on the page, whose pixels there are `across` and `down` of its own. */
   const middleOf = (box: ScreenSize) => {
     const around = holder!.getBoundingClientRect(),
-      across = around.width / (holder!.offsetWidth || around.width),
-      down = around.height / (holder!.offsetHeight || around.height);
+      own = sizeOf(holder!, true),
+      across = around.width / (own.width || around.width),
+      down = around.height / (own.height || around.height);
     return {
       x: around.left + ((holder!.clientLeft || 0) + box.width / 2) * across,
       y: around.top + ((holder!.clientTop || 0) + box.height / 2) * down,

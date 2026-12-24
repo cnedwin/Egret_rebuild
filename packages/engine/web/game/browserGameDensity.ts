@@ -29,14 +29,21 @@ function pixelsForUnit({ width, height }: ScreenSize, shown: number): number {
 export const textDensity = (pixelRatio: number): number => Math.max(0.5, Math.min(4, pixelRatio));
 
 /**
+ * How much of its last pixel a stage has to cover for it to be drawn. A GPU draws those whose middle is covered, and may
+ * place an edge no finer than to a sixteenth of a pixel. A hair beyond the middle is not enough: 375 units end there in
+ * a page that is shown at 110 %, whose ratio is told as 1.100000023841858.
+ */
+const COVERED = 9 / 16;
+
+/**
  * The frame a Host draws of a stage of this size. A canvas has whole pixels, and a Host takes the next number above what
- * the stage covers. A last column or row that is covered by half or less would keep what the frame is cleared to, a line
+ * the stage covers. A last column or row whose middle is not covered would keep what the frame is cleared to, a line
  * along the edge of the screen: the frame ends before it. The stage keeps its size, as does a frame without one.
  */
 export function framePixels<Frame extends ScreenSize>(stage: Frame, pixelRatio: number): Frame {
   const side = (units: number): number => {
     const pixels = units * pixelRatio,
-      kept = Math.max(1, Math.ceil(pixels - 0.5));
+      kept = Math.max(1, Math.ceil(pixels - COVERED));
     // The Host rounds up again: this much less than a whole number of pixels is that number.
     return kept < pixels ? (kept - 1e-6) / pixelRatio : units;
   };
