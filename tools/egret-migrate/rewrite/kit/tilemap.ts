@@ -1,7 +1,7 @@
 // Maps of Tiled, drawn as the `tiled` library of Egret 5 draws them: square, diamond and hexagonal cells, tiles that
 // move, objects and pictures. A map is a file in the JSON form of Tiled, and what is changed there is changed in the game.
 // What has a picture tells its slot in the property `slot`. Without one it is the name of the file, as `cave_png`.
-import { Mesh2D, Sprite, createTexturedGeometry2D, type PlayGame } from '@egret/2d';
+import { Mesh2D, Sprite, createTexturedGeometry2D, type DisplayObject, type PlayGame } from '@egret/2d';
 import { repeat } from './motion.ts';
 import { look, type Art } from './picture.ts';
 
@@ -237,7 +237,7 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
     known.set(number, found);
     return found;
   }
-  /** A tile that stands on a place with its lower left corner, cut out of its picture as Egret 5 cuts it. */
+  /** A tile that stands on a place with its lower left corner, cut out of its picture as Tiled cuts it. */
   function quadOf(tile: number, left: number, bottom: number): Quad[] {
     const { set, id, said } = find(tile),
       single = slotOf(said),
@@ -245,9 +245,11 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
     if (set === undefined || picture === undefined) return [];
     const { tilewidth: w, tileheight: h, spacing = 0, margin = 0, tileoffset = { x: 0, y: 0 } } = set,
       { width: wide, height: high } = picture.value,
-      columns = set.columns || Math.max(1, Math.floor(wide / (w + spacing))),
-      u = (single === undefined ? id % columns : 0) * (w + spacing) + spacing,
-      v = (single === undefined ? Math.floor(id / columns) : 0) * (h + margin) + margin,
+      columns = set.columns || Math.max(1, Math.floor((wide - margin + spacing) / (w + spacing))),
+      [u, v] =
+        single === undefined
+          ? [margin + (id % columns) * (w + spacing), margin + Math.floor(id / columns) * (h + spacing)]
+          : [0, 0],
       // What lies outside of the picture is not there.
       [cutX, cutY] = [Math.max(0, u + w - wide), Math.max(0, v + h - high)];
     if (cutX >= w || cutY >= h) return [];
@@ -288,7 +290,7 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
   let count = 0;
 
   function tileLayer(on: Sprite, data: readonly number[]): Pick<MapLayer, 'at' | 'set'> {
-    const cells = Uint32Array.from(data),
+    const cells = new Uint32Array(width * height),
       placeOfCell = (cell: number): Spot => placeOf(cell % width, Math.floor(cell / width)),
       // Tiles are drawn row after row, and those of diamonds from the back to the front. What moves lies on the others.
       rowOf = (cell: number): number => Math.floor(cell / width) + (isDiamond ? cell % width : 0),
@@ -297,6 +299,7 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
       moves = on.addChild(new Sprite()),
       byName = new Map<string, Part[]>(),
       byCell = new Map<number, Part[]>();
+    cells.set(data.slice(0, cells.length));
     const quadsOf = (cells: readonly number[], areMoving: boolean): Quad[] =>
       cells.flatMap(cell => {
         const tile = tileIn(cell),
@@ -335,6 +338,7 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
       set(column, row, tile) {
         const cell = cellOf(column, row);
         if (cell < 0) return;
+        count += Number(tile !== 0) - Number(tileIn(cell) !== 0);
         cells[cell] = tile;
         for (const part of byCell.get(cell)!) part.stale = true;
       }
@@ -342,6 +346,9 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
   }
   /** The part of the map that is on the screen, and an eighth more on each side, for a map that is moved. */
   function seen(): { left: number; top: number; right: number; bottom: number } {
+    // What is scaled to nothing, as a window that opens, has no part on the screen, and no place in it can be asked for.
+    for (let node: DisplayObject | undefined = view; node !== undefined; node = node.parent)
+      if (node.scaleX === 0 || node.scaleY === 0) return { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
     const { x, y, width, height } = game.screen,
       corners = [-0.125, 1.125].flatMap(u =>
         [-0.125, 1.125].map(v => {
@@ -366,10 +373,10 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
         isSeen =
           box === undefined ||
           (to.x + reach > box.left && from.x - reach < box.right && to.y + reach > box.top && from.y - reach < box.bottom);
-      if (part.view.visible !== isSeen) part.view.visible = isSeen;
-      if (!isSeen || !part.stale) continue;
-      part.stale = false;
-      draw(part.view, part.quads(), areApart);
+      // What has left the screen is taken off, and not only hidden: hidden things count towards what a frame can hold.
+      if (isSeen ? !part.stale : part.view.numChildren === 0) continue;
+      part.stale = !isSeen;
+      draw(part.view, isSeen ? part.quads() : [], areApart);
     }
   }
 

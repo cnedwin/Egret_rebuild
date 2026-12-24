@@ -458,7 +458,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getRes('light_png')`、`getResAsync` | 先 `await ui.load('light_png')`，再 `ui.pictures.art('light_png')` |
 | `SpriteSheet`、`getTexture('coin')` | 图集里的每张小图都有自己的名字：`ui.pictures.art('coin')`。超过 1000 张小图的图集保留整张，`design.md` 里点了名。要从一张图里切一块：`const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
-| `RES.getResByUrl(url)`、别处的图片 | `await game.browser.loadTexture(url)` |
+| `RES.getResByUrl(url)`、`egret.ImageLoader`、别处的图片 | `await game.browser.loadTexture(url)` |
 | 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
 | `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
@@ -467,7 +467,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`。小游戏里没有它，XML 要事先转成 JSON |
 | `Capabilities.language`、`os`、`runtimeType` | `navigator.language`、`/Android/.test(navigator.userAgent)`、`'wx' in window` |
 | `Point.distance(a, b)`、`Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`、普通对象 |
-| `egret.getDefinitionByName(name)` | `const VIEWS = { BattleView: openBattle }`，再 `VIEWS[name]()` |
+| `egret.getDefinitionByName(name)`、`getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`，再 `VIEWS[name]()`；`view.name = 'BattleView'` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
 | 在那里写 `egret.ticker.pause()`，白鹭 5 的模板就是这样 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`，在 `main.ts` 里写一次。正在动的都停住，回来时把离开的时间一次补上。不写的话，白鹭 7 会略过这段时间。`update` 不归它管，只是被别的窗口挡住时照样在走：写在那里的规则要自己停下 |
@@ -492,12 +492,14 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `Group`、`Component`、`skinName` | `ui.box({ in: root })`、`ui.view(homeSkin, { name: 'Home' })` |
+| `childrenCreated`、`partAdded`、`CREATION_COMPLETE` | 直接写在 `openPanel(...)` 或 `ui.view(...)` 后面：各个部件当时就有了 |
 | 代码里的 `new eui.Button()` | `ui.button({ in: root, text: 'Go' })`，穿的是旧主题给按钮的皮肤（`src/skins/theme.ts`）；要别的皮肤就写 `skin: buttonSubSkin`。旧主题没有给皮肤的控件是引擎自带的朴素样子 |
 | `Image.source` | `icon.set({ picture: 'ic_dust' })`，新建一张用 `ui.picture({ in: root, picture: 'panel_bg' })` |
 | `Label.text`、`textFlow`、`HtmlTextParser` | `label.text = 'Hello'`、`label.set({ text: textRuns('<b>Hello</b>'), onLink: draw })` |
 | `BitmapLabel` | `digits.text = 12` |
+| 代码里的 `new eui.Rect()` | `ui.shape({ in: root, width: 80, height: 60, color: 0xff8844, radius: 12 })` |
 | `Button`、`TOUCH_TAP`、`enabled` | `button.onTap = draw`、`button.text = 'Go'`、`button.enabled = false` |
-| `CheckBox`、`ToggleSwitch`、`CHANGE` | `toggle.isOn = true`、`toggle.onChange = isOn => {}` |
+| `CheckBox`、`ToggleSwitch`、`ToggleButton`、`CHANGE` | `toggle.isOn = true`、`toggle.onChange = isOn => {}` |
 | `RadioButton`、`RadioButtonGroup` | `ui.group('language').value = 'en'`、`ui.group('language').onChange = value => {}` |
 | `HSlider`、`VSlider`、`CHANGE_END` | `slider.value = 40`、`slider.onChange = value => {}`、`slider.onEnd = value => {}` |
 | `ProgressBar`、`labelFunction`、`slideDuration` | `bar.value = 40`、`words: (value, max) => value + '/' + max`、`seconds: 0.2` |
@@ -508,7 +510,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `ITEM_TAP`、`CHANGE`、`selectedIndex` | `list.fill(items, { onTap: (item, index, onButton) => {}, onSelect: index => {} })`、`list.selected = 0` |
 | `itemRendererFunction` | `itemFor: item => RowSkin` |
 | `TabBar` 配 `ViewStack` | `tabs.pages = pages`、`pages.selected = 1` |
-| `TextInput`、`restrict`、`FOCUS_OUT` | `input.text = 'Mango'`、`maxLength: 8`、`restrict: '0-9'`、`input.onBlur = value => {}` |
+| `TextInput`、`EditableText`、`restrict`、`FOCUS_OUT` | `input.text = 'Mango'`、`maxLength: 8`、`restrict: '0-9'`、`input.onBlur = value => {}`。在代码里新建：`ui.input({ in: root })`，不要外框的是 `ui.field({ in: root })` |
 | `TweenGroup.play()`、`play(0)`、`stop()` | `void motion.play()`，总是从头放，部件先回到原来的样子；`motion.stop()` |
 | `currentState = 'ready'` | 皮肤交回来的函数，叫 `look` 或 `show`：`parts.look('ready')`。每个状态都写全 |
 | `{data.name}`、`Binding`、`Watcher` | 值在哪里变，就在哪里写：皮肤的 `update(data)`、`root.own(on('dust', draw))` |
@@ -543,6 +545,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
 | `anchorOffsetX`、`skewX`、`getBounds()`、`localToGlobal()`、`getChildByName()`、`setChildIndex()`、`beginGradientFill()` | 不变。`swapChildren` 写成两次 `setChildIndex` |
 | `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`，再和 `node.getBounds()` 比 |
+| `removeChild(node)`、`removeChildren()`、`REMOVED_FROM_STAGE` | `node.dispose()`：里面的东西、监听和动作跟着一起结束。`removeChild` 只是先拿下来，以后还能放回去，动作照样在走。别的事也要跟着一个部件结束，就写 `part.own(done)` |
 | `bitmap.texture = other`、`width`、`height` | `node.textureLease = art; resize(node, 96, 96)` |
 | `scale9Grid` 的 x、y、w、h | 写死的数已经在 `SLICES` 里，`ui.picture` 自己会用；读不出来的，`design.md` 里点了名。不用 `ui` 时写 `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`，右边等于图宽 − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
@@ -585,8 +588,10 @@ part.on(pointer.events.move, ({ payload }) => {
 | `FRAME_LABEL`、`LOOP_COMPLETE`、`gotoAndStop(3)`、`frameRate` | `onLabel: name => {}`、`onLap: draw`、`mc.stop(3)`、`mc.rate = 10`。`mc.frame`、`mc.frames` 是现在第几幅、一共几幅 |
 | `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |
 | 没有配置文件的粒子 | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
+| `egret.ticker.pause()`、`resume()` | `game.pause()`、`game.resume()`。页面切到后台时自己就会停 |
+| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`、`box.addChild(film.display)`、`void film.play()`、`film.onEnded(done)`，还要在 `update` 里写 `void film.update()`。不写 `muted: false` 就没有声音。小游戏里没有它 |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`。按钮和列表的行有自己的 `onTap` |
-| `TOUCH_BEGIN`、`TOUCH_MOVE`、`TOUCH_END` | `node.on(pointer.events.begin, ({ payload }) => {})`；移动和抬起都交给最初按住的那个 |
+| `TOUCH_BEGIN`、`TOUCH_MOVE`、`TOUCH_END`、`TOUCH_RELEASE_OUTSIDE`、`TOUCH_CANCEL` | `node.touchEnabled = true`、`node.on(pointer.events.begin, ({ payload }) => {})`。之后的事都交给最初按住的那个：先是 `move`，再是 `end`（在它外面抬起也一样）或 `cancel` |
 | `stageX`、`localX`、`touchPointID` | `payload.globalX`、`box.globalToLocal(x, y)`、`payload.session` |
 | 加在舞台上的监听 | `pointer.observe(({ kind, contact }) => {})` |
 | 整组都不接触摸的 `touchEnabled = false` | `box.touchEnabled = false; box.touchChildren = false` |
@@ -633,9 +638,10 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `getLayers()`、`getObjects()` | `cave.layers`、`cave.layer('marks').objects` |
 | `getTileId(x, y)`，给的是地图上的位置 | 先 `cave.cellAt(x, y)`，再 `cave.layer('floor').at(column, row)` |
 | `setTile(3, 4, 12)`、`clearTile(3, 4)` | `cave.layer('floor').set(3, 4, 12)`、`cave.layer('floor').set(3, 4, 0)` |
+| `getTile(3, 4).properties` | `cave.tileOf(cave.layer('floor').at(3, 4)).properties`。Tiled 里写成 `int`、`bool` 的属性现在就是数字、真假值，不再是文字 |
 | `showHideBackground(true)` | 自己在地图下面画一个矩形，颜色在 `cave.file.backgroundcolor` |
 
-转好的地图是 Tiled 的 JSON 格式，里面的属性 `slot` 写明用哪张图。和旧库一样，图层组不显示，图层的偏移不起作用。屏幕上最多同时显示约三万格。
+转好的地图是 Tiled 的 JSON 格式，里面的属性 `slot` 写明用哪张图。和旧库一样，图层组不显示，图层的偏移不起作用。图块集的边距和间距不相等时按 Tiled 的规则切图，白鹭 5 不是这样切的。屏幕上最多同时显示约三万格。
 
 ### 骨骼和声音
 
@@ -659,6 +665,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
 | 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
+| 音效播完的 `SOUND_COMPLETE` | 在 `src/app/sound.ts` 里，`mixer.play(sound, { volume: 0.8 })` 会给出这一次的声音：`void voice.ended.then(done)` |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 

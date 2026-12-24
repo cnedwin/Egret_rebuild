@@ -458,7 +458,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getRes('light_png')`, `getResAsync` | `ui.pictures.art('light_png')` after `await ui.load('light_png')` |
 | `SpriteSheet`, `getTexture('coin')` | each part of a sheet has a name of its own: `ui.pictures.art('coin')`. A sheet of more than 1000 parts stays whole, and `design.md` names it. To cut a part from a picture: `const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
-| `RES.getResByUrl(url)`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
+| `RES.getResByUrl(url)`, `egret.ImageLoader`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
 | A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
 | `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. From Wing 1.8.0 the same in a mini game, whose domains you register on the console of the platform, and in a native package, which needs `"servers": ["https://…", "wss://…"]` in `release.json` |
@@ -467,7 +467,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. The mini game has none: turn the XML into JSON beforehand |
 | `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, `'wx' in window` |
 | `Point.distance(a, b)`, `Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`, plain objects |
-| `egret.getDefinitionByName(name)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()` |
+| `egret.getDefinitionByName(name)`, `getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()`; `view.name = 'BattleView'` |
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`, `DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`. Without `blur`, another window in front does not count |
 | `egret.ticker.pause()` there, as in the template of Egret 5 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`, once in `main.ts`. What moves stands still, and makes up for the whole time when the player is back. Without it Egret 7 leaves that time out. `update` goes on while only another window is in front: stop the rules that run there yourself |
@@ -492,12 +492,14 @@ The skins are converted. This is for the code that works with their parts. [Skin
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `Group`, `Component`, `skinName` | `ui.box({ in: root })`, `ui.view(homeSkin, { name: 'Home' })` |
+| `childrenCreated`, `partAdded`, `CREATION_COMPLETE` | the lines after `openPanel(...)` or `ui.view(...)`: every part is there at once |
 | `new eui.Button()` in code | `ui.button({ in: root, text: 'Go' })`, which wears what the old theme gave to buttons (`src/skins/theme.ts`), or a `skin` of its own: `skin: buttonSubSkin`. A control that the theme does not dress wears a plain look of the engine |
 | `Image.source` | `icon.set({ picture: 'ic_dust' })`, and `ui.picture({ in: root, picture: 'panel_bg' })` for a new one |
 | `Label.text`, `textFlow`, `HtmlTextParser` | `label.text = 'Hello'`, `label.set({ text: textRuns('<b>Hello</b>'), onLink: draw })` |
 | `BitmapLabel` | `digits.text = 12` |
+| `new eui.Rect()` in code | `ui.shape({ in: root, width: 80, height: 60, color: 0xff8844, radius: 12 })` |
 | `Button`, `TOUCH_TAP`, `enabled` | `button.onTap = draw`, `button.text = 'Go'`, `button.enabled = false` |
-| `CheckBox`, `ToggleSwitch`, `CHANGE` | `toggle.isOn = true`, `toggle.onChange = isOn => {}` |
+| `CheckBox`, `ToggleSwitch`, `ToggleButton`, `CHANGE` | `toggle.isOn = true`, `toggle.onChange = isOn => {}` |
 | `RadioButton`, `RadioButtonGroup` | `ui.group('language').value = 'en'`, `ui.group('language').onChange = value => {}` |
 | `HSlider`, `VSlider`, `CHANGE_END` | `slider.value = 40`, `slider.onChange = value => {}`, `slider.onEnd = value => {}` |
 | `ProgressBar`, `labelFunction`, `slideDuration` | `bar.value = 40`, `words: (value, max) => value + '/' + max`, `seconds: 0.2` |
@@ -508,7 +510,7 @@ The skins are converted. This is for the code that works with their parts. [Skin
 | `ITEM_TAP`, `CHANGE`, `selectedIndex` | `list.fill(items, { onTap: (item, index, onButton) => {}, onSelect: index => {} })`, `list.selected = 0` |
 | `itemRendererFunction` | `itemFor: item => RowSkin` |
 | `TabBar` with `ViewStack` | `tabs.pages = pages`, `pages.selected = 1` |
-| `TextInput`, `restrict`, `FOCUS_OUT` | `input.text = 'Mango'`, `maxLength: 8`, `restrict: '0-9'`, `input.onBlur = value => {}` |
+| `TextInput`, `EditableText`, `restrict`, `FOCUS_OUT` | `input.text = 'Mango'`, `maxLength: 8`, `restrict: '0-9'`, `input.onBlur = value => {}`. In code: `ui.input({ in: root })`, or `ui.field({ in: root })` without a frame |
 | `TweenGroup.play()`, `play(0)`, `stop()` | `void motion.play()`, which always starts over with the parts as they were at first; `motion.stop()` |
 | `currentState = 'ready'` | the function that the skin gives back, `look` or `show`: `parts.look('ready')`. It writes every state in full |
 | `{data.name}`, `Binding`, `Watcher` | write the value where it changes: `update(data)` of the skin, `root.own(on('dust', draw))` |
@@ -543,6 +545,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
 | `anchorOffsetX`, `skewX`, `getBounds()`, `localToGlobal()`, `getChildByName()`, `setChildIndex()`, `beginGradientFill()` | the same. `swapChildren` is two calls of `setChildIndex` |
 | `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`, and compare it with `node.getBounds()` |
+| `removeChild(node)`, `removeChildren()`, `REMOVED_FROM_STAGE` | `node.dispose()`: what lies in it, its listeners and its motions end with it. `removeChild` only takes it off, to be put back later, and its motions go on. What else has to end with a part: `part.own(done)` |
 | `bitmap.texture = other`, `width`, `height` | `node.textureLease = art; resize(node, 96, 96)` |
 | `scale9Grid` of x, y, w, h | Borders with fixed numbers are in `SLICES` already, and `ui.picture` uses them by itself; `design.md` names those that could not be read. Outside of `ui`: `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`. Right is the width of the picture − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
@@ -585,8 +588,10 @@ part.on(pointer.events.move, ({ payload }) => {
 | `FRAME_LABEL`, `LOOP_COMPLETE`, `gotoAndStop(3)`, `frameRate` | `onLabel: name => {}`, `onLap: draw`, `mc.stop(3)`, `mc.rate = 10`. `mc.frame` and `mc.frames` tell where it is |
 | `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |
 | Particles that no file describes | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
+| `egret.ticker.pause()`, `resume()` | `game.pause()`, `game.resume()`. A page in the background stands still by itself |
+| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`, `box.addChild(film.display)`, `void film.play()`, `film.onEnded(done)`, and in `update`: `void film.update()`. It makes no sound unless `muted: false`. The mini game has none |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`. Buttons and rows have an `onTap` of their own |
-| `TOUCH_BEGIN`, `TOUCH_MOVE`, `TOUCH_END` | `node.on(pointer.events.begin, ({ payload }) => {})`; move and end go to the thing that was pressed |
+| `TOUCH_BEGIN`, `TOUCH_MOVE`, `TOUCH_END`, `TOUCH_RELEASE_OUTSIDE`, `TOUCH_CANCEL` | `node.touchEnabled = true`, `node.on(pointer.events.begin, ({ payload }) => {})`. What follows goes to the thing that was pressed: `move`, then `end`, also outside of it, or `cancel` |
 | `stageX`, `localX`, `touchPointID` | `payload.globalX`, `box.globalToLocal(x, y)`, `payload.session` |
 | A listener on the stage | `pointer.observe(({ kind, contact }) => {})` |
 | `touchEnabled = false` for a whole group | `box.touchEnabled = false; box.touchChildren = false` |
@@ -633,9 +638,10 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `getLayers()`, `getObjects()` | `cave.layers`, `cave.layer('marks').objects` |
 | `getTileId(x, y)`, for a place on the map | `cave.cellAt(x, y)`, then `cave.layer('floor').at(column, row)` |
 | `setTile(3, 4, 12)`, `clearTile(3, 4)` | `cave.layer('floor').set(3, 4, 12)`, `cave.layer('floor').set(3, 4, 0)` |
+| `getTile(3, 4).properties` | `cave.tileOf(cave.layer('floor').at(3, 4)).properties`. What Tiled calls `int` or `bool` is a number or a yes or no, and no longer a word |
 | `showHideBackground(true)` | a rectangle of your own under the map, in `cave.file.backgroundcolor` |
 
-A map comes over in the JSON form of Tiled. The property `slot` in it says which picture is meant. As before, a group of layers is not shown, and the offset of a layer has no effect. Some 30,000 tiles can be seen at once.
+A map comes over in the JSON form of Tiled. The property `slot` in it says which picture is meant. As before, a group of layers is not shown, and the offset of a layer has no effect. Where the margin and the spacing of a tileset differ, its tiles are cut as in Tiled, which Egret 5 did not do. Some 30,000 tiles can be seen at once.
 
 ### Skeletons and sound
 
@@ -659,6 +665,7 @@ A map comes over in the JSON form of Tiled. The property `slot` in it says which
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | Music, `play(12, 0)`, `channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`, `musicTime()`; `setMusicVolume(0.3)`, `holdMusic(true)`, `stopMusic()` |
 | `SOUND_COMPLETE`, to begin the music again | nothing: `playMusic` goes round by itself |
+| `SOUND_COMPLETE` of an effect | in `src/app/sound.ts`, `mixer.play(sound, { volume: 0.8 })` gives a voice: `void voice.ended.then(done)` |
 
 ## 5. What to keep, and what Egret 7 cannot do
 

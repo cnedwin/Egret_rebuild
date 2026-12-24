@@ -86,8 +86,9 @@ async function play(run) {
       ui,
       screen: { x: 0, y: 0, width: 640, height: 480 },
       toStage: (x, y) => ({ x, y }),
+      begun: 0,
       get time() {
-        return engine.clock.elapsedSeconds;
+        return engine.clock.elapsedSeconds - this.begun;
       }
     },
     artOf = async (name, [width, height]) =>
@@ -107,6 +108,11 @@ const meshesIn = node =>
         ...Array.from({ length: node.numChildren ?? 0 }, (_, i) => meshesIn(node.getChildAt(i))).flat()
       ]
     : [];
+/** How many quads there are below a node, whether they are seen or not. */
+const heldIn = node =>
+  node instanceof egret.Mesh2D
+    ? node.geometry.positions.length / 8
+    : Array.from({ length: node.numChildren ?? 0 }, (_, i) => heldIn(node.getChildAt(i))).reduce((a, b) => a + b, 0);
 /** The four corners of each quad below a node: where it is on its picture in pixels, and where it stands. */
 const quadsIn = node =>
   meshesIn(node).flatMap(({ geometry: { positions, uvs, lightColors }, textureLease }) =>
@@ -201,6 +207,61 @@ test('particles: they stand still while the game does, stop with their layer, an
     layer.dispose();
     for (let i = 7; i <= 60; i++) game.engine.advanceTime(i / 60);
     assert.deepEqual(ended, []);
+  }));
+
+test('particles: they begin again after the game has, and a box that is asked for with 1 is one', () =>
+  play(async (game, artOf) => {
+    const file = {
+        ...{ maxParticles: 10, lifespan: 500, speed: 100, startSize: 8, endSize: 8, startAlpha: 1, endAlpha: 1 },
+        ...{ useEmitterRect: 1, emitterRect: { x: -5, y: -6, width: 10, height: 12 } }
+      },
+      all = particles(game, { file, art: await artOf('dot', [8, 8]) });
+    let frame = 0;
+    const frames = count => {
+      for (let i = 0; i < count; i++) game.engine.advanceTime(++frame / 60);
+      return all.count;
+    };
+    all.start();
+    assert.ok(frames(30) > 0);
+    assert.deepEqual({ ...all.view.clipRect }, { x: -5, y: -6, width: 10, height: 12 });
+    // `game.restart` sets the time back and calls off what runs. A layer of the game's own is still there afterwards.
+    game.begun = game.engine.clock.elapsedSeconds;
+    all.stop(true);
+    assert.equal(frames(30), 0);
+    all.start();
+    assert.ok(frames(30) > 0);
+  }));
+
+test('particles: one whose picture had lost its empty borders in a sheet is as far off as in Egret 5', () =>
+  play(async (game, artOf) => {
+    // Pictures of 40 by 40, of which a sheet kept a part. Egret 5 showed the middle of each picture there, for a
+    // particle at 200, 150.
+    const still = { lifespan: 1000, maxParticles: 1, startSize: 40, endSize: 40, startAlpha: 1, endAlpha: 1 },
+      seen = [];
+    for (const [width, height] of [
+      [40, 40],
+      [20, 20],
+      [32, 16]
+    ]) {
+      const all = particles(game, {
+        ...{ file: { ...still, middle: { x: width / 2, y: height / 2 } }, art: await artOf('dot', [40, 40]) },
+        ...{ x: 200, y: 150 }
+      });
+      all.start();
+      game.engine.advanceTime(game.engine.clock.elapsedSeconds + 0.02);
+      const [{ corners }] = quadsIn(all.view);
+      seen.push(['x', 'y'].map(axis => all.view[axis] + (corners[0][axis] + corners[2][axis]) / 2));
+      // A picture that the game gives later on is a whole one.
+      all.art = await artOf('other', [40, 40]);
+      game.engine.advanceTime(game.engine.clock.elapsedSeconds + 0.02);
+      assert.equal((quadsIn(all.view)[0].corners[0].x + quadsIn(all.view)[0].corners[2].x) / 2, 0);
+      all.view.dispose();
+    }
+    assert.deepEqual(seen, [
+      [200, 150],
+      [210, 160],
+      [204, 162]
+    ]);
   }));
 
 const { maps, pictures } = measured('egret5-tilemap.json'),
@@ -412,6 +473,8 @@ test('maps: of a large one only what is near the screen is drawn, wherever the m
       Object.assign(map.view, { x, y });
       game.engine.advanceTime(++frame / 60);
       assert.ok(look() < 6000);
+      // Nor does what was left behind stay on the stage unseen: a frame holds 65,536 triangles, hidden ones too.
+      assert.ok(heldIn(map.view) < 6000);
     }
     // A cell that nobody saw is as it was made when it comes into sight.
     map.layer('floor').set(0, 0, 3);
@@ -419,6 +482,78 @@ test('maps: of a large one only what is near the screen is drawn, wherever the m
     game.engine.advanceTime(++frame / 60);
     const corner = quadsIn(map.view).find(({ corners }) => corners.every(one => one.x <= 16 && one.y <= 16));
     assert.equal(Math.min(...corner.corners.map(one => one.u)), 32);
+  }));
+
+test('maps: an empty one that the game fills, and one in a window that opens, draw what is near the screen too', () =>
+  play(async (game, artOf) => {
+    const [width, height] = [200, 200],
+      empty = Array(width * height).fill(0),
+      { tiles } = await converted(mapOf(width, height, sheet(4, 2) + cellsOf(empty)), artOf, { 'cave.png': [64, 32] }),
+      around = game.ui.addChild(new egret.Sprite());
+    // A window grows out of nothing. No place on the screen has one in it as long as its scale is 0.
+    Object.assign(around, { scaleX: 0, scaleY: 0 });
+    const map = tilemap(game, { tiles, layer: around }),
+      floor = map.layer('floor');
+    for (let row = 0; row < height; row++)
+      for (let column = 0; column < width; column++) floor.set(column, row, 1 + (column % 8));
+    game.engine.advanceTime(1 / 60);
+    assert.equal(quadsIn(map.view).length, 0);
+    Object.assign(around, { scaleX: 1, scaleY: 1 });
+    game.engine.advanceTime(2 / 60);
+    const near = quadsIn(map.view).length;
+    assert.ok(near >= 40 * 30 && near < 6000, String(near));
+    // Taken out again, they leave nothing behind.
+    for (let cell = 0; cell < width * height; cell++) floor.set(cell % width, Math.floor(cell / width), 0);
+    game.engine.advanceTime(3 / 60);
+    assert.equal(quadsIn(map.view).length, 0);
+  }));
+
+test('maps: tiles are cut as Tiled cuts them, also where the borders of a set are not as wide as its gaps', () =>
+  play(async (game, artOf) => {
+    for (const [margin, spacing] of [
+      [0, 0],
+      [1, 1],
+      [0, 2],
+      [2, 0],
+      [2, 1]
+    ]) {
+      const size = count => 2 * margin + count * 16 + (count - 1) * spacing,
+        [wide, high] = [size(4), size(2)],
+        set = `<tileset firstgid="1" name="cave" tilewidth="16" tileheight="16" margin="${margin}" spacing="${spacing}"><image source="cave.png" width="${wide}" height="${high}"/></tileset>`,
+        { tiles, notes } = await converted(mapOf(4, 2, set + cellsOf([1, 2, 3, 4, 5, 6, 7, 8])), artOf, {
+          'cave.png': [wide, high]
+        }),
+        map = tilemap(game, { tiles }),
+        what = `a border of ${margin} and gaps of ${spacing}`;
+      assert.equal(tiles.file.tilesets[0].columns, 4, what);
+      assert.deepEqual(
+        quadsIn(map.view).map(({ corners: [{ u, v }] }) => [u, v].map(Math.round)),
+        Array.from({ length: 8 }, (_, i) => [i % 4, Math.floor(i / 4)].map(at => margin + at * (16 + spacing))),
+        what
+      );
+      // Egret 5 took the one for the other, so such a map looks otherwise now.
+      assert.deepEqual(
+        notes,
+        margin === spacing
+          ? []
+          : [
+              `the tiles of \`cave\` are cut as Tiled cuts them, with a margin of ${margin} and a spacing of ${spacing}. Egret 5 took the one for the other and cut beside them`
+            ]
+      );
+      map.view.dispose();
+    }
+  }));
+
+test('maps: a layer with too many or too few cells is still a layer', () =>
+  play(async (game, artOf) => {
+    const text = mapOf(2, 2, sheet(4, 2) + cellsOf([1, 2, 3, 4, 5, 6], 'more') + cellsOf([7], 'fewer')),
+      { tiles } = await converted(text, artOf, { 'cave.png': [64, 32] }),
+      map = tilemap(game, { tiles }),
+      [more, fewer] = [map.layer('more'), map.layer('fewer')];
+    assert.deepEqual([quadsIn(more.view).length, quadsIn(fewer.view).length], [4, 1]);
+    fewer.set(1, 1, 8);
+    game.engine.advanceTime(1 / 60);
+    assert.deepEqual([fewer.at(1, 1), quadsIn(fewer.view).length], [8, 2]);
   }));
 
 test('maps: a picture that is smaller than the file says is cut off where it ends', () =>
@@ -508,6 +643,10 @@ test('maps: one that Egret 5 could not read either is told with its reason', () 
   assert.throws(read('<tileset/>'), /It is no map of Tiled\./);
   assert.throws(read(mapOf(1, 1, '', 'infinite="1"')), /It has no end/);
   assert.throws(
+    read(mapOf(1, 1, '<layer name="floor"><data encoding="base64" compression="lzma">AAAA</data></layer>')),
+    /Its cells are packed with lzma\./
+  );
+  assert.throws(
     read(mapOf(1, 1, '<tileset firstgid="1" source="cave.tsx"/>')),
     /resource\/map\/cave\.tsx is not there/
   );
@@ -562,6 +701,29 @@ test('rewrite: a particle system finds its picture by the name of either, and on
   assert.deepEqual(assets.problems, [
     'resource/fx/snow.json is a particle system, and no picture goes by its name. Give `particles` the one that the game shows with it.'
   ]);
+});
+
+test('rewrite: a particle system tells what a sheet had kept of its picture, and only then', async () => {
+  const part = (x, more) => ({ x, y: 0, w: 8, h: 6, offX: 0, offY: 0, sourceW: 8, sourceH: 6, ...more }),
+    { assets } = await bring({
+      'resource/fx.json': {
+        file: 'fx.png',
+        frames: { spark_png: part(0, { offX: 5, offY: 2, sourceW: 20, sourceH: 10 }), star_png: part(8) }
+      },
+      ...{ 'resource/fx.png': paint(16, 6), 'resource/spark.json': fire, 'resource/star.json': fire },
+      'resource/default.res.json': {
+        groups: [],
+        resources: [
+          { name: 'spark_json', type: 'json', url: 'spark.json' },
+          { name: 'star_json', type: 'json', url: 'star.json' },
+          { name: 'fx_json', type: 'sheet', subkeys: 'spark_png,star_png', url: 'fx.json' }
+        ]
+      }
+    });
+  assert.deepEqual(assets.particles, {
+    spark_json: { picture: 'spark_png', middle: { x: 4, y: 3 }, ...fire },
+    star_json: { picture: 'star_png', ...fire }
+  });
 });
 
 test('rewrite: a map becomes a slot with the pictures that it names, and one that cannot stays as text', async () => {
@@ -668,7 +830,11 @@ test('study: a map that the game shows is a thing that it does, as a particle sy
       },
       ...{ 'tsconfig.json': { include: ['src'] }, 'libs/modules/egret/egret.d.ts': '' },
       'index.html': '<div class="egret-player" data-entry-class="Main"></div>',
-      ...library('tiled', 'class TMXTilemap { constructor(width: number, height: number, data: any, url: string); }'),
+      ...library(
+        'tiled',
+        `class TMXTilemap { constructor(width: number, height: number, data: any, url: string); }
+class TMXUtils { static create(width: number, height: number, url: string, parent: any): void; }`
+      ),
       ...library(
         'particle',
         'class GravityParticleSystem { constructor(texture: any, config: any); start(time: number): void; }'
@@ -678,6 +844,7 @@ test('study: a map that the game shows is a thing that it does, as a particle sy
     const map = new tiled.TMXTilemap(2000, 2000, data, 'resource/map/cave.tmx');
     const fire = new particle.GravityParticleSystem(null, data);
     fire.start(1500);
+    tiled.TMXUtils.create(2000, 2000, 'resource/map/hall.tmx', this);
   }
 }
 `
@@ -689,7 +856,8 @@ test('study: a map that the game shows is a thing that it does, as a particle sy
     units.flatMap(({ does }) => does.map(one => `${one.line} ${one.kind} ${one.what}`)),
     [
       "3 map new tiled.TMXTilemap(2000, 2000, data, 'resource/map/cave.tmx')",
-      '4 particles new particle.GravityParticleSystem(null, data) · start(1500)'
+      '4 particles new particle.GravityParticleSystem(null, data) · start(1500)',
+      "6 map tiled.TMXUtils.create(2000, 2000, 'resource/map/hall.tmx', this)"
     ]
   );
 });
