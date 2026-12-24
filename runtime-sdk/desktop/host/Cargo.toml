@@ -62,6 +62,10 @@ objc2-foundation = { version = "0.2.2", default-features = false, features = ["s
 # and reads and writes the text on the clipboard.
 windows = { version = "0.62.2", default-features = false, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }
 
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+# Already built for winit: the text on the clipboard of an X server.
+x11rb = { version = "0.13.2", default-features = false }
+
 [lints.rust]
 # Set by .cargo/config.toml for Windows builds: wgpu's GL back end uses ANGLE.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(windows_angle)"] }

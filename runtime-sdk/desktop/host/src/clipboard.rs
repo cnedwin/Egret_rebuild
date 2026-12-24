@@ -180,25 +180,8 @@ mod system {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-mod system {
-    use winit::window::Window;
-
-    /// What the game copies can be pasted in the game.
-    pub struct Board(Option<String>);
-
-    impl Board {
-        pub fn of(_window: &Window) -> Self {
-            Self(None)
-        }
-        pub fn read(&self) -> Option<String> {
-            self.0.clone()
-        }
-        pub fn write(&mut self, text: &str) -> bool {
-            self.0 = Some(text.to_string());
-            true
-        }
-    }
-}
+#[path = "clipboard_x11.rs"]
+mod system;
 
 #[cfg(test)]
 mod tests {
