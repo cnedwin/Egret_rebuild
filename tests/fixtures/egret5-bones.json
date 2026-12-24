@@ -1415,6 +1415,118 @@
           ]
         }
       }
+    },
+    "lines": {
+      "name": "lines",
+      "version": "5.6",
+      "compatibleVersion": "5.5",
+      "frameRate": 24,
+      "armature": [
+        {
+          "type": "Armature",
+          "name": "puppet",
+          "frameRate": 24,
+          "aabb": {"x":-100,"y":-100,"width":300,"height":200},
+          "bone": [
+            {"name":"body","transform":{"x":10,"y":5}},
+            {"name":"arm","parent":"body","alpha":0.8,"transform":{"x":30,"y":0,"skX":20,"skY":20}},
+            {"name":"hand","parent":"arm","length":20,"transform":{"x":40,"y":0}},
+            {"name":"lamp","transform":{"x":-60,"y":30}},
+            {"name":"cord","parent":"lamp","transform":{"x":0,"y":25}},
+            {"name":"aim","transform":{"x":90,"y":40}},
+            {"name":"thigh","parent":"body","length":30,"transform":{"x":0,"y":20,"skX":70,"skY":70}},
+            {"name":"shin","parent":"thigh","length":30,"transform":{"x":30,"y":0,"skX":20,"skY":20}},
+            {"name":"foot","transform":{"x":40,"y":60}}
+          ],
+          "slot": [
+            {"name":"body","parent":"body","zIndex":1},
+            {"name":"arm","parent":"arm"},
+            {"name":"hand","parent":"hand","alpha":0.5},
+            {"name":"lamp","parent":"lamp","zIndex":2},
+            {"name":"cord","parent":"cord"},
+            {"name":"cloth","parent":"lamp"},
+            {"name":"shin","parent":"shin"},
+            {"name":"thigh","parent":"thigh"}
+          ],
+          "ik": [{"name":"step","bone":"shin","target":"foot","chain":1}],
+          "skin": [
+            {
+              "slot": [
+                {"name":"body","display":[{"name":"body","type":"image","path":"body","transform":{"x":0,"y":0}}]},
+                {
+                  "name": "arm",
+                  "display": [{"name":"b","type":"image","path":"b","transform":{"x":20,"y":0}},{"name":"a","type":"image","path":"a","transform":{"x":20,"y":0}}]
+                },
+                {"name":"hand","display":[{"name":"a","type":"image","path":"a","transform":{"x":0,"y":0}}]},
+                {"name":"lamp","display":[{"name":"b","type":"image","path":"b","transform":{"x":0,"y":0}}]},
+                {"name":"cord","display":[{"name":"a","type":"image","path":"a","transform":{"x":0,"y":0}}]},
+                {
+                  "name": "cloth",
+                  "display": [{"type":"mesh","name":"cloth","path":"body","vertices":[-15,-15,15,-15,15,15,-15,15],"uvs":[0,0,1,0,1,1,0,1],"triangles":[0,1,2,2,3,0]}]
+                },
+                {"name":"shin","display":[{"name":"b","type":"image","path":"b","transform":{"x":15,"y":0}}]},
+                {"name":"thigh","display":[{"name":"b","type":"image","path":"b","transform":{"x":15,"y":0}}]}
+              ]
+            }
+          ],
+          "animation": [
+            {
+              "name": "all",
+              "duration": 24,
+              "playTimes": 0,
+              "timeline": [
+                {
+                  "type": 11,
+                  "name": "body",
+                  "frame": [{"duration":10,"curve":[0.3,0,0.7,1],"x":0,"y":0},{"duration":14,"tweenEasing":0,"x":25,"y":-12},{"duration":0,"x":0,"y":0}]
+                },
+                {"type":12,"name":"arm","frame":[{"duration":12,"tweenEasing":0},{"duration":12,"tweenEasing":0,"x":70,"y":15},{"duration":0}]},
+                {"type":13,"name":"arm","frame":[{"duration":8,"tweenEasing":0},{"duration":16,"tweenEasing":0.5,"x":1.5,"y":0.8},{"duration":0}]},
+                {"type":12,"name":"cord","frame":[{"duration":12,"tweenEasing":0,"x":0},{"duration":12,"tweenEasing":0,"x":300},{"duration":0,"x":360}]},
+                {
+                  "type": 60,
+                  "name": "arm",
+                  "frame": [{"duration":12,"tweenEasing":0,"value":1},{"duration":12,"tweenEasing":0,"value":0.25},{"duration":0,"value":1}]
+                },
+                {"type":20,"name":"arm","frame":[{"duration":6,"value":1},{"duration":9,"value":0},{"duration":9,"value":-1}]},
+                {
+                  "type": 24,
+                  "name": "lamp",
+                  "frame": [{"duration":6,"tweenEasing":0,"value":0.9},{"duration":18,"tweenEasing":0,"value":0.1},{"duration":0,"value":0.9}]
+                },
+                {
+                  "type": 21,
+                  "name": "body",
+                  "frame": [
+                    {"duration":12,"tweenEasing":0,"value":{"rM":20,"gM":90}},
+                    {"duration":12,"tweenEasing":0,"value":{"bM":10,"aM":50}},
+                    {"duration":0,"value":{"rM":20,"gM":90}}
+                  ]
+                },
+                {"type":23,"name":"hand","frame":[{"duration":8,"value":0},{"duration":8,"value":3},{"duration":8,"value":-1}]},
+                {
+                  "type": 22,
+                  "name": "cloth",
+                  "frame": [{"duration":12,"tweenEasing":0,"value":[]},{"duration":12,"tweenEasing":0,"offset":2,"value":[10,-8,12,14]},{"duration":0,"value":[]}]
+                },
+                {
+                  "type": 30,
+                  "name": "step",
+                  "frame": [{"duration":14,"tweenEasing":0,"x":1,"y":1},{"duration":10,"tweenEasing":0,"x":0,"y":0.5},{"duration":0,"x":1,"y":1}]
+                },
+                {"type":11,"name":"foot","frame":[{"duration":12,"tweenEasing":0},{"duration":12,"tweenEasing":0,"x":-30,"y":10},{"duration":0}]}
+              ]
+            },
+            {
+              "name": "plain",
+              "duration": 12,
+              "playTimes": 1,
+              "bone": [{"name":"lamp","translateFrame":[{"duration":12,"tweenEasing":0},{"duration":0,"x":40}]}],
+              "zOrder": {"frame":[{"duration":6,"zOrder":[]},{"duration":6,"zOrder":[1,2]}]}
+            }
+          ]
+        }
+      ]
     }
   },
   "plays": {
@@ -2739,6 +2851,288 @@
         "150": {
           "bones": {"root":[0,0,0],"a":[40,0,0],"b":[10,20,0],"d":[10,60,0],"e":[60,80,0],"f":[25,100,0],"g":[0,120,0],"h":[0,140,0]},
           "pictures": {"a":"b","b":null,"d":"a","e":"a","f":"a","g":"a","h":"a"}
+        }
+      }
+    },
+    "lines-all": {
+      "skeleton": "lines",
+      "armature": "puppet",
+      "steps": [{"dt":"1/60","count":131,"does":[["play","all"]]}],
+      "events": [[59,"loop","all"],[120,"loop","all"]],
+      "shown": {
+        "0": {
+          "bones": {
+            "body": [10.27,4.87,0],
+            "arm": [40.27,4.87,22.33,1.025,0.99],
+            "hand": [78.2,20.45,22.33,1.025,0.99],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,10],
+            "aim": [90,40,0],
+            "foot": [39,60.33,0],
+            "thigh": [10.27,24.87,10.52],
+            "shin": [39.77,30.34,91.47]
+          },
+          "pictures": {"arm":"a","hand":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "11": {
+          "bones": {
+            "body": [21.79,-0.66,0],
+            "arm": [51.79,-0.66,48,1.3,0.88],
+            "hand": [86.59,37.98,48,1.3,0.88],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,120],
+            "aim": [90,40,0],
+            "foot": [28,64,0],
+            "thigh": [21.79,19.34,40.81],
+            "shin": [44.5,38.95,123.37]
+          },
+          "pictures": {"arm":"a","hand":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "22": {
+          "bones": {
+            "body": [34.45,-6.74,0],
+            "arm": [64.45,-6.74,73.67,1.445,0.822],
+            "hand": [80.71,48.74,73.67,1.445,0.822],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-130],
+            "aim": [90,40,0],
+            "foot": [17,67.67,0],
+            "thigh": [34.45,13.26,90],
+            "shin": [34.45,43.26,125.57]
+          },
+          "pictures": {"arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b","hand":"a"}
+        },
+        "33": {
+          "bones": {
+            "body": [28.57,-3.91,0],
+            "arm": [58.57,-3.91,80.67,1.268,0.893],
+            "hand": [66.8,46.14,80.67,1.268,0.893],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-52],
+            "aim": [90,40,0],
+            "foot": [14,68.67,0],
+            "thigh": [28.57,16.09,80.91],
+            "shin": [33.31,45.71,130.07]
+          },
+          "pictures": {"arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b","hand":"a"}
+        },
+        "44": {
+          "bones": {
+            "body": [20.71,-0.14,0],
+            "arm": [50.71,-0.14,55,1.129,0.948],
+            "hand": [76.61,36.85,55,1.129,0.948],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-30],
+            "aim": [90,40,0],
+            "foot": [25,65,0],
+            "thigh": [20.71,19.86,97.74],
+            "shin": [16.67,49.58,75.81]
+          },
+          "pictures": {"hand":"a","arm":null,"cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "55": {
+          "bones": {
+            "body": [12.86,3.63,0],
+            "arm": [42.86,3.63,29.33,1.027,0.989],
+            "hand": [78.69,23.76,29.33,1.027,0.989],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-8],
+            "aim": [90,40,0],
+            "foot": [36,61.33,0],
+            "thigh": [12.86,23.63,85.48],
+            "shin": [15.22,53.54,55.29]
+          },
+          "pictures": {"hand":"a","arm":null,"cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "66": {
+          "bones": {
+            "body": [15.09,2.56,0],
+            "arm": [45.09,2.56,36.33,1.175,0.93],
+            "hand": [82.95,30.4,36.33,1.175,0.93],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,70],
+            "aim": [90,40,0],
+            "foot": [33,62.33,0],
+            "thigh": [15.09,22.56,22.39],
+            "shin": [42.82,33.99,109.12]
+          },
+          "pictures": {"hand":"a","arm":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "77": {
+          "bones": {
+            "body": [29.91,-4.56,0],
+            "arm": [59.91,-4.56,62,1.45,0.82],
+            "hand": [87.14,46.65,62,1.45,0.82],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,180],
+            "aim": [90,40,0],
+            "foot": [22,66,0],
+            "thigh": [29.91,15.44,67.42],
+            "shin": [41.43,43.14,130.37]
+          },
+          "pictures": {"hand":"a","arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "88": {
+          "bones": {
+            "body": [32.14,-5.63,0],
+            "arm": [62.14,-5.63,87.67,1.344,0.862],
+            "hand": [64.33,48.08,87.67,1.344,0.862],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-70],
+            "aim": [90,40,0],
+            "foot": [11,69.67,0],
+            "thigh": [32.14,14.37,101.56],
+            "shin": [26.13,43.76,120.29]
+          },
+          "pictures": {"arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b","hand":"a"}
+        },
+        "99": {
+          "bones": {
+            "body": [24.29,-1.86,0],
+            "arm": [54.29,-1.86,66.67,1.188,0.925],
+            "hand": [73.1,41.76,66.67,1.188,0.925],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-40],
+            "aim": [90,40,0],
+            "foot": [20,66.67,0],
+            "thigh": [24.29,18.14,100.38],
+            "shin": [18.88,47.65,88.31]
+          },
+          "pictures": {"arm":null,"cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b","hand":"a"}
+        },
+        "110": {
+          "bones": {
+            "body": [16.43,1.91,0],
+            "arm": [46.43,1.91,41,1.069,0.972],
+            "hand": [78.7,29.96,41,1.069,0.972],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,-18],
+            "aim": [90,40,0],
+            "foot": [31,63,0],
+            "thigh": [16.43,21.91,91.94],
+            "shin": [15.41,51.9,62.73]
+          },
+          "pictures": {"hand":"a","arm":null,"cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "121": {
+          "bones": {
+            "body": [10.55,4.74,0],
+            "arm": [40.55,4.74,24.67,1.05,0.98],
+            "hand": [78.72,22.26,24.67,1.05,0.98],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,20],
+            "aim": [90,40,0],
+            "foot": [38,60.67,0],
+            "thigh": [10.55,24.74,11.52],
+            "shin": [39.94,30.73,93.72]
+          },
+          "pictures": {"hand":"a","arm":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "130": {
+          "bones": {
+            "body": [20.37,0.02,0],
+            "arm": [50.37,0.02,45.67,1.275,0.89],
+            "hand": [86.02,36.5,45.67,1.275,0.89],
+            "lamp": [-60,30,0],
+            "cord": [-60,55,110],
+            "aim": [90,40,0],
+            "foot": [29,63.67,0],
+            "thigh": [20.37,20.02,36.68],
+            "shin": [44.43,37.94,120.96]
+          },
+          "pictures": {"hand":"a","arm":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        }
+      }
+    },
+    "lines-plain": {
+      "skeleton": "lines",
+      "armature": "puppet",
+      "steps": [{"dt":"1/60","count":46,"does":[["play","plain"]]}],
+      "events": [[30,"loop","plain"],[30,"end","plain"]],
+      "shown": {
+        "0": {
+          "bones": {
+            "body": [10,5,0],
+            "arm": [40,5,20],
+            "hand": [77.59,18.68,20],
+            "lamp": [-58.67,30,0],
+            "cord": [-58.67,55,0],
+            "aim": [90,40,0],
+            "foot": [40,60,0],
+            "thigh": [10,25,9.6],
+            "shin": [39.58,30,89.2]
+          },
+          "pictures": {"arm":"b","hand":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "11": {
+          "bones": {
+            "body": [10,5,0],
+            "arm": [40,5,20],
+            "hand": [77.59,18.68,20],
+            "lamp": [-44,30,0],
+            "cord": [-44,55,0],
+            "aim": [90,40,0],
+            "foot": [40,60,0],
+            "thigh": [10,25,9.6],
+            "shin": [39.58,30,89.2]
+          },
+          "pictures": {"arm":"b","hand":"a","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "22": {
+          "bones": {
+            "body": [10,5,0],
+            "arm": [40,5,20],
+            "hand": [77.59,18.68,20],
+            "lamp": [-29.33,30,0],
+            "cord": [-29.33,55,0],
+            "aim": [90,40,0],
+            "foot": [40,60,0],
+            "thigh": [10,25,9.6],
+            "shin": [39.58,30,89.2]
+          },
+          "pictures": {"hand":"a","arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "33": {
+          "bones": {
+            "body": [10,5,0],
+            "arm": [40,5,20],
+            "hand": [77.59,18.68,20],
+            "lamp": [-20,30,0],
+            "cord": [-20,55,0],
+            "aim": [90,40,0],
+            "foot": [40,60,0],
+            "thigh": [10,25,9.6],
+            "shin": [39.58,30,89.2]
+          },
+          "pictures": {"hand":"a","arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "44": {
+          "bones": {
+            "body": [10,5,0],
+            "arm": [40,5,20],
+            "hand": [77.59,18.68,20],
+            "lamp": [-20,30,0],
+            "cord": [-20,55,0],
+            "aim": [90,40,0],
+            "foot": [40,60,0],
+            "thigh": [10,25,9.6],
+            "shin": [39.58,30,89.2]
+          },
+          "pictures": {"hand":"a","arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
+        },
+        "45": {
+          "bones": {
+            "body": [10,5,0],
+            "arm": [40,5,20],
+            "hand": [77.59,18.68,20],
+            "lamp": [-20,30,0],
+            "cord": [-20,55,0],
+            "aim": [90,40,0],
+            "foot": [40,60,0],
+            "thigh": [10,25,9.6],
+            "shin": [39.58,30,89.2]
+          },
+          "pictures": {"hand":"a","arm":"b","cord":"a","cloth":"cloth","shin":"b","thigh":"b","body":"body","lamp":"b"}
         }
       }
     },

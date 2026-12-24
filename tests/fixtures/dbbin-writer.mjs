@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Writes the JSON form of a DragonBones 5.5 skeleton as the binary file that DragonBones Pro exports beside it, for the
+// Writes the JSON form of a DragonBones 5.5 or 5.6 skeleton as the binary file that DragonBones Pro exports beside it, for the
 // tests of the reader in tools/egret-migrate/rewrite/bones/dbbin.mjs. The runtime of Egret 5.4.1 plays what this writes.
 import { apply, invert, orderOf, readDragonBones, readEasing } from '../../tools/egret-migrate/rewrite/bones/eval.mjs';
 
@@ -30,23 +30,28 @@ export function pack(skeleton) {
     lines = [],
     colors = [];
 
-  const shapeOf = ({ vertices, uvs = [], triangles = [], weights, slotPose, bonePose, ...raw }) => {
+  /** The points of a mesh, a path or a surface. Those of a path that has `bones` stand in the space of its bones already. */
+  const shapeOf = ({ vertices, uvs = [], triangles = [], bones: own, weights, slotPose, bonePose, ...raw }) => {
     const at = ints.length;
     ints.push(vertices.length / 2, triangles.length / 3, floats.length, -1, ...triangles);
     floats.push(...vertices, ...uvs);
     if (weights) {
-      const bones = bonePose.filter((_, i) => i % 7 === 0);
+      const bones = own ?? bonePose.filter((_, i) => i % 7 === 0);
       ints[at + 3] = ints.length;
       ints.push(bones.length, floats.length, ...bones);
-      for (let i = 0, v = 0; i < weights.length; v += 2) {
-        const point = apply(slotPose, vertices[v], vertices[v + 1]);
+      let points = 0;
+      for (let i = 0, k = 0; i < weights.length; points++) {
+        const v = points * 2,
+          point = own ? null : apply(slotPose, vertices[v], vertices[v + 1]);
         ints.push(weights[i]);
-        for (let left = weights[i++]; left > 0; left--, i += 2) {
-          const n = bones.indexOf(weights[i]);
+        for (let left = weights[i++]; left > 0; left--, i += 2, k += 2) {
+          const n = bones.indexOf(weights[i]),
+            place = own ? vertices.slice(k, k + 2) : apply(invert(bonePose.slice(n * 7 + 1, n * 7 + 7)), ...point);
           ints.push(n);
-          floats.push(weights[i + 1], ...apply(invert(bonePose.slice(n * 7 + 1, n * 7 + 7)), ...point));
+          floats.push(weights[i + 1], ...place);
         }
       }
+      ints[at] = points;
     }
     return { ...raw, offset: at };
   };
@@ -54,7 +59,7 @@ export function pack(skeleton) {
   const clipOf = (clip, read, armature, shapes, actions) => {
     const offset = [keyInts.length, keyFloats.length, keys.length],
       made = { bone: {}, slot: {}, constraint: {} };
-    const { frame, bone, slot, ik, ffd, zOrder, ...rest } = clip;
+    const { frame, bone, slot, ik, ffd, zOrder, timeline, ...rest } = clip;
     /** One line: where its numbers begin, then its keys, each by its place and what `write` adds. */
     const line = (row, frames, values, start, write, about = 0) => {
       const at = lines.length,
@@ -113,56 +118,62 @@ export function pack(skeleton) {
       }
       if (row.scaleFrame) list.push(13, plain(row, row.scaleFrame, k => [k.x ?? 1, k.y ?? 1]));
     }
+    const whole = (row, frames, values) =>
+        line(row, frames, keyInts, offset[0], (k, length) => (ease(k, length), keyInts.push(...values(k)))),
+      showing = (row, frames) => line(row, frames, null, 0, k => keys.push(k.value ?? k.displayIndex ?? 0)),
+      tinted = (row, frames) =>
+        whole(row, frames, k => {
+          colors.push(...COLOR.map((name, i) => (k.value ?? k.color)?.[name] ?? (i < 4 ? 100 : 0)));
+          return [colors.length - COLOR.length];
+        });
     for (const row of slot ?? []) {
       const list = (made.slot[row.name] = []),
         shows = row.displayFrame ?? row.frame,
         tints = row.colorFrame ?? row.frame;
-      if (shows) list.push(20, line(row, shows, null, 0, k => keys.push(k.value ?? k.displayIndex ?? 0)));
-      if (tints)
-        list.push(
-          21,
-          line(row, tints, keyInts, offset[0], (k, length) => {
-            ease(k, length);
-            keyInts.push(colors.length);
-            colors.push(...COLOR.map((name, i) => (k.value ?? k.color)?.[name] ?? (i < 4 ? 100 : 0)));
-          })
-        );
+      if (shows) list.push(20, showing(row, shows));
+      if (tints) list.push(21, tinted(row, tints));
     }
-    for (const row of ffd ?? []) {
-      const { at, mesh } = shapes.get([row.skin || 'default', row.slot, row.name].join()),
-        count = mesh.vertices.length,
-        bends = row.frame.map(({ offset: from = 0, vertices = [] }) => {
-          const own = Array.from({ length: count }, (_, i) => vertices[i - from] ?? 0);
-          return mesh.weights ? spreadOver(mesh, own) : own;
-        }),
-        // What is the same in all keys is written once.
-        same = i => bends.every(one => one[i] === bends[0][i]),
-        moves = bends[0].map((_, i) => i).filter(i => !same(i)),
+    /** What bends the points at `at`, of which `values` gives all numbers. What is the same in all keys is written once. */
+    const bending = (row, at, values) => {
+      const bends = row.frame.map(values),
+        moves = bends[0].map((_, i) => i).filter(i => bends.some(one => one[i] !== bends[0][i])),
         from = moves[0] ?? 0,
         to = moves.length ? moves.at(-1) + 1 : 0,
         about = keyInts.length - offset[0];
       keyInts.push(at, bends[0].length, to - from, from, keyFloats.length - offset[1]);
       keyFloats.push(...bends[0].slice(0, from), ...bends[0].slice(to));
-      (made.slot[row.slot] ??= []).push(
-        22,
-        line(
-          row,
-          row.frame,
-          keyFloats,
-          offset[1],
-          (k, length, i) => (ease(k, length), keyFloats.push(...bends[i].slice(from, to))),
-          about
-        )
-      );
-    }
+      const write = (k, length, i) => (ease(k, length), keyFloats.push(...bends[i].slice(from, to)));
+      return line(row, row.frame, keyFloats, offset[1], write, about);
+    };
+    const bendOf =
+      count =>
+      ({ offset: from = 0, value = [], vertices = value }) =>
+        Array.from({ length: count }, (_, i) => vertices[i - from] ?? 0);
+    const meshBending = (row, slot) => {
+      const { at, mesh } = shapes.get([row.skin || 'default', slot, row.name].join()),
+        bend = bendOf(mesh.vertices.length);
+      return bending(row, at, k => (mesh.weights ? spreadOver(mesh, bend(k)) : bend(k)));
+    };
+    for (const row of ffd ?? []) (made.slot[row.slot] ??= []).push(22, meshBending(row, row.slot));
     for (const row of ik ?? [])
       made.constraint[row.name] = [
         30,
-        line(row, row.frame, keyInts, offset[0], (k, length) => {
-          ease(k, length);
-          keyInts.push(k.bendPositive === false ? 0 : 1, Math.round((k.weight ?? 1) * 100));
-        })
+        whole(row, row.frame, k => [k.bendPositive === false ? 0 : 1, Math.round((k.weight ?? 1) * 100)])
       ];
+    const lineOf = {
+      11: row => plain(row, row.frame, k => [k.x ?? 0, k.y ?? 0]),
+      12: row => plain(row, row.frame, k => [(k.x ?? 0) * RAD, (k.y ?? 0) * RAD]),
+      13: row => plain(row, row.frame, k => [k.x ?? 1, k.y ?? 1]),
+      20: row => showing(row, row.frame),
+      21: row => tinted(row, row.frame),
+      22: row => meshBending(row, row.name),
+      23: row => whole(row, row.frame, k => [k.value ?? 0]),
+      24: row => whole(row, row.frame, k => [Math.round((k.value ?? 1) * 100)]),
+      30: row => whole(row, row.frame, k => [k.x ?? 0, Math.round((k.y ?? 0) * 100)]),
+      50: row => bending(row, shapes.get(row.name).at, bendOf(shapes.get(row.name).count)),
+      60: row => whole(row, row.frame, k => [Math.round((k.value ?? 1) * 100)])
+    };
+    if (timeline) made.timeline = timeline.map(row => ({ type: row.type, name: row.name, offset: lineOf[row.type](row) }));
     if (zOrder)
       made.zOrder = line(zOrder, zOrder.frame, null, 0, ({ zOrder: pairs = [] }) =>
         pairs.length ? keys.push(armature.slot.length, ...orderOf({ slots: armature.slot }, pairs)) : keys.push(0)
@@ -190,6 +201,12 @@ export function pack(skeleton) {
     armature = skeleton.armature.map((a, n) => {
       const actions = [],
         shapes = new Map();
+      const bone = a.bone.map(one => {
+        if (!one.vertices) return one;
+        const surface = shapeOf(one);
+        shapes.set(one.name, { at: surface.offset, count: one.vertices.length });
+        return surface;
+      });
       const skin = a.skin?.map(one => ({
         ...one,
         slot: one.slot.map(row => ({
@@ -203,7 +220,7 @@ export function pack(skeleton) {
         }))
       }));
       const animation = a.animation?.map((clip, i) => clipOf(clip, read[n].clips[i], a, shapes, actions));
-      return { ...a, skin, animation, actions };
+      return { ...a, bone, skin, animation, actions };
     });
 
   // Lists of short numbers get an even length, so that those behind them stand where a runtime can lay an array on them.

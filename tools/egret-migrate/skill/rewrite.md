@@ -581,6 +581,10 @@ function update(seconds: number): void {
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`, `invalidUpdate()`, `bone.global` | `hero.nudge('head', { rotation: 10 })`, in degrees; `hero.bone('head')` |
 | `FRAME_EVENT`, `LOOP_COMPLETE`, `COMPLETE` | `hero.onEvent(({ name }) => {})`, `hero.onLoop(done)`, `hero.onEnd(done)` |
+| `SOUND_EVENT`, for the sounds in the clips | `cast.onSound(({ name }) => playSound(name + '_mp3'))`, once for all figures |
+| An action in a clip that plays another one | nothing: the actor does so by itself |
+| `armature.containsPoint(x, y)`, `intersectsSegment(0, 0, 90, 40)` | the same two on `hero`, for the areas that were drawn to be hit. They always go with their bones |
+| IK, path constraints, surfaces | worked into the keys. To change a motion, move the bones and meshes themselves |
 | A colour filter on the figure | `hero.paint(0xff8080)` |
 | `getTextureDisplay('hat_b')` | `hero.rig.picture('hat_b')` |
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |

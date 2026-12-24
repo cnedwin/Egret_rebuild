@@ -1178,6 +1178,18 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
           `曲面 ${sheets.join('、')} 已经算进挂在上面的东西：图片变成带变形关键帧的网格，骨骼有了自己的关键帧。播放一样；编辑器里没有曲面了，要改就逐个改这些网格`
         )
       );
+    const pulled = part.armature.skins
+      .flatMap(skin => [...skin.displays.values()].flat())
+      .filter(d => d?.type === 'mesh' && d.influences?.some(list => list.some(w => old[w.bone]?.grid)))
+      .map(d => d.name);
+    if (pulled.length)
+      note(
+        'near',
+        say(
+          `The meshes ${listOf(pulled)} hang on a surface by weights. They go with the bone below it and do not bend.`,
+          `网格 ${pulled.join('、')} 用权重绑在曲面上：它们跟着曲面所在的骨骼走，不随曲面弯曲`
+        )
+      );
     const alone = part.armature.bones.filter(b => !b.moves).map(b => b.name);
     if (alone.length)
       note(

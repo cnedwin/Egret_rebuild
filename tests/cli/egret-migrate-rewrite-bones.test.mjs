@@ -164,14 +164,14 @@ const followPlays = (read, which = Object.keys(measured.skeletons)) =>
 test('RB01 clips play, sound, order other clips and repeat step by step as in Egret 5, in nested armatures too', () =>
   followPlays(skeleton => skeleton));
 
+const packed = skeleton => {
+  const bytes = pack(skeleton);
+  assert.ok(isPacked(bytes));
+  return unpack(bytes);
+};
 test('RB05 a binary skeleton shows and tells what the same one in JSON does', async () => {
   // `odd` has keys without a length among others, on which the two forms differ in Egret 5 as well.
-  const read = skeleton => {
-    const bytes = pack(skeleton);
-    assert.ok(isPacked(bytes));
-    return unpack(bytes);
-  };
-  await followPlays(read, ['cues', 'deep', 'bin', 'young']);
+  await followPlays(packed, ['cues', 'deep', 'bin', 'young', 'bent', 'ropes', 'lines']);
   const bytes = pack(measured.skeletons.cues);
   for (const length of [40, bytes.length >> 1, bytes.length - 40])
     assert.throws(() => unpack(bytes.subarray(0, length)), /cut off/);
@@ -179,28 +179,29 @@ test('RB05 a binary skeleton shows and tells what the same one in JSON does', as
 });
 
 test('RB10 what lies on a surface bends with it, point by point, as in Egret 5', () => {
-  const made = convert(measured.skeletons.bent),
-    flag = made.actors.find(one => one.armature === 'flag'),
-    rig = createBonesRig(JSON.parse(made.files.get(flag.file)), parseAtlas(made.files.get('bent.atlas'))),
-    { animation } = measured.skeletons.bent.armature[0];
-  for (const { name, duration, playTimes } of animation)
-    for (const [step, { points }] of Object.entries(measured.plays[`flag-${name}`].shown)) {
-      const passed = (+step + 1) / 60,
-        seconds = duration / 24,
-        { draws } = rig.pose({ animation: name, time: playTimes ? Math.min(passed, seconds) : passed % seconds });
-      for (const [slot, want] of Object.entries(points)) {
-        const { positions } = draws.find(one => one.slot === slot),
-          far = want.map((v, i) => Math.abs(v - (i % 2 ? -positions[i] : positions[i])));
-        assert.equal(positions.length, want.length);
-        assert.ok(Math.max(...far) < 0.35, `${name}, step ${step}: ${slot} is ${Math.max(...far)} pixels off`);
+  for (const read of [skeleton => skeleton, packed]) {
+    const made = convert(read(measured.skeletons.bent)),
+      flag = made.actors.find(one => one.armature === 'flag'),
+      rig = createBonesRig(JSON.parse(made.files.get(flag.file)), parseAtlas(made.files.get('bent.atlas')));
+    for (const { name, duration, playTimes } of measured.skeletons.bent.armature[0].animation)
+      for (const [step, { points }] of Object.entries(measured.plays[`flag-${name}`].shown)) {
+        const passed = (+step + 1) / 60,
+          seconds = duration / 24,
+          { draws } = rig.pose({ animation: name, time: playTimes ? Math.min(passed, seconds) : passed % seconds });
+        for (const [slot, want] of Object.entries(points)) {
+          const { positions } = draws.find(one => one.slot === slot),
+            far = want.map((v, i) => Math.abs(v - (i % 2 ? -positions[i] : positions[i])));
+          assert.equal(positions.length, want.length);
+          assert.ok(Math.max(...far) < 0.35, `${name}, step ${step}: ${slot} is ${Math.max(...far)} pixels off`);
+        }
       }
-    }
-  // Where a surface goes evenly from one shape to the next, so does what lies on it, without keys between.
-  const { deform } = JSON.parse(made.files.get(flag.file)).animations.wave.attachments.default.sail.sail;
-  assert.deepEqual(
-    deform.map(key => key.time).filter(time => time >= 0.25),
-    [0.25, 0.666667, 1]
-  );
+    // Where a surface goes evenly from one shape to the next, so does what lies on it, without keys between.
+    const { deform } = JSON.parse(made.files.get(flag.file)).animations.wave.attachments.default.sail.sail;
+    assert.deepEqual(
+      deform.map(key => key.time).filter(time => time >= 0.25),
+      [0.25, 0.666667, 1]
+    );
+  }
 });
 
 test('RB09 a skeleton takes all of its sheets, by their names or by what they hold, and nobody else’s', async () => {
