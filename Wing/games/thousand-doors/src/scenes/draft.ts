@@ -1,6 +1,7 @@
 import { pairLabel, prediction, selection } from './slip-ink.ts';
 import { slipPairings } from '../slip-pairings.ts';
-import { mountCounterPrint, mountPrint } from './prints.ts';
+import { mountCounterPrint } from './prints.ts';
+import { hangPicture } from './still-prints.ts';
 import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { sound } from '../audio.ts';
@@ -9,7 +10,10 @@ import { save } from '../persistence.ts';
 import { passiveValue, previewUpgrade, slipDetails, turnCapacity } from '../rewards.ts';
 import { state } from '../state.ts';
 import { baseDamageBonus } from '../workshop.ts';
-import { cream, gold, label } from './street.ts';
+import { figures, paperUi, passage } from './paper-ui.ts';
+import { page } from './screen-fit.ts';
+import { gain } from './shop-counter.ts';
+import { cream, edgeOf, gold, label, uiFont } from './street.ts';
 
 const centers=[92,225,358];
 const ruby=0x802e21, ink=0x35291d;
@@ -35,32 +39,6 @@ function effectComparison(id:string,w:WingContext,brief=false):string {
   return compare(kinds[item.effect],before,before+item.value);
 }
 
-/** The width of a label's words in its own face, estimated where no canvas can measure them. */
-let pen:CanvasRenderingContext2D|null|undefined;
-export function textWidth(text:string,size:number,bold=false):number {
-  pen??=typeof document!=='undefined'?document.createElement('canvas').getContext('2d'):null;
-  if(!pen) return Array.from(text).reduce((sum,c)=>sum+size*(c.charCodeAt(0)<0x2e80?.54:1),0);
-  pen.font=(bold?'bold ':'')+size+'px Microsoft YaHei, sans-serif';
-  return pen.measureText(text).width;
-}
-
-/** Wrap the localized text against the same font width as the printed label. */
-export function printedLines(text:string,en:boolean,size:number,width:number,bold=false):string[] {
-  const measure=(s:string)=>textWidth(s,size,bold);
-  // Keep numerical comparisons ("0 → 3"), Latin words and Chinese sentence endings whole.
-  const words=en?text.split(/(?<!→)\s+(?!→)/):text.match(/[A-Za-z][\w'’.-]*|\d+(?:\.\d+)?(?:\s*→\s*\d+(?:\.\d+)?)?[。文度]?|[^\d][，。；、！？]?/gu)??[];
-  const lines:string[]=[];
-  let line='';
-  for(const word of words) {
-    const next=line+(line&&en?' ':'')+word;
-    if(line && measure(next)>width) { lines.push(line);line=word; }
-    else line=next;
-  }
-  if(line) lines.push(line);
-  // A break at a space leaves it at neither end of a centred line.
-  return lines.map(row=>row.trim()).filter(Boolean);
-}
-
 export function mountSlips(g:PlayGame,w:WingContext) {
   const en=w.language==='en';
   const wave=state.wave, run=state.runId;
@@ -78,16 +56,15 @@ export function mountSlips(g:PlayGame,w:WingContext) {
   });
   let selected=offers.indexOf(state.selectedOffer);
   const status=w.text('draftStatus',{wave,used:Object.keys(state.inventory).length,limit:content.rules.limitTubes});
-  label(g,status,225,154,17,cream);
-  for(const [i,card] of cards.entries()) {
-    const x=centers[i];
-    w.slot2d('ui-slip',{x,y:300,width:123,height:245,layer:g.ui,role:'scenery',
-      fallbackDraw(p){
-        p.lineStyle(3,0xa5472f).beginFill(0xffe5ad).drawRoundRect(-60,-122,120,244,12).endFill();
-        p.lineStyle(1,0xbc753e).drawRoundRect(-56,-117,112,234,9);
-      }});
-    label(g,card.kind,x,221,16,ruby,true);
-    mountCounterPrint(g,w,card.slot,{x,y:270,width:68,height:68,layer:g.ui,role:'reward',
+  label(g,status,225,154,18,cream);
+  // Each slip is one sheet: its print and its words lie on it and come forward with it.
+  const leaves=cards.map((card,i)=>{
+    const leaf=g.sprite(p=>p.lineStyle(2,0xa5472f).beginLinearGradientFill(0,-120,0,120,[{offset:0,color:0xfff0cb},{offset:1,color:0xf2cd8e}])
+      .drawRoundRect(-58,-120,116,240,18).endFill(),page(g));
+    leaf.x=centers[i];leaf.y=300;
+    hangPicture(g,w,'ui-slip',leaf,123,245);
+    label(g,card.kind,0,-79,18,ruby,true,leaf);
+    mountCounterPrint(g,w,card.slot,{x:0,y:-29,width:70,height:70,layer:leaf,role:'reward',
       fallbackDraw(p){
         if(card.slot==='tube-bead') {
           p.lineStyle(2,gold).moveTo(-23,15).lineTo(22,-15);
@@ -103,38 +80,42 @@ export function mountSlips(g:PlayGame,w:WingContext) {
         p.beginFill(gold).drawRect(-12,-13,24,4).drawRect(-12,10,24,4).endFill();
         p.lineStyle(2,ink).moveTo(0,-19).lineTo(4,-25).lineTo(9,-26);
       }});
-    const names=printedLines(card.name,en,18,96,true);
     // The words stay on the paper, above the printed band at the foot of the slip.
-    names.forEach((name,line)=>label(g,name,x,324+(line-(names.length-1)/2)*20,en?18:20,ink,true));
-    label(g,card.summary,x,356,18,ruby,true);
-    label(g,card.change,x,378,18,ink);
-  }
-  const accent=selection(g,centers);
-  const heading=label(g,'',225,449,22,gold,true);
-  const body=Array.from({length:4},(_,i)=>label(g,'',225,480+i*22,18,cream));
-  const partnerText=label(g,'',225,596,16,cream);
+    passage(g,w,card.name,0,25,104,44,en?18:21,ink,{layer:leaf,bold:true,lineSpacing:1});
+    label(g,card.summary,0,57,19,ruby,true,leaf);
+    label(g,card.change,0,79,18,ink,false,leaf);
+    if(!g.reducedMotion) {
+      // The slips are dealt one after another.
+      leaf.y=360;leaf.alpha=0;leaf.rotation=(i-1)*9;
+      g.tween(leaf).wait(i*.06).to({y:300,alpha:1,rotation:0},.26,'backOut');
+    }
+    return leaf;
+  });
+  const accent=selection(g,leaves);
+  const heading=passage(g,w,'',225,449,390,30,23,gold,{bold:true});
+  const body=passage(g,w,'',225,512,388,88,19,cream);
+  const partnerText=passage(g,w,'',225,592,390,26,18,cream);
   const seals=cards.map(card=>card.partners.map((entry,i)=>{
     const partner=entry.pair;
     const x=card.partners.length===1?225:i===0?139:311;
-    // The partner's picture and name are centred together, the picture just before the name.
-    const words=en?partner.en:partner.zh,left=x-(31+textWidth(words,18))/2;
-    const icon=mountPrint(g,w,partner.slot,{x:left+11.5,y:584,width:22,height:22,layer:g.ui,
-      fallbackDraw(p){p.beginFill(gold).drawCircle(0,0,2).endFill();}});
-    const text=label(g,words,left+31+textWidth(words,18)/2,584,18,cream);
+    // The partner's picture and name stand in a row, and the row stands in the middle of its place.
+    const ui=paperUi(g,w),place=ui.box({in:page(g),x:x-86,y:572,width:172,height:26,layout:'row',align:'center',justify:'center',gap:6});
+    ui.picture({in:place,picture:partner.slot,width:23,height:23});
+    ui.label({in:place,text:en?partner.en:partner.zh,size:18,color:cream,fontFamily:uiFont,...edgeOf(cream,18)});
     const note=pairLabel(g,w,entry,x,card.partners.length===1?342:164);
-    return {icon,text,note};
+    return {place,note};
   }));
-  const partnerCaption=label(g,w.text('draftMateCaption'),225,562,18,gold);
+  const partnerCaption=label(g,w.text('draftMateCaption'),225,561,18,gold);
   const redraw=()=>{
     accent(selected);
     const card=cards[selected];
-    heading.text=card?card.comparison:w.text('draftPick');
-    const description=card?card.description:w.text(wave===state.runLength?'draftLastHint':'draftPickHint');
-    const lines=printedLines(description,en,18,390);
-    body.forEach((field,i)=>{field.text=lines[i]??'';});
-    partnerText.text=card&&!card.partners.length?card.change:'';
+    // The figures that a slip is about stand out: what a comparison comes to in green, the others in gold.
+    heading.set({text:card?figures(card.comparison,gain):w.text('draftPick')});
+    // The second half of a Chinese sentence starts a line, so that no line is left with a single figure.
+    body.set({text:figures(card?card.description.replace('；','；\n'):w.text(wave===state.runLength?'draftLastHint':'draftPickHint'),0xffd36e)});
+    partnerText.set({text:card&&!card.partners.length?figures(card.change,gain):''});
     partnerCaption.visible=!!card?.partners.length;
-    seals.forEach((group,i)=>group.forEach(({icon,text,note})=>{icon.visible=text.visible=note.visible=i===selected;}));
+    seals.forEach((group,i)=>group.forEach(({place,note})=>{place.visible=note.visible=i===selected;}));
   };
   const select=(index:number)=>{
     if(state.phase!=='draft'||state.wave!==wave||state.runId!==run||!cards[index]) return false;
@@ -148,7 +129,7 @@ export function mountSlips(g:PlayGame,w:WingContext) {
   return {select,index:()=>selected,id:()=>cards[selected]?.id,
     bind(onSelect:(index:number)=>void) {
       for(const [i,card] of cards.entries()) {
-        const hit=g.sprite(v=>v.beginFill(0xffffff,.001).drawRect(-62,-123,124,246).endFill(),g.ui);
+        const hit=g.sprite(v=>v.beginFill(0xffffff,.001).drawRect(-62,-123,124,246).endFill(),page(g));
         hit.x=centers[i];hit.y=300;
         g.onTap(hit,()=>onSelect(i),{name:[card.caption,card.change,card.comparison,card.description,
           ...card.partners.map(p=>p.pair[w.language]+' '+prediction(w,p))].join(' · ')});

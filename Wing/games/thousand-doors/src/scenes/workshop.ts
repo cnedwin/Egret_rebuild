@@ -1,5 +1,4 @@
 import { moment } from '../telemetry.ts';
-import { mountCounterPrint } from './prints.ts';
 import type {PlayGame} from '@egret/2d';
 import type {WingContext} from '@egret/wing/runtime';
 import {sound} from '../audio.ts';
@@ -8,13 +7,17 @@ import {save} from '../persistence.ts';
 import {newRun} from '../rules.ts';
 import {state} from '../state.ts';
 import {craftBonus,equip,nextPrice,purchase,rankOf,reserveFor,shortfall} from '../workshop.ts';
-import {printedLines} from './draft.ts';
-import {cartouche,cream,gold,label} from './street.ts';
+import {mainButton,notice} from './paper-ui.ts';
 import {readScene} from './reading.ts';
+import {foot,head,page,shifts} from './screen-fit.ts';
+import {counterList,counterWindows,gain,type Ware} from './shop-counter.ts';
+import {board,cream,gold,label,plate} from './street.ts';
 
 type Cabinet='hero'|'arena'|'craft';
 const cabinets:Cabinet[]=['hero','arena','craft'];
 const captions={hero:'shopKeeper',arena:'shopArena',craft:'shopCraft'};
+/** Between the tabs and the buttons, on the 450 by 800 stage. A longer screen gives the counter all it has more. */
+const counterTop=184,counterFoot=602;
 interface Counter {
   browse(cabinet:Cabinet,id:string):boolean;
   confirm():boolean;
@@ -46,104 +49,110 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   const money=(n:number)=>countText(w,'money',{n});
   const strings=gameRows<{id:string;zhMaster?:string;enMaster?:string;zhPaid?:string;enPaid?:string}>(w,'strings');
   const stamp=strings.find(row=>row.id==='shopEquipped');
-  const header=label(g,w.text('workshop'),225,74,language==='zh'?36:28,gold,true);
+  const mastery=(language==='zh'?stamp?.zhMaster:stamp?.enMaster)??w.text('shopEquipped');
+
+  const header=label(g,w.text('workshop'),225,49,language==='zh'?37:28,gold,true,head(g));
   w.tag(header,{id:'workshop-title',role:'heading'});
-  cartouche(g,225,119,232,37);
-  w.slot2d('ui-coin',{x:139,y:119,width:24,height:24,layer:g.ui,fallbackDraw(p){p.beginFill(gold).drawCircle(0,0,11).endFill()
+  const purse=g.sprite(p=>board(p,-126,-20,252,40,18),head(g));
+  purse.x=225;purse.y=99;
+  w.slot2d('ui-coin',{x:-100,y:0,width:26,height:26,layer:purse,fallbackDraw(p){p.beginFill(gold).drawCircle(0,0,11).endFill()
     .beginFill(0x292431).drawRect(-3,-3,6,6).endFill();}});
-  const funds=label(g,'',239,119,19,cream,true);
-  cartouche(g,225,354,390,308,0x242b38);
-  const glint=g.sprite(p=>{
-    p.lineStyle(1,0xc2834f,.5).drawCircle(0,0,77);
-    p.lineStyle(1,0xc2834f,.23).drawCircle(0,0,85);
-  },g.ui);
-  glint.x=225;glint.y=319;
-  const plates=new Map<string,ReturnType<WingContext['slot2d']>>();
-  for(const kind of cabinets) for(const row of Object.values(sheets[kind])) {
-    const arena=kind==='arena',keeper=kind==='hero';
-    const plate=mountCounterPrint(g,w,row.slot,{x:225,y:321,width:arena?112:keeper?120:137,
-      height:arena?178:keeper?169:137,layer:g.ui,role:arena?'scenery':'reward',
-      fallbackDraw(p){
-        // A tiled arch frames the venue until its street print is ready.
-        p.lineStyle(3,gold).beginFill(0x78352a).moveTo(-45,-20).lineTo(0,-49)
-          .lineTo(45,-20).lineTo(35,-15).lineTo(-35,-15).lineTo(-45,-20).endFill();
-        p.beginFill(0x78352a).drawRect(-32,-14,8,56).drawRect(24,-14,8,56).endFill();
-        p.lineStyle(2,cream).moveTo(-20,42).lineTo(20,42);
-      }});
-    plate.visible=false;
-    plates.set(kind+'/'+row.id,plate);
+  const funds=label(g,'',12,0,20,cream,true,purse,true);
+
+  const tabs=cabinets.map((kind,i)=>{
+    const tab=g.sprite(undefined,head(g));
+    tab.x=93+132*i;tab.y=150;
+    label(g,w.text(captions[kind]),0,0,20,cream,true,tab);
+    g.onTap(tab,()=>{
+      if(!g.reducedMotion) w.juice.squash(tab,.94,.92,.12);
+      focus=0;browse(kind,choices[kind]);
+    },{name:w.text(captions[kind])});
+    return tab;
+  });
+  function drawTabs() {
+    for(const [i,tab] of tabs.entries()) {
+      plate(tab.graphics.clear(),cabinets[i]===cabinet?'chosen':'lacquer',-62,-26,124,52,18);
+    }
   }
-  const name=label(g,'',225,425,25,gold,true);
-  const details=[0,1].map((_,i)=>label(g,'',225,459+22*i,18,cream));
-  const page=label(g,'',225,541,18,cream);
-  cartouche(g,225,590,304,35);
-  const priceTag=label(g,'',225,590,18,gold,true);
-  const tabs=cabinets.map((kind,i)=>w.ui.button(w.text(captions[kind]),{
-    x:96+129*i,y:167,width:120,height:64,size:19,role:'secondary'
-  },()=>browse(kind,choices[kind])));
-  const underline=g.sprite(p=>p.beginFill(gold).drawRoundRect(-34,0,68,3,2).endFill(),g.ui);
-  underline.y=191;
-  const pagers=[-1,1].map((step,i)=>w.ui.button(w.text(i?'next':'previousPair'),{
-    x:i?347:103,y:541,width:100,height:64,size:18,role:'secondary'
-  },()=>moveItem(step)));
-  const buy=w.ui.button('',{x:225,y:650,width:332,height:76,size:24,role:'primary'},()=>confirm());
+
+  const counter=counterList(g,w,counterTop,counterFoot,index=>{
+    focus=1;
+    browse(cabinet,ids(cabinet)[index]);
+  });
+  const windows=counterWindows(g,w);
+  const buy=mainButton(g,w,'',{x:225,y:652,width:338,height:76,size:24,layer:foot(g)},()=>confirm());
   const enter=w.ui.button(w.text(activeWatch()?'continue':'goStreet'),{
-    x:151,y:735,width:205,height:64,size:18,role:'secondary'
+    x:151,y:738,width:205,height:64,size:19,role:'secondary',layer:foot(g)
   },()=>depart());
-  const exit=w.ui.button(w.text('returnFront'),{x:335,y:735,width:132,height:64,size:18,role:'text'},()=>leave('title'));
-  const ring=g.sprite(undefined,g.ui);
+  const exit=w.ui.button(w.text('returnFront'),{x:335,y:738,width:140,height:64,size:19,role:'text',layer:foot(g)},()=>leave('title'));
+  const ring=g.sprite(undefined,page(g));
   function drawFocus() {
-    const control=focus===0?tabs[cabinets.indexOf(cabinet)]:focus===1?pagers[1]:focus===2?buy:focus===3?enter:exit;
-    const widths=[124,104,338,211,138],heights=[68,68,80,68,68];
-    const width=widths[focus],height=heights[focus];
-    ring.graphics.clear().lineStyle(2,gold).drawRoundRect(-width/2,-height/2,width,height,9);
-    ring.x=control.sprite.x;ring.y=control.sprite.y;ring.visible=showFocus;
+    const up=shifts().head,down=shifts().foot;
+    const at:readonly (readonly [number,number,number,number])[]=[
+      [tabs[cabinets.indexOf(cabinet)].x,150+up,132,60],
+      [225,(counterTop+up+counterFoot+down)/2,416,counterFoot+down-counterTop-up+6],
+      [buy.sprite.x,buy.sprite.y+down,344,82],[enter.sprite.x,enter.sprite.y+down,213,72],[exit.sprite.x,exit.sprite.y+down,148,72]
+    ];
+    const [x,y,width,height]=at[focus];
+    ring.graphics.clear().lineStyle(2.4,gold).drawRoundRect(-width/2,-height/2,width,height,22);
+    ring.x=x;ring.y=y;ring.visible=showFocus;
   }
-  function refresh() {
-    const row=sheets[cabinet][id];
+
+  /** What the row of one thing says. In a comparison the value that a purchase leads to is green and larger. */
+  function wareOf(kind:Cabinet,key:string):Ware {
+    const row=sheets[kind][key];
+    const rank=rankOf(kind,key),cost=nextPrice(kind,key),missing=shortfall(kind,key)??0;
+    const chosen=kind==='hero'?state.selectedHero===key:kind==='arena'&&state.selectedArena===key;
+    const mastered=kind==='craft'&&cost===null;
+    const next=(value:string)=>({text:value,color:gain,bold:true,size:23});
+    let text:Ware['text'],plain:string,ranks=0;
+    if(kind==='hero') {
+      const tube=content.baseTubes[content.heroes[key].tube];
+      const damage=tube.damage+craftBonus('damage',state.craftRanks);
+      const holds=w.text('keeperTube',{name:tube[language]}),base=w.text('keeperBaseDamage');
+      text=[holds+'\n'+base+'  ',{text:String(damage),color:gold,bold:true,size:21}];
+      plain=holds+' · '+base+' '+damage;
+    } else if(kind==='arena') {
+      const arena=content.arenas[key];
+      text=plain=language==='zh'?arena.descriptionZh:arena.descriptionEn;
+    } else {
+      const craft=content.permanentUpgrades[key];
+      ranks=craft.values.length;
+      const defaultHero=content.heroes[state.selectedHero]??content.hero;
+      const base=craft.effect==='damage'?content.baseTubes[defaultHero.tube].damage:content.rules[craft.effect];
+      const value=(n:number)=>String(base+craftBonus(craft.effect,{...state.craftRanks,[key]:n}));
+      const effect=language==='zh'?craft.descriptionZh:craft.descriptionEn;
+      text=mastered?[effect+'   ',next(value(rank))]:[effect+'   '+value(rank)+'  →  ',next(value(rank+1))];
+      plain=effect+' '+value(rank)+(mastered?'':' → '+value(rank+1))+' · '+rank+' / '+ranks;
+    }
+    const tag=cost!==null?money(cost)+(missing?'  ·  '+countText(w,'shopShort',{n:missing}):'')
+      :mastered?'✓  '+mastery:chosen?'✓  '+w.text('shopEquipped'):paid(kind,key);
+    return {id:key,name:row[language],print:row.slot,shape:kind==='hero'?'keeper':kind==='arena'?'street':'tool',text,rank,ranks,tag,
+      tone:cost!==null?missing?'short':'price':mastered||chosen?'worn':'owned',spoken:[row[language],plain,tag].join(' · ')};
+  }
+  function paid(kind:Cabinet,key:string) {
+    const spent=kind==='craft'?content.permanentUpgrades[key].prices.slice(0,rankOf(kind,key)).reduce((a,b)=>a+b,0):
+      kind==='hero'?content.heroes[key].price:content.arenas[key].price;
+    return (stamp?.[language==='zh'?'zhPaid':'enPaid']??'✓')+'  '+money(spent);
+  }
+  let wares:Ware[]=[];
+  const shown=()=>wares[ids(cabinet).indexOf(id)];
+  function refresh(seconds=0) {
     const rank=displayedRank=rankOf(cabinet,id);
     const cost=nextPrice(cabinet,id);
     const chosen=cabinet==='hero'?state.selectedHero===id:cabinet==='arena'&&state.selectedArena===id;
     const equipped=cabinet!=='craft'&&rank>0&&chosen;
     const mastered=cabinet==='craft'&&cost===null;
-    for(const [key,plate] of plates) plate.visible=key===cabinet+'/'+id;
-    glint.visible=cabinet!=='arena';
-    name.text=row[language];
     funds.text=w.text('wallet')+'   '+money(state.wallet);
-    underline.x=tabs[cabinets.indexOf(cabinet)].sprite.x;
-    const items=ids(cabinet);
-    page.text=(items.indexOf(id)+1)+'   /   '+items.length;
-    let lines:string[];
-    if(cabinet==='hero') {
-      const tube=content.baseTubes[content.heroes[id].tube];
-      const damage=tube.damage+craftBonus('damage',state.craftRanks);
-      lines=[w.text('keeperTube',{name:tube[language]}),w.text('keeperBaseDamage')+'  '+damage];
-    } else if(cabinet==='arena') {
-      const arena=content.arenas[id];
-      lines=printedLines(language==='zh'?arena.descriptionZh:arena.descriptionEn,language==='en',18,352);
-    } else {
-      const craft=content.permanentUpgrades[id];
-      const next=Math.min(rank+1,craft.values.length);
-      const defaultHero=content.heroes[state.selectedHero]??content.hero;
-      const base=craft.effect==='damage'?content.baseTubes[defaultHero.tube].damage:content.rules[craft.effect];
-      const value=(n:number)=>base+craftBonus(craft.effect,{...state.craftRanks,[id]:n});
-      const effect=language==='zh'?craft.descriptionZh:craft.descriptionEn;
-      lines=[effect+'   '+value(rank)+(mastered?'':'  →  '+value(next)),
-        (mastered?'✓  ':'')+rank+' / '+craft.values.length];
-    }
-    details.forEach((field,i)=>{field.text=lines[i]??'';});
+    wares=ids(cabinet).map(key=>wareOf(cabinet,key));
+    counter.fill(wares,ids(cabinet).indexOf(id),seconds);
+    drawTabs();
     // Until the first watch opens, every other purchase leaves its opening permits in the purse.
     const missing=shortfall(cabinet,id)??0;
     const short=missing?countText(w,'shopShort',{n:missing}):'';
     const reserve=cost!==null?reserveFor(cabinet,id):0;
     const why=missing&&reserve&&cost!==null&&cost<=state.wallet?countText(w,'shopReserve',{n:reserve}):short;
-    const ready='✓  '+((mastered?stamp?.[language==='zh'?'zhMaster':'enMaster']:'')||w.text('shopEquipped'));
-    if(cost!==null) priceTag.text=money(cost)+(short?'   ·   '+short:'');
-    else {
-      const paid=cabinet==='craft'?content.permanentUpgrades[id].prices.slice(0,rank).reduce((a,b)=>a+b,0):
-        cabinet==='hero'?content.heroes[id].price:content.arenas[id].price;
-      priceTag.text=(stamp?.[language==='zh'?'zhPaid':'enPaid']??'✓')+'   '+money(paid);
-    }
+    const ready='✓  '+(mastered?mastery:w.text('shopEquipped'));
     buy.text=cost!==null?w.text('shopBuy',{price:money(cost)}):equipped||mastered?ready:w.text('shopEquip');
     if(short||equipped||mastered) buy.disable(why||ready);
     else buy.enable();
@@ -151,9 +160,11 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   }
   function browse(kind:Cabinet,next:string) {
     if(!staffed()||!sheets[kind]||!Object.hasOwn(sheets[kind],next)) return false;
-    if(cabinet===kind && next===id) return true;
+    windows.close();
+    if(cabinet===kind && next===id) {drawFocus();return true;}
     sound(g,'switch');
-    cabinet=kind;id=choices[kind]=next;refresh();
+    const turned=cabinet!==kind;
+    cabinet=kind;id=choices[kind]=next;refresh(turned||g.reducedMotion?0:.22);
     return true;
   }
   function moveItem(step:number) {
@@ -162,26 +173,27 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   }
   function confirm() {
     if(!staffed()) return false;
-    if(buy.disabled) {w.ui.toast(buy.why);return false;}
+    windows.close();
+    if(buy.disabled) {notice(g,w,buy.why,counterFoot+shifts().foot-34);return false;}
     if(performance.now()-lastAction<260) return false;
     const cost=nextPrice(cabinet,id);
     const ledger={wallet:state.wallet,profileOpened:state.profileOpened,ownedPermitCount:state.ownedPermitCount,
       selectedArena:state.selectedArena,selectedHero:state.selectedHero,ownedHeroes:[...state.ownedHeroes],
       ownedArenas:[...state.ownedArenas],craftRanks:{...state.craftRanks}};
+    // The window shows the change that was paid for, so it is worded before the ranks move on.
+    const bought=shown();
     const changed=cost!==null?purchase(cabinet,id,displayedRank):cabinet!=='craft'&&equip(cabinet,id);
     // A refused transaction says why, as the disabled button does.
-    if(!changed) {refresh();if(buy.disabled && buy.why) w.ui.toast(buy.why);return false;}
+    if(!changed) {refresh();if(buy.disabled && buy.why) notice(g,w,buy.why,counterFoot+shifts().foot-34);return false;}
     lastAction=performance.now();
     if(!save(w,'workshop')) {Object.assign(state,ledger);refresh();return false;}
     sound(g,cost===null?'switch':'buy');
+    refresh();
     if(cost!==null) {
       w.commercial.track('purchase',moment({kind:cabinet,item:id,rank:rankOf(cabinet,id),price:cost}));
-      if(!g.reducedMotion) {
-        g.burst(225,398,{color:gold,count:13,speed:76,size:3,life:.36,gravity:62});
-        w.juice.popup(347,369,'−'+money(cost),{color:gold,rise:22});
-      }
+      if(!w.autoplay) windows.celebrate({...bought,tag:shown().tone==='worn'?shown().tag:paid(cabinet,id),tone:'worn'});
     }
-    refresh();return true;
+    return true;
   }
   function leave(scene:string) {
     if(!staffed()) return false;
@@ -197,9 +209,13 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
     for(const [i,kind] of cabinets.entries()) if(g.keys.pressed(String(i+1))) {
       focus=0;showFocus=true;browse(kind,choices[kind]);return;
     }
-    const prev=g.keys.pressed('up','pad:up'),next=g.keys.pressed('down','tab','pad:down');
-    if(prev||next) {
-      focus=(focus+(prev?4:1))%5;showFocus=true;drawFocus();sound(g,'switch');return;
+    const prev=g.keys.pressed('up','pad:up'),down=g.keys.pressed('down','pad:down'),next=g.keys.pressed('tab');
+    if(prev||down||next) {
+      windows.close();showFocus=true;
+      // On the counter up and down go from row to row, and leave it past its first and its last one.
+      const items=ids(cabinet),to=items.indexOf(id)+(prev?-1:1);
+      if(focus===1 && !next && items[to]) {browse(cabinet,items[to]);return;}
+      focus=(focus+(prev?4:1))%5;drawFocus();sound(g,'switch');return;
     }
     const left=g.keys.pressed('left','pad:left'),right=g.keys.pressed('right','pad:right');
     if(left||right) {
@@ -210,14 +226,14 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
       return;
     }
     if(g.keys.pressed('enter','space','pad:a')) {
-      if(focus===0) { const kind=cabinets[(cabinets.indexOf(cabinet)+1)%3];browse(kind,choices[kind]); }
-      else if(focus===1) moveItem(1);
-      else if(focus===2) confirm();
+      if(windows.open) windows.close();
+      else if(focus===0) { const kind=cabinets[(cabinets.indexOf(cabinet)+1)%3];browse(kind,choices[kind]); }
+      else if(focus===1 || focus===2) confirm();
       else if(focus===3) depart();
       else leave('title');
     }
   }
   openCounter={browse,confirm,depart,update};refresh();
-  readScene(w,()=>[funds.text,w.text(captions[cabinet]),name.text,...details.map(line=>line.text),priceTag.text].filter(Boolean).join(' · '));
+  readScene(w,()=>[funds.text,w.text(captions[cabinet]),shown().spoken].filter(Boolean).join(' · '));
   w.pause.items([{text:w.text('leaveSaved'),leave:true,tap:()=>{save(w,'workshop');w.pause.close();leave('title');}}]);
 }

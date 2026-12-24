@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/paper-ui.ts",
+      "originRole": "First-party module of the A Thousand Doors template that creates its shared 2D interface kit, its wrapped text and its primary button. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/screen-fit.ts",
+      "originRole": "First-party module of the A Thousand Doors template that fills screens of any length and keeps readouts and buttons in the safe area. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/shop-counter.ts",
+      "originRole": "First-party module of the A Thousand Doors template that shows its shop as a scrolling list and opens a card for a purchase. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/thousand-doors/src/scenes/still-prints.ts",
+      "originRole": "First-party module of the A Thousand Doors template that hangs backdrops, signs, gates and seals as still bitmaps. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-thousand-doors.json",
+      "originRole": "First-party bilingual changelog entry for the 2D abilities that the A Thousand Doors template now uses. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

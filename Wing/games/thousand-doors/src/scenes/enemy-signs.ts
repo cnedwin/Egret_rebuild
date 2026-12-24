@@ -4,14 +4,16 @@ import { content } from '../data.ts';
 import { enemyPoint } from '../rules.ts';
 import { state, type Enemy } from '../state.ts';
 import { sound } from '../audio.ts';
-import { uiFont } from './street.ts';
+import { head } from './screen-fit.ts';
+import { mountPrint } from './prints.ts';
+import { board, edgeOf, uiFont } from './street.ts';
 
 const ivory=0xffe7bc, jade=0x8ee6cd, amber=0xffc36e, ink=0x182337, vermilion=0xe78772;
 
 /** The cord follows the wave table, including any boss waves a creator adds. */
 export function hangWaveCord(game:PlayGame) {
   const knots=content.waves;
-  const rope=game.sprite(undefined,game.ui);
+  const rope=game.sprite(undefined,head(game));
   const g=rope.graphics;
   const left=47, right=403, y=93;
   g.lineStyle(4,ink,.94).moveTo(left-10,y).lineTo(right+10,y)
@@ -27,6 +29,19 @@ export function hangWaveCord(game:PlayGame) {
     g.endFill();
     if(selected) g.lineStyle(1.2,ivory,.94).drawCircle(x,y,7.2);
   });
+  // The knot of this wave is a lit bead.
+  const now=knots.findIndex(k=>k.number===state.wave);
+  if(now<0) return;
+  const light=game.sprite(g=>g.lineStyle().beginRadialGradientFill(0,0,24,[{offset:0,color:0xffd88a,alpha:.9},
+    {offset:.35,color:0xffa838,alpha:.4},{offset:1,color:0xff7a2a,alpha:0}]).drawCircle(0,0,24).endFill(),rope);
+  light.blendMode='add';
+  light.x=left+(right-left)*now/Math.max(1,knots.length-1);light.y=y;
+}
+
+/** A bar with light along its upper edge. */
+function bar(g:Graphics,x:number,y:number,width:number,height:number,light:number,dark:number,corner:number) {
+  if(width>0) g.lineStyle(0).beginLinearGradientFill(0,y,0,y+height,[{offset:0,color:light},{offset:.55,color:dark},{offset:1,color:dark}])
+    .drawRoundRect(x,y,width,height,corner).endFill();
 }
 
 function ring(g:Graphics,x:number,y:number,color:number,r:number) {
@@ -97,18 +112,17 @@ function bossCondition(w:WingContext,e:Enemy) {
 
 /** Red rings, folded paper seats and green stitches remain legible with motion disabled.
  * All locations come from the actual pending command. No animation predicts a different target. */
-export function makeEnemySigns(game:PlayGame,w:WingContext) {
+export function makeEnemySigns(game:PlayGame,w:WingContext,sign?:Sprite) {
   const floor=game.sprite();
-  const boss=game.sprite(undefined,game.ui);
-  // Hang the boss's name above the field, leaving the entrance row free for summons.
-  const b=boss.graphics;
-  b.beginFill(ink,.99).lineStyle(2,0xb78050).drawRoundRect(14,10,358,72,9).endFill()
-    .lineStyle(1,0x836543).drawRoundRect(18,14,350,64,7);
-  const title=game.text('',{x:27,y:31,size:18,bold:true,color:amber,layer:boss,baseline:'middle',fontFamily:uiFont});
-  const condition=game.text('',{x:355,y:31,size:18,color:ivory,align:'right',baseline:'middle',layer:boss,fontFamily:uiFont});
-  const vitals=game.text('',{x:27,y:60,size:18,color:ivory,layer:boss,baseline:'middle',fontFamily:uiFont});
+  // The boss's board hangs where the sign of the game was, above the field, and leaves the entrance row free for summons.
+  const boss=game.sprite(g=>board(g,14,8,358,74,18,.98),head(game));
+  const line=(x:number,y:number,size:number,color:number,align:'left'|'right',bold=false)=>game.text('',{x,y,size,color,align,bold,
+    baseline:'middle',layer:boss,fontFamily:uiFont,retainLastText:true,...edgeOf(color,size)});
+  const title=line(27,30,20,amber,'left',true);
+  const condition=line(358,31,18,ivory,'right');
+  const vitals=line(27,60,18,ivory,'left');
   const meter=game.sprite(undefined,boss);
-  const armorSeal=w.slot2d('ui-armor',{x:222,y:62,width:14,height:14,layer:boss,role:'boss-armor'});
+  const armorSeal=mountPrint(game,w,'ui-armor',{x:222,y:62,width:14,height:14,layer:boss,role:'boss-armor'});
   let last='',announced='';
   return ()=>{
     const key=[state.turn,w.language,...state.enemies.map(e=>[e.id,e.row,e.col,e.hp,e.armor,
@@ -121,6 +135,7 @@ export function makeEnemySigns(game:PlayGame,w:WingContext) {
     for(const e of state.enemies) groundMarks(g,e);
     const e=state.enemies.find(enemy=>!!content.bosses[enemy.kind]);
     boss.visible=!!e;
+    if(sign) sign.visible=!e;
     if(!e) return;
     const def=content.bosses[e.kind];
     if(e.intent && announced!==e.id+'/'+state.turn+'/'+e.intent.kind) {
@@ -131,10 +146,10 @@ export function makeEnemySigns(game:PlayGame,w:WingContext) {
     vitals.text=w.text('bossVitals',{hp:e.hp,max:e.maxHp,armor:e.armor});
     armorSeal.visible=e.armor>0;
     const m=meter.graphics;
-    m.clear().lineStyle(0).beginFill(0x55444e).drawRoundRect(234,52,121,6,2).endFill()
-      .beginFill(0xeb8970).drawRoundRect(234,52,121*e.hp/e.maxHp,6,2).endFill()
-      .beginFill(0x37434e).drawRoundRect(234,63,121,4,2).endFill();
-    if(e.armor>0) m.beginFill(jade).drawRoundRect(234,63,121*Math.min(1,e.armor/def.armor),4,2).endFill();
+    m.clear().lineStyle(1,0x05080f,.9).beginFill(0x2b1a22).drawRoundRect(234,50,123,10,8).endFill()
+      .beginFill(0x182b30).drawRoundRect(234,63,123,7,6).endFill();
+    bar(m,235.5,51.5,120*e.hp/e.maxHp,7,0xffc0a0,0xe2563a,6);
+    if(e.armor>0) bar(m,235.5,64.5,120*Math.min(1,e.armor/def.armor),4,0xd6fff2,0x55c9ac,4);
   };
 }
 
@@ -147,9 +162,9 @@ export function markEnemy(plate:Sprite,e:Enemy) {
   const boss=!!content.bosses[e.kind];
   if(def.hideFullHealth && e.hp===e.maxHp && !e.armor) return;
   const width=boss?38:27, y=boss?30:22;
-  g.lineStyle(0).beginFill(ink,.95).drawRoundRect(-width/2-1,y-1,width+2,e.armor?8:5,2).endFill()
-    .beginFill(0xebac7a).drawRect(-width/2,y,width*e.hp/e.maxHp,3).endFill();
-  if(e.armor>0) g.beginFill(jade).drawRect(-width/2,y+4,width*Math.min(1,e.armor/(def.armor||3)),2).endFill();
+  g.lineStyle(0).beginFill(0x070b14,.95).drawRoundRect(-width/2-1.5,y-1.5,width+3,e.armor?10:7,4).endFill();
+  bar(g,-width/2,y,width*e.hp/e.maxHp,4,0xffd9a4,0xe8743c,2);
+  if(e.armor>0) bar(g,-width/2,y+5,width*Math.min(1,e.armor/(def.armor||3)),2.5,0xd6fff2,0x55c9ac,1);
   if(e.exposed) g.lineStyle(2,amber,.92).drawCircle(0,-1,22);
   if(e.shell==='folded') {
     for(const side of [-1,1]) {

@@ -3,7 +3,8 @@ import type { WingContext } from '@egret/wing/runtime';
 import { content, gameRows, type Point } from '../data.ts';
 import { drumBeat, drumShell, drumWindow, enemyPoint, frontRank } from '../projectiles.ts';
 import { state, type Projectile } from '../state.ts';
-import { cream, gold, uiFont } from './street.ts';
+import { foot } from './screen-fit.ts';
+import { cream, gold, label, lampLight } from './street.ts';
 
 export const firePad={x:354,y:665,width:168,height:76};
 type Cue='idle'|'listen'|'open'|'locked';
@@ -25,7 +26,11 @@ export function mountSaluteDrum(game:PlayGame,w:WingContext,onBeat:()=>void) {
     g.lineStyle(1,0xf59e4a).drawRoundRect(-79,-33,158,63,12);
     g.lineStyle(1.5,gold).moveTo(3,16).lineTo(26,16).moveTo(42,16).lineTo(65,16);
     g.beginFill(gold).moveTo(29,16).lineTo(34,12).lineTo(39,16).lineTo(34,20).lineTo(29,16).endFill();
-  },game.ui);
+  });
+  // The drum is lit from behind while it can be struck.
+  const call=lampLight(game,foot(game),firePad.x,firePad.y,132,82,.85,0xffb23c);
+  call.visible=false;
+  foot(game).addChild(panel);
   panel.x=firePad.x;panel.y=firePad.y;panel.visible=false;
   const skin=game.sprite(g=>{
     g.lineStyle(2,rim).beginFill(0x702327).drawCircle(0,2,32).endFill();
@@ -50,8 +55,7 @@ export function mountSaluteDrum(game:PlayGame,w:WingContext,onBeat:()=>void) {
     }
   },panel);
   skin.x=-43;skin.y=-2;
-  const caption=game.text(action,{x:34,y:-7,layer:panel,fontFamily:uiFont,align:'center',
-    baseline:'middle',size:en?21:25,bold:true,color:cream});
+  const caption=label(game,action,34,-7,en?21:25,cream,true,panel);
   const pad=game.sprite(g=>g.beginFill(0,.001).drawRect(-84,-38,168,76).endFill(),panel);
   pad.hitArea={x:-firePad.width/2,y:-firePad.height/2,width:firePad.width,height:firePad.height};
   pad.visible=false;
@@ -100,6 +104,7 @@ export function mountSaluteDrum(game:PlayGame,w:WingContext,onBeat:()=>void) {
       const next:Cue=!p?'idle':p.drumRow!==undefined?'locked':drumWindow(p)?'open':'listen';
       if(next!==cue) {
         panel.visible=next==='open'||next==='locked';
+        call.visible=next==='open';
         pad.visible=next==='open';
         thread.graphics.clear();
         if(!p) faces.length=0;
@@ -117,6 +122,7 @@ export function mountSaluteDrum(game:PlayGame,w:WingContext,onBeat:()=>void) {
         } else message='';
         cue=next;
       }
+      if(call.visible) call.alpha=game.reducedMotion?.8:.72+.28*Math.sin(game.time*9);
       if(recoil>0) {
         recoil=Math.max(0,recoil-real);
         skin.scaleX=skin.scaleY=1-.16*(recoil/.18)**2;

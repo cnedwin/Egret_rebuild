@@ -9,14 +9,17 @@ import { keeperLine, speakKeeper, music, sound, drumSound } from '../audio.ts';
 import { strikeDrum } from '../projectiles.ts';
 import { firePad, mountSaluteDrum } from './salute-drum.ts';
 import { save, resume, unfinishedSave } from '../persistence.ts';
-import { cartouche, drawStreet, label } from './street.ts';
+import { cartouche, drawStreet, glowing, hangSign, label } from './street.ts';
+import { drawFlower } from './fight-effects.ts';
+import { leap, mainButton, notice } from './paper-ui.ts';
+import { foot, head, shifts } from './screen-fit.ts';
 import { makeStreetPhysics } from './physics.ts';
 import { makeFightView } from './fight-view.ts';
 import { mountTubeRack, tubeName } from './tube-rack.ts';
 import { releasePreviewFollowup, showingTubePatterns } from '../autoplay.ts';
 import { aimWords, readAimButton, readerHasFocus, readScene } from './reading.ts';
 import { thumbBearing } from '../formation-sight.ts';
-import { warmPrints } from './prints.ts';
+import { mountPrint, warmPrints } from './prints.ts';
 import { mountPauseSeal } from './shell.ts';
 import { firstWatchGuide } from './first-watch-guide.ts';
 import { firstFlightPace, shownPatterns } from '../preview-flight.ts';
@@ -33,54 +36,62 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   if (front && state.outcome!=='playing' && !awaitingEncore() && state.phase!=='encore') initializeFront();
   if (!front && state.phase==='front') beginPlay();
   drawStreet(game,w);
+  const sign=hangSign(game,w);
   const bossWave=!!content.waves[state.wave-1]?.boss;
   music(game,front?'front':bossWave?'boss':'lane');
   const {rules}=content;
   // Decorative paper sparks stay behind the actors. Only an actual contact
   // can light a rosette. Both pools live and die with this street.
-  const sparks = game.reducedMotion ? [] : Array.from({length:22},(_,i)=>
-    game.sprite(g=>{
-      g.beginFill(i%3===0?0xff5a2a:0xffcc65,.35).drawCircle(0,0,3).endFill();
-      g.beginFill(0xffecb2).drawEllipse(-.95,-1.9,1.9,3.8).endFill();
-    },game.world));
-  const art=makeFightView(game,w);
-  const flowers = game.reducedMotion ? [] : [0xff6132,0xffc552,0x44e6d0,0xffc552].map(color=>{
-    const node=game.sprite(g=>{
-      for(let i=0;i<12;i++){
-        const a=i*Math.PI/6, u=Math.cos(a), v=Math.sin(a);
-        const r=i%2?33:48;
-        g.beginFill(color,.94).moveTo(u*18,v*18).lineTo(u*r+v*2,v*r-u*2)
-          .lineTo(u*(r+8),v*(r+8)).lineTo(u*r-v*2,v*r+u*2).lineTo(u*18,v*18).endFill();
-        g.beginFill(0xffefb8).drawCircle(u*(r+11),v*(r+11),1.7).endFill();
-      }
-    },game.world);
-    node.visible=false;
-    return {node,life:0,span:0};
+  // Sparks, flowers and lamps are gradients that are added to the street. They light what they pass over, stay smooth at
+  // any size and take none of the few filters that a frame may have.
+  const sparks = game.reducedMotion ? [] : Array.from({length:22},(_,i)=>{
+    const hue=i%3===0?0xff5a2a:0xffb04a,reach=i%4===0?12:8;
+    const ember=game.sprite(g=>glowing(g,hue,.8,reach).beginFill(0xffe9b8).drawCircle(0,0,reach*.17).endFill(),game.world);
+    ember.blendMode='add';
+    return ember;
   });
+  interface Flower {node:Sprite;life:number;span:number;whole:number}
+  function sow(colors:number[],petals:number):Flower[] {
+    return game.reducedMotion?[]:colors.map(color=>{
+      const node=game.sprite(g=>drawFlower(g,color,petals,59),game.world);
+      node.blendMode='add';node.visible=false;
+      return {node,life:0,span:0,whole:1};
+    });
+  }
+  // On the title the watch has not begun: now and then a flower opens over the roofs, behind the puppets.
+  const festive=front?sow([0xffb53e,0xff7a5c,0x7fe6d4],34):[];
+  let festival=.5,shown=0;
+  const art=makeFightView(game,w,sign);
+  const flowers=sow([0xff6132,0xffc552,0x44e6d0,0xffc552],16);
   let paperTime=0;
-  function light(x:number,y:number,large:boolean){
-    const flower=flowers.find(f=>!f.node.visible);
+  function light(x:number,y:number,large:boolean,from=flowers,span=large?1.3:.86,whole=.42){
+    const flower=from.find(f=>!f.node.visible);
     if(!flower) return;
-    flower.life=.36;
-    flower.span=large?1.16:.68;
+    flower.life=flower.whole=whole;
+    flower.span=span;
     Object.assign(flower.node,{x,y,alpha:1,visible:true,scaleX:.25,scaleY:.25});
   }
   function flutter(dt:number){
     paperTime+=dt;
+    const {y,height}=game.screen;
     sparks.forEach((s,i)=>{
       const t=(i*.618+paperTime*(.07+.011*(i%5)))%1;
       s.x=(i%2?44:406)+(i%6-2.5)*15+Math.sin(t*5+i)*14;
-      s.y=626-476*t;
-      s.rotation=t*85;
+      s.y=y+height-150-(height-240)*t;
       s.alpha=Math.sin(t*Math.PI)*.94;
     });
-    for(const f of flowers) {
+    if(festive.length && (festival-=dt)<=0) {
+      festival=1.15+.7*(shown*.618%1);
+      light(shown%2?78+70*(shown*.38%1):372-70*(shown*.38%1),205+130*(shown*.618%1),false,festive,1.1+.5*(shown*.73%1),1.25);
+      shown++;
+    }
+    for(const f of [...flowers,...festive]) {
       if(!f.node.visible) continue;
       f.life=Math.max(0,f.life-dt);
-      const remain=f.life/.36;
-      f.node.scaleX=f.node.scaleY=(1-remain*remain*.84)*f.span;
-      f.node.rotation=(1-remain)*19;
-      f.node.alpha=Math.sqrt(remain);
+      const remain=f.life/f.whole;
+      f.node.scaleX=f.node.scaleY=(1-remain*remain*remain*.84)*f.span;
+      f.node.rotation=(1-remain)*14;
+      f.node.alpha=remain**.7;
       f.node.visible=f.life>0;
     }
   }
@@ -101,19 +112,19 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
     const en=w.language==='en';
     const goal=(en?motto.goalEn:motto.goalZh).replace('{n}',String(content.rules.fullNight));
     const venue=en?content.arena.en:content.arena.zh;
-    cartouche(game,225,164,en?345:219,31);
-    label(game,venue+'  ·  '+goal,225,164,en?15:17);
+    cartouche(game,225,166,en?362:238,34,head(game));
+    label(game,venue+'  ·  '+goal,225,166,18,0xffe2a4,false,head(game));
   }
   const messageBase=718;
-  cartouche(game,225,messageBase,422,23);
-  const helper=label(game,'',225,messageBase,16);
+  cartouche(game,225,messageBase,422,25,foot(game));
+  const helper=label(game,'',225,messageBase,18,0xffeccb,false,foot(game));
   const lesson=firstWatchGuide(game,w,!w.autoplay && !front);
   const drum=!front && !w.autoplay?mountSaluteDrum(game,w,beat):null;
   const firstMessage=()=>drum?.message() || lesson.message() || (fullSalute?w.text('rowSalute',{n:countWord(rules.maxBounces,w.language)}):speaking>0?keeperLine(w,'start'):
     state.ammoSpent===0?w.text('hintCorridor'):front?w.text('hintDrag'):w.text('currentTube',{name:tubeName(w)}));
   helper.text=firstMessage();
-  const mountFire=()=>w.ui.button(w.text(resumed||savedAtGate?'continue':'fire'),
-    {...firePad,size:24,role:'primary'},savedAtGate?continueAtGate:fire);
+  const mountFire=()=>mainButton(game,w,w.text(resumed||savedAtGate?'continue':'fire'),
+    {...firePad,size:26,layer:foot(game)},savedAtGate?continueAtGate:fire);
   let primary=front?undefined:mountFire();
   let locale=w.language, wording=aimWords(w);
   const angleValue=()=>Math.round(state.aimAngle)+'°';
@@ -152,26 +163,29 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
       const spacing=links.length===4?107:139;
       links.forEach((link,i)=>w.ui.button(link.text,{
         x:225+(i-(links.length-1)/2)*spacing,y:764,width:spacing-6,height:64,
-        size:18,role:'text'
+        size:19,role:'text',layer:foot(game)
       },link.tap));
     });
   }
   // The same two-degree increments as a keyboard tap are reachable with one
   // thumb, switch activation or a screen reader. No precision drag is required.
-  cartouche(game,100,668,176,64);
+  cartouche(game,100,668,178,66,foot(game));
   const knobs:Sprite[]=[];
-  const turn=label(game,w.text('turn',{n:state.turn}),100,655,18);
-  const angleLabel=label(game,angleValue(),100,681,18);
+  const turn=label(game,w.text('turn',{n:state.turn}),100,655,18,0xffeccb,false,foot(game),true);
+  const angleLabel=label(game,angleValue(),100,682,20,0xffca63,true,foot(game),true);
   for (const side of [-1,1] as const) {
     const knob=game.sprite(v=>{
       v.beginFill(0x172235,.001).drawRect(-32,-32,64,64).endFill();
-      v.lineStyle(2.6,0xffca63).moveTo(-side*4,-8).lineTo(side*5,0).lineTo(-side*4,8);
-    },game.ui);
+      v.lineStyle(1.5,0xd9a55c).beginLinearGradientFill(0,-22,0,22,[{offset:0,color:0x47617f},{offset:.5,color:0x26364f},
+        {offset:1,color:0x141d2f}]).drawCircle(side*5,0,21).endFill();
+      v.lineStyle(3.2,0xffd98c).moveTo(side,-8).lineTo(side*10,0).lineTo(side,8);
+    },foot(game));
     knob.x=100+side*56;knob.y=668;
     knobs.push(knob);
     const nudge=()=>{
       if(resumed) return;
-      if(!ready()) {w.ui.toast(blockReason());return;}
+      if(!game.reducedMotion) w.juice.squash(knob,.88,.88,.12);
+      if(!ready()) {notice(game,w,blockReason());return;}
       nudgeAim(side);
       angleLabel.text=angleValue();
       sound(game,'aim');
@@ -181,7 +195,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
     knob.visible=!resumed;
   }
   const threshold=rules.rowY+rules.gateRow*rules.rowPitch;
-  const warning=w.slot2d('ui-breach',{x:121,y:threshold,width:30,height:30,layer:game.ui,role:'gate-warning'});
+  const warning=mountPrint(game,w,'ui-breach',{x:121,y:threshold,width:30,height:30,role:'gate-warning'});
   warning.visible=false;
   if(!front) mountPauseSeal(game,w);
   const updateRack=front?()=>{}:mountTubeRack(game,w,switchTo,id=>{
@@ -236,7 +250,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
       }
       if(state.hp<knownHp) {
         sound(game,'breach');
-        w.juice.popup(225,620,'−'+(knownHp-state.hp),{color:0xff9581,rise:28,size:26});
+        leap(game,'−'+(knownHp-state.hp),225,616,46,0xff8a72);
         if(!game.reducedMotion) game.flash(0xa33239,.12);
       } else if (state.turn!==knownTurn) sound(game,'step');
       if(state.turn!==knownTurn) lesson.advanced();
@@ -334,7 +348,7 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   }
   cleanup=dispose;
   if(!front) w.pause.items([
-    {text:w.text('save'),tap(){ if(save(w,'level')) w.ui.toast(w.text('saved')); }},
+    {text:w.text('save'),tap(){ if(save(w,'level')) notice(game,w,w.text('saved')); }},
     {text:w.text('workshop'),tap(){
       save(w,'level');w.pause.close();dispose();void w.scenes.goto('workshop');
     }},
@@ -371,7 +385,9 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
       if(cycle && ids.length>1) switchTo(ids[(ids.indexOf(state.selectedTube)+ids.length+cycle)%ids.length]);
     }
     const p=game.pointer;
-    if(p.pressed && p.y>146 && p.y<714 && !((p.y>=636 && p.x<=188 || p.y>=627 && p.x>=270))) {
+    // The controls keep their own presses. On a long screen they stand lower and the readouts higher than on the stage.
+    const {head:up,foot:down}=shifts();
+    if(p.pressed && p.y>146+up && p.y<714+down && !((p.y>=636+down && p.x<=188 || p.y>=627+down && p.x>=270))) {
       grab={x:p.x,y:p.y,angle:state.aimAngle,wasDrag:false,canDrag:p.y>=480};
       if(grab.canDrag) sound(game,'aim');
     }

@@ -9,7 +9,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { countText, feel, content, type Point } from '../data.ts';
 import { enemyPoint, trajectoryInfo } from '../rules.ts';
 import { state, type Projectile } from '../state.ts';
-import { aimLength } from '../workshop.ts';
+import { aimLength, gateCapacity } from '../workshop.ts';
 import { impactFrame, inkLimits } from '../impact-frame.ts';
 import { salvoPose, signatureTiming } from '../signature-timing.ts';
 import { sound } from '../audio.ts';
@@ -18,7 +18,8 @@ import { makeCorridorView } from './corridor-view.ts';
 import { hangWaveCord, makeEnemySigns, markEnemy } from './enemy-signs.ts';
 import { makeLaneLights } from './lane-lights.ts';
 import { tubeName } from './tube-rack.ts';
-import { uiFont } from './street.ts';
+import { head, page } from './screen-fit.ts';
+import { board, label, lampLight, uiFont } from './street.ts';
 import { beadsForFlight, showWeaponMark, trailInk, type WeaponMark } from './tube-effects.ts';
 
 const gold = 0xffcb74, ivory = 0xffedc4, ink = 0x181a26;
@@ -47,66 +48,73 @@ function tubeSilhouette(g:Graphics) {
 }
 
 interface ImpArt {
-  root:Sprite; actor:Sprite; plate:Sprite; corners?:Sprite; paper:ReturnType<typeof makePuppet>;
+  root:Sprite; actor:Sprite; plate:Sprite; paper:ReturnType<typeof makePuppet>;
   gridY:number; x:number; index:number; hp:number; armor:number; posture:string;
 }
 interface Mark { x: number; y: number; t: number }
 interface FlightArt { marks:Mark[]; display?:{art:Sprite;trail:Sprite}; age:number; tube:string; charges:number; rotation:number; small:boolean }
 interface Thrown { imp:ImpArt; x:number; y:number; dx:number; height:number; spin:number; age:number; time:number; killed:boolean; arrival?:number }
 
-export function makeFightView(game: PlayGame, w: WingContext) {
+/** The puppet that the shot would strike first, traced in gold. One filter, on one puppet at a time. */
+const aimedAt={outline:{color:0xffe08a,width:2}};
+
+export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
   const { rules, arena } = content;
   const imps = new Map<string, ImpArt>();
   const flights = new Map<string, FlightArt>();
   const props = new Map<string, Sprite>();
   const thrown = new Map<string,Thrown>();
   const aim = game.sprite();
-  let currentCorners:Sprite|undefined;
+  let aimed:ImpArt|undefined;
   hangWaveCord(game);
-  const status = game.sprite(undefined, game.ui);
-  const g = status.graphics;
-  g.lineStyle(1, 0xbb8245, .72).beginFill(ink, .94).drawRoundRect(17, 102, 416, 43, 9).endFill();
-  for (const x of [148, 301]) g.lineStyle(1, gold, .3).moveTo(x, 113).lineTo(x, 134);
-  w.slot2d('ui-hp',{x:173,y:124,width:23,height:23,layer:status,role:'gate-health'});
-  const wave = game.text('', {x: 82, y: 124, size: 19, bold: true, color: gold, align: 'center', baseline: 'middle', layer: status, fontFamily: uiFont});
-  const hp = game.text('', {x: 237, y: 124, size: 19, bold: true, color: ivory, align: 'center', baseline: 'middle', layer: status, fontFamily: uiFont});
-  const ammo = game.text('', {x: 365, y: 124, size: 18, color: ivory, align: 'center', baseline: 'middle', layer: status, fontFamily: uiFont});
+  const status = game.sprite(g => {
+    board(g, 17, 102, 416, 43, 16);
+    for (const x of [148, 301]) g.lineStyle(1, gold, .3).moveTo(x, 113).lineTo(x, 134);
+  }, head(game));
+  mountPrint(game,w,'ui-hp',{x:173,y:124,width:23,height:23,layer:status,role:'gate-health'});
+  const wave = label(game, '', 82, 124, 20, gold, true, status, true);
+  const hp = label(game, '', 237, 124, 20, ivory, true, status, true);
+  const ammo = label(game, '', 365, 124, 19, ivory, false, status, true);
 
   // The gate line sits at the real breach row. Leave the top and the middle of the lane clear.
   const gateY = rules.rowY + rules.gateRow * rules.rowPitch;
+  lampLight(game, game.world, (arena.left + arena.right) / 2, gateY, 215, 13, .32, 0xff5a32);
   game.sprite(v => {
-    v.lineStyle(1, 0xda7355, .55);
+    v.lineStyle(1.4, 0xff9a72, .8);
     for (let x = arena.left + 4; x < arena.right - 7; x += 19) v.moveTo(x, gateY).lineTo(x+8, gateY);
   });
-  const threshold = game.sprite(v => {
-    v.beginFill(ink,.86).lineStyle(1,0xbb765a,.72).drawRoundRect(-47,-13,94,26,5).endFill();
-  });
+  const threshold = game.sprite(v => board(v, -47, -13, 94, 26, 10, .9));
   threshold.x = arena.corridor.direction>0 ? arena.left+48 : arena.right-48;
   threshold.y = gateY-28;
-  game.text(w.text('dangerLine'),{x:0,y:0,layer:threshold,size:18,color:0xffc69b,align:'center',baseline:'middle',fontFamily:uiFont});
+  label(game,w.text('dangerLine'),0,0,18,0xffc69b,false,threshold);
   for (const ob of arena.obstacles) {
     const opt = {x: ob.x, y: ob.y, width: ob.radius*2.17, height: ob.radius*(ob.kind === 'lantern' ? 3.05 : 2.2),
       role: 'obstacle', label:content.mechanisms[ob.kind][w.language], id: ob.id};
-    const item = ob.kind === 'lantern' ? w.slot2d('prop-lantern', opt) : w.slot2d('prop-stump', opt);
+    const item = mountPrint(game, w, ob.kind === 'lantern' ? 'prop-lantern' : 'prop-stump', opt);
     props.set(ob.id, item);
   }
   const lights=makeLaneLights(game,w);
   const mechanism=makeCorridorView(game,w);
-  const enemySigns=makeEnemySigns(game,w);
+  const enemySigns=makeEnemySigns(game,w,sign);
   props.set('rotor',mechanism.wheel);
   const effects=makeFightEffects(game,w);
+  // The fire of the gate lights the paving about the keeper: the more of it is left, the brighter.
+  const hearth = lampLight(game, game.world, rules.originX, rules.originY + 4, 168, 92, .62);
+  const fires = gateCapacity();
   const cradle = game.sprite(v => {
-    v.beginRadialGradientFill(0, 0, 47, [{offset:0,color:0xf4a23c,alpha:.67},{offset:1,color:0xec862c,alpha:0}], 14)
+    v.beginRadialGradientFill(0, 0, 47, [{offset:0,color:0xffb64a,alpha:.8},{offset:1,color:0xec862c,alpha:0}], 14)
       .drawEllipse(-47,-14,94,28).endFill();
     v.lineStyle(1.6, gold, .7).drawEllipse(-36,-8,72,16);
   });
   cradle.x = rules.originX;
   cradle.y = rules.originY + 22;
-  w.slot2d('firing-desk',{x:rules.originX,y:rules.originY+28,width:114,height:29,role:'launcher-base'});
+  mountPrint(game,w,'firing-desk',{x:rules.originX,y:rules.originY+28,width:114,height:29,role:'launcher-base'});
   const keeper=makeKeeper(game,w,keeperSilhouette);
   const chambers=new Map(Object.keys(state.inventory).map(id=>[id,mountPrint(game,w,content.tubes[id].slot,
     {x:rules.originX,y:rules.originY,width:17,height:27,role:'launcher',fallbackDraw:tubeSilhouette})]));
-  const pulse = game.sprite();
+  // The lit fuse of the loaded tube. It is drawn once; only its place and its size change.
+  const pulse = lampLight(game,game.world,0,0,26,26,.8,0xffa838);
+  game.sprite(v=>v.beginFill(0xfff0c0).drawCircle(0,0,4).endFill(),pulse);
   let elapsed = 0;
   let preview:ReturnType<typeof trajectoryInfo>;
   let pathStamp = '';
@@ -122,18 +130,19 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   const readouts=impactFrame();
   // Status occupies the strip below the scoreboard. Damage keeps the target's
   // coordinates even when several neighbours lose their armor in one volley.
-  const notice=game.sprite(undefined,game.ui);
-  notice.x=225;notice.y=162;notice.visible=false;
-  notice.graphics.lineStyle(1,gold).beginFill(ink,.97).drawRoundRect(-77,-14,154,28,7).endFill();
-  const noticeText=game.text('',{x:0,y:0,size:18,bold:true,color:gold,align:'center',baseline:'middle',layer:notice,fontFamily:uiFont});
+  const notice=game.sprite(g=>board(g,-88,-15,176,30,14,.97),head(game));
+  notice.x=225;notice.y=163;notice.visible=false;
+  const noticeText=label(game,'',0,0,18,gold,true,notice);
   let noticeUntil=0;
   function showStatus(text:string) {
     noticeText.text=text;notice.visible=true;noticeUntil=performance.now()+650;
   }
+  // Damage is read over paper, lamps and sparks alike: large figures with a dark edge, and gold ones for a last blow.
   const numbers=Array.from({length:inkLimits.damageLabels},()=>{
-    const node=game.text('',{size:21,bold:true,color:ivory,align:'center',baseline:'middle',layer:game.ui,fontFamily:uiFont});
+    const node=game.text('',{size:34,bold:true,color:ivory,stroke:4,strokeColor:0x2a0b12,align:'center',baseline:'middle',
+      layer:page(game),fontFamily:uiFont});
     node.visible=false;
-    return {node,key:'',age:1,baseY:0};
+    return {node,key:'',age:1,baseY:0,size:.8};
   });
   const marks=Array.from({length:inkLimits.weaponMarks},()=>{
     const node=game.sprite();
@@ -142,9 +151,10 @@ export function makeFightView(game: PlayGame, w: WingContext) {
   });
   let markIndex=0,lastAccent=-Infinity,lastFall=-Infinity,lastOrdinaryBounce=-Infinity;
   const lastProp=new Map<string,number>();
-  function printNumber(key:string,x:number,y:number,text:string) {
+  function printNumber(key:string,x:number,y:number,text:string,killed:boolean) {
     const slot=numbers.find(s=>s.key===key)??numbers.reduce((a,b)=>a.age>=b.age?a:b);
     slot.key=key;slot.baseY=y;slot.age=0;
+    slot.size=killed?1:.8;slot.node.color=killed?0xffd75e:ivory;
     slot.node.text=text;slot.node.x=x;slot.node.y=Math.max(192,y);slot.node.visible=true;slot.node.alpha=1;
   }
   function paintImpacts(dt:number) {
@@ -159,14 +169,16 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     }
     for(const h of hits) {
       if(!h.salvo) effects.spark(h.x,h.y,6,rules.maxBounces);
-      printNumber(h.id,h.x,h.y-18,'−'+h.damage);
+      effects.flash(h.x,h.y,h.killed?1.9:1.2);
+      printNumber(h.id,h.x,h.y-20,'−'+h.damage,h.killed);
       const puppet=imps.get(h.id);
       if(puppet && !h.killed && !thrown.has(h.id)) w.act(puppet.actor,'hit');
     }
     for(const s of numbers) if(s.node.visible) {
-      const t=Math.min(1,s.age/.44);
-      s.node.y=Math.max(192,s.baseY-(game.reducedMotion?0:26*t));
-      s.node.alpha=t<.55?1:(1-t)/.45;
+      const t=Math.min(1,s.age/.56);
+      s.node.y=Math.max(192,s.baseY-(game.reducedMotion?0:28*t));
+      s.node.alpha=t<.62?1:(1-t)/.38;
+      s.node.scaleX=s.node.scaleY=s.size*(game.reducedMotion?1:1+.6*Math.max(0,1-s.age/.12)**2);
       s.node.visible=t<1;s.age+=dt;
     }
     for(const s of marks) if(s.node.visible) {
@@ -232,16 +244,23 @@ export function makeFightView(game: PlayGame, w: WingContext) {
     }
   }
 
+  /** Moves the golden outline to another puppet, or takes it away. */
+  function trace(imp?:ImpArt) {
+    if(imp===aimed) return;
+    if(aimed && !aimed.root.isDisposed) aimed.paper.body.renderEffect=undefined;
+    aimed=imp;
+    if(imp) imp.paper.body.renderEffect=aimedAt;
+  }
   const settledFormation=()=>formationAtRest(state.enemies,enemyPoint,id=>imps.get(id)?.root);
   function drawAim() {
     const encore=state.phase==='cleared' && state.pendingIgnitionIds.includes(state.selectedTube);
     const ready = !state.shot && (state.phase==='front' || state.phase==='aim' || encore) && settledFormation();
     const chamber=chambers.get(state.selectedTube);
     for(const tube of chambers.values()) tube.visible=ready && tube===chamber;
-    if(currentCorners){currentCorners.visible=false;currentCorners=undefined;}
     aim.visible = pulse.visible = ready;
     if (!ready || !chamber) {
       pathStamp='';
+      trace(undefined);
       return;
     }
     const key = [state.aimAngle, state.selectedTube, aimLength(), state.ammoSpent, state.turn, state.enemies.length, state.corridorReadyTurn,
@@ -278,33 +297,16 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       }
       spacing = (spacing - len%15 + 15)%15;
     }
-    // Two corners of cut paper frame the feet, clear of armour, intent and health.
+    // The puppet that this shot would strike first is traced in gold, clear of armour, intent and health.
     // A rotor can still turn under the shot, so uncertain paths retain their dotted guide alone.
     const paper=paperTarget(preview,state.enemies);
-    const target=paper && imps.get(paper.id);
-    if(target) {
-      // Attach above this puppet's opaque silhouette, never on the guide layer behind the row.
-      if (!target.corners) {
-        target.corners=game.sprite(p=>{
-          for(const side of [-1,1]) {
-            for(const [width,color] of [[5,ink],[2.4,ivory]]) {
-              p.lineStyle(width,color,.98).moveTo(side*21,11)
-                .lineTo(side*21,22).lineTo(side*13,26);
-            }
-          }
-        },target.root);
-        target.corners.touchEnabled=false;
-      }
-      target.corners.visible=true;
-      currentCorners=target.corners;
-    }
+    trace(paper && imps.get(paper.id));
     const theta = state.aimAngle*Math.PI/180;
     chamber.x = rules.originX + Math.sin(theta)*24;
     chamber.y = rules.originY - Math.cos(theta)*24;
     chamber.rotation = state.aimAngle;
-    const fuse = pulse.graphics;
-    fuse.clear().beginFill(gold,.12).drawCircle(chamber.x,chamber.y-6,9+(game.reducedMotion?0:Math.sin(elapsed*5)*2)).endFill()
-      .beginFill(ivory,.88).drawCircle(chamber.x,chamber.y-6,2.1).endFill();
+    pulse.x=chamber.x; pulse.y=chamber.y-6;
+    pulse.scaleX=pulse.scaleY=game.reducedMotion?1:1+Math.sin(elapsed*5)*.12;
   }
 
   function travel(p: Projectile) {
@@ -335,15 +337,18 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       // 拖尾沿真实固定步采样，只有跨过显示帧的弹芯才占用图槽。
       const head=v.marks[v.marks.length-1];
       if(!v.display) {
+        // The trail and the shell are light in the night: both are added to the street they pass over.
         const trail=game.sprite();
+        trail.blendMode='add';
         const art=game.sprite();
+        lampLight(game,art,0,-5,v.small?34:54,v.small?34:54,.8,0xffa236);
         mountPrint(game,w,content.tubes[v.tube].slot,{x:0,y:2,layer:art,
           width:v.small?12:20,height:v.small?18:29,role:'projectile',fallbackDraw:tubeSilhouette});
         // A dark keyline separates the hot, solid nose from gold rail ink.
         const core=game.sprite(g=>{
           const r=v.small?4.5:7;
-          g.lineStyle(2.5,0x191a29).beginFill(0xffbf47).drawCircle(0,-r,r).endFill()
-            .lineStyle(0).beginFill(0xffffdf).drawCircle(0,-r-1,r*.66).endFill();
+          g.lineStyle(2.5,0x191a29).beginRadialGradientFill(0,-r-1,r+1,[{offset:0,color:0xffffff},{offset:.4,color:0xfff2b4},
+            {offset:.78,color:0xffc34c},{offset:1,color:0xff9426}]).drawCircle(0,-r,r).endFill();
         },art);
         w.tag(core,{id:'hot-core-'+id,role:'projectile-light'});
         v.display={art,trail};
@@ -354,7 +359,10 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       for (let n=1;n<v.marks.length;n++) {
         const prev=v.marks[n-1], next=v.marks[n], t=n/v.marks.length;
         const color=trailInk[pattern]??gold;
-        if(!game.reducedMotion) a.lineStyle(1+7*t,color,.48*t).moveTo(prev.x,prev.y).lineTo(next.x,next.y);
+        if(!game.reducedMotion) {
+          a.lineStyle(4+16*t,color,.13*t).moveTo(prev.x,prev.y).lineTo(next.x,next.y);
+          a.lineStyle(1+7*t,color,.5*t).moveTo(prev.x,prev.y).lineTo(next.x,next.y);
+        }
         a.lineStyle(1+(game.reducedMotion?2:2.6)*t,game.reducedMotion?color:0xffe0a4,.92*t)
           .moveTo(prev.x,prev.y).lineTo(next.x,next.y);
         // Keep glyph spacing in fixed-step samples, independent of render cadence.
@@ -452,11 +460,13 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       loaded=hash;
       wave.text=w.text('wave',{n:state.wave});
       hp.text=w.text('gateHp',{n:state.hp});
+      hp.color=state.hp<=2?0xffa184:ivory;
       ammo.text=countText(w,'shotsLeft',{n:state.ammo});
     }
     lights.update(real);alignTargets(); enemySigns();
     // 只动内层，根节点继续负责格位补间和 settledFormation。
     cradle.alpha=game.reducedMotion?1:.78+.17*Math.cos(elapsed*3.1);
+    hearth.alpha=(.3+.7*Math.min(1,state.hp/fires))*(game.reducedMotion?1:.9+.1*Math.sin(elapsed*2.3));
     drawAim(); ribbons();
     // A new shot owns the counter immediately, even while the previous bloom fades.
     const fresh=state.shot && state.shot.id!==lastShot;
@@ -475,7 +485,7 @@ export function makeFightView(game: PlayGame, w: WingContext) {
       stamp.node.visible=true;stamp.node.alpha=1;stamp.age=0;
     }
     if(mark.stage==='echo') sound(game,'pop',.62,mark.origin.x);
-  }, dispose(){lights.dispose();effects.dispose();}, bloom(x:number,y:number,radius:number) {
+  }, dispose(){effects.dispose();}, bloom(x:number,y:number,radius:number) {
     effects.bloom(x,y,radius);
   }, corridor(p:Projectile) {
     ringing=true;liveContact=p.bounces;sound(game,'switch',1.5);

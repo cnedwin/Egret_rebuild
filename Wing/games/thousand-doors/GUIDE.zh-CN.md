@@ -49,18 +49,34 @@
 | 换爆竹 | 点底部竹筒栏里的那一支 | 1～4 | LB、RB |
 | 选花签 | 点一张签，再按「收签，守下一波」 | 1～3 或 ← →，再按回车 | 十字键、A |
 | 合花或留用 | 「合花 · 装入新竹」或「留用两筒」；「上一页」「下一页」翻看各对材料 | ← → 翻页，↑ ↓ 或 Tab 移动焦点，回车 | 十字键、A |
-| 购置 | 「守灯人」「场地」「手艺」三个标签、「上一页」「下一页」、主按钮 | 1～3 切标签，↑ ↓ 或 Tab 移焦点，← → 换物件，回车 | 十字键、A |
+| 购置 | 「守灯人」「场地」「手艺」三个标签；上下划动货单，点一行选中，再点主按钮 | 1～3 切标签，↑ ↓ 或 Tab 移焦点，在货单上 ↑ ↓ 或 ← → 逐件换，回车 | 十字键、A |
 | 暂停 | 右上角的印章 | Esc | Start |
 
 标题画面就是题匾下第 1 波的街面：六只角签仔已经就位，上方写着场地和目标（「缝灯巷 · 守过 15 波」），瞄线已对准响廊入口；第一次拖动松手或按「发射」，就是一发开局的实弹。底部一行是「花坊」「设置」「制作人员」。有未打完的一夜时，宽按钮写着「继续守街」，回到上次离开的地方；已分胜负的一夜不再续，按「发射」开下一夜。
 
 在 Egret Wing 的项目中心，模板卡片上有「试玩母版」「导读」（即本文）和「克隆为我的项目」三个按钮。克隆会生成一个属于你的项目，模板本身保持不变。本作基于 `levels` 骨架制作（见 `wing.project.json` 的 `skeleton`），那里还写有 `"exampleOf": "levels"`：新游戏从这个骨架起步、且需求读出的类型与本作最接近时（Wing 比较两份需求读出的游戏类型；解谜类会读潮光显影），Wing 会把本模板的 `src/`、`tests/`、设计文档、`plan.json`、`tables.json`、`release.json` 和本导读交给智能体作为范例。
 
+## 用到的新能力
+
+下面每一条都能搬进自己的游戏。改动里面的数值，画面马上看得出差别。
+
+- **铺满长屏。** `src/main.ts` 写 `fit: 'expand'`，450 × 800 的街面留在正中，规则里的坐标一个不动，四周多出来的地方由街景的镜像和夜色接着画（`src/scenes/street.ts` 的 `hangStreet`、`dusk`）。上沿的题匾和读数画在 `head(game)` 上，下沿的按钮画在 `foot(game)` 上，这两层在 `src/scenes/screen-fit.ts` 里按 `game.safe` 各自贴边。
+- **烟花现画，不用贴图。** `src/scenes/fight-effects.ts` 的 `drawFlower` 沿每条辐射线画三笔，放多大都清楚；`blendMode = 'add'` 把它加在夜色上，盖到的地方会被照亮。`petals` 是辐射线条数，`radius` 是大小，六朵的位置和颜色在 `saluteBlooms` 表里。
+- **光是一片渐变。** `street.ts` 的 `glowing` 画同一种颜色、只变透明度的径向渐变，`lampLight` 把它加在街上，`aura` 画牌子四周的一圈光。门火剩得越多，守灯人脚下越亮（`src/scenes/fight-view.ts` 的 `hearth`）。`across`、`down` 是半宽和半高，`strength` 是中心亮度。
+- **渐变要画得省。** 一帧最多画 65,536 个三角形，藏起来的图形也算在内。同色的圆光约一百多个，中途换颜色会多切两三倍。许多小块不要共用一个渐变，也不要放进同一次填色：每一笔单独从 `beginFill` 到 `endFill`，只要五个左右。
+- **数字带深边。** `street.ts` 的 `edgeOf` 给浅色字加深色描边；伤害数字用 4 单位的边，压在灯笼和纸兽上也读得清（`fight-view.ts` 的 `numbers`）。原生安装包画描边、不画投影，所以不靠 `shadow`；描边宽取 0.5 的整数倍。
+- **先打中谁，谁描金边。** `fight-view.ts` 的 `aimedAt` 是一个 `outline`，只套在金线会先碰到的那一只上，`width` 是边的宽度。
+- **花坊是能滚动的货单。** `src/scenes/shop-counter.ts` 用 `createSkinUi` 做列表，只为看得见的几行建部件，选中、按下各有样子。在 `heroes`、`arenas` 或 `permanentUpgrades` 加一行就多一件货，行的大小是文件开头的 `wide` 和 `high`。这套工具不管键盘，方向键和手柄仍走 `src/scenes/workshop.ts` 的 `update`。
+- **升级前后一眼看清。** 货单里「6 → 7」是三段文字，最后一段换成绿色、大一号（`src/scenes/workshop.ts` 的 `wareOf`）；`src/scenes/paper-ui.ts` 的 `figures` 用 `textRuns` 把一句说明里的数字换成金色，遇到比较只亮箭头后面的那个。
+- **买到手时放一朵烟花。** `shop-counter.ts` 的 `celebrate` 用 `ui.popups` 弹出一张牌，进出动画写在 `enter` 和 `leave` 里，`seconds` 是停留时间，点一下或按一个键就收走。
+- **弹窗打开时，身后的街失焦。** `src/scenes/shell.ts` 的 `soften` 给街面和读数各加 `blurRadius: 5`，关上就撤掉；花签摊、合花和结算页背后的街用 `blurRadius: 6`（`street.ts` 的 `hangBackdrop`）。取值是 0 到 8 的整数。
+- **滤镜要省着用。** 原生安装包一帧最多画 8 个带滤镜的节点，网页 32 个；这里守街时用 1 个，弹窗打开时最多 3 个。滤镜套在一整层上，去掉它时画面也要站得住。
+
 ## 架构图
 
 | 模块 | 内容 |
 | --- | --- |
-| `src/main.ts` | 入口：在 450×800 上调用 `wingPlay`（`fit: 'contain'`），右上角放暂停键，并挂上语义树 `reading`；加载数据、会话、`wing.theme` 与 `wing.ui.theme`、改版的对话框、署名与音频，注册画面；语言切换时重建当前画面；每帧调用 `wing.state` |
+| `src/main.ts` | 入口：在 450×800 上调用 `wingPlay`（`fit: 'expand'`、`orientation: 'portrait'`），右上角放暂停键，并挂上语义树 `reading`；加载数据、会话、`wing.theme` 与 `wing.ui.theme`、改版的对话框、署名与音频，注册画面；语言切换时重建当前画面；每帧调用 `wing.state` |
 | `src/stage.ts` | `W`、`H` |
 | `src/data.ts` | 各行的类型；`loadData`（经 `wing.table` 读 20 张表，缺失时回退到导出包内嵌的启动数据、Wing 的 `boot.json` 或随附的 `tables.json` 与 `tuning.json`）；`installTables`（为各行建索引，检查编号、波号、阵谱、配方、价格和灯位，并补出缺少的开筒签、添药签和器物签）；`gameRows`、`feel`（实时读取滑杆）、`countWord`（中文数字）、`countText`（英文单数） |
 | `src/state.ts` | `GameState`（版本 3）：本局、局外档案（钱包、持有凭证、手艺等级）和飞行中的一发，全在一个对象里；`report` |
@@ -82,8 +98,8 @@
 | `src/signature-timing.ts` | `signatureTiming`、`wickBeat`、`salvoPose`、`weaveFrame`、`wickFrame`：两个招牌时刻的节拍 |
 | `src/scenes/level.ts` | 注册 `title` 和 `level`：街面、输入、「发射」与金箭、竹筒栏、暂停菜单、末妖慢镜、自动试玩的速度，以及每一发的存档与统计 |
 | `src/scenes/physics.ts` | `makeStreetPhysics`：引擎物理世界、各个刚体和风车关节、计响、入廊 |
-| `src/scenes/fight-view.ts` | `makeFightView`：状态栏、小妖及其动作、瞄线、拖尾、伤害数字、碰撞音、被掀飞的纸偶 |
-| `src/scenes/fight-effects.ts` | `makeFightEffects`：火星与纸屑的粒子发射器、爆面花印、满响的金线与礼花 |
+| `src/scenes/fight-view.ts` | `makeFightView`：状态栏、小妖及其动作、瞄线和给目标描的金边、拖尾、伤害数字、碰撞音、被掀飞的纸偶 |
+| `src/scenes/fight-effects.ts` | `drawFlower`（一朵烟花）；`makeFightEffects`：火星与纸屑的粒子发射器、碰点的闪光、爆面花印、满响的金线与礼花 |
 | `src/scenes/corridor-view.ts` | `makeCorridorView`：牌坊、响柱和风车的图片，32 道刻痕，响廊牌子 |
 | `src/scenes/lane-lights.ts` | `makeLaneLights`：十二盏庙灯及首发点灯 |
 | `src/scenes/enemy-signs.ts` | `hangWaveCord`（场地上方的十五枚门钉）、`makeEnemySigns`（地面上的预告标记、首领名牌）、`markEnemy` |
@@ -91,15 +107,18 @@
 | `src/scenes/tube-rack.ts` | `mountTubeRack`、`tubeName` |
 | `src/scenes/first-watch-guide.ts` | `firstWatchGuide`：起拖框和末发教学 |
 | `src/scenes/screens.ts` | 注册 `draft`、`fusion`、`workshop`、`win` 和 `loss`：各画面的按钮、焦点和按键 |
-| `src/scenes/draft.ts` | `mountSlips`、`printedLines` |
+| `src/scenes/draft.ts` | `mountSlips` |
 | `src/scenes/fusion.ts` | `mountRecipeBook`、`mountWeave` |
-| `src/scenes/workshop.ts` | `mountWorkshop`：三个柜台 |
+| `src/scenes/workshop.ts` | `mountWorkshop`：三个柜台、购买与焦点 |
+| `src/scenes/shop-counter.ts` | `counterList`（货单）、`counterWindows`（买到手时弹出的牌） |
 | `src/scenes/dawn.ts` | `dawnGate`：天明时打开的门和十五枚门钉 |
-| `src/scenes/street.ts` | `theme`、`label`、`cartouche`、`drawStreet` |
-| `src/scenes/street-cache.ts` | `mountStreetPrint`：烘焙好的街景纹理 |
+| `src/scenes/street.ts` | `theme`；字和牌面：`label`、`edgeOf`、`board`、`plate`、`cartouche`；光：`glowing`、`lampLight`、`aura`；背景：`drawStreet`、`hangBackdrop`、`hangSign` |
+| `src/scenes/paper-ui.ts` | `paperUi`（`createSkinUi` 的一套部件）、`passage`（自动换行的字）、`figures`、`mainButton`、`notice`、`leap` |
+| `src/scenes/screen-fit.ts` | `arrangeScreen`、`onScreen`；`page`、`head`、`foot` 三层；`acrossScreen` |
 | `src/scenes/prints.ts`、`print-bindings.ts` | `mountPrint`、`mountCounterPrint`、`warmPrints`；自动生成的 `indexedPrint` 和 `playRecordedLine` |
+| `src/scenes/still-prints.ts` | `hangPicture`、`hangSeal`：不呼吸的图片（远景、花坊、题匾、门、印章） |
 | `src/scenes/reading.ts` | `reading`（语义树）、`readScene`、`readAimButton`、`readerHasFocus` |
-| `src/scenes/shell.ts` | `fitWingDialogs`（按主题重排 Wing 的暂停、设置和制作人员卡片）、`mountPauseSeal` |
+| `src/scenes/shell.ts` | `fitWingDialogs`（按主题重排 Wing 的暂停、设置和制作人员卡片）、`soften`、`mountPauseSeal` |
 
 `game.mjs` 只导入 `src/main.ts`。`scripts/generate-prints.mjs` 根据 `wing.game.json` 写出 `src/scenes/print-bindings.ts`；`scripts/verify-art.mjs` 是一个发布检查，模板中没有其他地方调用它（见「质量标准」）。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里。下文的模块路径均从 `src/` 算起。
 
@@ -109,12 +128,12 @@
 
 **规则与表现。** 所有输入、自动试玩和测试都走同一组规则调用（`fireShot`、`selectTube`、`claimUpgrade`、`chooseFusion`、`purchase`）。实战中，`scenes/physics.ts` 用引擎物理世界移动爆竹，把每次接触交给纯规则（`impactEnemy`、`noteBounce`、`resolveSalvo`、`enterCorridor`）；平衡测试则通过 `simulateShot` 运行同一套规则，它以相同的固定步用 `nextSurface` 追踪同样的形状，瞄线也用这个追踪器。`src/` 顶层的模块除 `main.ts` 和驱动画面操作的 `autoplay.ts` 外，无论直接还是经由画面模块，都不加载引擎的值，测试可以直接导入。
 
-**界面。** `scenes/street.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`，`fitWingDialogs`（`scenes/shell.ts`）用它重排 Wing 的暂停、设置和制作人员卡片，把收尾的操作做成高大的主按钮。`label` 的字号从不小于注字。游戏画出的文字，以及它重排的 Wing 卡片上的文字，都用同一字体 `uiFont`（微软雅黑）；题匾上的标题另用书法字体，`wing.ui.button` 的按钮保留 Wing 自己的字体。`uiFont` 先写微软雅黑，再写苹方、Noto Sans CJK SC 和系统的无衬线字体，所以没有微软雅黑的设备上仍显示无衬线字体。
+**界面。** `scenes/street.ts` 的 `theme` 保存 `design.zh-CN.md`「界面」一节的设计令牌。`main.ts` 把它交给 `wing.ui.theme`，`fitWingDialogs`（`scenes/shell.ts`）用它重排 Wing 的暂停、设置和制作人员卡片，把收尾的操作做成高大的主按钮。`label` 的字号从不小于注字。游戏画出的文字，以及它重排的 Wing 卡片上的文字，都用同一字体 `uiFont`（微软雅黑）；题匾上的标题另用书法字体，`wing.ui.button` 的按钮保留 Wing 自己的字体。每个画面的主按钮由 `mainButton`（`scenes/paper-ui.ts`）画成金牌，它仍是 `wing.ui.button`，按压、声音和读屏名都由 Wing 提供。`uiFont` 先写微软雅黑，再写苹方、Noto Sans CJK SC 和系统的无衬线字体，所以没有微软雅黑的设备上仍显示无衬线字体。
 
 | 令牌 | 值 |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffca63` / `0x29180f` |
-| `secondary` / `onSecondary` | `0x303d56` / `0xfff0cf` |
+| `primary` / `onPrimary` | `0xffc441` / `0x491407` |
+| `secondary` / `onSecondary` | `0x284055` / `0xfff0cf` |
 | `danger` / `onDanger` | `0xa92c38` / `0xfff5de` |
 | `surface` / `onSurface` / `muted` | `0x172235` / `0xfff0cf` / `0xc8b99f` |
 | `font` | 大标题 40，标题 30，正文 21，注字 18 |
@@ -129,7 +148,7 @@
 | 花签摊 | 「收签，守下一波」（最后一波为「收下谢幕签」） | 三张花签；「看看合花印」 |
 | 双芯合花 | 「合花 · 装入新竹」；演出中为「跳过演出」 | 「留用两筒」「上一页」「下一页」 |
 | 合花图谱 | 「回花签摊」「回到灯台」「回到账房」或「回到标题」 | 「翻看下一个配方」 |
-| 灯下花坊 | 「购买 · {价钱}」或「已持有 · 下局装备」 | 「守灯人」「场地」「手艺」「上一页」「下一页」「上街守灯」（局中为「继续守街」）「回到标题」 |
+| 灯下花坊 | 「购买 · {价钱}」或「已持有 · 下局装备」 | 「守灯人」「场地」「手艺」、货单、「上街守灯」（局中为「继续守街」）「回到标题」 |
 | 天明，千门开 | 「放谢幕花」 | 「回到标题」 |
 | 门火熄了 | 「再守一次」 | 「回花坊」「回到标题」 |
 
@@ -288,7 +307,7 @@
 
 1. 图片是 `wing.game.json` 中的 62 个 `sprite2d` 槽，文件放在 `assets/`：PNG，以及五张不透明的场景图用的 JPEG（`bg-alley`、`bg-quay`、`bg-workshop`、`dawn-gates`、`torn-gates`）；Wing 据此写出 `slots.json`，即素材面板和预览读取的列表。用同名文件替换，或在素材面板里替换。各表用 `slot` 指明自己的图片（守灯人、场地、爆竹、小妖、首领、器物和手艺）。
 2. 每张图都经 `scenes/print-bindings.ts` 中的 `indexedPrint` 以字面名挂载。这个文件由 `scripts/generate-prints.mjs` 根据 `wing.game.json` 生成，因为 Wing 按字面槽名建立索引；不在其中的槽仍可经 `wing.slots` 加载。替换的图片解码期间，小妖、守灯人和爆竹先显示一个画出来的剪纸剪影（`fallbackDraw`）。
-3. 场地远景（`bg-alley`、`bg-quay`）会和夜墨一起烘焙成一张纹理（`scenes/street-cache.ts`）；替换后，下次进入时重新烘焙。
+3. 场地远景（`bg-alley`、`bg-quay`）、花坊、题匾和结算页的门由 `scenes/still-prints.ts` 的 `hangPicture` 挂成静止的位图，夜墨是盖在上面的渐变。长屏上远景的镜像会接在四周，所以替换的图四边最好没有字。
 4. 音效是 `sounds` 表中的 21 个配方（`game.sfx.define`）。每个都有一个 `audio_sfx` 槽 `sfx-<id>`，其 `sounds` 列表写着它；在槽里放文件即替换对应的合成音。
 5. 开街与天明用 `festival-front`，对战用 `festival-lane`，歇市与失守用 `festival-stall`。创作者可通过 `theme-bgm` 整体替换，文件不可用时回到六行 `music` 配置。
 6. 六个 `audio_voice` 槽目前没有录音。有录音时由 `wing.say` 播放（`playRecordedLine`）；没有时，`speakKeeper` 按台词音量调用设备上的本地发声人（`preferredVoice`、`rate`、`pitch`），台词同时以字幕显示在屏幕上。
@@ -361,7 +380,7 @@
 | 暂停 | `wingPlay` 的 `pauseButton`，以 `ui-pause` 印章装饰（`mountPauseSeal`），Esc 和 Start；经 `wing.pause.items` 加入「保存进度」「灯下花坊」「保存并回到标题」 |
 | 存档 | `wing.progress.configure` 版本 1，内含带迁移的版本 3 游戏状态；每次出手、收束、选签、合花和购置后都存档，飞行中也可存；保存失败时提示；自动试玩存入 `preview` |
 | 界面 | `theme` 经 `wing.ui.theme` 生效，Wing 的对话框按它重排，每个画面一个主操作，不可用的按钮说明原因 |
-| 手机 | 竖屏 450×800，`fit: 'contain'`，单手拖、点或用金箭都能瞄准，控件高至少 64 单位（主按钮 76），注字至少 18 单位 |
+| 手机 | 竖屏 450×800，`fit: 'expand'` 铺满长屏并避开刘海，单手拖、点或用金箭都能瞄准，控件高至少 64 单位（主按钮 76），注字至少 18 单位 |
 | 读屏 | `@egret/engine/ui/semantics` 语义树：每个画面一行状态，两枚金箭是按钮，花签、竹筒和按钮都有名称 |
 | 新手 | 第一发已对准响廊，只配一句「沿金线松手，或按发射敲响牌坊」；玩家学会拖动转向之前一直显示起拖框；末发教学标出下一行；桌面上第一回合显示 Wing 的按键提示 |
 | 音乐与音效 | 三段场景配乐与六组备用乐曲配置、21 个各有槽位的合成音效、六句带槽位并可用本地发声的守灯人台词，关键时刻压低伴奏 |
@@ -391,26 +410,31 @@
 | `world.addBody` | 墙、顶、灯笼、木桩、响柱和斜檐是 `restitution` 为 1、无摩擦的静态刚体；响廊入口和小妖是传感器；每枚爆竹是一个动态圆 | `src/scenes/physics.ts:40–45`、`:98`、`:105` |
 | `world.addJoint`（`distance`，`length: 0`） | 把风车的动态叶片钉在轴心；每步由规则设定叶片角度 | `src/scenes/physics.ts:68–71`、`:113–114` |
 | `world.onContact`、`world.step`、`world.removeBody`、`world.dispose` | 接触排队后交给规则，每次分离后再碰才算一响；用累加器按固定步推进；爆竹和小妖消失时移除刚体；清理 | `src/scenes/physics.ts:72–81`、`:141–204`；`:128`、`:238–241`；`:86`；`:242` |
-| 预计弹道 | `trajectoryInfo` 用与刚体相同的发射点、半径、轮廓和反射法则画出金线，长度以 `aimLength` 为限，叶片之后画成虚线 | `src/rules.ts:304–349`；`src/mechanisms.ts:58`、`:83`；`src/scenes/fight-view.ts:225–264` |
-| 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:266–283`、`:284–340` |
-| `createParticleEmitter`（`@egret/engine/particles`） | 八个加色火星发射器（4 到 14 粒，共 66 粒）和一个纸屑发射器（36 片），用 `burstAtMany` 在真实碰点发射，减少动态效果时清空 | `src/scenes/fight-effects.ts:3`、`:120–123`、`:126–133`、`:149`、`:162`、`:222–224` |
-| `game.browser.textureFromCanvas`、`Bitmap` | 把静止街景连同夜墨烘焙成一张纹理，按图片和显示密度复用，替换时或画面作用域结束时归还；满响礼花、爆面花印和庙灯光晕也用同样的方式上传 | `src/scenes/street-cache.ts:9–22`、`:24–28`、`:30–54`；`src/scenes/street.ts:49`；`src/scenes/fight-effects.ts:51`、`:101`；`src/scenes/lane-lights.ts:57` |
-| `game.timeScale` | 末妖慢镜（`slowScale` 0.28，持续真实时间 `slowTime` 0.36 秒）和自动试玩的速度 | `src/scenes/level.ts:164–175`、`:356`、`:366–369` |
-| `createUiSemantics`（`@egret/engine/ui/semantics`） | 交给 `wingPlay` 的语义树：每个画面一行状态，两枚金箭作为按钮 | `src/scenes/reading.ts:2`、`:8`、`:18–26`、`:28–32`；`src/main.ts:19` |
+| 预计弹道 | `trajectoryInfo` 用与刚体相同的发射点、半径、轮廓和反射法则画出金线，长度以 `aimLength` 为限，叶片之后画成虚线 | `src/rules.ts:304–349`；`src/mechanisms.ts:58`、`:83`；`src/scenes/fight-view.ts:237–283` |
+| 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:285–302`、`:303–345` |
+| `createParticleEmitter`（`@egret/engine/particles`） | 八个加色火星发射器（4 到 14 粒，共 66 粒）和一个纸屑发射器（36 片），用 `burstAtMany` 在真实碰点发射，减少动态效果时清空 | `src/scenes/fight-effects.ts:3`、`:106–109`、`:112–119`、`:135`、`:149`、`:225–227` |
+| `fit: 'expand'`、`arrange`、`game.screen`、`game.safe` | 街面铺满整个屏幕，读数和按钮贴着安全区的边 | `src/main.ts:22`；`src/scenes/screen-fit.ts` |
+| `createSkinUi`、`ui.scroll`、`ui.list`、`ui.popups` | 花坊的货单和买到手时的牌；会换行的字 | `src/scenes/paper-ui.ts:22`；`src/scenes/shop-counter.ts:96`、`:124` |
+| `textRuns`、`stroke`、`strokeColor`、`retainLastText` | 一句话里只亮数字，浅色字带深边，读数换字时不空一下 | `src/scenes/paper-ui.ts:79`；`src/scenes/street.ts:28` |
+| `renderEffect`（`blurRadius`、`outline`） | 弹窗和结算页背后的街失焦；瞄准的那只描金边 | `src/scenes/shell.ts:69`；`src/scenes/street.ts:165`；`src/scenes/fight-view.ts:59` |
+| `beginRadialGradientFill`、`beginLinearGradientFill`、`blendMode` | 灯光、牌子四周的光、烟花和金线，都现画并加在街上 | `src/scenes/street.ts:84`、`:91`、`:106`；`src/scenes/fight-effects.ts:23` |
+| `Bitmap` | 静止的远景、花坊、题匾和门 | `src/scenes/still-prints.ts` |
+| `game.timeScale` | 末妖慢镜（`slowScale` 0.28，持续真实时间 `slowTime` 0.36 秒）和自动试玩的速度 | `src/scenes/level.ts:175–189`、`:370`、`:380–383` |
+| `createUiSemantics`（`@egret/engine/ui/semantics`） | 交给 `wingPlay` 的语义树：每个画面一行状态，两枚金箭作为按钮 | `src/scenes/reading.ts:2`、`:9`、`:19–27`、`:29–33`；`src/main.ts:20` |
 | `wingPlay`（`@egret/wing/runtime`） | 舞台、适配、背景、暂停键、语义树、`setup`、`update` | `main.ts` |
 | `wing.scenes` | 七个画面，标题带 `front` | `scenes/level.ts`、`scenes/screens.ts`、`main.ts` |
 | `wing.table`、`wing.tune` | 表格与滑杆 | `data.ts` |
 | `wing.text`、`wing.language` | 双语 | 各画面、`main.ts`、`audio.ts` |
 | `wing.progress`、`wing.save` | 带版本的存档；教学标记 | `persistence.ts`、`scenes/level.ts`；`scenes/first-watch-guide.ts` |
-| `wing.theme`、`wing.ui.theme`、`wing.ui.button`、`wing.ui.toast`、`game.show` | 设计令牌、按角色区分的按钮、原因提示、重排 Wing 的对话框 | `main.ts`、`scenes/shell.ts`、各画面 |
+| `wing.theme`、`wing.ui.theme`、`wing.ui.button`、`wing.ui.toast`、`game.show` | 设计令牌、按角色区分的按钮、存档失败的提示、重排 Wing 的对话框 | `main.ts`、`scenes/shell.ts`、各画面 |
 | `wing.pause`、`wing.settings`、`wing.credits` | 暂停菜单、设置与台词音量、制作人员 | 各画面、`audio.ts` |
 | `wing.slot2d`、`wing.slots`、`wing.asset`、`wing.say`、`wing.act`、`wing.tag` | 可替换的图片与台词、纸偶的动作、带名称的部件 | `scenes/prints.ts`、`scenes/print-bindings.ts`、`scenes/fight-view.ts`、各画面 |
-| `wing.juice.popup`、`wing.juice.squash`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 飘字、机关受撞的形变、事件、逐帧状态、自动试玩 | `scenes/level.ts`、`scenes/fight-view.ts`、`scenes/workshop.ts`、`main.ts`、`autoplay.ts` |
+| `wing.juice.squash`、`wing.emitEvent`、`wing.state`、`wing.autoplay` | 机关受撞的形变、事件、逐帧状态、自动试玩 | `scenes/level.ts`、`scenes/fight-view.ts`、`scenes/workshop.ts`、`main.ts`、`autoplay.ts` |
 | `wing.commercial.track` | 统计 | `scenes/level.ts`、`scenes/screens.ts`、`scenes/workshop.ts`、`scenes/first-watch-guide.ts`、`telemetry.ts` |
 | `game.keys`、`game.pointer`、`game.onTap`、`game.hints` | 输入；第一回合的按键提示 | `scenes/level.ts`、`scenes/screens.ts`、`scenes/workshop.ts`、`scenes/draft.ts`、`scenes/tube-rack.ts` |
 | `game.tween`、`after`、`burst`、`shake`、`hitStop`、`flash` | 动效与反馈 | 各画面 |
 | `game.sfx`、`game.music` | 带音高和声像的合成音效；生成的乐曲及其强度 | `audio.ts` |
-| `game.browser.loadTexture`、`game.image`、`game.scope.use` | 预热和解码图片、粒子纹理、清理 | `scenes/prints.ts`、`scenes/fight-effects.ts`、`scenes/street-cache.ts` |
+| `game.browser.loadTexture`、`game.image`、`game.scope.use` | 预热和解码图片、粒子纹理、清理 | `scenes/prints.ts`、`scenes/still-prints.ts`、`scenes/fight-effects.ts` |
 | `game.reducedMotion` | 减少动态效果 | 各画面 |
 | `game.sprite`、`text`、Graphics | 绘制 | 各画面 |
 
