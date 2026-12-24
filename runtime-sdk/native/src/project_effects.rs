@@ -220,6 +220,8 @@ impl Effects {
         glEnable(SCISSOR_TEST);
     }
 
+    /// The plane that the draws of a group go to. It may be the last one.
+    pub fn framebuffer(&self, depth: usize) -> u32 { self.targets[depth].framebuffer }
     /// The plane of a group and the one after it, which a shader over the group is drawn to.
     pub fn planes(&self, depth: usize) -> (Target, Target) { (self.targets[depth], self.targets[depth + 1]) }
     /// What a shader made of the plane of a group takes its place.

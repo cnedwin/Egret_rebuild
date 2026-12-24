@@ -236,6 +236,17 @@ const CASES = {
     const flashed = units(A).map(value => (value + 1) / 2);
     return [...flat(0, 0, over(flashed, .5)), ...probes(16, 0, (u, v) => over([u, v, 0])), ...probes(32, 0, (u, v) => over([u, v, 0])), ...flat(48, 0, over([.125, .125, 0], .5))];
   },
+  // A filter that knows the place of a pixel in the units of the node that has it.
+  placeInFilter(s) {
+    s.group([s.filter('place')], s.picture('a', 0, 0));
+    return probes(0, 0, (u, v) => over([u, v, 0]));
+  },
+  // Materials inside a group that has no shader of its own, and that needs no more than one plane.
+  insideGroup(s) {
+    const group = s.group(null, s.picture('a', 0, 0, {material:s.material('flash')}), s.picture('a', 32, 0));
+    group.renderEffect = {colorMatrix:[0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0]};
+    return [...flat(0, 0, units(A).map(value => (value + 1) / 2).reverse().map(value => 255 * value), 1), ...flat(32, 0, [...A].reverse(), 1)];
+  },
   // Over a World3D scene, here its background alone, whose colours are light: a shader that reads what is drawn sees it.
   world(s) {
     s.picture('a', 0, 0, {material:s.material('half')});

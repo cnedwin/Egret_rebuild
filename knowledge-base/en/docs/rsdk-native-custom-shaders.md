@@ -94,7 +94,7 @@ A frame has at most 64 programs, 4096 vectors, 4 filters in a group and 65,536 c
 
 ## Checks
 
-`runtime-sdk/scene/project-shader-fixtures.mjs` writes thirteen frames with their expected colours, computed from the formulas above, and with the programs in all three languages. The PC host draws them with:
+`runtime-sdk/scene/project-shader-fixtures.mjs` writes sixteen frames with their expected colours, computed from the formulas above, and with the programs in all three languages. The PC host draws them with:
 
 ```sh
 node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
