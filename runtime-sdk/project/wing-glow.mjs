@@ -10,6 +10,11 @@ import {colourOf, dotsOf, shownBy} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
+/** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. */
+export function opacityInLight(mean, opacity, under = .6 - .3 * mean) {
+  const from = toLight(under), to = toLight(mean);
+  return Math.abs(to - from) < .001 ? opacity : (toLight(mean * opacity + under * (1 - opacity)) - from) / (to - from);
+}
 /** The light that a page adds with a code over a ground of another, all from 0 to 1. */
 export const lightAdded = (code, ground) => Math.min(1, toLight(ground + code) - toLight(ground));
 
@@ -113,16 +118,16 @@ function meshOf(mesh, which) {
 const APART = .125, SEEN = 4;
 const edge = (a, b) => Math.min(a, b) * 2 ** 26 + Math.max(a, b);
 /**
- * A mesh with more corners between those whose opacities are far apart. A player draws a line between two corners, and
+ * A mesh with more corners between those whose opacities are `far` apart. A player draws a line between two corners, and
  * what looks there as it does in a page is a curve. An edge is cut the same way in both triangles that have it.
  */
-export function finer(mesh) {
+export function finer(mesh, far = APART) {
   const {positions:p, uvs, lightColors, darkColors, indices} = mesh, soft = [], seen = [];
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i], b = indices[i + 1], c = indices[i + 2];
     const u = lightColors[4 * b + 3] - lightColors[4 * a + 3], v = lightColors[4 * c + 3] - lightColors[4 * a + 3];
     const change = Math.max(Math.abs(u), Math.abs(v), Math.abs(u - v));
-    if (change <= APART) continue;
+    if (change <= far) continue;
     const x = p[2 * b] - p[2 * a], y = p[2 * b + 1] - p[2 * a + 1], s = p[2 * c] - p[2 * a], t = p[2 * c + 1] - p[2 * a + 1];
     if (change * Math.abs(x * t - s * y) >= SEEN * Math.hypot(u * t - v * y, v * x - u * s)) seen.push(i);
     else soft.push(i);
@@ -146,7 +151,7 @@ export function finer(mesh) {
   }
   function cut(a, b, c, isSoft) {
     const most = Math.max(apart(a, b), apart(b, c), apart(c, a));
-    if (most <= APART) order.push(a, b, c);
+    if (most <= far) order.push(a, b, c);
     else if (apart(a, b) < most) cut(b, c, a, isSoft);
     else {
       const between = middle(a, b);

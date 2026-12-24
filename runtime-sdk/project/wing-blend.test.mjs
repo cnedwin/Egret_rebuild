@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {copyImageData2DPixels} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
-import {opacityInLight,wingBlend} from './wing-blend.mjs';
+import {wingBlend} from './wing-blend.mjs';
+import {opacityInLight} from './wing-glow.mjs';
 
 const toLight = code => code <= .04045 ? code/12.92 : ((code+.055)/1.055)**2.4;
 const toCode = light => light <= .0031308 ? 12.92*light : 1.055*light**(1/2.4)-.055;

@@ -311,7 +311,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
       told.add(code);
       options.onWarning?.(warning);
     };
-    if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'));
+    if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'),services.sharedGameCapabilities.includes('ui.groupErase'));
     const browser = wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing});
     const game = {
       ...services.views, ...media, ...browser,
