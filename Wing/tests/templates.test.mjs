@@ -267,48 +267,63 @@ test('Cloudlight Watch answers a press on each button of its title, and a drag o
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(previewOrigin + '/stage.html?project=cloudlight-watch');
-  const shown = scene =>
-    page.waitForFunction(
-      name => {
+  // The middle of the button with these words, wherever the title lays it, once a press there reaches the game. The page
+  // is as large as the game's design, so a place on the stage is the same place on the page.
+  const button = async key => {
+    const middle = await page.waitForFunction(
+      key => {
         if (window.__stageBootError) throw Error(window.__stageBootError);
-        const runtime = window.__wingController?.runtime;
-        return runtime?.latestState?.scene === name && !!runtime.rawGame.canvas;
+        const { wing, runtime } = window.__wingController ?? {};
+        if (runtime?.latestState?.scene !== 'title' || !runtime.rawGame?.canvas) return null;
+        const words = wing.text(key, { name: '' });
+        const find = node => {
+          if (node.label?.text?.startsWith(words)) return node;
+          for (let i = 0; i < (node.numChildren ?? 0); i++) {
+            const found = find(node.getChildAt(i));
+            if (found) return found;
+          }
+          return null;
+        };
+        const point = find(runtime.rawGame.ui)?.localToGlobal(0, 0);
+        // Wing's own cover lies over the game while it loads.
+        return point && document.elementFromPoint(point.x, point.y) === runtime.rawGame.canvas
+          ? { x: point.x, y: point.y }
+          : null;
       },
-      scene,
+      key,
       { timeout: 60_000 }
     );
-  // The title makes its buttons once its picture has loaded.
-  const title = async () => {
-    await shown('title');
-    await page.waitForFunction(() => {
-      const { ui, canvas } = window.__wingController.runtime.rawGame;
-      const buttons = Array.from({ length: ui.numChildren }, (_, i) => ui.getChildAt(i));
-      return buttons.some(n => n.x === 760 && n.y === 397) && document.elementFromPoint(760, 397) === canvas;
-    });
+    return middle.jsonValue();
   };
-  for (const [scene, x] of [
-    ['chart', 114],
-    ['workshop', 302]
-  ]) {
-    await title();
-    await page.mouse.click(x, 397);
-    await shown(scene);
+  const press = async key => {
+    const { x, y } = await button(key);
+    await page.mouse.click(x, y);
+  };
+  const reaches = scene =>
+    page.waitForFunction(name => window.__wingController.runtime.latestState.scene === name, scene, {
+      timeout: 60_000
+    });
+  for (const scene of ['chart', 'workshop']) {
+    await press(scene);
+    await reaches(scene);
     await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
+    await reaches('title');
   }
-  await title();
-  // The compass is the only turned thing on the title: it shows where the camera of the harbour looks.
-  const compass = await page.evaluateHandle(() => {
-    const { ui } = window.__wingController.runtime.rawGame;
-    return Array.from({ length: ui.numChildren }, (_, i) => ui.getChildAt(i)).find(n => n.rotation !== 0);
-  });
-  const before = await compass.evaluate(n => n.rotation);
+  // The camera of the title stands still, from its first frame until the harbour is turned.
+  await button('defend');
+  await page.evaluate(() => new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  const camera = await page.evaluateHandle(() => window.__wingController.runtime.rawGame.camera);
+  const before = await camera.evaluate(({ x, y, z }) => ({ x, y, z }));
   await page.mouse.move(640, 200);
   await page.mouse.down();
   await page.mouse.move(740, 200, { steps: 5 });
   await page.mouse.up();
-  await page.waitForFunction(([n, rotation]) => n.rotation !== rotation, [compass, before]);
-  await page.mouse.click(760, 397);
-  await shown('arena');
+  await page.waitForFunction(
+    ([now, was]) => Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z) > 3,
+    [camera, before]
+  );
+  await press('defend');
+  await reaches('arena');
   assert.deepEqual(errors, []);
 });
 
