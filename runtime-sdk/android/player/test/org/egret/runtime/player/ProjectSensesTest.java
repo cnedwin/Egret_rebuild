@@ -101,6 +101,29 @@ public final class ProjectSensesTest {
         phone.allowed = true; // In the settings of the phone.
         place.permission(game);
         game.only("{\"granted\":true}");
+
+        phone = new Phone();
+        place = new ProjectLocation(phone);
+        place.setForeground(true);
+        place.permission(game);
+        phone.did("ask");
+        place.setForeground(false);
+        place.answered(); // The user takes time to answer.
+        game.only();
+        place.setForeground(true);
+        game.only("{\"granted\":false}");
+
+        phone = new Phone();
+        place = new ProjectLocation(phone);
+        place.setForeground(true);
+        place.permission(game);
+        game.only();
+        place.answered(); // Refused for good before: the system shows nothing.
+        game.only("{\"granted\":false}");
+        place.answered();
+        place.permission(game);
+        game.only("{\"granted\":false}");
+        phone.did("ask");
     }
 
     private static void places() {
@@ -135,16 +158,25 @@ public final class ProjectSensesTest {
         place.found("gps", 15000, 5, ",\"n\":6");
         game.only();
         place.setForeground(true);
-        phone.did(); // The game asks again when it is seen, and not the player.
+        phone.did("exact"); // It was still loading and did not hear that it was away: its question goes on.
+        place.found("gps", 15500, 5, ",\"n\":6");
+        game.only("{\"at\":5,\"n\":6}");
+        place.setForeground(false);
+        place.stop(); // One that heard it asks no more, until it is seen.
+        place.setForeground(true);
+        phone.did("stop");
+        place.setForeground(false);
         place.read(true, 0, game);
+        phone.did();
+        place.setForeground(true);
         phone.did("exact");
         place.found("gps", 16000, 5, ",\"n\":7");
-        game.only("{\"at\":5,\"n\":7}");
+        game.only("{\"at\":6,\"n\":7}");
         place.stop();
         place.stop();
         phone.did("stop");
         place.off();
-        place.read(true, 5, game);
+        place.read(true, 6, game);
         game.only();
     }
 

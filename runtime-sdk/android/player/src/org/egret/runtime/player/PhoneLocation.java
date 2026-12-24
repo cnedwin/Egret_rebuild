@@ -9,6 +9,7 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import java.util.ArrayList;
@@ -21,6 +22,8 @@ final class PhoneLocation implements ProjectLocation.Source, LocationListener {
     /** Any number does. The answer is read when the game is seen again, and not from this request. */
     private static final int REQUEST = 0x6567;
     private static final long INTERVAL_MS = 1000;
+    /** The question of the system covers the game long before this. */
+    private static final long COVER_MS = 3000;
 
     private final Activity activity;
     private final LocationManager manager;
@@ -41,7 +44,10 @@ final class PhoneLocation implements ProjectLocation.Source, LocationListener {
     @Override public boolean isAllowed() { return has(NEAR) || has(EXACT); }
 
     /** The user chooses between the exact place and one nearby, for which Android wants to be asked for both. */
-    @Override public void askUser() { activity.requestPermissions(new String[] {NEAR, EXACT}, REQUEST); }
+    @Override public void askUser() {
+        activity.requestPermissions(new String[] {NEAR, EXACT}, REQUEST);
+        new Handler(Looper.getMainLooper()).postDelayed(game::answered, COVER_MS);
+    }
 
     @Override public boolean start(boolean exact) {
         List<String> known = manager.getAllProviders();

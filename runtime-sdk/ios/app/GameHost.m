@@ -1455,7 +1455,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_gameCenter setSuspended:YES];
 #endif
 #if EGRET_SENSES
-    [_senses suspend];
+    [_senses setSuspended:YES];
 #endif
     [self stopThermalPacing];
     _resizePacket = nil;
@@ -1477,6 +1477,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     _suspended = NO;
 #if EGRET_GAME_CENTER
     [_gameCenter setSuspended:NO];
+#endif
+#if EGRET_SENSES
+    [_senses setSuspended:NO];
 #endif
     [self startThermalPacing];
     [_audio resume];
