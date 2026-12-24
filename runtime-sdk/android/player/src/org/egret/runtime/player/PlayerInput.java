@@ -7,6 +7,9 @@ import android.graphics.PointF;
 import android.opengl.GLSurfaceView;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpanWatcher;
+import android.text.Spannable;
+import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.method.PasswordTransformationMethod;
 import android.util.SparseArray;
@@ -30,6 +33,8 @@ final class PlayerInput {
     private EditText field;
     private int fieldSession;
     private boolean writing;
+    /** What the game wrote while a keyboard still composed, and the words of the field that it wrote it for. */
+    private String draft, draftWas;
     int events, edits;
     /** {@code MotionEvent.FLAG_CANCELED} of Android 13. An older one never sets it. */
     private static final int FLAG_CANCELED = 0x20;
@@ -205,22 +210,45 @@ final class PlayerInput {
 
     /**
      * What a game writes into its open field, as one that takes away characters does. It follows the words that the game was
-     * told last: where the field has others by now, the game is told of those and writes again. So it does when the words
-     * are done that a keyboard still composes.
+     * told last: where the field has others by now, the game is told of those and writes again. Words that a keyboard still
+     * composes are left alone until they are done.
      */
     Runnable writeEditor(String json, ProjectHostServices.Reply reply) {
         try {
             JSONObject options = new JSONObject(json);
             String text = options.getString("text"), was = options.getString("was");
             Editable words = editor != null && field != null && options.getInt("editorId") == fieldSession ? field.getText() : null;
-            if (words != null && words.toString().equals(was) && BaseInputConnection.getComposingSpanStart(words) < 0) {
-                writing = true;
-                try { replace(words, text); }
-                finally { writing = false; }
+            if (words != null) {
+                draft = text;
+                draftWas = was;
+                writeDraft(words);
             }
             reply.resolve("true");
         } catch (JSONException error) { reply.reject("Invalid editor text"); }
         return null;
+    }
+
+    /** Has the open field show what the game wrote, unless it has other words by now or a keyboard composes some of them. */
+    private void writeDraft(Editable words) {
+        if (draft == null || BaseInputConnection.getComposingSpanStart(words) >= 0) return;
+        String text = draft;
+        draft = null;
+        if (!words.toString().equals(draftWas)) return;
+        writing = true;
+        try { replace(words, text); }
+        finally { writing = false; }
+    }
+
+    /** A keyboard may be done with its words without changing them, as when the caret is put elsewhere: tells so from its marks. */
+    private void watchComposing(EditText field) {
+        field.getText().setSpan(new SpanWatcher() {
+            @Override public void onSpanAdded(Spannable words, Object what, int start, int end) { }
+            @Override public void onSpanChanged(Spannable words, Object what, int s, int e, int start, int end) { }
+            @Override public void onSpanRemoved(Spannable words, Object what, int start, int end) {
+                // After the change that takes the mark away, which may put other words in.
+                if (draft != null) field.post(() -> { if (field == PlayerInput.this.field) writeDraft(field.getText()); });
+            }
+        }, 0, field.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
     }
 
     /** A dialog is a single input session. Dismissal and submission settle the same reply once. */
@@ -262,6 +290,7 @@ final class PlayerInput {
             editor = dialog;
             this.field = field;
             fieldSession = session;
+            draft = null;
             if (session > 0) {
                 final boolean[] focused = {false};
                 Runnable reportFocus = () -> {
@@ -276,9 +305,12 @@ final class PlayerInput {
                     @Override public void beforeTextChanged(CharSequence s, int st, int count, int after) { }
                     @Override public void onTextChanged(CharSequence s, int st, int before, int count) { }
                     @Override public void afterTextChanged(Editable s) {
-                        if (editor == dialog && focused[0] && !writing) send("editorChange", session, 0, 0, 0, 0, s.toString());
+                        if (editor != dialog || !focused[0] || writing) return;
+                        draft = null;
+                        send("editorChange", session, 0, 0, 0, 0, s.toString());
                     }
                 });
+                watchComposing(field);
             }
             dialog.setOnDismissListener(d -> {
                 if (editor == dialog) {
