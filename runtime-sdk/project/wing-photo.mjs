@@ -15,8 +15,9 @@ import {refusal} from './wing-names.mjs';
 const PAIR = 0xff00ff, HALF = 0x400040, CARRY = 0x1000100, SOLID = -0x1000000, WHOLE = 128;
 // A place in a picture is told in these parts of a dot, which leaves room for 32768 of them.
 const FINE = 65536, FAR = 30000;
-// A photograph goes on until so many milliseconds after its frame began, or for this long at least.
-const FRAME = 8, LEAST = 3;
+// A photograph goes on until half of the time of a frame is over, or for so many milliseconds at least. The slowest
+// frames that count are those of 30 in a second.
+const LEAST = 3, SLOWEST = 34;
 // How many bytes of pictures it holds at once.
 const HELD = 24 * 1024 * 1024;
 // The effects of a page reach so many dots at most.
@@ -738,6 +739,7 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
  */
 export function wingPhotos({capture, createCanvas, now = () => performance.now()}) {
   const waiting = [];
+  let usual = 1000 / 60;
   return {
     /** Captures the stage at once, and gives a canvas with it when it is painted. */
     take({width, height, density}) {
@@ -757,11 +759,18 @@ export function wingPhotos({capture, createCanvas, now = () => performance.now()
         }});
       });
     },
-    /** Goes on with the first one that is not ready, for what the game leaves of a frame that `began` at this time. */
-    work(began) {
-      if (waiting.length === 0) return;
+    /**
+     * Goes on with the first one that is not ready. The frame `began` at this time, `interval` after the one before it,
+     * and what the game has taken of it since then is not left for a photograph.
+     */
+    work(began, interval) {
+      if (waiting.length === 0) {
+        // Only the frames without a photograph tell how fast they come.
+        if (interval > 0) usual += (Math.min(interval, SLOWEST) - usual) / 8;
+        return;
+      }
       const [{goOn, reject}] = waiting;
-      try { if (goOn(Math.max(now() + LEAST, began + FRAME))) waiting.shift(); }
+      try { if (goOn(Math.max(now() + LEAST, began + usual / 2))) waiting.shift(); }
       catch (error) {
         waiting.shift();
         reject(error);

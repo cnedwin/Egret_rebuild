@@ -415,7 +415,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
         const began = performance.now(), hasDrawn = pump.update(now);
         page.draw(now);
         textInputs.frame(now-(drawn ?? now));
-        photos.work(began);
+        photos.work(began, now-(drawn ?? now));
         if (host.setCursor) showCursor();
         drawn = now;
         if (!hasDrawn && frames.canKeep()) services.keepFrame();
