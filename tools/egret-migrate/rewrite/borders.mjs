@@ -36,6 +36,8 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
     /** By the place where a variable, a property or a class is declared: what it is given, and the pictures that it shows. */
     given = new Map(),
     shown = new Map(),
+    /** What is no longer as it was given: `size += 2`, `i++`, `grid.x = 4`, `grid.setTo(4, 4, 8, 8)`. */
+    changed = new Set(),
     calls = new Map(),
     grids = [];
   const add = (map, key, value) => key && (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
@@ -50,6 +52,13 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
     return node;
   }
   const isSetting = node => ts.isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken;
+  /** `size += 2`, `i++` and the like. */
+  const isChange = node =>
+    ts.isBinaryExpression(node)
+      ? node.operatorToken.kind >= SyntaxKind.FirstCompoundAssignment &&
+        node.operatorToken.kind <= SyntaxKind.LastCompoundAssignment
+      : (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+        (node.operator === SyntaxKind.PlusPlusToken || node.operator === SyntaxKind.MinusMinusToken);
   /** `a.scale9Grid` and `a["scale9Grid"]`, as the object and the name. */
   const memberOf = node => {
     if (ts.isPropertyAccessExpression(node)) return [bare(node.expression), node.name.text];
@@ -88,10 +97,15 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
           [of, name] = memberOf(left);
         if (name === 'scale9Grid') grids.push({ node, of });
         else if (of && SHOWS.test(name)) add(shown, madeOf(of), node);
+        if (of) changed.add(madeOf(of));
         add(given, madeOf(left), node);
       } else if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.initializer)
         add(given, node, node);
-      else if (ts.isCallExpression(node) || ts.isNewExpression(node)) add(calls, calledBy(node), node);
+      else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+        const [of, name] = memberOf(bare(node.expression));
+        if (of && name !== 'clone') changed.add(madeOf(of));
+        add(calls, calledBy(node), node);
+      } else if (isChange(node)) changed.add(madeOf(bare(node.left ?? node.operand)));
       ts.forEachChild(node, walk);
     })(program.getSourceFile(file));
   const valueOf = node => bare(node.right ?? node.initializer),
@@ -158,6 +172,25 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
   }
   const functionAround = node =>
     around(node, one => ts.isFunctionLike(one) && !ts.isArrowFunction(one) && one.body) ?? node.getSourceFile();
+  /** Whether what happens at `one` has always happened when `node` is reached: no branch or loop holds it alone. */
+  function isSure(one, node) {
+    for (let at = one; at.parent && !(at.pos <= node.pos && node.end <= at.end); at = at.parent) {
+      const { parent } = at;
+      if (
+        (ts.isIfStatement(parent) && at !== parent.expression) ||
+        (ts.isConditionalExpression(parent) && at !== parent.condition) ||
+        (ts.isCaseOrDefaultClause(parent) && at !== parent.expression) ||
+        (ts.isIterationStatement(parent, false) && at === parent.statement) ||
+        (ts.isBinaryExpression(parent) &&
+          at === parent.right &&
+          /^(?:&&|\|\||\?\?)$/.test(parent.operatorToken.getText())) ||
+        ts.isCatchClause(parent) ||
+        ts.isArrowFunction(parent)
+      )
+        return false;
+    }
+    return true;
+  }
   /** The pictures of the object that gets the borders of a line. */
   function picturesOf({ node, of }) {
     const found = { names: new Set(), open: false, parts: [] },
@@ -182,12 +215,16 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
       // Another object has the name later on, or in another function: only what belongs to this one counts.
       const inside = functionAround(node),
         here = makes.filter(one => functionAround(one) === inside),
-        before = here.filter(one => one.pos < node.pos).at(-1),
+        earlier = here.filter(one => one.pos < node.pos),
+        // The last one that is sure to have been made hides all before it. Later ones may stand in branches.
+        sure = earlier.findLastIndex(one => isSure(one, node)),
         after = here.find(one => one.pos > node.pos)?.pos ?? Infinity,
-        isIts = one => functionAround(one) === inside && one.pos >= (before?.pos ?? 0) && one.pos < after;
-      found.open = !before || looks.some(one => functionAround(one) !== inside);
-      makes = [before].filter(Boolean);
-      looks = looks.filter(isIts);
+        // A variable of this function has held nothing else, whichever branch was taken.
+        isOwn = ts.isVariableDeclaration(made) && functionAround(made) === inside;
+      makes = earlier.slice(Math.max(0, sure));
+      found.open = !makes.length || (sure < 0 && !isOwn) || looks.some(one => functionAround(one) !== inside);
+      const from = makes[0]?.pos ?? 0;
+      looks = looks.filter(one => functionAround(one) === inside && one.pos >= from && one.pos < after);
     }
     for (const one of [...makes, ...looks]) read(valueOf(one), found, seen);
     // A part of a skin shows what the skin says.
@@ -203,33 +240,32 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
     return found;
   }
 
-  /** A number that is written there, or that a constant holds. */
-  function numberOf(value) {
+  /** A number that is written there, or that a constant holds. `on` are the constants on the way to it. */
+  function numberOf(value, on = []) {
     const node = bare(value);
     if (ts.isNumericLiteral(node)) return Number(node.text);
-    if (ts.isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken) return -numberOf(node.operand);
+    if (ts.isPrefixUnaryExpression(node) && node.operator === SyntaxKind.MinusToken) return -numberOf(node.operand, on);
     if (ts.isBinaryExpression(node)) {
-      const [one, other] = [node.left, node.right].map(numberOf);
+      const [one, other] = [node.left, node.right].map(side => numberOf(side, on));
       return { '+': one + other, '-': one - other, '*': one * other, '/': one / other }[node.operatorToken.getText()];
     }
-    const only = constantOf(node);
-    return only && numberOf(only);
+    return heldBy(node, numberOf, on);
   }
-  const constantOf = node => {
+  /** What `read` makes of the only value that a name ever has. In `this.width = this.width * 2` it leads back to itself. */
+  function heldBy(node, read, on) {
     const made = madeOf(node),
-      values = made && !ts.isParameter(made) ? (given.get(made) ?? []) : [];
-    return values.length === 1 ? valueOf(values[0]) : undefined;
-  };
+      values = made && !ts.isParameter(made) && !changed.has(made) && !on.includes(made) ? given.get(made) : undefined;
+    return values?.length === 1 ? read(valueOf(values[0]), [...on, made]) : undefined;
+  }
   /** The four numbers of `new egret.Rectangle(…)`. */
-  function gridOf(value) {
+  function gridOf(value, on = []) {
     let node = bare(value);
     while (isSetting(node)) node = bare(node.right);
     if (ts.isNewExpression(node) && /(?:^|\.)Rectangle$/.test(node.expression.getText())) {
-      const numbers = [0, 1, 2, 3].map(at => (node.arguments?.[at] ? numberOf(node.arguments[at]) : 0));
+      const numbers = [0, 1, 2, 3].map(at => (node.arguments?.[at] ? numberOf(node.arguments[at], on) : 0));
       return numbers.every(Number.isFinite) ? numbers : undefined;
     }
-    const only = constantOf(node);
-    return only && gridOf(only);
+    return heldBy(node, gridOf, on);
   }
 
   const places = grids
@@ -238,12 +274,14 @@ export function takeBorders({ ts, program, own, nameOf, pictures, skins, wornBy 
         const { names, open, parts } = picturesOf(one),
           source = one.node.getSourceFile(),
           grid = gridOf(one.node.right),
-          { line } = source.getLineAndCharacterOfPosition(one.node.getStart());
+          { line } = source.getLineAndCharacterOfPosition(one.node.getStart()),
+          // Nobody knows how large a picture is that the project does not have.
+          sized = [...names].filter(name => pictures.get(name).width);
         return {
           place: `${nameOf(source.fileName)}:${line + 1}`,
           says: one.node.right.getText().replace(/\s+/g, ' '),
-          pictures: grid ? [...names].filter(name => pictures.get(name).width) : [...names],
-          ...{ grid, open, parts }
+          pictures: grid ? sized : [...names],
+          ...{ grid, open: open || sized.length < names.size, parts }
         };
       }),
     asked = new Map();

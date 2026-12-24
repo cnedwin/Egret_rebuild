@@ -751,3 +751,73 @@ class Stall extends eui.Component {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   for (const { place, says } of rest) assert.ok(lines[Number(place.split(':')[1]) - 1].endsWith(`${says};`), place);
 });
+
+test(
+  'borders that lead back to themselves or change on the way are left to a person, and every branch counts',
+  compiles,
+  t => {
+    const file = path.join(folder(t, {}), 'M.ts'),
+      ts = createRequire(import.meta.url)(compiler),
+      head = `class Rectangle { x: number; constructor(x?: number, y?: number, width?: number, height?: number) { } setTo(...all: number[]): void { } clone(): Rectangle { return this; } }
+class Bitmap { constructor(name?: string) { } texture: any; scale9Grid: Rectangle; }
+const pic = (name: string): Bitmap => new Bitmap(name), here = new Rectangle(4, 4, 32, 22);
+`,
+      /** The borders that a piece of code gives by picture, and how many places are left with what is known there. */
+      told = code => {
+        fs.writeFileSync(file, head + code);
+        const pictures = new Map(['a', 'b', 'c'].map(id => [`${id}_png`, { id, width: 40, height: 30 }]));
+        pictures.set('lost_png', { id: 'lost' });
+        const { taken, rest } = takeBorders({
+          ...{ ts, own: [file], skins: new Map(), pictures, nameOf: () => 'M.ts', wornBy: () => [] },
+          program: ts.createProgram([file], { noEmit: true, types: [], target: 1 })
+        });
+        return [taken.map(one => `${one.id} ${one.slice}`), rest.map(one => one.known)];
+      },
+      left = [[], [[]]];
+    // The only line of a game that says `scale9Grid` may copy those of another picture.
+    assert.deepEqual(told(`function f(from: Bitmap) { pic('a_png').scale9Grid = from.scale9Grid; }`), left);
+    assert.deepEqual(
+      told(`let one: Rectangle, two: Rectangle; one = two; two = one; pic('a_png').scale9Grid = one;`),
+      left
+    );
+    assert.deepEqual(
+      told(
+        `class A { w: number; f() { this.w = this.w * 2; pic('a_png').scale9Grid = new Rectangle(this.w, 4, 4, 4); } }`
+      ),
+      left
+    );
+    for (const change of ['edge += 6', 'edge++', '--edge'])
+      assert.deepEqual(
+        told(`let edge = 4; ${change}; pic('a_png').scale9Grid = new Rectangle(edge, 4, 4, 4);`),
+        left,
+        change
+      );
+    for (const change of ['late.x = 4', 'late.setTo(4, 4, 4, 4)'])
+      assert.deepEqual(told(`const late = new Rectangle(); ${change}; pic('a_png').scale9Grid = late;`), left, change);
+    assert.deepEqual(told(`here.clone(); pic('a_png').scale9Grid = here;`), [['a 4,4,4,4'], []]);
+
+    const all = [['a 4,4,4,4', 'b 4,4,4,4'], []];
+    assert.deepEqual(
+      told(
+        `function f(on: boolean) { let b: Bitmap; if (on) b = pic('a_png'); else b = pic('b_png'); b.scale9Grid = here; }`
+      ),
+      all
+    );
+    assert.deepEqual(
+      told(`function f(on: boolean) { let b = pic('a_png'); if (on) b = pic('b_png'); b.scale9Grid = here; }`),
+      all
+    );
+    assert.deepEqual(
+      told(`function f(kind: number) { let b: Bitmap; switch (kind) { case 1: b = pic('a_png'); break; default: b = pic('b_png'); }
+b.scale9Grid = here; }`),
+      all
+    );
+    // One that is made anew for sure hides the one before it.
+    assert.deepEqual(told(`let b = pic('c_png'); b = pic('a_png'); b.scale9Grid = here;`), [['a 4,4,4,4'], []]);
+    // How wide the borders are of a picture that the project lacks cannot be told either.
+    assert.deepEqual(told(`function f(on: boolean) { pic(on ? 'a_png' : 'lost_png').scale9Grid = here; }`), [
+      ['a 4,4,4,4'],
+      [['a']]
+    ]);
+  }
+);
