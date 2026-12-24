@@ -153,6 +153,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
         // A game may wait for its surface only where the page has said that it measures one.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyViewportVersion", Number(fillsWindow ? 1 : 0)), "publish surface measure");
+        // The text editor of the page hides a password.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorPasswordVersion", Number(1)), "publish password editor");
 #if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
         OH_JSVM_OpenInspector(env_, "127.0.0.1", 9229);
 #endif

@@ -305,7 +305,7 @@ const result = await editText({
 if (result.status === 'confirmed') saveLabel(result.text);
 ```
 
-底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。此接口不暴露原生输入法组字候选，也不提供密码输入框。
+底层可移植游戏可以直接调用 `host.host.call('egret.editText', {text, multiline, maxLength}, signal)`，结果为 `{status:'confirmed', text}` 或 `{status:'canceled'}`。支持最多 8192 个 UTF-16 代码单元、调用者指定的长度上限、可选 `inputMode: 'text' | 'tel'` 及 `digitsOnly`。截断时不切断末尾代理对。单行支持键盘完成及确定/取消按钮；多行保留实际换行，使用确定/取消。上层 player 在游戏已打开时通过已有编辑会话 ID 接收焦点和修改回调。加上 `password: true` 后，弹窗里是单行圆点，弹出密码键盘；输入框要求数字时弹出数字密码键盘。内容不能复制，系统不自动填充，也不提示保存。能这样隐藏内容的宿主会声明 `host.textEditorPassword`。此接口不暴露原生输入法组字候选。
 
 一个弹窗持有一个请求，新请求会退休前一个弹窗，Abort 取消时请求以 AbortError 拒绝。切后台取消编辑且不提交文本，重新前台后可重新发起编辑；关闭时拒绝未完成调用，移除的 UI 不再持有键盘。UI 同时按请求 ID 和页面代次隔离过期回调。打开遮罩时取消已按下的游戏触点，编辑触控不会触发背后的游戏。本地文字编辑不增加网络授权，离线 origin 政策保持不变。
 

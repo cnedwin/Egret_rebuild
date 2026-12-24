@@ -39,6 +39,8 @@ interface EditorOptions {
   digitsOnly: boolean;
   maxLength: number;
   inputMode: string;
+  /** Hides what is typed. Such a field has one line. */
+  password?: boolean;
   editorId: number;
 }
 interface EditorJob {
@@ -540,6 +542,12 @@ struct Index {
       catch { /* The user can still focus the attached editor with a touch. */ }
     }, 50);
   }
+  /** A password has dots, and a keyboard of digits where the field asks for one and holds nothing else yet. */
+  private singleLineType(options: EditorOptions): InputType {
+    if (options.password === true) return options.digitsOnly || options.inputMode === 'tel' && !/[^0-9]/.test(options.text) ?
+      InputType.NUMBER_PASSWORD : InputType.Password;
+    return options.digitsOnly ? InputType.Number : options.inputMode === 'tel' ? InputType.PhoneNumber : InputType.Normal;
+  }
   onBackPress(): boolean {
     if (this.editing !== undefined) {
       this.finishEditor(this.editing.id, false);
@@ -553,7 +561,8 @@ struct Index {
         .width('100%').height('100%').backgroundColor(0x99000000)
         .hitTestBehavior(HitTestMode.Block)
       Column({space:12}) {
-        Text(editor.options.multiline ? 'Edit text / 编辑多行文字' : 'Edit text / 编辑文字')
+        Text(editor.options.multiline ? 'Edit text / 编辑多行文字' :
+          editor.options.password === true ? 'Password / 输入密码' : 'Edit text / 编辑文字')
           .fontSize(19).fontWeight(FontWeight.Medium).fontColor(0x152332)
         if (editor.options.multiline) {
           TextArea({text:this.editorText,placeholder:'Enter text',controller:this.multiLine})
@@ -568,8 +577,10 @@ struct Index {
         } else {
           TextInput({text:this.editorText,placeholder:'Enter text',controller:this.singleLine})
             .id('egret-editor-' + editor.generation.toString() + '-' + editor.id.toString())
-            .type(editor.options.digitsOnly ? InputType.Number :
-              editor.options.inputMode === 'tel' ? InputType.PhoneNumber : InputType.Normal)
+            .type(this.singleLineType(editor.options))
+            // A password is neither shown nor copied, and no service is asked to fill it in or to keep it.
+            .showPasswordIcon(false).enableAutoFill(editor.options.password !== true)
+            .copyOption(editor.options.password === true ? CopyOptions.None : CopyOptions.LocalDevice)
             .maxLength(editor.options.maxLength).height(48).width('100%').fontSize(18)
             .defaultFocus(true).enableKeyboardOnFocus(true).enterKeyType(EnterKeyType.Done)
             .onAppear(() => { this.focusEditor(editor.id, editor.generation); })
