@@ -218,7 +218,11 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
 
   /** Where the stage goes: over the whole surface of a player that tells its size, as in a page, and else as it was designed. */
-  function planStage({fit, portrait, insets}) {
+  function planStage({fit, portrait, insets, orientation = 'any', background:color = background}) {
+    // As in a page, a stage reaches under a notch and a home bar where the viewport of its page has `viewport-fit=cover`.
+    // One made for an orientation has bars in a window of the other, as in a page beside a mouse.
+    host.viewport?.cover?.({whole:hostPorts.covers?.() ?? true, color,
+      shape:orientation === 'any' ? undefined : orientation === 'portrait' && portrait || design});
     const box = host.viewport?.current;
     if (box === undefined) return planScreen({box:design, design, insets});
     // A package in which one of these ways is written has the whole surface, without bars. A game that asks for bars all

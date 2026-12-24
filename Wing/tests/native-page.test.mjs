@@ -546,6 +546,19 @@ test('the names of a page are there, and what a player cannot do says so', async
   assert.deepEqual(log, []);
 });
 
+test('a game that changes the viewport of its page decides whether its stage reaches under a notch', async t => {
+  const { window, hostPorts } = await page(t),
+    { document } = window,
+    viewport = document.querySelector('meta[name="viewport"]');
+  assert.equal(document.head.querySelector('meta[name=viewport]'), viewport);
+  for (const other of ['meta[name="theme-color"]', 'meta', 'canvas']) assert.equal(document.querySelector(other), null);
+  assert.deepEqual([hostPorts.covers(), viewport.content], [true, viewport.getAttribute('content')]);
+  viewport.setAttribute('content', 'width=device-width,initial-scale=1');
+  assert.equal(hostPorts.covers(), false);
+  viewport.content = 'width=device-width, viewport-fit = cover';
+  assert.equal(hostPorts.covers(), true);
+});
+
 test('timers and the state of the page follow the player', async t => {
   const { window, hostPorts } = await page(t);
   const { events } = hostPorts,

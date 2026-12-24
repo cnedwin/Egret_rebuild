@@ -178,10 +178,13 @@ test('a game that fills its window asks for the whole surface of a player that t
       String(entries['main.mjs']).includes('dynamicViewport:true')
     ];
   };
-  for (const fit of ["fit:'fixedWidth',", "fit:innerWidth>700?'expand':'contain',"])
-    assert.deepEqual(await asked('android', fit), [true, true], fit);
-  for (const fit of ['', "fit:'contain',"]) assert.deepEqual(await asked('android', fit), [undefined, false], fit);
-  for (const target of ['ios', 'harmonyos', 'pc'])
+  for (const target of ['android', 'ios']) {
+    for (const fit of ["fit:'fixedWidth',", "fit:innerWidth>700?'expand':'contain',"])
+      assert.deepEqual(await asked(target, fit), [true, true], target + fit);
+    for (const fit of ['', "fit:'contain',"])
+      assert.deepEqual(await asked(target, fit), [undefined, false], target + fit);
+  }
+  for (const target of ['harmonyos', 'pc'])
     assert.deepEqual(await asked(target, "fit:'fixedWidth',"), [undefined, false], target);
 });
 

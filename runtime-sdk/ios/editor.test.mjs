@@ -80,6 +80,21 @@ test('older and malformed iOS binaries never advertise native editing or unrelat
   await scene.close();
 });
 
+test('a player that hides what is typed says so, and its editor is asked for a password of one line',async()=>{
+  const older=await fixture();
+  assert.ok(!older.host.sharedGameCapabilities.includes('host.textEditorPassword'));
+  await older.scene.close();
+  const {scene,host}=await fixture({textEditorVersion:()=>1,textEditorPasswordVersion:()=>1,editorWake(){}});
+  assert.ok(host.sharedGameCapabilities.includes('host.textEditorPassword'));
+  const call=host.host.call('egret.editText',{text:'secret',password:true,maxLength:20});
+  const [{id,options}]=scene.editorRequests();
+  assert.deepEqual([options.password,options.text,options.multiline],[true,'secret',false]);
+  scene.editorResult(id,true,'changed');
+  assert.deepEqual(await call,{status:'confirmed',text:'changed'});
+  await assert.rejects(host.host.call('egret.editText',{password:true,multiline:true}));
+  await scene.close();
+});
+
 test('ordinary shared project receives the existing editor callbacks and cancellation result',async()=>{
   const bridge={textEditorVersion:()=>1,editorWake(){}};
   let services;

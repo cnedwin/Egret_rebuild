@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "An iPhone or iPad game fills the screen when its `fit` says so",
+    "body": "A Wing game that asks for `fit: 'expand'`, `'fixedWidth'`, `'fixedHeight'`, `'fixedNarrow'` or `'fixedWide'` now has all of the window that its iOS app has, as it has on Android. The stage takes its shape as the game opens, and again when an iPad turns or its window changes size.\n\nThe stage reaches under a notch and the home bar, and `game.safe` tells what they leave free. A game that takes `viewport-fit=cover` out of the `viewport` meta tag of its page, as many games of Egret 5 had it, stays clear of them, with its `background` around it. `document.querySelector('meta[name=\"viewport\"]')` now finds that tag in a native game. A game with `orientation: 'landscape'` or `'portrait'` is shown whole, with bars, in an iPad window of the other shape.\n\nIn such a game the status bar is hidden, and the first swipe from an edge of the screen goes to the game. A game with `fit: 'contain'`, or without a `fit`, is shown as before. Export the game again to have this."
+  },
+  "zh": {
+    "title": "iPhone 和 iPad 游戏写了 `fit` 就能占满屏幕",
+    "body": "Wing 游戏写了 `fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 或 `'fixedWide'` 时，在 iOS 应用里会占满整个窗口，与 Android 上一样。舞台的形状在游戏打开时决定，iPad 转屏或窗口大小改变时再算一次。\n\n舞台会延伸到刘海和底部横条下面，`game.safe` 是没被遮住的部分。游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`（很多白鹭 5 的游戏本来就没有），舞台就避开它们，周围填游戏的 `background` 颜色。原生游戏里现在可以用 `document.querySelector('meta[name=\"viewport\"]')` 找到这个标签。写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在 iPad 上另一种形状的窗口里完整显示，四周留边。\n\n这样的游戏会隐藏状态栏，从屏幕边缘划入的第一下交给游戏。写 `fit: 'contain'` 或不写 `fit` 的游戏显示方式不变。重新导出游戏后生效。"
+  }
+}

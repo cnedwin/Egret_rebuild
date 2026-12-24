@@ -39,7 +39,7 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     NSString *_lastReported;
     uint32_t _request;
     NSUInteger _limit;
-    BOOL _multiline, _digitsOnly, _focused, _focusAttempted, _normalizing;
+    BOOL _multiline, _digitsOnly, _password, _focused, _focusAttempted, _normalizing;
 }
 
 - (instancetype)initWithContainer:(UIView *)container event:(EgretEditorEvent)event result:(EgretEditorResult)result {
@@ -100,12 +100,15 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
             continue;
         }
         NSUInteger limit=length ? [length unsignedIntegerValue] : 8192;
-        if (limit<1 || limit>8192 || [text length]>8192) {
+        BOOL multiline=[options[@"multiline"] isEqual:@YES], password=[options[@"password"] isEqual:@YES];
+        // UIKit hides what is typed in a field of one line alone.
+        if (limit<1 || limit>8192 || [text length]>8192 || (password && multiline)) {
             _result(request,NO,@"");
             continue;
         }
         _request=request; _limit=limit;
-        _multiline=[options[@"multiline"] isEqual:@YES];
+        _multiline=multiline;
+        _password=password;
         _digitsOnly=[options[@"digitsOnly"] isEqual:@YES];
         _lastReported=boundedText(text ?: @"",_multiline,_digitsOnly,_limit);
         UIKeyboardType keyboard=_digitsOnly ? UIKeyboardTypeNumberPad :
@@ -175,8 +178,14 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
         _field.keyboardType=keyboard;
         _field.returnKeyType=UIReturnKeyDone;
         _field.borderStyle=UITextBorderStyleRoundedRect;
-        _field.accessibilityLabel=@"Text";
+        _field.accessibilityLabel=_password ? @"Password" : @"Text";
         _field.accessibilityIdentifier=@"egret-editor-field";
+        if (_password) {
+            _field.secureTextEntry=YES;
+            _field.autocorrectionType=UITextAutocorrectionTypeNo;
+            _field.spellCheckingType=UITextSpellCheckingTypeNo;
+            _field.autocapitalizationType=UITextAutocapitalizationTypeNone;
+        }
         [_field.heightAnchor constraintEqualToConstant:44].active=YES;
         [_field addTarget:self action:@selector(fieldChanged:) forControlEvents:UIControlEventEditingChanged];
         control=_field;
@@ -207,9 +216,23 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     _focusAttempted=YES;
     uint32_t request=_request;
     if ([input becomeFirstResponder] && _request==request) {
+        if (_password) [self keepHiddenText];
         input.selectedTextRange=[input textRangeFromPosition:input.endOfDocument toPosition:input.endOfDocument];
         [self didFocus:input];
     } else if (_request==request) _focusAttempted=NO;
+}
+
+// The first key typed into a hidden field takes the place of all that stood there before. What has been typed
+// since it was opened stays, so the words that the game gave it are typed once more.
+- (void)keepHiddenText {
+    NSString *text=_field.text;
+    if (!text.length) return;
+    _normalizing=YES;
+    _field.text=@"";
+    [_field insertText:text];
+    // A keyboard may refuse some of them, such as Chinese characters.
+    if (![_field.text isEqual:text]) _field.text=text;
+    _normalizing=NO;
 }
 
 - (void)didFocus:(UIView<UITextInput> *)input {

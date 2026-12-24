@@ -79,7 +79,7 @@ def wait_boot_ready(udid, evidence):
 
 def require_native_editor(receipt):
     expected = {name: True for name in ("focused", "selection", "normalized", "single", "multiline", "marked",
-                                        "committed", "stale", "canceled", "keypad", "digits", "retired")}
+                                        "committed", "stale", "canceled", "keypad", "digits", "retired", "hidden")}
     expected["source"] = "controlled-uikit"
     if receipt.get("nativeEditor") != expected:
         raise RuntimeError(f"UIKit native editor receipt: {receipt.get('nativeEditor')}")

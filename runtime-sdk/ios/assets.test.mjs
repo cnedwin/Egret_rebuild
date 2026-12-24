@@ -11,7 +11,7 @@ import {createIosScene} from './scene.mjs';
 import {openGame as openAssets} from './examples/packaged-assets.mjs';
 import {createPlayerAssets} from '../project/player-text-assets.mjs';
 
-test('native games can request portrait or landscape for the generated app', async () => {
+test('native games can request portrait or landscape and the whole surface for the generated app', async () => {
   const source=await mkdtemp(path.join(tmpdir(),'egret-orientation-'));
   try {
     await writeFile(path.join(source,'main.mjs'),'export const entry=1;');
@@ -21,6 +21,12 @@ test('native games can request portrait or landscape for the generated app', asy
     }
     await writeFile(path.join(source,'project.json'),JSON.stringify({orientation:'diagonal'}));
     await assert.rejects(readProject(source),/orientation/);
+    for (const dynamicViewport of [true,false,undefined]) {
+      await writeFile(path.join(source,'project.json'),JSON.stringify({dynamicViewport}));
+      assert.equal((await readProject(source)).dynamicViewport,dynamicViewport);
+    }
+    await writeFile(path.join(source,'project.json'),JSON.stringify({dynamicViewport:1}));
+    await assert.rejects(readProject(source),/dynamicViewport/);
   } finally { await rm(source,{recursive:true,force:true}); }
 });
 

@@ -29,9 +29,12 @@ export async function readProject(project, ios = false) {
   if (orientation !== undefined && orientation !== 'landscape' && orientation !== 'portrait') {
     throw Error('Project orientation must be landscape or portrait');
   }
+  const {dynamicViewport}=desc;
+  if (dynamicViewport !== undefined && typeof dynamicViewport !== 'boolean') throw Error('Expected dynamicViewport boolean');
   const capabilities = readNativeCapabilityRequirements(desc.nativeCapabilities);
   const nativeFrameRate=readNativeFrameRate(desc.nativeFrameRate);
   return {entry,assets,orientation,
+    ...(dynamicViewport!==undefined && {dynamicViewport}),
     ...(ios && desc.nativeModels!==undefined && {nativeModels:models}),
     ...(desc.nativeMetal!==undefined && {nativeMetal:desc.nativeMetal}),
     ...(nativeFrameRate!==undefined && {nativeFrameRate}),
