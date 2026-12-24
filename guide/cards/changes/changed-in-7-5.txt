@@ -25,7 +25,7 @@ Engine 7.5.0 adds screens built from a design and lifts limits that games ran in
 - Pass `pixelRatio: 'screen'` to draw as many pixels as the screen shows, also in a large window. See `play-resolution`.
 - Rely on `game.after` and `game.every` for whole frames: a timer of six frames rings on the sixth.
 - Fill shapes with gradients of any size. They follow the shape without stray colours, and a glow costs tens of triangles instead of thousands. See `geometry-budget-2d`.
-- Check gradient boxes that are turned and no square. `createGradientBox` turns first and scales afterwards. If you swapped the width and height to make up for the old order, swap them back.
+- Check gradient boxes that are turned and no square. `Matrix.createGradientBox` turns first and scales afterwards. If you swapped the width and height to make up for the old order, swap them back.
 - Centre a line of an Egret 5 bitmap font with `BitmapGlyph.lineHeight`. See `bitmap-fonts`.
 
 升级到 7.5.0 后，新的界面用 `createSkinUi` 搭建，旧的界面照常运行。过去为转了角度的渐变框调换过宽和高的，请改回来。一帧超出上限不再让游戏停住，测试时接上 `onWarning` 才看得到。只能竖着或横着玩的游戏写 `orientation`，想省电的写 `frameRate: 30`。
