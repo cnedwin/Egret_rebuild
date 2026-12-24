@@ -145,7 +145,7 @@ void main() {
 
 - 顶点着色器可以不给，可以是默认的那段（写法不限），也可以缩放、移动纹理坐标。移动角点的会以 `LEGACY_VERTEX` 拒绝，把那部分写成 `customVertex`。
 - 只有 `uSampler` 有贴图。uniform 可以是 `float`、`int`、`bool`、向量和矩阵，不能是数组。声明了却没用到的不算错。
-- 颜色是预乘透明度的，与白鹭 5 相同。
+- 颜色是预乘透明度的，与白鹭 5 相同。`vTextureCoord` 的起点和范围取决于对象怎样画，见[规则](custom-shaders-2d.md#白鹭-5-的滤镜)。
 - 全部按 `highp` 计算。原来要求低精度的会有 `LOW_PRECISION` 警告。
 
 ## 处处同一个画面

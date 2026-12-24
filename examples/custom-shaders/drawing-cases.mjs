@@ -14,7 +14,7 @@ import {
   NineSliceBitmap,
   Sprite
 } from '@egret/engine';
-import { createShader2D, createShaderFilter2D, createShaderMaterial2D } from '@egret/engine/shader2d';
+import { createShader2D, createShaderFilter2D, createShaderMaterial2D, CustomFilter } from '@egret/engine/shader2d';
 
 const BLACK = [0, 0, 0];
 
@@ -105,6 +105,36 @@ export async function addDrawingCases({ game, cell, bitmap, picture, white, grou
       group.filters = [filter];
       parent.addChild(group);
       return filter;
+    }
+  );
+  const places = await picture(64, 64, (x, y) => [4 * x, 4 * y, 0, 255]);
+  cell(
+    // As in Egret 5: a picture alone counts over the whole image it is cut from, and a group over itself, upwards. Past
+    // the edge both go on with their last texels.
+    'a CustomFilter that reads beside a piece of an image',
+    (x, y) => {
+      if (y >= 32) return BLACK;
+      return x < 32 ? [4 * Math.min(63, 32 + x + 16), 4 * (32 + y), 0] : [4 * x, 4 * (32 + Math.min(31, y + 8)), 0];
+    },
+    parent => {
+      const source = by => `precision mediump float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+void main() { gl_FragColor = texture2D(uSampler, vTextureCoord + ${by}); }`,
+        alone = new CustomFilter('', source('vec2(0.25, 0.0)')),
+        group = new CustomFilter('', source('vec2(0.0, -0.25)')),
+        both = scope.use(new Sprite());
+      const piece = (to, x, filter) => {
+        const node = bitmap(to, places, x, 0);
+        node.sourceRect = { x: 32, y: 32, width: 32, height: 32 };
+        if (filter) node.filters = [filter];
+      };
+      piece(parent, 0, alone);
+      piece(both, 32);
+      bitmap(both, white, 32, 0).alpha = 0.0001;
+      both.filters = [group];
+      parent.addChild(both);
+      return [alone, group];
     }
   );
   const inverse = plainShader('inverse', 'return vec4(1.0 - texture(screen, screenUv).rgb, 1.0);'),
