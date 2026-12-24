@@ -10,6 +10,7 @@ import { readProject } from '../ios/packaged-assets.mjs';
 import { stageRawAssets } from './packaged-assets.mjs';
 import { stageSenses } from './senses.mjs';
 import { readNetworkProfile } from '../project/network-profile.mjs';
+import { omitWebRenderers } from '../project/web-renderers.mjs';
 import {analyzeGameCapabilities, enforceGameCapabilities} from '../project/game-capabilities.mjs';
 
 const { values } = parseArgs({ options: {
@@ -116,6 +117,7 @@ try {
     define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']),
       EGRET_HARMONY_DYNAMIC_VIEWPORT: String(project?.dynamicViewport===true) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {
+      omitWebRenderers(builder);
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));
       builder.onResolve({ filter: /^egret-harmony:network$/ }, () => ({ path: 'network-flag', namespace: 'egret-harmony' }));
