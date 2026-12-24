@@ -10,6 +10,8 @@ import { createInventoryProgram, loadTypeScript } from './semantic-usage.mjs';
 export function nameResolver(ts, checker, files) {
   const own = new Map();
   function add(name, declaration) {
+    // A class whose name got lost is an error that the compiler tells. No name leads to it.
+    if (!name) return;
     if (ts.isIdentifier(name)) own.set(name.text, [...(own.get(name.text) ?? []), declaration]);
     else for (const element of name.elements ?? []) if (ts.isBindingElement(element)) add(element.name, element);
   }
