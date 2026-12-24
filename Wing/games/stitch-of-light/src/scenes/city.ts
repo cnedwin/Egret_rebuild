@@ -3,7 +3,7 @@ import type { WingContext } from '@egret/wing/runtime';
 import { bestStarsTotal } from '../ratings.ts';
 import { content } from '../data.ts';
 import { state } from '../state.ts';
-import { hangPrint } from './curtain-art.ts';
+import { hangPrint, preparedPrint, prepareCurtain } from './curtain-art.ts';
 import { band, button, cream, gold, house, label, lampLight, page, passage, rim, told } from './chrome.ts';
 import { sealRow } from './seals.ts';
 
@@ -14,7 +14,8 @@ export async function morningCity(game: PlayGame, w: WingContext, map: () => voi
   // The neighbouring bays of the town, dimmed: on a long screen the dawn goes on past the frame.
   const joined = house(game, w, 'ending-city', panelFoot / 2, panelFoot);
   joined.visible = false;
-  const image=game.scope.use(await game.browser.loadTexture(w.asset('ending-city')));
+  await prepareCurtain(game,w,'ending-city');
+  const image=preparedPrint(w,'ending-city')!;
   const panels = [-1,0,1].map((side,i)=>{
     const layer=game.sprite(undefined,world);
     const part=new Bitmap(image);

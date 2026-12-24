@@ -1,6 +1,7 @@
 import type { PlayGame, Skin, SkinRowParts } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { cream, edge, page, theme, titleFace } from './chrome.ts';
+import { smallPrint } from './curtain-art.ts';
 import { paperGlyph } from './paper-glyph.ts';
 import { paperUi } from './paper-ui.ts';
 
@@ -45,10 +46,13 @@ const card = (game: PlayGame, wing: WingContext): Skin<SkinRowParts<Billing>> =>
   ui.shape({ in: tag, loose: true, width: '100%', height: '100%', color: 0x8a1f1a, stroke: 1.5, strokeColor: 0xe2ad58, radius: 3 });
   const act = ui.label({ in: tag, size: theme.font.caption, color: cream });
   const held = ui.shape({ in: root, width: '100%', height: '100%', color: 0x0d0306, opacity: .38, radius: 9 });
+  let place = '';
   return {
     update({ name: words, act: number, print: picture, open, stars, wicks: found }) {
       name.set({ text: words, fontFamily: titleFace(words), size: words.length > 6 ? 20 : 22, color: open ? cream : 0xcdb9a6 });
-      print.set({ picture, tint: open ? 0xffffff : 0x9b8b8e });
+      place = picture;
+      print.set({ picture: undefined, tint: open ? 0xffffff : 0x9b8b8e });
+      void smallPrint(game, wing, picture).then(art => { if (place === picture && !print.isDisposed) print.set({ picture: art }); });
       tag.visible = number !== '';
       act.set({ text: number });
       lock.visible = !open;

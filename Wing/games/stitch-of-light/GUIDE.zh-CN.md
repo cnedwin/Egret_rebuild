@@ -72,9 +72,10 @@
 - **伤害数字弹出来。** `src/scenes/stage-interface.ts` 的 `leap` 让带边的数字弹起、放大、淡走；字号、上升高度是 `size` 和 `rise`，减少晃动和闪光时只上升、不缩放。
 - **一句话里只亮要紧的数。** `chrome.ts` 的 `told` 用 `textRuns` 给用语表里填进 `{n}` 的值换色加粗，中英文语序不同也不必拆句；天赋谱「12 → 14」的新值另用朱红和 30 号字（`src/scenes/screens.ts`）。
 - **幕表是能滚动的列表。** `src/scenes/scene-cards.ts` 用 `createSkinUi` 做卡片和滚动区，只为看得见的场次建卡片，选中、按下、未开放各有样子；加一场只要在 `levels` 加一行，卡片大小和每行几张是文件开头的 `wide`、`high`、`columns`。
+- **大图轮着用。** 原生安装包里，同时留着的图片合计最多 48 MiB，每个像素算 4 字节。`src/scenes/curtain-art.ts` 的 `changeSet` 换幕时先撤下旧布景，再取下一幕的；`smallPrint` 把幕表上的九张图逐张读进来，缩成卡片大小，随即放掉原图，合计约 3 MiB。`smallWide`、`smallHigh` 是小图的像素数，越大越清楚，也越占内存。
 - **弹窗打开时，身后的戏台失焦。** `src/scenes/shell-layout.ts` 的 `soften` 给舞台和读数各加 `blurRadius: 5`，关上就撤掉；同一文件的 `lacquer` 是按钮、开关和面板的颜色。
 - **漆牌和血条。** `chrome.ts` 的 `board` 画渐变漆牌，`gauge` 用 `mask` 裁出条的长短，两端圆角不会被压扁，`notice` 是跟着字数变宽、自己离场的短提示；会变的读数写 `retainLastText: true`，换数字时不会空一下。
-- **滤镜要省着用。** 原生安装包一帧最多画 8 个带滤镜的节点，网页 32 个；这里平时用 2 个，首领登场时 4 个。滤镜套在一层上，不要套在每个影人上，去掉滤镜时画面也要站得住。
+- **滤镜要省着用。** 原生安装包一帧最多画 8 个带滤镜的节点，网页 32 个；这里平时用 2 个，首领登场或放绝招时 4 个，最多 5 个。滤镜套在一层上，不要套在每个影人上，去掉滤镜时画面也要站得住。
 
 ## 架构图
 
@@ -119,7 +120,7 @@
 | `src/scenes/scene-cards.ts` | `sceneCards`：幕表的卡片和滚动列表 |
 | `src/scenes/seals.ts` | `sealRow`（星印，结算页上逐枚压下） |
 | `src/scenes/paper-glyph.ts` | `paperGlyph`：取 `ui-actions`、`ui-marks` 或 `missiles` 的一格 |
-| `src/scenes/curtain-art.ts` | `prepareCurtain`、`curtainPrint`（槽位接上之前先画已解码的原画）、`hangPrint`（挂一张大图）、`printUrl`、`puppetTextureUrl` |
+| `src/scenes/curtain-art.ts` | `prepareCurtain`、`changeSet`（换幕时撤下旧布景）、`curtainPrint`（槽位接上之前先画已解码的原画）、`hangPrint`（挂一张大图）、`smallPrint`（幕表用的小图）、`preparedPrint`、`printUrl`、`puppetTextureUrl` |
 | `src/scenes/shell-layout.ts` | `fitShellControls`、`fitShellSheet`：按主题重排 Wing 的暂停、设置和制作人员面板，换成漆牌，打开时虚化身后的戏台 |
 
 `game.mjs` 只导入 `src/main.ts`。`tools/render-score.mjs` 根据 `music` 各行写出 `assets/` 中的七段配乐 WAV，`tools/render-calls.mjs` 根据 `voices` 各行写出十二段离线声口，`tools/verify-release.mjs` 是一个发布检查，模板中没有其他地方调用它（见「质量标准」）。`types/` 存放引擎的类型声明，`tsconfig.json` 把导入路径映射到这里；`store/` 存放商店横幅和三张商店截图，由 `release.json` 指定，游戏本身从不加载。下文的模块路径均从 `src/` 算起。
@@ -473,6 +474,7 @@
 | `game.reducedMotion` | 减少动态效果 | 各画面 |
 | `game.sprite`、`text`、Graphics | 绘制 | 各画面 |
 | `createSkinUi`、`textRuns` | 幕表的滚动列表、自动换行的段落、一句话里不同颜色的数字、跟着字数变宽的牌子 | `scenes/paper-ui.ts`、`scenes/scene-cards.ts`、`scenes/chrome.ts` |
+| `copyImageData2DPixels`、`game.browser.textureFromPixels` | 把布景缩成幕表卡片用的小图 | `scenes/curtain-art.ts` |
 | `game.safe`、`game.screen` | 贴边的读数和按键躲开刘海与底部横条，背景铺满 | `scenes/screen-fit.ts`、`scenes/chrome.ts` 的 `house`、`band` |
 
 ## 制作过程

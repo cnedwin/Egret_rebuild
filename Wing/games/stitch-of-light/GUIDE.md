@@ -72,9 +72,10 @@ Every item below can be carried into a game of your own. Change a value in it an
 - **Damage numbers that spring.** `leap` in `src/scenes/stage-interface.ts` lets an outlined number jump, grow and fade. `size` and `rise` set its type and its height; with reduced motion it only rises.
 - **Only the number that matters is lit.** `told` in `chrome.ts` uses `textRuns` to colour what fills `{n}` in a line of the word table, so neither language has to be cut into pieces; the new value of a talent, `12 → 14`, is vermilion and set at 30 as well (`src/scenes/screens.ts`).
 - **A playbill that scrolls.** `src/scenes/scene-cards.ts` builds the cards and the scrolling area with `createSkinUi`. It makes cards only for the scenes in sight, and a chosen, a pressed and a closed one each have a look. A new scene needs only a row in `levels`; `wide`, `high` and `columns` at the head of the file set the cards.
+- **Large pictures take turns.** A native app keeps at most 48 MiB of pictures at once, at 4 bytes a pixel. `changeSet` in `src/scenes/curtain-art.ts` takes down the last scenery before it fetches the next. `smallPrint` reads the nine pictures of the playbill one at a time, makes each as small as its card and lets the whole one go, about 3 MiB together. `smallWide` and `smallHigh` are the pixels of a small one: more are sharper and take more memory.
 - **A stage out of focus behind a sheet.** `soften` in `src/scenes/shell-layout.ts` gives the stage and the readouts `blurRadius: 5` while a sheet is open and takes it away when it closes; `lacquer` in the same file holds the colours of buttons, switches and panels.
 - **Boards and bars.** `board` in `chrome.ts` draws a lacquered board with a gradient, `gauge` uncovers a bar with `mask` so that its round ends keep their shape, and `notice` is a short message as wide as its words that leaves by itself. A readout that changes says `retainLastText: true` and never blinks between two numbers.
-- **Spend filters with care.** A native app draws at most 8 nodes with a filter a frame, a web page 32. This game uses 2, and 4 while a boss is on. Put a filter on a layer rather than on each puppet, and keep the picture sound without it.
+- **Spend filters with care.** A native app draws at most 8 nodes with a filter a frame, a web page 32. This game uses 2 most of the time, 4 while a boss enters or a special move plays, and never more than 5. Put a filter on a layer rather than on each puppet, and keep the picture sound without it.
 
 ## Architecture map
 
@@ -119,7 +120,7 @@ Every item below can be carried into a game of your own. Change a value in it an
 | `src/scenes/scene-cards.ts` | `sceneCards`: the cards of the playbill and their scrolling list |
 | `src/scenes/seals.ts` | `sealRow` (star seals, stamped one by one on the results) |
 | `src/scenes/paper-glyph.ts` | `paperGlyph`: one cell of `ui-actions`, `ui-marks` or `missiles` |
-| `src/scenes/curtain-art.ts` | `prepareCurtain`, `curtainPrint` (the decoded print drawn until its slot attaches), `hangPrint` (hangs a large picture), `printUrl`, `puppetTextureUrl` |
+| `src/scenes/curtain-art.ts` | `prepareCurtain`, `changeSet` (takes down the last scenery), `curtainPrint` (the decoded print drawn until its slot attaches), `hangPrint` (hangs a large picture), `smallPrint` (a small one for the playbill), `preparedPrint`, `printUrl`, `puppetTextureUrl` |
 | `src/scenes/shell-layout.ts` | `fitShellControls`, `fitShellSheet`: Wing's pause, settings and credits sheets sized to the theme on lacquered boards, with the stage behind them out of focus |
 
 `game.mjs` only imports `src/main.ts`. `tools/render-score.mjs` writes the seven score WAVs in `assets/` from the `music` rows, `tools/render-calls.mjs` writes the twelve offline voice takes from the `voices` rows, and `tools/verify-release.mjs` is a release check that nothing else calls (see *Quality it meets*). `types/` holds the engine's declarations that `tsconfig.json` maps the imports to, and `store/` the store banner and the three store screenshots, which `release.json` names and the game never loads. Below, modules are named by path from `src/`.
@@ -472,6 +473,9 @@ Every moment carries `level` (the scene's number), `levelId`, `hero`, `seconds` 
 | `game.browser.loadTexture`, `Bitmap`, `beginBitmapFill`, `game.scope.use` | pictures decoded before a scene shows and shared as leases, atlas cells, printed fallbacks, cleanup | `scenes/curtain-art.ts`, `scenes/paper-glyph.ts`, `scenes/puppet-rig.ts`, `scenes/stage-world.ts`, `scenes/lamp.ts`, `scenes/city.ts` |
 | `game.reducedMotion` | calm play | scenes |
 | `game.sprite`, `text`, Graphics | drawing | scenes |
+| `createSkinUi`, `textRuns` | the scrolling list of the playbill, passages that break into lines, figures of another colour in a sentence, plates as wide as their words | `scenes/paper-ui.ts`, `scenes/scene-cards.ts`, `scenes/chrome.ts` |
+| `copyImageData2DPixels`, `game.browser.textureFromPixels` | small copies of the scenery for the cards of the playbill | `scenes/curtain-art.ts` |
+| `game.safe`, `game.screen` | readouts and keys at the edges clear of a notch and the bar at the foot, backgrounds that fill the screen | `scenes/screen-fit.ts`, `house` and `band` in `scenes/chrome.ts` |
 
 ## How it was made
 

@@ -12,10 +12,11 @@ import { morningCity } from './city.ts';
 import { paperGlyph } from './paper-glyph.ts';
 import { music } from '../audio.ts';
 import { bindCredits } from '../credits.ts';
-import { prepareCurtain } from './curtain-art.ts';
+import { changeSet, smallPrint } from './curtain-art.ts';
 import { currentLevel, restore, selectHero, snapshot, startRun, state } from '../state.ts';
 import { band, board, box, button, cream, gold, ink, label, lampLight, line, mark, notice, page, passage, puppet, rim, sidebar, stage,
   theme, told, troupeName, wine } from './chrome.ts';
+import { paperUi } from './paper-ui.ts';
 import { sceneCards } from './scene-cards.ts';
 import { onScreen, safeEdges } from './screen-fit.ts';
 export { theme } from './chrome.ts';
@@ -86,7 +87,7 @@ export function setupPause(w: WingContext, game: PlayGame) {
 
 function openCurtain(game: PlayGame, w: WingContext) {
   const place=currentLevel().place;
-  go(w,'level',prepareCurtain(game,w,place==='place-drying'?'stage-back':place));
+  go(w,'level',changeSet(game,w,place==='place-drying'?'stage-back':place));
 }
 
 function resume(game: PlayGame, w: WingContext) {
@@ -119,7 +120,7 @@ function advanceResult(game: PlayGame,w: WingContext) {
   if (state.outcome === 'lost') { openRun(game,w, state.heroId, state.levelId); return; }
   const next = nextLevel();
   if (next) { mapChoice = next.id; go(w, 'map'); }
-  else go(w, 'end',prepareCurtain(game,w,'ending-city'));
+  else go(w, 'end',changeSet(game,w,'ending-city'));
 }
 const cancel = (g: PlayGame) => g.keys.pressed('escape', 'backspace', 'pad:b');
 const horizontal = (g: PlayGame) => +g.keys.pressed('right', 'd', 'pad:right') - +g.keys.pressed('left', 'a', 'pad:left');
@@ -416,7 +417,7 @@ function mapScreen(game: PlayGame, w: WingContext) {
   select(Math.max(0, bill.findIndex(row => row.id === initial)), 0);
   button(game, w, w.text('talents'), 617, y, 138, actions[1]);
   button(game, w, w.text('back'), 151, y, 154, actions[2]);
-  const revisit=()=>go(w,'end');
+  const revisit=()=>go(w,'end',changeSet(game,w,'ending-city'));
   if(canRevisit) button(game,w,w.text('end'),149,58,176,revisit);
   const strip = actionStrip(game, [
     ...(canRevisit ? [{x:149,y:58,width:176,run:revisit}] : []),
@@ -536,9 +537,8 @@ function resultScreen(game: PlayGame, w: WingContext) {
     { title: 'wicksLabel', value: String(wicks), aim: ' / ' + target.wicks,
       met: wicks >= target.wicks, deficit: w.text('nextWicks', { n: target.wicks - wicks }) }
   ];
-  const locationPrint = w.slot2d('place-' + level.place.slice(6), { layer: page(game), x: 403, y: 135, width: 177, height: 70,
-    role: 'decoration', fallbackDraw() {} });
-  locationPrint.alpha = .18;
+  const locationPrint = paperUi(game, w).picture({ in: page(game), x: 315, y: 100, width: 177, height: 70, alpha: .18 });
+  void smallPrint(game, w, level.place).then(art => { if (!locationPrint.isDisposed) locationPrint.set({ picture: art }); });
   const cameo = puppet(game, w, h.slot, 349, 128, 64, 82, localized(w, h));
   w.act(cameo.actor, won ? 'cheer' : 'hit');
   label(game, localized(w, level), 401, 114, 26, ink, 'left', true);
