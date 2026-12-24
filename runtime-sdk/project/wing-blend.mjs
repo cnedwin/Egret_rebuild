@@ -10,7 +10,7 @@
 import {isImageData2D} from '@egret/engine';
 import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
 import {ADDS, finer, toCode, toLight, wingGlow} from './wing-glow.mjs';
-import {colourOf, groundsOf, outlineOf} from './wing-ground.mjs';
+import {colourOf, groundsOf, outlineOf, shownBy} from './wing-ground.mjs';
 import {BYTES, cornersOf, sizeOf} from './wing-packet.mjs';
 
 /** The opacity in linear light of a colour whose three codes have this mean. A bright one has mostly dark `under` it. */
@@ -125,6 +125,8 @@ const runsOf = once(({lightColors:colors, darkColors, indices}) => {
   }
   return runs;
 });
+/** Tells that a mesh is half there at some of its corners. */
+const isFaded = once(({lightColors}) => lightColors.some((value, i) => i % 4 === 3 && value > 0 && value < 1));
 const codesAt = (colors, at) => [0, 1, 2].map(channel => toCode(colors[at + channel]));
 const COLOURS = 4;
 /**
@@ -249,6 +251,8 @@ export function wingBlend(hasTints) {
   // The shapes of several colours that stay as they are over one ground, and the small draws that stay, with the ground of
   // each and the frame that looks at it next.
   const settled = new WeakMap(), small = new WeakMap();
+  // The meshes of pictures that are half there at their corners, each as it was made last.
+  const faded = new WeakMap();
   let last, result, halves, lastPages, givenPages, lastWhole, parted, held = 0, refused, serial = 0, turn = 0;
   /** A command with the look that `lookOf` gives it over a ground, made anew only for another mesh or ground. */
   function again(command, mesh, ground, lookOf, fillOf) {
@@ -269,6 +273,15 @@ export function wingBlend(hasTints) {
     if (kept === undefined || kept.opacity !== opacity || kept.under.some((code, i) => Math.abs(code - ground.codes[i]) > STEP))
       settled.set(shape, kept = {opacity, under:ground.codes, frame, mesh:undefined});
     if (kept.frame !== frame) kept.mesh ??= shapeOver(shape, opacity, kept.under);
+    return kept.mesh;
+  }
+  /** A mesh of a picture of this mean code with the opacities of its corners for linear light, and that of its draw in them. */
+  function fade(shape, opacity, mean, under) {
+    let kept = faded.get(shape);
+    if (kept === undefined || kept.opacity !== opacity || kept.mean !== mean || (kept.under === undefined) !== (under === undefined) || Math.abs(kept.under - under) > STEP) {
+      const lightColors = shape.lightColors.map((value, i) => i % 4 === 3 ? opacityInLight(mean, opacity * value, under) : value);
+      faded.set(shape, kept = {opacity, mean, under, mesh:{...shape, lightColors}});
+    }
     return kept.mesh;
   }
   /** What the draws of the fills of a shape are made from, and the bytes that they take more than the shape. */
@@ -367,7 +380,7 @@ export function wingBlend(hasTints) {
     }
     if (kind === 'rect') return opacity * fillAlpha > 0 && opacity * fillAlpha < 1 ? command : undefined;
     const {source, builtin} = frame.pages[frame.regions[regionIndex].pageIndex], place = {kind:'rect', matrix, clips, rect};
-    if (builtin !== 'solid-white') return opacity < 1 && isImageData2D(source) ? place : undefined;
+    if (builtin !== 'solid-white') return (opacity < 1 || kind === 'mesh' && isFaded(frame.geometries[geometryIndex])) && isImageData2D(source) ? place : undefined;
     const shape = frame.geometries[geometryIndex], {mesh, most} = lit(shape);
     return most > 0 && (opacity * most < 1 || mesh !== shape) ? place : undefined;
   }
@@ -406,6 +419,11 @@ export function wingBlend(hasTints) {
             under => ({opacity:Math.min(1, opacityInLight(main, opacity * most, under && meanOf(under)) / opacityInLight(main, most))}),
             (made, under, isEven) => isGradient ? undefined :
               partsFill(fillsOf(shape)?.map(part => ({...part, opacity:opacity * part.opacity})), under, isEven, shape));
+        } else if (kind === 'mesh' && isFaded(frame.geometries[geometryIndex]) && isImageData2D(source)) {
+          const shape = frame.geometries[geometryIndex], {light} = frame.materials[materialIndex];
+          const mean = meanOf(colourOf(source, shownBy(shape, packed))) * toCode(meanOf(light.slice(0, 3)));
+          if (geometries === frame.geometries) geometries = [...geometries];
+          next = {...command, opacity:1, geometryIndex:geometries.push(fade(shape, opacity, mean, ground && meanOf(ground.codes))) - 1};
         } else if (opacity < 1 && isImageData2D(source)) {
           const material = frame.materials[materialIndex], codes = colourOf(source, packed);
           next = again(command, source, ground, under => ({opacity:opacityInLight(

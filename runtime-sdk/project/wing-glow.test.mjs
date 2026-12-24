@@ -40,7 +40,7 @@ function shown(frame) {
   let light = [0,0,0];
   for (const {kind,opacity,materialIndex,regionIndex,geometryIndex,fillColor,fillAlpha} of frame.commands) {
     if (kind==='barrier') continue;
-    const {blend,light:tint} = frame.materials[materialIndex];
+    const {blend,light:tint,dark} = frame.materials[materialIndex];
     let color = [...codes(fillColor ?? 0).map(toLight),fillAlpha];
     if (kind!=='rect') {
       const {pageIndex,packed} = frame.regions[regionIndex], {source,builtin} = frame.pages[pageIndex];
@@ -48,11 +48,12 @@ function shown(frame) {
       color = dots.map((value,i)=>i===3 ? value/255 : toLight(value/255));
     }
     if (kind==='mesh') {
-      const {lightColors,vertexCount} = frame.geometries[geometryIndex], corners = Array.from({length:vertexCount},(_,i)=>[...lightColors.slice(4*i,4*i+4)]);
+      const {lightColors,darkColors=[],vertexCount} = frame.geometries[geometryIndex];
+      const corners = Array.from({length:vertexCount},(_,i)=>[...lightColors.slice(4*i,4*i+4),...darkColors.slice(3*i,3*i+3)]);
       const most = corners.sort((a,b)=>(b[0]+b[1]+b[2])*b[3]-(a[0]+a[1]+a[2])*a[3])[0];
-      color = color.map((value,i)=>value*most[i]);
+      color = color.map((value,i)=>value*most[i]+(i<3 ? (1-value)*(most[4+i] ?? 0) : 0));
     }
-    const alpha = color[3]*opacity*tint[3], source = color.slice(0,3).map((value,i)=>value*tint[i]*alpha);
+    const alpha = color[3]*opacity*tint[3], source = color.slice(0,3).map((value,i)=>(value*tint[i]+(1-value)*dark[i])*alpha);
     light = light.map((under,i)=>blend==='normal' ? source[i]+under*(1-alpha) : blend==='screen' ? source[i]+under*(1-source[i]) : source[i]+under);
   }
   return light.map(value=>255*toCode(Math.min(1,value)));
@@ -135,6 +136,28 @@ test('a shape that adds light does too, of one colour or of many',async()=>{
       const off = apart(shown(view.frame()),page);
       assert.ok(off<=6,color.toString(16)+' '+off);
     }
+  }
+});
+
+test('a picture that adds light in two tints keeps its soft edge, and one of a single colour has that colour',async()=>{
+  const flash = [.45,.23,.05].map(toLight), dot = [255,226,60], opacity = .9;
+  for (const color of [0x182848,0x5a5078,0x90d0e8]) for (const alpha of [0,40,150,255]) for (const light of [[1,1,1],flash]) for (const isMesh of [true,false]) {
+    await using view = await open(async scene=>{
+      ground(scene,color);
+      const {egret,stage} = scene, texture = await scene.game.browser.loadTexture('assets/a.png'), look = {blend:'add-accumulate',filter:'nearest'};
+      const corners = (colour,count)=>Float32Array.from({length:4*count},(_,i)=>[...colour,opacity][i%count]);
+      if (isMesh) stage.addChild(new egret.Mesh2D(texture,egret.createSharedGeometry2D({positions:Float32Array.of(0,0,320,0,320,200,0,200),
+        uvs:Float32Array.of(0,0,1,0,1,1,0,1),indices:Uint16Array.of(0,1,2,2,3,0),lightColors:corners(light,4),darkColors:corners(flash,3)})))
+        .sharedMaterial = egret.createSharedMaterial2D(look);
+      else Object.assign(stage.addChild(new egret.Bitmap(texture)),{scaleX:80,scaleY:50,alpha:opacity,
+        sharedMaterial:egret.createSharedMaterial2D({...look,light:[...light,1],dark:flash})});
+    },{images:{glow:picture(4,4,()=>[...dot,alpha])}});
+    const page = codes(color).map((under,i)=>{
+      const own = toLight(dot[i]/255);
+      return 255*Math.min(1,under+toCode(own*light[i]+(1-own)*flash[i])*alpha/255*opacity);
+    });
+    const off = apart(shown(view.frame()),page);
+    assert.ok(off<=10,[color.toString(16),alpha,light[0],isMesh,off].join());
   }
 });
 
