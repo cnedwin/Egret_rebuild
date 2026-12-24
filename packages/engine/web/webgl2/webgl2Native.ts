@@ -620,12 +620,17 @@ export class GLNativeSession {
       throw glFailure('WEBGL2_CONTEXT_LIMIT');
     gl.uniformBlockBinding(program, index, binding);
   }
-  public workingAttachment(color: WebGLTexture, depth: WebGLRenderbuffer | null): void {
+  /**
+   * Qualifies the bound working framebuffer, once for each target of this generation. With `ask` false a target that
+   * is already qualified is not followed by an error query: each query waits for the GPU process, over a millisecond on
+   * some phones, and GL keeps an error until it is asked for. The caller then has to ask before the canvas is drawn.
+   */
+  public workingAttachment(color: WebGLTexture, depth: WebGLRenderbuffer | null, ask = true): void {
     // The host owns level-zero immutable color storage and allocates depth once per owner.
     // Weak keys keep the proof in this generation without retaining released targets.
     if (depth === null) {
       if (this.qualifiedColorTargets.has(color)) {
-        this.check();
+        if (ask) this.check();
         return;
       }
       this.attachment(true);
@@ -634,7 +639,7 @@ export class GLNativeSession {
     }
     let qualified = this.qualifiedDepthTargets.get(color);
     if (qualified?.has(depth)) {
-      this.check();
+      if (ask) this.check();
       return;
     }
     this.attachment(true);
