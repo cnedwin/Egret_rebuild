@@ -9,8 +9,8 @@ import {outlineOf} from './wing-ground.mjs';
 
 // The side of a page of shapes, and how many pages there are at most: 16 MiB.
 const EDGE = 1024, PAGES = 4;
-// What a picture takes of the packet besides what every mesh does, what each other part of it takes where it is larger
-// than a page, and what a shape has to spare for it at least.
+// What a picture takes of the packet besides what every mesh does, what each other part of it takes where it is wider or
+// higher than a page, and what a shape has to spare for it at least.
 const PICTURE = 16, PART = 96, LEAST = 64;
 // Panels grow to their size when they open, and most games draw their shapes for that size. A shape that is painted on
 // the way there is painted for it.
@@ -101,7 +101,7 @@ function lookOf({x, y, width, height}, across, down, right, under) {
   return {across, down, left:left - right, top:top - under, width:Math.ceil((x + width) * across + right) + 1 - left,
     height:Math.ceil((y + height) * down + under) + 1 - top};
 }
-/** The parts of such a look, which lie beside each other and are no larger than a page. Most looks are one. */
+/** The parts of such a look, which lie beside each other, each no wider and no higher than a page. Most looks are one. */
 function partsOf({left, top, width, height}) {
   const parts = [];
   for (let y = 0; y < height; y += EDGE) for (let x = 0; x < width; x += EDGE)
@@ -196,7 +196,8 @@ export function wingBakes({publish, hasRoom, density}) {
       const isGrowing = isMoving && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
       const look = isGrowing ? lookOf(outlineOf(mesh), density, density, 0, 0) : lookOf(outlineOf(mesh), across, down, right, under);
       const {width, height} = look, spared = most - PART * uses * (Math.ceil(width / EDGE) * Math.ceil(height / EDGE) - 1);
-      if (spared < LEAST || width * height > PAGES * EDGE * EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
+      // One that covers more than a page would leave no room to the others, which spare more for their size.
+      if (spared < LEAST || width * height > EDGE * EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
       const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
         Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
       list.push({mesh, about, look, spared, isWrong, dots:width * height});
