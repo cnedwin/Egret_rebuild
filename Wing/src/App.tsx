@@ -65,6 +65,8 @@ import { NewGameWindow } from './creation/NewGameWindow';
 import { PictureButton } from './creation/Pictures';
 import { RoadmapEditor, type RoadmapChange, type RoadmapMilestone } from './creation/RoadmapEditor';
 import { useNewGame } from './creation/useNewGame';
+import { ShaderStudio } from './shader/ShaderStudio';
+import { t as shaderText } from './shader/text';
 import {
   plainText,
   newBuildId,
@@ -118,7 +120,7 @@ export default function App() {
   const [mcpEndpoint, setMcpEndpoint] = useState<string>('');
 
   const [uiMode, setUiMode] = useState<WingMode>('simple');
-  const [retroTab, setRetroTab] = useState<'layout' | 'rig' | 'source'>('layout');
+  const [retroTab, setRetroTab] = useState<'layout' | 'rig' | 'source' | 'shader'>('layout');
   const [retroFile, setRetroFile] = useState<{ project: string; path: string } | null>(null);
   const [retroSlot, setRetroSlot] = useState<{ project: string; slot: string; brief?: string } | null>(null);
   const [retroStatus, setRetroStatus] = useState({ dirty: false, busy: false });
@@ -245,7 +247,7 @@ export default function App() {
   const [stageError, setStageError] = useState<string>('');
 
   // Right Dock state
-  const [dockTab, setDockTab] = useState<'chat' | 'health' | 'tuning' | 'memory' | 'assets'>('chat');
+  const [dockTab, setDockTab] = useState<'chat' | 'health' | 'tuning' | 'memory' | 'assets' | 'shader'>('chat');
   const editorKey = bundle?.project?.id === activeId ? bundle.project.projectKey : undefined;
   const composer = useComposer(editorKey);
   const { chatText, setChatText, chatAttachments, setChatAttachments } = composer;
@@ -2675,6 +2677,18 @@ export default function App() {
 
   // Serialize stage gestures against the last acknowledged document. A later drag
   // must not win by silently replacing another editor's newer layout.
+  /** An editor beside the chat saved its own files: follow the copy it may have made, or take over what changed. */
+  function editorSaved(result: any) {
+    if (activeIdRef.current !== activeId) return;
+    if (result.filePath) setRetroFile({ project: result.projectId, path: result.filePath });
+    if (result.slotId) setRetroSlot({ project: result.projectId, slot: result.slotId });
+    if (!syncAutoFork(result)) {
+      if (result.bundle) setBundle(result.bundle);
+      else if (result.layout) setBundle((old: any) => ({ ...old, layout: result.layout }));
+      else void loadProject(result.projectId);
+      notify('已保存到当前项目');
+    }
+  }
   async function persistStageLayout(layout: any, reset = false) {
     const loaded = openBundle.current;
     if (loaded?.project?.id !== activeId || activeIdRef.current !== activeId) return;
@@ -3850,17 +3864,7 @@ export default function App() {
                   setDockTab('chat');
                   changeMode('pro');
                 }}
-                onSaved={result => {
-                  if (activeIdRef.current !== activeId) return;
-                  if (result.filePath) setRetroFile({ project: result.projectId, path: result.filePath });
-                  if (result.slotId) setRetroSlot({ project: result.projectId, slot: result.slotId });
-                  if (!syncAutoFork(result)) {
-                    if (result.bundle) setBundle(result.bundle);
-                    else if (result.layout) setBundle((old: any) => ({ ...old, layout: result.layout }));
-                    else void loadProject(result.projectId);
-                    notify('已保存到当前项目');
-                  }
-                }}
+                onSaved={editorSaved}
               />
             </EditorForVersion.Provider>
           ) : (
@@ -4702,6 +4706,7 @@ export default function App() {
                 ['health', '体检'],
                 ['tuning', '手感与配表'],
                 ['assets', '美术与音效'],
+                ['shader', shaderText('effects')],
                 ...(uiMode === 'pro' ? [['memory', '记忆与设定']] : [])
               ] as [typeof dockTab, string][]
             ).map(([key, label]) => (
@@ -5517,6 +5522,27 @@ export default function App() {
                 </div>
               </div>
             </div>
+          )}
+
+          {dockTab === 'shader' && bundle?.project?.id === activeId && previewOrigin && (
+            <ShaderStudio
+              key={editorKey}
+              mode={uiMode === 'pro' ? 'pro' : 'simple'}
+              project={bundle.project}
+              files={bundle.sourceFiles ?? []}
+              layout={bundle.layout}
+              slots={bundle.slots ?? []}
+              frame={mainIframeRef}
+              origin={previewOrigin}
+              entity={selectedEntity}
+              busy={projectBusy}
+              onSaved={editorSaved}
+              onReload={() => setStageReloadToken(token => token + 1)}
+              onAsk={request => {
+                setDockTab('chat');
+                void handleSendIterate(request);
+              }}
+            />
           )}
 
           {/* TAB 4: BYOK Asset Slots, Spine 4.x Pipeline & PNG Atlas Baker */}
