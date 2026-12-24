@@ -702,11 +702,15 @@ export async function createWingPorts(
     // A page that asks here whether it is on a phone, or on which, looks for these words.
     userAgent: `EgretPlayer (${desk ? 'Desktop' : [host?.platform, 'Mobile'].filter(Boolean).join('; ')})`,
     get language() {
+      return navigator.languages[0];
+    },
+    get languages() {
+      if (host?.languages?.length > 0) return host.languages;
       try {
-        return Intl.DateTimeFormat().resolvedOptions().locale || 'en';
+        return [Intl.DateTimeFormat().resolvedOptions().locale || 'en'];
       } catch {
-        // A script engine without the languages of the world.
-        return 'en';
+        // A script engine without the languages of the world, in a host that does not tell those of its system.
+        return ['en'];
       }
     },
     onLine: services.network !== undefined,

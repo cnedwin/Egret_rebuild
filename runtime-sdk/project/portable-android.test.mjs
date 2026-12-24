@@ -50,6 +50,18 @@ test('a player offers the senses of the phone that it names, and an older player
   }
 });
 
+test('a player tells the languages of its system as a page does, and an older player none',async()=>{
+  for(const [tags,expected] of [[undefined,undefined],['zh-Hans-CN,en-US,zh-CN',['zh-CN','en-US']],['zh-Hant-TW',['zh-TW']],
+    ['sr-Latn-RS,fr',['sr-RS','fr']],['',[]]]){
+    let told;
+    const player=createAndroidPortableProject({width:8,height:8,openGame(host){told=host.languages;
+      return {width:8,height:8,pages:[],capture(){},close(){}};}},{page(){},releasePage(){},...(tags!==undefined&&{languages:()=>tags})});
+    await player.start();
+    assert.deepEqual(told,expected);
+    await player.close();
+  }
+});
+
 test('the same portable Egret game publishes one fixed Android atlas and emits the shared EGR2 bytes', async () => {
   const reference = await createScene();
   const uploads = [], releases = [];

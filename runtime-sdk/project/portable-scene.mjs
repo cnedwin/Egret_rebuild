@@ -20,6 +20,9 @@ const voiceServices=['audioVoice','audioVoiceBegin','audioVoiceGain','audioVoice
 /** Whether a player has voices of version 1: a speed, a place to start from, and sounds that the game makes itself. */
 const hasAudioVoices=bridge=>bridge.audioVoiceVersion?.()===1&&voiceServices.every(key=>typeof bridge[key]==='function');
 
+/** The languages of the system as a page tells them: the language and the country of each, the preferred one first. */
+const pageLanguages=tags=>Object.freeze([...new Set(String(tags).split(',').filter(Boolean).map(tag=>tag.replace(/^([a-z]{2,3})-[A-Z][a-z]{3}(?=-)/,'$1')))]);
+
 // Native hosts consume an entire ArrayBuffer. Do not expose other packets or
 // image data from the same backing store when the game returns a subarray.
 function bridgeBuffer(bytes) {
@@ -131,6 +134,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const {host: services, hostResult, callLayer} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
     assets, signal:lifetime.signal, host:services, platform,
+    ...(typeof bridge.languages==='function' && {languages:pageLanguages(bridge.languages())}),
     ...(fitAnisotropy && {worldAdaptiveAnisotropy:true}),
     ...(platform==='iOS' && typeof bridge.uploadMaterial==='function' && {worldMaterialCache:true}),
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[

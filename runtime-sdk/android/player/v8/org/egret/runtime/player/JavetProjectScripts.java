@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.LocaleList;
 import com.caoccao.javet.annotations.V8Function;
 import com.caoccao.javet.enums.JSRuntimeType;
 import com.caoccao.javet.enums.JavetPromiseRejectEvent;
@@ -422,6 +423,7 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public int textEditorPasswordVersion(){return 1;}
         @V8Function public int textEditorValueVersion(){return 1;}
         @V8Function public String senses() { return owner.senses.names; }
+        @V8Function public String languages() { return LocaleList.getDefault().toLanguageTags(); }
         @V8Function public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @V8Function public String hostTake(int id) { return owner.hostServices.take(id); }
         @V8Function public String saveRead(String key) { return readSave(key); }
