@@ -7,11 +7,14 @@ import type { SharedRenderFrame2D } from '@egret/engine';
 
 /** What the last frame drawn held of a frame's images, against what one frame may hold. */
 export interface BrowserGameFrameUsage {
-  /** Different images (pages) the frame drew from. A frame holds at most 64. */
+  /** Different images (pages) the frame drew from: at most one for each of its regions. */
   readonly pages: number;
   /** Different rectangles of those images. A frame holds at most 4,096. */
   readonly regions: number;
-  /** Bytes of those images. A frame holds at most 64 MiB. */
+  /**
+   * Bytes of those images, whether or not this frame uploaded any of them. A frame of more than 1 GiB is refused; how
+   * much a device holds is less, and a page it has no room for is drawn at half its size or left out.
+   */
   readonly imageBytes: number;
   readonly limits: { readonly pages: number; readonly regions: number; readonly imageBytes: number };
   /**
@@ -97,6 +100,16 @@ export function heldTooMuch(cause: unknown): FrameBudgetCode | undefined {
   }
 }
 
+/**
+ * Whether a frame was not drawn because the Host holds as much as it takes until earlier frames finish, or because the
+ * device had no memory for it, after which the Host lets textures go. The next frame may be drawn as it is.
+ */
+export function waitsForRoom(cause: unknown): boolean {
+  if (!(cause instanceof EgretError)) return false;
+  if (cause.code === 'FRAME_RENDER_FAILED') return waitsForRoom(cause.cause);
+  return /_(?:BACKPRESSURE|OUT_OF_MEMORY)$/.test(cause.code);
+}
+
 /** What a game's frames held, kept as each frame is drawn or refused. */
 export interface GameFrameUsage {
   /** What the last frame drawn held, and the frames not drawn since the game began. */
@@ -109,9 +122,9 @@ export interface GameFrameUsage {
 
 /** The usage of a game's frames, telling its warnings to `warn`. */
 export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void): GameFrameUsage {
-  const FRAME_PAGES = 64,
+  const FRAME_PAGES = 4096,
     FRAME_REGIONS = 4096,
-    FRAME_IMAGE_BYTES = 67108864;
+    FRAME_IMAGE_BYTES = 1073741824;
   let usage: BrowserGameFrameUsage = Object.freeze({
     pages: 0,
     regions: 0,
@@ -154,7 +167,9 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
           usage.regions +
           ' of ' +
           FRAME_REGIONS +
-          ' regions. Labels of createAtlasLabel share images.',
+          ' regions, ' +
+          Math.ceil(usage.imageBytes / 1048576) +
+          ' of 1024 MiB. Labels of createAtlasLabel share images.',
         usage
       });
     } else if (nearLimit && share < 0.7) nearLimit = false;
@@ -171,7 +186,7 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
         message:
           'A frame held more ' +
           (code === 'FRAME_IMAGE_BUDGET'
-            ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 64 MiB)'
+            ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 1 GiB)'
             : code === 'FRAME_EFFECT_BUDGET'
               ? 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)'
               : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
