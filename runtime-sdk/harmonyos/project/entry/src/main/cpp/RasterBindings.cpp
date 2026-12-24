@@ -8,6 +8,7 @@
 #include <native_drawing/drawing_font_collection.h>
 #include <native_drawing/drawing_pen.h>
 #include <native_drawing/drawing_text_typography.h>
+#include <unicode/ubrk.h>
 #include <dlfcn.h>
 #include <algorithm>
 #include <cmath>
@@ -253,13 +254,31 @@ Paragraph Layout(const TextRun& run, OH_Drawing_FontCollection* fonts, bool stro
     return result;
 }
 
+bool EndsWithSpace(const std::string& text) {
+    const auto size = text.size();
+    if (!size) return false;
+    if (text.back() == ' ' || text.back() == '\t') return true;
+    // The spaces of a typographer, U+2000 to U+200A, and the one as wide as a Chinese character, U+3000.
+    return size >= 3 && (!text.compare(size - 3, 3, "\xe3\x80\x80") ||
+        (!text.compare(size - 3, 2, "\xe2\x80") && uint8_t(text.back()) <= 0x8a));
+}
+// A line is as wide as what it shows, without the spaces at its end. The run after it starts behind them.
+double Advance(OH_Drawing_Typography* paragraph, const TextRun& run, OH_Drawing_FontCollection* fonts) {
+    if (!EndsWithSpace(run.text)) return OH_Drawing_TypographyGetLineWidth(paragraph, 0);
+    TextRun closed = run, mark = run;
+    closed.text += '.';
+    mark.text = ".";
+    const auto whole = Layout(closed, fonts), stop = Layout(mark, fonts);
+    return std::max(0., OH_Drawing_TypographyGetLineWidth(whole.get(), 0) - OH_Drawing_TypographyGetLineWidth(stop.get(), 0));
+}
+
 struct Metrics { double advance, ascent, descent, baseline; };
-Metrics Measure(OH_Drawing_Typography* paragraph, const TextRun& run) {
+Metrics Measure(OH_Drawing_Typography* paragraph, const TextRun& run, OH_Drawing_FontCollection* fonts) {
     if (run.text.empty()) return {0, 0, 0, 0};
     OH_Drawing_LineMetrics line{};
     if (!OH_Drawing_TypographyGetLineMetricsAt(paragraph, 0, &line))
         throw std::runtime_error("Cannot measure Harmony text line");
-    const Metrics value{OH_Drawing_TypographyGetLineWidth(paragraph, 0), line.ascender, line.descender,
+    const Metrics value{Advance(paragraph, run, fonts), line.ascender, line.descender,
                         OH_Drawing_TypographyGetAlphabeticBaseline(paragraph)};
     if (!std::isfinite(value.advance) || !std::isfinite(value.ascent) || !std::isfinite(value.descent) ||
         !std::isfinite(value.baseline) || value.advance < 0 || value.ascent < 0 || value.descent < 0)
@@ -306,7 +325,7 @@ RasterImage Draw(uint32_t width, uint32_t height, const std::vector<TextRun>& ru
     for (const auto& run : runs) {
         if (run.text.empty() || !run.maxWidth) continue;
         auto paragraph = Layout(run, fonts);
-        const auto metrics = Measure(paragraph.get(), run);
+        const auto metrics = Measure(paragraph.get(), run, fonts);
         if (!metrics.advance) continue;
         const double scale = std::min(1., run.maxWidth / metrics.advance);
         const double top = run.y + metrics.ascent - metrics.baseline;
@@ -376,7 +395,55 @@ JSVM_Value Ink(JSVM_Env env, OH_Drawing_Typography* paragraph, const Metrics& me
     return object;
 }
 
-enum class Action { DecodeImage, MeasureText, MeasureInk, DrawText };
+// The characters that a reader sees, by the Unicode data of the system. A JSVM may come without any of its own.
+struct CharacterBreaks {
+    decltype(&ubrk_open) open = nullptr;
+    decltype(&ubrk_next) next = nullptr;
+    decltype(&ubrk_close) close = nullptr;
+};
+const CharacterBreaks& SystemBreaks() {
+    // Looked up as it runs, so that a system without the library still opens every game.
+    static const CharacterBreaks breaks = [] {
+        CharacterBreaks found;
+        if (void* library = dlopen("libicu.so", RTLD_NOW)) {
+            found.open = reinterpret_cast<decltype(found.open)>(dlsym(library, "ubrk_open"));
+            found.next = reinterpret_cast<decltype(found.next)>(dlsym(library, "ubrk_next"));
+            found.close = reinterpret_cast<decltype(found.close)>(dlsym(library, "ubrk_close"));
+        }
+        return found;
+    }();
+    return breaks;
+}
+/** Where each character ends, in units of UTF-16 as a script counts them. */
+std::vector<uint32_t> CharacterEnds(const std::u16string& text) {
+    const auto& breaks = SystemBreaks();
+    if (!breaks.open || !breaks.next || !breaks.close) throw std::runtime_error("No Unicode data on this system");
+    UErrorCode status = U_ZERO_ERROR;
+    std::unique_ptr<UBreakIterator, decltype(breaks.close)> characters(
+        breaks.open(UBRK_CHARACTER, "", text.data(), int32_t(text.size()), &status), breaks.close);
+    if (U_FAILURE(status) || !characters) throw std::runtime_error("Cannot find the characters of a Harmony text");
+    std::vector<uint32_t> ends;
+    for (int32_t end = breaks.next(characters.get()); end != UBRK_DONE; end = breaks.next(characters.get()))
+        ends.push_back(uint32_t(end));
+    return ends;
+}
+bool FindsCharacters() noexcept {
+    try { return CharacterEnds(u"e\u0301\u4e2d") == std::vector<uint32_t>{2, 3}; }
+    catch (...) { return false; }
+}
+std::u16string Text16(JSVM_Env env, JSVM_Value value) {
+    size_t length = 0;
+    Check(OH_JSVM_GetValueStringUtf16(env, value, nullptr, 0, &length));
+    if (length > 8192) throw std::runtime_error("Harmony text exceeds its limit of characters");
+    std::u16string result(length + 1, u'\0');
+    size_t copied = 0;
+    Check(OH_JSVM_GetValueStringUtf16(env, value, result.data(), result.size(), &copied));
+    if (copied != length) throw std::runtime_error("Incomplete Harmony text");
+    result.resize(length);
+    return result;
+}
+
+enum class Action { DecodeImage, MeasureText, MeasureInk, DrawText, Graphemes };
 template <Action action>
 JSVM_Value JSVM_CDECL RasterCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
     try {
@@ -389,6 +456,16 @@ JSVM_Value JSVM_CDECL RasterCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept 
             size_t length = 0;
             Check(OH_JSVM_GetArraybufferInfo(env, args[0], &bytes, &length));
             return ToJsImage(env, Decode(static_cast<uint8_t*>(bytes), length));
+        } else if constexpr (action == Action::Graphemes) {
+            const auto ends = CharacterEnds(Text16(env, args[0]));
+            JSVM_Value result;
+            Check(OH_JSVM_CreateArrayWithLength(env, ends.size(), &result));
+            for (size_t i = 0; i < ends.size(); ++i) {
+                JSVM_Value end;
+                Check(OH_JSVM_CreateUint32(env, ends[i], &end));
+                Check(OH_JSVM_SetElement(env, result, uint32_t(i), end));
+            }
+            return result;
         } else {
             // Reset is available from API 18; keep the API 12 loader contract.
             using ResetDrawingError = void (*)();
@@ -407,7 +484,7 @@ JSVM_Value JSVM_CDECL RasterCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept 
                 Check(OH_JSVM_CreateArrayWithLength(env, runs.size(), &result));
                 for (size_t i = 0; i < runs.size(); ++i) {
                     auto paragraph = Layout(runs[i], fonts.get());
-                    const auto metric = Measure(paragraph.get(), runs[i]);
+                    const auto metric = Measure(paragraph.get(), runs[i], fonts.get());
                     JSVM_Value value;
                     if constexpr (action == Action::MeasureText)
                         Check(OH_JSVM_CreateDouble(env, metric.advance, &value));
@@ -428,10 +505,13 @@ void RasterBindings::Install(JSVM_Env env) {
     callbacks_[1] = {RasterCall<Action::MeasureText>, nullptr};
     callbacks_[2] = {RasterCall<Action::MeasureInk>, nullptr};
     callbacks_[3] = {RasterCall<Action::DrawText>, nullptr};
-    const char* names[] = {"decodeImage", "measureText", "measureTextInk", "drawText"};
+    callbacks_[4] = {RasterCall<Action::Graphemes>, nullptr};
+    const char* names[] = {"decodeImage", "measureText", "measureTextInk", "drawText", "graphemes"};
+    // The script finds the characters in its own way where the system does not.
+    const size_t count = FindsCharacters() ? 5 : 4;
     JSVM_Value object, global;
     Check(OH_JSVM_CreateObject(env, &object));
-    for (size_t i = 0; i < 4; ++i) {
+    for (size_t i = 0; i < count; ++i) {
         JSVM_Value function;
         Check(OH_JSVM_CreateFunction(env, names[i], JSVM_AUTO_LENGTH, &callbacks_[i], &function));
         Check(OH_JSVM_SetNamedProperty(env, object, names[i], function));

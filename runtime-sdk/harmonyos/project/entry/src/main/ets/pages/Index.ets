@@ -24,7 +24,8 @@ interface ActiveAudio {
   bytes: number;
   loop: boolean;
   volume: number;
-  paused: boolean;
+  /** Whether the page has asked for a pause that the player has yet to tell of. */
+  pausing: boolean;
   prepared: boolean;
   disposed: boolean;
   rawOpened: boolean;
@@ -195,6 +196,8 @@ struct Index {
     const active = this.foreground && this.pageShown;
     try {
       if (!active) this.clearEditor();
+      // No frame comes while the page is away, so its music is held here and not by a job of the game.
+      for (const entry of this.audioPlayers.values()) this.followAudio(entry);
       egret.active(active);
       // Prefer hardware DisplaySync cadence on the ArkUI thread, falling back to a timer if unavailable.
       if (active) {
@@ -336,7 +339,7 @@ struct Index {
           bytes: job.bytes,
           loop: job.loop === true,
           volume: Math.max(0, Math.min(1, (job.volumeQ16 ?? 65535) / 65535)),
-          paused: !(this.foreground && this.pageShown),
+          pausing: false,
           prepared: false,
           disposed: false,
           rawOpened: false,
@@ -355,22 +358,19 @@ struct Index {
         }
       } else if (job.op === 'stop' && job.id !== undefined) {
         this.retireAudio(job.id, false);
-      } else if (job.op === 'pause') {
-        for (const entry of this.audioPlayers.values()) {
-          entry.paused = true;
-          if (entry.prepared && entry.player !== undefined && entry.player.state === 'playing') {
-            entry.player.pause().catch((): void => {});
-          }
-        }
-      } else if (job.op === 'resume') {
-        for (const entry of this.audioPlayers.values()) {
-          entry.paused = false;
-          if (entry.prepared && entry.player !== undefined &&
-              (entry.player.state === 'prepared' || entry.player.state === 'paused')) {
-            entry.player.play().catch((): void => { this.retireAudio(entry.id, true); });
-          }
-        }
       }
+    }
+  }
+  /** Plays a sound while the page is shown and holds it while the page is away. A player answers later, and is asked again then. */
+  private followAudio(entry: ActiveAudio): void {
+    const player: media.AVPlayer | undefined = entry.player;
+    if (entry.disposed || !entry.prepared || player === undefined) return;
+    const shown = this.foreground && this.pageShown;
+    if (shown && (player.state === 'prepared' || player.state === 'paused')) {
+      player.play().catch((): void => { if (player.state !== 'playing') this.retireAudio(entry.id, true); });
+    } else if (!shown && player.state === 'playing') {
+      entry.pausing = true;
+      player.pause().catch((): void => { entry.pausing = false; });
     }
   }
   private async openAudio(entry: ActiveAudio): Promise<void> {
@@ -424,8 +424,14 @@ struct Index {
           entry.prepared = true;
           player.loop = entry.loop;
           player.setVolume(entry.volume);
-          if (this.foreground && this.pageShown && !entry.paused) {
-            player.play().catch((): void => { this.retireAudio(entry.id, true); });
+          this.followAudio(entry);
+        } else if (state === 'playing') {
+          this.followAudio(entry);
+        } else if (state === 'paused') {
+          // The system also pauses a sound, for a call. That one waits until the page is shown again.
+          if (entry.pausing) {
+            entry.pausing = false;
+            this.followAudio(entry);
           }
         } else if (state === 'completed') {
           if (!entry.loop) this.retireAudio(entry.id, true);

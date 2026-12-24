@@ -209,28 +209,21 @@ test('native World3D adapter must opt into the declared profile, not just target
   assert.equal(closed,2);
 });
 
-test('Harmony does not claim full-run text when its JSVM lacks grapheme segmentation', async () => {
+test('a game with text opens in a HarmonyOS JSVM that has no Unicode data', async () => {
   const descriptor=Object.getOwnPropertyDescriptor(globalThis,'EgretHarmonyRaster');
   const segmenter=Object.getOwnPropertyDescriptor(Intl,'Segmenter');
-  let observed, opened=0, session;
+  let letters, session;
   try {
     Object.defineProperty(Intl,'Segmenter',{configurable:true,value:undefined});
     globalThis.EgretHarmonyRaster={
       decodeImage(){},measureText(){},measureTextInk(){},drawText(){}
     };
-    session=createHarmonySession(async host=>{
-      observed=host;
-      // Existing callers can still explicitly use the narrower raster adapter.
-      assert.equal(typeof host.raster.drawText,'function');
-      assert.throws(()=>host.raster.graphemes('中文'),{name:'NotSupportedError'});
-      const definition=defineSharedGame({width:1,height:1,requires:['ui.text'],create(){opened++;return {};}});
-      await assert.rejects(openSharedGame(definition,host),{code:'SHARED_GAME_CAPABILITY_MISSING',missing:['ui.text']});
-      return openSharedGame(defineSharedGame({width:1,height:1,requires:['ui','ui.glyphs'],create(){return {};}}),host);
-    },{});
+    session=createHarmonySession(host=>openSharedGame(defineSharedGame({width:1,height:1,requires:['ui','ui.text','ui.glyphs'],create(){
+      letters=host.raster.graphemes('夜航e\u0301灯');
+      return {};
+    }}),host),{});
     await session.ready;
-    assert.equal(opened,0);
-    assert.ok(observed.sharedGameCapabilities.includes('ui.glyphs'));
-    assert.ok(!observed.sharedGameCapabilities.includes('ui.text'));
+    assert.deepEqual(letters,['夜','航','e\u0301','灯']);
   } finally {
     if (session) {
       try {await session.close();} catch { /* Failed setup is already reported by ready. */ }

@@ -58,6 +58,29 @@ test('Harmony receives typed owned decoder bytes, chunked PNG assets, and bitmap
   assert.deepEqual(counts(),[4,0]);
 });
 
+test('the characters of a text come from the system, from a JSVM with Unicode data, or from the rules of the script',()=>{
+  const {signal}=new AbortController(),native={decodeImage(){},measureText(){},measureTextInk(){},drawText(){}};
+  const letters=(text,more)=>createHarmonyMedia({...native,...more},{signal}).raster.graphemes(text);
+  // Letters by where they end, as the page of an exported game finds them.
+  const texts=['夜航灯：第 3 关','“风岛”邮差…！','e\u0301a\u0308 o\u0302\u0323','がぎ か\u3099','한국어 게임','ที่นี่ น้ำ','👩‍👩‍👧‍👦👍🏽🇨🇳🇯🇵🇰','❤️‍🔥 1️⃣ ☂\ufe0f','𠮷野家','一\r\n二\n三','\u200d字',''];
+  const seen=text=>Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),item=>item.segment);
+  const expected=texts.map(seen);
+  const asked=[],system=text=>{asked.push(text);return Array.from(new Segmenter(undefined,{granularity:'grapheme'}).segment(text),item=>item.index+item.segment.length);};
+  const {Segmenter}=Intl;
+  assert.deepEqual(texts.map(text=>letters(text)),expected);
+  const kept=Object.getOwnPropertyDescriptor(Intl,'Segmenter');
+  try{
+    // One without its data has the name and fails, or finds nothing.
+    for(const value of [undefined,class{constructor(){throw RangeError('Internal error. Icu error.');}},class{segment(text){return Array.from(text,(segment,index)=>({segment,index}));}}]){
+      Object.defineProperty(Intl,'Segmenter',{configurable:true,writable:true,value});
+      assert.deepEqual(texts.map(text=>letters(text)),expected);
+      assert.deepEqual(asked,[]);
+      assert.deepEqual(texts.map(text=>letters(text,{graphemes:system})),expected);
+      assert.deepEqual(asked.splice(0),texts);
+    }
+  }finally{Object.defineProperty(Intl,'Segmenter',kept);}
+});
+
 test('Harmony measures, paints, segments and rasterizes glyphs with the Android run contract',()=>{
   const lifetime=new AbortController(),{media,counts}=fixture(lifetime.signal);
   const {raster,text}=media;

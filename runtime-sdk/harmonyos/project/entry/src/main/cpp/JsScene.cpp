@@ -3,6 +3,7 @@
 #include "RuntimeProfile.h"
 #include "egret_runtime.h"
 #include "egret_etc2.h"
+#include <algorithm>
 #include <mutex>
 #include <stdexcept>
 #include <cstring>
@@ -49,13 +50,27 @@ JsScene::~JsScene() { Dispose(); }
 
 void JsScene::Require(JSVM_Status status, const char* operation) {
     if (status != JSVM_OK) {
-        if (env_ && status == JSVM_PENDING_EXCEPTION) {
-            // Clear a failed invocation so that teardown can still retire the scene.
-            JSVM_Value exception = nullptr;
-            OH_JSVM_GetAndClearLastException(env_, &exception);
-        }
-        throw std::runtime_error(std::string("Harmony JSVM ") + operation + ": " + std::to_string(status));
+        // Clear a failed invocation so that teardown can still retire the scene.
+        const std::string reason = env_ && status == JSVM_PENDING_EXCEPTION ? Reason() : std::string{};
+        throw std::runtime_error(std::string("Harmony JSVM ") + operation + ": " + std::to_string(status) +
+            (reason.empty() ? reason : ", " + reason));
     }
+}
+
+/** What the script threw, in its own words and at most 512 bytes of them. Nothing where it cannot be told. */
+std::string JsScene::Reason() noexcept {
+    try {
+        JSVM_Value exception = nullptr, text = nullptr;
+        if (OH_JSVM_GetAndClearLastException(env_, &exception) != JSVM_OK || !exception) return {};
+        char words[513]{};
+        size_t length = 0;
+        if (OH_JSVM_CoerceToString(env_, exception, &text) == JSVM_OK &&
+            OH_JSVM_GetValueStringUtf8(env_, text, words, sizeof words, &length) == JSVM_OK)
+            return std::string(words, std::min(length, sizeof words - 1));
+        // An object that cannot become text has thrown again.
+        OH_JSVM_GetAndClearLastException(env_, &exception);
+    } catch (...) { /* The status says enough. */ }
+    return {};
 }
 
 JSVM_Value JsScene::String(const char* value, size_t length) {

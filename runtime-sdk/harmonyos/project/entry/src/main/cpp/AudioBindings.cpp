@@ -263,14 +263,9 @@ void AudioBindings::MediaEnded(uint32_t id) {
 }
 
 void AudioBindings::Active(bool active) {
-    const bool previous = foreground_.exchange(active);
+    // The page holds the players of compressed sounds itself, at once: it draws no frame that would take a job for them.
+    foreground_ = active;
     if (mixer_) egret_audio_active(mixer_,active);
-    if (previous != active) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!mediaVoices_.empty()) {
-            mediaCommands_.push_back(active ? "{\"op\":\"resume\"}" : "{\"op\":\"pause\"}");
-        }
-    }
     changed_.notify_one();
 }
 

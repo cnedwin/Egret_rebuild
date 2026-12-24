@@ -81,5 +81,6 @@ private:
     std::string Text(JSVM_Value value, size_t limit = 4096);
     uint32_t Unsigned(JSVM_Value value);
     void Require(JSVM_Status status, const char* operation);
+    std::string Reason() noexcept;
     void Dispose() noexcept;
 };

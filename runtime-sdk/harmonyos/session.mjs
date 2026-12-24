@@ -120,11 +120,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   }, async host => {
     if (dynamicViewport) viewport = await surface.first(host.signal);
     return openGame(withSharedGameMedia(host,{...createHarmonyMedia(globalThis.EgretHarmonyRaster,host),
-      ...(dynamicViewport && {viewport:viewportService})},{
-      // The whole-run contract includes graphemes, unlike the narrower glyph
-      // and explicit prepared-page paths which still work without Segmenter.
-      runRasterAvailable:typeof globalThis.Intl?.Segmenter === 'function'
-    }));
+      ...(dynamicViewport && {viewport:viewportService})}));
   }, 'HarmonyOS', {
     dynamicViewport,advanced2D:true,alphaMask,staticLayers:layersAdmitted,staticLayersWorldHud:layersAdmitted&&projectLayerVersion>=2,srgbBlend:Number.isInteger(projectSrgbBlendVersion)&&projectSrgbBlendVersion>=1,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,adaptiveAnisotropy,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',

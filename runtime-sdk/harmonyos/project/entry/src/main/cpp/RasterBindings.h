@@ -7,5 +7,5 @@ public:
     void Install(JSVM_Env env);
 private:
     // JSVM stores these descriptors for the lifetime of its environment.
-    JSVM_CallbackStruct callbacks_[4]{};
+    JSVM_CallbackStruct callbacks_[5]{};
 };

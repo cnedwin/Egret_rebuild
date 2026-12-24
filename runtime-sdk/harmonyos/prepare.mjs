@@ -108,6 +108,8 @@ try {
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
     outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, ...(values.sourcemap && { sourcemap: 'inline' }), target: 'es2022',
     platform: 'neutral', format: 'iife', legalComments: 'eof', metafile: true,
+    // A JSVM without Unicode data refuses a whole script for one literal such as /\p{L}/u. Made as it is used, it stops no game.
+    supported: { 'regexp-sticky-and-unicode-flags': false },
     define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']),
       EGRET_HARMONY_DYNAMIC_VIEWPORT: String(project?.dynamicViewport===true) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {
