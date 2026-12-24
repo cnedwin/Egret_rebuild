@@ -38,6 +38,10 @@ const words = {
   back: { zh: '返回效果列表', en: 'Back to the effects' },
   sample: { zh: '试看', en: 'Sample' },
   samplePicture: { zh: '试看用的图', en: 'Picture of the sample' },
+  demo: {
+    zh: '试看先用了建议的数值。拖动滑块后，就按滑块来画。',
+    en: 'The sample starts with suggested values. Once you move a slider it follows the sliders.'
+  },
   figure: { zh: '示例角色', en: 'Sample figure' },
   sampleFailed: {
     zh: '这台电脑的浏览器画不出试看，舞台不受影响。',

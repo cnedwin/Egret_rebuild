@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react';
-import { costNotes, hasErrors, useNote, type Platform, type ShaderItem } from './model';
+import { costNotes, hasErrors, type Platform, type ShaderItem } from './model';
 import { say, t } from './text';
 import type { Studio } from './useShaderStudio';
 
 /** What drawing with this shader takes: words first, then the numbers of the running stage. */
 export function ShaderCost({ item, studio, detailed }: { item: ShaderItem; studio: Studio; detailed: boolean }) {
-  const { stats, before, fps } = studio;
-  const change = useNote(before, stats);
+  const { stats, change, fps } = studio;
   const time = stats?.compileMs || studio.live?.compileMs;
   const cells: [string, string | number, string][] = stats
     ? [

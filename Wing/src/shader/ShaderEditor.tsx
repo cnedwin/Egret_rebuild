@@ -28,7 +28,9 @@ export function ShaderEditor({ studio, busy }: { studio: Studio; busy: boolean }
     if (!el) return;
     const start = offset(code, one.line - 1, one.column - 1);
     el.focus();
-    el.setSelectionRange(start, offset(code, one.line - 1, one.endColumn ? one.endColumn - 1 : wordEnd(code, one)));
+    const end = offset(code, one.line - 1, one.endColumn ? one.endColumn - 1 : wordEnd(code, one));
+    el.setSelectionRange(start, end);
+    select([start, end]);
     el.scrollTop = Math.max(0, (one.line - 5) * LINE_HEIGHT);
     el.scrollLeft = 0;
   }
@@ -160,7 +162,9 @@ export function ShaderEditor({ studio, busy }: { studio: Studio; busy: boolean }
               type="button"
               disabled={busy}
               onClick={async () => {
-                if (!studio.dirty || (await studio.save())) studio.reload();
+                // Saving starts the stage anew by itself when names or types changed.
+                if (studio.dirty) await studio.save();
+                else studio.reload();
               }}
             >
               {t('reloadNow')}

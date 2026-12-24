@@ -100,10 +100,10 @@
   white-space: nowrap;
   font-size: 14px;
 }
-.sh-error,
-.sh-notice,
-.sh-change,
-.sh-ok {
+.sh-studio .sh-error,
+.sh-studio .sh-notice,
+.sh-studio .sh-change,
+.sh-studio .sh-ok {
   border-radius: var(--radius-sm);
   padding: 7px 10px;
   line-height: 1.5;
@@ -124,12 +124,20 @@
   align-items: center;
   gap: 8px;
 }
-.sh-ok {
+.sh-studio .sh-ok {
   color: var(--emerald-ok);
   padding-inline: 0;
 }
 [data-egret-theme="light"] .sh-ok {
   color: var(--accent-text);
+}
+
+/* Six tabs in the narrow desk: the longer names take the room they need. */
+.dock-tabs {
+  grid-auto-columns: minmax(max-content, 1fr);
+}
+.dock-tabs .dock-tab {
+  padding-inline: 2px;
 }
 
 /* The fields of the workbench on both of its grounds. */

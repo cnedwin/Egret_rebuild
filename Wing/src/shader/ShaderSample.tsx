@@ -12,8 +12,10 @@ type Props = {
   pictures: Picture[];
   /** The other backend can be tried where code is written; a simple panel shows one picture. */
   choices: boolean;
+  /** It is drawn with values that show it, not with those of the game. */
+  demo?: boolean;
 };
-export function ShaderSample({ item, values, textures, pictures, choices }: Props) {
+export function ShaderSample({ item, values, textures, pictures, choices, demo }: Props) {
   const [backend, setBackend] = useState<Backend>('webgl2');
   const [picture, setPicture] = useState('');
   const [trouble, setTrouble] = useState('');
@@ -114,7 +116,7 @@ export function ShaderSample({ item, values, textures, pictures, choices }: Prop
       ) : hasErrors(item.problems) ? (
         <small role="status">{t('sampleWaiting')}</small>
       ) : (
-        choices && trouble && <small role="status">{trouble}</small>
+        (choices && trouble && <small role="status">{trouble}</small>) || (demo && <small>{t('demo')}</small>)
       )}
     </section>
   );

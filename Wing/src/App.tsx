@@ -66,6 +66,7 @@ import { PictureButton } from './creation/Pictures';
 import { RoadmapEditor, type RoadmapChange, type RoadmapMilestone } from './creation/RoadmapEditor';
 import { useNewGame } from './creation/useNewGame';
 import { ShaderStudio } from './shader/ShaderStudio';
+import { wroteShader } from './shader/own-writes';
 import { t as shaderText } from './shader/text';
 import {
   plainText,
@@ -2257,7 +2258,7 @@ export default function App() {
           } else if (msg.event === 'project-updated' && msg.projectId === curId) {
             // The stage takes new tuning as it plays, and never reads the roadmap: loading it again would only drop
             // what is marked and selected on it.
-            void loadProject(curId, !['tuning-updated', 'roadmap'].includes(msg.reason));
+            void loadProject(curId, !['tuning-updated', 'roadmap'].includes(msg.reason) && !wroteShader(msg));
           } else if (msg.event === 'model-delivery' && msg.projectId === curId) {
             setBundle((prev: any) =>
               prev?.project?.id === curId

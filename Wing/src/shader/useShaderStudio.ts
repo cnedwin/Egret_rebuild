@@ -2,20 +2,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { workbenchFetch as fetch } from '../workbench/request';
 import { lf, requestHeaders, type SourceFile } from '../retro-documents';
+import { expectWrite } from './own-writes';
 import { t } from './text';
 import {
   answer,
   blankShader,
+  copiesPerFrame,
   effectSource,
   fileOf,
   freeName,
   hasErrors,
   SHADER_DIR,
+  wornNote,
   type Effect,
   type Problem,
   type ShaderItem,
   type Stats,
-  type Value
+  type Value,
+  type Words
 } from './model';
 
 export type StudioProject = {
@@ -98,7 +102,10 @@ export function useShaderStudio(host: StudioHost) {
   const [checking, setChecking] = useState(false);
   const [live, setLive] = useState<Record<string, LiveState | undefined>>({});
   const [stats, setStats] = useState<Stats | null>(null);
-  const [before, setBefore] = useState<Stats | null>(null);
+  const [change, setChange] = useState<Words | null>(null);
+  /** The frame before a shader was put on, and how many more answers to wait for the frame after. */
+  const compare = useRef<{ before: Stats; wait: number } | undefined>(undefined);
+  const counted = useRef<{ at: number; copies: number } | undefined>(undefined);
   const [fps, setFps] = useState<number>();
   const [entity, setEntity] = useState<StudioEntity>(host.entity ?? null);
   const [tuned, setTuned] = useState<Record<string, Record<string, Value>>>({});
@@ -220,8 +227,15 @@ export function useShaderStudio(host: StudioHost) {
   heard.current = (d: any) => {
     if (d.type === 'shader-state') setLive(old => ({ ...old, [d.path]: d }));
     else if (d.type === 'shader-stats') {
-      statsNow.current = d;
-      setStats(d);
+      const count = { at: performance.now(), copies: d.screenCopies ?? 0 };
+      const next: Stats = { ...d, screenCopies: copiesPerFrame(counted.current, count, fps ?? 60) };
+      counted.current = count;
+      statsNow.current = next;
+      setStats(next);
+      if (compare.current && --compare.current.wait <= 0) {
+        setChange(wornNote(compare.current.before, next));
+        compare.current = undefined;
+      }
     } else if (d.type === 'telemetry') {
       setFps(Math.round(d.fps));
       scene.current = d.currentScene;
@@ -320,7 +334,8 @@ export function useShaderStudio(host: StudioHost) {
     if (d.object && request.drop)
       setWorn(old => ({ ...old, [d.object!]: { key: request.key, values: request.drop!.values } }));
     if (!request.held) {
-      setBefore(request.before);
+      setChange(null);
+      compare.current = request.key !== null && request.before ? { before: request.before, wait: 3 } : undefined;
       notify(t(request.key === null ? 'off' : 'worn'));
     }
     // A stage from before chosen pictures draws with its own noise, and does not say otherwise.
@@ -441,6 +456,7 @@ export function useShaderStudio(host: StudioHost) {
     const to = SHADER_DIR + freeName(id, names()) + '.ts';
     setSaving('code');
     fail('');
+    const forget = expectWrite(project.id);
     try {
       const data = await answer(
         await fetch('/api/projects/' + encodeURIComponent(project.id) + '/ts-files', {
@@ -457,6 +473,7 @@ export function useShaderStudio(host: StudioHost) {
       }
       return { key: to, moved: !!data.autoForked };
     } catch (err) {
+      forget();
       fail(reason(err));
     } finally {
       setSaving('');
@@ -470,8 +487,11 @@ export function useShaderStudio(host: StudioHost) {
     if (!one || one.content === one.base || saving === 'code') return;
     const base = files.find(file => file.path === path);
     const sent = one.content;
+    // The stage already draws with this source, unless names or types changed: then it starts anew.
+    const reloads = live[path]?.state !== 'ready' || !!live[path]?.reload;
     setSaving('code');
     fail('');
+    const forget = expectWrite(project.id);
     try {
       const data = await answer(
         await fetch('/api/projects/' + encodeURIComponent(project.id) + '/files', {
@@ -488,10 +508,14 @@ export function useShaderStudio(host: StudioHost) {
       else one.base = sent;
       if (data.autoForked) carried = { projectId: data.projectId, key: selected };
       latest.current.onSaved({ ...data, filePath: undefined });
-      if (!data.autoForked) await refresh();
+      if (!data.autoForked) {
+        await refresh();
+        if (reloads) latest.current.onReload();
+      }
       redraw(n => n + 1);
       return data as StudioSaved;
     } catch (err) {
+      forget();
       fail((err as { code?: string }).code === 'MODULE_STALE' ? t('conflict') : reason(err));
     } finally {
       setSaving('');
@@ -527,10 +551,12 @@ export function useShaderStudio(host: StudioHost) {
     notify,
     selected,
     select: (key: string) => {
+      if (picking && !arm) endPick();
       select(key);
       fail('');
       notify('');
-      setBefore(null);
+      setChange(null);
+      compare.current = undefined;
     },
     path,
     code,
@@ -546,7 +572,7 @@ export function useShaderStudio(host: StudioHost) {
     checking: checking || (!!path && current?.source !== code),
     live: path ? live[path] : undefined,
     stats,
-    before,
+    change,
     fps,
     entity,
     wearing,

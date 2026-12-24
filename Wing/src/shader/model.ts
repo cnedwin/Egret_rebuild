@@ -188,25 +188,42 @@ export function costNotes(item: ShaderItem): { id: string; heavy: boolean; text:
   return notes;
 }
 
-/** What one more use did to the frame. Null when nothing can be said yet. */
-export function useNote(before: Stats | null, now: Stats | null): Words | null {
+/**
+ * What one more use added to the frame. The game goes on drawing meanwhile, so fewer draws say nothing about the shader
+ * and are left out.
+ */
+export function wornNote(before: Stats | null, now: Stats | null): Words | null {
   if (!before || !now) return null;
   const batches = now.batches - before.batches;
+  const draws = now.draws - before.draws;
   const copies = now.screenCopies - before.screenCopies;
-  const zh = [
-    batches > 0 ? `多了 ${batches} 批绘制` : batches < 0 ? `少了 ${-batches} 批绘制` : '批数没有增加',
-    ...(copies > 0 ? [`每帧多复制 ${copies} 张画面`] : [])
-  ].join('，');
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : word.endsWith('ch') ? 'es' : 's'}`;
-  const en = [
-    batches > 0
-      ? `${plural(batches, 'more batch')}`
-      : batches < 0
-        ? `${plural(-batches, 'batch')} fewer`
-        : 'no more batches',
-    ...(copies > 0 ? [`${plural(copies, 'more screen copy').replace('copys', 'copies')} a frame`] : [])
-  ].join(', ');
-  return { zh: `用上以后${zh}。`, en: `After putting it on: ${en}.` };
+  const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+  const zh: string[] = [];
+  const en: string[] = [];
+  if (draws > 0) {
+    zh.push(`每帧多画 ${draws} 次`);
+    en.push(`${count(draws, 'more draw')} a frame`);
+  }
+  if (batches > 0) {
+    zh.push(`多了 ${batches} 批`);
+    en.push(count(batches, 'more batch', 'more batches'));
+  }
+  if (copies > 0) {
+    zh.push(`多复制 ${copies} 张画面`);
+    en.push(count(copies, 'more screen copy', 'more screen copies'));
+  }
+  if (zh.length === 0) return { zh: '用上以后，绘制次数没有增加。', en: 'After putting it on: no more draws.' };
+  return { zh: `用上以后，${zh.join('，')}。`, en: `After putting it on: ${en.join(', ')}.` };
+}
+
+/** Copies of the screen in one frame. The stage counts them from its start. */
+export function copiesPerFrame(
+  last: { at: number; copies: number } | undefined,
+  now: { at: number; copies: number },
+  fps: number
+) {
+  if (!last || now.copies <= last.copies || now.at <= last.at || !(fps > 0)) return 0;
+  return Math.max(1, Math.round((now.copies - last.copies) / (((now.at - last.at) / 1000) * fps)));
 }
 
 // ——— values ———

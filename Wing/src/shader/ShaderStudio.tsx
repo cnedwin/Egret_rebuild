@@ -345,6 +345,7 @@ export function ShaderStudio(props: Props) {
       textures={textureUrls}
       pictures={pictures}
       choices={mode !== 'simple'}
+      demo={Object.keys(demo ?? {}).length > 0}
     />
   );
   const rect = dragged ? props.frame.current?.getBoundingClientRect() : undefined;
