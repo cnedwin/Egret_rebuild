@@ -298,7 +298,7 @@ export interface BrowserGame {
   /**
    * The lease of a texture of pixels painted in code: `width` × `height` pixels of 4 bytes each, red, green, blue and
    * alpha, rows from the top, alpha not multiplied in (as `ImageData` holds them). The bytes are copied, so the array can
-   * be changed after. At most 4,096 pixels on an edge and 4,194,304 in all. The lease belongs to the game's scope; each
+   * be changed after. At most 4,096 pixels on an edge. The lease belongs to the game's scope; each
    * call is a texture of its own, ended with its lease.
    */
   textureFromPixels(
@@ -317,7 +317,7 @@ export interface BrowserGame {
   /**
    * The lease of a transparent texture to write pixels to, a rectangle at a time, with `lease.value.write(region,
    * pixels)`: only what was written since the last frame is sent to the graphics device. The lease belongs to the
-   * game's scope. At most 4,096 pixels on an edge and 4,194,304 in all.
+   * game's scope. At most 4,096 pixels on an edge.
    */
   createWritableTexture(width: number, height: number): Promise<AssetLease<WritableTexture>>;
   /**

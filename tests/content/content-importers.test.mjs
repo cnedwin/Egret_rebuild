@@ -309,8 +309,8 @@ test('safe IHDR reserves work and output before decoding and enforces finite num
   oversized.writeUInt32BE(4097, 16);
   refused(() => build(e.image, oversized, []), 'CONTENT_IMPORT_LIMIT');
   for (const [width, height] of [
-    [2049, 2048],
-    [4096, 1025]
+    [4097, 4096],
+    [1, 4097]
   ]) {
     const area = Buffer.from(bytes);
     area.writeUInt32BE(width, 16);

@@ -38,7 +38,7 @@ const texture = textureFromCanvas(canvas);
 
 ## 尺寸
 
-超过 2D 图片上限（4,194,304 像素，长边 4,096 像素）的图片会等比缩小到上限以内，不会被拒绝。`maxPixels` 和 `maxEdge` 可以设更小的上限，比如给手机用。`fitBrowserImageSize(width, height, options)` 给出实际会采用的尺寸。
+超过 2D 图片上限（长边 4,096 像素）的图片会等比缩小到上限以内，不会被拒绝。`maxPixels` 和 `maxEdge` 可以设更小的上限，比如给手机用。`fitBrowserImageSize(width, height, options)` 给出实际会采用的尺寸。
 
 ## 作为资源提供者
 

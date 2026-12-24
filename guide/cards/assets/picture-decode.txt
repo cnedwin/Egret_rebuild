@@ -17,7 +17,7 @@ Use `await game.image(url, options)` for a browser picture. When it fails, read 
 
 **Which PNGs.** Engine 7.5.0 and later show any intact PNG through `game.image` and `game.browser.loadTexture`: with a palette, in greys, with 16 bits a channel, interlaced, with a colour profile, text or a `caBX` chunk. The art of an Egret 5 game, mostly palette PNGs, needs no conversion. An animated PNG shows its first frame. Up to 7.4.0 only 8-bit RGB and RGBA load, since 7.2.6 with one `caBX` before the picture data; the rest is refused with `WEB_PNG_PROFILE_UNSUPPORTED`. Move to a newer engine, or save such a file as a 32-bit PNG.
 
-- `WEB_PNG_INPUT_LIMIT`: more than 8 MiB, 1,024 chunks, 4,096 pixels on an edge or 4,194,304 in all. Make the picture smaller.
+- `WEB_PNG_INPUT_LIMIT`: more than 8 MiB, 1,024 chunks or 4,096 pixels on an edge. Make the picture smaller.
 - `WEB_PNG_STRUCTURE_INVALID`: a damaged PNG, or no picture at all, as an HTML error page. Fetch or export it again.
 - `WEB_PNG_DECODE_FAILED`: the browser could not read the picture data.
 

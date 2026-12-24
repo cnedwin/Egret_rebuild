@@ -208,7 +208,7 @@ export function textureWrites(): number {
 /**
  * A transparent texture of this size to write pixels to: a drawing board, a map with fog, a video frame, a page of
  * pictures made as they are needed. It keeps its pixels in memory, and they are sent again when the graphics device was
- * lost. At most 4,096 pixels on an edge and 4,194,304 in all.
+ * lost. At most 4,096 pixels on an edge.
  */
 export function createWritableTexture(width: number, height: number): WritableTexture {
   let writable: WritableImage;

@@ -634,7 +634,7 @@ test('a game refuses a damaged PNG of any kind, and one too large by its header,
 
   const limit = 'WEB_PNG_INPUT_LIMIT';
   await pictures.refused(pictureOf(3, { width: 4097 }, ...palette), limit);
-  await pictures.refused(pictureOf(3, { width: 2049, height: 2048 }, ...palette), limit);
+  await pictures.refused(pictureOf(3, { width: 4097, height: 2048 }, ...palette), limit);
   await pictures.refused(pictureOf(3, { width: 0x7fffffff, height: 0x7fffffff, depth: 1 }, ...palette), limit);
   await pictures.refused(picture(6, manifest, ...Array(1021).fill(pngPart('IDAT'))), limit);
   await pictures.refused(picture(6, pngPart('caBX', Buffer.alloc(8 * 1024 * 1024 - picture(6).length - 11))), limit);

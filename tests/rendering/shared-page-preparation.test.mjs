@@ -54,6 +54,22 @@ for (const [name, pressure] of backends) {
       assert.equal(images().readyBytes, 48 * MiB);
     }));
 
+  // Break caught: an image of 4,096 pixels each way was refused, or its page could not be sent.
+  test(`WP10 ${name}: an image of 4,096 pixels a side is drawn, and prepared in parts`, () =>
+    pressure({}, async ({ host, page, draw, idle, images }) => {
+      const first = await page(4096, 4096, { image: picture(4096, 4096, 100) }),
+        frame = draw(first);
+      assert.deepEqual([frame.ok, frame.uploaded], [true, 64 * MiB]);
+      await idle();
+      assert.equal(images().readyBytes, 64 * MiB);
+      const second = picture(4096, 4096, 120);
+      first.visible = false;
+      assert.equal(await host.prepareSharedImages([second]), true);
+      const drawn = draw(await page(4096, 4096, { image: second }));
+      assert.deepEqual([drawn.ok, drawn.uploaded], [true, 0]);
+      await idle();
+    }));
+
   // Break caught: preparing threw away pages in use, or its promise never settled where there was no room.
   test(`WP03 ${name}: without room nothing in use goes, and the caller is told`, () =>
     pressure({ capacity: 6 * MiB }, async ({ host, page, draw, idle, held, memory }) => {
