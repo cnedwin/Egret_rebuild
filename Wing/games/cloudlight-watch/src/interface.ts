@@ -89,6 +89,8 @@ export function controls(g: Game, w: Wing, c: Content, cam: Camera, title: boole
     const area = g.rect(480, 270, 960, 540, 0x182b35, g.ui);
     area.alpha = .001;
     area.touchEnabled = true;
+    // The title makes its buttons first. The area has to lie under them, or it takes every press meant for them.
+    if (title) g.ui.setChildIndex(area, 0);
     let dragAllowed = false, startDistance = cam.distance;
     const pointer = g.browser.pointer;
     if (pointer)

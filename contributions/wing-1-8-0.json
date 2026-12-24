@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-1-8-0.json",
+      "originRole": "First-party bilingual changelog entry for Wing 1.8.0 and the versions it is used with. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

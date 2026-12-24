@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "The buttons on the title of Cloudlight Watch can be pressed again",
+    "body": "In the Cloudlight Watch template, the area that turns the island by dragging lay over the buttons of the title. The start button, the voyage chart and the wick workshop took neither the mouse nor a finger; a game could only be started from a ring on the island or with Enter. The area now lies under the buttons, and dragging, zooming and pressing a ring work as before. A project made from the template before this keeps its own copy: add `if (title) g.ui.setChildIndex(area, 0);` after `area.touchEnabled = true;` in its `src/interface.ts`."
+  },
+  "zh": {
+    "title": "云灯守望标题上的按钮又能点了",
+    "body": "模板“云灯守望”的标题上，用来拖动环岛的触摸区盖住了按钮：开局、战役航图和灯芯工坊用鼠标、手指都点不动，只能点岛上的铜环或按回车开局。现在触摸区放在按钮下面，拖动、缩放和点铜环照旧。以前用这个模板建的工程保留自己的代码，需要时在 `src/interface.ts` 的 `area.touchEnabled = true;` 后面加一行 `if (title) g.ui.setChildIndex(area, 0);`。"
+  }
+}

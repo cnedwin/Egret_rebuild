@@ -36,11 +36,11 @@ npm start
 
 ### 用 Egret Wing 试玩并改造模板
 
-- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/EgretWing-Setup-1.7.0-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.8.0/EgretWing-Setup-1.8.0-x64.exe)，已包含 Node.js 和 Rust 构建助手。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.8.0/SHA256SUMS.txt)。从旧版升级时，请用完整安装器添加构建助手。
 - **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.7.0
+npm install --ignore-scripts --save-exact @egret/wing@1.8.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -87,7 +87,7 @@ npx --no-install egret-wing --no-open
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.5.0) | 按设计稿搭建[游戏界面](knowledge-base/Cns/docs/skin-ui.md)，状态、列表、弹窗和输入框都已备好。文字可加描边，完好的 PNG 都能直接加载。 |
-| [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | 开工前可先确认游戏方案，试玩第一版后再决定下一步。支持预览和精修 3D 模型。内置引擎 7.4.0，Windows 完整安装包随附 EGS 0.8.2。 |
+| [Egret Wing 1.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.8.0) | 把白鹭 5 游戏变成白鹭 7 工程，由 Agent 重写后和原作逐屏对照。用自己的图片做的菜单可以在舞台上修改。内置引擎 7.5.0，Windows 完整安装包随附 EGS 0.8.2。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | 适用于引擎 7.5.0。引擎 7.4.0 请用 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。游戏能占满窗口，支持整只鼠标、输入法和剪贴板。Wing 打包 PC 版需要宿主源码匹配的完整工程。 |

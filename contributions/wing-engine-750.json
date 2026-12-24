@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/wing-engine-750.json",
+      "originRole": "First-party bilingual changelog entry for the engine that comes with Wing. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

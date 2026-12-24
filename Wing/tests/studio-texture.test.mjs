@@ -310,7 +310,8 @@ test('the 3D stage handles direct and slot images, leaves raw fetch intact and r
     );
     await settleStudioArt(dir, { previewId });
     fs.writeFileSync(path.join(dir, 'assets/direct.png'), original);
-    fs.writeFileSync(path.join(dir, 'assets/broken.png'), picture(6, [metadata, metadata]));
+    // Engine 7.5.0 shows any intact PNG, so the damaged one is cut short.
+    fs.writeFileSync(path.join(dir, 'assets/broken.png'), original.subarray(0, -20));
     app = await createWingServer({ gamesRoot, port: 0 });
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
     const { chromium } = await import('playwright-core');
@@ -322,7 +323,7 @@ test('the 3D stage handles direct and slot images, leaves raw fetch intact and r
     const direct = await capture('&original=1');
     assert.ok(direct.shot, direct.skipped);
     const refused = await capture('&bad=1');
-    assert.match(refused.skipped, /WEB_PNG_PROFILE_UNSUPPORTED/);
+    assert.match(refused.skipped, /WEB_PNG_STRUCTURE_INVALID/);
     const ready = await capture('');
     assert.ok(ready.shot, ready.skipped);
     const { width, height, rgba } = decodePngToRgba(fs.readFileSync(ready.shot.file));

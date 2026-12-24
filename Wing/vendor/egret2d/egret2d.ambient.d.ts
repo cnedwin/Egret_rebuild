@@ -90,6 +90,16 @@ export interface PlayOptions {
         readonly height: number;
     };
     /**
+     * The orientation the game is made for. `'any'` unless given: the game fills the window whatever its shape. With
+     * `'landscape'` or `'portrait'`, a window of the other shape shows the game a quarter turned on a phone or a tablet,
+     * where the main pointer is a finger: it fills the screen, and the player turns the device. `game.screen`,
+     * `game.safe`, the pointer, touch controls, views and text fields are turned with it; elements of the page's own over
+     * the game are not. Beside a mouse the game stays upright, in the largest box of its design's shape in the middle of
+     * the window. While text is typed the game stays turned, or not turned, as it was. In a mini-game the host turns the
+     * screen, and this changes nothing; nor does it with `canvas`, which the page places itself.
+     */
+    readonly orientation?: 'any' | 'portrait' | 'landscape';
+    /**
      * What covers the edges of the window, in CSS pixels: a notch, rounded corners, a home bar. The page's own
      * `safe-area-inset` values unless given, which a page has when its viewport meta tag says `viewport-fit=cover`.
      */
@@ -110,7 +120,7 @@ export interface PlayOptions {
      * parts by name, and `@egret/engine/web/semantics` shows them to assistive technology.
      */
     readonly semantics?: UiSemantics;
-    /** What a frame is cleared to. Black unless given. */
+    /** What a frame is cleared to, and the colour at the edges of a stage that fills its window. Black unless given. */
     readonly background?: number;
     /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
     readonly transparent?: boolean;
@@ -136,9 +146,15 @@ export interface PlayOptions {
     readonly measureSharedFrames?: boolean;
     /**
      * Continuous draws each display frame (the default). On-demand retains a static 2D frame until the scene, input
-     * or canvas size changes. The clock and update still run on each display frame.
+     * or canvas size changes. The clock and update still run on each display frame, or on as many as `frameRate` allows.
      */
     readonly renderMode?: 'continuous' | 'on-demand';
+    /**
+     * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+     * sets how often the game steps, not how fast it goes: `update` is given the time since the step before. Without it
+     * every frame of the display is one, 120 a second on a 120 Hz screen. `game.frameRate` changes it later.
+     */
+    readonly frameRate?: number | undefined;
     /** Opt-in budget for Canvas label and paragraph work; omitted keeps the existing immediate path. */
     readonly textWorkBudgetMs?: number;
     /** With a text budget, pace new Canvas jobs only while this predicate returns true. */
@@ -153,7 +169,8 @@ export interface PlayOptions {
     readonly onError?: (error: unknown) => void;
     /**
      * Told of what the game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-     * more, words that could not be drawn. Without it they are not told; the engine writes nothing to the console.
+     * more images, effects or shapes than a frame may, words that could not be drawn. Without it they are not told; the
+     * engine writes nothing to the console.
      */
     readonly onWarning?: (warning: BrowserGameWarning) => void;
     /** The seed of `game.random`. A different one each time unless given. */
@@ -172,8 +189,14 @@ export interface PlayOptions {
     readonly inputMaxNodes?: number;
     /** Opt into explicit retained GPU backgrounds, on WebGL2 or WebGPU (game.browser.staticLayers). */
     readonly staticLayers?: boolean;
-    /** Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. */
-    readonly pixelRatio?: number;
+    /**
+     * Render pixels per stage unit. Layout, input and semantic bounds stay in stage units. The device's ratio unless
+     * given, and then never more than 2, however large the window shows the stage. `'screen'`: as many as a unit covers on
+     * the screen when the game begins, rounded up, as Egret 5 draws, so that words and pictures stay sharp in a large
+     * window; fewer on a very large screen, where a frame could not hold an effect on the whole stage. With a `canvas` of
+     * the page's own, and in a native app, `'screen'` is as when it is not given.
+     */
+    readonly pixelRatio?: number | 'screen';
     /**
      * How translucent things mix with what is under them. `'srgb'` unless given: as a 2D canvas and Egret 5 mix
      * them, so a white at 10% over a dark ground is a faint white. `'linear'` mixes light as it is, as the engine
@@ -259,7 +282,7 @@ export interface PlayPointer {
     over(node: DisplayObject): boolean;
     /**
      * How far the mouse moved since the last update, in pixels of the screen: for looking about with the mouse. It
-     * goes on counting at the edge of the screen while the pointer is locked.
+     * goes on counting at the edge of the screen while the pointer is locked. To the right and down as the game is seen.
      */
     readonly dx: number;
     readonly dy: number;
@@ -417,7 +440,10 @@ export interface PlayGame {
     /** The size of the design: `width` × `height` as given, or the portrait size while the window is taller than wide. */
     readonly width: number;
     readonly height: number;
-    /** `'portrait'` while the window is taller than it is wide, `'landscape'` otherwise. */
+    /**
+     * `'portrait'` while the window is taller than it is wide, `'landscape'` otherwise. Shown turned, as the option
+     * `orientation` has it, the game is what the player sees: a landscape game says `'landscape'` in an upright window.
+     */
     readonly orientation: 'landscape' | 'portrait';
     /**
      * What the window shows, in the game's units: `(0, 0, width, height)` with `fit: 'contain'`; with `'expand'` it
@@ -457,6 +483,12 @@ export interface PlayGame {
     readonly random: Random;
     /** 1 as played; 0.5 is slow motion. */
     timeScale: number;
+    /**
+     * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+     * It can be set at any time, as by a choice of 30 or 60 in the game's settings, and a restart keeps it. A number
+     * outside 10 to 1000 is refused.
+     */
+    frameRate: number | undefined;
     /**
      * The font of the texts made from now on that name none, as the option `fontFamily` gives it: a CSS font family
      * list. A text keeps the font it was made with. What is not a list of at most 256 characters is refused.
@@ -539,7 +571,7 @@ export interface PlayGame {
     mix(a: number, b: number, t: number): number;
     /** Moves numbers of an object over time: `game.tween(s).to({ x: 100, alpha: 0 }, 0.3, 'quadOut')`. It starts by itself. */
     tween<T extends object>(target: T): PlayMotion<T>;
-    /** Calls a function once, after seconds of play. The function returned calls it off. */
+    /** Calls a function once, in the first step that ends after so many seconds of play. The function returned calls it off. */
     after(seconds: number, callback: () => void): () => void;
     /** A promise that resolves after seconds of play: `await game.wait(0.3)`. */
     wait(seconds: number): Promise<void>;
@@ -2012,7 +2044,8 @@ import type { Bitmap } from '__egret_types_egret2d__/packages/runtime/dist/Bitma
 import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/DisplayObject.d.ts';
 /** Render-only subtree effect. The mask borrows its Bitmap's existing texture lease.
  * maskRect is in the affected node's local coordinates; mask display transforms
- * and opacity do not apply. The mask is not removed from its own display tree. */
+ * and opacity do not apply. The mask is not removed from its own display tree.
+ * A frame has at most 32 nodes with an effect that are not hidden, nested at most 4 deep. */
 export interface RenderEffect2D {
     readonly blurRadius?: number;
     readonly alphaMask?: Bitmap;
@@ -2607,8 +2640,8 @@ export interface GradientBoxMatrix {
 /**
  * Drawing state belongs to one node; every shape snapshots its fill and its line. A node that draws only filled
  * rectangles keeps them as rectangles. Any other shape, and any line, makes the node's drawing one list of triangles
- * in drawing order, and a curve is drawn as straight pieces within a quarter unit of it. Edges are a stair of pixels
- * unless `smoothing` is set.
+ * in drawing order, and a curve is drawn as straight pieces within a quarter unit of it, or nearer under a `smoothing`
+ * below 1. Edges are a stair of pixels unless `smoothing` is set.
  */
 export class Graphics {
     private readonly owner;
@@ -2620,7 +2653,8 @@ export class Graphics {
      * How far, in the node's units, the edge of each shape and line drawn from now on fades to nothing: 0, which it is
      * at first, to 8. One unit smooths an edge at the size it was drawn. A band of triangles is added around the shape,
      * which is that much larger. A fill under a line has no band of its own. Filled rectangles alone stay rectangles,
-     * and an image fill has no band.
+     * and an image fill has no band. For a screen with more pixels to the unit, set one divided by their number: curves
+     * are then drawn finer as well, within a quarter of that width.
      */
     get smoothing(): number;
     set smoothing(value: number);
@@ -2807,7 +2841,7 @@ export function fillPolygon(target: Target, outline: readonly number[], color: S
 /**
  * What closed outlines cover, filled. One outline that does not cross itself is cut into ears; several, or one that
  * crosses itself, are filled by the non-zero rule, so an outline drawn the other way round inside another is a hole.
- * A gradient is given as the colours of the corners, with triangles cut until that is close enough.
+ * A gradient is given as the colours of the corners, with the fill cut where that takes a corner.
  * False when the fill would take more triangles than one fill may.
  */
 export function fillOutlines(target: Target, outlines: readonly (readonly number[])[], convex: boolean, color: ShapePaint, edge?: boolean): boolean;
@@ -2817,16 +2851,19 @@ export function fillOutlines(target: Target, outlines: readonly (readonly number
  * An open line ends flat, in a half square or in a half circle. False when its dashes are more than a line may have.
  */
 export function strokeLine(target: Target, line: readonly number[], closed: boolean, style: ShapeLine): boolean;
-/** How many straight pieces a curve of this radius is drawn with: each is within a quarter unit of the curve. */
-export function curveSegments(radius: number): number;
+/**
+ * How many straight pieces a circle of this radius is drawn with: each is within a quarter unit of the curve, and under
+ * a soft edge narrower than a unit within a quarter of the edge's width.
+ */
+export function curveSegments(radius: number, feather?: number): number;
 /** An ellipse as an outline, starting at its right and going on through its bottom. */
-export function ellipseOutline(cx: number, cy: number, rx: number, ry: number): number[];
+export function ellipseOutline(cx: number, cy: number, rx: number, ry: number, feather?: number): number[];
 /** A rectangle whose corners are quarter ellipses of the two radii. */
-export function roundRectOutline(x: number, y: number, width: number, height: number, rx: number, ry: number): number[];
+export function roundRectOutline(x: number, y: number, width: number, height: number, rx: number, ry: number, feather?: number): number[];
 /** The points of an arc after its first, which the caller has already placed. */
-export function arcPoints(cx: number, cy: number, radius: number, start: number, end: number, anticlockwise: boolean): number[];
+export function arcPoints(cx: number, cy: number, radius: number, start: number, end: number, anticlockwise: boolean, feather?: number): number[];
 /** The points of a curve of two or three control points after its first, which is `from`. */
-export function bezierPoints(from: readonly [number, number], controls: readonly number[], to: readonly [number, number]): number[];
+export function bezierPoints(from: readonly [number, number], controls: readonly number[], to: readonly [number, number], feather?: number): number[];
 /** A shape drawn at once: its fill under its line. False when it is more than a fill or a line may be. */
 export function addOutline(target: Target, outline: readonly number[], convex: boolean, fill: ShapePaint | undefined, line: ShapeLine | undefined): boolean;
 /** The triangles of a path: its parts filled together as closed outlines, then each lined, closed only where its ends meet. */
@@ -2898,12 +2935,29 @@ export function outlineCrosses(points: readonly number[]): boolean;
  * band's edge share every corner on it, so no seam opens between bands under any transform.
  */
 export function fillNonZero(outlines: readonly (readonly number[])[], maxTriangles: number): number[] | undefined;
+/** How many sides a circle is drawn with, none of them farther from it than `near`. */
+export function circleSides(radius: number, near: number): number;
+/** A convex piece of a fill: x, y of its corners in order, and for the side after each corner whether it lies on the fill's edge. */
+export interface FillPiece {
+    readonly points: readonly number[];
+    readonly edges: readonly boolean[];
+}
 /**
- * Cuts triangles until the colours of their corners, mixed across each side, stay within the tolerance of the gradient.
- * A side's test depends on its endpoints. The triangle budget can still stop adjacent subdivisions at different depths.
- * When supplied, boundary masks are replaced in the output order. Only the children of an original boundary inherit it.
+ * Triangles as x, y of each corner, and for each the sides of it that lie on the fill's edge: 1 for the side after its
+ * first corner, 2 for the one after its second and 4 for the last.
  */
-export function refineForGradient(triangles: readonly number[], gradient: ShapeGradient, maxTriangles: number, boundary?: number[]): number[];
+export interface CutFill {
+    readonly triangles: number[];
+    readonly boundary: number[];
+}
+/**
+ * Cuts the convex pieces of a fill into triangles whose corners have the gradient's colour and give it between them.
+ * The cuts lie where the gradient has one colour: they are lines across a linear gradient, and rings about the centre of
+ * a radial one with a corner on each of its rays. So their number follows from the colours, wherever the gradient lies in
+ * the shape and however small it is there. Pieces that share a side cut it at the same points, and no seam opens between
+ * them. A fill that would take more triangles than it may is cut more coarsely.
+ */
+export function cutForGradient(pieces: readonly FillPiece[], gradient: ShapeGradient, maxTriangles: number): CutFill;
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/geometry.d.ts' {
 /** A place: `x` and `y`. */
@@ -3043,9 +3097,9 @@ export class Matrix {
     identity(): void;
     /** Adds another matrix's change after this one's. */
     concat(other: MatrixLike): void;
-    /** The same as `concat`. */
+    /** The same as `concat`. Egret 5's `append` added the change before the ones it had, as `prepend` does here. */
     append(a: number, b: number, c: number, d: number, tx: number, ty: number): this;
-    /** Adds a change before this one's. */
+    /** Adds a change before this one's. Egret 5's `prepend` added it after them, as `append` and `concat` do here. */
     prepend(a: number, b: number, c: number, d: number, tx: number, ty: number): this;
     /** Turns it into its inverse. One with no inverse becomes what Egret made of it: no scale, and its move reversed. */
     invert(): void;
@@ -3060,11 +3114,12 @@ export class Matrix {
         readonly x: number;
         readonly y: number;
     }): Point;
-    /** Sets it to scale, then turn by an angle in radians, then move. */
+    /** Sets it to turn by an angle in radians, then scale, then move, in the order in which Egret 5 did. */
     createBox(scaleX: number, scaleY: number, rotation?: number, tx?: number, ty?: number): void;
     /**
-     * Sets it to the matrix `beginGradientFill` takes for a box of a width and height at `tx`, `ty`, turned by an
-     * angle in radians: the gradient's own square of 1638.4 units fitted to the box.
+     * Sets it to the matrix `beginGradientFill` takes for a box of a width and height at `tx`, `ty`: the gradient's own
+     * square of 1638.4 units is turned by an angle in radians and then fitted to the box. A linear gradient turned by a
+     * quarter runs down the whole height of the box, however wide that is.
      */
     createGradientBox(width: number, height: number, rotation?: number, tx?: number, ty?: number): void;
     toString(): string;
@@ -3809,7 +3864,10 @@ export interface PointerInputEvents {
 /** Scope-owned input for an explicitly supplied logical host stream. */
 export interface PointerInput extends PointerRouter<DisplayObject> {
     readonly events: PointerInputEvents;
-    /** Terminal and contact observations after creation, without adding a host input path. */
+    /**
+     * Terminal and contact observations after creation, without adding a host input path. A listener that throws ends
+     * nothing: the page is told with `reportError`, and the other listeners and the input go on.
+     */
     observe(listener: (notification: PointerNotification) => void): () => void;
 }
 }
@@ -4989,6 +5047,13 @@ export interface BrowserFrameLoopOptions<F> {
      * jumping. A tab that comes back from being hidden still loses the time it was hidden beyond this.
      */
     readonly catchUpSeconds?: number;
+    /**
+     * The most frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It sets how
+     * often the game steps, not how fast it goes: a callback of the display that comes before a frame is due does nothing
+     * at all, and the next frame steps by the time that has passed, at once or, with `catchUpSeconds`, in several steps.
+     * Without it, or with undefined, every callback is a frame. `loop.frameRate` changes it later.
+     */
+    readonly frameRate?: number | undefined;
     /** Opt-in CPU timings on the browser time origin. Observer exceptions do not affect the loop. */
     readonly onFrameTiming?: (sample: BrowserFrameTiming) => void;
     /** Told once of what stopped the loop. Without it the failure is thrown from the display's callback, where the console shows it. */
@@ -5012,9 +5077,14 @@ export interface BrowserFrameLoopSnapshot {
     /** Number of render failures explicitly accepted for retry, present only with a configured policy. */
     readonly recoveredRenderFailures?: number;
 }
-/** Steps the Engine and draws a frame on each animation frame of the browser. */
+/** Steps the Engine and draws a frame on each animation frame of the browser, or on as many as `frameRate` allows. */
 export interface BrowserFrameLoop {
     readonly state: BrowserFrameLoopState;
+    /**
+     * The most frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+     * It can be set at any time and stays through `stop` and `start`. A number outside 10 to 1000 is refused.
+     */
+    frameRate: number | undefined;
     /** Starts, or starts again after `stop`. The time spent stopped is not played back. */
     start(): void;
     stop(): void;
@@ -5022,9 +5092,9 @@ export interface BrowserFrameLoop {
     dispose(): void;
 }
 /**
- * The frame loop of a game in a page. On each frame the display shows, it advances the Engine's clock, which moves
- * tweens and sequences, calls `update`, and draws one frame. It keeps a step short after the page was hidden, and it
- * skips a frame, without failing, while the Host has not finished the frames it holds.
+ * The frame loop of a game in a page. On each frame the display shows, or on as many as `frameRate` allows, it advances
+ * the Engine's clock, which moves tweens and sequences, calls `update`, and draws one frame. It keeps a step short after
+ * the page was hidden, and it skips a frame, without failing, while the Host has not finished the frames it holds.
  */
 export function createBrowserFrameLoop<F>(options: BrowserFrameLoopOptions<F>): BrowserFrameLoop;
 }
@@ -5081,7 +5151,7 @@ export interface BrowserGameStartupTiming {
     readonly firstSubmitMs?: number;
     readonly webgl2?: SharedWebGL2StartupTiming;
 }
-/** A loop sample with the game's image-budget refusal distinguished from a submitted frame. */
+/** A loop sample with a frame refused for holding too much distinguished from a submitted frame. */
 export interface BrowserGameFrameTiming extends Omit<BrowserFrameTiming, 'outcome'> {
     readonly outcome: Exclude<BrowserFrameTiming['outcome'], 'rendered'> | 'submitted' | 'refused';
     /** Only for this loop's own submitted frame with measureSharedFrames enabled. */
@@ -5116,6 +5186,7 @@ export interface BrowserGameOptions {
     readonly blendSpace?: 'linear' | 'srgb';
     /**
      * Whether render effects are drawn: blurs, colour matrices, glows, outlines, and masks of images or of shapes.
+     * A frame has at most 32 nodes with one, nested at most 4 deep; one with more is not drawn, and the loop goes on.
      * Off unless given; a frame with an effect is refused without it.
      */
     readonly effects?: boolean;
@@ -5123,6 +5194,12 @@ export interface BrowserGameOptions {
     readonly staticLayers?: boolean;
     /** On demand retains the last frame until visual, screen, native-generation or explicit invalidation changes. */
     readonly renderMode?: BrowserGameRenderMode;
+    /**
+     * The most steps and frames a second, a number from 10 to 1000: 30 spares a phone's battery and keeps it cooler. It
+     * sets how often the game steps, not how fast it goes: `update` is given the time since the step before. Without it
+     * every frame of the display is one, 120 a second on a 120 Hz screen. `game.frameRate` changes it later.
+     */
+    readonly frameRate?: number | undefined;
     /** Opt-in Canvas text work budget (milliseconds between display frames, > 0 and <= 16). */
     readonly textWorkBudgetMs?: number;
     /** With a budget, pace new Canvas jobs only while this predicate returns true. */
@@ -5147,8 +5224,9 @@ export interface BrowserGameOptions {
     readonly onError?: (error: unknown) => void;
     /**
      * Told of what a game should know before it shows: a frame near its limit of images, a frame not drawn for holding
-     * more, a label whose words could not be drawn. Each is told when it begins, not on every frame. Without it they are
-     * not told: the engine writes nothing to the console.
+     * more images, effects or shapes than a frame may, a label whose words could not be drawn. Each is told when it
+     * begins, not on every frame. Without it they are not told: the engine writes nothing to the console. A game that is
+     * to stop where a frame holds too much stops here.
      */
     readonly onWarning?: (warning: BrowserGameWarning) => void;
     /** Touch, mouse and pen on display objects, and the keyboard. Both are made unless false is given. */
@@ -5179,6 +5257,17 @@ export interface BrowserGameOptions {
      * `game.onScreenChange` tells of it.
      */
     readonly portrait?: ScreenSize;
+    /**
+     * The orientation the game is made for, with any fit other than "none". "any" unless given: the element is filled
+     * whatever its shape. With "portrait" or "landscape", an element of the other shape shows the game a quarter turned on
+     * a device whose main pointer is a finger, so that it fills the element and the player turns the device: the stage is
+     * planned for the element turned, "landscape" clockwise and "portrait" the other way. Input, `toStage`, the safe part,
+     * and the text fields, semantic tree and stats panel the engine lays over the canvas are turned with it; elements of
+     * the page's own over the canvas are not. Beside a mouse the game stays upright, in the largest box of its design's
+     * shape in the middle of the element. While text is typed in a field of the page the game stays turned, or not turned,
+     * as it was. In a mini-game the host turns the screen, and this changes nothing.
+     */
+    readonly orientation?: 'any' | 'portrait' | 'landscape';
     /**
      * What covers the edges of the element, in CSS pixels, for `game.screen.safe`. The page's own `safe-area-inset`
      * values unless given, which the page has when its viewport meta tag says `viewport-fit=cover`. A page whose
@@ -5242,6 +5331,11 @@ export interface BrowserGame {
      */
     onContextChange(listener: (change: 'lost' | 'restored') => void): () => void;
     readonly loop: BrowserFrameLoop;
+    /**
+     * The most steps and frames a second, as the option `frameRate` gives it, or undefined for every frame of the display.
+     * It can be set at any time. A number outside 10 to 1000 is refused.
+     */
+    frameRate: number | undefined;
     readonly pointer: PointerInput | undefined;
     readonly keyboard: KeyboardInput | undefined;
     /** The hover and wheel input, when `hover: true` was given. */
@@ -5288,8 +5382,8 @@ export interface BrowserGame {
     getFrameUsage(): BrowserGameFrameUsage;
     /**
      * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
-     * measures what the frame holds, and leaves a frame of more images than a frame may hold undrawn, with a warning, and
-     * gives undefined for it. Other failures are thrown.
+     * measures what the frame holds, and leaves a frame of more images, effects or shapes than a frame may hold undrawn,
+     * with a warning, and gives undefined for it. Other failures are thrown.
      */
     drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
     /**
@@ -5657,7 +5751,10 @@ export interface BrowserGameFrameUsage {
         readonly regions: number;
         readonly imageBytes: number;
     };
-    /** Frames not drawn because they held more images than that, since the game began. The loop went on after each. */
+    /**
+     * Frames not drawn since the game began, for more images than that, more than 32 effect groups or too many shapes.
+     * The loop went on after each.
+     */
     readonly refusedFrames: number;
     /** Frozen 2D preparation counts of the last submitted frame with measureSharedFrames enabled. */
     readonly preparation?: {
@@ -5676,9 +5773,12 @@ export interface BrowserGameFrameUsage {
 }
 /**
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
- * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `LABEL_NOT_DRAWN` when a
- * label's words could not be drawn, `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from
- * `play`, `PLAY_MADE_EVERY_FRAME` when `update` made a text, a shape or a sprite in each of the last 60 frames.
+ * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
+ * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
+ * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
+ * drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
+ * `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME`
+ * when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
  * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
@@ -5689,19 +5789,27 @@ export interface BrowserGameFrameUsage {
  * starts. What that function throws is the tool's, and is not told.
  */
 export interface BrowserGameWarning {
-    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK';
+    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK';
     readonly message: string;
     readonly usage?: BrowserGameFrameUsage;
     readonly cause?: unknown;
 }
+/** What a frame that was not drawn held too much of. */
+export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED';
+/**
+ * What a frame that failed held too much of, or undefined when it failed for another reason. Such a frame is refused
+ * before anything of it is drawn: as the stage is captured, or as the Host cuts its shapes and makes room for it. One
+ * that holds less can be drawn after it.
+ */
+export function heldTooMuch(cause: unknown): FrameBudgetCode | undefined;
 /** What a game's frames held, kept as each frame is drawn or refused. */
 export interface GameFrameUsage {
     /** What the last frame drawn held, and the frames not drawn since the game began. */
     current(): BrowserGameFrameUsage;
     /** A frame drawn: what it held, told once when it first comes near a limit. */
     measure(frame: SharedRenderFrame2D, preparation?: BrowserGameFrameUsage['preparation']): void;
-    /** A frame not drawn for holding more images than a frame may: counted, and told once until a frame is drawn. */
-    refuse(cause: unknown): void;
+    /** A frame not drawn for holding more than a frame may: counted, and told once of each limit until a frame is drawn. */
+    refuse(code: FrameBudgetCode, cause: unknown): void;
 }
 /** The usage of a game's frames, telling its warnings to `warn`. */
 export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void): GameFrameUsage;
@@ -6516,6 +6624,8 @@ export interface BitmapGlyph {
     readonly xAdvance: number;
     /** The index of its page. */
     readonly page: number;
+    /** How high a line of this character alone is. Only Egret's own fonts of frames say so; the font's `lineHeight` is then the greatest. */
+    readonly lineHeight?: number;
 }
 /** A bitmap font read from a file: frozen, with its characters and the kerning between pairs of them. */
 export interface BitmapFont {
@@ -6635,7 +6745,7 @@ export function wasBrowserPointerDownClaimed(event: PointerEvent): boolean;
  */
 export function releaseBrowserPointerHost(input: PointerInput): void;
 export type { PointerCancelReason, PointerSample, PointerSession } from '__egret_types_egret2d__/packages/engine/dist/input/pointerInput.d.ts';
-/** Pointer Events adapter for the explicit connected, untransformed Canvas profile. */
+/** Pointer Events adapter for the explicit connected Canvas profile, untransformed but for the engine's own turn. */
 export function createBrowserPointerInput(options: PointerInputOptions): PointerInput;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/input/pointerInput.d.ts' {
@@ -6863,9 +6973,9 @@ export function takeBrowserHoverHost(input: HoverInput): void;
 /** Gives up that hold, once the game has drawn a frame on the restored context. */
 export function releaseBrowserHoverHost(input: HoverInput): void;
 /**
- * Hover and wheel of the page for the canvas of a started Engine, in the same connected,
- * untransformed profile as the pointer adapter. It captures no pointer and sets no style, so it
- * shares the canvas with that adapter.
+ * Hover and wheel of the page for the canvas of a started Engine, in the same connected
+ * profile as the pointer adapter, untransformed but for the engine's own turn. It captures no
+ * pointer and sets no style, so it shares the canvas with that adapter.
  */
 export function createBrowserHoverInput(options: BrowserHoverInputOptions): HoverInput;
 }
@@ -8115,10 +8225,11 @@ export {};
 declare module '__egret_types_egret2d__/packages/engine/dist/web/play/playText.d.ts' {
 import { Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
 import type { DisplayObject, Scope } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
-import type { BrowserGame } from '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts';
+import type { BrowserGame, BrowserGameLabelOptions } from '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts';
+type TextShadow = NonNullable<BrowserGameLabelOptions['shadow']>;
 /** A font family a game gives, as a CSS family list: refused unless it is words of at most 256 characters. */
 export function playFontFamily(value: unknown): string;
-/** Text to show: where, how large, its color and alignment, whether bold, its layer, baseline and locale. */
+/** Text to show: where, how large, its color, outline, shadow and alignment, whether bold, its layer and locale. */
 export interface PlayTextOptions {
     readonly x?: number;
     readonly y?: number;
@@ -8126,6 +8237,18 @@ export interface PlayTextOptions {
     readonly size?: number;
     /** White unless given. */
     readonly color?: number;
+    /**
+     * An outline around the letters: how far it reaches past them, from 0 to 512 stage units. None unless given. It and
+     * the shadow are drawn around the letters, which stand where they stand without them.
+     */
+    readonly stroke?: number;
+    /** The colour of the outline. Black unless given. */
+    readonly strokeColor?: number;
+    /**
+     * A shadow under the letters and their outline: its `color`, its `alpha` from 0 to 1, how far right and down it
+     * falls (`offsetX`, `offsetY`) and how soft it is (`blur`, 0 to 128), in stage units. None unless given.
+     */
+    readonly shadow?: BrowserGameLabelOptions['shadow'];
     /** Which part of the words `x` is: their left end (the default), their middle or their right end. */
     readonly align?: 'left' | 'center' | 'right';
     readonly bold?: boolean;
@@ -8160,13 +8283,12 @@ export interface PlayTextOptions {
         readonly column?: number;
     };
 }
+/** What of a text's look can be set after it is made. */
+type TextLook = Pick<PlayTextOptions, 'color' | 'size' | 'stroke' | 'strokeColor' | 'shadow'>;
 /** A line of text: a sprite to place, fade, tween and remove like any other, with words that can be changed. */
 export class PlayText extends Sprite {
     #private;
-    constructor(text: string, changed: (text: string) => void, color?: number, size?: number, styled?: (style: {
-        readonly color?: number;
-        readonly size?: number;
-    }) => void, readReady?: () => Promise<void>, ended?: () => void);
+    constructor(text: string, changed: (text: string) => void, color?: number, size?: number, styled?: (style: TextLook) => void, readReady?: () => Promise<void>, ended?: () => void, outline?: Pick<TextLook, 'stroke' | 'strokeColor' | 'shadow'>);
     /** The current words/style are installed on the display when this resolves. Read again after a change.
      * A superseded or removed pending revision rejects with AbortError, as does one of a text that gives its words back
      * while it is off the stage, or hidden past the budget of hidden texts; raster failures reject too.
@@ -8182,6 +8304,15 @@ export class PlayText extends Sprite {
     /** The size of the words. What is not a size above 0 is not taken. */
     get size(): number;
     set size(value: number);
+    /** How far the outline reaches past the letters; 0 is none. What is not from 0 to 512 is not taken. */
+    get stroke(): number;
+    set stroke(value: number);
+    /** The colour of the outline, `0xRRGGBB`, kept while there is none. What is not a colour is not taken. */
+    get strokeColor(): number;
+    set strokeColor(value: number);
+    /** The shadow under the letters and their outline; `undefined` takes it away. What is not a shadow is not taken. */
+    get shadow(): TextShadow | undefined;
+    set shadow(value: TextShadow | undefined);
 }
 /** What a game's texts are made with. */
 export interface PlayTextsContext {
@@ -8221,6 +8352,7 @@ export interface PlayTexts {
 }
 /** Makes `game.text` for a game. */
 export function createPlayTexts(context: PlayTextsContext): PlayTexts;
+export {};
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts' {
 /**
@@ -14325,6 +14457,8 @@ export { createBrowserWakeLock } from '__egret_types_egret2d__/packages/engine/d
 export type { BrowserWakeLock, BrowserWakeLockOptions, BrowserWakeLockStatus } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserWakeLock.d.ts';
 export { pickBrowserTextFile, downloadBrowserTextFile } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts';
 export type { BrowserTextFile, BrowserTextFileOptions, BrowserTextDownloadOptions } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserFileExchange.d.ts';
+export { createSkinUi, textRuns } from '__egret_types_egret2d__/packages/engine/dist/web/skin.d.ts';
+export type { Skin, SkinAlign, SkinAmong, SkinArt, SkinBar, SkinBarLook, SkinBarOptions, SkinBarParts, SkinBox, SkinBoxOptions, SkinButton, SkinButtonLook, SkinButtonOptions, SkinButtonParts, SkinControls, SkinDigits, SkinDigitsLook, SkinDigitsOptions, SkinField, SkinFieldLook, SkinFieldOptions, SkinFontData, SkinGroup, SkinInput, SkinInputLook, SkinInputOptions, SkinInputParts, SkinLabel, SkinLabelLook, SkinLabelOptions, SkinLayout, SkinLength, SkinList, SkinListContent, SkinListLook, SkinListOptions, SkinListWork, SkinMeasureText, SkinMotion, SkinMotionStep, SkinMotionTrack, SkinNatural, SkinPages, SkinPagesLook, SkinPagesOptions, SkinPart, SkinPartOptions, SkinPicture, SkinPictureLook, SkinPictureOptions, SkinPlace, SkinPopup, SkinPopupMove, SkinPopupOptions, SkinPopupStyle, SkinPopups, SkinPressState, SkinRadio, SkinRadioOptions, SkinRangeLook, SkinRow, SkinRowParts, SkinScreenOptions, SkinScroll, SkinScrollBar, SkinScrollBarOptions, SkinScrollBarParts, SkinScrollLook, SkinScrollOptions, SkinScrollParts, SkinShape, SkinShapeLook, SkinShapeOptions, SkinSize, SkinSlice, SkinSlider, SkinSliderLook, SkinSliderOptions, SkinSliderParts, SkinTabs, SkinTabsOptions, SkinTextStyle, SkinToastOptions, SkinToasts, SkinToggle, SkinToggleLook, SkinToggleOptions, SkinTyping, SkinUi, SkinUiOptions, SkinWordOptions, TextRun } from '__egret_types_egret2d__/packages/engine/dist/web/skin.d.ts';
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/resources/BrowserImageTextures.d.ts' {
 import type { AssetLoadContext, AssetProvider, AssetRef, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
@@ -14592,6 +14726,2005 @@ export function pickBrowserTextFile(options?: BrowserTextFileOptions): Promise<B
  */
 export function downloadBrowserTextFile(name: string, text: string, options?: BrowserTextDownloadOptions): void;
 }
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin.d.ts' {
+export { textRuns } from '__egret_types_egret2d__/packages/engine/dist/web/skin/text.d.ts';
+export { createSkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+export type { SkinBox, SkinBoxOptions, SkinNatural, SkinScreenOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+export type { Skin, SkinAmong, SkinButton, SkinButtonLook, SkinButtonOptions, SkinButtonParts, SkinGroup, SkinPressState, SkinRadio, SkinRadioOptions, SkinToggle, SkinToggleLook, SkinToggleOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+export type { SkinDigits, SkinDigitsLook, SkinDigitsOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/digits.d.ts';
+export type { SkinField, SkinFieldLook, SkinFieldOptions, SkinInput, SkinInputLook, SkinInputOptions, SkinInputParts, SkinTyping } from '__egret_types_egret2d__/packages/engine/dist/web/skin/input.d.ts';
+export type { SkinLabel, SkinLabelLook, SkinLabelOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/label.d.ts';
+export type { SkinAlign, SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+export type { SkinList, SkinListContent, SkinListLook, SkinListOptions, SkinListWork, SkinRow, SkinRowParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/list.d.ts';
+export type { SkinMotion, SkinMotionStep, SkinMotionTrack, SkinPages, SkinPagesLook, SkinPagesOptions, SkinTabs, SkinTabsOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/pages.d.ts';
+export type { SkinLength, SkinPart, SkinPartOptions, SkinPlace, SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+export type { SkinPicture, SkinPictureLook, SkinPictureOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/picture.d.ts';
+export type { SkinArt, SkinFontData, SkinSlice } from '__egret_types_egret2d__/packages/engine/dist/web/skin/pictures.d.ts';
+export type { SkinPopup, SkinPopupMove, SkinPopupOptions, SkinPopupStyle, SkinPopups, SkinToastOptions, SkinToasts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/popup.d.ts';
+export type { SkinBar, SkinBarLook, SkinBarOptions, SkinBarParts, SkinRangeLook, SkinSlider, SkinSliderLook, SkinSliderOptions, SkinSliderParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/range.d.ts';
+export type { SkinScroll, SkinScrollBar, SkinScrollBarOptions, SkinScrollBarParts, SkinScrollLook, SkinScrollOptions, SkinScrollParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/scroll.d.ts';
+export type { SkinShape, SkinShapeLook, SkinShapeOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/shape.d.ts';
+export type { SkinMeasureText, SkinTextStyle, SkinWordOptions, TextRun } from '__egret_types_egret2d__/packages/engine/dist/web/skin/text.d.ts';
+export type { SkinControls, SkinUi, SkinUiOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/text.d.ts' {
+/** How a stretch of words looks. */
+export interface SkinTextStyle {
+    /** Height of the letters in stage units: 30 unless given. A line is as high as its largest letters. */
+    readonly size?: number | undefined;
+    /** The colour of the letters: white unless given. */
+    readonly color?: number | undefined;
+    /** Whether the letters are bold. */
+    readonly bold?: boolean | undefined;
+    /** Whether the letters lean. */
+    readonly italic?: boolean | undefined;
+    /** How far an outline reaches around the letters. */
+    readonly stroke?: number | undefined;
+    /** The colour of the outline: black unless given. */
+    readonly strokeColor?: number | undefined;
+    /** Whether a line is drawn under them. */
+    readonly underline?: boolean | undefined;
+}
+/** A stretch of words in a style of its own. What it does not say, the label says. */
+export interface TextRun extends SkinTextStyle {
+    /** Its words. */
+    readonly text: string;
+    /** What `onLink` of the label is given when the stretch is tapped. */
+    readonly link?: string | undefined;
+}
+/** Words, their style and how they fill lines. */
+export interface SkinWordOptions extends SkinTextStyle {
+    /** The words: `'Level 3'`, or stretches of them such as `['Level ', { text: '3', color: 0xffcc00 }]`. */
+    readonly text?: string | number | readonly (string | TextRun)[] | undefined;
+    /** How much farther lines stand apart. */
+    readonly lineSpacing?: number | undefined;
+    /** Keeps Latin words whole. Without it a line may break at any character. */
+    readonly wordWrap?: boolean | undefined;
+}
+/** A style in which nothing is left out. */
+export type Style = {
+    readonly [Key in keyof SkinTextStyle]-?: NonNullable<SkinTextStyle[Key]>;
+} & {
+    readonly link?: string | undefined;
+};
+/** Words of one style in one line. */
+export interface Stretch {
+    /** The words. */
+    text: string;
+    /** How much room they take. */
+    width: number;
+    /** How far they stand from the start of the line. */
+    readonly x: number;
+    /** How many characters of the words come before it. */
+    readonly at: number;
+    /** How they look. */
+    readonly style: Style;
+}
+/** One line of words. */
+export interface Line {
+    /** How far it stands below the first one. */
+    y: number;
+    /** The height of its largest letters. */
+    height: number;
+    /** How much room its words take. */
+    width: number;
+    /** Its words, by style. */
+    parts: Stretch[];
+}
+/** Reads words with marks: b, i, u, font (color, size, stroke, strokecolor), a (href) and br. */
+export function textRuns(markup: string): TextRun[];
+/** A list of fonts, and the language that picks one where the list only names a kind, as `sans-serif` does. */
+export interface Face {
+    /** The CSS font family list. */
+    readonly family: string;
+    /** The language, such as `'zh-CN'`. */
+    readonly locale: string;
+    /** Measures the words where there is no canvas to do so. */
+    readonly measure?: SkinMeasureText | undefined;
+    /** What never begins a line. */
+    readonly neverFirst?: RegExp | undefined;
+}
+/** How much room words take in a CSS font, and how far a baseline lies below the top of their letters. */
+export type SkinMeasureText = (text: string, font: string, locale: string, baseline: 'alphabetic' | 'middle') => {
+    readonly width: number;
+    readonly actualBoundingBoxAscent: number;
+};
+/** The style as a CSS font. */
+export const fontOf: (style: Style, { family }: Face) => string;
+/** The width of words. */
+export const widthOf: (text: string, font: string, { locale, measure }: Face) => number;
+/** How far the line on which letters stand lies below the middle of their font. */
+export function dropOf(font: string, { locale, measure }: Face, size: number): number;
+/** Breaks words into lines, held to a width if one is given. Nothing is drawn. */
+export function planText(options: SkinWordOptions, face: Face, room?: number): {
+    lines: Line[];
+    width: number;
+    height: number;
+};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts' {
+import type { PlayGame } from '__egret_types_egret2d__/packages/engine/dist/web/play/BrowserPlay.d.ts';
+import type { BrowserTextInput } from '__egret_types_egret2d__/packages/engine/dist/web/textInput.d.ts';
+import type { PointerContact } from '__egret_types_egret2d__/packages/engine/dist/input.d.ts';
+import type { DisplayObject, Event, Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { SkinBox, type SkinBoxOptions, type SkinScreenOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import { SkinButton, SkinGroup, SkinRadio, SkinToggle, type SkinAmong, type SkinButtonOptions, type SkinButtonParts, type SkinRadioOptions, type Skin, type SkinToggleOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import { SkinDigits, type SkinDigitsOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/digits.d.ts';
+import { SkinLabel, type SkinLabelOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/label.d.ts';
+import { Time } from '__egret_types_egret2d__/packages/engine/dist/web/skin/moves.d.ts';
+import { SkinPart, type Shared } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import { SkinPicture, type SkinPictureOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/picture.d.ts';
+import { Pictures, type SkinFontData, type SkinSlice } from '__egret_types_egret2d__/packages/engine/dist/web/skin/pictures.d.ts';
+import { SkinField, SkinInput, type SkinFieldOptions, type SkinInputOptions, type SkinInputParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/input.d.ts';
+import { SkinList, type SkinListOptions, type SkinRowParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/list.d.ts';
+import { SkinPages, SkinTabs, SkinMotion, type SkinMotionTrack, type SkinPagesOptions, type SkinTabsOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/pages.d.ts';
+import { SkinPopups, SkinToasts, type SkinPopupStyle, type SkinToastOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/popup.d.ts';
+import { SkinBar, SkinSlider, type SkinBarOptions, type SkinBarParts, type SkinSliderOptions, type SkinSliderParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/range.d.ts';
+import { SkinScroll, SkinScrollBar, type SkinScrollBarOptions, type SkinScrollBarParts, type SkinScrollOptions, type SkinScrollParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/scroll.d.ts';
+import { SkinShape, type SkinShapeOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/shape.d.ts';
+import type { SkinMeasureText } from '__egret_types_egret2d__/packages/engine/dist/web/skin/text.d.ts';
+/** What an interface needs to know of its game. */
+export interface SkinUiOptions {
+    /** Where the picture or the font of a name is: the name itself unless given. Without an address there is no such picture. */
+    readonly picture?: (name: string) => string | undefined;
+    /** The borders of pictures that keep their size wherever the picture is shown, by its name: left, top, right, bottom. */
+    readonly slices?: Readonly<Record<string, SkinSlice>> | undefined;
+    /** Bitmap fonts whose data comes with the code, by their names. Another font is a file, where `picture` says. */
+    readonly fonts?: Readonly<Record<string, SkinFontData>> | undefined;
+    /**
+     * The language of its words, such as `'zh-CN'`: that of the browser unless given. It picks the letters where a font has
+     * those of several languages.
+     */
+    readonly locale?: string | undefined;
+    /** Measures words, where the game does not run in a page: with a canvas unless given. */
+    readonly measureText?: SkinMeasureText | undefined;
+    /**
+     * What never begins a line of words that are kept whole: digits and marks that close something, unless given. Egret 5.3
+     * let digits begin one, as `/[!),.:?\]}…”、。，！）》】]/` does.
+     */
+    readonly neverFirst?: RegExp | undefined;
+    /** Into what words are typed: a field of the page, or the keyboard of WeChat in a mini game, unless given. */
+    readonly textInput?: BrowserTextInput | undefined;
+    /** Skins for the controls that are given none, as a theme: `{ button: GoldButton }`. The others are plain. */
+    readonly skins?: Partial<SkinControls> | undefined;
+    /** Played with every tap on a button. */
+    readonly sound?: (() => void) | undefined;
+    /**
+     * Told of each view once it is made, with its parts by their names. The name of a view, `ui.view(shop, { name: 'Shop' })`,
+     * is that of its box, so that a tool can say which part of which screen it lists or changes.
+     */
+    readonly onView?: ((root: SkinBox, parts: Readonly<Record<string, SkinPart>>) => void) | undefined;
+    /** Told what could not be loaded, and what a callback threw: the console unless given. */
+    readonly onError?: ((error: unknown) => void) | undefined;
+}
+/** What controls wear that are given no skin of their own. */
+export interface SkinControls {
+    /** That of buttons. */
+    readonly button: Skin;
+    /** That of switches. */
+    readonly toggle: Skin;
+    /** That of radio buttons. */
+    readonly radio: Skin;
+    /** That of bars. */
+    readonly bar: Skin<SkinBarParts>;
+    /** That of sliders. */
+    readonly slider: Skin<SkinSliderParts>;
+    /** That of scroll areas: none, which is to say no bars, unless the game gives one. */
+    readonly scroll?: Skin<SkinScrollParts> | undefined;
+    /** That of scroll bars. */
+    readonly scrollBar: Skin<SkinScrollBarParts>;
+    /** That of the rows of lists. */
+    readonly row: Skin<SkinRowParts<unknown>>;
+    /** That of tabs. */
+    readonly tab: Skin<SkinRowParts<unknown>>;
+    /** That of boxes to type in. */
+    readonly input: Skin<SkinInputParts>;
+    /** That of toasts. */
+    readonly toast: Skin<Pick<SkinButtonParts, 'label'>>;
+}
+/** Makes the parts of an interface: `ui.button({ in: ui.screen(), text: 'Start' })`. */
+export class SkinUi implements Shared {
+    #private;
+    /** The game that the interface belongs to. */
+    readonly game: PlayGame;
+    /** What everything goes by that moves in it: it goes on while the game is paused. */
+    readonly time: Time;
+    /** The language of its words. */
+    readonly locale: string;
+    /** Measures its words where there is no canvas to do so. */
+    readonly measureText: SkinMeasureText | undefined;
+    /** What never begins a line of them. */
+    readonly neverFirst: RegExp | undefined;
+    /** Into what words are typed, where the game gave something for it. */
+    readonly textInput: BrowserTextInput | undefined;
+    /** Its pictures and bitmap fonts, by name. */
+    readonly pictures: Pictures;
+    /** What controls wear that are given no skin of their own. */
+    readonly skins: SkinControls;
+    /** Played with every tap on a button. */
+    sound: (() => void) | undefined;
+    /** Told what could not be loaded, and what a callback or a skin threw. */
+    onError: (error: unknown) => void;
+    /** Told of every part that a skin makes, and of the box it dresses, while two versions of it are compared. */
+    trace: ((part: SkinPart, name: string, root: SkinBox) => void) | undefined;
+    /** What is told when a unit takes other pixels: the canvas has its size from the first frame on. */
+    readonly sharp: Set<() => void>;
+    constructor(game: PlayGame, options?: SkinUiOptions);
+    /**
+     * Loads pictures and bitmap fonts by name, so that they are there when they are shown; one that is not loaded comes
+     * later. `onProgress` is told how much is there, from 0 to 1, for a loading bar. Load small pictures in one call: they
+     * share pages, and are drawn faster.
+     */
+    load(names: string | Iterable<string>, fonts?: string | Iterable<string>, onProgress?: (share: number) => void): Promise<void>;
+    /** How many pixels of the canvas a unit takes. */
+    get density(): number;
+    /** The borders of a picture that keep their size. */
+    sliceOf(name: string): SkinSlice | undefined;
+    /** Calls something back, and hands on what it answers; what it throws is told, and stops nothing here. */
+    call<Args extends readonly unknown[], Answer>(callback: ((...args: Args) => Answer) | undefined, ...args: Args): Answer | undefined;
+    /**
+     * Makes what a skin describes and gives back its parts by name, with the box around them as `root`. The box is as large
+     * as the window unless `in` says what holds it.
+     */
+    view<Parts extends object>(skin: Skin<Parts>, options?: SkinScreenOptions): Parts & {
+        readonly root: SkinBox;
+    };
+    /** Puts a skin in a box, places everything in it once, and gives the parts that the skin returns their names. */
+    dress<Parts extends object>(root: SkinBox, skin: Skin<Parts>): Parts;
+    /**
+     * Calls `run` when a finger comes down on a thing and is lifted from it, however far it went in between: any part, and any
+     * other display object, takes taps as a button does. `game.onTap` gives up after 12 units, a millimetre or two of a phone.
+     * One that slides from a button in it, or from another thing with taps of its own, to what is beside that taps neither.
+     * Of a thing in another the inner one is told first, and `event.stopPropagation()` keeps the tap from the outer one. It
+     * is the finger's `end` event that is stopped then: an outer thing that listens for `end` itself does not hear it either.
+     * Gives back a function that ends it.
+     */
+    onTap(node: DisplayObject, run: (event: Event<PointerContact>) => void): () => void;
+    /** Which of the switches of a name is on. */
+    group(name: string): SkinGroup;
+    /** A box as large as the window, and which stays so when the window changes. */
+    screen(options?: SkinScreenOptions): SkinBox;
+    /** A box that holds parts and places them: freely, or in a row, a column or a grid. */
+    box(options: SkinBoxOptions): SkinBox;
+    /** A picture by its name, stretched to its size unless `fill` says otherwise. */
+    picture(options: SkinPictureOptions): SkinPicture;
+    /** Words. */
+    label(options: SkinLabelOptions): SkinLabel;
+    /** A rectangle in a colour, its corners round if it has a `radius`. */
+    shape(options: SkinShapeOptions): SkinShape;
+    /** Words in a bitmap font. */
+    digits(options: SkinDigitsOptions): SkinDigits;
+    /** A button. */
+    button(options: SkinButtonOptions): SkinButton;
+    /** A switch, or a box to tick: each tap turns it on or off. */
+    toggle(options: SkinToggleOptions): SkinToggle;
+    /** One of several of which one is on: those with the same `group`. */
+    radio(options: SkinRadioOptions): SkinRadio;
+    /** A bar that shows how much there is. */
+    bar(options: SkinBarOptions): SkinBar;
+    /** A slider: a thumb that is dragged along a track. */
+    slider(options: SkinSliderOptions): SkinSlider;
+    /** An area whose content is scrolled. */
+    scroll(options: SkinScrollOptions): SkinScroll;
+    /** A bar that shows where the content of a scroll area is. The skin of the area gives it as `barX` or `barY`. */
+    scrollBar(options: SkinScrollBarOptions): SkinScrollBar;
+    /** Rows for the items of a list. Put it in a scroll area to scroll it. */
+    list<Item = unknown, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>>(options: SkinListOptions<Item, Parts>): SkinList<Item, Parts>;
+    /** Tabs of which one is selected, and which turn `pages` if they are given. */
+    tabs<Item = unknown, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>>(options: SkinTabsOptions<Item, Parts>): SkinTabs<Item, Parts>;
+    /** Pages of which one is seen: each part put in it is one. */
+    pages(options: SkinPagesOptions): SkinPages;
+    /** Words that are typed, without a frame: what the skin of an input gives as `text`. */
+    field(options: SkinFieldOptions): SkinField;
+    /** A box to type in. */
+    input(options: SkinInputOptions): SkinInput;
+    /** Parts that move together, each along its own steps. */
+    motion(tracks: readonly SkinMotionTrack[]): SkinMotion;
+    /** The place for windows, above what is there now. */
+    popups(style?: SkinPopupStyle & {
+        readonly layer?: Sprite | undefined;
+    }): SkinPopups;
+    /** The place for short notes: `ui.toasts().show('Saved')`. */
+    toasts(options?: SkinToastOptions): SkinToasts;
+}
+/** The interface of a game. One is enough for all of its screens. */
+export function createSkinUi(game: PlayGame, options?: SkinUiOptions): SkinUi;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/textInput.d.ts' {
+export { createBrowserTextInput } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts';
+export type { BrowserTextInput, BrowserTextInputOptions, BrowserTextInputRequest, BrowserTextInputRectangle, BrowserTextInputChange, BrowserTextInputSnapshot, BrowserTextInputMode, BrowserTextInputEnterHint } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts' {
+/** Rectangle in logical stage units, the units of the display tree and of pointer input. */
+export interface BrowserTextInputRectangle {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+/** Which on-screen keyboard to ask for. */
+export type BrowserTextInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'url' | 'search' | 'none';
+/** What the Enter key of an on-screen keyboard says. */
+export type BrowserTextInputEnterHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
+/** The value after a change, and whether a composition is under way. */
+export interface BrowserTextInputChange {
+    readonly value: string;
+    /** True while the input method still holds provisional text, such as pinyin before a candidate is chosen. */
+    readonly composing: boolean;
+}
+/** One editing session. Every length is in logical stage units and every colour is 0xRRGGBB. */
+export interface BrowserTextInputRequest extends BrowserTextInputRectangle {
+    readonly value?: string;
+    readonly multiline?: boolean;
+    readonly password?: boolean;
+    /** Counted in characters (code points), so one Chinese character or one emoji counts once. */
+    readonly maxLength?: number;
+    readonly placeholder?: string;
+    readonly placeholderColor?: number;
+    /** Accessible name of the field. */
+    readonly label?: string;
+    /** BCP 47 tag, for example 'zh-CN'. */
+    readonly locale?: string;
+    readonly inputMode?: BrowserTextInputMode;
+    readonly enterKeyHint?: BrowserTextInputEnterHint;
+    readonly fontFamily?: string;
+    readonly fontSize?: number;
+    readonly fontWeight?: number | 'normal' | 'bold';
+    readonly lineHeight?: number;
+    readonly color?: number;
+    /** Omitted: transparent, so that what the game drew under the field shows through. */
+    readonly backgroundColor?: number;
+    readonly textAlign?: 'left' | 'center' | 'right';
+    readonly padding?: number;
+    readonly select?: 'all' | 'end';
+    /** What ends the session when the field loses focus or the player presses elsewhere. Default 'commit'. */
+    readonly blur?: 'commit' | 'cancel';
+    readonly onChange?: (change: BrowserTextInputChange) => void;
+    readonly onCommit?: (value: string) => void;
+    readonly onCancel?: () => void;
+}
+/** Browser text input to make: its canvas and size, the element it goes into, and whether keys are kept from the game. */
+export interface BrowserTextInputOptions {
+    readonly canvas: HTMLCanvasElement;
+    readonly logicalWidth: number;
+    readonly logicalHeight: number;
+    /** Element that receives the field. Default: the parent of the canvas, so that a fullscreen container keeps it. */
+    readonly parent?: HTMLElement;
+    readonly zIndex?: number;
+    /** Keeps key events of the field from bubbling to game shortcuts on the document or the window. Default true. */
+    readonly isolateKeys?: boolean;
+    readonly onError?: (error: unknown) => void;
+}
+/** Browser text input as it is now: its state, value and composition. */
+export interface BrowserTextInputSnapshot {
+    readonly state: 'idle' | 'open' | 'disposed';
+    readonly value: string;
+    readonly composing: boolean;
+}
+/** A native text field over the canvas, for typing with the platform's keyboard and input methods. */
+export interface BrowserTextInput {
+    /** Opens a field and focuses it. A session that is still open is cancelled first. */
+    open(request: BrowserTextInputRequest): void;
+    commit(): void;
+    cancel(): void;
+    setValue(value: string): void;
+    /** Moves the open field, for example with a panel that slides. */
+    move(rectangle: BrowserTextInputRectangle): void;
+    /** New logical size of the stage. */
+    resize(logicalWidth: number, logicalHeight: number): void;
+    /** Places the open field again. Window, viewport and canvas size changes do this by themselves. */
+    sync(): void;
+    getSnapshot(): BrowserTextInputSnapshot;
+    dispose(): void;
+}
+/**
+ * Platform text entry over a canvas: a native field placed on a rectangle of the stage, so that input methods
+ * (Chinese, Japanese, Korean), on-screen keyboards, paste and accessibility work as the platform provides them.
+ * Importing performs no host work, and nothing is added to the page until a session opens.
+ */
+export function createBrowserTextInput(options: BrowserTextInputOptions): BrowserTextInput;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts' {
+import type { DisplayObject, Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { type SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { SkinPart, type SkinPartOptions, type SkinPlace, type Shared, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+/** The size that a skin gives a box whose own place says none: in all, at least, or at most. */
+export interface SkinNatural {
+    /** Its width, whatever it holds. */
+    readonly width?: number | undefined;
+    /** Its height, whatever it holds. */
+    readonly height?: number | undefined;
+    /** The least width that what it holds may give it. */
+    readonly minWidth?: number | undefined;
+    /** The least height that what it holds may give it. */
+    readonly minHeight?: number | undefined;
+    /** The most width that what it holds may give it. */
+    readonly maxWidth?: number | undefined;
+    /** The most height that what it holds may give it. */
+    readonly maxHeight?: number | undefined;
+}
+/** With what a box is made. */
+export interface SkinBoxOptions extends SkinPartOptions, SkinLayout {
+    /** Hides what reaches over its edges. */
+    readonly clip?: boolean | undefined;
+}
+/** What options say of a layout, among what else they say. */
+export const layoutOf: (options: SkinLayout) => SkinLayout;
+/** A part that holds others and places them. */
+export class SkinBox extends SkinPart {
+    #private;
+    /** How it places what it holds, as it was told. */
+    layout: SkinLayout;
+    /** Whether what reaches over its edges is hidden. */
+    readonly clip: boolean;
+    /** A control passes false and calls `begin` when it wears its skin, so that everything is placed once. */
+    constructor(shared: Shared, options: SkinBoxOptions, begins?: boolean);
+    private holds;
+    /** What it holds that takes room, in its order. */
+    protected get placed(): readonly SkinPart[];
+    /** Those that stand where they are put, whatever its layout. */
+    protected get loose(): readonly SkinPart[];
+    /** Says how large the box is where its place does not. A skin does this for the control that wears it. */
+    natural(size: SkinNatural, afresh?: boolean): void;
+    /** What it says of its size by itself, whatever it holds. */
+    get ownSize(): Partial<SkinSize>;
+    /** Changes its place, or how it places what it holds; what is left out stays. */
+    set(changes: SkinPlace & SkinLayout): void;
+    /** Changes how it places what it holds, or places it again. */
+    arrange(changes?: SkinLayout): void;
+    /** Makes many changes and places everything once, at the end. */
+    together<T>(work: () => T): T;
+    /** Ends everything in it. */
+    clear(): void;
+    addChild<T extends DisplayObject>(child: T): T;
+    addChildAt<T extends DisplayObject>(child: T, index: number): T;
+    removeChild<T extends DisplayObject>(child: T): T;
+    removeChildren(): void;
+    setChildIndex(child: DisplayObject, index: number): void;
+    private moved;
+    /** One that waits for the box around it goes on waiting: a small change later on does not say that all is laid out. */
+    protected needsTheSame(): boolean;
+    protected childChanged(child: SkinPart): void;
+    /** Places a part that changed, or was put in or taken out, while the others stay. */
+    protected placeOne(part: SkinPart): void;
+    layOutAgain(): void;
+    /** The things that it places, as numbers. */
+    private get things();
+    protected measure(room: number | undefined): SkinSize;
+    /** The size that what it holds needs: in a width, the height that it needs there. */
+    protected contentSize(room: number | undefined): SkinSize;
+    /** How far the parts in it reach, with the space after them. */
+    protected extent(): SkinSize;
+    protected layOut(): void;
+    protected placeAll(): void;
+    /** Places a part by its own edges, its middle or its point. */
+    protected freely(part: SkinPart): void;
+}
+/** With what a box as large as the window is made. */
+export interface SkinScreenOptions extends Partial<SkinBoxOptions> {
+    /** The layer it is put on: `game.ui` unless given. */
+    readonly layer?: Sprite | undefined;
+    /** What it covers: all of the window unless given, or `'safe'` for the part that no notch or home bar covers. */
+    readonly area?: 'screen' | 'safe' | undefined;
+}
+/** A box that is as large as the window and changes with it. */
+export function windowBox(shared: Shared, layer: Sprite, options?: SkinScreenOptions): SkinBox;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts' {
+import type { SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+/** `'stretch'` gives a thing the whole room; `'grow'` does too, unless it is larger by itself. */
+export type SkinAlign = 'start' | 'center' | 'end' | 'stretch' | 'grow';
+/** How a box places the parts in it. */
+export interface SkinLayout {
+    /** One after another, or in cells. Without it each part stands where its own place says. */
+    readonly layout?: 'row' | 'column' | 'grid' | undefined;
+    /** The space between parts, and between the rows of a grid unless `rowGap` says otherwise. */
+    readonly gap?: number | undefined;
+    /** The space between the rows of a grid. */
+    readonly rowGap?: number | undefined;
+    /** The space inside the edges of a row, a column or a grid: one number, or top, right, bottom and left. */
+    readonly padding?: number | readonly [top: number, right: number, bottom: number, left: number] | undefined;
+    /** Across a row or a column, and down the cells of a grid. `'start'` unless given. */
+    readonly align?: SkinAlign | undefined;
+    /** Along a row or a column, and across the cells of a grid. `'start'` unless given; `'between'` shares the room that is left among the gaps of a row or a column. */
+    readonly justify?: SkinAlign | 'between' | undefined;
+    /** How many cells of a grid stand side by side: as many as fit unless given. */
+    readonly columns?: number | undefined;
+    /** How many cells of a grid stand one above another: as many as are needed unless given. */
+    readonly rows?: number | undefined;
+    /** Fills a grid downwards instead of across. */
+    readonly down?: boolean | undefined;
+    /** The size of a cell: that of the largest part unless given. */
+    readonly cell?: readonly [width: number | undefined, height: number | undefined] | undefined;
+    /** Gives room that is left beside the columns of a grid to the gaps between them, or to their cells. */
+    readonly spread?: 'gaps' | 'cells' | undefined;
+    /** Gives room that is left below the rows of a grid to the gaps between them, or to their cells. */
+    readonly spreadRows?: 'gaps' | 'cells' | undefined;
+}
+/** The things to place, by their number. */
+export interface Things {
+    /** How many there are. */
+    readonly count: number;
+    /** The room that one takes, held to a width or a height if one is given. */
+    size(index: number, width?: number, height?: number): SkinSize;
+    /** The shares of the room that it asks for, in percent. */
+    share(index: number): {
+        readonly width?: number | undefined;
+        readonly height?: number | undefined;
+    };
+}
+/** Where a thing goes. */
+export interface Spot extends SkinSize {
+    /** How far it stands from the left of the box. */
+    readonly x: number;
+    /** How far it stands from the top of the box. */
+    readonly y: number;
+    /** The width that it is given, where it does not have its own. */
+    readonly wide?: number | undefined;
+    /** The height that it is given, where it does not have its own. */
+    readonly high?: number | undefined;
+}
+type Room = {
+    readonly width?: number | undefined;
+    readonly height?: number | undefined;
+};
+/** The space inside each edge. */
+export function edgesOf({ padding }: SkinLayout): {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+};
+/**
+ * The size that the things need. `room` is the size that the box is given, where it is given one: in a width that is given
+ * words may break into lines, which need more height.
+ */
+export function measureLayout(layout: SkinLayout, things: Things, room: Room): SkinSize;
+/** Where the things go in a box of a size. */
+export function placeLayout(layout: SkinLayout, things: Things, area: SkinSize): Spot[];
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts' {
+import type { PlayGame } from '__egret_types_egret2d__/packages/engine/dist/web/play/BrowserPlay.d.ts';
+import { DisplayObjectContainer, Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { SkinMeasureText } from '__egret_types_egret2d__/packages/engine/dist/web/skin/text.d.ts';
+import type { Time } from '__egret_types_egret2d__/packages/engine/dist/web/skin/moves.d.ts';
+/** A length in stage units, or a share of the box around it such as `'50%'`. */
+export type SkinLength = number | `${number}%`;
+/** How large something is. */
+export interface SkinSize {
+    /** From its left edge to its right one. */
+    readonly width: number;
+    /** From its top to its bottom. */
+    readonly height: number;
+}
+/** Where a part stands in its box, and how large it is. A size that nothing decides is that of its content. */
+export interface SkinPlace {
+    /** How far it stands from the left of its box: its corner, or the point that `anchor` says. */
+    readonly x?: number | undefined;
+    /** How far it stands from the top of its box. */
+    readonly y?: number | undefined;
+    /** How far its left edge stays from that of the box. With `right` as well it is stretched between them. */
+    readonly left?: SkinLength | undefined;
+    /** How far its right edge stays from that of the box. */
+    readonly right?: SkinLength | undefined;
+    /** How far its top stays from that of the box. With `bottom` as well it is stretched between them. */
+    readonly top?: SkinLength | undefined;
+    /** How far its bottom stays from that of the box. */
+    readonly bottom?: SkinLength | undefined;
+    /** How far its middle stands to the right of the middle of the box. */
+    readonly centerX?: SkinLength | undefined;
+    /** How far its middle stands below the middle of the box. */
+    readonly centerY?: SkinLength | undefined;
+    /** Its width before its scale: that of its content unless given. */
+    readonly width?: SkinLength | undefined;
+    /** Its height before its scale: that of its content unless given. */
+    readonly height?: SkinLength | undefined;
+    /** The least width it is given. */
+    readonly minWidth?: number | undefined;
+    /** The least height it is given. */
+    readonly minHeight?: number | undefined;
+    /** The most width it is given. Words break into lines there. */
+    readonly maxWidth?: number | undefined;
+    /** The most height it is given. */
+    readonly maxHeight?: number | undefined;
+    /** How large it is shown: one number, or one across and one down. Below 0 mirrors it. */
+    readonly scale?: number | readonly [x: number, y: number] | undefined;
+    /** The point of the part, from its corner, that `x` and `y` place and about which it turns and grows. */
+    readonly anchor?: readonly [x: number, y: number] | undefined;
+    /** How far it is turned, in degrees. */
+    readonly rotation?: number | undefined;
+    /** How far its two axes lean, in degrees: a half turn of one mirrors it, as a scale below 0 does. */
+    readonly skew?: readonly [x: number, y: number] | undefined;
+    /** From 0, not seen, to 1. */
+    readonly alpha?: number | undefined;
+    /** False hides it. It keeps its room unless `collapse` says otherwise. */
+    readonly visible?: boolean | undefined;
+    /** True: it takes no room among the others while it is hidden. `'empty'`: nor while it has no words, or no picture, to show. */
+    readonly collapse?: boolean | 'empty' | undefined;
+    /** Whether it stands where its own place says and takes no room, whatever the layout of its box. */
+    readonly loose?: boolean | undefined;
+    /** Whether all of it takes touches, as large as it is: none reaches what lies below it, and a tap anywhere on it is heard. */
+    readonly solid?: boolean | undefined;
+}
+/** Where a part is put, and with what it begins. */
+export interface SkinPartOptions extends SkinPlace {
+    /** The box, or any sprite, that holds it. */
+    readonly in: Sprite;
+    /** Below which of the others in it: over all of them unless given. */
+    readonly index?: number | undefined;
+    /** Its name, to find it by. The parts that a skin returns are named after their place in it. */
+    readonly name?: string | undefined;
+}
+/** What all parts of an interface share. */
+export interface Shared {
+    /** The game that the interface belongs to. */
+    readonly game: PlayGame;
+    /** What everything goes by that moves in it. */
+    readonly time: Time;
+    /** The language of its words. */
+    readonly locale: string;
+    /** Measures its words where there is no canvas to do so. */
+    readonly measureText: SkinMeasureText | undefined;
+    /** What never begins a line of them. */
+    readonly neverFirst: RegExp | undefined;
+    /** How many pixels of the canvas a unit takes. */
+    readonly density: number;
+    /** What is told when that changes, as words are, which stand on whole pixels. */
+    readonly sharp: Set<() => void>;
+    /** Told what could not be loaded or drawn. */
+    onError(error: unknown): void;
+}
+/** A value kept between two others. */
+export const within: (value: number, low?: number, high?: number) => number;
+/** A length against the room it is a share of. */
+export function lengthIn(length: SkinLength, room: number): number;
+export function lengthIn(length: SkinLength | undefined, room: number): number | undefined;
+/** What options say of a place, among what else they say. */
+export const placeOf: (options: SkinPlace) => SkinPlace;
+/** What is said now over what was said before, of some options alone; where nothing is new, what was said before itself. */
+export function merge<Look extends object>(before: Look, changes: Look, keys: readonly (keyof Look)[]): Look;
+/** Options without those that are given as `undefined`, which says as much as leaving them out. */
+export const said: <Options extends object>(options: Options) => { [Key in keyof Options]: Exclude<Options[Key], undefined>; };
+/**
+ * Ends what a part holds that is no part. A sprite of `game.sprite` belongs to the scope of the game, so a container only
+ * takes it out when it ends: what moved the sprite would go on, and reach for parts that are gone.
+ */
+export function endForeign(from: DisplayObjectContainer): void;
+/** A sprite with a place in a box. Every piece of the interface is one, so it moves, fades and is tweened like any sprite. */
+export abstract class SkinPart extends Sprite {
+    #private;
+    /** Where it was asked to stand. */
+    spot: SkinPlace;
+    /** Its size in its own units, before its scale. */
+    area: SkinSize;
+    /** Whether something decides its width, so that words in it break into lines. */
+    protected held: boolean;
+    /** Whether it is to be laid out again though its size stays. */
+    protected stale: boolean;
+    /** What it shares with the other parts: the game, and who is told of errors. */
+    readonly shared: Shared;
+    protected constructor(shared: Shared);
+    /** The size of what it shows, held to a width if one is given. */
+    protected abstract measure(room: number | undefined): SkinSize;
+    /** Called with every new size, and whenever its content is to be placed again. */
+    protected abstract layOut(): void;
+    /** Puts it in its place for the first time. A subclass calls it at the end of its constructor. */
+    protected begin(options: SkinPartOptions): this;
+    /** False while it is made: nothing in it is placed until it has its own place. */
+    protected get hasBegun(): boolean;
+    /** The size it takes on its parent. Setting one gives the part that size; it is not stretched. */
+    get width(): number;
+    set width(value: number);
+    get height(): number;
+    set height(value: number);
+    /** Where it stands in its box. Setting it ends what held the part to an edge or to the middle; one that was stretched keeps its size. */
+    get x(): number;
+    set x(value: number);
+    get y(): number;
+    set y(value: number);
+    /** How far its left edge stands from that of its box. Setting it ties the part to that edge, as `place` does; `undefined` lets go of it. */
+    get left(): number;
+    set left(value: SkinLength | undefined);
+    /** How far its right edge stands from that of its box. */
+    get right(): number;
+    set right(value: SkinLength | undefined);
+    /** How far its top stands from that of its box. */
+    get top(): number;
+    set top(value: SkinLength | undefined);
+    /** How far its bottom stands from that of its box. */
+    get bottom(): number;
+    set bottom(value: SkinLength | undefined);
+    /** How far its middle stands to the right of the middle of its box. */
+    get centerX(): number;
+    set centerX(value: SkinLength | undefined);
+    /** How far its middle stands below the middle of its box. */
+    get centerY(): number;
+    set centerY(value: SkinLength | undefined);
+    /** What was asked for between it and its box, else how far apart they came to stand. */
+    private gap;
+    get scaleX(): number;
+    set scaleX(value: number);
+    get scaleY(): number;
+    set scaleY(value: number);
+    get rotation(): number;
+    set rotation(value: number);
+    private turned;
+    get visible(): boolean;
+    set visible(value: boolean);
+    /** Whether it is on the stage, seen or not. */
+    get isShown(): boolean;
+    /** Whether it has nothing to show. */
+    protected get isEmpty(): boolean;
+    /** Whether it has a place among the others. */
+    get counts(): boolean;
+    /** Moves it to another place, or gives it another size. What is left out stays; `undefined` takes a rule away. */
+    place(changes: SkinPlace): void;
+    private dress;
+    /** Whether all of it takes touches, as large as it is, and not only what in it does. */
+    get solid(): boolean;
+    set solid(solid: boolean);
+    /** The size it would like: what its place says, else what its content needs. */
+    wish(width?: number | undefined, height?: number | undefined): SkinSize;
+    protected fixed(side: 'width' | 'height'): number | undefined;
+    protected naturalSize(room: number | undefined): SkinSize;
+    /** Measures it again. Whether its content still needs what the box around it was told. */
+    protected needsTheSame(): boolean;
+    /** Gives it a size; a side without one is that of its content. */
+    fit(width?: number, height?: number): void;
+    /** Whether it is shown as it is, neither scaled nor turned. */
+    get isPlain(): boolean;
+    /**
+     * The room it takes as it is scaled and turned, from its point. The point is that of `anchor`. An `anchorOffsetX` that
+     * is written by itself moves the part aside for the time being, and no box goes by it: arranged again in the middle of
+     * a motion, the part still ends where it belongs.
+     */
+    frame({ width, height }?: SkinSize): {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    };
+    /** The size of its own with which it fills the room it is given, as it is scaled and turned. */
+    private inside;
+    /** `wish` in the units of the box around it. */
+    wishIn(width?: number, height?: number): SkinSize;
+    /** `fit` in the units of the box around it. */
+    fitIn(width?: number, height?: number): void;
+    /** How far what it shows reaches from its corner: past its own size in a list that is scrolled. */
+    get reach(): SkinSize;
+    /** Whether it has been given a size. */
+    get isPlaced(): boolean;
+    /** Puts the corner of the room it takes at a point of the box around it. */
+    moveTo(x: number, y: number): void;
+    /** It stands elsewhere or shows something else now: it is placed once, and laid out again only for the latter. */
+    protected renew(changes: SkinPlace, shows: boolean): void;
+    /** What it shows has changed: measures it again, and has the boxes around it arranged where that changes them. */
+    protected changed(): void;
+    /** Has it laid out again with all that it holds, as when the screen has other pixels. */
+    layOutAgain(): void;
+    /** Finds its size and its place again, with the box that holds it. */
+    protected stand(): void;
+    /** Something in it wants another size or place. Parts that hold no parts have nothing to do. */
+    protected childChanged(_child: SkinPart): void;
+    /** Forgets its size and how it was laid out. */
+    protected forget(): void;
+    /** Calls back whenever its size has changed. */
+    onSize(callback: (size: SkinSize) => void): void;
+    /** Keeps a clean-up until the part is disposed; the last one given is the first one called. */
+    own(end: () => void): void;
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/moves.d.ts' {
+import type { PlayGame } from '__egret_types_egret2d__/packages/engine/dist/web/play/BrowserPlay.d.ts';
+import type { Motion, MotionEasing } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { SkinPart } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+/** Something that moves by itself, and can be stopped where it is. */
+export interface Move {
+    /** Leaves it where it is. */
+    stop(): void;
+}
+/** The time that an interface goes by. */
+export class Time {
+    #private;
+    constructor(game: PlayGame, onError: (error: unknown) => void);
+    /** Calls back in every frame, with the seconds since the last one, until it is stopped or throws. */
+    follow(step: (seconds: number) => void): Move;
+    private leave;
+    /** Moves the numbers of something step after step, as `animate` of the engine does. */
+    animate<Target extends object>(target: Target): Motion<Target>;
+    private tween;
+    private step;
+    private begin;
+}
+/** Shows every share of a way, from 0 to 1, over some seconds, and tells when it has arrived. It ends with its part. */
+export function run(part: SkinPart, seconds: number, easing: MotionEasing, show: (share: number) => void, arrived?: () => void): Move;
+/** Calls something back after some seconds, unless it is stopped or its part is gone by then. */
+export const wait: (part: SkinPart, seconds: number, done: () => void) => Move;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts' {
+import { SkinBox, type SkinBoxOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { type SkinPart, type SkinPlace } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinArt } from '__egret_types_egret2d__/packages/engine/dist/web/skin/pictures.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** `'down'` while a finger holds it, and `'disabled'` while it takes no taps. */
+export type SkinPressState = 'up' | 'down' | 'disabled';
+/** What a skin gives a button or a switch. What it leaves out, the button does without. */
+export interface SkinButtonParts {
+    /** Shows the words of the button. */
+    readonly label?: (SkinPart & {
+        set(changes: {
+            text: string | number | undefined;
+        }): void;
+    }) | undefined;
+    /** Shows the icon of the button. */
+    readonly icon?: (SkinPart & {
+        set(changes: {
+            picture: string | SkinArt | undefined;
+        }): void;
+    }) | undefined;
+    /** Changes the look to that of a state. `on` is for a switch that is on. */
+    show?(state: SkinPressState, on?: boolean): void;
+}
+/** Parts that a control knows, among others that only the game knows. */
+export type SkinAmong<Parts> = Parts | (Parts & {
+    readonly [name: string]: unknown;
+});
+/** Puts parts in a box, and gives back by name those that the control, or the game, has to know. */
+export type Skin<Parts = SkinButtonParts> = (ui: SkinUi, root: SkinBox) => SkinAmong<Parts> | void;
+/** What a button shows and whether it can be tapped. */
+export interface SkinButtonLook {
+    /** The words that its skin shows as `label`. */
+    readonly text?: string | number | undefined;
+    /** The picture that its skin shows as `icon`, or its name. */
+    readonly icon?: string | SkinArt | undefined;
+    /** Whether it takes taps. True unless given; its skin shows one that does not as `'disabled'`. */
+    readonly enabled?: boolean | undefined;
+}
+/** With what a button is made. */
+export interface SkinButtonOptions extends SkinBoxOptions, SkinButtonLook {
+    /** How it looks: as the `skins` of the interface say unless given. */
+    readonly skin?: Skin | undefined;
+    /** Called when a finger that came down on it is lifted over it. */
+    readonly onTap?: (() => void) | undefined;
+    /** Called when a finger has rested on it for `holdSeconds`. Lifting it is then no tap. */
+    readonly onHold?: (() => void) | undefined;
+    /** How long a finger has to rest for `onHold`: 0.42 unless given. */
+    readonly holdSeconds?: number | undefined;
+    /** Played with each tap instead of the sound of the interface; false for silence. */
+    readonly sound?: false | (() => void) | undefined;
+}
+/** Something to tap. It is held down while a finger is on it, and tapped when the finger is lifted there. */
+export class SkinButton extends SkinBox {
+    #private;
+    /** Called when a finger that came down on it is lifted over it. */
+    onTap: (() => void) | undefined;
+    /** Called when a finger has rested on it for `holdSeconds`. Lifting it is then no tap. */
+    onHold: (() => void) | undefined;
+    /** Played with each tap instead of the sound of the interface; false for silence. */
+    sound: false | (() => void) | undefined;
+    /** The parts that its skin gave, by their names. */
+    parts: SkinButtonParts;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinButtonOptions);
+    /** The words that its skin shows as `label`. */
+    get text(): string | number | undefined;
+    set text(text: string | number | undefined);
+    /** The part of its skin that shows its words. */
+    get label(): SkinButtonParts['label'];
+    /** The picture that its skin shows as `icon`, or its name. */
+    get icon(): string | SkinArt | undefined;
+    set icon(icon: string | SkinArt | undefined);
+    /** Whether it takes taps. */
+    get enabled(): boolean;
+    set enabled(enabled: boolean);
+    /** Whether a finger holds it down. */
+    get pressed(): boolean;
+    /** The state that its skin shows. */
+    get state(): SkinPressState;
+    /** The skin it wears. Another one takes its place, and shows the same words and the same state. */
+    get skin(): Skin | undefined;
+    set skin(skin: Skin | undefined);
+    /** Changes its words, its icon, whether it is enabled, or its place; what is left out stays. */
+    set(changes: SkinButtonLook & SkinPlace & SkinLayout): void;
+    /** What was never said is left to the skin. */
+    private write;
+    /** The finger that holds it down scrolls what it lies on: it comes up at once, and there is no tap. */
+    private letGo;
+    /** What it wears without a skin of its own. */
+    protected get bare(): Skin;
+    /** Whether it is on, for a switch. */
+    protected get lit(): boolean;
+    protected paint(): void;
+    /** Does what a tap does, for a key or a script. */
+    tap(): void;
+    protected act(): void;
+}
+/** What a switch shows. */
+export interface SkinToggleLook extends SkinButtonLook {
+    /** Whether it is on: off unless given. */
+    readonly on?: boolean | undefined;
+}
+/** With what a switch is made. */
+export interface SkinToggleOptions extends SkinButtonOptions, SkinToggleLook {
+    /** Called when a tap has turned it on or off, before `onTap`. */
+    readonly onChange?: ((on: boolean) => void) | undefined;
+}
+/** A switch, or a box to tick. */
+export class SkinToggle extends SkinButton {
+    #private;
+    /** Called when a tap has turned it on or off, before `onTap`. */
+    onChange: ((on: boolean) => void) | undefined;
+    constructor(ui: SkinUi, options: SkinToggleOptions);
+    /** Whether it is on. Setting it calls nothing back. It is not called `on`, because that is how a sprite listens. */
+    get isOn(): boolean;
+    set isOn(on: boolean);
+    /** Changes its words, its icon, whether it is on or enabled, or its place; what is left out stays. */
+    set(changes: SkinToggleLook & SkinPlace & SkinLayout): void;
+    protected turn(on: boolean): void;
+    protected get bare(): Skin;
+    protected get lit(): boolean;
+    protected act(): void;
+}
+/** With what a radio button is made. */
+export interface SkinRadioOptions extends SkinToggleOptions {
+    /** The name of the group of which one is on. The same name is the same group in the whole interface. */
+    readonly group: string;
+    /** What the group is worth while this one is on: its words unless given. */
+    readonly value?: string | number | undefined;
+}
+/** One of several of which one is on. */
+export class SkinRadio extends SkinToggle {
+    /** What the group is worth while this one is on. */
+    readonly value: string | number | undefined;
+    /** The group it belongs to: `radio.group.onChange` hears of every choice in it. */
+    readonly group: SkinGroup;
+    constructor(ui: SkinUi, options: SkinRadioOptions);
+    get isOn(): boolean;
+    /** Turning one on turns the others of its group off. */
+    set isOn(on: boolean);
+    protected get bare(): Skin;
+    protected act(): void;
+}
+/** Several radio buttons of which one is on. */
+export class SkinGroup {
+    #private;
+    /** Called with the value of the one that a tap has turned on. */
+    onChange: ((value: string | number | undefined) => void) | undefined;
+    /** Takes a radio button in, with what turns it on and off. One does this by itself. */
+    join(member: SkinRadio, turn: (on: boolean) => void): void;
+    /** Lets a radio button go, as when it is disposed. */
+    leave(member: SkinRadio): void;
+    /** Turns one on and the others off; without one, all of them off. Calls nothing back. */
+    choose(chosen: SkinRadio | undefined): void;
+    /** Its radio buttons, in the order in which they were made. */
+    get members(): readonly SkinRadio[];
+    /**
+     * The value of the one that is on. Setting it turns that one on and calls nothing back. Of several with the value it is
+     * the one made last: a panel that is opened again stands beside the old one until that has left.
+     */
+    get value(): string | number | undefined;
+    set value(value: string | number | undefined);
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/pictures.d.ts' {
+import type { BrowserGame } from '__egret_types_egret2d__/packages/engine/dist/web/game.d.ts';
+import type { BitmapFont } from '__egret_types_egret2d__/packages/engine/dist/bitmapfont.d.ts';
+import type { AssetLease, Engine, Texture } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+/** A loaded picture. */
+export type SkinArt = AssetLease<Texture>;
+/** How far the borders of a picture reach inwards. They keep their size when the picture is stretched. */
+export type SkinSlice = readonly [left: number, top: number, right: number, bottom: number];
+/** A bitmap font that has been loaded. */
+export interface Glyphs {
+    /** Where each character lies on the picture, and how wide it is. */
+    readonly font: BitmapFont;
+    /** The picture of its characters. */
+    readonly art: SkinArt;
+}
+/** A bitmap font whose description comes with the code of the game. */
+export interface SkinFontData {
+    /** The name of the picture of its characters. */
+    readonly picture: string;
+    /** What its BMFont file says, or the frame list of an older Egret version: its text, or its JSON already read. */
+    readonly data: string | object;
+}
+/** Pictures and fonts of one game, by name; each is loaded once. */
+export class Pictures {
+    #private;
+    /** False while a row is given an item only to be measured: there may be thousands, each with pictures of its own. */
+    wanted: boolean;
+    constructor(browser: BrowserGame, engine: Engine, urlOf: (name: string) => string | undefined, fonts?: Readonly<Record<string, SkinFontData>>);
+    private urlOf;
+    private fetch;
+    /** A picture that has been loaded. */
+    art(name: string): SkinArt | undefined;
+    /** A font that has been loaded. */
+    glyphs(name: string): Glyphs | undefined;
+    /**
+     * Loads pictures that are not there yet. Those of one call share pages. Where some cannot be loaded, the others are
+     * there. `came` is called for each picture that is there, or will not be.
+     */
+    load(names: Iterable<string>, came?: () => void): Promise<void>;
+    /**
+     * Loads bitmap fonts: those whose data the interface was given, and else BMFont files, or the frame lists of older Egret
+     * versions, with their pictures beside them. `came` is called for each font that is there.
+     */
+    loadFonts(names: Iterable<string>, came?: () => void): Promise<void>;
+    private loadFont;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/digits.d.ts' {
+import { SkinPart, type SkinPartOptions, type SkinPlace, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** What digits show, and how. */
+export interface SkinDigitsLook {
+    /** What it shows, in the characters that the font has. */
+    readonly text?: string | number | undefined;
+    /** The name of the font. */
+    readonly font?: string | undefined;
+    /** How much farther characters stand apart. */
+    readonly letterSpacing?: number | undefined;
+    /** How much farther lines stand apart. */
+    readonly lineSpacing?: number | undefined;
+    /** Where lines stand in a box that is wider: `'left'` unless given. */
+    readonly align?: 'left' | 'center' | 'right' | undefined;
+    /** Where the words stand in a box that is higher: `'top'` unless given. */
+    readonly verticalAlign?: 'top' | 'middle' | 'bottom' | undefined;
+    /** A colour that the characters are multiplied by. */
+    readonly tint?: number | undefined;
+}
+/** With what digits are made. */
+export interface SkinDigitsOptions extends SkinPartOptions, SkinDigitsLook {
+}
+/** Words in a bitmap font, whose characters are pictures. */
+export class SkinDigits extends SkinPart {
+    #private;
+    /** What it was told to show. `set` changes it. */
+    look: SkinDigitsLook;
+    /** Resolves when the font last given is loaded. */
+    ready: Promise<void>;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinDigitsOptions);
+    /** What it shows. */
+    get text(): string | number;
+    set text(text: string | number);
+    /** Changes what it shows, its look or its place; what is left out stays. */
+    set(changes: SkinDigitsLook & SkinPlace): void;
+    private dressed;
+    private write;
+    protected measure(room: number | undefined): SkinSize;
+    /** A line in a font that says how high each of its characters stands is as high as the highest in it. */
+    private get tall();
+    protected layOut(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/label.d.ts' {
+import { SkinPart, type SkinPlace, type SkinPartOptions, type Shared, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import { type SkinWordOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/text.d.ts';
+/** What a label says, and how. */
+export interface SkinLabelLook extends SkinWordOptions {
+    /** Where lines stand in a box that is wider: `'left'` unless given. */
+    readonly align?: 'left' | 'center' | 'right' | undefined;
+    /** Where the words stand in a box that is higher: `'top'` unless given. */
+    readonly verticalAlign?: 'top' | 'middle' | 'bottom' | undefined;
+    /** How many lines are shown at most. */
+    readonly maxLines?: number | undefined;
+    /** A CSS font family list: that of the game unless given. */
+    readonly fontFamily?: string | undefined;
+    /** Called with the `link` of a stretch that is tapped. */
+    readonly onLink?: ((link: string) => void) | undefined;
+}
+/** With what a label is made. */
+export interface SkinLabelOptions extends SkinPartOptions, SkinLabelLook {
+}
+/** What a label says about its words, of options that also say where it stands. */
+export const lookOf: (options: SkinLabelLook) => SkinLabelLook;
+/** Words. They break into lines where something gives them a width. */
+export class SkinLabel extends SkinPart {
+    #private;
+    /** What it was told of its words. `set` changes it. */
+    look: SkinLabelLook;
+    /** Resolves when the words last given are drawn. */
+    ready: Promise<void>;
+    constructor(shared: Shared, options: SkinLabelOptions);
+    protected get isEmpty(): boolean;
+    private get face();
+    /** The words. */
+    get text(): SkinLabelLook['text'];
+    set text(text: SkinLabelLook['text']);
+    /** The colour of the words, as `0xRRGGBB`. Runs with a colour of their own keep it. */
+    get color(): number;
+    set color(color: number);
+    /** The height of a line in stage units. Runs with a size of their own keep it. */
+    get size(): number;
+    set size(size: number);
+    /** Changes words, look or place; what is left out stays. */
+    set(changes: SkinLabelLook & SkinPlace): void;
+    /** Shows only so many characters, for words that appear one by one; without a number, all of them. */
+    reveal(letters?: number): void;
+    /** The lines that are shown: in no room at all they are as they are written. */
+    private planIn;
+    private plan;
+    protected measure(room: number | undefined): SkinSize;
+    protected layOut(): void;
+    /** The stretches that the box holds, with where each begins. */
+    private placed;
+    private redraw;
+    /** Draws the stretches one round at a time: words given meanwhile are drawn in the next round. */
+    private draw;
+    private drawRound;
+    /** Puts each drawn stretch where a canvas would have written it, on whole pixels of the screen. */
+    private show;
+    /** Hides what comes after the first letters, and underlines the rest. */
+    private limit;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/picture.d.ts' {
+import type { SharedMaterial2D } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { SkinPart, type SkinPartOptions, type SkinPlace, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinArt, SkinSlice } from '__egret_types_egret2d__/packages/engine/dist/web/skin/pictures.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** Which picture is shown, and how. */
+export interface SkinPictureLook {
+    /** The name of the picture, or a loaded one. Without one there is nothing to see. */
+    readonly picture?: string | SkinArt | undefined;
+    /** The borders that keep their size, from its edges: those that the interface knows for the picture unless given. */
+    readonly slice?: SkinSlice | undefined;
+    /** What it does with a box of another size: it is stretched unless given. */
+    readonly fill?: 'stretch' | 'repeat' | 'clip' | undefined;
+    /** A colour that it is multiplied by. */
+    readonly tint?: number | undefined;
+    /** How it is mixed with what is under it: laid over it unless given. */
+    readonly blend?: 'normal' | 'add' | 'multiply' | 'screen' | 'erase' | undefined;
+}
+/** With what a picture is made. */
+export interface SkinPictureOptions extends SkinPartOptions, SkinPictureLook {
+}
+const BLENDS: {
+    readonly normal: 'normal';
+    readonly add: 'add-accumulate';
+    readonly multiply: 'multiply-factor';
+    readonly screen: 'screen';
+    readonly erase: 'erase';
+};
+/** The material of a smooth picture, tinted and blended. */
+export function material(tint?: number, blend?: keyof typeof BLENDS): SharedMaterial2D;
+/** A picture. */
+export class SkinPicture extends SkinPart {
+    #private;
+    /** What it was told to show. `set` changes it. */
+    look: SkinPictureLook;
+    /** Resolves when the picture last given is shown. */
+    ready: Promise<void>;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinPictureOptions);
+    protected get isEmpty(): boolean;
+    /** The name of the picture, or the picture itself. Another one takes its place when it is loaded. */
+    get picture(): string | SkinArt | undefined;
+    set picture(picture: string | SkinArt | undefined);
+    /** Changes the picture, its look or its place; what is left out stays. */
+    set(changes: SkinPictureLook & SkinPlace): void;
+    private dressed;
+    protected measure(): SkinSize;
+    protected layOut(): void;
+}
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/input.d.ts' {
+import type { BrowserTextInputRequest } from '__egret_types_egret2d__/packages/engine/dist/web/textInput.d.ts';
+import { SkinBox, type SkinBoxOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { Skin } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import { type SkinLabelLook } from '__egret_types_egret2d__/packages/engine/dist/web/skin/label.d.ts';
+import type { SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { SkinPart, type SkinPartOptions, type SkinPlace, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** What can be typed. */
+export interface SkinTyping {
+    /** Shows dots in place of the characters. */
+    readonly password?: boolean | undefined;
+    /** The most characters it takes; one Chinese character counts once. */
+    readonly maxLength?: number | undefined;
+    /** The characters it takes: `'0-9a-z'`, with `^` before those that it does not take. Or a test of one character. */
+    readonly restrict?: string | RegExp | undefined;
+    /** Whether it takes several lines. */
+    readonly lines?: boolean | undefined;
+    /** Whether it can be typed in. True unless given. */
+    readonly enabled?: boolean | undefined;
+    /** The keyboard that a phone shows, such as `'numeric'`. */
+    readonly inputMode?: BrowserTextInputRequest['inputMode'] | undefined;
+    /** What the Enter key of a phone says, such as `'send'`. */
+    readonly enterKeyHint?: BrowserTextInputRequest['enterKeyHint'] | undefined;
+}
+/** What a field shows. */
+export interface SkinFieldLook extends Omit<SkinLabelLook, 'text' | 'onLink' | 'maxLines'>, SkinTyping {
+    /** What stands in it. */
+    readonly text?: string | undefined;
+    /** Shown while nothing stands in it and nobody types. */
+    readonly prompt?: string | undefined;
+    /** The colour of the prompt: grey unless given. */
+    readonly promptColor?: number | undefined;
+}
+/** What a field calls back. */
+export interface Heard {
+    /** Called when somebody begins to type. */
+    readonly onFocus?: (() => void) | undefined;
+    /** Called with what stands in it whenever a character is typed or taken away. */
+    readonly onInput?: ((value: string) => void) | undefined;
+    /** Called when typing has ended: by Enter, by a press elsewhere, or by the keyboard being put away. */
+    readonly onBlur?: ((value: string) => void) | undefined;
+}
+/** With what a field is made. */
+export interface SkinFieldOptions extends SkinPartOptions, SkinFieldLook, Heard {
+}
+/** Words that are typed, without a frame. */
+export class SkinField extends SkinPart {
+    #private;
+    /** Called when somebody begins to type. */
+    onFocus: (() => void) | undefined;
+    /** Called with what stands in it whenever a character is typed or taken away. */
+    onInput: ((value: string) => void) | undefined;
+    /** Called when typing has ended: by Enter, by a press elsewhere, or by the keyboard being put away. */
+    onBlur: ((value: string) => void) | undefined;
+    /** Told whenever it shows something else: the frame around it changes its look there. */
+    onLook: (() => void) | undefined;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinFieldOptions);
+    private lookOf;
+    protected measure(_room: number | undefined): SkinSize;
+    protected layOut(): void;
+    protected childChanged(): void;
+    layOutAgain(): void;
+    /** Opens when another part is tapped, as the frame around the field. */
+    connect(target: SkinPart): void;
+    private hear;
+    /** Listens to its target with what can be typed now. */
+    private again;
+    private control;
+    /** While somebody types, the browser's field goes where this one goes, and closes when this one is not seen any more. */
+    private follow;
+    private get isSeen();
+    /** Where the field is on the stage, whatever it lies in. */
+    private where;
+    private paint;
+    /** What stands in it, also while it is typed. Setting it calls nothing back. */
+    get text(): string;
+    set text(text: string);
+    /** Whether somebody types in it. */
+    get editing(): boolean;
+    /** Whether it can be typed in. */
+    get enabled(): boolean;
+    set enabled(enabled: boolean);
+    /** Changes words, look, what can be typed, or its place; what is left out stays. */
+    set(changes: SkinFieldLook & SkinPlace): void;
+    /** Opens it as a tap does. A phone shows its keyboard only when this comes from a touch. */
+    edit(): void;
+    /** Ends typing and keeps the words. */
+    commit(): void;
+}
+/** What a skin gives a box to type in. */
+export interface SkinInputParts {
+    /** Where the words are typed. */
+    readonly text?: SkinField | undefined;
+    /** Shows the prompt; `show` hides it while there are words. */
+    readonly prompt?: (SkinPart & {
+        text: unknown;
+        set(changes: {
+            text: string | undefined;
+        }): void;
+    }) | undefined;
+    /** Changes the look to that of a state. `prompts` while there is a prompt, no words, and nobody types. */
+    show?(state: 'normal' | 'disabled', prompts?: boolean): void;
+}
+/** What a box to type in shows and takes. */
+export interface SkinInputLook extends SkinTyping {
+    /** What stands in it. */
+    readonly text?: string | undefined;
+    /** What its skin shows as `prompt` while nothing stands in it and nobody types. */
+    readonly prompt?: string | undefined;
+    /** The colour of the words: that of the skin unless given. */
+    readonly color?: number | undefined;
+}
+/** With what a box to type in is made. */
+export interface SkinInputOptions extends SkinBoxOptions, SkinInputLook, Heard {
+    /** How it looks: as the `skins` of the interface say unless given. */
+    readonly skin?: Skin<SkinInputParts> | undefined;
+}
+/** A box to type in, with a frame. */
+export class SkinInput extends SkinBox {
+    #private;
+    /** Called when somebody begins to type. */
+    onFocus: (() => void) | undefined;
+    /** Called with what stands in it whenever a character is typed or taken away. */
+    onInput: ((value: string) => void) | undefined;
+    /** Called when typing has ended: by Enter, by a press elsewhere, or by the keyboard being put away. */
+    onBlur: ((value: string) => void) | undefined;
+    /** The parts that its skin gave, by their names. */
+    parts: SkinInputParts;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinInputOptions);
+    /** Hands on what is said of the words. */
+    private write;
+    private paint;
+    /** What stands in it. Setting it calls nothing back. */
+    get text(): string;
+    set text(text: string);
+    /** Whether somebody types in it. */
+    get editing(): boolean;
+    /** Whether it can be typed in. */
+    get enabled(): boolean;
+    set enabled(enabled: boolean);
+    /** The state that its skin shows. */
+    get state(): 'normal' | 'disabled';
+    /** Whether its prompt is seen: there is one, nothing stands in the box, and nobody types. */
+    get prompts(): boolean;
+    /** Changes its words, what can be typed, or its place; what is left out stays. */
+    set(changes: SkinInputLook & SkinPlace & SkinLayout): void;
+    /** Opens it as a tap does. A phone shows its keyboard only when this comes from a touch. */
+    edit(): void;
+    /** Ends typing and keeps the words. */
+    commit(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/list.d.ts' {
+import { SkinBox, type SkinBoxOptions, type SkinNatural } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { SkinAmong, SkinPressState, Skin } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import { type SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { SkinPart, type SkinPlace, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** What a skin gives a row of a list. */
+export interface SkinRowParts<Item> {
+    /** Shows an item: the skin knows which part shows what of it. */
+    update?(item: Item): void;
+    /** Changes the look to that of a state. */
+    show?(state: SkinPressState, selected?: boolean): void;
+}
+/** One row, which shows one item after another. */
+export class SkinRow<Item, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>> extends SkinBox {
+    #private;
+    /** The parts that its skin gave, by their names. */
+    parts: Parts;
+    /** Which item it shows. */
+    index: number;
+    /** The item that it shows. */
+    item: Item | undefined;
+    /** `'down'` while a finger holds it. */
+    state: SkinPressState;
+    /** Whether its item is selected. */
+    selected: boolean;
+    /** The skin it wears. */
+    readonly skin: Skin<Parts>;
+    /** Whether it was told how large it is while it was given an item: with another one it may be larger. */
+    varies: boolean;
+    constructor(ui: SkinUi, options: SkinBoxOptions, skin: Skin<Parts>);
+    /** Is given an item by its list. */
+    take(item: Item, index: number, show: () => void): void;
+    natural(size: SkinNatural, afresh?: boolean): void;
+    place(changes: SkinPlace): void;
+    /** Shows itself in a state. Its list says which. */
+    turn(state: SkinPressState, selected: boolean): void;
+}
+/** What a tap on a row does. */
+export interface SkinListLook {
+    /** Whether a tap selects its item. True unless given. */
+    readonly selects?: boolean | undefined;
+    /** Whether several items can be selected; a tap on one that is takes it away again. */
+    readonly several?: boolean | undefined;
+    /** Whether one item at least is selected whenever there are items. */
+    readonly needsSelection?: boolean | undefined;
+}
+/** What a list shows, and what is selected. */
+export interface SkinListContent<Item> {
+    /** What it shows, a row for each. */
+    readonly items?: readonly Item[] | undefined;
+    /** The index of the item that is selected: none unless given. */
+    readonly selected?: number | undefined;
+}
+/** What a game does with the items of a list. */
+export interface SkinListWork<Item, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>> {
+    /** Picks the skin of a row by its item, where not all of them wear the same: `item => (item.mine ? MineSkin : OtherSkin)`. */
+    readonly itemFor?: ((item: Item, index: number) => Skin<Parts>) | undefined;
+    /** Called when a row comes to show an item, be it to be measured, after its skin has shown what it knows of it. */
+    readonly onShow?: ((row: SkinRow<Item, Parts>, item: Item, index: number) => void) | undefined;
+    /** Called with every tap on a row, when its item is selected already. `onButton` says that the finger was on a button in the row. */
+    readonly onTap?: ((item: Item, index: number, onButton: boolean) => void) | undefined;
+    /** Called after `onTap` when a tap has changed what is selected, with what `selected` is now. */
+    readonly onSelect?: ((index: number) => void) | undefined;
+}
+/** With what a list is made. */
+export interface SkinListOptions<Item, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>> extends SkinBoxOptions, SkinListLook, SkinListContent<Item>, SkinListWork<Item, Parts> {
+    /** The skin of a row: that of the interface unless given, which shows an item as words. */
+    readonly item?: Skin<Parts> | undefined;
+}
+/** Rows, one for each item. In a scroll area it makes only those that are in sight, however many items there are. */
+export class SkinList<Item = unknown, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>> extends SkinBox {
+    #private;
+    /** Called with every tap on a row, when its item is selected already. `onButton` says that the finger was on a button in the row. */
+    onTap: ((item: Item, index: number, onButton: boolean) => void) | undefined;
+    /** Called after `onTap` when a tap has changed what is selected, with what `selected` is now. */
+    onSelect: ((index: number) => void) | undefined;
+    /** Called when a row comes to show an item, be it to be measured, after its skin has shown what it knows of it. */
+    onShow: ((row: SkinRow<Item, Parts>, item: Item, index: number) => void) | undefined;
+    /** Picks the skin of a row by its item, where not all of them wear the same. */
+    itemFor: ((item: Item, index: number) => Skin<Parts>) | undefined;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinListOptions<Item, Parts>);
+    get reach(): SkinSize;
+    /**
+     * Gives it its items and what is done with them. The list knows from here on what they are, where the skin that made it
+     * did not: `view.listQuests.fill(quests, { onTap: quest => open(quest.id) })`.
+     */
+    fill<One, Given extends SkinAmong<SkinRowParts<One>> = Parts & SkinRowParts<One>>(items: readonly One[], work?: SkinListWork<One, Given>): SkinList<One, Given>;
+    /** What it shows. Other items keep the place of the list, and what is selected as far as they reach. */
+    get items(): readonly Item[];
+    set items(items: readonly Item[]);
+    private put;
+    /**
+     * Takes `remove` items out at an index and puts others there. What is selected stays selected, wherever it stands then;
+     * as many items as were taken out take their places.
+     */
+    splice(start: number, remove: number, ...items: Item[]): void;
+    /** Whether several items can be selected. */
+    get several(): boolean;
+    /** The index of what is selected, or -1; of several, the one that was selected last. Setting it calls nothing back. */
+    get selected(): number;
+    set selected(index: number);
+    /** The item that is selected. */
+    get selectedItem(): Item | undefined;
+    /** The indexes of all that is selected, the one selected last at the end. Setting them calls nothing back. */
+    get allSelected(): readonly number[];
+    set allSelected(indexes: readonly number[]);
+    protected mark(indexes: readonly number[]): void;
+    /** Selects the first item where one has to be. */
+    private need;
+    /** Changes what it shows, what is selected, what a tap does, how the rows stand, or its place; what is left out stays. */
+    set(changes: SkinListLook & SkinListContent<Item> & SkinPlace & SkinLayout): void;
+    /** The row that shows an item, while it is in sight. */
+    row(index: number): SkinRow<Item, Parts> | undefined;
+    /** Shows the items again after they changed in themselves; with an index, that one alone. */
+    refresh(index?: number): void;
+    /** Rows stay where they are, and show what is there now. */
+    private renewRows;
+    /** Scrolls until an item stands at the start, the middle or the end of the window. */
+    scrollToItem(index: number, seconds?: number, align?: 'start' | 'center' | 'end'): void;
+    private write;
+    private paint;
+    private rowFor;
+    private skinAt;
+    /** A row for an item: one that rests and wears its skin, or a new one. */
+    private take;
+    private rest;
+    /** What it does with its rows itself moves nothing: they are placed afterwards. */
+    private quietly;
+    protected childChanged(child: SkinPart): void;
+    /** A scroll area has to know how far the rows reach, even where the list stays as large as it is. */
+    protected needsTheSame(): boolean;
+    /** A row that shows an item, to be measured: the one in sight, or one that rests. */
+    private showing;
+    /** How large the row of an item is, in a width if it is given one. */
+    private sizeOf;
+    /** The rows as numbers. */
+    private get slots();
+    protected contentSize(room: number | undefined): SkinSize;
+    protected placeAll(): void;
+    /** Whether its rows, or the rows of its grid, follow each other downwards. */
+    private get goesDown();
+    /** Where it stands in what is scrolled. */
+    private cornerIn;
+    /** Gives each item in sight a row, and takes back the rows of the others. */
+    private showRows;
+    /** The row that something lies in, and whether it is something in the row that takes touches itself. */
+    private rowAt;
+    /** A row is tapped when a finger that came down on it is lifted over it and did not scroll. */
+    private listen;
+    /** A finger that holds a row is lifted over a row, or lets go of it without a tap. */
+    private lift;
+    private tap;
+    /** A tap has changed what is selected. */
+    protected tapped(): void;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/pages.d.ts' {
+import type { MotionEasing } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { SkinBox, type SkinBoxOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { SkinAmong } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import { SkinList, type SkinListOptions, type SkinRowParts } from '__egret_types_egret2d__/packages/engine/dist/web/skin/list.d.ts';
+import type { SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import type { SkinPart, SkinPlace } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** Which page is seen. */
+export interface SkinPagesLook {
+    /** The index of the page that is seen: the first one unless given. */
+    readonly selected?: number | undefined;
+}
+/** With what pages are made. */
+export interface SkinPagesOptions extends SkinBoxOptions, SkinPagesLook {
+    /** Called when another page is seen, whether a tab or the game turned to it. */
+    readonly onTurn?: ((index: number) => void) | undefined;
+}
+/** Holds pages, each a part in it, and shows one of them. */
+export class SkinPages extends SkinBox {
+    #private;
+    /** Called when another page is seen, whether a tab or the game turned to it. */
+    onTurn: ((index: number) => void) | undefined;
+    /** Told when pages come or go, and when another one is seen: tabs follow it. */
+    readonly watchers: Set<() => void>;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinPagesOptions);
+    /** Its pages, in their order. */
+    get pages(): readonly SkinPart[];
+    /** The index of the page that is seen. Setting it turns to another one. */
+    get selected(): number;
+    set selected(index: number);
+    /** Changes which page is seen, or its place; what is left out stays. */
+    set(changes: SkinPagesLook & SkinPlace & SkinLayout): void;
+    private turn;
+    protected childChanged(child: SkinPart): void;
+}
+/** With what tabs are made. */
+export interface SkinTabsOptions<Item, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>> extends SkinListOptions<Item, Parts> {
+    /** The pages that its tabs turn. Without `items` it has a tab for each of them, which shows the name of the page. */
+    readonly pages?: SkinPages | undefined;
+}
+/** A row of tabs of which one is always selected. */
+export class SkinTabs<Item = unknown, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRowParts<Item>> extends SkinList<Item, Parts> {
+    #private;
+    constructor(ui: SkinUi, options: SkinTabsOptions<Item, Parts>);
+    /** The pages that its tabs turn. A page that the game turns to selects its tab. */
+    get pages(): SkinPages | undefined;
+    set pages(pages: SkinPages | undefined);
+    get allSelected(): readonly number[];
+    set allSelected(indexes: readonly number[]);
+    protected tapped(): void;
+}
+/** One step of a motion: to some values over seconds, or at once without them; or a wait. */
+export interface SkinMotionStep {
+    /** The properties of the part, such as `x`, `alpha`, `scaleX` or `right`, and what they become. */
+    readonly to?: Readonly<Record<string, number | string | boolean>> | undefined;
+    /** How long that takes. Without it the values are there at once. */
+    readonly seconds?: number | undefined;
+    /** How it runs from its start to its end: evenly unless given. */
+    readonly ease?: MotionEasing | undefined;
+    /** How many seconds nothing happens. */
+    readonly wait?: number | undefined;
+}
+/** What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. */
+export type SkinMotionTrack = readonly [
+    target: SkinPart,
+    steps: readonly SkinMotionStep[],
+    options?: {
+        readonly loop?: boolean | undefined;
+    }
+];
+/** Several parts that move together, as a skin describes them. */
+export class SkinMotion {
+    #private;
+    /** Called when the last part has come to rest. */
+    onEnd: (() => void) | undefined;
+    constructor(ui: SkinUi, tracks: readonly SkinMotionTrack[]);
+    /** Whether a part of it still moves, or will once `resume` lets it. */
+    get isPlaying(): boolean;
+    /** Holds everything where it is until `resume`. */
+    pause(): void;
+    /** Goes on from where `pause` held it. */
+    resume(): void;
+    /**
+     * Runs all of it from the start; resolves when the last part has come to rest. Played again, it begins with what its
+     * parts had before the first time, except for what something else has changed since the last.
+     */
+    play(): Promise<void>;
+    /** Ends it where it is. */
+    stop(): void;
+    /** What a track changes of its part, as the part has it now. */
+    private seen;
+    /** Gives the part of a track back what it had before, unless something else has changed it by now, and tells what it begins with. */
+    private begin;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/popup.d.ts' {
+import { Sprite } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import type { MotionEasing } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { SkinBox } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { SkinButtonParts, Skin } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import type { SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { type SkinLength, type SkinPlace } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** Where a window comes from, or goes to, against its place in the end, and how long that takes. */
+export interface SkinPopupMove {
+    /** How large it is there: 1 unless given. */
+    readonly scale?: number | undefined;
+    /** How well it is seen there, from 0 to 1: 1 unless given. */
+    readonly alpha?: number | undefined;
+    /** How far to the right of its place it is there. */
+    readonly x?: number | undefined;
+    /** How far below its place it is there. */
+    readonly y?: number | undefined;
+    /** How long the way takes. */
+    readonly seconds: number;
+    /** How it runs from its start to its end: evenly unless given. */
+    readonly ease?: MotionEasing | undefined;
+}
+/** How windows look and move. What is given to `ui.popups` goes for all of them; `open` may say otherwise. */
+export interface SkinPopupStyle {
+    /** The colour of the shade: black unless given. */
+    readonly shade?: number | undefined;
+    /** How dark the shade is, from 0 to 1: 0.6 unless given. */
+    readonly dim?: number | undefined;
+    /** The seconds in which the shade comes: 0.18 unless given. */
+    readonly shadeIn?: number | undefined;
+    /** The seconds in which the shade goes: 0.14 unless given. */
+    readonly shadeOut?: number | undefined;
+    /** Where a window comes from: it grows from 0.72 and fades in unless given. */
+    readonly enter?: SkinPopupMove | undefined;
+    /** Where a window goes to: it shrinks to 0.8 and fades out unless given. */
+    readonly leave?: SkinPopupMove | undefined;
+    /** Whether a tap beside the window closes it. True unless given. */
+    readonly tapOutside?: boolean | undefined;
+    /** Whether `popups.back()`, for the back key, closes it: as `tapOutside` says unless given. */
+    readonly back?: boolean | undefined;
+}
+/**
+ * With what one window is opened. It stands in the middle and is as large as what is put in it, unless its place says
+ * otherwise.
+ */
+export interface SkinPopupOptions<Result> extends SkinPopupStyle, SkinPlace, SkinLayout {
+    /** Called when the window has arrived. */
+    readonly onOpened?: (() => void) | undefined;
+    /** Called when it is gone, with what `close` was given. */
+    readonly onClosed?: ((result?: Result) => void) | undefined;
+}
+/** A window: put parts in its `body`. */
+export class SkinPopup<Result = unknown> {
+    #private;
+    /** The window itself: a box that is as large as what is put in it, unless its options say how large. */
+    readonly body: SkinBox;
+    /** Resolves when it is gone, with what `close` was given. */
+    readonly closed: Promise<Result | undefined>;
+    constructor(ui: SkinUi, layer: Sprite, stack: SkinPopup<never>[], options: SkinPopupOptions<Result>);
+    /** Runs from where the window is to another pose. */
+    private move;
+    /** True from `close` on. The window takes no more touches then. */
+    get closing(): boolean;
+    /** Closes the window, also while it still opens, and gives back a result. */
+    close(result?: Result): void;
+    /** What the back key does: closes it, if `back` lets it. */
+    back(): void;
+}
+/** The windows of a screen. Make them after the screen: later lies above. */
+export class SkinPopups {
+    #private;
+    /** What holds the windows: hide it to hide them all. */
+    readonly view: Sprite;
+    /** The open windows, the one on top last. */
+    readonly stack: SkinPopup<never>[];
+    constructor(ui: SkinUi, style?: SkinPopupStyle & {
+        readonly layer?: Sprite | undefined;
+    });
+    /** Opens a window over those that are open. */
+    open<Result = unknown>(options?: SkinPopupOptions<Result>): SkinPopup<Result>;
+    /** For the back key: the window on top closes, unless it only closes by its own buttons. False if none was open. */
+    back(): boolean;
+    /** Closes every open window. */
+    closeAll(): void;
+}
+/** How toasts look, where they stand and how long they stay. */
+export interface SkinToastOptions {
+    /** How a toast looks: as the `skins` of the interface say unless given. Its skin shows the text as `label`. */
+    readonly skin?: Skin<Pick<SkinButtonParts, 'label'>> | undefined;
+    /** What holds the toasts: `game.ui` unless given. */
+    readonly layer?: Sprite | undefined;
+    /** How far the newest one stands below the top of the window: a third of its height unless given. */
+    readonly top?: SkinLength | undefined;
+    /** How much higher each older one stands: 76 unless given, and at least as much as it is high. */
+    readonly step?: number | undefined;
+    /** How many are seen at once: 3 unless given. */
+    readonly most?: number | undefined;
+    /** How long each is seen: 1.7 unless given. */
+    readonly seconds?: number | undefined;
+}
+/** Short notes that come up over everything, take no touch and go by themselves. */
+export class SkinToasts {
+    #private;
+    constructor(ui: SkinUi, { skin, layer, top, step, most, seconds }?: SkinToastOptions);
+    /** Shows a text for a while. */
+    show(text: string): void;
+    private slide;
+    private drop;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/range.d.ts' {
+import { SkinBox, type SkinBoxOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { Skin } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import type { SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { type SkinPart, type SkinPlace } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** The numbers of a bar or a slider. */
+export interface SkinRangeLook {
+    /** The least it can be: 0 unless given. */
+    readonly min?: number | undefined;
+    /** The most it can be: 100 for a bar and 10 for a slider unless given. */
+    readonly max?: number | undefined;
+    /** What it is: the least unless given. It is kept between the two, on a step. */
+    readonly value?: number | undefined;
+    /** How far apart its values are, or 0 for any value at all: 1 unless given, and 0 in a range that is no longer than that. */
+    readonly step?: number | undefined;
+}
+/** What a skin gives a bar. */
+export interface SkinBarParts {
+    /** What is seen as far as the bar is full. */
+    readonly fill?: SkinPart | undefined;
+    /** Shows the value in words. */
+    readonly label?: (SkinPart & {
+        set(changes: {
+            text: string | number;
+        }): void;
+    }) | undefined;
+}
+/** How a bar shows its value. */
+export interface SkinBarLook extends SkinRangeLook {
+    /** The end that is full first: `'left'` unless given. */
+    readonly from?: 'left' | 'right' | 'top' | 'bottom' | undefined;
+    /** How long it takes to run from one end to the other: 0.5 unless given, 0 to jump. */
+    readonly seconds?: number | undefined;
+    /** What its skin shows as `label`: the value and the most, as `30 / 100`, unless given. */
+    readonly words?: ((value: number, max: number) => string) | undefined;
+}
+/** With what a bar is made. */
+export interface SkinBarOptions extends SkinBoxOptions, SkinBarLook {
+    /** How it looks: as the `skins` of the interface say unless given. */
+    readonly skin?: Skin<SkinBarParts> | undefined;
+}
+/** Shows how much there is of something. */
+export class SkinBar extends SkinBox {
+    #private;
+    /** The parts that its skin gave, by their names. */
+    parts: SkinBarParts;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinBarOptions);
+    private near;
+    /** The least it can be. */
+    get min(): number;
+    /** The most it can be. */
+    get max(): number;
+    /** What it is. It runs to another value from what it shows. */
+    get value(): number;
+    set value(value: number);
+    /** What it shows while it runs to its value. */
+    get shown(): number;
+    /** What it says of its value, if it was told. */
+    get words(): SkinBarLook['words'];
+    /** Changes its value, how it shows it, or its place; what is left out stays. */
+    set(changes: SkinBarLook & SkinPlace & SkinLayout): void;
+    private draw;
+}
+/** What a skin gives a slider. */
+export interface SkinSliderParts {
+    /** What the thumb runs along; the thumb slides to where it is pressed. */
+    readonly track?: SkinPart | undefined;
+    /** What a finger drags. */
+    readonly thumb?: SkinPart | undefined;
+    /** What is seen between the start and the thumb. */
+    readonly fill?: SkinPart | undefined;
+}
+/** The numbers of a slider and whether it can be dragged. */
+export interface SkinSliderLook extends SkinRangeLook {
+    /** Whether it can be dragged. True unless given. */
+    readonly enabled?: boolean | undefined;
+    /** How long the thumb takes from one end to the other when the track is pressed: 0.3 unless given, 0 to jump. */
+    readonly seconds?: number | undefined;
+}
+/** With what a slider is made. */
+export interface SkinSliderOptions extends SkinBoxOptions, SkinSliderLook {
+    /** How it looks: as the `skins` of the interface say unless given. */
+    readonly skin?: Skin<SkinSliderParts> | undefined;
+    /** Whether it stands. Its value then grows upwards. */
+    readonly vertical?: boolean | undefined;
+    /** Called when a finger takes the thumb, or presses the track. */
+    readonly onStart?: (() => void) | undefined;
+    /** Called with each value while the thumb is dragged, and once it has slid to where the track was pressed. */
+    readonly onChange?: ((value: number) => void) | undefined;
+    /** Called when the finger is lifted, or the thumb has slid to where the track was pressed. */
+    readonly onEnd?: ((value: number) => void) | undefined;
+}
+/** Sets a number with a thumb that is dragged. */
+export class SkinSlider extends SkinBox {
+    #private;
+    /** Called when a finger takes the thumb, or presses the track. */
+    onStart: (() => void) | undefined;
+    /** Called with each value while the thumb is dragged, and once it has slid to where the track was pressed. */
+    onChange: ((value: number) => void) | undefined;
+    /** Called when the finger is lifted, or the thumb has slid to where the track was pressed. */
+    onEnd: ((value: number) => void) | undefined;
+    /** The parts that its skin gave, by their names. */
+    parts: SkinSliderParts;
+    /** Whether it stands. Its value then grows upwards. */
+    readonly vertical: boolean;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinSliderOptions);
+    private near;
+    private shareOf;
+    /** The least it can be. */
+    get min(): number;
+    /** The most it can be. */
+    get max(): number;
+    /** What it is. Setting it calls nothing back. */
+    get value(): number;
+    set value(value: number);
+    /** Whether it can be dragged. */
+    get enabled(): boolean;
+    set enabled(enabled: boolean);
+    /** Whether a finger drags the thumb. */
+    get dragging(): boolean;
+    /** Changes its numbers, whether it can be dragged, or its place; what is left out stays. */
+    set(changes: SkinSliderLook & SkinPlace & SkinLayout): void;
+    /** Where the thumb begins and how far it goes, along the slider. */
+    private rail;
+    private listen;
+    /** Takes a value that a finger gave. */
+    private tell;
+    /** Moves the thumb to a value, which the slider has once the thumb is there. */
+    private slide;
+    /** The thumb has slid to its value, or is stopped on the way: the slider has the value where it is. */
+    private arrive;
+    private draw;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/scroll.d.ts' {
+import type { DisplayObject, MotionEasing } from '__egret_types_egret2d__/packages/engine/dist/index.d.ts';
+import { SkinBox, type SkinBoxOptions } from '__egret_types_egret2d__/packages/engine/dist/web/skin/box.d.ts';
+import type { Skin } from '__egret_types_egret2d__/packages/engine/dist/web/skin/button.d.ts';
+import type { SkinLayout } from '__egret_types_egret2d__/packages/engine/dist/web/skin/layout.d.ts';
+import { type SkinPart, type SkinPlace, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+import type { SkinUi } from '__egret_types_egret2d__/packages/engine/dist/web/skin/ui.d.ts';
+/** What a skin gives a scroll bar. */
+export interface SkinScrollBarParts {
+    /** What moves along the bar as the content is scrolled. */
+    readonly thumb?: SkinPart | undefined;
+}
+/** With what a scroll bar is made. */
+export interface SkinScrollBarOptions extends SkinBoxOptions {
+    /** How it looks: as the `skins` of the interface say unless given. */
+    readonly skin?: Skin<SkinScrollBarParts> | undefined;
+    /** Whether it stands, for an area that scrolls down. */
+    readonly vertical?: boolean | undefined;
+    /** Whether it is always seen, and not only while the content moves. */
+    readonly stays?: boolean | undefined;
+}
+/** The bar of a scroll area: its thumb shows where the content is. A finger does not drag it. */
+export class SkinScrollBar extends SkinBox {
+    /** Whether it stands, for an area that scrolls down. */
+    readonly vertical: boolean;
+    /** Whether it is always seen, and not only while the content moves. */
+    readonly stays: boolean;
+    /** The parts that its skin gave, by their names. */
+    parts: SkinScrollBarParts;
+    constructor(ui: SkinUi, options: SkinScrollBarOptions);
+    /** Shows a place of the content; past an end the thumb gives way. */
+    follow(at: number, most: number, room: number): void;
+}
+/** What a skin gives a scroll area. */
+export interface SkinScrollParts {
+    /** The bar for scrolling across. */
+    readonly barX?: SkinScrollBar | undefined;
+    /** The bar for scrolling down. */
+    readonly barY?: SkinScrollBar | undefined;
+}
+/** How a finger scrolls an area. */
+export interface SkinScrollLook {
+    /** Whether it scrolls across, where its content is wider than it. True unless given. */
+    readonly horizontal?: boolean | undefined;
+    /** Whether it scrolls down, where its content is higher than it. True unless given. */
+    readonly vertical?: boolean | undefined;
+    /** Whether the content can be pulled past its ends, and springs back. True unless given. */
+    readonly bounce?: boolean | undefined;
+    /** How far a throw goes against what is usual: 1 unless given, 0 for none. */
+    readonly throwSpeed?: number | undefined;
+    /** False keeps the content where it is, whatever a finger does; what lies on it still takes taps. */
+    readonly enabled?: boolean | undefined;
+}
+/** With what a scroll area is made. */
+export interface SkinScrollOptions extends SkinBoxOptions, SkinScrollLook {
+    /** Gives it bars: that of the interface unless given, which has none by itself. */
+    readonly skin?: Skin<SkinScrollParts> | undefined;
+    /** Called with every new place of the content, whoever moved it. */
+    readonly onScroll?: ((x: number, y: number) => void) | undefined;
+    /** Called when a finger begins to scroll. */
+    readonly onStart?: (() => void) | undefined;
+    /** Called when the content has come to rest after it was scrolled. */
+    readonly onEnd?: (() => void) | undefined;
+}
+/** A window onto something larger: what is put in it is scrolled by a finger or a wheel. */
+export class SkinScroll extends SkinBox {
+    #private;
+    /** The box of what is scrolled. Parts that are put in the area itself go there, too. */
+    readonly content: SkinBox;
+    /** The parts that its skin gave, by their names. */
+    parts: SkinScrollParts;
+    /** Called with every new place of the content, whoever moved it. */
+    onScroll: ((x: number, y: number) => void) | undefined;
+    /** Called when a finger begins to scroll. */
+    onStart: (() => void) | undefined;
+    /** Called when the content has come to rest after it was scrolled. */
+    onEnd: (() => void) | undefined;
+    /** Told of every change of place, before `onScroll`: a list makes its rows there. */
+    readonly watchers: Set<() => void>;
+    protected readonly ui: SkinUi;
+    constructor(ui: SkinUi, options: SkinScrollOptions);
+    addChild<T extends DisplayObject>(child: T): T;
+    addChildAt<T extends DisplayObject>(child: T, index: number): T;
+    /** Changes how it scrolls, how its content stands, or its place; what is left out stays. */
+    set(changes: SkinScrollLook & SkinPlace & SkinLayout): void;
+    /** Changes how its content stands, or places it again. */
+    arrange(changes?: SkinLayout): void;
+    /** How far the content is scrolled across. Setting it stops the content there. */
+    get scrollX(): number;
+    set scrollX(at: number);
+    /** How far the content is scrolled down. Setting it stops the content there. */
+    get scrollY(): number;
+    set scrollY(at: number);
+    /** The farthest that it scrolls across. */
+    get maxX(): number;
+    /** The farthest that it scrolls down. */
+    get maxY(): number;
+    /** False keeps the content where it is, whatever a finger does. */
+    get enabled(): boolean;
+    set enabled(enabled: boolean);
+    /** Whether a finger scrolls it, or it goes on by itself. */
+    get moving(): boolean;
+    /** Stops a throw, or a `scrollTo`, where it is. */
+    stop(): void;
+    /** Scrolls to a place, kept inside the content: at once, or over some seconds. */
+    scrollTo(to: {
+        readonly x?: number | undefined;
+        readonly y?: number | undefined;
+    }, seconds?: number, easing?: MotionEasing): void;
+    protected contentSize(room: number | undefined): SkinSize;
+    protected placeAll(): void;
+    protected placeOne(part: SkinPart): void;
+    /** Finds how far it scrolls. */
+    private measureEnds;
+    private show;
+    private showBars;
+    private halt;
+    private rest;
+    /** Follows the time while something moves, or a bar is to go. */
+    private wake;
+    private listen;
+}
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/skin/shape.d.ts' {
+import { SkinPart, type SkinPartOptions, type SkinPlace, type Shared, type SkinSize } from '__egret_types_egret2d__/packages/engine/dist/web/skin/part.d.ts';
+/** How a shape is filled and outlined. */
+export interface SkinShapeLook {
+    /** The colour inside: white unless given. */
+    readonly color?: number | undefined;
+    /** How strong the colour is, from 0 to 1. `alpha` fades the shape with its outline. */
+    readonly opacity?: number | undefined;
+    /** The width of the outline, inside of the box: none unless given. */
+    readonly stroke?: number | undefined;
+    /** The colour of the outline: black unless given. */
+    readonly strokeColor?: number | undefined;
+    /** How strong the colour of the outline is, from 0 to 1. */
+    readonly strokeAlpha?: number | undefined;
+    /** The radius of the corners: one number, or one across and one down. */
+    readonly radius?: number | readonly [x: number, y: number] | undefined;
+}
+/** With what a shape is made. */
+export interface SkinShapeOptions extends SkinPartOptions, SkinShapeLook {
+}
+/** A rectangle in one colour. */
+export class SkinShape extends SkinPart {
+    /** What it was told to look like. `set` changes it. */
+    look: SkinShapeLook;
+    constructor(shared: Shared, options: SkinShapeOptions);
+    /** Changes its look or its place; what is left out stays. */
+    set(changes: SkinShapeLook & SkinPlace): void;
+    protected measure(): SkinSize;
+    protected layOut(): void;
+}
+}
 declare module '__egret_types_egret2d__/packages/engine/dist/web/paragraph.d.ts' {
 /** Explicit host-injected CPU paragraph adapter; importing performs no I/O. */
 export { createCanvasKitParagraphProvider } from '__egret_types_egret2d__/packages/engine/dist/web/paragraph/CanvasKitParagraphProvider.d.ts';
@@ -14835,100 +16968,6 @@ export interface CanvasTextRasterProviderOptions {
 }
 /** Caller-owned fonts and explicit cache invalidation; no font loading. */
 export function createCanvasTextRasterProvider(options?: CanvasTextRasterProviderOptions): TextRasterProvider;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/textInput.d.ts' {
-export { createBrowserTextInput } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts';
-export type { BrowserTextInput, BrowserTextInputOptions, BrowserTextInputRequest, BrowserTextInputRectangle, BrowserTextInputChange, BrowserTextInputSnapshot, BrowserTextInputMode, BrowserTextInputEnterHint } from '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts';
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/text/BrowserTextInput.d.ts' {
-/** Rectangle in logical stage units, the units of the display tree and of pointer input. */
-export interface BrowserTextInputRectangle {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-}
-/** Which on-screen keyboard to ask for. */
-export type BrowserTextInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email' | 'url' | 'search' | 'none';
-/** What the Enter key of an on-screen keyboard says. */
-export type BrowserTextInputEnterHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
-/** The value after a change, and whether a composition is under way. */
-export interface BrowserTextInputChange {
-    readonly value: string;
-    /** True while the input method still holds provisional text, such as pinyin before a candidate is chosen. */
-    readonly composing: boolean;
-}
-/** One editing session. Every length is in logical stage units and every colour is 0xRRGGBB. */
-export interface BrowserTextInputRequest extends BrowserTextInputRectangle {
-    readonly value?: string;
-    readonly multiline?: boolean;
-    readonly password?: boolean;
-    /** Counted in characters (code points), so one Chinese character or one emoji counts once. */
-    readonly maxLength?: number;
-    readonly placeholder?: string;
-    readonly placeholderColor?: number;
-    /** Accessible name of the field. */
-    readonly label?: string;
-    /** BCP 47 tag, for example 'zh-CN'. */
-    readonly locale?: string;
-    readonly inputMode?: BrowserTextInputMode;
-    readonly enterKeyHint?: BrowserTextInputEnterHint;
-    readonly fontFamily?: string;
-    readonly fontSize?: number;
-    readonly fontWeight?: number | 'normal' | 'bold';
-    readonly lineHeight?: number;
-    readonly color?: number;
-    /** Omitted: transparent, so that what the game drew under the field shows through. */
-    readonly backgroundColor?: number;
-    readonly textAlign?: 'left' | 'center' | 'right';
-    readonly padding?: number;
-    readonly select?: 'all' | 'end';
-    /** What ends the session when the field loses focus or the player presses elsewhere. Default 'commit'. */
-    readonly blur?: 'commit' | 'cancel';
-    readonly onChange?: (change: BrowserTextInputChange) => void;
-    readonly onCommit?: (value: string) => void;
-    readonly onCancel?: () => void;
-}
-/** Browser text input to make: its canvas and size, the element it goes into, and whether keys are kept from the game. */
-export interface BrowserTextInputOptions {
-    readonly canvas: HTMLCanvasElement;
-    readonly logicalWidth: number;
-    readonly logicalHeight: number;
-    /** Element that receives the field. Default: the parent of the canvas, so that a fullscreen container keeps it. */
-    readonly parent?: HTMLElement;
-    readonly zIndex?: number;
-    /** Keeps key events of the field from bubbling to game shortcuts on the document or the window. Default true. */
-    readonly isolateKeys?: boolean;
-    readonly onError?: (error: unknown) => void;
-}
-/** Browser text input as it is now: its state, value and composition. */
-export interface BrowserTextInputSnapshot {
-    readonly state: 'idle' | 'open' | 'disposed';
-    readonly value: string;
-    readonly composing: boolean;
-}
-/** A native text field over the canvas, for typing with the platform's keyboard and input methods. */
-export interface BrowserTextInput {
-    /** Opens a field and focuses it. A session that is still open is cancelled first. */
-    open(request: BrowserTextInputRequest): void;
-    commit(): void;
-    cancel(): void;
-    setValue(value: string): void;
-    /** Moves the open field, for example with a panel that slides. */
-    move(rectangle: BrowserTextInputRectangle): void;
-    /** New logical size of the stage. */
-    resize(logicalWidth: number, logicalHeight: number): void;
-    /** Places the open field again. Window, viewport and canvas size changes do this by themselves. */
-    sync(): void;
-    getSnapshot(): BrowserTextInputSnapshot;
-    dispose(): void;
-}
-/**
- * Platform text entry over a canvas: a native field placed on a rectangle of the stage, so that input methods
- * (Chinese, Japanese, Korean), on-screen keyboards, paste and accessibility work as the platform provides them.
- * Importing performs no host work, and nothing is added to the page until a session opens.
- */
-export function createBrowserTextInput(options: BrowserTextInputOptions): BrowserTextInput;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/web/video.d.ts' {
 export { createBrowserVideo } from '__egret_types_egret2d__/packages/engine/dist/web/platform/BrowserVideo.d.ts';

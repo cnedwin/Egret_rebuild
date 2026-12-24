@@ -66,7 +66,7 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.4.0');
+  assert.equal(version, '7.5.0');
   verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
@@ -100,7 +100,7 @@ test('both Studio bundles expose the Engine 7.3.2 compressed image API', async (
   }
 });
 
-test('the bundled Engine 7.4.0 World3D models and checks a swept part and a custom field', async () => {
+test('the bundled Engine 7.5.0 World3D models and checks a swept part and a custom field', async () => {
   const { sdfSweep, sdfField, checkSdfGeometry3D } = await import('../vendor/egret3d/egret3d.mjs');
   const rod = sdfSweep(
     [
@@ -118,6 +118,25 @@ test('the bundled Engine 7.4.0 World3D models and checks a swept part and a cust
     const report = checkSdfGeometry3D(shape, { resolution: 24 });
     assert.equal(report.resolution, 24);
     assert.ok(report.cell > 0);
+  }
+});
+
+test('both Studio bundles hold the skin interface of Engine 7.5.0, and turn a gradient box before it is scaled', async () => {
+  for (const base of ['egret2d', 'egret3d']) {
+    const engine = await import(pathToFileURL(path.join(wingDir, 'vendor', base, base + '.mjs')).href);
+    assert.equal(typeof engine.createSkinUi, 'function', base);
+    assert.deepEqual(
+      engine.textRuns('灯<font color="0xffcc66" size="28">火</font>'),
+      [{ text: '灯' }, { text: '火', color: 0xffcc66, size: 28 }],
+      base
+    );
+    const night = new engine.Matrix();
+    night.createGradientBox(720, 1280, Math.PI / 2);
+    const [top, bottom] = [-819.2, 819.2].map(x => night.transformPoint(x, 0).y);
+    assert.ok(Math.abs(top) < 1e-9 && Math.abs(bottom - 1280) < 1e-9, base + ' runs from ' + top + ' to ' + bottom);
+    const types = fs.readFileSync(path.join(wingDir, 'vendor', base, base + '.d.ts'), 'utf8');
+    for (const name of ['createSkinUi', 'textRuns', 'SkinUi'])
+      assert.match(types, new RegExp('\\b' + name + '\\b'), base);
   }
 });
 

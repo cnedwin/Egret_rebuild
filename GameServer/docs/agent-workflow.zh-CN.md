@@ -142,7 +142,7 @@ EGRET_PLAYER_ESBUILD="$PWD/integrations/node_modules/esbuild" node --test GameSe
 
 《星桥》使用 4×4 棋盘，每人落两子，每格值一星或两星。第二子和第一子的位置呈象棋马步时有搭桥加分。服务端负责计分，客户端显示共用棋盘和本席位当前可选的位置。观众看不到可选格和体力。
 
-使用 EGS 0.8.2 宿主。Wing 1.7.0 的 Windows 完整安装包随附 EGS 0.8.2。应用内更新会保留原有宿主。使用 Wing 1.6.0 随附的 EGS 0.8.0 时，请将 `EGS_BIN` 设为 0.8.2 可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 0.8.2 CLI。通过 Wing 试玩时，请从 [egs-v0.8.2 完整仓库](https://github.com/cnedwin/Egret_rebuild/tree/egs-v0.8.2)运行适配器并使用其中的服务依赖。只有 CLI 源码包时可按下文的独立终端流程操作。0.5.1 CLI 不支持新动作契约。开始前检查 `inspect` 是否返回 `turnActionV1`，只看版本号无法判定。宿主提前准备一次，作者只需可执行文件、相匹配的模板和 Node.js 26.7.0。新游戏不需要重编 Rust。Wing 仍需已配置的工作区。若安装的是只含源码的 npm 包，首次使用需编译工具链。
+使用 EGS 0.8.2 宿主。Wing 1.8.0 的 Windows 完整安装包随附 EGS 0.8.2。应用内更新会保留原有宿主。使用 Wing 1.6.0 随附的 EGS 0.8.0 时，请将 `EGS_BIN` 设为 0.8.2 可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 0.8.2 CLI。通过 Wing 试玩时，请从 [egs-v0.8.2 完整仓库](https://github.com/cnedwin/Egret_rebuild/tree/egs-v0.8.2)运行适配器并使用其中的服务依赖。只有 CLI 源码包时可按下文的独立终端流程操作。0.5.1 CLI 不支持新动作契约。开始前检查 `inspect` 是否返回 `turnActionV1`，只看版本号无法判定。宿主提前准备一次，作者只需可执行文件、相匹配的模板和 Node.js 26.7.0。新游戏不需要重编 Rust。Wing 仍需已配置的工作区。若安装的是只含源码的 npm 包，首次使用需编译工具链。
 
 进入空目录，变量 `adapter` 指向 `GameServer/wing/egs-wing.mjs`，`sample` 指向 `GameServer/examples/tiles`，`egs` 指向宿主可执行文件。使用绝对路径，在私有目录中操作。示例使用 POSIX shell 变量。
 

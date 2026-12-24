@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.8.0",
+    "points": [
+      {
+        "zh": "打开「更多 → 导入白鹭 5 项目」，把旧游戏变成白鹭 7 工程，交给 Agent 重写，再和原作逐屏对照。",
+        "en": "Import an Egret 5 game from the More menu as an Egret 7 project, have your agent rewrite it and compare the two screen by screen."
+      },
+      {
+        "zh": "用自己的图片做菜单、列表和弹窗，在舞台上直接移动、改字、改色，也能打进手机应用和 PC 包。",
+        "en": "Make menus, lists and pop-ups from your own pictures and edit them on the stage. They also work in mobile apps and PC packages."
+      },
+      {
+        "zh": "点选、拖动和自动试玩都落在看到的部件上，不论它套在几层盒子里。舞台报错时，模块化游戏的入口保持原样。",
+        "en": "Selections, drags and playtests land on the part you see, however deeply nested. An error no longer replaces the entry of a modular game."
+      },
+      {
+        "zh": "给 wingPlay 加上 wholeWindow: true，二维游戏就能铺满微信和抖音小游戏的整个窗口。",
+        "en": "Set wholeWindow: true in wingPlay to have a 2D game fill the whole window of a WeChat or Douyin mini-game."
+      },
+      {
+        "zh": "12 款模板使用引擎 7.5.0，手机导出配套 RSDK 1.3.0，PC 版配套桌面宿主 0.2.0。锁定版本的项目保留原引擎。",
+        "en": "All 12 templates use Engine 7.5.0. Use RSDK 1.3.0 for mobile apps and Desktop host 0.2.0 for PC. Pinned projects keep their engine."
+      }
+    ]
+  },
+  {
     "version": "1.7.0",
     "points": [
       {
@@ -80,23 +105,6 @@
       {
         "en": "Desktop builds report project creation and export events. Set EGRET_WING_TELEMETRY=0 before launch to opt out.",
         "zh": "桌面版提供创建与导出事件统计。启动前设置 EGRET_WING_TELEMETRY=0 可关闭。"
-      }
-    ]
-  },
-  {
-    "version": "1.4.1",
-    "points": [
-      {
-        "en": "Start any of the twelve offline templates with Egret Engine 7.3.1 and matching TypeScript declarations.",
-        "zh": "12 款离线模板统一使用白鹭引擎 7.3.1 和配套的 TypeScript 类型声明。"
-      },
-      {
-        "en": "In World3D, rotation rings, plane handles and the center ball of the transform gizmo no longer cast shadows on the scene.",
-        "zh": "在 World3D 中，变换控件的旋转环、平面手柄和中心球不再向场景投射阴影。"
-      },
-      {
-        "en": "Follow the bundled engine guide to the exact source revision used for the 2D and 3D engines.",
-        "zh": "内置引擎指南中的链接指向 2D 和 3D 引擎所用的同一版源码。"
       }
     ]
   }

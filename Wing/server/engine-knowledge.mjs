@@ -603,9 +603,10 @@ export function studioGuidance({ brief = '', request = '', genre = '', mode = '2
 
 /**
  * A prompt for a model without file tools. Reserve the matching recipe before deciding whether the whole guide
- * fits. Count the introductory text, tags and separators too, and never cut through a card or a code sample.
+ * fits. Count the introductory text, tags and separators too, and never cut through a card or a code sample. The
+ * default budget holds the whole guide of Engine 7.5.0, a recipe and the first cards it says to read.
  */
-export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 60000, engineDir = undefined } = {}) {
+export function engineKnowledgeSection({ brief = '', mode = '2d', budget = 64000, engineDir = undefined } = {}) {
   if (!(budget > 0)) return '';
   const guideFile = engineGuidePath(mode, engineDir);
   const guide = guideFile ? fs.readFileSync(guideFile, 'utf8').trim() : '';

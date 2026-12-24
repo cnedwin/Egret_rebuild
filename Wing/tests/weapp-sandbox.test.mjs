@@ -232,6 +232,7 @@ test('a game that paints a picture of its own while it starts passes the sandbox
     pen.setLineDash([2, 1]);
     pen.moveTo(0, 4);
     pen.bezierCurveTo(2, 0, 6, 8, 8, 4);
+    pen.ellipse(4, 4, 3, 2, 0, 0, Math.PI * 2);
     pen.arcTo(8, 8, 4, 8, 2);
     pen.stroke();
     pen.restore();

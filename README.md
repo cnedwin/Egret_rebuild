@@ -36,11 +36,11 @@ Already have a project? Run `npm install --save-exact @egret/engine@7.5.0` for m
 
 ### Play a template in Egret Wing
 
-- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/EgretWing-Setup-1.7.0-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.7.0/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
+- **Windows x64** · [Download the installer](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.8.0/EgretWing-Setup-1.8.0-x64.exe) with Node.js and the Rust build helper included. Check the [SHA-256 digest](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.8.0/SHA256SUMS.txt) before running the unsigned installer. Use the full installer to add the helper to an older installation.
 - **macOS or Windows with npm** · Use Node.js 26.7.0 in an empty folder. Keep optional dependencies enabled. Open the local address printed by the second command.
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.7.0
+npm install --ignore-scripts --save-exact @egret/wing@1.8.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -87,7 +87,7 @@ Each product has its own stable releases. Choose a version below for downloads. 
 | Release | npm | Highlights |
 | --- | --- | --- |
 | [Egret Engine 7.5.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.5.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.5.0) | Build [screens from a design](knowledge-base/en/docs/skin-ui.md) with states, lists, popups and text fields. Outline text, and load any intact PNG. |
-| [Egret Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.7.0) | Review an optional game brief, play the first build and choose the next step. Preview and refine 3D models. Includes Engine 7.4.0 and, in the full Windows installer, EGS 0.8.2. |
+| [Egret Wing 1.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.8.0) | Turn an Egret 5 game into an Egret 7 project, have your agent rewrite it and compare both screen by screen. Edit menus made from your own pictures on the stage. Includes Engine 7.5.0 and, in the full Windows installer, EGS 0.8.2. |
 | [Egret Bones 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | Play skeletal animations on their own or mount them with Mesh2D. The installation guide now pairs Bones with Engine 7.4.0. |
 | [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.3.0) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.3.0) | For Engine 7.5.0. Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for Engine 7.4.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for 7.3.1. |
 | [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) | — | Unsigned prototype for Windows x64, Linux x64 and Apple silicon Macs. A game fills the window and takes the whole mouse, input methods and the clipboard. Wing PC builds require a full checkout with matching host sources. |
