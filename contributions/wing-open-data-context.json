@@ -7,6 +7,18 @@
       "criticalComment": true
     },
     {
+      "path": "Wing/tests/weapp-open-data.test.mjs",
+      "originRole": "First-party checks of the packing, inspection and simulation of the program that draws the ranking of friends in a WeChat or Douyin mini game. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-open-data.test.mjs",
+      "originRole": "First-party checks of how the program that draws the ranking of friends of an Egret 5 game comes into the new project, with sources written for them. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-shared-canvas.test.mjs",
+      "originRole": "First-party checks of the size, place and messages of the shared canvas that shows the ranking of friends. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
       "path": "tools/egret-migrate/rewrite/friends.mjs",
       "originRole": "First-party search for the program that draws the ranking of friends of an Egret 5 game, and its way into the new project. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
