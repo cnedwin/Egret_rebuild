@@ -518,8 +518,7 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
     for (let i = bolts.length - 1; i >= 0; i--) {
       const { points } = bolts[i], strength = (bolts[i].remaining -= realDt) / 0.19;
       if (strength <= 0) { bolts.splice(i,1); continue; }
-      for (let j = 1; j < points.length; j++)
-        arcs.line(points[j-1].x,points[j-1].y,points[j].x,points[j].y,17,strength);
+      arcs.path(points,17,strength);
     }
     arcs.flush();
     const g = lightning.graphics.clear();

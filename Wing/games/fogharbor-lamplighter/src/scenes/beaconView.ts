@@ -50,6 +50,7 @@ export function makeBeaconView(game:PlayGame,wing:WingContext,ground:Sprite){
         .moveTo(dir*6,-4).lineTo(dir*330,-54).lineTo(dir*330,54).lineTo(dir*6,4).lineTo(dir*6,-4).endFill();
     },turn);
     const cage=game.sprite(undefined,root),cold=game.sprite(undefined,root),lit=game.sprite(undefined,root);
+    softSpot(game,lit,0xff940c,88,88,{strength:.8}).y=-27;
     const glint=game.sprite(g=>{
       for(let j=0;j<7;j++){
         const u=(6+j*1.6)*Math.sin(j*4),width=13+5*Math.cos(j*2.6);
