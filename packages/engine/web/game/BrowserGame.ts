@@ -310,6 +310,18 @@ export interface BrowserGame {
   textureFromCanvas(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
   /** Bake a genuine detached solid Graphics tree into an independent texture lease. One pending bake per game. */
   textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
+  /**
+   * Uploads textures to the graphics device now, a few milliseconds at a time between frames, so that the frame that
+   * first draws them has no pixels to send: call it before a scene, behind a loading screen. Resolves with `true` once
+   * all are there. `false` says that some are not, because there was no room for them or the game ended first: they are
+   * uploaded when they are drawn. Prepared pages stay for about a minute while nothing draws them. Give `mipmaps` for
+   * textures of materials that sample smaller copies. Textures the game loads are uploaded in idle time without this
+   * call, as far as there is room to spare.
+   */
+  prepareTextures(
+    textures: readonly (Texture | AssetLease<Texture>)[],
+    options?: { readonly mipmaps?: boolean }
+  ): Promise<boolean>;
   /** A line of text for the stage. The first call loads the page's text rasterizer. */
   createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
   /**
@@ -1075,7 +1087,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     const textures = createGameTextures(
         engine,
         scope,
-        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats ?? [] }
+        ktx2 === undefined ? undefined : { option: ktx2, formats: () => host.compressedPageFormats ?? [] },
+        host
       ),
       leasePixels = textures.leasePixels;
     // The canvas in its element: sized now and whenever the element changes size. With the planned fits the
@@ -1190,6 +1203,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       getFrameUsage: () => frameUsage.current(),
       drawFrame,
       loadTexture: textures.loadTexture,
+      prepareTextures: textures.prepareTextures,
       textureFromPixels: (width: number, height: number, pixels: Uint8Array | Uint8ClampedArray) =>
         leasePixels(width, height, pixels),
       textureFromCanvas: textures.textureFromCanvas,

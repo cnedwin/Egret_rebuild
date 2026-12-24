@@ -95,6 +95,8 @@ import {
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
 import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
 import type { MemoryCall } from '../shared/memoryPressure.js';
+import { PagePreparation2D, PreparationTurns, arePageImages } from '../shared/pagePreparation2D.js';
+import type { PagePreparationPort2D, PreparationHost, SharedImagePreparation } from '../shared/pagePreparation2D.js';
 import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { createRetentionLedger } from '../shared/sharedRetentionLedger.js';
@@ -462,6 +464,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly settledHandles = new WeakSet<object>();
   private readonly residency: SharedPageResidency2D<Page>;
   private readonly memory: MemoryWatch;
+  /** Uploads pictures between frames, before one draws them. */
+  private readonly preparation: PagePreparation2D<Page>;
+  private readonly turns: PreparationTurns<Page>;
   /** What the system asked for while a frame was being made, answered when it is. */
   private memoryCall: MemoryCall | undefined;
   /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
@@ -509,6 +514,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         budgetBytes: sharedPageBudget2D(readDeviceMemory())
       });
       this.memory = new MemoryWatch(this.surface, call => this.answerMemory(call));
+      this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), clock);
+      this.turns = new PreparationTurns(this.preparation, this.preparationHost(), clock);
       this.callback = admitted.callback;
       this.frameTiming = admitted.measureSharedFrames ? createFrameTiming() : undefined;
     } catch (cause) {
@@ -753,6 +760,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.state = 'stopped';
     this.vertexUpload.clear();
     const failure = glFailure('WEBGL2_STOPPED');
+    this.turns.stop();
     this.ready?.reject(failure);
     this.cancelRestore();
     this.rejectUnbound(failure);
@@ -835,6 +843,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.pool.invalidate();
     this.residency.noteLoss();
     this.residency.clear();
+    this.preparation.restart();
     this.blankPage = undefined;
     this.vertexUpload.clear();
     this.sampleResourceImages();
@@ -1058,6 +1067,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.generationGate(token);
       this.pageFormats = pageFormats;
       this.state = 'active';
+      this.turns.schedule();
       this.generationFailure = null;
       const ended = clock();
       this.startupTiming = Object.freeze({
@@ -1358,7 +1368,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             const sampled = packed.map(draw =>
               'barrier' in draw || !draw.vertexCount ? undefined : draw.prepared.pageIndex
             );
-            const pagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled));
+            const needs = sharedPageNeeds2D(storage, sampled);
+            this.preparation.finish(needs);
+            const pagePlan = this.residency.plan(needs);
             const timingNative = pagePlan.made.size ? this.native : undefined,
               started = timingNative?.startTiming();
             let pages: ReturnType<typeof materializeSharedPages2D>;
@@ -1435,6 +1447,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.busy = false;
       this.retireLost();
       this.answerWaitingCall();
+      this.turns.drawn();
       this.cpu.resolve();
     }
   }
@@ -1934,6 +1947,111 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     for (const handle of handles) this.disposeHandle(handle, native, this.pool);
     return pages.length + handles.length > 0;
   }
+  public prepareSharedImages(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options: SharedImagePreparation = {}
+  ): Promise<boolean> {
+    if (!arePageImages(images)) throw glFailure('WEBGL2_OPTIONS_INVALID', new TypeError('Images to prepare'));
+    return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  private preparationHost(): PreparationHost {
+    return {
+      state: () =>
+        this.state === 'active' && !this.unsafe
+          ? 'active'
+          : ['new', 'starting', 'lost', 'restoring'].includes(this.state)
+            ? 'waiting'
+            : 'ended',
+      isBusy: () => this.busy,
+      isHidden: () => this.surface.ownerDocument?.visibilityState === 'hidden',
+      turn: work => {
+        const native = this.native!;
+        this.busy = true;
+        this.cpu = deferred<void>();
+        this.phase = 'poll';
+        try {
+          work();
+        } catch (cause) {
+          if (!native.invalidated && this.state === 'active') {
+            const failure = this.note(
+              isGLFailure(cause) ? (cause.code as WebGL2HostErrorCode) : 'WEBGL2_RENDER_FAILED',
+              isGLFailure(cause) ? cause.cause : cause,
+              'frame'
+            );
+            this.state = 'failed';
+            this.revokeUploads(failure);
+          }
+        } finally {
+          this.phase = undefined;
+          this.busy = false;
+          this.retireLost();
+          this.answerWaitingCall();
+          this.sampleResourceImages();
+          this.cpu.resolve();
+        }
+      },
+      later: (run, ms) => {
+        const id = schedule(run, ms);
+        return () => cancel(id);
+      }
+    };
+  }
+  private preparationPort(): PagePreparationPort2D<Page> {
+    return {
+      accepts: image => {
+        const edge = this.limits?.texture ?? 0;
+        return (
+          image.width <= edge &&
+          image.height <= edge &&
+          (image.format === 'rgba8unorm' || this.pageFormats.includes(image.format))
+        );
+      },
+      begin: () => this.native!.reset(1, 1),
+      make: (image, { width, height, levels }, bytes) => {
+        const native = this.native!,
+          { gl } = native;
+        this.resourceNative.reservedPageBytes += bytes;
+        const owner = native.create('Texture', bytes, undefined, { reservedPageBytes: bytes });
+        if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, levels);
+        else native.texture(owner, width, height, false, 1, image.format);
+        if (!native.hasRoom()) {
+          if (!native.cleanup(owner)) this.unsafe = true;
+          return undefined;
+        }
+        return {
+          resource: {
+            native: owner,
+            white: false,
+            levels,
+            minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+            magFilter: gl.NEAREST,
+            wrapS: gl.CLAMP_TO_EDGE,
+            wrapT: gl.CLAMP_TO_EDGE
+          }
+        };
+      },
+      write: (page, image, { level, width, y, height, data }) => {
+        const { gl } = this.native!;
+        gl.bindTexture(gl.TEXTURE_2D, page.native.value as WebGLTexture);
+        if (image.format === 'rgba8unorm')
+          gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        else
+          gl.compressedTexSubImage2D(
+            gl.TEXTURE_2D,
+            level,
+            0,
+            y,
+            width,
+            height,
+            this.native!.pageFormat(image.format),
+            data
+          );
+      },
+      settled: () => this.native!.hasRoom(),
+      remove: entry => this.deletePages(this.native!, [entry]),
+      wake: () => this.turns.schedule()
+    };
+  }
   private answerWaitingCall(): void {
     const call = this.memoryCall;
     if (call === undefined) return;
@@ -1948,6 +2066,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     }
     const { native } = this;
     if (this.state !== 'active' || this.unsafe || !native || native.invalidated) return;
+    if (call === 'critical') this.turns.pause();
     const pages = this.residency.shrink(call !== 'hidden');
     this.resourceTotal('readyCapacityEvictions', pages.length);
     this.deletePages(native, pages);
@@ -3159,6 +3278,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.closing = barrier.promise;
     this.state = 'closing';
     this.memory.close();
+    this.turns.stop();
     this.vertexUpload.clear();
     this.cleanupOutcome = 'pending';
     this.cancelRestore();

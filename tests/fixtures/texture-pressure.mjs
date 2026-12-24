@@ -57,7 +57,7 @@ async function scene(host, uploads, body, extra) {
     return { ...result, uploaded: uploads.bytes - before };
   };
   try {
-    await body({ engine, scope, host, page, show, draw, images: () => host.getSharedStatus().resources.current.images, ...extra });
+    await body({ engine, scope, host, page, show, draw, images: () => host.getSharedStatus().resources.current.images, writes: () => uploads, ...extra });
   } finally {
     scope.dispose();
     const closing = engine.dispose();

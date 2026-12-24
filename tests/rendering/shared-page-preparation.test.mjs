@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pages both shared Hosts upload between frames, before a frame draws them: public Engine and Hosts on test-owned
+// ports. The cases state what is written, when, and what a frame has left to do; not how long a device takes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reportMemoryPressure } from '@egret/engine/web/game';
+import { egret } from '../fixtures/gl-shared-rendering.mjs';
+import { backends, MiB } from '../fixtures/texture-pressure.mjs';
+
+const pause = (ms = 1) => new Promise(resolve => setTimeout(resolve, ms));
+const until = async condition => {
+  for (let i = 0; i < 2000 && !condition(); i++) await pause();
+  assert.ok(condition(), 'it happened');
+};
+const picture = (width, height = width, value = 255) =>
+  egret.createImageData2D({ width, height, pixels: new Uint8Array(4 * width * height).fill(value) });
+/** How many textures of this many pixels a side there are. */
+const sized = (held, side) =>
+  [...held.values()].filter(({ width, height }) => width === side && height === side).length;
+
+for (const [name, pressure] of backends) {
+  // Break caught: the frame that first showed a picture converted and sent all of it.
+  test(`WP01 ${name}: a prepared picture is on the device before a frame draws it, which sends nothing`, () =>
+    pressure({}, async ({ host, page, draw, idle, held, images }) => {
+      const image = picture(1024),
+        other = picture(512);
+      assert.equal(await host.prepareSharedImages([image, other, image]), true);
+      assert.deepEqual([sized(held, 1024), sized(held, 512), images().readyBytes], [1, 1, 5 * MiB]);
+      assert.deepEqual(draw(await page(1024, 1024, { image }), await page(512, 512, { image: other, x: 1 })), {
+        ok: true,
+        pages: 2,
+        uploaded: 0
+      });
+      await idle();
+      assert.equal(await host.prepareSharedImages([image]), true, 'it is there already');
+      assert.equal(await host.prepareSharedImages([]), true);
+      assert.throws(() => host.prepareSharedImages([{}]), /OPTIONS_INVALID|options/i);
+    }));
+
+  // Break caught: a picture needed before it was all sent was sent again from the start, or drawn half written.
+  test(`WP02 ${name}: a picture is sent in parts, and the frame that needs it sends what is missing`, () =>
+    pressure({}, async ({ host, page, draw, idle, images, writes }) => {
+      const list = [1, 2, 3].map(value => picture(2048, 2048, 99 + value)),
+        nodes = [];
+      for (const [x, image] of list.entries()) nodes.push(await page(2048, 2048, { image, x }));
+      const done = host.prepareSharedImages(list);
+      await until(() => writes().bytes > 0);
+      const begun = writes().bytes;
+      assert.ok(begun < 48 * MiB, 'not all in one turn');
+      const frame = draw(...nodes);
+      assert.deepEqual([frame.ok, frame.uploaded], [true, 48 * MiB - begun]);
+      assert.equal(await done, true);
+      await idle();
+      assert.equal(images().readyBytes, 48 * MiB);
+    }));
+
+  // Break caught: preparing threw away pages in use, or its promise never settled where there was no room.
+  test(`WP03 ${name}: without room nothing in use goes, and the caller is told`, () =>
+    pressure({ capacity: 6 * MiB }, async ({ host, page, draw, idle, held, memory }) => {
+      const shown = await page(1024);
+      draw(shown);
+      await idle();
+      assert.equal(await host.prepareSharedImages([picture(1024, 1024, 1)]), false);
+      assert.equal(sized(held, 1024), 1);
+      assert.ok(memory.refused > 0);
+      assert.deepEqual(draw(shown), { ok: true, pages: 1, uploaded: 0 });
+      await idle();
+      assert.equal(host.getStatus().state, 'active');
+      assert.equal(await host.prepareSharedImages([picture(256, 256, 2)]), true, 'a smaller one still fits');
+    }));
+
+  // Break caught: pictures nobody asked for took the place of ones shown a moment ago, or were uploaded in a page
+  // that had just been told the memory was short.
+  test(`WP04 ${name}: pictures loaded without a call wait for room to spare and for memory`, () =>
+    pressure({ maxReadyPageBytes: 8 * MiB }, async ({ host, page, draw, idle, held }) => {
+      const shown = await page(1024);
+      draw(shown);
+      await idle();
+      const loaded = [picture(1024, 1024, 1), picture(1024, 1024, 2)];
+      assert.equal(await host.prepareSharedImages(loaded, { ahead: true }), true, 'nobody waits for them');
+      await until(() => sized(held, 1024) === 2);
+      await pause(40);
+      assert.equal(sized(held, 1024), 2, 'the page a frame drew lately keeps its place');
+      reportMemoryPressure('critical');
+      assert.equal(sized(held, 1024), 1);
+      const later = picture(512, 512, 3);
+      await host.prepareSharedImages([later], { ahead: true });
+      await pause(60);
+      assert.equal(sized(held, 512), 0);
+      assert.equal(await host.prepareSharedImages([later]), true, 'asked for, it is uploaded all the same');
+    }));
+
+  // Break caught: smaller copies were left to the frame that samples them.
+  test(`WP05 ${name}: the smaller copies are prepared on request`, () =>
+    pressure({}, async ({ host, page, draw, held }) => {
+      const image = picture(512);
+      assert.equal(await host.prepareSharedImages([image], { mipmaps: true }), true);
+      assert.deepEqual(
+        [...held.values()].filter(({ width }) => width === 512).map(({ levels }) => levels),
+        [10]
+      );
+      const material = egret.createSharedMaterial2D({ filter: 'linear', mipmapFilter: 'linear' });
+      assert.equal(draw(await page(512, 512, { image, material })).uploaded, 0);
+    }));
+
+  // Break caught: a caller waited forever for a Host that had ended.
+  test(`WP06 ${name}: a Host that closes answers who waits`, async () => {
+    let waiting;
+    await pressure({}, async ({ host }) => {
+      waiting = host.prepareSharedImages([picture(2048), picture(2048), picture(2048)]);
+    });
+    assert.equal(await waiting, false);
+  });
+}
+
+// Break caught: what was half written on a lost context was taken for written on the restored one.
+test('WP07 WebGL2: pictures waiting when the context is lost are uploaded to the next one', () =>
+  backends[0][1]({}, async ({ host, ports, writes, held }) => {
+    const list = [1, 2, 3, 4].map(value => picture(2048, 2048, 99 + value)),
+      done = host.prepareSharedImages(list);
+    await until(() => writes().bytes > 0);
+    ports.lose();
+    held.clear();
+    ports.restore();
+    await host.whenReady();
+    assert.equal(await done, true);
+    assert.equal(sized(held, 2048), 4);
+  }));

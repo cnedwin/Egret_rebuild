@@ -2273,6 +2273,31 @@ async function bigImages(game) {
 }
 const FOUR_AND_ONE = 4 * 4 * 2048 * 2048 + 4;
 
+// Break caught: every picture a game had loaded was converted and sent by the frame that first drew it.
+test('BG35 a texture is on the device before it is drawn: on request, and in idle time once it is loaded', async t => {
+  const ports = glCanvas();
+  let uploaded = 0;
+  ports.gl.texSubImage2D = (...args) => (uploaded += args[8]?.byteLength ?? 0);
+  const { game, step } = await steppedGame(t, ports, false, {});
+  try {
+    const pixels = new Uint8Array(4 * 512 * 512).fill(255),
+      lease = await game.textureFromPixels(512, 512, pixels);
+    assert.equal(await game.prepareTextures([lease, lease.value]), true);
+    assert.equal(uploaded, pixels.byteLength);
+    const second = await game.textureFromPixels(512, 512, pixels.fill(1));
+    for (let i = 0; i < 500 && uploaded < 2 * pixels.byteLength; i++) await new Promise(done => setTimeout(done, 2));
+    assert.equal(uploaded, 2 * pixels.byteLength, 'nobody asked for it');
+    for (const value of [lease, second]) game.stage.addChild(game.scope.use(new egret.Bitmap(value)));
+    game.loop.start();
+    step(0);
+    assert.equal(uploaded, 2 * pixels.byteLength);
+    for (const bad of [undefined, [undefined], [{}], [game.stage]])
+      await assert.rejects(game.prepareTextures(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
+  } finally {
+    await game.dispose();
+  }
+});
+
 // Break caught: 64 MiB and one pixel of images was more than a frame could name, and nothing was drawn.
 test('BG30 a game draws from four images of 2048 and one more, uploads them once, and goes on', async t => {
   const ports = glCanvas(),

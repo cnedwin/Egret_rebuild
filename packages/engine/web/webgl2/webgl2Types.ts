@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
+import type {
+  CompressedImageData2D,
+  CompressedImageFormat2D,
+  ImageData2D,
+  SharedRenderFrame2D,
+  SharedRenderHostAdapter
+} from '@egret/contracts';
+import type { SharedImagePreparation } from '../shared/pagePreparation2D.js';
 import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
 import type { SharedFrameUpload, SharedFrameUploadOptions } from '../shared/sharedFrameUpload.js';
 
@@ -230,6 +237,16 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
    * empty while the host is not active, and after it closes.
    */
   readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
+  /**
+   * Uploads images before a frame draws them, a few milliseconds at a time between frames. Resolves with `true` once
+   * all are on the device, and with `false` when some are not, for want of room or because the host ended: those are
+   * uploaded by the frame that draws them. `mipmaps` prepares their smaller copies too, for a material that samples
+   * them. With `ahead` nobody waits: they are uploaded when there is idle time and room to spare.
+   */
+  prepareSharedImages?(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options?: SharedImagePreparation
+  ): Promise<boolean>;
   start(): Promise<void>;
   stop(): void;
   close(): Promise<void>;

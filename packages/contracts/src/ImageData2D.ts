@@ -190,6 +190,19 @@ export function isImageData2D(value: unknown): value is ImageData2D {
   return typeof value === 'object' && value !== null && apply(weakHas, owned, [value]);
 }
 /**
+ * A fresh copy of whole rows of an image, for a host that converts and uploads it a part at a time; undefined for an
+ * image that keeps no pixels, which would be read again for each part. Reached only through the capability below.
+ */
+function copyImageData2DRows(image: ImageData2D, y: number, rows: number): Uint8Array<ArrayBuffer> | undefined {
+  if (!isImageData2D(image)) throw new TypeFault('Image identity is not owned by this module');
+  const source = apply(weakGet, owned, [image]) as Uint8Array<ArrayBuffer> | (() => Uint8Array<ArrayBuffer>);
+  if (!safeInteger(y) || !safeInteger(rows) || y < 0 || rows < 1 || y + rows > image.height)
+    throw new RangeFault('Image rows are outside the image');
+  if (typeof source === 'function') return undefined;
+  const length = rows * image.bytesPerRow;
+  return cloneBytes(new Bytes(apply(bufferGetter, source, []) as ArrayBuffer, y * image.bytesPerRow, length), length);
+}
+/**
  * A fresh copy of an image's pixels, which the caller owns. An image that keeps none reads them again, and throws an
  * error with the code `IMAGE_DATA_UNREADABLE` when it cannot.
  */
@@ -206,3 +219,9 @@ export function copyImageData2DPixels(image: ImageData2D): Uint8Array<ArrayBuffe
     throw unreadable(cause);
   }
 }
+Object.defineProperty(copyImageData2DPixels, Symbol.for('egret.contracts.imageData2D.rows'), {
+  value: copyImageData2DRows,
+  enumerable: false,
+  writable: false,
+  configurable: false
+});

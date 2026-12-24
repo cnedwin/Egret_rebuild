@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createImageData2D, decodeSRGBByte } from '@egret/contracts';
 import {
   copySharedPagePixels,
+  copySharedPageRows,
   decodeSharedSRGB,
   encodeSharedSRGB,
   halveSharedPagePixels,
@@ -181,4 +182,19 @@ test('PC06 the memory of a conversion is charged and given back as it is held', 
     ],
     [256 + 340, 0, 256, 256 + 340 + 256]
   );
+});
+
+test('PC07 a page converted some rows at a time is the page converted whole', () => {
+  const width = 7,
+    height = 9,
+    pixels = Uint8Array.from({ length: 4 * width * height }, (_, i) => (i * 37) & 255),
+    image = createImageData2D({ width, height, pixels }),
+    whole = copySharedPagePixels(image),
+    parts = [
+      [0, 1],
+      [1, 5],
+      [6, 3]
+    ].flatMap(([y, rows]) => [...copySharedPageRows(image, y, rows)]);
+  assert.deepEqual(parts, [...whole]);
+  assert.throws(() => copySharedPageRows(image, 8, 2), RangeError);
 });

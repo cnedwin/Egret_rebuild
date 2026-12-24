@@ -104,6 +104,8 @@ import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
 import type { ProjectionPlan2D } from '../shared/imageProjections2D.js';
 import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
 import type { MemoryCall } from '../shared/memoryPressure.js';
+import { PagePreparation2D, PreparationTurns, arePageImages } from '../shared/pagePreparation2D.js';
+import type { PagePreparationPort2D, PreparationHost, SharedImagePreparation } from '../shared/pagePreparation2D.js';
 import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { sharedPageNeeds2D } from '../shared/sharedSubmissionStorage2D.js';
@@ -307,6 +309,16 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
   stop(): void;
   close(): Promise<void>;
   whenIdle(): Promise<void>;
+  /**
+   * Uploads images before a frame draws them, a few milliseconds at a time between frames. Resolves with `true` once
+   * all are on the device, and with `false` when some are not, for want of room or because the host ended: those are
+   * uploaded by the frame that draws them. `mipmaps` prepares their smaller copies too, for a material that samples
+   * them. With `ahead` nobody waits: they are uploaded when there is idle time and room to spare.
+   */
+  prepareSharedImages?(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options?: SharedImagePreparation
+  ): Promise<boolean>;
   getStatus(): WebGPUHostStatus;
   setTimeout(callback: () => void, delayMs: number): () => void;
   getSessionStatus(): SharedDeviceSessionStatus<WebGPUHostFailure>;
@@ -664,6 +676,9 @@ class WebGPUHostImplementation {
   private imageEnabled = false;
   private readonly residency: SharedPageResidency2D<WebGPUPage>;
   private readonly memory: MemoryWatch;
+  /** Uploads pictures between frames, before one draws them. */
+  private readonly preparation: PagePreparation2D<WebGPUPage>;
+  private readonly turns: PreparationTurns<WebGPUPage>;
   /** What the system asked for while a frame was being made, answered when it is. */
   private memoryCall: MemoryCall | undefined;
   /** Pages no longer found whose textures are not known to be deleted. */
@@ -753,6 +768,8 @@ class WebGPUHostImplementation {
         }
       });
       this.memory = new MemoryWatch(admitted.surface, call => this.answerMemory(call));
+      this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), () => this.now());
+      this.turns = new PreparationTurns(this.preparation, this.preparationHost(), () => this.now());
       this.borrowed = admitted.borrowed;
       this.callback = admitted.callback;
       SHARED_OPTIONS.set(this, admitted.configuration);
@@ -1175,6 +1192,7 @@ class WebGPUHostImplementation {
     )
       this.state = 'stopped';
     const failure = error('WEBGPU_STOPPED');
+    this.turns.stop();
     this.revokeRecovery(failure);
     this.revokeStages(failure);
     this.invalidateImageResidency();
@@ -1443,6 +1461,7 @@ class WebGPUHostImplementation {
             this.bufferPool = createWebGPURetentionPool(this.imageEpoch, this.resourceReuse);
             this.bindingCache = createWebGPUBindingCache(this.imageEpoch);
             this.residency.clear();
+            this.preparation.restart();
             this.lossCell = {};
             this.owner = undefined;
             this.sharedPipelines.clear();
@@ -1866,6 +1885,7 @@ class WebGPUHostImplementation {
       const failed = configured.find(outcome => outcome.status === 'rejected');
       if (failed?.status === 'rejected') throw failed.reason;
       this.state = 'active';
+      this.turns.schedule();
       this.imageEnabled = true;
       this.generationFailure = null;
     } catch (cause) {
@@ -1962,6 +1982,112 @@ class WebGPUHostImplementation {
       }
     }
   }
+  public prepareSharedImages(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options: SharedImagePreparation = {}
+  ): Promise<boolean> {
+    if (!arePageImages(images)) throw error('WEBGPU_OPTIONS_INVALID', new TypeError('Images to prepare'));
+    return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  private preparationHost(): PreparationHost {
+    return {
+      state: () =>
+        this.state === 'active' && !this.unsafe && this.imageEnabled && !this.owner?.invalidated
+          ? 'active'
+          : ['new', 'starting', 'active', 'lost', 'restoring'].includes(this.state) && !this.unsafe
+            ? 'waiting'
+            : 'ended',
+      isBusy: () => this.busy,
+      isHidden: () => this.surface.ownerDocument?.visibilityState === 'hidden',
+      turn: work => {
+        this.busy = true;
+        this.cpu = deferred<void>();
+        const { owner } = this;
+        try {
+          work();
+        } catch (cause) {
+          if (this.state === 'active' && !owner?.invalidated) this.fail('WEBGPU_RENDER_FAILED', cause, 'frame', null);
+        } finally {
+          this.busy = false;
+          const call = this.memoryCall;
+          if (call !== undefined) {
+            this.memoryCall = undefined;
+            this.answerMemory(call);
+          }
+          this.sampleResourceImages();
+          this.cpu.resolve();
+        }
+      },
+      later: (run, ms) => this.ownedTimeout(run, ms)
+    };
+  }
+  private preparationPort(): PagePreparationPort2D<WebGPUPage> {
+    return {
+      accepts: image => {
+        const edge = this.limits.maxTextureDimension2D;
+        return (
+          image.width <= edge &&
+          image.height <= edge &&
+          (image.format === 'rgba8unorm' || this.sampledCompressedFormats().includes(image.format))
+        );
+      },
+      begin: () => undefined,
+      make: (image, size, bytes) => this.makeAhead(sharedWebGPUPageFormat(image), size, bytes),
+      write: (page, _image, { level, width, y, height, bytesPerRow, data }) => {
+        (this.owner?.native.writeTexture ?? this.writeTexture!)(
+          { texture: page.resource.texture, mipLevel: level, origin: { x: 0, y, z: 0 }, aspect: 'all' },
+          data,
+          { offset: 0, bytesPerRow, rowsPerImage: data.byteLength / bytesPerRow },
+          { width, height, depthOrArrayLayers: 1 }
+        );
+        this.resourcePageWrite(data.byteLength);
+      },
+      settled: () => true,
+      remove: entry => this.destroyPage(entry),
+      wake: () => this.turns.schedule()
+    };
+  }
+  /** The texture of a page no frame draws yet, in error scopes of its own: they say later whether there was room. */
+  private makeAhead(
+    format: ImageResidencyFormat,
+    size: { readonly width: number; readonly height: number; readonly levels: number },
+    bytes: number
+  ): { readonly resource: WebGPUPage; readonly answer: Promise<boolean> } {
+    const { owner } = this,
+      push = this.push!,
+      pop = this.pop!,
+      answers: Promise<GPUError | null>[] = [],
+      // What making a page asks of a frame: its generation, and places for what it makes.
+      record = { owner, views: [], textures: [], unsafe: false } as unknown as Submission;
+    let made: WebGPUPage | undefined,
+      pushed = 0;
+    try {
+      for (const filter of ['out-of-memory', 'validation'] as const) {
+        push(filter);
+        pushed++;
+      }
+      this.pageTexture(
+        record,
+        () => this.active(),
+        format,
+        size,
+        bytes,
+        page => (made = page)
+      );
+    } catch (cause) {
+      if (made) for (const _failure of cleanupWebGPUTexture(made.resource)) this.noteUnknownResource(made.resource);
+      throw cause;
+    } finally {
+      for (; pushed > 0; pushed--) answers.push(observed(pop()));
+    }
+    return {
+      resource: made!,
+      answer: Promise.all(answers).then(
+        faults => faults.every(fault => !fault),
+        () => false
+      )
+    };
+  }
   /** Gives back what nothing has drawn lately, when the system wants memory or the page goes out of view. */
   private answerMemory(call: MemoryCall): void {
     if (this.busy) {
@@ -1969,6 +2095,7 @@ class WebGPUHostImplementation {
       return;
     }
     if (this.state !== 'active' || this.unsafe || !this.imageEnabled || this.owner?.invalidated) return;
+    if (call === 'critical') this.turns.pause();
     const pages = this.residency.shrink(call !== 'hidden');
     this.resourceTotal('readyCapacityEvictions', pages.length);
     try {
@@ -2490,7 +2617,9 @@ class WebGPUHostImplementation {
             const sampled = packed.map(entry =>
               'barrier' in entry || entry.vertexCount === 0 ? undefined : entry.prepared.pageIndex
             );
-            const imagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled), !staging);
+            const needs = sharedPageNeeds2D(storage, sampled);
+            this.preparation.finish(needs);
+            const imagePlan = this.residency.plan(needs, !staging);
             const pages = materializeSharedPages2D(
               storage,
               { has: index => imagePlan.made.has(index) || imagePlan.trial?.index === index },
@@ -2568,6 +2697,7 @@ class WebGPUHostImplementation {
         this.memoryCall = undefined;
         this.answerMemory(call);
       }
+      this.turns.drawn();
       this.cpu.resolve();
     }
   }
@@ -4328,6 +4458,7 @@ class WebGPUHostImplementation {
     this.closing = barrier.promise;
     this.state = 'closing';
     this.memory.close();
+    this.turns.stop();
     this.cleanupOutcome = 'pending';
     this.retention.clear();
     this.revokeRecovery(error('WEBGPU_CLOSED'));

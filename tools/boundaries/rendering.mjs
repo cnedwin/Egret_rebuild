@@ -902,6 +902,7 @@ const privateSharedModules = [
   'sharedSubmissionStorage2D',
   'sharedRetentionLedger',
   'sharedResourceDiagnostics',
+  'pagePreparation2D',
   'sharedPageResidency2D',
   'sharedLayers2D',
   'sharedLayerLedger2D',

@@ -287,6 +287,21 @@ function premultiplyInPlace(bytes: Uint8Array<ArrayBuffer>, length: number): voi
   }
 }
 
+/** Converts rows of straight pixels to those of a page, where they are. */
+export function premultiplySharedRows(rows: Uint8Array<ArrayBuffer>): void {
+  premultiplyInPlace(rows, rows.byteLength);
+}
+type CopyRows = (image: ImageData2D, y: number, rows: number) => Uint8Array<ArrayBuffer> | undefined;
+const copyRows = (copyImageData2DPixels as unknown as { readonly [key: symbol]: CopyRows | undefined })[
+  Symbol.for('egret.contracts.imageData2D.rows')
+];
+/** Whole rows of a page of one level, converted, or undefined for an image whose pixels are read whole. */
+export function copySharedPageRows(image: ImageData2D, y: number, rows: number): Uint8Array<ArrayBuffer> | undefined {
+  const copy = copyRows?.(image, y, rows);
+  if (copy) premultiplySharedRows(copy);
+  return copy;
+}
+
 /**
  * The bytes a Host uploads for a page: a copy of its pixels, converted where they lie, and each smaller copy after
  * them when the page has levels, for which the copy is held beside the whole page while it is moved. A compressed

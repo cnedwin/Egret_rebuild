@@ -2619,6 +2619,28 @@ for (const file of [
   'dist/web/shared/memoryPressure.d.ts'
 ])
   currentSceneLiteralClosure['packages/engine/' + file] = [];
+// Both Hosts upload images between frames through one private module, which converts them as a frame would.
+const pagePreparation = '../shared/pagePreparation2D.js';
+for (const [file, count] of [
+  ['web/webgl2/WebGL2Host.ts', 2],
+  ['dist/web/webgl2/WebGL2Host.js', 1],
+  ['web/webgl2/webgl2Types.ts', 1],
+  ['dist/web/webgl2/webgl2Types.d.ts', 1],
+  ['web/webgpu/WebGPUHost.ts', 2],
+  ['dist/web/webgpu/WebGPUHost.js', 1],
+  ['dist/web/webgpu/WebGPUHost.d.ts', 1]
+])
+  reviseClosureEdges('packages/engine/' + file, Array(count).fill(pagePreparation));
+for (const [file, count] of [
+  ['web/shared/pagePreparation2D.ts', 2],
+  ['dist/web/shared/pagePreparation2D.js', 1],
+  ['dist/web/shared/pagePreparation2D.d.ts', 1]
+])
+  currentSceneLiteralClosure['packages/engine/' + file] = [
+    ...Array(count).fill(['static', '@egret/contracts']),
+    ...(file.endsWith('.d.ts') ? [] : [['static', '../../rendering/sharedColor2D.js']]),
+    ...(file.endsWith('.js') ? [] : [['static', './sharedPageResidency2D.js']])
+  ];
 // A Host-owned fully visible quad is encoded by one shared renderer helper. Its return type edge erases in JS.
 for (const name of [
   'rendering/prepareSharedDraws2D.ts',

@@ -4,6 +4,7 @@ import { assertAssetRef, assertAssetType } from "./AssetRef.js";
 import type { AssetRef, AssetType } from "./AssetRef.js";
 import { CancellationController } from "./CancellationController.js";
 import { EgretError } from "./EgretError.js";
+import { isTexture } from "./Texture.js";
 import {
   closeOwnedTextCache,
   markAssetManagerOwnerClosed,
@@ -364,6 +365,7 @@ export class AssetManager {
       return;
     }
     entry.state = "ready";
+    if (isTexture(value)) this.#engine.textureLoaded?.(value);
     for (const waiter of [...entry.waiters]) this.deliver(waiter);
     this.retireUnused(entry);
   }

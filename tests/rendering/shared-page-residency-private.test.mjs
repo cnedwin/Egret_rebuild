@@ -634,3 +634,35 @@ test('UNIT PRS20 a ceiling that gives no trouble is raised slowly, waits longer 
   until(7200 * 15);
   assert.equal(raises.at(-1)[1], undefined, 'past anything the budget asks for there is no ceiling');
 });
+
+test('UNIT PRS21 pages made ahead take idle room only, and those a caller waits for stay until they are drawn', () => {
+  const d = new Device({ budgetBytes: 8 * MiB }),
+    ahead = (value, awaited) => {
+      const room = d.pages.prepare({ index: 0, ...value }, awaited);
+      if (typeof room === 'string') return room;
+      for (const victim of room.victims) d.remove(victim);
+      d.live.set(room.entry, room.entry.bytes);
+      d.pages.prepared(room.entry, {});
+      assert.equal(d.pages.finishPreparation(room.entry, awaited), true);
+      return room.victims.length;
+    };
+  for (let i = 0; i < 6; i++) d.draw(need('shown ' + i));
+  assert.deepEqual([ahead(need('a'), false), ahead(need('b'), false), ahead(need('c'), false)], [0, 0, 'full']);
+  assert.equal(ahead(need('a'), false), 'held');
+  assert.equal(ahead(need('d'), true), 1, 'asked for, it takes the place of a page nothing draws');
+  d.check();
+  // Twelve awaited pages are more than the budget: none makes another go before it is drawn.
+  const scene = Array.from({ length: 12 }, (_, i) => need('scene ' + i));
+  for (const value of scene) assert.notEqual(ahead(value, true), 'full');
+  for (let i = 0; i < 20; i++) d.draw(need('other ' + i));
+  const before = d.uploads;
+  d.draw(...scene);
+  assert.equal(d.uploads, before, 'all of them were there');
+  d.check();
+  for (let i = 0; i < 3700; i++) d.draw(need('a'));
+  d.draw(...Array.from({ length: 8 }, (_, i) => need('next ' + i)));
+  assert.ok(d.bytes <= 12 * 1.25 * MiB);
+  const room = d.pages.prepare({ index: 0, ...need('dropped') }, true);
+  assert.equal(d.pages.abandonPreparation(room.entry), false, 'there was no texture yet');
+  d.check();
+});

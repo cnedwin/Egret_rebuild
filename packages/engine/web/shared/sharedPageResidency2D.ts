@@ -51,6 +51,10 @@ interface Entry<R extends object> extends SharedPageEntry2D<R> {
   /** Whether the entry counts among the ready ones. */
   listed: boolean;
   allocated: boolean;
+  /** Uploaded because a caller asked, and not drawn yet. */
+  awaited: boolean;
+  /** The last frame that drew it, or the one before it was ready. */
+  usedIn: number;
   previous: Entry<R> | undefined;
   next: Entry<R> | undefined;
 }
@@ -132,6 +136,8 @@ export interface SharedPageResidencyStatus2D {
   /** Pages found and pages made, over all frames. */
   readonly hits: number;
   readonly misses: number;
+  /** Pages uploaded before a frame drew them. */
+  readonly prepared: number;
   readonly evictions: number;
   /** Pages uploaded again within 300 frames of being let go. */
   readonly returns: number;
@@ -169,6 +175,8 @@ const MOST_ENTRIES = 8192;
 const WINDOW = 120;
 /** A page made again within this many frames of being let go has come back too soon. */
 const RETURN_FRAMES = 300;
+/** Frames for which pages a caller had uploaded count as in use before one draws them: a minute at 60 a second. */
+const AWAITED_FRAMES = 3600;
 /** Pages that come back too soon before the budget grows by a quarter. */
 const RETURNS_TO_GROW = 4;
 /** Frames before a page the device refused is tried whole again; each failure doubles them. */
@@ -253,6 +261,9 @@ export class SharedPageResidency2D<R extends object> {
   private working = 0;
   private hits = 0;
   private misses = 0;
+  private preparedPages = 0;
+  private awaitedBytes = 0;
+  private awaitedUntil = 0;
   private evictions = 0;
   private returns = 0;
   private refusals = 0;
@@ -268,7 +279,14 @@ export class SharedPageResidency2D<R extends object> {
 
   /** What pages may fill while frames draw from `working` bytes, on a device that has refused nothing. */
   private wanted(working: number): number {
-    return this.readyLimit ?? Math.max(this.budget, 1.25 * Math.max(this.recent.peak, working));
+    return (
+      this.readyLimit ??
+      Math.max(
+        this.budget,
+        1.25 * Math.max(this.recent.peak, working),
+        this.awaitedBytes === 0 ? 0 : Math.min(BUDGET_GROWTH_LIMIT, 1.25 * (working + this.awaitedBytes))
+      )
+    );
   }
   /** What they may fill on this one. A limit the developer gave does not make a device hold it. */
   private allowance(working: number): number {
@@ -299,6 +317,8 @@ export class SharedPageResidency2D<R extends object> {
       epoch: this.epoch,
       listed: false,
       allocated: false,
+      awaited: false,
+      usedIn: this.frame,
       previous: undefined,
       next: undefined
     };
@@ -373,13 +393,16 @@ export class SharedPageResidency2D<R extends object> {
       count = this.entries + made.size + (trial ? 1 : 0);
     if (held > allowed || count > MOST_ENTRIES) {
       const goal = this.readyLimit === undefined ? Math.floor(0.95 * allowed) : allowed;
-      for (let entry = this.oldest; entry !== undefined; entry = entry.next) {
-        if (held <= goal && count <= MOST_ENTRIES) break;
-        if (entry.pins !== 0 || used.has(entry)) continue;
-        victims.push(entry);
-        held -= entry.bytes;
-        count--;
-      }
+      // Pages a caller waits for go last: a scene that is being prepared is not undone by the one still drawn.
+      choose: for (const awaited of [false, true])
+        for (let entry = this.oldest; entry !== undefined; entry = entry.next) {
+          if (entry.awaited !== awaited) continue;
+          if (held <= goal && count <= MOST_ENTRIES) break choose;
+          if (entry.pins !== 0 || used.has(entry)) continue;
+          victims.push(entry);
+          held -= entry.bytes;
+          count--;
+        }
     }
     const plan: Plan<R> = {
       hits,
@@ -440,6 +463,8 @@ export class SharedPageResidency2D<R extends object> {
     this.revision++;
     plan.frame = ++this.frame;
     if (this.ceiling !== Infinity && this.frame >= this.quietAt) this.easeCeiling();
+    if (this.awaitedBytes > 0 && this.frame >= this.awaitedUntil)
+      for (let entry = this.oldest; entry !== undefined; entry = entry.next) this.arrived(entry);
     for (const entry of plan.hits.values()) this.pin(entry);
     for (const entry of plan.standins.values()) this.pin(entry);
     if (plan.trial) {
@@ -505,6 +530,8 @@ export class SharedPageResidency2D<R extends object> {
     this.quietWait = QUIET_FRAMES;
   }
   private pin(entry: Entry<R>): void {
+    this.arrived(entry);
+    entry.usedIn = this.frame;
     if (entry.listed) {
       if (entry.pins === 0) {
         this.pinnedBytes += entry.bytes;
@@ -551,6 +578,7 @@ export class SharedPageResidency2D<R extends object> {
   }
   private unlist(entry: Entry<R>): void {
     if (!entry.listed) return;
+    this.arrived(entry);
     entry.listed = false;
     this.unlink(entry);
     this.readyBytes -= entry.bytes;
@@ -559,6 +587,108 @@ export class SharedPageResidency2D<R extends object> {
       this.pinnedBytes -= entry.bytes;
       this.pinnedEntries--;
     }
+  }
+  /** Nothing waits for the page any more. */
+  private arrived(entry: Entry<R>): void {
+    if (!entry.awaited) return;
+    entry.awaited = false;
+    this.awaitedBytes -= entry.bytes;
+  }
+  /**
+   * Takes room for a page to upload before a frame draws it. `held` when it is there already, `full` when there is
+   * no room it may take: a page nobody asked for takes only that of pages no frame drew lately; one that is `awaited`
+   * that of any page not in use, and more than the budget, as the scene it is for would.
+   */
+  public prepare(
+    need: SharedPageNeed2D,
+    awaited: boolean
+  ): 'held' | 'full' | { readonly entry: SharedPageEntry2D<R>; readonly victims: readonly SharedPageEntry2D<R>[] } {
+    const slot = this.slot(need),
+      { held } = slot;
+    if (held !== undefined && held.levels >= need.levels) {
+      if (awaited) this.await(held);
+      return 'held';
+    }
+    if (slot.grade !== 'whole' || this.frame < slot.unreadUntil || this.entries >= MOST_ENTRIES) return 'full';
+    const scene = Math.min(BUDGET_GROWTH_LIMIT, this.recent.peak + this.awaitedBytes + need.bytes),
+      allowed =
+        awaited && this.readyLimit === undefined
+          ? Math.min(this.ceiling, Math.max(this.wanted(0), scene))
+          : this.allowance(0);
+    const victims: Entry<R>[] = [];
+    let total = this.allocatedBytes + this.reservedBytes + need.bytes;
+    for (let entry = this.oldest; entry !== undefined && total > allowed; entry = entry.next) {
+      if (entry.pins !== 0 || entry.awaited || (!awaited && this.frame - entry.usedIn < RETURN_FRAMES)) continue;
+      victims.push(entry);
+      total -= entry.bytes;
+    }
+    if (total > allowed) return 'full';
+    for (const entry of victims) {
+      this.detach(entry);
+      entry.slot.evictedIn = this.frame;
+      this.evictions++;
+    }
+    const entry = this.entry(slot, need, 'whole');
+    entry.pins = 1;
+    this.entries++;
+    this.reservedBytes += entry.bytes;
+    this.revision++;
+    return { entry, victims };
+  }
+  /** Its texture exists. */
+  public prepared(input: SharedPageEntry2D<R>, resource: R): void {
+    const entry = input as Entry<R>;
+    if (entry.epoch !== this.epoch) return;
+    entry.resource = resource;
+    entry.allocated = true;
+    entry.state = 'uploading';
+    this.reservedBytes -= entry.bytes;
+    this.allocatedBytes += entry.bytes;
+  }
+  /** It is written: frames find it. False when the page was made meanwhile, and the Host deletes this one. */
+  public finishPreparation(input: SharedPageEntry2D<R>, awaited: boolean): boolean {
+    const entry = input as Entry<R>;
+    if (entry.epoch !== this.epoch) return true;
+    this.publish(entry);
+    entry.pins = 0;
+    if (entry.state !== 'submitted') {
+      this.detach(entry);
+      return false;
+    }
+    entry.state = 'ready';
+    entry.usedIn = this.frame;
+    entry.slot.evictedIn = -Infinity;
+    this.list(entry);
+    if (awaited) this.await(entry);
+    this.preparedPages++;
+    this.revision++;
+    return true;
+  }
+  /** It is not uploaded after all. Returns whether there is a texture for the Host to delete. */
+  public abandonPreparation(input: SharedPageEntry2D<R>): boolean {
+    const entry = input as Entry<R>;
+    if (entry.epoch !== this.epoch) return false;
+    entry.pins = 0;
+    if (entry.allocated) {
+      this.detach(entry);
+      return true;
+    }
+    this.reservedBytes -= entry.bytes;
+    entry.state = 'failed';
+    this.entries--;
+    this.revision++;
+    return false;
+  }
+  /** The device had no room for a page nobody draws yet. The page is asked for again by the frame that does. */
+  public refusePreparation(): void {
+    this.refusals++;
+    this.lowerCeiling(this.recent.peak);
+  }
+  private await(entry: Entry<R>): void {
+    this.awaitedUntil = this.frame + AWAITED_FRAMES;
+    if (entry.awaited || !entry.listed || entry.pins > 0) return;
+    entry.awaited = true;
+    this.awaitedBytes += entry.bytes;
   }
   /** The page is no longer found. Its texture stays until the Host says it is deleted. */
   private detach(entry: Entry<R>): void {
@@ -887,6 +1017,7 @@ export class SharedPageResidency2D<R extends object> {
       entry = next;
     }
     this.oldest = this.newest = undefined;
+    this.awaitedBytes = 0;
     this.epoch = {};
     this.replaced.length = 0;
     this.slots = new WeakMap();
@@ -916,6 +1047,7 @@ export class SharedPageResidency2D<R extends object> {
       pinnedReadyEntries: this.pinnedEntries,
       hits: this.hits,
       misses: this.misses,
+      prepared: this.preparedPages,
       evictions: this.evictions,
       returns: this.returns,
       refusals: this.refusals,
