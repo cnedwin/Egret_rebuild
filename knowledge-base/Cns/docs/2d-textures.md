@@ -21,32 +21,34 @@ RGBA8 纹理每像素四字节，带 `mipmaps` 时再多三分之一：1024×102
 
 ## 在画之前准备好
 
+本页的 `game` 来自 `play`；用 `createBrowserGame` 创建的游戏，把 `game.browser` 写成 `game`。
+
 ```js
 const board = await game.browser.loadTexture('board.png');
 const pieces = await game.browser.loadTexture('pieces.png');
 // 放在加载画面后面：两张都到设备上时完成。
-const all = await game.prepareTextures([board, pieces]);
+const all = await game.browser.prepareTextures([board, pieces]);
 ```
 
 `prepareTextures(textures, { mipmaps })` 接受纹理或租约。它在两帧之间分小段工作：每帧之后 4 毫秒；游戏已经低于约 45 帧每秒时 2 毫秒；没有画面在画时 12 毫秒。全部到了设备上，结果是 `true`；如果有一张要删掉正在用的内容才放得下，或游戏关闭了，结果是 `false`。要用缩小副本来画的图片，请传 `mipmaps: true`。准备好的图片在被画之前大约保留一分钟。还没轮到就被画的图片不会重复上传，那一帧只送缺的部分。
 
 没有调用它时，加载的图片也会提前送，但只用空余的空间，并且在系统要求释放内存之后的十秒内暂停。
 
-**一次换整个场景。**一帧要新上传的图片超过 64 MiB 时，游戏让上一帧留在屏幕上，分几帧送完再画，最多等 250 毫秒。等待的那一帧，`game.drawFrame()` 返回 `undefined`，帧循环会自己再试。先把场景的图片准备好，就不会等。自己创建的 Host 默认每帧立即画，要等待请调用 `host.holdLargeFrames(250)`。
+**一次换整个场景。**一帧要新上传的图片超过 64 MiB 时，游戏让上一帧留在屏幕上，分几帧送完再画，最多等 250 毫秒。等待的那一帧，`game.browser.drawFrame()` 返回 `undefined`，帧循环会自己再试。先把场景的图片准备好，就不会等。自己创建的 Host 默认每帧立即画，要等待请调用 `host.holdLargeFrames(250)`。
 
 ## 只改图片的一部分
 
 ```js
-const lease = await game.createWritableTexture(256, 256); // 初始透明
+const lease = await game.browser.createWritableTexture(256, 256); // 初始透明
 minimap.texture = lease.value;
 lease.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 4 字节，未预乘 RGBA
 ```
 
-小地图、画板这类经常变的内容，用一张可写纹理，不要每次新建纹理。下一帧只上传写过的矩形。靠得近的几次写入合成一次；分散超过八处时，上传包住它们的那一个矩形。带缩小副本来画的纹理，以及正以一半大小保存的纹理，会整张重传。引擎保留像素，所以上下文丢失后画面仍然正确。只画一次就保留下来的层（例如静态层）不会跟随写入，请把这张纹理画在层外面。不用游戏封装时，`@egret/engine` 的 `createWritableTexture(width, height)` 给出同样的纹理，由创建者释放。
+小地图、画板这类经常变的内容，用一张可写纹理，不要每次新建纹理。下一帧只上传写过的矩形。靠得近的几次写入合成一次；分散超过八处时，把离得最近的合并，最多上传八个矩形。带缩小副本来画的纹理，以及正以一半大小保存的纹理，会整张重传。引擎保留像素，所以上下文丢失后画面仍然正确。只画一次就保留下来的层（例如静态层）不会跟随写入，请把这张纹理画在层外面。不用游戏封装时，`@egret/engine` 的 `createWritableTexture(width, height)` 给出同样的纹理，由创建者释放。
 
 ## 看诊断
 
-`game.host.getTextureStatus()` 里，每个字节只记在一处：
+`game.browser.host.getTextureStatus()` 里，每个字节只记在一处：
 
 | 字段 | 说明 |
 | --- | --- |
