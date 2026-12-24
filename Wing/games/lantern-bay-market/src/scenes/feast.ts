@@ -4,7 +4,9 @@ import type { MarketData } from '../data.ts';
 import type { GameState } from '../state.ts';
 import { feastProgress } from '../rules/feast.ts';
 import { stallFacade } from '../rules/renovation.ts';
-import { art, box, fitPicture, label } from './widgets.ts';
+import { pageButton, paperSheet } from './page.ts';
+import { above, below, fit, pageLayer, room, shores } from './room.ts';
+import { art, broad, fitPicture, label, plate } from './widgets.ts';
 import type { LedgerActions } from './ledger.ts';
 
 type Archive = NonNullable<GameState['feast']>;
@@ -20,7 +22,7 @@ function lettering(game:PlayGame,plane:Sprite,words:string,x:number,y:number,siz
 }
 
 /** Current inventory and the archived photo are intentionally read from different records. */
-export function drawFeastRequirements(game:PlayGame,wing:WingContext,data:MarketData,state:GameState) {
+export function drawFeastRequirements(game:PlayGame,wing:WingContext,data:MarketData,state:GameState,page:Sprite) {
   const goal=data.goals.feast, lang=wing.language;
   const progress=feastProgress(state,data);
   const shops=goal.stallIds;
@@ -40,10 +42,10 @@ export function drawFeastRequirements(game:PlayGame,wing:WingContext,data:Market
   ];
   for(const [i,row] of rows.entries()){
     const y=313+i*66, done=row.value>=row.target;
-    lettering(game,game.ui,goal.copy[row.key][lang],63,y,18,ink,230,'left',true);
-    lettering(game,game.ui,row.value+' / '+row.target,386,y,17,done?jade:vermilion,85,'right',true);
-    lettering(game,game.ui,done?'✓ '+goal.copy.done[lang]:row.detail,63,y+23,13,done?jade:sepia,324);
-    game.rect(225,y+41,324,1,0xc9b48f,game.ui);
+    lettering(game,page,goal.copy[row.key][lang],63,y,18,ink,230,'left',true);
+    lettering(game,page,row.value+' / '+row.target,386,y,17,done?jade:vermilion,85,'right',true);
+    lettering(game,page,done?'✓ '+goal.copy.done[lang]:row.detail,63,y+23,13,done?jade:sepia,324);
+    game.rect(225,y+41,324,1,0xc9b48f,page);
   }
 }
 
@@ -52,7 +54,7 @@ function photograph(game:PlayGame,wing:WingContext,data:MarketData,archive:Archi
   scene.clipRect={x:24,y:96,width:402,height:208};
   const xAt=(x:number)=>24+x*402/data.street.width;
   art(wing,scene,'bay-skyline',225,200,624,208);
-  game.sprite(g=>g.beginLinearGradientFill(0,92,0,303,[
+  game.sprite(g=>broad(g).beginLinearGradientFill(0,92,0,303,[
     {offset:0,color:0x182732,alpha:.37},{offset:.68,color:0x1c2e2f,alpha:.1},{offset:1,color:0x282a2a,alpha:.52},
   ]).drawRect(24,96,402,208).endFill(),scene);
 
@@ -103,22 +105,38 @@ function photograph(game:PlayGame,wing:WingContext,data:MarketData,archive:Archi
 }
 
 export function buildFeast(game:PlayGame,wing:WingContext,data:MarketData,archive:Archive,api:LedgerActions){
-  const ui=game.ui, goal=data.goals.feast, lang=wing.language, copy=goal.copy;
+  // The banquet hangs over the bay. On a long phone the night above it holds the lanterns' light.
+  const ui=pageLayer(game), goal=data.goals.feast, lang=wing.language, copy=goal.copy;
   const words=(key:string)=>copy[key][lang];
   const t=(key:string,n:number)=>wing.text(key,{n});
   const title=goal[lang];
   const speak=(line:string,x:number,y:number,size:number,color:number,width:number,
     align:'left'|'center'|'right'='left',bold=false,display=false)=>
     lettering(game,ui,line,x,y,size,color,width,align,bold,display);
-  game.rect(225,400,450,800,0x243732,ui);
-  box(game,ui,226,394,418,673,10,0x172a29);
-  box(game,ui,225,388,418,672,9,0xf4e5c8,0xd4ae77);
-  art(wing,ui,'receipt-paper',225,389,418,672).alpha=.34;
-  speak(wing.text('counter.title'),25,26,22,cream,178,'left',true,true);
-  speak(t('counter.marketLevel',archive.marketLevel),389,26,15,0xe7c78e,167,'right',true);
-  speak(words('archived'),34,73,14,vermilion,154,'left',true);
+  shores(game,wing,ui);
+  const night=game.sprite(undefined,ui),sky=game.sprite(undefined,ui);
+  const bay=art(wing,sky,'bay-skyline',225,60,556,176);
+  const glow=game.sprite(undefined,sky);
+  fit(game,sky,()=>{
+    const top=above(),foot=150;
+    broad(night.graphics.clear()).beginLinearGradientFill(0,foot,0,below(),[{offset:0,color:0x0b2c33},{offset:1,color:0x123a35}])
+      .drawRect(0,foot-1,450,below()-foot+1).endFill();
+    sky.clipRect={x:0,y:top,width:450,height:foot-top};
+    bay.scaleX=bay.scaleY=Math.max(1,(foot-top)/176);
+    bay.y=foot-88*bay.scaleY;
+    broad(glow.graphics.clear()).beginLinearGradientFill(0,top,0,foot,[
+      {offset:0,color:0x03141a,alpha:.75},{offset:.5,color:0x0b2c33,alpha:.4},{offset:1,color:0x0b2c33}
+    ]).drawRect(0,top,450,foot-top).endFill();
+  });
+  paperSheet(game,wing,ui,225,385,410,676);
+  const heading=game.sprite(undefined,ui);
+  fit(game,heading,()=>{heading.y=(room.top-room.drop)*.62;});
+  const lamp={stroke:3,strokeColor:0x3a1608};
+  Object.assign(lettering(game,heading,wing.text('counter.title'),25,26,24,cream,190,'left',true,true),lamp);
+  Object.assign(lettering(game,heading,t('counter.marketLevel',archive.marketLevel),389,26,16,0xffdf9c,150,'right',true),lamp);
+  speak(words('archived'),40,74,14,vermilion,154,'left',true);
   const date=new Date(archive.day*86400000).toISOString().slice(0,10);
-  speak(date,414,73,14,sepia,160,'right');
+  speak(date,410,74,14,sepia,160,'right');
   const animate=photograph(game,wing,data,archive,ui);
   speak(title,225,342,32,ink,362,'center',true,true);
   const host=Object.values(data.residents).find(row=>!row.customer);
@@ -126,7 +144,7 @@ export function buildFeast(game:PlayGame,wing:WingContext,data:MarketData,archiv
   speak(quote,225,375,14,sepia,365,'center');
 
   const signature=data.items[archive.signature];
-  box(game,ui,225,438,369,81,8,jade,0xb79863);
+  game.sprite(g=>plate(g,225,438,371,82,16,0x3f7a68,0x1f4a42,0xd9b46c),ui);
   art(wing,ui,signature.slot,91,438,74,64);
   speak(words('signature')+' · '+t('dishTier',signature.tier),149,422,13,0xf5d59d,235);
   speak(signature[lang],149,450,lang==='zh'?24:21,cream,235,'left',true,true);
@@ -138,9 +156,10 @@ export function buildFeast(game:PlayGame,wing:WingContext,data:MarketData,archiv
     speak(wing.text('renChanged',{grade:saved.grade,rate:saved.rate}),403,y,16,jade,132,'right',true);
     game.rect(225,y+27,361,1,0xc7b18d,ui);
   }
-  speak(words('sales'),49,676,16,sepia,155,'left',true);
-  speak(t('counter.rate',archive.totalRate),400,676,23,vermilion,205,'right',true);
-  wing.ui.button(words('return'),{x:225,y:757,width:362,role:'primary'},api.back);
+  game.sprite(g=>plate(g,225,677,376,44,16,0xfaefd6,0xead5ac,0xc09a5c),ui);
+  speak(words('sales'),56,677,17,sepia,155,'left',true);
+  speak(t('counter.rate',archive.totalRate),394,677,23,vermilion,205,'right',true);
+  pageButton(wing,words('return'),{layer:ui,x:225,y:763,width:372,height:60,role:'primary',size:21},api.back);
   return Object.assign((_direction:number)=>{}, {update:(dt=0)=>{
     if(!ui.isDisposed&&!game.scope.signal.aborted&&wing.scenes.current==='feast')animate(dt);
   }});

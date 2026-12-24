@@ -30,7 +30,8 @@ export function sceneArt(page:string, s:GameState, data:MarketData, cell=-1):str
   const ticket = focusedTicket(s);
   const shop = data.street.stalls[cell]?.id;
   if(page==='title') put('lantern-welcome');
-  if(page==='title' || page==='market') {
+  // The calendar opens over the counter, which stays in sight behind it.
+  if(page==='title' || page==='market' || page==='calendar') {
     put('bay-skyline','bay-quay','prep-board','pier-lamp-lit','ui-xp','ui-coin','ui-energy','ui-hint-hand',data.keeper.slot);
     s.board.forEach(dish);
     for(const [id,owned] of Object.entries(s.stalls)) {put(stallFacade(data,id,owned.grade));dish(owned.item);}
@@ -38,8 +39,7 @@ export function sceneArt(page:string, s:GameState, data:MarketData, cell=-1):str
     for(const g of s.guests) put(data.residents[g.id].slot,'ui-parcel');
     if(ticket) data.orders[ticket.id].needs.forEach(n=>dish(n.item));
     if(page==='market') put('ui-orders','ui-calendar','ui-stalls',data.generators[active.generator].slot);
-  } else if(page==='calendar') {
-    put('calendar-paper','ui-calendar','ui-energy','ui-coin','ui-seal','ui-gift',...data.dailyTasks.map(row=>row.slot));
+    if(page==='calendar') put('calendar-paper','ui-calendar','ui-energy','ui-coin','ui-seal','ui-gift',...data.dailyTasks.map(row=>row.slot));
   } else if(page==='offline') {
     put('receipt-paper','ui-orders','ui-coin','ui-ad');
     for(const r of s.pendingBills[0]?.rows??[]) put(data.items[r.item??'']?.slot??data.stalls[r.stall]?.facades[0]);

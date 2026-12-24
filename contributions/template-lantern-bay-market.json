@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/page.ts",
+      "originRole": "First-party Lantern Bay Market template source: the ground, paper, buttons and blurred counter of its pages. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/pen.ts",
+      "originRole": "First-party Lantern Bay Market template source: smooth edges for the shapes it draws. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/room.ts",
+      "originRole": "First-party Lantern Bay Market template source: where the market stands in a window of any shape. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/lantern-bay-market/src/scenes/skin.ts",
+      "originRole": "First-party Lantern Bay Market template source: the skin interface that its calendar is made of. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-lantern-bay-market.json",
+      "originRole": "First-party bilingual changelog entry for the Lantern Bay Market template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

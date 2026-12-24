@@ -96,7 +96,11 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `src/art-registry.ts` | `artRegistry`：每个已声明图槽的字面挂载项，由 `tools/prepare-art.mjs` 写出 |
 | `src/art-references.ts` | `checkArtReferences`：表中每张图都有已声明的图槽 |
 | `src/scenes/theme.ts` | `marketTheme`，设计令牌 |
-| `src/scenes/widgets.ts` | `art`（挂载图槽）、`label`、`box`、`buttonArea`、`namedButtonArea`、`fitPicture`、`star` |
+| `src/scenes/room.ts` | `room`、`arrange`、`fit`、`pageLayer`、`overlay`、`skyBar`、`shores`：市集在任何形状的窗口里站在哪里 |
+| `src/scenes/pen.ts` | `finePen`：让所有手绘图形边缘平滑 |
+| `src/scenes/widgets.ts` | `art`（挂载图槽）、`label`、`box`、`plate`、`brass`、`broad`、`buttonArea`、`namedButtonArea`、`fitPicture`、`star` |
+| `src/scenes/skin.ts` | `marketUi`：全店共用的皮肤界面，以及页面打开的动作、进度条、滚动条和按字数缩放的单行字 |
+| `src/scenes/page.ts` | `openPage`、`paperSheet`、`pageButton`、`counterBehind`：账页的底、纸、按钮和身后虚化的柜台 |
 | `src/scenes/counter.ts` | `buildCounter`：资源栏、订单条、底栏、备料器、引导、键盘焦点区 |
 | `src/scenes/board.ts` | `buildBoard`：格子、拖动、长按、合成回弹、可朗读的格名；`cellCenter` |
 | `src/scenes/street.ts` | `buildStreet`、`revealRenovation`、`revealInstall`、`watchFireworks` |
@@ -311,11 +315,29 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `order_complete` | 开张小票 | `main.ts` |
 | `offline_claim`、`daily_task_claim`、`calendar_stamp`、`decoration_installed`、`feast_complete` | 对应时刻 | `main.ts` |
 
+## 用到的新能力
+
+这些做法来自引擎 7.3 到 7.5 的新接口。每条写明在哪里、为什么这样用、怎么调。
+
+- **铺满手机屏幕**（`main.ts` 的 `fit: 'expand'`、`wholeWindow`，`scenes/room.ts` 的 `arrange`）：设计仍是 450×800，长屏多出来的高度给夜空和街景，柜台整体下移到拇指够得着的地方。资源条避开刘海，宽窗口两侧露出夜里的港湾。`room.ts` 的 `reach` 限定页面一端最多伸长多少。
+- **日历是一本翻开的册子**（`scenes/calendar.ts`、`scenes/skin.ts`）：用 `createSkinUi` 的弹窗、页签、翻页、滚动列表和进度条搭成，差事或签到天数加多了，列表自己会滚动，只建看得见的行。册子多高由 `album.height` 决定，打开和收起的动作在 `opening`。引擎的皮肤界面不管键盘焦点，方向键、回车和手柄由 `update` 接住。
+- **封面自己长高**（`scenes/skin.ts` 的 `slices`）：`calendar-paper` 按九宫格拉伸，绳结、流苏和护角不变形。换封面后，把四个数改成新图四边不能拉伸的像素数。
+- **身后的柜台虚化**（`scenes/page.ts` 的 `counterBehind`）：册子打开时，街景和案板用 `renderEffect` 的 `blurRadius` 慢慢失焦，合上时再对准。半径取 0 到 8 的整数，这里用 6。
+- **合成时从背后亮一下**（`scenes/board.ts` 的 `shine`）：只给刚合成的那道菜加 `glow`，一次只亮一道，0.85 秒内收光。`blur` 管光晕多宽，`strength` 过大会变成硬边色块。
+- **压在画上的字**（`scenes/street.ts`、`scenes/welcome.ts`、`scenes/counter.ts`、`feedback.ts`）：街名、标题、数值和飘字都用一份字加 `stroke`，标题再加 `shadow`。原生安装包只画描边，所以字色和描边的明暗差要先够用。
+- **数字先进眼**（`scenes/counter.ts`、`scenes/calendar.ts`）：订单缺料的份数是红色，备齐后变绿并打勾；日历一行里的进度用混排，单独加大和换色。
+- **光是渐变，不再叠圆圈**（`scenes/fireworks.ts`、`scenes/steamer.ts`、`scenes/street.ts`）：灯光和烟花用 `beginRadialGradientFill`，再设 `blendMode = 'add'`。颜色停靠点决定光从中心到边缘怎样变淡。
+- **边缘平滑**（`scenes/pen.ts`）：`finePen` 给手绘图形设 `smoothing`，圆角和细线不再有锯齿。宽度取屏幕像素的 0.7 倍，最窄半个设计单位，改大会发虚。铺满屏幕、自己渐隐或由上百笔细线组成的图形，用 `widgets.ts` 的 `broad` 关掉它：平滑边要多画几倍的三角形，而安装包一帧能画的图形有上限。
+
+打开「减少晃动和闪光」后，册子只淡入，背后虚化减半，合成光、印章落下和火星都不出现。
+
 ## 用到的引擎功能
 
 | 接口 | 用途 | 位置 |
 | --- | --- | --- |
-| `wingPlay`（`@egret/wing/runtime`） | 舞台、底色、暂停按钮、`setup`、`update` | `main.ts` |
+| `wingPlay`（`@egret/wing/runtime`） | 舞台、铺满窗口、底色、暂停按钮、`setup`、`update`、`arrange` | `main.ts`、`scenes/room.ts` |
+| `createSkinUi` | 日历的弹窗、页签、列表、进度条 | `scenes/skin.ts`、`scenes/calendar.ts` |
+| `renderEffect` | 背后虚化、合成发光 | `scenes/page.ts`、`scenes/board.ts` |
 | `wing.scenes` | 十二个场景，标题的 `front` | `main.ts` |
 | `wing.table`、`wing.tune` | 数据表与手感值 | `content.ts` |
 | `wing.text`、`wing.language` | 双语 | 各场景、`main.ts` |

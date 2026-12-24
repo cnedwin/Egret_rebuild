@@ -1,5 +1,6 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import type { BoardLayout } from '../data.ts';
+import { broad } from './widgets.ts';
 
 // Each paid order lights another part of the blue-and-white transfer. The
 // three lights are read from existing progress, never saved as separate flags.
@@ -14,7 +15,7 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
   const paper = 0xfff6d4;
   const scene = game.sprite(g => {
     // Low-contrast ceramic painting. No lines here indicate drop targets.
-    g.beginFill(paper,.77).drawCircle(288,145,53).endFill();
+    broad(g).beginFill(paper,.77).drawCircle(288,145,53).endFill();
     for (const [x,y,s] of [[230,93,1],[266,75,.65],[218,109,.46]]) {
       g.lineStyle(1.8*s,ink,.55).moveTo(x-8*s,y).curveTo(x-s,y,x,y+5*s)
         .curveTo(x+5*s,y-3*s,x+14*s,y-4*s);
@@ -95,7 +96,7 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
   const lights = [[168,301,340],[86,174,243],[316,189,247]].map(([x,y,water],i)=>{
     const lamp=game.sprite(g=>{
       const radius=i===1?48:27;
-      g.beginRadialGradientFill(x,y,radius,[
+      broad(g).beginRadialGradientFill(x,y,radius,[
         {offset:0,color:0xffe183,alpha:1},{offset:.53,color:0xffb346,alpha:.66},{offset:1,color:0xffa542,alpha:0}
       ]).drawRect(x-radius,y-radius,radius*2,radius*2).endFill();
       if(i===1) {

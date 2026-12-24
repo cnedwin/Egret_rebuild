@@ -5,11 +5,12 @@ import { playScore } from './score.ts';
 import { feel } from './content.ts';
 import { lightTheQuay } from './scenes/fireworks.ts';
 import { mergeBlooms } from './rules/fireworks.ts';
-import type { PlayGame } from '@egret/2d';
+import type { PlayGame, PlayText } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { MarketData, Level } from './data.ts';
 import type { Result } from './rules.ts';
 import { cellCenter, GOLD_POINT, STALL_POINT } from './scenes/counter.ts';
+import { overlay, room } from './scenes/room.ts';
 
 export function marketMusic(data:MarketData, level:Level, quiet:boolean) {
   playScore(data.music[level.music],quiet);
@@ -23,19 +24,31 @@ export function prepareSound(game:PlayGame,data:MarketData):void {
   for(const {id,recipe} of data.sounds) game.sfx.define(id,recipe);
 }
 
-export function flyCoins(game:PlayGame, wing:WingContext, gold:number, x:number, y:number, destination=GOLD_POINT, rise=22):void {
+/** Words that rise and fade, at a place of the design. An outline keeps them readable over dishes, lamps and people. */
+function rise(game:PlayGame,wing:WingContext,x:number,y:number,words:string,style:{color:number;size:number;rise:number}):void {
+  wing.juice.popup(x,y+room.drop,words,style);
+  const shown=game.ui?.getChildAt(game.ui.numChildren-1) as PlayText|undefined;
+  if(shown?.text!==words)return;
+  shown.stroke=2.5;
+  shown.strokeColor=0x3a1a10;
+}
+
+/** Where the reward of the calendar leaves from: the row that was tapped last. */
+export const rewardFrom={x:240,y:95};
+
+export function flyCoins(game:PlayGame, wing:WingContext, gold:number, x:number, y:number, destination=GOLD_POINT, lift=22):void {
   if (gold<=0) return;
   game.sfx.play('coin');
-  wing.juice.popup(x,y,'+'+gold,{color:0xffce68,size:18,rise});
+  rise(game,wing,x,y,'+'+gold,{color:0xffd76e,size:18,rise:lift});
   if(game.reducedMotion || wing.settings.values.calm)return;
   const count=Math.min(4,gold);
   const seconds=feel('coinFlight');
   for (let i=0;i<count;i++) {
-    const coin=wing.slot2d('ui-coin',{x,y,width:18,height:18,layer:game.ui,fallbackDraw:()=>{}});
+    const coin=wing.slot2d('ui-coin',{x,y,width:18,height:18,layer:overlay(game),fallbackDraw:()=>{}});
     const side=(i-(count-1)/2)*8;
     game.tween(coin)
       .to({x:x+side,y:y-12-i*3},.1,'quadOut')
-      .to({x:destination.x,y:destination.y,scaleX:.62,scaleY:.62},seconds,'quadIn')
+      .to({x:destination.x,y:destination.y+room.top-room.drop,scaleX:.62,scaleY:.62},seconds,'quadIn')
       .call(()=>{if(!coin.isDisposed) game.remove(coin);});
   }
 }
@@ -62,8 +75,8 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
       }
       const top=point.y-data.board.y<data.board.cellHeight;
       const y=top?point.y+52:point.y-21;
-      wing.juice.popup(Math.min(362,Math.max(88,point.x)),y,basket?dish[wing.language]:wing.text('dishTier',{n:tier}),
-        {color:0x642804,size:17,rise:calm?0:top?15:32});
+      rise(game,wing,Math.min(362,Math.max(88,point.x)),y,basket?dish[wing.language]:wing.text('dishTier',{n:tier}),
+        {color:0xffe6a6,size:18,rise:calm?0:top?15:32});
       wing.emitEvent('hit','merge',{tier});
       const count=mergeBlooms(data,result);
       if (count>0) lightTheQuay(game,wing,data,point,count);
@@ -71,8 +84,9 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
     }
     case 'signDay': case 'claimTask':
       game.sfx.play('stamp');
-      flyCoins(game,wing,result.gold??0,240,95,{x:245,y:25});
-      if(result.energy)wing.juice.popup(338,95,wing.text('calEnergy',{n:'+'+result.energy}),{color:0x356348,size:16,rise:24});
+      flyCoins(game,wing,result.gold??0,rewardFrom.x,rewardFrom.y,{x:244,y:25});
+      if(result.energy)rise(game,wing,result.gold?Math.min(372,rewardFrom.x+76):rewardFrom.x,rewardFrom.y,
+        wing.text('calEnergy',{n:'+'+result.energy}),{color:0xbdf0c8,size:18,rise:24});
       break;
     case 'claimOffline':
       game.sfx.play('ledger');
@@ -97,7 +111,7 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
         // already owns the dish even if the scene closes halfway through it.
         const start=cellCenter(result.from,data.board);
         const food=wing.slot2d(data.items[result.item!].slot,{
-          ...start,layer:game.ui,width:50,height:46,fallbackDraw:()=>{}
+          ...start,layer:overlay(game),width:50,height:46,fallbackDraw:()=>{}
         });
         food.touchEnabled=false;
         game.tween(food).to({x:(x+start.x)/2+26,y:Math.min(start.y-48,y+86),scaleX:1.15,scaleY:1.15},.2,'quadOut')
@@ -119,7 +133,7 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
         for(const [i,{cell,item}] of (result.served??[]).slice(0,4).entries()){
           const start=cellCenter(cell,data.board);
           const plate=wing.slot2d(data.items[item].slot,{
-            ...start,layer:game.ui,width:45,height:42,fallbackDraw:()=>{}
+            ...start,layer:overlay(game),width:45,height:42,fallbackDraw:()=>{}
           });
           plate.touchEnabled=false;
           game.tween(plate).wait(.022*i)
@@ -134,15 +148,15 @@ export function answer(game:PlayGame, wing:WingContext, data:MarketData, result:
       }
       // Keep the lantern announcement above both rewards throughout the tween.
       // Wing treats a zero rise as the default 42-pixel lift, even in calm mode.
-      const rise=calm?8:14;
+      const lift=calm?8:14;
       const level=result.levelsGained?.at(-1);
       if(level!==undefined){
         const unlocks=(result.unlockedChains??[]).map(id=>data.chains[id][wing.language]);
         const lights=wing.text('marketLights',{n:level})+(unlocks.length?' · '+unlocks.join(' / '):'');
-        wing.juice.popup(225,135,lights,{color:0xffe5a1,size:16,rise});
+        rise(game,wing,225,135,lights,{color:0xffe5a1,size:16,rise:lift});
       }
-      flyCoins(game,wing,result.gold || 0,348,158,GOLD_POINT,rise);
-      wing.juice.popup(225,160,wing.text('counter.experience',{n:'+'+(result.xp || 0)}),{color:0x98dfb6,size:15,rise});
+      flyCoins(game,wing,result.gold || 0,348,158,GOLD_POINT,lift);
+      rise(game,wing,225,160,wing.text('counter.experience',{n:'+'+(result.xp || 0)}),{color:0xa9f0c6,size:16,rise:lift});
       break;
     }
     case 'selectOrder': case 'selectChain': case 'guide': game.sfx.play('tap'); break;
