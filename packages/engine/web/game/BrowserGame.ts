@@ -22,7 +22,7 @@ import type { BrowserGameStaticLayers } from '../shared/browserStaticLayers.js';
 import { createGameTextures } from './BrowserGameTextures.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 import type { BrowserKtx2Options } from '../ktx2/BrowserKtx2.js';
-import { createGameFrameUsage, heldTooMuch } from './browserGameFrameUsage.js';
+import { createGameFrameUsage, heldTooMuch, waitsForRoom } from './browserGameFrameUsage.js';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from './browserGameFrameUsage.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
 import { boundsOf } from '../internal/stageQueries.js';
@@ -723,6 +723,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     ktx2
   } = readGameOptions(options);
   let screen = planFor({ width, height });
+  let redrawAfterMemory: (() => void) | undefined;
   // Measure the selected module and native host separately. Neither needs to load the other backend.
   const open = async (chosen: BrowserGameBackend) => {
     const opening = performance.now();
@@ -737,6 +738,10 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
               blendSpace,
               enableEffects,
               ...(options.staticLayers === true ? { enableLayers: true } : {}),
+              // WebGPU tells after a frame that there was no memory for it: it was not drawn, and is asked for again.
+              onDiagnostic: ({ code, phase }) => {
+                if (code === 'WEBGPU_OUT_OF_MEMORY' && phase === 'frame') redrawAfterMemory?.();
+              },
               // The game owns the device the Host makes, and the Host makes another when it is lost, as a WebGL2
               // Host restores its context.
               ...(nativeDeviceInterface() ? { recovery: { mode: 'automatic' } as const } : {})
@@ -783,7 +788,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           // A frame that held too much is told as a warning, where it is refused.
           onDiagnostic: gameDiagnostics(
             onError,
-            ({ code, cause }) => code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined)
+            ({ code, cause }) =>
+              code === 'FRAME_RENDER_FAILED' && (restoring() || heldTooMuch(cause) !== undefined || waitsForRoom(cause))
           )
         },
         SHARED_FRAME_PROFILE_2D
@@ -844,6 +850,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     const invalidate = (): void => {
       if (revision !== undefined) redraw++;
     };
+    redrawAfterMemory = invalidate;
     const frameNow = (): SharedFrameOptions2D => frame;
     const stageSize = (): { readonly width: number; readonly height: number } => frame;
     const inputBudget = options.inputMaxNodes === undefined ? {} : { maxNodes: options.inputMaxNodes };
@@ -958,6 +965,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             noteLoss();
             return undefined;
           }
+          // The Host has no room for it yet: the next frame is asked for as this one was.
+          if (waitsForRoom(cause)) return undefined;
           const code = heldTooMuch(cause);
           if (code === undefined) throw cause;
           frameUsage.refuse(code, cause);

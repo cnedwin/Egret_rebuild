@@ -253,24 +253,43 @@ test('FL04 a failure stops the loop and is told once; started again, the loop ru
   silent.start();
   assert.throws(() => quiet.present(0), coded('FRAME_RENDER_FAILED'));
   assert.deepEqual([silent.state, quiet.waiting], ['failed', false]);
-  // A refusal that is not backpressure fails even without a Host; with a Host, backpressure itself is a failure, since the Host said it was free.
-  const strict = display(),
-    busy = createBrowserFrameLoop({
-      engine: {
-        clock: { maxDeltaSeconds: 1 },
-        advanceTime() {},
-        renderSharedFrame() {
-          throw new egret.EgretError('FRAME_RENDER_FAILED', { cause: new egret.EgretError('WEBGPU_BACKPRESSURE') });
-        }
-      },
-      frame: FRAME,
-      host: { getStatus: () => ({ pendingFrames: 0 }) },
-      onError() {},
-      ...strict
-    });
-  busy.start();
-  strict.present(0);
-  assert.equal(busy.state, 'failed');
+});
+
+// Break caught: a Host that had said it was free refused a frame for what it still held, or the device had no memory
+// for one frame, and the game stood still for good.
+test('FL04b a frame refused for want of room is skipped, with a Host too, and any other refusal stops the loop', () => {
+  for (const host of [undefined, { getStatus: () => ({ pendingFrames: 0 }) }])
+    for (const prefix of ['WEBGL2', 'WEBGPU']) {
+      const screen = display(),
+        refusals = ['_BACKPRESSURE', '_OUT_OF_MEMORY', '_BACKPRESSURE', undefined, '_RENDER_FAILED'],
+        samples = [],
+        told = [];
+      const loop = createBrowserFrameLoop({
+        engine: {
+          clock: { maxDeltaSeconds: 1 },
+          advanceTime() {},
+          renderSharedFrame() {
+            const code = refusals.shift();
+            if (code !== undefined)
+              throw new egret.EgretError('FRAME_RENDER_FAILED', { cause: new egret.EgretError(prefix + code) });
+          }
+        },
+        frame: FRAME,
+        ...(host === undefined ? {} : { host }),
+        onError: error => told.push(error.cause.code),
+        onFrameTiming: sample => samples.push(sample.outcome),
+        ...screen
+      });
+      loop.start();
+      for (let i = 0; i < 4; i++) {
+        screen.present(16 * i);
+        assert.equal(loop.state, 'running');
+      }
+      assert.deepEqual([loop.snapshot().skipped, loop.snapshot().frames], [3, 1]);
+      assert.deepEqual(samples, ['backpressure', 'backpressure', 'backpressure', 'rendered']);
+      screen.present(64);
+      assert.deepEqual([loop.state, told], ['failed', [prefix + '_RENDER_FAILED']]);
+    }
 });
 
 test('FL05 an update may stop or dispose the loop; a disposed loop takes nothing more; bad options are refused', () => {

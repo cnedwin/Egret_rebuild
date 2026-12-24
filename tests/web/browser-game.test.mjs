@@ -2259,6 +2259,110 @@ test('BG26 effects over too large an area leave a frame out, and a canvas too la
 });
 
 // Break caught: `play` keeping the size of a CSS pixel that the window had when the game started.
+/** Four images of 2048 by 2048 and one of one pixel, one pixel of each drawn. */
+async function bigImages(game) {
+  for (let i = 0; i < 5; i++) {
+    const side = i < 4 ? 2048 : 1,
+      pixels = new Uint8Array(4 * side * side).fill(255);
+    pixels[0] = i;
+    const node = game.scope.use(new egret.Bitmap(await game.textureFromPixels(side, side, pixels)));
+    node.sourceRect = { x: 0, y: 0, width: 1, height: 1 };
+    node.x = i;
+    game.stage.addChild(node);
+  }
+}
+const FOUR_AND_ONE = 4 * 4 * 2048 * 2048 + 4;
+
+// Break caught: 64 MiB and one pixel of images was more than a frame could name, and nothing was drawn.
+test('BG30 a game draws from four images of 2048 and one more, uploads them once, and goes on', async t => {
+  const ports = glCanvas(),
+    warnings = [];
+  let uploaded = 0;
+  ports.gl.texSubImage2D = (...args) => (uploaded += args[8]?.byteLength ?? 0);
+  const { game, errors, outcomes, step } = await steppedGame(t, ports, false, {
+    onWarning: warning => warnings.push(warning.code)
+  });
+  try {
+    await bigImages(game);
+    game.loop.start();
+    step(0);
+    assert.equal(uploaded, FOUR_AND_ONE);
+    for (let i = 1; i < 4; i++) step(16 * i);
+    assert.equal(uploaded, FOUR_AND_ONE, 'the second frame uploads nothing');
+    assert.equal(game.loop.state, 'running');
+    const usage = game.getFrameUsage();
+    assert.deepEqual([usage.refusedFrames, usage.pages, usage.imageBytes], [0, 5, FOUR_AND_ONE]);
+    assert.ok(outcomes.includes('submitted') && !outcomes.includes('refused'), String(outcomes));
+    assert.deepEqual([errors, warnings], [[], []]);
+  } finally {
+    await game.dispose();
+  }
+  await withPorts(async f => {
+    stand(t, gamePage());
+    let looked = false;
+    globalThis.navigator.gpu.requestAdapter = () =>
+      Promise.resolve({
+        requestDevice() {
+          const device = looked ? f.device : { destroy() {} };
+          looked = true;
+          return Promise.resolve(device);
+        }
+      });
+    f.device.destroy = () => {};
+    f.canvas.getBoundingClientRect = () => ({ width: 8, height: 8 });
+    uploaded = 0;
+    f.queue.writeTexture = (_to, data) => (uploaded += data.byteLength);
+    const gpu = await pumped(
+      f,
+      createBrowserGame({
+        ...{ ...quietGame, width: 8, height: 8, canvas: f.canvas },
+        onWarning: warning => warnings.push(warning.code),
+        onError: error => errors.push(error)
+      })
+    );
+    try {
+      assert.equal(gpu.backend, 'webgpu');
+      await pumped(f, bigImages(gpu));
+      assert.ok(gpu.drawFrame(gpu.frame));
+      assert.equal(uploaded, FOUR_AND_ONE);
+      assert.ok(gpu.drawFrame(gpu.frame));
+      await pumped(f, gpu.host.whenIdle());
+      assert.equal(uploaded, FOUR_AND_ONE);
+      assert.equal(gpu.getFrameUsage().refusedFrames, 0);
+      assert.deepEqual([errors, warnings], [[], []]);
+    } finally {
+      await pumped(f, gpu.dispose());
+    }
+  });
+});
+
+// Break caught: one frame the device had no memory for ended the Host and with it the game.
+test('BG31 a frame there was no memory for is drawn on a later beat, on demand too', async t => {
+  const ports = glCanvas(),
+    { game, errors, outcomes, step } = await steppedGame(t, ports, false, { renderMode: 'on-demand' });
+  try {
+    game.loop.start();
+    let refuse = true;
+    ports.onCall = name => {
+      if (name !== 'drawArrays' || !refuse) return;
+      refuse = false;
+      ports.errors.push(1285);
+    };
+    step(0);
+    assert.equal(refuse, false);
+    await game.host.whenIdle().catch(() => {});
+    step(16);
+    await game.host.whenIdle();
+    step(32);
+    assert.deepEqual(outcomes, ['refused', 'submitted', 'retained']);
+    assert.equal(game.loop.state, 'running');
+    assert.deepEqual([errors, game.host.getStatus().firstFailure], [[], null]);
+  } finally {
+    ports.onCall = undefined;
+    await game.dispose();
+  }
+});
+
 test('BG27 play tells how many units a CSS pixel is in the window as it is now', async t => {
   const { play } = await import('@egret/engine/play');
   const page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), width: 390, height: 844, empty: true });
