@@ -63,9 +63,9 @@ export function softLights(g: Game, capacity = 96) {
         /** Starts a frame, for the camera that will draw it. */
         begin(view: View) {
             used = 0;
-            // A packaged game has no canvas and always adds light to light.
+            // A packaged game leaves drawing to its player, which always adds light to the light of the scene.
             const { renderer } = g.app;
-            share = 'canvas' in renderer && !renderer.postProcess.enabled ? ON_SCREEN : 1;
+            share = 'render' in renderer && !renderer.postProcess.enabled ? ON_SCREEN : 1;
             const x = view.x - view.tx, y = view.y - view.ty, z = view.z - view.tz, far = Math.hypot(x, y, z) || 1;
             toward[0] = x / far; toward[1] = y / far; toward[2] = z / far;
             eye.lookAt(x, y, z);

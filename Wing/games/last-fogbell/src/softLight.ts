@@ -21,10 +21,6 @@ const level=[-Math.SQRT1_2,0,0,Math.SQRT1_2];
 export interface LightView {x:number;y:number;z:number;tx:number;ty:number;tz:number}
 interface Flash {x:number;y:number;z:number;size:number;color:number;strength:number;life:number;age:number;flat:boolean}
 
-// A phone starts without post-processing, and light is then added to finished screen colours instead of to the light of
-// the scene, where the same amount is several times as bright. This share of it looks the same there.
-const ON_SCREEN=.36;
-
 export function softLights(game:Play3DGame,capacity=160){
   const mesh=new InstancedMesh3D(pane,glow,capacity);
   mesh.name='soft-lights';mesh.renderOrder=4;
@@ -32,14 +28,13 @@ export function softLights(game:Play3DGame,capacity=160){
   game.scene.addChild(mesh);
   const eye=new Object3D(),toward=[0,0,0],tint=new Float32Array(3),at=[0,0,0],size=[1,1,1];
   const flashes:Flash[]=[];
-  let used=0,focusX=0,focusZ=0,share=1;
+  let used=0,focusX=0,focusZ=0;
   function put(x:number,y:number,z:number,w:number,h:number,color:number,strength:number,turn:ArrayLike<number>){
     if(used>=capacity||strength<=.004||w<=0)return;
     at[0]=x;at[1]=y;at[2]=z;size[0]=w;size[1]=h;
     mesh.setTransformAt(used,at,turn,size);
     setColor3D(tint,color);
-    const power=strength*share;
-    mesh.setColorAt(used,tint[0]*power,tint[1]*power,tint[2]*power);
+    mesh.setColorAt(used,tint[0]*strength,tint[1]*strength,tint[2]*strength);
     used++;
   }
   /** A glow round what shines, turned to the camera and set a little in front of it. */
@@ -57,9 +52,6 @@ export function softLights(game:Play3DGame,capacity=160){
     /** Starts a frame, for the camera that will draw it. */
     begin(view:LightView){
       used=0;focusX=view.tx;focusZ=view.tz;
-      // A packaged game has no canvas and always adds light to light.
-      const {renderer}=game.app;
-      share='canvas' in renderer&&!renderer.postProcess.enabled?ON_SCREEN:1;
       const x=view.x-view.tx,y=view.y-view.ty,z=view.z-view.tz,far=Math.hypot(x,y,z)||1;
       toward[0]=x/far;toward[1]=y/far;toward[2]=z/far;
       eye.lookAt(x,y,z);

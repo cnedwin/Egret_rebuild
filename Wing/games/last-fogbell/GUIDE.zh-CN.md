@@ -334,7 +334,7 @@
 - **造型预先算好。** 造型要先算成网格，在网页里不到一秒，在安装包里要几秒，所以算好的网格存在 `src/softGearMesh.ts`，启动时直接读。改了 `softGearCut.ts`，游戏会自动现算，马上看得到；满意后在模板文件夹运行 `node tests/soft-gear-mesh.mjs`，把新网格写回去。忘了写回时，`tests/soft-gear.test.ts` 会提醒。
 - **飘起的围巾。** 围巾的两端各有三四节骨骼，`createSdfRig3D` 算出布上每个点跟着哪几节走。`scarfTails` 把它们挂到结上，`src/rainGear.ts` 每帧用 `flow(时间, 扬起, 侧摆, 抖动)` 弯曲它们。跑得越快扬得越高；打开“减少晃动和闪光”后不再抖动。
 - **织纹跟着衣服走。** `oilskin` 和 `woollen` 用 `space: 'object'`，纹理固定在部件自己的坐标里，转身、翻滚时不会滑动。`scale` 调疏密，`strength` 调深浅，`clearcoat` 调湿亮的程度。安装包里没有这层织纹，只显示颜色和光泽。
-- **会衰减的光。** `src/softLight.ts` 用代码画一张中间亮、边缘为零的小图，街灯、手灯、守卫的眼灯和登舱信号都是它的实例，一次画完。大小、颜色和强弱在 `src/street.ts` 的 `shine` 里：`halo` 是灯晕，`pool` 是地上的光，`sheen` 是湿甲板上拉长的反光，`flash` 是一闪而过的光。手机刚进游戏时没有后期处理，光直接加在屏幕颜色上会亮好几倍，所以那时只用一部分，手机上觉得太亮或太暗就调 `ON_SCREEN`。
+- **会衰减的光。** `src/softLight.ts` 用代码画一张中间亮、边缘为零的小图，街灯、手灯、守卫的眼灯和登舱信号都是它的实例，一次画完。大小、颜色和强弱在 `src/street.ts` 的 `shine` 里：`halo` 是灯晕，`pool` 是地上的光，`sheen` 是湿甲板上拉长的反光，`flash` 是一闪而过的光。
 - **光和雾不投影子。** 网格默认会投影子，半透明的雾片也会。`src/dockfx.ts` 的 `shadowless` 给它们关掉；新加发光或半透明的网格时也要关，否则地上会出现硬边的圆斑。
 - **方屏不裁街道。** `src/street.ts` 设了 `game.camera.keepWidthBelow`，平板这类偏方的屏幕多看到上下，左右保持完整。
 
