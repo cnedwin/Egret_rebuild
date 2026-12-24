@@ -232,6 +232,17 @@ function muteAudio() {
   };
 }
 
+/**
+ * The custom shaders of a frame, built as the desktop host has them when it runs without a window: before they are
+ * drawn. Which of them a frame draws in which way a page sees when it draws it, so the last frame has all of them once
+ * the frames before it had the same ones.
+ */
+async function built(hud, shaders) {
+  if (shaders === undefined) return;
+  await Promise.race([hud.prepareShaders2D(shaders), sleep(20000)]);
+  for (let i = 0; i < 2000 && hud.getSharedStatus().resources.shaders?.compiling > 0; i++) await sleep(5);
+}
+
 async function run() {
   if (!['webgpu', 'webgl2'].includes(backend)) throw Error('Choose webgpu or webgl2');
   if (!Number.isInteger(frames) || frames < 1 || !(step > 0)) throw Error('Expected frames and a step');
@@ -275,7 +286,10 @@ async function run() {
     }
     const ticket = index === frames - 1 || snapshots.has(index) ? hud.requestReadback() : undefined;
     adapter.tick();
-    hud.renderSharedFrame(game.present?.(index) ?? game.capture(index));
+    const frame = game.present?.(index) ?? game.capture(index);
+    await built(hud, frame.shaders);
+    hud.renderSharedFrame(frame);
+    await built(hud, frame.shaders);
     await quiet();
     await hud.whenIdle();
     if (ticket) {

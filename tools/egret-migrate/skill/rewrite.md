@@ -575,7 +575,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export |
-| `CustomFilter` | nothing of the kind: make the effect anew from pictures or a clip, and write it down |
+| `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move |
 | `TextField`, `BitmapText` in the world | `ui.label({ in: box, text: 'Hello', size: 24 })`, `ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### Time, motion, touch
@@ -697,9 +697,9 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | --- | --- | --- |
 | 32 effects or shapes as masks in a frame, 8 in a native app, and 4 inside each other. What is off the screen counts, what is hidden does not | The picture stands still until a frame fits | One effect for a whole group. `haloed`, `cutOut` and `look` count for nothing |
 | 65,536 triangles in a frame, hidden ones too | The same | Paint a still drawing once with `painted`. Take off the stage what is hidden for long |
-| 64 pages of pictures, or 64 MiB, in a frame | The same | Load many pictures in one `ui.load`: those up to 256 × 256 share pages |
+| 1 GiB of pictures in a frame | The same | Long before that a phone runs short: keep on the stage what the scene shows |
 | Blur 8, glow 16 | It stays at that | Paint it into the picture |
-| A PNG of 8 MiB, 4,096 on an edge or 4,194,304 pixels | It is refused. JPEG and WebP are made smaller | Cut it into parts |
+| A PNG of 8 MiB or 4,096 on an edge | It is refused. JPEG and WebP are made smaller | Cut it into parts |
 | A line 1,024 wide | It throws | Fill an area with a hole, as for a curtain with a round hole |
 
 ## 6. Easy to get wrong

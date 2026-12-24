@@ -47,6 +47,45 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `REVIEW_LEDGER` | 工程里的 `design/ledger.json` 不是有效的 JSON。 | 改正语法。 |
 | `REVIEW_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
 
+## 着色器
+
+`study`、`rewrite`、`review` 和 `gap-report --typescript` 给每个 `CustomFilter` 一个结论：可自动、可转但要留意，或要人工。每条提示都带 TypeScript 的行号、着色器里的行号和下一步。白鹭 7 着色器编译器不接受的写法也在这里，名字是 `SHADER_` 加编译器自己的代码。
+
+| 诊断码 | 工具发现了什么 | 怎么办 |
+| --- | --- | --- |
+| `SHADER_SOURCE_FROM_RUN` | 着色器是运行时才拼出来的，用的是运行时抓到的那一份。 | 看看游戏别处会不会拼出另一份，有就把那里也玩到。 |
+| `SHADER_SOURCE_UNKNOWN` | 源码里读不出着色器文本，运行时也没有见到。 | 用 `study --steps <文件>` 玩到用它的地方，或在源码里把文本写成常量。 |
+| `SHADER_SOURCE_EMPTY` | 片元着色器是空的，原作里它什么也不画。 | 去掉这个滤镜，或查清原作的意图。 |
+| `SHADER_INNER_FIELD` | 游戏直接改白鹭 5 的内部字段，例如 `$fragmentSrc`。 | 每份文本各建一个滤镜，用改 `filters` 来切换。 |
+| `SHADER_VERTEX_DEFAULT` | 顶点着色器做的就是默认的事，交给引擎。 | 不用做什么。 |
+| `SHADER_VERTEX_MOVES` | 顶点着色器会移动顶点，白鹭 7 的二维着色器不移动顶点。 | 改成在片元着色器里移动取色位置，或用 `Mesh2D` 由游戏移动顶点。 |
+| `SHADER_SECOND_PICTURE` | 着色器还读第二张图：要么是游戏自己绑的，要么把对象自己的图读了两次。 | 用 `createShader2D` 改写，把图写在 `textures` 里。 |
+| `SHADER_UNIFORM_MISSING` | 着色器读了一个游戏没给值的参数，当时是 0。 | 确认 0 就是要的值。 |
+| `SHADER_UNIFORM_LIST` | 有个参数既不是数也不是 `{ x, y, z, w }`。 | 给每个名字一个数。 |
+| `SHADER_TEXTURE_SIZE` | 着色器读 `uTextureSize`：直接画时是整张图集的大小，经过离屏画布时是对象的大小。 | 看 `review` 的图，图换了图集时尤其要看。 |
+| `SHADER_SCREEN_PLACE` | 着色器读 `gl_FragCoord`，结果随画布大小变。 | 改用图上的位置，或在各种大小下都对照。 |
+| `SHADER_SHEET_COORDINATES` | 对象显示的是图集里的一块，坐标是整张图集上的。 | `convert` 保留图集，不受影响。`rewrite` 把图集切成单张图，坐标在对象上从 0 到 1：按提示给出的换算式计算图案。 |
+| `SHADER_TWO_WAYS` | 原作有时直接画，有时经过离屏画布，两种画法坐标不同。 | 两种情形都对照。 |
+| `SHADER_PADDING` | 滤镜会画到对象外面。 | 看图里的边缘。 |
+| `SHADER_IN_A_ROW` | 对象上叠了不止一个滤镜。 | 保持顺序；`convert` 不接受 `CustomFilter` 和别种滤镜混用。 |
+| `SHADER_UNDER_CACHE` | 它在 `cacheAsBitmap` 下面，原作只在重建缓存时才画。 | 想好它该不该动。 |
+| `SHADER_WITHOUT_ALPHA` | 着色器不理会对象的透明度。 | 对象不渐隐就不用管。 |
+| `SHADER_LOW_PRECISION` | 着色器用了 `lowp` 或 `mediump`，白鹭 7 算得更细。 | 图案靠误差生成时看一眼图。 |
+| `SHADER_BY_FRAME` | 参数每帧加一步。新文件按秒推进，快慢照原作的帧率。 | 把这一帧的秒数传给 `advance…`。 |
+| `SHADER_MOVES_ITS_OWN_WAY` | 参数的变化不只是每帧加一步：来回变、用缓动，或按经过的时间算。 | 把那几行重写一遍，设置 `filter.uniforms`。 |
+| `SHADER_NOT_SEEN` | 运行时没有玩到画它的地方。 | 加一份走到那里的 `--steps`，重跑 `study`。 |
+| `SHADER_OLD_NOT_DRAWN` | 原作的白鹭 5 在这里画不出这个着色器。 | 看旁边的报错，在有显卡的机器上跑 `review`。 |
+| `SHADER_OLD_NO_EFFECT` | 原版加不加着色器都一样，证明不了什么。 | 玩到它看得出来的时刻。 |
+| `SHADER_OLD_STOOD_STILL` | 参数在变，原版各个时刻的画面却一样。 | `study` 跑久一点，或换步骤。 |
+| `SHADER_FEW_MOMENTS` | 会动的着色器至少要对照三个时刻。 | 在那里让 `study` 多跑一会。 |
+| `SHADER_NEW_NOT_DRAWN` | 新工程里的那个文件画不出来。 | 看旁边的报错。 |
+| `SHADER_NEW_NO_EFFECT` | 新的一边加不加着色器都一样。 | 检查参数名和 `filters`。 |
+| `SHADER_NEW_STANDS_STILL` | 原版在动，新的一边不动。拿一张图顶替着色器不算迁移。 | 用真正的着色器，每帧调用 `advance…`。 |
+| `SHADER_PICTURE_DIFFERS` | 某个时刻有超过 2% 的像素不同。 | 并排看两张图，着色器的提示里写着可能的原因。 |
+| `SHADER_SOFTWARE_RENDERER` | 图是软件渲染画的。 | 要下真机结论，先在有显卡的机器上跑 `review`。 |
+| `SHADER_NOT_WORN` | 走过的这条路上原作用了这个着色器，新游戏没有用。 | 在原作设置 `filters` 的地方也设上。 |
+| `SHADER_NUMBERS_STAND_STILL` | 新游戏用了着色器，参数却一直不变。 | 在那个界面里每帧调用 `advance…`。 |
+
 ## port：会停下的问题
 
 这些诊断码在 `PORT_REFUSED` 的 `details.problems` 里。此时还没有写出任何文件，全部解决后可以原样再运行一次同一条命令。
@@ -241,8 +280,9 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `LEGACY_BONES_UNSUPPORTED` | 龙骨工厂得到了没有转换过的数据，例如游戏自己下载的骨架。也可能是要用的骨架、皮肤或动画不存在。 | 使用转换时由 `--auto-bones` 或 `--bones <json>` 处理过的骨架，并先添加图集，再创建骨架对象。也可以改用 `port`。 |
 | `LEGACY_WEB_EVENT_UNSUPPORTED` | 事件不被接受：名字为空或过长，不同的名字超过 1024 个，监听器不是函数，触摸事件不是 `TouchEvent`，游戏自己派发了 `addedToStage` 或 `removedFromStage`，或者这个事件还在派发当中。 | 使用固定的名字，每次都新建事件对象。触摸事件用 `egret.TouchEvent.dispatchTouchEvent` 派发。 |
 | `LEGACY_WEB_EVENT_POOL` | 传给 `egret.Event.create` 的类不是事件类；或者事件被释放了两次，在派发途中被释放，或释放之后又被使用。 | 每个事件派发完再释放，只释放一次，之后不要再保留它。 |
-| `LEGACY_FILTER_UNSUPPORTED` | `filters` 里有一个对象，不是这个游戏的 `ColorMatrixFilter`、`BlurFilter`、`GlowFilter` 或 `DropShadowFilter`。 | 使用这四种之一。转换后的游戏没有 `CustomFilter`，请用白鹭 7 的 `RenderEffect2D` 或 `SharedMaterial2D` 重写着色器，或改用 `port`。 |
-| `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` 不是数组，或者其中有两个同类滤镜。一个对象可以有一个 `ColorMatrixFilter`、一个 `BlurFilter`，以及一个 `GlowFilter` 或 `DropShadowFilter`。 | 把几个颜色矩阵合并成一个，或把第二个滤镜放到父容器上。也可以改用 `port`。 |
+| `LEGACY_FILTER_UNSUPPORTED` | `filters` 里有一个对象，不是这个游戏的 `ColorMatrixFilter`、`BlurFilter`、`GlowFilter`、`DropShadowFilter` 或 `CustomFilter`。 | 使用这五种之一，或改用 `port`。 |
+| `LEGACY_SHADER_UNSUPPORTED` | 游戏创建了 `CustomFilter`，而运行它的播放器没有这个功能。 | 浏览器里：用白鹭 7.5.0 或更新的版本重新转换。安卓上：转换后游戏用的播放器不运行着色器，请在那里去掉滤镜。 |
+| `LEGACY_FILTER_CHAIN_UNSUPPORTED` | `filters` 不是数组，或者其中有两个同类滤镜。一个对象可以有一个 `ColorMatrixFilter`、一个 `BlurFilter`，以及一个 `GlowFilter` 或 `DropShadowFilter`；或者只放 `CustomFilter`。 | 把几个颜色矩阵合并成一个，或把第二个滤镜放到父容器上。也可以改用 `port`。 |
 | `LEGACY_FILTER_RADIUS_UNSUPPORTED` | 滤镜的数值超出范围。`BlurFilter` 的模糊是 0 到 8，发光和投影的模糊是 0 到 16，投影最多偏移 256。 | 减小数值，或改用 `port`。 |
 | `LEGACY_FILTER_CONFLICT` | 对象设置了 `filters`，代码又通过 `renderEffect` 设置了颜色矩阵、模糊、发光或描边。 | 两种只用一种，或把其中一种放到父容器上。 |
 | `LEGACY_FILTER_CLOSED` | 对象已经销毁或游戏已经关闭，还在设置滤镜。 | 取消仍在修改这个对象的回调。 |

@@ -63,7 +63,7 @@ node tools/pack-single-file.mjs --esbuild <已安装的 esbuild 模块> --out <�
 
 ## 里面有什么
 
-四个入口以及它们加载的一切，包括 WebGL2 宿主和 WebGPU 宿主：
+五个入口以及它们加载的一切，包括 WebGL2 宿主和 WebGPU 宿主：
 
 | 入口 | 提供 |
 | --- | --- |
@@ -71,6 +71,7 @@ node tools/pack-single-file.mjs --esbuild <已安装的 esbuild 模块> --out <�
 | `@egret/engine` | `Sprite`、`Bitmap`、`Graphics`、纹理、`animate`、Engine |
 | `@egret/engine/kit` | 按动作的输入、存档、随机数、声音提示、资源包 |
 | `@egret/engine/web/game` | `createBrowserGame`，供超出 `play` 的游戏使用 |
+| `@egret/engine/shader2d` | [自定义着色器](custom-shaders-2d.md)和白鹭 5 的 `CustomFilter`，7.5.0 起 |
 
 文件里的每个名称与它所在入口里的是同一个东西；两个不同的东西使用同一个名称时，打包工具会拒绝。文本、图像、音频、补间以及中英文的错误说明都在里面，因为这些入口会加载它们。
 

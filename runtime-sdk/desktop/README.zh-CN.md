@@ -4,7 +4,7 @@
 
 `egret-desktop` 是 Windows、Linux 和 macOS 上的原生宿主，运行基于 Runtime SDK 便携接口的游戏。它是 Rust 程序，不是套壳的网页：V8 执行游戏脚本，共用的 Rust 解码器读取 2D 帧数据包，wgpu 渲染器用 Direct3D 12、Vulkan、Metal 或 OpenGL 绘制。同一个准备好的场景在每个后端上都能运行。
 
-这是 PC 与 Steam 计划的 P0 原型。它绘制 2D 游戏：`EGR2` 四边形，以及带 Alpha 遮罩、仿射裁剪、Spine 双色着色、模糊/发光效果组和组内擦除的高级 2D 项目帧。在 Direct3D 12、Vulkan 和 Metal 上它还绘制 World3D 游戏，具备 iOS 宿主的可组合特性，其中包括阴影、反射、水面和 World3D 后期链，见 [World3D](#world3d)。它能排版并绘制文字、解码 PNG 和 JPEG 图片、读取打包资源、保存存档并播放声音。16 位浮点的后期链会加上光晕、调色和暗角；舞台经过超采样，游戏文字按舞台密度绘制。见 [PC 后期链](#pc-后期链) 和 [超采样与文字密度](#超采样与文字密度)。缓存静态图层、原生文本编辑和 Steam 服务尚未实现。
+这是 PC 与 Steam 计划的 P0 原型。它绘制 2D 游戏：`EGR2` 四边形，以及带 Alpha 遮罩、仿射裁剪、Spine 双色着色、模糊/发光效果组、组内擦除和[自定义 2D 着色器](../../knowledge-base/Cns/docs/rsdk-native-custom-shaders.md)的高级 2D 项目帧。在 Direct3D 12、Vulkan 和 Metal 上它还绘制 World3D 游戏，具备 iOS 宿主的可组合特性，其中包括阴影、反射、水面和 World3D 后期链，见 [World3D](#world3d)。它能排版并绘制文字、解码 PNG 和 JPEG 图片、读取打包资源、保存存档并播放声音。16 位浮点的后期链会加上光晕、调色和暗角；舞台经过超采样，游戏文字按舞台密度绘制。见 [PC 后期链](#pc-后期链) 和 [超采样与文字密度](#超采样与文字密度)。缓存静态图层、原生文本编辑和 Steam 服务尚未实现。
 
 ## 组成
 
@@ -89,10 +89,12 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--test-ca <ca.pem>` | 仅供开发：回环源按这个 PEM 文件里的证书机构校验，其他源不受影响。见[网络](#网络)。 |
 | `--scale S`、`--no-vsync`、`--unpaced`、`--v8-flags "..."` | 离屏舞台缩放、呈现与节奏、额外的 V8 参数。 |
 | `--post on\|off`、`--post-look JSON` | PC 后期链，默认开启；`--post-look` 只对本次运行设置效果字段。见 [PC 后期链](#pc-后期链)。 |
+| `--texture-budget MIB` | 两帧之间在显卡里保留多少图片，64 到 1024 MiB。默认值取决于电脑内存，见[原生播放器的图片与内存](../../knowledge-base/Cns/docs/native-texture-memory.md)。报告中的 `textureBudgetBytes` 是这个值，`peakPageBytes` 是最多时的占用。 |
 | `--warm-pipelines on\|off` | 从启动起就在后台线程建好所有 World3D 管线（默认），或在某帧第一次需要时由渲染线程创建。见 [World3D](#world3d)。 |
 | `--supersample 1\|2\|auto` | 每个方向上一个输出像素对应的舞台像素数。默认的 `auto` 从 2 开始，在窗口中帧跟不上时退回 1。见 [超采样与文字密度](#超采样与文字密度)。 |
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |
 | `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
+| `--shader-build threads\|inline` | 在后台线程编译游戏的自定义 2D 着色器（开窗时的默认做法），或在第一次需要它的那一帧里编译（`--headless` 的默认做法，这样每台电脑画出的帧都一样）。报告的 `shaderPipelines` 里有时间。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
@@ -114,7 +116,7 @@ node runtime-sdk/desktop/package.mjs --scene ./work/kite-scene --host <target �
 - 宿主以游戏的文件名放入：Windows 上是 `Kite.exe`，Linux 上是 `Kite`，旁边都是 `scene/`。macOS 上是 `Kite.app` 应用包，它的 `Info.plist` 写有标识、名称和版本，场景在 `Contents/Resources/scene`。平台从可执行文件的开头字节读出；包里放的是哪个系统的宿主，打出的就是哪个系统的包。
 - 标识决定存档目录（`%APPDATA%\Egret\<标识>\saves`、`~/Library/Application Support/Egret/<标识>/saves` 或 `$XDG_DATA_HOME/Egret/<标识>/saves`），两个游戏不会共用存档；名称用作窗口标题和启动失败对话框的标题。准备场景时没有给出这两项，就退回到场景目录名和 `Egret`。
 - `--icon` 给游戏图标：至少 64 像素宽的正方形 PNG，任何标准格式都可以，场景把它存为 `desktop-icon.png`，最宽 1024 像素。`package.mjs` 把它作为第 1 组图标写进 Windows 可执行文件，含 16、20、24、32、40、48、64 和 256 像素各一张，放在它在最后一段之后新加的资源段里，所以链接器写下的字节一个都不移动，宿主原有的其他资源也都保留。macOS 上它是应用包里的 `AppIcon.icns`，由 `CFBundleIconFile` 指明，条目与 iconutil 写出的一致；其中 16 和 32 像素两张是游程压缩的 ARGB 通道，因为 iconutil 会把 `icp4`、`icp5` 条目里的 PNG 数据读成杂色。窗口在 Windows 上按显示缩放取可执行文件里标题栏和任务栏尺寸的图标，在 X11 下用场景里的 PNG；macOS 和 Wayland 不从窗口取图标。没有图标的包沿用系统默认图标。
-- Windows 可执行文件改为 windows 子系统的程序，游戏旁边不再弹出控制台窗口。启动失败用对话框说明；脚本、CI 等传入标准输出和标准错误的父进程照样收得到。`--console` 保留控制台。打包会写入可执行文件的校验和；宿主若已签名就拒绝打包，因为改动会破坏签名，应在打包后给包里的可执行文件签名。这些步骤用 JavaScript 直接改文件，不需要 Windows 工具。
+- Windows 可执行文件改为 windows 子系统的程序，游戏旁边不再弹出控制台窗口。启动失败用对话框说明；脚本、CI 等传入标准输出和标准错误的父进程照样收得到。`--console` 保留控制台。打包会写入可执行文件的校验和；宿主若已签名就拒绝打包，因为改动会破坏签名，应在打包后给包里的可执行文件签名。这些步骤用 JavaScript 直接改文件，不需要 Windows 工具。游戏运行中显卡驱动停止响应或被更换时，播放器不会重建贴图和管线，而是写明原因后结束。
 - `--dxc-dir` 和 `--angle-dir` 把 DXC（`dxcompiler.dll`，有 `dxil.dll` 时一并带上）和 ANGLE（`libEGL.dll` 与 `libGLESv2.dll`）放进 Windows 包，每个组件来自自己的目录，目录里要有它的许可文件。这些文件的文本以组件名为标题写进包的许可声明。没有许可文件的组件会被拒绝，也只有 Windows 包接受组件。
 - `notices.mjs` 从 `cargo metadata` 读出宿主为某个目标（`--target`，默认本机）链接的每个包，列出它的许可证表达式和许可文件，几个包共用的文本只印一次。没带许可文件的包，若可选 Apache-2.0，附上本仓库的 Apache-2.0 文本；若可选 MIT，附上 MIT 文本并写明其作者。v8 包没有带它自己、V8 以及静态库里各组成项目（如 ICU、Abseil、libc++）的许可文本。仓库把这些文本保存在 [`third-party/rusty-v8-158.1.0.NOTICES`](../../third-party/rusty-v8-158.1.0.NOTICES)：共 23 段，每段照原样抄录，前面写着它的来源地址，每个地址都锁定在 rusty_v8 158.1.0 构建所用的提交上。这些文本只适用于这个版本的 v8 包；换了版本或缺少这个文件，声明会以 `Status: incomplete` 开头，并写明缺了什么。`--check-v8-library <压缩包>` 用 `llvm-nm` 或 `nm` 读取 V8 静态库的符号，库里若有许可声明没有列出的项目就报错；CI 检查 Windows 和 Linux 的静态库，macOS 的已在开发用 Mac 上检查过。见[记录](../../verification/devices/desktop-host-v8-notices-20261221.json)。
 - 包里所有的许可声明都在一个文件 `licenses/egret-desktop-third-party.txt` 中：先是宿主的许可声明，然后是每个 Windows 组件及其许可文件的文本。文本保持原来的各行，只统一换行符、去掉字节顺序标记；UTF-16 编码的许可文件按 UTF-16 读取。

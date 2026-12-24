@@ -63,7 +63,7 @@ The bundler is [esbuild](https://esbuild.github.io/). It is not a dependency of 
 
 ## What is in it
 
-Four entries and everything they load, the WebGL2 host and the WebGPU host included:
+Five entries and everything they load, the WebGL2 host and the WebGPU host included:
 
 | Entry | Gives |
 | --- | --- |
@@ -71,6 +71,7 @@ Four entries and everything they load, the WebGL2 host and the WebGPU host inclu
 | `@egret/engine` | `Sprite`, `Bitmap`, `Graphics`, textures, `animate`, the Engine |
 | `@egret/engine/kit` | Input by action, saves, random numbers, sound cues, asset bundles |
 | `@egret/engine/web/game` | `createBrowserGame`, for a game that outgrows `play` |
+| `@egret/engine/shader2d` | [Custom shaders](custom-shaders-2d.md) and the `CustomFilter` of Egret 5, since 7.5.0 |
 
 A name is the same thing in the file as in its entry, and the packer refuses two different things under one name. Text, images, audio, tweens and the errors' sentences in English and Chinese are in it because those entries load them.
 

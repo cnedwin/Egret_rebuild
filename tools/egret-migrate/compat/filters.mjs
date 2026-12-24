@@ -27,7 +27,21 @@ function checkStrength(value) {
   return value;
 }
 
-export function createClassicFilters(signal, sharedEffects, HashObject) {
+/**
+ * The shaders of the engine for the classic `egret.CustomFilter`, or nothing in an engine without them. The displays of a
+ * converted game have a `filters` of their own, so the one of the engine is reached beneath it.
+ */
+export function engineShaders(sdk) {
+  if (typeof sdk.CustomFilter !== 'function') return undefined;
+  let at = sdk.Sprite?.prototype,
+    own;
+  while (at && !(own = Object.getOwnPropertyDescriptor(at, 'filters'))) at = Object.getPrototypeOf(at);
+  if (!own?.set) return undefined;
+  return { CustomFilter: sdk.CustomFilter, put: (node, filters) => own.set.call(node, filters) };
+}
+
+/** @param shaders what `engineShaders` gives. */
+export function createClassicFilters(signal, sharedEffects, HashObject, shaders) {
   const byNode = new Map();
   const states = new WeakMap();
 
@@ -214,6 +228,39 @@ export function createClassicFilters(signal, sharedEffects, HashObject) {
     }
   }
 
+  /** The sources go to the engine as they are. It reads `uniforms` in every frame, so changing a number is enough. */
+  class CustomFilter extends HashObject {
+    constructor(vertexSrc, fragmentSrc, uniforms = {}) {
+      super();
+      if (!shaders)
+        throw problem(
+          'LEGACY_SHADER_UNSUPPORTED',
+          'There is no `CustomFilter` here. In a browser the shaders of a game need Egret 7.5.0 or later; the Android player of converted games does not run them.'
+        );
+      states.set(this, {
+        kind: 'shader',
+        uniforms,
+        own: new shaders.CustomFilter(vertexSrc ?? '', fragmentSrc ?? '', uniforms),
+        nodes: new Set()
+      });
+    }
+    get type() {
+      return 'custom';
+    }
+    get uniforms() {
+      return states.get(this).uniforms;
+    }
+    get padding() {
+      return states.get(this).own.padding;
+    }
+    set padding(value) {
+      // The engine takes 256 at most, and Egret 5 took anything.
+      states.get(this).own.padding = Math.min(Math.max(Number(value) || 0, 0), 256);
+    }
+    /** Egret 5 wanted to be told of new numbers where a game ran natively. */
+    onPropertyChange() {}
+  }
+
   function sameGlow(a, b) {
     return (
       Boolean(a) === Boolean(b) &&
@@ -349,6 +396,7 @@ export function createClassicFilters(signal, sharedEffects, HashObject) {
     const row = byNode.get(node);
     if (row) {
       for (const f of row.filters) states.get(f)?.nodes.delete(node);
+      if (row.shaders && !node.isDisposed) shaders.put(node, []);
       byNode.delete(node);
     }
   }
@@ -367,6 +415,7 @@ export function createClassicFilters(signal, sharedEffects, HashObject) {
       BlurFilter,
       GlowFilter,
       DropShadowFilter,
+      CustomFilter,
       BitmapFilterQuality: Object.freeze({ LOW: 1, MEDIUM: 2, HIGH: 3 })
     },
     release,
@@ -377,7 +426,8 @@ export function createClassicFilters(signal, sharedEffects, HashObject) {
     apply(node, filters) {
       const row = byNode.get(node);
       if (filters == null || (Array.isArray(filters) && filters.length === 0)) {
-        if (row) {
+        if (row?.shaders) release(node);
+        else if (row) {
           const current = node.renderEffect;
           const matrixReplaced =
             row.ownedMatrix &&
@@ -396,9 +446,29 @@ export function createClassicFilters(signal, sharedEffects, HashObject) {
           'LEGACY_ANDROID_FILTER_UNSUPPORTED',
           'The GLES3 project format does not encode subtree effect groups.'
         );
-      const list = filters.slice();
-      const original = base(node, row);
-      const record = { filters: list, base: original, applied: row?.applied };
+      const list = filters.slice(),
+        custom = list.filter(one => states.get(one)?.kind === 'shader');
+      if (custom.length) {
+        if (custom.length < list.length)
+          throw problem(
+            'LEGACY_FILTER_CHAIN_UNSUPPORTED',
+            'A CustomFilter and other filters may not share one array. Put the first of them on the object and the rest on a container around it.'
+          );
+        // What another filter left on the object goes away first.
+        const before = base(node, row);
+        if (row && !row.shaders) node.renderEffect = before;
+        release(node);
+        shaders.put(
+          node,
+          custom.map(one => states.get(one).own)
+        );
+        byNode.set(node, { filters: list, shaders: true });
+        for (const one of custom) states.get(one).nodes.add(node);
+        return;
+      }
+      if (row?.shaders) release(node);
+      const original = base(node, row?.shaders ? undefined : row);
+      const record = { filters: list, base: original, applied: row?.shaders ? undefined : row?.applied };
       applyChain(node, record, list, original);
       release(node);
       byNode.set(node, record);

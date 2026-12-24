@@ -29,7 +29,8 @@ export const SINGLE_FILE_ENTRIES = Object.freeze([
   '@egret/engine/play',
   '@egret/engine',
   '@egret/engine/kit',
-  '@egret/engine/web/game'
+  '@egret/engine/web/game',
+  '@egret/engine/shader2d'
 ]);
 /** The entries of the file for a 3D game: those of the other, and World3D with its WebGL2 renderer and `play3d`. */
 export const SINGLE_FILE_ENTRIES_3D = Object.freeze([
@@ -383,14 +384,13 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
   const modules = installedModules(packagesDir);
   resolvePackages(packagesDir);
   const present = entry => fs.existsSync(modules.get(entry) ?? '');
-  for (const entry of SINGLE_FILE_ENTRIES_3D)
-    if (!present(entry)) throw refuse('ENGINE_PACK_ENTRY', entry + ' is not in the engine ' + version);
-  const studio = STUDIO_ENTRIES.filter(present);
   // Older engines do not declare the entries that came later. If a release does declare one, a missing file still makes
   // that release incomplete.
-  const missingEntries = STUDIO_ENTRIES.filter(
-    entry => !present(entry) && (!LATER_ENTRIES.has(entry) || modules.has(entry))
-  );
+  const lacks = entry => !present(entry) && (!LATER_ENTRIES.has(entry) || modules.has(entry));
+  for (const entry of SINGLE_FILE_ENTRIES_3D)
+    if (lacks(entry)) throw refuse('ENGINE_PACK_ENTRY', entry + ' is not in the engine ' + version);
+  const studio = STUDIO_ENTRIES.filter(present);
+  const missingEntries = STUDIO_ENTRIES.filter(lacks);
 
   // The banner names each third-party package the files hold, as the repository's packer names robust-predicates.
   const thirdParty = [...thirdPartyDependencies(packagesDir).keys()].sort().map(name => {
@@ -435,8 +435,13 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
   const report = { version, bundler: 'esbuild ' + esbuild.version, missingEntries, missingExports: {}, files: {} };
   const written = [];
   for (const [base, entries, what, works] of [
-    ['egret2d', [...SINGLE_FILE_ENTRIES, ...studio], 'the 2D engine', 'play'],
-    ['egret3d', [...SINGLE_FILE_ENTRIES_3D, ...studio], 'the 2D and the 3D engine', 'play3d']
+    ['egret2d', [...new Set([...SINGLE_FILE_ENTRIES.filter(present), ...studio])], 'the 2D engine', 'play'],
+    [
+      'egret3d',
+      [...new Set([...SINGLE_FILE_ENTRIES_3D.filter(present), ...studio])],
+      'the 2D and the 3D engine',
+      'play3d'
+    ]
   ]) {
     const namespaces = [];
     for (const entry of entries) namespaces.push([entry, await import(pathToFileURL(modules.get(entry)).href)]);

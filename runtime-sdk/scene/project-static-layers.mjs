@@ -48,6 +48,8 @@ export function encodeLayerBake(frame,id,revision,pageIds,options){
     (command.kind==='barrier'?command.effect!==undefined:
       !['rect','image'].includes(command.kind)||frame.materials?.[command.materialIndex]?.blend!=='normal')))
     throw refusal('bake supports rectangles and images with normal blend, without effects');
+  // A layer is drawn once, so one that was baked without its shader would stay without it.
+  if(frame.shadersReading===true||frame.commands.some(command=>command.shader!==undefined))throw refusal('bake supports no custom shaders');
   const body=encodeProjectFrame(frame,revision,pageIds,options);frameHeader(body,bakeFormats);
   const packet=new Uint8Array(HEADER+body.length),v=view(packet);
   [LAYER_BAKE,packet.length,id,revision,body.length,0].forEach((word,i)=>v.setUint32(i*4,word,true));

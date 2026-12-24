@@ -27,7 +27,7 @@ pub(super) struct Target {
 }
 
 impl Target {
-    unsafe fn create([w, h]: [u32; 2]) -> Option<Self> {
+    pub(super) unsafe fn create([w, h]: [u32; 2]) -> Option<Self> {
         let mut t = Self {
             framebuffer: 0,
             texture: 0,
@@ -61,7 +61,7 @@ impl Target {
         Some(t)
     }
 
-    unsafe fn destroy(&self) {
+    pub(super) unsafe fn destroy(&self) {
         glDeleteFramebuffers(1, &self.framebuffer);
         glDeleteTextures(1, &self.texture);
     }
@@ -219,6 +219,13 @@ impl Effects {
         glClear(COLOR_BUFFER_BIT);
         glEnable(SCISSOR_TEST);
     }
+
+    /// The plane that the draws of a group go to. It may be the last one.
+    pub fn framebuffer(&self, depth: usize) -> u32 { self.targets[depth].framebuffer }
+    /// The plane of a group and the one after it, which a shader over the group is drawn to.
+    pub fn planes(&self, depth: usize) -> (Target, Target) { (self.targets[depth], self.targets[depth + 1]) }
+    /// What a shader made of the plane of a group takes its place.
+    pub fn replace(&mut self, depth: usize) { self.targets.swap(depth, depth + 1); }
 
     pub unsafe fn composite(
         &self,

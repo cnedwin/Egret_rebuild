@@ -145,7 +145,7 @@ void main() {
 
 - The vertex shader may be left out, be the default one in any spelling, or scale and move the texture coordinates. One that moves the corners is refused with `LEGACY_VERTEX`; write that part as `customVertex`.
 - Only `uSampler` has a picture. Uniforms may be `float`, `int`, `bool`, vectors and matrices, but not arrays. A declaration that nothing uses is ignored.
-- Colours are premultiplied, as in Egret 5.
+- Colours are premultiplied, as in Egret 5. Where `vTextureCoord` starts and ends depends on how the object is drawn: [the rules](custom-shaders-2d.md#egret-5-filters).
 - Everything is computed in `highp`. A shader that asked for less gets the warning `LOW_PRECISION`.
 
 ## The same picture everywhere

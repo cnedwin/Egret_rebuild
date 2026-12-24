@@ -630,6 +630,25 @@ test('native Spine tint requires frame8 plus independent tint version, not inher
   }finally{await Promise.all(sessions.map(([session])=>session.close()));}
 });
 
+test('a phone has custom 2D shaders where its renderer has them and its host takes, tells of and gives back programs',async()=>{
+  const open=(offered,name)=>async host=>{offered[name]=host.sharedGameCapabilities.includes('ui.customShader2D');return {width:1,height:1,pages:[],capture(){},close(){}};};
+  const offered={},sessions=[],frames={projectFrameVersion:()=>8,projectTintVersion:()=>2,projectClipVersion:()=>1};
+  const programs={shader2dLanguage:()=>'glsl',shader2d:()=>true,shader2dState:()=>1,shader2dLog:()=>'{}',releaseShader2d(){}};
+  const {shader2dLog,...silent}=programs;
+  for(const [name,given] of Object.entries({whole:{projectShaderVersion:()=>1,...programs},none:{projectShaderVersion:()=>0,...programs},silent:{projectShaderVersion:()=>1,...silent},older:{}})){
+    const a=createAndroidPortableProject({width:1,height:1,openGame:open(offered,'android '+name)},{page(){},releasePage(){},...frames,...given});
+    sessions.push([a,a.start()]);
+  }
+  for(const [name,shaders] of Object.entries({whole:{version:1,register(){},state(){},log(){},release(){}},none:{version:0},older:undefined})){
+    const h=createHarmonySession(open(offered,'harmony '+name),{},undefined,{projectFrameVersion:8,projectTintVersion:2,projectClipVersion:1,shaders});
+    sessions.push([h,h.ready]);
+  }
+  try{
+    await Promise.all(sessions.map(([,ready])=>ready));
+    assert.deepEqual(Object.keys(offered).filter(name=>offered[name]).sort(),['android whole','harmony whole']);
+  }finally{await Promise.all(sessions.map(([session])=>session.close()));}
+});
+
 test('adapter-supplied EGR8 HUD must obey both actual tint and any used clip capability',async()=>{
   const {createSpineTintProbe,LOGICAL}=await import('../scene/project-spine-tint-probe.mjs');
   const {encodeProjectFrame}=await import('../scene/project-frame.mjs');

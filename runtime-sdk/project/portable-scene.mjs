@@ -2,16 +2,21 @@
 import {PROJECT_FRAME_MAGIC, SPINE_TINT_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
 import {CODED_COLOR_MAGIC,encodeCodedColorFrame,codedColorBody,validateCodedColorCapture} from '../scene/coded-color-frame.mjs';
 import {AFFINE_MAGIC} from '../scene/project-clips.mjs';
+import {SHADER_MAGIC} from '../scene/project-shaders.mjs';
 import {createNativeStaticLayers,encodeLayerBake,LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
+import {createPlayerShaders,hasPlayerShaders} from './portable-shaders.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
 import {inspectEtc2Packet} from './world-etc2-packet.mjs';
 import {createTextureResidency,materialColorPages} from './world-texture-residency.mjs';
+import {pressureOf,textureMemoryOf} from './texture-memory.mjs';
 // Wire identifiers only; 2D-only games must not load the World3D engine module.
 const INSTANCE_MAGIC=0x39443345, MIXED_MAGIC=0x41443345, COMPOSABLE_MAGIC=0x42443345;
 
+// A picture of this many pixels is large, and a game gives way so many times for one frame.
+const LARGE_PICTURE = 512*512, ATTEMPTS = 16;
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
 // The contact of a mouse, which a host has beside its fingers or alone.
 const MOUSE = 1;
@@ -39,7 +44,7 @@ function validateGame(game,platform) {
       ['input', 'pause', 'resume', 'currentPages'].some(key => game[key] !== undefined && typeof game[key] !== 'function')) throw Error(`Invalid ${platform} game contract`);
 }
 
-function bindPages(snapshot,platform,compressedEtc2Admitted) {
+function bindPages(snapshot,platform,compressedEtc2Admitted,memory) {
   if (!Array.isArray(snapshot)) throw Error(`Invalid ${platform} atlas set`);
   const bindings = new Map();
   const worldBindings = new Map();
@@ -50,11 +55,11 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
   for (const page of snapshot) {
     if (!page || !Number.isInteger(page.slot) || page.slot < 1 || page.slot > 255 || slots.has(page.slot)
         || !page.source || sources.has(page.source) || !dimension(page.width) || !dimension(page.height)
-        || page.width * page.height * 4 > 16*1024*1024 || typeof page.pixels !== 'function'
+        || page.width * page.height * 4 > memory.page || typeof page.pixels !== 'function'
         || (page.worldColor !== undefined && typeof page.worldColor !== 'boolean')
         || (page.worldData !== undefined && typeof page.worldData !== 'boolean')) throw Error(`Invalid ${platform} atlas page`);
     total += page.width * page.height * 4;
-    if (total > 64*1024*1024) throw Error(`${platform} atlas set exceeds 64 MiB`);
+    if (total > memory.limit) throw Error(`${platform} atlas set exceeds ${memory.limit/1048576} MiB`);
     const worldColor = page.worldColor === true;
     const worldData = page.worldData === true;
     if(page.compression!==undefined && (page.compression!=='etc2-rgba8'||!compressedEtc2Admitted||(!worldColor&&!worldData)))throw Error(`${platform} ETC2 world-only page is not enabled`);
@@ -74,7 +79,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, customShader2D=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
@@ -83,6 +88,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const tintAdmitted=advanced2D===true&&spineTintScreen===true;
   // The frames of tint version 2: they say what an eraser takes out of its effect group.
   const eraseAdmitted=tintAdmitted&&groupErase===true;
+  const shadersAdmitted=tintAdmitted&&customShader2D===true&&hasPlayerShaders(bridge);
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -117,7 +123,10 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const segmentedAdmitted=composableAdmitted&&segmentedGeometry===true;
   const largeInstancesAdmitted=composableAdmitted&&composableLargeInstances===true;
   const tiledLightsAdmitted = composableLightingAdmitted && composableTiledLights === true;
+  // How much of pictures the player keeps on its graphics card: 64 MiB, unless it tells.
+  const memory = textureMemoryOf(bridge);
   const lifetime = new AbortController();
+  const shaders=shadersAdmitted?createPlayerShaders(bridge,lifetime.signal,slot=>atlas.slots.get(slot)?.softened===true):undefined;
   const audioListeners=new Set(),audioTicks=new Set();
   let audioRetiring=false,audioFailure;
   const observeAudio=(listeners,listener)=>{
@@ -136,6 +145,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     assets, signal:lifetime.signal, host:services, platform,
     ...(typeof bridge.languages==='function' && {languages:pageLanguages(bridge.languages())}),
     ...(fitAnisotropy && {worldAdaptiveAnisotropy:true}),
+    ...(memory.managed && {textureMemory:memory}),
     ...(platform==='iOS' && typeof bridge.uploadMaterial==='function' && {worldMaterialCache:true}),
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[
       ...Array.from(sharedGameCapabilities).filter(id=>id!=='world3d.instancing' && id!=='world3d.mixedMaterials' && id!=='world3d.composable' && id!=='world3d.composableLighting' && id!=='world3d.composableShadows' && id!=='world3d.composablePbrMaps' && id!=='world3d.composableParticles' && id!=='world3d.composableReflection' && id!=='world3d.composablePost' && id!=='world3d.composableSamplers' && id!=='world3d.composableAdvancedTransparency' && id!=='world3d.composableGlslHooks' && id!=='world3d.composableMetalHooks' && id!=='world3d.composableMetalPost' && id!=='world3d.composableTiledLights' && id!=='world3d.composableSsao' && id!=='world3d.composableCustomPost' && id!=='world3d.composableLargeInstances' && id!=='world3d.composableHdrInstances' && id!=='world3d.compressedEtc2' && id!=='world3d.composableSceneScale' && id!=='world3d.composableIbl' && id!=='world3d.composableAdvancedShadows' && id!=='world3d.composableUvTransform' && id!=='world3d.composableBillboards' && id!=='world3d.composableLinearFog' && id!=='world3d.composableSkyCube' && id!=='world3d.composableWater' && id!=='world3d.composableThinTransmission' && id!=='world3d.segmentedGeometry' && id!=='ui.alphaMask' && id!=='ui.affineClip' && id!=='ui.spineTintScreen' && id!=='ui.groupErase' && id!=='ui.staticLayers' && id!=='ui.staticLayersWorldHud' && id!=='ui.srgbBlend'),
@@ -143,6 +153,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       ...(clipAdmitted ? ['ui.affineClip'] : []),
       ...(tintAdmitted ? ['ui.spineTintScreen'] : []),
       ...(eraseAdmitted ? ['ui.groupErase'] : []),
+      ...(shadersAdmitted ? ['ui.customShader2D'] : []),
       ...(layersAdmitted ? ['ui.staticLayers'] : []),
       ...(layeredHudAdmitted?['ui.staticLayersWorldHud']:[]),
       ...(codedAdmitted?['ui.srgbBlend']:[]),
@@ -205,6 +216,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         ?bridge.audioLimiter(false,0,0,1,0,0):bridge.audioLimiter(true,settings.threshold,settings.knee,settings.ratio,settings.attack,settings.release))})
     })}),
     ...(layersAdmitted&&{createStaticLayers}),
+    ...(shaders&&{shaders2D:shaders.host}),
     storage: createPlayerStorage(bridge,lifetime.signal,platform),
     surface: {}, close: async () => {},
     setTimeout(callback, delay) {
@@ -212,10 +224,12 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       return () => globalThis.clearTimeout(id);
     }
   });
-  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted});
+  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted,shaders:shaders?.programs});
   const contacts = new Map();
   const resident = new Map();
-  let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false, mouseOver = false;
+  // The page for which the card had no memory in the last exchange, or the device none for its pixels, and what it said.
+  let refusedPage, refusal;
+  let opening, game, closing, layout, atlas=bindPages([],platform,compressedEtc2Admitted,memory), pendingCapture, issuedFrame, pagesDirty = false, paused = false, retiringContacts = false, mouseOver = false;
   // A timing window belongs to this foreground native session. The controller itself
   // stays in the optional World3D adapter, outside every 2D-only dependency graph.
   let worldTiming;
@@ -348,13 +362,13 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     };
     layerPlanner=createNativeStaticLayers({signal:lifetime.signal,
       prepareBake(frame,id,revision){
-        const snapshot=captureLayerPages(),bound=bindPages(snapshot,platform,compressedEtc2Admitted);
+        const snapshot=captureLayerPages(),bound=bindPages(snapshot,platform,compressedEtc2Admitted,memory);
         const packet=encodeLayerBake(frame,id,revision,bound.bindings,{alphaMask:maskAdmitted,affineClip:clipAdmitted});
         const sources=recordSources(frame,id,revision,bound);
         preparedLayerSources={source:sources,snapshot,id,revision};return packet;
       },submitBake:submit,releaseNative:release,retireSource:id=>layerSources.delete(id),
       restoreBake(_packet,ctx){
-        const source=layerSources.get(ctx.id),snapshot=captureLayerPages(),bound=bindPages(snapshot,platform,compressedEtc2Admitted);
+        const source=layerSources.get(ctx.id),snapshot=captureLayerPages(),bound=bindPages(snapshot,platform,compressedEtc2Admitted,memory);
         if(!source||source.revision!==ctx.revision||source.references.some(ref=>{
           const owner=bound.slots.get(ref.slot);return !owner||sourceIdentity(owner.source)!==ref.source||owner.width!==ref.width||owner.height!==ref.height;
         }))throw Error(platform+' static layer source no longer belongs to the original page owner');
@@ -580,6 +594,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(kind===AFFINE_MAGIC&&(magic!==COMPOSABLE_MAGIC||!clipAdmitted))throw Error(platform+' affine HUD packet requires the negotiated project clip profile');
         if(kind===SPINE_TINT_MAGIC&&(magic!==COMPOSABLE_MAGIC||!tintAdmitted||packet.byteLength-stageAt<32||
            (hudView.getUint32(stageAt+24,true)!==0&&!clipAdmitted)))throw Error(platform+' Spine tint HUD packet requires the negotiated project tint/clip profile');
+        if(kind===SHADER_MAGIC&&(magic!==COMPOSABLE_MAGIC||!shadersAdmitted))throw Error(platform+' custom shader HUD packet requires the negotiated shader profile');
       }
     }
     if (magic===COMPOSABLE_MAGIC) {
@@ -732,7 +747,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(created.world3D&&layerPlanner&&(!layeredHudAdmitted||created.world3D.composableLayeredHud!==true))throw Error(platform+' retained layers require standalone or composable layered HUD');
         if(layerPlanner&&nativeLayerEpoch===undefined)await layerPlanner.whenReady();
         layout = {width:created.width,height:created.height};
-        atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform,compressedEtc2Admitted);
+        atlas = bindPages(created.currentPages ? created.currentPages() : created.pages,platform,compressedEtc2Admitted,memory);
         pagesDirty = Boolean(created.currentPages||layerPlanner);
         if (paused && !closing) created.pause?.();
       } catch (error) { await created?.close?.(); throw error; }
@@ -742,17 +757,33 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
     return opening;
   }
   function syncPages(snapshot,freshDevice) {
-    const next = snapshot === atlas.snapshot ? atlas : bindPages(snapshot,platform,compressedEtc2Admitted);
+    const next = snapshot === atlas.snapshot ? atlas : bindPages(snapshot,platform,compressedEtc2Admitted,memory);
     if (!freshDevice && next === atlas && !pagesDirty) return true;
     const uploads = [];
-    for (const page of next.slots.values()) {
-      if (!freshDevice && resident.get(page.slot) === page) continue;
-      const data = page.pixels();
+    // The pixels of a page as the bridge takes them. Those of a large picture are asked for when its turn comes, so that
+    // no two of them are here at once where the player says how much it keeps.
+    function pixelsOf(page) {
+      let data;
+      try { data = page.pixels(); }
+      catch (error) {
+        // A picture that was given up is decoded again here, for which a device may be too short of memory.
+        if (!memory.managed || lifetime.signal.aborted) throw error;
+        pagesDirty = true;
+        refusedPage = page;
+        refusal = error;
+        return undefined;
+      }
       if(page.compression==='etc2-rgba8'){
         const info=inspectEtc2Packet(data),roles=Number(page.worldColor===true)|Number(page.worldData===true)<<1;
         if(info.width!==page.width||info.height!==page.height||info.roles!==roles)throw Error(`Invalid ${platform} ETC2 page identity`);
       } else if (!(data instanceof Uint8Array) || data.byteLength !== page.width*page.height*4) throw Error(`Invalid ${platform} atlas pixels`);
-      uploads.push([page,bridgeBuffer(data)]);
+      return bridgeBuffer(data);
+    }
+    for (const page of next.slots.values()) {
+      if (!freshDevice && resident.get(page.slot) === page) continue;
+      const isLater = memory.managed && page.width*page.height>=LARGE_PICTURE, data = isLater ? undefined : pixelsOf(page);
+      if (!isLater && data === undefined) return false;
+      uploads.push([page,data]);
     }
     // Validate every candidate before changing ownership. Record each accepted
     // operation so a transient refusal can retry without releasing a slot twice.
@@ -770,15 +801,21 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       resident.delete(slot);
       textureResidency?.remove(slot);
     }
-    for (const [page,data] of uploads) {
+    for (const [page,ready] of uploads) {
+      const data = ready ?? pixelsOf(page);
+      if (data === undefined) return false;
       let materialCharge;
       if(page.compression==='etc2-rgba8') {if(!bridge.uploadEtc2(page.slot,data))return false;}
       else if (platform==='iOS' && typeof bridge.uploadMaterial==='function' && materialColorPages.has(page)) {
         materialCharge=bridge.uploadMaterial(page.slot,page.width,page.height,data);
         if (!Number.isSafeInteger(materialCharge)||materialCharge<=0||materialCharge>64*1024*1024) return false;
       }
-      else if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) return false;
+      else if (!bridge.upload(page.slot,page.width,page.height,data,page.worldColor === true,page.worldData === true)) {
+        refusedPage = page;
+        return false;
+      }
       resident.set(page.slot,page);
+      page.uploaded?.();
       textureResidency?.publish(page,materialCharge);
     }
     atlas = next;
@@ -788,7 +825,27 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   function publish(freshDevice=true) {
     if (!game || closing) throw new Error(`${platform} scene unavailable`);
     // The host calls this after installing a fresh device with an empty page table.
-    return syncPages(game.currentPages ? game.currentPages() : atlas.snapshot,freshDevice);
+    if (freshDevice) {
+      resident.clear();
+      textureResidency?.clear();
+      game.pagesLost?.();
+    }
+    return sharePages(() => game.currentPages ? game.currentPages() : atlas.snapshot,freshDevice);
+  }
+  /**
+   * Gives the player the pages that `current` tells. Where its card has no memory for one, the game is asked to do with
+   * less, and `retry` hears of it. The pages are told anew then, a few times at most.
+   */
+  function sharePages(current,freshDevice,retry) {
+    for (let attempt = 0;; attempt++) {
+      refusedPage = refusal = undefined;
+      if (syncPages(current(),freshDevice && attempt === 0)) return true;
+      if (attempt >= ATTEMPTS || refusedPage === undefined || game.pageRefused?.(refusedPage) !== true) {
+        if (refusal !== undefined) throw refusal;
+        return false;
+      }
+      retry?.();
+    }
   }
   function confirmFrame(index) {
     if(!game||closing)return false;
@@ -844,6 +901,21 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       paused = false;
       notifyAudio('running');
     },
+    /** The system is short of memory, as the host heard from it: `level` is `moderate` or `critical`. */
+    memoryPressure(level) {
+      if (game && !closing) game.memoryPressure?.(pressureOf(level));
+    },
+    /**
+     * A host whose graphics thread takes the pages later had no memory for the one in `slot`. True where the next frame
+     * does with less, and false where the player cannot go on.
+     */
+    textureRefused(slot) {
+      const page = resident.get(slot);
+      if (!game || closing || page === undefined || game.pageRefused?.(page) !== true) return false;
+      return true;
+    },
+    /** What the game has of pictures, and how much of them is on the graphics card. Nothing with a player from before. */
+    textureMemory: () => closing ? undefined : game?.textureMemory?.(),
     frame(index, epoch, previousFrameId, elapsedMs) {
       if (!game || paused || closing) throw new Error(`${platform} scene unavailable`);
       if(layerPlanner&&nativeLayerEpoch!==undefined&&epoch!==nativeLayerEpoch)throw Error(platform+' static layer epoch has not been restored');
@@ -855,7 +927,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       // A retained rejected capture must not replay audio work for that same tick.
       if(pendingCapture?.index!==index) for(const listener of [...audioTicks]) listener();
       const started=worldTiming && pendingCapture?.index!==index ? readCostClock():undefined;
-      const captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
+      let captured = pendingCapture?.index === index ? pendingCapture.frame : game.capture(index);
       const afterCapture=started===undefined?undefined:readCostClock();
       // A game may expose a different world as it enters a new scene.
       const world = game.world3D;
@@ -863,7 +935,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       if (captured.width !== layout.width || captured.height !== layout.height) throw Error(`${platform} frame and stage dimensions differ`);
       if (game.currentPages) {
         try {
-          if (!syncPages(game.currentPages(),false)) throw Error(`${platform} atlas publication refused`);
+          if (!sharePages(() => game.currentPages(),false,() => { captured = game.capture(index); }))
+            throw Error(`${platform} atlas publication refused`);
         } catch (error) {
           // Polling the table, validating pixels and native upload may all
           // fail after capture has already advanced the simulation.
@@ -877,6 +950,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(!codedAdmitted||layerPlanner||(world&&world.composableSrgbHud!==true))throw Error(platform+' sRGB-coded UI unavailable');
         validateCodedColorCapture(captured);
       }else if(world?.composableSrgbHud===true)throw Error(platform+' coded HUD requires explicit sRGB UI');
+      // Neither a frame of codes nor one with layers that were baked has room for them.
+      shaders?.begin(coded||layerPlanner!==undefined);
       let bytes = encoder.encode(captured,index,atlas.bindings);
       const transparent = world !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
@@ -885,7 +960,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic) &&
         (magic!==AFFINE_MAGIC || clipAdmitted && (!transparent || world.composableWorld3D===true)) &&
         (magic!==SPINE_TINT_MAGIC || tintAdmitted && bytes.byteLength>=32 &&
-          (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(24,true)===0||clipAdmitted) && (!transparent||world.composableWorld3D===true)));
+          (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(24,true)===0||clipAdmitted) && (!transparent||world.composableWorld3D===true)) &&
+        (magic!==SHADER_MAGIC || shadersAdmitted && (!transparent||world.composableWorld3D===true)));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if(coded)bytes=encodeCodedColorFrame(bytes,expectedAlpha);
@@ -957,7 +1033,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
           if (failures.length) throw new AggregateError(failures,`${platform} scene retirement failed`);
           return result;
         } finally {
-          encoder.clear(); resident.clear();audioListeners.clear();audioTicks.clear();layerSources.clear();preparedLayerSources=undefined;
+          shaders?.clear();encoder.clear(); resident.clear();audioListeners.clear();audioTicks.clear();layerSources.clear();preparedLayerSources=undefined;
           textureResidency?.clear();
           layout = atlas = pendingCapture = game = undefined;
         }

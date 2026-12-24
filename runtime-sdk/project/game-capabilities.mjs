@@ -77,12 +77,13 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     mixedMaterialsVersion:1,
     composableVersion:20,waterRequiresPost:target==='ios',thinTransmissionRequiresPost:target==='ios',
     composableGlslHooksVersion:android||harmony?1:0,composableMetalHooksVersion:target==='ios'?1:0,composableMetalPostVersion:target==='ios'?1:0,
-    projectMaskVersion:1,projectFrameVersion:8,projectClipVersion:1,projectTintVersion:2,projectLayerVersion:2,projectSrgbBlendVersion:1,
+    projectMaskVersion:1,projectFrameVersion:9,projectClipVersion:1,projectTintVersion:2,projectShaderVersion:1,projectLayerVersion:2,projectSrgbBlendVersion:1,
     compressedEtc2Version:1,compressedEtc2DeviceConditional:target==='ios',
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
   const available = [...shared];
   available.push('host.keepAwake','host.textEditor','host.textEditorValue',...(android||harmony?['host.textEditorPassword']:[]));
+  available.push('ui.customShader2D');
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');
@@ -115,7 +116,8 @@ function isBrowserOnly(specifier, resolved) {
   return /^@egret\/engine\/(?:play$|web(?:gpu|gl2)?(?:\/|$))/.test(specifier) ||
     /^@egret\/(?:2d|3d)$/.test(specifier) ||
     /^@egret\/android-play3d-session$/.test(specifier) ||
-    /(?:^|\/)packages\/engine\/dist\/web\//.test(resolved);
+    // Custom shaders are of the page's part of the engine and touch no page: a player builds them.
+    /(?:^|\/)packages\/engine\/dist\/web\/(?!shader2d(?:\.js$|\/))/.test(resolved);
 }
 
 /**

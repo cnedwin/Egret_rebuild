@@ -31,8 +31,8 @@ export { Path2D };
 
 const failure = (name, message) => Object.assign(new Error(message), { name });
 function dimensions(w, h) {
-  if (![w, h].every(n => Number.isInteger(n) && n >= 0 && n <= 4096) || w * h > 4194304)
-    throw new RangeError('Wing surface exceeds 4 megapixels or 4096 per side');
+  if (![w, h].every(n => Number.isInteger(n) && n >= 0 && n <= 4096))
+    throw new RangeError('Wing surface exceeds 4096 pixels per side');
 }
 const isEmpty = ([left, top, right, bottom]) => left >= right || top >= bottom;
 const meet = ([a, b, c, d], [e, f, g, h]) => [Math.max(a, e), Math.max(b, f), Math.min(c, g), Math.min(d, h)];

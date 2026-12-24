@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+// The page side of the texture pressure comparison: makes one scene with createBrowserGame, runs a fixed number of
+// steps on the game's own loop, times and counts every frame, and hands over the pixels of fixed steps.
+// measure.mjs opens it with ?scene=, ?backend= and calls window.__pressure.
+import * as engine from '@egret/engine';
+import { createBrowserGame } from '@egret/engine/web/game';
+import { sceneOf } from './catalog.mjs';
+import { countCanvas, countGpu } from './counters.mjs';
+import { MAKERS } from './scenes.mjs';
+import { writableOf } from './writable.mjs';
+
+const query = new URLSearchParams(location.search),
+  scene = sceneOf(query.get('scene')),
+  backend = query.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
+  canvas = document.querySelector('#scene');
+const say = text => void (document.querySelector('#say').textContent = text);
+const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const codeOf = error => ({
+  code: String(error?.code ?? error?.name ?? 'Error'),
+  cause: error?.cause?.code === undefined ? undefined : String(error.cause.code),
+  message: String(error?.message ?? error).slice(0, 300)
+});
+const urlOf = name => new URL('/assets/' + (name.includes('.') ? name : name + '.png'), location.href).href;
+
+let game, counter, made, failure;
+/** What the loop does on each turn; the parts below take turns in setting it. */
+let onUpdate = () => {},
+  onAfter = () => {},
+  onTiming = () => {};
+const warnings = new Map(),
+  contextChanges = [],
+  visibility = [];
+document.addEventListener('visibilitychange', () => visibility.push([document.visibilityState, performance.now()]));
+
+/** The time between two frames of this display, from frames in which the page does nothing. */
+async function displayInterval() {
+  const times = [];
+  for (let index = 0; index < 31; index++) times.push(await new Promise(requestAnimationFrame));
+  const gaps = times
+    .slice(1)
+    .map((time, index) => time - times[index])
+    .sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+/** The canvas as it is at the end of this turn, before the browser shows it. */
+const copy = Object.assign(document.createElement('canvas'), { width: scene?.width, height: scene?.height }),
+  copied = copy.getContext('2d', { willReadFrequently: true });
+function grab(name) {
+  copied.clearRect(0, 0, copy.width, copy.height);
+  copied.drawImage(canvas, 0, 0);
+  const { data } = copied.getImageData(0, 0, copy.width, copy.height);
+  return fetch('/shot?name=' + encodeURIComponent(name) + '&width=' + copy.width + '&height=' + copy.height, {
+    method: 'POST',
+    body: data
+  });
+}
+/**
+ * Waits for the turn on which something is drawn for the `times`th time, and copies the canvas on it when `name` is
+ * given: `true` then, `false` when the time ran out or the game stopped.
+ */
+async function drawnFrame({ times = 1, limit = 8000, name } = {}) {
+  let sent;
+  const seen = await new Promise(resolve => {
+    const ends = performance.now() + limit;
+    let left = times;
+    const end = value => {
+      clearInterval(timer);
+      onAfter = () => {};
+      resolve(value);
+    };
+    const timer = setInterval(() => {
+      if (failure !== undefined || performance.now() >= ends) end(false);
+    }, 50);
+    onAfter = () => {
+      if (counter.tally.drawsSoFar() === 0 || --left > 0) return;
+      if (name !== undefined) sent = grab(name);
+      end(true);
+    };
+  });
+  await sent;
+  return seen;
+}
+
+/** Makes the game and the scene, and draws its first frame. */
+async function load() {
+  const refresh = await displayInterval();
+  canvas.width = scene.width;
+  canvas.height = scene.height;
+  canvas.style.width = scene.width + 'px';
+  canvas.style.height = scene.height + 'px';
+  counter = backend === 'webgpu' ? countGpu(navigator.gpu) : countCanvas(canvas);
+  const began = performance.now();
+  game = await createBrowserGame({
+    canvas,
+    width: scene.width,
+    height: scene.height,
+    backend,
+    pixelRatio: 1,
+    clearColor: 0x101820,
+    autoStart: false,
+    pointer: false,
+    keyboard: false,
+    measureSharedFrames: true,
+    ktx2: { transcoderUrl: '/basis/basis_transcoder.js', wasmUrl: '/basis/basis_transcoder.wasm' },
+    update: () => onUpdate(),
+    afterFrame: () => onAfter(),
+    // The counts of one turn are taken at its end, so that each turn starts from nothing.
+    onFrameTiming: sample => onTiming(sample, counter.tally.take()),
+    onWarning: ({ code }) => warnings.set(code, (warnings.get(code) ?? 0) + 1),
+    onError: error => void (failure ??= codeOf(error))
+  });
+  game.onContextChange(change => contextChanges.push([change, performance.now()]));
+  const opened = performance.now();
+  try {
+    const leases = [];
+    // At most this many are asked for at once: the engine lets 256 pictures wait and refuses more.
+    for (let index = 0; index < scene.pictures.length; index += 128)
+      leases.push(
+        ...(await Promise.all(scene.pictures.slice(index, index + 128).map(name => game.loadTexture(urlOf(name)))))
+      );
+    made = await MAKERS[scene.name]({
+      game,
+      stage: game.stage,
+      leases,
+      load: name => game.loadTexture(urlOf(name)),
+      pixelsOf: async name => new Uint8Array(await (await fetch('/pixels/' + name)).arrayBuffer()),
+      writable: writableOf
+    });
+    made.pose(0);
+    await made.settled?.();
+    made.pose(0);
+  } catch (error) {
+    return { refresh, openMs: opened - began, refused: codeOf(error) };
+  }
+  const loaded = performance.now();
+  let first;
+  onTiming = (sample, counts) => {
+    if (counts.draws > 0) first ??= { cpuMs: sample.callbackEndMs - sample.callbackStartMs, ...counts };
+  };
+  counter.tally.take();
+  game.loop.start();
+  const drawn = await drawnFrame({ limit: 3000 });
+  const shown = performance.now();
+  if (drawn) await game.host.whenIdle();
+  const idle = performance.now();
+  // The picture the page shows first, to compare with the same step once everything has had its time.
+  if (drawn) await drawnFrame({ name: 'first' });
+  onTiming = () => {};
+  return {
+    refresh,
+    renderer: counter.describe(),
+    openMs: opened - began,
+    loadMs: loaded - opened,
+    firstFrameMs: drawn ? shown - loaded : undefined,
+    firstFrameIdleMs: drawn ? idle - loaded : undefined,
+    firstFrameCpuMs: first?.cpuMs,
+    firstFrameUploadBytes: first?.writtenBytes,
+    startMs: drawn ? idle - began : undefined,
+    drawn,
+    usage: game.getFrameUsage(),
+    failure
+  };
+}
+
+/** Runs `steps` steps, one on each turn of the loop, and gives one row for each turn. */
+async function run(steps) {
+  const rows = [];
+  let step = 0,
+    done;
+  const finished = new Promise(resolve => (done = resolve));
+  counter.tally.restartPeak();
+  onUpdate = () => {
+    if (step < steps) made.pose(step++);
+  };
+  onTiming = (sample, counts) => {
+    const usage = game.getFrameUsage();
+    rows.push({
+      at: sample.rafTimestampMs,
+      cpu: sample.callbackEndMs - sample.callbackStartMs,
+      render: sample.renderMs,
+      outcome: sample.outcome,
+      batches: sample.preparation?.batches,
+      pages: usage.pages,
+      ...counts
+    });
+    if (step >= steps || sample.outcome === 'failed') done();
+  };
+  const began = performance.now(),
+    limit = setTimeout(() => done('timeout'), steps * 60 + 30000),
+    // A game that stopped before this has no turns to wait for.
+    end = failure === undefined ? await finished : undefined;
+  clearTimeout(limit);
+  onUpdate = onTiming = () => {};
+  return {
+    steps: step,
+    asked: steps,
+    timeout: end === 'timeout',
+    seconds: (performance.now() - began) / 1000,
+    rows,
+    textures: counter.tally.textures(),
+    scene: made.counts?.(),
+    failure
+  };
+}
+
+/** The canvas at fixed steps, each once its pictures have come and some frames have been drawn. */
+async function shots(steps = scene.shots, prefix = 'step') {
+  const seen = {};
+  for (const step of steps) {
+    made.pose(step);
+    try {
+      await made.settled?.();
+      made.pose(step);
+      await made.settled?.();
+    } catch (error) {
+      seen[step] = codeOf(error);
+      continue;
+    }
+    // A few frames and a moment more, for an engine that brings pictures in over several frames.
+    await drawnFrame({ times: 4, limit: 2000 });
+    await pause(100);
+    seen[step] = await drawnFrame({ name: prefix + '-' + step, limit: 2000 });
+  }
+  return { seen, failure };
+}
+
+/** Takes the device away, gives it back, and measures until something is drawn again. */
+async function lose() {
+  const native = counter.device(),
+    began = performance.now();
+  let uploadBytes = 0;
+  onTiming = (_sample, counts) => void (uploadBytes += counts.writtenBytes);
+  if (native.context !== undefined) {
+    const extension = native.context.getExtension('WEBGL_lose_context');
+    extension.loseContext();
+    await pause(200);
+    extension.restoreContext();
+  } else {
+    native.device.destroy();
+    await native.device.lost;
+    await pause(50);
+  }
+  const restored = () => contextChanges.find(([change, at]) => change === 'restored' && at > began)?.[1];
+  while (restored() === undefined && failure === undefined && performance.now() - began < 10000) await pause(10);
+  const drawn = await drawnFrame({ times: 2 });
+  onTiming = () => {};
+  return {
+    drawn: drawn && restored() !== undefined,
+    ms: (restored() ?? NaN) - began,
+    uploadBytes,
+    changes: contextChanges.map(([change, at]) => [change, Math.round(at - began)]),
+    failure
+  };
+}
+
+window.__pressure = {
+  check: async () => (await import('./count-check.mjs')).check(backend),
+  load,
+  run,
+  shots,
+  lose,
+  hidden: () => ({ visibility, state: document.visibilityState, loop: game.loop.state, failure }),
+  status: () => ({
+    warnings: Object.fromEntries(warnings),
+    usage: game?.getFrameUsage(),
+    loop: game?.loop.state,
+    loopCounts: game && (({ steps, frames, skipped }) => ({ steps, frames, skipped }))(game.loop.snapshot()),
+    textures: counter?.tally.textures(),
+    totals: counter?.tally.totals(),
+    engine: Object.keys(engine).length,
+    failure
+  }),
+  dispose: () => game?.dispose()
+};
+say(scene === undefined ? 'No such scene.' : scene.zh + ' / ' + scene.en);
+document.documentElement.dataset.ready = 'yes';

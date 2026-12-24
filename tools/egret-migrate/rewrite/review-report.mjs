@@ -370,6 +370,56 @@ function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = 
   ];
 }
 
+/** What became of a shader: its verdict, the graphics card, and every reason for not calling it the same. */
+export function shaderLines({
+  status,
+  moments = [],
+  renderer = {},
+  software,
+  use,
+  still,
+  reasons,
+  errors = [],
+  purpose,
+  file
+}) {
+  const cards = [...new Set([renderer.old, renderer.new].filter(Boolean))].join(' / '),
+    count = moments.length;
+  return [
+    ...(count
+      ? [
+          [
+            `${count} ${count === 1 ? 'moment' : 'moments'} with the same numbers on both sides; the dots that differ: ${moments.map(one => `${one.share} %`).join(', ')}.`,
+            `两边用同样的参数画了 ${count} 个时刻；不同的像素：${moments.map(one => `${one.share}%`).join('、')}。`
+          ]
+        ]
+      : []),
+    ...(cards
+      ? [
+          [
+            `Drawn by ${cards}${software ? ', which is software and says nothing of the devices of players' : ''}.`,
+            `显卡：${cards}${software ? '（软件渲染，不能当作真机结论）' : ''}。`
+          ]
+        ]
+      : []),
+    ...reasons
+      .filter(one => one.code !== 'SHADER_SOFTWARE_RENDERER')
+      .map(one => [`${one.code}: ${one.en}`, `${one.code}：${one.zh}`]),
+    ...(still ? [['Nothing in the original ever moves it.', '原作里它的参数从来不变。']] : []),
+    ...(use?.status === 'unseen'
+      ? [
+          [
+            'Nothing was played to where the game wears it, so only the shader by itself was compared.',
+            '没有步骤走到用它的地方，所以只单独对照了着色器本身。'
+          ]
+        ]
+      : []),
+    ...errors.map(one => [one]),
+    ...(purpose ? [[`On purpose: ${purpose}`, `有意不同：${purpose}`]] : []),
+    ...(status === 'same' || status === 'close' || !file ? [] : [[`Its file: ${file}`, `文件：${file}`]])
+  ];
+}
+
 export function reviewText(result) {
   const { screens, sounds, ledger } = result,
     lines = [...heads(result), ledgerHead(ledger)].map(([en]) => en);
@@ -377,6 +427,7 @@ export function reviewText(result) {
     if (rows.length) lines.push('', `# ${title}`, ...rows.map(([en]) => `- ${en}`));
   };
   section('Sounds', sounds.notes.map(heard));
+  for (const one of result.shaders ?? []) section(`Shader ${one.name}: ${WORDS[one.status][0]}`, shaderLines(one));
   for (const one of [...screens.list].sort((a, b) => rank[a.status] - rank[b.status])) {
     if (one.status === 'same') continue;
     lines.push(
@@ -434,6 +485,26 @@ export function reviewPage(result) {
     const notes = screenNotes(one);
     return `<section class="${one.status}"><h2>${escape(one.name)} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${folded([`${notes.length} notes`, `${notes.length} 条说明`], notes, one.status === 'different')}</section>`;
   };
+  const shaderRow = one => {
+    const { old = [], new: next = [] } = one.pictures ?? {},
+      shown = [
+        ...old.map((file, i) => [
+          file,
+          i ? [`Original, moment ${i}`, `原版，第 ${i} 个时刻`] : ['Original without it', '原版，不加着色器']
+        ]),
+        ...next.map((file, i) => [
+          file,
+          i
+            ? [`Written anew, moment ${i}`, `重写版，第 ${i} 个时刻`]
+            : ['Written anew without it', '重写版，不加着色器']
+        ])
+      ].map(
+        ([file, title]) =>
+          `<figure><a href="${encodeURI(file)}"><img loading="lazy" src="${encodeURI(file)}" alt=""></a><figcaption>${both(title)}</figcaption></figure>`
+      );
+    const kind = one.status === 'not compared' ? 'different' : one.status;
+    return `<section class="${kind}"><h2>${both([`Shader ${one.name}`, `着色器 ${one.name}`])} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${list(shaderLines(one))}</section>`;
+  };
   const [first, ...rest] = heads(result);
   return `<!DOCTYPE html>
 <html lang="en">
@@ -465,6 +536,7 @@ ${folded(
   (ledger.idle ?? []).map(one => [one])
 )}</section>
 ${status === 'not compared' ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}
+${(result.shaders ?? []).map(shaderRow).join('\n')}
 ${[...screens.list]
   .sort((one, other) => rank[one.status] - rank[other.status])
   .map(row)
@@ -481,6 +553,7 @@ export function reviewSummary({
   errors,
   failures,
   states,
+  shaders = [],
   status,
   view,
   stale,
@@ -497,6 +570,13 @@ export function reviewSummary({
       look: list.filter(one => one.status === 'different' || one.status === 'missing').map(one => one.name)
     },
     sounds: { status: sounds.status, notes: sounds.notes.map(note => heard(note)[0]) },
+    ...(shaders.length && {
+      shaders: shaders.map(({ name, status, renderer, software, reasons }) => ({
+        ...{ name, status, renderer },
+        ...(software && { software }),
+        ...(reasons.length && { why: reasons.map(one => `${one.code}: ${one.en}`) })
+      }))
+    }),
     states: states.filter(one => one.status !== 'same').map(one => one.name),
     failures,
     errors: errors.new,

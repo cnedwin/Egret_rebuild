@@ -145,8 +145,13 @@ fn s2dParent() -> vec2f { return s2dWindow.rows[5].xy - s2dGroup.values[6].zw; }
 fn s2d_tint() -> vec4f { return vec4f(1.0); }
 fn s2dOutside(uv: vec2f) -> bool { return any(uv < vec2f()) || any(uv > vec2f(1.0)); }
 fn s2d_source(uv: vec2f) -> vec4f {
-    if (s2dOutside(uv)) { return vec4f(); }
-    return s2dHeld(s2dPart(s2dSource, s2dLinear, s2dMoved(6u, uv) - s2dWindow.rows[5].xy));
+${
+  // Past the edge of the picture, a source written for Egret 5 reads its last texels.
+  shader.appliesTint
+    ? '    let edge = min(0.5 * s2dPixel, vec2f(0.5)); let at = clamp(uv, edge, 1.0 - edge);'
+    : '    if (s2dOutside(uv)) { return vec4f(); }\n    let at = uv;'
+}
+    return s2dHeld(s2dPart(s2dSource, s2dLinear, s2dMoved(6u, at) - s2dWindow.rows[5].xy));
 }
 @fragment fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
     s2dRow = 3u; s2dBase = ${SHARED_FILTER_PARAMETERS_2D}u;
@@ -205,8 +210,7 @@ fn s2d_tint() -> vec4f {
 ${
   kind === 'solid'
     ? `fn s2d_source(uv: vec2f) -> vec4f {
-    if (any(uv < vec2f()) || any(uv > vec2f(1.0))) { return vec4f(); }
-    return ${given('vec4f(1.0)')};
+${shader.appliesTint ? '' : '    if (any(uv < vec2f()) || any(uv > vec2f(1.0))) { return vec4f(); }\n'}    return ${given('vec4f(1.0)')};
 }
 `
     : `fn s2dTexel(uv: vec2f) -> vec4f {
@@ -215,10 +219,14 @@ ${
     return sampled(input);
 }
 fn s2d_source(uv: vec2f) -> vec4f {
-    // A picture that repeats goes on past its edge.
-    let held = draw.samplerPolicy.xy == vec2u();
+${
+  // Past an edge, a source written for Egret 5 reads the last texels. A picture that repeats has none.
+  shader.appliesTint
+    ? ''
+    : `    let held = draw.samplerPolicy.xy == vec2u();
     if (any(held & (uv < vec2f())) || any(held & (uv > vec2f(1.0)))) { return vec4f(); }
-    return ${given('s2dTexel(uv)')};
+`
+}    return ${given('s2dTexel(uv)')};
 }
 `
 }@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {

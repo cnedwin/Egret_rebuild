@@ -26,7 +26,8 @@ export interface ShaderMessage2D {
   readonly severity: 'error' | 'warning';
   /** A code of the shader language, or `DRIVER` for the words of a graphics driver. */
   readonly code: string;
-  readonly part: 'fragment' | 'vertex';
+  /** The function it is about. Absent where a graphics driver refused both together and does not say which. */
+  readonly part?: 'fragment' | 'vertex';
   readonly line: number;
   readonly column: number;
   readonly length: number;
@@ -307,8 +308,8 @@ export class ShaderSource {
   }
   /** A driver refused a program: the words of the driver at the line of the author. */
   public refused(program: Program, finding: SharedShaderFinding2D): void {
-    const part = finding.part ?? 'fragment',
-      lines = program.text(finding.target, part)?.lines ?? [];
+    const { part } = finding,
+      lines = program.text(finding.target, part ?? 'fragment')?.lines ?? [];
     let line = 0;
     for (let i = Math.min(finding.line ?? 0, lines.length) - 1; i >= 0 && line === 0; i--) line = lines[i]!;
     const messages = Object.freeze([driverMessage(part, line, finding.log)]);
@@ -389,8 +390,17 @@ export class ShaderSource {
   }
 }
 
-function driverMessage(part: 'fragment' | 'vertex', line: number, text: string): ShaderMessage2D {
-  return Object.freeze({ severity: 'error', code: 'DRIVER', part, line, column: 0, length: 0, text, fix: '' });
+function driverMessage(part: 'fragment' | 'vertex' | undefined, line: number, text: string): ShaderMessage2D {
+  return Object.freeze({
+    severity: 'error',
+    code: 'DRIVER',
+    ...(part && { part }),
+    line,
+    column: 0,
+    length: 0,
+    text,
+    fix: ''
+  });
 }
 /** The findings in the language of `setErrorLanguage`; their sentences are loaded with the first finding. */
 async function describe(findings: readonly ShaderDiagnostic2D[]): Promise<readonly ShaderMessage2D[]> {
@@ -407,7 +417,9 @@ async function describe(findings: readonly ShaderDiagnostic2D[]): Promise<readon
 function failure(name: string, messages: readonly ShaderMessage2D[]): EgretError {
   const first = messages.find(one => one.severity === 'error') ?? messages[0];
   const text =
-    first === undefined ? '' : `${first.part}:${first.line}:${first.column}: ${first.text} ${first.fix}`.trim();
+    first === undefined
+      ? ''
+      : `${first.part ?? 'shader'}:${first.line}:${first.column}: ${first.text} ${first.fix}`.trim();
   return new EgretError('SHADER2D_COMPILE_FAILED', { cause: new SyntaxError(`${name} ${text}`) });
 }
 

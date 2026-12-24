@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Compare two builds of the engine under the same texture load",
+    "body": "`examples/texture-pressure` runs seventeen scenes, from sixteen 2048² atlases to a lost device, on one or two builds of the engine, on WebGL2 and WebGPU. It writes frame times, stutters, draws, batches, uploads, texture memory, load times and memory side by side, and compares the pictures of fixed steps. Every picture is painted from a fixed seed, and a scene an engine refuses is reported as refused. One command runs it; its README gives it."
+  },
+  "zh": {
+    "title": "用同样的纹理负载对比两个版本的引擎",
+    "body": "`examples/texture-pressure` 有十七个场景，从十六张 2048² 图集到丢失显卡设备，可以在一个或两个版本的引擎上各跑一遍，WebGL2 和 WebGPU 都支持。它把帧时间、卡顿、Draw Call、批次、上传量、纹理占用、加载时间和内存左右对照，并比较固定几步的画面。图片都按固定种子现画，引擎拒绝的场景照实写拒绝。一条命令就能跑，写在它的 README 里。"
+  }
+}

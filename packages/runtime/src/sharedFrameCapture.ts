@@ -265,6 +265,36 @@ function regionFillMaterial(base: SharedMaterial2D, repeat: boolean): SharedMate
     mipmapFilter: base.mipmapFilter
   }));
 }
+// The material of a picture that a source written for Egret 5 draws. Such a source counts over the whole image a picture
+// is cut from, reads past the picture into its neighbours and past the image into its last texels, and got the codes
+// that are stored, mixed as they are and without smaller levels. A view of a page counts over itself: whoever packed the
+// picture there, the game knows it as a whole one.
+const legacyMaterials: readonly WeakMap<SharedMaterial2D, SharedMaterial2D>[] = [new WeakMap(), new WeakMap()];
+function legacyMaterial(base: SharedMaterial2D, view: boolean): SharedMaterial2D {
+  const held = !view && base.addressU === 'clamp-to-edge' && base.addressV === 'clamp-to-edge',
+    known = legacyMaterials[view ? 1 : 0]!;
+  let made = known.get(base);
+  if (made === undefined)
+    known.set(
+      base,
+      (made = createSharedMaterial2D({
+        light: base.light,
+        dark: base.dark,
+        blend: base.blend,
+        // Egret 5 smoothed a picture that nobody told otherwise.
+        filter: base.filter === 'nearest' && base !== defaultMaterial ? 'nearest' : 'linear-srgb',
+        ...(held
+          ? { samplingDomain: 'page' }
+          : {
+              samplingDomain: base.samplingDomain,
+              addressU: base.addressU,
+              addressV: base.addressV,
+              regionIsolation: base.regionIsolation
+            })
+      }))
+    );
+  return made;
+}
 /** The glow or outline of an effect as the frame carries it: one kind of spread from the alpha of the group. */
 type Effect = NonNullable<VisualState['renderEffect']>;
 const NO_EFFECT: Effect = freeze({});
@@ -1190,19 +1220,20 @@ function captureSharedContent(
     if (!rectsChecked) kept!.rectsMatrix = matrix;
     if (shape !== undefined) shapeCommands(shape, matrix, alpha, clips, material, call);
     if (bitmap !== undefined) {
-      const occurrenceId = nextOccurrence++;
+      const occurrenceId = nextOccurrence++,
+        drawn = shade?.shader.appliesTint === true ? legacyMaterial(material, bitmap.viewRegion !== null) : material;
       let rect: Rectangle2D;
       if (
         kept !== undefined &&
         kept.bitmap === bitmap &&
         kept.bitmapMatrix === matrix &&
-        kept.bitmapDomain === material.samplingDomain
+        kept.bitmapDomain === drawn.samplingDomain
       )
         rect = kept.bitmapRect!;
       else if (
         kept !== undefined &&
         kept.bitmap === bitmap &&
-        kept.bitmapDomain === material.samplingDomain &&
+        kept.bitmapDomain === drawn.samplingDomain &&
         kept.bitmapRect !== undefined
       ) {
         // The same bitmap in the same domain has the same rectangle; it is checked under the new matrix.
@@ -1210,11 +1241,11 @@ function captureSharedContent(
         checkRectangle(matrix, rect);
         kept.bitmapMatrix = matrix;
       } else {
-        rect = rectangle(matrix, bitmapRect(bitmap, material));
+        rect = rectangle(matrix, bitmapRect(bitmap, drawn));
         if (kept !== undefined) {
           kept.bitmap = bitmap;
           kept.bitmapMatrix = matrix;
-          kept.bitmapDomain = material.samplingDomain;
+          kept.bitmapDomain = drawn.samplingDomain;
           kept.bitmapRect = rect;
         }
       }
@@ -1240,7 +1271,7 @@ function captureSharedContent(
         budget.source(snapshot.image);
         const sharedRegionIndex = regionIndex(snapshot.image, region, hash);
         budget.emission(clips, false);
-        const material2 = materialIndex(material),
+        const material2 = materialIndex(drawn),
           flat = flattenClips(clips),
           last = kept?.commands[given];
         usedMaterial = material2;

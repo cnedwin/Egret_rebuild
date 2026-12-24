@@ -379,9 +379,17 @@ test('each source exporter declares the new pair of capabilities for affine nati
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
     const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip','ui.spineTintScreen','ui.groupErase'],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target);
-    assert.equal(report.profile.projectFrameVersion,8);
+    assert.equal(report.profile.projectFrameVersion,9);
     assert.equal(report.profile.projectTintVersion,2);
     assert.equal(report.profile.projectClipVersion,1);
+  }
+});
+
+test('each source exporter admits a game that requires custom 2D shaders',()=>{
+  for(const target of ['android','ios','harmonyos','openharmony-api20']){
+    const report=analyzeGameCapabilities({target,required:['ui','ui.customShader2D'],metafile:{inputs:{}}});
+    assert.equal(report.admitted,true,target);
+    assert.equal(report.profile.projectShaderVersion,1);
   }
 });
 

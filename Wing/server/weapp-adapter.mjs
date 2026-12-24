@@ -504,6 +504,15 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   const counter = typeof hostApi.getPerformance === 'function' ? hostApi.getPerformance() : undefined;
   const device = (typeof hostApi.getDeviceInfo === 'function' ? hostApi.getDeviceInfo() : null)
     || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : null) || {};
+  // In gigabytes, as a browser rounds it: a phone with 3800 MB has 4, and none tells of more than 8. The engine decides by it
+  // how much of pictures the graphics card keeps, and what else a small phone does with.
+  const gigabytes = Number(device.memorySize) / 1024;
+  if (gigabytes > 0 && globalThis.navigator.deviceMemory === undefined && Object.isExtensible(globalThis.navigator))
+    globalThis.navigator.deviceMemory = Math.min(8, Math.max(0.25, 2 ** Math.round(Math.log2(gigabytes))));
+  // Android tells how short of memory it is, and iOS only that it is. An engine from before has nobody who listens.
+  if (typeof hostApi.onMemoryWarning === 'function') hostApi.onMemoryWarning(warning => {
+    globalThis[Symbol.for('egret.engine.memoryPressure')]?.(warning?.level < 15 ? 'moderate' : 'critical');
+  });
   const perMillisecond = device.platform === 'devtools' ? 1 : 1000;
   globalThis.performance = globalThis.performance || {
     now: typeof counter?.now === 'function' ? () => counter.now() / perMillisecond : () => Date.now()

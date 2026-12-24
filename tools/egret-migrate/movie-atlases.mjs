@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { PNG } from 'pngjs';
 import { createHash } from 'node:crypto';
+import { largestPicture } from './compat/versions.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const edge = 2046; // The interior plus one neighboring sample on each side fits a 2048-square image.
@@ -10,7 +11,7 @@ function refuse(message, details) {
 }
 
 /** Split the entire pixel plane so whole-page Bitmaps and crops that cross a boundary remain addressable. */
-export function sliceMovieAtlas(bytes, prefix) {
+export function sliceMovieAtlas(bytes, prefix, engineVersion) {
   if (
     bytes.length < 33 ||
     bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
@@ -21,7 +22,7 @@ export function sliceMovieAtlas(bytes, prefix) {
     height = bytes.readUInt32BE(20);
   if (!width || !height || width > 8192 || height > 8192 || width * height > 16777216)
     refuse('Source atlas exceeds the offline 8192-edge or 16777216-pixel limit.', { width, height });
-  if (width <= 4096 && height <= 4096 && width * height <= 4194304) return undefined;
+  if (width <= 4096 && height <= 4096 && width * height <= largestPicture(engineVersion)) return undefined;
   if (bytes[24] !== 8 || ![2, 6].includes(bytes[25]))
     refuse('Normalize the source to an eight-bit PNG before slicing.', { prefix });
 
@@ -69,7 +70,7 @@ export function sliceMovieAtlas(bytes, prefix) {
   return { width, height, tiles, assets };
 }
 
-export function prepareMovieAtlases(mappings, selection, read, normalize) {
+export function prepareMovieAtlases(mappings, selection, read, normalize, engineVersion) {
   if (mappings === undefined) return { plans: [], assets: [], replaced: new Set(), transforms: [] };
   if (!Array.isArray(mappings) || !mappings.length || mappings.length > 128)
     refuse('Expected 1 to 128 explicit RES data and texture name pairs.');
@@ -106,7 +107,7 @@ export function prepareMovieAtlases(mappings, selection, read, normalize) {
     )
       refuse('The atlas is also declared under a second resource or adapter.', mapping);
     const normalized = normalize(raw, input.sourcePath);
-    const sliced = sliceMovieAtlas(normalized, 'migrated-movie-pages/' + plans.length);
+    const sliced = sliceMovieAtlas(normalized, 'migrated-movie-pages/' + plans.length, engineVersion);
     if (!sliced) continue;
     const { width, height, tiles } = sliced;
     for (const file of sliced.assets) {

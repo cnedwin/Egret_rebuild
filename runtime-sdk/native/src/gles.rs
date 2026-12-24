@@ -452,7 +452,7 @@ impl EgretRenderer {
             if self.project.is_none(){self.project=ProjectPipeline::create();}
             match (header,self.project.as_mut()){
                 (Some(header),Some(pipeline))=>pipeline.render(&header,meta.size,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-                    &self.batches,None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false),
+                    &self.batches,None,Default::default(),BTreeMap::new(),0,Some(target.framebuffer),None,false,&self.opaque_pages),
                 _=>false
             }
         }else{false};
@@ -477,7 +477,7 @@ impl EgretRenderer {
         let Some(pipeline)=self.project.as_mut()else{return GPU_FAILURE;};
         let previous=self.layers.draw_calls;
         if pipeline.render(&header,physical,self.vao,&self.textures,&self.world_textures,&self.world_data_textures,
-            &self.batches,None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false){
+            &self.batches,None,Default::default(),BTreeMap::new(),0,None,Some((&mut self.layers,&present.placements)),false,&self.opaque_pages){
             0
         }else{self.layers.draw_calls=previous;GPU_FAILURE}
     }
@@ -587,7 +587,7 @@ impl EgretRenderer {
             if size != 0 { glBufferSubData(ARRAY_BUFFER, 0, size as isize, self.vertices.as_ptr().cast()); }
             let previous=self.layers.draw_calls;
             let count=retained.as_ref().map_or(0,|placements|placements.len() as u32);
-            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded) {
+            return if pipeline.render(&header, [width, height], self.vao, &self.textures, &self.world_textures, &self.world_data_textures, &self.batches, world.as_ref(), self.world_uploads.take(), instance_rows,environment.texture,None,retained.as_deref().map(|placements|(&mut self.layers,placements)),coded,&self.opaque_pages) {
                 environment.commit(self);
                 self.layers.draw_calls=count;
                 0
@@ -681,6 +681,28 @@ pub unsafe extern "C" fn egret_renderer_prepare_world_programs(ptr:*mut EgretRen
             renderer.prewarm_pending=true;
         }
         count as i32
+    })
+}
+
+/// One step of building the custom 2D shaders that the scripts of the game asked for, on the thread of the context: before
+/// each frame, and whenever `egret_shaders_pending` says that they wait. The renderer keeps a share of the list, so frames
+/// find their programs in it. Gives how many are left, or -1 where the renderer has none of its own programs.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_build_shaders(ptr:*mut EgretRenderer,shaders:*const crate::project_shader_store::EgretShaders)->i32{
+    crate::ffi_guard(-1, || unsafe {
+        let (Some(renderer),Some(list))=(ptr.as_mut(),crate::project_shader_store::share(shaders)) else{return -1;};
+        if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}
+        renderer.project.as_mut().map_or(-1,|project|project.build_shaders(list) as i32)
+    })
+}
+
+/// Gives a renderer the list without building anything of it: a frame that needs a program then waits for it.
+#[no_mangle]
+pub unsafe extern "C" fn egret_renderer_adopt_shaders(ptr:*mut EgretRenderer,shaders:*const crate::project_shader_store::EgretShaders)->i32{
+    crate::ffi_guard(-1, || unsafe {
+        let (Some(renderer),Some(list))=(ptr.as_mut(),crate::project_shader_store::share(shaders)) else{return -1;};
+        if renderer.project.is_none(){renderer.project=ProjectPipeline::create();}
+        renderer.project.as_mut().map_or(-1,|project|{project.adopt_shaders(list);0})
     })
 }
 
@@ -1052,7 +1074,7 @@ unsafe fn draw_packet(
     }
     let resident = frame.starts_with(b"E3D7") || frame.starts_with(b"E3D8") || frame.starts_with(b"E3D9") || frame.starts_with(b"E3DA") || frame.starts_with(b"E3DB");
     if !resident { renderer.world_uploads.clear(); }
-    if length > MAX_FRAME_BYTES && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1" | b"CBR1")) { return INVALID; }
+    if length > MAX_FRAME_BYTES && !frame::has_length(frame) && !matches!(frame.get(..4), Some(b"E3D2" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB" | b"LFR1" | b"CBR1")) { return INVALID; }
     let result = renderer.draw(frame, width, height, portable);
     if result == 0 {
         let world_size = if matches!(frame.get(..4), Some(b"E3D1" | b"E3D2" | b"E3D3" | b"E3D4" | b"E3D5" | b"E3D6" | b"E3D7" | b"E3D8" | b"E3D9" | b"E3DA" | b"E3DB")) {

@@ -575,7 +575,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上 |
-| `CustomFilter` | 没有对应的：用图片或序列帧重做效果，并写进记录 |
+| `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过 |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### 计时、动画、触摸
@@ -697,9 +697,9 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | --- | --- | --- |
 | 一帧 32 个效果或图形遮罩，原生应用里是 8 个，最多套 4 层。屏幕外的也算，隐藏的不算 | 画面停住，直到有一帧放得下 | 一组东西共用一个效果。`haloed`、`cutOut`、`look` 都不占这个数 |
 | 一帧 65,536 个三角形，藏起来的也算 | 同上 | 不动的图形用 `painted` 画一次存成图。长时间藏着的从舞台上拿下来 |
-| 一帧 64 张图，或 64 MiB | 同上 | 许多图片用一次 `ui.load` 读：256 × 256 以内的会拼在一起 |
+| 一帧用到的图合计 1 GiB | 同上 | 手机早在这之前就会吃紧：舞台上只留当前场景要显示的图 |
 | 模糊 8，发光 16 | 停在这个数 | 直接画进图片里 |
-| PNG 文件 8 MiB、边长 4,096、共 4,194,304 像素 | 不能用。JPEG 和 WebP 会被缩小 | 切成几张 |
+| PNG 文件 8 MiB、边长 4,096 | 不能用。JPEG 和 WebP 会被缩小 | 切成几张 |
 | 线宽 1,024 | 报错 | 画一块带洞的颜色，圆洞收拢的过场就是这样做的 |
 
 ## 6. 容易出错的地方

@@ -14,7 +14,7 @@ mod gpu;
 mod icon;
 mod images;
 mod js;
-mod json;
+use egret_runtime_native::json;
 mod languages;
 mod libraries;
 mod memory;
@@ -27,6 +27,7 @@ mod post;
 mod render2d;
 mod room;
 mod save;
+mod shader2d;
 mod text;
 mod typing;
 mod world3d;
@@ -74,6 +75,9 @@ struct Options {
     screenshot: Option<PathBuf>,
     report: Option<PathBuf>,
     save_dir: Option<PathBuf>,
+    /// MiB of pictures to keep on the graphics card, in place of what goes
+    /// with the memory of the computer.
+    texture_budget: Option<u64>,
     scale: f64,
     vsync: bool,
     paced: bool,
@@ -120,6 +124,10 @@ struct Options {
     /// `--warm-pipelines off` builds each on the render thread when a frame
     /// first needs it.
     warm_pipelines: bool,
+    /// `--shader-build threads` builds custom shaders beside the frames, as a
+    /// window does, and `inline` where a frame first asks, as offscreen runs
+    /// do so that their frames are the same however fast the machine is.
+    shader_threads: Option<bool>,
 }
 
 fn usage() -> ! {
@@ -127,7 +135,8 @@ fn usage() -> ! {
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
-        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
+        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off] [--shader-build threads|inline]\n\
+        \x20      [--texture-budget MIB]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
         \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
@@ -142,12 +151,12 @@ fn usage() -> ! {
 fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
-        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, scale: 1.0, vsync: true,
+        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, texture_budget: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
         typing_steps: Vec::new(), clipboard: None, resizes: Vec::new(), pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
-        linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
+        linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true, shader_threads: None,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -168,6 +177,7 @@ fn parse_options() -> Options {
             "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
             "--scale" => options.scale = value().parse().ok().filter(|s: &f64| *s > 0.0 && *s <= 8.0).unwrap_or_else(|| usage()),
             "--no-vsync" => options.vsync = false,
+            "--texture-budget" => options.texture_budget = Some(value().parse().ok().filter(|mib| (64..=1024).contains(mib)).unwrap_or_else(|| usage())),
             "--no-dialog" => options.dialog = false,
             "--unpaced" => options.paced = false,
             "--diagnostics" => options.diagnostics = true,
@@ -176,6 +186,7 @@ fn parse_options() -> Options {
             "--fixed-step" => options.fixed_step = true,
             "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
             "--warm-pipelines" => options.warm_pipelines = match value().as_str() { "on" => true, "off" => false, _ => usage() },
+            "--shader-build" => options.shader_threads = Some(match value().as_str() { "threads" => true, "inline" => false, _ => usage() }),
             "--post-look" => options.post_look = Some(value()),
             "--supersample" => options.supersample = Some(match value().as_str() {
                 "1" => Supersample::Fixed(1),
@@ -534,6 +545,10 @@ fn open_pipelines(gpu: &gpu::Gpu, format: wgpu::TextureFormat, ahead: bool, meas
     Some(library)
 }
 
+fn shader_threads(options: &Options, gpu: &gpu::Gpu, windowed: bool) -> usize {
+    if options.shader_threads.unwrap_or(windowed) { shader2d::build_threads(&gpu.device) } else { 0 }
+}
+
 /// `world3d` says the GPU draws World3D; the scene then declares it. A game
 /// that fills the window has `room`.
 fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
@@ -544,6 +559,9 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Optio
         eprintln!("egret: saves are unavailable in {}", save_dir.display());
     }
     let mut state = js::HostState::new(assets, save, options.diagnostics, options.headless);
+    if let Some(mib) = options.texture_budget {
+        state.texture_budget = mib * 1024 * 1024;
+    }
     if options.headless && options.fixed_step {
         state.virtual_ms = Some(0.0);
     }
@@ -804,6 +822,8 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
         if let Some(renderer) = state.renderer.as_ref() {
             let stats = renderer.stats;
             fields.push(format!("\"pageBytes\":{}", renderer.resident_bytes()));
+            fields.push(format!("\"peakPageBytes\":{}", renderer.peak_bytes()));
+            fields.push(format!("\"textureBudgetBytes\":{}", state.texture_budget));
             fields.push(format!("\"pageCount\":{}", renderer.page_count()));
             fields.push(format!("\"planeBytes\":{}", renderer.plane_bytes()));
             if let Some((digest, bytes)) = renderer.input_digest() {
@@ -818,6 +838,11 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             fields.push(format!("\"pipelineMs\":{}", timings(&pipelines)));
             if let Some(world_pipelines) = renderer.pipeline_report() {
                 fields.push(format!("\"worldPipelines\":{world_pipelines}"));
+            }
+            let shaders = renderer.shaders_timing();
+            if shaders.built > 0 {
+                fields.push(format!("\"shaderPipelines\":{{\"threads\":{},\"built\":{},\"buildMs\":{:.2},\"longestMs\":{:.2},\"waits\":{},\"waitMs\":{:.2}}}",
+                    shaders.threads, shaders.built, shaders.build_ms, shaders.longest_ms, shaders.waits, shaders.wait_ms));
             }
         }
         fields.push(format!("\"viewport\":{}", state.room.as_ref().map_or("null".into(), room::Room::json)));
@@ -1016,7 +1041,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         runtime.state.borrow_mut().audio.capture_to(path);
     }
     let started = Instant::now();
-    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, shader_threads(&options, &gpu, false));
     if let Some(library) = library {
         renderer.enable_world(library);
     }
@@ -1571,6 +1596,9 @@ impl App {
             self.logical) else {
             return;
         };
+        if let Some(loss) = gpu.loss() {
+            return self.fail(event_loop, loss);
+        }
         let frame_start = Instant::now();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let index = self.tick;
@@ -1855,7 +1883,7 @@ impl ApplicationHandler for App {
                     }));
                 }
                 let started = Instant::now();
-                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, shader_threads(&self.options, &gpu, true));
                 if let Some(library) = library {
                     renderer.enable_world(library);
                 }
@@ -2069,7 +2097,7 @@ fn main() {
         let code = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
             Ok((gpu, _)) => {
                 println!("{:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
-                match fixtures::run(dir, &gpu.device, &gpu.queue) {
+                match fixtures::run(dir, &gpu.device, &gpu.queue, options.shader_threads == Some(false)) {
                     Ok(summary) => {
                         println!("{summary}");
                         0
@@ -2162,7 +2190,10 @@ fn show_failure(_message: &str, _title: &str) {}
 fn dialog_text(message: &str, chinese: bool) -> String {
     let message = match message.strip_prefix(js::WORLD3D_NEEDED) {
         Some(rest) if chinese => format!("{}{rest}", js::WORLD3D_NEEDED_ZH),
-        _ => message.to_string(),
+        _ => match message.strip_prefix(gpu::GPU_LOST) {
+            Some(rest) if chinese => format!("{}{rest}", gpu::GPU_LOST_ZH),
+            _ => message.to_string(),
+        },
     };
     let lines: Vec<&str> = message.lines().filter(|line| !line.trim_start().starts_with("at ")).collect();
     let text = lines.join("\n");
@@ -2284,6 +2315,8 @@ mod tests {
         let chinese = dialog_text(&failure, true);
         assert!(chinese.starts_with(js::WORLD3D_NEEDED_ZH));
         assert!(!chinese.contains("game.js"));
+        assert_eq!(dialog_text(&format!("{}\n\nUnknown: removed", gpu::GPU_LOST), true),
+            format!("{}\n\nUnknown: removed", gpu::GPU_LOST_ZH));
         // Other failures keep their words, in either language.
         assert_eq!(dialog_text("window: no display", true), "window: no display");
     }

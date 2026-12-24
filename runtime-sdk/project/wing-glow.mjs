@@ -224,7 +224,7 @@ export function wingGlow() {
     frame.commands.forEach((command, i) => {
       const {kind, opacity, materialIndex, regionIndex, geometryIndex} = command, material = frame.materials[materialIndex];
       const part = kind === 'barrier' ? undefined : ADDS[material.blend];
-      if (part === undefined || i > final) {
+      if (part === undefined || i > final || command.shader !== undefined) {
         next.commands.push(...second, command);
         second = [];
         return;

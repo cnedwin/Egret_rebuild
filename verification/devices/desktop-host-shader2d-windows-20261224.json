@@ -1,0 +1,430 @@
+{
+ "schemaVersion": 1,
+ "recordedAt": "2026-12-24",
+ "commit": "d01f92a3a9e68f94bf6c210fcc75669691e4f3e0 (try/native-shader-2d)",
+ "environment": {
+  "os": "Windows 11, 10.0.26300 x64",
+  "gpus": [
+   "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+   "Intel Graphics (integrated), driver 32.0.101.8826"
+  ],
+  "rust": "1.100.0",
+  "build": "release",
+  "dxc": "DirectXShaderCompiler v1.10.2611",
+  "angle": "from Chromium build 1208, on Direct3D 11"
+ },
+ "check": "runtime-sdk/desktop/check-wgpu-project.mjs",
+ "asPushed": {
+  "nvidia": {
+   "dx12 with DXC": "exit 1",
+   "dx12 with FXC": "exit 1",
+   "vulkan": "exit 1",
+   "gl": "exit 1",
+   "message": "pictures: (32,5) is [185, 161, 134, 255], and [183, 161, 134, 255] in pictures-plain"
+  },
+  "intel": {
+   "dx12 with DXC": "exit 0, 4919 probes passed",
+   "vulkan": "exit 0, 4919 probes passed",
+   "dx12 with FXC and gl": "not run"
+  }
+ },
+ "goingOnAfterThatDifference": {
+  "note": "With a change on this computer only that lists the difference and goes on.",
+  "probesPassed": {
+   "nvidia dx12 with DXC": 4919,
+   "nvidia dx12 with FXC": 4919,
+   "nvidia vulkan": 4919,
+   "nvidia gl, without the case \"world\"": 4910,
+   "intel dx12 with DXC": 4919,
+   "intel vulkan": 4919
+  },
+  "gl": "ANGLE on Direct3D 11 has no storage buffers, and the check counts the case \"world\" as a failure there: \"this graphics card draws no World3D\"."
+ },
+ "theDifference": {
+  "pixels": "8 of 2,048 differ by 2 in red on NVIDIA, on all four back ends alike; the check allows 1. None on Intel.",
+  "where": "All show texel (6,2) of the picture \"many\", 198/172/140 at an opacity of 215 of 255.",
+  "tried": {
+   "alpha premultiplied": "the same difference",
+   "opaque pictures": "no difference",
+   "a picture drawn one to one": "the same texel differs there too"
+  },
+  "againstExactValues": {
+   "method": "The first picture, 400 pixels and 1,200 channels, against the sRGB arithmetic in double precision, rounded. No channel is more than 1 away.",
+   "rows": [
+    [
+     "nvidia vulkan and dx12",
+     "without a shader",
+     {
+      "same": 994,
+      "oneHigher": 143,
+      "oneLower": 63,
+      "furthest": 0.99
+     }
+    ],
+    [
+     "nvidia vulkan and dx12",
+     "with the shader",
+     {
+      "same": 978,
+      "oneHigher": 160,
+      "oneLower": 62,
+      "furthest": 1.16
+     }
+    ],
+    [
+     "intel vulkan",
+     "without a shader",
+     {
+      "same": 1002,
+      "oneHigher": 131,
+      "oneLower": 67,
+      "furthest": 0.85
+     }
+    ],
+    [
+     "intel vulkan",
+     "with the shader",
+     {
+      "same": 1167,
+      "oneHigher": 13,
+      "oneLower": 20,
+      "furthest": 0.68
+     }
+    ]
+   ]
+  },
+  "conclusion": "Rounding of floating point numbers: the exact red is 183.84, one way gives 183 and the other 185."
+ },
+ "pixelSizeInAVertexFunction": {
+  "note": "A case added on this computer only: \"return position + pixelSize * 4.0;\". It failed on all four back ends on NVIDIA and on dx12 and vulkan on Intel.",
+  "log": {
+   "stage": "link",
+   "part": "fragment",
+   "log": "Validation Error\n\nCaused by:\n  In Device::create_render_pipeline, label = 'nudged'\n    Error matching ShaderStages { features_webgpu: ShaderStagesWebGPU(VERTEX), features_wgpu: ShaderStagesWGPU(0x0) } shader requirements against the pipeline\n      Shader global ResourceBinding { group: 2, binding: 0 } is not available in the pipeline layout\n        Visibility flags don't include the shader stage\n"
+  }
+ },
+ "firstFrames": {
+  "note": "The first frame of a case with its shaders, pipelines included; registering the programs takes 0.1 to 0.3 ms. One run each. The driver may have kept pipelines from the runs before.",
+  "nvidia dx12 with DXC": {
+   "parameters": {
+    "programs": 2,
+    "firstFrameMs": 86.7
+   },
+   "places": {
+    "programs": 4,
+    "firstFrameMs": 117.1
+   },
+   "opacities": {
+    "programs": 3,
+    "firstFrameMs": 47.4
+   },
+   "pictures-plain": {
+    "programs": 0,
+    "firstFrameMs": 1.5
+   },
+   "pictures": {
+    "programs": 1,
+    "firstFrameMs": 3.1
+   },
+   "blends": {
+    "programs": 2,
+    "firstFrameMs": 30.5
+   },
+   "extras": {
+    "programs": 4,
+    "firstFrameMs": 189.6
+   },
+   "outside": {
+    "programs": 2,
+    "firstFrameMs": 79.1
+   },
+   "screen": {
+    "programs": 2,
+    "firstFrameMs": 79.5
+   },
+   "corners": {
+    "programs": 2,
+    "firstFrameMs": 50.1
+   },
+   "filters": {
+    "programs": 4,
+    "firstFrameMs": 79.5
+   },
+   "world": {
+    "programs": 2,
+    "firstFrameMs": 5.3
+   },
+   "egret5": {
+    "programs": 4,
+    "firstFrameMs": 167.5
+   }
+  },
+  "nvidia dx12 with FXC": {
+   "parameters": {
+    "programs": 2,
+    "firstFrameMs": 249.3
+   },
+   "places": {
+    "programs": 4,
+    "firstFrameMs": 163
+   },
+   "opacities": {
+    "programs": 3,
+    "firstFrameMs": 102.2
+   },
+   "pictures-plain": {
+    "programs": 0,
+    "firstFrameMs": 1.7
+   },
+   "pictures": {
+    "programs": 1,
+    "firstFrameMs": 3.1
+   },
+   "blends": {
+    "programs": 2,
+    "firstFrameMs": 53.4
+   },
+   "extras": {
+    "programs": 4,
+    "firstFrameMs": 163.6
+   },
+   "outside": {
+    "programs": 2,
+    "firstFrameMs": 157.2
+   },
+   "screen": {
+    "programs": 2,
+    "firstFrameMs": 168.6
+   },
+   "corners": {
+    "programs": 2,
+    "firstFrameMs": 196.7
+   },
+   "filters": {
+    "programs": 4,
+    "firstFrameMs": 253.7
+   },
+   "world": {
+    "programs": 2,
+    "firstFrameMs": 6.2
+   },
+   "egret5": {
+    "programs": 4,
+    "firstFrameMs": 440.4
+   }
+  },
+  "nvidia vulkan": {
+   "parameters": {
+    "programs": 2,
+    "firstFrameMs": 4.2
+   },
+   "places": {
+    "programs": 4,
+    "firstFrameMs": 7.2
+   },
+   "opacities": {
+    "programs": 3,
+    "firstFrameMs": 5.6
+   },
+   "pictures-plain": {
+    "programs": 0,
+    "firstFrameMs": 1
+   },
+   "pictures": {
+    "programs": 1,
+    "firstFrameMs": 2.7
+   },
+   "blends": {
+    "programs": 2,
+    "firstFrameMs": 5.1
+   },
+   "extras": {
+    "programs": 4,
+    "firstFrameMs": 7.2
+   },
+   "outside": {
+    "programs": 2,
+    "firstFrameMs": 4.1
+   },
+   "screen": {
+    "programs": 2,
+    "firstFrameMs": 4
+   },
+   "corners": {
+    "programs": 2,
+    "firstFrameMs": 3.8
+   },
+   "filters": {
+    "programs": 4,
+    "firstFrameMs": 7.3
+   },
+   "world": {
+    "programs": 2,
+    "firstFrameMs": 4.5
+   },
+   "egret5": {
+    "programs": 4,
+    "firstFrameMs": 7.1
+   }
+  },
+  "nvidia gl": {
+   "parameters": {
+    "programs": 2,
+    "firstFrameMs": 257.6
+   },
+   "places": {
+    "programs": 4,
+    "firstFrameMs": 168.4
+   },
+   "opacities": {
+    "programs": 3,
+    "firstFrameMs": 368.2
+   },
+   "pictures-plain": {
+    "programs": 0,
+    "firstFrameMs": 130.8
+   },
+   "pictures": {
+    "programs": 1,
+    "firstFrameMs": 225
+   },
+   "blends": {
+    "programs": 2,
+    "firstFrameMs": 496.5
+   },
+   "extras": {
+    "programs": 4,
+    "firstFrameMs": 188.8
+   },
+   "outside": {
+    "programs": 2,
+    "firstFrameMs": 179.6
+   },
+   "screen": {
+    "programs": 2,
+    "firstFrameMs": 195.6
+   },
+   "corners": {
+    "programs": 2,
+    "firstFrameMs": 221.5
+   },
+   "filters": {
+    "programs": 4,
+    "firstFrameMs": 162.7
+   }
+  },
+  "intel dx12 with DXC": {
+   "parameters": {
+    "programs": 2,
+    "firstFrameMs": 86.2
+   },
+   "places": {
+    "programs": 4,
+    "firstFrameMs": 121.2
+   },
+   "opacities": {
+    "programs": 3,
+    "firstFrameMs": 45.9
+   },
+   "pictures-plain": {
+    "programs": 0,
+    "firstFrameMs": 1.6
+   },
+   "pictures": {
+    "programs": 1,
+    "firstFrameMs": 3.4
+   },
+   "blends": {
+    "programs": 2,
+    "firstFrameMs": 30.5
+   },
+   "extras": {
+    "programs": 4,
+    "firstFrameMs": 187.2
+   },
+   "outside": {
+    "programs": 2,
+    "firstFrameMs": 80.2
+   },
+   "screen": {
+    "programs": 2,
+    "firstFrameMs": 79.5
+   },
+   "corners": {
+    "programs": 2,
+    "firstFrameMs": 60.6
+   },
+   "filters": {
+    "programs": 4,
+    "firstFrameMs": 119.3
+   },
+   "world": {
+    "programs": 2,
+    "firstFrameMs": 4.8
+   },
+   "egret5": {
+    "programs": 4,
+    "firstFrameMs": 258.8
+   }
+  },
+  "intel vulkan": {
+   "parameters": {
+    "programs": 2,
+    "firstFrameMs": 4.2
+   },
+   "places": {
+    "programs": 4,
+    "firstFrameMs": 6.8
+   },
+   "opacities": {
+    "programs": 3,
+    "firstFrameMs": 5.7
+   },
+   "pictures-plain": {
+    "programs": 0,
+    "firstFrameMs": 1.1
+   },
+   "pictures": {
+    "programs": 1,
+    "firstFrameMs": 2.8
+   },
+   "blends": {
+    "programs": 2,
+    "firstFrameMs": 5.1
+   },
+   "extras": {
+    "programs": 4,
+    "firstFrameMs": 6.8
+   },
+   "outside": {
+    "programs": 2,
+    "firstFrameMs": 4.2
+   },
+   "screen": {
+    "programs": 2,
+    "firstFrameMs": 4
+   },
+   "corners": {
+    "programs": 2,
+    "firstFrameMs": 250.5
+   },
+   "filters": {
+    "programs": 4,
+    "firstFrameMs": 121.8
+   },
+   "world": {
+    "programs": 2,
+    "firstFrameMs": 4.6
+   },
+   "egret5": {
+    "programs": 4,
+    "firstFrameMs": 827.3
+   }
+  }
+ },
+ "notCovered": [
+  "The correction of pixelSize",
+  "A window on the screen",
+  "AMD graphics cards"
+ ]
+}

@@ -16,7 +16,7 @@ iOS 打包器只保存一份相同的物理文件，保留各自的逻辑路径�
 
 安装 Xcode 的 Metal 编译器后，常规构建按目标 SDK 预编译 Quad、World、水面和薄透射库。模拟器与真机分开生成。打包器核对构建产物、归档和导出应用中的库名与 SHA-256。缺少编译器时保留源码路径。编译失败或库损坏时明确报错。
 
-工程导出器可在 `project.json` 写入纯数据对象 `nativeMetal`。可选数组 `materials` 沿用 [Metal 钩子](../../knowledge-base/Cns/docs/rsdk-native-metal-hooks.md)的 `{shader, variants}` 结构，可选的 `post` 是一段自定义后处理 MSL。《山海·夺天》适配器自动生成这份声明。构建器无需执行游戏来搜索着色器。运行时用完整生成源码匹配，动态着色器没有匹配库时仍可用捕获的源码编译。现有游戏无需修改。
+工程导出器可在 `project.json` 写入纯数据对象 `nativeMetal`。可选数组 `materials` 沿用 [Metal 钩子](../../knowledge-base/Cns/docs/rsdk-native-metal-hooks.md)的 `{shader, variants}` 结构，可选的 `post` 是一段自定义后处理 MSL。可选的 `shaders2D` 列出[自定义 2D 着色器](../../knowledge-base/Cns/docs/rsdk-native-custom-shaders.md#ios-播放器)。《山海·夺天》适配器自动生成这份声明。构建器无需执行游戏来搜索着色器。运行时用完整生成源码匹配，动态着色器没有匹配库时仍可用捕获的源码编译。现有游戏无需修改。
 
 设备热状态正常时，宿主可在加载脚本的同时预热共用四边形管线。首次使用前等待独占权交接，自定义材质的颜色、混合和阴影管线按实际绘制需求创建。同一游戏在同一设备回到前台时复用编译结果，内存紧张时可释放。在启动前用 Instruments 打开 `org.egret.runtime` 的 `Startup` 分类标记，可区分脚本加载、资源页发布、绘制数据捕获、提交和真机实际显示。模拟器用截图验证。
 
@@ -59,7 +59,7 @@ bash runtime-sdk/ios/build.sh device "$OUT/custom-build" "$OUT/custom-scene"
 | 成员 | 约定 |
 | --- | --- |
 | `width`、`height` | 舞台逻辑宽高，范围为 1 到 16,384 的整数。UIKit 在安全区域中等比适配。 |
-| `pages` | 初始数组，每项为 `{slot,source,width,height,pixels}`。1–255 的槽位号和数据对象均须唯一。`source` 是引擎捕获中的图像数据对象。`pixels()` 同步返回包含非预乘 RGBA8 像素的 `Uint8Array`，GPU 重建时须能再次取得。每页至多 16 MiB，合计至多 64 MiB。纯色场景可传空数组。 |
+| `pages` | 初始数组，每项为 `{slot,source,width,height,pixels}`。1–255 的槽位号和数据对象均须唯一。`source` 是引擎捕获中的图像数据对象。`pixels()` 同步返回包含非预乘 RGBA8 像素的 `Uint8Array`，GPU 重建时须能再次取得。每页每边至多 4096 像素，合计不超过 `host.textureMemory` 报告的上限，见[原生播放器的图片与内存](../../knowledge-base/Cns/docs/native-texture-memory.md)。纯色场景可传空数组。 |
 | `currentPages()` | 可选。页集成员或某页的版本发生变化时返回新的不可变数组。继续使用的页保留原描述对象。 |
 | `capture(tick)` | 同步返回指定尺寸的 `engine.captureSharedFrame(...)`。帧号从 0 开始，每取得一次可绘制表面递增。独立 2D 使用不透明底色，接收 EGR2 至 EGR6。World3D 上的 HUD 使用透明 EGR2 四边形。 |
 | `close()` | 释放游戏 scope、引擎及资源。宿主等待返回的 Promise，包括打开过程中场景断开的情形。 |
@@ -104,7 +104,7 @@ EGRET_BUNDLE_ID=org.egret.runtime.ios.world bash runtime-sdk/ios/build.sh simula
 bash runtime-sdk/ios/build.sh device "$OUT/world-device" "$OUT/world-scene"
 ```
 
-Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选的 UV 和 sRGB 基色贴图、环境光、半球光、方向光及深度测试。相同几何复用已有 GPU 缓冲区。声明为 World3D 基色的贴图使用重复采样和多级渐远纹理，各级占用都计入 64 MiB 贴图预算。最后一遍将透明的 EGR2 界面叠加到 3D 画面。应用切入后台后释放渲染资源，返回前台时重新提交贴图，用完整帧重建几何。
+Metal 接收完整的 E3D1/E3D2 帧，支持带索引的位置与法线、可选的 UV 和 sRGB 基色贴图、环境光、半球光、方向光及深度测试。相同几何复用已有 GPU 缓冲区。声明为 World3D 基色的贴图使用重复采样和多级渐远纹理，各级占用都计入播放器的贴图上限。最后一遍将透明的 EGR2 界面叠加到 3D 画面。应用切入后台后释放渲染资源，返回前台时重新提交贴图，用完整帧重建几何。
 
 模拟器在一次开机中运行 2D 和 3D 两个示例。3D 验收读取前方贴图模型与后绘制的后方模型的重叠像素、同一贴图的第二种颜色、2D 界面和触控移开模型后露出的背景模型，另检查释放贴图后的拒绝、恢复后的像素和系统实际合成截图。iPhone 签名安装及手机帧时单独验收。
 
@@ -407,7 +407,7 @@ PR #584 的 695435c 在 iOS 26.2 模拟器复验了 Metal 与实际屏幕采样�
 
 从浏览器版移植游戏时，应核对遮罩、裁剪和材质。自动生成的形状遮罩图页发布、旋转后边缘不再平行于屏幕坐标轴或经过斜切的裁剪矩形、效果组以外的擦除，以及可跨帧复用的 GPU 缓存层，仍需扩展便携宿主。滤色混合，以及从效果组里擦除，由 [EGR8](../../knowledge-base/Cns/docs/rsdk-native-spine-tint.md) 绘制。普通 Graphics 填充路径使用索引网格绘制。参见[浏览器共享帧契约](../../knowledge-base/Cns/docs/shared-render-profile-contract.md)。
 
-iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG、JPEG 和静态 WebP 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，总像素数至多 4,194,304。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
+iOS 提供 `host.images.decode(bytes, signal?)`，可解码完整的单帧 PNG、JPEG 和静态 WebP 并应用方向信息。返回值是引擎的图像对象，像素原点在左上，采用非预乘 Alpha 的 sRGB 格式。编码数据最大 16 MiB，宽和高分别至多 4,096 像素，同时还要满足引擎自己的图片限制。`host.assets.readBytes(path, signal)` 可读取不超过 256 KiB 的已声明包内资源。较大文件可用 `host.assets.readChunks(path, signal)` 分块读取，在编码数据限额内合并后同步解码。若信号已中止，解码会拒绝。场景关闭后，宿主的图像服务随之结束。
 
 部分编码器将 4:4:4 基线 JPEG 的每个分量存为垂直排列的两个块。若 ImageIO 已解码像素却报告文件意外结束，解码器会先验证支持的单扫描布局、每个编码块和末尾填充，再接受这张图。扫描数据被截断时，即使保留了结束标记也会拒绝。
 

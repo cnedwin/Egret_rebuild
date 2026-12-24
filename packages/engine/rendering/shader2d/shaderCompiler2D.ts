@@ -74,8 +74,8 @@ export interface LegacyShaderInput2D {
 }
 
 /**
- * Checks the sources of an Egret 5 CustomFilter. `vTextureCoord` runs from 0 to 1 over the object in both ways of
- * drawing, and `uTextureSize` is `1.0 / pixelSize`; Egret 5 drew offscreen pictures at twice the size or more, which
+ * Checks the sources of an Egret 5 CustomFilter. `vTextureCoord` runs from 0 to 1 over the image a direct draw is cut
+ * from, or over the offscreen picture, and `uTextureSize` is `1.0 / pixelSize`; Egret 5 drew offscreen pictures at twice the size or more, which
  * a renderer repeats by giving `s2d_pixelSize` that size.
  */
 export function checkLegacyShader2D(input: LegacyShaderInput2D): CheckedShader2D {

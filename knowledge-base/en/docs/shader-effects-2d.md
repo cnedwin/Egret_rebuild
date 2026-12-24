@@ -10,7 +10,7 @@ Start here. A shader costs nothing on the parts of a game that do not use it, bu
 
 | You want | Use | Why |
 | --- | --- | --- |
-| A figure flashes white when hit | Shader, material: `hit-flash` | It fades and keeps the drawn lines, and a thousand figures share two draw calls. For a flat color that is only on or off, a [two-color tint](../../../guide/cards/render/two-colour-tints.txt) needs no source. |
+| A figure flashes white when hit | Shader, material: `hit-flash` | It fades and keeps the drawn lines, and a thousand figures share two draw calls. For a flat color that is only on or off, a [two-color tint](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/render/two-colour-tints.txt) needs no source. |
 | Light runs along a weapon | Shader, material: `weapon-shine` | One picture and one function. A sequence of frames would repeat the whole weapon in every frame. |
 | Something burns | Shader, filter: `burning`; particles for sparks and smoke | The flames follow the outline of whatever burns. Sparks fly away from it, and that is what particles do. |
 | A figure freezes | Shader, material: `freeze` | The ice grows over any figure in any pose, without a second set of art. |
@@ -33,7 +33,7 @@ Do not make these effects from a long sequence of large pictures, from a copy of
 
 ## The library
 
-The thirteen effects are in [`examples/shader-effects/effects`](../../../examples/shader-effects/README.md), one file each with one `export const`. Copy a file into your game, as `.mjs` or as `src/shaders/<name>.ts`; the text is the same. [`effects.json`](../../../examples/shader-effects/effects.json) says for each what it is good for, when to leave it, what it costs and which values to start from.
+The thirteen effects are in [`examples/shader-effects/effects`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/shader-effects/README.md), one file each with one `export const`. Copy a file into your game, as `.mjs` or as `src/shaders/<name>.ts`; the text is the same. [`effects.json`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/shader-effects/effects.json) says for each what it is good for, when to leave it, what it costs and which values to start from.
 
 ```js
 import { createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
@@ -109,7 +109,7 @@ node tools/shader-2d/check.mjs src/shaders/dissolve.ts
 node tools/shader-2d/check.mjs src/shaders/dissolve.ts --preview out --sweep progress --picture assets/hero.png
 ```
 
-The first translates the shader for WebGL2, WebGPU and Metal and tells every mistake at the line of your file. The second also draws it at three moments in a headless browser. In a game made with `create-egret` both are in `.egret/tools/shader-2d/`. The [skill](../../../tools/shader-2d/skill/SKILL.md) beside the command leads an agent through the whole work.
+The first translates the shader for WebGL2, WebGPU and Metal and tells every mistake at the line of your file. The second also draws it at three moments in a headless browser. In a game made with `create-egret` both are in `.egret/tools/shader-2d/`. The [skill](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/shader-2d/skill/SKILL.md) beside the command leads an agent through the whole work.
 
 ## When something is wrong
 

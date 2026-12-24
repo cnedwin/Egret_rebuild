@@ -363,6 +363,40 @@ test('an exported game counts milliseconds, whatever its phone counts', t => {
   }
 });
 
+test('an exported game knows the memory of its phone and hears when it runs short', t => {
+  const projectDir = temporaryGame(t);
+  for (const [platform, name, realm] of [
+    ['wechat', 'wx', '__WING_WECHAT_HOST__'],
+    ['douyin', 'tt', '__WING_DOUYIN_HOST__']
+  ]) {
+    const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir, platform }));
+    const install = api => {
+      const canvas = { getContext: () => canvas };
+      const context = { [name]: { createCanvas: () => canvas, ...api }, setTimeout };
+      vm.runInNewContext(strFromU8(files['egret7-weapp-adapter.js']), context);
+      return context[realm];
+    };
+    const memoryOf = memorySize => install({ getDeviceInfo: () => ({ memorySize }) }).navigator.deviceMemory;
+    // The phone tells megabytes, as text or as a number, and a page rounds gigabytes to a power of two.
+    assert.deepEqual(['3800', 1900, 5700, 16000, undefined, 'unknown'].map(memoryOf), [
+      4,
+      2,
+      4,
+      8,
+      undefined,
+      undefined
+    ]);
+    let warn;
+    const game = install({ onMemoryWarning: listener => (warn = listener) });
+    const heard = [];
+    warn({ level: 15 });
+    game[Symbol.for('egret.engine.memoryPressure')] = level => heard.push(level);
+    for (const level of [5, 10, 15]) warn({ level });
+    warn();
+    assert.deepEqual(heard, ['moderate', 'moderate', 'critical', 'critical']);
+  }
+});
+
 test('WeChat projects native image uploads and touch input into the same safe viewport', async t => {
   const files = unzipSync(exportWechatMiniGameZip({ ...options, projectDir: temporaryGame(t) }));
   let down, frame;

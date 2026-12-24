@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Thirteen effects for 2D games, each one file in [`effects`](effects) with one `createShader2D`: hit flash, weapon shine, burning, dissolve, water, freeze, moving outline, energy shield, portal, normal map light, wind, UI shine and heat haze. [`effects.json`](effects.json) holds their names in both languages, what each is good for and when to leave it, its cost, and values to start from. How to choose, use and repair them is in the [tutorial](../../knowledge-base/en/docs/shader-effects-2d.md).
+Thirteen effects for 2D games, each one file in `effects/` with one `createShader2D`: hit flash, weapon shine, burning, dissolve, water, freeze, moving outline, energy shield, portal, normal map light, wind, UI shine and heat haze. [`effects.json`](effects.json) holds their names in both languages, what each is good for and when to leave it, its cost, and values to start from. How to choose, use and repair them is in the [tutorial](../../knowledge-base/en/docs/shader-effects-2d.md).
 
 ## Run
 

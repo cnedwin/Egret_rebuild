@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-十三个 2D 游戏效果，每个是 [`effects`](effects) 里的一个文件、一个 `createShader2D`：受击闪白、武器流光、火焰燃烧、溶解、水面、冰冻、动态描边、能量护盾、传送门、法线光照、植被风动、UI 扫光和热浪扭曲。[`effects.json`](effects.json) 写着它们的中英文名、适合什么、什么时候别用、代价多大、参数从哪里调起。怎么选、怎么用、怎么修见[教程](../../knowledge-base/Cns/docs/shader-effects-2d.md)。
+十三个 2D 游戏效果，每个是 `effects/` 里的一个文件、一个 `createShader2D`：受击闪白、武器流光、火焰燃烧、溶解、水面、冰冻、动态描边、能量护盾、传送门、法线光照、植被风动、UI 扫光和热浪扭曲。[`effects.json`](effects.json) 写着它们的中英文名、适合什么、什么时候别用、代价多大、参数从哪里调起。怎么选、怎么用、怎么修见[教程](../../knowledge-base/Cns/docs/shader-effects-2d.md)。
 
 ## 运行
 

@@ -5,6 +5,7 @@
 #pragma once
 #include <node_api.h>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 
@@ -69,6 +70,16 @@ inline JSVM_Status OH_JSVM_IsFunction(JSVM_Env env, JSVM_Value value, bool* resu
     return status;
 }
 #define OH_JSVM_CallFunction napi_call_function
+#define JSVM_CallbackInfo napi_callback_info
+#define JSVM_AUTO_LENGTH NAPI_AUTO_LENGTH
+#define OH_JSVM_GetCbInfo napi_get_cb_info
+#define OH_JSVM_CreateObject napi_create_object
+#define OH_JSVM_CreateUint32 napi_create_uint32
+#define OH_JSVM_ThrowError napi_throw_error
+struct JSVM_CallbackStruct { napi_callback callback; void* data; };
+inline JSVM_Status OH_JSVM_CreateFunction(JSVM_Env env, const char* name, size_t length, JSVM_CallbackStruct* call, JSVM_Value* result) {
+    return napi_create_function(env, name, length, call->callback, call->data, result);
+}
 
 struct HarmonyResources {};
 struct RasterBindings { void Install(JSVM_Env) {} };
@@ -92,11 +103,29 @@ struct AudioBindings {
 
 // What the renderer says of itself. A script asks for it before it opens a game.
 int32_t egret_etc2_page_info(const uint8_t*, size_t, EgretEtc2Info*) { return 1; }
-uint32_t egret_renderer_project_frame_version() { return 8; }
+uint32_t egret_renderer_project_frame_version() { return 9; }
 uint32_t egret_renderer_project_clip_version() { return 1; }
 uint32_t egret_renderer_project_tint_version() { return 1; }
 uint32_t egret_renderer_project_layer_version() { return 2; }
 uint32_t egret_renderer_project_srgb_blend_version() { return 1; }
+uint32_t egret_renderer_project_shader_version() { return 1; }
+/** One program at a time, which fails where its description says so. */
+static std::string description;
+static uint32_t registered = 0;
+static const int shaderList = 0;
+const EgretShaders* egret_shaders_create() { return reinterpret_cast<const EgretShaders*>(&shaderList); }
+void egret_shaders_destroy(const EgretShaders*) { registered = 0; }
+int32_t egret_shaders_register(const EgretShaders*, uint32_t number, const uint8_t* text, size_t length) {
+    description.assign(reinterpret_cast<const char*>(text), length);
+    registered = number;
+    return length != 0;
+}
+uint32_t egret_shaders_state(const EgretShaders*, uint32_t number, uint32_t blend) { return number != registered ? 2 : blend; }
+size_t egret_shaders_log(const EgretShaders*, uint32_t, uint8_t* out, size_t capacity) {
+    if (capacity >= description.size() && out) std::memcpy(out, description.data(), description.size());
+    return description.size();
+}
+void egret_shaders_release(const EgretShaders*, uint32_t number) { if (number == registered) registered = 0; }
 uint32_t egret_renderer_project_mask_version() { return 1; }
 uint32_t egret_renderer_world_instancing_version() { return 1; }
 uint32_t egret_renderer_world_mixed_materials_version() { return 1; }
@@ -135,10 +164,12 @@ napi_value List() { napi_value list; napi_create_array(env, &list); return list;
 void Add(napi_value list, napi_value value) { uint32_t length = 0; napi_get_array_length(env, list, &length); napi_set_element(env, list, length, value); }
 
 /** What the device is told to do with a page: its slot and its size, or its slot alone where it is taken away. */
+/** The page of this slot is one that the graphics card has no memory for. */
+uint32_t refused = 0;
 JsScene::ApplyPage Pages(napi_value list) {
     return [list](uint32_t slot, uint32_t width, uint32_t height, const uint8_t* data, size_t, bool, bool, bool) {
         Add(list, Value(std::to_string(slot) + (data ? ":" + std::to_string(width) + "x" + std::to_string(height) : "")));
-        return 0;
+        return data && slot == refused ? 3 : 0;
     };
 }
 
@@ -164,6 +195,10 @@ napi_value Command(napi_env caller, napi_callback_info info) {
                 {Number(args[5]), Number(args[6]), Number(args[7]), Number(args[8])}});
         else if (name == "place") result = Value(scene.Place());
         else if (name == "publish") scene.Publish(Pages(result = List()), Flag(args[1]));
+        else if (name == "refuse") refused = uint32_t(Number(args[1]));
+        else if (name == "hasShaders") result = Value(scene.Shaders() != nullptr);
+        else if (name == "gaveWay") result = Value(scene.GaveWay());
+        else if (name == "memory") scene.MemoryPressure(Text(args[1]));
         else if (name == "layers") {
             result = Value(double(scene.LayerRestoreState(uint32_t(Number(args[1])))));
             if (scene.HasLayerCommands()) throw std::runtime_error("Unexpected layer commands");

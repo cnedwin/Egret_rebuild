@@ -126,7 +126,9 @@ export async function bundlePlayableProject({
   native = false,
   start = native,
   shaderTarget = 'page',
-  shaderNotes = []
+  shaderNotes = [],
+  /** Hears the text of each module of the game and of Wing's own that is taken in, as its author wrote it. */
+  onSource = () => {}
 }) {
   if (externalEngineUrl !== undefined && !sourceEngineUrls.has(externalEngineUrl)) {
     throw new TypeError('Unsupported source ZIP engine module URL');
@@ -228,6 +230,7 @@ export async function bundlePlayableProject({
             const file = publicModule(projectDir, ownerPath);
             if (!file) return { errors: [{ text: `Unavailable project module ${JSON.stringify(ownerPath)}` }] };
             const written = fs.readFileSync(file, 'utf8');
+            onSource(written);
             const translated = await buildShaderModule({
               dir: projectDir,
               file: ownerPath,
@@ -251,10 +254,11 @@ export async function bundlePlayableProject({
             return { contents, loader };
           });
 
-          onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => ({
-            contents: fs.readFileSync(sdkPath, 'utf8'),
-            loader: 'js'
-          }));
+          onLoad({ filter: /.*/, namespace: 'wing-runtime' }, () => {
+            const contents = fs.readFileSync(sdkPath, 'utf8');
+            onSource(contents);
+            return { contents, loader: 'js' };
+          });
 
           onLoad({ filter: /.*/, namespace: 'wing-bones' }, ({ path: file }) => ({
             contents: bones

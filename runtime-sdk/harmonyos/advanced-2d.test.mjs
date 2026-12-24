@@ -58,3 +58,29 @@ test('Harmony still rejects a translucent standalone target',async()=>{
   try{assert.throws(()=>session.frame(0),/opaque/);}
   finally{await session.close();}
 });
+
+test('a phone tells the game how much it keeps of pictures, when it is short of memory and which page was refused',async()=>{
+  const MiB=1024*1024,heard=[];
+  let memory='unset';
+  const open=async host=>{
+    memory=host.textureMemory;
+    return {width:8,height:8,pages:[],capture(){},close(){},
+      memoryPressure:level=>heard.push(level),pageRefused:page=>(heard.push(page.slot),true)};
+  };
+  const session=createHarmonySession(open,{},undefined,{textureBudget:112*MiB,textureLimit:256*MiB});
+  session.memoryPressure('critical');
+  await session.ready;
+  assert.deepEqual([memory.managed,memory.budget,memory.limit],[true,112*MiB,256*MiB]);
+  session.memoryPressure('critical');
+  session.memoryPressure('low');
+  assert.equal(session.textureRefused(3),false,'the game has no such page');
+  assert.deepEqual(heard,['critical','moderate']);
+  await session.close();
+  session.memoryPressure('critical');
+  assert.equal(session.textureRefused(3),false);
+  assert.equal(heard.length,2);
+  const older=createHarmonySession(open);
+  await older.ready;
+  assert.equal(memory,undefined);
+  await older.close();
+});

@@ -97,7 +97,9 @@ int main(void) {
         if (EgretDecodeImage(encode([NSMutableData dataWithLength:4097*4],4097,1,CFSTR("public.png"),1),&width,&height)) return 33;
         if (EgretDecodeImage([NSMutableData dataWithLength:16*1024*1024+1],&width,&height)) return 34;
         if (EgretDecodeImage([png subdataWithRange:NSMakeRange(0,png.length-1)],&width,&height)) return 35;
-        if (EgretDecodeImage(encode([NSMutableData dataWithLength:2049*2048*4],2049,2048,CFSTR("public.png"),1),&width,&height)) return 36;
+        // Any size within 4096 pixels on each side is a picture, whatever its area.
+        if (EgretDecodeImage(encode([NSMutableData dataWithLength:2049*2048*4],2049,2048,CFSTR("public.png"),1),&width,&height).length!=2049*2048*4
+            || width!=2049 || height!=2048) return 36;
         return 0;
     }
 }

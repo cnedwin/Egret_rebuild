@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isWithin } from '../classic-project.mjs';
+import { findFilters } from '../shaders/find.mjs';
+import { resourceReader } from '../shaders/project.mjs';
 
 const flat = (text, most = 240) => {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -56,7 +58,8 @@ const PAGE_EVENTS = [
 const INNER_PAGE_EVENT = /^(?:load|error|DOMContentLoaded|unhandledrejection|readystatechange)$/;
 /** What a `new` of an engine class says about the game. */
 const MADE = [
-  [/^egret\.(?:Glow|DropShadow|Blur|ColorMatrix|Custom)Filter$/, 'filter'],
+  [/^egret\.(?:Glow|DropShadow|Blur|ColorMatrix)Filter$/, 'filter'],
+  [/^egret\.CustomFilter$/, 'shader'],
   [/^egret\.(?:HttpRequest|WebSocket|URLLoader|ImageLoader)$|^(?:XMLHttpRequest|WebSocket)$/, 'request'],
   [/^egret\.Timer$/, 'timer'],
   [/^egret\.RenderTexture$/, 'capture'],
@@ -1179,6 +1182,10 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
   }
   return {
     ...{ units, uses, problems: program.problems },
+    shaders: findFilters({
+      ...{ ts, checker, sources: own, fileOf: one => key(one.fileName) },
+      read: resourceReader(project.owner, resources)
+    }),
     outside: [...outside.values()].sort((a, b) => (a.name < b.name ? -1 : 1))
   };
 }

@@ -24,10 +24,19 @@ final class WorldProjectPacket {
     private static final int REFLECTION_MAGIC = 0x31464552, REFLECTION_HEADER = 128;
     private WorldProjectPacket() {}
 
+    static final int SHADER_FRAME_MAGIC=0x39524745;
     static final int LAYER_FRAME_MAGIC=0x3152464c,LAYER_WORLD_HUD_MAGIC=0x3252464c,CODED_COLOR_MAGIC=0x31524243,LAYER_WIRE_LIMIT=24+PlayerGraphics.MAX_FRAME_BYTES;
     static final int TEXTURED_LIMIT = 2 * 1024 * 1024;
     static int byteLimit(int magic) {
-        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : magic==LAYER_FRAME_MAGIC ? LAYER_WIRE_LIMIT+512*72 : magic==CODED_COLOR_MAGIC?LAYER_WIRE_LIMIT:PlayerGraphics.MAX_FRAME_BYTES;
+        return (isTextured(magic) || isBatch(magic)) ? TEXTURED_LIMIT : magic==LAYER_FRAME_MAGIC ? LAYER_WIRE_LIMIT+512*72 : magic==CODED_COLOR_MAGIC?LAYER_WIRE_LIMIT:projectLimit(magic);
+    }
+
+    /** The longest frame of the project itself, or HUD over a world, of a format. */
+    private static int projectLimit(int magic) { return magic == SHADER_FRAME_MAGIC ? PlayerGraphics.SHADER_FRAME_BYTES : PlayerGraphics.MAX_FRAME_BYTES; }
+    /** Whether the project, or the HUD over its world, has draws or filters with custom shaders. */
+    static boolean hasShaders(ByteBuffer data) {
+        int offset = stageOffset(data);
+        return offset >= 0 && data.getInt(offset) == SHADER_FRAME_MAGIC;
     }
 
     static boolean isBatch(int format) {return format==BATCH_MAGIC||format==SEGMENT_MAGIC;}
@@ -182,9 +191,9 @@ final class WorldProjectPacket {
             int stage=layerBodyOffset(data,offset,length,0);
             return stage<0||data.getInt(stage+4)!=data.getInt(4)?-1:offset;
         }
-        if(length>PlayerGraphics.MAX_FRAME_BYTES||(outer==MIXED_STREAM_MAGIC && format!=0x32524745)||
+        if(length>projectLimit(format)||(outer==MIXED_STREAM_MAGIC && format!=0x32524745)||
             (format!=0x32524745&&format!=0x33524745&&format!=0x34524745&&format!=0x35524745&&format!=0x36524745&&
-                !(outer==COMPOSABLE_STREAM_MAGIC&&(format==0x37524745||format==0x38524745)))||
+                !(outer==COMPOSABLE_STREAM_MAGIC&&(format==0x37524745||format==0x38524745||format==SHADER_FRAME_MAGIC)))||
             data.getInt(offset+4)!=data.getInt(4)||(data.getInt(offset+16)&255)!=0)return -1;
         return offset;
     }
@@ -228,7 +237,7 @@ final class WorldProjectPacket {
         if(offset<0)throw new IllegalArgumentException("Invalid World3D project HUD envelope");
         if(data.getInt(offset)==0x37524745 && (projectVersion<7||clipVersion<1))
             throw new IllegalArgumentException("Affine project clips require frame version 7 and clip version 1");
-        if(data.getInt(offset)==0x38524745&&(projectVersion<8||tintVersion<1||data.limit()-offset<32||
+        if((data.getInt(offset)==0x38524745||data.getInt(offset)==SHADER_FRAME_MAGIC)&&(projectVersion<8||tintVersion<1||data.limit()-offset<32||
             (data.getInt(offset+24)!=0&&clipVersion<1)))throw new IllegalArgumentException("Spine tint requires frame version 8, tint version 1 and clip version 1 if used");
     }
 
