@@ -41,6 +41,7 @@ export interface BrowserGameFrameUsage {
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
+ * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures,
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
  * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
  * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
@@ -65,6 +66,7 @@ export interface BrowserGameWarning {
     | 'FRAME_IMAGES_NEAR_LIMIT'
     | 'FRAME_IMAGE_BUDGET'
     | 'FRAME_EFFECT_BUDGET'
+    | 'FRAME_SHADER_BUDGET'
     | 'FRAME_BUDGET_EXCEEDED'
     | 'TEXTURE_MEMORY_SHORT'
     | 'LABEL_NOT_DRAWN'
@@ -78,7 +80,11 @@ export interface BrowserGameWarning {
 }
 
 /** What a frame that was not drawn held too much of. */
-export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED';
+export type FrameBudgetCode =
+  | 'FRAME_IMAGE_BUDGET'
+  | 'FRAME_EFFECT_BUDGET'
+  | 'FRAME_SHADER_BUDGET'
+  | 'FRAME_BUDGET_EXCEEDED';
 /**
  * What a frame that failed held too much of, or undefined when it failed for another reason. Such a frame is refused
  * before anything of it is drawn: as the stage is captured, or as the Host cuts its shapes and makes room for it. One
@@ -92,6 +98,7 @@ export function heldTooMuch(cause: unknown): FrameBudgetCode | undefined {
       return heldTooMuch(cause.cause);
     case 'FRAME_IMAGE_BUDGET':
     case 'FRAME_EFFECT_BUDGET':
+    case 'FRAME_SHADER_BUDGET':
     case 'FRAME_BUDGET_EXCEEDED':
       return cause.code;
     // Coordinates that are out of range have this code as well, and those a frame of less would keep.
@@ -197,7 +204,9 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
             ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 1 GiB)'
             : code === 'FRAME_EFFECT_BUDGET'
               ? 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)'
-              : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
+              : code === 'FRAME_SHADER_BUDGET'
+                ? 'custom shaders than a frame may (1,024 combinations of a shader and its extra pictures)'
+                : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
           ', and was not drawn; the last frame stays on the screen until one fits.',
         usage,
         cause

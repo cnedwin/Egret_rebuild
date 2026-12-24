@@ -103,6 +103,22 @@ test('one source is compiled once, whoever has it, and each shader with it is to
   programs.close();
 });
 
+test('a program that takes the place of another is compiled for every draw the other had', async () => {
+  const old = shader('old'),
+    next = shader('next', { replaces: 'old' }),
+    { programs } = await programsOf(old),
+    drawsAs = blend => ({ material: { blend }, solid: false });
+  programs.admit(old, drawsAs('add-preserve'));
+  await settle();
+  await programs.prepare([next]);
+  assert.deepEqual(
+    ['normal', 'add-preserve'].map(blend => programs.admit(next, drawsAs(blend))),
+    [true, true]
+  );
+  assert.equal(programs.status().programs, 4, 'and for no other');
+  programs.close();
+});
+
 test('a lost device compiles its programs again, and prepare waits across the loss', async () => {
   const one = shader('one'),
     { programs, clock } = await programsOf(one);

@@ -59,6 +59,7 @@ export interface CapturedSharedContent2D {
   readonly shaders?: readonly SharedShader2D[];
   readonly shaderUses?: readonly SharedShaderUse2D[];
   readonly shaderRows?: Float32Array<ArrayBuffer>;
+  readonly shadersReading?: true;
 }
 
 type Geometry = TexturedGeometry2D | SharedGeometry2D;
@@ -1827,6 +1828,7 @@ function captureSharedContent(
     geometries: freeze(geometries),
     ...(shaders === undefined || shaders.uses.length === 0
       ? undefined
-      : { shaders: freeze(shaders.shaders), shaderUses: freeze(shaders.uses), shaderRows: shaders.rows() })
+      : { shaders: freeze(shaders.shaders), shaderUses: freeze(shaders.uses), shaderRows: shaders.rows() }),
+    ...(shaders?.reading === true ? { shadersReading: true } : undefined)
   });
 }

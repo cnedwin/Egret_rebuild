@@ -58,7 +58,8 @@ export class CustomFilter implements ObjectFilter2D {
           writeShaderParameter2D(place, value as ShaderParameterValue2D, into, at);
       }
     };
-    const { program: programOf, seen, writeValue } = portOf(source, 'filter');
+    const port = portOf(source, 'filter'),
+      { program: programOf, seen, writeValue } = port;
     registerShaderPort2D(this, {
       kind: 'filter',
       legacy: true,
@@ -68,6 +69,9 @@ export class CustomFilter implements ObjectFilter2D {
       writeValue,
       get padding() {
         return paddingOf();
+      },
+      get reading() {
+        return port.reading;
       },
       check: () => undefined,
       images: () => NONE,

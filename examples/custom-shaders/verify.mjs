@@ -105,6 +105,8 @@ try {
       JSON.stringify(kept)
     );
     if (backend === 'webgl2') {
+      // A shader that drew for two seconds is not to blame for the loss. Newer ones would be tried one after another.
+      await page.waitForTimeout(2100);
       await page.evaluate(() => __shaders.lose());
       await page.evaluate(() => __shaders.prepare());
       tell('after its context was lost', await drawn());
