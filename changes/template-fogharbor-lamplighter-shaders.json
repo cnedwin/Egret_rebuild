@@ -2,10 +2,10 @@
   "date": "2026-12-24",
   "en": {
     "title": "Fogharbor Lamplighter: a moving sea, enemies that dissolve into the mist and rims of lamplight",
-    "body": "The stones of the seabed now sway under the water, and light breaks on it in patches. An enemy that is hit flashes and keeps the lines of its drawing, and a beaten one dissolves into the mist, each in its own way. A gold rim surrounds the keeper under the shelter of a beacon; a red one grows around a strong enemy that is about to strike, so the blow is easier to read. The rules, the controls and the saves are the same. With reduced motion on, the sea stands still, beaten enemies simply vanish and the rims do not pulse. On a device without custom shaders the game looks as it did before. For makers, the four shaders are in `src/shaders/`, and the guide says which number to change."
+    "body": "The stones of the seabed now sway under the water, and light breaks on it in patches. An enemy that is hit flashes and keeps the lines of its drawing, and a beaten one dissolves into the mist, each in its own way. A gold rim lights up around the keeper when a beacon takes it in; a red one grows around a strong enemy that is about to strike, so the blow is easier to read. The rules, the controls and the saves are the same. With reduced motion on, the sea stands still, beaten enemies simply vanish and the rims do not pulse. On a device without custom shaders the game looks as it did before. For makers, the four shaders are in `src/shaders/`, and the guide says which number to change."
   },
   "zh": {
     "title": "《雾港借火人》：海水在动，敌人化进雾里，灯火描出轮廓",
-    "body": "海床的石纹会在水下轻轻摆动，波光一片一片地亮。敌人受击时一闪，身上的线条仍然看得清；倒下后化进雾里，每只都不一样。借火人受航标庇护时有一圈金边；强敌快要出手时红边越来越亮，更容易看出该躲了。玩法、操作和存档都没有变。开启“减少动态”后，海水不动，倒下的敌人直接消失，描边不再闪动。不支持自定义着色器的设备上，画面和以前一样。创作者可以在 `src/shaders/` 里看到四个着色器，指南写明了想改什么该动哪个数。"
+    "body": "海床的石纹会在水下轻轻摆动，波光一片一片地亮。敌人受击时一闪，身上的线条仍然看得清；倒下后化进雾里，每只都不一样。借火人走进航标的庇护时，身上亮起一圈金边；强敌快要出手时红边越来越亮，更容易看出该躲了。玩法、操作和存档都没有变。开启“减少动态”后，海水不动，倒下的敌人直接消失，描边不再闪动。不支持自定义着色器的设备上，画面和以前一样。创作者可以在 `src/shaders/` 里看到四个着色器，指南写明了想改什么该动哪个数。"
   }
 }

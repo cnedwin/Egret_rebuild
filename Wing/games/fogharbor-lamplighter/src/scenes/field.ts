@@ -125,13 +125,18 @@ function makeField(game: PlayGame, wing: WingContext, run: Run) {
   const fusion=makeEvolutionView(game,wing,cardArt,lens,plate,zone);
   // While a choice is laid over it, the field stands still behind frosted glass. A host that leaves filters out shows it
   // sharp under the same dark sheet.
-  // While the light protects the keeper, it shows on the whole figure: warm from a beacon, white from the relit lamp.
-  let keeperRim:ShaderFilter2D|undefined;
+  // When the light takes the keeper in, its rim runs over the whole figure and fades: a filter costs a pass of its own, so it
+  // marks the moment and not the whole stay. After a rescue it stays as long as the lamp protects.
+  const rimSeconds=1.1;
+  let keeperRim:ShaderFilter2D|undefined,litAt=-9,sheltered=false;
   function lightKeeper() {
-    const guard=Math.max(run.reviveProtectionLeft,guardLeft(run)),shaders=lampShaders(game);
-    if(!(guard>0) || !shaders || run.phase==='rescue'){if(heroLayer.filters)heroLayer.filters=null;return;}
+    const rescued=run.reviveProtectionLeft,guard=Math.max(rescued,guardLeft(run)),shaders=lampShaders(game);
+    if(guard>0 && !sheltered)litAt=realTime;
+    sheltered=guard>0;
+    const shown=rescued>0?Math.min(1,rescued*2):sheltered?Math.min(1,2*(1-(realTime-litAt)/rimSeconds)):0;
+    if(!(shown>0) || !shaders || run.phase==='rescue'){if(heroLayer.filters)heroLayer.filters=null;return;}
     keeperRim??=shaders.rim(0xffe0a0);
-    keeperRim.uniforms.strength=Math.min(1,guard*2)*(game.reducedMotion?.75:.82+.18*Math.sin(realTime*6));
+    keeperRim.uniforms.strength=shown*(game.reducedMotion?.75:.82+.18*Math.sin(realTime*6));
     if(!heroLayer.filters)heroLayer.filters=[keeperRim];
   }
   let frost=0,frosted=false;
