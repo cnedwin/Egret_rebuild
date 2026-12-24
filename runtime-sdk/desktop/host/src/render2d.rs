@@ -352,8 +352,8 @@ fn put<T: Copy>(arena: &mut [u8], at: usize, value: T) {
 impl Renderer2D {
     /// `format` is the stage format: pipelines and effect planes follow it,
     /// pages stay 8-bit sRGB.
-    /// `inline_shaders` builds custom shaders when they are asked for, as offscreen runs do.
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, inline_shaders: bool) -> Self {
+    /// `shader_threads` build custom shaders. With none they are built where they are asked for, as offscreen runs do.
+    pub fn new(device: wgpu::Device, queue: wgpu::Queue, format: wgpu::TextureFormat, shader_threads: usize) -> Self {
         let decoder = unsafe { egret_frame2d_create() };
         assert!(!decoder.is_null(), "decoder allocation");
         let codes_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -424,7 +424,7 @@ impl Renderer2D {
         let composite_pipeline = timed("composite", &|| create_pipeline(&device, &filter_pipeline_layout, &filter_module,
             "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
         let shader_layouts = shader_layouts(&device);
-        let shaders = Shaders::new(device.clone(), format, shader_layouts.pipeline.clone(), inline_shaders);
+        let shaders = Shaders::new(device.clone(), format, shader_layouts.pipeline.clone(), shader_threads);
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
         let mut renderer = Self {
             device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, peak_bytes: 0, codes_bind, uniform_layout,
@@ -507,6 +507,7 @@ impl Renderer2D {
 
     pub fn world_supported(&self) -> bool { self.world_supported }
     pub fn shaders(&mut self) -> &mut Shaders { &mut self.shaders }
+    pub fn shaders_timing(&self) -> crate::shader2d::Timing { self.shaders.timing() }
 
     /// Registers the shaders that a renderer on another device had, under the same numbers.
     pub fn adopt_shaders(&mut self, descriptions: Vec<(u32, String)>) -> Result<(), String> {

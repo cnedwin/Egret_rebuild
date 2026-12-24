@@ -16,6 +16,7 @@ const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'
 const spineNotice = 'spine-core-4.3.13.LICENSE';
 
 import {inputFile, relativeName} from '../../project/input-files.mjs';
+import {omitWebRenderers} from '../../project/web-renderers.mjs';
 export {inputFile};
 
 // The bundled entry runs last. Additional files are already-compiled classic
@@ -165,6 +166,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
       entryPoints: [entry], outfile: path.join(temp, 'game.js'), platform: 'browser', format: 'iife',
       bundle: true, minify: true, ...(sourcemap && {sourcemap: 'inline'}), metafile: true, target: 'es2022', legalComments: 'eof',
       plugins: [{name: 'egret-runtime', setup(builder) {
+        omitWebRenderers(builder);
         // Resolve game and adapter imports against the very same optional runtime.
         builder.onResolve({filter: /^@esotericsoftware\/spine-core$/}, () => ({
           path: spineRequire.resolve('@esotericsoftware/spine-core')

@@ -73,7 +73,8 @@ vec4 s2d_param(int slot) { return s2d_rows[S2D_SLOT + S2D_HEAD + slot]; }
 #ifdef S2D_USES_TIME
 float s2d_time() { return s2d_clock; }
 #endif
-#if S2D_HEAD == 2
+// The vertices of a filter have no row, and ask for no place.
+#if S2D_HEAD == 2 && defined(S2D_SLOT)
 // From units of the stage to those of the node, whose matrix stands before the parameters: a b c d, tx ty 0 0.
 vec2 s2d_to_local(vec2 at) {
     vec4 m = s2d_rows[S2D_SLOT];

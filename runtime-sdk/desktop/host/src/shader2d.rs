@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The custom 2D shaders of a game. The scene registers each program once under a number, as the text of its functions
-//! with what the template has to know of it. A thread builds a pipeline for each blend that is asked for, so no frame
-//! waits for a driver. Until one is there, and where a program is wrong, the scene draws without it.
+//! with what the template has to know of it. Threads build the pipeline of its usual blend from then on, and one for each
+//! other blend when a draw first has it, so no frame waits for a driver. Until one is there, and where a program is wrong,
+//! the scene draws without it.
 use crate::ffi::ShaderVertex2D;
 use crate::json::{self, Value};
-use std::collections::BTreeMap;
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
 
 /// The blends of a draw as the scene counts them, and what a filter does: it replaces a plane.
+const NORMAL: usize = 0;
 pub const FILTER: usize = 5;
 pub const BLENDS: usize = 6;
 /// The bytes of a window of parameters: 1024 vectors.
@@ -92,21 +95,22 @@ impl Description {
     }
 
     /// Where a line of the module, from 1, stands in the text of a function: its part and its line from 1.
-    fn place(&self, line: usize, fragment: usize, vertex: Option<usize>) -> (&'static str, Option<usize>) {
+    /// Neither for a line that is not of the author.
+    fn place(&self, line: usize, fragment: usize, vertex: Option<usize>) -> (Option<&'static str>, Option<usize>) {
         let line = line.saturating_sub(1);
         match vertex {
-            Some(start) if line >= start => ("vertex", Some(line - start + 1)),
-            _ if line >= fragment && (vertex.is_some() || line < fragment + self.fragment.lines().count()) => ("fragment", Some(line - fragment + 1)),
-            _ => ("fragment", None),
+            Some(start) if line >= start => (Some("vertex"), Some(line - start + 1)),
+            _ if line >= fragment && (vertex.is_some() || line < fragment + self.fragment.lines().count()) => (Some("fragment"), Some(line - fragment + 1)),
+            _ => (None, None),
         }
     }
 }
 
-/// Why a program cannot be used.
+/// Why a program cannot be used, and which function is to blame where that is known.
 #[derive(Clone, Debug, PartialEq)]
 struct Failure {
     stage: &'static str,
-    part: &'static str,
+    part: Option<&'static str>,
     line: Option<usize>,
     log: String,
 }
@@ -131,6 +135,21 @@ struct Program {
     description: Description,
     built: Mutex<Built>,
     changed: Condvar,
+    /// Held while one of its pipelines is built, so that a second thread finds the module of the first.
+    making: Mutex<()>,
+}
+
+/// What building took, for the report of a run.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Timing {
+    /// None where each is built in the frame that asks for it.
+    pub threads: usize,
+    pub built: u32,
+    pub build_ms: f64,
+    pub longest_ms: f64,
+    /// Those that a frame stood still for.
+    pub waits: u32,
+    pub wait_ms: f64,
 }
 
 /// What building a pipeline takes.
@@ -139,18 +158,27 @@ struct Maker {
     device: wgpu::Device,
     format: wgpu::TextureFormat,
     layout: wgpu::PipelineLayout,
+    timing: Arc<Mutex<Timing>>,
 }
 
 impl Maker {
     fn build(&self, program: &Program, blend: usize) {
+        let _making = program.making.lock().unwrap();
         let mut built = program.built.lock().unwrap();
         if built.pipelines[blend].is_some() || built.failure.is_some() {
             return;
         }
         let module = built.module.clone();
         drop(built);
+        let started = Instant::now();
         let result = module.map_or_else(|| self.module(&program.description), Ok)
             .and_then(|module| self.pipeline(&program.description, &module, blend).map(|pipeline| (module, pipeline)));
+        let took = started.elapsed().as_secs_f64() * 1000.0;
+        let mut timing = self.timing.lock().unwrap();
+        timing.built += 1;
+        timing.build_ms += took;
+        timing.longest_ms = timing.longest_ms.max(took);
+        drop(timing);
         built = program.built.lock().unwrap();
         match result {
             Ok((module, pipeline)) => {
@@ -173,7 +201,7 @@ impl Maker {
         let info = pollster::block_on(module.get_compilation_info());
         let message = info.messages.iter().find(|message| message.message_type == wgpu::CompilationMessageType::Error);
         let (part, line) = message.and_then(|message| message.location)
-            .map_or(("fragment", None), |at| description.place(at.line_number as usize, fragment, vertex));
+            .map_or((None, None), |at| description.place(at.line_number as usize, fragment, vertex));
         Err(Failure { stage: "compile", part, line, log: short(message.map_or_else(|| error.to_string(), |message| message.message.clone())) })
     }
 
@@ -205,13 +233,27 @@ impl Maker {
         let wrong = pollster::block_on(wrong.pop());
         let internal = pollster::block_on(internal.pop());
         let memory = pollster::block_on(memory.pop());
-        let failed = |stage, error: wgpu::Error| Failure { stage, part: "fragment", line: None, log: short(error.to_string()) };
+        let failed = |stage, error: wgpu::Error| {
+            let log = error.to_string();
+            Failure { stage, part: part_of(&log), line: None, log: short(log) }
+        };
         match (wrong.or(internal), memory) {
             (Some(error), _) => Err(failed("link", error)),
             (None, Some(error)) => Err(failed("device", error)),
             (None, None) => Ok(pipeline),
         }
     }
+}
+
+/// The function that a refused pipeline names by its stage, which wgpu writes as `ShaderStages(VERTEX)` or, with the parts
+/// that such a set has, `ShaderStages { features_webgpu: ShaderStagesWebGPU(VERTEX), .. }`.
+/// None where it names both or neither.
+fn part_of(log: &str) -> Option<&'static str> {
+    let mut stages = log.split("ShaderStages").skip(1).filter_map(|rest| rest.strip_prefix("WebGPU").unwrap_or(rest).strip_prefix('('))
+        .filter_map(|rest| rest.split(')').next()).flat_map(|list| list.split('|')).map(str::trim);
+    let first = stages.next()?;
+    if stages.any(|stage| stage != first) { return None; }
+    match first { "VERTEX" => Some("vertex"), "FRAGMENT" => Some("fragment"), _ => None }
 }
 
 fn short(mut log: String) -> String {
@@ -221,39 +263,83 @@ fn short(mut log: String) -> String {
     log
 }
 
+/// What the threads have to build, in the order in which it was asked for.
+#[derive(Default)]
+struct Jobs {
+    waiting: Mutex<(VecDeque<(Arc<Program>, usize)>, bool)>,
+    changed: Condvar,
+}
+
+impl Jobs {
+    fn add(&self, program: &Arc<Program>, blend: usize) {
+        self.waiting.lock().unwrap().0.push_back((program.clone(), blend));
+        self.changed.notify_one();
+    }
+    /// The next one, or None at the end of the scene.
+    fn next(&self) -> Option<(Arc<Program>, usize)> {
+        let mut waiting = self.changed.wait_while(self.waiting.lock().unwrap(), |(list, ended)| list.is_empty() && !*ended).unwrap();
+        if waiting.1 { None } else { waiting.0.pop_front() }
+    }
+    fn end(&self) {
+        self.waiting.lock().unwrap().1 = true;
+        self.changed.notify_all();
+    }
+}
+
+/// How many threads build the shaders of a game. OpenGL has one context, which one thread at a time can use.
+pub fn build_threads(device: &wgpu::Device) -> usize {
+    if device.adapter_info().backend == wgpu::Backend::Gl { return 1; }
+    crate::pipelines::warm_threads(std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
+
 /// The programs of a scene on one device.
 pub struct Shaders {
     maker: Maker,
     programs: BTreeMap<u32, Arc<Program>>,
-    jobs: Option<mpsc::Sender<(Arc<Program>, usize)>>,
+    jobs: Option<Arc<Jobs>>,
+}
+
+impl Drop for Shaders {
+    fn drop(&mut self) {
+        if let Some(jobs) = &self.jobs { jobs.end(); }
+    }
 }
 
 impl Shaders {
-    /// `inline` builds where a pipeline is asked for instead of on a thread, for runs whose frames have to be the same
-    /// however fast the machine is.
-    pub fn new(device: wgpu::Device, format: wgpu::TextureFormat, layout: wgpu::PipelineLayout, inline: bool) -> Self {
-        let maker = Maker { device, format, layout };
-        let jobs = (!inline).then(|| {
-            let (sender, jobs) = mpsc::channel::<(Arc<Program>, usize)>();
-            let maker = maker.clone();
-            std::thread::Builder::new().name("egret-shaders".into()).spawn(move || {
-                for (program, blend) in jobs {
+    /// With no `threads` a pipeline is built where it is asked for, for runs whose frames have to be the same however fast
+    /// the machine is.
+    pub fn new(device: wgpu::Device, format: wgpu::TextureFormat, layout: wgpu::PipelineLayout, threads: usize) -> Self {
+        let maker = Maker { device, format, layout, timing: Arc::default() };
+        let list = Arc::new(Jobs::default());
+        let started = (0..threads).filter(|index| {
+            let (maker, jobs) = (maker.clone(), list.clone());
+            std::thread::Builder::new().name(format!("egret-shaders-{index}")).spawn(move || {
+                while let Some((program, blend)) = jobs.next() {
                     // One that was given back meanwhile is nobody's but this list's.
                     if Arc::strong_count(&program) > 1 {
                         maker.build(&program, blend);
                     }
                 }
-            }).ok().map(|_| sender)
-        }).flatten();
-        Self { maker, programs: BTreeMap::new(), jobs }
+            }).is_ok()
+        }).count();
+        maker.timing.lock().unwrap().threads = started;
+        Self { maker, programs: BTreeMap::new(), jobs: (started > 0).then_some(list) }
     }
+
+    pub fn timing(&self) -> Timing { *self.maker.timing.lock().unwrap() }
 
     pub fn register(&mut self, number: u32, text: &str) -> Result<(), String> {
         if number == 0 || number > 65535 || self.programs.contains_key(&number) || self.programs.len() >= MAX_PROGRAMS {
             return Err("the number of a shader is taken, or there are too many".into());
         }
         let description = Description::parse(text)?;
-        self.programs.insert(number, Arc::new(Program { text: text.to_string(), description, built: Mutex::default(), changed: Condvar::new() }));
+        let usual = if description.filters { FILTER } else { NORMAL };
+        let program = Arc::new(Program { text: text.to_string(), description, built: Mutex::default(), changed: Condvar::new(), making: Mutex::default() });
+        if let Some(jobs) = &self.jobs {
+            program.built.lock().unwrap().asked[usual] = true;
+            jobs.add(&program, usual);
+        }
+        self.programs.insert(number, program);
         Ok(())
     }
 
@@ -261,7 +347,7 @@ impl Shaders {
         self.programs.remove(&number);
     }
 
-    /// Whether a program can draw with a blend. The first question has it built.
+    /// Whether a program can draw with a blend. The first question has it built, where registering it did not.
     pub fn state(&self, number: u32, blend: usize) -> State {
         let Some(program) = self.programs.get(&number) else { return State::Failed };
         if blend >= BLENDS || (blend == FILTER) != program.description.filters {
@@ -271,8 +357,11 @@ impl Shaders {
         if built.failure.is_none() && built.pipelines[blend].is_none() && !std::mem::replace(&mut built.asked[blend], true) {
             drop(built);
             match &self.jobs {
-                Some(jobs) if jobs.send((program.clone(), blend)).is_ok() => return State::Pending,
-                _ => self.maker.build(program, blend),
+                Some(jobs) => {
+                    jobs.add(program, blend);
+                    return State::Pending;
+                }
+                None => self.maker.build(program, blend),
             }
             built = program.built.lock().unwrap();
         }
@@ -286,17 +375,24 @@ impl Shaders {
             return None;
         }
         let program = self.programs.get(&number)?;
-        let built = program.changed.wait_while(program.built.lock().unwrap(),
-            |built| built.pipelines[blend].is_none() && built.failure.is_none()).unwrap();
+        let mut built = program.built.lock().unwrap();
+        if built.pipelines[blend].is_none() && built.failure.is_none() {
+            let started = Instant::now();
+            built = program.changed.wait_while(built, |built| built.pipelines[blend].is_none() && built.failure.is_none()).unwrap();
+            let mut timing = self.maker.timing.lock().unwrap();
+            timing.waits += 1;
+            timing.wait_ms += started.elapsed().as_secs_f64() * 1000.0;
+        }
         built.pipelines[blend].clone()
     }
 
-    /// What is wrong with a program, as JSON: `stage`, `part`, `line` in the text of the function, and `log`.
+    /// What is wrong with a program, as JSON: `stage`, `log`, and where they are known `part` and `line` in the text of the function.
     pub fn log(&self, number: u32) -> String {
         let failure = self.programs.get(&number).and_then(|program| program.built.lock().unwrap().failure.clone())
-            .unwrap_or(Failure { stage: "device", part: "fragment", line: None, log: "no such shader".into() });
+            .unwrap_or(Failure { stage: "device", part: None, line: None, log: "no such shader".into() });
         let line = failure.line.map_or(String::new(), |line| format!(",\"line\":{line}"));
-        format!("{{\"stage\":\"{}\",\"part\":\"{}\"{line},\"log\":{}}}", failure.stage, failure.part, json::quote(&failure.log))
+        let part = failure.part.map_or(String::new(), |part| format!(",\"part\":\"{part}\""));
+        format!("{{\"stage\":\"{}\"{part}{line},\"log\":{}}}", failure.stage, json::quote(&failure.log))
     }
 
     /// Everything that is registered, to register it again on another device.
@@ -312,12 +408,12 @@ mod tests {
     fn described(fragment: &str, more: &str) -> String {
         format!("{{\"name\":\"t\",\"drawing\":\"direct\",\"alpha\":\"straight\",\"textures\":[],\"fragment\":{}{more}}}", json::quote(fragment))
     }
-    fn shaders(inline: bool) -> Option<Shaders> {
+    fn shaders(threads: usize) -> Option<Shaders> {
         // A runner without a graphics card builds nothing.
         let (gpu, _) = crate::gpu::open(crate::gpu::BackendChoice::Auto, true, crate::gpu::ShaderCompiler::Auto,
             wgpu::PowerPreference::None, None).ok()?;
         let layout = crate::render2d::shader_layouts(&gpu.device).pipeline;
-        Some(Shaders::new(gpu.device.clone(), wgpu::TextureFormat::Rgba8UnormSrgb, layout, inline))
+        Some(Shaders::new(gpu.device.clone(), wgpu::TextureFormat::Rgba8UnormSrgb, layout, threads))
     }
     const PLAIN: &str = "fn s2d_fragment(color: vec4f, uv: vec2f) -> vec4f { return color; }\n";
 
@@ -326,20 +422,20 @@ mod tests {
         let one = Description::parse(&described("a\nb\nc\n", "")).unwrap();
         let (text, fragment, vertex) = one.module();
         assert_eq!((text.lines().nth(fragment), vertex), (Some("a"), None));
-        assert_eq!(one.place(fragment + 2, fragment, vertex), ("fragment", Some(2)));
-        assert_eq!(one.place(3, fragment, vertex), ("fragment", None));
-        assert_eq!(one.place(fragment + 5, fragment, vertex), ("fragment", None));
+        assert_eq!(one.place(fragment + 2, fragment, vertex), (Some("fragment"), Some(2)));
+        assert_eq!(one.place(3, fragment, vertex), (None, None));
+        assert_eq!(one.place(fragment + 5, fragment, vertex), (None, None));
         let two = Description::parse(&described("a\n", ",\"usesLocal\":true,\"vertex\":\"v\\nw\"")).unwrap();
         let (text, fragment, vertex) = two.module();
         assert_eq!(text.lines().nth(vertex.unwrap()), Some("v"));
-        assert_eq!(two.place(vertex.unwrap() + 2, fragment, vertex), ("vertex", Some(2)));
+        assert_eq!(two.place(vertex.unwrap() + 2, fragment, vertex), (Some("vertex"), Some(2)));
         assert!(Description::parse(&described("a", ",\"vertex\":\"v\"")).is_err());
         assert!(Description::parse("{\"drawing\":\"direct\",\"alpha\":\"other\",\"fragment\":\"\"}").is_err());
     }
 
     #[test]
     fn every_blend_is_built_and_a_wrong_program_says_where() {
-        let Some(mut shaders) = shaders(true) else { return };
+        let Some(mut shaders) = shaders(0) else { return };
         shaders.register(1, &described(PLAIN, "")).unwrap();
         assert!(shaders.register(1, &described(PLAIN, "")).is_err());
         for blend in 0..FILTER {
@@ -356,12 +452,45 @@ mod tests {
     }
 
     #[test]
-    fn a_thread_builds_what_was_asked_for_and_a_frame_that_needs_it_waits() {
-        let Some(mut shaders) = shaders(false) else { return };
+    fn threads_build_from_the_registration_on_and_a_frame_that_needs_it_waits() {
+        let Some(mut shaders) = shaders(2) else { return };
+        let ready = |shaders: &Shaders, blend: usize| {
+            let end = Instant::now() + std::time::Duration::from_secs(60);
+            while shaders.programs[&9].built.lock().unwrap().pipelines[blend].is_none() {
+                assert!(Instant::now() < end, "{}", shaders.log(9));
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
         shaders.register(9, &described(PLAIN, "")).unwrap();
-        assert_ne!(shaders.state(9, 0), State::Failed);
-        assert!(shaders.pipeline(9, 0).is_some());
-        assert_eq!(shaders.state(9, 0), State::Ready);
-        assert_eq!(shaders.descriptions().len(), 1);
+        // Nobody asked for the usual blend, and it is built all the same.
+        ready(&shaders, NORMAL);
+        assert_eq!((shaders.state(9, NORMAL), shaders.timing().built, shaders.timing().waits), (State::Ready, 1, 0));
+        // Another blend is built when a draw first has it, which goes on without the shader meanwhile.
+        assert_eq!(shaders.state(9, 1), State::Pending);
+        ready(&shaders, 1);
+        assert_eq!((shaders.state(9, 1), shaders.timing().built, shaders.timing().waits), (State::Ready, 2, 0));
+        // After the graphics card was lost a frame may name what is not built yet. It waits for that.
+        assert!(shaders.pipeline(9, 2).is_some());
+        assert_eq!((shaders.timing().built, shaders.descriptions().len()), (3, 1));
+    }
+
+    #[test]
+    fn what_a_driver_refuses_is_told_of_the_function_that_it_names() {
+        assert_eq!(part_of("Error matching ShaderStages(VERTEX) shader requirements against the pipeline"), Some("vertex"));
+        assert_eq!(part_of("in ShaderStages { features_webgpu: ShaderStagesWebGPU(FRAGMENT), features_wgpu: ShaderStagesWGPU(0x0) }"), Some("fragment"));
+        assert_eq!(part_of("Internal error in ShaderStages(FRAGMENT) shader: no vertex"), Some("fragment"));
+        assert_eq!(part_of("Linkage failed for stage ShaderStages(VERTEX | FRAGMENT): x"), None);
+        assert_eq!((part_of("Not enough memory left."), part_of("ShaderStages(COMPUTE)")), (None, None));
+        // Rows and pictures that the vertex function cannot see: a layout as the player had once.
+        let Some(mut shaders) = shaders(0) else { return };
+        let device = shaders.maker.device.clone();
+        let empty = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: None, entries: &[] });
+        shaders.maker.layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None, bind_group_layouts: &[Some(&empty), Some(&empty), Some(&empty), Some(&empty)], immediate_size: 0 });
+        let vertex = json::quote("fn s2d_vertex(position: vec2f, uv: vec2f) -> vec2f { return position + s2d_pixelSize(); }\n");
+        shaders.register(3, &described(PLAIN, &format!(",\"usesLocal\":true,\"vertex\":{vertex}"))).unwrap();
+        assert_eq!(shaders.state(3, NORMAL), State::Failed);
+        let log = json::parse(&shaders.log(3)).unwrap();
+        assert_eq!((log.get("stage").and_then(Value::as_str), log.get("part").and_then(Value::as_str)), (Some("link"), Some("vertex")), "{log:?}");
     }
 }

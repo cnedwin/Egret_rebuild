@@ -124,6 +124,10 @@ struct Options {
     /// `--warm-pipelines off` builds each on the render thread when a frame
     /// first needs it.
     warm_pipelines: bool,
+    /// `--shader-build threads` builds custom shaders beside the frames, as a
+    /// window does, and `inline` where a frame first asks, as offscreen runs
+    /// do so that their frames are the same however fast the machine is.
+    shader_threads: Option<bool>,
 }
 
 fn usage() -> ! {
@@ -131,7 +135,7 @@ fn usage() -> ! {
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
-        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off]\n\
+        \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off] [--shader-build threads|inline]\n\
         \x20      [--texture-budget MIB]\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
@@ -152,7 +156,7 @@ fn parse_options() -> Options {
         typing_steps: Vec::new(), clipboard: None, resizes: Vec::new(), pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
-        linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true,
+        linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true, shader_threads: None,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -182,6 +186,7 @@ fn parse_options() -> Options {
             "--fixed-step" => options.fixed_step = true,
             "--post" => options.post = match value().as_str() { "on" => true, "off" => false, _ => usage() },
             "--warm-pipelines" => options.warm_pipelines = match value().as_str() { "on" => true, "off" => false, _ => usage() },
+            "--shader-build" => options.shader_threads = Some(match value().as_str() { "threads" => true, "inline" => false, _ => usage() }),
             "--post-look" => options.post_look = Some(value()),
             "--supersample" => options.supersample = Some(match value().as_str() {
                 "1" => Supersample::Fixed(1),
@@ -540,6 +545,10 @@ fn open_pipelines(gpu: &gpu::Gpu, format: wgpu::TextureFormat, ahead: bool, meas
     Some(library)
 }
 
+fn shader_threads(options: &Options, gpu: &gpu::Gpu, windowed: bool) -> usize {
+    if options.shader_threads.unwrap_or(windowed) { shader2d::build_threads(&gpu.device) } else { 0 }
+}
+
 /// `world3d` says the GPU draws World3D; the scene then declares it. A game
 /// that fills the window has `room`.
 fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
@@ -830,6 +839,11 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
             if let Some(world_pipelines) = renderer.pipeline_report() {
                 fields.push(format!("\"worldPipelines\":{world_pipelines}"));
             }
+            let shaders = renderer.shaders_timing();
+            if shaders.built > 0 {
+                fields.push(format!("\"shaderPipelines\":{{\"threads\":{},\"built\":{},\"buildMs\":{:.2},\"longestMs\":{:.2},\"waits\":{},\"waitMs\":{:.2}}}",
+                    shaders.threads, shaders.built, shaders.build_ms, shaders.longest_ms, shaders.waits, shaders.wait_ms));
+            }
         }
         fields.push(format!("\"viewport\":{}", state.room.as_ref().map_or("null".into(), room::Room::json)));
         fields.push(format!("\"jsLogLines\":{}", state.logs.len()));
@@ -1027,7 +1041,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         runtime.state.borrow_mut().audio.capture_to(path);
     }
     let started = Instant::now();
-    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, true);
+    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, shader_threads(&options, &gpu, false));
     if let Some(library) = library {
         renderer.enable_world(library);
     }
@@ -1869,7 +1883,7 @@ impl ApplicationHandler for App {
                     }));
                 }
                 let started = Instant::now();
-                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, false);
+                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, shader_threads(&self.options, &gpu, true));
                 if let Some(library) = library {
                     renderer.enable_world(library);
                 }
@@ -2083,7 +2097,7 @@ fn main() {
         let code = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
             Ok((gpu, _)) => {
                 println!("{:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
-                match fixtures::run(dir, &gpu.device, &gpu.queue) {
+                match fixtures::run(dir, &gpu.device, &gpu.queue, options.shader_threads == Some(false)) {
                     Ok(summary) => {
                         println!("{summary}");
                         0
