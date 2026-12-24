@@ -171,6 +171,7 @@ function settle(wearer: Wearer): void {
   // A game that has set an effect or a shader itself since has the say.
   if (node === undefined || node.isDisposed || isTaken(node, wearer)) {
     forget(node, wearer);
+    if (node !== undefined && !node.isDisposed) bare(node);
     return;
   }
   const isShaded = canShade(node, wearer.dress);
@@ -179,9 +180,22 @@ function settle(wearer: Wearer): void {
     wear(node, wearer, isShaded);
   } else if (isShaded && wearer.filters) reach(node, wearer);
 }
-function isTaken(node: DisplayObject, { isShaded, wrote, dress: { colours } }: Wearer): boolean {
-  if (isShaded) return colours !== undefined && !(node.material !== null && ours.has(node.material));
-  return node.renderEffect !== wrote && node.renderEffect?.shapeMask === undefined;
+function isTaken(node: DisplayObject, wearer: Wearer): boolean {
+  if (wearer.isShaded) {
+    if (wearer.dress.colours !== undefined && !(node.material !== null && ours.has(node.material))) return true;
+    if (wearer.filters?.some(filter => !node.filters?.includes(filter))) return true;
+  }
+  const now = node.renderEffect;
+  if (now === wearer.wrote) return false;
+  if (told(now) !== told(wearer.wrote)) return true;
+  // Only the mask is another one, or has gone.
+  wearer.wrote = now;
+  return false;
+}
+/** An effect in words, without the mask, which is the node's own. */
+function told(effect: RenderEffect2D | undefined): string {
+  if (effect?.alphaMask !== undefined) return 'a mask of the game';
+  return JSON.stringify({ ...effect, blurRadius: effect?.blurRadius || undefined, shapeMask: undefined });
 }
 function wear(node: DisplayObject, wearer: Wearer, isShaded: boolean): void {
   const { plain, rest, colours, blur } = wearer.dress;

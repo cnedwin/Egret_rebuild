@@ -650,3 +650,34 @@ test('RK13 a blur that differs to the sides, or reaches far, is made of two filt
     assert.equal(wayOf(node), '');
   });
 });
+
+test('RK14 a mask that goes gives the shader back, and an effect of the game itself takes the place of it', async () => {
+  await shaded(async ({ frame, picture, show, compile }) => {
+    await compile();
+    const masked = show(picture()),
+      own = show(picture()),
+      soft = show(picture());
+    masked.mask = show(new egret.Sprite());
+    setEffect(masked, { matrix: GRAY });
+    assert.equal(wayOf(masked), 'shapeMask colorMatrix');
+    masked.mask = null;
+    frame();
+    assert.equal(wayOf(masked), 'material', 'without the mask it takes no effect any more');
+    masked.mask = show(new egret.Sprite());
+    frame();
+    assert.equal(wayOf(masked), 'shapeMask colorMatrix');
+
+    setEffect(own, { matrix: GRAY });
+    own.renderEffect = { blurRadius: 3 };
+    frame();
+    assert.equal(wayOf(own), 'blurRadius', 'not both');
+    setEffect(own, { matrix: GRAY });
+    assert.equal(wayOf(own), 'material');
+    assert.equal(own.renderEffect, undefined);
+
+    setEffect(soft, { blur: 12, blurY: 0 });
+    soft.filters = null;
+    frame();
+    assert.equal(wayOf(soft), '', 'the game took the blur away');
+  });
+});
