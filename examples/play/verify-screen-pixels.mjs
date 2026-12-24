@@ -269,7 +269,7 @@ async function verifyEdges(page, errors, backend, ratio) {
         if (design.fit === 'expand' && pixelRatio === undefined && width === 853)
           fs.writeFileSync(path.join(output, `edges-${backend}-${ratio}.png`), bytes);
         assert.ok(got.stage.slice(2).every(Number.isSafeInteger), `${name}: a stage of ${got.stage.slice(2)}`);
-        // Where a mouse is on the page is where it is on the stage, up to the corner that is farthest.
+        // A mouse is told where the canvas shows it, from corner to corner.
         for (const [x, y] of [
           [1, 1],
           [Math.floor(width / 3), Math.floor(height / 2)],
@@ -280,8 +280,9 @@ async function verifyEdges(page, errors, backend, ratio) {
               const { x, y } = globalThis.shown.game.pointer;
               return [x, y];
             }),
+            [left, top, across, down] = got.canvas,
             [fromX, fromY, wide, high] = got.stage,
-            due = [fromX + (x / width) * wide, fromY + (y / height) * high];
+            due = [fromX + ((x - left) / across) * wide, fromY + ((y - top) / down) * high];
           assert.ok(
             at.every((side, index) => Math.abs(side - due[index]) < 0.05),
             `${name}: a mouse at ${[x, y]} is told at ${at}, and not at ${due}`
