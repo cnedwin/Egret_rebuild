@@ -696,8 +696,10 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
         .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
         .find(({ glows }) => {
           if (!usual) return moreOf(...glows) <= 8;
-          const found = sumOf(glows);
-          return likeness(found, usual) >= 0.85 && amount(found) <= 2 * amount(usual);
+          const [missing, extra] = glows.map(amount),
+            found = sumOf(glows);
+          // Both runs of the original have what is missing, in one place: chance does that less often than it adds some.
+          return missing <= 2 * extra && likeness(found, usual) >= 0.85 && amount(found) <= 2 * amount(usual);
         });
   if (lacks) regions.push(describe(runs[0].cells, { kind: 'moves', status: 'close', alone: 'old' }));
   if (scattering) {

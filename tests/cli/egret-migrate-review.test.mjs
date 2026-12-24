@@ -183,6 +183,12 @@ test('sparks may fly elsewhere only as far as the original strews its own', t =>
   // One run of the original may have none, and then the new game may be without them as well.
   assert.equal(compareScreens(old, run(), { again: run() }).status, 'same');
   assert.equal(compareScreens(run(), run(), { again: old }).status, 'same');
+  // What both runs have in one place was not put there by chance. A new game that only lacks it is told so.
+  const lacking = compareScreens(old, run([300, 100], [560, 60]), { again: run([60, 60], [300, 300], [630, 200]) });
+  assert.deepEqual(
+    [lacking.status, lacking.regions.at(-1).kind, lacking.regions.at(-1).alone],
+    ['close', 'moves', 'old']
+  );
 });
 
 /** A described stage that holds some objects next to each other. */
