@@ -59,7 +59,7 @@ const amount = {
 const near = (a, b) => assert.ok(a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1e-5), `${a} is ${b}`);
 
 test(
-  'a frame without a ready shader has no field of shaders',
+  'a frame without a ready shader says that alone, and one without shaders has no field of them',
   scene(async stage => {
     const node = bitmap();
     stage.addChild(node);
@@ -67,7 +67,8 @@ test(
     const shader = createShader2D(amount);
     node.material = createShaderMaterial2D(scope, { shader });
     let frame = capture();
-    assert.equal(JSON.stringify(Object.keys(frame)), before);
+    const { shadersReading, ...rest } = frame;
+    assert.deepEqual([shadersReading, JSON.stringify(Object.keys(rest))], [true, before]);
     assert.equal('shader' in frame.commands[0], false);
     // The node rested without its shader; a program that became ready is asked for again.
     await shader.ready;
@@ -75,6 +76,16 @@ test(
     assert.equal(frame.shaders[0].name, 'amount');
     assert.deepEqual(frame.commands[0].shader, { use: 0, row: 0 });
     assert.equal('time' in frame, false);
+    assert.equal('shadersReading' in frame, false);
+    // One that is wrong is not waited for.
+    const wrong = createShader2D({
+      name: 'wrong',
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return none; }'
+    });
+    node.material = createShaderMaterial2D(scope, { shader: wrong });
+    assert.equal(capture().shadersReading, true);
+    await wrong.ready;
+    assert.equal(JSON.stringify(Object.keys(capture())), before);
     node.material = null;
     assert.equal(JSON.stringify(Object.keys(capture())), before);
   })
@@ -403,3 +414,22 @@ test('a failure is told to the engine once', async () => {
   assert.match(told[0].cause.cause.message, /broken fragment:1:\d+: Nothing is named "x"/);
   await own.dispose();
 });
+
+test(
+  'a captured frame keeps its parameters when they change after it',
+  scene(async stage => {
+    const shader = await ready(amount),
+      material = createShaderMaterial2D(scope, { shader, uniforms: { amount: 0.25 } }),
+      node = bitmap();
+    stage.addChild(node);
+    node.material = material;
+    const frame = capture(),
+      kept = [...frame.shaderRows];
+    material.uniforms.amount = 0.5;
+    node.setShaderParameter('amount', 0.75);
+    const later = capture();
+    assert.deepEqual([...frame.shaderRows], kept);
+    // The color takes the first three numbers of the vector.
+    assert.deepEqual([frame.shaderRows[3], later.shaderRows[3]], [0.25, 0.75]);
+  })
+);

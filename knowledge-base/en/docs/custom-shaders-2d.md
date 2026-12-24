@@ -46,7 +46,7 @@ A filter runs before `renderEffect` of the same object. The object's `alpha` fad
 
 The result has `state` (`compiling`, `ready`, `failed`), `ready`, a promise that never rejects and gives a report, and `messages`. Each message has `part`, `line`, `column`, `length`, `code`, `text` and `fix`, in the language of `setErrorLanguage`. A refusal by a driver has the code `DRIVER` and the line of your source. The first frame that needs a failed shader also tells `SHADER2D_COMPILE_FAILED`, once: to `onWarning` of a game made by `play` or `createBrowserGame`, with the name, the line, the column and the fix in its `message`, and to `onDiagnostic` of an Engine made by `createEngine`.
 
-`replaceSource({ fragment, vertex })` changes the functions while the game runs. The old program stays until every Host that drew it has compiled the new one, and stays for good when the new one fails. Declarations cannot change this way.
+`replaceSource({ fragment, vertex })` changes the functions while the game runs. The old program stays until every Host that drew it has compiled the new one, and stays for good when the new one fails. When several are asked for in a row, the newest that is right is used. Declarations cannot change this way.
 
 `compileShader2D(options)` gives plain data that can be written as JSON. `createShader2D({ ...options, compiled })` is then ready at once and loads no translator. Data of another source is left aside.
 
@@ -64,7 +64,7 @@ Changing a value redraws the frame and nothing else: no geometry is computed aga
 
 A game drawn on demand goes on drawing while an object that reads `time` is on the stage, or while a field of a `CustomFilter` changes.
 
-`prepareShaders2D(game, [material, filter])` has the Host compile before a scene is shown, and settles with a report for each. A Host without custom shaders rejects it with `SHADER2D_UNSUPPORTED`.
+`prepareShaders2D(game, [material, filter])` has the Host compile before a scene is shown, and settles with a report for each. A material is then ready for every blend mode. Without it, a shader is compiled for what the first frame with it draws, and its objects are plain until that is done. A Host without custom shaders rejects it with `SHADER2D_UNSUPPORTED`.
 
 **What `screen` holds.** A shader that reads `screen` sees everything drawn before its object, in the same group: the frame, or the picture of the innermost group with an effect around it. A filter sees what is behind its own group. The Host copies what was drawn only for such shaders, and only the part drawn since the last copy. Objects that read `screen` one right after another share a copy, so one does not see the next through itself. A frame makes at most 16 copies; after that an object reads the last copy of its group. `game.host.getSharedStatus().resources.shaders` tells how many copies there were (`screenCopies`) and how often an older one was read (`screenCopiesSkipped`), with the counts of compiled programs, of those being compiled and of refused shaders.
 
@@ -76,18 +76,22 @@ A game drawn on demand goes on drawing while an object that reads `time` is on t
 
 ## Limits
 
-- A frame has at most 1,024 combinations of a shader and its extra pictures: `FRAME_SHADER_BUDGET`.
+- A frame has at most 1,024 combinations of a shader and its extra pictures. A game does not draw a frame with more, tells `FRAME_SHADER_BUDGET` to `onWarning` once and goes on.
 - Filters are effect groups: at most 32 in a frame and four deep, and the Host needs `effects: true`.
-- A layer that is kept, such as a static layer, takes no shader that reads `time` or `screen`, and no filter group.
+- What a filter made is put on what is behind it the ordinary way. The `blendMode` of the object and of what is in it works inside the group: `add` adds nothing to what is behind, and an object with `multiply` or `erase` alone in its group shows nothing.
+- A filter reads the picture of its object with the `padding`. Give a `padding` also when it reads beyond the edge of the canvas.
+- In a game that mixes colors as light (`linear-srgb`), a premultiplied color above its alpha is not kept from one filter to the next.
+- A layer that is kept, such as a static layer, takes no shader that reads `time` or `screen`, and no filter group. It is drawn once, so `update` waits until the shaders are compiled. A frame captured while a source was still being read is refused with `WEBGL2_LAYER_NOT_READY` or `WEBGPU_LAYER_NOT_READY`: await `shader.ready`, then capture.
 - Corners that move are not found by touch: hit testing uses the object without its shader.
 
 ## Frames and Hosts
 
-This part is for writers of Hosts. A captured frame has `shaders`, `shaderUses` and `shaderRows` together, or none of them, and `time` when a shader reads it.
+This part is for writers of Hosts. A captured frame has `shaders`, `shaderUses` and `shaderRows` together, or none of them, and `time` when a shader reads it. `shadersReading` says that something is in the frame without its shader, whose source was still being read.
 
 - `shaders[i]` is a `SharedShader2D`: `text(target, part)` gives the program for `glsl`, `wgsl` or `msl`, `report(host, finding)` takes a refusal and `compiled(host)` a success.
 - `shaderUses[u]` is a shader with the pages of its extra pictures. A page with `encoding: 'data'` is not decoded.
+- A shader with `replaces` takes the place of the one with that `id`, and is compiled for the same kinds of draws before it is used.
 - A draw has `shader: { use, row, local }`: the first of its vectors in `shaderRows`, and the way from a unit of the frame to the node with the material.
 - An effect has `shaders`: filters in order, each also with its `padding`.
 
-A Host that does not know these fields draws the frame without them. One that does implements `prepareShaders2D(shaders)`, and draws an object the ordinary way while its program is compiled or after it was refused. It never compiles within a frame, compiles again after its device was lost and restored, and turns off a shader whose first frames lose the device.
+A Host that does not know these fields draws the frame without them. One that does implements `prepareShaders2D(shaders)`, and draws an object the ordinary way while its program is compiled or after it was refused. It never compiles within a frame, compiles again after its device was lost and restored, and turns off a shader whose first frame loses the device. When several drew for the first time it tries them one after another, and when the device is lost within two seconds of a first frame, the shader is turned off at the second time.

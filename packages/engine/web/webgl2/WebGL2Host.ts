@@ -409,9 +409,12 @@ interface Record2D {
   retired: boolean;
   /** How long its fence is waited for. */
   wait: AwakeWait;
-  /** The native objects the session had made when this frame was submitted, and whether it asks for errors: see asks. */
-  created: number;
+  /** The native objects the session had made before this frame, until it is submitted, and whether it asks: see asks. */
+  created: number | undefined;
   asking: boolean;
+  /** For a frame that does not ask itself: a question between frames found nothing, or found this error. */
+  settled: boolean;
+  late: ReturnType<typeof glFailure> | undefined;
   layerWrite?: LayerWrite;
   layerReads?: LayerRead[];
   shading: RecordShading | undefined;
@@ -441,6 +444,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   /** The failure of a frame that was already submitted, for the next submission to throw. */
   private lateFailure: Error | undefined;
   private generationFailure: WebGL2HostFailure | null = null;
+  /** The generation whose context was there at the last gate of the synchronous code that runs now. */
+  private gated: object | undefined;
   private callbackFailureCount = 0;
   private lastCallbackFailure: WebGL2HostFailure | null = null;
   private cleanupOutcome: WebGL2HostStatus['cleanupOutcome'] = 'not-started';
@@ -514,6 +519,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   /** The custom shaders, loaded with the first frame or preparation that has one. */
   private shading: SharedWebGL2Shading | undefined;
   private shadingLoad: Promise<SharedWebGL2Shading | undefined> | undefined;
+  private shadingWants: Parameters<SharedShaderAdmission2D>[] = [];
   private pump: ReturnType<typeof schedule> | undefined;
   private restoreTimer: ReturnType<typeof schedule> | undefined;
   private restoreWait: AwakeWait | undefined;
@@ -684,6 +690,17 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       throw this.uploading.upload.control.failure ?? glFailure('WEBGL2_UPLOAD_ABORTED');
     if (this.phase === 'initialize' && this.state !== 'starting' && this.state !== 'restoring') throw this.stateError();
   }
+  /**
+   * The gate of the native session. A context is lost in a call, which the gate after it sees, or between two tasks. So
+   * the gate before a call asks the context itself only where synchronous code begins, and goes by the state after that.
+   */
+  private callGate(token: object, before = false): void {
+    if (before && this.gated === token) return this.generationState(token);
+    this.generationGate(token);
+    if (this.gated === token) return;
+    this.gated = token;
+    queueMicrotask(() => (this.gated = undefined));
+  }
   private generationGate(token: object): void {
     this.generationState(token);
     if (this.lostNative?.()) {
@@ -730,6 +747,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         } catch (fault) {
           failed(fault);
         }
+        this.gated = undefined;
       });
   }
   private rejectUnbound(cause: unknown): void {
@@ -786,7 +804,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       return;
     this.state = 'stopped';
     this.vertexUpload.clear();
-    this.shading?.end();
+    void this.shading?.end();
     const failure = glFailure('WEBGL2_STOPPED');
     this.turns.stop();
     this.ready?.reject(failure);
@@ -949,10 +967,17 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       const generation = this.generation;
       const native = new GLNativeSession(
         context,
-        () => this.generationGate(token),
+        before => this.callGate(token, before),
         this.resourceNative,
         this.frameTiming ? (phase, started, serial) => this.recordTiming(phase, started, generation, serial) : undefined
       );
+      native.beforeCleanup = () => {
+        try {
+          this.settle(native, false);
+        } catch {
+          // A context that is gone: the deletion sees it too.
+        }
+      };
       native.codedTargets = this.options.blendSpace === 'srgb';
       native.hardwarePages = this.options.sampling === 'hardware';
       this.native = native;
@@ -1201,7 +1226,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const shaders = readOwnedSharedFrame(frame)?.shaders;
     return shaders === undefined
       ? this.writeLayer(slot, frame)
-      : this.prepareShaders2D(shaders).then(() => this.writeLayer(slot, frame));
+      : this.prepareShaders(shaders, frame).then(() => this.writeLayer(slot, frame));
   }
   private writeLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
     return this.layers.write(slot, {
@@ -1313,16 +1338,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           active: () => this.state === 'active',
           whenReady: () => this.whenReady(),
           schedule: (run, delayMs) => void schedule(run, delayMs),
-          now: () => performance.now()
+          now: clock,
+          settle: () => void this.settle(this.native!)
         });
         this.shading = shading;
         if (this.state === 'active') shading.begin(this.native!);
+        for (const [shader, draw] of this.shadingWants) shading.admit(shader, draw);
+        this.shadingWants = [];
         return shading;
       },
-      () => {
+      (cause: unknown) => {
         // Asked again a while later: the page may have been without its network.
         schedule(() => (this.shadingLoad = undefined), 2000);
-        return undefined;
+        throw cause;
       }
     ));
   }
@@ -1332,11 +1360,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     // The windows of parameters begin at multiples of 256 bytes, which every known device takes.
     if (shaders === undefined || SHARED_SHADER_WINDOW_ALIGNMENT_2D % this.limits!.alignment !== 0) return undefined;
     if (shading !== undefined) return (shader, draw) => shading.admit(shader, draw);
-    if (this.shadingLoad === undefined) void this.prepareShaders2D(shaders);
-    return undefined;
+    // What this frame would draw is compiled first, and nothing else.
+    this.shadingWants = [];
+    this.loadShading().catch(() => undefined);
+    return (...asked) => {
+      this.shadingWants.push(asked);
+      return false;
+    };
   }
-  public async prepareShaders2D(shaders: readonly SharedShader2D[]): Promise<void> {
-    await (await this.loadShading())?.prepare(shaders);
+  public prepareShaders2D(shaders: readonly SharedShader2D[]): Promise<void> {
+    return this.prepareShaders(shaders);
+  }
+  private async prepareShaders(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
+    await (await this.loadShading())?.prepare(shaders, frame);
   }
   public renderSharedFrame(input: SharedRenderFrame2D): undefined {
     return this.renderOwned(input);
@@ -1384,7 +1420,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               throw glFailure(refusal === 'profile' ? 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' : 'WEBGL2_FRAME_INVALID');
             if (layerWrite) {
               const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes);
-              if (bake) throw glFailure(bake === 'invalid' ? 'WEBGL2_LAYER_INVALID' : 'WEBGL2_LAYER_BUDGET');
+              if (bake)
+                throw glFailure(
+                  bake === 'reading'
+                    ? 'WEBGL2_LAYER_NOT_READY'
+                    : bake === 'invalid'
+                      ? 'WEBGL2_LAYER_INVALID'
+                      : 'WEBGL2_LAYER_BUDGET'
+                );
             }
             const backing = sharedBackingExtent2D(frame, options.pixelRatio, options.maxBackingPixels);
             if (!backing) throw glFailure('WEBGL2_BACKING_LIMIT');
@@ -1775,7 +1818,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       retired: false,
       wait: this.fenceWait(),
       created: 0,
-      asking: true
+      asking: true,
+      settled: false,
+      late: undefined
     };
     record.upload = {
       control,
@@ -1857,12 +1902,40 @@ class SharedGLHost implements SharedLayerWebGL2Host {
    */
   private asks(record: Record2D): boolean {
     return (record.asking ||=
-      record.layerWrite !== undefined || record.ticket !== undefined || record.native.created !== record.created);
+      record.layerWrite !== undefined ||
+      record.ticket !== undefined ||
+      (record.created !== undefined && record.native.created !== record.created));
   }
   /** GL does not say which frame raised an error, so every frame that has not asked yet fails with the one found. */
   private failUnasked(failure: unknown): void {
     for (const record of this.records)
       if (record.sync && record.serial && !record.retired && !this.asks(record)) record.failure ??= failure;
+  }
+  /**
+   * Asks for the errors of the frames that have not asked, before a question about something else would find them.
+   * What it finds is kept for their fences. Whether it asked and there was none; not `again` when it asked already.
+   */
+  private settle(native: GLNativeSession, again = true): boolean {
+    const frames = [...this.records].filter(
+      record =>
+        record.native === native &&
+        record.sync &&
+        record.serial &&
+        !record.retired &&
+        !record.failure &&
+        !record.late &&
+        !this.asks(record)
+    );
+    if (!frames.some(({ settled }) => again || !settled)) return false;
+    try {
+      native.check();
+    } catch (cause) {
+      if (!isGLFailure(cause) || cause.code === 'WEBGL2_CONTEXT_LOST') throw cause;
+      for (const record of frames) record.late = cause;
+      return false;
+    }
+    for (const record of frames) record.settled = true;
+    return true;
   }
   /** Both direct and staged submissions allocate exactly the storage described by the lease key. */
   private allocateRequests(record: Record2D, requests: readonly KeyedRetentionRequest<Request>[]): void {
@@ -2359,6 +2432,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         record.wait = this.fenceWait();
         native.gl.flush();
         if (this.asks(record)) native.check();
+        record.created = undefined;
       } catch (cause) {
         const short = record.sync !== undefined && this.ranOutOfMemory(record, cause);
         record.failure ??= this.note('WEBGL2_SYNC_FAILED', cause, 'frame', record.serial || null);
@@ -2489,7 +2563,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       retired: false,
       wait: this.fenceWait(),
       created: native.created,
-      asking: false
+      asking: false,
+      settled: false,
+      late: undefined
     };
     for (const lease of plan.leases) record.leases[lease.requestId] = lease;
     this.records.add(record);
@@ -2598,6 +2674,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         record.wait = this.fenceWait();
         gl.flush();
         if (this.asks(record)) native.check();
+        record.created = undefined;
       } catch (cause) {
         const short = record.sync !== undefined && this.ranOutOfMemory(record, cause);
         record.failure ??= this.note('WEBGL2_SYNC_FAILED', cause, 'frame', record.serial);
@@ -3275,20 +3352,21 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             throw glFailure('WEBGL2_SYNC_FAILED', result);
           const checked = native.startTiming();
           try {
-            native.check();
-          } catch (cause) {
-            if (this.asks(record) || !isGLFailure(cause) || cause.code === 'WEBGL2_CONTEXT_LOST') throw cause;
-            // The first query of this frame. The error is its own and its fence has passed, so it fails as a refused
-            // frame does and its objects can still be let go; the second query proves the completion.
-            const short = this.ranOutOfMemory(record, cause);
-            record.failure ??= this.note(cause.code as WebGL2HostErrorCode, cause.cause, 'frame', record.serial);
-            this.failUnasked(record.failure);
-            if (this.state === 'active' && !short) {
-              this.state = 'failed';
-              this.lateFailure = record.failure as Error;
-              this.revokeUploads(record.failure as Error);
+            const clean = this.settle(native),
+              { late } = record;
+            if (late !== undefined && !record.failure) {
+              // Its fence has passed, so it fails as a refused frame does and its objects can still be let go.
+              const short = this.ranOutOfMemory(record, late);
+              record.failure ??= this.note(late.code as WebGL2HostErrorCode, late.cause, 'frame', record.serial);
+              this.failUnasked(record.failure);
+              if (this.state === 'active' && !short) {
+                this.state = 'failed';
+                this.lateFailure = record.failure as Error;
+                this.revokeUploads(record.failure as Error);
+              }
             }
-            native.check();
+            // One question proves the completion, whichever frame asked it.
+            if (!clean) native.check();
           } finally {
             native.finishTiming('completion-error-query', checked);
           }
@@ -3514,7 +3592,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
-    this.shading?.end();
+    const compiling = this.shading?.end();
     this.memory.close();
     this.turns.stop();
     this.vertexUpload.clear();
@@ -3529,7 +3607,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.layers.slots.clear();
     const cpu = this.cpu.promise;
     void cpu.then(async () => {
-      await Promise.allSettled([...this.records].map(record => record.done.promise));
+      await Promise.allSettled([...[...this.records].map(record => record.done.promise), compiling]);
       let failure = this.native?.cleanupFailure;
       const attempt = (cleanup: () => void): void => {
         try {

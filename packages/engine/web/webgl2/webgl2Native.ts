@@ -156,6 +156,8 @@ export class GLNativeSession {
   public timingSerial: number | null = null;
   /** How many native objects this session made, fences aside. A frame that adds none can use only what was proven. */
   public created = 0;
+  /** Runs before a deletion asks for errors, which would be taken for its own. */
+  public beforeCleanup: (() => void) | undefined;
   /** Working targets hold codes (RGBA8, mixed as a 2D canvas mixes) rather than light (SRGB8_ALPHA8). */
   public codedTargets = false;
   /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
@@ -169,7 +171,8 @@ export class GLNativeSession {
   private readonly qualifiedDepthTargets = new WeakMap<WebGLTexture, WeakSet<WebGLRenderbuffer>>();
   public constructor(
     public readonly context: WebGL2RenderingContext,
-    private readonly gate: () => void,
+    /** Throws unless this context is the Host's and is there; `before` a captured call of this session. */
+    private readonly gate: (before?: boolean) => void,
     private readonly diagnostics?: GLNativeResourceDiagnostics,
     private readonly timing?: (phase: SharedWebGL2TimingPhase, started: number, serial: number | null) => void
   ) {
@@ -200,7 +203,7 @@ export class GLNativeSession {
           : raw;
       Object.defineProperty(captured, name, {
         value: (...args: unknown[]): unknown => {
-          gate();
+          gate(true);
           const value = call(...args);
           // Observe the real page write before the existing post-call gate can throw.
           if (texel && this.diagnostics) {
@@ -428,6 +431,7 @@ export class GLNativeSession {
       this.owners.delete(owner);
       return true;
     }
+    if (ask && !this.invalidated) this.beforeCleanup?.();
     if (this.invalidated) {
       owner.outcome = 'context-invalidated';
       this.observeResource(owner);
@@ -472,6 +476,7 @@ export class GLNativeSession {
       for (const owner of owners) if (!this.cleanup(owner)) safe = false;
       return safe;
     }
+    this.beforeCleanup?.();
     for (const owner of others) {
       owner.outcome = 'unknown';
       try {

@@ -125,8 +125,8 @@ test('a shader compiles outside frames; until it has, its object is drawn as wit
     assert.deepEqual([offset % 256, size], [0, WINDOW]);
     assert.equal(new Float32Array(buffer.bytes.buffer, offset + 16, 1)[0], 0.25);
     assert.deepEqual(shaders(host), {
-      // For images and for rectangles.
-      programs: 2,
+      // For images, which is what the frame draws, and for nothing else.
+      programs: 1,
       compiling: 0,
       refused: 0,
       screenCopies: 0,
@@ -267,35 +267,227 @@ test('a lost context compiles its programs again, and draws the ordinary way unt
     assert.deepEqual([customDraws(events), compiles(events)], [1, 0]);
   }));
 
-test('a shader whose first frame loses the context twice is off, and the others go on', () =>
+const green = 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(0.0, 1.0, 0.0, color.a); }';
+test('the shader whose first frame loses the context is off, and the others go on', () =>
   using(async ({ f, host, scope, add, draw }) => {
     const good = createShader2D({ name: 'good', fragment: red }),
-      bad = createShader2D({
-        name: 'bad',
-        fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(0.0, 1.0, 0.0, color.a); }'
-      });
+      bad = createShader2D({ name: 'bad', fragment: green });
     add().material = createShaderMaterial2D(scope, { shader: good });
     await prepare(host, scope, good, bad);
     await draw();
-    const node = add(8);
-    node.material = createShaderMaterial2D(scope, { shader: bad });
-    for (const refused of [0, 1]) {
-      await compiled(host);
-      // The frame is still on the device when the context goes.
-      f.autoSignal = false;
-      await draw(false);
-      f.lose();
-      f.autoSignal = true;
-      f.restore();
-      await host.whenReady();
-      assert.equal(shaders(host).refused, refused);
-    }
+    add(8).material = createShaderMaterial2D(scope, { shader: bad });
+    f.autoSignal = false;
+    await draw(false);
+    f.lose();
+    f.restore();
+    await host.whenReady();
+    f.autoSignal = true;
     await compiled(host);
-    const events = await draw();
-    assert.equal(customDraws(events), 1);
+    assert.equal(shaders(host).refused, 1);
+    assert.equal(customDraws(await draw()), 1);
     const [report] = await prepare(host, scope, bad);
     assert.equal(report.state, 'failed');
-    assert.match(JSON.stringify(report.messages), /lost twice/);
+    assert.match(JSON.stringify(report.messages), /lost while it drew with this shader/);
+  }));
+
+test('of two shaders whose first frame loses the context, each is tried alone until the one is found', () =>
+  using(async ({ f, host, scope, add, draw }) => {
+    const [good, bad] = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment }));
+    for (const shader of [good, bad]) add().material = createShaderMaterial2D(scope, { shader });
+    await prepare(host, scope, good, bad);
+    const lose = async () => {
+      f.autoSignal = false;
+      const drawn = customDraws(await draw(false));
+      f.lose();
+      f.restore();
+      await host.whenReady();
+      f.autoSignal = true;
+      await compiled(host);
+      return drawn;
+    };
+    assert.equal(await lose(), 2);
+    assert.equal(shaders(host).refused, 0);
+    assert.equal(customDraws(await draw()), 1, 'the first alone');
+    assert.equal(await lose(), 2, 'and the second, once the first had finished a frame');
+    assert.deepEqual([shaders(host).refused, good.state, bad.state], [1, 'ready', 'failed']);
+    assert.equal(customDraws(await draw()), 1);
+  }));
+
+test('a shader for a repeated picture is replaced by one that is compiled for it too', () =>
+  using(async ({ host, scope, add, draw }) => {
+    const shader = createShader2D({ name: 'swap', fragment: red }),
+      node = add();
+    node.material = createShaderMaterial2D(scope, { shader });
+    node.sharedMaterial = egret.createSharedMaterial2D({
+      light: [1, 1, 1, 1],
+      dark: [0, 0, 0],
+      blend: 'normal',
+      samplingDomain: 'region',
+      filter: 'linear',
+      addressU: 'repeat',
+      addressV: 'repeat',
+      regionIsolation: 'strict',
+      mipLevel: 0,
+      minFilter: 'linear',
+      magFilter: 'linear',
+      maxAnisotropy: 1,
+      mipmapFilter: 'none'
+    });
+    await shader.ready;
+    await draw();
+    await until(() => shaders(host) !== undefined);
+    await draw();
+    await compiled(host);
+    assert.equal(customDraws(await draw()), 1);
+    await shader.replaceSource({ fragment: green });
+    const events = await draw();
+    assert.deepEqual([customDraws(events), compiles(events)], [1, 0], 'no frame without a shader between the two');
+  }));
+
+test('a Host that closes while the driver has a program waits for it, and then lets everything go', () => {
+  let linking = true;
+  const parallel = gl => {
+    const { getProgramParameter, getExtension } = gl;
+    gl.getExtension = name =>
+      name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : (getExtension?.(name) ?? null);
+    gl.getProgramParameter = (program, name) => {
+      const custom = isCustom(program);
+      assert.equal(custom && program.deleted === true, false, 'asked about a deleted program');
+      return name === 0x91b1 ? !custom || !linking : getProgramParameter(program, name);
+    };
+  };
+  return using(
+    async ({ f, host, scope }) => {
+      const ready = prepare(host, scope, createShader2D({ name: 'slow', fragment: red }));
+      await until(() => f.events.some(([name, program]) => name === 'linkProgram' && isCustom(program)));
+      let closed = false;
+      const closing = host.close().then(() => (closed = true));
+      await pause(40);
+      const deleted = () => f.events.some(([name, program]) => name === 'deleteProgram' && isCustom(program));
+      assert.deepEqual([closed, deleted()], [false, false]);
+      linking = false;
+      await Promise.all([closing, ready]);
+      assert.deepEqual([closed, deleted(), host.getStatus().cleanupOutcome], [true, true, 'safe']);
+      // A closed Host compiles nothing, and does not leave the caller waiting either.
+      await prepare(host, scope, createShader2D({ name: 'late', fragment: green }));
+    },
+    { ports: parallel }
+  );
+});
+
+/** A context that says itself when a program is linked, as KHR_parallel_shader_compile does. */
+const linksWhen = done => gl => {
+  const { getProgramParameter, getExtension } = gl;
+  gl.getExtension = name =>
+    name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : (getExtension?.(name) ?? null);
+  gl.getProgramParameter = (program, name) =>
+    name === 0x91b1 ? !isCustom(program) || done(program) : getProgramParameter(program, name);
+};
+const isGreen = program => program.shaders.some(({ source }) => source.includes('vec4(0.0, 1.0, 0.0'));
+
+test('a context lost while the driver has several programs gets them one at a time, and the one it is lost by is off', () => {
+  let hold = () => true;
+  return using(
+    async ({ f, host, scope, add, draw }) => {
+      const given = [red, green, red.replace('1.0', '0.5'), red.replace('1.0', '0.25')].map((fragment, i) =>
+          createShader2D({ name: `s${i}`, fragment })
+        ),
+        linked = from => named(f.events.slice(from), 'linkProgram').filter(([, program]) => isCustom(program));
+      let from = f.events.length;
+      const ready = prepare(host, scope, ...given);
+      // For pictures and for rectangles.
+      await until(() => linked(from).length === 8);
+      from = f.events.length;
+      hold = isGreen;
+      f.lose();
+      f.restore();
+      await host.whenReady();
+      for (let i = 0; i < 100 && !linked(from).some(([, program]) => isGreen(program)); i++) await pause(10);
+      await pause(40);
+      const sent = linked(from).map(([, program]) => program);
+      assert.equal(sent.findIndex(isGreen), sent.length - 1, 'nothing goes to the driver beside it');
+      assert.equal(shaders(host).refused, 0);
+      f.lose();
+      f.restore();
+      const reports = await ready;
+      assert.deepEqual(
+        reports.map(({ state }) => state),
+        ['ready', 'failed', 'ready', 'ready']
+      );
+      assert.match(JSON.stringify(reports[1].messages), /lost each time this shader was compiled/);
+      assert.equal(shaders(host).refused, 1);
+      for (const [i, shader] of given.entries()) add(i * 4).material = createShaderMaterial2D(scope, { shader });
+      await compiled(host);
+      assert.equal(customDraws(await draw()), 3);
+    },
+    { ports: linksWhen(program => !hold(program)) }
+  );
+});
+
+test('programs that something waits for go to the driver four at a time, with a fence behind them', () =>
+  using(async ({ f, host, scope }) => {
+    const from = f.events.length,
+      given = [red, green].map((fragment, i) => createShader2D({ name: `s${i}`, fragment }));
+    // Read before, so that nothing holds them back.
+    await Promise.all(given.map(({ ready }) => ready));
+    f.autoSignal = false;
+    const ready = prepare(host, scope, ...given),
+      count = name => named(f.events.slice(from), name).length;
+    await until(() => count('linkProgram') === 4);
+    await pause(60);
+    assert.deepEqual(
+      [count('linkProgram') === 4, count('getProgramParameter')],
+      [true, 0],
+      'not asked before the fence'
+    );
+    const asked = count('getError');
+    f.signalAll();
+    await ready;
+    // Once for the four, and once for the objects they leave.
+    assert.ok(count('getError') - asked <= 4, `${count('getError') - asked}`);
+    assert.equal(shaders(host).programs, 4);
+    f.autoSignal = true;
+  }));
+
+test('an error of a frame that has not asked yet is not taken for one of a shader that is compiled meanwhile', () =>
+  using(
+    async ({ f, host, scope, add, draw }) => {
+      add();
+      await draw();
+      f.autoSignal = false;
+      await draw(false);
+      f.errors.push(1282);
+      const [report] = await prepare(host, scope, createShader2D({ name: 'fine', fragment: red }));
+      assert.equal(report.state, 'ready');
+      f.signalAll();
+      await assert.rejects(host.whenIdle(), error => error.code === 'WEBGL2_VALIDATION');
+      assert.equal(host.getStatus().state, 'failed');
+    },
+    { ports: linksWhen(() => true) }
+  ));
+
+test('a kept layer waits for the shaders of its frame, and refuses a frame that has not its shaders yet', () =>
+  using(async ({ f, host, engine, scope, add }) => {
+    const shader = createShader2D({ name: 'kept', fragment: red }),
+      frame = () =>
+        engine.captureSharedFrame({
+          width: 16,
+          height: 16,
+          clearColor: 0,
+          clearAlpha: 0,
+          outputAlpha: 'premultiplied'
+        }),
+      layer = host.createSharedLayer2D();
+    add().material = createShaderMaterial2D(scope, { shader });
+    // The layer would keep the picture without the shader for good.
+    await assert.rejects(layer.update(frame()), error => error.code === 'WEBGL2_LAYER_NOT_READY');
+    assert.equal(layer.state, 'empty');
+    await shader.ready;
+    const from = f.events.length;
+    await layer.update(frame());
+    // The first draw of all has the shader: nothing was compiled for this Host before.
+    assert.equal(customDraws(f.events.slice(from)), 1);
+    assert.equal(layer.state, 'ready');
   }));
 
 test('programs of sources that nothing draws any more are let go', () =>

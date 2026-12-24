@@ -172,7 +172,8 @@ export class Program implements SharedShader2D {
   public constructor(
     source: ShaderSource,
     content: Content,
-    public readonly drawing: 'direct' | 'offscreen'
+    public readonly drawing: 'direct' | 'offscreen',
+    public readonly replaces?: string
   ) {
     const { shape } = source;
     this.#source = source;
@@ -225,8 +226,9 @@ export class ShaderSource {
   #contents: Partial<Record<'upright' | 'flipped', Content>> = {};
   #failure: EgretError | undefined;
   #told = new WeakSet<object>();
-  // Counts replacements: the result of one that a later one overtook is not used.
+  // Counts replacements, and the last one that is in use: one that is done after a later one is not used.
   #turn = 0;
+  #used = 0;
   public constructor(
     public readonly shape: ShaderShape2D,
     private readonly read: (compiler: Compiler, upright: boolean) => ReadShader2D,
@@ -361,7 +363,8 @@ export class ShaderSource {
         new Program(
           this,
           place.endsWith('+') ? contents.upright! : (contents.flipped ?? contents.upright!),
-          old.drawing
+          old.drawing,
+          old.id
         )
       );
     const next = [...programs.values()];
@@ -372,7 +375,8 @@ export class ShaderSource {
     }
     const bad = next.find(program => program.failed);
     if (bad !== undefined) return refuse(this.#refusals.get(bad) ?? Object.freeze([]));
-    if (turn === this.#turn) {
+    if (turn > this.#used) {
+      this.#used = turn;
       this.#programs = programs;
       this.#contents = contents;
       this.#failure = undefined;

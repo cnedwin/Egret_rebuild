@@ -41,6 +41,7 @@
       "@egret/engine/webgpu"
     ],
     "@egret/engine/resources": [],
+    "@egret/engine/shader2d": [],
     "@egret/engine/text": [],
     "@egret/engine/tilemap": [],
     "@egret/engine/ui": [
