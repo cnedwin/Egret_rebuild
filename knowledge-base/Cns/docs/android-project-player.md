@@ -93,6 +93,8 @@ NDK r28 及以上版本默认生成 16 KB 对齐的库，并在 64 位 ABI 上�
 
 在 `project.json` 中设置 `"orientation": "landscape"` 可使用两个横屏方向，设置 `"orientation": "portrait"` 可使用正向竖屏。省略该字段时由 Android 决定方向。指定方向后，生成的应用会声明游戏类别，以便 Android 16 在大屏设备上遵循方向设置。[Android 屏幕方向规则](https://developer.android.com/about/versions/16/behavior-changes-16#adaptive-layouts)
 
+窗口变化时游戏会继续运行，不会重新开始，例如展开折叠屏、转动手机、分屏、系统切换到深色主题，或接上键盘、手柄。使用 `dynamicViewport` 的游戏会得到新的尺寸并重新布局，其他游戏在新窗口里保持原来的宽高比。
+
 在 `index.html` 中加入 `<script src="./game.js"></script>`。导出器将入口脚本及其引用打包为 `game.js`。打包图片时，在 `pages` 中添加形如 `{"id":1,"src":"assets/herbs.png","width":240,"height":60}` 的记录。音效等运行时文件列入 `assets`。游戏负责读取资源、创建引擎纹理并发布对应的图像对象。随仓库提供的《月下药铺》使用两张 PNG 图集、栅格化的中文文字、角色动画和裁剪列表，支持触摸、滚动、原生改名输入和交付药方时的音效。
 
 ```ts
