@@ -675,18 +675,41 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
         })
       );
   }
-  // Chance puts sparks and leaves elsewhere each time. Then each side has some where the other has none, of one kind.
-  const scattering = [one => !one.large, one => !one.large && !one.when]
-    .map(takes => [alone.old, alone.new].map(list => list.filter(takes)))
-    .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
-    .map(({ lists, glows }) => ({ lists, times: moreOf(...glows) }))
-    .find(({ times }) => times <= 8);
+  // Chance puts sparks and leaves elsewhere each time. Where the original runs twice, those that only one of its runs has
+  // tell of which kind they are and how many: what else is in another place is a mistake, such as a shard that has
+  // another shape. Without a second run each side has to have some where the other has none, of one kind.
+  const usual =
+      again && !apart
+        ? sumOf(
+            [
+              [olds, oldMoves, otherMoves],
+              [others, otherMoves, oldMoves]
+            ].map(([pictures, moves, beyond]) => {
+              const near = beside(beyond);
+              return glowOf(
+                lens,
+                pictures,
+                [...moves.keys()].filter(at => moves[at] && !near[at])
+              );
+            })
+          )
+        : undefined,
+    scattering = [one => !one.large, one => !one.large && !one.when]
+      .map(takes => [alone.old, alone.new].map(list => list.filter(takes)))
+      .filter(lists => lists.some(list => list.length))
+      .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
+      .find(({ glows }) => {
+        if (!usual) return moreOf(...glows) <= 8;
+        const found = sumOf(glows);
+        return likeness(found, usual) >= 0.85 && amount(found) <= 2 * amount(usual);
+      });
   if (scattering) {
-    const { lists, times } = scattering;
+    const { lists, glows } = scattering,
+      many = usual ? amount(sumOf(glows)) > amount(usual) : moreOf(...glows) > 4;
     regions.push(
       describe(
         lists.flat().flatMap(one => one.cells),
-        { kind: 'scattered', status: times > 4 ? 'close' : 'same', count: lists.map(list => list.length) }
+        { kind: 'scattered', status: many ? 'close' : 'same', count: lists.map(list => list.length) }
       )
     );
     for (const [at, side] of ['old', 'new'].entries())

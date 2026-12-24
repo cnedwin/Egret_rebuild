@@ -164,6 +164,19 @@ test('where the original does not look like itself, chance decides and the new g
   assert.deepEqual([found.status, found.apart], ['different', true]);
 });
 
+test('sparks may fly elsewhere only as far as the original strews its own', t => {
+  const screen = painter(t),
+    /** Three moments of sparks that fall from their places. */
+    run = (...places) =>
+      screen(...[0, 30, 60].map(fallen => [button, ...places.map(([x, y]) => [x, y + fallen, 24, 24, light])]));
+  const old = run([60, 60], [300, 100], [560, 60]),
+    next = run([60, 60], [420, 100], [560, 300]),
+    judge = again => compareScreens(old, next, { again }).status;
+  assert.equal(judge(run([180, 60], [300, 300], [630, 200])), 'same');
+  // Both runs of the original have them in the same places, so it was not chance that put them elsewhere.
+  assert.equal(judge(run([60, 60], [300, 100], [560, 60])), 'different');
+});
+
 /** A described stage that holds some objects next to each other. */
 const stageWith = (...children) => ({
     stage: [size, size],
