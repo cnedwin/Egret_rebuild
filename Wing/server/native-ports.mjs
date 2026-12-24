@@ -7,6 +7,7 @@ import { copyImageData2DPixels } from '@egret/engine';
 import * as codec from './native-codec.mjs';
 import { awaits, CustomEvent, Event, EventTarget, events, fire, tell } from './native-events.mjs';
 import { nativeNetwork, response } from './native-network.mjs';
+import { createSenses } from './native-senses.mjs';
 import { createSurface, canvasObservers, Path2D } from './native-surface.mjs';
 import { unavailable, URL, URLSearchParams } from './native-url.mjs';
 
@@ -659,6 +660,7 @@ export async function createWingPorts(
   // A desktop host has a mouse and a keyboard instead of a touch screen, so
   // games choose their desktop presentation and picture quality there.
   const desk = host?.keyboardAndMouse === true;
+  const senses = createSenses(host, document);
   const navigator = {
     maxTouchPoints: desk ? 0 : 1,
     userActivation: { hasBeenActive: false },
@@ -673,7 +675,8 @@ export async function createWingPorts(
       }
     },
     onLine: services.network !== undefined,
-    getGamepads: () => globalThis.navigator?.getGamepads?.() ?? []
+    getGamepads: () => globalThis.navigator?.getGamepads?.() ?? [],
+    ...senses.navigator
   };
   const held = new Map();
   /** Kept as long as the game is open, as in a page. */
@@ -770,7 +773,8 @@ export async function createWingPorts(
     queueMicrotask: globalThis.queueMicrotask,
     AbortController: globalThis.AbortController,
     structuredClone: globalThis.structuredClone ?? (value => copyState(value)),
-    console
+    console,
+    ...senses.window
   };
   Object.assign(window, { window, self: window, parent: window, top: window, globalThis: window });
   const emit = (type, event = new Event(type)) => {
@@ -784,6 +788,7 @@ export async function createWingPorts(
           timer.next = now + timer.interval;
           timer.callback(...timer.args);
         }
+      senses.update(window);
       return;
     }
     if (type === 'blur' || type === 'focus') {
@@ -791,6 +796,7 @@ export async function createWingPorts(
       document.visibilityState = document.hidden ? 'hidden' : 'visible';
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event(document.hidden ? 'pagehide' : 'pageshow'));
+      senses.show(window);
     }
     if (type === 'pointerdown') navigator.userActivation.hasBeenActive = true;
     if (captured !== event) tell(window, event, true);

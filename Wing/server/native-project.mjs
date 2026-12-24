@@ -200,7 +200,7 @@ const portNames =
 
 // What a game has under these names comes from its `window` too, as in a page.
 const windowNames =
-  'self, addEventListener, removeEventListener, dispatchEvent, innerWidth, innerHeight, devicePixelRatio';
+  'self, addEventListener, removeEventListener, dispatchEvent, innerWidth, innerHeight, devicePixelRatio, DeviceOrientationEvent, DeviceMotionEvent, GeolocationPositionError';
 const languageNames = new Set(runInNewContext('Object.getOwnPropertyNames(globalThis)'));
 
 function* nodesOf(source) {
@@ -226,6 +226,49 @@ function fillsWindow(source) {
     )
       return true;
   return false;
+}
+
+/**
+ * What a game asks of its phone by the names of a page: its package asks the system for these, and for no other. Where
+ * the game hands on the whole `navigator`, any property of such a name may be the one that is read from it.
+ */
+export function sensesOf(source) {
+  const isNavigator = node =>
+    node?.type === 'Identifier'
+      ? node.name === 'navigator'
+      : node?.type === 'MemberExpression' && nameOf(node) === 'navigator';
+  const listens = name => /^(?:on)?device(?:orientation|motion)$/.test(name);
+  const read = new Set(),
+    names = new Set(),
+    // The walk comes to a node before those that it holds: these are ones of which it knows by then what is read.
+    known = new Set();
+  let isWhole = false,
+    hears = false;
+  for (const node of nodesOf(source)) {
+    if (isNavigator(node) && !known.has(node)) isWhole = true;
+    if (node.type === 'Literal') hears ||= listens(node.value);
+    else if (node.type === 'TemplateElement') hears ||= listens(node.value.cooked);
+    else if (node.type === 'Property') names.add(nameOf(node));
+    else if (node.type === 'MemberExpression') {
+      names.add(nameOf(node));
+      hears ||= listens(nameOf(node));
+      known.add(node.property);
+      if (isNavigator(node.object)) {
+        known.add(node.object);
+        read.add(nameOf(node));
+      }
+    } else if (node.type === 'VariableDeclarator' && isNavigator(node.init) && node.id.type === 'ObjectPattern') {
+      known.add(node.init);
+      for (const entry of node.id.properties) if (entry.type === 'Property') read.add(nameOf(entry));
+    } else if (node.type === 'BinaryExpression' && node.operator === 'in' && isNavigator(node.right)) {
+      known.add(node.right);
+      read.add(node.left.value);
+    } else if (node.type === 'UnaryExpression' && node.operator === 'typeof') known.add(node.argument);
+  }
+  const asks = name => read.has(name) || (isWhole && names.has(name));
+  return Object.entries({ vibrate: asks('vibrate'), motion: hears, location: asks('geolocation') })
+    .filter(([, isAsked]) => isAsked)
+    .map(([name]) => name);
 }
 
 /**
@@ -300,9 +343,11 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     return fs.readFileSync(full);
   });
   validateMetadata(dir);
-  const { surfacePlayers = [], wingCapabilities } = await import(
-    pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href
-  );
+  const {
+    surfacePlayers = [],
+    sensePlayers = [],
+    wingCapabilities
+  } = await import(pathToFileURL(path.join(runtime, 'wing-profile.mjs')).href);
   const entry = publicModule(dir, 'src/main.ts') || publicModule(dir, 'game.mjs');
   if (!entry) throw new Error('原生打包需要 src/main.ts 或 game.mjs 游戏入口。');
   if (projectUsesSpine(dir)) throw new Error('含 Spine 插件的 Wing 项目请提供原生骨骼入口。');
@@ -310,7 +355,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     id,
     width,
     height,
-    mode: declared
+    mode: declared,
+    locationPurpose
   } = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
   if (!id || typeof id !== 'string' || ![width, height].every(x => Number.isInteger(x) && x > 0 && x <= 4096))
     throw new Error('请在工程中提供游戏 ID 和 1 至 4096 的舞台宽高。');
@@ -355,6 +401,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
   // Any other player shows the design, with bars where its surface has another shape.
   const dynamicViewport = surfacePlayers.includes(target) && fillsWindow(code);
+  // A player without them, as one on a computer, leaves a game to what it does in a page without them.
+  const nativeSenses = sensePlayers.includes(target) ? sensesOf(code) : [];
   entries['project.json'] = json({
     name,
     width,
@@ -365,6 +413,9 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     portableEntry: 'game.mjs',
     ...(requiredV8Features.length && { requiredV8Features }),
     ...(dynamicViewport && { dynamicViewport }),
+    ...(nativeSenses.length && { nativeSenses }),
+    // The author's own words of why, which the system shows with its question. The kit has some for a game without.
+    ...(nativeSenses.includes('location') && { locationPurpose }),
     pages: [],
     assets: assetNames,
     ...(target === 'ios' && mode === '3d' && { nativeModels }),
