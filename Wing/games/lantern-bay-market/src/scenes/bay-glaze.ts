@@ -1,5 +1,6 @@
-import type { PlayGame, Sprite } from '@egret/2d';
+import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { BoardLayout } from '../data.ts';
+import { edgeOf } from './pen.ts';
 import { broad } from './widgets.ts';
 
 // Each paid order lights another part of the blue-and-white transfer. The
@@ -11,11 +12,15 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
   panel.y = b.y;
   panel.scaleX = b.columns * b.cellWidth / 400;
   panel.scaleY = b.rows * b.cellHeight / 450;
+  // The moon, the arch, the boat and the lamps stand out, so their edges are soft. The hundred thin strokes have hard ones.
+  const soft = edgeOf(game);
+  const fine = (g: Graphics) => { g.smoothing = soft; return g; };
   const ink = 0x164c53;
   const paper = 0xfff6d4;
   const scene = game.sprite(g => {
     // Low-contrast ceramic painting. No lines here indicate drop targets.
-    broad(g).beginFill(paper,.77).drawCircle(288,145,53).endFill();
+    fine(g).beginFill(paper,.77).drawCircle(288,145,53).endFill();
+    broad(g);
     for (const [x,y,s] of [[230,93,1],[266,75,.65],[218,109,.46]]) {
       g.lineStyle(1.8*s,ink,.55).moveTo(x-8*s,y).curveTo(x-s,y,x,y+5*s)
         .curveTo(x+5*s,y-3*s,x+14*s,y-4*s);
@@ -33,10 +38,10 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
       {offset:1,color:0x176066,alpha:.60}
     ]).drawRect(3,236,394,210).endFill();
     // A stone arch, the old pagoda and a distant row of tiled roofs.
-    g.beginFill(ink,.43).moveTo(174,235).curveTo(285,154,397,225)
+    fine(g).beginFill(ink,.43).moveTo(174,235).curveTo(285,154,397,225)
       .lineTo(397,240).lineTo(358,240).curveTo(294,167,230,240)
       .lineTo(174,240).endFill();
-    g.lineStyle(2,ink,.47).moveTo(174,228).curveTo(285,147,397,218).lineStyle();
+    broad(g).lineStyle(2,ink,.47).moveTo(174,228).curveTo(285,147,397,218).lineStyle();
     for (let i=0;i<12;i++) {
       const t=i/11,x=174+223*t,y=228-162*t+152*t*t;
       g.beginFill(ink,.51).drawRoundRect(x-1.5,y-4,3,13,1.5).endFill();
@@ -63,21 +68,22 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
       g.lineStyle(2,paper,.61).moveTo(x-w,v).lineTo(x+w,v)
         .lineStyle(1.3,ink,.2).moveTo(98-w,v).lineTo(98+w,v).lineStyle();
     }
-    g.beginFill(ink,.69).moveTo(144,321).curveTo(179,332,247,318).curveTo(239,334,220,334)
+    fine(g).beginFill(ink,.69).moveTo(144,321).curveTo(179,332,247,318).curveTo(239,334,220,334)
       .lineTo(169,334).lineTo(144,321).endFill();
     g.beginFill(ink,.51).moveTo(172,325).curveTo(177,289,212,294)
       .curveTo(223,300,223,323).lineTo(172,325).endFill();
     g.beginFill(ink,.62).drawEllipse(204,301,17,22).endFill();
+    broad(g);
     for (let i=0;i<4;i++) {
       const x=174+i*7;
       g.lineStyle(1.4,paper,.61).moveTo(x,324).curveTo(x+3,307,x+15,300).lineStyle();
     }
     g.lineStyle(1.6,ink,.74).moveTo(237,302).lineTo(255,341)
       .moveTo(157,323).lineTo(157,291).lineTo(170,291).lineStyle();
-    g.beginFill(ink,.64).drawCircle(234,298,4).moveTo(232,302)
+    fine(g).beginFill(ink,.64).drawCircle(234,298,4).moveTo(232,302)
       .lineTo(240,303).lineTo(234,321).lineTo(225,323).endFill();
     g.beginFill(ink,.85).moveTo(225,298).lineTo(234,291).lineTo(243,297).endFill();
-    g.lineStyle(2.2,ink,.74).moveTo(236,304).lineTo(242,307).lineStyle();
+    broad(g).lineStyle(2.2,ink,.74).moveTo(236,304).lineTo(242,307).lineStyle();
     for(let i=0;i<5;i++){
       const x=183+Math.sin(i*3.7)*18;
       g.beginFill(ink,.35-i*.06).drawEllipse(x-30,337+i*4,66-i*5,1.8).endFill();
@@ -104,10 +110,11 @@ export function paintBay(game: PlayGame, layer: Sprite, b: BoardLayout, initial:
           g.beginFill(0xffb044,.9).drawRect(x+dx-2,217-j*26,4,14).endFill();
         }
       } else {
-        g.beginFill(0xb74a21).drawEllipse(x-6,y-8,12,16).endFill();
+        fine(g).beginFill(0xb74a21).drawEllipse(x-6,y-8,12,16).endFill();
         g.beginFill(0xffee9c).drawEllipse(x-3,y-6,6,12).endFill();
         g.lineStyle(1,0xb14524).moveTo(x,y+7).lineTo(x,y+12).lineStyle();
       }
+      broad(g);
       for(let j=0;j<10;j++){
         const w=7+5*Math.cos(j*3.3),u=x+Math.sin(j*2)*6;
         g.beginFill(j%2?0xffaf3b:0xffeba1,.86-j*.06).drawEllipse(u-w,water+j*5,w*2,2.6).endFill();

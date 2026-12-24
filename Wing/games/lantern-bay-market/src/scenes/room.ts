@@ -35,6 +35,9 @@ function measure(game:PlayGame) {
   if(game.view)game.view.y=-room.drop;
 }
 
+/** How many pixels of the canvas a unit of the design has. */
+export function density(game:PlayGame) {measure(game);return 1/room.pixel;}
+
 /** Lays a part of a screen out now and whenever the window changes, for as long as `node` lives. */
 export function fit(game:PlayGame,node:DisplayObject,lay:()=>void) {
   measure(game);
@@ -58,7 +61,7 @@ export function arrange(game:PlayGame) {
     node.hitArea={x:-24,y:-24,width:48,height:48};
     // Two bars on a lacquer coin, in the look of the purse beside it.
     const g=node.graphics;
-    g.clear();g.smoothing=room.pixel*.7;
+    g.clear();g.smoothing=Math.max(.5,room.pixel*.7);
     g.beginFill(0xc79a5b).drawCircle(0,-2,17.4).endFill().beginFill(0x08282f).drawCircle(0,-2,16.2).endFill();
     for(const x of [-5.6,1.8])g.beginFill(0xffe9bd).drawRoundRect(x,-8.6,3.8,13.2,2.4).endFill();
     node.label.visible=false;

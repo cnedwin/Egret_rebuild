@@ -19,9 +19,10 @@ export function label(game: PlayGame, layer: Sprite, value: string | number, x: 
 export function box(game: PlayGame, layer: Sprite, x: number, y: number, w: number, h: number,
   radius: number, fill: number, outline?: number) {
   const s = game.sprite(g => {
-    g.beginFill(fill);
-    if (outline !== undefined) g.lineStyle(1, outline);
-    g.drawRoundRect(-w/2, -h/2, w, h, radius).endFill();
+    // The rim is a shape under the face: a line with soft edges takes more than twice the corners.
+    const rim = outline === undefined ? 0 : .5;
+    if (outline !== undefined) g.beginFill(outline).drawRoundRect(-w/2-rim, -h/2-rim, w+1, h+1, radius+1).endFill();
+    g.beginFill(fill).drawRoundRect(-w/2+rim, -h/2+rim, w-2*rim, h-2*rim, radius-2*rim).endFill();
   }, layer);
   s.x = x; s.y = y;
   return s;

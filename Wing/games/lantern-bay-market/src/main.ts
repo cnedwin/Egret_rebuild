@@ -1,7 +1,7 @@
 import { marketTheme } from './scenes/theme.ts';
 import { beforeAction, trackAction, trackEntry } from './market-events.ts';
 import { wingPlay, type WingContext } from '@egret/wing/runtime';
-import type { PlayGame } from '@egret/2d';
+import { createSharedMaterial2D, createTexturedGeometry2D, Mesh2D, type PlayGame } from '@egret/2d';
 import { configureFeel, loadMarket } from './content.ts';
 import type { MarketData } from './data.ts';
 import { createState, restoreState, snapshotForSave, report, type GameState } from './state.ts';
@@ -19,6 +19,7 @@ import { openingArt, welcomeArt, sceneArt, sceneTextures } from './scene-art.ts'
 import { takeMountedPictures } from './scenes/widgets.ts';
 import { arrange } from './scenes/room.ts';
 import { finePen } from './scenes/pen.ts';
+import { cutStamps } from './scenes/stamps.ts';
 import { createBillVideo, hasRewardedPlacement, type RewardedHost } from './rewarded-bill.ts';
 
 let state:GameState;
@@ -382,6 +383,7 @@ await wingPlay({
       heardCursor=state.heardResidentIds.length;
       lastSave=state.clockMs;
     }
+    await cutStamps(game,data.board,{createSharedMaterial2D,createTexturedGeometry2D,Mesh2D});
     warmArt=sceneTextures(game,wing);
     await warmArt(wing.asset('lantern-welcome')
       ? welcomeArt(state,data,!wing.autoplay && wing.progress.has('auto'))

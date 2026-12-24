@@ -13,6 +13,7 @@ import { fireworksPlaying } from './fireworks.ts';
 import { art, box, buttonArea, namedButtonArea, label, plate, GOLD_POINT } from './widgets.ts';
 import { displayDish } from './display-dish.ts';
 import { above, below, fit, room, shores, skyBar } from './room.ts';
+import { stamp } from './stamps.ts';
 import { nextEnergySeconds } from '../rules/clock.ts';
 export { cellCenter } from './board.ts';
 export { GOLD_POINT, STALL_POINT } from './widgets.ts';
@@ -76,7 +77,7 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
   const title=label(game,root,'',58,189,16,0x4d302b,{bold:true,fontFamily:wing.language==='zh'?'SimSun':'Georgia'});
   const tip=label(game,root,'',58,211,13,0x654737);
   const hold=game.sprite(undefined,root);
-  interface Dish {icon:Sprite;tick:Sprite;count:ReturnType<typeof label>}
+  interface Dish {icon:Sprite;tick:ReturnType<typeof stamp>;count:ReturnType<typeof label>}
   let needs: ({id:string;qty:number} & Dish)[]=[];
   const people = new Map<string,Sprite>();
   const dishes=new Map<string,Dish>();
@@ -127,10 +128,7 @@ function orderStrip(game:PlayGame,wing:WingContext,root:Sprite,state:GameState,d
         let face=dishes.get(need.item);
         if(!face) {
           face={icon:art(wing,hold,data.items[need.item].slot,p,189,30,27),
-            tick:game.sprite(g=>{
-              g.beginFill(0xfff3d3).drawCircle(0,0,6.6).endFill().beginFill(0x147a58).drawCircle(0,0,5.6).endFill();
-              g.lineStyle(1.7,0xffffff,1,{caps:'round',joints:'round'}).moveTo(-2.6,.2).lineTo(-.7,2.1).lineTo(2.8,-2);
-            },hold),
+            tick:stamp(game,hold,'tick'),
             count:label(game,hold,'',p,211,16,0x67452f,{align:'center',bold:true,retainLastText:true,
               stroke:2.5,strokeColor:0xfff3da})};
           face.tick.y=182;
@@ -254,8 +252,8 @@ export function buildCounter(game:PlayGame,wing:WingContext,state:GameState,data
   });
   const ledge=game.sprite(g=>{
     g.lineStyle(1,0x9b7943,.88).moveTo(101,715).lineTo(174,715)
-      .moveTo(352,715).lineTo(422,715).endFill();
-    for(const x of [174,352])g.beginFill(0xffcc70).drawCircle(x,715,2).endFill();
+      .moveTo(352,715).lineTo(422,715).lineStyle();
+    for(const x of [174,352])g.beginFill(0x9b7943).drawCircle(x,715,2.5).endFill().beginFill(0xffcc70).drawCircle(x,715,1.6).endFill();
   },dock);
   const availability=label(game,dock,'',264,716,13,0xffdf9d,{align:'center',bold:true});
   const ribbon=game.sprite(undefined,dock);

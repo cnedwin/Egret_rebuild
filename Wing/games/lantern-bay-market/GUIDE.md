@@ -97,7 +97,8 @@ Each guest is a single painted figure. In `src/resident-motion.ts`, tune stride 
 | `src/art-references.ts` | `checkArtReferences`: every table picture has a declared slot |
 | `src/scenes/theme.ts` | `marketTheme`, the design tokens |
 | `src/scenes/room.ts` | `room`, `arrange`, `fit`, `pageLayer`, `overlay`, `skyBar`, `shores`: where the market stands in a window of any shape |
-| `src/scenes/pen.ts` | `finePen`: smooth edges for every shape drawn by hand |
+| `src/scenes/pen.ts` | `finePen`: smooth edges for every shape drawn by hand. `plainPen`: without them |
+| `src/scenes/stamps.ts` | `cutStamps`, `stamp`, `stampLayer`: the small parts that repeat, painted once into one picture |
 | `src/scenes/widgets.ts` | `art` (mounts a slot), `label`, `box`, `plate`, `brass`, `broad`, `buttonArea`, `namedButtonArea`, `fitPicture`, `star` |
 | `src/scenes/skin.ts` | `marketUi`: the skin interface of the whole market, how a page opens, the progress bar, the scroll thread and lines that shrink to fit |
 | `src/scenes/page.ts` | `openPage`, `paperSheet`, `pageButton`, `counterBehind`: the ground of a page, its paper, its buttons and the blurred counter behind it |
@@ -327,7 +328,8 @@ These come from what engine 7.3 to 7.5 added. Each line says where it is, why it
 - **Words on a picture** (`scenes/street.ts`, `scenes/welcome.ts`, `scenes/counter.ts`, `feedback.ts`): the street's name, the title, the numbers and the rising words are one text each with a `stroke`, and the title has a `shadow`. Installed native packages draw the outline alone, so the contrast of the words and their outline has to do by itself.
 - **Numbers catch the eye first** (`scenes/counter.ts`, `scenes/calendar.ts`): a serving that an order still lacks is red, and turns green with a tick once it is there. In a row of the calendar the progress is a run of its own, larger and in another colour.
 - **Light is a gradient, not a stack of circles** (`scenes/fireworks.ts`, `scenes/steamer.ts`, `scenes/street.ts`): lamps and fireworks use `beginRadialGradientFill` with `blendMode = 'add'`. The colour stops say how the light fades from its middle to its edge.
-- **Smooth edges** (`scenes/pen.ts`): `finePen` sets the `smoothing` of shapes drawn by hand, so that round corners and thin lines have no steps. It is 0.7 of a pixel of the screen, and half a unit of the design at least; more makes them look soft. Shapes that fill the screen, fade out by themselves or are a hundred fine strokes turn it off with `broad` in `widgets.ts`: a smooth edge takes several times the triangles, and an installed package draws only so many in a frame.
+- **Smooth edges** (`scenes/pen.ts`): `finePen` sets the `smoothing` of shapes drawn by hand, so that round corners and thin lines have no steps. It is 0.7 of a pixel of the screen, and half a unit of the design at least; more makes them look soft. Shapes that fill the screen, fade out by themselves or are a hundred fine strokes turn it off with `broad` in `widgets.ts`: a smooth edge takes several times the triangles, and an installed package draws only so many in a frame. Small things that move all the time (the ferry, steam, petals) and the counter that goes out of focus behind a page use `plainPen`, which has none either.
+- **Small parts that repeat share one picture** (`scenes/stamps.ts`): the level badge and the shadow of every dish, the wells of the board, the celadon saucer and the tick of an order are each drawn once. At the start `cutStamps` paints them into one picture, as fine as the canvas (`game.browser.textureFromPixels`), and `Mesh2D` puts them wherever they stand, with four corners to each. When anything on a page moves, the engine sends every corner of the page again, so fewer corners make every frame cheaper. To change a colour or a size, edit the `coats` of that part in `designs`. For a new part, add its name to `Stamp` and describe it in `designs`.
 
 With *Reduce shaking and flashes* on, the album only fades in, the blur behind it is halved, and neither the light of a merge, the falling seal nor its sparks appear.
 
@@ -353,6 +355,7 @@ With *Reduce shaking and flashes* on, the album only fades in, the blur behind i
 | `game.tween`, `after`, `burst`, `shake`, `hitStop`, `flash` | motion and feedback | scenes, `feedback.ts`, `main.ts` |
 | `game.sfx`, `bindScore` | action sounds, cue changes and pause | `feedback.ts`, `score.ts`, `main.ts` |
 | `game.browser.loadTexture` | decoding a screen's pictures before it shows | `scene-art.ts` |
+| `game.browser.textureFromPixels`, `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | the small parts that repeat | `scenes/stamps.ts`, `main.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `main.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, Graphics, `clipRect` | drawing | scenes |
 
