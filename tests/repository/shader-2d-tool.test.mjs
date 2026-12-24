@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { engineImports } from '../../tools/shader-2d/preview.mjs';
 import { readShaderFile } from '../../tools/shader-2d/read.mjs';
-import { coverage, darkEdges, difference, leaked } from '../../tools/shader-2d/measure.mjs';
+import { coverage, darkEdges, difference, leaked, strayed } from '../../tools/shader-2d/measure.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url)),
   library = path.join(root, 'examples/shader-effects'),
@@ -218,4 +218,34 @@ test('the measures tell a leak, a dark edge and a difference from a picture with
     ).worst,
     0
   );
+});
+
+test('the measure of a filter tells a flame above its object from a speck beside or below it', () => {
+  // An object from 20 to 29 in both directions on a ground of 60 by 50 pixels.
+  const cover = paint =>
+      Float32Array.from({ length: 60 * 50 }, (_, index) => (paint(index % 60, Math.floor(index / 60)) ? 255 : 0)),
+    object = (x, y) => x >= 20 && x < 30 && y >= 20 && y < 30,
+    before = cover(object),
+    around = { up: 12, side: 3, down: 1 },
+    stray = extra =>
+      strayed(
+        before,
+        cover((x, y) => object(x, y) || extra(x, y)),
+        60,
+        around
+      ) *
+      (60 * 50 - 100);
+  const spot = (atX, atY) => (x, y) => x === atX && y === atY;
+  assert.equal(
+    stray(() => false),
+    0
+  );
+  assert.equal(stray(spot(25, 8)), 0, 'twelve above');
+  assert.equal(Math.round(stray(spot(25, 7))), 1, 'thirteen above');
+  assert.equal(stray(spot(17, 25)), 0, 'three to the left');
+  assert.equal(Math.round(stray(spot(16, 25))), 1, 'four to the left');
+  assert.equal(Math.round(stray(spot(33, 25))), 1, 'four to the right');
+  assert.equal(stray(spot(25, 30)), 0, 'one below');
+  assert.equal(Math.round(stray(spot(25, 31))), 1, 'two below');
+  assert.equal(Math.round(stray(() => true)), 60 * 50 - (10 + 6) * (10 + 13), 'a tint of the whole rectangle');
 });

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Draws every effect in headless Edge at three moments with WebGL2 and with WebGPU and measures the pictures: the shader
 // compiles without a word, changes enough of what is drawn, moves while time passes and stays still while it does not,
-// draws nothing outside its place, tints no empty pixel, leaves no dark edge, and is the same picture on both backends.
+// draws nothing outside its place or far from its object, tints no empty pixel, leaves no dark edge, and is the same
+// picture on both backends.
 // Then a thousand figures flash at different moments under one material, and the draw calls are counted.
 //
 //   node examples/shader-effects/verify.mjs <Playwright index.mjs> [--backend webgl2|webgpu|both] [--only <id,id>]
@@ -16,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { coverage, darkEdges, difference, leaked } from '../../tools/shader-2d/measure.mjs';
+import { coverage, darkEdges, difference, leaked, strayed } from '../../tools/shader-2d/measure.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)),
   root = path.resolve(here, '../..');
@@ -87,10 +88,12 @@ async function open(id, backend) {
 }
 try {
   for (const backend of backends)
-    for (const { id, use } of chosen) {
+    for (const { id, use, cost } of chosen) {
       const { page, said, draw } = await open(id, backend);
-      const { area, moments, reports } = await page.evaluate(() => ({
+      const { area, around, corners, moments, reports } = await page.evaluate(() => ({
         area: __effects.area,
+        around: __effects.around,
+        corners: __effects.corners,
         moments: __effects.moments,
         reports: __effects.reports
       }));
@@ -103,20 +106,34 @@ try {
           `${report.state} ${report.messages.map(one => `${one.line}:${one.column} ${one.text}`).join(' ')}`
         );
       check(backend, id, 'the Host compiles it', reports.length > 0, 'no report');
-      const shots = [];
+      const shots = [],
+        alone = [];
       for (const time of moments) {
+        // Only the clock of the shader moves on from the last moment; the game's tweens stay where they were.
+        if (shots.length > 0) {
+          const last = shots.at(-1),
+            waited = await draw(time, { posed: last.row.time });
+          alone.push(difference(waited, last.on, { far: 2 }).apart);
+        }
         const on = await draw(time),
           again = await draw(time),
           off = await draw(time, { on: false }),
           scale = on.width / 320,
           [x, y, width, height] = area.map(value => value * scale),
           outside = (px, py) => px < x || py < y || px >= x + width || py >= y + height;
+        // A twelfth of the area at each of its corners.
+        const inCorner = (px, py) =>
+          Math.min(px - x, x + width - 1 - px) >= 0 &&
+          Math.min(py - y, y + height - 1 - py) >= 0 &&
+          Math.min(px - x, x + width - 1 - px) < width / 12 &&
+          Math.min(py - y, y + height - 1 - py) < height / 12;
         const row = {
           time,
           changed: difference(on, off).apart,
           outside: difference(on, off, { inside: outside, far: 2 }).apart,
           still: difference(on, again, { far: 0 }).worst
         };
+        if (corners) row.corners = difference(on, off, { inside: inCorner, far: 4 }).apart;
         if (!PAINTS.has(id)) {
           const [black, white, plainBlack, plainWhite] = [
             await draw(time, { ground: 'black' }),
@@ -128,6 +145,13 @@ try {
             before = coverage(plainBlack, plainWhite);
           // A filter draws around its object and moved corners elsewhere; a material only where the picture is.
           if (use === 'material' && id !== 'wind') row.leaked = leaked(before, cover);
+          if (around)
+            row.strayed = strayed(
+              before,
+              cover,
+              on.width,
+              Object.fromEntries(Object.entries(around).map(([name, value]) => [name, Math.round(value * scale)]))
+            );
           row.dark = darkEdges(black, cover).share;
           row.darkBefore = darkEdges(plainBlack, before).share;
         }
@@ -167,9 +191,30 @@ try {
       check(
         backend,
         id,
+        cost.time ? 'moves by its own clock' : 'reads no clock, as effects.json says',
+        cost.time ? Math.min(...alone) > 0.002 : Math.max(...alone) === 0,
+        alone.map(short)
+      );
+      check(
+        backend,
+        id,
         'tints no empty pixel',
         rows.every(row => (row.leaked ?? 0) === 0),
         rows.map(row => short(row.leaked ?? 0))
+      );
+      check(
+        backend,
+        id,
+        'draws nothing far from its object',
+        rows.every(row => (row.strayed ?? 0) === 0),
+        rows.map(row => short(row.strayed ?? 0))
+      );
+      check(
+        backend,
+        id,
+        'leaves the corners of its place alone',
+        rows.every(row => (row.corners ?? 0) === 0),
+        rows.map(row => short(row.corners ?? 0))
       );
       check(
         backend,
@@ -188,6 +233,7 @@ try {
       results[id][backend] = {
         draws: { on: shots[0].on.draws, off: shots[0].off.draws },
         moved: moved.map(short),
+        alone: alone.map(short),
         moments: rows.map(row => Object.fromEntries(Object.entries(row).map(([name, value]) => [name, short(value)])))
       };
       await page.close();

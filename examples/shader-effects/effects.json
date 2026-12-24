@@ -254,8 +254,8 @@
       },
       "cost": { "samples": 1, "screen": false, "time": true },
       "advice": {
-        "en": "Give every plant its own `phase`. `strength` is in its own units; keep it under 32 so `reach` is not cut.",
-        "zh": "每株给不同的 `phase`。`strength` 用它自己的单位，不要超过 32，否则会被 `reach` 截断。"
+        "en": "Give every plant its own `phase`. `strength` is in the units of the node with the material. For what hangs set `hang` to 1.",
+        "zh": "每株给不同的 `phase`。`strength` 用设材质的节点的单位。垂挂的东西把 `hang` 设为 1。"
       },
       "suggested": { "strength": 18, "gust": 0.6, "stiff": 1.8 }
     },

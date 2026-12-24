@@ -47,7 +47,8 @@ vec4 customFragment(vec4 color, vec2 uv) {
   float free = 1.0 - color.a;
   // Beside the object the flames thin out upwards; over it only tongues show.
   float flame = heat * 1.55 - (1.0 - rising) * 1.35 + 0.3 * free;
-  float body = smoothstep(0.0, 0.3, flame) * amount;
+  // Where nothing burns below there is no flame, however high the noise is.
+  float body = smoothstep(0.0, 0.3, flame) * smoothstep(0.0, 0.12, heat) * amount;
   float hot = smoothstep(0.38, 0.95, flame - 0.22 * color.a);
   vec3 fire = mix(mix(tone * vec3(0.75, 0.3, 0.25), tone, smoothstep(0.02, 0.3, flame)), core, hot);
   float veil = body * mix(1.0, 0.8 * smoothstep(0.52, 0.74, rising), color.a);
