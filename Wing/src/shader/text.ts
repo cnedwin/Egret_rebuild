@@ -80,6 +80,10 @@ const words = {
   dragHint: { zh: '也可以把卡片直接拖到舞台的对象上。', en: 'You can also drag the card onto an object of the stage.' },
   dropHere: { zh: '放到要用效果的对象上', en: 'Drop it on the object that should wear it' },
   dropPick: { zh: '请点一下要用它的对象。', en: 'Now click the object that should wear it.' },
+  wornByNumber: {
+    zh: '已经用上了。这个对象没有名字，是按出场次序认的，玩法改动后可能要重新用一次。想一直保留，可以让 AI 写进代码。',
+    en: 'It is on. The object has no name and is known by the order it appears in, so a changed game may need it put on again. To keep it for good, ask the AI to write it into the code.'
+  },
   worn: { zh: '已经用上了', en: 'It is on' },
   off: { zh: '已经取下', en: 'Taken off' },
   wearFailed: { zh: '没能用上', en: 'It could not be put on' },

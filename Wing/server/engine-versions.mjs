@@ -631,8 +631,13 @@ export class EngineVersions {
         wants: choice
       });
     }
-    // A game that never chose: the newest compatible release ready here, and a newer one to download when known.
-    const ready = this.readyVersions().find(version => compatibilityOf(version, this.readyRecord(version)).compatible);
+    // A game that never chose: the newest compatible release ready here, and a newer one to download when known. A
+    // release Wing ships is ready too: one downloaded for an earlier Wing does not hide it.
+    const ready = this.readyVersions().find(
+      version =>
+        compatibilityOf(version, this.readyRecord(version)).compatible &&
+        (!isRelease(builtin.version) || compareVersions(version, builtin.version) > 0)
+    );
     const newest = this.newestCompatible();
     const wants = newest && (!ready || compareVersions(newest, ready) > 0) ? newest : null;
     if (ready)

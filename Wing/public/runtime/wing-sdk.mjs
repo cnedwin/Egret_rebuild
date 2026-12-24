@@ -3051,6 +3051,12 @@ function createWingController(mode, initialConfig, kit = null) {
     });
     return Object.fromEntries(await Promise.all(pictures));
   }
+  /** What tells an object without a name from another that has its number in another run. */
+  function looksOf(node) {
+    const { width, height } = node;
+    const size = [width, height].map(one => (Number.isFinite(one) ? Math.round(one) : 0));
+    return JSON.stringify([typeof node.text === 'string' ? node.text.slice(0, 80) : '', ...size]);
+  }
   function setShaderValue(node, owner, name, value) {
     // A filter that Wing put on is this object's alone.
     if (typeof owner?.padding === 'number') owner.uniforms[name] = value;
@@ -3214,6 +3220,7 @@ function createWingController(mode, initialConfig, kit = null) {
       isUiWidget: Boolean(meta.isUiWidget ?? prev?.isUiWidget),
       shared: prev?.shared ?? Boolean(meta.id && node.area && screenShown),
       uiSpec: meta.uiSpec ?? prev?.uiSpec ?? null,
+      looks: prev?.looks,
       source:
         meta.site ||
         (retro && !meta.isUiWidget && (layoutId || meta.id) && (prev?.source || controlSite())) ||
@@ -3229,8 +3236,10 @@ function createWingController(mode, initialConfig, kit = null) {
       putByHand(node, existingOv);
       if (typeof existingOv.scaleX === 'number') node.scaleX = existingOv.scaleX;
       if (typeof existingOv.scaleY === 'number') node.scaleY = existingOv.scaleY;
-      wearShader(node, existingOv);
+      if (existingOv.shaderFor === undefined || existingOv.shaderFor === looksOf(node)) wearShader(node, existingOv);
     }
+    // Only the workbench puts shaders on; it notes what a numbered object is as it is made.
+    if (globalThis.__WING_SHADERS__ && record.looks === undefined && /^ent_\d+$/.test(id)) record.looks = looksOf(node);
     node.__wingEntityId = id;
     entities.set(id, record);
     return node;
@@ -8017,18 +8026,25 @@ function createWingController(mode, initialConfig, kit = null) {
           setShaderValue(node, wornShaders.get(node)?.owner, name, value);
         } catch {}
     },
-    /** Puts a shader on an object, or with null takes it off, and gives the layout that keeps it. */
+    /**
+     * Puts a shader on an object, or with null takes it off, and gives the layout that keeps it. An object without a
+     * name is known by its number, which counts the objects made: `lasts` is false, and what it looked like when it was
+     * made is kept too, so that no other object with this number ever wears the shader.
+     */
     async setEntityShader(id, key, values = undefined, textures = undefined) {
       const rec = entities.get(id);
       if (!rec?.node) throw Error('The object is not on this screen: ' + id);
       await wearShader(rec.node, { shader: key, shaderValues: values, shaderTextures: textures }, true);
       const at = rec.layoutId || id;
+      const numbered = /^ent_\d+$/.test(at);
       setLayoutOverride(at, {
+        ...(rec.layoutId ? { signature: rec.signature } : {}),
+        shaderFor: numbered && key !== null ? rec.looks : undefined,
         shader: key ?? undefined,
         shaderValues: key === null ? undefined : values,
         shaderTextures: key === null ? undefined : textures
       });
-      return JSON.parse(JSON.stringify(layout));
+      return { layout: JSON.parse(JSON.stringify(layout)), lasts: !numbered };
     },
     patchTuning(patch) {
       if (!patch || typeof patch !== 'object') return;
