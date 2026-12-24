@@ -81,9 +81,10 @@ const refuse = (field: string, rule: string): never => {
 };
 /** Own data fields of a plain object. Getters, symbols and unknown names are refused, so nothing runs while reading. */
 function fields(value: unknown, field: string, allowed?: readonly string[]): Map<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return refuse(field, 'must be an object');
+  // A Map would look like an object without fields, and its entries would be lost without a word.
+  if (Object.prototype.toString.call(value) !== '[object Object]') return refuse(field, 'must be a plain object');
   const map = new Map<string, unknown>();
-  for (const key of Reflect.ownKeys(value)) {
+  for (const key of Reflect.ownKeys(value as object)) {
     const own = Object.getOwnPropertyDescriptor(value, key);
     if (typeof key !== 'string' || !own || !('value' in own)) return refuse(field, 'must hold plain values only');
     if (allowed && !allowed.includes(key)) return refuse(`${field}.${key}`, `is not one of ${allowed.join(', ')}`);
@@ -118,8 +119,10 @@ function sourceOf(value: unknown, field: string): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return refuse(field, 'must be the text of a shader function');
   return value;
 }
+/** Control characters and everything a shading language takes for the end of a line, and so of a comment. */
+const LINES = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
 const isName = (value: unknown, most: number): value is string =>
-  typeof value === 'string' && value.trim() !== '' && value.length <= most && !/[\x00-\x1f\x7f]/.test(value);
+  typeof value === 'string' && value.trim() !== '' && value.length <= most && !LINES.test(value);
 
 /** Checks and copies the input of createShader2D. The sources themselves are read by checkShader2D. */
 export function describeShader2D(input: ShaderInput2D): ShaderDescription2D {

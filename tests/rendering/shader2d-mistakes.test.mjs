@@ -200,6 +200,23 @@ test('WGSL gets the brackets, types and copies it needs', () => {
     );
 });
 
+test('inputs that would be lost or would end a comment are refused', () => {
+  const fragment = inside('return color;');
+  for (const [more, field] of [
+    [{ uniforms: new Map([['speed', { type: 'float', value: 1 }]]) }, 'uniforms'],
+    [{ textures: new Set(['noise']) }, 'textures'],
+    [{ name: 'a\u2028b' }, 'name'],
+    [{ name: 'a\u0085b' }, 'name']
+  ])
+    assert.throws(
+      () => describeShader2D({ name: 'case', fragment, ...more }),
+      error => error.code === 'SHADER2D_INPUT_INVALID' && error.field === field
+    );
+  // An object without a prototype is as plain as one with it.
+  const uniforms = Object.assign(Object.create(null), { speed: { type: 'float', value: 1 } });
+  assert.equal(describeShader2D({ name: '溶解', fragment, uniforms }).uniforms.size, 1);
+});
+
 test('a varying nobody reads may stand without a value, as in GL', () => {
   const filter = body =>
     `precision highp float;\nvarying vec2 vTextureCoord;\nvarying vec2 vLeft;\nuniform sampler2D uSampler;\nvoid main() { gl_FragColor = ${body}; }`;
