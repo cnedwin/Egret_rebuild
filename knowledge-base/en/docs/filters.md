@@ -6,6 +6,10 @@ A render effect can now change what a subtree draws in the ways Egret's filters 
 
 The original checks used Node and headless Chromium with software WebGL2. See the [Shared 2D hardware results](shared-2d-hardware-results.md) for the later native Windows and Android evidence and its workload limits.
 
+## Built in, or a shader?
+
+Use these effects for a grey or tinted subtree, a blur, and a glow, shadow or outline that keeps its color. They need no source. Use a [custom 2D shader](custom-shaders-2d.md) when the effect moves over the picture, eats it away, bends it or shows something else through it. A flash, a shine, a dissolve or ice is then a material, which is drawn with the object and opens no effect group. The [table of effects](shader-effects-2d.md#does-it-need-a-shader) decides case by case.
+
 ## Use
 
 ```js
