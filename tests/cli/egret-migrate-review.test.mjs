@@ -175,6 +175,14 @@ test('sparks may fly elsewhere only as far as the original strews its own', t =>
   assert.equal(judge(run([180, 60], [300, 300], [630, 200])), 'same');
   // Both runs of the original have them in the same places, so it was not chance that put them elsewhere.
   assert.equal(judge(run([60, 60], [300, 100], [560, 60])), 'different');
+  // Wherever chance puts them, a new game that has none lacks them.
+  const again = run([180, 60], [300, 300], [630, 200]),
+    without = compareScreens(old, run(), { again });
+  assert.deepEqual([without.status, without.regions.map(one => [one.kind, one.alone])], ['close', [['moves', 'old']]]);
+  assert.equal(compareScreens(old, old, { again }).status, 'same');
+  // One run of the original may have none, and then the new game may be without them as well.
+  assert.equal(compareScreens(old, run(), { again: run() }).status, 'same');
+  assert.equal(compareScreens(run(), run(), { again: old }).status, 'same');
 });
 
 /** A described stage that holds some objects next to each other. */

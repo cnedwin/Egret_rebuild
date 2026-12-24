@@ -678,31 +678,28 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
   // Chance puts sparks and leaves elsewhere each time. Where the original runs twice, those that only one of its runs has
   // tell of which kind they are and how many: what else is in another place is a mistake, such as a shard that has
   // another shape. Without a second run each side has to have some where the other has none, of one kind.
-  const usual =
-      again && !apart
-        ? sumOf(
-            [
-              [olds, oldMoves, otherMoves],
-              [others, otherMoves, oldMoves]
-            ].map(([pictures, moves, beyond]) => {
-              const near = beside(beyond);
-              return glowOf(
-                lens,
-                pictures,
-                [...moves.keys()].filter(at => moves[at] && !near[at])
-              );
-            })
-          )
-        : undefined,
-    scattering = [one => !one.large, one => !one.large && !one.when]
-      .map(takes => [alone.old, alone.new].map(list => list.filter(takes)))
-      .filter(lists => lists.some(list => list.length))
-      .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
-      .find(({ glows }) => {
-        if (!usual) return moreOf(...glows) <= 8;
-        const found = sumOf(glows);
-        return likeness(found, usual) >= 0.85 && amount(found) <= 2 * amount(usual);
-      });
+  const strewn = (pictures, moves, beyond) => {
+      const near = beside(beyond),
+        cells = [...moves.keys()].filter(at => moves[at] && !near[at]);
+      return { cells, glow: glowOf(lens, pictures, cells) };
+    },
+    runs = again && !apart ? [strewn(olds, oldMoves, otherMoves), strewn(others, otherMoves, oldMoves)] : undefined,
+    usual = runs && sumOf(runs.map(one => one.glow)),
+    fewest = runs ? Math.min(...runs.map(one => amount(one.glow))) : 0,
+    // Both runs of the original strew them, and the new game has hardly any, wherever it might have put them.
+    lacks = fewest >= GLOW.edge && 4 * amount(strewn(news, newMoves, always).glow) < fewest,
+    scattering =
+      !lacks &&
+      [one => !one.large, one => !one.large && !one.when]
+        .map(takes => [alone.old, alone.new].map(list => list.filter(takes)))
+        .filter(lists => lists.some(list => list.length))
+        .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
+        .find(({ glows }) => {
+          if (!usual) return moreOf(...glows) <= 8;
+          const found = sumOf(glows);
+          return likeness(found, usual) >= 0.85 && amount(found) <= 2 * amount(usual);
+        });
+  if (lacks) regions.push(describe(runs[0].cells, { kind: 'moves', status: 'close', alone: 'old' }));
   if (scattering) {
     const { lists, glows } = scattering,
       many = usual ? amount(sumOf(glows)) > amount(usual) : moreOf(...glows) > 4;
