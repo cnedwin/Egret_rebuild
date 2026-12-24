@@ -379,10 +379,16 @@ test('each source exporter declares the new pair of capabilities for affine nati
   for(const target of ['android','ios','harmonyos','openharmony-api20']){
     const report=analyzeGameCapabilities({target,required:['ui','ui.affineClip','ui.spineTintScreen','ui.groupErase'],metafile:{inputs:{}}});
     assert.equal(report.admitted,true,target);
-    assert.equal(report.profile.projectFrameVersion,8);
+    assert.equal(report.profile.projectFrameVersion,target==='ios'?9:8);
     assert.equal(report.profile.projectTintVersion,2);
     assert.equal(report.profile.projectClipVersion,1);
   }
+});
+
+test('the iOS exporter admits a game that requires custom 2D shaders',()=>{
+  const report=analyzeGameCapabilities({target:'ios',required:['ui','ui.customShader2D'],metafile:{inputs:{}}});
+  assert.equal(report.admitted,true);
+  assert.equal(report.profile.projectShaderVersion,1);
 });
 
 test('source exporters negotiate layered World3D HUD separately and refuse incomplete declarations',()=>{

@@ -2,7 +2,11 @@
 #import <Metal/Metal.h>
 #import "egret_frame2d.h"
 #import "egret_layers2d.h"
-@class EgretFrameBuffers;
+@class EgretFrameBuffers, EgretMetalShaders2D;
+
+/// A pipeline of a library from Shader2D.metal, with a blend as the scene counts them: see MetalShaders2D.h.
+FOUNDATION_EXPORT id<MTLRenderPipelineState> EgretShaderPipeline2D(id<MTLDevice> device, id<MTLLibrary> library, BOOL filters,
+    uint32_t blend, NSError **error);
 
 /// Painter-ordered project packets. All calls share the owning MetalFrame queue.
 /// loadExistingColor composes a transparent HUD without clearing the world.
@@ -19,6 +23,8 @@
 /** Render normal source-over into a dedicated encoded-PMA BGRA8Unorm plane. */
 - (BOOL)encodeCoded:(const EgretProjectFrame2D *)scene decoder:(const EgretFrame2D *)decoder target:(id<MTLTexture>)target
     command:(id<MTLCommandBuffer>)command pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages error:(NSError **)error;
+/// The custom shaders that a frame may name. Without them what they colour is not drawn.
+@property(nonatomic) EgretMetalShaders2D *shaders;
 - (void)releaseTargets;
 - (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target;
 @end

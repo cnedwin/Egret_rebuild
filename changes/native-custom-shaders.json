@@ -1,11 +1,11 @@
 {
   "date": "2026-12-24",
   "en": {
-    "title": "Custom 2D shaders in the PC player",
-    "body": "A game that colours objects, filters groups or moves corners with functions of `@egret/engine/shader2d` shows the same in the PC player as in a page. The player takes the same functions, builds them on another thread, and draws an object without its shader until it is ready. A thousand objects that differ only in their parameters are one draw. A shader that fails there tells its author with the line of the source, and nothing else is affected.\n\nA player that draws them has the capability `ui.customShader2D`. Those for Android, HarmonyOS and iOS do not have it yet: they draw such objects without their shaders, and refuse at its start a game that requires them. See [custom 2D shaders in native players](knowledge-base/en/docs/rsdk-native-custom-shaders.md)."
+    "title": "Custom 2D shaders in the PC and iOS players",
+    "body": "A game that colours objects, filters groups or moves corners with functions of `@egret/engine/shader2d` shows the same in the PC and iOS players as in a page. The player takes the same functions, builds them on another thread, and draws an object without its shader until it is ready. A thousand objects that differ only in their parameters are one draw. A shader that fails there tells its author with the line of the source, and nothing else is affected.\n\nA player that draws them has the capability `ui.customShader2D`. The iOS player has it too, and draws them with Metal. Those for Android and HarmonyOS do not have it yet: they draw such objects without their shaders, and refuse at its start a game that requires them. See [custom 2D shaders in native players](knowledge-base/en/docs/rsdk-native-custom-shaders.md)."
   },
   "zh": {
-    "title": "电脑版播放器里的自定义 2D 着色器",
-    "body": "游戏用 `@egret/engine/shader2d` 的函数给物体上色、做整组过滤或移动角点时，电脑版播放器里的画面和网页里一样。播放器用同样的函数，在另一个线程里编译，编译好之前先照常画这个物体。一千个只有参数不同的物体是一次绘制。着色器在这台电脑上编译失败时，作者会收到原因和源码行号，其他内容不受影响。\n\n能画它们的播放器有能力 `ui.customShader2D`。Android、鸿蒙和 iOS 的播放器还没有：这些物体照常画，不带着色器；声明必须有它的游戏在启动时会被拒绝。见[原生播放器里的自定义 2D 着色器](knowledge-base/Cns/docs/rsdk-native-custom-shaders.md)。"
+    "title": "电脑版和 iOS 播放器里的自定义 2D 着色器",
+    "body": "游戏用 `@egret/engine/shader2d` 的函数给物体上色、做整组过滤或移动角点时，电脑版和 iOS 播放器里的画面和网页里一样。播放器用同样的函数，在另一个线程里编译，编译好之前先照常画这个物体。一千个只有参数不同的物体是一次绘制。着色器在这台电脑上编译失败时，作者会收到原因和源码行号，其他内容不受影响。\n\n能画它们的播放器有能力 `ui.customShader2D`。iOS 播放器也有，用 Metal 画。Android 和鸿蒙的播放器还没有：这些物体照常画，不带着色器；声明必须有它的游戏在启动时会被拒绝。见[原生播放器里的自定义 2D 着色器](knowledge-base/Cns/docs/rsdk-native-custom-shaders.md)。"
   }
 }

@@ -74,7 +74,7 @@ class PackTests(unittest.TestCase):
         return stage_extensions(self.project, self.scene)["assetPacks"]
 
     def copy(self):
-        for name in ("scene.js", "bootstrap.js", "Quad.metal.txt", "World.metal.txt",
+        for name in ("scene.js", "bootstrap.js", "Quad.metal.txt", "World.metal.txt", "Shader2D.metal.txt",
                      "LICENSE", "NOTICE", "robust-predicates.LICENSE", "rust-library.html"):
             (self.scene / name).write_bytes(b"stub")
         shutil.copytree(self.scene, self.app)

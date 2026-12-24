@@ -16,7 +16,7 @@ iOS 打包器只保存一份相同的物理文件，保留各自的逻辑路径�
 
 安装 Xcode 的 Metal 编译器后，常规构建按目标 SDK 预编译 Quad、World、水面和薄透射库。模拟器与真机分开生成。打包器核对构建产物、归档和导出应用中的库名与 SHA-256。缺少编译器时保留源码路径。编译失败或库损坏时明确报错。
 
-工程导出器可在 `project.json` 写入纯数据对象 `nativeMetal`。可选数组 `materials` 沿用 [Metal 钩子](../../knowledge-base/Cns/docs/rsdk-native-metal-hooks.md)的 `{shader, variants}` 结构，可选的 `post` 是一段自定义后处理 MSL。《山海·夺天》适配器自动生成这份声明。构建器无需执行游戏来搜索着色器。运行时用完整生成源码匹配，动态着色器没有匹配库时仍可用捕获的源码编译。现有游戏无需修改。
+工程导出器可在 `project.json` 写入纯数据对象 `nativeMetal`。可选数组 `materials` 沿用 [Metal 钩子](../../knowledge-base/Cns/docs/rsdk-native-metal-hooks.md)的 `{shader, variants}` 结构，可选的 `post` 是一段自定义后处理 MSL。可选的 `shaders2D` 列出[自定义 2D 着色器](../../knowledge-base/Cns/docs/rsdk-native-custom-shaders.md#ios-播放器)。《山海·夺天》适配器自动生成这份声明。构建器无需执行游戏来搜索着色器。运行时用完整生成源码匹配，动态着色器没有匹配库时仍可用捕获的源码编译。现有游戏无需修改。
 
 设备热状态正常时，宿主可在加载脚本的同时预热共用四边形管线。首次使用前等待独占权交接，自定义材质的颜色、混合和阴影管线按实际绘制需求创建。同一游戏在同一设备回到前台时复用编译结果，内存紧张时可释放。在启动前用 Instruments 打开 `org.egret.runtime` 的 `Startup` 分类标记，可区分脚本加载、资源页发布、绘制数据捕获、提交和真机实际显示。模拟器用截图验证。
 

@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/rsdk-native-custom-shaders.md)
 
 A game that is made with `@egret/engine/shader2d` runs in a native player with the same functions and the same numbers as in a page. This page says how a player gets them, and what the renderers of all systems have to agree on. How to write a shader is in the guide of the engine.
 
-A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu. The hosts for Android, HarmonyOS and iOS do not yet.
+A player that draws custom shaders gives its games the capability `ui.customShader2D`. A game that requires it is refused at its start by a player without it. A game that does not require it is drawn without its shaders there. The PC host draws them with wgpu, and the iOS host with Metal. The hosts for Android and HarmonyOS do not yet.
 
 ## From a source to a pipeline
 
@@ -57,6 +57,16 @@ The flags of a use are 1 the four texels of a smooth read are mixed by their sRG
 - **Filters** of a group run in their order on its finished plane, before blur, glow, colour matrix and mask.
 - **Opacities for linear light.** A player corrects the opacity of soft pictures so that they look as in a page, which mixes codes. Flags 2 and 4 undo this for the function and do it for its result: `s2d_page_alpha` and `s2d_light_alpha` in the template, the same formula as in `wing-glow.mjs`.
 
+## The iOS host
+
+`runtime-sdk/ios/app/Shader2D.metal` is the template in Metal. Metal has no variables of a module, so the text of the functions goes into a struct whose members are the bridge functions and what they read. `MetalShaders2D.m` keeps the programs of a game and builds them on other threads, up to three at once. A compiler that the system ended, as when the game goes to the background, is asked again, and only a mistake in the source makes a program fail for good.
+
+The host keeps the programs, not the renderer. A game that comes back from the background draws with the pipelines that it had. A memory warning lets go of what is needed only to build more of them, which is made again from the texts.
+
+A package can hold the programs built ahead. `nativeMetal.shaders2D` in `project.json` is a list of the descriptions that the scene gives to `shader2d`, as objects. `metal-libraries.mjs` compiles each on the Mac that makes the package, and stops there at a mistake. The player finds such a library by the hash of the whole source, and compiles on the phone what has none.
+
+A surface of iOS allows no copies of its pictures until it is told to. The host tells it when a program that reads the screen is registered.
+
 ## Limits
 
 A frame has at most 64 programs, 4096 vectors, 4 filters in a group and 65,536 corners of cells. What has no room is drawn without its shader, and the game is warned. The limit of eight groups with effects in a frame counts for filters as well. A static layer that a player keeps is drawn without shaders.
@@ -70,3 +80,5 @@ node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
 ```
 
 On an Apple M4 Pro with Metal all 140 colours were within one step of 255, or two in one case, and a renderer that was given the descriptions of another one drew the same bytes. A thousand objects with different parameters were one draw. Windows, Direct3D 12 and Vulkan were not run.
+
+`node runtime-sdk/ios/check-metal-project.mjs` draws the same frames with the renderer of the iOS host on a Mac: once with programs that are compiled from their text and once with libraries that were built ahead. On the same Mac all 140 colours passed both times, and a new renderer drew the same bytes after a purge. This was not run on an iPhone.
