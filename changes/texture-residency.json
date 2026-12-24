@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-24",
+  "guide": [
+    "large-pictures",
+    "label-pages"
+  ],
+  "en": {
+    "title": "A 2D frame may draw from as many large pictures as the scene needs",
+    "body": "A frame was refused with `FRAME_IMAGE_BUDGET` when it named more than 64 pictures or 64 MiB of them, even when every one was already in the device. Four pictures of 2048 by 2048 and one more pixel were too much. Naming a picture now costs nothing: a frame is bounded by 4,096 regions of pictures, and by 1 GiB as a guard.\n\nThe WebGL2 and the WebGPU Host now decide by the same rules which textures they keep. A picture is found again from the moment its frame is submitted, so the next frame does not upload it a second time. Pictures in use are never let go; of the others, those drawn longest ago go first. The room grows with what the scene draws from. Each texture is charged its real bytes, with its smaller copies and its compressed blocks.\n\nRunning out of memory no longer ends the game. The Host deletes what nothing draws and tries again, then holds the largest pictures at half their size, and leaves some out only when that is not enough. The frame loop skips a frame that was refused for backpressure or for want of memory, with a Host too, and goes on.\n\n`maxFramePageBytes` and `maxReadyPageBytes` have no default any more. Leave them out for the rules above. A value that is given is kept to exactly, as before, and may now be raised, to 1 GiB and 4 GiB.\n\nTurning a picture into a texture takes about a third less time, and about half the time with smaller copies; every byte is as it was."
+  },
+  "zh": {
+    "title": "2D 一帧可以从很多张大图取图",
+    "body": "过去一帧点名的图片超过 64 张或 64 MiB，就会以 `FRAME_IMAGE_BUDGET` 拒绝，哪怕这些图早已在显存里。四张 2048×2048 的图再加一个像素就超了。现在点名一张图不花预算：一帧只受 4,096 个图片区域的限制，另有 1 GiB 的上限用来挡住异常。\n\nWebGL2 和 WebGPU 的 Host 现在按同一套规则决定保留哪些纹理。一张图所在的帧一提交，这张图就能被找到，下一帧不再重复上传。正在用的图绝不删除；其余的图里，最久没画的先删。留多少随场景用量增长。每张纹理按真实字节计费，包括缩小副本和压缩块。\n\n显存不足不再让游戏停住。Host 先删掉没有用到的纹理再试，然后把最大的几张改成一半大小；仍不够时才略过几张，其余内容照画。因背压或内存不足被拒绝的帧，帧循环会跳过并继续，带 Host 时也一样。\n\n`maxFramePageBytes` 和 `maxReadyPageBytes` 不再有默认值。不给就按上面的规则；给了照旧严格执行，而且现在可以调高，最高 1 GiB 和 4 GiB。\n\n把图片转换成纹理的时间减少约三分之一，带缩小副本时减少约一半；每个字节都和以前相同。"
+  },
+  "changed": [
+    {
+      "entry": "@egret/engine/webgl2",
+      "name": "SharedWebGL2HostOptions.maxFramePageBytes",
+      "since": "7.5.0"
+    },
+    {
+      "entry": "@egret/engine/webgl2",
+      "name": "SharedWebGL2HostOptions.maxReadyPageBytes",
+      "since": "7.5.0"
+    },
+    {
+      "entry": "@egret/engine/webgpu",
+      "name": "SharedWebGPUHostOptions.maxFramePageBytes",
+      "since": "7.5.0"
+    },
+    {
+      "entry": "@egret/engine/webgpu",
+      "name": "SharedWebGPUHostOptions.maxReadyPageBytes",
+      "since": "7.5.0"
+    }
+  ]
+}

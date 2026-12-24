@@ -38,7 +38,7 @@ A loop written by hand with `requestAnimationFrame` meets three things sooner or
 | The device draws slower than the display refreshes | The Host holds two unfinished frames and refuses a third; the Engine throws `FRAME_RENDER_FAILED`, whose cause is `WEBGL2_BACKPRESSURE` or `WEBGPU_BACKPRESSURE` | The frame is skipped and counted. The game still took its step |
 | The loop was stopped and started again | The time spent stopped arrives as one step | The first step after a start is 0 |
 
-To skip frames the loop reads `host.getStatus().pendingFrames`, so give it the Host the Engine was made with. A Host made with another `maxPendingFrames` needs the same number given to the loop. Without a Host the loop still counts a frame refused for backpressure as skipped, but the Engine has by then reported the refusal as a diagnostic.
+To skip frames the loop reads `host.getStatus().pendingFrames`, so give it the Host the Engine was made with. A Host made with another `maxPendingFrames` needs the same number given to the loop. A frame that is refused for backpressure all the same, or because the device had no memory for it (a cause ending in `_OUT_OF_MEMORY`), is skipped and counted too, with or without a Host; the Engine has by then reported the refusal as a diagnostic. Any other refusal stops the loop.
 
 ## When something fails
 
