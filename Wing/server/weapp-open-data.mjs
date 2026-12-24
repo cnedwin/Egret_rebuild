@@ -542,7 +542,7 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
     drawnTo(isScreen) {
       if (!isScreen) fail('共享画布只能画到屏幕上的画布，不能画到其他画布');
     },
-    /** Opens a ranking that the simulated player did not, as Egret 5 did it, and tells what came of it. */
+    /** Opens a ranking that the simulated player has not seen, as Egret 5 did it, and tells what came of it. */
     async report() {
       const pass = async () => {
         for (let i = 0; i < 4; i++) {
@@ -552,7 +552,7 @@ export function createOpenDataRealm({ entries, root, douyin, width, height, pen,
       };
       if (messages && !heard.length) warn('游戏给好友排行程序发了消息，程序没有用 onMessage 接收。');
       if (messages) await pass();
-      else if (heard.length) {
+      if (!drawn && heard.length) {
         probing = true;
         shown.width = width * 2;
         shown.height = height * 2;
