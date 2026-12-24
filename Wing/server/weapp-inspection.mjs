@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { douyinGameId } from './release-kit.mjs';
 import { planDouyinCdn, planWechatCdn } from './weapp-cdn.mjs';
+import { openDataPackageProblem } from './weapp-open-data.mjs';
 import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -135,6 +136,14 @@ export function inspectWechatExport(bytes, { delivery = false, platform = 'wecha
         part.root,
         douyin ? '抖音分包应指向单个 JS 或包含 game.js 的独立目录，不可重叠。' : '每个分包应有独立目录和 game.js 入口。'
       );
+  }
+  // The program that draws the ranking of friends. The platform starts it with the game, so it counts in the main package.
+  const openData = openDataPackageProblem(game.openDataContext, paths, parts);
+  if (openData) stop('OPEN_DATA', openData.detail, openData.fix);
+  else if (game.openDataContext) {
+    const root = game.openDataContext.replace(/\/?$/, '/');
+    const own = entries.filter(entry => entry.path.startsWith(root));
+    result.openData = { root, files: own.length, bytes: own.reduce((sum, entry) => sum + entry.bytes, 0) };
   }
   const allowed = douyin ? douyinTypes : wechatTypes;
   for (const { path } of entries) {

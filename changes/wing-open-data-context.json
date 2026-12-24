@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing packs the ranking of friends of WeChat and Douyin mini games",
+    "body": "The platforms run the program that draws a ranking of friends, the open data domain, beside the game. A project keeps it in `minigame/openDataContext/`. An export for WeChat or Douyin now has it at the root of the package, names it in `game.json` and counts it in the main package. What a platform would not run is told of at the export, with the file and the line, and the check of a mini game runs the program too: it hears the messages of the game and draws on the shared canvas. Projects without the folder are exported as before."
+  },
+  "zh": {
+    "title": "Wing 导出微信和抖音小游戏时带上好友排行",
+    "body": "好友排行由平台在游戏之外单独运行的一段程序绘制，它叫开放数据域。工程把它放在 `minigame/openDataContext/`。现在导出微信或抖音小游戏时，它会放进包的根目录，写进 `game.json`，并计入主包大小。平台不能运行的写法在导出时就报出文件和行号。检查小游戏时也会运行这段程序：它收到游戏发来的消息，并画到共享画布上。没有这个目录的工程，导出结果不变。"
+  }
+}

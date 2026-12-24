@@ -20,6 +20,7 @@ import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } f
 import { connectWechatPlatform } from './weapp-platform.mjs';
 import { createWechatPacks, readWechatLoading } from './weapp-loading.mjs';
 import { wechatAssets } from './weapp-assets.mjs';
+import { OPEN_DATA_ROOT, OPEN_DATA_SOURCE, openDataFiles, openDataNames } from './weapp-open-data.mjs';
 import {
   bootMeta,
   gamePlaysMusic,
@@ -1175,6 +1176,8 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const release = readRelease(projectDir);
   if (!['wechat', 'douyin'].includes(platform)) throw Error('Unsupported mini-game platform');
   const ids = release[platform];
+  // The program that draws the ranking of friends, which the platform runs beside the game.
+  const openData = openDataFiles(projectDir, platform);
   const api = platform === 'wechat' ? 'wx' : 'tt';
   const hooks = platform === 'wechat' ? 'WingWeChat' : 'WingDouyin';
   const scope =
@@ -1229,12 +1232,14 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
         deviceOrientation: exportOrientation(project),
         ...(wechat ? { showStatusBar: false } : {}),
         networkTimeout: { request: 10000, downloadFile: 10000 },
-        [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages
+        [wechat ? 'subpackages' : 'subPackages']: bakedAtlas.subpackages,
+        ...(openData && { openDataContext: OPEN_DATA_ROOT })
       },
       null,
       2
     )
   );
+  Object.assign(files, openData);
 
   files['weapp-commercial-bridge.js'] = strToU8(`// Egret Wing 微信/抖音小游戏商业化与存储自动桥接层
 (function() {
@@ -1454,6 +1459,11 @@ try {
             `6. 游戏会把匿名的游玩记录发到 ${release.analyticsUrl}：请把 ${new URL(release.analyticsUrl).host} 加入小游戏后台的 request 合法域名。`
           ]
         : []),
+      ...(openData
+        ? [
+            `${release.analyticsUrl ? 7 : 6}. 好友排行由 \`${OPEN_DATA_ROOT}/\` 里的程序绘制，${label}单独运行它，game.json 的 openDataContext 已经指向这个目录。读取好友数据要按${label}当前的要求取得玩家授权，并写进隐私说明。`
+          ]
+        : []),
       ...(missing.length ? ['', '## 上传前还差', '', ...missing.map(problem => `- ${problem.text}`)] : [])
     ].join('\n') + '\n'
   );
@@ -1531,6 +1541,8 @@ export async function exportProjectSourceZip({ projectDir, vendorDir, sdkPath })
   }
   // The game's rule tests, its design, its plan, its slots and its release travel with its source.
   for (const name of filesBelow(projectDir, 'tests')) files[name] = fs.readFileSync(path.join(projectDir, name));
+  for (const name of openDataNames(projectDir).map(name => `${OPEN_DATA_SOURCE}/${name}`))
+    files[name] = fs.readFileSync(path.join(projectDir, name));
   for (const platform of ['wechat', 'douyin']) {
     const config = platform + '.loading.json';
     if (fs.lstatSync(path.join(projectDir, config), { throwIfNoEntry: false })?.isFile())

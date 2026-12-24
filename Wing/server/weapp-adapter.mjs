@@ -7,6 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { pictureSize } from './art-weight.mjs';
+import { createOpenDataRealm, openDataPackageProblem } from './weapp-open-data.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
 
 export function generateEgret7WeappAdapterJs(platform = 'wechat') {
@@ -1228,8 +1229,12 @@ async function runWeappSandbox(zipBuffer, platform) {
         activeTexture() {},
         bindTexture() {},
         texParameteri() {},
-        texImage2D() {},
-        texSubImage2D() {},
+        texImage2D(...given) {
+          showRanking(given.at(-1), canvasObj);
+        },
+        texSubImage2D(...given) {
+          showRanking(given.at(-1), canvasObj);
+        },
         texStorage2D() {},
         generateMipmap() {},
         deleteTexture: killHandle,
@@ -1350,6 +1355,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       fillText() {},
       strokeText() {},
       drawImage(source) {
+        showRanking(source, canvasObj);
         if (canvasObj !== screen) return;
         if (rendered.has(source) || cleared.has(source)) presented.add(source);
         if (rendered.has(source)) drawCalls++;
@@ -1380,7 +1386,35 @@ async function runWeappSandbox(zipBuffer, platform) {
   const landscape = game?.deviceOrientation === 'landscape';
   const width = landscape ? 844 : 390;
   const height = landscape ? 390 : 844;
+  // The program that draws the ranking of friends runs beside the game, with a canvas that the game can only show.
+  const rankingWarnings = [];
+  const misplaced = openDataPackageProblem(
+    game?.openDataContext,
+    new Set(Object.keys(entries)),
+    [...packages.values()].map(prefix => ({ root: prefix }))
+  );
+  if (misplaced) runtimeErrors.push(misplaced.detail);
+  const ranking =
+    game?.openDataContext === undefined || misplaced
+      ? null
+      : createOpenDataRealm({
+          entries,
+          root: game.openDataContext,
+          douyin,
+          width,
+          height,
+          pen: createMock2DContext,
+          sizeOf: pictureSize,
+          fail: text => runtimeErrors.push(text),
+          warn: text => rankingWarnings.push(text)
+        });
+  function showRanking(source, canvas) {
+    if (ranking && source === ranking.shown) ranking.drawnTo(canvas === screen);
+  }
   const mockHost = {
+    ...(ranking && {
+      getOpenDataContext: () => ({ canvas: ranking.shown, postMessage: message => ranking.postMessage(message) })
+    }),
     arrayBufferToBase64: bytes => Buffer.from(bytes).toString('base64'),
     // Check local clip resolution without decoding or playing audio.
     createInnerAudioContext() {
@@ -1697,6 +1731,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       for (const [id, callback] of [...rafQueue]) {
         if (rafQueue.delete(id)) callback(simulationMs);
       }
+      ranking?.frame(simulationMs);
       await new Promise(resolve => setImmediate(resolve));
       const state = runtime();
       const hud = nativeCanvas(state?.rawGame?.canvas);
@@ -1743,6 +1778,7 @@ async function runWeappSandbox(zipBuffer, platform) {
   } catch (err) {
     runtimeErrors.push(err?.message || String(err));
   }
+  const openData = await ranking?.report();
 
   const state = runtime();
   const messages = values =>
@@ -1750,7 +1786,7 @@ async function runWeappSandbox(zipBuffer, platform) {
       ? [...new Set(values.map(value => String(value?.message ?? value).slice(0, 500)))].slice(0, 10)
       : [];
   const gameErrors = messages(state?.errors);
-  const warnings = messages(state?.warnings);
+  const warnings = [...messages(state?.warnings), ...messages(rankingWarnings)];
   const earlyPackages = startupPackages.filter(name => !startup.includes(name));
   for (const name of earlyPackages) {
     const stage = declared?.find(p => p.name === name)?.stage;
@@ -1799,6 +1835,7 @@ async function runWeappSandbox(zipBuffer, platform) {
     earlyPackages,
     gameplayPackages,
     startupAssets: [...startupAssets].sort(),
+    ...(openData && { openData }),
     controllerReady,
     bootPhase,
     frameCount: previous,

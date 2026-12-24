@@ -10,6 +10,7 @@ import { convertWechatPictures } from './weapp-images.mjs';
 import { inspectWechatExport } from './weapp-inspection.mjs';
 import { verifyWeappBundleInJsvmSandbox } from './weapp-adapter.mjs';
 import { buildAndLaunchMiniGameDevTools } from './weapp-devtools.mjs';
+import { OPEN_DATA_SOURCE } from './weapp-open-data.mjs';
 
 // Work only on pictures referenced by the saved game. Never edit an artist's master,
 // a shared template or a different target to make a WeChat-compatible file.
@@ -51,6 +52,7 @@ function sourceHints(dir, inspection, target) {
   };
   if (release.analyticsUrl) register(release.analyticsUrl);
   let ad = false;
+  let friends = false;
   // These are leads for an agent, not a proof of compatibility. Never send code,
   // query strings, request bodies, keys or account identifiers in these findings.
   function visit(relative) {
@@ -61,6 +63,10 @@ function sourceHints(dir, inspection, target) {
     } else if (stat?.isFile() && /\.(?:js|mjs|ts|tsx)$/.test(relative) && !relative.endsWith('.d.ts')) {
       const code = fs.readFileSync(file, 'utf8');
       ad ||= codeFacts(code).ads;
+      // The part that shows a ranking names these too, in every game that has it.
+      friends ||=
+        path.basename(relative) !== 'shared-canvas.ts' &&
+        /\bshowSharedCanvas\s*\(|\.\s*getOpenDataContext\s*[?(]/.test(code);
       for (const hit of code.matchAll(
         /(?:fetch|new\s+WebSocket|url\s*:|\.open)\s*\(?\s*['"\x60]((?:https?|wss?):\/\/[^'"\s\x60]+)/gi
       ))
@@ -96,6 +102,13 @@ function sourceHints(dir, inspection, target) {
       severity: 'warning',
       detail: '使用了激励视频，但未配置广告位',
       fix: '当前会直接发奖。正式运营前填写广告单元并核对失败分支。'
+    });
+  if (friends && !inspection.openData && !inspection.findings.some(finding => finding.code === 'OPEN_DATA'))
+    inspection.findings.push({
+      code: 'OPEN_DATA',
+      severity: 'warning',
+      detail: '游戏要显示好友排行，工程里没有绘制它的程序',
+      fix: `把排行程序放进 ${OPEN_DATA_SOURCE}/，入口是 index.js。没有它时排行是空的。`
     });
   return {
     review,
