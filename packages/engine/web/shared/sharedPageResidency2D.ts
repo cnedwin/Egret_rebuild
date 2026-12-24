@@ -271,6 +271,7 @@ export class SharedPageResidency2D<R extends object> {
   private madeBytes = 0;
   /** Every image that was asked for and may still be in memory. Those that are gone are dropped as the list doubles. */
   private known: WeakRef<object>[] = [];
+  private readonly isKnown = new WeakSet<object>();
   private knownLimit = 256;
   private awaitedBytes = 0;
   private awaitedUntil = 0;
@@ -306,7 +307,9 @@ export class SharedPageResidency2D<R extends object> {
     let slots = this.slots.get(need.source);
     if (slots === undefined) {
       this.slots.set(need.source, (slots = {}));
-      if (typeof WeakRef === 'function') {
+      // What is known of a source is forgotten with its device; the source itself is listed once.
+      if (typeof WeakRef === 'function' && !this.isKnown.has(need.source)) {
+        this.isKnown.add(need.source);
         this.known.push(new WeakRef(need.source));
         if (this.known.length > this.knownLimit) this.knownLimit = Math.max(256, 2 * [...this.sources()].length);
       }
@@ -711,6 +714,11 @@ export class SharedPageResidency2D<R extends object> {
   public refusePreparation(): void {
     this.refusals++;
     this.lowerCeiling(this.recent.peak);
+  }
+  /** Nobody waits for the page of this image any more: it stays as long as any other. */
+  public forgo(source: object): void {
+    const held = this.slots.get(source)?.page?.held;
+    if (held !== undefined) this.arrived(held);
   }
   private await(entry: Entry<R>): void {
     this.awaitedUntil = this.frame + AWAITED_FRAMES;

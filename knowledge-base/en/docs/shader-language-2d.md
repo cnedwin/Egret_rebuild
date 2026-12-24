@@ -15,7 +15,7 @@ vec4 customFragment(vec4 color, vec2 uv) {
 }
 ```
 
-- `color` is what the engine would draw here: the picture with its tint and alpha. Return it to change nothing.
+- `color` is what the engine would draw here: the picture with its tint. Return it to change nothing. The alpha of the object, and of what it is in, is multiplied after the function.
 - `uv` runs from 0 to 1 over the object's own picture, from the top left, also in an atlas.
 - Colours are the values on screen, 0 to 1, with straight alpha unless the shader says `alpha: 'premultiplied'`.
 

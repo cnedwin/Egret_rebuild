@@ -194,12 +194,12 @@
       "model": "The original A00 red point (52,8) reads transparent-clear top-left row247 if native bottom-left rows are not normalized; all A00 rectangles occupy y=[0,16)."
     },
     "original": {
-      "bytes": 141426,
-      "sha256": "500c4c7f854401e447dd9c9024a64d307a993ae1ca5b3d1f389ae9979657eb17"
+      "bytes": 149803,
+      "sha256": "5849cb5981d3cad6e9ad0817473eae4ec9bdac260a3c684e22b71ae09a31c353"
     },
     "changed": {
-      "bytes": 141405,
-      "sha256": "7f455d038ccb62e5377d4102b2de75d79a9723b967337f51464765110db02f2e"
+      "bytes": 149782,
+      "sha256": "1800c212cb96a37bfcfe9f7843e556e3d4ec08a83145c4cbb2be51b839822f19"
     }
   },
   {
@@ -212,12 +212,12 @@
     "implementation": "Sort the selected barrier-free physical draw inputs by source page, turning A-B-A into A-A-B while preserving the same geometry and colors.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 12288,
-      "sha256": "3db99c581420da9c9db123dd31797903f6b7941bc6b25d2a5c7543925f54a499"
+      "bytes": 12757,
+      "sha256": "6209a2acfe7fe1fdfa47a7d0b09633df0150328a564ab34810e30732b4f28bef"
     },
     "changed": {
-      "bytes": 12427,
-      "sha256": "e3c74b3a92a3c1bd3d3af6ee3a7ea5d4f2102f54370ef7de1548ff9b558acc02"
+      "bytes": 12896,
+      "sha256": "33182f903ab5f5180e1802607c54bbb58cf2f3e1df7d27fc6538f6ef4abf31ee"
     }
   }
 ]

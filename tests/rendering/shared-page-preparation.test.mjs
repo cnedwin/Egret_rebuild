@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reportMemoryPressure } from '@egret/engine/web/game';
 import { egret } from '../fixtures/gl-shared-rendering.mjs';
+import { withPorts } from '../fixtures/gpu-shared-rendering.mjs';
 import { backends, MiB } from '../fixtures/texture-pressure.mjs';
 
 const pause = (ms = 1) => new Promise(resolve => setTimeout(resolve, ms));
@@ -255,5 +256,109 @@ for (const [name, pressure] of backends) {
       assert.ok(made - grown <= 2, made - grown + ' textures for a size that comes and goes');
       assert.ok(host.getTextureStatus().bytes.idle <= 32 * MiB);
       assert.ok(memory.live < 2 * MiB);
+    }));
+}
+
+for (const [name, pressure] of backends) {
+  // Break caught: a Host that failed while it prepared pictures left everyone but the first waiting for ever.
+  test(`WP11 ${name}: a Host that fails answers who waits`, () =>
+    pressure({}, async ({ host, ports, backend }) => {
+      if (backend === 'webgl2') ports.errors.push(ports.gl.INVALID_OPERATION);
+      else
+        ports.hooks.beforeTexture = () => {
+          throw new Error('a device that is broken');
+        };
+      const waiting = [1024, 512].map(side => host.prepareSharedImages([picture(side)]));
+      const answers = await Promise.race([Promise.all(waiting), pause(1500).then(() => 'nobody was told')]);
+      assert.deepEqual(answers, [false, false]);
+      assert.equal(host.getStatus().state, 'failed');
+      delete ports.hooks?.beforeTexture;
+    }));
+
+  // Break caught: the frame that sent the rest of a picture prepared in part did not tell of those bytes.
+  test(`WP12 ${name}: what a frame sends of a picture that was begun before counts as sent by it`, () =>
+    pressure({}, async ({ host, page, draw, idle, writes }) => {
+      const image = picture(4096),
+        node = await page(4096, 4096, { image });
+      void host.prepareSharedImages([image]);
+      await until(() => writes().bytes > 0);
+      const { uploaded } = draw(node);
+      assert.ok(uploaded > 0 && uploaded < 64 * MiB, 'a part of it was there');
+      assert.equal(host.getTextureStatus().bytes.uploaded, uploaded);
+      await idle();
+    }));
+}
+
+// Break caught: the picture that was being written when the context went was given up, and its caller told `false`.
+test('WP13 WebGL2: a context lost in the middle of a write costs no picture', () =>
+  backends[0][1]({}, async ({ host, page, draw, idle, ports, held, images }) => {
+    const list = [1, 2].map(value => picture(1024, 1024, 99 + value));
+    draw(await page(1024, 1024, { image: picture(1024) }));
+    await idle();
+    assert.equal(host.getTextureStatus().bytes.sources, 4 * MiB);
+    let binds = 0;
+    ports.onCall = call => {
+      if (call !== 'bindTexture' || ++binds !== 2) return;
+      ports.onCall = undefined;
+      held.clear();
+      ports.lose();
+    };
+    const done = host.prepareSharedImages(list);
+    await until(() => ports.onCall === undefined);
+    ports.restore();
+    await host.whenReady();
+    assert.equal(await done, true);
+    assert.deepEqual([sized(held, 1024), images().readyBytes], [2, 8 * MiB]);
+    draw(await page(1024, 1024, { image: list[0] }), await page(1024, 1024, { image: list[1] }));
+    await idle();
+    assert.ok(host.getTextureStatus().bytes.sources <= 12 * MiB, 'an image is counted once');
+  }));
+
+// Break caught: a picture asked for before the device was there waited until a frame was drawn.
+test('WP14 WebGPU: pictures asked for before the Host has started are uploaded once it has', () =>
+  withPorts(async f => {
+    f.canvas.width = 64;
+    f.canvas.height = 48;
+    Object.assign(f.hooks, { fence: fence => fence.resolve(), pop: answer => answer.resolve(null) });
+    const host = f.sharedHost(),
+      done = host.prepareSharedImages([picture(256)]);
+    await f.ready(host);
+    assert.equal(await Promise.race([done, pause(500).then(() => 'nobody was told')]), true);
+  }));
+
+// Break caught: a page written in part stayed on a device the application goes on using after the Host.
+test('WP15 WebGPU: a Host that closes takes what it had begun off the device', async () => {
+  let left;
+  await backends[1][1]({}, async ({ host, writes, held }) => {
+    left = held;
+    void host.prepareSharedImages([picture(4096)]);
+    await until(() => writes().bytes > 0);
+    assert.equal(sized(held, 4096), 1);
+  });
+  assert.equal(sized(left, 4096), 0);
+});
+
+for (const [name, pressure] of backends) {
+  // Break caught: a scene left while its pictures were being sent kept their room for a minute, and took the rest of it.
+  test(`WP16 ${name}: the pictures of a large scene that is left again wait like any others`, () =>
+    pressure({}, async ({ host, page, draw, idle, writes, held }) => {
+      host.holdLargeFrames(250);
+      const nodes = [];
+      for (let x = 0; x < 6; x++) nodes.push(await page(4096, 4096, { x, image: picture(4096, 4096, 100 + x) }));
+      const small = await page(64, 64),
+        status = () => host.getTextureStatus();
+      assert.equal(draw(...nodes).ok, false);
+      await until(() => writes().bytes > 64 * MiB);
+      for (let i = 0; i < 3; i++) {
+        assert.equal(draw(small).ok, true);
+        await idle();
+      }
+      await until(() => status().waiting === 0);
+      await idle();
+      assert.ok(sized(held, 4096) < 4, sized(held, 4096) + ' pictures of a scene nobody shows');
+      assert.ok(status().budgetBytes <= 256 * MiB);
+      host.holdLargeFrames(0);
+      assert.equal(draw(...nodes).ok, true, 'and it can be shown all the same');
+      await idle();
     }));
 }
