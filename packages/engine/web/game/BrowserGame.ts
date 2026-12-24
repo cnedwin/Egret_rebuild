@@ -13,7 +13,8 @@ import type {
   Stage,
   SharedFrameOptions2D,
   SharedRenderFrame2D,
-  Texture
+  Texture,
+  WritableTexture
 } from '@egret/engine';
 import { createBrowserTextWork } from '../text/browserTextWork.js';
 import type { CanvasWorkSchedule } from '../text/browserTextWork.js';
@@ -310,6 +311,12 @@ export interface BrowserGame {
   textureFromCanvas(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
   /** Bake a genuine detached solid Graphics tree into an independent texture lease. One pending bake per game. */
   textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
+  /**
+   * The lease of a transparent texture to write pixels to, a rectangle at a time, with `lease.value.write(region,
+   * pixels)`: only what was written since the last frame is sent to the graphics device. The lease belongs to the
+   * game's scope. At most 4,096 pixels on an edge and 4,194,304 in all.
+   */
+  createWritableTexture(width: number, height: number): Promise<AssetLease<WritableTexture>>;
   /**
    * Uploads textures to the graphics device now, a few milliseconds at a time between frames, so that the frame that
    * first draws them has no pixels to send: call it before a scene, behind a loading screen. Resolves with `true` once
@@ -1208,6 +1215,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       drawFrame,
       loadTexture: textures.loadTexture,
       prepareTextures: textures.prepareTextures,
+      createWritableTexture: textures.createWritableTexture,
       textureFromPixels: (width: number, height: number, pixels: Uint8Array | Uint8ClampedArray) =>
         leasePixels(width, height, pixels),
       textureFromCanvas: textures.textureFromCanvas,

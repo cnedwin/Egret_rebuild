@@ -135,7 +135,7 @@ const expectedRuntimeValues = [
   'createNineSliceGeometry2D',
   'createSpriteSheet'
 ].sort();
-const completeRuntimeValues = [...expectedRuntimeValues, 'createTextureView', 'collectSharedFrameContent'].sort();
+const completeRuntimeValues = [...expectedRuntimeValues, 'createTextureView', 'createWritableTexture', 'collectSharedFrameContent'].sort();
 if (JSON.stringify(Object.keys(runtimeFacade)) !== JSON.stringify(completeRuntimeValues))
   throw new Error('runtime: unchanged default-root export surface mismatch');
 for (const [entry, values, emittedEntry, valueTarget, typeTarget] of [

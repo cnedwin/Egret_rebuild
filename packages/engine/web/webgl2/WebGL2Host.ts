@@ -1374,6 +1374,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               throw glFailure('WEBGL2_BACKPRESSURE');
             this.preparation.finish(needs);
             const pagePlan = this.residency.plan(needs);
+            this.preparation.refresh(needs, pagePlan);
             const timingNative = pagePlan.made.size ? this.native : undefined,
               started = timingNative?.startTiming();
             let pages: ReturnType<typeof materializeSharedPages2D>;
@@ -2036,11 +2037,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           }
         };
       },
-      write: (page, image, { level, width, y, height, data }) => {
+      write: (page, image, { level, width, x, y, height, data }) => {
         const { gl } = this.native!;
         gl.bindTexture(gl.TEXTURE_2D, page.native.value as WebGLTexture);
         if (image.format === 'rgba8unorm')
-          gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+          gl.texSubImage2D(gl.TEXTURE_2D, level, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
         else
           gl.compressedTexSubImage2D(
             gl.TEXTURE_2D,

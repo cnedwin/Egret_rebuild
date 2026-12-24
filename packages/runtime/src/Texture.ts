@@ -1,4 +1,4 @@
-import { isCompressedImageData2D, isImageData2D } from "@egret/contracts";
+import { createImageData2D, isCompressedImageData2D, isImageData2D } from "@egret/contracts";
 import type {
   CompressedImageData2D,
   ImageData2D,
@@ -185,6 +185,61 @@ export function createTexture(image: ImageData2D | CompressedImageData2D, source
   if (!isImageData2D(image) && !isCompressedImageData2D(image))
     throw new EgretError("TEXTURE_IMAGE_INVALID", { cause: new TypeError("Authentic ImageData2D required") });
   return createInstance(image, copyRegion(image, sourceRect));
+}
+
+/** A texture whose pixels the application replaces, a rectangle at a time. */
+export interface WritableTexture extends Texture {
+  /**
+   * Replaces the pixels of a rectangle: four bytes a pixel, red, green, blue and straight alpha, rows from the top,
+   * tight. The next frame that draws the texture, or a view of its image, shows them, and only what was written is
+   * sent to the graphics device; frames drawn before are not changed. The bytes are copied.
+   */
+  write(region: TextureRegion2D, pixels: Uint8Array | Uint8ClampedArray): void;
+}
+interface WritableImage {
+  readonly image: ImageData2D;
+  write(x: number, y: number, width: number, height: number, pixels: Uint8Array): void;
+}
+let imageWrites = 0;
+/** How often the pixels of any texture were replaced: a stage that draws one has changed. */
+export function textureWrites(): number {
+  return imageWrites;
+}
+/**
+ * A transparent texture of this size to write pixels to: a drawing board, a map with fog, a video frame, a page of
+ * pictures made as they are needed. It keeps its pixels in memory, and they are sent again when the graphics device was
+ * lost. At most 4,096 pixels on an edge and 4,194,304 in all.
+ */
+export function createWritableTexture(width: number, height: number): WritableTexture {
+  let writable: WritableImage;
+  try {
+    writable = (
+      createImageData2D as unknown as { readonly [key: symbol]: (width: number, height: number) => WritableImage }
+    )[Symbol.for("egret.contracts.imageData2D.writable")]!(width, height);
+  } catch (cause) {
+    throw new EgretError("TEXTURE_IMAGE_INVALID", { cause });
+  }
+  const texture = createTexture(writable.image);
+  return Object.defineProperty(texture, "write", {
+    value: (region: TextureRegion2D, pixels: Uint8Array | Uint8ClampedArray): void => {
+      if (texture.isDisposed) throw new EgretError("TEXTURE_DISPOSED");
+      const { x, y, width: across, height: down } = copyRegion(writable.image, region);
+      try {
+        writable.write(
+          x,
+          y,
+          across,
+          down,
+          pixels instanceof Uint8ClampedArray
+            ? new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength)
+            : pixels
+        );
+      } catch (cause) {
+        throw new EgretError("TEXTURE_IMAGE_INVALID", { cause });
+      }
+      imageWrites++;
+    }
+  }) as WritableTexture;
 }
 
 /** Create an explicit logical view over an authentic CPU image, pixels or compressed. */

@@ -6,13 +6,22 @@ import { copyImageData2DPixels, isCompressedImageData2D, isImageData2D } from '@
 import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import {
   copySharedPagePixels,
+  copySharedPageRegion,
   copySharedPageRows,
+  halveSharedPagePixels,
   premultiplySharedRows,
+  sharedHalfPage2D,
+  sharedPageChanges,
   sharedPageChainBytes2D,
   sharedPageLevelLayout2D,
   sharedPageLevels2D
 } from '../../rendering/sharedColor2D.js';
-import type { SharedPageEntry2D, SharedPageNeed2D, SharedPageResidency2D } from './sharedPageResidency2D.js';
+import type {
+  SharedPageEntry2D,
+  SharedPageNeed2D,
+  SharedPagePlan2D,
+  SharedPageResidency2D
+} from './sharedPageResidency2D.js';
 
 /** How a Host uploads images ahead: with their smaller copies, and only in time and room to spare. */
 export interface SharedImagePreparation {
@@ -24,6 +33,8 @@ type PageImage = ImageData2D | CompressedImageData2D;
 export interface PageRows2D {
   readonly level: number;
   readonly width: number;
+  /** Not zero for a rectangle of a page whose pixels were replaced. */
+  readonly x: number;
   readonly y: number;
   readonly height: number;
   readonly bytesPerRow: number;
@@ -33,7 +44,7 @@ export interface PageRows2D {
 export interface PagePreparationPort2D<R extends object> {
   /** Whether the device samples this image at all. */
   accepts(image: PageImage): boolean;
-  /** Before the first call of a turn that touches the device. */
+  /** Before the first call of a turn, or of a frame, that touches the device. */
   begin(): void;
   /** Makes a texture for the page. Undefined when there was no room; `answer` when that is only known later. */
   make(
@@ -98,6 +109,8 @@ export class PagePreparation2D<R extends object> {
   private holdAgainAt = -Infinity;
   /** Bytes written in a millisecond, conversion included. */
   private rate: number | undefined;
+  /** Bytes written to pages whose pixels were replaced. */
+  public updatedBytes = 0;
   /** Bytes and pages written ahead of a frame. */
   public writtenBytes = 0;
   public writtenPages = 0;
@@ -318,6 +331,7 @@ export class PagePreparation2D<R extends object> {
         return true;
       }
       this.residency.prepared(entry, made.resource);
+      entry.version = sharedPageChanges(image, 0)?.version ?? 0;
       if (made.answer) {
         task.asking = true;
         void made.answer.then(room => {
@@ -343,6 +357,7 @@ export class PagePreparation2D<R extends object> {
       this.port.write(entry.resource!, image, {
         level: task.level,
         width,
+        x: 0,
         y: compressed ? 4 * task.row : task.row,
         height: compressed ? 4 * count : count,
         bytesPerRow,
@@ -371,6 +386,60 @@ export class PagePreparation2D<R extends object> {
     if (!this.residency.finishPreparation(entry, task.batches.length > 0)) this.port.remove(entry);
     this.end(task, true);
     return true;
+  }
+  /**
+   * The pages this frame draws whose pixels were replaced since they were sent: what was written is sent now, before the
+   * frame that shows it. The frames submitted already are drawn before the device takes these writes.
+   */
+  public refresh(needs: readonly SharedPageNeed2D[], plan: SharedPagePlan2D<R>): void {
+    let begun = false;
+    for (const { index, source, encoding } of needs) {
+      const made = plan.made.get(index),
+        entry = made ?? plan.hits.get(index) ?? plan.standins.get(index),
+        change = entry && sharedPageChanges(source, entry.version);
+      if (entry === undefined || change === undefined || entry.version === change.version) continue;
+      const image = source as ImageData2D;
+      // One that is made for this frame takes the pixels as they are now.
+      if (made === undefined) {
+        const { resource } = entry;
+        if (resource === undefined) continue;
+        if (!begun) this.port.begin();
+        begun = true;
+        const { rects } = change;
+        if (rects !== undefined && entry.levels === 1 && entry.grade === 'whole')
+          for (const rect of rects) this.update(resource, image, 0, rect, copySharedPageRegion(image, rect, encoding));
+        else {
+          // Smaller copies are made of the whole page.
+          const whole = copySharedPagePixels(image, undefined, entry.levels, encoding),
+            half = entry.grade === 'half' ? sharedHalfPage2D(image, entry.levels) : undefined,
+            size = half ?? { width: image.width, height: image.height, levels: entry.levels },
+            chain = half ? halveSharedPagePixels(whole, image.width, image.height, entry.levels) : whole;
+          for (const [level, { width, height, offset }] of sharedPageLevelLayout2D(
+            size.width,
+            size.height,
+            size.levels
+          ).entries())
+            this.update(
+              resource,
+              image,
+              level,
+              { x: 0, y: 0, width, height },
+              chain.subarray(offset, offset + 4 * width * height)
+            );
+        }
+      }
+      entry.version = change.version;
+    }
+  }
+  private update(
+    resource: R,
+    image: ImageData2D,
+    level: number,
+    rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+    data: Uint8Array<ArrayBuffer>
+  ): void {
+    this.port.write(resource, image, { level, ...rect, bytesPerRow: 4 * rect.width, data });
+    this.updatedBytes += data.byteLength;
   }
   /** The next rows of a level, converted. */
   private rows(

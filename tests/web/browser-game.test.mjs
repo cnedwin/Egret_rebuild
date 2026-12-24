@@ -2291,6 +2291,15 @@ test('BG35 a texture is on the device before it is drawn: on request, and in idl
     game.loop.start();
     step(0);
     assert.equal(uploaded, 2 * pixels.byteLength);
+    // Pixels written to a texture of the game are sent alone.
+    const board = await game.createWritableTexture(256, 256);
+    game.stage.addChild(game.scope.use(new egret.Bitmap(board)));
+    step(16);
+    uploaded = 0;
+    board.value.write({ x: 8, y: 8, width: 4, height: 2 }, new Uint8ClampedArray(32).fill(255));
+    step(32);
+    assert.equal(uploaded, 32);
+    await assert.rejects(game.createWritableTexture(0, 1), coded('BROWSER_GAME_OPTIONS_INVALID'));
     for (const bad of [undefined, [undefined], [{}], [game.stage]])
       await assert.rejects(game.prepareTextures(bad), coded('BROWSER_GAME_OPTIONS_INVALID'));
   } finally {

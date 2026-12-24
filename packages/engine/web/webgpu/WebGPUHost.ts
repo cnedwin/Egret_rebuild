@@ -2043,13 +2043,24 @@ class WebGPUHostImplementation {
       },
       begin: () => undefined,
       make: (image, size, bytes) => this.makeAhead(sharedWebGPUPageFormat(image), size, bytes),
-      write: (page, _image, { level, width, y, height, bytesPerRow, data }) => {
-        (this.owner?.native.writeTexture ?? this.writeTexture!)(
-          { texture: page.resource.texture, mipLevel: level, origin: { x: 0, y, z: 0 }, aspect: 'all' },
-          data,
-          { offset: 0, bytesPerRow, rowsPerImage: data.byteLength / bytesPerRow },
-          { width, height, depthOrArrayLayers: 1 }
-        );
+      write: (page, _image, { level, width, x, y, height, bytesPerRow, data }) => {
+        const write = (): void =>
+          (this.owner?.native.writeTexture ?? this.writeTexture!)(
+            { texture: page.resource.texture, mipLevel: level, origin: { x, y, z: 0 }, aspect: 'all' },
+            data,
+            { offset: 0, bytesPerRow, rowsPerImage: data.byteLength / bytesPerRow },
+            { width, height, depthOrArrayLayers: 1 }
+          );
+        if (page.validation === undefined) write();
+        else {
+          // The device has not said yet whether the page has room. Those who draw it are told, and not twice.
+          this.push!('validation');
+          try {
+            write();
+          } finally {
+            void observed(this.pop!());
+          }
+        }
         this.resourcePageWrite(data.byteLength);
       },
       settled: () => true,
@@ -2632,6 +2643,7 @@ class WebGPUHostImplementation {
               refuse('WEBGPU_BACKPRESSURE');
             this.preparation.finish(needs);
             const imagePlan = this.residency.plan(needs, !staging);
+            this.preparation.refresh(needs, imagePlan);
             const pages = materializeSharedPages2D(
               storage,
               { has: index => imagePlan.made.has(index) || imagePlan.trial?.index === index },

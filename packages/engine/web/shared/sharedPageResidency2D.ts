@@ -38,6 +38,8 @@ export interface SharedPageEntry2D<R extends object> {
   /** Frames that draw it and have not finished. */
   readonly pins: number;
   resource: R | undefined;
+  /** Which version of an image whose pixels change the texture shows. */
+  version: number;
 }
 interface Entry<R extends object> extends SharedPageEntry2D<R> {
   grade: 'whole' | 'half';
@@ -76,6 +78,8 @@ export interface SharedPagePlan2D<R extends object> {
   readonly made: ReadonlyMap<number, SharedPageEntry2D<R>>;
   /** Pages the device has no room for at all: their draws are left out. */
   readonly missing: ReadonlySet<number>;
+  /** Textures of lesser grade that stand for pages while the frame tries to make those again. */
+  readonly standins: ReadonlyMap<number, SharedPageEntry2D<R>>;
   /**
    * A page to make beside those the frame draws from, for a Host that learns only after a frame whether the device
    * had room: the page the device refused before, whole again, or at half its size when it was left out. The frame
@@ -312,6 +316,7 @@ export class SharedPageResidency2D<R extends object> {
       state: 'converting',
       pins: 0,
       resource: undefined,
+      version: 0,
       slot,
       need: { bytes: need.bytes, halfBytes: need.halfBytes },
       epoch: this.epoch,

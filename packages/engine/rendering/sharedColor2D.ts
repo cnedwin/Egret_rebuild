@@ -291,10 +291,40 @@ function premultiplyInPlace(bytes: Uint8Array<ArrayBuffer>, length: number): voi
 export function premultiplySharedRows(rows: Uint8Array<ArrayBuffer>): void {
   premultiplyInPlace(rows, rows.byteLength);
 }
-type CopyRows = (image: ImageData2D, y: number, rows: number) => Uint8Array<ArrayBuffer> | undefined;
-const copyRows = (copyImageData2DPixels as unknown as { readonly [key: symbol]: CopyRows | undefined })[
-  Symbol.for('egret.contracts.imageData2D.rows')
-];
+type CopyRows = (
+  image: ImageData2D,
+  y: number,
+  rows: number,
+  x?: number,
+  width?: number
+) => Uint8Array<ArrayBuffer> | undefined;
+interface Region2D {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+type Changes = (
+  image: object,
+  since: number
+) => { readonly version: number; readonly rects: readonly Region2D[] | undefined } | undefined;
+const capabilities = copyImageData2DPixels as unknown as { readonly [key: symbol]: unknown };
+const copyRows = capabilities[Symbol.for('egret.contracts.imageData2D.rows')] as CopyRows | undefined;
+const changes = capabilities[Symbol.for('egret.contracts.imageData2D.changes')] as Changes | undefined;
+/** What was written to an image since a version of it; undefined for one whose pixels never change. */
+export function sharedPageChanges(image: object, since: number): ReturnType<Changes> {
+  return changes?.(image, since);
+}
+/** The converted pixels of one rectangle of a writable image, whose pixels are in memory. */
+export function copySharedPageRegion(
+  image: ImageData2D,
+  { x, y, width, height }: Region2D,
+  encoding: 'page' | 'data'
+): Uint8Array<ArrayBuffer> {
+  const copy = copyRows!(image, y, height, x, width)!;
+  if (encoding === 'page') premultiplySharedRows(copy);
+  return copy;
+}
 /** Whole rows of a page of one level, converted, or undefined for an image whose pixels are read whole. */
 export function copySharedPageRows(image: ImageData2D, y: number, rows: number): Uint8Array<ArrayBuffer> | undefined {
   const copy = copyRows?.(image, y, rows);

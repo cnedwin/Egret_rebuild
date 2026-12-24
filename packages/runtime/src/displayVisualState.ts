@@ -6,6 +6,7 @@ import { engineOf } from "./engineAffinity.js";
 import { EgretError } from "./EgretError.js";
 
 import type { RenderEffect2D } from "./renderEffect.js";
+import { textureWrites } from "./Texture.js";
 import { forgetShapeMaskImage } from "./graphicsShape.js";
 import type { ShapeState } from "./graphicsShape.js";
 
@@ -76,7 +77,7 @@ export function watchDisplayRevision(context: object): { readonly revision: numb
   let live = true;
   return Object.freeze({
     get revision() {
-      return state.revision;
+      return state.revision + textureWrites();
     },
     dispose() {
       if (!live) return;

@@ -104,7 +104,16 @@ export type {
   SharedRenderFrame2D,
   SharedRenderHostAdapter
 } from '@egret/contracts';
-export { Texture, createTexture, createTextureView, isTexture, Bitmap, Mesh2D } from '@egret/runtime';
+export {
+  Texture,
+  createTexture,
+  createTextureView,
+  createWritableTexture,
+  isTexture,
+  Bitmap,
+  Mesh2D
+} from '@egret/runtime';
+export type { WritableTexture } from '@egret/runtime';
 export { createSequenceClip, SequencePlayer } from '@egret/runtime';
 export type {
   SequenceFrameInput,

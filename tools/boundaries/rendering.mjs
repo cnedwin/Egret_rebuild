@@ -391,6 +391,7 @@ const completeRootValues = [
   'createSharedGeometry2D',
   'SHARED_FRAME_PROFILE_2D',
   'createTextureView',
+  'createWritableTexture',
   'gameDragRuntime',
   ...compressedImageValues
 ].sort();

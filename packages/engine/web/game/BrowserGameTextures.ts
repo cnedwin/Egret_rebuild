@@ -3,8 +3,15 @@
 // An image is fetched only when `loadTexture` asks for it, at most four at a time, and decoded by its bytes: a KTX2
 // picture is transcoded for the game's Host with the transcoder of the game's `ktx2` option.
 import { EgretError } from '@egret/runtime';
-import { createAssetRef, createAssetType, createImageData2D, createTexture, isTexture } from '@egret/engine';
-import type { AssetLease, DisplayObject, Engine, Scope, Texture } from '@egret/engine';
+import {
+  createAssetRef,
+  createAssetType,
+  createImageData2D,
+  createTexture,
+  createWritableTexture,
+  isTexture
+} from '@egret/engine';
+import type { AssetLease, DisplayObject, Engine, Scope, Texture, WritableTexture } from '@egret/engine';
 import { admitStaticGraphicsTextureOptions, rasterizeStaticGraphics } from '../shared/staticGraphicsTexture.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
 import { createBrowserTextureProvider } from '../image.js';
@@ -111,6 +118,8 @@ export interface GameTextures {
     pixels: Uint8Array | Uint8ClampedArray,
     owner?: Scope
   ): Promise<AssetLease<Texture>>;
+  /** A transparent texture whose pixels are written later, leased for the game's scope. */
+  createWritableTexture(width: number, height: number): Promise<AssetLease<WritableTexture>>;
   /** A texture of what a canvas holds now, leased for the game's scope. */
   textureFromCanvas(source: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
   /** A bounded independent texture of detached native Graphics. */
@@ -253,13 +262,18 @@ export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2
       // Larger than the 2D image limits: 4,096 pixels on an edge, 4,194,304 in all.
       throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', { cause });
     }
+    return leaseMade(texture, owner);
+  };
+  /** Puts a texture made in code under the Engine's assets, whose lease ends it. */
+  const leaseMade = async <T extends Texture>(texture: T, owner: Scope): Promise<AssetLease<T>> => {
     const key = freePaintedKeys.pop() ?? 'painted-' + ++paintedCount;
     painted.set(key, texture);
     paintedKeys.set(texture, key);
     try {
       const lease = await engine.assets.acquire(createAssetRef(paintedType, key), { signal: owner.signal });
       try {
-        return owner.use(lease);
+        // The lease of the texture given: its own type is the asset type of every painted texture.
+        return owner.use(lease) as unknown as AssetLease<T>;
       } catch (cause) {
         lease.release();
         throw cause;
@@ -288,6 +302,16 @@ export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2
       return scope.use(await engine.assets.acquire(createAssetRef(imageType, url), { signal: scope.signal }));
     },
     leasePixels,
+    async createWritableTexture(width: number, height: number) {
+      if (!whole(width) || !whole(height)) throw invalid();
+      let texture: WritableTexture;
+      try {
+        texture = createWritableTexture(width, height);
+      } catch (cause) {
+        throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', { cause });
+      }
+      return leaseMade(texture, scope);
+    },
     async textureFromCanvas(source: HTMLCanvasElement | OffscreenCanvas) {
       if (source === null || typeof source !== 'object' || typeof source.getContext !== 'function') throw invalid();
       const { width, height } = source;
