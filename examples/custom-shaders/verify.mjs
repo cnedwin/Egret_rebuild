@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: Apache-2.0
+// Opens the page in headless Edge and compares each of its cases, point by point, with colors worked out by hand:
+// tints, values of one object, alpha, extra pictures, positions, filters with padding, two filters in order, an Egret 5
+// CustomFilter, time, corners that move, and a source replaced while the page runs.
+//
+//   node examples/custom-shaders/verify.mjs <absolute Playwright index.mjs> [webgl2|webgpu|both] [<screenshot folder>]
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const [playwrightPath, wanted = 'both', shots] = process.argv.slice(2);
+if (!playwrightPath || !['webgl2', 'webgpu', 'both'].includes(wanted))
+  throw new Error(
+    'Usage: node examples/custom-shaders/verify.mjs <Playwright index.mjs> [webgl2|webgpu|both] [<screenshot folder>]'
+  );
+const { chromium } = await import(pathToFileURL(playwrightPath).href);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript' };
+const server = http.createServer((request, response) => {
+  const file = path.resolve(root, decodeURIComponent(new URL(request.url, 'http://x').pathname).slice(1));
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    response.writeHead(404);
+    return response.end();
+  }
+  response.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' });
+  response.end(fs.readFileSync(file));
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+
+const browser = await chromium.launch({ channel: 'msedge', args: ['--use-mock-keychain'] });
+let failed = 0;
+try {
+  for (const backend of wanted === 'both' ? ['webgl2', 'webgpu'] : [wanted]) {
+    const page = await browser.newPage({ viewport: { width: 256, height: 256 } }),
+      problems = [];
+    page.on('pageerror', error => problems.push(error.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/examples/custom-shaders/index.html?backend=${backend}`);
+    await page
+      .waitForFunction(() => globalThis.__shadersReady === true, null, { timeout: 30_000 })
+      .catch(error => {
+        throw new Error(problems.join('\n') || error.message);
+      });
+    await page.waitForTimeout(300);
+    const drawn = () =>
+      page.evaluate(async () => {
+        __shaders.stop();
+        await __shaders.settle();
+        const cases = __shaders.draw();
+        await __shaders.settle();
+        return cases;
+      });
+    const tell = (step, cases) => {
+      for (const { name, drawn, wrong } of cases) {
+        if (drawn && wrong.length === 0) continue;
+        failed++;
+        const [first] = wrong;
+        console.log(
+          `${backend} ${step}: "${name}" is wrong at ${wrong.length} of 64 points` +
+            (first ? `; at ${first.x},${first.y} it is ${first.seen} and should be ${first.due}` : '')
+        );
+      }
+    };
+    const prepared = await page.evaluate(() => __shaders.prepare());
+    if (prepared.code !== null) {
+      failed++;
+      console.log(`${backend}: the Host compiles no custom shaders (${prepared.code})`);
+    }
+    for (const { name, state, messages } of prepared.reports)
+      if (state !== 'ready') {
+        failed++;
+        console.log(`${backend}: "${name}" was refused: ${messages.map(one => one.text).join(' ')}`);
+      }
+    const cases = await drawn();
+    tell('first', cases);
+    if (shots) {
+      fs.mkdirSync(shots, { recursive: true });
+      await page.screenshot({ path: path.join(shots, `custom-shaders-${backend}.png`) });
+    }
+    // A source with a mistake changes nothing and says where the mistake is; a right one is shown.
+    const wrong = await page.evaluate(() => __shaders.replaceWrong());
+    assert.deepEqual([wrong.state, wrong.messages[0].line, wrong.messages[0].code], ['failed', 1, 'UNKNOWN_NAME']);
+    const right = await page.evaluate(() => __shaders.replace([0, 0.5, 1]));
+    assert.equal(right.state, 'ready', JSON.stringify(right.messages));
+    tell('replaced', await drawn());
+    const status = await page.evaluate(() => __shaders.status());
+    assert.deepEqual([status.backend, status.size, status.errors, problems], [backend, [256, 256], [], []]);
+    console.log(`${backend}: ${cases.filter(one => one.wrong.length === 0).length} of ${cases.length} cases are right`);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+}
+if (failed > 0) {
+  console.log(`FAILED: ${failed}`);
+  process.exitCode = 1;
+} else console.log('custom shaders: PASS');
