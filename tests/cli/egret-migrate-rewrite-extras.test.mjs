@@ -784,11 +784,11 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
       kit: fs.readdirSync(path.join(out, 'src/kit')).sort()
     };
   };
-  const plain = ['effects.ts', 'motion.ts', 'picture.ts'];
+  const plain = ['effects.ts', 'motion.ts', 'picture.ts', 'shading.ts'];
   assert.deepEqual((await begin('class Main extends egret.Sprite { }')).kit, plain);
   assert.deepEqual(
     (await begin('class Main { run(): void { new particle.GravityParticleSystem(null, null).start(); } }')).kit,
-    ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts']
+    ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'shading.ts']
   );
   const { read, kit } = await begin('class Main extends egret.Sprite { }', {
     'resource/fx/fire.json': fire,
@@ -804,7 +804,7 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
       ]
     }
   });
-  assert.deepEqual(kit, ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'tilemap.ts']);
+  assert.deepEqual(kit, ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'shading.ts', 'tilemap.ts']);
   assert.match(
     read('src/data/particles.ts'),
     /export const PARTICLES = \{\n {2}fire_json: \{ picture: 'flame_png', maxP/
