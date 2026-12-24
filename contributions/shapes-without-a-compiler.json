@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/shapes-without-a-compiler.json",
+      "originRole": "First-party bilingual changelog entry for shapes that are worked out in fewer steps. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/rendering/graphics-plain-reference.test.mjs",
+      "originRole": "First-party Node tests that hold the image of a mask, the band around a smoothed edge and the geometry of a drawing to a plain way of working them out, through the public engine; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
