@@ -120,6 +120,7 @@ typedef struct {
     uint32_t number;                 /* The number under which the host registered it. */
     uint32_t stride;                 /* Vectors in a row. With EGRET_SHADER_LOCAL the first two are a b c d, tx ty 0 0. */
     uint32_t flags, textures;
+    uint32_t columns, rows;          /* Cells of a picture for a vertex function; the vertices of a draw have them. 1 by 1 else. */
 } EgretShaderProgram2D;
 typedef struct {
     uint32_t program;                /* Index into the programs of the frame. */

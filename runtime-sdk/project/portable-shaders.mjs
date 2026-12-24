@@ -111,7 +111,7 @@ export function createPlayerShaders(bridge, signal, softened = () => false) {
         }
       }
     },
-    /** Hears why a frame draws something without its shader: `parameters`, `programs`, `picture` or `surface`. */
+    /** Hears why a frame draws something without its shader: `parameters`, `programs`, `corners`, `picture` or `surface`. */
     set onRefused(listener) { onRefused = listener; }
   };
   return {

@@ -557,6 +557,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     /** The encoder draws something without its custom shader, for this reason. */
     unshaded(reason, name) {
       const why = {parameters:'their parameters take more than 4096 vectors of four numbers', programs:'a frame has 64 of them at most',
+        corners:'the grids of their vertex functions have more than 65536 corners',
         picture:'one of its pictures has no page', surface:'this surface has none'}[reason];
       leaveOut('2d-custom-shader-' + reason, `Something is drawn without its custom shader ${name}: ${why}.`);
     },

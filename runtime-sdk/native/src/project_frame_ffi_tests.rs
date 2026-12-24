@@ -466,6 +466,28 @@ fn a_batch_ends_with_its_window_of_parameters_and_where_it_would_read_what_it_dr
 }
 
 #[test]
+fn a_picture_with_a_vertex_function_is_divided_into_cells() {
+    let mut decoder = Decoder::new();
+    let rows = [[1., 0., 0., 1.], [0.; 4]];
+    let shown = |columns, rows_of| [7, 0, 2, 9, 0, columns, rows_of, 0];
+    let draw = shaded(0, &quad(), 7, 0, [0; 4], 6);
+    assert_eq!(decoder.decode(&shader_packet(&[draw.clone()], &rows, &[shown(4, 2)]), [16, 8]), 0);
+    let frame = unsafe { *egret_frame2d_get_shader_frame(decoder.handle) };
+    assert_eq!((frame.vertex_count, frame.index_count, decoder.commands()[0].count), (15, 48, 48));
+    let vertices = unsafe { slice::from_raw_parts(frame.vertices, 15) };
+    assert_eq!([vertices[0].uv, vertices[1].uv, vertices[5].uv, vertices[14].uv], [[0., 0.], [0.25, 0.], [0., 0.5], [1., 1.]]);
+    let program = unsafe { *frame.programs };
+    assert_eq!((program.columns, program.rows), (4, 2));
+    // Only a program with a vertex function has cells, none is without a size, and a frame has a bound on all of them.
+    for wrong in [shown(0, 1), shown(1, 65), [7, 0, 2, 1, 0, 1, 0, 0], [7, 0, 2, 9, 0, 1, 1, 1]] {
+        assert_eq!(decoder.decode(&shader_packet(&[draw.clone()], &rows, &[wrong]), [16, 8]), 1);
+    }
+    let many: Vec<_> = (0..16).map(|_| draw.clone()).collect();
+    assert_eq!(decoder.decode(&shader_packet(&many[..15], &rows, &[shown(64, 64)]), [16, 8]), 0);
+    assert_eq!(decoder.decode(&shader_packet(&many, &rows, &[shown(64, 64)]), [16, 8]), 1);
+}
+
+#[test]
 fn filters_are_told_by_effect_and_tints_become_one_pair() {
     let mut decoder = Decoder::new();
     let filter = |bounds: [f32; 4]| [shader_use(9, 0, [0; 4], 0), words(bounds.map(f32::to_bits))].concat();

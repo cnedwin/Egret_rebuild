@@ -6,6 +6,8 @@ export const SHADER_MAGIC = 0x39524745, SHADER_DRAW = 8192, SHADER_EFFECT = 32;
 export const SHADER_USE_BYTES = 12, SHADER_FILTER_BYTES = SHADER_USE_BYTES + 16;
 /** Vectors of a frame, and those that a host binds at once. No row lies across the end of such a window. */
 export const SHADER_VECTORS = 4096, SHADER_WINDOW = 1024;
+/** The corners that the pictures of a frame have together that are divided into cells for a vertex function. */
+export const SHADER_CORNERS = 65536;
 const PROGRAMS = 64, FILTERS = 4, FOOTER = 16, PROGRAM = 8, LIMIT = 16777216;
 /** How a draw or a filter reads and mixes: see `custom.wgsl` of the desktop host. */
 export const SHADER_CODES = 1, SHADER_SOFT_PICTURE = 2, SHADER_SOFT_RESULT = 4;
@@ -70,7 +72,7 @@ const same = (a, b) => a === b || (a !== undefined && b !== undefined && a.a ===
  */
 export function planShaders(frame, slots, programs, table) {
   const {shaders, shaderUses, shaderRows} = frame, listed = [], places = new Map();
-  let length = 0, bounds, last;
+  let length = 0, corners = 0, bounds, last;
   /** The first vector of a row of parameters, or -1 where the frame has no room for it. The same row is written once. */
   function place(shader, index, row, local, width) {
     if (width === 0) return 0;
@@ -90,7 +92,7 @@ export function planShaders(frame, slots, programs, table) {
     return at;
   }
   /** What a draw or a filter writes, or nothing where it is drawn without its shader. */
-  function use({use:useIndex, row, local}, blend, isFilter) {
+  function use({use:useIndex, row, local}, blend, isFilter, isPicture) {
     const {shaderIndex, pages = []} = shaderUses?.[useIndex] ?? {}, shader = shaders[shaderIndex];
     if (shader === undefined || pages.length !== shader.textures.length) throw new RangeError('Invalid project shader use');
     const head = shader.usesLocal || shader.vertex ? 2 : 0, width = head + shader.rowVectors;
@@ -104,14 +106,17 @@ export function planShaders(frame, slots, programs, table) {
     if (!textures.every(slot => slot > 0)) return void programs.refused?.(shader, 'picture');
     let program = listed.find(entry => entry.number === number);
     if (program === undefined && listed.length === PROGRAMS) return void programs.refused?.(shader, 'programs');
+    const [columns, rows] = shader.vertex ? shader.grid : [0, 0], more = isPicture && columns*rows > 1 ? (columns + 1)*(rows + 1) : 0;
+    if (corners + more > SHADER_CORNERS) return void programs.refused?.(shader, 'corners');
     const at = place(shader, shaderIndex, row, head > 0 ? local : undefined, width);
     if (at < 0) return void programs.refused?.(shader, 'parameters');
-    if (program === undefined) listed.push(program = {number, width, textures:textures.length, flags:(head > 0 ? LOCAL : 0) |
+    corners += more;
+    if (program === undefined) listed.push(program = {number, width, columns, rows, textures:textures.length, flags:(head > 0 ? LOCAL : 0) |
       (shader.usesTime ? TIME : 0) | (shader.usesScreen ? SCREEN : 0) | (shader.vertex ? VERTEX : 0) | (isFilter ? OFFSCREEN : 0)});
     return {number, at, textures, softens:frame.softened === true};
   }
   return {
-    draw:(command, blend) => use(command.shader, blend, false),
+    draw:(command, blend) => use(command.shader, blend, false, command.kind !== 'mesh'),
     /** The filters of a group in their order, each with the box of its uv: what is drawn, and the padding up to it. */
     group(command) {
       bounds ??= shaderBounds(frame);
@@ -134,11 +139,13 @@ export function planShaders(frame, slots, programs, table) {
     write(view, at) {
       new Uint8Array(view.buffer, view.byteOffset + at, 16*length).set(new Uint8Array(table.buffer, 0, 16*length));
       let p = at + 16*length;
-      for (const {number, width, flags, textures} of listed) {
+      for (const {number, width, flags, textures, columns, rows} of listed) {
         view.setUint16(p, number, true);
         view.setUint8(p + 2, width);
         view.setUint8(p + 3, flags);
         view.setUint8(p + 4, textures);
+        view.setUint8(p + 5, columns);
+        view.setUint8(p + 6, rows);
         p += PROGRAM;
       }
       view.setFloat32(p, frame.time ?? 0, true);

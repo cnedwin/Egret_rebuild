@@ -5,7 +5,8 @@
 //!
 //! The trailer, from the end of the packet towards its start:
 //!   footer    f32 time in seconds, u16 vectors, u16 programs, u32 bytes of the whole trailer, u32 0
-//!   programs  8 bytes each: u16 number, u8 vectors in a row, u8 flags, u8 extra pictures, three zero bytes
+//!   programs  8 bytes each: u16 number, u8 vectors in a row, u8 flags, u8 extra pictures, u8 columns and
+//!             u8 rows of the grid for a vertex function (0 without one), one zero byte
 //!   vectors   16 bytes each
 //! The suffix of a record: u16 number, u16 first vector, four u8 page slots, u32 flags.
 //!
@@ -24,6 +25,9 @@ const MAX_VECTORS: usize = 4 * WINDOW;
 const MAX_PROGRAMS: usize = 64;
 const MAX_ROW: u8 = 18;
 const FOOTER: usize = 16;
+/// Columns and rows of a grid, and the corners that all grids of a frame have.
+const MAX_GRID: u8 = 64;
+const MAX_GRID_CORNERS: usize = 65536;
 pub(super) const MAX_FILTERS: usize = 4;
 const FILTER_BYTES: usize = USE_BYTES + 16;
 /// What a frame may have besides the bytes that every frame has: no draw is refused because of its shader.
@@ -69,6 +73,9 @@ pub struct EgretShaderProgram2D {
     pub stride: u32,
     pub flags: u32,
     pub textures: u32,
+    /// The cells that a picture is divided into for a vertex function, and 1 by 1 without one.
+    pub columns: u32,
+    pub rows: u32,
 }
 
 #[repr(C)]
@@ -94,6 +101,8 @@ pub(crate) struct ShaderFrame {
     pub vertices: Vec<EgretShaderVertex2D>,
     pub indices: Vec<u32>,
     used: Vec<bool>,
+    /// The corners of all grids so far.
+    grids: usize,
     /// The box of the last batch that reads the screen.
     covered: [f32; 4],
 }
@@ -124,10 +133,12 @@ impl ShaderFrame {
         }
         for entry in table[..8 * programs].chunks_exact(8) {
             let program = EgretShaderProgram2D { number: half(entry, 0), stride: entry[2].into(), flags: entry[3].into(),
-                textures: entry[4].into() };
+                textures: entry[4].into(), columns: entry[5].max(1).into(), rows: entry[6].max(1).into() };
             let local = program.flags & LOCAL != 0;
-            if program.number == 0 || entry[2] > MAX_ROW || program.flags > 31 || entry[4] > 4 || entry[5..] != [0; 3]
-                || (local && entry[2] < 2) || (!local && (entry[2] > MAX_ROW - 2 || program.flags & VERTEX != 0))
+            let moves = program.flags & VERTEX != 0;
+            if program.number == 0 || entry[2] > MAX_ROW || program.flags > 31 || entry[4] > 4 || entry[7] != 0
+                || entry[5..7].iter().any(|cells| if moves { !(1..=MAX_GRID).contains(cells) } else { *cells != 0 })
+                || (local && entry[2] < 2) || (!local && (entry[2] > MAX_ROW - 2 || moves))
                 || frame.programs.iter().any(|other| other.number == program.number) {
                 return Err(Error::Invalid);
             }
@@ -178,6 +189,28 @@ impl ShaderFrame {
             filters.push(filter);
         }
         Ok(filters)
+    }
+}
+
+/// Divides the picture whose four corners were added last, from `base` on, into cells.
+fn grid(vertices: &mut Vec<EgretShaderVertex2D>, indices: &mut Vec<u32>, base: u32, columns: u32, rows: u32) {
+    let [from, across, down, _]: [EgretShaderVertex2D; 4] = core::array::from_fn(|i| vertices[base as usize + i]);
+    vertices.truncate(base as usize);
+    for y in 0..=rows {
+        for x in 0..=columns {
+            let (u, v) = (x as f32 / columns as f32, y as f32 / rows as f32);
+            let at = |of: fn(&EgretShaderVertex2D) -> [f32; 2]| -> [f32; 2] {
+                core::array::from_fn(|i| of(&from)[i] + (of(&across)[i] - of(&from)[i]) * u + (of(&down)[i] - of(&from)[i]) * v)
+            };
+            vertices.push(EgretShaderVertex2D { position: at(|vertex| vertex.position), uv: at(|vertex| vertex.uv), ..from });
+        }
+    }
+    let line = columns + 1;
+    for y in 0..rows {
+        for x in 0..columns {
+            let corner = base + y * line + x;
+            indices.extend([corner, corner + 1, corner + line, corner + line, corner + 1, corner + line + 1]);
+        }
     }
 }
 
@@ -235,7 +268,14 @@ impl Scratch {
             frame.indices.extend(self.indices.iter().map(|index| base + index));
         } else {
             for index in [0, 1, 2, 5] { add(index); }
-            frame.indices.extend([0, 1, 2, 2, 1, 3].map(|index| base + index));
+            let EgretShaderProgram2D { columns, rows, .. } = frame.programs[shader.program as usize];
+            if columns * rows > 1 {
+                frame.grids += ((columns + 1) * (rows + 1)) as usize;
+                if frame.grids > MAX_GRID_CORNERS { return Err(Error::Invalid); }
+                grid(&mut frame.vertices, &mut frame.indices, base, columns, rows);
+            } else {
+                frame.indices.extend([0, 1, 2, 2, 1, 3].map(|index| base + index));
+            }
         }
         let count = frame.indices.len() as i32 - first;
         // A batch that reads the screen reads it once, so what lies over another draw of it starts the next batch.
