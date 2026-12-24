@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "What a game takes away from a text field is gone from the editor of a phone too",
+    "body": "A field with `restrict` took characters away from the words of the game, while the editor of the phone went on showing them, and they counted for `maxLength`. The editors of iOS, Android and HarmonyOS now show what the game made of the words. The caret stays where it is among the others, and words that an input method still composes are left alone until they are done. A host that can do so declares `host.textEditorValue`, and its `services.editText` gives `onFocus` an object with `setText(text)`. In an app with an older host all is as before. The Done and Cancel buttons of the iOS editor are in Chinese on a phone in Chinese; packages declare Chinese and English."
+  },
+  "zh": {
+    "title": "游戏从输入框里去掉的字，在手机的编辑器里也会消失",
+    "body": "带 `restrict` 的输入框会从游戏的文字里去掉不允许的字符，但手机自带的编辑器仍显示这些字，还占用 `maxLength` 的字数。现在 iOS、安卓和鸿蒙的编辑器会显示游戏处理后的文字，光标留在其余文字中原来的位置；输入法还在组词的文字，等它完成后再处理。能做到的宿主会声明 `host.textEditorValue`，它的 `services.editText` 会把带 `setText(text)` 的对象传给 `onFocus`。使用旧宿主的应用，行为和以前一样。中文系统上，iOS 编辑器的按钮显示“完成”和“取消”，安装包声明了中文和英文。"
+  }
+}

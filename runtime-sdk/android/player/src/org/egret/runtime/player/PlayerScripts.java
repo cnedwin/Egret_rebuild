@@ -173,6 +173,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public boolean hostStart(int id, String action, String json) { return owner.hostServices.start(id, action, json); }
         @JavascriptInterface public int windowControlsVersion(){return owner.windowControlsVersion();}
         @JavascriptInterface public int textEditorPasswordVersion(){return 1;}
+        @JavascriptInterface public int textEditorValueVersion(){return 1;}
         @JavascriptInterface public String senses() { return owner.senses.names; }
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @JavascriptInterface public String hostTake(int id) { return owner.hostServices.take(id); }

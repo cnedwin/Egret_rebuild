@@ -95,6 +95,26 @@ test('a player that hides what is typed says so, and its editor is asked for a p
   await scene.close();
 });
 
+test('a player that lets a game write into its open field says so, and is woken for it',async()=>{
+  const older=await fixture();
+  assert.ok(!older.host.sharedGameCapabilities.includes('host.textEditorValue'));
+  await older.scene.close();
+  let services,editor,wakes=0;
+  const scene=createIosScene({textEditorVersion:()=>1,textEditorValueVersion:()=>1,editorWake(){wakes++;}},
+    host=>openEngineProject({width:8,height:8,create(value){services=value;return {};}},host,{clock:()=>0}));
+  await scene.start();
+  const result=services.editText({text:'',onFocus(given){editor=given;},onChange(text){editor.setText(text.replace(/[0-9]/g,''));}});
+  const [{id}]=scene.editorRequests();
+  scene.editorNativeEvent(id,'focus','');
+  const before=wakes;
+  scene.editorNativeEvent(id,'change','a1');
+  assert.equal(wakes,before+1);
+  assert.deepEqual(scene.editorRequests(),[{id,text:'a',was:'a1'}]);
+  scene.editorResult(id,true,'a');
+  assert.deepEqual(await result,{status:'confirmed',text:'a'});
+  await scene.close();
+});
+
 test('ordinary shared project receives the existing editor callbacks and cancellation result',async()=>{
   const bridge={textEditorVersion:()=>1,editorWake(){}};
   let services;

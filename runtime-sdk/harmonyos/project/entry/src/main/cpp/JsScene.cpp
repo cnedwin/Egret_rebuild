@@ -180,6 +180,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyViewportVersion", Number(fillsWindow ? 1 : 0)), "publish surface measure");
         // The text editor of the page hides a password.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorPasswordVersion", Number(1)), "publish password editor");
+        // It takes over what a game writes into its open field.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorValueVersion", Number(1)), "publish written editor");
         // The senses of the phone that the page has for this game, by name.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonySenses", String(senses.data(), senses.size())), "publish senses");
         hasSenses_ = !senses.empty();

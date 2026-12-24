@@ -82,7 +82,7 @@ function placeOn(surface, {whole, shape}) {
 }
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, senses: named = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, textEditorValue = false, senses: named = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -121,7 +121,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
         if(!nativeProgramPrewarm||programJobs.size!==0)return false;
         programJobs.set(id,{id,data:decodeProgramCatalog(JSON.parse(json).catalog)});return true;
       }
-      if (action==='egret.editText') return editor.bridge.hostStart(id,action,json);
+      if (action==='egret.editText' || action==='egret.setEditorText') return editor.bridge.hostStart(id,action,json);
       if (senses.bridge.hostStart(id,action,json)) return true;
       if (network) return network.bridge.hostStart(id,action,json);
       throw Object.assign(Error('This player has no channel service'),{name:'NotSupportedError'});
@@ -187,7 +187,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   }, 'HarmonyOS', {
     dynamicViewport,advanced2D:true,alphaMask,staticLayers:layersAdmitted,staticLayersWorldHud:layersAdmitted&&projectLayerVersion>=2,srgbBlend:Number.isInteger(projectSrgbBlendVersion)&&projectSrgbBlendVersion>=1,spineTintScreen:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=8&&Number.isInteger(projectTintVersion)&&projectTintVersion>=1,groupErase:Number.isInteger(projectTintVersion)&&projectTintVersion>=2,affineClip:Number.isInteger(projectFrameVersion)&&projectFrameVersion>=7&&Number.isInteger(projectClipVersion)&&projectClipVersion>=1,atomicPageReplacement:false,advancedWorld3D,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,adaptiveAnisotropy,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,
     sharedGameCapabilities:['world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry','host.textEditor',
-      ...(textEditorPassword ? ['host.textEditorPassword'] : []),...senseNames,
+      ...(textEditorPassword ? ['host.textEditorPassword'] : []),...(textEditorValue ? ['host.textEditorValue'] : []),...senseNames,
       ...(networkEnabled ? ['network'] : []),...(advancedWorld3D ? ['world3d.advanced'] : []),...(nativeProgramPrewarm?['world3d.nativeProgramPrewarm']:[])]
   });
   const opening = scene.start().then(result => { layout = result; return result; });

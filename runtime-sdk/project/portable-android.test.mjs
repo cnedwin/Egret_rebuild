@@ -311,6 +311,7 @@ test('portable Android exposes bounded image decode, raster and owned native edi
   await player.start();
   assert.ok(host.sharedGameCapabilities.includes('host.textEditor'));
   assert.ok(!host.sharedGameCapabilities.includes('host.textEditorPassword'));
+  assert.ok(!host.sharedGameCapabilities.includes('host.textEditorValue'));
   const edit=host.host.call('egret.editText',{editorId:12});
   assert.equal(reply.editorId,12);
   assert.equal(player.input({type:'editorFocus',id:12}),true);
@@ -332,9 +333,9 @@ test('portable Android exposes bounded image decode, raster and owned native edi
   assert.deepEqual(cancels,[reply.id]);
   assert.throws(()=>host.images.decode(new Uint8Array([2,3,4])),{name:'AbortError'});
   // A player whose editor hides what is typed says so.
-  const hiding=createAndroidPortableProject(definition,{...native,textEditorPasswordVersion:()=>1});
+  const hiding=createAndroidPortableProject(definition,{...native,textEditorPasswordVersion:()=>1,textEditorValueVersion:()=>1});
   await hiding.start();
-  assert.ok(host.sharedGameCapabilities.includes('host.textEditorPassword'));
+  assert.ok(['host.textEditorPassword','host.textEditorValue'].every(name=>host.sharedGameCapabilities.includes(name)));
   await hiding.close();
   const legacy=createAndroidPortableProject({width:32,height:32,openGame(oldHost){
     assert.equal(oldHost.raster,undefined);

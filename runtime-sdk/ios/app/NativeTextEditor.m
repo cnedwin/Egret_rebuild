@@ -37,6 +37,8 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     UIButton *_confirm;
     UIButton *_cancel;
     NSString *_lastReported;
+    // What the game wrote while the keyboard still composed.
+    NSString *_draft;
     uint32_t _request;
     NSUInteger _limit;
     BOOL _multiline, _digitsOnly, _password, _focused, _focusAttempted, _normalizing;
@@ -70,7 +72,7 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     [[self input] resignFirstResponder];
     [_overlay removeFromSuperview];
     _overlay=nil; _field=nil; _area=nil; _confirm=nil; _cancel=nil;
-    _lastReported=nil; _focused=NO; _focusAttempted=NO; _normalizing=NO;
+    _lastReported=nil; _draft=nil; _focused=NO; _focusAttempted=NO; _normalizing=NO;
 }
 
 - (void)applyRequests:(NSArray *)jobs {
@@ -84,6 +86,12 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
         uint32_t request=identifier.unsignedIntValue;
         if ([job[@"cancel"] isEqual:@YES]) {
             if (request==_request) [self retire];
+            continue;
+        }
+        if (job[@"was"]) {
+            // It follows the words that the game was told last. Where the field has others by now, the game is told of
+            // those, and writes again.
+            if (request==_request && [job[@"text"] isKindOfClass:NSString.class] && [_lastReported isEqual:job[@"was"]]) [self write:job[@"text"]];
             continue;
         }
         NSDictionary *options=job[@"options"];
@@ -116,6 +124,11 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
         [self install:keyboard];
         [self focusIfNeeded];
     }
+}
+
+// The words of a button as UIKit has them in the language of the phone, of those that the app declares.
+static NSString *systemWord(NSString *word) {
+    return [[NSBundle bundleForClass:UIApplication.class] localizedStringForKey:word value:word table:nil];
 }
 
 - (UIButton *)button:(NSString *)title identifier:(NSString *)identifier action:(SEL)action {
@@ -190,8 +203,8 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
         [_field addTarget:self action:@selector(fieldChanged:) forControlEvents:UIControlEventEditingChanged];
         control=_field;
     }
-    _confirm=[self button:@"Done" identifier:@"egret-editor-confirm" action:@selector(confirmPressed:)];
-    _cancel=[self button:@"Cancel" identifier:@"egret-editor-cancel" action:@selector(cancelPressed:)];
+    _confirm=[self button:systemWord(@"Done") identifier:@"egret-editor-confirm" action:@selector(confirmPressed:)];
+    _cancel=[self button:systemWord(@"Cancel") identifier:@"egret-editor-cancel" action:@selector(cancelPressed:)];
     UIStackView *buttons=[[UIStackView alloc] initWithArrangedSubviews:@[_cancel,_confirm]];
     buttons.axis=UILayoutConstraintAxisHorizontal;
     buttons.distribution=UIStackViewDistributionFillEqually;
@@ -242,6 +255,23 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
     _event(_request,@"focus",@"");
 }
 
+// What a game makes of the words while they are typed, as one that takes away characters does. The caret stays among
+// those behind it. Words that the keyboard still composes are left alone until they are done.
+- (void)write:(NSString *)text {
+    UIView<UITextInput> *input=[self input];
+    _draft=nil;
+    if (!_focused) return;
+    if (input.markedTextRange) { _draft=[text copy]; return; }
+    UITextRange *selection=input.selectedTextRange;
+    NSInteger behind=selection ? [input offsetFromPosition:selection.end toPosition:input.endOfDocument] : 0;
+    _lastReported=boundedText(text,_multiline,_digitsOnly,_limit);
+    _normalizing=YES;
+    if (_field) _field.text=_lastReported; else _area.text=_lastReported;
+    UITextPosition *caret=[input positionFromPosition:input.endOfDocument offset:-MIN(behind,(NSInteger)_lastReported.length)];
+    if (caret) input.selectedTextRange=[input textRangeFromPosition:caret toPosition:caret];
+    _normalizing=NO;
+}
+
 - (void)changed:(UIView<UITextInput> *)input {
     if (!_request || !_focused || input != [self input] || _normalizing || input.markedTextRange) return;
     // Do not filter or publish an IME candidate. Enforce the shared limits
@@ -265,7 +295,11 @@ static NSString *boundedText(NSString *text, BOOL multiline, BOOL digitsOnly, NS
         if (left && right) input.selectedTextRange=[input textRangeFromPosition:left toPosition:right];
         _normalizing=NO;
     }
-    if ([_lastReported isEqual:normalized]) return;
+    if ([_lastReported isEqual:normalized]) {
+        if (_draft) [self write:_draft];
+        return;
+    }
+    _draft=nil;
     _lastReported=normalized;
     _event(_request,@"change",normalized);
 }

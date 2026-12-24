@@ -24,6 +24,9 @@ interface EditorJob {
   id: number;
   cancel?: boolean;
   options?: EditorOptions;
+  /** What the game writes into its open field in place of the words that it was told last. */
+  text?: string;
+  was?: string;
 }
 interface ActiveEditor {
   id: number;
@@ -366,6 +369,10 @@ struct Index {
         if (this.editing?.id === job.id) this.clearEditor();
         continue;
       }
+      if (job.was !== undefined) {
+        this.writeEditor(job);
+        continue;
+      }
       if (job.options === undefined || !this.hostOpen || !this.foreground || !this.pageShown) continue;
       this.clearEditor();
       egret.cancelPointers();
@@ -374,6 +381,23 @@ struct Index {
       this.editorText = job.options.text;
       this.editing = {id:job.id,generation:this.readGeneration,options:job.options};
     }
+  }
+  // What a game makes of the words while they are typed follows those that it was told last. Where the field has others by
+  // now, the game is told of them and writes again. The caret stays among the words behind it.
+  private writeEditor(job: EditorJob): void {
+    const editor = this.editing;
+    const text = job.text;
+    if (editor === undefined || editor.id !== job.id || text === undefined || this.editorText !== job.was) return;
+    const controller: TextInputController | TextAreaController = editor.options.multiline ? this.multiLine : this.singleLine;
+    let behind = 0;
+    try { behind = Math.max(0, this.editorText.length - controller.getCaretOffset().index); }
+    catch { /* A field without a caret has it at the end. */ }
+    this.editorText = text;
+    setTimeout(() => {
+      if (this.editing !== editor || this.editorText !== text) return;
+      try { controller.caretPosition(Math.max(0, text.length - behind)); }
+      catch { /* The field was closed meanwhile. */ }
+    }, 0);
   }
   private clearEditor(): void {
     const editor = this.editing;
