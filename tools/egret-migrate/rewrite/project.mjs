@@ -530,7 +530,7 @@ async function begin(options, out) {
       )
     );
 
-  const actors = takeSkeletons({ owner, resources, assets, projectId, say, problems });
+  const actors = takeSkeletons({ owner, resources, assets, projectId, say, problems, engine: ledger.engine });
 
   // The project itself, whose own files come before any other.
   const width = Number(page?.['content-width']) || 640,
