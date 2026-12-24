@@ -482,7 +482,7 @@ export function registerScreens(w:Wing) {
     backdrop(g,w.asset(ground),ground);
     shade(g,24,33,won?474:562,won?185:301,.92);
     words(g,name(arenaFor(state.bossId)),51,54,20,0xf3bc72,true);
-    const heading=words(g,w.text(won?'listenShores':'chapterLost'),49,103,w.language==='en'?34:43,0xfff3db,true);
+    const heading=words(g,w.text(won?'listenShores':'chapterLost'),49,won?93:103,w.language==='en'?34:43,0xfff3db,true);
     const verse=w.text(won?'wonNote':'lostNote',{n:shoreCount(w,state.defeatedBossIds.length)});
     const note=words(g,won?'':verse,51,won?153:172,w.language==='en'?19:22);
     if(!won && state.defeatSource){
@@ -540,7 +540,10 @@ export function registerScreens(w:Wing) {
       credits.forEach((row,i)=>{
         const y=59+creditPages.slot(i)*53,english=w.language==='en',group=creditPages.group(i);
         group.addChild(words(g,(english?row.roleEn:row.roleZh)||row.role,522,y,21,0xb3c7ca));
-        group.addChild(words(g,(english?row.nameEn:row.nameZh)||row.name,522,y+24,21));
+        const credited=words(g,(english?row.nameEn:row.nameZh)||row.name,522,y+24,21);
+        // A long line is drawn smaller, so that it stays on the panel.
+        credited.scaleX=credited.scaleY=Math.min(1,408/credited.width);
+        group.addChild(credited);
       });
       for(const choice of resultChoices)
         command(g,w,choice.key,choice.x,454,choice.width,choice.tap,choice.role);
