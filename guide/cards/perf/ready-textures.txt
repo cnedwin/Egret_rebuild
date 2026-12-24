@@ -1,0 +1,35 @@
+---
+id: ready-textures
+title: "Pictures ready before a frame draws them, changed in part, and where texture memory goes"
+applies: [engine, web]
+triggers: [prepareTextures, createWritableTexture, WritableTexture, getTextureStatus, SharedTextureStatus, TEXTURE_MEMORY_SHORT, reportMemoryPressure, MemoryPressureLevel, prepareSharedImages, holdLargeFrames, "first frame stutter", "preload textures", "upload before drawing", "update part of a texture", "dynamic texture", "minimap texture", "预热纹理", "提前上传", "局部更新纹理", "动态纹理", "显存诊断", "内存警告"]
+local: [canvas, engineOptions]
+baseline: 7.5.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/game/BrowserGame.ts, line: 331, commit: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176, pin: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176 }
+engine: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176
+---
+
+# Pictures ready before a frame draws them, changed in part, and where texture memory goes
+
+```js
+import { createBrowserGame, reportMemoryPressure } from '@egret/engine/web/game';
+const game = await createBrowserGame({ canvas, width: 960, height: 540, onWarning: w => console.warn(w.code) });
+const board = await game.browser.loadTexture('board.png');
+await game.prepareTextures([board]);                       // before the scene is shown
+const map = await game.createWritableTexture(256, 256);    // a lease; map.value is the texture
+map.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 4 bytes, straight RGBA
+const { bytes, returns, missing } = game.host.getTextureStatus();
+```
+
+- `BrowserGame.prepareTextures(textures, { mipmaps })` sends pictures between frames, so the first frame that draws them sends nothing. It gives `false` when one does not fit beside what is in use. Pass `mipmaps: true` for pictures drawn with smaller copies. Loaded pictures are sent ahead without it too, where there is room to spare.
+- A frame with more than 64 MiB of pictures not yet sent waits up to 250 ms: the last frame stays on the screen and `game.drawFrame()` gives `undefined`. That is not an error. Prepare the scene and there is no wait.
+- `BrowserGame.createWritableTexture(width, height)` gives a lease of a `WritableTexture`. Keep one for a minimap or a drawing and write what changed; do not make a new texture each frame. A static layer does not follow writes.
+- `getTextureStatus()` gives a `SharedTextureStatus`. `bytes.uploaded` above 0 in every frame: a texture is made each frame. `returns` that keeps growing: the pictures of nearby screens do not fit together. `halved` or `missing` above 0, or the warning `TEXTURE_MEMORY_SHORT`: one frame uses more than the device holds.
+- A wrapper whose platform warns of low memory calls `reportMemoryPressure(level)`; the `MemoryPressureLevel` is `'moderate'` or `'critical'`.
+
+**A Host made by hand** takes images, not textures: `SharedWebGL2Host.prepareSharedImages` and `SharedWebGPUHost.prepareSharedImages` (`[texture.imageData]`), `SharedWebGL2Host.getTextureStatus` and `SharedWebGPUHost.getTextureStatus`. It draws every frame at once until `SharedWebGL2Host.holdLargeFrames` or `SharedWebGPUHost.holdLargeFrames` is given the longest wait in ms, and then refuses a frame that waits with `WEBGL2_BACKPRESSURE` or `WEBGPU_BACKPRESSURE` as its cause: capture and draw again. A host for kept layers has the same three: `SharedLayerWebGL2Host.prepareSharedImages`, `SharedLayerWebGL2Host.getTextureStatus`, `SharedLayerWebGL2Host.holdLargeFrames`.
+
+Not for games: `SharedPage2D.encoding` marks a page whose bytes are data, not colour, and `EngineContext.textureLoaded` is how the engine hears of a loaded texture.
+
+`knowledge-base/en/docs/2d-textures.md` has the tables. For too many large pictures see `large-pictures`; for smaller files on the device see `ktx2-pictures`.

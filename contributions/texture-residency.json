@@ -50,7 +50,72 @@
       "path": "guide/cards/perf/large-pictures.txt",
       "originRole": "First-party guide card on large pictures and texture memory; Apache-2.0.",
       "criticalComment": false
+    },
+    {
+      "path": "packages/engine/web/shared/memoryPressure.ts",
+      "originRole": "First-party reading of device memory and delivery of memory pressure to the Hosts of a page; independently implemented with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/shared/pagePreparation2D.ts",
+      "originRole": "First-party uploads of page textures between frames, and of large frames over several beats; independently implemented with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/contracts/src/writableImageData2D.ts",
+      "originRole": "First-party record of the rectangles written to an image since each texture was made from it; independently implemented with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-memory-pressure.test.mjs",
+      "originRole": "First-party public behavior regressions, and one labelled UNIT, for memory pressure on both shared Hosts with test-owned ports; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-page-preparation.test.mjs",
+      "originRole": "First-party public behavior regressions for prepared, held and accounted textures on both shared Hosts with test-owned ports; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shared-writable-texture.test.mjs",
+      "originRole": "First-party public behavior regressions for textures written in part on both shared Hosts with test-owned ports; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/large-pictures/textures.html",
+      "originRole": "First-party page of the texture preparation example; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "examples/large-pictures/textures.mjs",
+      "originRole": "First-party example that prepares, writes and resizes what it draws on either backend; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/large-pictures/verify-textures.mjs",
+      "originRole": "First-party real browser check of prepared, held and written textures on both backends; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/2d-textures.md",
+      "originRole": "First-party guide to how 2D textures are kept, prepared, written in part and accounted, English edition; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "knowledge-base/Cns/docs/2d-textures.md",
+      "originRole": "First-party guide to how 2D textures are kept, prepared, written in part and accounted, Simplified Chinese edition; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "guide/cards/perf/ready-textures.txt",
+      "originRole": "First-party guide card on prepared and writable textures and texture diagnostics; Apache-2.0.",
+      "criticalComment": false
     }
   ],
-  "documents": []
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/2d-textures.md",
+      "zh": "knowledge-base/Cns/docs/2d-textures.md"
+    }
+  ]
 }

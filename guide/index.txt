@@ -23,7 +23,7 @@ Start a game with the cards `first-playable-world` and `choose-entry`, and the r
 - [entries](areas/entries.txt) · 2 cards · Which entry to start from, and the engine copy in a game.
 - [changes](areas/changes.txt) · 3 cards · 7.5 screens, text, pictures and effects, 7.4 World3D upgrades, 7.3 defaults and 7.3.2 KTX2 support.
 - [input](areas/input.txt) · 21 cards · Touch, keys, gestures, phone screens, games for one orientation, pause, menus from data or from the game's own pictures, UI callbacks, screen stacks, pick budgets, page buttons beside play and a turned table.
-- [perf](areas/perf.txt) · 16 cards · Frame budgets, loop pacing, a limit on frames, a lost context, moving shapes, swarms, still backgrounds, resolution, automatic quality, texture residency, 3D draw cost and shader stalls.
+- [perf](areas/perf.txt) · 17 cards · Frame budgets, loop pacing, a limit on frames, a lost context, moving shapes, swarms, still backgrounds, resolution, automatic quality, texture residency, 3D draw cost and shader stalls.
 - [world3d](areas/world3d.txt) · 17 cards · Lights and shadows, mirrored parts, render targets, cloth and rope, models in code, tails and thin parts, moving surfaces, normal maps, saving models, terrain, tile boards, toon figures, GLB levels, mirrors and instances.
 - [render](areas/render.txt) · 13 cards · Many labels, wrapping, outlined words, masks and filters, fonts of pictures, play's shapes, tints, changing pixels and a map under the camera.
 - [animation](areas/animation.txt) · 1 card · Frame walks from an atlas and markers on a sequence controller.

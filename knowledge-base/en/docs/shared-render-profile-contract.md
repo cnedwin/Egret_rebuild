@@ -203,14 +203,14 @@ These are logical admission/ownership ledgers, not exact JavaScript heap or driv
 
 | Ledger | Bound |
 | --- | --- |
-| Source | Axis ≤4096, so pixels ≤16,777,216 and bytes ≤64 MiB per image (4,194,304 and 16 MiB through Engine 7.5.0) |
+| Source | Axis ≤4096, so pixels ≤16,777,216 and bytes ≤64 MiB per image (4,194,304 and 16 MiB through Engine 7.4.0) |
 | Frame pages | Distinct sources ≤1 GiB, a guard against a frame no device holds; their number is bounded by the regions. What a frame uploads is not limited apart. A Host given `maxFramePageBytes` admits at most that |
 | Regions/materials | ≤4,096 distinct regions and ≤256 complete materials. A Host admits at most its `maxFrameRegions` regions |
 | Tree/commands | ≤65,536 nodes, authoring units, occurrence-charged source triangles and draw-plus-barrier commands; ≤262,144 ordered clip references |
 | Geometry | V≤65,536, I≤196,608; indices in triples; new payload 88V+4I bytes, old payload 64V+4I; each ≤4,980,736 bytes, ≤128 unique values/16 MiB per frame |
 | Preparation | ≤1,048,576 vertices, 4,194,304 predicates, 4,194,304 tuple comparisons (1,048,576 through Engine 7.4.0), 64 clip polygon corners |
 | Upload | Default 32 MiB per call/64 MiB pending; 52-byte new 2D vertices, 128-byte non-dynamic draw uniforms and 48 bytes for each region of the frame, plus generated indices/B1 charges |
-| Page textures | Without an option the budget is automatic: it starts at 128 MiB and is never less than the pages in use. See [page textures](#page-textures). A Host given `maxReadyPageBytes` keeps ready pages within exactly that. At most 8,192 textures |
+| Page textures | Without an option the budget is automatic: it starts at 64, 128 or 256 MiB by the memory of the device and is never less than the pages in use. See [page textures](#page-textures). A Host given `maxReadyPageBytes` keeps ready pages within exactly that. At most 8,192 textures |
 | Kept records | Per display node, the records the capture derived from it; per Host, the prepared and packed draws and the joined batches of its last frame, at most 65,536 draws and 48 MiB |
 | Active color targets | Four bytes per backing pixel, ≤64 MiB per frame and ≤128 MiB for at most two accepted frames; configured/device caps may be stricter |
 | Reusable retention | Buffers plus owned color/depth targets share one 32 MiB/4,096-entry idle-and-return-reservation authority |
@@ -236,14 +236,25 @@ Page bytes and conversion memory hold no frame back. A frame waits only for the 
 
 ### Page textures
 
-`maxFramePageBytes` and `maxReadyPageBytes` are limits a developer may give, up to 1 GiB and 4 GiB. A given limit is kept to exactly: a frame that names more is refused with a cause of `WEBGL2_FRAME_BUDGET` or `WEBGPU_FRAME_BUDGET`, and ready pages never pass theirs. Leave both out and the Host decides, by the same rules in both Hosts:
+`maxFramePageBytes` and `maxReadyPageBytes` are limits a developer may give, up to 1 GiB and 4 GiB. A given limit is kept to exactly: a frame that names more is refused with a cause of `WEBGL2_FRAME_BUDGET` or `WEBGPU_FRAME_BUDGET`, and ready pages never pass theirs. Leave both out and the Host decides, by the same rules in both Hosts. For use, see [how 2D textures are kept](2d-textures.md).
 
 - A page is one image in one encoding, with the levels it is drawn at. Its charge is the bytes of its texture: every level, and the blocks of a compressed image. Naming a page that is already there costs a frame nothing.
 - A page is found again from the submission of the frame that wrote it. The next frame draws it before that frame has finished, without uploading it.
 - A page of the frame being planned, or of one that has not finished, is never deleted. Of the others, those drawn longest ago go first.
-- The budget is the larger of its set size and 1.25 times the most the last 120 frames drew from. A frame that needs a page beyond it lets others go until 95% of it is left. The budget never refuses a frame.
+- The budget is the larger of its set size and 1.25 times the most the last 120 frames drew from. It is set to 64 MiB where `navigator.deviceMemory` is at most 2, to 256 MiB where it is at least 8, and to 128 MiB otherwise. A frame that needs a page beyond it lets others go until 95% of it is left. The budget never refuses a frame.
 - When four pages are uploaded again within 300 frames of being deleted, the set size grows by a quarter, to at most 512 MiB.
-- When a device runs out of memory, three quarters of what it held become the most the budget may be, at least 32 MiB. The same holds for a context or device lost within 600 frames while it held 64 MiB or more. It carries over a recovery, and a given `maxReadyPageBytes` does not lift it. If pages then come back too soon, as four in 300 frames do, that bound is raised by a quarter: first 600 frames after it was set, and after twice as long each time the device proves it right, up to 15,360 frames.
+- When a device runs out of memory, three quarters of what it held become the most the budget may be, at least 32 MiB. The same holds for a context or device lost within 600 frames while it held 64 MiB or more. It carries over a recovery, and a given `maxReadyPageBytes` does not lift it. If pages then come back too soon, as four in 300 frames do, that bound is raised by a quarter: first 600 frames after it was set, and after twice as long each time the device proves it right, up to 15,360 frames. Without trouble it is raised by a quarter after 3,600 frames too, and after twice as long, up to 57,600, each time that was too soon. It is dropped once it is above what the budget would be without it.
+- A page out of view lets go of the pages beyond what its last 120 frames drew, or beyond 32 MiB if that is more, and of its idle buffers and targets. `reportMemoryPressure('moderate')` lets go of all pages beyond what those frames drew and sets the bound as a refusal does; `'critical'` also deletes idle buffers and targets.
+
+**Sent before a frame.** `prepareSharedImages(images, { mipmaps, ahead })` of a Host sends pages between frames, in writes of at most 4 MiB and turns of 2, 4 or 12 ms, and resolves whether every one is there. It never lets go of a page in use. Prepared pages are let go last for 3,600 frames. With `ahead`, images of fewer than 65,536 bytes are left to the first frame that draws them, only spare room is used, and nothing is sent for ten seconds after `'critical'`. A frame that needs a page sent in part sends the rest of it.
+
+**Large frames.** After `holdLargeFrames(waitMs)`, a frame with more than 64 MiB of pages to send is refused with a cause of `WEBGL2_BACKPRESSURE` or `WEBGPU_BACKPRESSURE` while the Host sends them, 12 ms each time it is asked, until at most 16 MiB are left or `waitMs` is over. Then the frame is drawn whole. No frame is held within a second of one that was. Staged frames, kept layers and frames with a readback are never held. A Host does not hold unless told to; `createBrowserGame` tells its Host 250 ms.
+
+**Images whose pixels change.** An image of `createWritableTexture` keeps its identity, so its page stays. The frame that draws it next writes the rows and columns written since, joined where they lie close, and at most eight rectangles; a page with smaller copies or at half its size is written whole. A staged frame that has not been submitted, and a page read back from an older captured frame, show the pixels of the time they are read.
+
+**Pages of data.** A page whose `encoding` is `'data'` holds the bytes of its image as they are given, in a linear format, without premultiplication or smaller copies. It has no half size, and it is left out only when the device refuses it.
+
+**Targets of effects.** The target of a group whose effects change size a little from frame to frame is kept while the group fits it and fills at least half of it, and grows in steps of 64 pixels. The effect is computed within its own size, so the pixels do not change. When the targets of a frame pass 32 MiB, exact sizes are used.
 
 **When a page does not fit.** The Host deletes the pages nothing draws and its idle buffers and targets, and tries again. If that is not enough, the page is held at half its width and height, a quarter of its bytes, made with the averages of a mip level. If that does not fit either, the other pages of the frame are made smaller too, the largest first, and only then are the draws of a page left out. The rest of the frame is drawn. The same is done when an effect, a buffer or a target has no room beside pages that are all there already. A page of fewer than 16,384 pixels, and a compressed one, has no half. The page is tried whole again after 120 frames; each refusal doubles the wait. `onDiagnostic` is told `WEBGL2_OUT_OF_MEMORY` or `WEBGPU_OUT_OF_MEMORY`. The Host stays active and `firstFailure` stays null.
 

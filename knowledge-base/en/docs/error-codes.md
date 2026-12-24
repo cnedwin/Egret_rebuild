@@ -1092,6 +1092,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `TEXTURE_IMAGE_COMPRESSED` | The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead. |
 | `TEXTURE_IMAGE_INVALID` | The image given to a texture is not valid. |
 | `TEXTURE_INVALID` | What was given to a texture is not valid. |
+| `TEXTURE_MEMORY_SHORT` | A problem with a texture: memory short. |
 | `TEXTURE_REGION_INVALID` | The region given to a texture is not valid. |
 
 ### TEXTURE_VIEW

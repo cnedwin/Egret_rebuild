@@ -4,7 +4,7 @@
 
 ## Changed in 7.5
 
-Build menus, shops, bags and settings with [`createSkinUi`](guide/cards/input/skin-ui.txt) instead of placing pictures and hit areas by hand. Read [what changed in 7.5](guide/cards/changes/changed-in-7-5.txt) before upgrading to **7.5.0**. Undo a gradient box whose width and height were swapped to make up for its turn, and drop conversions of PNG files that older engines refused. Leave `maxFramePageBytes` and `maxReadyPageBytes` out: the engine now [keeps many large pictures](guide/cards/perf/large-pictures.txt), and draws one softer, or leaves it out, instead of stopping when the device has no room. For many names on a map, [put labels on shared pages](guide/cards/render/label-pages.txt).
+Build menus, shops, bags and settings with [`createSkinUi`](guide/cards/input/skin-ui.txt) instead of placing pictures and hit areas by hand. Read [what changed in 7.5](guide/cards/changes/changed-in-7-5.txt) before upgrading to **7.5.0**. Undo a gradient box whose width and height were swapped to make up for its turn, and drop conversions of PNG files that older engines refused. Leave `maxFramePageBytes` and `maxReadyPageBytes` out: the engine now [keeps many large pictures](guide/cards/perf/large-pictures.txt), and draws one softer, or leaves it out, instead of stopping when the device has no room. [Send the pictures of a scene ahead, change part of one, and see where texture memory goes](guide/cards/perf/ready-textures.txt). For many names on a map, [put labels on shared pages](guide/cards/render/label-pages.txt).
 
 ## Changed in 7.4
 
