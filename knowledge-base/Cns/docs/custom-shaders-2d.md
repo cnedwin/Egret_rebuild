@@ -19,6 +19,8 @@ enemy.material = createShaderMaterial2D(scope, { shader: dissolve, textures: { n
 enemy.setShaderParameter('progress', 0.4);
 ```
 
+十三个现成效果、该不该用着色器的判断表和常见故障见 [2D 着色器效果](shader-effects-2d.md)。
+
 ## 该用哪一个
 
 | | 作用于 | 代价 |

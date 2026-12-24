@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-24",
+  "guide": [
+    "custom-shaders",
+    "effect-groups"
+  ],
+  "en": {
+    "title": "Thirteen 2D shader effects, a command that checks and draws a shader, and a skill for agents",
+    "body": "`examples/shader-effects` holds hit flash, weapon shine, burning, dissolve, water, freeze, moving outline, energy shield, portal, normal map light, wind, UI shine and heat haze, one file each, with parameters that have ranges and names in English and Chinese. `node tools/shader-2d/check.mjs <file>` translates a shader file for WebGL2, WebGPU and Metal and tells mistakes at the lines of the file; `--preview <folder>` draws it at three moments. A tutorial says when an effect needs a shader and how to repair one, and a skill leads an agent from the choice to the finished effect. Games made with `create-egret`, and games that run `egret-guide init`, get the command, the skill and the effects under `.egret`."
+  },
+  "zh": {
+    "title": "十三个 2D 着色器效果，一条检查并画出着色器的命令，和给 Agent 用的 skill",
+    "body": "`examples/shader-effects` 提供受击闪白、武器流光、火焰燃烧、溶解、水面、冰冻、动态描边、能量护盾、传送门、法线光照、植被风动、UI 扫光和热浪扭曲，每个一个文件，参数都有范围和中英文名。`node tools/shader-2d/check.mjs <文件>` 把着色器文件转成 WebGL2、WebGPU 和 Metal 三种，写错的地方按文件的行列报出；加 `--preview <目录>` 会画出三个时刻。教程说明什么时候该用着色器、坏了怎么修，skill 带着 Agent 从选择一直做到完成。用 `create-egret` 新建的游戏，以及运行过 `egret-guide init` 的游戏，在 `.egret` 里都有这条命令、skill 和效果。"
+  }
+}

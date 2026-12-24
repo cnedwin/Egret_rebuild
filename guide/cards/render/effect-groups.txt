@@ -31,9 +31,10 @@ avatars.mask = game.sprite(g => { // holds the eight pictures: one mask, which d
 - Many round pictures can do without masks: with the lease of `await game.browser.loadTexture(url)`, `g.beginBitmapFill(lease, { a: 1, b: 0, c: 0, d: 1, tx: -32, ty: -32 }, false).drawCircle(0, 0, 32)` fills a circle with a picture of 64 × 64. Its edge is stepped.
 - `node.mask = { x, y, width, height }` clips to a rectangle and is no group. Neither is the outline or the shadow of `game.text`.
 - A node counts off the screen too. Give the rows a list has scrolled away `visible = false`.
+- Something that moves over a figure, such as a flash, a shine or a dissolve, needs no group: a material of `custom-shaders` is drawn with the picture. Use `renderEffect` for grey, a blur, a still glow or outline.
 - A group adds three to five passes to the frame, so try a full screen of them on a phone.
 - The native players of the Runtime SDK still take 8.
 
-圆头像遮罩、置灰、模糊、发光和描边各算一组。引擎 7.5.0 起每帧最多画 32 组，超出的那一帧不画，减下来就恢复；7.4.0 及以前是 8 组，第 9 组会让游戏停住。效果相同的节点放进一个容器，只给容器设置效果；一排圆头像可以共用一个画了多个圆的遮罩。头像很多时，用 `beginBitmapFill` 把图片填进圆形更省，不占组。
+圆头像遮罩、置灰、模糊、发光和描边各算一组。引擎 7.5.0 起每帧最多画 32 组，超出的那一帧不画，减下来就恢复；7.4.0 及以前是 8 组，第 9 组会让游戏停住。效果相同的节点放进一个容器，只给容器设置效果；一排圆头像可以共用一个画了多个圆的遮罩。头像很多时，用 `beginBitmapFill` 把图片填进圆形更省，不占组。闪白、流光、溶解用 `custom-shaders` 的材质，也不占组。
 
 [Filters](../../../knowledge-base/en/docs/filters.md)

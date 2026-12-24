@@ -19,6 +19,8 @@ enemy.material = createShaderMaterial2D(scope, { shader: dissolve, textures: { n
 enemy.setShaderParameter('progress', 0.4);
 ```
 
+Thirteen finished effects, a table of when a shader is right, and repairs are in [2D shader effects](shader-effects-2d.md).
+
 ## Which one to use
 
 | | Runs on | Costs |
