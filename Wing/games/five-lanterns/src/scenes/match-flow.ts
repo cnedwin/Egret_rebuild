@@ -3,21 +3,32 @@ import { elementRules } from '../data.ts';
 import type { Side } from '../state.ts';
 import { brush, gateSeal, lampFlower } from './lantern-ink.ts';
 import { burstPlan, cellPoint, energyWell, flight, kindle, unit, type BoardLayout, type Point } from './relay.ts';
-import { glowDisc, lightOf } from './lights.ts';
+import { lightRadius } from './lights.ts';
 import type { Gallery } from './board-view.ts';
 import { drawnStand, duelPlaces, type DuelPlaces } from './stand.ts';
 import { sceneEffect } from './depth.ts';
-import { fine } from './pen.ts';
+import type { Shelf } from './shelf.ts';
 export { burstPlan } from './relay.ts';
 
 type Mark = (age:number)=>void;
 const gold=0xffcf69, ivory=0xfff2c1;
 const radians=180/Math.PI;
 
+/** The middle of some places along one axis, and how far a light has to reach from there to cover them all. */
+function span(places:number[]):[number,number] {
+  const low=Math.min(...places), high=Math.max(...places);
+  return [(low+high)/2,Math.min(150,47+(high-low)*.75)];
+}
+
 /** A small static brush with a moving tangent. No new graphics paths during flight. */
-function stroke(g:PlayGame,layer:Sprite,color:number,from:Point,to:Point,bowX:number,bowY:number) {
-  // The tip carries its own light, so the path glows without a filter.
-  const tail=g.sprite(fine(p=>{glowDisc(p,-3,0,25,color,.8); brush(p,color);}),layer);
+function stroke(g:PlayGame,layer:Sprite,color:number,from:Point,to:Point,bowX:number,bowY:number,shelf?:Shelf) {
+  const tail=g.sprite(p=>brush(p,color),layer);
+  if(shelf) {
+    // The tip carries its own light, so the path glows without a filter.
+    const light=shelf.light(tail,color);
+    light.x=-3;
+    light.scaleX=light.scaleY=25/lightRadius;
+  }
   return (f:number,size:number)=>{
     const dx=to.x-from.x,dy=to.y-from.y;
     const arc=4*f*(1-f), slope=4-8*f;
@@ -44,10 +55,10 @@ function reveal(g:PlayGame,layer:Sprite,elem:number,at:Point,size:number) {
     };
   }
   const color=elementRules[elem].color;
-  const halves=[-1,1].map(s=>g.sprite(fine(p=>{
+  const halves=[-1,1].map(s=>g.sprite(p=>{
     p.lineStyle(3,color).moveTo(0,-20).lineTo(s*17,0).lineTo(0,20)
       .lineStyle(1.5,ivory).moveTo(0,-15).lineTo(s*12,0).lineTo(0,15);
-  }),layer));
+  },layer));
   return (u:number)=>{
     const d=1-(1-u)**3;
     for(const [j,node] of halves.entries()){
@@ -66,13 +77,14 @@ export class MatchFlow {
   private g:PlayGame;
   private layout:BoardLayout;
   private art:Gallery;
+  private shelf:Shelf;
   /** All beats are drawn in the coordinates of the board. The duel above it moves on its own. */
   readonly host:Sprite;
   /** Over the other beats: a hit may not cover the words that explain it. */
   private readonly front:Sprite;
   private duel=duelPlaces(drawnStand);
-  constructor(g:PlayGame, layout:BoardLayout, art:Gallery) {
-    this.g=g;this.layout=layout;this.art=art;
+  constructor(g:PlayGame, layout:BoardLayout, art:Gallery, shelf:Shelf) {
+    this.g=g;this.layout=layout;this.art=art;this.shelf=shelf;
     this.host=g.sprite(undefined,g.ui);
     this.front=g.sprite(undefined,g.ui);
     for(const layer of [this.host,this.front]) layer.touchChildren=layer.touchEnabled=false;
@@ -97,7 +109,7 @@ export class MatchFlow {
       p.age+=dt;
       if(p.layer.isDisposed || this.g.reducedMotion || p.age>=p.end){
         if(p.layer===this.payment)this.payment=undefined;
-        if(!p.layer.isDisposed)this.g.remove(p.layer);
+        if(!p.layer.isDisposed)this.shelf.remove(p.layer);
         this.pulses.splice(j,1);
       }else p.paint(p.age);
     }
@@ -105,11 +117,11 @@ export class MatchFlow {
   ignite(cells:number[],board:number[],wave:number,enemy:boolean,english:boolean,
     gains:ReadonlyMap<number,number>,seeds:number[]) {
     if(this.g.reducedMotion || !cells.length)return cells;
-    const {hits,lines,flying}=burstPlan(cells,board,seeds,gains);
+    const {hits,matches,lines,flying}=burstPlan(cells,board,seeds,gains);
     const g=this.g, pos=(i:number)=>cellPoint(i,this.layout);
     this.beat(.43,layer=>{
       // A shared underprint handles large clears. Limit full flowers and flights independently.
-      const seam=g.sprite(fine(p=>{
+      const seam=g.sprite(p=>{
         for(const [a,b] of lines){
           const v=pos(a),w=pos(b);
           p.lineStyle(10,elementRules[board[a]].color,.8).moveTo(v.x,v.y).lineTo(w.x,w.y)
@@ -119,22 +131,29 @@ export class MatchFlow {
           const {x,y}=pos(i);
           p.lineStyle(2,gold).drawCircle(x,y,23);
         }
-      }),layer);
-      // The recesses light up in the colours that leave them. One node, however many beads were matched.
-      const bloom=g.sprite(fine(p=>{
-        for(const i of hits.slice(0,24)){const {x,y}=pos(i); glowDisc(p,x,y,47,elementRules[board[i]].color,.92);}
-      }),layer);
-      bloom.blendMode='add';
+      },layer);
+      // The recesses light up in the colours that leave them: one light to a match, as wide as the match is.
+      const blooms=matches.slice(0,12).map(match=>{
+        const at=match.map(pos), [x,wide]=span(at.map(q=>q.x)), [y,high]=span(at.map(q=>q.y));
+        const light=this.shelf.light(layer,elementRules[board[match[0]]].color);
+        light.x=x; light.y=y; light.scaleX=wide/lightRadius; light.scaleY=high/lightRadius;
+        return light;
+      });
       const flowers=hits.slice(0,10).map(i=>reveal(g,layer,board[i],pos(i),.88+Math.min(2,wave)*.095));
+      const reached=new Set<number>();
       const paths=flying.map((i,j)=>{
         const elem=board[i], color=elementRules[elem].color, well=energyWell(elem,enemy,this.foeWells);
         const end={x:well.x-7,y:well.y};
         const streak=stroke(g,layer,color,pos(i),end,(j%3-1)*31,-32);
-        const catchLight=g.sprite(fine(p=>{
-          glowDisc(p,0,0,30,color);
-          p.lineStyle(2,ivory).drawCircle(0,0,10);
-        }),layer);
+        // The first of a colour lights the well it lands in. The rest only ring it.
+        const first=!reached.has(elem);
+        reached.add(elem);
+        const catchLight=g.sprite(p=>p.lineStyle(2,ivory).drawCircle(0,0,10),layer);
         catchLight.x=end.x;catchLight.y=end.y;
+        if(first){
+          const light=this.shelf.light(catchLight,color);
+          light.scaleX=light.scaleY=34/lightRadius;
+        }
         return (clock:number)=>{
           const t=flight(clock,j);
           streak(t,1.03);
@@ -149,15 +168,19 @@ export class MatchFlow {
         (english?hits.length+' BEADS':hits.length+' 珠齐破'):'';
       let seal:Sprite|undefined;
       if(heading){
-        seal=g.sprite(fine(p=>p.beginFill(0x240e08,.94).drawRoundRect(-69,-19,138,38,19).endFill()
-          .lineStyle(1.6,0xffca6b).drawRoundRect(-67,-17,134,34,17)),layer);
-        g.text(heading,{x:0,y:0,layer:seal,align:'center',baseline:'middle',color:0xffe197,bold:true,size:24,
-          stroke:4,strokeColor:0x5a1a08});
+        seal=g.sprite(p=>p.beginFill(0x240e08,.94).drawRoundRect(-69,-19,138,38,19).endFill()
+          .lineStyle(1.6,0xffca6b).drawRoundRect(-67,-17,134,34,17),layer);
+        const words=this.shelf.text(heading,{x:0,y:0,layer:seal,align:'center',baseline:'middle',color:0xffe197,bold:true,size:24});
         seal.x=Math.min(365,Math.max(85,centre.x));
+        // The plate waits for its words: new letters take a frame or two to be drawn.
+        const plate=seal;
+        plate.visible=false;
+        void words.ready.then(()=>{if(!plate.isDisposed) plate.visible=true;},()=>{});
       }
       return clock=>{
         seam.alpha=unit(1-clock/.143);
-        bloom.alpha=unit(clock/.03)*unit((.36-clock)/.27);
+        const glow=unit(clock/.03)*unit((.36-clock)/.27);
+        for(const light of blooms)light.alpha=glow;
         for(let j=0;j<flowers.length;j++)flowers[j](unit((clock-kindle(j))/.177));
         for(const paint of paths)paint(clock);
         if(seal){
@@ -177,8 +200,8 @@ export class MatchFlow {
       this.g.tween(card).to({y:2,scaleY:.94},.046,'quadOut')
         .to({y:-5,scaleY:1.035},.058,'quadOut').to({y:0,scaleY:1},.039,'quadOut');
       const well=energyWell(elem,false),color=elementRules[elem].color;
-      const run=stroke(this.g,layer,color,{x:well.x-7,y:well.y},to,0,-10);
-      const rim=this.g.sprite(fine(p=>p.lineStyle(2.4,gold).drawRoundRect(-11,-12,38,24,6)),layer);
+      const run=stroke(this.g,layer,color,{x:well.x-7,y:well.y},to,0,-10,this.shelf);
+      const rim=this.g.sprite(p=>p.lineStyle(2.4,gold).drawRoundRect(-11,-12,38,24,6),layer);
       rim.x=to.x;
       const rest=to.y;
       return age=>{
@@ -198,10 +221,10 @@ export class MatchFlow {
     const start=player?lamp:jaw, end=player?jaw:lamp;
     this.beat(seconds,layer=>{
       if(hand)this.payment=layer;
-      const gather=stroke(this.g,layer,color,from,start,player?-19:18,-12);
+      const gather=stroke(this.g,layer,color,from,start,player?-19:18,-12,this.shelf);
       const lift=reveal(this.g,layer,elem,start,.65*size);
       // Follow the quiet rule under the intent heading, not the lines of type.
-      const arc=attack?stroke(this.g,layer,color,start,end,0,-11):null;
+      const arc=attack?stroke(this.g,layer,color,start,end,0,-11,this.shelf):null;
       return age=>{
         const t=unit(age/seconds);
         if(hand){
@@ -220,14 +243,14 @@ export class MatchFlow {
   contact(side:Side,elem:number,blocked:boolean,value=6){
     this.beat(.36,layer=>{
       const {x,y}=this.above(side==='foe'?this.duel.jaw:this.duel.lamp), size=this.duel.hero.size/.67;
-      const flash=lightOf(this.g,layer,elementRules[blocked?1:elem].color,58*size);
+      const flash=this.shelf.light(layer,elementRules[blocked?1:elem].color,true);
       flash.x=x;flash.y=y;
-      const reach=.8+Math.min(value,18)*.035;
+      const reach=(.8+Math.min(value,18)*.035)*58*size/lightRadius;
       const open=reveal(this.g,layer,blocked?1:elem,{x,y},(blocked ? .77 : .86)*size);
-      const cut=this.g.sprite(fine(p=>{
+      const cut=this.g.sprite(p=>{
         p.lineStyle(2,ivory).moveTo(-19,1).lineTo(5,-1).lineTo(24,-11);
         p.beginFill(gold).moveTo(-20,3).lineTo(1,-4).lineTo(14,-3).lineTo(-20,3).endFill();
-      }),layer);
+      },layer);
       cut.x=x;cut.y=y;cut.scaleX=side==='foe'?1:-1;
       cut.visible=!blocked;
       return age=>{
@@ -246,16 +269,21 @@ export class MatchFlow {
     this.beat(.86,layer=>{
       const g=this.g, color=elementRules[elem].color;
       const root=g.sprite(undefined,layer);
-      root.x=225;root.y=this.duel.middle-this.host.y;
-      g.sprite(fine(p=>p.beginRadialGradientFill(0,0,118,[
-        {offset:0,color:0x061219,alpha:.94},{offset:.62,color:0x061219,alpha:.78},{offset:1,color:0x061219,alpha:0}
-      ],44).drawEllipse(-118,-44,236,88).endFill()),root);
-      const flash=lightOf(g,root,color,52);
+      const {middle,panel}=this.duel;
+      root.x=225;root.y=middle-this.host.y;
+      g.sprite(p=>{
+        // Without room above the foe's promise the sign takes the place of its lines for that long.
+        if(middle>panel.y) p.beginFill(0x061219,.95).drawRoundRect(panel.x-223,panel.y-middle+2,panel.width-4,68,7).endFill();
+        else p.beginRadialGradientFill(0,0,118,[
+          {offset:0,color:0x061219,alpha:.94},{offset:.62,color:0x061219,alpha:.78},{offset:1,color:0x061219,alpha:0}
+        ],44).drawEllipse(-118,-44,236,88).endFill();
+      },root);
+      const flash=this.shelf.light(root,color,true);
       flash.x=22;flash.y=-9;flash.alpha=0;
       const loser=this.art.bead(root,against,24,-9,34,34);
       const winner=this.art.bead(root,elem,-62,-9,40,40);
       sceneEffect(winner,{glow:{color,alpha:1,blur:9,strength:1.8}});
-      g.text(words,{x:0,y:25,layer:root,size:20,bold:true,align:'center',baseline:'middle',color:0xffe3a0,
+      this.shelf.text(words,{x:0,y:25,layer:root,size:20,bold:true,align:'center',baseline:'middle',color:0xffe3a0,
         stroke:4,strokeColor:0x4a1608});
       return age=>{
         const run=unit(age/.16), knocked=unit((age-.15)/.3);
@@ -267,7 +295,7 @@ export class MatchFlow {
         loser.rotation=130*knocked;
         loser.alpha=1-knocked;
         flash.alpha=unit((age-.12)/.03)*unit((.42-age)/.26);
-        flash.scaleX=flash.scaleY=.6+.7*unit((age-.12)/.2);
+        flash.scaleX=flash.scaleY=(.6+.7*unit((age-.12)/.2))*52/lightRadius;
       };
     },this.front);
   }

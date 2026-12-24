@@ -7,7 +7,6 @@ import { gateTool, lampCage } from './gate-tools.ts';
 import { masonParts, boatParts } from './gate-ink.ts';
 import type { Gallery } from './board-view.ts';
 import { drawnStand, duelPlaces, type DuelPlaces } from './stand.ts';
-import { fine } from './pen.ts';
 
 type Side = 'player' | 'foe';
 type Draw = (ink: Graphics) => void;
@@ -43,7 +42,7 @@ function mountRig(game: PlayGame, actor: Sprite, id:string, player:boolean, wing
   function bone(parent: Sprite, x: number, y: number, draw?: Draw) {
     const joint = game.sprite(undefined, parent);
     joint.x = x; joint.y = y;
-    if (draw) parts.push({joint, vector:game.sprite(fine(draw), joint), tile:tiles.indexOf(draw)});
+    if (draw) parts.push({joint, vector:game.sprite(draw, joint), tile:tiles.indexOf(draw)});
     return joint;
   }
 

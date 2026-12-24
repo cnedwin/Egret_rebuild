@@ -70,6 +70,8 @@ function title(game: PlayGame, wing: WingContext): void {
   const scroll = isRestorable(loaded) ? loaded : null;
   const unreadable = stored && !scroll;
   const unfinished = !!scroll && scroll.phase !== 'end';
+  // A scroll to go on with adds a row of its own: all above it move up, so that the main button glows clear of it.
+  const lift = unfinished ? 8 + 8*open : 0;
   music(game, 'front');
   // Keep the moon, the crane and the first choice visible at once.
   game.sprite(g => {
@@ -91,7 +93,7 @@ function title(game: PlayGame, wing: WingContext): void {
   const air = leaf.row(.5);
   // The lamp on the desk breathes over the slips.
   const lamp = lampLight(game,foot,0xffa94a,190,.5);
-  lamp.x = 225; lamp.y = unfinished ? 500 : 530; lamp.scaleX = 1.15; lamp.scaleY = .62;
+  lamp.x = 225; lamp.y = (unfinished ? 500 : 530)-lift; lamp.scaleX = 1.15; lamp.scaleY = .62;
   const petals = Array.from({length:16},(_,i)=>
     game.sprite(g=>{
       const r = i%4===0 ? 4.4 : 2.6;
@@ -141,8 +143,8 @@ function title(game: PlayGame, wing: WingContext): void {
     ]).drawRect(0,168,450,32).endFill(),head);
     fitLine(game,head,text(wing,'front_goal',{limit:data.runRules[0].maxSelected,seats:data.encounters.length}),34,185,377,17,pale);
   }
-  const larger=1+.17*open, rail=(unfinished?419:449)-15*open;
-  if (unfinished) plate(game,foot,225,501-8*open,410,212+26*open,0x071f23,.8,undefined,8);
+  const larger=1+.17*open, rail=(unfinished?419:449)-15*open-lift;
+  if (unfinished) plate(game,foot,225,501-8*open-lift,410,212+26*open,0x071f23,.8,undefined,8);
   if (!unfinished && !scroll && wing.language==='zh') {
     rule(game,foot,58,rail,91);
     rule(game,foot,301,rail,91);
@@ -162,7 +164,7 @@ function title(game: PlayGame, wing: WingContext): void {
   };
   const cards=unfinished && scroll.hand.length?scroll.hand.slice(0,3):data.runRules[0].openingCards;
   cards.forEach((id, i) => {
-    const x=225+(i-1)*113*larger, y=(unfinished?495:533)+(i===1?-6:0)-5*open;
+    const x=225+(i-1)*113*larger, y=(unfinished?495:533)+(i===1?-6:0)-5*open-lift;
     const backing = plate(game,foot,x,y+5,95*larger,99*larger,0x030e10,.7,0xab7745);
     backing.rotation=(i-1)*6;
     const light=game.sprite(p=>lampGlow(p,0,0,92*larger,0xffc466),foot);
@@ -185,7 +187,7 @@ function title(game: PlayGame, wing: WingContext): void {
     }
   });
   inscription=fitLine(game,foot,unfinished?wing.text('seatProgress',{n:scroll.clearedEncounters,max:data.encounters.length}):
-    text(wing,unreadable?'unreadable':'front_tip'),225,(unfinished?568:605)+3*open,378,17,pale,'center');
+    text(wing,unreadable?'unreadable':'front_tip'),225,(unfinished?568:605)+3*open-lift,378,17,pale,'center');
   // Wing attaches the semantic tree after the first setup. Register the title actions on its first frame.
   game.after(0,()=>{
     if(leaf.layer.isDisposed)return;
@@ -208,8 +210,8 @@ function title(game: PlayGame, wing: WingContext): void {
       lacquered(wing,label,{layer:foot,x,y:frontRowY,width:three?131:179,role:'secondary',size:18},
         ()=>{if(fromEnd===1)wing.credits();else if(fromEnd===2)wing.settings.open();else resume(game,wing);});
     });
-    button(wing,game,foot,unfinished?'resumeSeat':scroll?'retry':'start',unfinished?632:664,() => { if(unfinished) resume(game,wing); else void fresh(); });
-    if(unfinished) button(wing,game,foot,'newRun',697,() => { void fresh(); },'secondary');
+    button(wing,game,foot,unfinished?'resumeSeat':scroll?'retry':'start',unfinished?620-7*open:664,() => { if(unfinished) resume(game,wing); else void fresh(); });
+    if(unfinished) button(wing,game,foot,'newRun',697-4*open,() => { void fresh(); },'secondary',225,240);
   });
 }
 
@@ -406,7 +408,7 @@ async function end(game: PlayGame,wing: WingContext): Promise<void> {
       45,291,{size:27,width:360,align:'center',color:pale,brush:true});
     inkedLine(ui,main,[wing.text('desk_score')+' ',figure(state.score,lamplit.points,22),'   /   '+wing.text('target')+' ',figure(state.target,pale,20)],
       45,324,{size:18,width:360,align:'center',color:gold});
-    paragraph(game,main,finalMargin(wing),44,350,362,16,pale,wing.language,19);
+    paragraph(game,main,finalMargin(wing),44,350,362,16,pale,wing.language,19,'center');
   }
   plate(game,ledger,225,won?551:508,396,won?146:231,0x162724,.96,0x94764a);
   const bill=state.lastBill;
@@ -434,15 +436,15 @@ export function registerScreens(wing: WingContext): void {
   registerJournal(wing);
   const focusedControl=()=>document.activeElement?.closest('button,[role="button"]');
   wing.scenes.register('title',{pause:false,front:{resume,y:frontRowY},label:wing.text('title'),setup:title,
-    update(dt,game,w){turnPage(dt); if(!readingQuestion() && !focusedControl() && game.keys.pressed('enter','space')) {
+    update(dt,game,w){turnPage(dt); if(!readingQuestion() && !focusedControl() && game.keys.pressed('enter','space','pad:a')) {
       const saved=w.progress.has('auto')?w.progress.load('auto'):null;
       if(isRestorable(saved) && saved.phase!=='end') resume(game,w);else startRun(game,w);
     }}});
   wing.scenes.register('result',{label:wing.text('accepted'),setup:receipt,
-    update(_dt,game,w){if(game.keys.pressed('j'))journalActions.open(w);else if(!focusedControl() && game.keys.pressed('enter'))receiptNext(game,w);}});
+    update(_dt,game,w){if(game.keys.pressed('j','pad:y'))journalActions.open(w);else if(!focusedControl() && game.keys.pressed('enter','pad:a'))receiptNext(game,w);}});
   wing.scenes.register('shop',{label:wing.text('shop'),setup:setupShop,update:updateShop});
   wing.scenes.register('end',{pause:false,label:wing.text('bind'),setup:end,
-    update(_dt,game,w){if(game.keys.pressed('j'))journalActions.open(w);else if(!focusedControl() && game.keys.pressed('enter')){
+    update(_dt,game,w){if(game.keys.pressed('j','pad:y'))journalActions.open(w);else if(!focusedControl() && game.keys.pressed('enter','pad:a')){
       if(state.outcome==='playing')returnToRun(game,w);else startRun(game,w);
     }}});
 }

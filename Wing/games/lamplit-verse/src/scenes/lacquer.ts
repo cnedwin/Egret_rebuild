@@ -24,7 +24,10 @@ export function lacquer(node:Sprite, width:number, main:boolean, height=2*halfOf
   // The brush leaves its marks in the lacquer, all of them inside the face.
   if(main) for(let i=0;i<14;i++) {
     const long=33+(i*19)%Math.max(34,width*.3), left=-x+11+(i*137)%Math.max(1,width-long-22);
-    g.beginFill(i%3 ? 0x7c1609 : 0xfde89d,.11).drawEllipse(left,-h+4+(i*31)%(height-10),long,1.3).endFill();
+    const y=-h+4+(i*31)%(height-10), tip=long*.16;
+    // Thin as it is, six corners make it: an ellipse of this length is cut into thirty.
+    g.beginFill(i%3 ? 0x7c1609 : 0xfde89d,.11).moveTo(left,y+.65).lineTo(left+tip,y).lineTo(left+long-tip,y)
+      .lineTo(left+long,y+.65).lineTo(left+long-tip,y+1.3).lineTo(left+tip,y+1.3).lineTo(left,y+.65).endFill();
   }
   g.lineStyle(1.2,main ? 0xffde8e : 0x92b5a9,main ? .9 : .52);
   for(const s of [-1,1]) {

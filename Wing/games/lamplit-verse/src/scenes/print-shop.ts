@@ -217,8 +217,8 @@ class Shop {
       label:localized(s,w),fallbackDraw:()=>{}});
     if (!quote.ok && quote.reason!=='chooseOld') node.alpha=.72;
     const name=localized(s,w), left=-21+11*open;
-    if(w.language==='zh')fitLine(g,node,name,left,middle-1,94-left,24+2*open,ink,'left',true);
-    else paragraph(g,node,name,left,middle-12,92-left,17,ink,'en',18);
+    if(w.language==='zh')fitLine(g,node,name,left,middle-1,89-left,24+2*open,ink,'left',true);
+    else paragraph(g,node,name,left,middle-12,90-left,17,ink,'en',18);
     this.windows.ui.label({in:node,x:-85,y:top+72+16*open,width:172,size:15+2*open,color:ink,lineSpacing:1,wordWrap:true,maxLines:2,
       text:tint(w.language==='zh'?s.shortZh:s.shortEn,onPaper)});
     const affordable=quote.ok||quote.reason==='chooseOld';
@@ -240,14 +240,14 @@ class Shop {
     const bookCover=(data.books.find(row=>row.id===offer.itemId) ?? data.books[0]).slot;
     slot==='material' ? editArt(w,edit!.slot,frame) : bookArt(w,bookCover,frame);
 
-    fitted(g,node,this.t(slot==='material'?'shop_bench':'shop_book_caption'),left,top+16+3*open,94-left,14+Math.round(2*open),rust,'left',false,13);
+    fitted(g,node,this.t(slot==='material'?'shop_bench':'shop_book_caption'),left,top+16+3*open,86-left,14+Math.round(2*open),rust,'left',false,13);
     const pattern=slot==='book'&&data.patterns.find(p=>p.id===data.books.find(b=>b.id===offer.itemId)?.patternId);
-    if(w.language==='en')paragraph(g,node,pattern?localized(pattern,w):title,left,top+35+5*open,94-left,15,ink,w.language,16);
-    else fitLine(g,node,title,left,top+47+9*open,95-left,21+3*open,ink,'left',true);
+    if(w.language==='en')paragraph(g,node,pattern?localized(pattern,w):title,left,top+35+5*open,90-left,15,ink,w.language,16);
+    else fitLine(g,node,title,left,top+47+9*open,89-left,21+3*open,ink,'left',true);
     const detail=offer.sold?'':slot==='book'?
       (offer.itemId?this.t('shop_book_level',{a:book.level,b:book.nextLevel}):''):
       this.t(w.language==='zh'?'shop_browse_free':'shop_to_bench');
-    fitted(g,node,detail,left,top+75+13*open,95-left,14+Math.round(open),0x4d4636,'left',false,13);
+    fitted(g,node,detail,left,top+75+13*open,89-left,14+Math.round(open),0x4d4636,'left',false,13);
     const quote=slot==='material'?quoteMaterial():book;
     const affordable=quote.ok||quote.reason==='chooseCard';
     if(!affordable)node.alpha=.72;

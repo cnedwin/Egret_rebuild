@@ -151,7 +151,7 @@ class Desk {
     this.ember.visible=false;
     this.forecast=inkedLine(ui,this.hero,[''],24,this.places.sum.y,
       {size:this.places.sum.size,width:404,color:pale,brush:true,stroke:rim(this.places.sum.size),strokeColor:nightInk});
-    this.branch=writingCrane(game,this.hero,446,this.places.crane.y,-this.places.crane.size);
+    this.branch=writingCrane(game,this.hero,446,this.places.crane.y,-this.places.crane.size,true);
     // Borrow the forecast rows above the finger, clear of both the edict and the seal rack.
     this.comparison=game.sprite(undefined,this.hero);
     this.trialScore=inkedLine(ui,this.comparison,[''],-200,0,{size:22,width:262,color:pale,align:'center',brush:true});
@@ -164,8 +164,8 @@ class Desk {
     deskArt(game,wing,{x:225,y:527,width:450,height:548,layer:wood,role:'furniture',
       fallbackDraw:g=>g.beginFill(0x172521,.57).drawRect(-225,-274,450,548).endFill()});
     plate(game,seals,225,265,430,24,0x101e1f,.92,undefined,3);
-    words(game,seals,t('mkt_case'),18,266,17,gold,'left',true);
-    fitLine(game,seals,t('desk_seal_help'),427,266,300,15,muted,'right');
+    words(game,seals,t('mkt_case'),18,264,17,gold,'left',true);
+    fitLine(game,seals,t('desk_seal_help'),427,264,300,15,muted,'right');
     this.guide=wing.ui.button(t('desk_guide'),{x:383,y:303,width:83,height:54,role:'secondary',size:17,layer:seals},()=>this.book());
     lacquer(this.guide.sprite,83,false,54);
     game.rect(225,340,415,1,hair,seals);
@@ -180,8 +180,8 @@ class Desk {
       wing.tag(mark,{id:p.id,label:String(p.order),role:'poem-position'});
     }
     game.rect(225,455,415,1,hair,rack);
-    words(game,rack,t('desk_rack'),18,466,18,pale,'left',true);
-    this.stock=words(game,rack,'',429,466,16,muted,'right');
+    words(game,rack,t('desk_rack'),18,464,18,pale,'left',true);
+    this.stock=words(game,rack,'',429,464,16,muted,'right');
     this.focusMark=plate(game,layer,0,0,80,4,gold,1,undefined,2);
     this.focusMark.visible=false;
     this.buttons={
@@ -876,10 +876,6 @@ class Desk {
     ids.forEach((id,i)=>{
       const node=slip(this.game,this.wing,pane,id,true,edits[id]);
       node.x=(i-(ids.length-1)/2)*76;node.y=y;
-      if(this.wing.language==='en') {
-        const label=cardOf(id).en;
-        words(this.game,pane,label,node.x,y+43,Math.min(15,Math.floor(115/label.length)),ink,'center');
-      }
     });
   }
   billArithmetic(pane:Sprite,bill:Bill,y:number) {

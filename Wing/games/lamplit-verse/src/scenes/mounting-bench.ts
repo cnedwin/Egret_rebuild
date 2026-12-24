@@ -7,7 +7,7 @@ import { text } from '../words.ts';
 import { cardName, gold, hair, ink, localized, pale, plate, slip, squeeze, teal, words } from './desk-art.ts';
 import { fitLine } from './chapter-paper.ts';
 import { inkNumbers, lamplit, onPaper, tint, type Inks } from './ink-words.ts';
-import { inkedLine } from './paper-ui.ts';
+import { inkedLine, rimmed } from './paper-ui.ts';
 import type { Windows } from './windows.ts';
 
 const rust=0x883f31, olive=0x6f573a, width=430, height=752;
@@ -49,9 +49,9 @@ function drawBench(windows:Windows, cardId:string, controls:BenchControls) {
         if(target && !chosen) controls.select(target.id);
       },
       skin:(skin,root)=>{
-        const face=skin.shape({in:root,width:'100%',height:'100%',radius:7});
+        const dress=rimmed(skin,root);
         const label=skin.label({in:root,centerX:0,centerY:0,size:19,bold:chosen,color:chosen ? 0xfff1cf : season.color,maxLines:1});
-        return {label,show:press=>face.set({color:chosen ? 0x9c3a22 : press==='down' ? 0xd9c394 : 0xf1e2bf,stroke:1,strokeColor:hair,strokeAlpha:.7})};
+        return {label,show:press=>dress(chosen ? 0x9c3a22 : press==='down' ? 0xd9c394 : 0xf1e2bf,1,hair)};
       }});
   });
   data.cards.filter(item=>item.season===card.season).sort((a,b)=>a.rank-b.rank).forEach((item,i)=>{

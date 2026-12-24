@@ -26,12 +26,12 @@ export function fitShellSheets(game:PlayGame,wing:WingContext) {
     if(!view.modal || root.type!=='panel' || root.name!=='veil' || card?.type!=='panel' ||
         !contents || !contents.some(p=>p.name==='heading') || (primary!=='resume' && primary!=='close'))
       return view;
-    const {height,palette,font}=wing.ui.tokens;
-    // A switch in a row, the language's beside its label, takes the row buttons' words, so its words keep clear of it.
+    const {height,palette,font,radius}=wing.ui.tokens;
+    // A switch in a row, the language's beside its label, is set in small words, so that they keep clear of it.
     const fit=(part:ViewPart,inRow=false):ViewPart=>{
       if(part.type==='panel' && part.layout==='row')
         return {...part,height:height.secondary,children:part.children?.map(child=>fit(child,true))};
-      if(part.type==='toggle')return {...part,height:height.secondary,size:inRow?18:font.body};
+      if(part.type==='toggle')return {...part,height:height.secondary,size:inRow?font.caption:font.body};
       if(part.type!=='button')return part;
       const main=part.name===primary;
       return {...part,height:main?height.primary:height.secondary,
@@ -46,9 +46,11 @@ export function fitShellSheets(game:PlayGame,wing:WingContext) {
       return primary==='resume' && fitted.type==='button'?{...fitted,width:280}:fitted;
     });
     children.push({type:'space',height:'fill'},{...fit(action),width:'100%'});
-    return {...view,area:'safe',root:{...root,children:[{...card,align:primary==='resume'?'center':card.align,width:410,height:590,children}]},
+    // As high as what it holds, with some air over the main button.
+    const tall=children.reduce((sum,part)=>sum+(typeof part.height==='number'?part.height:0),0)+children.length*(card.gap ?? 10)+56;
+    return {...view,area:'safe',root:{...root,children:[{...card,align:primary==='resume'?'center':card.align,width:410,height:tall,children}]},
       skin:{...view.skin,panel:palette.surface,text:palette.onSurface,button:palette.secondary,
-        buttonText:palette.onSecondary,accent:palette.primary}};
+        buttonText:palette.onSecondary,accent:palette.primary,radius}};
   }
 }
 
@@ -66,7 +68,7 @@ function fitQuestions(game:PlayGame,wing:WingContext) {
     if(!options?.yes || !options.no)return native(message,options);
     if(questionOpen)return Promise.resolve(false);
     const {height,font,palette,radius}=wing.ui.tokens;
-    const scope=paperSceneScope(game).signal;
+    const scope=paperSceneScope(game).signal, lines=wrapPlayWords(message,15);
     return new Promise<boolean>(resolve=>{
       function finish(answer:boolean) {
         scope.removeEventListener('abort',cancel);
@@ -76,10 +78,11 @@ function fitQuestions(game:PlayGame,wing:WingContext) {
       }
       const cancel=()=>finish(false);
       const view=game.show({label:message,modal:true,area:'safe',
-        skin:{panel:palette.surface,panelAlpha:1,text:palette.onSurface,radius,size:font.body},
-        root:{type:'panel',card:true,anchor:'center',width:402,height:500,padding:22,gap:16,layout:'column',align:'center',
+        skin:{panel:palette.surface,panelAlpha:1,text:palette.onSurface,accent:palette.primary,radius,size:font.body},
+        // As high as the question is long: the two buttons with the space around them, and a line's height for each line.
+        root:{type:'panel',card:true,anchor:'center',width:402,height:256+30*lines.length,padding:22,gap:16,layout:'column',align:'center',
           children:[{type:'panel',width:'100%',height:'fill',layout:'column',justify:'center',
-            children:wrapPlayWords(message,15).map(line=>({type:'text',text:line,height:30,align:'center',size:font.body}))},
+            children:lines.map(line=>({type:'text',text:line,height:30,align:'center',size:font.body}))},
             {type:'button',name:'yes',text:options.yes,width:246,height:height.secondary,size:18,
               color:palette.danger,textColor:palette.onDanger},
             {type:'button',name:'no',text:options.no,width:332,height:height.primary,size:font.body,

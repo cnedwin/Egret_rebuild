@@ -5,7 +5,7 @@ import { text } from '../words.ts';
 import { cardName, hair, ink, localized, paragraph, plate, words } from './desk-art.ts';
 import { fitLine } from './chapter-paper.ts';
 import { inkNumbers, onPaper, sumInks } from './ink-words.ts';
-import { inkedLine, sealRow } from './paper-ui.ts';
+import { inkedLine, rimmed, sealRow } from './paper-ui.ts';
 import type { Windows } from './windows.ts';
 
 const rust=0x873c30, olive=0x6f573a, width=424;
@@ -24,7 +24,7 @@ export function trialSheet(windows:Windows, {bill,note,offered,turn}:{bill:Bill;
   steps.forEach((step,i)=>{
     const item=sealOf(step.sealId!), fired=step.triggered!==false, y=top+i*82;
     const row=ui.box({in:page,x:18,y,width:width-36,height:74});
-    ui.shape({in:row,width:'100%',height:'100%',radius:7,color:fired ? 0xf6e9c8 : 0xdfd2b1,stroke:1,strokeColor:hair,strokeAlpha:.6});
+    rimmed(ui,row)(fired ? 0xf6e9c8 : 0xdfd2b1,1,hair,.6);
     ui.picture({in:row,left:9,centerY:0,width:56,height:56,picture:item.slot}).alpha=fired ? 1 : .55;
     fitLine(game,row,(i+1)+' · '+localized(item,wing),78,22,214,20,ink,'left',true);
     words(game,row,t(step.frozen ? 'desk_frozen' : fired ? 'mkt_trial_hit' : 'mkt_trial_skip'),width-50,22,16,fired || step.frozen ? rust : olive,'right');
@@ -73,7 +73,7 @@ export function choiceSheet(windows:Windows, incoming:string, price:number, choo
   fitLine(game,page,localized(item,wing),88,96,190,22,0xf5ebd7,'left',true);
   words(game,page,t('mkt_cost',{n:price}),width-34,96,20,0xf7c879,'right',true);
   words(game,page,t('mkt_case'),28,146,16,olive);
-  const list=ui.list({in:ui.box({in:page,left:18,right:18,top:162}),width:'100%',items:held,gap:8,selected:0,item:sealRow(game,wing),
+  const list=ui.list({in:ui.box({in:page,left:18,right:18,top:162}),width:'100%',items:held,gap:8,selected:0,item:sealRow(game,wing,'picked'),
     onTap:(_seal,index)=>{list.selected=index; use.text=t('mkt_use_slot',{n:index+1});}});
   const use=windows.button(page,t('mkt_use_slot',{n:1}),296,height-46,226,()=>choose(list.selected),{main:true});
   windows.button(page,t('cancel'),100,height-46,150,()=>windows.close());

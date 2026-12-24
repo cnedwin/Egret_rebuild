@@ -1,4 +1,4 @@
-import { createSkinUi, type PlayGame, type Skin, type SkinRowParts, type SkinUi, type Sprite, type TextRun } from '@egret/2d';
+import { createSkinUi, type PlayGame, type Skin, type SkinBox, type SkinRowParts, type SkinUi, type Sprite, type TextRun } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { data, type Pattern, type Seal } from '../data.ts';
 import { sfx } from '../sound.ts';
@@ -19,6 +19,20 @@ export function paperUi(game:PlayGame, wing:WingContext):SkinUi {
     slices:{'panel-border':[14,14,14,14],'slip-border':[14,14,14,14]},
     sound:()=>sfx(game,'read')
   });
+}
+
+const mix=(over:number, under:number, share:number)=>[16,8,0].reduce((sum,at)=>
+  sum+(Math.round((over>>at & 255)*share+(under>>at & 255)*(1-share))<<at),0);
+/**
+ * A round card with a line around it, as two shapes, one in the other. Round corners fade over a pixel, and an outline
+ * fades on both of its sides: two filled shapes take half the triangles, which counts in a list or a row of tabs.
+ */
+export function rimmed(ui:SkinUi, box:SkinBox) {
+  const rim=ui.shape({in:box,width:'100%',height:'100%',radius:7}), face=ui.shape({in:box});
+  return (color:number, line=1, edge=gilt, share=.7)=>{
+    rim.set({color:mix(edge,color,share)});
+    face.set({color,left:line,right:line,top:line,bottom:line,radius:7-line});
+  };
 }
 
 type Runs=(string|TextRun)[];
@@ -75,15 +89,15 @@ function pips(game:PlayGame, layer:Sprite) {
   };
 }
 
-const rowFace=(state:'up'|'down'|'disabled', selected:boolean)=>({color:selected ? 0xfff6d9 : state==='down' ? 0xe0cb9c : 0xf4e6c4,
-  stroke:selected ? 2.5 : 1,strokeColor:selected ? rust : gilt,strokeAlpha:selected ? 1 : .55});
+const rowFace=(dress:ReturnType<typeof rimmed>, state:'up'|'down'|'disabled', selected:boolean)=>
+  selected ? dress(0xfff6d9,2.5,rust,1) : dress(state==='down' ? 0xe0cb9c : 0xf4e6c4,1,gilt,.55);
 
 /** One verse form: what it asks for, how far its volume has been read, and what a line of it starts at in this run. */
 export function formRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Pattern>> {
   return (ui,root)=>{
     root.natural({height:78});
     const card=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
-    const face=ui.shape({in:card,width:'100%',height:'100%',radius:7});
+    const dress=rimmed(ui,card);
     const name=ui.label({in:card,left:14,top:9,size:21,bold:true,color:ink,maxLines:1});
     const start=ui.label({in:card,right:14,top:9,size:21,bold:true,color:ink,maxLines:1});
     const asks=ui.label({in:card,left:14,right:70,top:40,size:16,color:0x4b4433,lineSpacing:1,wordWrap:true,maxLines:2});
@@ -100,24 +114,27 @@ export function formRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Patte
       },
       show(press,selected=false) {
         card.place({scale:press==='down' ? .98 : 1});
-        face.set(rowFace(press,selected));
+        rowFace(dress,press,selected);
       }
     };
   };
 }
 
-/** One seal of the folio: the stone, what it does to the count, and its price. The run's own seals carry a red stamp. */
-export function sealRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Seal>> {
+/**
+ * One seal of the folio: the stone, what it does to the count, and its price. A red tick marks the run's own seals, or,
+ * where a player picks among those, the picked one.
+ */
+export function sealRow(game:PlayGame, wing:WingContext, ticks:'owned'|'picked'='owned'):Skin<SkinRowParts<Seal>> {
   return (ui,root)=>{
     root.natural({height:78});
     const card=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
-    const face=ui.shape({in:card,width:'100%',height:'100%',radius:7});
+    const dress=rimmed(ui,card);
     const stone=ui.picture({in:card,left:9,centerY:0,width:60,height:60});
     const name=ui.label({in:card,left:80,top:11,size:21,bold:true,color:ink,maxLines:1});
     const price=ui.label({in:card,right:14,top:14,size:16,color:olive,maxLines:1});
     const does=ui.label({in:card,left:80,right:14,top:43,size:17,color:0x4b4433,maxLines:1});
-    const owned=ui.box({in:card,right:-3,bottom:-3,width:24,height:24});
-    game.sprite(g=>g.beginFill(rust).drawRoundRect(0,0,24,24,5).endFill().lineStyle(2.4,0xffefca).moveTo(6,12.5).lineTo(10.5,17).lineTo(18,8),owned);
+    const tick=ui.box({in:card,right:-3,bottom:-3,width:24,height:24});
+    game.sprite(g=>g.beginFill(rust).drawRoundRect(0,0,24,24,5).endFill().lineStyle(2.4,0xffefca).moveTo(6,12.5).lineTo(10.5,17).lineTo(18,8),tick);
     return {
       update(seal) {
         const title=localized(seal,wing);
@@ -125,11 +142,12 @@ export function sealRow(game:PlayGame, wing:WingContext):Skin<SkinRowParts<Seal>
         name.set({text:title,fontFamily:lettering(title)});
         price.set({text:wing.text('mkt_cost',{n:data.prices.find(row=>row.id===seal.priceId)!.amount})});
         does.set({text:tint(wing.language==='zh' ? seal.shortZh : seal.shortEn,onPaper)});
-        owned.visible=state.sealOrder.includes(seal.id);
+        if(ticks==='owned') tick.visible=state.sealOrder.includes(seal.id);
       },
       show(press,selected=false) {
+        if(ticks==='picked') tick.visible=selected;
         card.place({scale:press==='down' ? .98 : 1});
-        face.set(rowFace(press,selected));
+        rowFace(dress,press,selected);
       }
     };
   };

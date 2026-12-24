@@ -8,7 +8,7 @@ import { displayedBook, registerScreens } from './scenes/screens.ts';
 import { arenaLightCue, registerBattle, showArrival, refreshArenaControls } from './scenes/battle.ts';
 import { prepareSounds, speak, startScore, tickSound } from './sound.ts';
 import { H, W, journeySlot } from './stage.ts';
-import { confirmingJourney, fitMenuViews, lanternTheme } from './scenes/interface.ts';
+import { confirmingJourney, fitMenuViews, lanternTheme, menuOpen } from './scenes/interface.ts';
 import { standOn } from './scenes/stand.ts';
 import { arrangeScene, openStand } from './scenes/arrange.ts';
 import { closeWindow, softenBehind } from './scenes/depth.ts';
@@ -114,8 +114,8 @@ await wingPlay({
   },
   update(dt, game, wing) {
     if(arrangeShell) {fitShell(game,wing); arrangeShell=false;}
-    // A menu holds the game still. The first step after it, unless a question is open, has the scene sharp again.
-    softenBehind('menu',confirmingJourney());
+    // A menu holds the game still. The first step after it has the scene sharp again.
+    softenBehind('menu',menuOpen());
     tickSound();
     wing.scenes.step(dt, game);
     autoplay(dt, game, wing);

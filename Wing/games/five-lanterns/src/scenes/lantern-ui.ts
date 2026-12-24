@@ -10,8 +10,10 @@ import { amountColor, tint } from './tinted-words.ts';
 
 const {surface,onSurface:paper,secondary,muted:brass}=lanternTheme.palette;
 const well=0x0b2c38;
+const mix=(from:number, to:number, share:number)=>
+  [16,8,0].reduce((sum,at)=>sum|Math.round((from>>at&255)*(1-share)+(to>>at&255)*share)<<at,0);
 /** A colour nearly gone dark: what a chosen card of that element stands on. */
-const ember=(color:number)=>[16,8,0].reduce((sum,at)=>sum|Math.round((color>>at&255)*.27)<<at,0);
+const ember=(color:number)=>mix(0,color,.34);
 
 /** The interface that wears the game's own pictures. Its names are the slots of the art, so new art is worn at once. */
 export function lanternUi(game:PlayGame, wing:WingContext):SkinUi {
@@ -25,6 +27,18 @@ export function lanternUi(game:PlayGame, wing:WingContext):SkinUi {
 }
 
 export const nameOf=(row:{zh:string; en:string}, wing:WingContext)=>wing.language==='en' ? row.en : row.zh;
+
+/**
+ * A round box with a border, as one filled shape in another: the inner one hides all but the rim of the outer. The line
+ * that `stroke` draws around a round shape takes five times the triangles.
+ */
+function bordered(ui:SkinUi, box:SkinBox, radius:number) {
+  const rim=ui.shape({in:box,width:'100%',height:'100%',radius}), face=ui.shape({in:box});
+  return {rim, set(color:number, border:number, line:number, alpha=1) {
+    rim.set({color:border,opacity:alpha});
+    face.set({color,left:line,right:line,top:line,bottom:line,radius:radius-line});
+  }};
+}
 
 /** A card's illustration in a gilt edge. The box cuts the square print to the height its row has. */
 function plate(ui:SkinUi, inside:SkinBox, width:number, margin:number) {
@@ -55,8 +69,7 @@ export function legacyRow(game:PlayGame, wing:WingContext, held:(card:Card)=>num
   return (ui,root)=>{
     // The card gives way under a finger; its row keeps the room it takes in the list.
     const card=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
-    const face=ui.shape({in:card,width:'100%',height:'100%',radius:14});
-    const wash=ui.shape({in:card,width:'100%',height:'100%',radius:14});
+    const face=bordered(ui,card,14);
     const showPrint=plate(ui,card,106,8);
     const words=ui.box({in:card,left:124,right:52,top:0,bottom:0,layout:'column',justify:'center',align:'stretch',gap:5});
     const head=ui.box({in:words,layout:'row',justify:'between',align:'center'});
@@ -81,10 +94,9 @@ export function legacyRow(game:PlayGame, wing:WingContext, held:(card:Card)=>num
       },
       show(state,selected=false) {
         card.place({scale:state==='down' ? .975 : 1});
-        face.set({color:selected ? ember(color) : state==='down' ? 0x174a57 : well,
-          stroke:selected ? 3 : 1.4,strokeColor:selected ? color : brass,strokeAlpha:selected ? 1 : .42});
-        sceneEffect(face,selected ? {glow:{color,alpha:.85,blur:10,strength:1.7}} : undefined);
-        wash.set({color,opacity:selected ? .1 : .05});
+        face.set(selected ? ember(color) : mix(state==='down' ? 0x174a57 : well,color,.05),selected ? color : brass,
+          selected ? 3 : 1.4,selected ? 1 : .42);
+        sceneEffect(face.rim,selected ? {glow:{color,alpha:.85,blur:10,strength:1.7}} : undefined);
         light.visible=selected;
         wick.set({alpha:selected ? 1 : .36});
       }
@@ -126,11 +138,11 @@ export function deckRow(wing:WingContext):Skin<SkinRowParts<Stack>> {
 export const lacquerButton:Skin=(ui,root)=>{
   root.natural({width:200,height:54});
   const body=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
-  const face=ui.shape({in:body,width:'100%',height:'100%',radius:14,stroke:1.6,strokeColor:brass});
+  const face=bordered(ui,body,14);
   const label=ui.label({in:body,centerX:0,centerY:0,size:19,bold:true,color:paper});
   return {label,show(state) {
     body.place({scale:state==='down' ? .96 : 1});
-    face.set({color:state==='down' ? 0x0c323c : secondary});
+    face.set(state==='down' ? 0x0c323c : secondary,brass,1.6);
     root.alpha=state==='disabled' ? .45 : 1;
   }};
 };
@@ -139,7 +151,7 @@ export const lacquerButton:Skin=(ui,root)=>{
 export const deckButton:Skin=(ui,root)=>{
   root.natural({width:140,height:66});
   const body=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
-  const face=ui.shape({in:body,width:'100%',height:'100%',radius:14,stroke:1.4,strokeColor:brass});
+  const face=bordered(ui,body,14);
   for(const [x,y] of [[8,7],[14,11]]) {
     const back=ui.box({in:body,x,y,width:34,height:48,clip:true});
     ui.picture({in:back,centerX:0,centerY:0,width:48,height:48,picture:'card-back'});
@@ -148,6 +160,6 @@ export const deckButton:Skin=(ui,root)=>{
   const label=ui.label({in:body,x:57,y:11,size:16,color:brass});
   return {label,show(state) {
     body.place({scale:state==='down' ? .95 : 1});
-    face.set({color:state==='down' ? 0x174a57 : surface,strokeAlpha:state==='disabled' ? .2 : .6});
+    face.set(state==='down' ? 0x174a57 : surface,brass,1.4,state==='disabled' ? .2 : .6);
   }};
 };

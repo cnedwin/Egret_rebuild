@@ -350,9 +350,11 @@ export function createScoreShow(game: PlayGame, wing: WingContext, opts: ScoreSh
     }
     const delta = step.subtotal - step.beforeBase * step.beforeMultiplier;
     // The points of a beat rise from the thing that made them, and the scroll covers what is still in the air. Their
-    // outline keeps them readable on paper and on wood.
-    sayPoints(game, sayings, '+' + delta, a.x, a.y - (isSeal ? 38 : 30), { color: isSeal ? lamplit.multiplier : lamplit.points,
-      size: Math.round((delta >= 100 ? 30 : 25) + 4 * open) });
+    // outline keeps them readable on paper and on wood. Each row has its heading above it: the points of a slip stop
+    // below theirs, and those of a seal begin over it.
+    sayPoints(game, sayings, '+' + delta, a.x, a.y - (isSeal ? 50 + 8 * open : 14), {
+      color: isSeal ? lamplit.multiplier : lamplit.points,
+      size: Math.round((delta >= 100 ? 30 : 25) + 4 * open), rise: isSeal ? 5 + 9 * open : 13 });
     if (!calm()) {
       flare.alpha = isSeal ? 1 : .55;
       flare.scaleX = flare.scaleY = isSeal ? 1.25 : .9;

@@ -9,7 +9,6 @@ import { originalPrint } from './original-print.ts';
 import { enamel } from './lantern-ink.ts';
 import { battleLayout, cellPoint, kindle } from './relay.ts';
 import type { Box } from './stand.ts';
-import { fine } from './pen.ts';
 export { battleLayout, cellPoint, energyWell, wellX, type BoardLayout } from './relay.ts';
 
 export const ink = lanternTheme.palette.surface;
@@ -98,7 +97,7 @@ export class Gallery {
       // Share one check with every pooled bead borrowing this scene's bitmap.
       void this.firePrint?.then(original=>{
         if(!original || node.isDisposed || this.shelf.isDisposed)return;
-        const rim=this.game.sprite(fine(enamel),node);
+        const rim=this.game.sprite(enamel,node);
         rim.touchEnabled=false;
         rim.scaleX=width/45; rim.scaleY=height/45;
       });
@@ -177,13 +176,16 @@ export function neighbor(i: number, dx: number, dy: number) {
 }
 
 function bracket(game: PlayGame, layer: Sprite, color: number) {
-  return game.sprite(fine(g => {
+  return game.sprite(g => {
     g.lineStyle(2, color, 1);
     for (const x of [-1, 1]) for (const y of [-1, 1]) {
       g.moveTo(x * 11, y * 21).lineTo(x * 21, y * 21).lineTo(x * 21, y * 11);
     }
-  }), layer);
+  }, layer);
 }
+
+/** The dark under a bead in its cell. Twelve corners are round enough for it, and a frame sends 64 of them. */
+const recess=Array.from({length:12},(_,i)=>[26+20*Math.cos(i*Math.PI/6),43+7*Math.sin(i*Math.PI/6)]);
 
 export class BoardView {
   private cells: Sprite[] = [];
@@ -202,12 +204,14 @@ export class BoardView {
     const {x: X, y: Y, pitch: P} = layout;
     const tray = game.sprite(undefined, field);
     art.picture(tray, 'board-tray', 225, Y + P * 4, Math.min(450,P * 8 + 12), P * 8 + 10);
-    game.sprite(fine(g => {
+    game.sprite(g => {
       for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
         g.beginFill((row + col) % 2 ? 0x174353 : 0x021524, 0.38)
           .drawRect(X + col * P, Y + row * P, P, P).endFill();
         // One stationary recess per cell. The lacquer lifts clear of it during a swap.
-        g.beginFill(0x010f19,.55).drawEllipse(X+col*P+6,Y+row*P+36,40,14).endFill();
+        g.beginFill(0x010f19,.55);
+        recess.forEach(([x,y],i)=>i?g.lineTo(X+col*P+x,Y+row*P+y):g.moveTo(X+col*P+x,Y+row*P+y));
+        g.endFill();
       }
       g.lineStyle(0.75, 0x74bbbc, 0.15);
       for (let i = 0; i <= 8; i++) {
@@ -215,21 +219,21 @@ export class BoardView {
         g.moveTo(X, Y + i * P).lineTo(X + 8 * P, Y + i * P);
       }
       g.lineStyle(1.4, brass, 0.9).drawRect(X - 3, Y - 3, P * 8 + 6, P * 8 + 6);
-    }), tray);
+    }, tray);
     this.layer = game.sprite(undefined, field);
     this.layer.clipRect = { x: X - 1, y: Y - 1, width: 8 * P + 2, height: 8 * P + 2 };
     this.selection = bracket(game, field, 0xffd18b);
     this.target = bracket(game, field, 0xfff1c7);
-    this.waterMarks = game.sprite(fine(), field);
-    this.path = game.sprite(fine(), field);
+    this.waterMarks = game.sprite(undefined, field);
+    this.path = game.sprite(undefined, field);
     this.selection.visible = this.target.visible = false;
-    this.guide = game.sprite(fine(g => {
+    this.guide = game.sprite(g => {
       g.lineStyle(1.2,0xffd18b,.7).drawRoundRect(-P/2+4,-1.5*P+4,P-8,P-8,6)
         .lineStyle(2.8,0xffdb95).drawRoundRect(-P/2+2,-P/2+2,P-4,P-4,6)
         .beginFill(0x17191c,.97).drawCircle(0,-P/2,10).endFill()
         .lineStyle(2.4,0xffe7ad).moveTo(-5,-P/2).lineTo(0,-P/2-5).lineTo(5,-P/2)
         .moveTo(0,-P/2-5).lineTo(0,-P/2+6);
-    }), field);
+    }, field);
     this.guide.visible=false;
     this.sync(board);
   }

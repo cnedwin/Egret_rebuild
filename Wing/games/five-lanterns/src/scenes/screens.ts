@@ -15,6 +15,7 @@ import { deckBook } from './deck-book.ts';
 import { behindWindows, sceneEffect } from './depth.ts';
 import { deckButton, lanternUi, legacyRow, nameOf } from './lantern-ui.ts';
 import { lightOf, rim, sayAmount } from './lights.ts';
+import { Shelf } from './shelf.ts';
 import type { Stand } from './stand.ts';
 import { surround } from './surround.ts';
 import { amountColor, tint } from './tinted-words.ts';
@@ -165,7 +166,7 @@ function rewardPage(p:LanternPage) {
     game.after(.42,()=>{
       if(root.isDisposed) return;
       size.set({text:state.player.deck.length,color:amountColor});
-      sayAmount(game,root,'+1',deck.x+104,deck.y-4,{color:amountColor,size:24,rise:16,light:0xffb13d});
+      sayAmount(game,new Shelf(game),root,'+1',deck.x+104,deck.y-4,{color:amountColor,size:24,rise:16,light:0xffb13d});
       if(game.reducedMotion) return;
       deck.scaleX=deck.scaleY=1.1;
       game.tween(deck).to({scaleX:1,scaleY:1},.22,'quadOut');
@@ -228,7 +229,8 @@ function endPage(p:LanternPage) {
   if(book.outcome==='lost') {
     const foe=actorAt('foe',book.stageIndex), last=book.lastDefeat;
     const c=last&&cardOf(last.cardId);
-    const source=last?.attacker==='player'?wing.text('player'):p.name(foe);
+    // The foe is named above; the line below says what struck, and how hard.
+    const source=last?.attacker==='player'?wing.text('player'):'';
     p.text(p.name(foe),225,-88,21,{align:'center',bold:true,layer:over,outlined:true});
     const line=last ? [source,c?p.name(c):'',last.counter?wing.text('counter'):wing.text('damage'),String(last.damage)].filter(Boolean).join(' · ') : '';
     if(line) p.text(line,225,-60,17,{color:brass,align:'center',bold:true,layer:over,maxWidth:397,outlined:true});

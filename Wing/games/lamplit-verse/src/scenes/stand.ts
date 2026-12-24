@@ -40,7 +40,8 @@ export function deskPlaces({top,foot,spare,screen}:Stand) {
   return {
     open,
     strip:{y:145+12*open,height:74+24*open,width:308-16*open},
-    host:{x:379-9*open,y:152+8.2*open,size:1+.32*open},
+    /** As large as it can be with its hat below the gold rule of the score, and the mark at the end of it. */
+    host:{x:379-9*open,y:152+13*open,size:1+.2*open},
     caption:{y:193+25.5*open,height:23+3*open},
     band:{top:204.5+27*open,bottom:253.5+111*open},
     form:{y:217+44*open,size:22+8*open},

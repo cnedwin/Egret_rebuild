@@ -1,12 +1,12 @@
 import { createCamera2D, type PlayGame, type Sprite } from '@egret/2d';
 import { elementRules } from '../data.ts';
-import { Gallery, paper } from './board-view.ts';
+import { Gallery, ink, paper } from './board-view.ts';
 import { generationCue, glowOpacity, glowSeconds, type LastGateCue } from '../light-cue.ts';
 import { H, W } from '../stage.ts';
 import { arrivalLights } from './bridge-light.ts';
 import { drawnStand, duelPlaces, type Stand } from './stand.ts';
-import { glowDisc } from './lights.ts';
-import { fine } from './pen.ts';
+import { glint } from './lights.ts';
+import type { Shelf } from './shelf.ts';
 
 const clamp = (n:number) => Math.max(0,Math.min(1,n));
 const turn = Math.PI*2;
@@ -20,7 +20,7 @@ export class FiveLights {
   private calm=false;
   private ending?:{cue:LastGateCue; age:number; duration:number; paint:(age:number)=>void; river?:Sprite; night?:Sprite};
 
-  constructor(private game:PlayGame, private art:Gallery, duel:Sprite) {
+  constructor(private game:PlayGame, private art:Gallery, duel:Sprite, private shelf:Shelf) {
     this.camera=game.scope.use(createCamera2D({world:duel,width:W,height:H}));
     this.layer=game.sprite(undefined,game.ui);
     this.layer.touchChildren=this.layer.touchEnabled=false;
@@ -39,7 +39,7 @@ export class FiveLights {
   get holdingFinale() {return !!this.ending && this.ending.age<this.ending.duration;}
 
   private clear() {
-    while(this.layer.numChildren) this.game.remove(this.layer.getChildAt(0));
+    while(this.layer.numChildren) this.shelf.remove(this.layer.getChildAt(0) as Sprite);
     this.camera.setZoom(1);
     this.camera.lookAt(W/2,H/2);
     this.camera.update(0);
@@ -65,11 +65,11 @@ export class FiveLights {
     const {screen,drop}=this.view, duel=duelPlaces(this.view).middle;
     const g=this.game, cx=W/2, cy=H/2+drop, radius=122;
     const seal=g.sprite(undefined,this.layer);
-    const ground=g.sprite(fine(p=>p.beginRadialGradientFill(cx,cy,315,[
+    const ground=g.sprite(p=>p.beginRadialGradientFill(cx,cy,315,[
       {offset:0,color:0x121722,alpha:.66},{offset:.65,color:0x222029,alpha:.32},
-      {offset:1,color:0x141824,alpha:.12}],465).drawRect(screen.x,screen.y,screen.width,screen.height).endFill()),seal);
-    const wave=g.sprite(fine(p=>p.lineStyle(5,elementRules[from].color,.15).drawCircle(0,0,147)
-      .lineStyle(1,paper,.58).drawCircle(0,0,151)),seal);
+      {offset:1,color:0x141824,alpha:.12}],465).drawRect(screen.x,screen.y,screen.width,screen.height).endFill(),seal);
+    const wave=g.sprite(p=>p.lineStyle(5,elementRules[from].color,.15).drawCircle(0,0,147)
+      .lineStyle(1,paper,.58).drawCircle(0,0,151),seal);
     wave.x=cx; wave.y=cy;
     const rings:Sprite[]=[];
     const sparks:Sprite[]=[];
@@ -78,27 +78,28 @@ export class FiveLights {
       const color=elementRules[elem].color, angle=-Math.PI/2+i*turn/5;
       const group=g.sprite(undefined,seal);
       const x=cx+Math.cos(angle)*radius, y=cy+Math.sin(angle)*radius;
-      g.sprite(fine(p=>p.lineStyle(5,color,.22).drawArc(cx,cy,radius,angle+.25,angle+turn/5-.25)
-        .lineStyle(1.4,color).drawArc(cx,cy,radius,angle+.25,angle+turn/5-.25)
-        .lineStyle(0)),group);
-      g.sprite(fine(p=>glowDisc(p,x,y,58,color)),group).blendMode='add';
-      g.sprite(fine(p=>p.lineStyle(2,color).beginFill(0x211f22,.92).drawCircle(x,y,22).endFill()
-        .lineStyle(.9,paper,.9).drawCircle(x,y,26)),group);
+      g.sprite(p=>{
+        p.lineStyle(5,color,.22).drawArc(cx,cy,radius,angle+.25,angle+turn/5-.25)
+          .lineStyle(1.4,color).drawArc(cx,cy,radius,angle+.25,angle+turn/5-.25).lineStyle(0);
+        glint(p,x,y,58,color);
+        p.lineStyle(2,color).beginFill(0x211f22,.92).drawCircle(x,y,22).endFill()
+          .lineStyle(.9,paper,.9).drawCircle(x,y,26);
+      },group);
       this.art.bead(group,elem,x,y,35,35);
       group.alpha=0;
       rings.push(group);
-      const spark=g.sprite(fine(p=>p.beginFill(color,.3).drawCircle(0,0,6).endFill()
-        .beginFill(0xffefd2).drawCircle(0,0,2.4).endFill()),seal);
+      const spark=g.sprite(p=>p.beginFill(color,.3).drawCircle(0,0,6).endFill()
+        .beginFill(0xffefd2).drawCircle(0,0,2.4).endFill(),seal);
       sparks.push(spark);
       elem=elementRules[elem].generates;
     }
-    const crest=g.sprite(fine(p=>p.beginFill(0x1d2026,.9).drawRoundRect(cx-60,cy-25,120,66,12).endFill()
+    const crest=g.sprite(p=>p.beginFill(0x1d2026,.9).drawRoundRect(cx-60,cy-25,120,66,12).endFill()
       .lineStyle(1,0xc99b61,.8).drawRoundRect(cx-60,cy-25,120,66,12)
       .lineStyle(1.5,paper,.9).moveTo(cx-5,cy-5)
-      .lineTo(cx+2,cy).lineTo(cx-5,cy+5)),seal);
+      .lineTo(cx+2,cy).lineTo(cx-5,cy+5),seal);
     this.art.bead(crest,from,cx-31,cy,36,36);
     this.art.bead(crest,elementRules[from].generates,cx+31,cy,36,36);
-    g.text(title,{x:cx,y:cy+27,size:18,bold:true,align:'center',baseline:'middle',color:0xffe3a0,layer:crest,
+    this.shelf.text(title,{x:cx,y:cy+27,size:18,bold:true,align:'center',baseline:'middle',color:0xffe3a0,layer:crest,
       stroke:3,strokeColor:0x4a1608});
     this.paint=t=>{
       const envelope=clamp(t/.08)*clamp((seconds-t)/.28);
@@ -158,14 +159,17 @@ export class FiveLights {
     }
     const g=this.game;
     const night=this.cover(0x101825,g.ui);
-    const river=g.sprite(undefined,g.ui);
+    const river=g.sprite(undefined,g.ui), print=g.sprite(undefined,river);
     river.touchChildren=river.touchEnabled=night.touchEnabled=false;
     river.y=405+this.view.drop;
-    river.clipRect={x:0,y:0,width:W,height:286};
-    this.art.picture(river,backdrop,225,140,470,300,'cover');
-    const glow=arrivalLights(g,river);
-    const rules=g.sprite(fine(p=>p.lineStyle(1,0xdfb275,.9)
-      .moveTo(0,1).lineTo(W,1).moveTo(0,284).lineTo(W,284)),river);
+    // The run is over: the words and buttons that asked for another move go dark under the print.
+    const {screen}=this.view, foot=screen.y+screen.height-river.y;
+    if(foot>285) river.graphics.beginFill(ink).drawRect(0,285,W,foot-285).endFill();
+    print.clipRect={x:0,y:0,width:W,height:286};
+    this.art.picture(print,backdrop,225,140,470,300,'cover');
+    const glow=arrivalLights(g,print);
+    const rules=g.sprite(p=>p.lineStyle(1,0xdfb275,.9)
+      .moveTo(0,1).lineTo(W,1).moveTo(0,284).lineTo(W,284),river);
     const paint=(t:number)=>{
       const rise=clamp((t-.2)/.37);
       night.alpha=.27*rise;

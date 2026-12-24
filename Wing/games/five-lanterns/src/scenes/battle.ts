@@ -15,7 +15,7 @@ import { journeySlot, savedJourney } from '../stage.ts';
 import { bondHint, castReadout, elementName, factors, generationHint, hitTotal, markName, shortage } from './card-readout.ts';
 import { confirmingJourney, lanternTheme, lettering } from './interface.ts';
 import { MatchFlow } from './match-flow.ts';
-import { handSlot, paidAt, turnHand } from './relay.ts';
+import { handSlot, paidAt, turnHand, type Point } from './relay.ts';
 import { nightWatch } from './night-watch.ts';
 import { BoardView, Gallery, brass, battleLayout, titleLayout, cellAt, cellPoint, energyWell, ink, neighbor, paper, wellX, type Backdrop } from './board-view.ts';
 import { followStand } from './arrange.ts';
@@ -23,9 +23,10 @@ import { behindWindows, sceneEffect } from './depth.ts';
 import { duelPlaces, drawnStand, type DuelPlaces, type Stand } from './stand.ts';
 import { surround } from './surround.ts';
 import { Gauge } from './gauge.ts';
-import { rim, sayAmount } from './lights.ts';
-import { tint } from './tinted-words.ts';
-import { fine } from './pen.ts';
+import { framed } from './pen.ts';
+import { rim, sayAmount, type Saying } from './lights.ts';
+import { tintBriefly } from './tinted-words.ts';
+import { Shelf } from './shelf.ts';
 
 export type ArenaAction = { type: 'swap'; a: number; b: number } | { type: 'play'; index: number; targets?: number[] } | { type: 'end' };
 type Focus = 'board' | 'hand' | 'controls';
@@ -52,6 +53,7 @@ class Arena {
   private board: BoardView;
   private actors: ReturnType<typeof makeActors>;
   private lights:FiveLights;
+  private shelf:Shelf;
   private lamps:Sprite[]=[];
   private ribbons: Sprite;
   private handLayer: Sprite;
@@ -69,6 +71,10 @@ class Arena {
   private words: ReturnType<typeof createSkinUi>;
   private detail!: ReturnType<ReturnType<typeof createSkinUi>['label']>;
   private detail2!: ReturnType<ReturnType<typeof createSkinUi>['label']>;
+  private wanted=new Map<Arena['detail'],{words:string;middle:number}>();
+  private asked=new Map<Arena['detail'],string>();
+  private said=new Map<Arena['detail'],string>();
+  private amounts:Record<Side,{node:Sprite;lift:number}[]>={player:[],foe:[]};
   private placeFrame: (() => void)[] = [];
   private intents: IntentCard[] = [];
   private resolvingIntent: IntentCard | null = null;
@@ -97,7 +103,6 @@ class Arena {
   private pipLights: Sprite[] = [];
   private badges: Partial<Record<Side,Sprite[]>> = {};
   private handStamp = '';
-  private buttonStamp = '';
   private openingLabels?: PlayText[];
   private openingReady: Promise<unknown>;
   private hudStamp = '';
@@ -106,12 +111,13 @@ class Arena {
   private swapHints?: ReturnType<PlayGame['hints']>;
   private t = 0;
   private spokeTechnique = false;
-  private buttons: ReturnType<WingContext['ui']['button']>[] = [];
+  private buttons: {stamp:string; seat:Sprite; button:ReturnType<WingContext['ui']['button']>}[] = [];
 
   constructor(private g: PlayGame, private w: WingContext, private title: boolean) {
     const previous = title && !w.autoplay ? savedJourney(w) : null;
     this.saved = previous ?? null;
     this.art = new Gallery(g, w);
+    this.shelf = new Shelf(g);
     const stage=stageAt(state.stageIndex), foe=actorAt('foe',state.stageIndex);
     const base = g.rect(225, 400, 450, 800, ink);
     const beside = surround(g, this.art, stage.backdrop);
@@ -129,9 +135,13 @@ class Arena {
     this.drawFrame();
     this.ribbons = g.sprite(undefined, this.ui);
     this.handLayer = g.sprite(undefined, this.deck);
-    this.lights=new FiveLights(g,this.art,landscape);
-    this.flow = new MatchFlow(g, title ? titleLayout : battleLayout, this.art);
+    this.flow = new MatchFlow(g, title ? titleLayout : battleLayout, this.art, this.shelf);
+    // Over the beats of the board: beads that clear may not cover the words of the ring.
+    this.lights=new FiveLights(g,this.art,landscape,this.shelf);
     if(isFinalStage(state.stageIndex)) this.art.preload([stage.victoryBackdrop]);
+    // A window has the title page behind it until the run begins, and the battle from then on.
+    const behind=()=>this.cover ? [this.cover.layer] : [g.world,this.ui];
+    behindWindows({get layers() {return behind();}});
     if (title && !w.autoplay && w.asset('keeper-night')) {
       this.ui.visible=field.visible=landscape.visible=false;
       this.cover=nightWatch(g,w,this.art,!!this.saved,()=>{
@@ -146,7 +156,6 @@ class Arena {
       },()=>this.begin(),()=>this.activateControl(0));
     }
     this.openingLabels=[];
-    behindWindows({layers:[g.world,this.ui]});
     followStand(stand=>{
       this.stand=stand;
       const duel=this.duel=duelPlaces(stand), {x,y,width,height}=stand.screen;
@@ -164,8 +173,9 @@ class Arena {
       this.lights.stand(stand);
       for(const place of this.placeFrame) place();
       this.cover?.arrange(stand);
-      this.hudStamp=this.buttonStamp='';
+      this.hudStamp='';
       this.render();
+      this.write(true);
     });
     this.openingReady=Promise.allSettled(this.openingLabels.map(label=>label.ready));
     this.openingLabels=undefined;
@@ -194,7 +204,9 @@ class Arena {
   get busy() { return this.scenePending || this.sequence.length > 0 || this.timeLeft > 0; }
   private caption(words: string, x: number, y: number, size: number, color = paper,
     align: 'left' | 'center' | 'right' = 'left', layer = this.ui, bold = false, stroke = 0) {
-    const label=this.g.text(words, { x, y, size:Math.max(lanternTheme.font.caption,size), color, align, layer, bold, baseline: 'middle',
+    const label=this.shelf.text(words, { x, y, size:Math.max(lanternTheme.font.caption,size), color, align, layer, bold, baseline: 'middle',
+      // A number that changes stays until the new one is drawn: the page never blinks.
+      retainLastText:true,
       ...lettering(words,this.w.language),
       ...(stroke ? {stroke, strokeColor: 0x02121b} : {}) });
     this.openingLabels?.push(label);
@@ -237,7 +249,7 @@ class Arena {
     });
 
     const combat=g.sprite(undefined,ui);
-    const panel=g.sprite(fine(),combat);
+    const panel=g.sprite(undefined,combat);
     const promise=this.caption(w.text('intent'),122,0,16,brass,'left',combat,true);
     this.labels.foeImprint=this.caption('',328,0,16,paper,'right',combat);
     for(let i=0;i<2;i++) {
@@ -261,7 +273,7 @@ class Arena {
 
     for(const [i,side] of (['player','foe'] as const).entries()) {
       const x=i?394:56, who=state[side], row=elementRules[who.affinity];
-      const plate=g.sprite(fine(),combat);
+      const plate=g.sprite(undefined,combat);
       plate.x=x;
       const name=this.outlined(getName(actorAt(side,state.stageIndex),w,side),16,paper,'left',plate);
       // English names are long: the element is its bead there, which the board teaches, and the name has the room.
@@ -275,12 +287,11 @@ class Arena {
       this.gauges.push(gauge);
       const hp=this.labels[side+'Hp']=this.outlined('',17,0xffffff,'center',plate);
       const badges=this.badges[side]=statusKeys.map((key,j)=>{
-        const badge=g.sprite(fine(gr=>gr.beginFill(palette.surface,.94).drawRoundRect(-16,-11,34,22,6).endFill()
-          .lineStyle(1,brass,.5).drawRoundRect(-16,-11,34,22,6)),plate);
+        const badge=g.sprite(gr=>gr.beginFill(palette.surface,.94).drawRoundRect(-16,-11,34,22,6).endFill()
+          .lineStyle(1,brass,.5).drawRoundRect(-16,-11,34,22,6),plate);
         badge.x=-35+j*36;
         this.art.picture(badge,'icon-'+key,-7,0,17,17);
-        this.labels[side+key]=this.outlined('',16,paper,'center',badge);
-        this.labels[side+key].x=8;
+        this.labels[side+key]=this.caption('',8,0,16,paper,'center',badge,true);
         return badge;
       });
       this.placeFrame.push(()=>{
@@ -298,22 +309,21 @@ class Arena {
     }
 
     g.rect(225,151,450,28,0x092f39,deck);
-    for(let i=0;i<5;i++) {
-      for(const foe of [false,true]) {
-        const at=energyWell(i,foe,0), layer=foe?wells:deck;
-        this.art.bead(layer,i,at.x-7,at.y,foe?17:21,foe?17:21);
-        this.labels[(foe?'foeE':'e')+i]=this.caption('',at.x+4,at.y,foe?16:17,paper,'left',layer,true);
-      }
+    // Five beads and then five numbers, not in turn: pictures that follow one another reach the screen in one go.
+    for(const foe of [false,true]) {
+      const layer=foe?wells:deck, side=foe?17:21, places=[0,1,2,3,4].map(i=>energyWell(i,foe,0));
+      places.forEach((at,i)=>this.art.bead(layer,i,at.x-7,at.y,side,side));
+      places.forEach((at,i)=>{this.labels[(foe?'foeE':'e')+i]=this.caption('',at.x+4,at.y,foe?16:17,paper,'left',layer,true);});
     }
-    this.feeMarker=g.sprite(fine(gr=>gr.lineStyle(1.6,0xffe09a).drawRoundRect(-19,-12,40,24,7)),deck);
+    this.feeMarker=g.sprite(gr=>gr.lineStyle(1.6,0xffe09a).drawRoundRect(-19,-12,40,24,7),deck);
     this.feeMarker.y=151;
     this.labels.imprint=this.caption('',247,151,16,brass,'left',deck);
     this.labels.reserve=this.caption('',436,151,16,paper,'right',deck);
     for(let i=0;i<6;i++) this.pipLights.push(g.rect(342+i*9,151,6,6,brass,deck));
 
     const foot=g.sprite(undefined,ui);
-    this.detail=this.words.label({in:foot,size:font.body,bold:true,color:paper});
-    this.detail2=this.words.label({in:foot,size:16,color:brass});
+    this.detail=this.words.label({in:foot,size:font.body,bold:true,color:paper,align:'center',wordWrap:false,maxLines:1});
+    this.detail2=this.words.label({in:foot,size:16,color:brass,align:'center',wordWrap:false,maxLines:1});
     this.placeFrame.push(()=>{
       const {screen,drop}=this.stand, y=668+drop;
       foot.graphics.clear().beginLinearGradientFill(0,y,0,screen.y+screen.height,[
@@ -440,8 +450,9 @@ class Arena {
       this.gauges[i].moveTo(vitals[s].hp/state[s].maxHp);
       this.gauges[i].promise();
       statusKeys.forEach((key,j) => {
-        this.badges[s]![j].visible = vitals[s][key] > 0;
-        this.labels[s+key].text = vitals[s][key];
+        const amount=vitals[s][key];
+        this.badges[s]![j].visible = amount > 0;
+        if(amount>0) this.labels[s+key].text = String(amount);
       });
     });
     this.labels.imprint.text = w.text('drop')+' '+row.dropPips+'/6';
@@ -462,7 +473,7 @@ class Arena {
       const fee = this.labels['intentFee' + i];
       fee.text = entry && c ? this.costText(c,entry.preview,entry.available,entry.paid,true) : '';
       fee.color = c ? elementRules[c.elem].color : paper;
-      this.fit(fee,70);
+      this.fit(fee,w.language==='en' ? 70 : 82);
       const why = this.labels['intentWhy'+i];
       why.text = c && entry ? this.intentEffect(c,entry) : '';
       this.fit(why,69);
@@ -533,18 +544,37 @@ class Arena {
       if(!this.busy && !bottom) bottom=this.lastGain;
     }
     const foot=668+this.stand.drop, spare=this.spare;
-    this.say(this.detail,showSwapHints?[top,bottom].filter(Boolean).join(' · '):top,
-      foot+(showSwapHints?16:bottom?17:28)+spare*.24);
-    this.say(this.detail2,showSwapHints?'':bottom,foot+41+spare*.4);
+    this.wanted.set(this.detail,{words:showSwapHints?[top,bottom].filter(Boolean).join(' · '):top,
+      middle:foot+(showSwapHints?16:bottom?17:28)+spare*.24});
+    this.wanted.set(this.detail2,{words:showSwapHints?'':bottom,middle:foot+41+spare*.4});
     this.drawButtons();
   }
-  /** One line under the board: amounts in gold, elements in their colours, drawn narrower where it would not fit. */
-  private say(line:Arena['detail'],words:string,middle:number) {
-    line.set({text:tint(words)});
-    const width=Math.min(418,line.width);
-    line.place({x:225-width/2,y:middle-line.height/2,anchor:[0,0],scale:[line.width?width/line.width:1,1]});
+  /**
+   * The two lines under the board, drawn narrower where they would not fit. The upper one has its amounts in gold and
+   * elements in their colours. Skinned words become a picture as soon as they are set, one for each colour, so this
+   * runs once a frame, when all of its actions are done, and a line that stands for one frame alone is left out. A line
+   * keeps a room of its own: the old words stay where they are until the new ones are drawn.
+   */
+  private write(now=false) {
+    for(const [line,{words,middle}] of this.wanted) {
+      const next=words+'@'+middle, stays=now || this.asked.get(line)===next;
+      this.asked.set(line,next);
+      if(!stays || this.said.get(line)===next) continue;
+      this.said.set(line,next);
+      line.set({text:line===this.detail ? tintBriefly(words) : words,width:undefined});
+      const room=Math.max(418,line.width);
+      line.place({width:room,x:225,y:middle-line.height/2,anchor:[room/2,0],scale:[418/room,1]});
+    }
   }
-  refreshControls() { this.buttonStamp=''; this.drawButtons(); }
+  refreshControls() { this.clearButtons(); this.drawButtons(); }
+  /** Takes away the buttons that are not among these. */
+  private clearButtons(stamps:string[]=[]) {
+    this.buttons=this.buttons.filter(({stamp,seat,button})=>{
+      if(stamps.includes(stamp)) return true;
+      button.remove(); this.g.remove(seat);
+      return false;
+    });
+  }
   private drawButtons() {
     const {g, w} = this;
     const controls: {id:number; key:string; primary:boolean; why?:string}[]=[];
@@ -572,26 +602,30 @@ class Arena {
     const buttonY=this.stand.foot-(this.swapHints ? 75 : 42);
     const funding=this.charge && state.player.hand[this.selectedCard];
     const chargeLabel=funding ? (w.language==='en'?'Swap · ':'换珠 · ')+elementName(w,cardOf(funding)!.elem)+' +'+this.charge!.gain : '';
-    const stamp=JSON.stringify([controls,buttonY,chargeLabel,this.busy,this.keyFocus && this.focus==='controls'?this.focusButton:-1]);
-    if(stamp===this.buttonStamp) return;
-    this.buttonStamp=stamp;
-    this.buttons.forEach(button=>button.remove());
-    this.buttons=[];
-    g.remove(this.ribbons);
-    this.ribbons=g.sprite(undefined,this.ui);
-    for(const control of controls) {
-      const x=control.primary ? controls.length===1?225:299 : 86;
-      const width=control.primary?250:138;
-      const why=control.why || (this.busy?w.text('resolving'):'');
-      const label=control.key==='swapArrow' && chargeLabel ? chargeLabel : w.text(control.key);
-      const button=w.ui.button(label,{x,y:buttonY,width,height:this.swapHints?44:56,layer:this.ribbons,
-        role:control.primary?'primary':'secondary',size:control.primary?24:18,disabled:!!why,why},
-        ()=>{if(!this.busy && !w.pause.paused && !g.asking) this.activateControl(control.id);});
-      this.buttons.push(button);
-      if(this.keyFocus && this.focus==='controls' && this.focusButton===control.id) {
-        g.sprite(fine(gr=>gr.lineStyle(2,paper).drawRoundRect(x-width/2+5,buttonY-21,width-10,42,5)),this.ribbons);
+    this.ribbons.visible=true;
+    const rows=controls.map(({id,key,primary,why})=>{
+      const x=primary ? controls.length===1?225:299 : 86, words=key==='swapArrow' && chargeLabel || w.text(key);
+      const focused=this.keyFocus && this.focus==='controls' && this.focusButton===id;
+      return {id,x,words,focused,role:primary?'primary' as const:'secondary' as const,
+        why:why || (this.busy?w.text('resolving'):''),stamp:[id,x,buttonY,words,focused].join('|')};
+    });
+    this.clearButtons(rows.map(({stamp})=>stamp));
+    this.buttons=rows.map(({id,x,words,focused,role,why,stamp})=>{
+      const same=this.buttons.find(one=>one.stamp===stamp);
+      if(same) {
+        // The same button, open or closed for now: its words stay on the screen instead of being drawn anew.
+        const {button}=same;
+        if(!why) { if(button.disabled) button.enable(); }
+        else if(!button.disabled || button.why!==why) button.disable(why);
+        return same;
       }
-    }
+      const seat=g.sprite(undefined,this.ribbons), width=role==='primary'?250:138;
+      const button=w.ui.button(words,{x,y:buttonY,width,height:this.swapHints?44:56,layer:seat,
+        role,size:role==='primary'?24:18,disabled:!!why,why},
+        ()=>{if(!this.busy && !w.pause.paused && !g.asking) this.activateControl(id);});
+      if(focused) g.sprite(gr=>gr.lineStyle(2,paper).drawRoundRect(x-width/2+5,buttonY-21,width-10,42,5),seat);
+      return {stamp,seat,button};
+    });
   }
   private castReason() {
     const card=cardOf(state.player.hand[this.selectedCard]);
@@ -617,7 +651,7 @@ class Arena {
     const funded=this.newlyFunded;
     this.newlyFunded=-1;
     this.handTiles=[];
-    g.remove(this.handLayer);
+    this.shelf.remove(this.handLayer);
     this.handLayer = g.sprite(undefined, this.deck);
     this.handLayer.y=168;
     if (state.active === 'foe' || ids.length === 0) {
@@ -626,19 +660,19 @@ class Arena {
         const entry=this.intents[slot], c=entry && cardOf(entry.id);
         if(!c) continue;
         const x = 18+slot*211, width=this.intents.length===1 ? 414 : 202, color=elementRules[c.elem].color;
-        const panel = g.sprite(fine(p=>p.beginLinearGradientFill(0,0,0,62,[
-          {offset:0,color:entry.paid?0x4a3320:0x12303b,alpha:1},{offset:1,color:entry.paid?0x24180f:0x081a22,alpha:1}
-        ]).drawRoundRect(0,0,width,62,9).endFill()
-          .lineStyle(entry.paid?2.2:1.2,entry.paid?color:0x6d7f80).drawRoundRect(0,0,width,62,9)),this.handLayer);
+        const panel = g.sprite(gr=>framed(gr,0,0,width,62,9,entry.paid?2.2:1.2,entry.paid?color:0x6d7f80,
+          p=>p.beginLinearGradientFill(0,0,0,62,[{offset:0,color:entry.paid?0x4a3320:0x12303b,alpha:1},
+            {offset:1,color:entry.paid?0x24180f:0x081a22,alpha:1}])),this.handLayer);
         panel.x=x; panel.y=5;
         this.art.picture(panel,c.slot,33,31,54,52,'cover');
         const title=this.outlined(getName(c,w,'intent'),18,color,'left',panel);
         title.x=68; title.y=18;
         this.fit(title,entry.paid?58:66);
+        // What the name leaves of the row goes to the cost, which is long when a bond has lowered it.
         this.fit(this.caption(this.costText(c,entry.preview,entry.available,entry.paid,true),width-9,18,16,color,'right',panel),
-          width-(entry.paid?140:148));
+          width-17-title.x-title.width);
         this.words.label({in:panel,x:68,y:34,size:17,bold:true,color:paper,
-          text:tint(this.intentEffect(c,entry,true)),maxWidth:width-76,maxLines:1});
+          text:tintBriefly(this.intentEffect(c,entry,true)),maxWidth:width-76,maxLines:1});
       }
       return;
     }
@@ -652,8 +686,8 @@ class Arena {
       const active=chosen || taught;
       const color=elementRules[c.elem].color;
       const spark=ready && id==='spark' && c.elem===0;
-      const border=active?0xffe09a:ready?color:0x466577;
-      const tile=g.sprite(fine(gr=>{
+      const border=active?0xffe09a:ready?color:0x466577, line=active?2.5:1.2;
+      const tile=g.sprite(gr=>{
         if(spark) {
           // Lacquer under the print, with two brass petals folded around the foot.
           gr.beginLinearGradientFill(0,29,0,70,[
@@ -666,17 +700,17 @@ class Arena {
               .moveTo(edge,45).curveTo(edge-sign*2,61,edge-sign*15,68)
               .lineTo(edge-sign*4,67).lineTo(edge,62).lineTo(edge,45).endFill();
           }
-        } else gr.beginFill(chosen?0xffdf9b:ready?0x0d3340:0x0b222e).drawRoundRect(-cw/2,0,cw,70,7).endFill();
-        gr.lineStyle(active?2.5:1.2,border).drawRoundRect(-cw/2,0,cw,70,7);
+          gr.lineStyle(line,border).drawRoundRect(-cw/2,0,cw,70,7);
+        } else framed(gr,-cw/2,0,cw,70,7,line,border,p=>p.beginFill(chosen?0xffdf9b:ready?0x0d3340:0x0b222e));
         if(active) gr.lineStyle(0).beginFill(border).moveTo(-6,70).lineTo(6,70).lineTo(0,75).lineTo(-6,70).endFill();
-      }),this.handLayer);
+      },this.handLayer);
       tile.x=x; tile.y=0;
       // One filter, on the card in hand only. Without filters the gold print and its border still say which one it is.
       if(chosen) sceneEffect(tile,{glow:{color:0xffc45a,alpha:g.reducedMotion?.6:.95,blur:9,strength:1.5}});
       this.handTiles[i]=tile;
       if(i===funded)this.flow.fund(c.elem,paidAt(ids.length,i),tile);
       if(taught && !g.reducedMotion) {
-        const crest=g.sprite(fine(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,70,6)),tile);
+        const crest=g.sprite(p=>p.lineStyle(2.4,0xfff2b1).drawRoundRect(-cw/2,0,cw,70,6),tile);
         g.tween(crest).to({scaleX:1.08,scaleY:1.04,alpha:0},.38,'quadOut');
       }
       const estimate=c.hits && p ? '↗ '+p.damage : cardPips(c,w);
@@ -688,31 +722,32 @@ class Arena {
       this.art.picture(tile,c.slot,0,17,cw-5,29,'cover').alpha=ready?1:.44;
       const marked=p?.chain || p?.sameOrigin;
       const left=-cw/2+4;
-      g.sprite(fine(gr=>gr.beginFill(marked?0x523b17:0x031720,.96).drawRoundRect(left,4,36,22,6).endFill()
-        .lineStyle(marked?2:1,color).drawRoundRect(left,4,36,22,6)),tile);
+      g.sprite(gr=>framed(gr,left,4,36,22,6,marked?2:1,color,p=>p.beginFill(marked?0x523b17:0x031720)),tile);
       this.art.bead(tile,c.elem,left+10,15,17,17);
       const last=state.player.lastElement;
       const inherits=ready && last!=null && elementRules[last]?.generates===c.elem;
       if(i===this.fundedPreview || inherits || active){
-        const edge=g.sprite(fine(gr=>{
+        const edge=g.sprite(gr=>{
           gr.lineStyle(1.6,0xffdfa0).moveTo(-3,9).lineTo(-3,4).lineTo(2,0).lineTo(11,0)
             .moveTo(26,24).lineTo(34,24).lineTo(39,19).lineTo(39,13);
           if(inherits)gr.lineStyle(0).beginFill(elementRules[last!].color)
             .moveTo(5,26).lineTo(15,22).lineTo(25,26).lineTo(15,29).lineTo(5,26).endFill();
-        }),tile);
+        },tile);
         edge.x=left;edge.y=3;
       }
       this.fit(this.caption(String(cost),left+26,15,16,marked?brass:paper,'center',tile,true),16);
       if(row.tempHand[i]) {
-        g.sprite(fine(gr=>gr.beginFill(ink,.93).drawCircle(cw/2-11,12,8).endFill()
-          .lineStyle(1.8,0xffdb89).drawCircle(cw/2-11,12,5)),tile);
+        g.sprite(gr=>gr.beginFill(ink,.93).drawCircle(cw/2-11,12,8).endFill()
+          .lineStyle(1.8,0xffdb89).drawCircle(cw/2-11,12,5),tile);
       } else if(marked || chosen) {
         const x=cw/2-12;
-        g.sprite(fine(gr=>gr.beginFill(ink,.95).drawRoundRect(x-10,4,20,21,4).endFill()),tile);
+        g.sprite(gr=>gr.beginFill(ink,.95).drawRoundRect(x-10,4,20,21,4).endFill(),tile);
         this.fit(this.caption(w.language==='en'?markName(w,c.elem)[0]:markName(w,c.elem),x,14,16,color,'center',tile,true),17);
       }
-      const fg=chosen?ink:ready?paper:0xc2ced1;
-      this.fit(this.caption(name,0,41,16,fg,'center',tile,true),cw-7);
+      // Dimmed, not written in grey: the same words come off the shelf when the card can be paid.
+      const title=this.caption(name,0,41,16,chosen?ink:paper,'center',tile,true);
+      title.alpha=chosen || ready ? 1 : .76;
+      this.fit(title,cw-7);
       const value=p && available[c.elem]<cost ? available[c.elem]+'/'+cost : estimate;
       this.fit(this.caption(value,0,59,16,chosen?ink:spark?0xffe18e:ready?color:0xb5c7d1,'center',tile,true),cw-6);
       g.onTap(tile,()=>{
@@ -852,14 +887,13 @@ class Arena {
     const v = this.pendingVitals?.[side];
     // Amounts stand in front of the portrait and rise into the open sky. The hardest hit is written largest.
     const chest={x:Math.max(50,Math.min(400,at.x)),y:duel.plate.y-15*size};
-    const popup = (text: string,color: number,row=0,scale=19) =>
-      sayAmount(g,this.flow.host,text,chest.x,chest.y-row*24-this.stand.drop,{color,size:scale*(.9+.1*size)});
+    const popup = (text: string,color: number,scale=19) => this.say(side,text,chest,{color,size:scale*(.9+.1*size)});
     switch(kind) {
       case 'retaliate':
         if(this.pendingVitals) this.pendingVitals[opposite(side)].counter=0;
         this.actors.act(opposite(side),'attack');
         cue(g,'counter');
-        popup(w.text('counter')+' '+value,elementRules[1].color,1);
+        popup(w.text('counter')+' '+value,elementRules[1].color);
         break;
       case 'damage':
         if(v) v.hp-=value;
@@ -876,7 +910,7 @@ class Arena {
           if(value>=6) g.hitStop(value>=10?.05:.025);
         }
         // A linked hit is written in gold and half as large again.
-        sayAmount(g,this.flow.host,'−'+value,chest.x,chest.y-this.stand.drop,{color:linkedHit||overcomes?0xffd75e:0xfff1e0,
+        this.say(side,'−'+value,chest,{color:linkedHit||overcomes?0xffd75e:0xfff1e0,
           size:(24+Math.min(12,value)*.9+(linkedHit?10:0))*(.85+.15*size),light:elementRules[elem].color});
         w.emitEvent('hit',w.text('damage')+' '+value);
         break;
@@ -889,7 +923,7 @@ class Arena {
         popup(w.text(kind==='pierce'?'armorBreak':'shield')+' −'+value,elementRules[2].color);
         break;
       case 'critical':
-        popup(w.text('critical')+' ×'+value,elementRules[1].color,1,24);
+        popup(w.text('critical')+' ×'+value,elementRules[1].color,24);
         break;
       case 'block':
       case 'counter':
@@ -902,14 +936,30 @@ class Arena {
         break;
       case 'heal':
         if(v) v.hp+=value;
-        cue(g,'grow'); popup('+'+value,elementRules[4].color,0,26);
+        cue(g,'grow'); popup('+'+value,elementRules[4].color,26);
         if(!g.reducedMotion) g.burst(chest.x,chest.y,{color:elementRules[4].color,count:9,size:2.4,life:.42});
         break;
       case 'reduce':
         if(v) v.chill=0;
-        cue(g,'shift'); popup(w.text('chill')+' −'+value,elementRules[3].color,1);
+        cue(g,'shift'); popup(w.text('chill')+' −'+value,elementRules[3].color);
         break;
     }
+  }
+  /** One amount before a portrait. Those said just before it rise above it, and one that would leave the sky goes. */
+  private say(side:Side, words:string, at:Point, look:Saying) {
+    const {g}=this, {drop,top}=this.stand, tall=look.size*1.2, sky=at.y-top-40-tall/2;
+    const amounts=this.amounts[side].filter(({node})=>!node.isDisposed);
+    for(const older of amounts) {
+      older.lift+=tall;
+      const y=at.y-drop-older.lift;
+      if(older.lift>sky) g.remove(older.node);
+      else if(g.reducedMotion) older.node.y=y;
+      else g.tween(older.node).to({y},.09,'quadOut');
+    }
+    // Beside the promise between the two, not over it.
+    const room=side==='player' ? [0,110] as const : [340,450] as const;
+    amounts.push({node:sayAmount(g,this.shelf,this.flow.host,words,at.x,at.y-drop,{room,...look}),lift:0});
+    this.amounts[side]=amounts;
   }
   private resetTargets() {
     this.targetMode=null;
@@ -1301,6 +1351,7 @@ class Arena {
       return;
     }
     this.render();
+    this.write();
     const move=this.charge ?? (this.selectedCard<0 && this.tutorial?.type==='swap'?this.tutorial:null);
     const showMove=move && !this.drag && this.selectedBead<0;
     this.board.mark(this.targetMode?-1:this.drag?.i ?? this.selectedBead,

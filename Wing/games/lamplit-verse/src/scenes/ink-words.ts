@@ -24,7 +24,9 @@ export function sumInks(words:string, inks:Inks, big?:number):Words {
   if(!found) return [words];
   const [all,base,times,multiplier,equals,points]=found;
   const at=(text:string, color:number):TextRun=>({text,color,bold:true,size:big});
-  const runs:Words=[words.slice(0,found.index),at(base,inks.base),at(times,inks.sign),at(multiplier,inks.multiplier)];
+  // The space before the sum is as wide as the numbers are large, or their outline would touch the word.
+  const said=words.slice(0,found.index), word=said.trimEnd();
+  const runs:Words=[word,at(said.slice(word.length)+base,inks.base),at(times,inks.sign),at(multiplier,inks.multiplier)];
   if(points!==undefined) runs.push(at(equals,inks.sign),at(points,inks.points));
   runs.push(words.slice(found.index+all.length));
   return runs.filter(run=>typeof run!=='string' || run.length>0);

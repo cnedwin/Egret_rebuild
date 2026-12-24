@@ -8,7 +8,7 @@ import { evaluateVerse, patternStats } from '../verse.ts';
 import { text } from '../words.ts';
 import { cardOf, gold, hair, ink, localized, pale, plate, slip, squeeze, teal, words } from './desk-art.ts';
 import { lamplit, onPaper, sumInks, tint } from './ink-words.ts';
-import { formRow, inkedLine, sealRow } from './paper-ui.ts';
+import { formRow, inkedLine, rimmed, sealRow } from './paper-ui.ts';
 import type { Windows } from './windows.ts';
 
 const rust=0x863c30, olive=0x6f573a, width=426;
@@ -105,7 +105,6 @@ class Folio {
       const x=(i-(ids.length-1)/2)*76;
       const piece=slip(this.game,this.wing,pane,id,true,edits[id]);
       piece.x=x; piece.y=y;
-      if(this.wing.language==='en') this.fit(pane,cardOf(id).en,x,y+43,72,14,ink,'center');
     });
   }
   /** What a rule says, with what it does to the count in colour. */
@@ -121,7 +120,8 @@ class Folio {
   private shelf(which:Shelf) {
     const {wing,windows,height}=this, {ui}=windows, page=this.fresh();
     const named=which==='forms' ? wing.text('desk_guide') : wing.text('seal_index',{n:data.seals.length});
-    words(this.game,page,named,24,41,31,ink,'left',true);
+    // The two buttons on this line leave the forms a shorter one.
+    this.fit(page,named,24,41,which==='forms' ? 94 : 360,31,ink,'left',true);
     if(which==='forms') {
       windows.button(page,this.label(this.liveKey),195,41,136,()=>this.linePage(this.selected,this.liveKey),
         {height:48,enabled:this.selected.length>0});
@@ -132,9 +132,9 @@ class Folio {
       const chosen=id===which;
       const tab=ui.button({in:page,x:20+i*196,y:76,width:190,height:48,text:name,onTap:()=>{if(!chosen) this.shelf(id);},
         skin:(skin,root)=>{
-          const face=skin.shape({in:root,width:'100%',height:'100%',radius:7});
+          const dress=rimmed(skin,root);
           const label=skin.label({in:root,centerX:0,centerY:0,size:18,bold:chosen,color:chosen ? 0xfff1cf : ink,maxLines:1});
-          return {label,show:press=>face.set({color:chosen ? 0x9c3a22 : press==='down' ? 0xd9c394 : 0xe9d8ae,stroke:1,strokeColor:hair,strokeAlpha:.7})};
+          return {label,show:press=>dress(chosen ? 0x9c3a22 : press==='down' ? 0xd9c394 : 0xe9d8ae,1,hair)};
         }});
       tab.sound=chosen ? false : undefined;
     });
@@ -213,9 +213,9 @@ class Folio {
     }).join(' › ');
     this.windows.ui.label({in:sums,x:-180,y:-2,width:362,size:15,color:ink,lineSpacing:2,wordWrap:true,maxLines:3,
       text:[{text:loc('folio_stones')+'  ',color:olive},stones || '—']});
-    this.compared(pane,-94,loc('folio_plain'),before,form,0);
-    this.compared(pane,94,loc('folio_current'),after,form,level);
     const more=after.total-before.total;
+    this.compared(pane,-94,loc('folio_plain'),before,form,0);
+    this.compared(pane,94,loc('folio_current'),after,form,level,more>0);
     if(more>0) {
       const tag=plate(game,pane,150,60,58+9*String(more).length,28,0xa3381f,1,0xf0c987,6);
       this.fit(tag,'+'+more,0,0,60+9*String(more).length,19,0xfff1c9,'center',true);
@@ -227,10 +227,10 @@ class Folio {
     this.pages(page,this.height-118,at,step=>this.formPage(at+step),'forms');
     this.windows.button(page,wing.text('desk_close'),width/2,this.height-46,236,()=>this.close(),{main:true});
   }
-  /** One side of the comparison. The run's own side is in lacquer. */
-  private compared(pane:Sprite, x:number, title:string, bill:Bill, form:Pattern, level:number) {
+  /** One side of the comparison. The run's own side is in lacquer. Its title gives way to a tag in the corner. */
+  private compared(pane:Sprite, x:number, title:string, bill:Bill, form:Pattern, level:number, tagged=false) {
     const own=x>0, panel=plate(this.game,pane,x,132,178,122,own ? teal : 0xdfcfac,1,hair,4), inks=own ? lamplit : onPaper;
-    this.fit(panel,title,own ? -80 : 0,-43,own ? 100 : 164,15,own ? pale : ink,own ? 'left' : 'center');
+    this.fit(panel,title,tagged ? -80 : 0,-43,tagged ? 100 : 164,15,own ? pale : ink,tagged ? 'left' : 'center');
     const raw=patternStats(form,level).multiplier;
     const m=bill.initialMultiplier===raw ? String(raw) : '('+raw+' → '+bill.initialMultiplier+')';
     this.sum(panel,this.label('folio_form_start',{b:bill.initialBase,m}),0,-19,164,16,inks,'center');
