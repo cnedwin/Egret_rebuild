@@ -12,7 +12,7 @@ import {
 } from '../../tools/egret-migrate/classic/device-cuts.mjs';
 import { areaBands, edgesOfCanvas, pixelBands } from '../../tools/egret-migrate/classic/canvas-edges.mjs';
 import { clipSoftly, clipTo, createDrawList } from '../../tools/egret-migrate/classic/draw-list.mjs';
-import { createLook, createPace } from '../../tools/egret-migrate/classic/pace.mjs';
+import { createLook, createPace, createPatience } from '../../tools/egret-migrate/classic/pace.mjs';
 import { createPages, layOut, roomOf } from '../../tools/egret-migrate/classic/pages.mjs';
 import { createImages, createPagePainter, createPixelSource } from '../../tools/egret-migrate/classic/pictures.mjs';
 import { sameDescription } from '../../tools/egret-migrate/classic/parts.mjs';
@@ -1456,4 +1456,34 @@ test('a look counts what is not as it was in the last one', () => {
   assert.equal(see(1 + 1e-9, 2), 50);
   assert.equal(see(2, 2), 1000);
   assert.equal(look.on, false);
+});
+
+test('a frame that waits for the device is late, and one that is refused or waits for too long is not', () => {
+  let ms = 0,
+    refusedFrames = 0,
+    state = 'ready';
+  const patience = createPatience(() => ms),
+    game = { getFrameUsage: () => ({ refusedFrames }), host: { getSessionStatus: () => ({ state }) } },
+    isLate = (change = () => {}) => {
+      const before = patience.refusedOf(game);
+      change();
+      return patience.isLate(game, before);
+    };
+  assert.equal(isLate(), true, 'also when nothing is left to be sent');
+  ms = 500;
+  assert.equal(isLate(), true);
+  ms = 700;
+  assert.equal(isLate(), false, 'for too long');
+  patience.done();
+  assert.equal(isLate(), true, 'after a frame that was drawn it waits anew');
+  assert.equal(
+    isLate(() => refusedFrames++),
+    false,
+    'too much for a frame'
+  );
+  assert.equal(isLate(), true);
+  state = 'recovering';
+  assert.equal(isLate(), false, 'the device is lost');
+  // An engine that tells nothing of it.
+  assert.equal(createPatience().isLate({ host: {} }, 0), true);
 });

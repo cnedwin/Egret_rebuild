@@ -577,7 +577,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
 | 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，当图用；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
 | 一段闪白、流光、溶解、水波、描边，原作用序列帧、多份图或逐像素计算做的 | 着色器：材质 `createShaderMaterial2D` 随图一起画，滤镜 `createShaderFilter2D` 作用于一组。引擎说明卡 `custom-shaders` 里有十三个现成的，先挑最近的改。不要用序列帧顶替，也不要每帧用代码算像素 |
-| `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过 |
+| `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过。那里没有的，自己写 `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]`，来自 `@egret/2d`，两段源码照抄；每帧写 `filter.uniforms.uTime = seconds` |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
 
 ### 计时、动画、触摸

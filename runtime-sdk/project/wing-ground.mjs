@@ -235,7 +235,7 @@ const isSameRegion = (one, other) => one === other || one.quarterTurn === other.
 
 /** What the ground of a frame leaves for that of the next one, whose `serial` is one more. */
 const keptOf = ({width, height, clearColor, outputAlpha}, count) => ({width, height, clearColor, outputAlpha, serial:0, stage:stageOf(),
-  cells:Array.from({length:count}, () => ({draws:[], since:[], grouped:[], count:0, isChanged:false}))});
+  cells:Array.from({length:count}, () => ({draws:[], since:[], count:0, isChanged:false, firstGrouped:Infinity}))});
 
 const seen = new WeakSet();
 /**
@@ -248,13 +248,14 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
   const isAlike = before !== undefined && before.width === width && before.height === height && before.clearColor === clearColor && before.outputAlpha === outputAlpha;
   const kept = isAlike ? before : keptOf({width, height, clearColor, outputAlpha}, across * down), serial = ++kept.serial, codes = [];
   // The draws of each cell from the lowest up, `count` of them until now. Those after them are of the last frame, for
-  // the draws that come next. `since` tells for each from which frame on it and all below it are there, and `grouped`
-  // whether there is one in the group of an effect until there.
+  // the draws that come next. `since` tells for each from which frame on it and all below it are there, and
+  // `firstGrouped` which is the lowest one in the group of an effect.
   const {cells, stage:STAGE} = kept;
   for (const cell of cells) {
     cell.draws.length = cell.count;
     cell.count = 0;
     cell.isChanged = false;
+    cell.firstGrouped = Infinity;
   }
   STAGE.entered = 0;
   function cellOf(place, count) {
@@ -333,8 +334,8 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
    * makes of all that is in it. What erases leaves less of what its group has got until then.
    */
   function shownAt(x, y, at = cellOf(y, down) * across + cellOf(x, across)) {
-    const {draws:here, grouped, count} = cells[at], all = [0, 0, 0, 0];
-    if (count === 0 || !grouped[count - 1]) {
+    const {draws:here, count, firstGrouped} = cells[at], all = [0, 0, 0, 0];
+    if (firstGrouped === Infinity) {
       // Without groups there is one level, and what is left of it is what shows through.
       let through = 1, left = 1, cover = 0;
       for (let i = count - 1; i >= 0 && through * left > HIDDEN; i--) {
@@ -447,13 +448,12 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
       if (drawn.isSolid) group.solid.push(drawn.box);
       for (let y = upper; y <= lower; y++) for (let x = y * across + first, end = y * across + last; x <= end; x++) {
         const cell = cells[x], {draws} = cell, at = cell.count++;
+        if (group !== STAGE && cell.firstGrouped === Infinity) cell.firstGrouped = at;
         if (draws[at] !== drawn) {
           draws[at] = drawn;
           cell.isChanged = true;
         }
-        if (!cell.isChanged) continue;
-        cell.since[at] = serial;
-        cell.grouped[at] = group !== STAGE || at > 0 && cell.grouped[at - 1];
+        if (cell.isChanged) cell.since[at] = serial;
       }
     },
     /**
@@ -470,11 +470,16 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
         const {count, since} = cells[at];
         return count === known.counts[i] && (count === 0 || since[count - 1] <= known.serial);
       })) return known.ground;
-      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], all = [], places = [];
-      let solid, open;
+      const sum = [0, 0, 0], low = [1, 1, 1], high = [0, 0, 0], all = [];
+      // The cells that are looked at, while none of them has changed in this frame. Where one has, it is likely to in the next.
+      let solid, open, places = drawn && [];
       function look(x, y) {
         const at = cellOf(y, down) * across + cellOf(x, across);
-        if (drawn !== undefined && !places.includes(at)) places.push(at);
+        if (places !== undefined) {
+          const {count, since} = cells[at];
+          if (count > 0 && since[count - 1] === serial) places = undefined;
+          else if (!places.includes(at)) places.push(at);
+        }
         const shown = shownAt(x, y, at).all, through = 1 - shown[3], codes = [0, 0, 0];
         for (let i = 0; i < 3; i++) {
           const mixed = shown[i] + through * clear[i], code = mixed > 1 ? 1 : mixed;
@@ -501,7 +506,7 @@ export function groundOf({width, height, clearColor, outputAlpha, materials, reg
       else lookAround(groundBoxOf(matrix, rect, clips), look);
       const ground = {codes:sum.map(value => value / all.length), spread:Math.max(...high.map((value, i) => value - low[i])), all,
         ...(open?.length > 0 && {solid, open})};
-      if (drawn !== undefined) drawn.answer = {ground, grid, places, counts:places.map(at => cells[at].count), serial};
+      if (drawn !== undefined) drawn.answer = places && {ground, grid, places, counts:places.map(at => cells[at].count), serial};
       return ground;
     },
     /**
