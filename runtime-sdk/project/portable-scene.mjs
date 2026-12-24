@@ -130,7 +130,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const {assets,textResult}=createPlayerAssets(bridge,lifetime.signal);
   const {host: services, hostResult, callLayer} = createHostServices(bridge,lifetime.signal);
   const host = Object.freeze({
-    assets, signal:lifetime.signal, host:services,
+    assets, signal:lifetime.signal, host:services, platform,
     ...(fitAnisotropy && {worldAdaptiveAnisotropy:true}),
     ...(platform==='iOS' && typeof bridge.uploadMaterial==='function' && {worldMaterialCache:true}),
     sharedGameCapabilities:portableSharedGameCapabilities(bridge,[

@@ -46,7 +46,7 @@ It writes a Wing project that runs at once and opens with a gallery of every int
 
 `--id` takes small letters, digits and hyphens. It is part of every asset address and of the save, so choose it once.
 
-The project asks for engine 7.5.0, and Wing 1.7.0 comes with 7.4.0. Let Wing fetch 7.5.0 before its window shows the project; `design/how.md` has the commands. Put the folder under Git first. On an error of the stage, such as a missing `createSkinUi` or a half-written file, Wing 1.7.0 repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
+The project asks for engine 7.5.0, which Wing 1.8.0 comes with. With Wing 1.7.0, let Wing fetch 7.5.0 before its window shows the project; `design/how.md` has the commands. Put the folder under Git first. On an error of the stage, such as a missing `createSkinUi` or a half-written file, Wing repairs the game by itself and may replace `game.mjs` with a small game of its own. That file holds one line, `import './src/main.ts';`. Put it back from Git.
 
 **Done when** Wing opens the folder, the gallery shows every interface as the pictures do, the type check passes, all that `design.md` lists to look at is settled or noted, and the folder is under Git.
 
@@ -77,7 +77,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. Go on in Wing
 
-Take out the gallery and the slots that nothing uses. Run Wing's own check of the project. Export web pages, a single HTML file or a WeChat mini-game, and start each export: every one has conditions of its own. Native apps for phones and computers cannot show the interfaces of `createSkinUi` yet. Tell the user before you begin if that is what they want.
+Take out the gallery and the slots that nothing uses. Run Wing's own check of the project. Export web pages, a single HTML file, a mini-game or an app, and start each export: every one has conditions of its own. Apps for Android, iOS, HarmonyOS and computers need Wing 1.8.0 or newer and the tools of each platform. A frame holds 8 effects or masks of any shape there and words have no shadow, so look at every screen in the app as well. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) has the rest.
 
 **Done when** Wing finds no error, the web pages run in a normal browser without the controlled clock, a copy of a real save opens at the address of the old game or the report says that it does not, and the report is written.
 

@@ -90,9 +90,23 @@ export interface Lit {
   readonly left: number;
   readonly top: number;
 }
+// `haloed` counts light in whole numbers, this many to 1. Those of a row are the digits of one long number, 12 to each, so
+// that one product adds up a whole row. It is quick even where scripts are not compiled, as in a native export for iOS.
+const FINE = 2 ** 39,
+  digitsOf = (value: number): string => value.toString(16).padStart(12, '0'),
+  longOf = (all: readonly string[]): bigint => BigInt(`0x${all.join('')}`);
+/** To be called between the steps of long work: it lets the game go on for a moment when 8 ms are over. */
+function pauses(): () => Promise<void> | undefined {
+  let since = performance.now();
+  const goOn = async (): Promise<void> => {
+    await new Promise<void>(go => setTimeout(go, 0));
+    since = performance.now();
+  };
+  return () => (performance.now() - since < 8 ? undefined : goOn());
+}
 /**
  * Paints a light or a shadow into a picture, once. The new picture is larger: put it `left` and `top` nearer to the
- * corner than the old one. It may be blended, and any number of them costs no effect.
+ * corner than the old one. It may be blended, and any number of them costs no effect. The game goes on meanwhile.
  */
 export async function haloed(game: PlayGame, art: Art, halo: Halo): Promise<Lit> {
   const { color, alpha = 1, blur = 6, blurY = blur, strength = 2 } = halo,
@@ -103,8 +117,7 @@ export async function haloed(game: PlayGame, art: Art, halo: Halo): Promise<Lit>
     down = height + top + Math.max(0, Math.ceil(blurY + dy)),
     from = copyImageData2DPixels(imageData),
     pixel = (x: number, y: number): number => ((y + sourceRect.y) * imageData.width + x + sourceRect.x) * 4,
-    light = new Float32Array(across * down),
-    reach = new Map<string, [number, number, number]>();
+    reach = new Map<string, { readonly x: number; readonly y: number; part: number }>();
   for (const [lookX, lookY, share] of LOOKS) {
     // What is seen in one direction lights a point in the other. Between pixels, the four around have their part.
     const x = dx - lookX * blur,
@@ -113,28 +126,67 @@ export async function haloed(game: PlayGame, art: Art, halo: Halo): Promise<Lit>
       const key = `${px} ${py}`,
         part = share * (1 - Math.abs(x - px)) * (1 - Math.abs(y - py)),
         known = reach.get(key);
-      if (known !== undefined) known[2] += part;
-      else if (part > 0) reach.set(key, [px, py, part]);
+      if (known !== undefined) known.part += part;
+      else if (part > 0) reach.set(key, { x: px, y: py, part });
     }
   }
-  for (const [x, y, part] of reach.values())
-    for (let row = 0; row < height; row++) {
-      let at = pixel(0, row) + 3,
-        to = (row + y + top) * across + x + left;
-      for (let column = 0; column < width; column++, at += 4, to++) light[to]! += part * from[at]!;
-    }
-  const page = new Uint8Array(across * down * 4);
-  for (let y = 0; y < down; y++)
-    for (let x = 0; x < across; x++) {
+  const pause = pauses(),
+    none = BigInt(0),
+    looks = [...reach.values()],
+    nearest = Math.min(...looks.map(({ x }) => x)),
+    span = Math.max(...looks.map(({ x }) => x)) - nearest + 1,
+    // What a row of the picture gives to the one that lies `y` lower.
+    lamps = [...new Set(looks.map(({ y }) => y))].map(y => {
+      const row = Array<string>(span).fill(digitsOf(0));
+      for (const look of looks) if (look.y === y) row[look.x - nearest] = digitsOf(Math.ceil(look.part * FINE));
+      return { y, row: longOf(row) };
+    }),
+    codes = Array.from({ length: 256 }, (_, code) => digitsOf(code)),
+    covers: bigint[] = [];
+  for (let y = 0; y < height; y++) {
+    const row: string[] = [];
+    for (let i = pixel(0, y) + 3, end = i + 4 * width; i < end; i += 4) row.push(codes[from[i]!]!);
+    covers.push(longOf(row));
+    await pause();
+  }
+  const [red, green, blue] = parts(color) as [number, number, number],
+    page = new Uint8Array(across * down * 4);
+  /** What a point gets under this much light, as one number: its three codes and its alpha. `own` is how much it covers. */
+  function lit(at: number, own: number, light: number): number {
+    const add = Math.min(1, (light / 255) * strength * alpha) * (1 - own),
+      all = own + add,
+      mix = (code: number, i: number): number => (own === 0 ? code : Math.round((from[at + i]! * own + code * add) / all));
+    return all === 0 ? 0 : ((mix(red, 0) << 16) | (mix(green, 1) << 8) | mix(blue, 2)) * 256 + Math.round(all * 255);
+  }
+  for (let y = 0, to = 0; y < down; y++) {
+    let sum = none;
+    for (const { y: lower, row } of lamps) sum += (covers[y - top - lower] ?? none) * row;
+    const lights = sum.toString(16).padStart(12 * (width + span - 1), '0');
+    for (let x = 0; x < across; x++, to += 4) {
       const inside = x >= left && y >= top && x < left + width && y < top + height,
         at = inside ? pixel(x - left, y - top) : 0,
         own = inside ? from[at + 3]! / 255 : 0,
-        lit = Math.min(1, (light[y * across + x]! / 255) * strength * alpha) * (1 - own),
-        to = (y * across + x) * 4;
-      if (own + lit === 0) continue;
-      parts(color).forEach((v, i) => (page[to + i] = Math.round(((inside ? from[at + i]! * own : 0) + v * lit) / (own + lit))));
-      page[to + 3] = Math.round((own + lit) * 255);
+        digit = 12 * (x - left - nearest);
+      let light = own === 1 || digit < 0 || digit >= lights.length ? 0 : parseInt(lights.slice(digit, digit + 12), 16) / FINE;
+      if (own === 0 && light === 0) continue;
+      // The light is what it is when it is added up one by one in numbers of 32 bits, which may be this far from it. Where
+      // that makes another colour, it is added up so.
+      const off = looks.length * (light * 2 ** -24 + 2 ** -30);
+      let point = lit(at, own, light - off);
+      if (own !== 1 && point !== lit(at, own, light + off)) {
+        light = 0;
+        for (const look of looks) {
+          const column = x - left - look.x,
+            row = y - top - look.y;
+          if (column >= 0 && row >= 0 && column < width && row < height)
+            light = Math.fround(light + look.part * from[pixel(column, row) + 3]!);
+        }
+        point = lit(at, own, light);
+      }
+      for (let i = 3; i >= 0; i--, point /= 256) page[to + i] = point;
     }
+    await pause();
+  }
   return { art: await game.browser.textureFromPixels(across, down, page), left, top };
 }
 

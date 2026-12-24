@@ -28,7 +28,7 @@ Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。
 | 白鹭 5 模块，5.1.0 到 5.4.1 | 工程的 `libs/modules`。没有这个目录时，运行一次 `egret build -e`，或传入 `--classic-modules <某个白鹭 5 版本的目录>` |
 | TypeScript 5 | `typescript@5.9.3`，或 `--typescript <模块>` |
 | `playwright-core` 和 Chrome 或 Edge | 用来玩游戏，需要一台有显卡的电脑。`--executable` 可以指定别的 Chromium 浏览器 |
-| Egret Wing 1.7.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
+| Egret Wing 1.8.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
 
 ```sh
 npm install --save-dev @egret/migrate @egret/2d@7.5.0 typescript@5.9.3 playwright-core
@@ -129,12 +129,12 @@ export function toastSkin(ui: SkinUi, root: SkinBox) {
 
 ### 在 Wing 里看看
 
-工程要用引擎 7.5.0，而 Wing 1.7.0 自带的是 7.4.0。先让 Wing 取回引擎，再打开游戏：
+工程要用引擎 7.5.0，Wing 1.8.0 自带的就是它。
 
 1. 把新目录交给 Git，启动 Wing。
-2. 在 **项目主页** 选一款 Wing 自带的游戏，点 **克隆为我的项目**。
-3. 打开工程名旁边的引擎菜单，选 7.5.0，等到出现 **已换用 7.5.0**。列表里没有时，点 **刷新列表**。以后别的工程要用这个引擎，Wing 不用再取一次。
-4. 回到项目主页，展开 **项目存放位置**，在 **打开电脑上已有的游戏文件夹** 里填新游戏的目录，点 **打开**。目录留在原处。
+2. 在 **项目主页** 展开 **项目存放位置**，在 **打开电脑上已有的游戏文件夹** 里填新游戏的目录，点 **打开**。目录留在原处。
+
+Wing 1.7.0 自带的是 7.4.0，要先取回引擎：在项目主页选一款 Wing 自带的游戏，点 **克隆为我的项目**，打开工程名旁边的引擎菜单，选 7.5.0，等到出现 **已换用 7.5.0**，再打开新游戏。
 
 第一屏是全部界面的图廊。用底部的两个按钮翻页，把每份界面和原作的图比一比。
 
@@ -160,7 +160,7 @@ root.own(on('quest', () => (listQuest.items = rows())));
 
 [参考文档](skill/rewrite.zh-CN.md) 里有旧写法到新写法的对照表、Wing 工程的规则、旧引擎的真实行为，还有一份能直接运行的公共层。它是写给编码 Agent 的，人也用得上。想让 Agent 来做，就安装[技能](README.zh-CN.md#在-agent-中使用)，告诉它要重写哪款游戏。
 
-游戏能运行的时候，才在 Wing 的窗口里打开它。文件写到一半，舞台报了错，Wing 1.7.0 会自己动手修复，可能换掉 `game.mjs`，见[常见问题](#常见问题)。
+游戏能运行的时候，才在 Wing 的窗口里打开它。文件写到一半，舞台报了错，Wing 会自己动手修复，可能换掉 `game.mjs`，见[常见问题](#常见问题)。
 
 `design/ledger.json` 是台账。每件事都写明去处：
 
@@ -212,11 +212,11 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 在布局里改的内容记在 `layout.json` 里，不动代码，每一种导出都会用上。它按界面和部件的名字对应，所以这些名字不要改。一段文字里有几种样式的，要在代码里改。
 
-在 **发布与测试** 里导出游戏：网页、单个 HTML 文件或微信小游戏。原作有微信好友排行的，新工程里会有 `src/kit/shared-canvas.ts` 来显示它。画排行的程序从原作旁边的微信工程原样带到 `minigame/openDataContext/`，Wing 导出微信和抖音小游戏时会自动放进包里。
+在 **发布与测试** 里导出游戏：网页、单个 HTML 文件、微信或抖音小游戏，或者 Android、iOS、鸿蒙、Windows、macOS、Linux 的安装包。原作有微信好友排行的，新工程里会有 `src/kit/shared-canvas.ts` 来显示它。画排行的程序从原作旁边的微信工程原样带到 `minigame/openDataContext/`，Wing 导出微信和抖音小游戏时会自动放进包里。
 
 ## 限制
 
-- **原生应用。** 转过来的界面由 `createSkinUi` 显示，它是白鹭 7.5.0 新增的。手机和电脑上的原生应用暂时还没有它。
+- **手机和电脑的安装包。** Wing 1.8.0 配合 RSDK 1.3.0 和桌面宿主 0.2.0 打包，转过来的界面和网页里一样显示、一样操作。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字有描边，没有投影。其余不同之处见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
 - **效果。** 自定义着色器滤镜在二维里没有对应的写法，要重做，例如改用图片。一帧最多画 32 个效果或任意形状的遮罩。每种滤镜和遮罩怎样写，参考文档里都有。
 - **不是每个像素都相同。** 文字和柔和的边缘由另一个引擎绘制，`close` 已经考虑到这一点。原作自己每次玩都不一样的地方，例如随机飞散的火花，报告只能要求重写版做到原作两次运行都有的样子，这样的画面请自己看图。
 - **写在代码里的九宫边。** 代码给图片规定的九宫边，`rewrite` 会读出来。图片或数字要到运行时才知道的，`design.md` 写明在哪一行，由你来填。
@@ -230,11 +230,11 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 界面转换在 13 个工程上测过，约 2.5 万次比较里，控件的位置几乎全部和旧引擎一致。
 
-这些都是在 Mac 上的 Microsoft Edge 里做的。Safari、Firefox 和手机还没有核对，微信小游戏包只在 Wing 自带的测试环境里运行过。
+画面是在 Mac 上的 Microsoft Edge 里对照的。前两款游戏还打成了安装包：在 Galaxy Z Fold7（Android 17）和 iPhone 15 Pro Max（iOS 27.2.1）上运行过，电脑版在 Mac 上不开窗口运行过，鸿蒙版编译过，没有在真机上运行。Safari 和 Firefox 还没有核对，微信小游戏包只在 Wing 自带的测试环境里运行过。
 
 ## 常见问题
 
-**Wing 里出现了一款没见过的游戏，或者舞台报告缺少 `createSkinUi`。** 舞台报了错，Wing 1.7.0 把 `game.mjs` 换成了它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，写回去，或者从 Git 里恢复。如果工程当时用的是早于 7.5.0 的引擎，就在引擎菜单里选 7.5.0；否则先改好出错的文件。然后重新打开工程。
+**Wing 里出现了一款没见过的游戏，或者舞台报告缺少 `createSkinUi`。** 舞台报了错，Wing 把 `game.mjs` 换成了它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，写回去，或者从 Git 里恢复。如果工程当时用的是早于 7.5.0 的引擎，就在引擎菜单里选 7.5.0；否则先改好出错的文件。然后重新打开工程。
 
 **`review` 以错误结束，可是每张图都是 `same` 或 `close`。** 要么台账还没填完，要么图以外的地方不一样：声音、数值、只有重写版报出的错误，或者步骤中途停下了。`review.txt` 开头几行写着是哪一种，台账缺的条目列在后面。
 

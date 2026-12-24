@@ -8,7 +8,7 @@ import test from 'node:test';
 const source=await readFile(new URL('./project/entry/src/main/ets/pages/AudioPlayers.ets',import.meta.url),'utf8');
 const createClass=new Function('fs','media','audio','deviceInfo',
   stripTypeScriptTypes(source).replace(/^import .*;$/gm,'').replace(/^export /gm,'')+'\nreturn AudioPlayers;');
-const small='asset-'+'a'.repeat(64)+'.data',large='asset-'+'b'.repeat(64)+'.data';
+const small='asset-'+'a'.repeat(64)+'.data',large='asset-'+'b'.repeat(64)+'.data',copy=id=>`/cache/egret-audio-4-${id}.bin`;
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 function fixture({api=24,parts=2}={}) {
@@ -30,11 +30,12 @@ function fixture({api=24,parts=2}={}) {
     async release() {this.calls.push(['release']);}
   }
   const media={async createAVPlayer() {const player=new Player();systems.push(player);return player;}};
-  const fs={OpenMode:{CREATE:1,TRUNC:2,READ_WRITE:4},openSync:path=>{files.push(['open',path]);return {fd:9};},
+  let handles=8;
+  const fs={OpenMode:{CREATE:1,TRUNC:2,READ_WRITE:4},openSync:path=>{files.push(['open',path]);return {fd:++handles};},
     writeSync:(fd,bytes)=>{files.push(['write',bytes.byteLength]);return bytes.byteLength;},
-    closeSync:()=>files.push(['close']),unlinkSync:path=>files.push(['unlink',path])};
-  const resourceManager={getRawFdSync:()=>({fd:3,offset:20,length:5000}),closeRawFdSync:name=>files.push(['closeRaw',name]),
-    async getRawFileContent(name) {
+    closeSync:({fd})=>files.push(['close',fd]),unlinkSync:path=>files.push(['unlink',path])};
+  const resourceManager={async getRawFileContent(name) {
+      if(name===small) return new Uint8Array(5000);
       const part=Number(/-(\d+)\.data$/.exec(name)[1]);
       if(part>=parts) throw Error('missing '+name);
       return new Uint8Array(part===0 ? 65536 : 100);
@@ -51,7 +52,7 @@ test('a sound begins at its place and speed, and tells where it is',async()=>{
   const f=fixture();f.players.hold(false);
   f.open({startMs:3500,rateQ16:131072,volumeQ16:32768});await settle();
   const [player]=f.systems;
-  assert.deepEqual(player.source,{fd:3,offset:20,length:5000});
+  assert.deepEqual(player.source,{fd:9,offset:0,length:5000});
   assert.deepEqual(f.calls(),[['prepare']]);
   player.to('prepared');
   assert.deepEqual(f.calls(),[['loop',true],['volume',32768/65535],['rate',2],['seek',3500]]);
@@ -64,7 +65,20 @@ test('a sound begins at its place and speed, and tells where it is',async()=>{
   f.ask({op:'volume',id:7,volumeQ16:0},{op:'rate',id:7,rateQ16:65536},{op:'volume',id:8,volumeQ16:1});
   assert.deepEqual(f.calls(),[['volume',0],['rate',1]]);
   f.ask({op:'stop',id:7});f.ask({op:'stop',id:7});
-  assert.deepEqual([f.calls(),f.told,f.files,player.events.size],[[['release']],[],[['closeRaw',small]],0]);
+  assert.deepEqual([f.calls(),f.told,f.files.splice(0),player.events.size],
+    [[['release']],[],[['open',copy(7)],['write',5000],['close',9],['unlink',copy(7)]],0]);
+});
+
+test('plays of one sound at once each read a file of their own, and one that ends leaves the others theirs',async()=>{
+  const f=fixture();f.players.hold(false);
+  f.open({loop:false});f.open({id:8,loop:false});await settle();
+  const [first,second]=f.systems;
+  assert.deepEqual([first.source.fd,second.source.fd],[9,10]);
+  f.files.length=0;
+  // A third is about to have its player as the first one ends.
+  f.open({id:9,loop:false});first.to('prepared');first.to('completed');await settle();
+  assert.deepEqual([f.told.splice(0),f.systems[2].source.fd],[[['ended',7]],11]);
+  assert.deepEqual(f.files.filter(([kind])=>kind!=='open' && kind!=='write'),[['close',9],['unlink',copy(7)]]);
 });
 
 test('sounds stand still while the page is away, however soon it is back, and go on',async()=>{
@@ -115,17 +129,20 @@ test('the end and the failure of a sound are told once, and its copy is removed'
   await settle();await settle();
   f.systems[0].to('prepared');f.systems[0].to('completed');
   assert.deepEqual(f.told.splice(0),[['ended',7]]);
-  const path='/cache/egret-audio-4-7.bin';
-  assert.deepEqual(f.files.splice(0),[['open',path],['write',65536],['write',100],['close'],['unlink',path]]);
+  const path=copy(7);
+  assert.deepEqual(f.files.splice(0),[['open',path],['write',65536],['write',100],['close',9],['unlink',path]]);
   // A part is missing.
   f.open({resource:large,bytes:200000});await settle();await settle();
   assert.deepEqual([f.told.splice(0),f.files.splice(0).at(-1),f.systems.length],[[['ended',7]],['unlink',path],1]);
   f.open();await settle();
   f.systems[1].to('error');f.systems[1].events.get('error')?.();
   assert.deepEqual(f.told.splice(0),[['ended',7]]);
-  // One that is stopped while it is opened has no player left, and nothing is told of it.
-  f.open();f.ask({op:'stop',id:7});await settle();
-  assert.deepEqual([f.systems[2].calls,f.systems[2].source,f.told],[[['release']],undefined,[]]);
+  // One that is stopped while it is opened has no player and no copy left, and nothing is told of it.
+  f.files.length=0;f.open();f.ask({op:'stop',id:7});await settle();
+  assert.deepEqual([f.systems.length,f.files.splice(0).at(-1),f.told],[2,['unlink',path],[]]);
+  f.open();while(f.systems.length<3) await Promise.resolve();
+  f.ask({op:'stop',id:7});await settle();
+  assert.deepEqual([f.systems[2].calls,f.systems[2].source,f.files.splice(0).at(-1),f.told],[[['release']],undefined,['unlink',path],[]]);
   f.open();await settle();f.players.close();
   assert.deepEqual([f.systems[3].calls.at(-1),f.told],[['release'],[]]);
   f.ask({op:'open',id:8,resource:'../other',bytes:5});await settle();

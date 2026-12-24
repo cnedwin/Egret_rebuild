@@ -49,6 +49,7 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
   await t.test('a game that fills the window hears of each frame that the player saw, and never of another', () => {
     assert.deepEqual(host('open 1', 'viewport 1', ...start, 'tick', 'tick'), [['open 1', 'pause'], ['viewport 1 1260x2720'], ['let go'], ['resume'],
       ['renderer', 'pages', 'frame 0 of context 1', 'seen 0'], ['frame 1 of context 1', 'seen 1']]);
+    assert.deepEqual(host('open 1', 'place', 'close', 'place').slice(1), [['place part'], ['close'], ['place']], 'the page hears where the game is on it');
   });
   await t.test('a frame that a lost context took away is asked for under another number, in a new context', () => {
     const lost = ['frame 1 of context 1', 'renderer abandoned'], next = ['renderer', 'pages', 'frame 2 of context 2', 'seen 2'];
@@ -58,7 +59,7 @@ test('the native HarmonyOS host shows, repeats and gives up frames as the script
   await t.test('a game between bars gets the same frame again', () => {
     assert.deepEqual(host('open 0', ...start, 'tick', 'swap-fails', 'tick', 'tick').slice(3), [['renderer', 'pages', 'frame 0 of context 1'], [],
       ['frame 1 of context 1', 'renderer abandoned'], ['renderer', 'pages', 'frame 1 of context 2']]);
-    assert.deepEqual(host('open 0', 'viewport 1')[1], [], 'and is told of no surface');
+    assert.deepEqual(host('open 0', 'viewport 1', 'place').slice(1), [[], ['place']], 'and is told of no surface, nor asked for a part of it');
   });
   await t.test('three failures in a row end the game, and one frame that is seen starts the count again', () => {
     const fails = ['draw-fails 3', 'tick'], errors = commands => host('open 1', ...start, 'tick', ...commands).flat().filter(line => line.startsWith('error'));

@@ -21,6 +21,9 @@
 #if EGRET_GAME_CENTER
 #import "GameCenter.h"
 #endif
+#if EGRET_SENSES
+#import "PhoneSenses.h"
+#endif
 #if EGRET_DUEL_DIAGNOSTICS
 #import "StreamDuelCheck.h"
 #endif
@@ -87,7 +90,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 - (void)cancelContacts;
 - (void)queueEditorDrain;
 - (void)queueNetworkDrain;
-#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES || EGRET_SENSES
 - (void)queuePluginDrain;
 #endif
 - (void)drainEditor;
@@ -107,7 +110,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #if EGRET_APPLE_SERVICES
     EgretAppleServices *_appleServices;
 #endif
-#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
+#if EGRET_SENSES
+    EgretPhoneSenses *_senses;
+#endif
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES || EGRET_SENSES
     BOOL _pluginDrainScheduled;
 #endif
     BOOL _editorDrainScheduled, _editorCheckPending;
@@ -254,6 +260,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             }];
     }
     if (!_gameCenter) { [self fail:@"Invalid packaged Game Center profile"];return; }
+#endif
+#if EGRET_SENSES
+    _senses=[[EgretPhoneSenses alloc] initWithReply:^(uint32_t request,BOOL ok,NSString *text){
+        GameHost *host=owner;
+        if (host && !host->_closed && !host->_receipt[@"failure"])
+            [host->_context[@"EgretIosScene"] invokeMethod:@"senseResult" withArguments:@[@(request),@(ok),text]];
+    }];
 #endif
     [self openScripts];
 }
@@ -445,7 +458,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         [host queueNetworkDrain];
     });
 }
-#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES
+#if EGRET_GAME_CENTER || EGRET_APPLE_SERVICES || EGRET_SENSES
 // Defer platform UI until the current JavaScript call has returned. Drain a
 // bounded batch per turn so cancellation can win before a queued login starts.
 - (void)drainPlugin:(id)provider requests:(NSString *)method {
@@ -471,6 +484,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #endif
 #if EGRET_APPLE_SERVICES
         [host drainPlugin:host->_appleServices requests:@"appleServicesRequests"];
+#endif
+#if EGRET_SENSES
+        [host drainPlugin:host->_senses requests:@"senseRequests"];
 #endif
     });
 }
@@ -536,9 +552,15 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_gameCenter close];
     _gameCenter=nil;
 #endif
+#if EGRET_SENSES
+    [_senses close];
+    _senses=nil;
+#endif
     _surface.paused = YES;
     [_audio close];
     _receipt[@"failure"] = reason ?: @"Unknown error";
+    // White words, over the last frame of a game and a page that may be as light as they are.
+    _label.backgroundColor = [UIColor colorWithWhite:0 alpha:.8];
     _label.hidden = NO;
     _label.text = _receipt[@"failure"];
     NSLog(@"Egret: %@",_label.text);
@@ -629,6 +651,11 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
         GameHost *host=owner;
         if (host) { [host->_appleServices close];host->_appleServices=nil; }
     };
+#endif
+#if EGRET_SENSES
+    bridge[@"senses"] = ^NSString *{ GameHost *host=owner;return host && !host->_closed && host->_senses ? host->_senses.names : @""; };
+    bridge[@"sensesWake"] = ^{ [owner queuePluginDrain]; };
+    bridge[@"sensesClose"] = ^{ GameHost *host=owner;if (host) { [host->_senses close];host->_senses=nil; } };
 #endif
     bridge[@"networkWake"] = ^{ [owner queueNetworkDrain]; };
     bridge[@"networkClose"] = ^{ GameHost *host=owner;if(host){[host->_network close];host->_network=nil;} };
@@ -1305,6 +1332,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     [_gameCenter close];
     _gameCenter=nil;
 #endif
+#if EGRET_SENSES
+    [_senses close];
+    _senses=nil;
+#endif
     _surface.paused = YES;
 #if EGRET_DUEL_DIAGNOSTICS
     NSDictionary *before=(_receipt[@"streamDuel"] || _receipt[@"yard"]) ? [_frame liveWorldResources] : nil;
@@ -1423,6 +1454,9 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #if EGRET_GAME_CENTER
     [_gameCenter setSuspended:YES];
 #endif
+#if EGRET_SENSES
+    [_senses suspend];
+#endif
     [self stopThermalPacing];
     _resizePacket = nil;
     [_audio suspend];
@@ -1498,6 +1532,10 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #if EGRET_GAME_CENTER
     [_gameCenter close];
     _gameCenter=nil;
+#endif
+#if EGRET_SENSES
+    [_senses close];
+    _senses=nil;
 #endif
     [_audio close];
     [_assetReads close];

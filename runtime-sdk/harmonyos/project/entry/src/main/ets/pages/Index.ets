@@ -4,6 +4,8 @@ import type { TickResult } from '../../cpp/types/libegret_runtime/index';
 import { NetworkProvider } from './NetworkProvider';
 import { fillsWindow, measureSurface, SurfaceViewport } from './SurfaceViewport';
 import { AudioPlayers } from './AudioPlayers';
+import { PhoneSenses, SenseReply } from './PhoneSenses';
+import { sensesOf } from './SenseList';
 import displaySync from '@ohos.graphics.displaySync';
 import window from '@ohos.window';
 import type common from '@ohos.app.ability.common';
@@ -27,6 +29,14 @@ interface ActiveEditor {
   id: number;
   generation: number;
   options: EditorOptions;
+}
+/** How many pixels a game leaves free on each side of its page, as where it stays clear of a cutout, and the colour there. */
+interface GamePlace {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  color: number;
 }
 
 class EgretSurfaceController extends XComponentController {
@@ -64,6 +74,7 @@ struct Index {
   private nativeFrameRate: number = 0;
   private hostOpen: boolean = false;
   private network: NetworkProvider | undefined = undefined;
+  private senses: PhoneSenses | undefined = undefined;
   private singleLine: TextInputController = new TextInputController();
   private multiLine: TextAreaController = new TextAreaController();
   @State editing: ActiveEditor | undefined = undefined;
@@ -81,6 +92,8 @@ struct Index {
   };
   /** Whether the game has the whole window. Any other keeps its own shape between bars. */
   @State fillsWindow: boolean = false;
+  /** Where on the page the surface is, once the game has asked for a part of it. */
+  @State place: GamePlace | undefined = undefined;
   @State availableWidth: number = 1;
   @State availableHeight: number = 1;
   @State stageWidth: number = 1;
@@ -116,7 +129,12 @@ struct Index {
       this.nativeFrameRate = Number(rate);
       this.fillsWindow = fillsWindow(context.resourceManager) && this.watchWindow(context as common.UIAbilityContext);
       const script = context.resourceManager.getRawFileContentSync('scene.js');
-      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow);
+      const answer: SenseReply = (id, ok, text) => {
+        if (!this.hostOpen) return;
+        try { egret.senseResult(id, ok, text); } catch (error) { this.fail(String(error)); }
+      };
+      this.senses = new PhoneSenses(sensesOf(context as common.UIAbilityContext, answer), answer);
+      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow, this.senses.names);
       this.hostOpen = true;
       this.network = new NetworkProvider((id, ok, text) => {
         if (!this.hostOpen) return;
@@ -140,6 +158,8 @@ struct Index {
     this.audio = undefined;
     this.network?.close();
     this.network = undefined;
+    this.senses?.stop();
+    this.senses = undefined;
     this.controller.changed = () => {};
     this.controller.destroyed = () => {};
     this.unwatchWindow();
@@ -165,6 +185,8 @@ struct Index {
     this.audio = undefined;
     this.network?.close();
     this.network = undefined;
+    this.senses?.stop();
+    this.senses = undefined;
     if (this.hostOpen) {
       this.hostOpen = false;
       try { egret.close(); } catch (error) { this.failure += '; ' + String(error); }
@@ -175,7 +197,10 @@ struct Index {
     if (!this.hostOpen) return;
     const active = this.foreground && this.pageShown;
     try {
-      if (!active) this.clearEditor();
+      if (!active) {
+        this.clearEditor();
+        this.senses?.stop();
+      }
       egret.active(active);
       // No frame follows while the page is away, so its players are held here.
       this.audio?.hold(!active);
@@ -228,17 +253,28 @@ struct Index {
   }
   /** Tells the game how large its surface is, and what bars and a cutout cover of it, whenever that has changed. */
   private measure(): void {
-    const view = this.gameWindow, width = this.controller.width, height = this.controller.height;
-    if (view === undefined || !this.hostOpen || width < 1 || height < 1) return;
+    const view = this.gameWindow, hasPart = this.place !== undefined;
+    let width = this.controller.width, height = this.controller.height;
+    // In a window that has turned, what a game left free of the former one may leave nothing for its surface.
+    if (view === undefined || !this.hostOpen || !hasPart && (width < 1 || height < 1)) return;
     try {
       const ui = this.getUIContext();
-      // A game waits for the size of its surface. Where the system does not say how that lies in the window, it is the window.
-      let x = 0, y = 0, windowWidth = width, windowHeight = height;
+      let x = 0, y = 0;
       try {
-        const place = ui.getComponentUtils().getRectangleById('egret-surface').windowOffset;
-        x = place.x;
-        y = place.y;
-      } catch { /* It calls again when it is laid out. */ }
+        // A game that has asked for a part of its page hears of the whole page, and says again what it leaves of that.
+        const laid = ui.getComponentUtils().getRectangleById(hasPart ? 'egret-page' : 'egret-surface');
+        x = laid.windowOffset.x;
+        y = laid.windowOffset.y;
+        if (hasPart) {
+          width = laid.size.width;
+          height = laid.size.height;
+        }
+      } catch {
+        // It calls again when it is laid out.
+        if (hasPart) return;
+      }
+      // A game waits for the size of its surface. Where the system does not say how that lies in the window, it is the window.
+      let windowWidth = width, windowHeight = height;
       try {
         const rect = view.getWindowProperties().windowRect;
         if (rect.width >= 1 && rect.height >= 1) {
@@ -255,6 +291,12 @@ struct Index {
       egret.viewport(next.revision, next.width, next.height, next.density, next.left, next.top, next.right, next.bottom);
     } catch (error) { this.fail(String(error)); }
   }
+  private around(): Padding {
+    const place = this.place;
+    const free: Padding = place === undefined ? { left: 0, top: 0, right: 0, bottom: 0 } :
+      { left: `${place.left}px`, top: `${place.top}px`, right: `${place.right}px`, bottom: `${place.bottom}px` };
+    return free;
+  }
   private updateLayout(): void {
     const width = Math.max(1, Math.min(this.availableWidth, this.availableHeight * this.logicalWidth / this.logicalHeight));
     const height = width * this.logicalHeight / this.logicalWidth;
@@ -267,8 +309,10 @@ struct Index {
   private draw(): void {
     try {
       const frame: TickResult = egret.tick(8 - this.pendingReads);
+      if (frame.place) this.place = JSON.parse(frame.place) as GamePlace;
       if (frame.networkJobs) this.network?.dispatch(frame.networkJobs);
       if (frame.editorJobs) this.dispatchEditors(frame.editorJobs);
+      if (frame.senseJobs) this.senses?.dispatch(frame.senseJobs);
       if (frame.audioJobs) this.audio?.dispatch(frame.audioJobs);
       if (frame.reads) {
         for (const read of frame.reads) {
@@ -437,12 +481,14 @@ struct Index {
   }
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      XComponent({ id: 'egretSurface', type: XComponentType.SURFACE, controller: this.controller })
-        .id('egret-surface')
-        .width(this.fillsWindow ? '100%' : this.stageWidth)
-        .height(this.fillsWindow ? '100%' : this.stageHeight)
-        .onAreaChange(() => { this.measure(); })
-        .onTouch((event: TouchEvent) => { this.touch(event); })
+      Stack({ alignContent: Alignment.Center }) {
+        XComponent({ id: 'egretSurface', type: XComponentType.SURFACE, controller: this.controller })
+          .id('egret-surface')
+          .width(this.fillsWindow ? '100%' : this.stageWidth)
+          .height(this.fillsWindow ? '100%' : this.stageHeight)
+          .onAreaChange(() => { this.measure(); })
+          .onTouch((event: TouchEvent) => { this.touch(event); })
+      }.width('100%').height('100%').padding(this.around())
       if (this.sceneOpening && this.failure === '' && this.editing === undefined) {
         Text('Loading game… / 正在加载游戏')
           .fontSize(18).fontColor(0xf2f4f6).backgroundColor(0x28384b)
@@ -456,7 +502,8 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(Color.Black)
+    .id('egret-page')
+    .backgroundColor(this.place === undefined ? Color.Black : this.place.color)
     .onAreaChange((_old: Area, area: Area) => {
       const width = Number(area.width);
       const height = Number(area.height);
@@ -464,6 +511,7 @@ struct Index {
       this.availableWidth = width;
       this.availableHeight = height;
       if (!this.fillsWindow) this.updateLayout();
+      else if (this.place !== undefined) this.measure();
     })
   }
 }

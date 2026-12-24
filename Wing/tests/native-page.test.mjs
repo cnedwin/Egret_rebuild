@@ -435,7 +435,7 @@ test('a scene that goes while its sound is suspended leaves that of the next one
 });
 
 /** The page of a game with these files, on a player that a test plays. */
-async function page(t, { files = {}, boot = {}, desk = false, voices = false, ...session } = {}) {
+async function page(t, { files = {}, boot = {}, desk = false, voices = false, phone = {}, ...session } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-page-')),
     entry = path.join(dir, 'ports.mjs'),
     kit = path.join(wing, 'vendor/egret2d/egret2d.mjs');
@@ -478,7 +478,9 @@ async function page(t, { files = {}, boot = {}, desk = false, voices = false, ..
       canvas,
       host: {
         signal: life.signal,
+        platform: desk ? 'Desktop' : 'Android',
         keyboardAndMouse: desk,
+        ...phone,
         assets: {
           readText: async name => new TextDecoder().decode(packed[name]),
           async *readChunks(name) {
@@ -576,7 +578,7 @@ test('the names of a page are there, and what a player cannot do says so', async
     [true, false]
   );
   assert.deepEqual([window.navigator.maxTouchPoints, window.navigator.onLine], [1, false]);
-  assert.match(window.navigator.userAgent, /Mobile/);
+  assert.equal(window.navigator.userAgent, 'EgretPlayer (Android; Mobile)');
   assert.match(window.navigator.language, /^[a-z]{2}/);
   const canvas = document.createElement('CANVAS');
   assert.ok(canvas instanceof window.HTMLCanvasElement && canvas.getContext('2d').fillRect);
@@ -610,7 +612,7 @@ test('the names of a page are there, and what a player cannot do says so', async
   assert.deepEqual([window.sessionStorage.getItem('kept'), window.localStorage.getItem('kept')], [null, 'yes']);
   const { window: big } = await page(t, { desk: true });
   assert.deepEqual([big.navigator.maxTouchPoints, big.matchMedia('(pointer: fine)').matches], [0, true]);
-  assert.match(big.navigator.userAgent, /Desktop/);
+  assert.equal(big.navigator.userAgent, 'EgretPlayer (Desktop)');
   life.abort();
   assert.deepEqual(log, []);
 });
@@ -653,6 +655,75 @@ test('timers and the state of the page follow the player', async t => {
   assert.deepEqual(told.splice(0), ['early']);
   events.emit('pointerdown', event);
   assert.deepEqual([told, window.navigator.userActivation.hasBeenActive], [['pointerdown'], true]);
+});
+
+test('the senses of a phone are names of its page, and it asks for them between two frames', async t => {
+  const { window, hostPorts } = await page(t);
+  assert.deepEqual(
+    [window.navigator.vibrate, window.navigator.geolocation, window.DeviceMotionEvent],
+    [undefined, undefined, undefined]
+  );
+  hostPorts.events.emit('tick');
+  const asked = [],
+    phone = {
+      sharedGameCapabilities: ['host.vibrate', 'host.motion', 'host.location'],
+      host: { call: (action, value) => new Promise(() => asked.push([action, value])) }
+    };
+  const held = await page(t, { phone });
+  const { navigator } = held.window;
+  assert.equal(navigator.vibrate(30), true);
+  assert.ok('geolocation' in navigator && 'ondeviceorientation' in held.window);
+  held.window.addEventListener('devicemotion', () => {});
+  held.hostPorts.events.emit('tick');
+  held.hostPorts.events.emit('blur');
+  assert.deepEqual(asked, [
+    ['egret.vibrate', { pattern: [30] }],
+    ['egret.motion', { orientation: false, motion: true, after: 0 }],
+    ['egret.motion', { stop: true }]
+  ]);
+});
+
+test('an error that nothing in a game catches stops what threw it alone, and the window hears of it', async t => {
+  const { window, hostPorts } = await page(t),
+    told = [],
+    logged = [],
+    { error } = console;
+  t.after(() => (console.error = error));
+  console.error = cause => logged.push(cause.message);
+  const fails = name => () => {
+    throw new Error(name);
+  };
+  window.addEventListener('error', event => {
+    told.push(event.message);
+    if (event.error.message === 'known') event.preventDefault();
+  });
+  let ran = 0;
+  for (const name of ['timer', 'known']) window.setTimeout(fails(name));
+  window.setTimeout((...values) => (ran += values.length), 0, 'a', 'b');
+  window.queueMicrotask(fails('microtask'));
+  window.requestAnimationFrame(fails('frame'));
+  window.requestAnimationFrame(() => ran++);
+  new window.ResizeObserver(fails('size')).observe(hostPorts.canvas);
+  const timer = window.setInterval(fails('interval'), 0);
+  await new Promise(done => setTimeout(done, 10));
+  hostPorts.events.emit('tick');
+  window.clearInterval(timer);
+  const names = ['microtask', 'timer', 'known', 'size', 'frame', 'interval'];
+  assert.deepEqual(
+    told,
+    names.map(name => 'Error: ' + name)
+  );
+  assert.deepEqual([logged, ran], [names.filter(name => name !== 'known'), 3]);
+  // The function under this name has a form of its own.
+  window.onerror = (message, source, line, column, cause) => {
+    told.push([message, cause.message]);
+    return cause.message === 'mine';
+  };
+  told.length = logged.length = 0;
+  for (const name of ['mine', 'other']) window.requestAnimationFrame(fails(name));
+  hostPorts.events.emit('tick');
+  assert.deepEqual(told, [['Error: mine', 'mine'], 'Error: mine', ['Error: other', 'other'], 'Error: other']);
+  assert.deepEqual(logged, ['other']);
 });
 
 test('files of the package and pictures in a text are read as in a page', async t => {

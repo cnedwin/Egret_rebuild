@@ -3277,8 +3277,10 @@ export class AgentOrchestrator {
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
     let declared;
     if (studio) {
-      for (const name of ['src', 'assets', 'types', 'tests', STEPS_DIR]) {
+      for (const name of ['src', 'assets', 'minigame', 'types', 'tests', STEPS_DIR]) {
         if (fs.existsSync(path.join(studio.dir, name))) {
+          // A program beside the game is taken whole: no file of the old one stays in it.
+          if (name === 'minigame') fs.rmSync(path.join(dir, name), { recursive: true, force: true });
           fs.cpSync(path.join(studio.dir, name), path.join(dir, name), { recursive: true });
         }
       }

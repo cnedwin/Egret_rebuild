@@ -18,6 +18,13 @@ interface Platform {
 }
 declare const wx: Platform, tt: Platform;
 const platform = (): Platform | undefined => (typeof wx !== 'undefined' ? wx : typeof tt !== 'undefined' ? tt : undefined);
+/**
+ * Tells the program that draws the ranking something, whether the ranking is shown or not: what it has to hear before that,
+ * such as `{ command: 'loadRes' }`, at which the one of Egret 5's template loads its pictures. Nobody hears it in a browser.
+ */
+export function postToSharedCanvas(message: unknown): void {
+  platform()?.getOpenDataContext?.().postMessage?.(message);
+}
 
 /** What it takes of a game, in 2D or in 3D. */
 type Game = Pick<PlayGame, 'browser' | 'canvas' | 'screen' | 'ui'>;
@@ -57,7 +64,7 @@ export interface SharedCanvasOptions {
 }
 /** A ranking that is shown. */
 export interface SharedCanvasBoard {
-  /** Tells the program that draws it something else, such as `{ command: 'next' }`. Nobody hears it in a browser. */
+  /** Tells the program that draws it something else, such as `{ command: 'next' }`, as `postToSharedCanvas` does. */
   post(message: unknown): void;
   /** Takes it away, sooner than its part. */
   dispose(): void;
@@ -91,7 +98,7 @@ let told = false,
  * The canvas gets the pixels that its place has on the screen, and `message` goes to the program that draws the ranking. When
  * the window or the part changes its size, the canvas follows and the program is told once more, so it has to draw by the size
  * that `sharedCanvas` has at each message. Until then, and without a `message`, the last picture is shown whole and never
- * stretched. A message that the game sends itself, with `wx.getOpenDataContext().postMessage(…)`, comes after this call.
+ * stretched. Any other message that has something drawn comes after this call.
  *
  * It lies over the whole game. Whatever else is in its place is covered, also what comes there later: hide the part before a
  * window or a toast opens above it. A scroll area does not cut it off either. There is one canvas: of two rankings that are
@@ -100,8 +107,7 @@ let told = false,
  */
 export function showSharedCanvas(game: Game, options: SharedCanvasOptions): SharedCanvasBoard {
   const { message } = options;
-  let context: ReturnType<NonNullable<Platform['getOpenDataContext']>> | undefined,
-    canvas: Source | null | undefined,
+  let canvas: Source | null | undefined,
     painter: Painter | undefined,
     // The size that was given to the canvas, the one that its place asks for, and since when.
     given = '',
@@ -131,7 +137,7 @@ export function showSharedCanvas(game: Game, options: SharedCanvasOptions): Shar
           fail(error);
         }
       },
-      post: (message: unknown): void => context?.postMessage?.(message),
+      post: postToSharedCanvas,
       dispose(): void {
         shown.delete(board);
         painter?.end();
@@ -145,8 +151,7 @@ export function showSharedCanvas(game: Game, options: SharedCanvasOptions): Shar
     };
   try {
     if (!heard && game.browser.loop.snapshot().frames > 0) throw new Error('Give wingPlay `onFrameTiming: drawSharedCanvas`.');
-    context = platform()?.getOpenDataContext?.();
-    canvas = options.canvas ?? context?.canvas;
+    canvas = options.canvas ?? platform()?.getOpenDataContext?.().canvas;
     if (!canvas) throw new Error('The platform gives none.');
     follow();
     // In a mini game the first canvas is the one on the screen, and the game may draw on another.

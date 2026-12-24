@@ -29,7 +29,6 @@ interface ActiveAudio {
   /** What the player was asked for and has yet to answer with its state: to play, to pause or nothing. */
   asked: string;
   disposed: boolean;
-  rawOpened: boolean;
   tempPath: string;
   tempFile: fs.File | undefined;
   player: media.AVPlayer | undefined;
@@ -98,7 +97,6 @@ export class AudioPlayers {
       seeking: false,
       asked: '',
       disposed: false,
-      rawOpened: false,
       tempPath: '',
       tempFile: undefined,
       player: undefined
@@ -157,34 +155,31 @@ export class AudioPlayers {
       this.retire(entry, true);
     }
   }
+  /**
+   * Each player reads a file of its own. Players that read one handle disturb each other, and the handle of a resource is
+   * closed by its name, so a play that ends could take it from another play of the same sound.
+   */
   private async open(entry: ActiveAudio): Promise<void> {
     const context = this.context();
     if (context === undefined) throw new Error('Egret game page has no host context');
-    let source: media.AVFileDescriptor;
-    if (entry.bytes <= 65536) {
-      const raw = context.resourceManager.getRawFdSync(entry.resource);
-      entry.rawOpened = true;
-      source = { fd: raw.fd, offset: raw.offset, length: raw.length };
-    } else {
-      const tempPath: string = context.cacheDir + '/egret-audio-' + this.serial.toString() + '-' + entry.id.toString() + '.bin';
-      const file: fs.File = fs.openSync(tempPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.READ_WRITE);
-      entry.tempPath = tempPath;
-      entry.tempFile = file;
-      const prefix: string = entry.resource.slice(0, entry.resource.length - 5);
-      let written: number = 0;
-      let part: number = 0;
-      while (written < entry.bytes) {
-        const chunk: Uint8Array = await context.resourceManager.getRawFileContent(prefix + '-' + part.toString() + '.data');
-        // The file is closed and gone once the sound is.
-        if (entry.disposed) return;
-        // ArkTS distinguishes ArrayBufferLike from the owned ArrayBuffer accepted by writeSync.
-        const slice: ArrayBuffer = new ArrayBuffer(chunk.byteLength);
-        new Uint8Array(slice).set(chunk);
-        if (chunk.byteLength === 0 || fs.writeSync(file.fd, slice) !== chunk.byteLength) throw new Error('Incomplete audio chunk');
-        written += chunk.byteLength;
-        part++;
-      }
-      source = { fd: file.fd, offset: 0, length: written };
+    const tempPath: string = context.cacheDir + '/egret-audio-' + this.serial.toString() + '-' + entry.id.toString() + '.bin';
+    const file: fs.File = fs.openSync(tempPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.READ_WRITE);
+    entry.tempPath = tempPath;
+    entry.tempFile = file;
+    const prefix: string = entry.resource.slice(0, entry.resource.length - 5);
+    let written: number = 0;
+    let part: number = 0;
+    while (written < entry.bytes) {
+      const name: string = entry.bytes <= 65536 ? entry.resource : prefix + '-' + part.toString() + '.data';
+      const chunk: Uint8Array = await context.resourceManager.getRawFileContent(name);
+      // The file is closed and gone once the sound is.
+      if (entry.disposed) return;
+      // ArkTS distinguishes ArrayBufferLike from the owned ArrayBuffer accepted by writeSync.
+      const slice: ArrayBuffer = new ArrayBuffer(chunk.byteLength);
+      new Uint8Array(slice).set(chunk);
+      if (chunk.byteLength === 0 || fs.writeSync(file.fd, slice) !== chunk.byteLength) throw new Error('Incomplete audio chunk');
+      written += chunk.byteLength;
+      part++;
     }
     const player: media.AVPlayer = await media.createAVPlayer();
     if (entry.disposed) {
@@ -204,6 +199,7 @@ export class AudioPlayers {
       if (info.hintType === audio.InterruptHint.INTERRUPT_HINT_RESUME) this.steer(entry);
     });
     player.on('error', (): void => { this.retire(entry, true); });
+    const source: media.AVFileDescriptor = { fd: file.fd, offset: 0, length: written };
     player.fdSrc = source;
   }
   private retire(entry: ActiveAudio, tell: boolean): void {
@@ -221,9 +217,6 @@ export class AudioPlayers {
         player.off('error');
       } catch {}
       player.release().catch((): void => {});
-    }
-    if (entry.rawOpened) {
-      try { this.context()?.resourceManager.closeRawFdSync(entry.resource); } catch {}
     }
     if (entry.tempFile !== undefined) {
       try { fs.closeSync(entry.tempFile); } catch {}

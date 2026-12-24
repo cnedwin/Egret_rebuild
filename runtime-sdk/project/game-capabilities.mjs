@@ -17,6 +17,27 @@ export function readNativeFrameRate(value) {
   return value;
 }
 
+const nativeSenses = ['vibrate','motion','location'];
+const locationWords = '游戏在您玩的时候读取手机的位置，只用于需要位置的玩法。 The game reads the location of your phone while you play, only for the parts that need it.';
+
+/**
+ * What a game uses of its phone. A package asks the system for these permissions and no others. The system shows
+ * `locationPurpose` when it asks the user for the location.
+ */
+export function readNativeSenses({nativeSenses:senses = [], locationPurpose}) {
+  if (!Array.isArray(senses) || senses.some(name => !nativeSenses.includes(name)) || new Set(senses).size !== senses.length)
+    throw new TypeError('nativeSenses must be a list of vibrate, motion and location');
+  if (!senses.includes('location')) {
+    if (locationPurpose !== undefined) throw new TypeError('locationPurpose needs location in nativeSenses');
+    return {senses};
+  }
+  const purpose = locationPurpose ?? locationWords;
+  // A dollar sign would be a variable of a build.
+  if (typeof purpose !== 'string' || !purpose.trim() || purpose.length > 200 || /[\x00-\x1f\x7f$\u2028\u2029]/.test(purpose))
+    throw new TypeError('locationPurpose must be one line of up to 200 characters without a dollar sign');
+  return {senses, locationPurpose:purpose};
+}
+
 function requirementList(values) {
   if (!Array.isArray(values) || values.length > maxRequired ||
       values.some(value => typeof value !== 'string' || !/^[a-zA-Z][a-zA-Z0-9.]{0,63}$/.test(value)) ||
@@ -34,7 +55,7 @@ export function readNativeCapabilityRequirements(value) {
   return requirementList(value.required);
 }
 
-function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,windowControlsEnabled) {
+function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,windowControlsEnabled,senses) {
   if (!targets.includes(target)) throw Error('Unknown native capability target: '+target);
   if (typeof networkEnabled !== 'boolean' || typeof advancedWorld3D !== 'boolean'||typeof windowControlsEnabled!=='boolean') throw Error('Invalid native capability profile flags');
   if (networkEnabled && target === 'openharmony-api20')
@@ -68,6 +89,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
   if (android) available.push(...androidEffects,'host.canvas2d','audio.gamePause',...(windowControlsEnabled?['host.windowControls','input.keyboard']:[]));
   else if (harmony && advancedWorld3D) available.push('world3d.advanced');
   if (networkEnabled) available.push('network');
+  available.push(...senses.map(name => 'host.'+name));
   return {profile, available:[...validateSharedGameCapabilities(available)].sort(sort)};
 }
 
@@ -103,11 +125,11 @@ function isBrowserOnly(specifier, resolved) {
  * host-independent dependency. For opaque copied bundles we warn, not assert.
  */
 export function analyzeGameCapabilities({
-  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,windowControlsEnabled=false,
+  target, required=[], metafile, networkEnabled=false, advancedWorld3D=false, v8Profile='trimmed', enforced=false,windowControlsEnabled=false,senses=[],
   projectRoot, workspaceRoot, workingDirectory=process.cwd()
 }) {
   const requiredIds = requirementList(required);
-  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled);
+  const {profile,available} = targetProfile(target,networkEnabled,advancedWorld3D,v8Profile,windowControlsEnabled,senses);
   const unsupportedRequirements = requiredIds.filter(id => !available.includes(id)||(id==='ui.srgbBlend'&&(requiredIds.includes('ui.staticLayers')||(requiredIds.includes('world3d')&&!requiredIds.includes('world3d.composable'))))||(id==='ui.staticLayers'&&requiredIds.includes('world3d')&&!requiredIds.includes('ui.staticLayersWorldHud'))||(id==='ui.staticLayersWorldHud'&&(!requiredIds.includes('ui.staticLayers')||!requiredIds.includes('world3d.composable'))));
   const unsupportedImports=[], potentialBrowserBundles=[];
   let unsupportedImportCount=0, potentialBrowserBundleCount=0;

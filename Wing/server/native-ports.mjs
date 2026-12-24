@@ -7,6 +7,7 @@ import { copyImageData2DPixels } from '@egret/engine';
 import * as codec from './native-codec.mjs';
 import { awaits, CustomEvent, Event, EventTarget, events, fire, tell } from './native-events.mjs';
 import { nativeNetwork, response } from './native-network.mjs';
+import { createSenses } from './native-senses.mjs';
 import { createSurface, canvasObservers, Path2D } from './native-surface.mjs';
 import { unavailable, URL, URLSearchParams } from './native-url.mjs';
 
@@ -569,17 +570,39 @@ export async function createWingPorts(
     }
   }
 
+  /**
+   * An error that nothing in the game catches stops what threw it alone, as in a page. The window hears of it, the log of
+   * the player has it unless the game prevents that, and the game goes on.
+   */
+  function uncaught(error) {
+    const message = String(error),
+      event = new Event('error', { cancelable: true });
+    Object.assign(event, { error, message, filename: '', lineno: 0, colno: 0, parts: [message, '', 0, 0, error] });
+    if (window.dispatchEvent(event)) console.error(error);
+  }
+  /** What the player calls by itself, with nothing of the game around it. */
+  const guarded =
+    callback =>
+    (...values) => {
+      try {
+        callback(...values);
+      } catch (error) {
+        uncaught(error);
+      }
+    };
+  const setTimeout = (callback, ...rest) => globalThis.setTimeout(guarded(callback), ...rest);
+  const queueMicrotask = callback => globalThis.queueMicrotask(guarded(callback));
   const frames = new Map(),
     intervals = new Map();
   let serial = 0;
   const requestAnimationFrame = callback => {
-    frames.set(++serial, callback);
+    frames.set(++serial, guarded(callback));
     return serial;
   };
   const cancelAnimationFrame = id => frames.delete(id);
   const setInterval = (callback, delay = 0, ...args) => {
     const interval = Math.max(1, Number(delay) || 0);
-    intervals.set(++serial, { callback, args, interval, next: performance.now() + interval });
+    intervals.set(++serial, { callback: guarded(callback), args, interval, next: performance.now() + interval });
     return serial;
   };
   const clearInterval = id => intervals.delete(id);
@@ -592,7 +615,7 @@ export async function createWingPorts(
     { once: true }
   );
   const location = new URL('/game.mjs');
-  const canvases = canvasObservers(hostPorts.canvas, signal);
+  const canvases = canvasObservers(hostPorts.canvas, signal, uncaught);
   const createCanvas = (w, h) =>
     Object.assign(
       canvases.track(createSurface(host.raster, w, h, copyImageData2DPixels, hostPorts.measureText)),
@@ -672,11 +695,12 @@ export async function createWingPorts(
   // A desktop host has a mouse and a keyboard instead of a touch screen, so
   // games choose their desktop presentation and picture quality there.
   const desk = host?.keyboardAndMouse === true;
+  const senses = createSenses(host, document);
   const navigator = {
     maxTouchPoints: desk ? 0 : 1,
     userActivation: { hasBeenActive: false },
-    // A page that asks here whether it is on a phone looks for this word.
-    userAgent: 'EgretPlayer (' + (desk ? 'Desktop' : 'Mobile') + ')',
+    // A page that asks here whether it is on a phone, or on which, looks for these words.
+    userAgent: `EgretPlayer (${desk ? 'Desktop' : [host?.platform, 'Mobile'].filter(Boolean).join('; ')})`,
     get language() {
       try {
         return Intl.DateTimeFormat().resolvedOptions().locale || 'en';
@@ -686,7 +710,8 @@ export async function createWingPorts(
       }
     },
     onLine: services.network !== undefined,
-    getGamepads: () => globalThis.navigator?.getGamepads?.() ?? []
+    getGamepads: () => globalThis.navigator?.getGamepads?.() ?? [],
+    ...senses.navigator
   };
   const held = new Map();
   /** Kept as long as the game is open, as in a page. */
@@ -780,10 +805,11 @@ export async function createWingPorts(
     setTimeout,
     clearTimeout,
     performance,
-    queueMicrotask: globalThis.queueMicrotask,
+    queueMicrotask,
     AbortController: globalThis.AbortController,
     structuredClone: globalThis.structuredClone ?? (value => copyState(value)),
-    console
+    console,
+    ...senses.window
   };
   Object.assign(window, { window, self: window, parent: window, top: window, globalThis: window });
   const emit = (type, event = new Event(type)) => {
@@ -797,6 +823,7 @@ export async function createWingPorts(
           timer.next = now + timer.interval;
           timer.callback(...timer.args);
         }
+      senses.update(window);
       return;
     }
     if (type === 'blur' || type === 'focus') {
@@ -804,6 +831,7 @@ export async function createWingPorts(
       document.visibilityState = document.hidden ? 'hidden' : 'visible';
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event(document.hidden ? 'pagehide' : 'pageshow'));
+      senses.show(window);
     }
     if (type === 'pointerdown') navigator.userActivation.hasBeenActive = true;
     if (captured !== event) tell(window, event, true);

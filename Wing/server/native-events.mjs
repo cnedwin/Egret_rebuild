@@ -64,8 +64,10 @@ export function events() {
     [TELL](event, isEarly) {
       const group = groups.get(event.type) ?? [],
         own = this['on' + event.type];
-      // What the game has put there under `onload` and the like comes first.
-      if (!isEarly && typeof own === 'function') run(this, own, event);
+      // What the game has put there under `onload` and the like comes first. `window.onerror` takes the parts of an error,
+      // and answers with `true` where it has dealt with it.
+      if (!isEarly && typeof own === 'function')
+        run(this, event.parts ? () => own.apply(this, event.parts) === true && event.preventDefault() : own, event);
       for (const [listener, record] of [...group]) {
         if (event.stopped === 'now') return;
         if (!group.has(listener) || (isEarly !== undefined && record.isEarly !== isEarly)) continue;

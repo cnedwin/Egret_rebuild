@@ -46,7 +46,7 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 `--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。
 
-工程指定使用引擎 7.5.0，而 Wing 1.7.0 自带的是 7.4.0。先让 Wing 取回 7.5.0，再在它的窗口里打开工程，命令在 `design/how.md` 里。打开之前先把目录交给 Git。舞台一报错，例如缺少 `createSkinUi`，或者文件写到一半，Wing 1.7.0 就会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
+工程指定使用引擎 7.5.0，Wing 1.8.0 自带的就是它。用 Wing 1.7.0 时，先让 Wing 取回 7.5.0，再在它的窗口里打开工程，命令在 `design/how.md` 里。打开之前先把目录交给 Git。舞台一报错，例如缺少 `createSkinUi`，或者文件写到一半，Wing 就会自动修复，可能把 `game.mjs` 换成它自带的一款小游戏。这个文件本来只有一行 `import './src/main.ts';`，从 Git 里恢复它。
 
 **完成标准：** Wing 能打开这个目录，图廊里的每份界面都和截图一样，类型检查通过，`design.md` 里要留意的都已经处理或记下，目录已经交给 Git。
 
@@ -77,7 +77,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. 在 Wing 里继续
 
-拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件或微信小游戏，每一种都要启动看看：各个平台有各自的条件。手机和电脑上的原生应用还不能显示 `createSkinUi` 的界面。用户想要的正是这些时，动手之前先说明。
+拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件、小游戏或安装包，每一种都要启动看看：各个平台有各自的条件。Android、iOS、鸿蒙和电脑的安装包需要 Wing 1.8.0 或更新版本，以及各平台自己的工具。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字没有投影，所以每个画面都要在安装包里再看一遍。其余见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)。
 
 **完成标准：** Wing 没有查出错误；网页版在普通浏览器里不带可控时钟也能玩；在旧游戏的地址下，真实存档的副本能够读取，不能读取的话写进报告；报告写好了。
 

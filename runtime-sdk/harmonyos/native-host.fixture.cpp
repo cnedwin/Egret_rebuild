@@ -54,8 +54,9 @@ public:
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
     bool ready = true;
-    void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills) { std::printf("open %d\n", fills); }
+    void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills, const std::string&) { std::printf("open %d\n", fills); }
     void Viewport(const SurfaceMeasure& m) { std::printf("viewport %u %ux%u\n", m.revision, m.width, m.height); }
+    std::string Place() { return "part"; }
     void Advance(double) {}
     bool Ready(uint32_t& width, uint32_t& height) { width = 720; height = 1280; return ready; }
     bool Publish(const ApplyPage& apply, bool = true) {
@@ -88,6 +89,8 @@ public:
     void EditorEvent(uint32_t, const std::string&, const std::string&) {}
     std::string NetworkRequests() { return {}; }
     void NetworkResult(uint32_t, bool, const std::string&) {}
+    std::string SenseRequests() { return {}; }
+    void SenseResult(uint32_t, bool, const std::string&) {}
     std::string AudioRequests() { return {}; }
     void AudioPlace(uint32_t, double, bool) {}
     void AudioEnded(uint32_t) {}
@@ -172,11 +175,12 @@ int main() {
         words >> name >> value;
         std::printf("> %s\n", line.c_str());
         try {
-            if (name == "open") host.Open(nullptr, 0, "", {}, value != 0);
+            if (name == "open") host.Open(nullptr, 0, "", {}, value != 0, "");
             else if (name == "surface") host.Surface(uint64_t(value));
             else if (name == "lose-surface") host.ClearSurface(uint64_t(value));
             else if (name == "active") host.Active(value != 0);
             else if (name == "viewport") host.Viewport({uint32_t(value), 1260, 2720, 3.5, {}});
+            else if (name == "place") std::printf("place %s\n", host.Place().c_str());
             else if (name == "touch") host.Pointer("down", 1, 5, 6);
             else if (name == "draw-fails") drawStatus = int32_t(value);
             else if (name == "swap-fails") swapFails = true;
