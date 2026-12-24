@@ -7,6 +7,9 @@ const read = file => fs.readFileSync(path.join(ROOT, file));
 const present = file => fs.lstatSync(file, { throwIfNoEntry: false });
 const version = JSON.parse(read('engine-version.json')).version;
 
+/** The 2D shader tool and its effects. The guide inside the engine package has neither. */
+const SHADER_TOOL = ['tools/shader-2d', 'examples/shader-effects'].filter(entry => present(path.join(ROOT, entry)));
+
 function instructions(engine) {
   return [
     '# Building this game with Egret',
@@ -21,10 +24,18 @@ function instructions(engine) {
     'For a genre run `node .egret/tools/guide-cli.mjs --area genre "side scroller"`.',
     'List real examples with `node .egret/tools/guide-cli.mjs --cases`. For polish, query `--phase content` with `--genre driving` or your genre.',
     'Use `node .egret/tools/guide-cli.mjs --case "云灯守望"` for an example with source links.',
+    ...(SHADER_TOOL.length > 0
+      ? [
+          'For a hit flash, shine, dissolve, water, fire, outline, shield or another 2D effect, read .egret/tools/shader-2d/skill/SKILL.md first. It has finished effects, and `node .egret/tools/shader-2d/check.mjs <file>` checks and previews a shader. Do not use picture sequences or pixels written every frame for these.'
+        ]
+      : []),
     'Use a single appropriate recipe and inspect actual exports if versions differ. Keep game code out of .egret.',
     'Play in a browser. Check a visible effect on the first action, release, the next action and a restart.',
     '',
-    '先核实项目实际版本。引擎可能比你记得的更新：使用记忆中的 API 前先检索它，升级引擎后先查 "what changed"。按玩法、API 或错误检索一张相关卡片。实际试玩首次操作、松手、再次操作和重开，核对场景变化。',
+    '先核实项目实际版本。引擎可能比你记得的更新：使用记忆中的 API 前先检索它，升级引擎后先查 "what changed"。按玩法、API 或错误检索一张相关卡片。实际试玩首次操作、松手、再次操作和重开，核对场景变化。' +
+      (SHADER_TOOL.length > 0
+        ? '做闪白、流光、溶解、水面、火焰、描边、护盾这类 2D 效果前，先读 .egret/tools/shader-2d/skill/SKILL.zh-CN.md。'
+        : ''),
     ''
   ].join('\n');
 }
@@ -59,7 +70,8 @@ export function installGuide(directory) {
       'engine-version.json',
       'LICENSE',
       'NOTICE',
-      'llms.txt'
+      'llms.txt',
+      ...SHADER_TOOL
     ];
     for (const file of files) {
       fs.cpSync(path.join(ROOT, file), path.join(prepared, file), {

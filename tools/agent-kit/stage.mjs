@@ -27,11 +27,27 @@ export function stageGuide(directory, version, guide) {
   return copy;
 }
 
+/** The 2D shader tool with its skill, and the effects it starts from, at the paths that they have in the repository. */
+const SHADER_TOOL = Object.freeze([
+  'tools/shader-2d',
+  'examples/shader-effects/effects',
+  'examples/shader-effects/effects.json'
+]);
+function stageShaderTool(copy) {
+  const visit = entry => {
+    const full = path.join(source, entry);
+    if (!fs.statSync(full).isDirectory()) return copy(entry);
+    for (const name of fs.readdirSync(full).sort()) visit(entry + '/' + name);
+  };
+  for (const entry of SHADER_TOOL) visit(entry);
+}
+
 export function stageAgentTool(directory, name, version, guide) {
   if (!AGENT_PACKAGES.includes(name)) throw new TypeError('Unknown guide package');
   const starter = name === 'create-egret';
   fs.mkdirSync(directory);
   const copy = stageGuide(directory, version, guide);
+  stageShaderTool(copy);
   for (const file of ['README.md', 'README.zh-CN.md']) copy('tools/agent-kit/' + file, file);
   if (starter) {
     copy('tools/agent-kit/create.mjs', 'tools/create.mjs');
