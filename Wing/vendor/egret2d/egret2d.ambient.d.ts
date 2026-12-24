@@ -916,6 +916,7 @@ export type { EventListenerOptions } from "__egret_types_egret2d__/packages/runt
 export { DisplayObject } from "__egret_types_egret2d__/packages/runtime/dist/DisplayObject.d.ts";
 export type { CoordinateQueryOptions } from "__egret_types_egret2d__/packages/runtime/dist/displayCoordinates.d.ts";
 export type { BoundsQueryOptions } from "__egret_types_egret2d__/packages/runtime/dist/displayBounds.d.ts";
+export { watchDisplayBounds } from "__egret_types_egret2d__/packages/runtime/dist/displayBounds.d.ts";
 export type { HitTestOptions } from "__egret_types_egret2d__/packages/runtime/dist/displayHitTest.d.ts";
 export { DisplayObjectContainer } from "__egret_types_egret2d__/packages/runtime/dist/DisplayObjectContainer.d.ts";
 export { Stage, createStage } from "__egret_types_egret2d__/packages/runtime/dist/Stage.d.ts";
@@ -2336,11 +2337,18 @@ export function writeShaderParameter(node: DisplayObject, name: string, value: S
 }
 declare module '__egret_types_egret2d__/packages/runtime/dist/displayBounds.d.ts' {
 import type { Rectangle2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { DisplayObject } from '__egret_types_egret2d__/packages/runtime/dist/DisplayObject.d.ts';
 /** Receiver-inclusive node and content budgets for logical local measurement. */
 export interface BoundsQueryOptions {
     readonly maxNodes?: number;
     readonly maxPrimitives?: number;
 }
+/**
+ * Whether what `getBounds` measures of a node may have changed since the function given here was called last, and at its
+ * first call always. It looks at the nodes below and at the counts of their changes, and measures nothing. The place of
+ * the node itself is no part of its bounds.
+ */
+export function watchDisplayBounds(node: DisplayObject): () => boolean;
 /** Private state only: no display-class value import, resource lookup or public hook. */
 export function queryDisplayBounds(receiver: unknown, options: unknown): Rectangle2D;
 }
@@ -5465,7 +5473,7 @@ import type { BrowserGameStaticLayers } from '__egret_types_egret2d__/packages/e
 import type { BrowserKtx2Options } from '__egret_types_egret2d__/packages/engine/dist/web/ktx2/BrowserKtx2.d.ts';
 import type { BrowserGameFrameUsage, BrowserGameWarning } from '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameFrameUsage.d.ts';
 import type { StaticGraphicsTextureOptions } from '__egret_types_egret2d__/packages/engine/dist/web/shared/staticGraphicsTexture.d.ts';
-import type { SharedTextureStatus } from '__egret_types_egret2d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
+import type { SharedHostResourceStatus, SharedTextureStatus } from '__egret_types_egret2d__/packages/engine/dist/web/shared/sharedDeviceSession.d.ts';
 import type { TextRasterCache } from '__egret_types_egret2d__/packages/engine/dist/text.d.ts';
 import type { BrowserGameAtlasLabel, BrowserGameLabel, BrowserGameLabelCreateOptions } from '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameLabels.d.ts';
 import type { BrowserGameParagraphLabel, BrowserGameParagraphLabelCreateOptions } from '__egret_types_egret2d__/packages/engine/dist/web/game/browserGameParagraph.d.ts';
@@ -5659,6 +5667,10 @@ export interface BrowserGame {
         readonly compressedPageFormats?: readonly CompressedImageFormat2D[];
         /** Where the memory of the game's images is: in the page, on the graphics device, and on the way there. */
         getTextureStatus?(): SharedTextureStatus;
+        /** What the Host holds and has done; `resources.shaders` counts custom shaders and the copies made for `screen`. */
+        getSharedStatus?(): {
+            readonly resources: SharedHostResourceStatus;
+        };
     };
     /** Available only on opted-in games, on WebGL2 and WebGPU alike. Other games keep their original rendering path. */
     readonly staticLayers?: BrowserGameStaticLayers;
@@ -5739,7 +5751,7 @@ export interface BrowserGame {
     createLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameLabel>;
     /**
      * A line of text drawn on a page of images it shares with other such labels, so that many short labels on one screen
-     * take a few of the 64 images a frame may hold, and give back their place in the text cache once drawn. The words
+     * take a few images and are drawn together, and give back their place in the text cache once drawn. The words
      * are drawn as `createLabel` draws them. A label's display, its parent or an ancestor disposed ends it.
      */
     createAtlasLabel(options?: BrowserGameLabelCreateOptions): Promise<BrowserGameAtlasLabel>;
@@ -5754,7 +5766,8 @@ export interface BrowserGame {
     /**
      * Draws one frame as the game's loop draws it, for a loop of the game's own: it ends labels whose display is gone,
      * measures what the frame holds, and leaves a frame of more images, effects or shapes than a frame may hold undrawn,
-     * with a warning, and gives undefined for it. Other failures are thrown.
+     * with a warning, and gives undefined for it, as it does while more than 64 MiB of new pictures are sent ahead of a
+     * frame. Other failures are thrown.
      */
     drawFrame(frame: SharedFrameOptions2D): SharedRenderFrame2D | undefined;
     /**
@@ -6149,7 +6162,9 @@ export interface BrowserGameFrameUsage {
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
- * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures,
+ * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures, and once
+ * when shaders that read the screen needed more than 16 copies of it in a frame, which is drawn (those after read an
+ * older copy),
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
  * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
  * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
@@ -8967,7 +8982,7 @@ interface SharedPreparationSample2D {
 /** Where a WebGL2 host is: new, starting, active, lost, restoring, stopped, failed, closing or closed. */
 export type WebGL2HostState = 'new' | 'starting' | 'active' | 'lost' | 'restoring' | 'stopped' | 'failed' | 'closing' | 'closed';
 /** What went wrong in a WebGL2 host. */
-export type WebGL2HostErrorCode = 'WEBGL2_OPTIONS_INVALID' | 'WEBGL2_CONTEXT_UNAVAILABLE' | 'WEBGL2_CONTEXT_ATTRIBUTES_UNSUPPORTED' | 'WEBGL2_FORMAT_UNSUPPORTED' | 'WEBGL2_START_FAILED' | 'WEBGL2_START_CANCELLED' | 'WEBGL2_NOT_STARTED' | 'WEBGL2_STOPPED' | 'WEBGL2_CLOSED' | 'WEBGL2_FAILED' | 'WEBGL2_REENTRANT' | 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' | 'WEBGL2_FRAME_INVALID' | 'WEBGL2_BACKING_LIMIT' | 'WEBGL2_GEOMETRY_RANGE' | 'WEBGL2_PRECISION_UNSUPPORTED' | 'WEBGL2_FRAME_BUDGET' | 'WEBGL2_BACKPRESSURE' | 'WEBGL2_CONTEXT_LIMIT' | 'WEBGL2_SERIAL_EXHAUSTED' | 'WEBGL2_GENERATION_EXHAUSTED' | 'WEBGL2_RENDER_FAILED' | 'WEBGL2_VALIDATION' | 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE' | 'WEBGL2_CONTEXT_LOST' | 'WEBGL2_CONTEXT_RESTORING' | 'WEBGL2_RESTORE_FAILED' | 'WEBGL2_RESTORE_TIMEOUT' | 'WEBGL2_READBACK_DISABLED' | 'WEBGL2_READBACK_PENDING' | 'WEBGL2_READBACK_FAILED' | 'WEBGL2_SYNC_FAILED' | 'WEBGL2_SYNC_TIMEOUT' | 'WEBGL2_DIAGNOSTIC_CALLBACK_FAILED' | 'WEBGL2_CLOSE_UNSAFE' | 'WEBGL2_UPLOAD_INVALID' | 'WEBGL2_UPLOAD_OPTIONS_INVALID' | 'WEBGL2_UPLOAD_NOT_READY' | 'WEBGL2_UPLOAD_USED' | 'WEBGL2_UPLOAD_DISPOSED' | 'WEBGL2_UPLOAD_ABORTED' | 'WEBGL2_UPLOAD_EXPIRED' | 'WEBGL2_UPLOAD_STALE' | 'WEBGL2_LAYER_EFFECT_INVALID' | 'WEBGL2_LAYER_INVALID' | 'WEBGL2_LAYER_BUDGET' | 'WEBGL2_LAYER_NOT_READY' | 'WEBGL2_LAYER_PENDING' | 'WEBGL2_LAYER_DISPOSED';
+export type WebGL2HostErrorCode = 'WEBGL2_OPTIONS_INVALID' | 'WEBGL2_CONTEXT_UNAVAILABLE' | 'WEBGL2_CONTEXT_ATTRIBUTES_UNSUPPORTED' | 'WEBGL2_FORMAT_UNSUPPORTED' | 'WEBGL2_START_FAILED' | 'WEBGL2_START_CANCELLED' | 'WEBGL2_NOT_STARTED' | 'WEBGL2_STOPPED' | 'WEBGL2_CLOSED' | 'WEBGL2_FAILED' | 'WEBGL2_REENTRANT' | 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' | 'WEBGL2_FRAME_INVALID' | 'WEBGL2_BACKING_LIMIT' | 'WEBGL2_GEOMETRY_RANGE' | 'WEBGL2_PRECISION_UNSUPPORTED' | 'WEBGL2_FRAME_BUDGET' | 'WEBGL2_BACKPRESSURE' | 'WEBGL2_CONTEXT_LIMIT' | 'WEBGL2_SERIAL_EXHAUSTED' | 'WEBGL2_GENERATION_EXHAUSTED' | 'WEBGL2_RENDER_FAILED' | 'WEBGL2_VALIDATION' | 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE' | 'FRAME_SHADER_BUDGET' | 'WEBGL2_CONTEXT_LOST' | 'WEBGL2_CONTEXT_RESTORING' | 'WEBGL2_RESTORE_FAILED' | 'WEBGL2_RESTORE_TIMEOUT' | 'WEBGL2_READBACK_DISABLED' | 'WEBGL2_READBACK_PENDING' | 'WEBGL2_READBACK_FAILED' | 'WEBGL2_SYNC_FAILED' | 'WEBGL2_SYNC_TIMEOUT' | 'WEBGL2_DIAGNOSTIC_CALLBACK_FAILED' | 'WEBGL2_CLOSE_UNSAFE' | 'WEBGL2_UPLOAD_INVALID' | 'WEBGL2_UPLOAD_OPTIONS_INVALID' | 'WEBGL2_UPLOAD_NOT_READY' | 'WEBGL2_UPLOAD_USED' | 'WEBGL2_UPLOAD_DISPOSED' | 'WEBGL2_UPLOAD_ABORTED' | 'WEBGL2_UPLOAD_EXPIRED' | 'WEBGL2_UPLOAD_STALE' | 'WEBGL2_LAYER_EFFECT_INVALID' | 'WEBGL2_LAYER_INVALID' | 'WEBGL2_LAYER_BUDGET' | 'WEBGL2_LAYER_NOT_READY' | 'WEBGL2_LAYER_PENDING' | 'WEBGL2_LAYER_DISPOSED';
 /** A failure of a WebGL2 host: its code, the frame and context generation it happened at, the phase, and its cause. */
 export interface WebGL2HostFailure {
     readonly code: WebGL2HostErrorCode;
@@ -11367,6 +11382,596 @@ export function createPlayTouchPad(input: TouchSource, options: PlayTouchPadOpti
 export function replayPlayTouchTrace(trace: PlayTouchTrace): readonly PlayTouchFrame[];
 export {};
 }
+declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d.d.ts' {
+export { compileShader2D, createShader2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+export { createShaderFilter2D, createShaderMaterial2D, prepareShaders2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts';
+export { CustomFilter } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/customFilter.d.ts';
+export type { CompiledShader2D, Shader2D, Shader2DOptions, ShaderMessage2D, ShaderReport2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+export type { ShaderFilter2D, ShaderFilterOptions2D, ShaderHost2D, ShaderMaterial2D, ShaderMaterialOptions2D, ShaderPicture2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts';
+export type { ShaderInput2D, ShaderParameter2D, ShaderParameterInput2D, ShaderTextureInput2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
+export type { ShaderParameterType2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+export type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts' {
+import type { EngineContext } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { SharedShader2D, SharedShaderFinding2D, SharedShaderTarget2D, SharedShaderText2D, SharedShaderTexture2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { ShaderDescription2D, ShaderInput2D, ShaderParameter2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
+import type { ShaderLayout2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+import type { ReadShader2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts';
+/** One thing a shader's source or a driver has to say. Lines and columns count from 1; 0 is unknown. */
+export interface ShaderMessage2D {
+    readonly severity: 'error' | 'warning';
+    /** A code of the shader language, or `DRIVER` for the words of a graphics driver. */
+    readonly code: string;
+    /** The function it is about. Absent where a graphics driver refused both together and does not say which. */
+    readonly part?: 'fragment' | 'vertex';
+    readonly line: number;
+    readonly column: number;
+    readonly length: number;
+    readonly text: string;
+    /** What to write instead; empty when the text says it. */
+    readonly fix: string;
+}
+export interface ShaderReport2D {
+    readonly name: string;
+    readonly state: 'ready' | 'failed';
+    readonly messages: readonly ShaderMessage2D[];
+}
+/**
+ * Texts a build tool translated ahead with `compileShader2D`. It belongs to one source and its declarations; with
+ * another source it is left aside and the source is translated when the game runs.
+ */
+export interface CompiledShader2D {
+    readonly format: 'egret.shader2d/1';
+    readonly key: string;
+    /** Vectors of four floats in a row of parameters, and where each parameter stands. */
+    readonly rowVectors: number;
+    readonly places: readonly (readonly [name: string, type: string, offset: number, size: number, columns: number])[];
+    readonly inputs: readonly string[];
+    readonly texts: Readonly<Partial<Record<SharedShaderTarget2D, {
+        readonly fragment: SharedShaderText2D;
+        readonly vertex?: SharedShaderText2D;
+    }>>>;
+}
+export interface Shader2DOptions extends ShaderInput2D {
+    readonly compiled?: CompiledShader2D;
+}
+/** A shader of `createShader2D`. It holds no GPU object: many materials, scopes and games may share one. */
+export interface Shader2D {
+    readonly name: string;
+    readonly uniforms: Readonly<Record<string, ShaderParameter2D>>;
+    /** `compiling` until the source is read; `failed` for a source with a mistake or one a device refused. */
+    readonly state: 'compiling' | 'ready' | 'failed';
+    readonly messages: readonly ShaderMessage2D[];
+    /** Settles, and never rejects, when the source is read. `prepareShaders2D` also waits for a Host. */
+    readonly ready: Promise<ShaderReport2D>;
+    /**
+     * Changes the functions while the game runs. Objects keep the program they have until the new one is read and every
+     * Host that drew with the old one has compiled it; when it fails they keep the old one and the report says why.
+     */
+    replaceSource(source: {
+        readonly fragment?: string;
+        readonly vertex?: string;
+    }): Promise<ShaderReport2D>;
+}
+type Compiler = typeof import('__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts');
+/** What a program is made of, read now or translated ahead. */
+interface Content {
+    readonly key: string;
+    readonly layout: ShaderLayout2D;
+    readonly inputs: ReadonlySet<string>;
+    text(target: SharedShaderTarget2D, part: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
+}
+/** What stays the same when the source changes. */
+export interface ShaderShape2D {
+    readonly name: string;
+    readonly alpha: 'straight' | 'premultiplied';
+    readonly legacy: boolean;
+    readonly reach: number;
+    readonly grid: readonly [number, number];
+    readonly textures: readonly SharedShaderTexture2D[];
+}
+export class Program implements SharedShader2D {
+    #private;
+    readonly drawing: 'direct' | 'offscreen';
+    readonly replaces?: string | undefined;
+    readonly id: string;
+    readonly name: string;
+    readonly alpha: 'straight' | 'premultiplied';
+    readonly appliesTint: boolean;
+    readonly rowVectors: number;
+    readonly usesTime: boolean;
+    readonly usesLocal: boolean;
+    readonly usesScreen: boolean;
+    readonly vertex: boolean;
+    readonly reach: number;
+    readonly grid: readonly [number, number];
+    readonly textures: readonly SharedShaderTexture2D[];
+    failed: boolean;
+    readonly content: Content;
+    constructor(source: ShaderSource, content: Content, drawing: 'direct' | 'offscreen', replaces?: string | undefined);
+    text(target: SharedShaderTarget2D, part?: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
+    prepare(target: SharedShaderTarget2D): Promise<void>;
+    compiled(host: object): void;
+    report(_host: object, finding: SharedShaderFinding2D): void;
+}
+/** The program of a source now, the one before it while it is being replaced, and who has to be told of a failure. */
+export class ShaderSource {
+    #private;
+    readonly shape: ShaderShape2D;
+    private readonly read;
+    state: 'compiling' | 'ready' | 'failed';
+    messages: readonly ShaderMessage2D[];
+    ready: Promise<ShaderReport2D>;
+    constructor(shape: ShaderShape2D, read: (compiler: Compiler, upright: boolean) => ReadShader2D, key: string, compiled?: CompiledShader2D);
+    content(upright: boolean): Content | undefined;
+    program(drawing: 'direct' | 'offscreen', upright: boolean): Program | undefined;
+    drawnBy(host: object): void;
+    /** A driver refused a program: the words of the driver at the line of the author. */
+    refused(program: Program, finding: SharedShaderFinding2D): void;
+    seen(engine: EngineContext): void;
+    replace(key: string, read: (compiler: Compiler, upright: boolean) => ReadShader2D): Promise<ShaderReport2D>;
+}
+export function legacyKey(vertex: string, fragment: string): string;
+/** Runs a check of the shader language and gives its refusal the shape of the engine's errors. */
+export function admitted<T>(run: () => T): T;
+export function refuseInput(field: string, rule: string): never;
+interface ShaderInside {
+    readonly description: ShaderDescription2D;
+    readonly source: ShaderSource;
+}
+export function insideOf(shader: unknown): ShaderInside;
+/**
+ * Makes a shader from `customFragment` and `customVertex` functions. Declarations are checked now and refused with an
+ * EgretError. The source is read a moment later: `ready` and `messages` say what is wrong with it, and objects are
+ * drawn without the shader until it can be used.
+ */
+export function createShader2D(options: Shader2DOptions): Shader2D;
+/**
+ * Translates a shader ahead for `createShader2D({ ..., compiled })`, for build tools. A source with a mistake is
+ * refused with SHADER2D_COMPILE_FAILED.
+ */
+export function compileShader2D(options: ShaderInput2D): Promise<CompiledShader2D>;
+export {};
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts' {
+import { type ShaderLayout2D, type ShaderParameterType2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+export interface ShaderParameterInput2D {
+    readonly type: ShaderParameterType2D;
+    /** The default: a number, a list of numbers, or 0xRRGGBB for `color`. */
+    readonly value: number | readonly number[];
+    /** Hints for editors that show a slider; values outside are still accepted. */
+    readonly min?: number;
+    readonly max?: number;
+    readonly step?: number;
+    readonly label?: string;
+}
+export interface ShaderTextureInput2D {
+    /** What a coordinate outside 0 to 1 reads: the nearest edge (default) or the picture again. */
+    readonly wrap?: 'clamp' | 'repeat';
+    /** `linear` (default) blends neighbouring texels, `nearest` reads one. */
+    readonly filter?: 'linear' | 'nearest';
+    /** `color` (default): a picture, read in the shader's alpha convention. `data`: its bytes as they are, 0 to 1. */
+    readonly kind?: 'color' | 'data';
+}
+export interface ShaderInput2D {
+    /** Shown in reports and editors. */
+    readonly name: string;
+    readonly fragment?: string;
+    readonly vertex?: string;
+    readonly uniforms?: Readonly<Record<string, ShaderParameterInput2D>>;
+    readonly textures?: Readonly<Record<string, ShaderTextureInput2D>>;
+    /**
+     * `straight` (default): colours as they look, with alpha beside them. `premultiplied`: colours already multiplied
+     * by alpha. Pictures are read and the result is returned in the same way.
+     */
+    readonly alpha?: 'straight' | 'premultiplied';
+    /** How far `customVertex` moves a corner at most, in units of the node that has the material. */
+    readonly reach?: number;
+    /** Columns and rows an image or a rectangle is divided into for `customVertex`; one of each without it. */
+    readonly grid?: readonly [columns: number, rows: number];
+}
+export interface ShaderParameter2D {
+    readonly type: ShaderParameterType2D;
+    readonly value: number | readonly number[];
+    readonly min?: number;
+    readonly max?: number;
+    readonly step?: number;
+    readonly label?: string;
+}
+export interface ShaderDescription2D {
+    readonly name: string;
+    readonly fragment?: string;
+    readonly vertex?: string;
+    readonly uniforms: ReadonlyMap<string, ShaderParameter2D>;
+    readonly textures: ReadonlyMap<string, Required<ShaderTextureInput2D>>;
+    readonly alpha: 'straight' | 'premultiplied';
+    readonly reach: number;
+    readonly grid: readonly [columns: number, rows: number];
+}
+/**
+ * A refused input. This module may not import the runtime, so the public entry turns it into an EgretError with the
+ * same `code` and this error as its cause.
+ */
+export class Shader2DInputError extends Error {
+    readonly code: 'SHADER2D_INPUT_INVALID' | 'SHADER2D_PARAMETER_INVALID';
+    /** The field, such as `uniforms.progress.value`. */
+    readonly field: string;
+    constructor(code: 'SHADER2D_INPUT_INVALID' | 'SHADER2D_PARAMETER_INVALID', 
+    /** The field, such as `uniforms.progress.value`. */
+    field: string, rule: string);
+}
+/** Checks and copies the input of createShader2D. The sources themselves are read by checkShader2D. */
+export function describeShader2D(input: ShaderInput2D): ShaderDescription2D;
+/** A row with every default, which a material copies before it writes its own values. */
+export function defaultShaderRow2D(shader: ShaderDescription2D, layout: ShaderLayout2D): Float32Array;
+/** Checks a value for a parameter by name and gives its place, for materials and objects that write it later. */
+export function requireShaderParameter2D(shader: ShaderDescription2D, layout: ShaderLayout2D, name: string, value: unknown): NonNullable<ReturnType<ShaderLayout2D['places']['get']>>;
+/** The layout of a description before its source is read: every parameter takes room. */
+export function declaredShaderLayout2D(shader: ShaderDescription2D): ShaderLayout2D;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts' {
+/** What an author declares. `color` is written as 0xRRGGBB and read as a vec3 of the values on screen. */
+export type ShaderParameterType2D = 'float' | 'vec2' | 'vec3' | 'vec4' | 'color';
+/** A value to write. Egret 5 filters also hold `{ x, y, z, w }`. */
+export type ShaderParameterValue2D = number | boolean | ArrayLike<number> | {
+    readonly x: number;
+    readonly y: number;
+    readonly z?: number;
+    readonly w?: number;
+};
+export interface ShaderParameterPlace2D {
+    /** The declared type, or the GLSL type of an Egret 5 uniform. */
+    readonly type: string;
+    /** Index of the first float in a row, or -1 when the shader does not read it. */
+    readonly offset: number;
+    /** Floats in one column, and columns of a matrix. */
+    readonly size: number;
+    readonly columns: number;
+}
+export interface ShaderLayout2D {
+    readonly places: ReadonlyMap<string, ShaderParameterPlace2D>;
+    /** Length of a row in slots of four floats. */
+    readonly slots: number;
+}
+/** The GLSL type an author reads a parameter as. */
+export function shaderParameterGlslType2D(type: string): string;
+/** Packs the parameters that `used` names: larger ones first, each into the first slot with room for it. */
+export function layoutShaderParameters2D(parameters: ReadonlyMap<string, string>, used: ReadonlySet<string>): ShaderLayout2D;
+/** Whether a value fits the type, without making any object. */
+export function acceptsShaderValue2D(type: string, value: unknown): value is ShaderParameterValue2D;
+/**
+ * Writes one accepted value into the row that starts at `row`, counted in floats. It makes no objects and may run for
+ * every object of a frame. A parameter the shader does not read is left out.
+ */
+export function writeShaderParameter2D(place: ShaderParameterPlace2D, value: ShaderParameterValue2D, into: Float32Array, row: number): void;
+/** Whether a declaration stays inside the limit of the language when the shader reads all of it. */
+export function fitsShaderSlots2D(parameters: ReadonlyMap<string, string>): boolean;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts' {
+import type { ShaderDescription2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
+import type { ShaderDiagnostic2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts';
+import type { ShaderLayout2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+import type { PrintedShader2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderPrinter2D.d.ts';
+import type { ShaderModule2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts';
+/** One source as it was read: what its rows hold, what it uses, and its stages, to be printed when asked. */
+export interface ReadShader2D {
+    readonly findings: readonly ShaderDiagnostic2D[];
+    readonly layout: ShaderLayout2D;
+    readonly inputs: ReadonlySet<string>;
+    readonly parameters: ReadonlyMap<string, string>;
+    readonly fragment: ShaderModule2D | undefined;
+    readonly vertex: ShaderModule2D | undefined;
+}
+export type Printer2D = (module: ShaderModule2D, layout: ShaderLayout2D) => PrintedShader2D;
+export const PRINTERS: Readonly<Record<'glsl' | 'wgsl', Printer2D>>;
+export function readShaderSource(shader: ShaderDescription2D): ReadShader2D;
+export function readLegacySource(vertex: string, fragment: string, upright: boolean): ReadShader2D;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts' {
+/** The stage a source belongs to. */
+export type ShaderStage2D = 'fragment' | 'vertex';
+/** The stable codes of the shader language. New codes may be added; a code never changes its meaning. */
+export type ShaderDiagnosticCode2D = 'SOURCE_TOO_LONG' | 'TOO_COMPLEX' | 'CHARACTER' | 'NUMBER' | 'PREPROCESSOR' | 'MACRO' | 'UNEXPECTED' | 'UNSUPPORTED' | 'UNKNOWN_NAME' | 'UNKNOWN_FUNCTION' | 'REDEFINED' | 'TYPE_MISMATCH' | 'INT_FOR_FLOAT' | 'OPERATOR' | 'ARGUMENTS' | 'CONSTRUCTOR' | 'SWIZZLE' | 'INDEX' | 'NOT_ASSIGNABLE' | 'ASSIGN_IN_EXPRESSION' | 'CALL_POSITION' | 'NOT_CONSTANT' | 'NOT_FINITE' | 'MISSING_RETURN' | 'RECURSION' | 'SAMPLER_USE' | 'ARRAY_LENGTH' | 'LOOP_FOREVER' | 'LOOP_LIMIT' | 'LOOP_TOTAL' | 'LOOP_VARIABLE' | 'ENTRY' | 'DECLARE_PARAMETER' | 'STAGE' | 'LEGACY_VERTEX' | 'LEGACY_VARYING' | 'LEGACY_SAMPLER' | 'LEGACY_UNIFORM' | 'DERIVATIVE_BRANCH' | 'MANY_SAMPLES' | 'LOW_PRECISION';
+/** One finding. `line` and `column` count from 1 in the author's source; `length` covers the token it points at. */
+export interface ShaderDiagnostic2D {
+    readonly code: ShaderDiagnosticCode2D;
+    readonly severity: 'error' | 'warning';
+    readonly stage: ShaderStage2D;
+    readonly line: number;
+    readonly column: number;
+    readonly length: number;
+    /** The words the message is filled with, in order. */
+    readonly words: readonly string[];
+    /** A replacement or rule for exactly this case, as a key of the fix table or as source text. */
+    readonly hint?: string;
+}
+/** The codes that do not stop a shader. */
+export const SHADER_WARNINGS_2D: ReadonlySet<ShaderDiagnosticCode2D>;
+/** The limits of the language, one place for the checker, its messages and the documents. */
+export const SHADER_LIMITS_2D: Readonly<{
+    /** Characters in one source. */
+    source: 32768;
+    /** Tokens after macros are expanded. */
+    tokens: 16384;
+    /** Expressions and blocks inside one another. */
+    nesting: 48;
+    /** Operations inside one another in one expression, brackets or not. */
+    depth: 192;
+    /** Functions in one source, including the copies made for each picture passed to a function. */
+    functions: 128;
+    /** Elements of one array. */
+    array: 256;
+    /** Rounds of one loop. A loop whose end is only known while drawing stops there. */
+    loop: 256;
+    /** Loop rounds of one pixel in the worst case, functions included. */
+    rounds: 4096;
+    /** Pictures read by one pixel in the worst case before a warning. */
+    samples: 64;
+    /** Parameter slots of four numbers. */
+    slots: 16;
+    /** Extra pictures. */
+    textures: 4;
+    /** Findings reported for one source. */
+    diagnostics: 32;
+}>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderPrinter2D.d.ts' {
+import type { ShaderLayout2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
+import { type ShaderFunction2D, type ShaderModule2D, type ShaderVariable2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts';
+export interface PrintedShader2D {
+    readonly text: string;
+    /** For each printed line, from 0: the line of the author's source it came from, or 0. */
+    readonly lines: readonly number[];
+    /** Names of the bridge functions the template has to define. */
+    readonly bridge: readonly string[];
+}
+/** What tells one printed language from another. */
+export interface ShaderWords2D {
+    readonly language: 'glsl' | 'wgsl' | 'msl';
+    /** Endings of float, int and uint numbers. */
+    readonly suffix: Readonly<Record<'f' | 'i' | 'u', string>>;
+    /** Built-in functions with another name. */
+    readonly names: Readonly<Record<string, string>>;
+    type(type: string): string;
+    array(type: string, parts: string): string;
+    /** `name = value` as a declaration without its semicolon. */
+    local(name: string, type: string, value: string): string;
+    global(of: ShaderVariable2D, value: string | undefined): string;
+    head(of: ShaderFunction2D, params: readonly (readonly [name: string, of: ShaderVariable2D])[]): string;
+    readonly discard: string;
+    /** How a call receives a variable it writes and how the function reads it; GLSL does both by itself. */
+    readonly reference?: {
+        give(name: string): string;
+        read(name: string): string;
+    };
+}
+/** Prints one stage. */
+export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, words: ShaderWords2D): PrintedShader2D;
+/** The author's line behind a line a driver reports, counting printed lines from 1. */
+export function shaderSourceLine2D(printed: PrintedShader2D, line: number): number;
+/** The element type and length of an array type in the words of a language. */
+export function arrayParts2D(type: string, words: Pick<ShaderWords2D, 'type'>): readonly [element: string, length: number];
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts' {
+import type { ShaderStage2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts';
+/** Base, components and columns of each value type; arrays are written `vec2[4]`. */
+export const SHADER_TYPES_2D: Readonly<Record<string, readonly [base: ShaderBase2D, size: number, columns: number]>>;
+export type ShaderBase2D = 'v' | 'f' | 'i' | 'u' | 'b' | 's';
+/** The scalar or vector type with this base and size. */
+export function vectorType2D(base: ShaderBase2D, size: number): string;
+/** The element type of an array type, or the type itself. */
+export function elementType2D(type: string): string;
+/** The number of elements of an array type, or 0. */
+export function arrayLength2D(type: string): number;
+/** A variable, a function parameter or a global. */
+export interface ShaderVariable2D {
+    /** The printed name, which holds a number no other name has. */
+    readonly name: string;
+    readonly type: string;
+    readonly mode: '' | 'const' | 'in' | 'out' | 'inout';
+    readonly global: boolean;
+    /** Whether the source names it after its declaration. */
+    read: boolean;
+    /** Whether the source assigns it after its declaration. */
+    written: boolean;
+    /** The values a counting loop gives it, so that indexes made from it need no clamp. */
+    range?: readonly [number, number] | undefined;
+    /** For a constant array: its elements. */
+    value?: ShaderExpression2D;
+}
+export type ShaderExpression2D = {
+    readonly type: string;
+    readonly line: number;
+} /** A constant scalar, vector or matrix (by columns). Booleans are 0 and 1. */ & ({
+    readonly kind: 'literal';
+    readonly value: readonly number[];
+} | {
+    readonly kind: 'variable';
+    readonly variable: ShaderVariable2D;
+}
+/** A value the engine provides: a parameter by name or a built-in input. */
+ | {
+    readonly kind: 'input';
+    readonly name: string;
+}
+/** `-`, `!` or `~`. */
+ | {
+    readonly kind: 'unary';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'binary';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+}
+/** Built-in function under its GLSL name; comparisons of vectors keep `lessThan` and its kin. */
+ | {
+    readonly kind: 'builtin';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'call';
+    readonly callee: ShaderFunction2D;
+    readonly args: readonly ShaderExpression2D[];
+}
+/** Conversion of the same size, or a vector, matrix or array from its parts. */
+ | {
+    readonly kind: 'construct';
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'swizzle';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'index';
+    readonly args: readonly ShaderExpression2D[];
+} | {
+    readonly kind: 'choose';
+    readonly args: readonly ShaderExpression2D[];
+}
+/** A picture read at mip level 0: `source`, `screen` or `texture0` and up. */
+ | {
+    readonly kind: 'sample';
+    readonly name: string;
+    readonly args: readonly ShaderExpression2D[];
+});
+export type ShaderStatement2D = {
+    readonly line: number;
+} & ({
+    readonly kind: 'declare';
+    readonly variable: ShaderVariable2D;
+    readonly value: ShaderExpression2D;
+} | {
+    readonly kind: 'assign';
+    readonly target: ShaderExpression2D;
+    readonly value: ShaderExpression2D;
+} | {
+    readonly kind: 'call';
+    readonly value: ShaderExpression2D;
+} | {
+    readonly kind: 'if';
+    readonly condition: ShaderExpression2D;
+    readonly then: readonly ShaderStatement2D[];
+    readonly otherwise: readonly ShaderStatement2D[];
+} | {
+    readonly kind: 'loop';
+    readonly start: readonly ShaderStatement2D[];
+    readonly condition: ShaderExpression2D;
+    readonly step: readonly ShaderStatement2D[];
+    readonly body: readonly ShaderStatement2D[];
+} | {
+    readonly kind: 'return';
+    readonly value?: ShaderExpression2D;
+} | {
+    readonly kind: 'block';
+    readonly body: readonly ShaderStatement2D[];
+} | {
+    readonly kind: 'break' | 'continue' | 'discard';
+});
+export interface ShaderFunction2D {
+    readonly name: string;
+    readonly type: string;
+    readonly params: readonly ShaderVariable2D[];
+    readonly line: number;
+    body: readonly ShaderStatement2D[];
+    /** Whether a call does more than give a value: it writes a parameter or a global, or it discards. */
+    effects: boolean;
+    /** Whether it, or a function it calls, takes a derivative. */
+    derivatives: boolean;
+    /** Loop rounds and picture reads of one call in the worst case. */
+    rounds: number;
+    samples: number;
+    readonly calls: Set<ShaderFunction2D>;
+    readonly globals: Set<ShaderVariable2D>;
+    /** Names of the inputs and pictures it reads itself. */
+    readonly inputs: Set<string>;
+}
+/** One stage, ready to print: functions stand after everything they call. */
+export interface ShaderModule2D {
+    readonly stage: ShaderStage2D;
+    readonly functions: readonly ShaderFunction2D[];
+    readonly globals: readonly ShaderVariable2D[];
+    /** Parameters by name and engine inputs with a leading `$`, such as `$time` or `$source`. */
+    readonly inputs: ReadonlySet<string>;
+    /** Whether the author's fragment function uses its colour, which costs a picture read. */
+    readonly readsColor: boolean;
+    readonly rounds: number;
+    readonly samples: number;
+}
+/** The function names a template calls. */
+export const SHADER_ENTRY_2D: Readonly<{
+    fragment: "s2d_fragment";
+    vertex: "s2d_vertex";
+}>;
+/** The value with every component 0. */
+export function zeroValue2D(type: string, line: number): ShaderExpression2D;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts' {
+import type { AssetLease, ObjectFilter2D, ObjectMaterial2D, Scope, ShaderPort2D, ShaderValue2D, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ImageData2D, SharedShader2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
+import type { Shader2D, ShaderReport2D, ShaderSource } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+/** An extra picture: a lease of a texture, a texture, or pixels. It is read whole, never as a part of an atlas. */
+export type ShaderPicture2D = AssetLease<Texture> | Texture | ImageData2D;
+export interface ShaderMaterialOptions2D {
+    readonly shader: Shader2D;
+    /** Values other than the defaults of the shader. */
+    readonly uniforms?: Readonly<Record<string, ShaderValue2D>>;
+    /** One picture for every texture the shader declares. */
+    readonly textures?: Readonly<Record<string, ShaderPicture2D>>;
+}
+export interface ShaderFilterOptions2D extends ShaderMaterialOptions2D {
+    /** Units of the object, 0 to 256, by which the filtered picture is larger on each side. */
+    readonly padding?: number;
+}
+export interface ShaderMaterial2D extends ObjectMaterial2D {
+    readonly shader: Shader2D;
+    /** Settles when the source is read; see `Shader2D.ready`. */
+    readonly ready: Promise<ShaderReport2D>;
+    /** Changes one of the extra pictures. */
+    setTexture(name: string, picture: ShaderPicture2D): void;
+}
+export interface ShaderFilter2D extends ShaderMaterial2D, ObjectFilter2D {
+}
+/** The part of a port that is the same for materials, filters and Egret 5 filters. */
+export function portOf(source: ShaderSource, kind: 'material' | 'filter'): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'reading' | 'seen' | 'simple' | 'writeValue'>;
+/** Lets `prepareShaders2D` find the programs of a material or a filter. */
+export function registerSource(owner: object, source: ShaderSource, drawings: () => readonly SharedShader2D[]): void;
+/** A shader with values and pictures for `DisplayObject.material`. It ends with the scope. */
+export function createShaderMaterial2D(scope: Scope, options: ShaderMaterialOptions2D): ShaderMaterial2D;
+/** A shader with values and pictures for `DisplayObject.filters`. It ends with the scope. */
+export function createShaderFilter2D(scope: Scope, options: ShaderFilterOptions2D): ShaderFilter2D;
+/** A Host, a game of `createBrowserGame`, or a game of `play`. */
+export type ShaderHost2D = object;
+/**
+ * Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. It settles
+ * when each is compiled or refused, with a report for each in the order given. A Host without custom shaders is
+ * refused with SHADER2D_UNSUPPORTED.
+ */
+export function prepareShaders2D(host: ShaderHost2D, uses: readonly (ObjectMaterial2D | ObjectFilter2D)[]): Promise<readonly ShaderReport2D[]>;
+}
+declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/customFilter.d.ts' {
+import type { ObjectFilter2D } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
+import type { ShaderMessage2D, ShaderReport2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
+/**
+ * A filter written for Egret 5, for `DisplayObject.filters`. The vertex source may be empty; one that moves corners is
+ * refused. A uniform holds a number, `{ x, y }` to `{ x, y, z, w }` or a list; one without a value is 0. Changing a
+ * field of `uniforms`, also with a tween, shows in the next frame.
+ */
+export class CustomFilter implements ObjectFilter2D {
+    #private;
+    readonly uniforms: Record<string, unknown>;
+    constructor(vertexSource: string, fragmentSource: string, uniforms?: Record<string, unknown>);
+    /** Units of the object by which the picture is larger on each side; the filter then runs on a picture of its own. */
+    get padding(): number;
+    set padding(value: number);
+    /** Settles, and never rejects, when the sources are read; the report says what is wrong with them. */
+    get ready(): Promise<ShaderReport2D>;
+    get messages(): readonly ShaderMessage2D[];
+    /** Egret 5 needed this call for its native renderer. Values are read for every frame here, so it only asks for one. */
+    onPropertyChange(): void;
+}
+}
 declare module '__egret_types_egret2d__/packages/engine/dist/animation/index.d.ts' {
 /** Optional owned sequence controls share the Engine clock without loading into the default entry. */
 export { createSequenceController } from '__egret_types_egret2d__/packages/engine/dist/animation/sequenceController.d.ts';
@@ -12503,595 +13108,6 @@ export interface FontContentLoader {
         sourceBytes: number;
     }>;
     dispose(): void;
-}
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d.d.ts' {
-export { compileShader2D, createShader2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
-export { createShaderFilter2D, createShaderMaterial2D, prepareShaders2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts';
-export { CustomFilter } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/customFilter.d.ts';
-export type { CompiledShader2D, Shader2D, Shader2DOptions, ShaderMessage2D, ShaderReport2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
-export type { ShaderFilter2D, ShaderFilterOptions2D, ShaderHost2D, ShaderMaterial2D, ShaderMaterialOptions2D, ShaderPicture2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts';
-export type { ShaderInput2D, ShaderParameter2D, ShaderParameterInput2D, ShaderTextureInput2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
-export type { ShaderParameterType2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
-export type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts' {
-import type { EngineContext } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
-import type { SharedShader2D, SharedShaderFinding2D, SharedShaderTarget2D, SharedShaderText2D, SharedShaderTexture2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
-import type { ShaderDescription2D, ShaderInput2D, ShaderParameter2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
-import type { ShaderLayout2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
-import type { ReadShader2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts';
-/** One thing a shader's source or a driver has to say. Lines and columns count from 1; 0 is unknown. */
-export interface ShaderMessage2D {
-    readonly severity: 'error' | 'warning';
-    /** A code of the shader language, or `DRIVER` for the words of a graphics driver. */
-    readonly code: string;
-    readonly part: 'fragment' | 'vertex';
-    readonly line: number;
-    readonly column: number;
-    readonly length: number;
-    readonly text: string;
-    /** What to write instead; empty when the text says it. */
-    readonly fix: string;
-}
-export interface ShaderReport2D {
-    readonly name: string;
-    readonly state: 'ready' | 'failed';
-    readonly messages: readonly ShaderMessage2D[];
-}
-/**
- * Texts a build tool translated ahead with `compileShader2D`. It belongs to one source and its declarations; with
- * another source it is left aside and the source is translated when the game runs.
- */
-export interface CompiledShader2D {
-    readonly format: 'egret.shader2d/1';
-    readonly key: string;
-    /** Vectors of four floats in a row of parameters, and where each parameter stands. */
-    readonly rowVectors: number;
-    readonly places: readonly (readonly [name: string, type: string, offset: number, size: number, columns: number])[];
-    readonly inputs: readonly string[];
-    readonly texts: Readonly<Partial<Record<SharedShaderTarget2D, {
-        readonly fragment: SharedShaderText2D;
-        readonly vertex?: SharedShaderText2D;
-    }>>>;
-}
-export interface Shader2DOptions extends ShaderInput2D {
-    readonly compiled?: CompiledShader2D;
-}
-/** A shader of `createShader2D`. It holds no GPU object: many materials, scopes and games may share one. */
-export interface Shader2D {
-    readonly name: string;
-    readonly uniforms: Readonly<Record<string, ShaderParameter2D>>;
-    /** `compiling` until the source is read; `failed` for a source with a mistake or one a device refused. */
-    readonly state: 'compiling' | 'ready' | 'failed';
-    readonly messages: readonly ShaderMessage2D[];
-    /** Settles, and never rejects, when the source is read. `prepareShaders2D` also waits for a Host. */
-    readonly ready: Promise<ShaderReport2D>;
-    /**
-     * Changes the functions while the game runs. Objects keep the program they have until the new one is read and every
-     * Host that drew with the old one has compiled it; when it fails they keep the old one and the report says why.
-     */
-    replaceSource(source: {
-        readonly fragment?: string;
-        readonly vertex?: string;
-    }): Promise<ShaderReport2D>;
-}
-type Compiler = typeof import('__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts');
-/** What a program is made of, read now or translated ahead. */
-interface Content {
-    readonly key: string;
-    readonly layout: ShaderLayout2D;
-    readonly inputs: ReadonlySet<string>;
-    text(target: SharedShaderTarget2D, part: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
-}
-/** What stays the same when the source changes. */
-export interface ShaderShape2D {
-    readonly name: string;
-    readonly alpha: 'straight' | 'premultiplied';
-    readonly legacy: boolean;
-    readonly reach: number;
-    readonly grid: readonly [number, number];
-    readonly textures: readonly SharedShaderTexture2D[];
-}
-export class Program implements SharedShader2D {
-    #private;
-    readonly drawing: 'direct' | 'offscreen';
-    readonly replaces?: string | undefined;
-    readonly id: string;
-    readonly name: string;
-    readonly alpha: 'straight' | 'premultiplied';
-    readonly appliesTint: boolean;
-    readonly rowVectors: number;
-    readonly usesTime: boolean;
-    readonly usesLocal: boolean;
-    readonly usesScreen: boolean;
-    readonly vertex: boolean;
-    readonly reach: number;
-    readonly grid: readonly [number, number];
-    readonly textures: readonly SharedShaderTexture2D[];
-    failed: boolean;
-    readonly content: Content;
-    constructor(source: ShaderSource, content: Content, drawing: 'direct' | 'offscreen', replaces?: string | undefined);
-    text(target: SharedShaderTarget2D, part?: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
-    prepare(target: SharedShaderTarget2D): Promise<void>;
-    compiled(host: object): void;
-    report(_host: object, finding: SharedShaderFinding2D): void;
-}
-/** The program of a source now, the one before it while it is being replaced, and who has to be told of a failure. */
-export class ShaderSource {
-    #private;
-    readonly shape: ShaderShape2D;
-    private readonly read;
-    state: 'compiling' | 'ready' | 'failed';
-    messages: readonly ShaderMessage2D[];
-    ready: Promise<ShaderReport2D>;
-    constructor(shape: ShaderShape2D, read: (compiler: Compiler, upright: boolean) => ReadShader2D, key: string, compiled?: CompiledShader2D);
-    content(upright: boolean): Content | undefined;
-    program(drawing: 'direct' | 'offscreen', upright: boolean): Program | undefined;
-    drawnBy(host: object): void;
-    /** A driver refused a program: the words of the driver at the line of the author. */
-    refused(program: Program, finding: SharedShaderFinding2D): void;
-    seen(engine: EngineContext): void;
-    replace(key: string, read: (compiler: Compiler, upright: boolean) => ReadShader2D): Promise<ShaderReport2D>;
-}
-export function legacyKey(vertex: string, fragment: string): string;
-/** Runs a check of the shader language and gives its refusal the shape of the engine's errors. */
-export function admitted<T>(run: () => T): T;
-export function refuseInput(field: string, rule: string): never;
-interface ShaderInside {
-    readonly description: ShaderDescription2D;
-    readonly source: ShaderSource;
-}
-export function insideOf(shader: unknown): ShaderInside;
-/**
- * Makes a shader from `customFragment` and `customVertex` functions. Declarations are checked now and refused with an
- * EgretError. The source is read a moment later: `ready` and `messages` say what is wrong with it, and objects are
- * drawn without the shader until it can be used.
- */
-export function createShader2D(options: Shader2DOptions): Shader2D;
-/**
- * Translates a shader ahead for `createShader2D({ ..., compiled })`, for build tools. A source with a mistake is
- * refused with SHADER2D_COMPILE_FAILED.
- */
-export function compileShader2D(options: ShaderInput2D): Promise<CompiledShader2D>;
-export {};
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts' {
-import { type ShaderLayout2D, type ShaderParameterType2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
-export interface ShaderParameterInput2D {
-    readonly type: ShaderParameterType2D;
-    /** The default: a number, a list of numbers, or 0xRRGGBB for `color`. */
-    readonly value: number | readonly number[];
-    /** Hints for editors that show a slider; values outside are still accepted. */
-    readonly min?: number;
-    readonly max?: number;
-    readonly step?: number;
-    readonly label?: string;
-}
-export interface ShaderTextureInput2D {
-    /** What a coordinate outside 0 to 1 reads: the nearest edge (default) or the picture again. */
-    readonly wrap?: 'clamp' | 'repeat';
-    /** `linear` (default) blends neighbouring texels, `nearest` reads one. */
-    readonly filter?: 'linear' | 'nearest';
-    /** `color` (default): a picture, read in the shader's alpha convention. `data`: its bytes as they are, 0 to 1. */
-    readonly kind?: 'color' | 'data';
-}
-export interface ShaderInput2D {
-    /** Shown in reports and editors. */
-    readonly name: string;
-    readonly fragment?: string;
-    readonly vertex?: string;
-    readonly uniforms?: Readonly<Record<string, ShaderParameterInput2D>>;
-    readonly textures?: Readonly<Record<string, ShaderTextureInput2D>>;
-    /**
-     * `straight` (default): colours as they look, with alpha beside them. `premultiplied`: colours already multiplied
-     * by alpha. Pictures are read and the result is returned in the same way.
-     */
-    readonly alpha?: 'straight' | 'premultiplied';
-    /** How far `customVertex` moves a corner at most, in units of the node that has the material. */
-    readonly reach?: number;
-    /** Columns and rows an image or a rectangle is divided into for `customVertex`; one of each without it. */
-    readonly grid?: readonly [columns: number, rows: number];
-}
-export interface ShaderParameter2D {
-    readonly type: ShaderParameterType2D;
-    readonly value: number | readonly number[];
-    readonly min?: number;
-    readonly max?: number;
-    readonly step?: number;
-    readonly label?: string;
-}
-export interface ShaderDescription2D {
-    readonly name: string;
-    readonly fragment?: string;
-    readonly vertex?: string;
-    readonly uniforms: ReadonlyMap<string, ShaderParameter2D>;
-    readonly textures: ReadonlyMap<string, Required<ShaderTextureInput2D>>;
-    readonly alpha: 'straight' | 'premultiplied';
-    readonly reach: number;
-    readonly grid: readonly [columns: number, rows: number];
-}
-/**
- * A refused input. This module may not import the runtime, so the public entry turns it into an EgretError with the
- * same `code` and this error as its cause.
- */
-export class Shader2DInputError extends Error {
-    readonly code: 'SHADER2D_INPUT_INVALID' | 'SHADER2D_PARAMETER_INVALID';
-    /** The field, such as `uniforms.progress.value`. */
-    readonly field: string;
-    constructor(code: 'SHADER2D_INPUT_INVALID' | 'SHADER2D_PARAMETER_INVALID', 
-    /** The field, such as `uniforms.progress.value`. */
-    field: string, rule: string);
-}
-/** Checks and copies the input of createShader2D. The sources themselves are read by checkShader2D. */
-export function describeShader2D(input: ShaderInput2D): ShaderDescription2D;
-/** A row with every default, which a material copies before it writes its own values. */
-export function defaultShaderRow2D(shader: ShaderDescription2D, layout: ShaderLayout2D): Float32Array;
-/** Checks a value for a parameter by name and gives its place, for materials and objects that write it later. */
-export function requireShaderParameter2D(shader: ShaderDescription2D, layout: ShaderLayout2D, name: string, value: unknown): NonNullable<ReturnType<ShaderLayout2D['places']['get']>>;
-/** The layout of a description before its source is read: every parameter takes room. */
-export function declaredShaderLayout2D(shader: ShaderDescription2D): ShaderLayout2D;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts' {
-/** What an author declares. `color` is written as 0xRRGGBB and read as a vec3 of the values on screen. */
-export type ShaderParameterType2D = 'float' | 'vec2' | 'vec3' | 'vec4' | 'color';
-/** A value to write. Egret 5 filters also hold `{ x, y, z, w }`. */
-export type ShaderParameterValue2D = number | boolean | ArrayLike<number> | {
-    readonly x: number;
-    readonly y: number;
-    readonly z?: number;
-    readonly w?: number;
-};
-export interface ShaderParameterPlace2D {
-    /** The declared type, or the GLSL type of an Egret 5 uniform. */
-    readonly type: string;
-    /** Index of the first float in a row, or -1 when the shader does not read it. */
-    readonly offset: number;
-    /** Floats in one column, and columns of a matrix. */
-    readonly size: number;
-    readonly columns: number;
-}
-export interface ShaderLayout2D {
-    readonly places: ReadonlyMap<string, ShaderParameterPlace2D>;
-    /** Length of a row in slots of four floats. */
-    readonly slots: number;
-}
-/** The GLSL type an author reads a parameter as. */
-export function shaderParameterGlslType2D(type: string): string;
-/** Packs the parameters that `used` names: larger ones first, each into the first slot with room for it. */
-export function layoutShaderParameters2D(parameters: ReadonlyMap<string, string>, used: ReadonlySet<string>): ShaderLayout2D;
-/** Whether a value fits the type, without making any object. */
-export function acceptsShaderValue2D(type: string, value: unknown): value is ShaderParameterValue2D;
-/**
- * Writes one accepted value into the row that starts at `row`, counted in floats. It makes no objects and may run for
- * every object of a frame. A parameter the shader does not read is left out.
- */
-export function writeShaderParameter2D(place: ShaderParameterPlace2D, value: ShaderParameterValue2D, into: Float32Array, row: number): void;
-/** Whether a declaration stays inside the limit of the language when the shader reads all of it. */
-export function fitsShaderSlots2D(parameters: ReadonlyMap<string, string>): boolean;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderCompiler.d.ts' {
-import type { ShaderDescription2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDescription2D.d.ts';
-import type { ShaderDiagnostic2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts';
-import type { ShaderLayout2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
-import type { PrintedShader2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderPrinter2D.d.ts';
-import type { ShaderModule2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts';
-/** One source as it was read: what its rows hold, what it uses, and its stages, to be printed when asked. */
-export interface ReadShader2D {
-    readonly findings: readonly ShaderDiagnostic2D[];
-    readonly layout: ShaderLayout2D;
-    readonly inputs: ReadonlySet<string>;
-    readonly parameters: ReadonlyMap<string, string>;
-    readonly fragment: ShaderModule2D | undefined;
-    readonly vertex: ShaderModule2D | undefined;
-}
-export type Printer2D = (module: ShaderModule2D, layout: ShaderLayout2D) => PrintedShader2D;
-export const PRINTERS: Readonly<Record<'glsl' | 'wgsl', Printer2D>>;
-export function readShaderSource(shader: ShaderDescription2D): ReadShader2D;
-export function readLegacySource(vertex: string, fragment: string, upright: boolean): ReadShader2D;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts' {
-/** The stage a source belongs to. */
-export type ShaderStage2D = 'fragment' | 'vertex';
-/** The stable codes of the shader language. New codes may be added; a code never changes its meaning. */
-export type ShaderDiagnosticCode2D = 'SOURCE_TOO_LONG' | 'TOO_COMPLEX' | 'CHARACTER' | 'NUMBER' | 'PREPROCESSOR' | 'MACRO' | 'UNEXPECTED' | 'UNSUPPORTED' | 'UNKNOWN_NAME' | 'UNKNOWN_FUNCTION' | 'REDEFINED' | 'TYPE_MISMATCH' | 'INT_FOR_FLOAT' | 'OPERATOR' | 'ARGUMENTS' | 'CONSTRUCTOR' | 'SWIZZLE' | 'INDEX' | 'NOT_ASSIGNABLE' | 'ASSIGN_IN_EXPRESSION' | 'CALL_POSITION' | 'NOT_CONSTANT' | 'NOT_FINITE' | 'MISSING_RETURN' | 'RECURSION' | 'SAMPLER_USE' | 'ARRAY_LENGTH' | 'LOOP_FOREVER' | 'LOOP_LIMIT' | 'LOOP_TOTAL' | 'LOOP_VARIABLE' | 'ENTRY' | 'DECLARE_PARAMETER' | 'STAGE' | 'LEGACY_VERTEX' | 'LEGACY_VARYING' | 'LEGACY_SAMPLER' | 'LEGACY_UNIFORM' | 'DERIVATIVE_BRANCH' | 'MANY_SAMPLES' | 'LOW_PRECISION';
-/** One finding. `line` and `column` count from 1 in the author's source; `length` covers the token it points at. */
-export interface ShaderDiagnostic2D {
-    readonly code: ShaderDiagnosticCode2D;
-    readonly severity: 'error' | 'warning';
-    readonly stage: ShaderStage2D;
-    readonly line: number;
-    readonly column: number;
-    readonly length: number;
-    /** The words the message is filled with, in order. */
-    readonly words: readonly string[];
-    /** A replacement or rule for exactly this case, as a key of the fix table or as source text. */
-    readonly hint?: string;
-}
-/** The codes that do not stop a shader. */
-export const SHADER_WARNINGS_2D: ReadonlySet<ShaderDiagnosticCode2D>;
-/** The limits of the language, one place for the checker, its messages and the documents. */
-export const SHADER_LIMITS_2D: Readonly<{
-    /** Characters in one source. */
-    source: 32768;
-    /** Tokens after macros are expanded. */
-    tokens: 16384;
-    /** Expressions and blocks inside one another. */
-    nesting: 48;
-    /** Operations inside one another in one expression, brackets or not. */
-    depth: 192;
-    /** Functions in one source, including the copies made for each picture passed to a function. */
-    functions: 128;
-    /** Elements of one array. */
-    array: 256;
-    /** Rounds of one loop. A loop whose end is only known while drawing stops there. */
-    loop: 256;
-    /** Loop rounds of one pixel in the worst case, functions included. */
-    rounds: 4096;
-    /** Pictures read by one pixel in the worst case before a warning. */
-    samples: 64;
-    /** Parameter slots of four numbers. */
-    slots: 16;
-    /** Extra pictures. */
-    textures: 4;
-    /** Findings reported for one source. */
-    diagnostics: 32;
-}>;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderPrinter2D.d.ts' {
-import type { ShaderLayout2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderParameters2D.d.ts';
-import { type ShaderFunction2D, type ShaderModule2D, type ShaderVariable2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts';
-export interface PrintedShader2D {
-    readonly text: string;
-    /** For each printed line, from 0: the line of the author's source it came from, or 0. */
-    readonly lines: readonly number[];
-    /** Names of the bridge functions the template has to define. */
-    readonly bridge: readonly string[];
-}
-/** What tells one printed language from another. */
-export interface ShaderWords2D {
-    readonly language: 'glsl' | 'wgsl' | 'msl';
-    /** Endings of float, int and uint numbers. */
-    readonly suffix: Readonly<Record<'f' | 'i' | 'u', string>>;
-    /** Built-in functions with another name. */
-    readonly names: Readonly<Record<string, string>>;
-    type(type: string): string;
-    array(type: string, parts: string): string;
-    /** `name = value` as a declaration without its semicolon. */
-    local(name: string, type: string, value: string): string;
-    global(of: ShaderVariable2D, value: string | undefined): string;
-    head(of: ShaderFunction2D, params: readonly (readonly [name: string, of: ShaderVariable2D])[]): string;
-    readonly discard: string;
-    /** How a call receives a variable it writes and how the function reads it; GLSL does both by itself. */
-    readonly reference?: {
-        give(name: string): string;
-        read(name: string): string;
-    };
-}
-/** Prints one stage. */
-export function printShader2D(module: ShaderModule2D, layout: ShaderLayout2D, words: ShaderWords2D): PrintedShader2D;
-/** The author's line behind a line a driver reports, counting printed lines from 1. */
-export function shaderSourceLine2D(printed: PrintedShader2D, line: number): number;
-/** The element type and length of an array type in the words of a language. */
-export function arrayParts2D(type: string, words: Pick<ShaderWords2D, 'type'>): readonly [element: string, length: number];
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderTree2D.d.ts' {
-import type { ShaderStage2D } from '__egret_types_egret2d__/packages/engine/dist/rendering/shader2d/shaderDiagnostics2D.d.ts';
-/** Base, components and columns of each value type; arrays are written `vec2[4]`. */
-export const SHADER_TYPES_2D: Readonly<Record<string, readonly [base: ShaderBase2D, size: number, columns: number]>>;
-export type ShaderBase2D = 'v' | 'f' | 'i' | 'u' | 'b' | 's';
-/** The scalar or vector type with this base and size. */
-export function vectorType2D(base: ShaderBase2D, size: number): string;
-/** The element type of an array type, or the type itself. */
-export function elementType2D(type: string): string;
-/** The number of elements of an array type, or 0. */
-export function arrayLength2D(type: string): number;
-/** A variable, a function parameter or a global. */
-export interface ShaderVariable2D {
-    /** The printed name, which holds a number no other name has. */
-    readonly name: string;
-    readonly type: string;
-    readonly mode: '' | 'const' | 'in' | 'out' | 'inout';
-    readonly global: boolean;
-    /** Whether the source names it after its declaration. */
-    read: boolean;
-    /** Whether the source assigns it after its declaration. */
-    written: boolean;
-    /** The values a counting loop gives it, so that indexes made from it need no clamp. */
-    range?: readonly [number, number] | undefined;
-    /** For a constant array: its elements. */
-    value?: ShaderExpression2D;
-}
-export type ShaderExpression2D = {
-    readonly type: string;
-    readonly line: number;
-} /** A constant scalar, vector or matrix (by columns). Booleans are 0 and 1. */ & ({
-    readonly kind: 'literal';
-    readonly value: readonly number[];
-} | {
-    readonly kind: 'variable';
-    readonly variable: ShaderVariable2D;
-}
-/** A value the engine provides: a parameter by name or a built-in input. */
- | {
-    readonly kind: 'input';
-    readonly name: string;
-}
-/** `-`, `!` or `~`. */
- | {
-    readonly kind: 'unary';
-    readonly name: string;
-    readonly args: readonly ShaderExpression2D[];
-} | {
-    readonly kind: 'binary';
-    readonly name: string;
-    readonly args: readonly ShaderExpression2D[];
-}
-/** Built-in function under its GLSL name; comparisons of vectors keep `lessThan` and its kin. */
- | {
-    readonly kind: 'builtin';
-    readonly name: string;
-    readonly args: readonly ShaderExpression2D[];
-} | {
-    readonly kind: 'call';
-    readonly callee: ShaderFunction2D;
-    readonly args: readonly ShaderExpression2D[];
-}
-/** Conversion of the same size, or a vector, matrix or array from its parts. */
- | {
-    readonly kind: 'construct';
-    readonly args: readonly ShaderExpression2D[];
-} | {
-    readonly kind: 'swizzle';
-    readonly name: string;
-    readonly args: readonly ShaderExpression2D[];
-} | {
-    readonly kind: 'index';
-    readonly args: readonly ShaderExpression2D[];
-} | {
-    readonly kind: 'choose';
-    readonly args: readonly ShaderExpression2D[];
-}
-/** A picture read at mip level 0: `source`, `screen` or `texture0` and up. */
- | {
-    readonly kind: 'sample';
-    readonly name: string;
-    readonly args: readonly ShaderExpression2D[];
-});
-export type ShaderStatement2D = {
-    readonly line: number;
-} & ({
-    readonly kind: 'declare';
-    readonly variable: ShaderVariable2D;
-    readonly value: ShaderExpression2D;
-} | {
-    readonly kind: 'assign';
-    readonly target: ShaderExpression2D;
-    readonly value: ShaderExpression2D;
-} | {
-    readonly kind: 'call';
-    readonly value: ShaderExpression2D;
-} | {
-    readonly kind: 'if';
-    readonly condition: ShaderExpression2D;
-    readonly then: readonly ShaderStatement2D[];
-    readonly otherwise: readonly ShaderStatement2D[];
-} | {
-    readonly kind: 'loop';
-    readonly start: readonly ShaderStatement2D[];
-    readonly condition: ShaderExpression2D;
-    readonly step: readonly ShaderStatement2D[];
-    readonly body: readonly ShaderStatement2D[];
-} | {
-    readonly kind: 'return';
-    readonly value?: ShaderExpression2D;
-} | {
-    readonly kind: 'block';
-    readonly body: readonly ShaderStatement2D[];
-} | {
-    readonly kind: 'break' | 'continue' | 'discard';
-});
-export interface ShaderFunction2D {
-    readonly name: string;
-    readonly type: string;
-    readonly params: readonly ShaderVariable2D[];
-    readonly line: number;
-    body: readonly ShaderStatement2D[];
-    /** Whether a call does more than give a value: it writes a parameter or a global, or it discards. */
-    effects: boolean;
-    /** Whether it, or a function it calls, takes a derivative. */
-    derivatives: boolean;
-    /** Loop rounds and picture reads of one call in the worst case. */
-    rounds: number;
-    samples: number;
-    readonly calls: Set<ShaderFunction2D>;
-    readonly globals: Set<ShaderVariable2D>;
-    /** Names of the inputs and pictures it reads itself. */
-    readonly inputs: Set<string>;
-}
-/** One stage, ready to print: functions stand after everything they call. */
-export interface ShaderModule2D {
-    readonly stage: ShaderStage2D;
-    readonly functions: readonly ShaderFunction2D[];
-    readonly globals: readonly ShaderVariable2D[];
-    /** Parameters by name and engine inputs with a leading `$`, such as `$time` or `$source`. */
-    readonly inputs: ReadonlySet<string>;
-    /** Whether the author's fragment function uses its colour, which costs a picture read. */
-    readonly readsColor: boolean;
-    readonly rounds: number;
-    readonly samples: number;
-}
-/** The function names a template calls. */
-export const SHADER_ENTRY_2D: Readonly<{
-    fragment: "s2d_fragment";
-    vertex: "s2d_vertex";
-}>;
-/** The value with every component 0. */
-export function zeroValue2D(type: string, line: number): ShaderExpression2D;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shaderMaterial2D.d.ts' {
-import type { AssetLease, ObjectFilter2D, ObjectMaterial2D, Scope, ShaderPort2D, ShaderValue2D, Texture } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
-import type { ImageData2D, SharedShader2D } from '__egret_types_egret2d__/packages/contracts/dist/index.d.ts';
-import type { Shader2D, ShaderReport2D, ShaderSource } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
-/** An extra picture: a lease of a texture, a texture, or pixels. It is read whole, never as a part of an atlas. */
-export type ShaderPicture2D = AssetLease<Texture> | Texture | ImageData2D;
-export interface ShaderMaterialOptions2D {
-    readonly shader: Shader2D;
-    /** Values other than the defaults of the shader. */
-    readonly uniforms?: Readonly<Record<string, ShaderValue2D>>;
-    /** One picture for every texture the shader declares. */
-    readonly textures?: Readonly<Record<string, ShaderPicture2D>>;
-}
-export interface ShaderFilterOptions2D extends ShaderMaterialOptions2D {
-    /** Units of the object, 0 to 256, by which the filtered picture is larger on each side. */
-    readonly padding?: number;
-}
-export interface ShaderMaterial2D extends ObjectMaterial2D {
-    readonly shader: Shader2D;
-    /** Settles when the source is read; see `Shader2D.ready`. */
-    readonly ready: Promise<ShaderReport2D>;
-    /** Changes one of the extra pictures. */
-    setTexture(name: string, picture: ShaderPicture2D): void;
-}
-export interface ShaderFilter2D extends ShaderMaterial2D, ObjectFilter2D {
-}
-/** The part of a port that is the same for materials, filters and Egret 5 filters. */
-export function portOf(source: ShaderSource, kind: 'material' | 'filter'): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'reading' | 'seen' | 'simple' | 'writeValue'>;
-/** Lets `prepareShaders2D` find the programs of a material or a filter. */
-export function registerSource(owner: object, source: ShaderSource, drawings: () => readonly SharedShader2D[]): void;
-/** A shader with values and pictures for `DisplayObject.material`. It ends with the scope. */
-export function createShaderMaterial2D(scope: Scope, options: ShaderMaterialOptions2D): ShaderMaterial2D;
-/** A shader with values and pictures for `DisplayObject.filters`. It ends with the scope. */
-export function createShaderFilter2D(scope: Scope, options: ShaderFilterOptions2D): ShaderFilter2D;
-/** A Host, a game of `createBrowserGame`, or a game of `play`. */
-export type ShaderHost2D = object;
-/**
- * Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. It settles
- * when each is compiled or refused, with a report for each in the order given. A Host without custom shaders is
- * refused with SHADER2D_UNSUPPORTED.
- */
-export function prepareShaders2D(host: ShaderHost2D, uses: readonly (ObjectMaterial2D | ObjectFilter2D)[]): Promise<readonly ShaderReport2D[]>;
-}
-declare module '__egret_types_egret2d__/packages/engine/dist/web/shader2d/customFilter.d.ts' {
-import type { ObjectFilter2D } from '__egret_types_egret2d__/packages/runtime/dist/index.d.ts';
-import type { ShaderMessage2D, ShaderReport2D } from '__egret_types_egret2d__/packages/engine/dist/web/shader2d/shader2D.d.ts';
-/**
- * A filter written for Egret 5, for `DisplayObject.filters`. The vertex source may be empty; one that moves corners is
- * refused. A uniform holds a number, `{ x, y }` to `{ x, y, z, w }` or a list; one without a value is 0. Changing a
- * field of `uniforms`, also with a tween, shows in the next frame.
- */
-export class CustomFilter implements ObjectFilter2D {
-    #private;
-    readonly uniforms: Record<string, unknown>;
-    constructor(vertexSource: string, fragmentSource: string, uniforms?: Record<string, unknown>);
-    /** Units of the object by which the picture is larger on each side; the filter then runs on a picture of its own. */
-    get padding(): number;
-    set padding(value: number);
-    /** Settles, and never rejects, when the sources are read; the report says what is wrong with them. */
-    get ready(): Promise<ShaderReport2D>;
-    get messages(): readonly ShaderMessage2D[];
-    /** Egret 5 needed this call for its native renderer. Values are read for every frame here, so it only asks for one. */
-    onPropertyChange(): void;
 }
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/tilemap.d.ts' {
