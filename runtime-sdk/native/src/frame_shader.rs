@@ -138,7 +138,7 @@ impl ShaderFrame {
             let moves = program.flags & VERTEX != 0;
             if program.number == 0 || entry[2] > MAX_ROW || program.flags > 31 || entry[4] > 4 || entry[7] != 0
                 || entry[5..7].iter().any(|cells| if moves { !(1..=MAX_GRID).contains(cells) } else { *cells != 0 })
-                || (local && entry[2] < 2) || (!local && (entry[2] > MAX_ROW - 2 || moves))
+                || (local && entry[2] < 2) || (!local && (entry[2] > MAX_ROW - 2 || moves)) || (moves && program.flags & OFFSCREEN != 0)
                 || frame.programs.iter().any(|other| other.number == program.number) {
                 return Err(Error::Invalid);
             }

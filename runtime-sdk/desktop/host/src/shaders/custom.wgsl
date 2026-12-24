@@ -24,12 +24,7 @@ struct S2DFrame {
     flags: u32,
     // The row of a filter in the window that is bound. A draw has it at its vertices.
     row: u32,
-    // The cells of a filter.
-    columns: u32,
-    rows: u32,
-    pad0: u32,
-    pad1: u32,
-    pad2: u32,
+    pad: u32,
     // What the uv of a filter run over, in units of the stage: left, top, width, height.
     bounds: vec4<f32>,
 };
@@ -310,18 +305,12 @@ struct S2DFilterOut {
     @builtin(position) position: vec4<f32>,
     @location(0) uv: vec2<f32>,
 };
-// Two triangles for each cell of the box of a filter.
+// The box of a filter as two triangles. A filter has no vertex function.
 @vertex
 fn s2d_filter_vertex(@builtin(vertex_index) index: u32) -> S2DFilterOut {
-    let cell = index / 6u;
-    // Its corners in the order 0 1 2, 2 1 3, where bit 0 is to the right and bit 1 down.
-    let turn = index % 6u;
-    var which = turn;
-    if (turn == 3u) { which = 2u; } else if (turn == 4u) { which = 1u; } else if (turn == 5u) { which = 3u; }
-    let corner = vec2<u32>(which & 1u, which >> 1u);
-    let uv = vec2<f32>(vec2<u32>(cell % s2d_frame.columns, cell / s2d_frame.columns) + corner) / vec2<f32>(vec2<u32>(s2d_frame.columns, s2d_frame.rows));
-    s2d_row = s2d_frame.row;
-    return S2DFilterOut(s2d_placed(s2d_frame.bounds.xy + uv * s2d_frame.bounds.zw, uv), uv);
+    let uv = vec2<f32>(f32(index == 1u || index > 3u), f32(index == 2u || index == 3u || index == 5u));
+    let at = (s2d_frame.bounds.xy + uv * s2d_frame.bounds.zw) / s2d_frame.logical;
+    return S2DFilterOut(vec4<f32>(2.0 * at.x - 1.0, 1.0 - 2.0 * at.y, 0.0, 1.0), uv);
 }
 @fragment
 fn s2d_filter_fragment(in: S2DFilterOut) -> @location(0) vec4<f32> {

@@ -145,13 +145,13 @@ struct ExitPlan {
     filters: Vec<FilterPlan>,
 }
 
-/// A custom shader over the plane of a group. It draws `vertices` corners of cells.
+/// A custom shader over the plane of a group.
 struct FilterPlan {
     pipeline: wgpu::RenderPipeline,
     record: u32,
     window: u32,
     textures: [u32; 4],
-    vertices: u32,
+    screen: bool,
 }
 
 enum Step {
@@ -726,14 +726,14 @@ impl Renderer2D {
     }
 
     /// The record of a draw or a filter of a custom shader: `S2DFrame` in custom.wgsl.
-    fn shader_record(&mut self, frame: &ShaderFrame2D, shader: &ShaderUse2D, program: &ShaderProgram2D, linear_filter: bool,
-        logical: [f32; 2], width: u32, height: u32) -> u32 {
+    fn shader_record(&mut self, frame: &ShaderFrame2D, shader: &ShaderUse2D, linear_filter: bool, logical: [f32; 2],
+        width: u32, height: u32) -> u32 {
         let at = self.reserve(DRAW_RECORD) as usize;
         put(&mut self.arena, at, logical);
         put(&mut self.arena, at + 8, [width as f32, height as f32]);
         put(&mut self.arena, at + 16, frame.time);
-        put(&mut self.arena, at + 20, [shader.flags | if linear_filter { POLICY_LINEAR } else { 0 }, shader.row, program.columns, program.rows]);
-        put(&mut self.arena, at + 48, shader.bounds);
+        put(&mut self.arena, at + 20, [shader.flags | if linear_filter { POLICY_LINEAR } else { 0 }, shader.row, 0]);
+        put(&mut self.arena, at + 32, shader.bounds);
         at as u32
     }
 
@@ -788,14 +788,14 @@ impl Renderer2D {
             if depth + 1 >= self.planes.len() {
                 return Err("missing effect scratch plane".into());
             }
-            let pictures = self.shader_pictures(&self.planes[depth].view, &filter.textures, false)?;
+            let pictures = self.shader_pictures(&self.planes[depth].view, &filter.textures, filter.screen)?;
             let mut pass = Self::begin(encoder, &self.planes[depth + 1].view, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT));
             pass.set_pipeline(&filter.pipeline);
             pass.set_bind_group(0, &self.codes_bind, &[]);
             pass.set_bind_group(1, self.arena_bind.as_ref().unwrap(), &[filter.record, 0]);
             pass.set_bind_group(2, &pictures, &[]);
             pass.set_bind_group(3, self.shader_rows_bind.as_ref().unwrap(), &[filter.window]);
-            pass.draw(0..filter.vertices, 0..1);
+            pass.draw(0..6, 0..1);
             drop(pass);
             self.planes.swap(depth, depth + 1);
             self.stats.passes += 1;
@@ -1027,8 +1027,8 @@ impl Renderer2D {
                             let program = programs.get(shader.program as usize).ok_or("invalid shader of an effect")?;
                             // Without its program the group stays as it was before this filter.
                             let Some(pipeline) = self.shaders.pipeline(program.number, FILTER) else { continue };
-                            filters.push(FilterPlan { pipeline, record: self.shader_record(frame, shader, program, true, scene.logical_size, width, height),
-                                window: shader.window * 16, textures: shader.textures, vertices: 6 * program.columns * program.rows });
+                            filters.push(FilterPlan { pipeline, record: self.shader_record(frame, shader, true, scene.logical_size, width, height),
+                                window: shader.window * 16, textures: shader.textures, screen: program.flags & SHADER_SCREEN != 0 });
                         }
                     }
                     steps.push(Step::Exit(ExitPlan {
@@ -1063,7 +1063,7 @@ impl Renderer2D {
                         steps.push(match self.shaders.pipeline(program.number, blend) {
                             Some(pipeline) => Step::Shader { pipeline, clips, window: shader.window * 16, textures: shader.textures,
                                 screen: program.flags & SHADER_SCREEN != 0,
-                                draw: self.shader_record(frame, shader, program, command.policy & POLICY_LINEAR != 0, scene.logical_size, width, height) },
+                                draw: self.shader_record(frame, shader, command.policy & POLICY_LINEAR != 0, scene.logical_size, width, height) },
                             None => Step::Skip,
                         });
                         continue;
@@ -1236,6 +1236,11 @@ impl Renderer2D {
         }
         if depth + 1 >= self.planes.len() && (plan.blur || plan.glow) {
             return Err("missing effect scratch plane".into());
+        }
+        if plan.filters.iter().any(|filter| filter.screen) {
+            // A filter sees what is behind its group.
+            let behind = if depth > 0 { &self.planes[depth - 1].view } else { target };
+            self.copy_screen(behind, encoder)?;
         }
         self.run_filters(&plan.filters, depth, encoder)?;
         if plan.blur {

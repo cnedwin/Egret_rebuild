@@ -384,7 +384,8 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
   if (!Number.isInteger(frameId) || frameId < 0 || frameId > 0xffffffff ||
       [frame.width, frame.height].some(v => !Number.isInteger(v) || v < 1 || v > 16384))
     throw new RangeError('Invalid project frame header');
-  const used = new Set();
+  // A picture that a shader reads as data is a page of its own for an engine and the same one for a player.
+  const used = new Set(), shared = new Set(frame.pages.filter(page => page.encoding === 'data').map(page => page.source));
   const slots = frame.pages.map(page => {
     // Native players upload and sample RGBA pages only. A page of compressed blocks, a KTX2 picture the browser
     // transcoded for its GPU, has no pixels for them: the frame is refused, naming what to change.
@@ -396,7 +397,7 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     // capture's dedicated page is supplied by the native renderer at slot zero.
     if (builtin === 'solid-white' && source.width === 1 && source.height === 1) return 0;
     const slot = pageIds.get(source);
-    if (!Number.isInteger(slot) || slot < 1 || slot > 255 || used.has(slot)) throw new Error('Invalid or missing project page');
+    if (!Number.isInteger(slot) || slot < 1 || slot > 255 || (used.has(slot) && !shared.has(source))) throw new Error('Invalid or missing project page');
     if (!Number.isSafeInteger(source.width) || !Number.isSafeInteger(source.height) ||
         source.width < 1 || source.height < 1) throw new RangeError('Invalid project page size');
     used.add(slot);
