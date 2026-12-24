@@ -213,7 +213,7 @@ A picture, a sound or a value that you changed on purpose gets its reason in the
 "differences": { "ranking": "The button back to the top hides itself again. In the original it stayed." }
 ```
 
-Shaders are compared by themselves too: Egret 5 of the original and the new project draw the same picture with the same numbers, at three moments or more. A shader passes only when the pictures agree at each moment and both sides move. The report names the graphics card; what software drew says nothing of the devices of players. `--engine <egret2d.mjs>` names another build of Egret 7 than the one in `--game`.
+Shaders are compared by themselves too: Egret 5 of the original and the new project draw the same picture with the same numbers, at three moments or more. A shader passes only when the pictures agree at each moment and both sides move. The report names the graphics card; what software drew says nothing of the devices of players. `--engine <egret2d.mjs>` names another build of Egret 7 than the one in `--game`; with it and the project as `--game`, the shaders are compared before anything is exported.
 
 Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. `pixelRatio: 'screen'` in `src/main.ts` keeps them sharp in every window, so leave it there. Give `--view` even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
 

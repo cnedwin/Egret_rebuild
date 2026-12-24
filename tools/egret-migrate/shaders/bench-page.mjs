@@ -79,7 +79,7 @@ export async function drawOldShader({ vertex, fragment, padding, way, picture, w
 }
 
 /** In a page of the new game: `engine` and `module` are addresses, `create` the name of what the file exports. */
-export async function openNewShader({ engine, module, create, padding, picture, width, height, ground }) {
+export async function openNewShader({ engine, module, create, padding, way, picture, width, height, ground }) {
   const [sdk, file] = await Promise.all([import(engine), import(module)]),
     make =
       file[create] ?? Object.values(file).find(one => typeof one === 'function' && /^create\w*Filter$/.test(one.name));
@@ -94,22 +94,29 @@ export async function openNewShader({ engine, module, create, padding, picture, 
     setTimeout(() => reject(new Error('Egret 7 did not start within 20 seconds')), 20000);
   });
   const lease = await game.browser.loadTexture(picture),
-    bitmap = new sdk.Bitmap(lease);
-  [bitmap.x, bitmap.y] = [padding, padding];
-  game.world.addChild(bitmap);
-  window.__shaderBench = { game, bitmap, make, prepare: sdk.prepareShaders2D, filter: undefined };
+    wear = new sdk.Sprite();
+  // As on the old side: one thing alone is drawn straight, and two become one picture first.
+  wear.addChild(new sdk.Bitmap(lease));
+  if (way === 'offscreen') {
+    const clear = new sdk.Bitmap(await game.browser.loadTexture(picture));
+    clear.scaleX = clear.scaleY = 0.0001;
+    wear.addChild(clear);
+  }
+  [wear.x, wear.y] = [padding, padding];
+  game.world.addChild(wear);
+  window.__shaderBench = { game, wear, make, prepare: sdk.prepareShaders2D, filter: undefined };
   return { backend: game.browser.backend };
 }
 
 /** Puts the numbers of a moment on it, or takes the shader away, and waits until that is on the screen. */
 export async function showNewShader(uniforms) {
   const bench = window.__shaderBench,
-    { bitmap, make } = bench;
-  if (uniforms === null) bitmap.filters = [];
+    { wear, make } = bench;
+  if (uniforms === null) wear.filters = [];
   else {
     if (!bench.filter) {
       bench.filter = make(uniforms);
-      bitmap.filters = [bench.filter].flat();
+      wear.filters = [bench.filter];
       // Translated and compiled when it is first used. Until then the object is drawn without it.
       const reports = await Promise.race([
         bench.prepare?.(bench.game.browser, [bench.filter]),

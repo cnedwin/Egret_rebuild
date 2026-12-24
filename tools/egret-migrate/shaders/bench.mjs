@@ -165,11 +165,12 @@ export async function compareShaders({
       padding = Math.ceil(run.padding || 0),
       size = { width: wide + 2 * padding, height: high + 2 * padding },
       { moments } = run,
-      shared = { ...size, padding, ground: GROUND, picture: `data:image/png;base64,${png.toString('base64')}` };
+      way = run.ways.direct ? 'direct' : 'offscreen',
+      shared = { ...size, padding, way, ground: GROUND, picture: `data:image/png;base64,${png.toString('base64')}` };
     const plan = {
       ...{ name, size },
       old: {
-        ...{ ...shared, vertex, fragment, way: run.ways.direct ? 'direct' : 'offscreen' },
+        ...{ ...shared, vertex, fragment },
         moments: moments.map(one => one.uniforms)
       },
       next: {

@@ -586,6 +586,7 @@ test('a review draws every shader of the study with the numbers that the origina
   fs.writeFileSync(path.join(study, 'shaders/sweep.png'), encodePng(picture()));
   const asked = [],
     draw = isStill => async (name, plan) => {
+      assert.equal(plan.next.way, plan.old.way, 'both sides draw it straight, or both over an offscreen picture');
       asked.push([name, plan.name, plan.old.moments.map(one => one.time), plan.size]);
       const places = plan.next.moments.map(one => (isStill && name === 'new' ? 0 : one.time));
       return { plain: encodePng(picture()), frames: places.map(one => encodePng(picture(one))), renderer: CARD };
