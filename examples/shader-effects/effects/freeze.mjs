@@ -24,6 +24,7 @@ vec4 customFragment(vec4 color, vec2 uv) {
   float first = 8.0;
   float second = 8.0;
   vec2 nearest = vec2(0.0);
+  vec2 toward = vec2(0.0);
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
       vec2 step2 = vec2(float(x), float(y));
@@ -34,6 +35,7 @@ vec4 customFragment(vec4 color, vec2 uv) {
         second = first;
         first = far;
         nearest = dots;
+        toward = to;
       } else if (far < second) {
         second = far;
       }
@@ -41,13 +43,13 @@ vec4 customFragment(vec4 color, vec2 uv) {
   }
   float crack = 1.0 - smoothstep(0.01, 0.1, sqrt(second) - sqrt(first));
   // Ice climbs from the feet, crystal by crystal.
-  float front = amount * 1.45 - ((1.0 - uv.y) + 0.3 * nearest.x + 0.12 * sqrt(first));
+  float front = amount * 1.5 - ((1.0 - uv.y) + 0.3 * nearest.x + 0.12 * sqrt(first));
   float cover = smoothstep(0.0, 0.06, front);
   float growing = cover * (1.0 - smoothstep(0.06, 0.2, front)) * step(amount, 0.999);
   float tone = dot(color.rgb, vec3(0.299, 0.587, 0.114));
   vec3 ice = mix(shadow * 0.55, light, smoothstep(0.0, 0.85, pow(tone, 0.8) * 0.95 + 0.42 * (nearest.y - 0.5)));
-  // Every crystal is a facet: one side of it is lit.
-  ice *= 0.72 + 0.5 * smoothstep(-0.6, 0.6, dot(inside - 0.5, vec2(-0.5, -0.8)) + 1.2 * (nearest.x - 0.5));
+  // Every crystal is a facet, lit on the side that faces up and left of its middle.
+  ice *= 0.72 + 0.5 * smoothstep(-0.6, 0.6, dot(toward, vec2(0.5, 0.8)) + 1.2 * (nearest.x - 0.5));
   ice = mix(ice, color.rgb, 0.12);
   // A slow gleam that every crystal throws back at its own moment.
   float gleam = smoothstep(0.78, 1.0, sin(dot(place, vec2(0.45, 0.35)) + 6.28 * nearest.x - time * 1.4));

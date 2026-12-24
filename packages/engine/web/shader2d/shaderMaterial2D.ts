@@ -228,7 +228,7 @@ export function createShaderFilter2D(scope: Scope, options: ShaderFilterOptions2
   return make(scope, options, 'filter');
 }
 
-/** A Host, or a game that has one. */
+/** A Host, a game of `createBrowserGame`, or a game of `play`. */
 export type ShaderHost2D = object;
 /**
  * Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. It settles
@@ -243,7 +243,9 @@ export async function prepareShaders2D(
     typeof (value as Partial<SharedRenderHostAdapter> | undefined)?.prepareShaders2D === 'function'
       ? (value as SharedRenderHostAdapter)
       : undefined;
-  const compiler = find(host) ?? find((host as { readonly host?: unknown } | undefined)?.host);
+  // A game of `play` keeps the browser game with the Host in `browser`.
+  const game = host as { readonly host?: unknown; readonly browser?: { readonly host?: unknown } } | undefined,
+    compiler = find(host) ?? find(game?.host) ?? find(game?.browser?.host);
   if (compiler === undefined)
     throw new EgretError('SHADER2D_UNSUPPORTED', {
       cause: new TypeError('host: a Host with custom shaders, or a game with one, is needed')

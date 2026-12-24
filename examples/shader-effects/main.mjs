@@ -188,9 +188,14 @@ globalThis.__effects = {
   reports,
   problems,
   area: one in SCENES ? SCENES[one].area : null,
+  around: SCENES[one]?.around,
+  corners: SCENES[one]?.corners ?? false,
   moments: one in SCENES ? SCENES[one].moments : [0.5],
-  /** Moves the clock to `time`, draws, and gives the pixels as base64 with the draw calls of the frame. */
-  async draw(time, { on = true, ground } = {}) {
+  /**
+   * Moves the clock to `time`, draws, and gives the pixels as base64 with the draw calls of the frame. `posed` is the
+   * moment that the game's own tweens stand at: with an earlier one only the shader's clock moves on.
+   */
+  async draw(time, { on = true, ground, posed = time } = {}) {
     for (let left; (left = time - game.engine.clock.elapsedSeconds) > 1e-6; )
       game.engine.advanceTime((source += Math.min(left, 0.05)));
     for (const scene of scenes.values()) {
@@ -214,7 +219,7 @@ globalThis.__effects = {
           }
       }
     }
-    pose(time);
+    pose(posed);
     const drawn = game.drawFrame(game.frame) !== undefined;
     const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true });
     copy.drawImage(canvas, 0, 0);

@@ -2231,7 +2231,7 @@
 | `Shader2DOptions` | 接口 |  |
 | `ShaderFilter2D` | 接口 |  |
 | `ShaderFilterOptions2D` | 接口 |  |
-| `ShaderHost2D` | 类型 | A Host, or a game that has one. |
+| `ShaderHost2D` | 类型 | A Host, a game of `createBrowserGame`, or a game of `play`. |
 | `ShaderInput2D` | 接口 |  |
 | `ShaderMaterial2D` | 接口 |  |
 | `ShaderMaterialOptions2D` | 接口 |  |

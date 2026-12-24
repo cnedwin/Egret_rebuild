@@ -56,4 +56,4 @@ float noise(vec2 p) {
 | `x` 可能是负数时的 `pow(x, 2.0)` | `x * x` |
 | `x = y = 1.0` | 分成两行 |
 
-上限：参数 16 格（一个 `float` 和一个 `color` 共用一格），额外贴图 4 张，一个循环 256 次，一个像素合计 4,096 次。噪声、法线、遮罩贴图写 `kind: 'data'`，要重复的写 `wrap: 'repeat'`。额外贴图必须是整张图，不能是图集里的一块。
+上限：参数 16 格（一个 `float` 和一个 `color` 共用一格），额外贴图 4 张，一个循环 256 次，一个像素合计 4,096 次。额外贴图和 `uniforms` 并排声明：`textures: { noise: { kind: 'data', wrap: 'repeat' } }`，用这个名字读：`texture(noise, uv)`。噪声、法线、遮罩贴图写 `kind: 'data'`，要重复的写 `wrap: 'repeat'`。额外贴图必须是整张图，不能是图集里的一块。

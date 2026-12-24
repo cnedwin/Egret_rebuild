@@ -56,4 +56,4 @@ Write differently:
 | `pow(x, 2.0)` where `x` may be negative | `x * x` |
 | `x = y = 1.0` | Two lines |
 
-Limits: 16 vectors of parameters (a `float` and a `color` share one), 4 extra pictures, 256 turns of a loop and 4,096 for a pixel. A picture of noise, normals or masks is `kind: 'data'`; one that repeats is `wrap: 'repeat'`. Extra pictures are whole pictures, never a part of an atlas.
+Limits: 16 vectors of parameters (a `float` and a `color` share one), 4 extra pictures, 256 turns of a loop and 4,096 for a pixel. Extra pictures are declared beside `uniforms`, `textures: { noise: { kind: 'data', wrap: 'repeat' } }`, and read by that name: `texture(noise, uv)`. A picture of noise, normals or masks is `kind: 'data'`; one that repeats is `wrap: 'repeat'`. Extra pictures are whole pictures, never a part of an atlas.

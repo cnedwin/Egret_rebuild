@@ -2231,7 +2231,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Shader2DOptions` | interface |  |
 | `ShaderFilter2D` | interface |  |
 | `ShaderFilterOptions2D` | interface |  |
-| `ShaderHost2D` | type | A Host, or a game that has one. |
+| `ShaderHost2D` | type | A Host, a game of `createBrowserGame`, or a game of `play`. |
 | `ShaderInput2D` | interface |  |
 | `ShaderMaterial2D` | interface |  |
 | `ShaderMaterialOptions2D` | interface |  |

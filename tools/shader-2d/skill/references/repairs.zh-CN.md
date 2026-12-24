@@ -29,9 +29,11 @@
 | 整片发白 | 用 `c + (1.0 - c) * light` 往亮处靠，不要直接相加 |
 | 噪声像沙子 | 格子比像素还小：除以更大的数 |
 | 花纹在关节处断开 | 用 `localPosition` 代替 `uv`，材质设在容器上 |
+| 角色的每个部件各自溶解或结冰 | `uv.y` 在每张图里都从头开始：高度改用 `localPosition.y` 算，或把 `upward` 设为 0 |
+| 读 `screen` 的地方发黑，或是较早的画面 | 一帧里复制屏幕超过 16 次：把读屏的对象挨着画 |
 | 花纹大得离谱 | 设材质的节点缩放过：设到没有缩放的容器上 |
 | 热浪或水面露出矩形的边 | 让偏移在 `uv` 的边缘减到零 |
 | WebGPU 的边缘不一样 | 用 `fwidth(uv)`，不要对算出来的值取 `fwidth` |
 | `check.mjs` 通过，驱动却拒绝 | `shader.messages` 里有一行 `DRIVER`。把那里的长表达式拆开，并把源码报给引擎 |
 
-游戏运行时，`shader.state` 和 `shader.messages` 说明着色器的状态，被拒绝的会向 `onDiagnostic` 报告一次。被拒绝的着色器不会让游戏停下，对象按没有它的样子画。
+游戏运行时，`shader.state` 和 `shader.messages` 说明着色器的状态，被拒绝的会向游戏的 `onWarning`（Engine 是 `onDiagnostic`）报告一次。被拒绝的着色器不会让游戏停下，对象按没有它的样子画。

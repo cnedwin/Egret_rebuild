@@ -163,7 +163,8 @@ const filtered = (use, node) => ({
 
 /**
  * Each scene: `build(kit, cell)` gives `use`, the material or filter, `on(yes)`, and `at(seconds)` for what is tweened.
- * `area` is where the effect may draw; outside it nothing may change. `moments` are the three times verify.mjs draws.
+ * `area` is where the effect may draw; outside it nothing may change. `around` of a filter says how far from the object
+ * it may draw: up, to a side and down. `corners` says that the corners of `area` stay as they were. `moments` are the three times verify.mjs draws.
  */
 export const SCENES = {
   'hit-flash': {
@@ -207,6 +208,7 @@ export const SCENES = {
     area: [18, 0, 284, 240],
     // Charred paint is dark on purpose, so the search for dark edges is done without it.
     bare: { char: 0 },
+    around: { up: 54, side: 14, down: 8 },
     moments: [0.8, 1.35, 2.1],
     async build(kit, cell) {
       await kit.backdrop(cell, 'alley', { v: 0.75, dim: 0.45 });
@@ -282,6 +284,7 @@ export const SCENES = {
   },
   outline: {
     area: [50, 0, 220, 240],
+    around: { up: 14, side: 14, down: 14 },
     moments: [0.4, 0.9, 1.5],
     async build(kit, cell) {
       await kit.backdrop(cell, 'alley', { v: 0.4, dim: 0.6 });
@@ -294,6 +297,7 @@ export const SCENES = {
   },
   'energy-shield': {
     area: [50, 6, 220, 228],
+    corners: true,
     moments: [0.55, 0.8, 1.1],
     async build(kit, cell) {
       await kit.backdrop(cell, 'eave', { u: 0.2, v: 0.5, dim: 0.55 });
@@ -315,6 +319,7 @@ export const SCENES = {
   },
   portal: {
     area: [96, 0, 224, 240],
+    corners: true,
     moments: [0.8, 1.4, 2.2],
     async build(kit, cell) {
       await kit.backdrop(cell, 'workshop', { v: 0.6, zoom: 1.1, dim: 0.45 });
@@ -446,6 +451,7 @@ export const SCENES = {
   },
   'heat-haze': {
     area: [30, 6, 260, 190],
+    corners: true,
     moments: [0.5, 1.1, 1.8],
     async build(kit, cell) {
       await kit.backdrop(cell, 'furnace', { u: 0.5, v: 0.5, zoom: 1.05 });

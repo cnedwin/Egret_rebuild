@@ -3,10 +3,10 @@
 What costs, from most to least:
 
 1. **Pixels times reads.** An effect over the whole screen with ten reads costs a hundred times one on a figure. Draw it only where it shows, and count the reads: a loop of twelve with three reads is thirty-six.
-2. **Passes.** A filter draws the object into a picture of its own first. A frame holds 32 groups of filters, glows and masks together. Put one filter on a container instead of one on each child.
-3. **Copies of the screen.** The first shader in a frame that reads `screen` copies what is drawn so far; later ones copy what was added. Draw such objects next to each other: they share a copy.
+2. **Passes.** A filter draws the object into a picture of its own first. A frame holds 32 groups of filters, glows and masks together, and 8 in the native players. Put one filter on a container instead of one on each child.
+3. **Copies of the screen.** The first shader in a frame that reads `screen` copies what is drawn so far; later ones copy what was added. Draw such objects next to each other: they share a copy. After 16 copies in a frame the rest read the last one, which may be black where nothing was drawn yet.
 4. **Draw calls.** Neighbours with one material and one page of an atlas are one draw call, up to the number `check.mjs` prints. Another material, another page or another blend mode between them starts a new one.
-5. **Parameters.** `setShaderParameter` costs little. A shader with four vectors fits a quarter as many objects into a draw call as one with a single vector.
+5. **Parameters.** `setShaderParameter` costs little. A shader with four vectors fits a quarter as many objects into a draw call as one with a single vector. `localPosition` or a vertex function takes two more for each object.
 
 Ways to save:
 

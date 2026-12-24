@@ -22,7 +22,7 @@ description: 适用于白鹭 2D 游戏里图片、文字和界面的效果：受
 | 渐渐褪去的闪白、流光、溶解、冰冻、护盾、传送门、法线光照、UI 扫光 | 着色器，当**材质** |
 | 画在角色外面的：火苗、会流动的描边 | 着色器，当**滤镜** |
 | 会折射、有倒影的水，热浪 | 读取 `screen` 的材质，数量要少 |
-| 风里的草、旗、挂灯 | **顶点**函数 |
+| 风里的草、树、挂灯 | **顶点**函数 |
 
 不要用大图序列、给每种状态各存一份图、或每帧改写像素来做这些效果。
 
@@ -72,7 +72,7 @@ node <tool>/check.mjs src/shaders/flash.ts --preview out/shaders --sweep amount 
 
 它画出 `flash-webgl2.png`：最左是不带着色器的样子，后面是三个时刻。**一定要打开图看。** 命令只会量，看不出难看。
 
-- `--sweep amount` 让一个参数从 `min` 走到 `max`。带进度的效果必须用它。
+- `--sweep amount` 让一个参数从 `min` 往上走：三分之一、三分之二、`max`。带进度的效果必须用它。
 - `--set tone=0xff8800 --set width=4` 设其他参数。`--at 0.2,0.8,2` 选时刻。
 - 滤镜用 `--as filter --padding 48`。画面全由自己画的着色器用 `--picture white`。
 - `--texture normals=assets/hero-normal.png` 给额外贴图，不给就用柔和的噪声。
@@ -95,7 +95,11 @@ const material = createShaderMaterial2D(scope, { shader: flash });
 await prepareShaders2D(game, [material]);       // 加载时做；Host 不支持自定义着色器时会拒绝
 enemies.material = material;                    // 大家共用一个材质
 enemy.setShaderParameter('amount', 1);          // 只改其中一个
+boss.filters = [createShaderFilter2D(scope, { shader: burning, padding: 56 })];
+gate.material = createShaderMaterial2D(scope, { shader: portal, textures: { beyond: await game.loadTexture(url) } });
 ```
+
+`game` 是 `createBrowserGame` 或 `play` 得到的游戏，`scope` 就是 `game.scope`；用 `play` 时写 `game.browser.loadTexture`。滤镜要开 `effects: true`，`play` 已经开好。着色器写错时，游戏的 `onWarning` 会收到一次。
 
 到真实游戏里试这个效果出现的那一刻：第一次、第二次、重开以后。用完把材质设回 `null`。
 
