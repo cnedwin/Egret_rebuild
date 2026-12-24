@@ -114,8 +114,9 @@ impl Description {
     }
 
     /// What a driver says of a stage, with the line in the text of the author's function where it is one of that.
-    fn failure(&self, stage: &'static str, part: &'static str, first: usize, log: &str) -> Failure {
-        let count = match part { "vertex" => self.vertex.as_deref().unwrap_or("").lines().count(), _ => self.fragment.lines().count() };
+    /// `part` is None where a driver refuses both stages together, and then there is no line either.
+    fn failure(&self, stage: &'static str, part: Option<&'static str>, first: usize, log: &str) -> Failure {
+        let count = match part { None => 0, Some("vertex") => self.vertex.as_deref().unwrap_or("").lines().count(), _ => self.fragment.lines().count() };
         let line = log_line(log).and_then(|line| line.checked_sub(first)).filter(|line| *line < count).map(|line| line + 1);
         let mut log = log.trim_matches(|c: char| c == '\0' || c.is_whitespace()).to_string();
         if let Some((end, _)) = log.char_indices().nth(MAX_LOG) { log.truncate(end); }
@@ -136,7 +137,7 @@ fn log_line(log: &str) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Failure {
     pub stage: &'static str,
-    pub part: &'static str,
+    pub part: Option<&'static str>,
     pub line: Option<usize>,
     pub log: String,
 }
@@ -158,7 +159,7 @@ impl Program {
     }
     pub fn succeeded(&self) { *self.state.lock().unwrap() = State::Ready; }
     pub fn failed(&self, failure: Failure) { *self.state.lock().unwrap() = State::Failed(failure); }
-    pub fn refused(&self, stage: &'static str, part: &'static str, first: usize, log: &str) {
+    pub fn refused(&self, stage: &'static str, part: Option<&'static str>, first: usize, log: &str) {
         self.failed(self.description.failure(stage, part, first, log));
     }
 }
@@ -194,9 +195,10 @@ impl EgretShaders {
     fn log(&self, number: u32) -> String {
         let failure = self.get(number).and_then(|program| match &*program.state.lock().unwrap() {
             State::Failed(failure) => Some(failure.clone()), _ => None,
-        }).unwrap_or(Failure { stage: "device", part: "fragment", line: None, log: "no such shader".into() });
+        }).unwrap_or(Failure { stage: "device", part: None, line: None, log: "no such shader".into() });
         let line = failure.line.map_or(String::new(), |line| format!(",\"line\":{line}"));
-        format!("{{\"stage\":\"{}\",\"part\":\"{}\"{line},\"log\":{}}}", failure.stage, failure.part, json::quote(&failure.log))
+        let part = failure.part.map_or(String::new(), |part| format!(",\"part\":\"{part}\""));
+        format!("{{\"stage\":\"{}\"{part}{line},\"log\":{}}}", failure.stage, json::quote(&failure.log))
     }
 }
 
@@ -285,12 +287,13 @@ mod tests {
         assert_eq!(fragment.0.lines().nth(fragment.1 - 1), Some("a"));
         assert_eq!(vertex.0.lines().nth(vertex.1 - 1), Some("v"));
         let at = |line: usize| format!("ERROR: 0:{line}: 'x' : undeclared identifier\n\0");
-        let said = |part, first, line| one.failure("compile", part, first, &at(line)).line;
+        let said = |part, first, line| one.failure("compile", Some(part), first, &at(line)).line;
         assert_eq!(said("fragment", fragment.1, fragment.1 + 1), Some(2));
         assert_eq!(said("vertex", vertex.1, vertex.1 + 1), Some(2));
         assert_eq!((said("fragment", fragment.1, fragment.1 + 3), said("fragment", fragment.1, 1)), (None, None));
         assert_eq!([log_line("0:7(3): error"), log_line("0:19: L0001: x"), log_line("ERROR: 10:7 x"), log_line("no line")], [Some(7), Some(19), None, None]);
-        assert!(!one.failure("link", "fragment", 1, "bad\0").log.contains('\0'));
+        let joined = one.failure("link", None, 1, "ERROR: 0:1: bad\0");
+        assert_eq!((joined.part, joined.line, joined.log.as_str()), (None, None, "ERROR: 0:1: bad"));
         assert!(Description::parse(&described("a", ",\"vertex\":\"v\"")).is_err());
         assert!(Description::parse("{\"drawing\":\"direct\",\"alpha\":\"other\",\"fragment\":\"\"}").is_err());
     }
@@ -324,7 +327,7 @@ mod tests {
             assert!(program.is_wanted());
             program.succeeded();
             assert_eq!([egret_shaders_state(shaders, 7, 0), egret_shaders_pending(shaders) as u32], [1, 0]);
-            program.refused("compile", "fragment", 1, "ERROR: 0:1: \"no\"");
+            program.refused("compile", Some("fragment"), 1, "ERROR: 0:1: \"no\"");
             assert!(!program.is_wanted());
             let mut log = [0u8; 256];
             let length = egret_shaders_log(shaders, 7, log.as_mut_ptr(), log.len());

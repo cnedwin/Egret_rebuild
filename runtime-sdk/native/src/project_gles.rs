@@ -261,7 +261,7 @@ impl ProjectPipeline {
         self.world.as_mut()?.prewarm_programs(catalog)
     }
     /// Builds some of the custom 2D shaders that the scripts of the game asked for, and gives how many are left.
-    pub(crate) unsafe fn build_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>)->usize{self.shaders.build(list)}
+    pub(crate) unsafe fn build_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>)->usize{self.shaders.build(list,self.resolve_vao)}
     pub(crate) unsafe fn adopt_shaders(&mut self,list:std::sync::Arc<crate::project_shader_store::EgretShaders>){self.shaders.adopt(list)}
     pub(crate) fn world_program_count(&self)->usize{self.world.as_ref().map_or(0,WorldPipeline::program_count)}
     pub(crate) fn accepted_world_size(&self) -> [u32;2] { self.accepted_world_size }

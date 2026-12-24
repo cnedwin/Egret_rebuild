@@ -61,7 +61,7 @@ impl Target {
         Some(t)
     }
 
-    unsafe fn destroy(&self) {
+    pub(super) unsafe fn destroy(&self) {
         glDeleteFramebuffers(1, &self.framebuffer);
         glDeleteTextures(1, &self.texture);
     }

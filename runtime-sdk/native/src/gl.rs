@@ -89,6 +89,7 @@ pub const CCW: u32 = 0x0901;
 extern "C" {
     pub fn glGetError() -> u32;
     pub fn glFinish();
+    pub fn glFlush();
     pub fn glGetIntegerv(pname: u32, data: *mut i32);
     pub fn glGetFloatv(pname:u32,data:*mut f32);
     pub fn glGetStringi(name:u32,index:u32)->*const u8;

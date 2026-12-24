@@ -118,7 +118,17 @@ static uint8_t *draw_case(const Case *test, const EgretShaders *shaders, int bui
         // The renderer has the list, as after a context was lost, and nothing built.
         egret_renderer_adopt_shaders(renderer, shaders);
     }
+    glFinish();
+    const double begin = now();
     if (!status) status = egret_renderer_draw(renderer, test->packet, test->length, test->width, test->height);
+    glFinish();
+    if (test->programs && !status) {
+        // What a frame with new shaders costs, next to one that has drawn with them before.
+        const double first = now() - begin, again = now();
+        status = egret_renderer_draw(renderer, test->packet, test->length, test->width, test->height);
+        glFinish();
+        say("%s: %s, first frame %.1f ms, next %.1f ms", test->name, builds ? "programs that were built before" : "a new context", first, now() - again);
+    }
     if (status) say("%s: draw status %d", test->name, status);
     else {
         const size_t row = 4 * (size_t)test->width;
