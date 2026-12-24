@@ -2,7 +2,7 @@
 // What the packet of a native player has room for. A page has no limit of bytes for the shapes of a frame, and a player
 // has one: it gets all their corners in every frame. A frame that is larger is made smaller here in ways that nobody
 // sees: without what is beside the stage, with colours told once for many corners, and with shapes painted into pages.
-import {EgretError} from '@egret/engine';
+// Where all of that is not enough it goes without some of its shapes, as a game that shows nothing cannot be played.
 import {boxOf, outlineOf} from './wing-ground.mjs';
 
 // What a packet takes of a frame: draws, bytes of them, and different stacks of clips that are turned.
@@ -87,22 +87,31 @@ function tight(frame) {
   }
   return {...frame, materials, geometries, commands};
 }
+const isTurned = ({matrix:{a, b, c, d}}) => !(b === 0 && c === 0) && !(a === 0 && d === 0);
+/** Tells the bytes that a draw of a frame takes in the packet, besides the stack of its turned clips. */
+function costsOf({materials, geometries, regions}) {
+  const tints = materials.map(({light, dark}) => light.some(value => value !== 1) || dark.some(value => value !== 0) ? 28 : 0);
+  return ({kind, materialIndex, geometryIndex, regionIndex}) => {
+    const region = regions[regionIndex];
+    return tints[materialIndex] + (kind === 'mesh' ? 52 + cornersOf(geometries[geometryIndex]) : 68) +
+      (region && (region.quarterTurn || region.trimX || region.trimY || region.logicalWidth !== region.packed.width ||
+        region.logicalHeight !== region.packed.height) ? 20 : 0);
+  };
+}
 /** What the packet needs for a frame: draws, bytes, and stacks of clips that are turned. */
-export function sizeOf({commands, materials, geometries, regions}) {
-  const stacks = new Set(), tints = materials.map(({light, dark}) => light.some(value => value !== 1) || dark.some(value => value !== 0) ? 28 : 0);
+export function sizeOf(frame) {
+  const stacks = new Set(), costOf = costsOf(frame);
   let draws = 0, bytes = 32;
-  for (const {kind, reason, materialIndex, geometryIndex, regionIndex, clips} of commands) {
+  for (const command of frame.commands) {
+    const {kind, reason, clips} = command;
     if (kind === 'barrier') {
       if (reason === 'effect-enter') bytes += 188;
       continue;
     }
-    const region = regions[regionIndex];
     draws++;
-    bytes += tints[materialIndex] + (kind === 'mesh' ? 52 + cornersOf(geometries[geometryIndex]) : 68);
-    if (region && (region.quarterTurn || region.trimX || region.trimY || region.logicalWidth !== region.packed.width ||
-        region.logicalHeight !== region.packed.height)) bytes += 20;
+    bytes += costOf(command);
     if (clips.length === 0) continue;
-    const turned = clips.filter(({matrix:{a, b, c, d}}) => !(b === 0 && c === 0) && !(a === 0 && d === 0)).length;
+    const turned = clips.filter(isTurned).length;
     if (turned === 0) continue;
     if (!stacks.has(clips)) bytes += 4 + 40 * turned;
     stacks.add(clips);
@@ -143,18 +152,52 @@ function cropped(frame) {
 }
 
 /**
- * Makes frames fit in the packet. `bakes` paints shapes into pages, and `hasTints` tells that the player draws tints.
- * Gives nothing for a frame that waits for the next one, which tells what of its shapes stays.
+ * A frame with as many of its draws as there is room for, and how many it goes without: those of the stacks of turned
+ * clips that the fewest draws have, then the smallest on the stage, and then the shapes with most corners, as the fewest
+ * of these make room for all others. The same frame always goes without the same ones.
  */
-export function wingPacket(bakes, hasTints) {
+function lighter(frame) {
+  const left = new Set(), costOf = costsOf(frame), isKept = command => command.kind === 'barrier' || !left.has(command);
+  const kept = () => ({...frame, commands:frame.commands.filter(isKept)}), draws = () => kept().commands.filter(({kind}) => kind !== 'barrier');
+  if (sizeOf(frame).turned > TURNED) {
+    const stacks = new Map();
+    for (const command of draws()) if (command.clips.some(isTurned)) stacks.set(command.clips, [...stacks.get(command.clips) ?? [], command]);
+    for (const [, all] of [...stacks].sort(([, a], [, b]) => b.length - a.length).slice(TURNED)) for (const command of all) left.add(command);
+  }
+  const areas = new Map(draws().map(command => {
+    const {left, top, right, bottom} = boxOf(command.matrix, command.kind === 'mesh' ? outlineOf(frame.geometries[command.geometryIndex]) : command.rect);
+    return [command, (right - left) * (bottom - top)];
+  }));
+  const bySize = (a, b) => areas.get(a) - areas.get(b), over = areas.size - DRAWS;
+  if (over > 0) for (const command of [...areas.keys()].sort(bySize).slice(0, over)) left.add(command);
+  let {bytes} = sizeOf(kept());
+  if (bytes > BYTES) {
+    const all = draws(), shapes = all.filter(({kind}) => kind === 'mesh').sort((a, b) => costOf(b) - costOf(a));
+    // Only pictures that are tinted and cut out of others, thousands of them, are more than a packet without any shape.
+    for (const command of [...shapes, ...all.filter(({kind}) => kind !== 'mesh').sort(bySize)]) {
+      if (bytes <= BYTES) break;
+      left.add(command);
+      bytes -= costOf(command);
+    }
+  }
+  return {frame:kept(), without:left.size};
+}
+
+/**
+ * Makes frames fit in the packet. `bakes` paints shapes into pages, `hasTints` tells that the player draws tints, and
+ * `onLess` is told how many draws a frame goes without, and what all of it would have taken. Gives nothing for a frame
+ * that waits for the next one, which tells what of its shapes stays, and for one that is made with less now, as `leave`
+ * tells. A frame that has nothing to show in its place cannot wait.
+ */
+export function wingPacket(bakes, hasTints, onLess) {
   /** A frame that fits: this one, or this one with its colours told once. */
   function made(frame) {
     if (fits(sizeOf(frame))) return frame;
     const cut = hasTints ? tight(frame) : frame;
     return cut !== frame && fits(sizeOf(cut)) ? cut : undefined;
   }
-  let rest = 0, isWaiting = false;
-  return frame => {
+  let rest = 0, hasWaited = false;
+  return (frame, canWait = true, leave = () => false) => {
     const whole = sizeOf(frame);
     if (!fits(whole)) rest = REST;
     else if (rest === 0 || --rest === 0) {
@@ -162,14 +205,25 @@ export function wingPacket(bakes, hasTints) {
       return frame;
     }
     bakes.look(frame);
-    const seen = cropped(frame), shapes = bakes.shapesOf(seen, cornersOf);
+    const seen = cropped(frame), shapes = bakes.shapesOf(seen, cornersOf, !canWait);
     bakes.refresh(shapes);
     const drawn = bakes.drawn(seen);
     let next = made(drawn);
     if (next === undefined && bakes.paint(shapes, sizeOf(drawn).bytes - ROOMY)) next = made(bakes.drawn(seen));
-    isWaiting = next === undefined && shapes.isNew && !isWaiting;
-    if (next === undefined && !isWaiting) throw new EgretError('FRAME_BUDGET_EXCEEDED', {cause:new RangeError(
-      `A native player takes ${DRAWS} draws of a frame, and ${BYTES} bytes of them. This one has ${whole.draws}, and ${whole.bytes} bytes`)});
-    return next;
+    if (next !== undefined) {
+      hasWaited = false;
+      return next;
+    }
+    // Where the frame after it was too large as well, no other one waits until one fits: a game goes on with less.
+    if (canWait && shapes.isNew && !hasWaited) {
+      hasWaited = true;
+      return undefined;
+    }
+    // What makes draws look finer goes before any draw does.
+    if (leave()) return undefined;
+    // Some of its shapes may be pictures by now, though not enough of them.
+    const shown = bakes.drawn(seen), less = lighter(hasTints ? tight(shown) : shown);
+    onLess?.(less.without, whole);
+    return less.frame;
   };
 }

@@ -30,7 +30,7 @@ const pieces = await game.browser.loadTexture('pieces.png');
 const all = await game.browser.prepareTextures([board, pieces]);
 ```
 
-`prepareTextures(textures, { mipmaps })` 接受纹理或租约。它在两帧之间分小段工作：每帧之后 4 毫秒；游戏已经低于约 45 帧每秒时 2 毫秒；没有画面在画时 12 毫秒。全部到了设备上，结果是 `true`；如果有一张要删掉正在用的内容才放得下，或游戏关闭了，结果是 `false`。要用缩小副本来画的图片，请传 `mipmaps: true`。准备好的图片在被画之前大约保留一分钟。还没轮到就被画的图片不会重复上传，那一帧只送缺的部分。
+`prepareTextures(textures, { mipmaps })` 接受纹理或租约。它在两帧之间分小段工作：每帧之后 4 毫秒；游戏已经低于约 45 帧每秒时 2 毫秒；没有画面在画时 12 毫秒。全部到了设备上，结果是 `true`；如果有一张要删掉正在用的内容才放得下，或游戏关闭了，结果是 `false`。要用缩小副本来画的图片，请传 `mipmaps: true`。准备好的图片在被画之前大约保留一分钟。还没轮到就被画的图片不会重复上传，那一帧只送缺的部分。[自定义着色器](custom-shaders-2d.md)按 `kind: 'data'` 读取的额外贴图是另一张纹理，这个调用不会准备它：由第一个读取它的帧上传。
 
 没有调用它时，加载的图片也会提前送，但只用空余的空间，并且在系统要求释放内存之后的十秒内暂停。
 
@@ -48,7 +48,7 @@ lease.value.write({ x: 32, y: 0, width: 16, height: 16 }, pixels); // 16 * 16 * 
 
 ## 看诊断
 
-`game.browser.host.getTextureStatus()` 里，每个字节只记在一处：
+`game.browser.host.getTextureStatus?.()` 里，每个字节只记在一处：
 
 | 字段 | 说明 |
 | --- | --- |

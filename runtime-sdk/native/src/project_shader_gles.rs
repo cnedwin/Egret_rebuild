@@ -56,8 +56,8 @@ unsafe fn log_of(length: unsafe extern "C" fn(u32, u32, *mut i32), read: unsafe 
 
 impl Built {
     /// Gives both stages to the driver and asks nothing of it, so one that has threads builds them on those.
-    unsafe fn start(source: Arc<Program>) -> Self {
-        let sources = source.description.sources();
+    unsafe fn start(source: Arc<Program>, light_pages: bool) -> Self {
+        let sources = source.description.sources(light_pages);
         let stage = |kind, text: &str| {
             let name = glCreateShader(kind);
             let length = text.len() as i32;
@@ -149,22 +149,18 @@ pub(super) struct Shaders {
     /// Vertices, indices and rows, with the bytes that each has.
     buffers: [u32; 3],
     bytes: [usize; 3],
-    /// For pictures of data: held at the edge or repeated, and either of them nearest or smooth.
-    samplers: [u32; 4],
+    /// The sampler that gives the codes of a page which gives light, or 0 where a page gives its codes.
+    codes: u32,
+    /// For extra pictures: held at the edge or repeated, and either of them nearest or smooth. The first four give codes, for
+    /// data, and the others what the page gives.
+    samplers: [u32; 8],
     screen: [u32; 2],
     screen_size: [u32; 2],
 }
 
-unsafe fn builds_in_parallel() -> bool {
-    let mut count = 0;
-    glGetIntegerv(NUM_EXTENSIONS, &mut count);
-    (0..count.max(0) as u32).any(|i| {
-        let name = glGetStringi(EXTENSIONS, i);
-        !name.is_null() && std::ffi::CStr::from_ptr(name.cast()).to_bytes() == b"GL_KHR_parallel_shader_compile"
-    })
-}
-
 impl Shaders {
+    pub fn new(codes: u32) -> Self { Self { codes, ..Self::default() } }
+
     /// Takes the list of a game in the place of that of another one.
     pub unsafe fn adopt(&mut self, list: Arc<EgretShaders>) {
         if self.list.as_ref().is_some_and(|before| Arc::ptr_eq(before, &list)) { return; }
@@ -183,7 +179,7 @@ impl Shaders {
             if !kept { built.delete(); }
             kept
         });
-        let parallel = *self.parallel.get_or_insert_with(|| builds_in_parallel());
+        let parallel = *self.parallel.get_or_insert_with(|| crate::gles::has_extension(b"GL_KHR_parallel_shader_compile"));
         if let Some(number) = self.programs.iter().find(|(_, built)| built.uniforms.is_some() && !built.has_drawn).map(|(number, _)| *number) {
             self.draw_first(number, quads);
         }
@@ -206,7 +202,7 @@ impl Shaders {
             left += 1;
             if waiting < room {
                 waiting += 1;
-                self.programs.insert(program.number, Built::start(program));
+                self.programs.insert(program.number, Built::start(program, self.codes != 0));
             }
         }
         left
@@ -219,7 +215,7 @@ impl Shaders {
         for program in &frame.programs {
             if self.programs.contains_key(&program.number) { continue; }
             if let Some(source) = list.get(program.number).filter(|source| source.is_wanted()) {
-                self.programs.insert(program.number, Built::start(source));
+                self.programs.insert(program.number, Built::start(source, self.codes != 0));
             }
         }
         for program in &frame.programs {
@@ -287,12 +283,13 @@ impl Shaders {
         if self.vao != 0 { return true; }
         glGenVertexArrays(1, &mut self.vao);
         glGenBuffers(3, self.buffers.as_mut_ptr());
-        glGenSamplers(4, self.samplers.as_mut_ptr());
+        glGenSamplers(8, self.samplers.as_mut_ptr());
         for (i, sampler) in self.samplers.into_iter().enumerate() {
             let (wrap, filter) = (if i & 1 != 0 { REPEAT } else { CLAMP_TO_EDGE }, if i & 2 != 0 { LINEAR_FILTER } else { NEAREST });
             for (key, value) in [(TEXTURE_WRAP_S, wrap), (TEXTURE_WRAP_T, wrap), (TEXTURE_MIN_FILTER, filter), (TEXTURE_MAG_FILTER, filter)] {
                 glSamplerParameteri(sampler, key, value);
             }
+            if self.codes != 0 && i < 4 { glSamplerParameteri(sampler, TEXTURE_SRGB_DECODE, SKIP_DECODE); }
         }
         glBindVertexArray(self.vao);
         glBindBuffer(ARRAY_BUFFER, self.buffers[0]);
@@ -361,7 +358,7 @@ impl Shaders {
         for built in self.programs.values() { built.delete(); }
         glDeleteVertexArrays(1, &self.vao);
         glDeleteBuffers(3, self.buffers.as_ptr());
-        glDeleteSamplers(4, self.samplers.as_ptr());
+        glDeleteSamplers(8, self.samplers.as_ptr());
         glDeleteFramebuffers(1, &self.screen[0]);
         glDeleteTextures(1, &self.screen[1]);
     }
@@ -386,6 +383,8 @@ impl Shaders {
             glActiveTexture(TEXTURE0 + CANVAS);
             glBindTexture(TEXTURE_2D, self.screen[1]);
         }
+        // A filter reads a plane, whose light its program wants.
+        if !description.filters { glBindSampler(0, self.codes); }
         glUseProgram(built.name);
         glUniform2f(uniforms.logical, around.header.size[0], around.header.size[1]);
         glUniform2f(uniforms.physical, around.physical[0] as f32, around.physical[1] as f32);
@@ -395,10 +394,10 @@ impl Shaders {
             let unit = EXTRAS + i as u32;
             glActiveTexture(TEXTURE0 + unit);
             glBindTexture(TEXTURE_2D, around.pages[slot as usize]);
-            if texture.data {
-                glBindSampler(unit, self.samplers[usize::from(texture.repeat) + 2 * usize::from(texture.smooth)]);
-                glUniform1i(uniforms.veiled[i], i32::from(!around.opaque[slot as usize]));
+            if texture.data || self.codes != 0 {
+                glBindSampler(unit, self.samplers[usize::from(texture.repeat) + 2 * usize::from(texture.smooth) + 4 * usize::from(!texture.data)]);
             }
+            if texture.data { glUniform1i(uniforms.veiled[i], i32::from(!around.opaque[slot as usize])); }
         }
         if program.stride != 0 { glBindBufferRange(UNIFORM_BUFFER, 0, self.buffers[2], shader.window as isize * 16, WINDOW_BYTES as isize); }
         glActiveTexture(TEXTURE0);
@@ -413,6 +412,7 @@ impl Shaders {
             glActiveTexture(TEXTURE0 + unit);
             glBindTexture(TEXTURE_2D, 0);
         }
+        glBindSampler(0, 0);
         glActiveTexture(TEXTURE0);
     }
 

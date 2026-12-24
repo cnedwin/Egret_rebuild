@@ -8,7 +8,11 @@ uniform bool s2d_veiled@;
 vec4 s2d_texture@(vec2 uv) {
 #if S2D_DATA@ == 1
     if (!s2d_veiled@) { return texture(s2d_extra@, uv); }
+#elif defined(S2D_LIGHT_PAGES)
+    // The page gives light, and the sampler mixes four texels of it and repeats it.
+    return s2d_given(s2d_mixed(texture(s2d_extra@, uv), false));
 #endif
+#if S2D_DATA@ == 1 || !defined(S2D_LIGHT_PAGES)
     ivec2 size = textureSize(s2d_extra@, 0);
 #if S2D_SMOOTH@ == 1
     vec2 p = uv * vec2(size) - 0.5, weight = fract(p);
@@ -27,7 +31,7 @@ vec4 s2d_texture@(vec2 uv) {
         at = clamp(at, ivec2(0), size - 1);
 #endif
         vec2 part = mix(1.0 - weight, weight, vec2(offset));
-        vec4 texel = texelFetch(s2d_extra@, at, 0);
+        vec4 texel = S2D_TEXEL(s2d_extra@, at, size);
 #if S2D_DATA@ == 1
         if (texel.a > 0.0 && texel.a < 1.0) { texel.rgb = floor(clamp(s2d_coded(s2d_lit(texel.rgb) / texel.a), 0.0, 1.0) * 255.0 + 0.5) / 255.0; }
 #else
@@ -39,5 +43,6 @@ vec4 s2d_texture@(vec2 uv) {
     return total;
 #else
     return s2d_given(s2d_mixed(total, false));
+#endif
 #endif
 }

@@ -35,7 +35,7 @@
 | `FRAME_TRANSFORM_INVALID` | 某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。 |
 | `FRAME_BUDGET_EXCEEDED` | 舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。藏起来的内容也计入：不显示的页要从舞台上取下来。 |
 | `FRAME_IMAGE_BUDGET` | 这一帧取图的图片超出上限：4,096 个不同的区域，或 1 GiB 的不同像素。请把小图合并到图集中，并把不在屏幕上的内容从舞台取下来。 |
-| `FRAME_EFFECT_BUDGET` | 这一帧的效果组超出上限：最多 32 个带渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。 |
+| `FRAME_EFFECT_BUDGET` | 这一帧的效果组超出上限：最多 32 个带 `filters` 或渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。 |
 | `GRAPHICS_FILL_REQUIRED` | 形状需要填充或线条。请在绘制前调用 beginFill 或 lineStyle。 |
 | `GRAPHICS_VALUE_INVALID` | 交给 graphics 的值无效：坐标是有限数字，尺寸不能为负，颜色在 0 到 0xffffff 之间，alpha 是有限数字（会被限制在 0 到 1 之间）。 |
 | `ASSET_PROVIDER_MISSING` | 没有为这种资源类型注册提供者。请在获取之前用 engine.assets.register 注册。 |
@@ -500,14 +500,14 @@
 | 错误码 | 含义 |
 | --- | --- |
 | `FRAME_BUDGET_EXCEEDED` | 舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。藏起来的内容也计入：不显示的页要从舞台上取下来。 |
-| `FRAME_EFFECT_BUDGET` | 这一帧的效果组超出上限：最多 32 个带渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。 |
+| `FRAME_EFFECT_BUDGET` | 这一帧的效果组超出上限：最多 32 个带 `filters` 或渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。 |
 | `FRAME_ID_EXHAUSTED` | 帧的 `id` 计数器用尽了。请新建一个。 |
 | `FRAME_IMAGES_NEAR_LIMIT` | 这是浏览器游戏的告警，不是错误：一帧用到的图片已达上限的五分之四（4,096 个区域、1 GiB）。createAtlasLabel 的标签共用纹理页。 |
 | `FRAME_IMAGE_BUDGET` | 这一帧取图的图片超出上限：4,096 个不同的区域，或 1 GiB 的不同像素。请把小图合并到图集中，并把不在屏幕上的内容从舞台取下来。 |
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | 帧不支持 `profile metadata`。 |
 | `FRAME_REENTRANT` | 在捕获一帧的过程中又请求了一帧。请在帧循环中绘制，不要在捕获的回调里绘制。 |
 | `FRAME_RENDER_FAILED` | Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。 |
-| `FRAME_SHADER_BUDGET` | 这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。 |
+| `FRAME_SHADER_BUDGET` | 这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。如果 cause 说的是屏幕副本，这一帧已经画出：请把读取屏幕的对象挨着放，或者放进同一个滤镜里画。 |
 | `FRAME_STAGE_INVALID` | 帧是从 Engine 的舞台捕获的，而这不是一个舞台。 |
 | `FRAME_TRANSFORM_INVALID` | 某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。 |
 

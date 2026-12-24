@@ -30,7 +30,7 @@ const pieces = await game.browser.loadTexture('pieces.png');
 const all = await game.browser.prepareTextures([board, pieces]);
 ```
 
-`prepareTextures(textures, { mipmaps })` takes textures or their leases. It works between frames in short turns: 4 ms after a frame, 2 ms when the game already runs slower than about 45 frames a second, and 12 ms while nothing is drawn. It resolves to `true` when every picture is on the device, and to `false` when one has no room without letting go of what is in use, or when the game closes. Give `mipmaps: true` for pictures drawn with smaller copies. A prepared picture is kept for about a minute before a frame draws it. A picture drawn before its turn is not sent twice: the frame sends what is missing.
+`prepareTextures(textures, { mipmaps })` takes textures or their leases. It works between frames in short turns: 4 ms after a frame, 2 ms when the game already runs slower than about 45 frames a second, and 12 ms while nothing is drawn. It resolves to `true` when every picture is on the device, and to `false` when one has no room without letting go of what is in use, or when the game closes. Give `mipmaps: true` for pictures drawn with smaller copies. A prepared picture is kept for about a minute before a frame draws it. A picture drawn before its turn is not sent twice: the frame sends what is missing. An extra picture that a [custom shader](custom-shaders-2d.md) reads as `kind: 'data'` is a texture of its own, which this call does not make: the first frame that reads it sends it.
 
 A picture loaded without this call is sent ahead too, but only into spare room, and not for ten seconds after the system asked for memory.
 
@@ -48,7 +48,7 @@ Use one writable texture for what changes often, such as a minimap or a drawing,
 
 ## Read the diagnostics
 
-`game.browser.host.getTextureStatus()` counts each byte in one place:
+`game.browser.host.getTextureStatus?.()` counts each byte in one place:
 
 | Field | What it says |
 | --- | --- |

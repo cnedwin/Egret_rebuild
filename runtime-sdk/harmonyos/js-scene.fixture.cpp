@@ -99,6 +99,7 @@ struct AudioBindings {
 #ifdef EGRET_SCENE_ADDON
 #include "JsScene.h"
 #include "egret_etc2.h"
+#include <hilog/log.h>
 #include "egret_runtime.h"
 
 // What the renderer says of itself. A script asks for it before it opens a game.
@@ -195,6 +196,7 @@ napi_value Command(napi_env caller, napi_callback_info info) {
                 {Number(args[5]), Number(args[6]), Number(args[7]), Number(args[8])}});
         else if (name == "place") result = Value(scene.Place());
         else if (name == "publish") scene.Publish(Pages(result = List()), Flag(args[1]));
+        else if (name == "log") for (const auto& line : systemLog) Add(result ? result : result = List(), Value(line));
         else if (name == "refuse") refused = uint32_t(Number(args[1]));
         else if (name == "hasShaders") result = Value(scene.Shaders() != nullptr);
         else if (name == "gaveWay") result = Value(scene.GaveWay());

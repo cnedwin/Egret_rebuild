@@ -8,7 +8,7 @@ import type { PreparedSharedFrame2D } from '../../rendering/prepareSharedDraws2D
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_SHADER_WINDOW_BYTES_2D } from '../../rendering/sharedShading2D.js';
 import type { SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
-import { sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
+import { screenCopiesError, sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
 import { packSharedWebGL2Uniforms, packSharedWebGL2Vertices } from './sharedWebGL2Arena.js';
 import {
@@ -60,6 +60,8 @@ export interface ShadingHost {
   now(): number;
   /** Asks for the errors of frames that have not asked, so that they are not taken for those of a program. */
   settle(): void;
+  /** A frame needed more copies of the screen than there are: told once. */
+  shortOfCopies(cause: Error): void;
 }
 interface Variant {
   readonly entry: ShaderEntry;
@@ -143,6 +145,8 @@ const isOver = ({ x, y, width, height }: PreparedEffect2D['rect'], w: number, h:
 
 export class SharedWebGL2Shading {
   readonly #host: ShadingHost;
+  /** Draws made without a shader that is fine but waits to be tried, all told. */
+  public heldBack = 0;
   readonly #entries = new Map<string, ShaderEntry>();
   #native: GLNativeSession | undefined;
   #queue: Variant[] = [];
@@ -309,7 +313,10 @@ export class SharedWebGL2Shading {
     }
     // After a loss the sources it may be due to are tried one at a time, to know which it is.
     if (entry.strikes === 0 || entry.finished !== undefined) return true;
-    if (this.#sent.some(({ variant }) => variant !== undefined && variant.jams > 0)) return false;
+    if (this.#sent.some(({ variant }) => variant !== undefined && variant.jams > 0)) {
+      this.heldBack++;
+      return false;
+    }
     const trial = this.#trial;
     if (
       trial === undefined ||
@@ -318,6 +325,7 @@ export class SharedWebGL2Shading {
       trial.used < this.#frame - 1
     )
       this.#trial = entry;
+    if (this.#trial !== entry) this.heldBack++;
     return this.#trial === entry;
   }
   /**
@@ -357,8 +365,10 @@ export class SharedWebGL2Shading {
       const shader = shaders[i]!;
       if (entry.told.has(shader)) return;
       entry.told.add(shader);
-      if (entry.finding === undefined) shader.compiled(this.#host.host);
-      else shader.report(this.#host.host, entry.finding);
+      if (entry.finding !== undefined) shader.report(this.#host.host, entry.finding);
+      // A Host that failed meanwhile compiled nothing.
+      else if ([...entry.variants.values()].some(({ state }) => state === 'ready')) shader.compiled(this.#host.host);
+      else entry.told.delete(shader);
     });
   }
 
@@ -386,12 +396,15 @@ export class SharedWebGL2Shading {
         try {
           await this.#host.whenReady();
         } catch {
+          // Not now: what is wanted then is asked for again when the Host draws after all.
+          for (const variant of this.#queue)
+            if (variant.entry.variants.get(variant.kind) === variant) variant.entry.variants.delete(variant.kind);
           this.#queue = [];
           return;
         }
-        // The Host says so itself just after; a Host that says nothing has ended.
+        // The Host says so itself just after. A context that went again meanwhile is waited for like the first.
         if (this.#native === undefined) await this.#turn(0);
-        if (this.#native === undefined) return;
+        if (this.#native === undefined) continue;
       }
       // What a context was given goes with it, and is given to the next one again.
       if (this.#native !== native) {
@@ -432,17 +445,24 @@ export class SharedWebGL2Shading {
         let sent = this.#sent;
         for (const variant of read) {
           if (sent.length >= most || (sent.length > 0 && this.#host.now() > until) || this.#isTrying()) break;
-          if (
-            variant.entry.shader.usesScreen &&
-            this.#copier === undefined &&
-            !sent.some(one => one.variant === undefined)
-          )
+          // Another way it is drawn was refused just now, and with it the source.
+          if (variant.entry.finding !== undefined) {
+            this.#leave(variant);
+            continue;
+          }
+          const lacksCopier = variant.entry.shader.usesScreen && this.#copier === undefined;
+          if (lacksCopier && this.#copierFinding === undefined && !sent.some(one => one.variant === undefined)) {
             this.#send(native, mark, undefined, sharedWebGL2ResolveVertexSource, SCREEN_COPY_FRAGMENT);
-          let finding: SharedShaderFinding2D | undefined;
+            // One at a time to learn whose an error is: it would not be known with this one beside it.
+            if (alone) break;
+          }
+          // Without the copy of the screen there is nothing for the shader to read.
+          let finding = lacksCopier ? this.#copierFinding : undefined;
           try {
-            const built = customWebGL2Sources(variant.entry.shader, variant.kind, this.#host.settings);
-            if (built !== undefined) this.#send(native, mark, variant, built.vertex, built.fragment, built);
-            else finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
+            const built = finding ?? customWebGL2Sources(variant.entry.shader, variant.kind, this.#host.settings);
+            if (built === undefined)
+              finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
+            else if ('vertex' in built) this.#send(native, mark, variant, built.vertex, built.fragment, built);
           } catch (cause) {
             if (this.#isGone(native)) throw cause;
             finding = failed(cause);
@@ -459,11 +479,13 @@ export class SharedWebGL2Shading {
         }
       } catch (cause) {
         // A context that is gone, or a Host that ended, says nothing of the shaders: they wait for the next one.
-        if (!this.#isGone(native))
+        if (!this.#isGone(native)) {
+          this.#sent = [];
           for (const variant of [...this.#queue]) {
             this.#leave(variant);
             if (variant.entry.finding === undefined) this.#refuse(variant.entry, failed(cause));
           }
+        }
       }
       left = this.#host.now();
     }
@@ -718,6 +740,8 @@ export class SharedWebGL2Shading {
     const gl = native.gl;
     let screen = this.#screens.get(depth);
     if (screen !== undefined && (screen.width !== width || screen.height !== height)) {
+      // An error of the frame so far would be taken for one of the deletion, and the Host could not close safely.
+      native.check();
       this.#releaseScreen(depth, screen);
       screen = undefined;
     }
@@ -878,6 +902,7 @@ export class SharedWebGL2Shading {
   }
   /** The device finished a frame, or gave it up. */
   public finished({ drawn, screens }: RecordShading, whole: boolean): void {
+    if (this.#skipped === 0 && screens.skipped > 0) this.#host.shortOfCopies(screenCopiesError());
     this.#skipped += screens.skipped;
     screens.skipped = 0;
     for (const entry of drawn) {

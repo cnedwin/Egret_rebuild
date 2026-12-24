@@ -7,6 +7,12 @@ import type { Rectangle2D } from '@egret/contracts';
 /** How often a frame brings a copy up to date. Draws past that read the copy as it is. */
 export const SHARED_SCREEN_COPIES_2D = 16;
 
+/** What a Host tells once, when a frame first needed more copies than that. */
+export const screenCopiesError = (): Error =>
+  new Error(
+    `Custom shaders that read the screen needed more than ${SHARED_SCREEN_COPIES_2D} copies of it in one frame, which is the most: those after read an older copy, and what they show may lack something or be black. Put the objects that read the screen one right after another, with nothing else drawn between them, or draw them under one filter.`
+  );
+
 interface Copy {
   readonly width: number;
   readonly height: number;

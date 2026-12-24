@@ -62,6 +62,16 @@ static void close_context(Context *made) {
     eglDestroyContext(made->display, made->context);
 }
 
+/** Whether this context reads the codes of an sRGB texture too. The renderer reads its pages in another way where it does not. */
+static const char *decode_control(void) {
+    GLint count = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    for (GLint i = 0; i < count; i++) {
+        if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, (GLuint)i), "GL_EXT_texture_sRGB_decode")) return "with sRGB decode control";
+    }
+    return "without sRGB decode control";
+}
+
 typedef struct {
     char name[96];
     uint32_t width, height, pages, programs, expected, length;
@@ -237,7 +247,7 @@ JNIEXPORT jint JNICALL Java_org_example_egret_corpus_Corpus_check(JNIEnv *env, j
     Context context = {0};
     if (open_context(&context, 1, 1)) {
         say_ = to_log;
-        say("%s, %s, %s", glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION));
+        say("%s, %s, %s, %s", glGetString(GL_VENDOR), glGetString(GL_RENDERER), glGetString(GL_VERSION), decode_control());
         close_context(&context);
     }
     return egret_check_gles_corpus((*env)->GetDirectBufferAddress(env, corpus), (size_t)(*env)->GetDirectBufferCapacity(env, corpus), to_log);
@@ -255,7 +265,7 @@ int main(int count, char **values) {
     fclose(file);
     Context context = {0};
     if (open_context(&context, 1, 1)) {
-        printf("%s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+        printf("%s, %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION), decode_control());
         close_context(&context);
     }
     return egret_check_gles_corpus(corpus, (size_t)size, to_output) ? 1 : 0;

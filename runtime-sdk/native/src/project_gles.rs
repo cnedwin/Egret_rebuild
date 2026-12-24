@@ -34,12 +34,23 @@ const TINT_AFFINE_ATLAS_DRAW: &[u8]=concat!("#version 300 es\n#define EGRET_SPIN
 const RESOLVE_VERTEX: &[u8] = b"#version 300 es\n\
 void main(){ vec2 p=gl_VertexID==0 ? vec2(-1,-1) : (gl_VertexID==1 ? vec2(3,-1) : vec2(-1,3));\n\
 gl_Position=vec4(p,0,1); }\n\0";
-const RESOLVE: &[u8] = b"#version 300 es\nprecision highp float;\n\
+const RESOLVE: &[u8] = b"#version 300 es\n\
+#ifdef EGRET_LIGHT_PAGES\n\
+#define READ textureLod(working,gl_FragCoord.xy/vec2(textureSize(working,0)),0.0)\n\
+#else\n\
+#define READ texelFetch(working,ivec2(gl_FragCoord.xy),0)\n\
+#endif\n\
+precision highp float;\n\
 uniform highp sampler2D working; uniform bool srgbWindow; out vec4 pixel;\n\
 vec3 encoded(vec3 x){return mix(12.92*x,1.055*pow(x,vec3(1.0/2.4))-0.055,greaterThan(x,vec3(0.0031308)));}\n\
 vec3 decoded(vec3 x){return mix(x/12.92,pow((x+0.055)/1.055,vec3(2.4)),greaterThan(x,vec3(0.04045)));}\n\
-void main(){vec4 p=texelFetch(working,ivec2(gl_FragCoord.xy),0);\n\
-vec3 c=p.a>0.0 ? p.a*encoded(clamp(p.rgb/p.a,0.0,1.0)) : vec3(0);\n\
+void main(){vec4 p=READ;vec3 c=p.rgb;\n\
+#ifdef EGRET_LIGHT_PAGES\n\
+// These are codes. A window is opaque nearly everywhere, and there they are what it shows.\n\
+if(p.a<1.0)c=p.a>0.0 ? p.a*encoded(clamp(decoded(c)/p.a,0.0,1.0)) : vec3(0);\n\
+#else\n\
+c=p.a>0.0 ? p.a*encoded(clamp(c/p.a,0.0,1.0)) : vec3(0);\n\
+#endif\n\
 pixel=vec4(srgbWindow ? decoded(c) : c,p.a);}\n\0";
 
 const CODED_TRANSFER: &[u8] = b"#version 300 es\nprecision highp float;\n\
@@ -49,6 +60,15 @@ vec3 decoded(vec3 x){return mix(x/12.92,pow((x+0.055)/1.055,vec3(2.4)),greaterTh
 void main(){vec4 p=texelFetch(working,ivec2(gl_FragCoord.xy),0);\n\
 vec3 c=toCode ? (p.a>0.0 ? p.a*encoded(clamp(p.rgb/p.a,0.0,1.0)) : vec3(0.0)) : p.rgb;\n\
 pixel=vec4(!toCode && srgbWindow ? decoded(c) : c,p.a);}\n\0";
+
+/// A fragment stage for a context whose pages give light: see `code_sampler` in gles.rs.
+fn for_light_pages(source: &[u8]) -> Vec<u8> {
+    let line = source.iter().position(|byte| *byte == b'\n').map_or(0, |at| at + 1);
+    [&source[..line], b"#define EGRET_LIGHT_PAGES\n", &source[line..]].concat()
+}
+unsafe fn link_reader(vertex: &[u8], fragment: &[u8], light_pages: bool) -> Option<u32> {
+    if light_pages { link_program(vertex, &for_light_pages(fragment)) } else { link_program(vertex, fragment) }
+}
 
 /// One opt-in owner-local display-code attachment. The linear world and
 /// output targets retain their existing lifetime; a mode change retires the
@@ -112,13 +132,13 @@ struct DrawProgram {
 }
 
 impl DrawProgram {
-    unsafe fn create(mapped: bool, affine: bool, tint:bool,coded:bool) -> Option<Self> {
+    unsafe fn create(mapped: bool, affine: bool, tint:bool,coded:bool,light_pages:bool) -> Option<Self> {
         let fragment = match (mapped,affine,tint,coded) {
             (false,false,false,false)=>DRAW,(true,false,false,false)=>ATLAS_DRAW,(false,true,false,false)=>AFFINE_DRAW,(true,true,false,false)=>AFFINE_ATLAS_DRAW,
             (false,false,true,false)=>TINT_DRAW,(true,false,true,false)=>TINT_ATLAS_DRAW,(false,true,true,false)=>TINT_AFFINE_DRAW,(true,true,true,false)=>TINT_AFFINE_ATLAS_DRAW,
             (false,false,false,true)=>CODED_DRAW,(true,false,false,true)=>CODED_ATLAS_DRAW,_=>return None,
         };
-        let name = link_program(if tint{TINT_VERTEX}else{VERTEX},fragment)?;
+        let name = link_reader(if tint{TINT_VERTEX}else{VERTEX},fragment,light_pages)?;
         let affine_uniforms = if affine {
             let Some(uniforms) = AffineUniforms::locate(name) else {glDeleteProgram(name); return None;};
             Some(uniforms)
@@ -155,6 +175,8 @@ pub(crate) struct ProjectPipeline {
     coded_mapped_draw:Option<DrawProgram>,
     coded_output:Option<CodedOutput>,
     srgb_window:bool,
+    /// The sampler that gives the codes of a page which gives light, or 0.
+    codes: u32,
     resolve: u32,
     resolve_vao: u32,
     target: u32,
@@ -169,15 +191,15 @@ pub(crate) struct ProjectPipeline {
 }
 
 impl ProjectPipeline {
-    pub(crate) unsafe fn create() -> Option<Self> {
-        let draw = DrawProgram::create(false,false,false,false)?;
-        let Some(resolve) = link_program(RESOLVE_VERTEX, RESOLVE) else {
+    pub(crate) unsafe fn create(codes: u32) -> Option<Self> {
+        let draw = DrawProgram::create(false,false,false,false,codes!=0)?;
+        let Some(resolve) = link_reader(RESOLVE_VERTEX, RESOLVE, codes!=0) else {
             glDeleteProgram(draw.name);
             return None;
         };
         let mut p = Self {
-            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,resolve,
-            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), shaders: Shaders::default(), post:PostPipeline::default(),
+            draw, mapped_draw: None, affine_draw:None, affine_mapped_draw:None,tint_draws:Default::default(),coded_draw:None,coded_mapped_draw:None,coded_output:None,srgb_window:false,codes,resolve,
+            resolve_vao: 0, target: 0, target_texture: 0, depth: 0, world: None, physical: [0; 2], accepted_world_size: [0; 2], effects: Effects::default(), shaders: Shaders::new(codes), post:PostPipeline::default(),
         };
         glGenVertexArrays(1, &mut p.resolve_vao);
         glUseProgram(resolve);
@@ -329,19 +351,19 @@ impl ProjectPipeline {
         let affine = !header.clip_sets.is_empty() && batches.iter().any(|batch|batch.clip_id!=0);
         let draw = if coded {
             let cached=if header.mapped{&mut self.coded_mapped_draw}else{&mut self.coded_draw};
-            if cached.is_none(){*cached=DrawProgram::create(header.mapped,false,false,true);}
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,false,false,true,self.codes!=0);}
             let Some(draw)=cached.as_ref()else{return false;};
             draw
         }else if header.two_color {
             let cached=&mut self.tint_draws[usize::from(header.mapped)+2*usize::from(affine)];
-            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true,false);}
+            if cached.is_none(){*cached=DrawProgram::create(header.mapped,affine,true,false,self.codes!=0);}
             let Some(draw)=cached.as_ref()else{return false;};draw
         } else if affine || header.mapped {
             let cached = match (header.mapped,affine) {
                 (true,true)=>&mut self.affine_mapped_draw,(false,true)=>&mut self.affine_draw,
                 (true,false)=>&mut self.mapped_draw,(false,false)=>unreachable!(),
             };
-            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false,false); }
+            if cached.is_none() { *cached=DrawProgram::create(header.mapped,affine,false,false,self.codes!=0); }
             let Some(draw)=cached.as_ref() else {return false;};
             draw
         } else { &self.draw };
@@ -495,8 +517,10 @@ impl ProjectPipeline {
         }else{
             glUseProgram(self.resolve);
             glBindVertexArray(self.resolve_vao);
+            glBindSampler(0, self.codes);
             glBindTexture(TEXTURE_2D, self.target_texture);
             glDrawArrays(TRIANGLES, 0, 3);
+            glBindSampler(0, 0);
         }
         if glGetError() != 0 { return false; }
         if let (Some(scene), Some(pipeline)) = (world, self.world.as_mut()) {

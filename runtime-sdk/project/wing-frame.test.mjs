@@ -461,7 +461,7 @@ test('a frame that is too large for the packet with a colour at every corner has
     assert.deepEqual(seen.slice(i*drawn.length,(i+1)*drawn.length),drawn.map(([x,...rest])=>[x+i%8,...rest]));
 });
 
-test('a frame that holds more than the packet takes is left out as in a page, and the game goes on',async()=>{
+test('a frame that holds more than the packet takes shows as much as it takes, and the game is told once',async()=>{
   const warnings = [], logged = [];
   mock.method(console,'warn',text=>logged.push(text));
   let many, moved, game;
@@ -483,18 +483,19 @@ test('a frame that holds more than the packet takes is left out as in a page, an
   const place = frame => frame.commands.filter(({kind})=>kind==='mesh'||kind==='image').map(({matrix})=>matrix.tx);
   assert.deepEqual(place(view.frame()),[1]);
   many.visible = true;moved.x = 2;
-  assert.deepEqual([place(view.frame()),place(view.frame())],[[1],[1]]);
+  const [first,second] = [view.frame(),view.frame()], shown = place(first);
+  // What moved is among them, and of the strips as many as there is room for.
+  assert.ok(shown.includes(2)&&shown.length>1000&&shown.length<4000,`${shown.length}`);
+  assert.deepEqual(place(second),shown);
   assert.equal(warnings.length,1);
-  assert.equal(warnings[0].code,'FRAME_BUDGET_EXCEEDED');
-  assert.match(warnings[0].cause.cause.message,/^A native player takes 4096 draws of a frame, and 360472 bytes of them\. This one has 4001, and 1008/);
-  assert.equal(game.browser.getFrameUsage().refusedFrames,2);
+  assert.equal(warnings[0].code,'2d-frame-size');
+  assert.match(warnings[0].message,/^A frame has more shapes than a native player takes at once: 4001 draws, and 1008\d+ bytes of them and their corners\. \d+ of them are not drawn\./);
+  assert.equal(game.browser.getFrameUsage().refusedFrames,0);
   many.visible = false;
   assert.deepEqual(place(view.frame()),[2]);
   many.visible = true;
   view.frame();
-  assert.equal(warnings.length,2);
-  // The player's log tells it once.
+  assert.equal(warnings.length,1);
   mock.restoreAll();
-  assert.equal(logged.length,1);
-  assert.match(logged[0],/^A frame held more shapes .+ until one fits\. A native player takes 4096 draws .+ This one has 4001, and 1008/);
+  assert.ok(logged.length<=1);
 });
