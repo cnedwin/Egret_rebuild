@@ -356,6 +356,32 @@ const mapOf = (width, height, inside, more = '') =>
   `<map version="1.0" orientation="orthogonal" width="${width}" height="${height}" tilewidth="16" tileheight="16" ${more}>${inside}</map>`;
 const cellsOf = (numbers, name = 'floor') => `<layer name="${name}"><data encoding="csv">${numbers}</data></layer>`;
 
+test('maps: staggered diamonds, which Egret 5 refused, stand where Tiled puts them', () =>
+  play(async (game, artOf) => {
+    // Every second row, or column, is moved by half a cell, and rows of diamonds lie half a cell apart.
+    const places = {
+      'y odd': (column, row) => [column * 32 + (row % 2) * 16, row * 8],
+      'y even': (column, row) => [column * 32 + ((row + 1) % 2) * 16, row * 8],
+      'x odd': (column, row) => [column * 16, row * 16 + (column % 2) * 8],
+      'x even': (column, row) => [column * 16, row * 16 + ((column + 1) % 2) * 8]
+    };
+    for (const [name, place] of Object.entries(places)) {
+      const [axis, index] = name.split(' '),
+        text = `<map version="1.0" orientation="staggered" staggeraxis="${axis}" staggerindex="${index}" width="3" height="4" tilewidth="32" tileheight="16">${sheet(4, 3)}${cellsOf([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}</map>`,
+        { tiles } = await converted(text, artOf, { 'cave.png': [64, 48] }),
+        { placeOf, cellAt, layer } = tilemap(game, { tiles }),
+        drawn = quadsIn(layer('floor').view).map(({ corners: [{ x, y }] }) => [x, y].join());
+      assert.equal(drawn.length, 12);
+      for (let row = 0; row < 4; row++)
+        for (let column = 0; column < 3; column++) {
+          const [x, y] = place(column, row);
+          assert.deepEqual(placeOf(column, row), { x, y }, `${name}: ${column}, ${row}`);
+          assert.deepEqual(cellAt(x + 16, y + 8), { column, row }, `${name}: ${column}, ${row}`);
+          assert.ok(drawn.includes([x, y].join()), `${name}: ${column}, ${row}`);
+        }
+    }
+  }));
+
 test('maps: of a large one only what is near the screen is drawn, wherever the map is moved to', () =>
   play(async (game, artOf) => {
     const [width, height] = [200, 200],
