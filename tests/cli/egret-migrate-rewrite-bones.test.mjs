@@ -16,6 +16,7 @@ import { isPacked, unpack } from '../../tools/egret-migrate/rewrite/bones/dbbin.
 import { readResources } from '../../tools/egret-migrate/rewrite/resources.mjs';
 import { takeSkeletons } from '../../tools/egret-migrate/rewrite/skeletons.mjs';
 import { pack } from '../fixtures/dbbin-writer.mjs';
+import { writeOlder } from '../fixtures/dragonbones2-writer.mjs';
 import { host } from '../helpers/engine.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url)),
@@ -122,14 +123,13 @@ async function bring(files, resources) {
   return { actors, assets, problems, read: file => fs.readFileSync(path.join(dir, 'new', file)) };
 }
 
-/** Plays the measured plays with skeletons that `read` has read, and holds each step to what Egret 5 did. */
-const followPlays = (read, skip = []) =>
+/** Plays the measured plays of some skeletons as `read` has read them, and holds each step to what Egret 5 did. */
+const followPlays = (read, which = Object.keys(measured.skeletons)) =>
   onStage(async ({ layer, game }) => {
     const rigs = {};
-    for (const [name, skeleton] of Object.entries(measured.skeletons))
-      rigs[name] = await rigsOf(convert(read(skeleton)), game);
+    for (const name of which) rigs[name] = await rigsOf(convert(read(measured.skeletons[name])), game);
     for (const [name, { skeleton, armature, steps, events, shown }] of Object.entries(measured.plays)) {
-      if (skip.includes(skeleton)) continue;
+      if (!which.includes(skeleton)) continue;
       const { cast, actor, told } = begin(rigs[skeleton][armature], layer);
       cast.step = -1;
       for (const { dt, count, does = [] } of steps)
@@ -143,7 +143,8 @@ const followPlays = (read, skip = []) =>
           if (told.at(-1)?.[0] !== cast.step)
             for (const [slot, picture] of Object.entries(want.pictures)) assert.equal(actor.shows(slot), picture, name);
           for (const [bone, [x, y, rotation, scaleX = 1, scaleY = 1]] of Object.entries(want.bones)) {
-            const now = actor.bone(bone),
+            // A bone whose children do not grow with it is two now, and the second one has its size.
+            const now = actor.bone(rigs[skeleton][armature].old.sizes?.[bone] ?? bone),
               turn = ((now.rotation - rotation + 540) % 360) - 180,
               far =
                 Math.hypot(now.x - x, now.y - y) +
@@ -161,19 +162,201 @@ test('RB01 clips play, sound, order other clips and repeat step by step as in Eg
   followPlays(skeleton => skeleton));
 
 test('RB05 a binary skeleton shows and tells what the same one in JSON does', async () => {
-  await followPlays(
-    skeleton => {
-      const bytes = pack(skeleton);
-      assert.ok(isPacked(bytes));
-      return unpack(bytes);
-      // Where keys without a length stand between others the two forms differ in Egret 5 as well.
-    },
-    ['odd']
-  );
+  // `odd` has keys without a length among others, on which the two forms differ in Egret 5 as well.
+  const read = skeleton => {
+    const bytes = pack(skeleton);
+    assert.ok(isPacked(bytes));
+    return unpack(bytes);
+  };
+  await followPlays(read, ['cues', 'deep', 'bin', 'young']);
   const bytes = pack(measured.skeletons.cues);
   for (const length of [40, bytes.length >> 1, bytes.length - 40])
     assert.throws(() => unpack(bytes.subarray(0, length)), /cut off/);
   assert.equal(isPacked(Buffer.from('{"armature":[]}')), false);
+});
+
+test('RB09 a skeleton takes all of its sheets, by their names or by what they hold, and nobody else’s', async () => {
+  const { cues } = measured.skeletons,
+    parts = Object.fromEntries(measured.sheet.SubTexture.map(part => [part.name, part])),
+    list = names =>
+      Object.keys(names).map(name => ({ name, type: /\.png$/.test(name) ? 'image' : 'json', url: `bones/${name}` })),
+    /** Two sheets of the one that was measured. Both hold `a`, and the first one gives it. */
+    split = (first, second, more = {}) => {
+      const sheet = (name, picture, SubTexture) => ({
+          ...{ name, imagePath: picture, width: 64, height: 32 },
+          SubTexture
+        }),
+        files = {
+          'cues_ske.json': cues,
+          [`${first}.json`]: sheet('one', `${first}.png`, [parts.body, { ...parts.a, x: 40 }]),
+          [`${first}.png`]: blank(measured.sheet),
+          [`${second}.json`]: sheet('two', `${second}.png`, [parts.a, { ...parts.b, x: 20 }]),
+          [`${second}.png`]: blank(measured.sheet),
+          ...more
+        };
+      return bring(
+        Object.fromEntries(Object.entries(files).map(([name, content]) => [`resource/bones/${name}`, content])),
+        list(files)
+      );
+    },
+    /** Where each picture lies: the number of its page, and how far to the right. */
+    placesIn = text => {
+      let page = -1;
+      const places = {};
+      for (const [, name, x] of text.matchAll(/^(?:(\S+\.png)|bounds: ?(\d+).*)$/gm))
+        name ? page++ : (places[page] ??= []).push(+x);
+      return places;
+    };
+  for (const [first, second] of [
+    ['cues_tex_0', 'cues_tex_1'],
+    ['red', 'white']
+  ]) {
+    const { actors, problems, read } = await split(first, second, {
+      // Another skeleton stands beside it with a sheet of its own, which has pictures of the same names.
+      'guest_ske.json': {
+        ...cues,
+        name: 'guest',
+        armature: [{ ...cues.armature[0], name: 'guest', slot: [], skin: [] }]
+      },
+      'guest_tex.json': { ...measured.sheet, name: 'guest', imagePath: 'guest_tex.png' },
+      'guest_tex.png': blank(measured.sheet)
+    });
+    assert.deepEqual(problems, []);
+    assert.deepEqual(
+      actors.map(one => one.armature),
+      ['hero']
+    );
+    const { pageUrls } = JSON.parse(read('assets/bones/actor-hero.bones.json'))._wingBonesMeta;
+    assert.deepEqual(
+      Object.keys(pageUrls).map(name => name.replace(/^.*?(?=(?:-2)?(?:\.flash)?\.png$)/, '')),
+      ['.png', '-2.png']
+    );
+    assert.deepEqual(placesIn(String(read('assets/bones/cues.atlas'))), { 0: [0, 40], 1: [20] });
+  }
+  // Without the second sheet its picture is told, and what a neighbour has under that name stays there.
+  const alone = await bring(
+    {
+      'resource/bones/cues_ske.json': cues,
+      'resource/bones/cues_tex.json': {
+        ...measured.sheet,
+        imagePath: 'cues_tex.png',
+        SubTexture: [parts.body, parts.a]
+      },
+      'resource/bones/cues_tex.png': blank(measured.sheet),
+      'resource/bones/guest_ske.json': { ...cues, name: 'guest', armature: [] },
+      'resource/bones/guest_tex.json': { ...measured.sheet, imagePath: 'guest_tex.png' },
+      'resource/bones/guest_tex.png': blank(measured.sheet)
+    },
+    list({ 'cues_ske.json': 1, 'cues_tex.json': 1, 'cues_tex.png': 1, 'guest_ske.json': 1, 'guest_tex.json': 1 })
+  );
+  const hero = alone.actors.find(one => one.armature === 'hero');
+  assert.ok(hero.notes.lost.some(note => note.includes('no picture b')));
+});
+
+test('RB07 a skeleton of version 2 with places from its origin moves as the same one of version 5.5', () =>
+  followPlays(skeleton => writeOlder(skeleton, measured.sheet), ['young']));
+
+test('RB08 what version 2 said by itself is read: easings, points in pixels, depths and slots in the skins', () => {
+  const place = (x, y, turn = 0, more) => ({ x, y, skX: turn, skY: turn, scX: 1, scY: 1, ...more }),
+    older = more => ({
+      ...{ name: 'cues', version: '2.3', frameRate: 24, ...more },
+      armature: [
+        {
+          name: 'flag',
+          bone: [
+            { name: 'pole', transform: place(100, 0, 90) },
+            { name: 'cloth', parent: 'pole', transform: place(100, 50, 90) }
+          ],
+          skin: [
+            {
+              name: '',
+              slot: [
+                {
+                  ...{ name: 'cloth', parent: 'cloth', z: 1 },
+                  display: [{ name: 'a', type: 'image', transform: place(0, 0, 0, { pX: 0, pY: 6 }) }]
+                },
+                { name: 'pole', parent: 'pole', z: 0, display: [{ name: 'b', type: 'image', transform: place(0, 0) }] }
+              ]
+            }
+          ],
+          animation: [
+            {
+              ...{ name: 'wave', duration: 12, loop: 0, tweenEasing: 0 },
+              timeline: [
+                {
+                  name: 'pole',
+                  frame: [
+                    { duration: 6, transform: place(100, 0, 90) },
+                    { duration: 6, transform: place(100, 0, 0) },
+                    { duration: 0, transform: place(100, 0, 90) }
+                  ]
+                },
+                {
+                  ...{ name: 'cloth', pX: 2 },
+                  frame: [
+                    { duration: 6, tweenEasing: null, transform: place(100, 50, 90) },
+                    { duration: 6, hide: 1, transform: place(150, 0, 0, { pY: 3 }) },
+                    { duration: 0, transform: place(100, 50, 90) }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }),
+    fileOf = skeleton => {
+      const made = convert(skeleton);
+      return JSON.parse(made.files.get(made.actors[0].file));
+    };
+  const { bones, slots, skins, animations } = fileOf(older()),
+    [pole, cloth] = ['pole', 'cloth'].map(name => bones.find(bone => bone.name === name));
+  // From the pole, which points down, the cloth lies 50 pixels ahead. y goes up in the new file, and angles with it.
+  assert.deepEqual([pole.x, pole.rotation], [100, -90]);
+  assert.deepEqual([cloth.x, cloth.y ?? 0, cloth.rotation ?? 0], [50, 0, 0]);
+  assert.deepEqual(
+    slots.map(slot => slot.name),
+    ['pole', 'cloth']
+  );
+  // Pictures hang by the point that was said, or by their upper left corner.
+  const { pole: b, cloth: a } = skins[0].attachments;
+  assert.deepEqual([b.b.x, b.b.y], [6, -8]);
+  assert.deepEqual([a.a.x, a.a.y ?? 0], [6, 0]);
+  // The pole turns evenly, for its clip says so. The cloth keeps its place until its next key.
+  const { rotate } = animations.wave.bones.pole,
+    { translatex, translatey } = animations.wave.bones.cloth;
+  assert.deepEqual(
+    rotate.map(key => [key.time, key.value]),
+    [
+      [0, 0],
+      [0.25, 90],
+      [0.5, 0]
+    ]
+  );
+  // The point that a line or a key adds goes with the turn of the key: two down at first, two across and three down then.
+  assert.deepEqual(
+    [translatex, translatey].map(keys => keys.map(key => [key.time, key.value, key.curve])),
+    [
+      [[0, 2, undefined]],
+      [
+        [0, 0, 'stepped'],
+        [0.25, -3, undefined],
+        [0.5, 0, undefined]
+      ]
+    ]
+  );
+  assert.deepEqual(
+    animations.wave.slots.cloth.attachment.map(key => [key.time, key.name]),
+    [
+      [0, 'a'],
+      [0.25, null],
+      [0.5, 'a']
+    ]
+  );
+  // Files of version 3 may be local already, and later ones are, whatever they say.
+  const local = fileOf(older({ version: '3.0', isGlobal: 0 })).bones.find(bone => bone.name === 'cloth');
+  assert.deepEqual([local.x, local.y, local.rotation], [100, -50, -90]);
+  assert.deepEqual(fileOf({ ...measured.skeletons.cues, isGlobal: 1 }), fileOf(measured.skeletons.cues));
 });
 
 test('RB06 a binary skeleton comes along from the resource list, and once where its JSON lies beside it', async () => {

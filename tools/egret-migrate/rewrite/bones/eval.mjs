@@ -43,17 +43,17 @@ export const toMatrix = t => {
 const turnOf = m => Math.atan2(m[1], m[0]);
 
 /** Some exporters wrote numbers and yes or no as texts; the runtime took those too. */
-const num = (v, d) => {
+export const num = (v, d) => {
   if (typeof v === 'string') v = v === 'NaN' ? NaN : Number(v) || 0;
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
 };
-const yes = (v, d) =>
+export const yes = (v, d) =>
   v === undefined || v === null
     ? d
     : typeof v === 'string'
       ? !['', '0', 'false', 'NaN', 'null', 'undefined'].includes(v)
       : !!v;
-const readTransform = t => ({
+export const readTransform = t => ({
   x: num(t?.x, 0),
   y: num(t?.y, 0),
   rotation: num(t?.skY, num(t?.rotate, 0)) * RAD,
@@ -422,19 +422,11 @@ function readClip(raw, armature, problems) {
   return clip;
 }
 
-/** Reads one `*_ske.json`. `problems` collects what the data asks for and this reader leaves out. */
+/** Reads one `*_ske.json` of version 4 or later. `problems` collects what the data asks for and this reader leaves out. */
 export function readDragonBones(ske) {
   if (!ske || !Array.isArray(ske.armature))
     throw new TypeError(
       say('This is no DragonBones skeleton: it has no armature.', '不是龙骨骨架 JSON（缺 armature）')
-    );
-  const major = parseInt(String(ske.version ?? ske.compatibleVersion ?? '5.5'), 10);
-  if (major < 4 || ske.isGlobal === 1 || ske.isGlobal === true)
-    throw new TypeError(
-      say(
-        `The data is of version ${ske.version}${ske.isGlobal ? ' with global coordinates' : ''}, which is too old. Save it as 5.5 with DragonBones Pro first.`,
-        `龙骨数据版本 ${ske.version}${ske.isGlobal ? '（全局坐标）' : ''} 太旧，请先用 DragonBones Pro 另存为 5.5`
-      )
     );
   const armatures = ske.armature.map(a => {
     const problems = [];
@@ -536,8 +528,11 @@ function readDisplay(d, bones, rawBones, problems) {
   const type = kindOf(d.type, DISPLAYS);
   const out = { type, name: d.name, path: d.path ?? d.name, matrix: toMatrix(readTransform(d.transform)) };
   // Without a pivot a picture hangs by its middle, and one that lacks a number has 0 there.
-  if (type === 'image') out.pivot = d.pivot ? [num(d.pivot.x, 0), num(d.pivot.y, 0)] : [0.5, 0.5];
-  else if (type === 'mesh') {
+  if (type === 'image') {
+    out.pivot = d.pivot ? [num(d.pivot.x, 0), num(d.pivot.y, 0)] : [0.5, 0.5];
+    if (d.pin) out.pin = [d.pin.x, d.pin.y];
+  }
+  if (type === 'mesh') {
     if (d.share) {
       out.share = d.share;
       return out;

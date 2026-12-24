@@ -27,6 +27,7 @@ import {
   wrapAngle
 } from './eval.mjs';
 import { Channel, SUB, fitChannel } from './fit.mjs';
+import { renewed } from './older.mjs';
 
 const say = (en, zh) => words.say(en, zh),
   listOf = names => names.join(', ');
@@ -229,8 +230,8 @@ function measureReach(ctx, part) {
               own[node].push(
                 apply(
                   multiply(worlds[node], d.matrix),
-                  u * region.originalWidth - region.frame.x - d.pivot[0] * region.frame.width,
-                  v * region.originalHeight - region.frame.y - d.pivot[1] * region.frame.height
+                  u * region.originalWidth - region.frame.x - pinOf(d, region.frame)[0],
+                  v * region.originalHeight - region.frame.y - pinOf(d, region.frame)[1]
                 )
               );
           if (d?.type === 'mesh' && d.influences) {
@@ -336,6 +337,9 @@ function nameDisplays(part, regions, note) {
   });
 }
 
+/** The point in pixels that a picture hangs by, from the corner of its frame. */
+const pinOf = ({ pin, pivot }, frame) => pin ?? [pivot[0] * frame.width, pivot[1] * frame.height];
+
 function attachmentOf(part, display, regions, regionName, slotNode, note) {
   const region = regions.get(display.path);
   if (!region) {
@@ -354,7 +358,8 @@ function attachmentOf(part, display, regions, regionName, slotNode, note) {
   if (display.type === 'image') {
     const t = { r: Math.atan2(D[1], D[0]), q: Math.atan2(-D[2], D[3]) },
       flipped = D[0] * D[3] - D[1] * D[2] < 0;
-    const box = [-display.pivot[0] * frame.width - frame.x, -display.pivot[1] * frame.height - frame.y];
+    const pin = pinOf(display, frame),
+      box = [-pin[0] - frame.x, -pin[1] - frame.y];
     // A slanted picture is no rectangle any more: four corners say it exactly.
     if (Math.abs(wrapAngle(t.q - t.r)) > 1e-6 && Math.abs(Math.abs(wrapAngle(t.q - t.r)) - Math.PI) > 1e-6) {
       const corners = [
@@ -1589,6 +1594,37 @@ function readsAsIs(png) {
 const LARGEST_EDGE = 4096,
   LARGEST_PICTURE = 4096 * 1024;
 
+/** The sheets of a skeleton with their pictures. Where two hold one name the first one gives it, as in Egret 5. */
+function readSheets(texts, pictures, stem) {
+  const seen = new Set(),
+    sheets = [];
+  texts.forEach((one, at) => {
+    const png = pictures[at],
+      image = decodePng(png);
+    // An atlas that does not say its size is as large as its picture.
+    let tex = { ...one, width: one.width || image.width, height: one.height || image.height };
+    if (image.width !== tex.width || image.height !== tex.height)
+      throw Error(
+        say(
+          `The atlas is written for a picture of ${tex.width}×${tex.height}, and this one has ${image.width}×${image.height}.`,
+          `图集写的尺寸 ${tex.width}×${tex.height} 和图片 ${image.width}×${image.height} 不一致`
+        )
+      );
+    if (sheets.length) {
+      tex = { ...tex, SubTexture: (tex.SubTexture ?? []).filter(s => !seen.has(s.name)) };
+      if (!tex.SubTexture.length) return;
+    }
+    for (const { name } of tex.SubTexture ?? []) seen.add(name);
+    const base = sheets.length ? `${stem}-${sheets.length + 1}` : stem,
+      plain = atlasOf(tex, `${base}.png`);
+    sheets.push({
+      ...{ at, png, image, plain, page: `${base}.png`, glowPage: `${base}.flash.png` },
+      ...{ atlas: parseAtlas(plain), regions: regionsOf(tex, plain) }
+    });
+  });
+  return sheets;
+}
+
 /** Names an editor or exporter gives by itself. Most real files have one of these, so the file's name has to serve. */
 const NAMELESS = /^armature([ _-]?(name|\d+))?$/i;
 /** The name an armature gets in the project: its own, or the file's where its own says nothing. */
@@ -1615,7 +1651,11 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
     .digest('hex')
     .slice(0, 16);
 
-/** Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks }`. */
+/**
+ * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks }`.
+ * A skeleton may have several sheets: `tex` and `png` are lists then. `remarks` are pairs of the sheet, counted from 0,
+ * and what there is to say of its picture.
+ */
 export function convertFiles(
   ske,
   tex,
@@ -1632,24 +1672,12 @@ export function convertFiles(
   } = {}
 ) {
   words.say = speak ?? (en => en);
-  const data = readDragonBones(ske),
-    image = decodePng(png),
-    files = new Map();
-  // An atlas that does not say its size is as large as its picture.
-  tex = { ...tex, width: tex.width || image.width, height: tex.height || image.height };
-  if (image.width !== tex.width || image.height !== tex.height)
-    throw Error(
-      say(
-        `The atlas is written for a picture of ${tex.width}×${tex.height}, and this one has ${image.width}×${image.height}.`,
-        `图集写的尺寸 ${tex.width}×${tex.height} 和图片 ${image.width}×${image.height} 不一致`
-      )
-    );
-  const stem = name.replace(/[^\w.-]+/g, '-'),
-    page = `${stem}.png`,
-    glowPage = `${stem}.flash.png`;
-  const plain = atlasOf(tex, page),
-    atlas = parseAtlas(plain),
-    regions = regionsOf(tex, plain);
+  const data = readDragonBones(renewed(ske)),
+    files = new Map(),
+    stem = name.replace(/[^\w.-]+/g, '-'),
+    sheets = readSheets([tex].flat(), [png].flat(), stem),
+    [{ page }] = sheets,
+    regions = new Map(sheets.flatMap(sheet => [...sheet.regions]));
   const nested = new Set(
     data.armatures.flatMap(a =>
       a.skins.flatMap(k =>
@@ -1670,28 +1698,35 @@ export function convertFiles(
     } catch {
       // It cannot be converted, so nothing needs its light.
     }
-  const glow = glowing.size ? flashPage(image, atlas, glowing, glowPage) : null,
-    soft = softPictures(image, atlas, glowing);
-  const atlasText = glow ? plain.trimEnd() + '\n\n' + glow.text : plain;
+  const lit = sheets.filter(({ atlas }) => atlas.regions.some(r => glowing.has(r.name))),
+    glows = lit.map(({ image, atlas, glowPage }) => flashPage(image, atlas, glowing, glowPage)),
+    soft = sheets.flatMap(({ image, atlas }) => softPictures(image, atlas, glowing));
+  const texts = [...sheets.map(sheet => sheet.plain), ...glows.map(glow => glow.text)],
+    atlasText = texts.map((text, i) => (i + 1 < texts.length ? text.trimEnd() : text)).join('\n\n');
   const url = file => `/games-live/${encodeURIComponent(project)}/assets/${folder}${file}`;
   const remarks = [];
-  if (image.width > LARGEST_EDGE || image.height > LARGEST_EDGE || image.width * image.height > LARGEST_PICTURE)
-    remarks.push(
-      say(
-        `The atlas of ${image.width}×${image.height} is larger than a 2D picture of Egret 7 may be (${LARGEST_EDGE} on a side, ${LARGEST_PICTURE} pixels in all). Export it as two, or smaller.`,
-        `图集 ${image.width}×${image.height} 超过白鹭 7 二维图片的上限（边长 ${LARGEST_EDGE}，总共 ${LARGEST_PICTURE} 像素），会加载失败：请先在龙骨编辑器里分成两张或缩小再转`
-      )
-    );
-  const ready = readsAsIs(png) ? png : Buffer.from(encodePng(image));
-  if (ready !== png)
-    remarks.push(
-      say(
-        `The atlas was a palette picture, or carried other data, and is written anew as 8-bit RGBA: the same picture, ${(png.length / 1024).toFixed(0)} KB before and ${(ready.length / 1024).toFixed(0)} KB now.`,
-        `图集是压缩过的调色板图片（或带了别的附加数据），白鹭 7 不直接读，已经重写成 8 位 RGBA：画面不变，文件从 ${(png.length / 1024).toFixed(0)} KB 变成 ${(ready.length / 1024).toFixed(0)} KB`
-      )
-    );
-  files.set(page, ready);
-  if (glow) files.set(glowPage, glow.png);
+  for (const { at, png, image, page } of sheets) {
+    const { width, height } = image;
+    if (width > LARGEST_EDGE || height > LARGEST_EDGE || width * height > LARGEST_PICTURE)
+      remarks.push([
+        at,
+        say(
+          `The atlas of ${width}×${height} is larger than a 2D picture of Egret 7 may be (${LARGEST_EDGE} on a side, ${LARGEST_PICTURE} pixels in all). Export it as two, or smaller.`,
+          `图集 ${width}×${height} 超过白鹭 7 二维图片的上限（边长 ${LARGEST_EDGE}，总共 ${LARGEST_PICTURE} 像素），会加载失败：请先在龙骨编辑器里分成两张或缩小再转`
+        )
+      ]);
+    const ready = readsAsIs(png) ? png : Buffer.from(encodePng(image));
+    if (ready !== png)
+      remarks.push([
+        at,
+        say(
+          `The atlas was a palette picture, or carried other data, and is written anew as 8-bit RGBA: the same picture, ${(png.length / 1024).toFixed(0)} KB before and ${(ready.length / 1024).toFixed(0)} KB now.`,
+          `图集是压缩过的调色板图片（或带了别的附加数据），白鹭 7 不直接读，已经重写成 8 位 RGBA：画面不变，文件从 ${(png.length / 1024).toFixed(0)} KB 变成 ${(ready.length / 1024).toFixed(0)} KB`
+        )
+      ]);
+    files.set(page, ready);
+  }
+  lit.forEach(({ glowPage }, i) => files.set(glowPage, glows[i].png));
   files.set(stem + '.atlas', atlasText);
   const actors = [],
     slots = [];
@@ -1703,7 +1738,9 @@ export function convertFiles(
     const meta = {
       generator: 'dragonbones',
       atlasUrl: url(stem + '.atlas'),
-      pageUrls: { [page]: url(page), ...(glow ? { [glowPage]: url(glowPage) } : {}) },
+      pageUrls: Object.fromEntries(
+        [...sheets.map(sheet => sheet.page), ...lit.map(sheet => sheet.glowPage)].map(one => [one, url(one)])
+      ),
       textureUrl: url(page),
       previewUrl: url(page),
       clips: Object.keys(m.document.animations),
