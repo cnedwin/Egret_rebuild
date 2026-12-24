@@ -18,7 +18,14 @@ import {
   shaderName,
   wornNote
 } from '../src/shader/model.ts';
-import { expectWrite, wroteShader } from '../src/shader/own-writes.ts';
+import {
+  expectWrite,
+  nextShaderRequest,
+  replayShader,
+  shaderReply,
+  shaderSaved,
+  wroteShader
+} from '../src/shader/own-writes.ts';
 
 test('a new shader gets a file name and an export that JavaScript accepts', () => {
   assert.equal(shaderName(' Fire Ring '), 'fire-ring');
@@ -133,4 +140,69 @@ test('only the news of the own write keeps the stage, and only once', t => {
   expectWrite('game')(true);
   t.mock.timers.tick(6_000);
   assert.equal(wroteShader(news), false);
+});
+
+function editFor(object) {
+  const requestId = nextShaderRequest();
+  const key = 'src/shaders/glow.ts';
+  const request = { requestId, key, before: null };
+  const message = { type: 'shader-apply', object, path: key, requestId };
+  return { request, message };
+}
+
+test('a late failure on one object cannot lose the reply for another or replay a rejected effect', () => {
+  for (const first of ['sun', 'moon']) {
+    const sun = editFor('sun');
+    const moon = editFor('moon');
+    const pending = new Map([
+      ['sun', sun],
+      ['moon', moon]
+    ]);
+    let current = moon.request;
+    for (const edit of first === 'sun' ? [sun, moon] : [moon, sun]) {
+      const reply = shaderReply(pending, current, edit.message, edit === moon);
+      assert.equal(reply, edit.request);
+      if (reply === current) current = undefined;
+    }
+    assert.deepEqual([...pending.keys()], ['moon']);
+    assert.equal(moon.saves, 1);
+    assert.equal(shaderReply(pending, current, moon.message, false), undefined);
+    assert.ok(pending.has('moon'));
+  }
+});
+
+test('the same shader in an earlier layout need not have the values or pictures of this edit', () => {
+  const message = { path: 'glow', values: { tone: [1, 2], amount: 0 }, textures: { map: 'stone' } };
+  const kept = { shader: 'glow', shaderValues: { amount: 0, tone: [1, 2] }, shaderTextures: { map: 'stone' } };
+  assert.equal(shaderSaved(message, kept), true);
+  assert.equal(shaderSaved(message, { ...kept, shaderValues: { amount: 0, tone: [1, 3] } }), false);
+  assert.equal(shaderSaved(message, { ...kept, shaderTextures: { map: 'wood' } }), false);
+  assert.equal(shaderSaved({ path: 'glow' }, kept), false);
+  assert.equal(shaderSaved({ path: 'glow' }, { shader: 'glow', shaderValues: {} }), true);
+  assert.equal(shaderSaved({ path: null }, undefined), true);
+});
+
+test('a replay has its own id and ignores old positions and receipts, with path-only answers still accepted', () => {
+  const edit = editFor('sun');
+  const pending = new Map([['sun', edit]]);
+  const old = edit.message;
+  const place = { at: 'room:sun', looks: null };
+  assert.equal(shaderReply(pending, edit.request, { ...old, requestId: old.requestId - 1, place }), undefined);
+  assert.equal(edit.place, undefined);
+  assert.equal(shaderReply(pending, edit.request, { ...old, place }), edit.request);
+  const sent = replayShader(edit);
+  assert.notEqual(sent.requestId, old.requestId);
+  assert.equal(sent.requestId, edit.request.requestId);
+  assert.deepEqual(sent.place, place);
+  assert.equal(shaderReply(pending, edit.request, old, false), undefined);
+  assert.equal(shaderReply(pending, edit.request, sent, true), edit.request);
+  const legacy = editFor('lamp');
+  assert.equal(shaderReply(new Map(), legacy.request, { path: legacy.request.key }, true), legacy.request);
+  const drop = { ...legacy.request, drop: { key: legacy.request.key } };
+  legacy.request.object = 'lamp';
+  pending.set('lamp', legacy);
+  assert.equal(shaderReply(pending, legacy.request, { path: legacy.request.key }, false), legacy.request);
+  assert.equal(pending.has('lamp'), false);
+  assert.equal(shaderReply(pending, drop, { ...legacy.message, object: 'sun' }, false), drop);
+  assert.ok(pending.has('sun'));
 });

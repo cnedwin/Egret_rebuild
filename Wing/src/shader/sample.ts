@@ -89,39 +89,69 @@ async function requestPicture({ frame, origin }: SampleStage, url: string, signa
     })
   );
   if (!target || signal.aborted) throw failure;
-  const { port1, port2 } = new MessageChannel();
-  const requestId = crypto.randomUUID();
-  let timer: number | undefined;
-  let cancel: () => void;
+  let cleanup: () => void = () => {};
   try {
     return await new Promise<Pixels>((resolve, reject) => {
-      cancel = () => reject(failure);
-      port1.onmessageerror = cancel;
-      port1.onmessage = ({ data }) => {
-        const { width, height, pixels } = data ?? {};
-        const valid = (n: number) => Number.isInteger(n) && n > 0 && n <= 512;
-        if (
-          target !== frame.current?.contentWindow ||
-          data?.requestId !== requestId ||
-          !valid(width) ||
-          !valid(height) ||
-          !(pixels instanceof ArrayBuffer) ||
-          pixels.byteLength !== 4 * width * height
-        )
-          return cancel();
-        resolve({ width, height, pixels });
+      let reply: MessagePort | undefined;
+      const cancel = () => reject(failure);
+      const ask = () => {
+        reply?.close();
+        const { port1, port2 } = new MessageChannel();
+        reply = port1;
+        const requestId = crypto.randomUUID();
+        port1.onmessageerror = cancel;
+        port1.onmessage = ({ data }) => {
+          if (reply !== port1) return;
+          const { width, height, pixels } = data ?? {};
+          const valid = (n: number) => Number.isInteger(n) && n > 0 && n <= 512;
+          if (
+            target !== frame.current?.contentWindow ||
+            data?.requestId !== requestId ||
+            !valid(width) ||
+            !valid(height) ||
+            !(pixels instanceof ArrayBuffer) ||
+            pixels.byteLength !== 4 * width * height
+          )
+            return cancel();
+          resolve({ width, height, pixels });
+        };
+        try {
+          target.postMessage(
+            { target: 'egret-wing-stage', type: 'shader-picture', url, requestId, port: port2 },
+            origin,
+            [port2]
+          );
+        } catch {
+          port2.close();
+          cancel();
+        }
       };
-      timer = window.setTimeout(cancel, 10000);
+      // A navigation discards the transferred port. Retry once on the same stage within the original deadline.
+      const ready = (event: MessageEvent) => {
+        if (
+          event.origin !== origin ||
+          event.source !== target ||
+          target !== frame.current?.contentWindow ||
+          event.data?.source !== 'egret-wing-stage' ||
+          event.data?.type !== 'ready'
+        )
+          return;
+        window.removeEventListener('message', ready);
+        ask();
+      };
+      const timer = window.setTimeout(cancel, 10000);
+      cleanup = () => {
+        window.clearTimeout(timer);
+        window.removeEventListener('message', ready);
+        signal.removeEventListener('abort', cancel);
+        reply?.close();
+      };
+      window.addEventListener('message', ready);
       signal.addEventListener('abort', cancel, { once: true });
-      target.postMessage({ target: 'egret-wing-stage', type: 'shader-picture', url, requestId, port: port2 }, origin, [
-        port2
-      ]);
+      ask();
     });
   } finally {
-    window.clearTimeout(timer);
-    signal.removeEventListener('abort', cancel!);
-    port1.close();
-    port2.close();
+    cleanup();
   }
 }
 

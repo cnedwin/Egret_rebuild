@@ -22,6 +22,7 @@ export function ShaderSample({ stageHost, item, values, textures, pictures, choi
   const [picture, setPicture] = useState('');
   const [trouble, setTrouble] = useState('');
   const [pictureError, setPictureError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [state, setState] = useState<'opening' | 'drawing' | 'failed'>('opening');
   const canvas = useRef<HTMLCanvasElement>(null);
   const sample = useRef<Sample | undefined>(undefined);
@@ -85,7 +86,24 @@ export function ShaderSample({ stageHost, item, values, textures, pictures, choi
     };
   }, [backend, stageHost.origin, stageHost.frame]);
   const source = stage ? JSON.stringify([stage.fragment, stage.vertex, item.shape, item.kind]) : '';
-  useEffect(draw, [source, JSON.stringify(textures)]);
+  // A stage going away can explicitly refuse an image before the new stage is ready.
+  // Retry failed reads when it comes back. Already loaded textures stay cached.
+  useEffect(() => {
+    if (!pictureError && !(trouble && Object.keys(textures).length)) return;
+    const ready = (event: MessageEvent) => {
+      if (
+        event.origin !== stageHost.origin ||
+        event.source !== stageHost.frame.current?.contentWindow ||
+        event.data?.source !== 'egret-wing-stage' ||
+        event.data?.type !== 'ready'
+      )
+        return;
+      setRetry(n => n + 1);
+    };
+    window.addEventListener('message', ready);
+    return () => window.removeEventListener('message', ready);
+  }, [pictureError, trouble, stageHost.origin, stageHost.frame, JSON.stringify(textures)]);
+  useEffect(draw, [source, JSON.stringify(textures), retry]);
   useEffect(() => sample.current?.values(values), [JSON.stringify(values)]);
   useEffect(() => {
     const one = sample.current;
@@ -97,7 +115,7 @@ export function ShaderSample({ stageHost, item, values, textures, pictures, choi
     return () => {
       gone = true;
     };
-  }, [picture]);
+  }, [picture, retry]);
   const gpu = 'gpu' in navigator;
   return (
     <section className="sh-sample" data-testid="shader-sample" data-state={state} data-backend={backend}>

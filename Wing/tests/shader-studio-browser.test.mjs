@@ -363,7 +363,10 @@ test('the portal sample loads project textures on the isolated stage origin', {
   const file = '/games-live/five-lanterns/assets/bg-furnace.jpg';
   const failed = [];
   page.on('requestfailed', request => {
-    if (new URL(request.url()).pathname === file) failed.push(request.failure().errorText);
+    if (new URL(request.url()).pathname !== file) return;
+    // Reloading the game cancels its own background requests. The editor must never fetch the picture itself.
+    if (request.frame() === page.mainFrame() || request.failure().errorText !== 'net::ERR_ABORTED')
+      failed.push(request.failure().errorText);
   });
   // The portal shows the middle of its picture without moving or tinting it.
   const center = async bytes => {
@@ -386,7 +389,24 @@ test('the portal sample loads project textures on the isolated stage origin', {
       return actual.every((n, i) => Math.abs(n - expected[i]) < 40);
     });
   }
+  // A stage can restart after receiving the request, before it has returned any pixels.
+  await page
+    .frameLocator('[data-testid="main-stage-iframe"]')
+    .locator('body')
+    .evaluate(() => {
+      window.addEventListener(
+        'message',
+        event => {
+          if (event.data?.type !== 'shader-picture') return;
+          event.stopImmediatePropagation();
+          location.reload();
+        },
+        true
+      );
+    });
+  const restarted = all.stages();
   await checkPicture();
+  assert.ok(all.stages() > restarted);
   await id('mode-retro').click();
   await id('retro-tab-shader').click();
   await stageReady(page, false, 'shader-stage');

@@ -2,7 +2,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { beginWait, workbenchFetch as fetch } from '../workbench/request';
 import { lf, requestHeaders, type SourceFile } from '../retro-documents';
-import { copiedFrom, expectWrite, forgetCopy } from './own-writes';
+import {
+  copiedFrom,
+  expectWrite,
+  forgetCopy,
+  nextShaderRequest,
+  replayShader,
+  shaderReply,
+  shaderSaved,
+  type Asked,
+  type Given
+} from './own-writes';
 import { t } from './text';
 import {
   answer,
@@ -66,8 +76,6 @@ type Carry = { projectId: string; key: string; arm?: Record<string, Value> | tru
 
 // Drafts outlive the panel: another tab of the desk or another mode may be opened in between.
 const drafts = new Map<string, Map<string, Draft>>();
-// The stage outlives the panel. An old reply must not match a request after reopening it.
-let applySequence = 0;
 // A template becomes a copy on the first save, and the panel opens anew for that copy.
 let carried: Carry | undefined;
 /** The project the panel showed last, for a copy made of it. */
@@ -314,9 +322,7 @@ export function useShaderStudio(host: StudioHost) {
       if (d.entity && (picking || arm)) endPick();
     } else if (d.type === 'shader-applying') {
       // The stage already found the target. Leave it time to compile the material.
-      if (asked.current?.drop && d.requestId === asked.current.requestId) window.clearTimeout(dropTimer.current);
-      const given = unsaved.current.get(d.object);
-      if (given) given.place ??= d.place;
+      if (shaderReply(unsaved.current, asked.current, d)?.drop) window.clearTimeout(dropTimer.current);
     } else if (d.type === 'shader-applied') applied(d);
     else if (d.type === 'ready') {
       setStats(null);
@@ -354,40 +360,23 @@ export function useShaderStudio(host: StudioHost) {
     setArm(undefined);
     send({ type: 'set-paused', paused: false, inspect: false });
   }
-  type Asked = {
-    requestId: number;
-    key: string | null;
-    before: Stats | null;
-    held?: true;
-    pictures?: boolean;
-    drop?: { key: string; values?: Record<string, Value> };
-  };
   const asked = useRef<Asked | undefined>(undefined);
   const dropTimer = useRef<number | undefined>(undefined);
   /** What objects were given and the layout does not hold yet. A stage that starts anew knows nothing of it. */
-  type Given = {
-    message: Record<string, unknown> & { path: string | null };
-    request: Asked;
-    /** Where the layout keeps it, and what tells an object without a name from another one, in the words of the stage. */
-    place?: { at: string; looks: string | null };
-    /** The layouts that were saved since the stage had it, and this one. */
-    saves?: number;
-    again?: boolean;
-  };
   const unsaved = useRef(new Map<string, Given>());
   function put(object: string, asking: Omit<Asked, 'requestId'>, more: Record<string, unknown> = {}) {
-    const requestId = ++applySequence;
+    const requestId = nextShaderRequest();
     const message = { type: 'shader-apply', requestId, path: asking.key, object, ...more };
-    const request = { ...asking, requestId };
+    const request = { ...asking, requestId, object };
     unsaved.current.set(object, { message, request });
     asked.current = request;
     send(message);
   }
   useEffect(() => {
     for (const [id, given] of unsaved.current) {
-      const kept = keptFor(layout, given.place?.at ?? id, scene.current)?.shader ?? null;
+      const kept = keptFor(layout, given.place?.at ?? id, scene.current);
       // A save that was under way when the stage had it may be without it. A later one without it took it off again.
-      if (kept === given.message.path || (given.saves && given.saves++ > 1)) unsaved.current.delete(id);
+      if (given.saves && (shaderSaved(given.message, kept) || given.saves++ > 1)) unsaved.current.delete(id);
     }
   }, [layout]);
   /** Gives the new stage once more what the one before it did not live to save, or says that it is lost. */
@@ -398,15 +387,15 @@ export function useShaderStudio(host: StudioHost) {
       // Once is enough for a stage that dies of it. A number alone may be another object's now.
       if (given.again || (!given.place && /^ent_\d+$/.test(id))) {
         unsaved.current.delete(id);
-        asked.current = undefined;
+        if (asked.current === given.request) asked.current = undefined;
         setWorn(old => Object.fromEntries(Object.entries(old).filter(([worn]) => worn !== id)));
         notify(t('wearLost'));
         continue;
       }
-      given.again = true;
-      given.saves = undefined;
-      asked.current = given.request;
-      send({ ...given.message, place: given.place });
+      const current = asked.current === given.request;
+      const message = replayShader(given);
+      if (current) asked.current = given.request;
+      send(message);
     }
   }
   useEffect(() => () => window.clearTimeout(dropTimer.current), []);
@@ -426,7 +415,7 @@ export function useShaderStudio(host: StudioHost) {
   }
   /** Puts a shader on what stands at a point of the stage. One that gives no sign lets the creator click the object. */
   function drop(key: string, at: { x: number; y: number }, values?: Record<string, Value>) {
-    const requestId = ++applySequence;
+    const requestId = nextShaderRequest();
     asked.current = { requestId, key, before: statsNow.current, drop: { key, values } };
     send({ type: 'shader-apply', requestId, path: key, at, ...(values ? { values } : {}) });
     window.clearTimeout(dropTimer.current);
@@ -453,21 +442,22 @@ export function useShaderStudio(host: StudioHost) {
     problems?: Problem[];
   }) {
     // A new stage may be asked for several objects at once, each with the request that it was given.
-    const kept = d.object ? unsaved.current.get(d.object) : undefined;
+    const object = d.object ?? asked.current?.object;
+    const kept = object ? unsaved.current.get(object) : undefined;
     const again = !!kept?.again;
-    const request = again ? kept!.request : asked.current;
-    // Older project stages reply with just the path.
-    if (!request || d.path !== request.key || (d.requestId !== undefined && d.requestId !== request.requestId)) return;
-    if (request === asked.current) {
+    const request = shaderReply(unsaved.current, asked.current, d, d.ok);
+    if (!request) return;
+    const current = request === asked.current;
+    if (current) {
       window.clearTimeout(dropTimer.current);
       asked.current = undefined;
     }
     if (!d.ok) {
-      if (d.object) unsaved.current.delete(d.object);
       if (request.drop) return chooseFor(request.drop.key, request.drop.values);
-      if (d.object) setWorn(old => Object.fromEntries(Object.entries(old).filter(([id]) => id !== d.object)));
+      if (object) setWorn(old => Object.fromEntries(Object.entries(old).filter(([id]) => id !== object)));
       // One that came up later in the game is not there yet when the stage starts anew.
       if (again) return notify(t('wearLost'));
+      if (!current) return;
       const said = d.problems?.[0]?.message;
       return notify(t('wearFailed') + (said ? ' · ' + (said.zh || said.en) : ''));
     }
@@ -476,7 +466,7 @@ export function useShaderStudio(host: StudioHost) {
       const { values } = request.drop;
       setEntity({ id: d.object, label: d.label || d.object });
       setWorn(old => ({ ...old, [d.object!]: { key: request.key, values } }));
-      const requestId = ++applySequence;
+      const requestId = nextShaderRequest();
       const message = {
         type: 'shader-apply',
         requestId,
@@ -484,11 +474,10 @@ export function useShaderStudio(host: StudioHost) {
         object: d.object,
         ...(values ? { values } : {})
       };
-      const later: Asked = { requestId, key: request.key, before: null, held: true };
-      unsaved.current.set(d.object, { message, request: later, place: d.place });
+      const later: Asked = { requestId, object: d.object, key: request.key, before: null, held: true };
+      unsaved.current.set(d.object, { message, request: later, place: d.place, saves: 1 });
     }
-    const given = d.object ? unsaved.current.get(d.object) : undefined;
-    if (given) given.saves = 1;
+    if (!current) return;
     if (!request.held) {
       setChange(null);
       compare.current = request.key !== null && request.before ? { before: request.before, wait: 3 } : undefined;
