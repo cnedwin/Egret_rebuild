@@ -4,6 +4,7 @@ import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { Segment, Trace } from '../rules.ts';
 import { lightColor, stroke } from './beam.ts';
+import { broad } from './pen.ts';
 
 const dx=[0,1,0,-1],dy=[-1,0,1,0];
 type Point={x:number;y:number};
@@ -21,7 +22,7 @@ export function createFilterView(game:PlayGame,wing:WingContext,actors:Sprite,un
   const tint=lightColor(mask);
   const r=pitch*.235, bevel=r*.20;
   const glass=game.sprite(g=>{
-    g.lineStyle(1,tint,.71).beginFill(tint,.36)
+    broad(g).lineStyle(1,tint,.71).beginFill(tint,.36)
       .moveTo(-r+bevel,-r).lineTo(r-bevel,-r).lineTo(r,-r+bevel)
       .lineTo(r,r-bevel).lineTo(r-bevel,r).lineTo(-r+bevel,r).lineTo(-r,r-bevel)
       .lineTo(-r,-r+bevel).lineTo(-r+bevel,-r).endFill();

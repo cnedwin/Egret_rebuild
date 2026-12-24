@@ -4,6 +4,8 @@ import { setting, type Spectrum } from '../content.ts';
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import type { Segment } from '../rules.ts';
+import { createLamp, dye, type Brush } from './light.ts';
+import { edge as softEdge } from './pen.ts';
 
 type Point = { x: number; y: number };
 const palette = new Map<number,number>();
@@ -18,27 +20,8 @@ export function lightColor(spectrum: number) {
   return palette.get(spectrum) ?? 0;
 }
 
-function dye(sprite:Sprite,rgb:number) {
-  sprite.renderEffect={colorMatrix:[
-    (rgb>>16)/255,0,0,0,0, 0,(rgb>>8&255)/255,0,0,0, 0,0,(rgb&255)/255,0,0, 0,0,0,1,0
-  ]};
-}
-
 export function stroke(g: Graphics, a: Point, b: Point, width: number, color: number, alpha: number) {
   g.lineStyle(width, color, alpha).moveTo(a.x, a.y).lineTo(b.x, b.y).endFill();
-}
-
-export function halo(g: Graphics, x: number, y: number, radius: number, color: number, opacity: number) {
-  // Tiny transparent facets overlap like the facets in the glass illustration.
-  // Fixed octagons keep refracting and returning lights within the mobile mesh
-  // budget even when four fronts meet at an illuminated receiver.
-  for (const [scale,alpha] of [[1,.045],[.73,.09],[.46,.20],[.23,.42]]) {
-    const r=radius*scale, d=r*.7071;
-    g.lineStyle(0).beginFill(color,alpha*opacity)
-      .moveTo(x+r,y).lineTo(x+d,y+d).lineTo(x,y+r).lineTo(x-d,y+d)
-      .lineTo(x-r,y).lineTo(x-d,y-d).lineTo(x,y-r).lineTo(x+d,y-d)
-      .lineTo(x+r,y).endFill();
-  }
 }
 
 interface BeamEdge {
@@ -58,11 +41,13 @@ interface BeamEdge {
 }
 
 export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite, center: (cell: number) => Point, pitch: number) {
-  const steady = game.sprite(undefined, layer);
-  const flow = game.sprite(undefined, layer);
-  const wake=game.sprite(undefined,layer);
-  const echo = game.sprite(undefined, layer);
-  const foil = game.sprite(undefined, layer);
+  // The light at rest: a dark bed that holds it against pale sails, the shine on the glass around it, and the beams.
+  const still = game.sprite(undefined, layer);
+  const bed = createLamp(game, still, false), bloom = createLamp(game, still), steady = createLamp(game, still, false);
+  const past = game.sprite(undefined, layer);
+  const flow = createLamp(game, layer);
+  const echo = createLamp(game, layer, false), fronts = createLamp(game, layer);
+  const foil = createLamp(game, layer);
   const ribbonLayer=game.sprite(undefined,layer);
   const ribbons:Sprite[]=[];
   const tip=wing.slot2d('beam-tip',{width:19,height:8,layer,role:'optical-wave'});
@@ -72,12 +57,6 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
   let returnStops:number[]=[0,1];
   let elapsed = 0;
   let blendAge = 0;
-  let wakeDepth=0;
-  for (const sprite of [steady, flow, wake, echo, foil]) {
-    sprite.blendMode = 'add';
-    sprite.graphics.smoothing = 0;
-  }
-  steady.blendMode = 'normal';
 
   function rebuild(segments: Segment[], width: number, occupied: Set<number>,
       trial?: {cell:number; original:Segment[]}) {
@@ -100,7 +79,6 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
       if(straight.some(s=>s.dir%2===0) && straight.some(s=>s.dir%2===1)) crossings.add(cell);
     }
     blendAge=0;
-    wakeDepth=0;wake.graphics.clear();
     edges = physical.map(s => {
       const a = center(s.from);
       const b = s.to < 0
@@ -130,8 +108,8 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
     const jumpDepths=new Set(segments.filter(s=>s.kind==='portal').map(s=>s.returnDepth));
     returnStops=[0];
     for(let depth=0;depth<=lastDepth;depth++) returnStops.push(returnStops[depth]+(jumpDepths.has(depth)?3.5:1));
-    const g = steady.graphics.clear();
-    const f = foil.graphics.clear();
+    const old = past.graphics.clear();
+    old.smoothing = softEdge();
     // Etch only the abandoned paths. Shared or reversed spans keep the
     // proposed spectrum, and a ferry jump never draws a line over the sea.
     if (trial) {
@@ -143,30 +121,49 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
         inUse.add(span(s));
         const a = center(s.from), distance = s.to < 0 ? pitch/2 : pitch;
         const at = (t:number) => ({x:a.x+dx[s.dir]*t, y:a.y+dy[s.dir]*t});
-        stroke(g,a,at(distance),3.6,0x102844,.48);
-        stroke(g,a,at(distance),1.2,0xc1e8fa,.77);
+        stroke(old,a,at(distance),3.6,0x102844,.48);
+        stroke(old,a,at(distance),1.2,0xc1e8fa,.77);
         const mid = at(distance*.5);
-        g.lineStyle(0).beginFill(0xecfcff,.94).drawCircle(mid.x,mid.y,2).endFill();
+        old.lineStyle(0).beginFill(0xecfcff,.94).drawCircle(mid.x,mid.y,2).endFill();
       }
       // Launch the next crest from the turning face instead of waiting for
       // a lamp pulse to reach it. Only the live commit can run in reverse.
       elapsed = physical.find(s=>s.from===trial.cell)?.sourceDepth ?? 0;
     }
-    // A narrow ink keyline holds the spectral core against the pale sails.
-    for (const e of edges) stroke(g,e.start,e.end,Math.max(5,width*.57),0x082342,.55);
-    // Soft shoulders, a saturated center, and a pale filament remain distinct on glass.
-    for (const [breadth, opacity] of [[2.4, .042], [1.65, .095], [1.1, .15], [.62, .42], [.34, .98], [.095, .99]]) {
-      for (const e of edges) {
-        stroke(g, e.start, e.end, Math.max(.85, width * breadth),
-          breadth < .2 ? game.mix(e.color, 0xfffced, .64) : e.color, opacity);
+    // Steps of one beam that follow each other are one band. A beam that leaves the table goes out on its way.
+    const bandsOf=(from:'a'|'start',to:'b'|'end')=>{
+      const runs:{start:Point;end:Point;color:number;ends:boolean;direction:number}[]=[];
+      for (const [i,e] of edges.entries()) {
+        const start=e[from], end=e[to], ends=physical[i].to<0;
+        const before=ends ? undefined : runs.find(run=>!run.ends && run.color===e.color && run.direction===e.direction &&
+          Math.hypot(run.end.x-start.x,run.end.y-start.y)<.01);
+        if (before) before.end=end;
+        else runs.push({start,end,color:e.color,ends,direction:e.direction});
       }
-    }
-    for (const e of edges) {
-      if (e.back !== undefined) {
-        stroke(f, e.start, e.end, 3.1, e.returnColor, .58);
-        stroke(f, e.start, e.end, .95, game.mix(e.returnColor,0xffefc4,.5), .95);
+      return runs;
+    };
+    // Where two beams cross, only the thread of the lower one is open. Its light on the glass goes on under the other.
+    const around=bandsOf('a','b');
+    bed.draw(light=>{
+      for (const {start,end,ends} of around) light.band(start,end,Math.max(8,width*.9),0x04143a,.72,ends);
+    });
+    bloom.draw(light=>{
+      for (const {start,end,color,ends} of around) light.band(start,end,width*1.85,color,.38,ends);
+      // Where a mirror or a prism takes the light over, the glass around it shines.
+      for (const [cell,arrivals] of incoming) if (occupied.has(cell)) {
+        const at=center(cell);
+        for (const color of new Set(arrivals.map(edge=>edge.color))) light.glow(at.x,at.y,pitch*.56,lightColor(color),.42);
       }
-    }
+    });
+    steady.draw(light=>{
+      for (const {start,end,color,ends} of bandsOf('start','end')) beam(light,start,end,Math.max(3.4,width*.36),color,ends);
+    });
+    foil.draw(light=>{
+      for (const e of edges) if (e.back!==undefined) {
+        light.band(e.start,e.end,7,e.returnColor,.6);
+        light.band(e.start,e.end,1.6,game.mix(e.returnColor,0xffefc4,.6),1);
+      }
+    });
     // One textured ribbon at each lamp outlet. Past the next optic the
     // individually colored geometry takes over, including mixed branches.
     const feeds=edges.filter(e=>e.phase===0);
@@ -176,10 +173,16 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
       const x=(e.start.x+e.end.x)/2,y=(e.start.y+e.end.y)/2;
       ribbon.x=x;ribbon.y=y;ribbon.rotation=(e.direction-1)*90;
       ribbon.scaleX=Math.hypot(e.end.x-e.start.x,e.end.y-e.start.y)/pitch;
-      dye(ribbon,e.color);ribbon.alpha=.60;ribbon.visible=true;
+      dye(ribbon,e.color);ribbon.alpha=.5;ribbon.visible=true;
     });
     for(let i=feeds.length;i<ribbons.length;i++) ribbons[i].visible=false;
-    foil.alpha = 0;
+    foil.node.alpha = 0;
+  }
+
+  /** The beam itself: a pale thread in a saturated colour, whose sides melt into the glass. */
+  function beam(light:Brush,a:Point,b:Point,half:number,color:number,ends?:boolean) {
+    light.thread(a,b,half,color,1,ends);
+    light.thread(a,b,half*.36,game.mix(color,0xfffdf2,.9),1,ends);
   }
 
   function update(dt: number, period: number, reverse: number, reveal: number) {
@@ -188,18 +191,18 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
     // Let the returning primary remain legible even as it runs back over an
     // originally white feed. Dim the old exposure over the first few frames.
     const hush=reverse<0 ? 0 : Math.min(1,reverse*6);
-    steady.alpha = (1 - reveal * .9)*(1-hush*.71);
+    still.alpha = (1 - reveal * .9)*(1-hush*.71);
+    past.alpha = 1-reveal;
     ribbonLayer.alpha = (1-reveal)*(1-hush);
-    flow.alpha = (1 - reveal) * (1-hush) * (game.reducedMotion ? .6 : 1);
-    foil.alpha = reveal * .72;
-    flow.visible=hush<1;
-    echo.visible=wake.visible=reverse>=0 && reveal===0;
+    flow.node.alpha = (1 - reveal) * (1-hush) * (game.reducedMotion ? .6 : 1);
+    // The paths burn into the plate, and cool down in the finished picture.
+    foil.node.alpha = Math.sin(Math.PI*Math.min(1,reveal))*.9;
+    flow.node.visible=hush<1;
+    echo.node.visible=fronts.node.visible=reverse>=0 && reveal===0;
     if(reveal>0) {
       tip.visible=false;
       return {forward:elapsed,back:returnStops.length-1};
     }
-    const g = flow.graphics.clear();
-    const r = echo.graphics.clear();
     let back=reverse;
     if(reverse>=0) {
       const total=returnStops[returnStops.length-1];
@@ -214,53 +217,48 @@ export function createLightField(game: PlayGame, wing:WingContext, layer: Sprite
       if(rgb!==lastTipColor) {dye(tip,rgb);lastTipColor=rgb;}
       tip.visible=true;
     }
-    const completedDepth=Math.max(0,Math.floor(back));
-    if(completedDepth>wakeDepth) {
-      // Completed edges remain lit, so bake them once as each wavefront passes.
-      // Only the current front has to be rebuilt on successive frames.
-      for(const e of edges) if(e.back!==undefined && e.back>=wakeDepth && e.back<completedDepth) {
-        stroke(wake.graphics,e.end,e.start,game.reducedMotion?3.4:6.1,e.returnColor,game.reducedMotion ? .59 : .8);
-        stroke(wake.graphics,e.end,e.start,1.8,game.mix(e.returnColor,0xffffef,.47),game.reducedMotion ? .65 : .97);
+    if (flow.node.visible) flow.draw(light => {
+      if (!game.reducedMotion) for (const e of edges) {
+        const phase = ((elapsed - e.phase) % crestSpacing + crestSpacing) % crestSpacing;
+        if (phase*pitch<e.skipStart || phase*pitch>e.length*pitch-e.skipEnd) continue;
+        const at=(way:number)=>({x:e.a.x+dx[e.direction]*way,y:e.a.y+dy[e.direction]*way});
+        const head=at(phase*pitch);
+        if(reverse<0) crest(head.x,head.y,e.direction,e.color);
+        // A crest has a tail that gathers, which does not reach back over the optic it comes from, and a bright head.
+        light.thread(head,at(Math.max(e.skipStart,phase*pitch-22)),2.3,game.mix(e.color,0xffffff,.6),.9,true);
+        light.glow(head.x,head.y,10,e.color,.68);
+        light.glow(head.x,head.y,4,0xffffee,.95);
       }
-      wakeDepth=completedDepth;
-    }
-    for (const e of edges) {
-      const phase = ((elapsed - e.phase) % crestSpacing + crestSpacing) % crestSpacing;
-      if (flow.visible && !game.reducedMotion && phase*pitch>=e.skipStart && phase*pitch<=e.length*pitch-e.skipEnd) {
-        const px = e.a.x + dx[e.direction] * phase * pitch;
-        const py = e.a.y + dy[e.direction] * phase * pitch;
-        if(reverse<0) crest(px,py,e.direction,e.color);
-        const tail = Math.min(phase * pitch-e.skipStart, 14);
-        stroke(g, { x: px - dx[e.direction] * tail, y: py - dy[e.direction] * tail }, { x: px, y: py }, 2.4, game.mix(e.color,0xffffff,.53), .9);
-        g.lineStyle(0).beginFill(e.color,.23).drawCircle(px,py,4.4).endFill()
-          .beginFill(0xffffee,.95).drawCircle(px, py, 1.9).endFill();
-      }
-      if(flow.visible && e.blend.length) {
-        const span=(game.reducedMotion ? .55 : Math.min(.84,.43+.38*Math.max(0,1-blendAge/setting(wing,'mixDuration'))))*pitch;
-        e.blend.forEach((mask,i)=>{
-          const side=(i-(e.blend.length-1)/2)*4;
-          const a={x:e.a.x+dx[e.direction]*pitch*.12-dy[e.direction]*side,y:e.a.y+dy[e.direction]*pitch*.12+dx[e.direction]*side};
-          const b={x:e.a.x+dx[e.direction]*span,y:e.a.y+dy[e.direction]*span};
-          stroke(g,a,b,1.4,lightColor(mask),.74);
-        });
-      }
-      if (e.back === undefined || reverse < 0 || reverse > 1) continue;
-      const t = back - e.back;
-      if (t < 0 || e.back<completedDepth) continue;
+      const mixTime=setting(wing,'mixDuration');
+      if (!game.reducedMotion && blendAge>mixTime) return;
+      const span=(game.reducedMotion ? .55 : Math.min(.84,.43+.38*Math.max(0,1-blendAge/mixTime)))*pitch;
+      for (const e of edges) e.blend.forEach((mask,i)=>{
+        const side=(i-(e.blend.length-1)/2)*4;
+        const a={x:e.a.x+dx[e.direction]*pitch*.12-dy[e.direction]*side,y:e.a.y+dy[e.direction]*pitch*.12+dx[e.direction]*side};
+        light.band(a,{x:e.a.x+dx[e.direction]*span,y:e.a.y+dy[e.direction]*span},2.8,lightColor(mask),.95);
+      });
+    });
+    if (reverse>=0) {
+      const on=edges.filter(e=>e.back!==undefined).map(e=>({e,front:returnFront(e.back!,back,game.reducedMotion)}))
+        .filter(({front})=>front.length>0)
+        .map(({e,front})=>({e,front,head:{x:e.end.x+(e.start.x-e.end.x)*front.length,y:e.end.y+(e.start.y-e.end.y)*front.length}}));
       // In reduced motion each optical step lights in place. No moving head,
       // shake, or full-board flash is needed to read the sequence.
-      const front=returnFront(e.back,back,game.reducedMotion);
-      const end=front.length;
-      const head = { x: e.end.x + (e.start.x - e.end.x) * end, y: e.end.y + (e.start.y - e.end.y) * end };
-      stroke(r, e.end, head, game.reducedMotion ? 3.4 : 6.1, e.returnColor, game.reducedMotion ? .59 : .8);
-      stroke(r, e.end, head, 1.8, game.mix(e.returnColor,0xffffef,.47), game.reducedMotion ? .65 : .97);
-      if (front.crest) {
-        crest(head.x,head.y,(e.direction+2)%4,e.returnColor);
-        halo(r, head.x, head.y, 21, e.returnColor, .85);
-        r.lineStyle(0).beginFill(game.mix(e.returnColor,0xffffed,.48)).drawCircle(head.x, head.y, 3).endFill();
-      }
+      echo.node.alpha=game.reducedMotion ? .72 : 1;
+      echo.draw(light=>{
+        for (const {e,head} of on) light.band(e.end,head,12,e.returnColor,.62);
+        for (const {e,head} of on) beam(light,e.end,head,5.4,e.returnColor);
+      });
+      fronts.draw(light=>{
+        for (const {e,front,head} of on) {
+          if (!front.crest || front.length>=1) continue;
+          crest(head.x,head.y,(e.direction+2)%4,e.returnColor);
+          light.glow(head.x,head.y,25,e.returnColor,.7);
+          light.glow(head.x,head.y,7,game.mix(e.returnColor,0xffffed,.6),.95);
+        }
+      });
     }
     return {forward:elapsed,back};
   }
-  return { rebuild, update, foil, launchAt(phase:number) { elapsed=phase; } };
+  return { rebuild, update, foil:foil.node, launchAt(phase:number) { elapsed=phase; } };
 }

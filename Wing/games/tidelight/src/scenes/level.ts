@@ -3,13 +3,16 @@ import { mountArt } from './art-slots.ts';
 import { startsReturn } from '../reveal.ts';
 import type { Spectrum } from '../content.ts';
 import { rowsOf, optic, setting } from '../content.ts';
-import type { Graphics, PlayGame, Sprite } from '@egret/2d';
+import type { Graphics, PlayGame, RenderEffect2D, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { sound } from '../audio.ts';
 import { stoneDestinations } from '../rules.ts';
 import { currentLevel, state } from '../state.ts';
-import { boardPlate } from './chrome.ts';
-import { createLightField, useSpectrumColors, halo, lightColor, stroke } from './beam.ts';
+import { boardPlate, gilt } from './chrome.ts';
+import { createLightField, lightColor, stroke, useSpectrumColors } from './beam.ts';
+import { createLamp } from './light.ts';
+import { broad, edge } from './pen.ts';
+import { room } from './room.ts';
 import { createFilterView, filterReading } from './filter.ts';
 import { createPortalPair } from './portal.ts';
 import { spectrumBadge } from './spectrum-badge.ts';
@@ -115,23 +118,25 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   // at each crossing read against either pale sails or dark water.
   if (!openWater) game.sprite(g => {
     const x = left + rim, y = top + rim;
-    g.beginLinearGradientFill(0,top,0,top+width,[
+    // Only the bright rim and the pins have soft edges: a straight line needs none, and the rest lies under the rim.
+    broad(g).beginLinearGradientFill(0,top,0,top+width,[
       {offset:0, color:0x071c40, alpha:night ? .09 : .22},
       {offset:.56, color:0x092247, alpha:night ? .04 : .10},
       {offset:1, color:0x0c324c, alpha:.07}
     ]).drawRoundRect(left+2,top+2,width-4,width-4,13).endFill();
     g.lineStyle(2.4,0x092347,.57).drawRoundRect(left+2,top+3,width-4,width-4,13).endFill();
-    g.lineStyle(1.35,0xd0f3fb,.85).drawRoundRect(left+2,top+2,width-4,width-4,13).endFill();
     for (let i=1;i<size;i++) {
       const offset = i*pitch;
       stroke(g,{x:x+offset,y},{x:x+offset,y:y+face},1,0xc3eeff,.42);
       stroke(g,{x,y:y+offset},{x:x+face,y:y+offset},1,0xc3eeff,.42);
-      for (let j=1;j<size;j++) {
-        const px=x+offset, py=y+j*pitch;
-        g.lineStyle(0).beginFill(0x102d50,.68).drawCircle(px,py+.5,2.5).endFill();
-        diamond(g,px,py,2.6,0xfff1cb,.93);
-      }
     }
+    const pins=(draw:(px:number,py:number)=>void)=>{
+      for (let i=1;i<size;i++) for (let j=1;j<size;j++) draw(x+i*pitch,y+j*pitch);
+    };
+    pins((px,py) => diamond(g,px,py+.5,4,0x102d50,.68));
+    g.smoothing = edge();
+    pins((px,py) => diamond(g,px,py,2.6,0xfff1cb,.93));
+    g.lineStyle(1.35,0xd0f3fb,.85).drawRoundRect(left+2,top+2,width-4,width-4,13).endFill();
   }, root);
   const socketLayer = game.sprite(undefined, root);
   for (const [from,to] of level.rails ?? []) {
@@ -196,8 +201,8 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   }
   const lamps=level.sources.map(source=>{
     const p = center(source.cell);
-    const aura = game.sprite(g => halo(g, p.x, p.y, pitch * .57, lightColor(source.color), .47), actors);
-    aura.blendMode = 'add';
+    const shine = createLamp(game, actors), aura = shine.node;
+    shine.draw(light => light.glow(p.x, p.y, pitch * .82, lightColor(source.color), .43));
     const id=optic(wing,'source').slot;
     const lamp = mountArt(game,wing,id, { ...p, width: pitch * .93, height: pitch * .465, layer: actors, role: 'source' });
     lamp.rotation = (source.dir - 1) * 90;
@@ -216,23 +221,29 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   });
   const crystals = level.targets.map(target => {
     const p = center(target.cell);
-    const aura = game.sprite(g => halo(g, 0, 0, pitch * .63, lightColor(target.color), .7), actors);
-    aura.x = p.x; aura.y = p.y; aura.blendMode = 'add';
+    const shine = createLamp(game, actors), aura = shine.node;
+    shine.draw(light => light.glow(0, 0, pitch, lightColor(target.color), .66));
+    aura.x = p.x; aura.y = p.y;
+    const rays = createLamp(game, actors), flare = rays.node;
+    rays.draw(light => light.star(0, 0, pitch * .95, lightColor(target.color), 1));
+    flare.x = p.x; flare.y = p.y; flare.visible = false;
     const crystal = mountArt(game,wing,optic(wing,'crystal').slot, { ...p, width: pitch * .47, height: pitch * .82, layer: actors, role: 'target' });
+    let dyed: RenderEffect2D | undefined;
     if(target.color!==3) {
       const rgb=lightColor(target.color);
       const tint=[(rgb>>16)/255,(rgb>>8&255)/255,(rgb&255)/255];
       // Re-light the illustrated facets from their luminance, including the
       // amber baked into the original illustration, without tinting the frame.
       const matrix=tint.flatMap(channel=>[.43*channel,.68*channel,.12*channel,0,6*channel]);
-      crystal.renderEffect={colorMatrix:[...matrix,0,0,0,1,0]};
+      dyed={colorMatrix:[...matrix,0,0,0,1,0]};
+      crystal.renderEffect=dyed;
     }
     const cut=optic(wing,'crystal').slot==='crystal' ?
       saltGlass(game,fittedLayer(actors,crystal,'crystal'),p,pitch,lightColor(target.color)) : undefined;
     const reflection=waterContact(game,ground,p,pitch,lightColor(target.color),openWater);
     const marks=spectrumMarks(target.cell,target.color,state.trace.received[target.cell] ?? 0);
     const glint=wing.slot2d('glint',{x:p.x+pitch*.065,y:p.y-pitch*.15,width:pitch*.29,height:pitch*.29,layer:actors,role:'crystal-facet'});
-    return {target,p,crystal,aura,marks,glint,cut,reflection,litAt:-Infinity};
+    return {target,p,crystal,aura,flare,dyed,marks,glint,cut,reflection,litAt:-Infinity,glowing:false};
   });
   const pieceActors = state.board.map((piece, i) => {
     const p = center(Math.max(0, piece.cell));
@@ -258,17 +269,25 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     return {node,cell:piece.cell,slash:piece.slash,silver,reflection,turnedAt:-Infinity};
 
   });
+  const hearts = createLamp(game, root, false);
   const filigree = game.sprite(undefined, root);
-  filigree.graphics.smoothing = 0;
   const guide = game.sprite(undefined,root);
   const turnMark = wing.slot2d('ui-turn',{width:pitch*.39,height:pitch*.39,layer:root,role:'hint-turn',fallbackDraw(){}});
   turnMark.visible=false;
+  const lift=game.sprite(g=>{
+    g.smoothing=8;
+    g.beginFill(0x030a20,.5).drawRoundRect(left-4,top+3,width+8,width+8,14).endFill();
+  },display);
+  lift.alpha=0;
   const painting=boardPlate(game,wing,level,left+width/2,top+width/2,width-8,display);
   painting.alpha = 0;
   const finishing = game.sprite(undefined, display);
   finishing.addChild(field.foil);
   const bath=silverBath(game,finishing,left+rim,top+rim,face);
-  const seam = game.sprite(undefined, finishing);
+  // The finished plate is set in gilt.
+  const mount = game.sprite(g => gilt(g, left+8, top+8, width-16, width-16), finishing);
+  mount.alpha = 0;
+  const seam = game.sprite(undefined, finishing), seamTip = createLamp(game, finishing);
   const inputs = game.sprite(undefined, display);
   let hitTargets: Sprite[] = [];
   let elapsed = 0;
@@ -285,6 +304,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   let trialPiece = -1;
   let lastGlow = 0;
   let filed=false;
+  let shineAge=0;
   let readoutTrace:typeof state.trace|null=null;
   let lastFocus=-2,lastSelected:number|null=null,lastChosen=-1,lastFrom=-1,lastTo=-1,readoutAge=1;
 
@@ -321,10 +341,11 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       const label = wing.text('cell', { row: Math.floor(cell / size) + 1, col: cell % size + 1, item });
       game.onTap(hit, () => { if (!state.won || target) callbacks.cell(cell); }, { name: label });
       const optic = state.board.find(p => p.cell===cell && !p.fixed && p.kind!=='stone');
-      if (optic) callbacks.turns.bind(hit, () => cell, (x,y) => boardCellAt(x,y,size) === cell, optic.portable);
+      // A finger is told in the window's place, and the board may have moved down in it.
+      if (optic) callbacks.turns.bind(hit, () => cell, (x,y) => boardCellAt(x,y-room.drop,size) === cell, optic.portable);
       game.gestures(hit, { drag: event => {
         if (state.won) return;
-        const dest = boardCellAt(event.x, event.y, size);
+        const dest = boardCellAt(event.x, event.y-room.drop, size);
         if (event.phase === 'cancel') { dragFrom = -1; dragTo = -1; return; }
         if (event.phase === 'end') {
           dragFrom = -1; dragTo = -1;
@@ -337,7 +358,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
               tip.y+(horizontal?0:Math.sign(event.totalY)*pitch),size);
             callbacks.drop(cell, adjacent);
           } else if (dest >= 0 && dest !== cell) callbacks.drop(cell, dest);
-          else if (event.y >= 602 && event.y <= 664 && piece?.portable) callbacks.drop(cell, -1);
+          else if (event.y-room.drop >= 602 && event.y-room.drop <= 664 && piece?.portable) callbacks.drop(cell, -1);
           return;
         }
         dragFrom = cell;
@@ -449,6 +470,25 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     lastGlow = glow;
   }
 
+  /** Light breaks out behind a crystal as it takes its colour, and breathes with the crests that reach it. */
+  function shineCrystal(item:typeof crystals[number],lit:boolean,held:boolean,pulse:number,time:number,calm:boolean) {
+    const {flare,aura,crystal,dyed,target}=item, age=elapsed-item.litAt;
+    flare.visible=lit;
+    aura.scaleX=aura.scaleY=lit ? 1+.1*pulse : .6;
+    if(lit) {
+      const t=calm ? 0 : Math.min(0,age/.38-1);
+      flare.scaleX=flare.scaleY=(held ? .72 : 1)*Math.max(.05,1+2.7*t**3+1.7*t*t)*(1+.08*pulse);
+      flare.rotation=5*Math.sin(time*.8+target.cell);
+      flare.alpha=.72+.28*pulse;
+    }
+    // For a moment the crystal itself glows: a filter, and so only on those that have just been lit.
+    const glow=!calm && lit && !held && age<.6 ? 1-Math.max(0,age)/.6 : 0;
+    if(glow>0 || item.glowing) {
+      crystal.renderEffect=glow>0 ? {...dyed,glow:{color:lightColor(target.color),blur:14,strength:2.4,alpha:glow}} : dyed;
+      item.glowing=glow>0;
+    }
+  }
+
   function drawReadouts(focus: number, selected: number | null, chosenPiece:number, reveal: number, preview?: TurnPreview) {
     const trace = preview?.trace ?? state.trace;
     const g = filigree.graphics.clear();
@@ -461,7 +501,6 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       glint.visible=lit;glint.alpha=.62+.33*breath;
       aura.alpha = lit ? .72 + breath * .25 : .15 + breath * .04;
       crystal.alpha = lit ? 1 : openWater ? .83 : .61;
-      // The two interrupted rings on the housing complete when the color matches.
       const r = pitch * .38;
       if (preview && lit && !state.trace.lit.includes(target.cell)) {
         brackets(g,p.x,p.y,pitch*.42,0xffefb9,.97);
@@ -477,17 +516,6 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
           stroke(g,{x:end.x-side*h,y:end.y-h},{x:end.x+side*h,y:end.y+h},3,0xffad85,1);
         }
       }
-      if (lit && !game.reducedMotion && wonAt >= 0 && wonAt < .24) {
-        const phase = wonAt / .24;
-        g.lineStyle(2, color, .85 * (1 - phase))
-          .drawCircle(p.x, p.y, r * (.78 + .44 * phase)).endFill();
-      }
-      for (let i = 0; i < 4; i++) {
-        const a = i * Math.PI / 2;
-        g.lineStyle(lit ? 1.7 : 1.1, color, lit ? .90 : .59)
-          .moveTo(p.x + r * Math.cos(a + .2), p.y + r * Math.sin(a + .2))
-          .drawArc(p.x, p.y, r, a + .2, a + (lit ? 1.54 : .82)).endFill();
-      }
       if (received) {
         const h = pitch * (.073 + breath * .023);
         diamond(g,p.x,p.y,h*1.85,lightColor(received),.91);
@@ -499,7 +527,32 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         }
       }
     }
-    for (const [index, piece] of (preview?.board ?? state.board).entries()) {
+    const board = preview?.board ?? state.board;
+    hearts.draw(light => {
+      for (const { target, p } of crystals) {
+        const lit = trace.lit.includes(target.cell), color = lightColor(target.color), r = pitch * .38;
+        // The interrupted ring on the housing completes when the color matches.
+        light.ring(p.x, p.y, r, color, lit ? .90 : .59, lit ? 'ring' : 'marks');
+        if (lit && !game.reducedMotion && wonAt >= 0 && wonAt < .24) {
+          const phase = wonAt / .24;
+          light.ring(p.x, p.y, r * (.78 + .44 * phase), color, .85 * (1 - phase), 'wave');
+        }
+      }
+      // The light gathers in a mirror, and leaves a prism from its heart in every colour that goes on.
+      for (const piece of board) {
+        const incoming=piece.cell<0 || piece.kind==='stone' ? undefined : trace.segments.find(edge=>edge.to===piece.cell);
+        if(!incoming) continue;
+        const p=center(piece.cell);
+        light.glow(p.x,p.y,13,lightColor(incoming.color),.42+breath*.16);
+        if(piece.kind==='prism') for(const edge of trace.segments.filter(edge=>edge.from===piece.cell)) {
+          const dx=[0,1,0,-1][edge.dir],dy=[-1,0,1,0][edge.dir],color=lightColor(edge.color);
+          const mouth={x:p.x+dx*pitch*.4,y:p.y+dy*pitch*.4};
+          light.thread(p,mouth,2.6,color,.95,true);
+          light.thread({x:p.x+dx*pitch*.08-dy*3.3,y:p.y+dy*pitch*.08+dx*3.3},mouth,1.1,game.mix(color,0xe5fbff,.6),.9,true);
+        }
+      }
+    });
+    for (const [index, piece] of board.entries()) {
       if (piece.cell < 0 || piece.kind === 'stone') continue;
       const p = center(piece.cell);
       const incoming=trace.segments.find(edge=>edge.to===piece.cell);
@@ -507,18 +560,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         const sign = piece.slash ? -1 : 1;
         const l = pitch * .11;
         stroke(g, { x: p.x - l, y: p.y - sign * l + 2 }, { x: p.x + l, y: p.y + sign * l + 2 }, 1.25, 0x9ee9eb, .65);
-        halo(g, p.x, p.y, 12, lightColor(incoming.color), .6 + breath * .23);
         diamond(g, p.x, p.y, 3.4 + breath * 1.7, 0xfff1c4, .9);
-        if(piece.kind==='prism') {
-          const outgoing=trace.segments.filter(edge=>edge.from===piece.cell);
-          for(const edge of outgoing) {
-            const dx=[0,1,0,-1][edge.dir],dy=[-1,0,1,0][edge.dir];
-            const snout={x:p.x+dx*pitch*.36,y:p.y+dy*pitch*.36};
-            stroke(g,p,snout,2.25,lightColor(edge.color),.88);
-            const caustic={x:p.x+dx*pitch*.08-dy*3.3,y:p.y+dy*pitch*.08+dx*3.3};
-            stroke(g,caustic,snout,.9,game.mix(lightColor(edge.color),0xb5f5ff,.45),.85);
-          }
-        }
       }
       if (preview?.piece === index) {
         brackets(g,p.x,p.y,pitch*.46,0xffecaa,1);
@@ -594,8 +636,13 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   }
 
   function update(dt: number, focus: number, selected: number | null, chosenPiece=-1) {
-    if(filed && state.won) {wonAt+=dt;keepRegistered(painting);return;}
-    if(filed) {filed=false;root.visible=true;inputs.visible=true;}
+    if(filed && state.won) {
+      wonAt+=dt;keepRegistered(painting);
+      // One light runs over the glass of the finished plate.
+      if(Number.isFinite(wonAt)) {shineAge+=dt;bath(Math.max(0,Math.min(1,(shineAge-.12)/.7)));}
+      return;
+    }
+    if(filed) {filed=false;shineAge=0;root.visible=true;inputs.visible=true;}
     syncFittings();
     const preview = callbacks.turns.preview();
     rebuild(preview);
@@ -632,6 +679,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
           elapsed-item.litAt,forward,back,calm) ?? 0;
         item.reflection?.(time,lit ? held ? .58 : 1 : .24*pulse);
         item.glint.scaleX=item.glint.scaleY=.9+pulse*.6;
+        shineCrystal(item,lit,held,pulse,time,calm);
       }
       for(let i=0;i<pieceActors.length;i++){
         const optic=pieceActors[i];
@@ -653,16 +701,17 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       readoutTrace=shownTrace;lastFocus=focus;lastSelected=selected;lastChosen=chosenPiece;
       lastFrom=dragFrom;lastTo=dragTo;readoutAge=0;
     }
-    filigree.alpha=1-eased;
+    filigree.alpha=hearts.node.alpha=1-eased;
     if(preview) {
       guide.visible=turnMark.visible=false;
     } else if(state.hintAction || turnMark.visible || guide.visible) {
       guide.visible=Boolean(state.hintAction) && !state.won;
       drawHint();
     }
-    painting.alpha = eased;
+    painting.alpha = lift.alpha = mount.alpha = eased;
     actors.alpha = socketLayer.alpha = 1 - eased;
     const g = seam.graphics.clear();
+    let tip: { x: number; y: number } | undefined;
     if (reveal > 0) {
       if (!developed) { developed = true; sound(game, 'develop'); }
       if(reveal>=1) {filed=true;root.visible=false;inputs.visible=false;}
@@ -680,9 +729,10 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
         const end = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
         stroke(g, a, end, 4, 0xffc16c, .27);
         stroke(g, a, end, 1.3, 0xffedb0, .92);
-        if (t < 1) halo(g, end.x, end.y, 10, 0xffd37c, .87);
+        if (t < 1) tip = end;
       }
     }
+    seamTip.draw(light => { if (tip) light.glow(tip.x, tip.y, 12, 0xffd37c, .8); });
   }
 
   update(0, -1, null);

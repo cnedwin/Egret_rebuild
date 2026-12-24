@@ -24,20 +24,20 @@ Tidelight (潮光显影) is a portrait light-path puzzle. On a glass worktable t
 
 The brief in `wing.project.json` names the moment: the beam is the star, with a soft glow, refraction and colour mixing; when the last crystal lights, the light flows back along its path, the board lights up as a picture, and each chapter's plates join into one whole painting.
 
-- **The beam.** Each beam is six strokes of falling width over the glass, from a wide faint shoulder to a pale filament, in the exact colour of its spectrum. A bright photon runs along every edge, timed by the edge's distance from its lamp, so the direction of the light is always readable. A prism shows two coloured exits; where two primaries meet on one edge, their own lines run side by side for a moment and then merge into the mixed colour.
+- **The beam.** Each beam has three soft layers: a wide faint glow on the glass, a saturated beam and a pale filament in its middle, in the exact colour of its spectrum. The glass around a mirror or a prism shines where light reaches it. A bright photon runs along every edge, timed by the edge's distance from its lamp, so the direction of the light is always readable. A prism shows two coloured exits; where two primaries meet on one edge, their own lines run side by side for a moment and then merge into the mixed colour.
 - **The return and the picture.** On the winning move the board holds still for a beat, then a crest of light runs back from every crystal against the edges that actually fed it, joining at forks and jumping back through the gates. When it reaches the lamps, brass seams trace round the board, the board develops into its glass plate with the winning path left on it like silver leaf, and the plate flies into its cell of the chapter painting.
 
 | Piece | Where and when |
 | --- | --- |
 | Light | `trace` in `src/rules.ts` follows each primary of each lamp edge by edge (cell and direction), merging colours by bitwise OR, so mirror and gate loops end. It records each edge's colour, its contribution per lamp and its distance from the lamp (`sourceDepth`) |
-| Beam drawing | `createLightField` in `src/scenes/beam.ts`: six strokes at 2.4, 1.65, 1.1, 0.62, 0.34 and 0.095 × `glowWidth` (14), with additive layers for the moving light; a dyed `beam-ribbon` at each lamp outlet; a photon on every edge at one cell per `pulsePeriod` (0.65 s); a small gap where perpendicular beams cross in an empty cell; beams of different colour sharing a track are drawn 2.4 units apart; a newly mixed edge shows its component colours for `mixDuration` (0.2 s) |
+| Beam drawing | `createLightField` in `src/scenes/beam.ts`: the glow reaches 1.85 × `glowWidth` (14) to each side, the beam 0.36 ×, the filament 0.36 × the beam, over a dark band that keeps the light clear on pale water; each layer of light is one `Mesh2D`, and all of them use the one picture of soft lights that `src/scenes/light.ts` paints; a dyed `beam-ribbon` at each lamp outlet; a photon on every edge at one cell per `pulsePeriod` (0.65 s); a small gap where perpendicular beams cross in an empty cell; beams of different colour sharing a track are drawn 2.4 units apart; a newly mixed edge shows its component colours for `mixDuration` (0.2 s) |
 | Events of a move | `createBoard` in `src/scenes/level.ts` compares the new trace with the old: a new fork plays `split`, a new mix `blend`, light stopped by a filter `sieve`, a new gate jump `ferry`, a newly lit crystal `kindle` (pitched by the colour's `hz`) with a burst and the crystal's `cheer` |
 | Winning move | `submit` in `src/scenes/desk.ts`: a `crystalStop` (0.035 s) hit-stop and a `crystalShake` (0.75) shake for `shakeDuration` (0.12 s), a star popup, `level_win` |
 | Return order | `scheduleReturn` in `src/rules.ts` gives every edge that fed a lit crystal a `returnDepth`, counted back from the crystals: a fork waits for its last returning arm, and a feedback loop is swept once (grouped with Kosaraju's method). Only the components a crystal really used flow back |
-| Return drawing | After `returnLead` (0.16 s) the `return-wave` sound plays and the crest runs back over `returnDuration` (0.9 s): the `beam-tip` sprite and a faceted halo at the head, a gate handoff taking 3.5 beats, finished edges baked once into a separate layer |
+| Return drawing | After `returnLead` (0.16 s) the `return-wave` sound plays and the crest runs back over `returnDuration` (0.9 s): the `beam-tip` sprite and a soft light at the head, a gate handoff taking 3.5 beats, finished edges baked once into a separate layer |
 | Developing | Over `developDuration` (0.55 s) the steady beam fades, the plate picture fades in under the board, the winning edges stay as a foil in their return colours, and brass seams trace clockwise round the board; the `develop` sound |
 | Filing | After `plateHold` (1.08 s) the `result` scene flies the plate into its cell of the chapter painting (0.65 s) and the stars sound in one by one (`star`) |
-| The painting | When the chapter's last plate is filed, the `chapter` scene plays the `daybreak` score: the fifteen panes seat in a diagonal sweep from the top left (`paneExposure`) and the seams fade by 1.4 s; each chapter's `paintEffect` adds a living light (the beacon, the morning star on the rigging, glints on the petals, the ferry's lamp); `bind` and `chapter_complete` |
+| The painting | When the chapter's last plate is filed, the `chapter` scene plays the `daybreak` score: the fifteen panes seat in a diagonal sweep from the top left (`paneExposure`) and the seams fade by 1.4 s; each chapter's `paintEffect` adds living lights (`src/scenes/painting-light.ts`: the beacon that sweeps the bay, the morning star on the rigging, glints on the petals, the ferry's lamp); `bind` and `chapter_complete` |
 | The polyptych | After level 60 the `end` scene shows the four paintings, at most four to a page, with a sweeping gleam; `landfallChord` resolves the score into a G major triad, and `campaign_complete` is sent |
 | Reported | `litCrystals`, `levelSolved` and `albumTiles` through `wing.state` |
 
@@ -68,7 +68,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 | Module | What it holds |
 | --- | --- |
-| `src/main.ts` | Entry: `wingPlay` on 450×800 with a pause button, loading, saves (version 1), the scenes, `wing.state` every frame |
+| `src/main.ts` | Entry: `wingPlay` on 450×800, filling the window, with a pause button, loading, saves (version 1), the scenes, `wing.state` every frame |
 | `src/stage.ts` | `W`, `H` |
 | `src/content.ts` | `prepareContent` (tables through `wing.table`, sliders through `wing.tune`, falling back to the boot payload or the packaged `tables.json` and `tuning.json`), `rowsOf`, `setting`, `optic` |
 | `src/data.ts` | `loadLevels`: copies each level row, checks the tide gates (at most two pairs, two free in-board ends each) and sorts by chapter order and level order |
@@ -87,8 +87,13 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/beam.ts` | `createLightField`: beams, photons, mixing, the return crest |
 | `src/scenes/filter.ts`, `portal.ts`, `spectrum-badge.ts` | Colour filters, tide-gate pairs, colour marks |
 | `src/scenes/hint.ts` | `createHintDialog`, `hintInstruction` |
+| `src/scenes/chart.ts` | `createChart`: the scrolling sea chart, a window of glass for each chapter |
 | `src/scenes/folio.ts` | Registers `map`, `result`, `chapter` and `end`: the sea chart, results, the chapter painting, the polyptych |
-| `src/scenes/chrome.ts` | `theme`, `art`, `tablePrint`, `paintPlate`, `boardPlate`, `backdrop`, `label`, `button` |
+| `src/scenes/chrome.ts` | `theme`, `art`, `tablePrint`, `paintPlate`, `boardPlate`, `backdrop`, `label`, `button`, `pageButton`, and the cards, gilt frames, status bars and ribbons (`glass`, `gilt`, `pill`, `ribbon`) |
+| `src/scenes/room.ts` | `arrange`, `fit`, `deckLayer`, `headLayer`: where the heading and the worktable stand in the window |
+| `src/scenes/light.ts`, `painting-light.ts` | `paintLights`, `createLamp`, `dye`: the picture of soft lights and the layers of light; `paintingLights`: the lights in a finished painting |
+| `src/scenes/sheet.ts` | `createSheet`: a sheet that rises and leaves, over a blurred worktable |
+| `src/scenes/pen.ts`, `words.ts` | `finePen`, `broad`: the soft edges of drawn shapes; `paragraph`: lines broken by their measured width |
 | `src/scenes/art-slots.ts` | `mountArt`: picture slots by literal name, the `plate-` family, or `wing.slots` |
 | `src/scenes/presentation.ts`, `pause-inlay.ts` | Scene changes without a blank frame (`holdFrame`, `prepareFrame`); the dressed pause key |
 
@@ -104,12 +109,12 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 
 | Token | Value |
 | --- | --- |
-| `primary` / `onPrimary` | `0xd3a767` / `0x132930` |
-| `secondary` / `onSecondary` | `0x203d46` / `0xffecca` |
+| `primary` / `onPrimary` | `0xffb376` / `0x231e48` |
+| `secondary` / `onSecondary` | `0x204775` / `0xfff7df` |
 | `danger` / `onDanger` | `0x924937` / `0xfff1df` |
-| `surface` / `onSurface` / `muted` | `0x102b34` / `0xffecca` / `0xbad2d1` |
+| `surface` / `onSurface` / `muted` | `0x132754` / `0xfff7df` / `0xbfeaff` |
 | `font` | display 36, title 26, body 20, caption 17 |
-| `radius`, `height` | 6; primary 76, secondary 62, text 62 |
+| `radius`, `height` | 12; primary 68, secondary 57, text 62 |
 
 Each screen has one primary action. On the worktable it is the wide button beside the tray, whose words follow the focus: *Turn*, *Place*, *Move*, the stone's *Push stone*, *Mirror tray* or *Inspect cell*, and *Continue* on the title with a save. It is disabled with a reason when the target is illegal (*This piece cannot move there.*) or nothing is selected (*Select a piece or socket first.*); during the return and developing, the keys answer *Wait for the plate to develop*. On the results the primary is *Next plate* or *View painting*, with *Play again* and *Sea chart* beside it.
 
@@ -283,7 +288,7 @@ The `balance` line reports `winRate` (1, that is 12 of 12) beside the counts `op
 | Pause | `pauseButton` in `wingPlay`, dressed with the `ui-pause` inlay, Esc and Start; *Save & open sea chart* through `wing.pause.items` |
 | Saves | `wing.progress.configure` at version 1, a save after every action, drafts per level, best moves per layout revision, a message when a save fails |
 | Interface | `theme` through `wing.ui.theme`, one primary per screen, disabled buttons that say why, every cell named for screen readers |
-| Phone | portrait 450×800, thumb-side keys, drag or tap-tap for every move |
+| Phone | portrait 450×800, a bay that fills screens of any shape, heading and pause key clear of the notch, thumb-side keys, drag or tap-tap for every move |
 | New player | level 1 has one turnable mirror and one line, *Tap the mirror to bend gold light into the crystal.*; each chapter's first level teaches one thing |
 | Music and sounds | six rendered arrangements, 19 sounds with a slot each, one `theme-bgm` for a session-wide track |
 | Calm | `game.reducedMotion`: no photons, crest, shake, hit-stop or bursts; returns and plates light in place |
@@ -301,11 +306,26 @@ The `balance` line reports `winRate` (1, that is 12 of 12) beside the counts `op
 | `hint_video` | the hint video is requested, rewarded, skipped or unavailable | `scenes/hint.ts` |
 | `chapter_complete`, `campaign_complete` | a painting is unveiled; the polyptych opens | `scenes/folio.ts` |
 
+## New abilities it uses
+
+These use interfaces that came with engine 7.3 to 7.5. Each entry says where it is, why it is done this way and how to tune it.
+
+- **Filling the window** (`main.ts`, `scenes/room.ts`). `fit: 'expand'` lets the bay fill any screen, `wholeWindow: true` gives a mini-game the whole display, and `arrange` places everything again when the window changes. The design is still 450×800, and the board keeps its shape. The height that a long phone adds goes between the heading and the board, the keys stay low under the thumb, and the heading and the pause key keep clear of the notch by `game.safe`. `reach` (150) in `room.ts` is how far each end may move. On a plain monitor `pixelRatio: 'screen'` draws as many pixels as it shows, so that words and pictures stay sharp in a large window; phones and finer screens have two for each unit anyway.
+- **Soft light** (`scenes/light.ts`, `scenes/beam.ts`, `scenes/level.ts`). At the start `game.browser.textureFromPixels` makes one white picture of 512×256 with a round glow, a star, bands, beams and rings. A light is one rectangle of a `Mesh2D` that shows a part of it, with its colour on the corners, so a layer with a hundred lights is still drawn once, and the installed games for computers and phones have room for it. `glowWidth` sets how wide the light is; `strength` in `light.ts` sets how soft its edges are.
+- **The flare of a crystal** (`scenes/level.ts`). For 0.6 seconds after it is lit, a crystal has the `glow` of `renderEffect`, and then loses it, so the only filters that stay are those that dye the crystals. Tune `blur` (14) and `strength` (2.4). Without filters the halo and the star still light up.
+- **The blur behind a sheet** (`scenes/sheet.ts`). While the hint or restart sheet rises, the `blurRadius` of the worktable grows step by step to 5, and it falls back as the sheet leaves. `blurRadius` takes whole numbers from 0 to 8.
+- **The scrolling sea chart** (`scenes/chart.ts`). `createSkinUi` puts the sixty plates of four chapters in one list and makes only the rows in sight. The tabs go to a chapter, and the thread of light at the right shows how far the list goes on. The plates, stars and lock are the pictures the template already had, and a new chapter finds its place by itself. `TextRun` makes the numbers of the progress larger. The list knows nothing of keys or screen readers, so `folio.ts` moves the white frame with the arrow keys, and each plate has a transparent button with its name.
+- **Glass keys and gilt frames** (`scenes/chrome.ts`, `scenes/pen.ts`). Keys, cards and frames are gradient fills, and `Graphics.smoothing` gives their round corners a soft edge. The bright rim of a key is a plate below its face, not a line, because a line with soft edges takes three times the triangles. Gradients as large as the window and shapes that fade out by themselves use `broad`, without a soft edge.
+- **Words on a picture** (`label` in `scenes/chrome.ts`, `scenes/words.ts`). The words of headings and keys have a `stroke` and a `shadow`, and stay clear on light and dark. The width of a stroke is a multiple of a quarter. `paragraph` breaks lines by their measured width, so that neither language leaves its card.
+- **The finished paintings** (`scenes/painting-light.ts`, `scenes/folio.ts`). The beacon, the morning star, the dew and the ferry's lamp use the same picture of soft lights. On a long phone a painting grows into the height between the heading and the keys.
+
+With *Reduce shaking and flashes* on, the photons rest, a sheet fades in where it stands over a blur of 2, crystals do not flare, and the living lights of the paintings are put away.
+
 ## Engine features it uses
 
 | API | For | Where |
 | --- | --- | --- |
-| `wingPlay` (`@egret/wing/runtime`) | stage, background, pause button, frame timing, `setup`, `update` | `main.ts` |
+| `wingPlay` (`@egret/wing/runtime`) | stage, filling the window (`fit`, `arrange`, `orientation`, `wholeWindow`, `pixelRatio`), pause button, frame timing, `setup`, `update` | `main.ts`, `scenes/room.ts` |
 | `wing.scenes` | six screens, `front` on the title | `main.ts`, `scenes/screens.ts`, `scenes/folio.ts` |
 | `wing.table`, `wing.tune` | tables and sliders | `content.ts` |
 | `wing.text`, `wing.language` | two languages | scenes, `credits.ts` |
@@ -317,7 +337,10 @@ The `balance` line reports `winRate` (1, that is 12 of 12) beside the counts `op
 | `wing.juice.popup`, `wing.emitEvent`, `wing.state`, `wing.autoplay` | popups, events, per-frame values, the demo | `scenes/desk.ts`, `main.ts`, `autoplay.ts` |
 | `game.gestures`, `game.onTap`, `game.button`, `game.keys`, `game.hints` | drags, taps, keys, key hints | `scenes/desk.ts`, `scenes/level.ts`, `scenes/folio.ts` |
 | `game.tween`, `after`, `burst`, `shake`, `hitStop` | motion and feedback | scenes |
-| Graphics `blendMode`, `renderEffect`, `clipRect`, `game.mix` | additive light, dyed sprites, cropped plates, colour blends | `scenes/beam.ts`, `scenes/chrome.ts` |
+| `createSkinUi`, `TextRun` | scrolling list, tabs, buttons, scroll bar; a line with letters of two sizes | `scenes/chart.ts` |
+| `game.browser.textureFromPixels`, `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | the picture of soft lights, the layers of light that use it, dyed pictures | `scenes/light.ts`, `main.ts` |
+| Graphics gradients, `smoothing`, `blendMode`, `clipRect`, `game.mix` | glass keys and gilt frames, soft edges, the light that crosses a painting, cropped plates, colour blends | `scenes/chrome.ts`, `scenes/pen.ts`, `scenes/folio.ts` |
+| `renderEffect` with `colorMatrix`, `glow`, `blurRadius` | the colour and the flare of a crystal, the blur behind a sheet | `scenes/level.ts`, `scenes/sheet.ts` |
 | `game.sfx`, `game.music`, `createBrowserAudio` | sounds, the creator override, the rendered score on a music bus | `audio.ts`, `score-player.ts` |
 | `game.browser.loadTexture`, `game.image` | pictures decoded before a scene shows | `scenes/screens.ts`, `scenes/presentation.ts`, `scenes/art-slots.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `autoplay.ts` |

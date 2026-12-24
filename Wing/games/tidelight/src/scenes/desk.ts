@@ -1,6 +1,6 @@
 import { starsFor, stoneDestinations, legalActions } from '../rules.ts';
 import { rowsOf, optic, setting } from '../content.ts';
-import type { DisplayObject, PlayGame } from '@egret/2d';
+import type { PlayGame, PlayText, Sprite } from '@egret/2d';
 import { wrapPlayWords } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { music, sound } from '../audio.ts';
@@ -8,15 +8,20 @@ import { currentLevel, perform, restart, snapshot, state, undo } from '../state.
 import type { Action } from '../rules.ts';
 import { createBoard, boardCellAt, boardCellCenter, opticalWords } from './level.ts';
 import { filterReading } from './filter.ts';
-import { art, backdrop, brass, button, cream, label, mist, panel, theme } from './chrome.ts';
+import { art, backdrop, brass, button, glass, label, night, pageButton, pill, ribbon, theme } from './chrome.ts';
 import { createHintDialog, hintInstruction, type HintPhase } from './hint.ts';
 import { inlayNativePause } from './pause-inlay.ts';
+import { deckLayer, fit, headLayer, room } from './room.ts';
+import { createSheet } from './sheet.ts';
 import { mountPaperWake } from './paper-wake.ts';
 import { harborLight } from './harbor.ts';
 import { createTurnHold } from '../turn-preview.ts';
 import { readComponents } from '../spectrum-reading.ts';
+import { W } from '../stage.ts';
 
 export interface DeskControls {
+  /** What stands under the board. It moves down with it on a long phone. */
+  readonly deck: Sprite;
   cell(cell: number): void;
   tray(pieceIndex?:number): void;
   movePiece(from: number, to: number, pieceIndex?:number): void;
@@ -67,34 +72,42 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const shore = backdrop(game, wing, level.chapter);
   const openWater = front && level.demo === 'first' && level.chapter === 'harbor' &&
     level.size === 5 && level.mirrors.length === 1 && !level.mirrors[0].portable;
+  const head = headLayer(game), deck = deckLayer(game);
+  const receiver={x:0,y:0};
+  if(level.targets.length) fit(game,shore.layer,()=>{Object.assign(receiver,shore.at(boardCellCenter(level.targets[0].cell,level.size)));});
   const beacon=chapter?.backdrop==='harbor-night' && level.targets.length ?
-    harborLight(game,shore,openWater,boardCellCenter(level.targets[0].cell,level.size)) : undefined;
+    harborLight(game,shore.sheet,openWater,receiver) : undefined;
   beacon?.(0,false,state.trace.lit.length>0,-1);
   const header = chapter?.[en ? 'headerEn' : 'headerZh'] || t('introChapter');
   const heading = front ? t('title') : level[en ? 'en' : 'zh'];
-  if (openWater) {
-    // Offset paper layers keep the title legible over the night sky.
-    label(game, header, 225, 7, 17, brass, 'center');
-    label(game, heading, 227, 30, 46, 0x14204d, 'center', true);
-    label(game, heading, 225, 27, 46, cream, 'center', true);
-    mountPaperWake(game, wing);
-  } else {
-    label(game, header, 20, 4, 17, brass);
-    label(game, heading, 20, 26, front ? theme.font.display : theme.font.title, cream, 'left', true);
-  }
+  // One word with its outline and shadow reads over the night sky, the clouds and the sails alike.
+  const align = front ? 'center' : 'left';
+  const chapterInk = label(game, head, header, 0, 0, 17, {color:brass, align, rim:2.5, shadow:true});
+  const headingInk = label(game, head, heading, 0, 0, 46, {align, bold:true, rim:4, shadow:true});
+  const wake = openWater ? mountPaperWake(game, wing, head) : undefined;
+  // A long phone has more sky over the board. The words grow into it: they are set larger, so they stay sharp.
+  fit(game, head, () => {
+    const more = room.spare;
+    if (front) {
+      const small = openWater ? 46 : theme.font.display, large = Math.min(62 - small, more * .15);
+      chapterInk.size = 17 + Math.min(4, more * .025);headingInk.size = Math.round(small + large);
+      chapterInk.x = headingInk.x = W / 2;
+      chapterInk.y = (openWater ? 7 : 3) + more * .27;headingInk.y = (openWater ? 27 : 22) + more * .29;
+      if (wake) wake.y = more * .06;
+    } else {
+      const large = Math.min(12, more * .1);
+      chapterInk.size = 17 + large * .25;headingInk.size = theme.font.title + large;
+      chapterInk.x = headingInk.x = 20;
+      chapterInk.y = 4 + large * .6;headingInk.y = 26 + large * .9;
+    }
+  });
   const statusY = openWater ? 104 : 80;
-  if (front) {
-    game.sprite(g => {
-      g.beginFill(0x142859, .73).drawRoundRect(16, statusY - 16, 418, 32, 16).endFill();
-      g.lineStyle(1, 0xb7e7ff, .4);
-      for (const x of [184, 318]) g.moveTo(x, statusY - 9).lineTo(x, statusY + 9);
-    }, game.ui);
-    art(game, wing, 'ui-star', 337, statusY, 18, 18, game.ui);
-  }
+  pill(game, deck, statusY, [184, 318]);
+  art(game, wing, 'ui-star', 333, statusY, 18, 18, deck);
   const name = t('lit', {n:state.trace.lit.length,total:level.targets.length});
-  const chapterLine = label(game, level.id+'  ·  '+name, 30, statusY - 9, 17);
-  const moves = label(game, t('steps',{n:state.moves}), 302, statusY - 9, 17, cream, 'right', true);
-  label(game, t('par', {n:level.par}), 421, statusY - 9, 17, brass, 'right');
+  const chapterLine = label(game, deck, level.id+'  ·  '+name, 30, statusY - 9.5, 17);
+  const moves = label(game, deck, t('steps',{n:state.moves}), 306, statusY - 9.5, 17, {align:'right', bold:true});
+  label(game, deck, t('par', {n:level.par}), 421, statusY - 9.5, 17, {color:brass, align:'right'});
   const turns = createTurnHold(game,
     cell => !blocked() && !trayDragging && (selected === null || selected === cell),
     pressCell, opening => sound(game, opening ? 'guide' : 'tap', opening ? 1.12 : .76));
@@ -103,8 +116,8 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     if(state.board.some(piece=>piece.cell===from && piece.kind==='stone')) pushStone(from,to);
     else movePiece(from,to);
   }}, openWater);
-  panel(game, 225, 568, 420, 54, 0x142857, .91);
-  const notices=Array.from({length:3},()=>label(game,'',225,560,17,cream,'center'));
+  ribbon(game, deck, 225, 568, 420, 56);
+  const notices=Array.from({length:3},()=>label(game,deck,'',225,560,17,{align:'center'}));
   let shownNotice: string | null = null;
   function setNotice(message: string) {
     if (message === shownNotice) return;
@@ -135,34 +148,33 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   const hasTray = level.mirrors.some(p => p.portable);
   const barY = 706;
   const tools = [
-    button(game, text('undo'), 74, barY, 92, rewind),
-    button(game, text('reset'), 175, barY, 92, requestReset),
-    button(game, text('hint'), 275, barY, 92, requestHint),
-    button(game, text('map'), 376, barY, 92, toMap)
+    button(game, deck, text('undo'), 67, barY, 98, rewind),
+    button(game, deck, text('reset'), 172, barY, 98, requestReset),
+    button(game, deck, text('hint'), 278, barY, 98, requestHint),
+    button(game, deck, text('map'), 383, barY, 98, toMap)
   ];
   // English tool names need the whole width of each brass key.
   if (!en) ['ui-undo','ui-reset','ui-hint','ui-map'].forEach((id,i) => {
-    art(game,wing,id,-28,0,19,19,tools[i]);
-    tools[i].label.x += 9;
+    art(game,wing,id,-27,0,21,21,tools[i].node);
+    tools[i].node.label.x += 11;
   });
   const portable = state.board.flatMap((piece,i)=>piece.portable ? [i] : []);
   const trayEntries = (awaitingContinue ? [] : portable).map((index,ordinal) => {
     const spacing = 202/portable.length;
     const x = 16+(ordinal+.5)*spacing;
     const trayName=state.board[index].kind==='prism' ? terms.prism : text('tray');
-    const label = portable.length===1 ? trayName : trayName+' '+(ordinal+1);
-    const control = button(game,label,x,633,spacing-6,()=>chooseTray(index));
-    const lining = art(game,wing,'kit-tray',0,0,spacing-11,37,control);
-    lining.alpha=.76;
+    const words = portable.length===1 ? trayName : trayName+' '+(ordinal+1);
+    const {node:control,waits} = button(game,deck,words,x,633,spacing-6,()=>chooseTray(index));
+    const lining = art(game,wing,'kit-tray',0,0,spacing-14,37,control);
+    lining.alpha=.55;
     control.addChildAt(lining,0);
     control.label.x+=portable.length===1 ? 9 : 0;
     const kitX=x-spacing*.34;
-    const kit = art(game,wing,optic(wing,state.board[index].kind==='prism'?'prism':'mirror').slot,kitX,633,25,25,game.ui);
+    const kit = art(game,wing,optic(wing,state.board[index].kind==='prism'?'prism':'mirror').slot,kitX,633,25,25,deck);
     const moveMark=art(game,wing,'ui-move',spacing*.36,0,22,22,control);
     moveMark.visible=state.board[index].cell>=0;
     const pin=game.sprite(g=>{
-      g.lineStyle(1.8,0xffd783,.95).drawRoundRect(-spacing/2+5,-20,spacing-10,40,6).endFill();
-      g.lineStyle(1,0x94edcf,.91).drawRoundRect(-spacing/2+9,-17,spacing-18,34,5).endFill();
+      g.lineStyle(2.4,0xffd783,.98).drawRoundRect(-spacing/2+4.5,-27,spacing-9,54,20).endFill();
     },control);
     pin.visible=false;
     game.gestures(control,{drag:event=>{
@@ -170,21 +182,21 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       if(event.phase==='end' || event.phase==='cancel') {
         trayDragging=false;
         kit.x=kitX; kit.y=633; kit.scaleX=kit.scaleY=1;
-        const cell=boardCellAt(event.x,event.y,level.size);
+        const cell=boardCellAt(event.x,event.y-room.drop,level.size);
         if(event.phase==='end' && cell>=0) movePiece(state.board[index].cell,cell,index);
         else clearSelection();
         return;
       }
       trayDragging=true;
       chosenPiece=index; selected=state.board[index].cell;
-      kit.x=event.x; kit.y=event.y; kit.scaleX=kit.scaleY=1.6;
+      kit.x=event.x; kit.y=event.y-room.drop; kit.scaleX=kit.scaleY=1.6;
     }});
-    return {index,ordinal,control,kit,trayName,pin,moveMark};
+    return {index,ordinal,control,waits,kit,trayName,pin,moveMark};
   });
   const savedFront=front && Boolean(wing.progress.latest());
   const besideTray=trayEntries.length>0;
   const primaryX = besideTray ? 332 : 225, primaryWidth = besideTray ? 206 : 284;
-  const primary=wing.ui.button(actionName(),{x:primaryX,y:633,width:primaryWidth,role:'primary'},()=>{
+  const primary=pageButton(wing,actionName(),{x:primaryX,y:633,width:primaryWidth,role:'primary',layer:deck},()=>{
     if(blocked()) return;
     if(awaitingContinue) {go('result');return;}
     if(savedFront) {resume();return;}
@@ -196,7 +208,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
   });
   if (!savedFront && !awaitingContinue) turns.bind(primary.sprite,
     () => primary.disabled ? -1 : focus,
-    (x,y) => Math.abs(x-primaryX) <= primaryWidth/2 && Math.abs(y-633) <= theme.height.primary/2);
+    (x,y) => Math.abs(x-primaryX) <= primaryWidth/2 && Math.abs(y-room.drop-633) <= theme.height.primary/2);
   const readableCells=new Set([...level.sources,...level.targets,...(level.filters??[])].map(item=>item.cell));
   for(const cell of [...level.walls,...level.sockets,...(level.prismSockets??[]),
       ...(level.portals??[]).flat(),...(level.rails??[]).flat()]) readableCells.add(cell);
@@ -220,33 +232,28 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       {action:t('hint'),key:'h',pad:'y',touch:'?'}]);
   }
   wing.pause.items([{text:t('saveMap'), tap:() => { wing.pause.close(); toMap(); }}]);
-  const modal=game.sprite(undefined,game.ui);
-  modal.addChild(panel(game,225,579,388,202,theme.palette.surface,1));
-  const questionLines=wrapPlayWords(t('resetConfirm'),en?32:20);
-  questionLines.forEach((line,i)=>modal.addChild(label(game,line,225,507+22*i,20,cream,'center')));
-  wing.ui.button(t('reset'),{x:120,y:619,width:142,role:'danger',layer:modal},requestReset);
-  wing.ui.button(t('cancel'),{x:299,y:619,width:182,role:'primary',layer:modal},cancel);
-  modal.visible=false;
-  const covered:DisplayObject[]=[];
+  // While a sheet asks something, the bay, the board and its tools wait behind it, out of focus.
+  const behind=[game.world,head,deck];
   let priorPause=false;
+  function wait(on:boolean) {
+    board.inputEnabled(!on);
+    deck.touchChildren=!on;
+    if(on) {priorPause=wing.pause.enabled;wing.pause.enabled=false;}
+    else wing.pause.enabled=priorPause;
+  }
+  const question=createSheet(game,225,560,behind);
+  game.sprite(g=>glass(g,225,560,396,208),question.body);
+  const questionLines=wrapPlayWords(t('resetConfirm'),en?32:20);
+  questionLines.forEach((line,i)=>label(game,question.body,line,225,(questionLines.length>1?480:494)+27*i,20,{align:'center'}));
+  pageButton(wing,t('reset'),{x:120,y:604,width:148,role:'danger',layer:question.body},requestReset);
+  pageButton(wing,t('cancel'),{x:305,y:604,width:192,role:'primary',layer:question.body},cancel);
   function showQuestion(on:boolean) {
     if(confirming===on) return;
     confirming=on;
-    modal.visible=on;
-    board.inputEnabled(!on);
-    if(on) {
-      priorPause=wing.pause.enabled;wing.pause.enabled=false;
-      for(let i=0;i<game.ui.numChildren;i++) {
-        const node=game.ui.getChildAt(i);
-        if(node!==modal && node.visible) {covered.push(node);node.visible=false;}
-      }
-      game.toFront(modal);
-    } else {
-      for(const node of covered) if(!node.isDisposed) node.visible=true;
-      covered.length=0;wing.pause.enabled=priorPause;
-    }
+    question.set(on);
+    wait(on);
   }
-  const hintDialog=createHintDialog(game,wing,message=>feedback(message,2),board.inputEnabled);
+  const hintDialog=createHintDialog(game,wing,message=>feedback(message,2),wait,behind);
   let shownHint=state.hintAction;
   let hintText=hintInstruction(wing);
   function blocked() {return confirming || changing || game.paused || wing.pause.paused || hintDialog.phase()!=='closed';}
@@ -284,7 +291,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       if (openWater && gain > 0 && !game.reducedMotion) {
         // Let the player follow each star from the crystal to the score.
         for (let i = 0; i < gain; i++) {
-          const star = art(game, wing, 'ui-star', lastCrystal.x, lastCrystal.y, 32, 32, game.ui);
+          const star = art(game, wing, 'ui-star', lastCrystal.x, lastCrystal.y, 32, 32, deck);
           const offset = i - (gain - 1) / 2;
           game.tween(star)
             .to({x: lastCrystal.x + offset * 42, y: lastCrystal.y - 69 + 10 * Math.abs(offset)}, .24, 'quadOut')
@@ -292,8 +299,13 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
             .to({x: 337, y: statusY, scaleX: .48, scaleY: .48, alpha: .12}, .28, 'quadOut');
           game.after(.8 + .08 * i, () => {if (!star.isDisposed) game.remove(star);});
         }
-      } else if(gain>0) wing.juice.popup(Math.max(76,Math.min(374,lastCrystal.x)),lastCrystal.y-24,t('starGain',{n:gain}),
-        {size:theme.font.caption,color:brass,rise:game.reducedMotion ? 0 : 26});
+      } else if(gain>0) {
+        const words=t('starGain',{n:gain});
+        wing.juice.popup(Math.max(90,Math.min(360,lastCrystal.x)),lastCrystal.y-28+room.drop,words,
+          {size:22,color:0xffe3a8,rise:game.reducedMotion ? 0 : 26});
+        const shown=game.ui.getChildAt(game.ui.numChildren-1) as PlayText;
+        if(shown.text===words) {shown.stroke=3.25;shown.strokeColor=night;}
+      }
       wing.emitEvent('milestone', level[en?'en':'zh']);
       wing.emitEvent('win',level[en?'en':'zh']);
       wing.commercial.track('level_win',attempt());
@@ -411,6 +423,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     clearSelection(); sound(game,'reset'); feedback(t('reset')); persist();
   }
   function update(dt: number) {
+    question.step(dt);hintDialog.step(dt);
     if(changing) return;
     if (blocked() || game.keys.pressed('Tab','pad:r1','pad:l1','left','right','up','down',
         'pad:left','pad:right','pad:up','pad:down','z','pad:x','r','h','pad:y','m')) turns.cancel();
@@ -447,21 +460,22 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     }
     if(why && why!==primary.why) primary.disable(why);
     else if(!why && primary.disabled) primary.enable();
-    tools[3].alpha=state.won && !awaitingContinue ? .55 : 1;
-    tools[0].alpha=state.moves>0 && !state.won ? 1 : .63;
-    tools[1].alpha=state.won ? .63 : 1;
-    tools[2].alpha=state.won ? .63 : 1;
-    for (const {index,ordinal,control,kit,trayName,pin,moveMark} of trayEntries) {
+    tools[0].waits(state.moves===0 || state.won);
+    tools[1].waits(state.won);
+    tools[2].waits(state.won);
+    tools[3].waits(state.won && !awaitingContinue);
+    for (const {index,ordinal,control,waits,kit,trayName,pin,moveMark} of trayEntries) {
       const piece=state.board[index], active=chosenPiece===index;
       control.label.text=(piece.cell===-1 || active ? trayName : t('move'))+(portable.length>1?' '+(ordinal+1):'');
-      control.alpha=state.won ? .55 : active ? 1 : .88;
+      waits(state.won);
       control.scaleX=control.scaleY=keyboard && group===1 && trayFocus===ordinal ? 1.06 : 1;
       kit.alpha=piece.cell===-1 || active ? 1 : .45;
       kit.visible=portable.length===1 || trayDragging;
       kit.rotation=piece.slash ? 0 : 90;
       moveMark.visible=piece.cell>=0 || active;
-      pin.visible=state.hintAction?.piece===index && (piece.cell===-1 || state.hintAction.to===-1);
-      if(pin.visible) pin.alpha=game.reducedMotion ? 1 : .78+.22*Math.sin(game.time*4);
+      const hinted=state.hintAction?.piece===index && (piece.cell===-1 || state.hintAction.to===-1);
+      pin.visible=hinted || active;
+      if(pin.visible) pin.alpha=game.reducedMotion || !hinted ? 1 : .72+.28*Math.sin(game.time*4);
     }
     board.update(dt, group===0 && !state.won ? focus : -1, selected, chosenPiece);
     beacon?.(elapsed,!!preview,(preview?.trace ?? state.trace).lit.length>0,board.winTime());
@@ -495,7 +509,7 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       else tool=(tool+dx+tools.length)%tools.length;
     }
     const onTools=group===(hasTray?2:1);
-    for(let i=0;i<tools.length;i++) tools[i].scaleX=tools[i].scaleY=keyboard&&onTools&&tool===i?1.06:1;
+    for(let i=0;i<tools.length;i++) tools[i].node.scaleX=tools[i].node.scaleY=keyboard&&onTools&&tool===i?1.08:1;
     const actionKey = ['enter','space','pad:a'].find(key => game.keys.pressed(key));
     if(actionKey) {
       if(group===0 && savedFront) resume();
@@ -506,6 +520,6 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
       else chooseTray();
     }
   }
-  return {cell:pressCell,tray:chooseTray,movePiece,pushStone,rewind,reset:requestReset,cancel,resetPending:()=>confirming,update,
-    hint:requestHint,watchHint:hintDialog.watch,hintPhase:hintDialog.phase,dispose:()=>{turns.dispose();stopBack();showQuestion(false);hintDialog.dispose();}};
+  return {deck,cell:pressCell,tray:chooseTray,movePiece,pushStone,rewind,reset:requestReset,cancel,resetPending:()=>confirming,update,
+    hint:requestHint,watchHint:hintDialog.watch,hintPhase:hintDialog.phase,dispose:()=>{turns.dispose();stopBack();showQuestion(false);question.drop();hintDialog.dispose();}};
 }
