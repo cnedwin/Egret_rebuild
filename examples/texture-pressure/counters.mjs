@@ -57,9 +57,10 @@ const gpuFormat = name => {
   return undefined;
 };
 
-function createTally() {
-  const empty = () => ({ draws: 0, writes: 0, writtenBytes: 0, bufferBytes: 0, submits: 0, programs: 0 });
-  let now = empty(),
+/** `now` is the clock of the compile times: a page whose own clock is held gives the one the browser came with. */
+export function createTally(now = performance.now.bind(performance)) {
+  const empty = () => ({ draws: 0, writes: 0, writtenBytes: 0, bufferBytes: 0, submits: 0, programs: 0, blockedMs: 0 });
+  let counts = empty(),
     touched = new Set(),
     total = empty();
   const live = new Map(),
@@ -70,6 +71,11 @@ function createTally() {
     made = 0,
     ended = 0,
     remade = 0;
+  // Programs (WebGL2) or pipelines (WebGPU) that were asked for and that the page has not seen finished.
+  const compiling = new Set();
+  let programsEnded = 0,
+    waitedMs = 0,
+    since = 0;
   const remove = texture => {
     const held = live.get(texture);
     if (held === undefined) return;
@@ -79,7 +85,7 @@ function createTally() {
   };
   return {
     add(key, amount = 1) {
-      now[key] += amount;
+      counts[key] += amount;
       total[key] += amount;
     },
     write(texture, bytes) {
@@ -108,16 +114,48 @@ function createTally() {
       remove(texture);
     },
     unknown: format => void unknown.add(String(format)),
+    /** Runs one call that compiles or asks for the result, and adds the time the page stood still for it. */
+    timed(run) {
+      const from = now();
+      try {
+        return run();
+      } finally {
+        this.add('blockedMs', now() - from);
+      }
+    },
+    compileBegins(program) {
+      this.add('programs');
+      if (compiling.size === 0) since = now();
+      compiling.add(program);
+    },
+    compileEnds(program) {
+      if (compiling.delete(program) && compiling.size === 0) waitedMs += now() - since;
+    },
+    programGone: () => void programsEnded++,
+    /**
+     * `made` programs or pipelines so far and how many of them live. `blockedMs` is the time inside the calls, and
+     * `waitedMs` the time in which at least one was on its way, from the call that asked to the one that told the end.
+     */
+    programs: () => ({
+      made: total.programs,
+      live: total.programs - programsEnded,
+      waiting: compiling.size,
+      blockedMs: total.blockedMs,
+      waitedMs
+    }),
     /** The device is gone and everything on it. */
     clear() {
+      programsEnded = total.programs;
+      if (compiling.size > 0) waitedMs += now() - since;
+      compiling.clear();
       live.clear();
       pageBytes = targetBytes = 0;
     },
-    drawsSoFar: () => now.draws,
+    drawsSoFar: () => counts.draws,
     /** The counts since the last call. */
     take() {
-      const taken = { ...now, writtenTextures: touched.size };
-      now = empty();
+      const taken = { ...counts, writtenTextures: touched.size };
+      counts = empty();
       touched = new Set();
       return taken;
     },
@@ -151,6 +189,22 @@ function own(object, name, before, after) {
   });
 }
 
+/** Gives one object a method of its own whose time is added to the tally as compile time. */
+function clocked(object, name, tally, before, after) {
+  const original = object[name];
+  if (typeof original !== 'function') return;
+  Object.defineProperty(object, name, {
+    configurable: true,
+    writable: true,
+    value: (...args) => {
+      before?.(args);
+      const result = tally.timed(() => original.apply(object, args));
+      after?.(result, args);
+      return result;
+    }
+  });
+}
+
 /** Counts on one WebGL2 context. */
 export function countContext(gl, tally = createTally()) {
   const bound = new Map(),
@@ -178,7 +232,17 @@ export function countContext(gl, tally = createTally()) {
     own(gl, name, () => tally.add('draws'));
   own(gl, 'activeTexture', ([value]) => void (unit = value));
   own(gl, 'bindTexture', ([target, texture]) => void bound.set(slot(target), texture));
-  own(gl, 'linkProgram', () => tally.add('programs'));
+  const LINK_STATUS = 0x8b82,
+    COMPLETION_STATUS = 0x91b1;
+  clocked(gl, 'compileShader', tally);
+  clocked(gl, 'linkProgram', tally, ([program]) => tally.compileBegins(program));
+  clocked(gl, 'getShaderParameter', tally);
+  clocked(gl, 'getProgramParameter', tally, undefined, (answer, [program, name]) => {
+    if (name === LINK_STATUS || (name === COMPLETION_STATUS && answer === true)) tally.compileEnds(program);
+  });
+  own(gl, 'deleteProgram', ([program]) => {
+    if (program) tally.programGone();
+  });
   own(gl, 'texStorage2D', ([target, levels, format, width, height]) =>
     tally.hold(at(target), textureBytes(formatOf(format), width, height, target === 0x8513 ? 6 : 1, levels))
   );
@@ -270,8 +334,20 @@ export function countDevice(device, tally = createTally()) {
     );
     own(texture, 'destroy', () => tally.end(texture));
   });
-  own(device, 'createRenderPipeline', () => tally.add('programs'));
-  own(device, 'createRenderPipelineAsync', () => tally.add('programs'));
+  clocked(device, 'createShaderModule', tally);
+  const request = {};
+  clocked(
+    device,
+    'createRenderPipeline',
+    tally,
+    () => tally.compileBegins(request),
+    () => tally.compileEnds(request)
+  );
+  clocked(device, 'createRenderPipelineAsync', tally, undefined, answer => {
+    tally.compileBegins(answer);
+    const end = () => tally.compileEnds(answer);
+    answer.then(end, end);
+  });
   own(device, 'createCommandEncoder', undefined, encoder => {
     own(encoder, 'beginRenderPass', undefined, pass => {
       for (const name of ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect'])
@@ -293,8 +369,7 @@ export function countDevice(device, tally = createTally()) {
 }
 
 /** Counts on every WebGPU device this page is given from now on. */
-export function countGpu(gpu) {
-  const tally = createTally();
+export function countGpu(gpu, tally = createTally()) {
   let current, name;
   own(gpu, 'requestAdapter', undefined, asked =>
     asked.then(adapter => {

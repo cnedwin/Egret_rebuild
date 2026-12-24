@@ -23,6 +23,8 @@ import { SCENES, sceneOf } from './catalog.mjs';
 import { difference, markdown, middle, summarize } from './report.mjs';
 import { SEED, decodePng, digest, encodePng, paint } from './textures.mjs';
 
+/** A long run stops this many times for the memory to be collected and measured, so that a leak shows as a slope. */
+const LONG_PARTS = 6;
 const here = path.dirname(fileURLToPath(import.meta.url)),
   root = path.join(here, '..', '..');
 const TYPES = {
@@ -118,7 +120,7 @@ async function pictureFile(file) {
 
 /** A server for the page, one build of the engine at a time, the pictures, and the pixels the page sends back. */
 async function serve() {
-  const state = { packages: undefined, code: new Map(), shots: new Map() };
+  const state = { packages: undefined, code: new Map(), extra: new Map(), shots: new Map() };
   const answer = async (request, response) => {
     const url = new URL(request.url, 'http://localhost'),
       pathname = decodeURIComponent(url.pathname),
@@ -147,7 +149,9 @@ async function serve() {
         ? [state.packages, pathname.slice(10)]
         : pathname.startsWith('/basis/')
           ? [path.join(root, 'third-party', 'basis-universal-2.50'), pathname.slice(7)]
-          : [here, pathname.slice(1) || 'index.html'];
+          : pathname.startsWith('/shader-effects/')
+            ? [path.join(root, 'examples', 'shader-effects'), pathname.slice(16)]
+            : [here, pathname.slice(1) || 'index.html'];
       const file = path.join(folder, base);
       if (!path.relative(folder, file).startsWith('..') && fs.existsSync(file) && fs.statSync(file).isFile()) {
         let bytes = fs.readFileSync(file);
@@ -156,6 +160,7 @@ async function serve() {
             .toString('utf8')
             .replace('{ "imports": {} }', () => JSON.stringify(importMap(state.packages), null, 2));
         if (folder === state.packages) state.code.set(base, bytes);
+        if (pathname.startsWith('/basis/')) state.extra.set(base, bytes.length);
         return send(bytes, TYPES[path.extname(file)]);
       }
     }
@@ -299,6 +304,7 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
     await pictureFile(name.includes('.') ? name : name + '.png');
   server.state.packages = side.packages;
   server.state.code.clear();
+  server.state.extra.clear();
   server.state.shots.clear();
   let page, watch;
   try {
@@ -322,19 +328,44 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
       return result;
     }
     const memoryBefore = await heap(page),
-      steps = Math.round((scene.long ? settings.longSeconds : settings.seconds) * 60);
-    const { rows, ...ran } = await call('run', steps);
+      steps = Math.round((scene.long ? settings.longSeconds : settings.seconds) * 60),
+      parts = scene.long ? LONG_PARTS : 1,
+      rows = [];
+    let ran;
+    if (scene.long) result.trend = [];
+    for (let part = 0; part < parts; part++) {
+      const from = Math.round((steps * part) / parts),
+        { rows: more, ...rest } = await call('run', Math.round((steps * (part + 1)) / parts) - from, from);
+      rows.push(...more);
+      ran = { ...rest, steps: from + rest.steps, timeout: rest.timeout };
+      if (scene.long) {
+        const { textures } = rest;
+        result.trend.push({
+          step: ran.steps,
+          heap: await heap(page),
+          textures: textures.pageBytes + textures.targetBytes,
+          programs: (await call('status')).programs.live
+        });
+      }
+      if (rest.timeout || rest.failure !== undefined) break;
+    }
     result.rows = rows;
     result.run = summarize(rows);
     result.textures = ran.textures;
     result.sceneCounts = ran.scene;
     result.steps = ran.steps;
+    result.timed = scene.timed;
+    result.extra = [...server.state.extra];
     result.memory = { before: memoryBefore, after: await heap(page) };
     result.processes = await processes(page.top);
     if (ran.failure === undefined && (result.load.drawn || result.run.drawn > 0)) {
       await call('shots', scene.shots);
       if (scene.event === 'lost') {
         result.event = await call('lose');
+        await call('shots', [scene.shots.at(-1)], 'again');
+      }
+      if (scene.event === 'pressure') {
+        result.event = await call('press');
         await call('shots', [scene.shots.at(-1)], 'again');
       }
       if (scene.event === 'hidden') {

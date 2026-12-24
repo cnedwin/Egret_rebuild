@@ -19,10 +19,11 @@ const STUTTER_MS = 25;
  * long one. A frame is counted as drawn when the engine handed draws to the graphics interface on it.
  */
 export function summarize(rows) {
-  const gaps = rows.slice(1).map((row, index) => row.at - rows[index].at),
+  // A row marked fresh follows a pause that the measuring made, not one of the engine.
+  const gaps = rows.slice(1).flatMap((row, index) => (row.fresh ? [] : [row.at - rows[index].at])),
     drawn = rows.filter(row => row.draws > 0),
     refused = rows.filter(row => row.outcome === 'refused').length,
-    seconds = rows.length < 2 ? 0 : (rows.at(-1).at - rows[0].at) / 1000,
+    seconds = sum(gaps) / 1000,
     each = key => drawn.map(row => row[key]).filter(finite);
   const referenced = sum(each('pages')),
     written = sum(each('writtenTextures'));
@@ -58,6 +59,7 @@ export function summarize(rows) {
     },
     bufferBytesMean: Math.round(mean(each('bufferBytes')) ?? 0),
     programs: sum(rows.map(row => row.programs)),
+    compileMs: rounded(sum(rows.map(row => row.blockedMs ?? 0))),
     // Of the pictures the drawn frames used, the share that was in the graphics memory already.
     hitRate: referenced > 0 ? rounded(Math.max(0, 1 - written / referenced), 4) : undefined
   };
@@ -118,7 +120,19 @@ const COLUMNS = [
       run.textures ? mib(run.textures.pageBytes + run.textures.targetBytes) + ' / ' + mib(run.textures.peakBytes) : '–'
   ],
   ['图片缓存命中率', run => percent(run.run?.hitRate)],
-  ['首次加载：取图 / 首帧 CPU（毫秒）', run => cell(run.load?.loadMs, 0) + ' / ' + cell(run.load?.firstFrameCpuMs, 1)],
+  [
+    '首次加载：取图 / 首帧 CPU / 从头到首帧画完（毫秒）',
+    run => [cell(run.load?.loadMs, 0), cell(run.load?.firstFrameCpuMs, 1), cell(run.load?.startMs, 0)].join(' / ')
+  ],
+  [
+    'Shader 编译：程序或 Pipeline 数 / 等待 / 卡住页面（毫秒）',
+    run => {
+      const programs = run.end?.programs ?? run.load?.programs;
+      return programs === undefined
+        ? '–'
+        : [programs.made, cell(programs.waitedMs, 0), cell(programs.blockedMs, 1)].join(' / ');
+    }
+  ],
   ['CPU 内存（MiB，回收后）', run => mib(run.memory?.after)],
   ['跑完多出的内存（MiB）', run => mib(run.memory ? run.memory.after - run.memory.before : undefined)]
 ];
@@ -148,12 +162,36 @@ function notesOf(run) {
   if (late > 0) notes.push(`图还没到的次数 ${late}`);
   if (run.run?.held > 0) notes.push(`有 ${run.run.held} 拍没有画，引擎在等前面的帧`);
   if (run.message !== undefined) notes.push('引擎的话：' + run.message.replaceAll('\n', ' ').slice(0, 160));
-  if (run.firstSame === false) notes.push('刚开始的画面和稳定后的不一样');
+  if (run.firstSame === false && !run.timed) notes.push('刚开始的画面和稳定后的不一样');
   if (run.event?.drawn !== undefined)
     notes.push(
       run.event.drawn
         ? `丢失后 ${Math.round(run.event.ms)} 毫秒重新画出，重传 ${mib(run.event.uploadBytes)} MiB`
         : '丢失后没有再画出来'
+    );
+  if (run.event?.told === false) notes.push('没有报告内存吃紧的接口，这一步没有做');
+  if (run.event?.told === true)
+    notes.push(
+      `报告内存吃紧后纹理占用 ${mib(run.event.beforeBytes)} → ${mib(run.event.afterBytes)} MiB，重传 ${mib(run.event.uploadBytes)} MiB`
+    );
+  if (run.trend !== undefined)
+    notes.push(
+      '每隔一段回收后量一次：CPU 内存 ' +
+        run.trend.map(point => mib(point.heap)).join(' → ') +
+        ' MiB，纹理 ' +
+        run.trend.map(point => mib(point.textures)).join(' → ') +
+        ' MiB，程序 ' +
+        run.trend.map(point => point.programs).join(' → ')
+    );
+  if (run.end?.engineTextures !== undefined) {
+    const { hitRate, evictions, returns, halved, missing } = run.end.engineTextures;
+    notes.push(
+      `引擎自己报告：命中率 ${percent(hitRate)}，腾走 ${evictions} 张，其中很快又要用的 ${returns} 张，半尺寸 ${halved} 张，缺 ${missing} 张`
+    );
+  }
+  if (run.extra?.length > 0)
+    notes.push(
+      '另外取的运行时文件：' + run.extra.map(([name, bytes]) => `${name} ${(bytes / 1024).toFixed(0)} KiB`).join('、')
     );
   if (run.event?.same !== undefined) notes.push(run.event.same ? '前后画面相同' : '**前后画面不同**');
   if (run.event?.hiddenSeen !== undefined)
@@ -226,6 +264,7 @@ export function markdown(report) {
     '- 纹理占用：按页面发出的建图、删图调用推算，含多级缩小和压缩块；驱动的对齐和画布本身看不到。',
     '- 图片缓存命中率：画出的帧里用到的图，不用重新上传的比例。',
     '- CPU 内存：主动回收后，脚本堆加上图片等缓冲区。',
+    '- Shader 编译：等待，是至少有一个程序还没编好的总时间，从提交算到页面得知结果；卡住页面，是编译和询问结果的调用本身占住脚本的时间。',
     '- 拒绝：引擎不肯画或不肯收这张图，括号里是它给的错误码。场景没有为它改小。',
     ''
   );

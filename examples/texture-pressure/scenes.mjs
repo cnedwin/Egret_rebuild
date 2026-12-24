@@ -3,7 +3,7 @@
 // puts everything where step n has it, whatever was posed before, so that two engines show the same picture at the
 // same step however fast they are. `settled()` waits for the pictures that step asked for.
 import { Bitmap, Mesh2D, Shape, Sprite, createSharedGeometry2D } from '@egret/engine';
-import { CHURN_PICTURES, CHURN_STEPS, ICONS, MAP } from './catalog.mjs';
+import { CHURN_PICTURES, CHURN_STEPS, ICONS, MAP, PRESSURE_PICTURES } from './catalog.mjs';
 
 const region = (x, y, width, height) => ({ x, y, width, height });
 
@@ -368,6 +368,102 @@ async function patchScene({ stage, game, pixelsOf, writable }) {
   };
 }
 
+/**
+ * Four atlases that stay, and sixteen more that come one by one, are all on screen for a while, and go again: what a
+ * boss with its own pictures asks of a scene that was at rest. From step 150 on, the scene is the one it began as.
+ */
+function pressureScene(context) {
+  const { stage, load } = context,
+    rest = atlases(context),
+    over = stage.addChild(new Sprite()),
+    streams = streamed(load),
+    nodes = new Map();
+  return {
+    pose(step) {
+      rest.pose(step);
+      const most = PRESSURE_PICTURES,
+        count = step >= 150 ? 0 : Math.min(most, Math.ceil(step / 5)),
+        wanted = Array.from({ length: count }, (_, index) => 'swell-' + index);
+      streams.want(
+        wanted,
+        [],
+        (name, entry) => {
+          const index = Number(name.split('-')[1]),
+            node = new Bitmap(entry.lease);
+          node.x = (index % 8) * 160;
+          node.y = 200 + Math.floor(index / 8) * 170;
+          node.scaleX = node.scaleY = 0.075;
+          nodes.set(name, over.addChild(node));
+        },
+        name => {
+          nodes.get(name).dispose();
+          nodes.delete(name);
+        }
+      );
+      streams.late(wanted.filter(name => !streams.has(name)).length);
+    },
+    settled: streams.settled,
+    counts: streams.counts
+  };
+}
+
+/** The effects of the library: how far around itself a filter draws, and the effects that want a second picture. */
+const EFFECTS = [
+  ['hit-flash', 'hitFlash'],
+  ['weapon-shine', 'weaponShine'],
+  ['burning', 'burning', { padding: 56 }],
+  ['dissolve', 'dissolve'],
+  ['water', 'water'],
+  ['freeze', 'freeze'],
+  ['outline', 'outline', { padding: 16 }],
+  ['energy-shield', 'energyShield'],
+  ['portal', 'portal', { texture: 'beyond' }],
+  ['normal-light', 'normalLight', { texture: 'normals' }],
+  ['wind', 'wind'],
+  ['ui-shine', 'uiShine'],
+  ['heat-haze', 'heatHaze']
+];
+/** Eight figures for each effect of the library, a column for each; the same figures without them when `on` is false. */
+async function effectsScene({ game, stage, leases }, on) {
+  const nodes = EFFECTS.flatMap((_, column) =>
+    Array.from({ length: 8 }, (_, row) => {
+      const node = new Bitmap(leases[row]);
+      node.sourceRect = region((column % 4) * 256, Math.floor(column / 4) * 256, 256, 256);
+      node.width = node.height = 72;
+      node.x = 10 + column * 98;
+      node.y = 4 + row * 88;
+      return stage.addChild(node);
+    })
+  );
+  if (on) {
+    // An engine without shaders has no such entry; the page says so instead of drawing something else.
+    const shaders = await import('@egret/engine/shader2d').catch(() => undefined);
+    if (shaders === undefined) throw Object.assign(new Error('This engine has no 2D shaders.'), { code: 'NO_SHADERS' });
+    const { effects } = await (await fetch('/shader-effects/effects.json')).json(),
+      suggested = new Map(effects.map(effect => [effect.id, effect.suggested]));
+    const dresses = [];
+    for (const [column, [file, name, { padding, texture } = {}]] of EFFECTS.entries()) {
+      const shader = (await import(`/shader-effects/effects/${file}.mjs`))[name],
+        uniforms = suggested.get(file) ?? {},
+        textures = texture === undefined ? {} : { textures: { [texture]: leases[(column + 1) % leases.length] } };
+      const dress =
+        padding === undefined
+          ? shaders.createShaderMaterial2D(game.scope, { shader, uniforms, ...textures })
+          : shaders.createShaderFilter2D(game.scope, { shader, padding, uniforms });
+      dresses.push(dress);
+      for (const node of nodes.slice(column * 8, column * 8 + 8))
+        if (padding === undefined) node.material = dress;
+        else node.filters = [dress];
+    }
+    // As a game does behind its loading screen, so that no figure is seen without its effect.
+    await shaders.prepareShaders2D(game, dresses);
+  }
+  return still(step => {
+    for (const [index, node] of nodes.entries())
+      node.x = 10 + Math.floor(index / 8) * 98 + Math.sin(step / 20 + index) * 4;
+  });
+}
+
 const still = pose => ({ pose });
 const atlases = ({ stage, leases }) =>
   still(movers(stage, leases, 128, { cell: 256, across: 8, size: 96, columns: 16, stepX: 79, stepY: 88, reach: 6 }));
@@ -454,5 +550,8 @@ export const MAKERS = {
     };
   },
   lost: crowd,
+  pressure: pressureScene,
+  'effects-off': context => effectsScene(context, false),
+  effects: context => effectsScene(context, true),
   hidden: crowd
 };

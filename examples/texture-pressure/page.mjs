@@ -3,13 +3,14 @@
 // steps on the game's own loop, times and counts every frame, and hands over the pixels of fixed steps.
 // measure.mjs opens it with ?scene=, ?backend= and calls window.__pressure.
 import * as engine from '@egret/engine';
-import { createBrowserGame } from '@egret/engine/web/game';
+import * as gameEntry from '@egret/engine/web/game';
 import { sceneOf } from './catalog.mjs';
 import { countCanvas, countGpu } from './counters.mjs';
 import { MAKERS } from './scenes.mjs';
 import { writableOf } from './writable.mjs';
 
-const query = new URLSearchParams(location.search),
+const { createBrowserGame } = gameEntry,
+  query = new URLSearchParams(location.search),
   scene = sceneOf(query.get('scene')),
   backend = query.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2',
   canvas = document.querySelector('#scene');
@@ -102,6 +103,7 @@ async function load() {
     pointer: false,
     keyboard: false,
     measureSharedFrames: true,
+    ...(scene.effects && { effects: true }),
     ktx2: { transcoderUrl: '/basis/basis_transcoder.js', wasmUrl: '/basis/basis_transcoder.wasm' },
     update: () => onUpdate(),
     afterFrame: () => onAfter(),
@@ -147,7 +149,11 @@ async function load() {
   // The picture the page shows first, to compare with the same step once everything has had its time.
   if (drawn) await drawnFrame({ name: 'first' });
   onTiming = () => {};
+  // Programs may be on their way after the first frame; they count as part of the start.
+  const ends = performance.now() + 5000;
+  while (counter.tally.programs().waiting > 0 && performance.now() < ends) await pause(20);
   return {
+    programs: counter.tally.programs(),
     refresh,
     renderer: counter.describe(),
     openMs: opened - began,
@@ -163,15 +169,15 @@ async function load() {
   };
 }
 
-/** Runs `steps` steps, one on each turn of the loop, and gives one row for each turn. */
-async function run(steps) {
+/** Runs `steps` steps from step `from` on, one on each turn of the loop, and gives one row for each turn. */
+async function run(steps, from = 0) {
   const rows = [];
   let step = 0,
     done;
   const finished = new Promise(resolve => (done = resolve));
-  counter.tally.restartPeak();
+  if (from === 0) counter.tally.restartPeak();
   onUpdate = () => {
-    if (step < steps) made.pose(step++);
+    if (step < steps) made.pose(from + step++);
   };
   onTiming = (sample, counts) => {
     const usage = game.getFrameUsage();
@@ -182,6 +188,8 @@ async function run(steps) {
       outcome: sample.outcome,
       batches: sample.preparation?.batches,
       pages: usage.pages,
+      // The first turn of a part comes after a pause that the measuring made.
+      fresh: rows.length === 0,
       ...counts
     });
     if (step >= steps || sample.outcome === 'failed') done();
@@ -254,12 +262,33 @@ async function lose() {
   };
 }
 
+/** Tells the engine that the device is short of memory, and what it let go and what it had to send again. */
+async function press() {
+  if (gameEntry.reportMemoryPressure === undefined) return { told: false };
+  const before = counter.tally.textures();
+  let uploadBytes = 0;
+  onTiming = (_sample, counts) => void (uploadBytes += counts.writtenBytes);
+  gameEntry.reportMemoryPressure('critical');
+  const drawn = await drawnFrame({ times: 10 }),
+    after = counter.tally.textures();
+  onTiming = () => {};
+  return {
+    told: true,
+    redrawn: drawn,
+    beforeBytes: before.pageBytes + before.targetBytes,
+    afterBytes: after.pageBytes + after.targetBytes,
+    uploadBytes,
+    failure
+  };
+}
+
 window.__pressure = {
   check: async () => (await import('./count-check.mjs')).check(backend),
   load,
   run,
   shots,
   lose,
+  press,
   hidden: () => ({ visibility, state: document.visibilityState, loop: game.loop.state, failure }),
   status: () => ({
     warnings: Object.fromEntries(warnings),
@@ -268,6 +297,10 @@ window.__pressure = {
     loopCounts: game && (({ steps, frames, skipped }) => ({ steps, frames, skipped }))(game.loop.snapshot()),
     textures: counter?.tally.textures(),
     totals: counter?.tally.totals(),
+    programs: counter?.tally.programs(),
+    // What the engine says of itself, where it does: its cache of textures, and the shaders of the application.
+    engineTextures: game?.host.getTextureStatus?.(),
+    engineShaders: game?.host.getSharedStatus?.().resources?.shaders,
     engine: Object.keys(engine).length,
     failure
   }),
