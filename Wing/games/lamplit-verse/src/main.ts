@@ -6,17 +6,32 @@ import { registerScreens } from './scenes/screens.ts';
 import { registerTable } from './scenes/table.ts';
 import { checkpoint, isChangingScene, navigate, prepare } from './session.ts';
 import { report, state } from './state.ts';
-import { fitPauseCorner, fitShellSheets, pauseAt } from './scenes/shell-layout.ts';
+import { arrangeScene, openStand } from './scenes/arrange.ts';
+import { softenBehind, stepsAside } from './scenes/depth.ts';
+import { findPauseCorner, fitShellSheets, menuOpen, pauseAt, placePauseCorner } from './scenes/shell-layout.ts';
+import { standOn } from './scenes/stand.ts';
 import { H, W } from './stage.ts';
 import { prepareSceneMusic } from './scene-music.ts';
 import { routeButtonKeys } from './button-keys.ts';
 import { setLetteringLanguage, setPlainFace } from './scenes/desk-art.ts';
 
 let loaded = false;
+let pauseCorner: ReturnType<typeof findPauseCorner>;
+// Held in a hand it is read upright; a desktop window may have any shape.
+const held = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 await wingPlay({
   width: W, height: H, background: 0x152123, pauseButton: pauseAt,
+  // The page keeps its 450 units across and the window is filled: stand.ts says what a taller or a wider one shows.
+  fit: 'expand', wholeWindow: true, orientation: held ? 'portrait' : 'any', pixelRatio: held ? 2 : 'screen',
+  arrange(game) {
+    const stand = standOn(game.screen, game.safe);
+    if (!pauseCorner || pauseCorner.isDisposed) stepsAside(pauseCorner = findPauseCorner(game));
+    if (pauseCorner) placePauseCorner(pauseCorner, stand);
+    arrangeScene(stand);
+  },
   async setup(game, wing) {
+    openStand(standOn(game.screen, game.safe));
     if (!loaded) {
       await prepareCatalog(wing);
       prepare(game, wing);
@@ -45,7 +60,6 @@ await wingPlay({
       navigate(wing, 'title');
     } }]);
     await wing.scenes.start('title', game);
-    fitPauseCorner(game);
     // Warm the opening shelf while the player writes the teaching verse.
     const opening = data.openingStalls.find(row=>row.encounterId===data.encounters[0].id);
     const art = [data.edits.find(row=>row.id===opening?.editId)?.slot,
@@ -53,6 +67,8 @@ await wingPlay({
     void Promise.allSettled(art.filter(Boolean).map(id=>game.browser.loadTexture(wing.asset(id))));
   },
   update(seconds, game, wing) {
+    // The scene went out of focus behind the menu. It comes back with the first step the game takes again.
+    softenBehind('menu', menuOpen());
     if (!isChangingScene()) {
       if (wing.scenes.current === 'table' && state.phase === 'table' && !game.paused && !wing.pause.paused && game.timeScale > 0)
         state.seatSeconds += seconds / game.timeScale;
