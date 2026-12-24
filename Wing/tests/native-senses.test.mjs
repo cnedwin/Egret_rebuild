@@ -125,7 +125,9 @@ function phone(t, capabilities = ['host.vibrate', 'host.motion', 'host.location'
   const life = new AbortController(),
     log = [],
     open = new Map(),
-    errors = [];
+    errors = [],
+    // Set, it refuses every question: it has too many others.
+    load = { isFull: false };
   const { reportError } = globalThis;
   t.after(() => {
     life.abort();
@@ -140,6 +142,7 @@ function phone(t, capabilities = ['host.vibrate', 'host.motion', 'host.location'
         if (life.signal.aborted) return Promise.reject(life.signal.reason);
         const name = action.replace('egret.', '');
         log.push(name + ' ' + JSON.stringify(value));
+        if (load.isFull) return Promise.reject(new Error('Host request capacity reached'));
         if (value.stop || name === 'vibrate') return Promise.resolve(true);
         return new Promise((resolve, reject) => {
           const ask = { value, resolve, reject };
@@ -157,6 +160,7 @@ function phone(t, capabilities = ['host.vibrate', 'host.motion', 'host.location'
     life,
     window,
     errors,
+    load,
     navigator: senses.navigator,
     /** What it has been asked since the last time. */
     asked: () => log.splice(0),
@@ -270,6 +274,39 @@ test('sensors that a phone cannot open leave the page without events, and it is 
   await refuse('motion', 'No accelerometer');
   for (let i = 0; i < 5; i++) frame();
   assert.deepEqual([asked().length, errors], [1, []]);
+});
+
+test('sensors that a player had no room to ask are asked again in a while, from the start', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { window, load, frame, asked, answer } = phone(t),
+    told = [];
+  window.ondeviceorientation = event => told.push(event.alpha);
+  frame();
+  load.isFull = true;
+  await answer('motion', { at: 4, turned: attitude(30, 0, 0) });
+  assert.deepEqual(asked().slice(1), ['motion {"orientation":true,"motion":false,"after":4}']);
+  load.isFull = false;
+  frame();
+  t.mock.timers.tick(499);
+  await rest();
+  assert.deepEqual(asked(), []);
+  t.mock.timers.tick(1);
+  await rest();
+  assert.deepEqual(asked(), ['motion {"orientation":true,"motion":false,"after":0}']);
+  await answer('motion', { at: 5, turned: attitude(60, 0, 0) });
+  assert.deepEqual(told.map(Math.round), [30, 60]);
+  // That it may rest is a question like the others.
+  load.isFull = true;
+  window.ondeviceorientation = null;
+  frame();
+  await rest();
+  load.isFull = false;
+  t.mock.timers.tick(500);
+  await rest();
+  assert.deepEqual(asked().slice(1), ['motion {"stop":true}', 'motion {"stop":true}']);
+  t.mock.timers.tick(5000);
+  await rest();
+  assert.deepEqual(asked(), []);
 });
 
 const here = { latitude: 31.2, longitude: 121.5, accuracy: 20 };
@@ -438,6 +475,61 @@ test('a phone that finds no place is error 2, and one error of a page stops no o
   assert.deepEqual([told, errors], [[], []]);
 });
 
+test('a watch goes on when a player had no room to ask, and hears of it once each time', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { navigator, load, asked, answer } = phone(t),
+    told = [];
+  const wait = async () => {
+    t.mock.timers.tick(500);
+    await rest();
+  };
+  load.isFull = true;
+  navigator.geolocation.watchPosition(
+    ({ coords }) => told.push(coords.latitude),
+    ({ code }) => told.push('error ' + code)
+  );
+  navigator.geolocation.getCurrentPosition(
+    () => assert.fail('no place'),
+    ({ code }) => told.push('once ' + code)
+  );
+  await rest();
+  await wait();
+  assert.deepEqual(told.splice(0), ['error 2', 'once 2']);
+  load.isFull = false;
+  asked();
+  await wait();
+  assert.deepEqual(asked(), ['location {"permission":true}']);
+  load.isFull = true;
+  await answer('permission', { granted: true });
+  await wait();
+  load.isFull = false;
+  assert.deepEqual(asked(), new Array(2).fill('location {"highAccuracy":false,"after":0}'));
+  await wait();
+  await answer('location', { at: 1, ...here, timestamp: 1 });
+  assert.deepEqual(told, ['error 2', 31.2]);
+});
+
+test('a game that asks where it is again and again does not send the phone back to its start', async t => {
+  const { navigator, asked, answer } = phone(t),
+    told = [];
+  const ask = async options => {
+    navigator.geolocation.getCurrentPosition(({ coords }) => told.push(coords.latitude), null, options);
+    await answer('permission', { granted: true });
+    return asked().slice(1);
+  };
+  assert.deepEqual(await ask(), ['location {"highAccuracy":false,"after":0}']);
+  assert.deepEqual([await ask(), await ask()], [[], []]);
+  assert.deepEqual(await ask({ enableHighAccuracy: true }), ['location {"highAccuracy":true,"after":0}']);
+  await answer('location', { at: 1, ...here, timestamp: 1 });
+  assert.deepEqual([told.length, asked()], [4, ['location {"stop":true}']]);
+  // A watch that has its place does not keep the next request from one of now.
+  navigator.geolocation.watchPosition(() => {});
+  await answer('permission', { granted: true });
+  await answer('location', { at: 2, ...here, timestamp: 2 });
+  asked();
+  assert.deepEqual(await ask(), ['location {"highAccuracy":false,"after":0}']);
+});
+
 test('what a game asks of a phone is read from its code', () => {
   for (const [code, senses] of [
     ['navigator.vibrate?.(60)', ['vibrate']],
@@ -447,6 +539,10 @@ test('what a game asks of a phone is read from its code', () => {
     ['const pad = navigator; pad.vibrate(5)', ['vibrate']],
     ['settings.vibrate = true; if (navigator.onLine) go(settings.vibrate)', []],
     ['const save = { vibrate: true, geolocation: 1 }; typeof navigator; window.navigator.language', []],
+    ['for (const name of ["vibrate", "webkitVibrate"]) navigator[name]?.(60)', ['vibrate']],
+    ['const has = name => name in navigator; if (has("geolocation")) go()', ['location']],
+    ['go(navigator[name]); settings.set("vibration", true)', []],
+    ['const pad = navigator; settings.get("vibrate")', []],
     ['window.addEventListener("deviceorientation", go)', ['motion']],
     ['addEventListener(`devicemotion`, go)', ['motion']],
     ['window.ondeviceorientation = go', ['motion']],
@@ -497,4 +593,6 @@ test('a package names what its game asks of a phone, on the platforms of phones'
     assert.equal('nativeSenses' in plain || 'locationPurpose' in plain, false, target);
   }
   assert.equal('locationPurpose' in (await manifest('ios', asks)), false);
+  // In a page these are names of their own as well as of `window`.
+  assert.deepEqual((await manifest('android', 'ondevicemotion = console.log')).nativeSenses, ['motion']);
 });

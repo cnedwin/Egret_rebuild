@@ -200,7 +200,7 @@ const portNames =
 
 // What a game has under these names comes from its `window` too, as in a page.
 const windowNames =
-  'self, addEventListener, removeEventListener, dispatchEvent, innerWidth, innerHeight, devicePixelRatio, DeviceOrientationEvent, DeviceMotionEvent, GeolocationPositionError';
+  'self, addEventListener, removeEventListener, dispatchEvent, innerWidth, innerHeight, devicePixelRatio, DeviceOrientationEvent, DeviceMotionEvent, ondeviceorientation, ondevicemotion, GeolocationPositionError';
 const languageNames = new Set(runInNewContext('Object.getOwnPropertyNames(globalThis)'));
 
 function* nodesOf(source) {
@@ -230,7 +230,8 @@ function fillsWindow(source) {
 
 /**
  * What a game asks of its phone by the names of a page: its package asks the system for these, and for no other. Where
- * the game hands on the whole `navigator`, any property of such a name may be the one that is read from it.
+ * the game hands on the whole `navigator`, any property of such a name may be the one that is read from it. Where it
+ * reads one by a name that it makes as it runs, any text that is such a name may be that one too.
  */
 export function sensesOf(source) {
   const isNavigator = node =>
@@ -240,14 +241,17 @@ export function sensesOf(source) {
   const listens = name => /^(?:on)?device(?:orientation|motion)$/.test(name);
   const read = new Set(),
     names = new Set(),
+    texts = new Set(),
     // The walk comes to a node before those that it holds: these are ones of which it knows by then what is read.
     known = new Set();
   let isWhole = false,
     hears = false;
   for (const node of nodesOf(source)) {
     if (isNavigator(node) && !known.has(node)) isWhole = true;
-    if (node.type === 'Literal') hears ||= listens(node.value);
-    else if (node.type === 'TemplateElement') hears ||= listens(node.value.cooked);
+    if (node.type === 'Literal') {
+      hears ||= listens(node.value);
+      texts.add(node.value);
+    } else if (node.type === 'TemplateElement') hears ||= listens(node.value.cooked);
     else if (node.type === 'Property') names.add(nameOf(node));
     else if (node.type === 'MemberExpression') {
       names.add(nameOf(node));
@@ -265,7 +269,8 @@ export function sensesOf(source) {
       read.add(node.left.value);
     } else if (node.type === 'UnaryExpression' && node.operator === 'typeof') known.add(node.argument);
   }
-  const asks = name => read.has(name) || (isWhole && names.has(name));
+  const isAny = read.has(undefined);
+  const asks = name => read.has(name) || ((isWhole || isAny) && names.has(name)) || (isAny && texts.has(name));
   return Object.entries({ vibrate: asks('vibrate'), motion: hears, location: asks('geolocation') })
     .filter(([, isAsked]) => isAsked)
     .map(([name]) => name);
