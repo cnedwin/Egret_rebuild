@@ -30,7 +30,7 @@ public:
     JsScene& operator=(const JsScene&) = delete;
     ~JsScene();
     void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
-        const std::string& senses);
+        const std::string& senses, const std::string& languages);
     void Viewport(const SurfaceMeasure& measured);
     std::string Place();
     void Advance(double elapsedMs);

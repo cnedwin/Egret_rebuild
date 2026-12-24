@@ -130,7 +130,7 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
 }
 
 void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
-        const std::string& senses) {
+        const std::string& senses, const std::string& languages) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -185,6 +185,8 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         // The senses of the phone that the page has for this game, by name.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonySenses", String(senses.data(), senses.size())), "publish senses");
         hasSenses_ = !senses.empty();
+        // The languages of the system, which the script engine does not know, with a comma between two.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyLanguages", String(languages.data(), languages.size())), "publish languages");
 #if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
         OH_JSVM_OpenInspector(env_, "127.0.0.1", 9229);
 #endif

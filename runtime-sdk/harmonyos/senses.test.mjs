@@ -181,6 +181,16 @@ test('a game has the senses that its page names, and they hear no question of an
   assert.deepEqual(session.senseRequests(),[]);
 });
 
+test('a game hears the languages of the phone as a page tells them, and an older host tells none',async()=>{
+  for(const [options,expected] of [[{languages:'zh-Hans-CN,en-Latn-US,en-US,ja'},['zh-CN','en-US','ja']],[{languages:''},undefined],[{languages:undefined},undefined]]) {
+    let host;
+    const session=createHarmonySession(async value=>{host=value;return {width:64,height:64,pages:[],capture(){},close(){}};},{},undefined,options);
+    await session.ready;
+    assert.deepEqual(host.languages,expected);
+    await session.close();
+  }
+});
+
 test('a package has the code and the permissions of what its game uses, and no more',async t=>{
   const folder=await mkdtemp(path.join(os.tmpdir(),'egret-senses-'));
   t.after(()=>rm(folder,{recursive:true,force:true}));

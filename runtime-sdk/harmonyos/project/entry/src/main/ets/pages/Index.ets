@@ -7,6 +7,7 @@ import { AudioPlayers } from './AudioPlayers';
 import { PhoneSenses, SenseReply } from './PhoneSenses';
 import { sensesOf } from './SenseList';
 import displaySync from '@ohos.graphics.displaySync';
+import i18n from '@ohos.i18n';
 import window from '@ohos.window';
 import type common from '@ohos.app.ability.common';
 
@@ -137,7 +138,8 @@ struct Index {
         try { egret.senseResult(id, ok, text); } catch (error) { this.fail(String(error)); }
       };
       this.senses = new PhoneSenses(sensesOf(context as common.UIAbilityContext, answer), answer);
-      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow, this.senses.names);
+      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow, this.senses.names,
+        i18n.System.getPreferredLanguageList().join(','));
       this.hostOpen = true;
       this.network = new NetworkProvider((id, ok, text) => {
         if (!this.hostOpen) return;

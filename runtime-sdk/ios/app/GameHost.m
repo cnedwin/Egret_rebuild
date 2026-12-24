@@ -787,6 +787,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"audioVoicePosition"] = ^double(int voice) { return [audio position:voice]; };
     bridge[@"audioStore"] = ^BOOL(NSString *name,JSValue *wav) { return [audio store:name bytes:bufferData(wav,16*1024*1024)]; };
     bridge[@"audioForget"] = ^BOOL(NSString *name) { return [audio forget:name]; };
+    bridge[@"languages"] = ^NSString *{ return [NSLocale.preferredLanguages componentsJoinedByString:@","]; };
     bridge[@"saveRead"] = ^NSString *(NSString *key) { return [owner readSave:key]; };
     bridge[@"saveWrite"] = ^BOOL(NSString *key, NSString *value) { return [owner writeSave:key value:value]; };
     bridge[@"saveRemove"] = ^BOOL(NSString *key) { return [owner removeSave:key]; };

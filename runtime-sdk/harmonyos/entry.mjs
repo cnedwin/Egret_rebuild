@@ -17,6 +17,8 @@ const session = createHarmonySession(openGame, manifest, globalThis.EgretHarmony
     textEditorValue:globalThis.EgretHarmonyTextEditorValueVersion === 1,
     // The names of what the phone has for this game. An older host has none.
     senses:globalThis.EgretHarmonySenses,
+    // The languages of the system. An older host tells none.
+    languages:globalThis.EgretHarmonyLanguages,
     projectFrameVersion:globalThis.EgretHarmonyProjectFrameVersion,projectClipVersion:globalThis.EgretHarmonyProjectClipVersion,projectTintVersion:globalThis.EgretHarmonyProjectTintVersion,alphaMask:Number.isInteger(globalThis.EgretHarmonyProjectMaskVersion) && globalThis.EgretHarmonyProjectMaskVersion>=1,advancedWorld3D:typeof EGRET_HARMONY_ADVANCED_WORLD3D !== 'undefined' && EGRET_HARMONY_ADVANCED_WORLD3D,
     instancedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldInstancingVersion) && globalThis.EgretHarmonyWorldInstancingVersion>=1,
     mixedWorld3D:Number.isInteger(globalThis.EgretHarmonyWorldMixedMaterialsVersion) && globalThis.EgretHarmonyWorldMixedMaterialsVersion>=1,

@@ -12,7 +12,7 @@ public:
     RuntimeHost();
     ~RuntimeHost();
     void Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
-        const std::string& senses);
+        const std::string& senses, const std::string& languages);
     void Surface(uint64_t id);
     void Viewport(const SurfaceMeasure& measured);
     std::string Place();

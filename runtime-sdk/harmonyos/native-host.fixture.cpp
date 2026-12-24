@@ -54,7 +54,7 @@ public:
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
     bool ready = true;
-    void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills, const std::string&) { std::printf("open %d\n", fills); }
+    void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills, const std::string&, const std::string&) { std::printf("open %d\n", fills); }
     void Viewport(const SurfaceMeasure& m) { std::printf("viewport %u %ux%u\n", m.revision, m.width, m.height); }
     std::string Place() { return "part"; }
     void Advance(double) {}
@@ -175,7 +175,7 @@ int main() {
         words >> name >> value;
         std::printf("> %s\n", line.c_str());
         try {
-            if (name == "open") host.Open(nullptr, 0, "", {}, value != 0, "");
+            if (name == "open") host.Open(nullptr, 0, "", {}, value != 0, "", "");
             else if (name == "surface") host.Surface(uint64_t(value));
             else if (name == "lose-surface") host.ClearSurface(uint64_t(value));
             else if (name == "active") host.Active(value != 0);

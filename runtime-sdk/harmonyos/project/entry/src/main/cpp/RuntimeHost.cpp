@@ -24,10 +24,10 @@ void RuntimeHost::CheckThread() const {
 }
 
 void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow,
-        const std::string& senses) {
+        const std::string& senses, const std::string& languages) {
     CheckThread();
     if (open_) throw std::runtime_error("Harmony host already open");
-    scene_.Open(script, length, filesDirectory, std::move(resources), fillsWindow, senses);
+    scene_.Open(script, length, filesDirectory, std::move(resources), fillsWindow, senses, languages);
     scene_.Pause();
     open_ = true;
     fillsWindow_ = fillsWindow;
