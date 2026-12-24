@@ -184,7 +184,20 @@ function indexedLayout(frame, slots, flags, clipPlans, spineTintScreen) {
   return {size, draws, extended,tinted};
 }
 
-function writeMesh(view, at, cmd, draw, frame, clipPlan) {
+/** Tells that a mesh was written for a draw as it is wanted for another one: by the same content, at the same place and region. */
+function sameCorners(saved, geometry, kind, matrix, uv) {
+  if (saved?.geometry !== geometry || saved.kind !== kind) return false;
+  const {matrix:m, uv:v} = saved;
+  return m.a === matrix.a && m.b === matrix.b && m.c === matrix.c && m.d === matrix.d && m.tx === matrix.tx && m.ty === matrix.ty &&
+    v[0] === uv[0] && v[1] === uv[1] && v[2] === uv[2] && v[3] === uv[3];
+}
+
+/**
+ * Writes the draw of a mesh. What it returns is for the draw at the same place of the next frame: a mesh that stays where
+ * it is, as one that only fades does, has its corners copied. They are kept once the same ones come a second time, so
+ * that a mesh which moves on every frame costs no copy.
+ */
+function writeMesh(view, at, cmd, draw, frame, clipPlan, saved) {
   const {geometry, texture} = draw;
   const {vertexCount, indexCount, positions, uvs, lightColors, darkColors, indices} = geometry;
   const {mapped, region, uv, slot} = texture;
@@ -205,6 +218,12 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
   const {a, b, c, d, tx, ty} = cmd.matrix;
   const withLight = (draw.kind & VERTEX_LIGHT) !== 0, withDark=(draw.kind&VERTEX_DARK)!==0;
   const stride=INDEXED_VERTEX+(withLight?16:0)+(withDark?12:0);
+  const isKept = sameCorners(saved, geometry, draw.kind, cmd.matrix, uv);
+  const body = new Uint8Array(view.buffer, view.byteOffset + cursor, stride*vertexCount + 4*indexCount);
+  if (isKept && saved.bytes) {
+    body.set(saved.bytes);
+    return saved;
+  }
   for (let i = 0; i < vertexCount; i++, cursor += stride) {
     const x = positions[i*2], y = positions[i*2 + 1];
     const px = a*x + c*y + tx, py = b*x + d*y + ty;
@@ -234,6 +253,7 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
     if (!Number.isInteger(index) || index < 0 || index >= vertexCount) throw new RangeError('Invalid project mesh index');
     view.setUint32(cursor, index, true);
   }
+  return {geometry, kind:draw.kind, matrix:cmd.matrix, uv, bytes:isKept ? body.slice() : undefined};
 }
 
 // Captured region table entries can be recreated on every frame. The encoded UVs
@@ -387,9 +407,8 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
       if(draw.clipId)view.setUint32(tail-4,draw.clipId,true);
       if (draw.geometry) {
         // Mesh deformation may replace the geometry table entry on each frame.
-        // Quad record retention never takes ownership of these vertex buffers.
-        writeMesh(view, base, cmd, draw, frame, clipPlan);
-        if (records) records[index - 1] = undefined;
+        const written = writeMesh(view, base, cmd, draw, frame, clipPlan, saved);
+        if (records) records[index - 1] = written;
         base += draw.length;
         continue;
       }
