@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
+import { createImageData2D } from '@egret/engine';
 import { createHarmonySession } from './session.mjs';
 import { draws, fixture } from '../project/wing-session.fixture.mjs';
 
@@ -106,9 +107,10 @@ const viewport = (revision, width, height, insets = { left: 0, top: 24, right: 0
 const stageOf = packet => { const view = new DataView(packet); return [view.getUint32(8, true), view.getUint32(12, true)]; };
 
 /** A Wing game in the session of the host, which asks for every frame once, shown or not. */
-function player(size, start, options = { dynamicViewport: true }) {
+function player(size, start, options = { dynamicViewport: true }, decode) {
   const { host, open, elapse } = fixture('2d', start, size);
   draws(host);
+  if (decode !== undefined) host.images.decode = decode;
   const session = createHarmonySession(services => {
     Object.assign(host, { viewport: services.viewport, signal: services.signal });
     return open();
@@ -178,6 +180,41 @@ test('a frame that a lost surface or a pause has taken away does not hold the ne
     session.viewport(viewport(3, 320, 600));
     session.resume();
     assert.deepEqual(frame({ epoch: 2 }), [320, 600]);
+  } finally { await session.close(); }
+});
+
+test('a new context gets no more pictures than the player holds, whatever was loaded since the last frame', async () => {
+  const size = { width: 320, height: 200, assets: { 'assets/a.png': 'assets/a.png', 'assets/b.png': 'assets/b.png' } };
+  // Sixteen MiB each. A player holds 64 of them at once.
+  const picture = () => createImageData2D({ width: 2048, height: 2048, pixels: new Uint8Array(16 * 1024 * 1024) }), own = [];
+  let game;
+  const { session, frame } = player(size, async ({ play, egret }) => {
+    await play({ width: 320, height: 200, fit: 'expand', async setup(opened) {
+      game = opened;
+      const type = egret.createAssetType('own', egret.isTexture), { assets } = game.browser.engine;
+      assets.register(type, { load: async () => egret.createTexture(picture()), dispose: texture => texture.dispose() });
+      for (const name of ['first', 'second', 'third']) {
+        const bitmap = new egret.Bitmap(await assets.acquire(egret.createAssetRef(type, name)));
+        bitmap.visible = false;
+        game.browser.stage.addChild(bitmap);
+        own.push(bitmap);
+      }
+    } });
+  }, undefined, async () => picture());
+  session.viewport(viewport(1, 320, 200));
+  await session.ready;
+  try {
+    session.pages(true);
+    for (const shown of own) {
+      for (const bitmap of own) bitmap.visible = bitmap === shown;
+      frame();
+    }
+    const held = () => session.pages(true).reduce((sum, { data }) => sum + data.byteLength / 1048576, 0);
+    assert.equal(held(), 48, 'pictures that are not drawn any more stay while there is room');
+    await Promise.all(['assets/a.png', 'assets/b.png'].map(name => game.browser.loadTexture(name)));
+    assert.equal(held(), 64, 'the oldest of them makes room');
+    frame({ epoch: 2 });
+    assert.equal(held(), 64);
   } finally { await session.close(); }
 });
 
