@@ -70,7 +70,7 @@ try {
   const result = await esbuild.build({entryPoints:[path.join(root, 'runtime-sdk/ios/entry.mjs')], outfile:path.join(stage,'scene.js'),
     bundle:true, minify:true, sourcemap:privateMap ? 'external' : values.sourcemap ? 'inline' : false, target:'safari16.4', platform:'browser', format:'iife', legalComments:'eof', metafile:true,
     plugins:[{name:'built-egret-modules', setup(builder) {
-      omitWebRenderers(builder);
+      omitWebRenderers(builder, project);
       builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:values['observe-project']
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
       if (values['observe-project']) builder.onResolve({filter:/^egret-ios:observed-game$/}, () => ({path:gameEntry}));
