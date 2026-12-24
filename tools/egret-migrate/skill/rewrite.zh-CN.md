@@ -472,18 +472,25 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
 | 在那里写 `egret.ticker.pause()`，白鹭 5 的模板就是这样 | `whenAway(game.scope, () => holdTime(game, true), () => holdTime(game, false), { blur: true })`，在 `main.ts` 里写一次。正在动的都停住，回来时把离开的时间一次补上。不写的话，白鹭 7 会略过这段时间。`update` 不归它管，只是被别的窗口挡住时照样在走：写在那里的规则要自己停下 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
-| `platform.openDataContext.createDisplayObject(null, w, h)`、`postMessage(data)` | 先 `showSharedCanvas(game, { in: box, free: [btnClose] })`，它在 `src/kit/shared-canvas.ts` 里；有 `wx` 时再 `wx.getOpenDataContext().postMessage(data)`，浏览器里没有 `wx`。表后有说明 |
+| `platform.openDataContext.createDisplayObject(null, w, h)`、`postMessage(data)` | `const board = showSharedCanvas(game, { in: box, message: data, free: [btnClose] })`，它在 `src/kit/shared-canvas.ts` 里，`message` 写打开排行的那条消息；其他消息用 `board.post(data)` 发。表后有说明 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
 
 **微信好友排行**由另一段程序画在共享画布上，它叫开放数据域。游戏只能把这张画布放到屏幕上，不能读取，所以引擎的贴图装不了它。源码用到它时，`rewrite` 会放入 `src/kit/shared-canvas.ts`，并在 `src/main.ts` 里写好 `onFrameTiming: drawSharedCanvas`。少了这一行，什么都画不出来；在运行中的游戏里显示排行时，控制台会提示。
 
-- 先调用 `showSharedCanvas`，再发让它画排行的消息；原作更早就发的，也挪到后面。它会把共享画布设成和游戏画布一样大，白鹭 5 也是这样做的，而重设大小会清空画布。已经画过的程序可能不会再画，排行就一直是空的。
+- `message` 是让排行程序画排行的那条消息。`showSharedCanvas` 先按它在屏幕上的位置给共享画布定好像素大小，再把消息发出去。窗口或部件的大小变了，画布会跟着重设，内容随之清空，同一条消息会再发一次。在这之前显示的是上一次的画面，完整、不拉伸。自己另外发的消息放在这个调用之后：发早了，画好的内容会被清空。
+- 所以排行程序每次收到这条消息，都要按 `sharedCanvas` 当时的宽高重画。白鹭 5 模板里的那份只量一次、只画一次，请在它的 `open` 里重新量并标记重画：`hasCreateScene = createScene(); renderDirty = true;`。在 Wing 里检查小游戏时，程序没有重画会有提示。
+- 其他消息用 `board.post({ command: 'close' })` 发。排行随部件一起关闭，也可以用 `board.dispose()` 提前关掉。
 - 游戏画在同一位置的内容都会被盖住，只有 `free` 里的部件露出来，圆角的写 `{ part: btnClose, radius: 40 }`。要在上面打开窗口或弹出提示，先把排行所在的部件藏起来。
-- 排行里自己画了按钮的，按画布铺满窗口来找触点。请把这样的排行放在和屏幕一样大的部件上。
+- 老的排行程序大多按整个舞台排版，自己画的按钮也按画布铺满窗口来找触点。请把这样的排行放在和屏幕一样大的部件上，和原作一样。
 - `sharedCanvasMode` 保持默认。选了 `screenCanvas`，画布由微信自己显示，游戏画不了。
 - 浏览器里没有这张画布：控制台提示一次，游戏照常运行。想在浏览器里看它的位置，把别的画布传给 `canvas`。
 
-画排行的程序不用改，但 **Wing 导出时不带它**。导出以后，把老工程的 `openDataContext` 目录放到 `game.js` 旁边，在 `game.json` 里加上 `"openDataContext": "openDataContext"`。预览和上传请用微信开发者工具：由 Wing 发起的预览和上传会重新打包，里面没有这个目录。下次导出到同一位置之前，先移走改过的 `game.json`，因为 Wing 不会覆盖它，导出后再给新的补上这一行。目录会留着。
+**画排行的程序**在 `minigame/openDataContext/` 里，和原作的一样，`design.md` 里写着它从哪里来。`rewrite` 先找工程旁边的 `<工程名>_wxgame`，再找工程里面，最后找旁边其他的微信工程；`--open-data-context <目录>` 可以指定另一份。原作没有时，会放一份简单的：按键名 `score` 下的成绩给好友排名，成绩由游戏用 `wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: String(score) }] })` 保存；它认得 `{ command: 'open', key, title }`、`next`、`previous` 和 `close`。
+
+- 这段程序由平台单独运行，所以游戏不引用它，也不改成 TypeScript。入口是 `index.js`。它用的图片放在同一个目录里，路径从包的根目录写起：`openDataContext/icon.png`。
+- 它由 Wing 打包：Wing 导出、预览、上传或检查的微信和抖音小游戏，根目录里都有这个目录，放在主包里，`game.json` 也写好了。不要再手工复制。
+- 平台不能运行的写法会让导出停下来，并报出文件和行号：语法错误、`window`、`wx.request`、2D 以外的画布等。检查小游戏时还会运行这段程序，给它发消息，报出其中的错误。
+- 好友实际看到什么，只有在手机上才知道，请和玩过的好友一起试。简单的那份按 `getCloudStorageByRelation` 这个名字向抖音要好友数据，用之前请先对照抖音当前的文档。
 
 ### 界面
 

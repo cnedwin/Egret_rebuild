@@ -92,7 +92,7 @@ Without a browser, `study` still reads all the sources, in a few seconds, or hal
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id old-game
 ```
 
-`--id` takes small letters, digits and hyphens. The address of every asset and the save depend on it, so choose it once. `--title` names the game, and `--language en` or `zh-CN` sets the language of the notes.
+`--id` takes small letters, digits and hyphens. The address of every asset and the save depend on it, so choose it once. `--title` names the game, and `--language en` or `zh-CN` sets the language of the notes. `--open-data-context <folder>` names the program that draws the ranking of friends of WeChat, when the project has several or keeps it somewhere else.
 
 | In the original | In the new project |
 | --- | --- |
@@ -212,7 +212,7 @@ The rewrite is drawn with WebGPU where the browser has it, and the report says a
 
 What you change in the layout is kept in `layout.json`, apart from the code, and holds in every export. It goes by the names of the views and their parts, so leave these as they are. A label with several styles in one text is changed in the code.
 
-Export the game from **发布与测试**: web pages, a single HTML file, or a WeChat mini-game. When the original shows the ranking of friends of WeChat, the new project has `src/kit/shared-canvas.ts` for it. Wing does not export the folder `openDataContext` that draws the ranking, and the reference says how to add it to the package.
+Export the game from **发布与测试**: web pages, a single HTML file, or a WeChat mini-game. When the original shows the ranking of friends of WeChat, the new project has `src/kit/shared-canvas.ts` for it. The program that draws the ranking comes along as it is, from the project for WeChat beside the original to `minigame/openDataContext/`, and Wing puts it into its WeChat and Douyin packages by itself.
 
 ## Limits
 

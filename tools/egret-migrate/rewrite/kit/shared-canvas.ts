@@ -1,23 +1,45 @@
 // The ranking of friends in WeChat and Douyin. A small program beside the game draws it, the open data domain, onto a
 // canvas that the game may put on the screen and do nothing else with: it can neither read it nor copy it to a canvas of
 // its own. The engine reads what it makes a picture of, so this canvas is drawn here, over each frame of the engine.
-import { Bitmap, Matrix, type DisplayObject, type PlayGame, type SkinPart } from '@egret/2d';
-import { densityOf } from './effects.ts';
-import { look, type Art } from './picture.ts';
+import {
+  Bitmap,
+  Matrix,
+  createSharedMaterial2D,
+  type AssetLease,
+  type DisplayObject,
+  type PlayGame,
+  type Texture
+} from '@egret/2d';
 
 type Source = HTMLCanvasElement | OffscreenCanvas;
 /** What WeChat and Douyin give a game for it. */
 interface Platform {
-  getOpenDataContext?(): { readonly canvas?: Source };
+  getOpenDataContext?(): { readonly canvas?: Source; postMessage?(message: unknown): void };
 }
 declare const wx: Platform, tt: Platform;
 const platform = (): Platform | undefined => (typeof wx !== 'undefined' ? wx : typeof tt !== 'undefined' ? tt : undefined);
 
-/** Where the ranking is shown, and what stays free of it. */
+/** What it takes of a game, in 2D or in 3D. */
+type Game = Pick<PlayGame, 'browser' | 'canvas' | 'screen' | 'ui'>;
+/** A part of the interface, as those of a skin are, or any other node that says how large it is. */
+export type SharedCanvasPart = DisplayObject & {
+  readonly area: { readonly width: number; readonly height: number };
+  readonly isShown?: boolean;
+  own?(end: () => void): void;
+};
+/** Where the ranking is shown, what has it drawn, and what stays free of it. */
 export interface SharedCanvasOptions {
-  /** The part of the interface that it lies on. It moves, grows and fades with that part, and is hidden and removed with it. */
-  readonly in: SkinPart;
-  /** Its place on the part, in the units of the part: all of it unless given. */
+  /**
+   * The part of the interface that it lies on. It moves, grows and fades with that part, and is hidden and removed with it.
+   * Without one it lies on the screen until it is taken away.
+   */
+  readonly in?: SharedCanvasPart;
+  /**
+   * What the program is told to have it draw the ranking, such as `{ command: 'open' }`. It is told so as soon as the canvas
+   * has its size, and again whenever the window or the part gives that another size, for a new size empties the canvas.
+   */
+  readonly message?: unknown;
+  /** Its place on the part, in the units of the part, or on the screen, in those of `game.ui`: all of it unless given. */
   readonly x?: number;
   readonly y?: number;
   readonly width?: number;
@@ -26,12 +48,19 @@ export interface SharedCanvasOptions {
    * Parts that are seen above it, such as the button that closes it. Where a part has round corners, say how round:
    * `{ part: btnClose, radius: 40 }`. Half the size of the part makes a circle.
    */
-  readonly free?: readonly (SkinPart | { readonly part: SkinPart; readonly radius: number })[];
+  readonly free?: readonly (SharedCanvasPart | { readonly part: SharedCanvasPart; readonly radius: number })[];
   /**
    * The canvas: that of the platform unless given. A browser has none, and any other canvas can stand in for it there. A
    * canvas given here keeps its size.
    */
   readonly canvas?: Source | null;
+}
+/** A ranking that is shown. */
+export interface SharedCanvasBoard {
+  /** Tells the program that draws it something else, such as `{ command: 'next' }`. Nobody hears it in a browser. */
+  post(message: unknown): void;
+  /** Takes it away, sooner than its part. */
+  dispose(): void;
 }
 /** What is drawn after a frame: the canvas, its place on its part, and where that part and those above it are on the stage. */
 interface Board {
@@ -47,31 +76,62 @@ interface Painter {
   end(): void;
 }
 
-const shown = new Set<{ draw(): void }>();
+/** How long a new size has to last, in milliseconds, before the canvas has it: a window is often pulled for a while. */
+const SETTLED = 150;
+const shown = new Set<{ isSeen(): boolean; draw(isFirst: boolean, isDrawn: boolean): void }>();
 let told = false,
+  /** The ranking that the program was last asked for. */
+  asked: object | undefined,
   /** Whether the engine tells of its frames. */
   heard = false;
 /**
- * Shows the ranking on a part of the interface: `const board = showSharedCanvas(game, { in: box, free: [btnClose] })`.
- * `board.dispose()` takes it away sooner than the part.
+ * Shows the ranking on a part of the interface, and has it drawn:
+ * `const board = showSharedCanvas(game, { in: box, message: { command: 'open' }, free: [btnClose] })`.
  *
- * The game asks for what it shows as before, with `wx.getOpenDataContext().postMessage(…)`, and does so after this call: the
- * canvas is made as large as that of the game here, which empties it.
+ * The canvas gets the pixels that its place has on the screen, and `message` goes to the program that draws the ranking. When
+ * the window or the part changes its size, the canvas follows and the program is told once more, so it has to draw by the size
+ * that `sharedCanvas` has at each message. Until then, and without a `message`, the last picture is shown whole and never
+ * stretched. A message that the game sends itself, with `wx.getOpenDataContext().postMessage(…)`, comes after this call.
  *
  * It lies over the whole game. Whatever else is in its place is covered, also what comes there later: hide the part before a
- * window or a toast opens above it. A scroll area does not cut it off either. Where there is no such canvas, or the platform
- * refuses to draw it, the game goes on, and the console says so once.
+ * window or a toast opens above it. A scroll area does not cut it off either. There is one canvas: of two rankings that are
+ * seen, the one shown last has it. Where there is no such canvas, or the platform refuses to draw it, the game goes on, and
+ * the console says so once.
  */
-export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): { dispose(): void } {
-  let canvas: Source | null | undefined, painter: Painter | undefined;
-  const board = {
-      draw(): void {
+export function showSharedCanvas(game: Game, options: SharedCanvasOptions): SharedCanvasBoard {
+  const { message } = options;
+  let context: ReturnType<NonNullable<Platform['getOpenDataContext']>> | undefined,
+    canvas: Source | null | undefined,
+    painter: Painter | undefined,
+    // The size that was given to the canvas, the one that its place asks for, and since when.
+    given = '',
+    next = '',
+    since = 0;
+  /** Gives the canvas of the platform the size of its place, and has it drawn anew where that is another one. */
+  const follow = (): void => {
+      const [width, height] = placeOf(game, options).pixels,
+        now = performance.now();
+      if (options.canvas || width * height === 0) return;
+      if (next !== `${width} ${height}`) [next, since] = [`${width} ${height}`, now];
+      // Without a message nobody would draw on a canvas that is emptied later.
+      if (given !== '' && message === undefined) return;
+      if (given !== '' && asked === board && (given === next || now - since < SETTLED)) return;
+      [asked, given] = [board, next];
+      if (canvas!.width !== width) canvas!.width = width;
+      if (canvas!.height !== height) canvas!.height = height;
+      if (message !== undefined) board.post(message);
+    },
+    board = {
+      isSeen: () => standing(options.in ?? game.ui) !== undefined,
+      draw(isFirst: boolean, isDrawn: boolean): void {
         try {
-          painter?.draw(boardOf(canvas!, options));
+          if (isFirst) follow();
+          if (isDrawn) painter?.draw(boardOf(game, canvas!, options));
         } catch (error) {
           fail(error);
         }
       },
+      post: (message: unknown): void => context?.postMessage?.(message),
       dispose(): void {
         shown.delete(board);
         painter?.end();
@@ -85,14 +145,16 @@ export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): 
     };
   try {
     if (!heard && game.browser.loop.snapshot().frames > 0) throw new Error('Give wingPlay `onFrameTiming: drawSharedCanvas`.');
-    canvas = options.canvas ?? canvasFor(game);
+    context = platform()?.getOpenDataContext?.();
+    canvas = options.canvas ?? context?.canvas;
     if (!canvas) throw new Error('The platform gives none.');
+    follow();
     // In a mini game the first canvas is the one on the screen, and the game may draw on another.
     const screen = platform()?.getOpenDataContext === undefined ? null : document.querySelector('canvas');
     if (screen !== null && screen !== game.canvas) painter = onScreen(game, screen, fail);
     else painter = game.browser.backend === 'webgl2' ? withWebGL(game, options.free?.length ?? 0) : withEngine(game, fail);
     shown.add(board);
-    options.in.own(() => board.dispose());
+    options.in?.own?.(() => board.dispose());
   } catch (error) {
     fail(error);
   }
@@ -104,38 +166,62 @@ export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): 
  */
 export function drawSharedCanvas({ outcome }: { readonly outcome: string }): void {
   heard = true;
-  if (outcome === 'submitted') for (const board of [...shown]) board.draw();
+  const boards = [...shown],
+    first = boards.filter(board => board.isSeen()).at(-1);
+  for (const board of boards) board.draw(board === first, outcome === 'submitted');
 }
 
-/**
- * The canvas of the platform, as large as that of the game. Egret 5 kept the two alike, and the program that draws the
- * ranking lays it out by this size. A new size empties a canvas, so it is only set where it is another.
- */
-function canvasFor(game: PlayGame): Source | undefined {
-  // Before its first frame the canvas of the game has no size of its own yet, and this has one drawn.
-  densityOf(game);
-  const canvas = platform()?.getOpenDataContext?.().canvas,
-    { width, height } = game.canvas;
-  if (canvas && canvas.width !== width) canvas.width = width;
-  if (canvas && canvas.height !== height) canvas.height = height;
-  return canvas;
+/** What the ranking lies on, its box there, the pixels that this has on the screen, and how large one of them is there. */
+function placeOf(game: Game, { in: part, ...given }: SharedCanvasOptions) {
+  const whole = part === undefined ? game.screen : { x: 0, y: 0, width: part.area.width, height: part.area.height },
+    { x = whole.x, y = whole.y } = given,
+    { width = whole.x + whole.width - x, height = whole.y + whole.height - y } = given,
+    // No phone makes a canvas that is much larger.
+    density = Math.min(densityOf(game), 4096 / Math.max(width, height, 1)),
+    [across, down] = [width, height].map(units => Math.max(0, Math.ceil(units * density - 0.01))) as [number, number];
+  return { on: part ?? game.ui, x, y, width, height, pixels: [across, down] as const, pixel: 1 / density };
 }
 /** What there is to draw now; nothing while the part, or what holds it, is hidden or the canvas is empty. */
-function boardOf(canvas: Source, { in: part, x = 0, y = 0, free = [], ...size }: SharedCanvasOptions): Board | undefined {
-  const { width = part.area.width - x, height = part.area.height - y } = size,
-    seen = standing(part);
+function boardOf(game: Game, canvas: Source, options: SharedCanvasOptions): Board | undefined {
+  const { on, x, y, width, height, pixels, pixel } = placeOf(game, options),
+    seen = standing(on);
   if (seen === undefined || Math.min(width, height, canvas.width, canvas.height) <= 0) return undefined;
-  const above = free.flatMap(one => {
-    const { part, radius } = 'area' in one ? { part: one, radius: 0 } : one,
-      { width, height } = part.area,
-      at = standing(part)?.at;
-    return at === undefined ? [] : [{ at, width, height, radius: Math.min(radius, width / 2, height / 2) }];
-  });
-  return { canvas, ...seen, box: [x, y, width, height], free: above };
+  const above = (options.free ?? []).flatMap(one => {
+      const { part, radius } = 'area' in one ? { part: one, radius: 0 } : one,
+        { width, height } = part.area,
+        at = standing(part)?.at;
+      return at === undefined ? [] : [{ at, width, height, radius: Math.min(radius, width / 2, height / 2) }];
+    }),
+    // Pixel for pixel, or as large as it goes in the middle of its place while the canvas has another size.
+    isExact = canvas.width === pixels[0] && canvas.height === pixels[1],
+    unit = isExact ? pixel : Math.min(width / canvas.width, height / canvas.height),
+    [wide, high] = [canvas.width * unit, canvas.height * unit],
+    middle = (room: number): number => Math.max(0, room / 2);
+  return { canvas, ...seen, box: [x + middle(width - wide), y + middle(height - high), wide, high], free: above };
 }
-/** Where a part is on the stage, from its own units, and how strongly it is seen; nothing while it is not seen at all. */
-function standing(part: SkinPart): { readonly at: Matrix; readonly alpha: number } | undefined {
-  if (part.isDisposed || !part.isShown) return undefined;
+/** Pixels of the canvas of the game to a unit of the stage, as they are now. */
+function densityOf(game: Game): number {
+  const { browser, canvas } = game,
+    { stage, frame } = browser;
+  // A game draws only after `setup`, and its canvas has no size of its own until then: an empty frame gives it one.
+  if (browser.getStartupTiming().firstSubmitMs === undefined) {
+    const { visible } = stage;
+    stage.visible = false;
+    try {
+      browser.drawFrame(frame);
+    } finally {
+      stage.visible = visible;
+    }
+  }
+  // The canvas is rounded up to whole pixels, so the usual ratios are tried before it is measured.
+  const { width, height } = frame,
+    measured = Math.min(canvas.width / width, canvas.height / height),
+    fits = (ratio: number): boolean => Math.ceil(width * ratio) === canvas.width && Math.ceil(height * ratio) === canvas.height;
+  return [Math.min(globalThis.devicePixelRatio, 2), Math.round(measured)].find(fits) ?? measured;
+}
+/** Where a node is on the stage, from its own units, and how strongly it is seen; nothing while it is not seen at all. */
+function standing(part: DisplayObject): { readonly at: Matrix; readonly alpha: number } | undefined {
+  if (part.isDisposed || (part as Partial<SharedCanvasPart>).isShown === false) return undefined;
   let alpha = 1;
   for (let node: DisplayObject | undefined = part; node !== undefined; node = node.parent) alpha *= node.visible ? node.alpha : 0;
   const [corner, right, below] = [part.localToGlobal(0, 0), part.localToGlobal(1, 0), part.localToGlobal(0, 1)],
@@ -143,7 +229,7 @@ function standing(part: SkinPart): { readonly at: Matrix; readonly alpha: number
   return alpha > 0 && at.a * at.d !== at.b * at.c ? { at, alpha } : undefined;
 }
 /** How much of the stage its canvas shows, across and down: all of it, and the rest of the last pixel. */
-function reachOf(game: PlayGame): readonly [across: number, down: number] {
+function reachOf(game: Game): readonly [across: number, down: number] {
   const { width, height } = game.browser.frame,
     density = densityOf(game),
     whole = (units: number): number => Math.ceil(units * density - 0.01) / density;
@@ -175,7 +261,7 @@ function paint(pen: CanvasRenderingContext2D, { canvas, box, at, free }: Board):
  * In the packages that Wing makes for WeChat and Douyin, the game draws on a canvas beside the screen, and the package copies
  * that to the canvas on the screen, the only one that the ranking may be drawn to. So it is drawn after each of those copies.
  */
-function onScreen(game: PlayGame, screen: HTMLCanvasElement, fail: (reason: unknown) => void): Painter {
+function onScreen(game: Game, screen: HTMLCanvasElement, fail: (reason: unknown) => void): Painter {
   const pen = screen.getContext('2d')!,
     copy = pen.drawImage as (...given: unknown[]) => void;
   let board: Board | undefined;
@@ -214,19 +300,19 @@ function onScreen(game: PlayGame, screen: HTMLCanvasElement, fail: (reason: unkn
  * Where the engine draws with WebGPU, as only browsers can, the engine shows a picture of the canvas over everything else and
  * is given a new one five times a second.
  */
-function withEngine(game: PlayGame, fail: (reason: unknown) => void): Painter {
+function withEngine(game: Game, fail: (reason: unknown) => void): Painter {
   const copy = document.createElement('canvas'),
     pen = copy.getContext('2d', { willReadFrequently: true })!;
   let view: Bitmap | undefined,
-    last: Art | undefined,
+    last: AssetLease<Texture> | undefined,
     due = 0,
     ended = false;
-  const show = (art: Art): void => {
+  const show = (art: AssetLease<Texture>): void => {
     if (ended) return art.release();
     if (view !== undefined) view.textureLease = art;
     else {
       view = game.browser.stage.addChild(new Bitmap(art));
-      view.sharedMaterial = look();
+      view.sharedMaterial = createSharedMaterial2D({ filter: 'linear-srgb', light: [1, 1, 1, 1], blend: 'normal' });
       // The next call of `draw` puts it in its place.
       view.visible = false;
     }
@@ -301,7 +387,7 @@ void main() {
 }`,
   columns = ({ a, b, c, d, tx, ty }: Matrix): number[] => [a, b, 0, c, d, 0, tx, ty, 1];
 /** Where the engine draws with WebGL 2 on the canvas that is on the screen, the ranking is drawn there after each frame. */
-function withWebGL(game: PlayGame, most: number): Painter {
+function withWebGL(game: Game, most: number): Painter {
   const gl = game.canvas.getContext('webgl2')!;
   let made: ReturnType<typeof make> | undefined;
   return {

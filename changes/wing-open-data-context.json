@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing packs the ranking of friends of WeChat and Douyin mini games",
+    "body": "The platforms run the program that draws a ranking of friends, the open data domain, beside the game. A project keeps it in `minigame/openDataContext/`. An export for WeChat or Douyin now has it at the root of the package, names it in `game.json` and counts it in the main package. What a platform would not run is told of at the export, with the file and the line, and the check of a mini game runs the program too: it hears the messages of the game and draws on the shared canvas. Projects without the folder are exported as before. `egret-migrate rewrite` finds the program of an Egret 5 game, in the project for WeChat beside it or in the project itself, and takes it along as it is; `--open-data-context` names another. A game whose program is gone begins with a simple one that lists the scores of friends. `showSharedCanvas` gives the shared canvas the pixels of its place, sends the `message` that has the ranking drawn, and does both again when the window or the part changes its size, so that nothing is stretched. Games made in Wing can have a ranking too, flat or in 3D: its README tells how to save a score and show the ranking, and an AI finds both files in its workspace."
+  },
+  "zh": {
+    "title": "Wing 导出微信和抖音小游戏时带上好友排行",
+    "body": "好友排行由平台在游戏之外单独运行的一段程序绘制，它叫开放数据域。工程把它放在 `minigame/openDataContext/`。现在导出微信或抖音小游戏时，它会放进包的根目录，写进 `game.json`，并计入主包大小。平台不能运行的写法在导出时就报出文件和行号。检查小游戏时也会运行这段程序：它收到游戏发来的消息，并画到共享画布上。没有这个目录的工程，导出结果不变。`egret-migrate rewrite` 会在旁边的微信工程或工程里找到白鹭 5 游戏的排行程序，原样带过来，也可以用 `--open-data-context` 指定；找不到时先放一份能列出好友成绩的程序。`showSharedCanvas` 按显示的位置给共享画布定好像素大小，再发出 `message` 让程序画排行；窗口或部件的大小变了会重做一遍，画面不会拉伸。在 Wing 里做的二维和三维游戏也能显示好友排行：说明里写了怎样保存成绩、怎样显示，AI 的工作区里也有这两个文件。"
+  }
+}
