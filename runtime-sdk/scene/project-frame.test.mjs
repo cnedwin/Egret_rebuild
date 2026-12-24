@@ -74,6 +74,35 @@ test('indexed project encoding follows current geometry, page binding and page-d
   assert.deepEqual(writer.encode({...frame, commands: [solid]}, 42, ids), new Uint8Array(encode([solid]).buffer));
 });
 
+test('a mesh that stays where it is keeps its corners while its opacity, clip and slot change', () => {
+  const tinted = {...patchGeometry, lightColors: Array.from({length: 16}, (_, i) => i % 4 === 3 ? 0.5 : 1)};
+  const at = {...matrix, tx: 3, ty: 4}, clips = [{matrix, rect: {x: 0, y: 0, width: 9, height: 9}}];
+  // The layout asks only how many indices there are. Each is read when the corners are written.
+  let reads = 0;
+  const counted = {...patchGeometry, indices: new Proxy(patchGeometry.indices, {
+    get(list, key) { if (key !== 'length') reads++; return list[key]; }
+  })};
+  const steps = [
+    {}, {opacity: 0.5}, {opacity: 0.25}, {opacity: 1, clips}, {matrix: at}, {matrix: at}, {matrix: at, opacity: 0.5},
+    {geometry: tinted}, {geometry: tinted, opacity: 0.5}, {geometry: tinted, opacity: 0.125}, {regionIndex: 1}, {},
+  ];
+  const writer = createCapturedProjectEncoder(), pages = [ids, new Map([[other, 6], [page, 18]])];
+  steps.forEach(({geometry = patchGeometry, ...changes}, i) => {
+    for (const slots of pages) {
+      const current = {...frame, commands: [solid, {...meshDraw, ...changes}, solid], geometries: [geometry],
+        regions: [region, {...region, packed: {...region.packed, x: 4, y: 0}}]};
+      assert.deepEqual(writer.encode(current, i, slots), encodeProjectFrame(current, i, slots), 'step ' + i);
+    }
+  });
+  const seen = [];
+  for (let i = 0; i < 5; i++) {
+    reads = 0;
+    writer.encode({...frame, commands: [{...meshDraw, opacity: i / 5}], geometries: [counted]}, i, ids);
+    seen.push(reads);
+  }
+  assert.deepEqual(seen, [6, 6, 0, 0, 0]);
+});
+
 test('a public Mesh2D deforms and replaces its leased atlas between UI layers', async () => {
   const {createEngine, createAssetType, createAssetRef, createImageData2D, createTextureView, isTexture,
     createTexturedGeometry2D, Mesh2D, Sprite} = await import('@egret/engine');

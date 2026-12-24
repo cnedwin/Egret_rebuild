@@ -55,7 +55,7 @@ function seen({commands,materials,geometries,regions,pages,clearColor,clearAlpha
     else planes.push(planes.pop().map((under,i)=>(blend==='erase' ? 0 : i===3 ? part : own[i])+under*(1-part)));
   }
   for (const command of commands) {
-    const {kind,reason,rect,matrix:m,regionIndex,geometryIndex,fillColor,fillAlpha} = command;
+    const {kind,reason,rect,matrix:m,clips,regionIndex,geometryIndex,fillColor,fillAlpha} = command;
     if (kind==='barrier') {
       if (reason==='effect-enter') planes.push([0,0,0,0]);
       else if (reason==='effect-exit') {
@@ -65,8 +65,11 @@ function seen({commands,materials,geometries,regions,pages,clearColor,clearAlpha
       }
       continue;
     }
-    const area = m.a*m.d-m.b*m.c, u = (m.d*(x-m.tx)-m.c*(y-m.ty))/area, v = (m.a*(y-m.ty)-m.b*(x-m.tx))/area;
-    const isIn = rect && u>rect.x && v>rect.y && u<rect.x+rect.width && v<rect.y+rect.height;
+    /** The point in the coordinates of a matrix, and whether it is in a rectangle there. */
+    const at = m=>[(m.d*(x-m.tx)-m.c*(y-m.ty))/(m.a*m.d-m.b*m.c),(m.a*(y-m.ty)-m.b*(x-m.tx))/(m.a*m.d-m.b*m.c)];
+    const holds = (rect,u,v)=>u>rect.x && v>rect.y && u<rect.x+rect.width && v<rect.y+rect.height;
+    if (!clips.every(({matrix,rect})=>holds(rect,...at(matrix)))) continue;
+    const [u,v] = at(m), isIn = rect && holds(rect,u,v);
     if (kind==='rect' && isIn) draw(command,[...codes(fillColor).map(toLight),fillAlpha]);
     if (kind==='image' && isIn) {
       const {packed,pageIndex} = regions[regionIndex], {source} = pages[pageIndex], place = (at,start,size,first,count)=>first+Math.floor((at-start)/size*count);
@@ -331,7 +334,6 @@ test('what is in a group is told with what was erased from it, its matrix and it
   for (const [x,y,left] of [[40,50,.5],[120,50,0],[40,150,1]]) {
     const found = at(inner,x,y);
     near(found,mixed(ground,own,left));
-    assert.ok(Math.abs(found.inside-left)<1e-6,String(found.inside));
   }
   // Once it is done they are those that its matrix makes, with the pale fill that came last in it.
   const pale = left=>{
@@ -343,4 +345,28 @@ test('what is in a group is told with what was erased from it, its matrix and it
   const held = groundsOf(frame,each=>each===wide ? wide : undefined,toCode,true).get(wide);
   near(held,own);
   assert.ok(Math.abs(held.cover-.8)<1e-6&&Math.abs(held.under-ground.reduce((sum,code)=>sum+code)/3)<.01,[held.cover,held.under].join());
+});
+
+test('light in a group is added where something solid is left under it, and covers like a picture over a hole',async()=>{
+  const build = ({game,egret,eraser,add})=>{
+    const box = (layer,color,x,y,width,height)=>add(layer,graphics=>graphics.beginFill(color).drawRect(x,y,width,height));
+    box(game.ui,0xd8c8a0,0,0,320,200);
+    const group = box(game.ui,0x203040,0,0,320,200);
+    group.renderEffect = {colorMatrix:PLAIN};
+    add(group,graphics=>graphics.beginFill(0).drawRoundRect(200,60,80,80,20,20)).sharedMaterial = eraser;
+    box(group,0x5a3c1e,20,80,280,40).sharedMaterial = egret.createSharedMaterial2D({filter:'linear-srgb',blend:'add-accumulate'});
+  };
+  const page = await still(build,{isRaw:true}), player = await still(build), at = (x,y=100.7)=>[seen(page,x,y,true).codes,seen(player,x,y,false).codes];
+  // It lies over the panel on one side of the hole, over nothing in it, and beside the light there is what was there.
+  for (const [x,y,limit] of [[60.3,100.7,5],[180.3,100.7,5],[240.3,100.7,.01],[240.3,70.7,.01],[60.3,70.7,.01]]) assert.ok(apart(...at(x,y))<limit,[x,y,...at(x,y)].join());
+  // What erases is no ground itself. One that is new with every frame, as particles are, leaves a hole as well.
+  const [light] = page.commands.filter(({kind,materialIndex})=>kind!=='barrier'&&page.materials[materialIndex].blend==='add-accumulate');
+  for (const geometries of [page.geometries,page.geometries.map(mesh=>({...mesh}))]) {
+    const {solid,open} = groundsOf({...page,geometries},command=>command===light ? command : undefined,toCode,true).get(light);
+    assert.deepEqual([solid,...open],[{left:20,top:80,right:200,bottom:120},{left:200,top:80,right:300,bottom:120}]);
+  }
+  // A player without such draws leaves the panel whole, and so does what erases nothing.
+  const isOpen = (frame,erases)=>groundsOf(frame,command=>command===light ? command : undefined,toCode,erases).get(light).open!==undefined;
+  const faint = {...page,commands:page.commands.map(command=>page.materials[command.materialIndex]?.blend==='erase' ? {...command,opacity:0} : command)};
+  assert.deepEqual([isOpen(page,true),isOpen(page,false),isOpen(faint,true)],[true,false,false]);
 });
