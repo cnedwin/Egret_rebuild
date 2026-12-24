@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test,{mock} from 'node:test';
-import {createEngine,createImageData2D} from '@egret/engine';
+import {Shape,createEngine,createImageData2D} from '@egret/engine';
 import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
 import {wingFrames} from './wing-frame.mjs';
 
@@ -130,6 +130,28 @@ test('a frame with more effects than a player draws keeps the masks, and the bou
   assert.deepEqual(place(faces[8].clips)[0],[10,20,200,100]);
   assert.ok(bounds[0]<=172&&bounds[0]+bounds[2]>=184&&bounds[2]<=16,String(bounds));
   assert.deepEqual(view.session.adaptations,['2d-effect-limit']);
+});
+
+test('the numbers of a mesh reach the player as the engine has them, in typed arrays that are made once',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}});
+  const view = {width:80,height:80}, shape = new Shape();
+  const frames = wingFrames({scope:engine.createScope(),views:{frame:view}},{report(){},currentPages:()=>[],publish(){}});
+  shape.graphics.beginFill(0x3366cc,.5).drawCircle(40,40,30).endFill();
+  engine.stage.addChild(shape);
+  const captured = engine.captureSharedFrame(view), [mesh] = captured.geometries;
+  const {geometries:[drawn]} = frames.draw(1,()=>captured);
+  assert.ok(mesh.vertexCount>8);
+  for (const name of ['positions','uvs','lightColors','darkColors','indices']) {
+    // Frozen lists, which the engine makes when they are asked for, took most of a frame in a player without a compiler.
+    assert.ok(ArrayBuffer.isView(drawn[name]),name);
+    assert.deepEqual([...drawn[name]],[...mesh[name]],name);
+  }
+  assert.deepEqual([drawn.vertexCount,drawn.indexCount,drawn.triangleCount],[mesh.vertexCount,mesh.indexCount,mesh.triangleCount]);
+  shape.x = 4;
+  const moved = engine.captureSharedFrame(view);
+  assert.notEqual(moved,captured);
+  assert.equal(frames.draw(2,()=>moved).geometries[0],drawn);
+  await engine.dispose();
 });
 
 test('a page of the player is given back by a picture that is not drawn any more, when another needs it',async()=>{

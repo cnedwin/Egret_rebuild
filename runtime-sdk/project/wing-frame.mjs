@@ -2,7 +2,7 @@
 // A page draws some 2D frames that the packet of a native player has no place for: pictures that repeat over a shape,
 // pictures that the game made without the loader, and the filter of a browser's canvas. Here each becomes what the
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
-import {EgretError, copyImageData2DPixels, createImageData2D} from '@egret/engine';
+import {EgretError, copyImageData2DPixels, createImageData2D, createSharedGeometry2D} from '@egret/engine';
 import {wingBakes} from './wing-bake.mjs';
 import {wingPacket} from './wing-packet.mjs';
 
@@ -31,6 +31,27 @@ const ADDRESS = {
   'mirror-repeat':{first:Math.floor, last:high => Math.ceil(high) - 1, from:k => k, to:k => k + 1,
     at:(x, k) => k % 2 === 0 ? x - k : k + 1 - x}
 };
+// The engine copies the numbers of a mesh for its own packages with this.
+const copyNumbers = createSharedGeometry2D[Symbol.for('egret.contracts.sharedGeometry2D.copy')], numbers = new WeakMap();
+/**
+ * A mesh with its numbers in typed arrays. The engine tells them in frozen lists, which JavaScriptCore is slow to make
+ * and to read, most of all in an iOS app, where it compiles nothing.
+ */
+function numbersOf(mesh) {
+  let found = numbers.get(mesh);
+  if (found === undefined) {
+    const {vertexCount, indexCount, triangleCount} = mesh;
+    found = {vertexCount, indexCount, triangleCount, positions:new Float32Array(2 * vertexCount), uvs:new Float32Array(2 * vertexCount),
+      lightColors:new Float32Array(4 * vertexCount), darkColors:new Float32Array(3 * vertexCount), indices:new Uint16Array(indexCount)};
+    if (copyNumbers?.(mesh, found) !== true) found = mesh;
+    numbers.set(mesh, found);
+  }
+  return found;
+}
+/** A frame of the engine in lists that are read often from here on. */
+const opened = frame => ({...frame, commands:[...frame.commands], materials:[...frame.materials], geometries:frame.geometries.map(numbersOf),
+  regions:[...frame.regions], pages:[...frame.pages]});
+
 const X = 0, U = 2, V = 3, LIGHT = 4, DARK = 8;
 const within = value => Math.max(0, Math.min(1, value));
 
@@ -247,7 +268,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       const across = Math.max(1, Math.min(wide, Math.floor(PATTERN / width))), down = Math.max(1, Math.min(high, Math.floor(PATTERN / height)));
       if (across * down > 1) {
         made.page = pattern(image, {x, y, width, height}, across, down);
-        made.mesh = {...mesh, uvs:mesh.uvs.map((value, i) => value / (i % 2 === 0 ? across : down))};
+        made.mesh = {...mesh, uvs:Array.from(mesh.uvs, (value, i) => value / (i % 2 === 0 ? across : down))};
       }
     }
     made.mesh = pieces(made.mesh, ADDRESS[addressU], ADDRESS[addressV]);
@@ -360,8 +381,9 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
       try {
         const next = capture();
         let isDrawn = next === latest ? repeat() : undefined;
+        const frame = isDrawn === undefined ? opened(next) : undefined;
         while (isDrawn === undefined) try {
-          isDrawn = adapt(shade(next));
+          isDrawn = adapt(shade(frame));
         } catch (cause) {
           if (!frames.blend.leave(cause?.code)) throw cause;
         }

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "An iOS game that draws many shapes in every frame spends less time on them",
+    "body": "An iOS app runs JavaScript without a compiler. There, a native Wing game read the corners of each shape from lists that the engine makes when they are asked for, and that took much of a frame in which a game draws its lines anew.\n\nThe corners now come from the engine in typed arrays, in one step for each new shape. In JavaScriptCore without its compiler, a frame of a route map whose lines and islands are drawn anew each time takes 48 percent fewer processor cycles than before. What is drawn stays the same to the byte, on every platform. Export a game again to get this."
+  },
+  "zh": {
+    "title": "每帧画很多图形的 iOS 游戏，花在图形上的时间减少了",
+    "body": "iOS 应用运行 JavaScript 时没有即时编译。以前，原生 Wing 游戏读取每个图形的顶点时，引擎要临时生成一份只读列表；游戏每帧重画线条时，这一步占去一帧里的很大一部分。\n\n现在每个新图形的顶点一次就从引擎取成类型数组。在关闭即时编译的 JavaScriptCore 里，一张每帧重画航线和岛屿的地图，每帧用的处理器周期比以前少 48%。所有平台画出来的内容逐字节不变。重新导出游戏即可生效。"
+  }
+}
