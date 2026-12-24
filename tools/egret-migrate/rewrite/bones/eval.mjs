@@ -111,23 +111,20 @@ function sampleCurve(curve, frames) {
   }
   return samples;
 }
+/** Straight lines from one sample to the next, evenly spread over a tween. */
+const joined = all => p => {
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
+  const pieces = all.length - 1,
+    i = Math.min(pieces - 1, Math.floor(p * pieces));
+  return all[i] + (all[i + 1] - all[i]) * (p * pieces - i);
+};
 /** Returns null for a key that holds, or an easing `{ kind, at(p) }`. */
 export function readEasing(key, frames) {
-  if (Array.isArray(key.curve) && key.curve.length >= 4) {
-    const samples = sampleCurve(key.curve, frames);
-    const all = [0, ...samples, 1],
-      pieces = all.length - 1;
-    return {
-      kind: 'curve',
-      curve: key.curve,
-      at(p) {
-        if (p <= 0) return 0;
-        if (p >= 1) return 1;
-        const i = Math.min(pieces - 1, Math.floor(p * pieces));
-        return all[i] + (all[i + 1] - all[i]) * (p * pieces - i);
-      }
-    };
-  }
+  // A binary skeleton has the samples themselves.
+  if (key.samples) return { kind: 'samples', at: joined(key.samples) };
+  if (Array.isArray(key.curve) && key.curve.length >= 4)
+    return { kind: 'curve', curve: key.curve, at: joined([0, ...sampleCurve(key.curve, frames), 1]) };
   const e = key.tweenEasing;
   if (typeof e !== 'number' || !Number.isFinite(e) || e < -1 || e > 2) return null;
   if (e === 0) return { kind: 'linear', at: p => p };
@@ -138,21 +135,89 @@ export function readEasing(key, frames) {
 
 // ---- Tracks -------------------------------------------------------------------------------------------------------
 
-/** Keys become `{ f, n, v, ease }`: start frame, length, values, easing towards the next key. */
-function track(frames, read) {
+/**
+ * Where the keys of a line stand in a clip of `total` frames. The runtime takes one of them a frame: one without a length
+ * is seen for a frame, those behind it come later, and the last lasts to the end whatever its own length is. The keys of
+ * a binary skeleton say themselves where they stand.
+ */
+function placed(frames, total) {
+  const rows = [];
   let f = 0;
-  const keys = [];
   for (const raw of frames ?? []) {
-    const n = Math.max(0, num(raw.duration, 1));
-    keys.push({ f, n, v: read(raw), ease: n > 0 ? readEasing(raw, n) : null, raw });
-    f += n;
+    f = raw.at ?? f;
+    if (f > total || rows.at(-1)?.f === total) break;
+    const n = rows.length === frames.length - 1 ? total - f : Math.max(0, num(raw.duration, 1));
+    rows.push({ f, n, raw });
+    f = Math.max(f + 1, Math.ceil(f + n));
   }
+  // What no frame is left for is not there. The key before it stays as it is.
+  if (rows.length && rows.length < frames.length) rows.at(-1).stays = true;
+  return rows;
+}
+/** Keys become `{ f, n, v, ease }`: start frame, length, values, easing towards the next key. */
+function track(frames, read, total) {
+  const keys = placed(frames, total).map(({ f, n, raw, stays }, i) => ({
+    f,
+    n: i < frames.length - 1 ? Math.max(1, n) : n,
+    v: read(raw),
+    ease: n > 0 && !stays ? readEasing(raw, n) : null,
+    raw
+  }));
   return keys.length ? keys : null;
+}
+/** The stretch of an easing between two points of its length. */
+function partOf(ease, from, to) {
+  if (from === 0 && to === 1) return ease;
+  const a = ease.at(from),
+    b = ease.at(to);
+  return { kind: 'part', at: p => (a === b ? p : (ease.at(from + (to - from) * p) - a) / (b - a)) };
+}
+/**
+ * A line may keep a pace of its own: with `scale` 2 it takes twice as long, and `offset` lets it begin further on, told
+ * in lengths of the clip. This gives the keys as they pass during one round of the clip. `turning` are the columns that
+ * hold angles. The runtime kept both numbers as hundredths in 16 bits, so an offset below zero comes out as another.
+ */
+function paced(keys, row, { duration: total, playTimes }, turning = []) {
+  const hundredths = v => (((Math.round(v * 100) % 65536) + 65536) % 65536) / 100,
+    pace = hundredths(num(row.scale, 1)) || 1,
+    offset = hundredths(num(row.offset, 0)) * total,
+    loops = playTimes !== 1;
+  if (!keys || keys.length < 2 || (pace === 1 && !offset)) return keys;
+  const start = loops ? offset % total : offset,
+    end = start + total / pace,
+    out = [],
+    put = (at, key, more) => out.push({ ...key, f: (at - start) * pace, ...more });
+  let ran = keys[0].v.map(() => 0),
+    last;
+  for (let begin = 0; begin < end && (loops || !begin); begin += total)
+    keys.forEach((key, i) => {
+      const next = keys[i + 1] ?? (loops ? keys[0] : null),
+        change = next && key.ease ? next.v.map((v, k) => v - key.v[k]) : null;
+      if (change && !keys[i + 1]) for (const k of turning) change[k] = wrapAngle(change[k]);
+      const at = begin + key.f,
+        until = i + 1 < keys.length ? begin + next.f : begin + total,
+        [a, b] = [Math.max(start, at), Math.min(end, until)],
+        own = key.v.map((v, k) => v + ran[k]),
+        value = p => (change ? own.map((v, k) => v + change[k] * key.ease.at(p)) : own);
+      if (b > a) {
+        const [from, to] = [(a - at) / (until - at), (b - at) / (until - at)];
+        put(a, key, { n: (b - a) * pace, v: value(from), ease: change && partOf(key.ease, from, to) });
+        last = value(to);
+      }
+      if (change && !keys[i + 1])
+        ran = ran.map((v, k) => (turning.includes(k) ? v + key.v[k] + change[k] - next.v[k] : v));
+    });
+  // Once a clip that plays once has run out of a line, its last key stays.
+  const left = !loops && Math.max(start, total);
+  if (left && left < end) put(left, keys.at(-1), { n: (end - left) * pace, ease: null });
+  else put(end, keys.at(-1), { n: 0, v: last, ease: null });
+  return out;
 }
 /** Angles take the short way round unless a key asks for full turns. */
 function unwind(keys, column, spins) {
   if (!keys) return keys;
   for (let i = 1; i < keys.length; i++) {
+    if (keys[i].raw.whole) continue;
     const before = keys[i - 1].v[column];
     let turns = num(spins(keys[i - 1].raw), 0),
       now = keys[i].v[column];
@@ -219,7 +284,7 @@ function saidBy(key, bone, slot) {
   const said = (value, kind) =>
     listOf(value).map(one => {
       const more = one && typeof one === 'object' && !Array.isArray(one) ? one : {},
-        type = String(more.type ?? '').toLowerCase(),
+        type = { 0: 'play', 10: 'frame', 11: 'sound' }[more.type] ?? String(more.type ?? '').toLowerCase(),
         is = type === 'frame' ? 'mark' : type === 'sound' ? 'sound' : 'gotoAndPlay' in more ? 'order' : kind,
         at = { bone: more.bone ?? bone, slot: more.slot ?? slot };
       if (is === 'order') return { kind: is, ...readOrder(one), ...at };
@@ -258,10 +323,9 @@ function readClip(raw, armature, problems) {
     events: [],
     ik: new Map()
   };
-  const boneOf = new Map(armature.bones.map((b, i) => [b.name, i]));
-  const shifted = ['bone', 'slot', 'ffd', 'ik']
-    .flatMap(k => raw[k] ?? [])
-    .filter(t => num(t.scale, 1) !== 1 || num(t.offset, 0) !== 0);
+  const total = clip.duration,
+    boneOf = new Map(armature.bones.map((b, i) => [b.name, i]));
+  const shifted = ['ffd', 'ik'].flatMap(k => raw[k] ?? []).filter(t => num(t.scale, 1) !== 1 || num(t.offset, 0) !== 0);
   if (shifted.length)
     problems.push(
       say(
@@ -269,15 +333,33 @@ function readClip(raw, armature, problems) {
         `动画 ${raw.name} 里 ${shifted.map(t => t.name).join('、')} 的时间轴有自己的 scale 或 offset，没有照做`
       )
     );
+  // What one round of the clip holds is what every round shows.
+  const uneven = ['bone', 'slot']
+    .flatMap(k => raw[k] ?? [])
+    .filter(t => {
+      const pace = num(t.scale, 1) || 1;
+      return clip.playTimes > 1 ? pace !== 1 || num(t.offset, 0) : !clip.playTimes && !Number.isInteger(1 / pace);
+    });
+  if (uneven.length)
+    problems.push(
+      say(
+        `In the clip ${raw.name} the tracks of ${uneven.map(t => t.name).join(', ')} have a scale or an offset of their own, with which each round of the clip was another. Every round shows the first now.`,
+        `动画 ${raw.name} 里 ${uneven.map(t => t.name).join('、')} 的时间轴有自己的 scale 或 offset，原来每一遍都不一样，现在每一遍都和第一遍相同`
+      )
+    );
   for (const b of raw.bone ?? []) {
     if (!boneOf.has(b.name)) continue;
     const row = {};
     if (b.frame) {
       const all = unwind(
-        track(b.frame, k => {
-          const t = readTransform(k.transform);
-          return [t.x, t.y, t.rotation, t.skew, t.sx, t.sy];
-        }),
+        track(
+          b.frame,
+          k => {
+            const t = readTransform(k.transform);
+            return [t.x, t.y, t.rotation, t.skew, t.sx, t.sy];
+          },
+          total
+        ),
         2,
         k => k.tweenRotate
       );
@@ -288,13 +370,14 @@ function readClip(raw, armature, problems) {
         row.size = pick([4, 5]);
       }
     }
-    row.move ??= track(b.translateFrame, k => [num(k.x, 0), num(k.y, 0)]);
+    row.move ??= track(b.translateFrame, k => [num(k.x, 0), num(k.y, 0)], total);
     row.turn ??= unwind(
-      track(b.rotateFrame, k => [num(k.rotate, 0) * RAD, num(k.skew, 0) * RAD]),
+      track(b.rotateFrame, k => [num(k.rotate, 0) * RAD, num(k.skew, 0) * RAD], total),
       0,
       k => k.clockwise
     );
-    row.size ??= track(b.scaleFrame, k => [num(k.x, 1), num(k.y, 1)]);
+    row.size ??= track(b.scaleFrame, k => [num(k.x, 1), num(k.y, 1)], total);
+    for (const [name, keys] of Object.entries(row)) row[name] = paced(keys, b, clip, name === 'turn' ? [0] : []);
     clip.bones.set(boneOf.get(b.name), row);
   }
   for (const s of raw.slot ?? []) {
@@ -302,39 +385,38 @@ function readClip(raw, armature, problems) {
     if (slot < 0) continue;
     const row = {};
     if (s.frame) {
-      row.show = track(s.frame, k => [num(k.displayIndex, 0)]);
-      row.color = track(s.frame, k => readColor(k.color));
+      row.show = track(s.frame, k => [num(k.displayIndex, 0)], total);
+      row.color = track(s.frame, k => readColor(k.color), total);
     }
-    if (s.displayFrame) row.show = track(s.displayFrame, k => [num(k.value, num(k.displayIndex, 0))]);
+    if (s.displayFrame) row.show = track(s.displayFrame, k => [num(k.value, num(k.displayIndex, 0))], total);
     // Another picture comes at once, whatever easing its key has for the colour.
     row.show?.forEach(k => Object.assign(k, { ease: null, v: [Math.min(armature.slots[slot].last, k.v[0])] }));
-    if (s.colorFrame) row.color = track(s.colorFrame, k => readColor(k.value ?? k.color));
+    if (s.colorFrame) row.color = track(s.colorFrame, k => readColor(k.value ?? k.color), total);
+    for (const [name, keys] of Object.entries(row)) row[name] = paced(keys, s, clip);
     clip.slots.set(slot, row);
   }
   for (const d of raw.ffd ?? []) {
     const slot = armature.slots.findIndex(x => x.name === d.slot);
-    const keys = track(d.frame, k => ({ from: num(k.offset, 0), values: k.vertices ?? [] }));
+    const keys = track(d.frame, k => ({ from: num(k.offset, 0), values: k.vertices ?? [] }), total);
     if (slot >= 0 && keys) clip.deforms.push({ slot, display: d.name, skin: d.skin ?? '', keys });
   }
   for (const c of raw.ik ?? []) {
-    const keys = track(c.frame, k => [num(k.weight, 1), yes(k.bendPositive, true) ? 1 : 0]);
+    const keys = track(c.frame, k => [num(k.weight, 1), yes(k.bendPositive, true) ? 1 : 0], total);
     if (keys) clip.ik.set(c.name, keys);
   }
-  if (raw.zOrder?.frame?.length) clip.order = track(raw.zOrder.frame, k => k.zOrder ?? []);
+  if (raw.zOrder?.frame?.length) clip.order = track(raw.zOrder.frame, k => k.zOrder ?? [], total);
   // What a clip says stands beside its figure, and on the keys of bones and slots. The runtime puts it all on one line.
-  const speak = (frames, bone, slot) => {
-    let f = 0;
-    for (const k of frames ?? []) {
-      clip.events.push(...saidBy(k, bone, slot).map(one => ({ frame: f, ...one })));
-      f += num(k.duration, 1);
-    }
+  const speak = (rows, bone, slot) => {
+    for (const { f, raw: key } of rows) clip.events.push(...saidBy(key, bone, slot).map(one => ({ frame: f, ...one })));
   };
-  speak(raw.frame);
+  let f = 0;
+  speak((raw.frame ?? []).map(key => ({ raw: key, f: (f += num(key.duration, 1)) - num(key.duration, 1) })));
   for (const b of raw.bone ?? [])
-    if (boneOf.has(b.name)) speak(b.frame, b.name, armature.slots.some(s => s.name === b.name) ? b.name : undefined);
+    if (boneOf.has(b.name))
+      speak(placed(b.frame, total), b.name, armature.slots.some(s => s.name === b.name) ? b.name : undefined);
   for (const s of raw.slot ?? []) {
     const slot = armature.slots.find(x => x.name === s.name);
-    if (slot) speak(s.displayFrame ?? s.frame, armature.bones[slot.bone]?.name, s.name);
+    if (slot) speak(placed(s.displayFrame ?? s.frame, total), armature.bones[slot.bone]?.name, s.name);
   }
   clip.events.sort((a, b) => a.frame - b.frame);
   return clip;
@@ -465,18 +547,19 @@ function readDisplay(d, bones, rawBones, problems) {
     out.triangles = d.triangles;
     if (d.weights?.length) {
       // weights: per vertex a count, then pairs of (bone index in the file's bone list, weight).
-      const binds = new Map();
-      for (let i = 0; i + 6 < d.bonePose.length; i += 7)
-        binds.set(d.bonePose[i], {
-          bone: bones.findIndex(b => b.name === rawBones[d.bonePose[i]].name),
-          inverse: invert(d.bonePose.slice(i + 1, i + 7))
-        });
+      const binds = new Map(),
+        boneAt = i => bones.findIndex(b => b.name === rawBones[i].name);
+      for (let i = 0; i + 6 < (d.bonePose?.length ?? 0); i += 7)
+        binds.set(d.bonePose[i], { bone: boneAt(d.bonePose[i]), inverse: invert(d.bonePose.slice(i + 1, i + 7)) });
+      // Without the poses of the bones, `vertices` has a point for each weight, which lies in the space of its bone.
+      out.loose = !d.bonePose;
+      for (const i of out.loose ? d.bones : []) binds.set(i, { bone: boneAt(i) });
       out.slotPose = d.slotPose;
       out.influences = [];
-      for (let i = 0; i < d.weights.length; ) {
+      for (let i = 0, pair = 0; i < d.weights.length; ) {
         const list = [];
         for (let left = d.weights[i++]; left > 0; left--, i += 2)
-          list.push({ ...binds.get(d.weights[i]), weight: d.weights[i + 1] });
+          list.push({ ...binds.get(d.weights[i]), weight: d.weights[i + 1], pair: pair++ });
         out.influences.push(list);
       }
     }
@@ -685,18 +768,19 @@ export function meshPoints(mesh, world, slotMatrix, offsets) {
     mesh.vertices[i * 2] + (offsets?.[i * 2] ?? 0),
     mesh.vertices[i * 2 + 1] + (offsets?.[i * 2 + 1] ?? 0)
   ];
-  const count = mesh.vertices.length / 2;
   if (!mesh.influences) {
     const m = multiply(slotMatrix, mesh.matrix);
-    for (let i = 0; i < count; i++) out.push(...apply(m, ...at(i)));
+    for (let i = 0; i < mesh.vertices.length / 2; i++) out.push(...apply(m, ...at(i)));
     return out;
   }
-  for (let i = 0; i < count; i++) {
-    const p = apply(mesh.slotPose, ...at(i));
+  for (let i = 0; i < mesh.influences.length; i++) {
     let x = 0,
       y = 0;
     for (const w of mesh.influences[i]) {
-      const q = apply(world[w.bone], ...apply(w.inverse, ...p));
+      const q = apply(
+        world[w.bone],
+        ...(mesh.loose ? at(w.pair) : apply(w.inverse, ...apply(mesh.slotPose, ...at(i))))
+      );
       x += q[0] * w.weight;
       y += q[1] * w.weight;
     }

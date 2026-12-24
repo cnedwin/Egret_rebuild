@@ -7,7 +7,7 @@
 
 export const SUB = 8;
 
-/** `at[u]` is the value at step u, `before[k]` the value just before frame k. */
+/** `at[u]` is the value at step u, at the last one what stays when the clip is over; `before[k]` that just before frame k. */
 export class Channel {
   constructor(frames) {
     this.frames = frames;
@@ -19,14 +19,14 @@ export class Channel {
   }
   /** Whether the value jumps at a step. The two sides were read a hair apart, so a steep slope alone is no jump. */
   jumps(u, tolerance) {
-    if (u % SUB || u === 0 || u >= this.at.length - 1) return false;
+    if (u % SUB || u === 0) return false;
     this.hair ??= this.spread(this.at[0]) * 1e-5;
     return Math.abs(this.at[u] - this.end(u)) > Math.max(tolerance, this.hair);
   }
   /** The largest distance from `value`. */
   spread(value) {
     let worst = 0;
-    for (let u = 0; u < this.at.length - 1; u++) worst = Math.max(worst, Math.abs(this.at[u] - value));
+    for (const v of this.at) worst = Math.max(worst, Math.abs(v - value));
     for (let k = 1; k <= this.frames; k++) worst = Math.max(worst, Math.abs(this.before[k] - value));
     return worst;
   }
@@ -203,6 +203,6 @@ export function fitChannel(channel, tolerance, { anchors = null, hints = null } 
       }
     }
   }
-  keys.push({ f: channel.frames, v: channel.before[channel.frames] });
+  keys.push({ f: channel.frames, v: channel.at[last] });
   return keys;
 }

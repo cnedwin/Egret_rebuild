@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { external, filesUnder, isFile, isFolder, withoutQuery } from '../classic-project.mjs';
+import { isPacked } from './bones/dbbin.mjs';
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
 
@@ -39,6 +40,17 @@ export function pictureSize(file) {
       else at += 2 + bytes.readUInt16BE(at + 2);
     }
   return null;
+}
+
+/** The first bytes of a file, which tell some kinds from others. */
+function headOf(file) {
+  const bytes = Buffer.alloc(16),
+    handle = fs.openSync(file, 'r');
+  try {
+    return bytes.subarray(0, fs.readSync(handle, bytes));
+  } finally {
+    fs.closeSync(handle);
+  }
 }
 
 /** What a JSON resource is, from what stands in it. */
@@ -127,6 +139,7 @@ export function readResources(owner) {
             problems.push(`${one.file}: ${error.message}`);
           }
         else if (/\.fnt$/i.test(at)) one.holds = 'font';
+        else if (isPacked(headOf(at))) one.holds = 'bones';
       }
       items.set(name, one);
     }

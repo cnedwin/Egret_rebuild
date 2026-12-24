@@ -1,11 +1,11 @@
 {
   "date": "2026-12-24",
   "en": {
-    "title": "Egret Migrate brings sounds, orders and hit areas of DragonBones armatures along",
-    "body": "The sounds that stand in the clips of an armature now come into the project that `rewrite` begins, and one line in a scene plays them. A clip that orders another one, for its own figure or for an armature nested in it, does so by itself again, in the same step as in Egret 5. Events and orders that stand on the frames of a bone or a slot are read too, and nested armatures start over whenever they appear.\n\nRectangles, ellipses and polygons that were drawn to be hit come along as well. `actor.containsPoint(x, y)` and `actor.intersectsSegment(x1, y1, x2, y2)` tell which slot is met and where, and the areas always go with their bones."
+    "title": "Egret Migrate brings sounds, orders, hit areas and binary files of DragonBones armatures along",
+    "body": "The sounds that stand in the clips of an armature now come into the project that `rewrite` begins, and one line in a scene plays them. A clip that orders another one, for its own figure or for an armature nested in it, does so by itself again, in the same step as in Egret 5. Events and orders that stand on the frames of a bone or a slot are read too, and nested armatures start over whenever they appear.\n\nRectangles, ellipses and polygons that were drawn to be hit come along as well. `actor.containsPoint(x, y)` and `actor.intersectsSegment(x1, y1, x2, y2)` tell which slot is met and where, and the areas always go with their bones.\n\nSkeletons in the binary form, `.dbbin`, are read as those in JSON are, under whatever type the resource list has them. Where both forms of a skeleton lie side by side it comes along once. Keys at the very end of a clip count as well, so an effect that takes its pictures away with its last frame does so again."
   },
   "zh": {
-    "title": "Egret Migrate 带上龙骨动画里的声音、跳转动作和碰撞框",
-    "body": "骨架动画里自带的声音，现在会进入 `rewrite` 建出的工程，场景里写一行就能播放。动画里安排的跳转会自动执行，不管是跳到自己的另一段动画，还是让嵌套的骨架换动画，时机都和白鹭 5 在同一步。写在骨骼帧、插槽帧上的事件和动作也会读到，嵌套的骨架每次出现都从头播放。\n\n矩形、椭圆和多边形的碰撞框也会带过来。`actor.containsPoint(x, y)` 和 `actor.intersectsSegment(x1, y1, x2, y2)` 会告诉你碰到哪个插槽、碰在哪里，框总是跟着骨骼走。"
+    "title": "Egret Migrate 带上龙骨动画里的声音、跳转动作、碰撞框，也能读二进制骨架",
+    "body": "骨架动画里自带的声音，现在会进入 `rewrite` 建出的工程，场景里写一行就能播放。动画里安排的跳转会自动执行，不管是跳到自己的另一段动画，还是让嵌套的骨架换动画，时机都和白鹭 5 在同一步。写在骨骼帧、插槽帧上的事件和动作也会读到，嵌套的骨架每次出现都从头播放。\n\n矩形、椭圆和多边形的碰撞框也会带过来。`actor.containsPoint(x, y)` 和 `actor.intersectsSegment(x1, y1, x2, y2)` 会告诉你碰到哪个插槽、碰在哪里，框总是跟着骨骼走。\n\n二进制的骨架 `.dbbin` 和 JSON 骨架一样能读，资源清单里登记成什么类型都行。同一份骨架两种格式都在时，只转一份。动画最后一帧上的关键帧也会生效，特效在最后一帧把图片收走的，现在照样会收走。"
   }
 }

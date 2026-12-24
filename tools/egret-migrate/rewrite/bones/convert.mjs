@@ -260,7 +260,7 @@ function anchorsOf(part, clip, node, channel) {
   take(node.bone, kinds);
   const parent = part.armature.bones[node.bone].parent;
   if (channel < 2 && parent >= 0 && !part.armature.bones[node.bone].scales) take(parent, ['size']);
-  return [...frames];
+  return [...frames].filter(Number.isInteger);
 }
 /** The curve of an old key as Wing's four numbers, where it has one. */
 function hintsOf(part, clip, node, channel) {
@@ -403,17 +403,17 @@ function attachmentOf(part, display, regions, regionName, slotNode, note) {
     width,
     height
   };
-  const count = mesh.vertices.length / 2;
+  const at = i => [mesh.vertices[i * 2], mesh.vertices[i * 2 + 1]],
+    count = mesh.influences?.length ?? mesh.vertices.length / 2;
   for (let i = 0; i < count; i++) {
     if (!mesh.influences) {
-      const p = apply(D, mesh.vertices[i * 2], mesh.vertices[i * 2 + 1]);
+      const p = apply(D, ...at(i));
       out.vertices.push(round(p[0]), round(-p[1]));
       continue;
     }
-    const p = apply(mesh.slotPose, mesh.vertices[i * 2], mesh.vertices[i * 2 + 1]);
     out.vertices.push(mesh.influences[i].length);
     for (const w of mesh.influences[i]) {
-      const q = apply(w.inverse, ...p);
+      const q = mesh.loose ? at(w.pair) : apply(w.inverse, ...apply(mesh.slotPose, ...at(i)));
       out.vertices.push(part.base + part.full[w.bone], round(q[0]), round(-q[1]), round(w.weight, 5));
     }
   }
@@ -424,6 +424,10 @@ function offsetsOf(mesh, values) {
   const out = [],
     turn = (m, x, y) => [m[0] * x + m[2] * y, m[1] * x + m[3] * y];
   for (let i = 0; i < values.length; i += 2) {
+    if (mesh.loose) {
+      out.push(values[i], -values[i + 1]);
+      continue;
+    }
     if (!mesh.influences) {
       const p = turn(mesh.matrix, values[i], values[i + 1]);
       out.push(p[0], -p[1]);
@@ -440,8 +444,11 @@ function offsetsOf(mesh, values) {
 
 // ---- Clips --------------------------------------------------------------------------------------------------------
 
-/** Fills channels by calling `read(frame)`, which gives a list of numbers, over the grid of the fitter; NaN is filled in from both sides. */
-function gather(frames, count, read, turning = () => false) {
+/**
+ * Fills channels by calling `read(frame)`, which gives a list of numbers, over the grid of the fitter; NaN is filled in
+ * from both sides. A clip that `ends` keeps what a key at its very end says, and one that begins anew never shows it.
+ */
+function gather(frames, count, read, { turning = () => false, ends = false } = {}) {
   const list = Array.from({ length: count }, () => new Channel(frames));
   const last = new Float64Array(count);
   const keep = (values, write) =>
@@ -460,8 +467,14 @@ function gather(frames, count, read, turning = () => false) {
   }
   keep(read(frames - 1e-7), before(frames));
   for (const c of list) fillGaps(c);
+  const over = [];
+  if (ends)
+    keep(
+      read(frames),
+      Object.assign((c, v) => over.push(v), { started: true })
+    );
   list.forEach((c, i) => {
-    c.at[frames * SUB] = c.before[frames];
+    c.at[frames * SUB] = Math.abs(over[i] - c.before[frames]) > 1e-4 ? over[i] : c.before[frames];
     c.before[0] = c.at[0];
   });
   return list;
@@ -491,7 +504,8 @@ function fillGaps(c) {
 
 function convertClip(ctx, part, clip) {
   const { note, tolerance, duration: seconds } = ctx,
-    frames = clip.duration;
+    frames = clip.duration,
+    ends = clip.playTimes !== 0;
   const time = f => round(seconds(clip, f), 6);
   const out = {},
     bones = {},
@@ -508,12 +522,10 @@ function convertClip(ctx, part, clip) {
 
   // Bones: only what differs from the resting pose gets keys.
   const count = part.nodes.length;
-  const numbers = gather(
-    frames,
-    count * 6,
-    f => nodeLocals(part, clip, f).flat(),
-    i => i % 6 === 2 || i % 6 === 3
-  );
+  const numbers = gather(frames, count * 6, f => nodeLocals(part, clip, f).flat(), {
+    turning: i => i % 6 === 2 || i % 6 === 3,
+    ends
+  });
   part.nodes.forEach((node, n) => {
     const row = {};
     for (let c = 0; c < 6; c++) {
@@ -543,8 +555,10 @@ function convertClip(ctx, part, clip) {
     if (Object.keys(row).length) bones[node.name] = row;
   });
 
-  // Slots: which picture, its colour, and the colour added on top.
-  const attachments = {};
+  // Slots: which picture, its colour, and the colour added on top. Lines with an offset turn pictures between frames.
+  const attachments = {},
+    between = [...clip.slots.values()].flatMap(row => (row.show ?? []).map(k => k.f)).filter(f => !Number.isInteger(f)),
+    moments = [...new Set([...Array(frames).keys(), ...between.filter(f => f < frames)])].sort((a, b) => a - b);
   for (const s of ctx.slots) {
     const own = s.part === part,
       inside = !own && isInside(s.part, part);
@@ -552,11 +566,15 @@ function convertClip(ctx, part, clip) {
     const state = f => slotState(ctx, s, part, clip, f);
     const steps = [];
     let any = false;
-    for (let k = 0; k < frames; k++) {
+    for (const k of moments) {
       const now = state(k + 1e-7);
       any ||= now.color !== s.rest.color && now.color.some((v, i) => Math.abs(v - s.rest.color[i]) > 1e-9);
       if (!steps.length || steps.at(-1).name !== now.attachment) steps.push({ f: k, name: now.attachment });
     }
+    // Effects often take their pictures away at the very end, which counts for a clip that is told to play once as well.
+    const over = state(frames);
+    if (over.attachment !== steps.at(-1).name) steps.push({ f: frames, name: over.attachment });
+    any ||= ends && over.color.some((v, i) => Math.abs(v - s.rest.color[i]) > 1e-9);
     const row = {};
     if (own ? clip.slots.get(s.at)?.show || steps.length > 1 : steps.length > 1 || steps[0].name !== s.rest.attachment)
       row.attachment = steps.map(k => ({ time: time(k.f), name: k.name }));
@@ -564,10 +582,15 @@ function convertClip(ctx, part, clip) {
       for (let k = 0; k < frames && !any; k++)
         any = state(k + 0.5).color.some((v, i) => Math.abs(v - s.rest.color[i]) > 1e-9);
     if (any) {
-      const [r, g, b, a, strength, fr, fg, fb] = gather(frames, 8, f => {
-        const c = splitColor(state(f).color);
-        return [...c.light, c.alpha, c.most * c.alpha, ...c.hue];
-      });
+      const [r, g, b, a, strength, fr, fg, fb] = gather(
+        frames,
+        8,
+        f => {
+          const c = splitColor(state(f).color);
+          return [...c.light, c.alpha, c.most * c.alpha, ...c.hue];
+        },
+        { ends }
+      );
       const marks = colorAnchors(s, part, clip),
         rest = splitColor(s.rest.color),
         tol = 0.004;
@@ -592,8 +615,9 @@ function convertClip(ctx, part, clip) {
           const name = lit(k) ? (steps.filter(x => x.f <= k).at(-1)?.name ?? null) : null;
           if (!show.length || show.at(-1).name !== name) show.push({ time: time(k), name });
         }
-        if (show.at(-1).name && clip.playTimes !== 0 && strength.before[frames] <= 1e-6)
-          show.push({ time: time(frames), name: null });
+        const left = strength.at[frames * SUB] > 1e-6 ? steps.at(-1).name : null,
+          jumps = strength.jumps(frames * SUB, 1e-4) || steps.at(-1).f === frames;
+        if (show.at(-1).name !== left && (ends || jumps)) show.push({ time: time(frames), name: left });
         glow.attachment = show;
         // The colour stays, its strength moves: added light then changes as evenly as the old offsets did.
         const hue = colorKeys([fr, fg, fb], marks, tol, clip);
@@ -825,10 +849,7 @@ function colorKeys(channels, anchors, tolerance, clip) {
   for (const c of channels) for (const k of fitChannel(c, tolerance, { anchors })) at.add(k.f);
   const marks = [...at].sort((a, b) => a - b),
     keys = [];
-  const value = f =>
-    channels.map(c =>
-      f >= frames ? c.before[frames] : Number.isInteger(f * SUB) ? c.at[f * SUB] : c.before[Math.round(f)]
-    );
+  const value = f => channels.map(c => (Number.isInteger(f * SUB) ? c.at[f * SUB] : c.before[Math.round(f)]));
   marks.forEach((f, i) => {
     const next = marks[i + 1],
       v = value(f),
@@ -841,8 +862,7 @@ function colorKeys(channels, anchors, tolerance, clip) {
         for (let u = from; u < to; u++) if (Math.abs(c.at[u] - v[j]) > tolerance) return false;
         return true;
       });
-      if (still && channels.some((c, j) => Math.abs((next >= frames ? c.before[frames] : c.at[to]) - v[j]) > tolerance))
-        key.curve = 'stepped';
+      if (still && channels.some((c, j) => Math.abs(c.at[to] - v[j]) > tolerance)) key.curve = 'stepped';
       else if (!still) {
         // Straight between its ends or bent: halve until straight is close enough.
         const worst = Math.max(
@@ -880,7 +900,7 @@ function colorAnchors(s, part, clip) {
     if (p === part) for (const k of clip.slots.get(at)?.color ?? []) frames.add(k.f);
     if (p === part) break;
   }
-  return [...frames];
+  return [...frames].filter(Number.isInteger);
 }
 /** Picture and colour of a slot while `part` plays `clip` and every other part rests. */
 function slotState(ctx, s, part, clip, frame) {

@@ -10,7 +10,12 @@ import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import * as egret from '@egret/engine';
+import { takeAssets } from '../../tools/egret-migrate/rewrite/assets.mjs';
 import { convertFiles } from '../../tools/egret-migrate/rewrite/bones/convert.mjs';
+import { isPacked, unpack } from '../../tools/egret-migrate/rewrite/bones/dbbin.mjs';
+import { readResources } from '../../tools/egret-migrate/rewrite/resources.mjs';
+import { takeSkeletons } from '../../tools/egret-migrate/rewrite/skeletons.mjs';
+import { pack } from '../fixtures/dbbin-writer.mjs';
 import { host } from '../helpers/engine.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url)),
@@ -100,12 +105,31 @@ function begin(rig, layer) {
   return { cast, actor, told };
 }
 
-test('RB01 clips play, sound, order other clips and repeat step by step as in Egret 5, in nested armatures too', async () => {
-  await onStage(async ({ layer, game }) => {
+/** Brings the resources of a small project over, as `rewrite` does. */
+async function bring(files, resources) {
+  const dir = fs.mkdtempSync(path.join(project, 'game-')),
+    owner = path.join(dir, 'old');
+  for (const [name, content] of Object.entries({ ...files, 'resource/default.res.json': { groups: [], resources } })) {
+    const file = path.join(owner, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content instanceof Uint8Array ? content : JSON.stringify(content));
+  }
+  const say = en => en,
+    list = readResources(owner),
+    assets = await takeAssets({ owner, resources: list, out: path.join(dir, 'new'), projectId: 'stall', say }),
+    problems = [...list.problems, ...assets.problems],
+    actors = takeSkeletons({ owner, resources: list, assets, projectId: 'stall', say, problems });
+  return { actors, assets, problems, read: file => fs.readFileSync(path.join(dir, 'new', file)) };
+}
+
+/** Plays the measured plays with skeletons that `read` has read, and holds each step to what Egret 5 did. */
+const followPlays = (read, skip = []) =>
+  onStage(async ({ layer, game }) => {
     const rigs = {};
     for (const [name, skeleton] of Object.entries(measured.skeletons))
-      rigs[name] = await rigsOf(convert(skeleton), game);
+      rigs[name] = await rigsOf(convert(read(skeleton)), game);
     for (const [name, { skeleton, armature, steps, events, shown }] of Object.entries(measured.plays)) {
+      if (skip.includes(skeleton)) continue;
       const { cast, actor, told } = begin(rigs[skeleton][armature], layer);
       cast.step = -1;
       for (const { dt, count, does = [] } of steps)
@@ -132,6 +156,62 @@ test('RB01 clips play, sound, order other clips and repeat step by step as in Eg
       actor.dispose();
     }
   });
+
+test('RB01 clips play, sound, order other clips and repeat step by step as in Egret 5, in nested armatures too', () =>
+  followPlays(skeleton => skeleton));
+
+test('RB05 a binary skeleton shows and tells what the same one in JSON does', async () => {
+  await followPlays(
+    skeleton => {
+      const bytes = pack(skeleton);
+      assert.ok(isPacked(bytes));
+      return unpack(bytes);
+      // Where keys without a length stand between others the two forms differ in Egret 5 as well.
+    },
+    ['odd']
+  );
+  const bytes = pack(measured.skeletons.cues);
+  for (const length of [40, bytes.length >> 1, bytes.length - 40])
+    assert.throws(() => unpack(bytes.subarray(0, length)), /cut off/);
+  assert.equal(isPacked(Buffer.from('{"armature":[]}')), false);
+});
+
+test('RB06 a binary skeleton comes along from the resource list, and once where its JSON lies beside it', async () => {
+  const { cues } = measured.skeletons,
+    sheet = { ...measured.sheet, name: 'cues' },
+    files = {
+      'resource/bones/cues_ske.dbbin': pack(cues),
+      'resource/bones/cues_tex.json': { ...sheet, imagePath: 'cues_tex.png' },
+      'resource/bones/cues_tex.png': blank(sheet)
+    },
+    resources = [
+      { name: 'cues_ske', type: 'bin', url: 'bones/cues_ske.dbbin' },
+      { name: 'cues_tex', type: 'json', url: 'bones/cues_tex.json' },
+      { name: 'cues_png', type: 'image', url: 'bones/cues_tex.png' }
+    ];
+  const { actors, assets, problems, read } = await bring(files, resources);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    actors.map(one => [one.id, one.armature, one.resource]),
+    [['actor-hero', 'hero', 'cues_ske']]
+  );
+  assert.deepEqual(
+    assets.slots.map(slot => slot.id),
+    ['actor-hero']
+  );
+  assert.equal(JSON.parse(read(assets.slots[0].file)).format, 'egret.bones/1');
+  const both = await bring({ ...files, 'resource/bones/cues_ske.json': cues }, [
+    ...resources,
+    { name: 'cues_ske_json', type: 'json', url: 'bones/cues_ske.json' }
+  ]);
+  assert.deepEqual(both.problems, []);
+  assert.deepEqual(
+    both.actors.map(one => [one.id, one.resource]),
+    [['actor-hero', 'cues_ske_json']]
+  );
+  const cut = await bring({ ...files, 'resource/bones/cues_ske.dbbin': pack(cues).subarray(0, 900) }, resources);
+  assert.deepEqual(cut.actors, []);
+  assert.match(cut.problems[0], /^resource\/bones\/cues_ske\.dbbin: This binary skeleton is cut off/);
 });
 
 /** A figure with an eye in a slot, whose one clip gives the orders that a test is about. */

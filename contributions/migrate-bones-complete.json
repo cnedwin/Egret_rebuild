@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": "tools/egret-migrate/rewrite/bones/dbbin.mjs",
+      "originRole": "First-party reader of binary DragonBones skeletons for `egret-migrate rewrite`, written from the layout of the format. No DragonBones code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/cli/egret-migrate-rewrite-bones.test.mjs",
       "originRole": "First-party checks of converted DragonBones armatures and the file of the kit that plays them, on a genuine engine, against measured values. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -9,6 +14,11 @@
     {
       "path": "tests/fixtures/egret5-bones.json",
       "originRole": "First-party DragonBones skeletons with the poses, pictures and events that Egret 5.4.1 showed for them, measured in a browser. No classic engine code is included. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/dbbin-writer.mjs",
+      "originRole": "First-party writer of binary DragonBones skeletons, which the checks of the reader use. No DragonBones code is included. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     },
     {
       "path": "changes/migrate-bones-complete.json",
