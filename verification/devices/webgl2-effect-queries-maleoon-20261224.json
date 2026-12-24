@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-24",
+  "sourceBaseline": "9768838eb9ff6caf9549a7fef10e0eb034404c48",
+  "device": {
+    "gpu": "Maleoon 910",
+    "os": "HarmonyOS 7.0.0.111",
+    "browser": "Huawei Browser 6.11.2.300, ArkWeb 7.0.0.111 (Chrome 144)",
+    "devicePixelRatio": 3.375,
+    "power": "USB, battery at 100 percent"
+  },
+  "scope": "The error queries of effect passes on WebGL2: the shared Host before and after the change that leaves out getError when an effect pass binds a target already qualified.",
+  "build": "The change of this record on commit 1cc94a4d923ee8639955ad6ff9006b9b31d4b278, the head of pull request 943 on that day, whose limit is 32 effect groups a frame. The baseline of this record allows eight, so its rows of 32 groups cannot be repeated on it alone. Old is the same build with the query restored in the built WebGL2Host.js.",
+  "scene": "A 640 x 480 backing surface with 1 to 32 squares of 44 x 44, each with one effect and all moving, drawn by play() on WebGL2. Blur has radius 8; the drop shadow has blur 8 and offset 6, 6; the colour matrix turns the channels round.",
+  "method": "One tab in the foreground over USB, 0.6 seconds to settle, then 1.5 seconds counted. Order old, new, new, old, one run each. The screen was kept on by the page.",
+  "callbacksASecond": {
+    "blur x1": {
+      "old": [
+        58.4,
+        49.9
+      ],
+      "new": [
+        60.4,
+        59.7
+      ]
+    },
+    "blur x4": {
+      "old": [
+        24,
+        18.6
+      ],
+      "new": [
+        50.4,
+        43.3
+      ]
+    },
+    "blur x8": {
+      "old": [
+        8.6,
+        8
+      ],
+      "new": [
+        34.5,
+        32.5
+      ]
+    },
+    "blur x32": {
+      "old": [
+        2.5,
+        2.6
+      ],
+      "new": [
+        12.3,
+        12.1
+      ]
+    },
+    "shadow x8": {
+      "old": [
+        11,
+        10.2
+      ],
+      "new": [
+        40.5,
+        39.8
+      ]
+    },
+    "shadow x32": {
+      "old": [
+        3.2,
+        3.1
+      ],
+      "new": [
+        15.7,
+        15.6
+      ]
+    },
+    "matrix x8": {
+      "old": [
+        14.8,
+        13.5
+      ],
+      "new": [
+        41.1,
+        40.7
+      ]
+    },
+    "matrix x32": {
+      "old": [
+        3.9,
+        4.1
+      ],
+      "new": [
+        16.9,
+        18.4
+      ]
+    }
+  },
+  "submittedFrames": {
+    "new": {
+      "blur x1": {
+        "callbacksASecond": 60.3,
+        "submittedASecond": 60.3,
+        "outcomes": {
+          "submitted": 91,
+          "backpressure": 1
+        },
+        "meanRenderMs": 9.9
+      },
+      "blur x4": {
+        "callbacksASecond": 49.7,
+        "submittedASecond": 46.4,
+        "outcomes": {
+          "submitted": 70,
+          "backpressure": 6
+        },
+        "meanRenderMs": 14
+      },
+      "blur x8": {
+        "callbacksASecond": 37.8,
+        "submittedASecond": 34.5,
+        "outcomes": {
+          "submitted": 52,
+          "backpressure": 6
+        },
+        "meanRenderMs": 19.9
+      },
+      "blur x32": {
+        "callbacksASecond": 12.5,
+        "submittedASecond": 13.1,
+        "outcomes": {
+          "submitted": 20
+        },
+        "meanRenderMs": 73.3
+      },
+      "shadow x8": {
+        "callbacksASecond": 38.7,
+        "submittedASecond": 35.4,
+        "outcomes": {
+          "submitted": 54,
+          "backpressure": 6
+        },
+        "meanRenderMs": 19.7
+      },
+      "shadow x32": {
+        "callbacksASecond": 15.3,
+        "submittedASecond": 15.9,
+        "outcomes": {
+          "submitted": 24
+        },
+        "meanRenderMs": 57
+      },
+      "matrix x8": {
+        "callbacksASecond": 47.8,
+        "submittedASecond": 42.5,
+        "outcomes": {
+          "backpressure": 9,
+          "submitted": 64
+        },
+        "meanRenderMs": 15
+      },
+      "matrix x32": {
+        "callbacksASecond": 19.9,
+        "submittedASecond": 19.2,
+        "outcomes": {
+          "submitted": 29,
+          "backpressure": 2
+        },
+        "meanRenderMs": 43.5
+      }
+    },
+    "everyQueryAnsweredAtOnce": {
+      "note": "An experiment in the test page: getError returns 0 without asking. No part of the engine.",
+      "blur x1": {
+        "callbacksASecond": 60.3,
+        "submittedASecond": 61,
+        "outcomes": {
+          "submitted": 92
+        },
+        "meanRenderMs": 3.3
+      },
+      "blur x4": {
+        "callbacksASecond": 60.4,
+        "submittedASecond": 61,
+        "outcomes": {
+          "submitted": 92
+        },
+        "meanRenderMs": 4.3
+      },
+      "blur x8": {
+        "callbacksASecond": 60.4,
+        "submittedASecond": 55.7,
+        "outcomes": {
+          "submitted": 84,
+          "backpressure": 8
+        },
+        "meanRenderMs": 5.6
+      },
+      "blur x32": {
+        "callbacksASecond": 49.1,
+        "submittedASecond": 29.2,
+        "outcomes": {
+          "submitted": 44,
+          "backpressure": 31
+        },
+        "meanRenderMs": 7.9
+      },
+      "shadow x8": {
+        "callbacksASecond": 60.4,
+        "submittedASecond": 60.4,
+        "outcomes": {
+          "submitted": 91,
+          "backpressure": 1
+        },
+        "meanRenderMs": 4.8
+      },
+      "shadow x32": {
+        "callbacksASecond": 52.4,
+        "submittedASecond": 28.5,
+        "outcomes": {
+          "backpressure": 37,
+          "submitted": 43
+        },
+        "meanRenderMs": 8.6
+      },
+      "matrix x8": {
+        "callbacksASecond": 60.4,
+        "submittedASecond": 61,
+        "outcomes": {
+          "submitted": 92
+        },
+        "meanRenderMs": 4.9
+      },
+      "matrix x32": {
+        "callbacksASecond": 59,
+        "submittedASecond": 34.5,
+        "outcomes": {
+          "backpressure": 38,
+          "submitted": 52
+        },
+        "meanRenderMs": 7.5
+      }
+    }
+  },
+  "queriesAFrame": {
+    "blur x8": {
+      "old": 46,
+      "new": 6
+    },
+    "matrix x8": {
+      "old": 30,
+      "new": 6
+    },
+    "oldMsAFrame": {
+      "blur x8": 69.6,
+      "matrix x8": 56.45
+    },
+    "note": "Counted by a wrapper around the calls of the context, which slows the page; the new count is the one the public tests hold."
+  },
+  "pictures": {
+    "verifyShapesAndEffects": "WebGL2 passed on the phone with the change: 32 colour matrix groups with no difference, a 33rd refused and the last frame kept, gradients within 2.5 of 255.",
+    "againstPc": "32 blurs, 32 drop shadows and both mixed: within 1 of 255 of the same page on an RTX 5090 Laptop."
+  },
+  "notCovered": [
+    "Other phones and browsers",
+    "WebGPU, for which this browser offers no adapter",
+    "Runs longer than 1.5 seconds, power and temperature",
+    "GPU time"
+  ]
+}

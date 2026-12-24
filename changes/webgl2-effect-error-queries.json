@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Draw blurs, shadows and colour matrices several times faster on some phones with WebGL2",
+    "body": "The WebGL2 Host asked for errors after every pass of an effect group, and each question waits for the browser's GPU process. On a HarmonyOS phone with a Maleoon 910 GPU a frame of eight moving blurs asked 46 times and ran at about 8 frames a second. The passes no longer ask, and the same scene runs at about 34. An error among them is still found before the canvas is drawn, so a faulty frame is refused as before. Pictures are unchanged."
+  },
+  "zh": {
+    "title": "在部分手机上用 WebGL2 绘制模糊、阴影和颜色矩阵快了数倍",
+    "body": "过去 WebGL2 Host 在效果组的每个通道之后都会查询一次错误，每次都要等待浏览器的 GPU 进程。在一台使用 Maleoon 910 显卡的 HarmonyOS 手机上，八个移动的模糊每帧要查询 46 次，只有约每秒 8 帧。现在这些通道不再查询，同一场景约为每秒 34 帧。其中的错误仍会在绘制画布之前被发现，出错的帧和以前一样会被拒绝。画面没有变化。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/web/webgl2/WebGL2Host.ts",
+      "packages/engine/web/webgl2/webgl2Native.ts"
+    ],
+    "internal": "Leave out the error query when an effect pass binds a working target that is already qualified. 效果通道绑定已校验过的工作目标时不再查询错误。"
+  }
+}

@@ -2503,7 +2503,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer!);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
-        native.workingAttachment(target, null);
+        // Groups switch targets several times each. The check before the resolve, or at the end of a layer, asks for all.
+        native.workingAttachment(target, null, false);
         // Only a composite takes a subrectangle. GL measures its bottom edge from the bottom of the parent.
         const x = parent ? rect.x - parent.x : 0,
           y = parent ? parent.height - (rect.y - parent.y) - rect.height : 0;
