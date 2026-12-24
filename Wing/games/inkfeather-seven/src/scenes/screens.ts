@@ -59,6 +59,8 @@ export function registerScreens(w: Wing) {
       const wind = frontispiece(g, w, lead, foot);
       const crown = edgeLayer(g,w,-1,-1), left = edgeLayer(g,w,-1,1), right = edgeLayer(g,w,1,1);
       for (const layer of [lead,foot,crown,left,right]) g.ui.addChild(layer);
+      // The bar of a phone lifts the buttons under the inscription, so the inscription makes room for them.
+      onStage(g, w, () => { lead.y = foot.y * .6; });
       void horizontalBrand(g, w, cn ? 135 : 165, 52, cn ? 218 : 272, false, 80, crown);
       const voyage=expedition(session.run?.outcome==='playing' ? session.run : null);
       words(g,localName(w,voyage.map),52,449,23,paper,{bold:true,layer:left});
