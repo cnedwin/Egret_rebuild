@@ -60,5 +60,6 @@
       "path": "tests/cli/egret-migrate-shaders.test.mjs",
       "originRole": "First-party controls for the migration of custom shaders, with made-up pictures and page stand-ins. Independently authored with AI assistance under Apache-2.0."
     }
-  ]
+  ],
+  "documents": []
 }

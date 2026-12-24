@@ -316,6 +316,13 @@ test('what no rule can carry over is said with the line of the sources, the line
 
   const [inner] = combineShaders([about({ inner: [{ name: '$fragmentSrc', file: 'src/View.ts', line: 30 }] })]);
   assert.deepEqual([inner.status, inner.notes[0].line], ['manual', 30]);
+  const step = { name: 'time', how: '+=', by: 0.008, file: 'src/View.ts', line: 21 },
+    [there] = combineShaders([about({ changes: [step, { ...step, how: '-=', line: 25 }] })]);
+  assert.deepEqual(
+    [there.status, there.notes.find(one => one.level === 'attention').code],
+    ['attention', 'SHADER_MOVES_ITS_OWN_WAY']
+  );
+  assert.equal(shaderFile(there).advance, undefined);
   const [missing] = combineShaders([about({ uniforms: {} })]);
   assert.deepEqual([missing.status, codes(missing.notes).includes('SHADER_UNIFORM_MISSING')], ['attention', true]);
   for (const { notes } of [picture, shaking, unknown, inner, missing])

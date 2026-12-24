@@ -72,6 +72,7 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `SHADER_WITHOUT_ALPHA` | The shader gives no heed to the opacity of the object. | Nothing, unless the object fades. |
 | `SHADER_LOW_PRECISION` | `lowp` or `mediump` is asked for, and Egret 7 counts more finely. | Look at the pictures when it hides a random pattern. |
 | `SHADER_BY_FRAME` | A number moves by a step in each frame. The new file moves it by the second, as fast as the original was meant to be. | Give `advance…` the seconds of the frame. |
+| `SHADER_MOVES_ITS_OWN_WAY` | The game moves a number with more than a step in every frame: there and back, by a tween, or by the time that passed. | Write those lines again and set `filter.uniforms`. |
 | `SHADER_NOT_SEEN` | The run did not come to where the game draws it. | Add a `--steps` that goes there and run `study` again. |
 | `SHADER_OLD_NOT_DRAWN` | Egret 5 of the original could not draw the shader here. | Read the errors beside it, and run `review` where a graphics card is at hand. |
 | `SHADER_OLD_NO_EFFECT` | The original looks the same with the shader and without, so nothing is proved. | Play to a moment where it shows. |

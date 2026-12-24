@@ -5,7 +5,7 @@
  * and what to do. Every note names the line of the TypeScript, and the line inside the shader where there is one.
  */
 import { placeOfLine } from './constants.mjs';
-import { numbersOf } from './evidence.mjs';
+import { numbersOf, tidy } from './evidence.mjs';
 import { BUILT_IN, readShader, readVertex, withoutRemarks } from './compiler.mjs';
 
 const WHY = {
@@ -24,6 +24,31 @@ const linesWith = (source, pattern) =>
   withoutRemarks(source)
     .split('\n')
     .flatMap((line, i) => (pattern.test(line) ? [i + 1] : []));
+
+/** The steps of a number that goes on by a fixed one, with where it begins again, or nothing for all else. */
+export function stepsOf(changes = [], run = undefined, frameRate = 60) {
+  const steps = [];
+  for (const one of changes) {
+    if (!/^[+-]=$/.test(one.how) || one.by === undefined || one.loose) continue;
+    const name = one.member ? `${one.name}.${one.member}` : one.name;
+    // One that goes there and back has more to it than a step.
+    if (steps.some(two => two.name === name)) {
+      steps.find(two => two.name === name).isMore = true;
+      continue;
+    }
+    const by = one.how === '-=' ? -one.by : one.by,
+      move = run?.moves[name],
+      // Two steps in one frame, or a step in every second frame: the run knows better how fast it went.
+      isTimed = one.clock === 'time' || move?.clock === 'time',
+      perSecond = move?.by && move.ms ? (move.by / move.ms) * 1000 : by * frameRate;
+    if (isTimed || one.clock === 'timer') continue;
+    steps.push({
+      ...{ name, by, perSecond: tidy(perSecond), at: `${one.file}:${one.line}` },
+      ...(one.limit && { limit: one.limit })
+    });
+  }
+  return steps.filter(one => !one.isMore);
+}
 
 /**
  * @param about one filter as `findFilters` tells it, or nothing when only the run saw it.
@@ -333,10 +358,28 @@ export function judgeShader({ about, run, vertex, fragment, uniforms = {} }) {
       ],
       ['Nothing, unless the object fades. Then compare that moment.', '不用处理；对象会淡入淡出时，对照那一刻的画面。']
     );
-  const byFrame = (about?.changes ?? []).find(
-    one => one.clock === 'frame' || (/^[+-]=$/.test(one.how) && one.by !== undefined)
-  );
-  const measured = Object.entries(run?.moves ?? {}).find(([, one]) => one.clock === 'frame');
+  // What a step in every frame tells whole, and what the game does with more care than that.
+  const steps = stepsOf(about?.changes, run),
+    nameOf = one => (one.member ? `${one.name}.${one.member}` : one.name),
+    byFrame = (about?.changes ?? []).find(one => steps.some(two => two.name === nameOf(one))),
+    measured = !about && Object.entries(run?.moves ?? {}).find(([, one]) => one.clock === 'frame'),
+    ownWay = (about?.changes ?? []).find(
+      one => !(one.how === '=' && one.by !== undefined) && !steps.some(two => two.name === nameOf(one))
+    );
+  if (ownWay)
+    note(
+      'attention',
+      'SHADER_MOVES_ITS_OWN_WAY',
+      [
+        `The game moves \`${nameOf(ownWay)}\` with more than a step in every frame, so the file has no \`advance\` for it.`,
+        `\`${nameOf(ownWay)}\` 的变化不只是每帧加一步，所以文件里没有它的 \`advance\`。`
+      ],
+      [
+        `Write these lines again in the new game: set \`filter.uniforms.${nameOf(ownWay)}\` and count in seconds, not in frames.`,
+        `把这几行在新游戏里重写一遍：设置 \`filter.uniforms.${nameOf(ownWay)}\`，按秒而不是按帧推进。`
+      ],
+      { file: ownWay.file, line: ownWay.line }
+    );
   if (byFrame || measured)
     note(
       'info',

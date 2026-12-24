@@ -13,7 +13,7 @@ export function numbersOf(values) {
 }
 
 const middle = list => [...list].sort((a, b) => a - b)[list.length >> 1];
-const tidy = value => Number(value.toPrecision(6));
+export const tidy = value => Number(value.toPrecision(6));
 
 /**
  * How each number moves over `[{ at, values }]`, `at` in milliseconds. `clock` is `frame` where a longer frame moves it no

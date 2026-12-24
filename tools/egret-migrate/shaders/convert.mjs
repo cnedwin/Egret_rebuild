@@ -5,8 +5,8 @@
  * shader begun with `createShader2D`, for whoever wants to go on from there.
  */
 import { takesShader } from './compiler.mjs';
-import { judgeShader } from './verdict.mjs';
-import { evidenceOf } from './evidence.mjs';
+import { judgeShader, stepsOf } from './verdict.mjs';
+import { evidenceOf, tidy } from './evidence.mjs';
 
 /** The module of the engine that runs shaders of the game. */
 export const SHADER_ENTRY = '@egret/engine/shader2d';
@@ -175,33 +175,6 @@ const valueText = value =>
         .join(', ')} }`
     : JSON.stringify(value);
 const inTemplate = text => text.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
-const tidy = value => Number(value.toPrecision(6));
-
-/** The steps of a number that goes on by a fixed one, with where it begins again, or nothing for all else. */
-export function stepsOf(entry, frameRate) {
-  const steps = [],
-    changes = entry.places[0]?.changes ?? [];
-  for (const one of changes) {
-    if (!/^[+-]=$/.test(one.how) || one.by === undefined || one.loose) continue;
-    const name = one.member ? `${one.name}.${one.member}` : one.name;
-    // One that goes there and back has more to it than a step.
-    if (steps.some(two => two.name === name)) {
-      steps.find(two => two.name === name).isMore = true;
-      continue;
-    }
-    const by = one.how === '-=' ? -one.by : one.by,
-      move = entry.run?.moves[name],
-      // Two steps in one frame, or a step in every second frame: the run knows better how fast it went.
-      isTimed = one.clock === 'time' || move?.clock === 'time',
-      perSecond = move?.by && move.ms ? (move.by / move.ms) * 1000 : by * frameRate;
-    if (isTimed || one.clock === 'timer') continue;
-    steps.push({
-      ...{ name, by, perSecond: tidy(perSecond), at: `${one.file}:${one.line}` },
-      ...(one.limit && { limit: one.limit })
-    });
-  }
-  return steps.filter(one => !one.isMore);
-}
 
 const camel = name => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase()),
   pascal = name => camel(name).replace(/^\w/, letter => letter.toUpperCase());
@@ -254,7 +227,7 @@ export function shaderFile(entry, { frameRate = 60, say = english => english } =
     begins = Object.assign({}, ...entry.places.map(one => one.uniforms).reverse()),
     types = Object.entries(entry.uniforms),
     values = types.map(([name, type]) => [name, usualValue(type, begins[name] ?? entry.run?.begins[name])]),
-    steps = stepsOf(entry, frameRate),
+    steps = stepsOf(entry.places[0]?.changes, entry.run, frameRate),
     padding = entry.run?.padding || (typeof entry.places[0]?.padding === 'number' && entry.places[0].padding) || 0,
     places = entry.places.map(one => `${one.file}:${one.line}`),
     worn = [

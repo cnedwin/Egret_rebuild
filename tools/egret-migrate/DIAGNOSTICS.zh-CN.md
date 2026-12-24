@@ -72,6 +72,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `SHADER_WITHOUT_ALPHA` | 着色器不理会对象的透明度。 | 对象不渐隐就不用管。 |
 | `SHADER_LOW_PRECISION` | 着色器用了 `lowp` 或 `mediump`，白鹭 7 算得更细。 | 图案靠误差生成时看一眼图。 |
 | `SHADER_BY_FRAME` | 参数每帧加一步。新文件按秒推进，快慢照原作的帧率。 | 把这一帧的秒数传给 `advance…`。 |
+| `SHADER_MOVES_ITS_OWN_WAY` | 参数的变化不只是每帧加一步：来回变、用缓动，或按经过的时间算。 | 把那几行重写一遍，设置 `filter.uniforms`。 |
 | `SHADER_NOT_SEEN` | 运行时没有玩到画它的地方。 | 加一份走到那里的 `--steps`，重跑 `study`。 |
 | `SHADER_OLD_NOT_DRAWN` | 原作的白鹭 5 在这里画不出这个着色器。 | 看旁边的报错，在有显卡的机器上跑 `review`。 |
 | `SHADER_OLD_NO_EFFECT` | 原版加不加着色器都一样，证明不了什么。 | 玩到它看得出来的时刻。 |
