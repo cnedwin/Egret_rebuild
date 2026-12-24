@@ -80,12 +80,26 @@ function atlasesOf(one, ske, atlases, stems) {
 }
 
 /**
- * Converts every armature. Files go beside the other assets; `assets` is what `takeAssets` made, whose slots are added
- * to. Gives back the actors: the slot of each, its clips with their length in seconds, and what differs from before.
+ * Whether the game ran on DragonBones 5.6 or before, which had other rules for IK, clips of one frame and some turns.
+ * Its own copy of that runtime says so, or else its version of Egret: 5.7 came with Egret 5.3.
  */
-export function takeSkeletons({ owner, resources, assets, projectId, say, problems }) {
+function ranBefore57(owner, engine) {
+  const copy = ['dragonBones.js', 'dragonBones.min.js']
+      .map(name => path.join(owner, 'libs/modules/dragonBones', name))
+      .find(file => fs.existsSync(file)),
+    version = copy && /\bVERSION\s*=\s*["'](\d+\.\d+)/.exec(fs.readFileSync(copy, 'utf8'));
+  return version ? Number(version[1]) < 5.7 : /^(?:[1-4]|5\.[0-2])\./.test(engine ?? '');
+}
+
+/**
+ * Converts every armature. Files go beside the other assets; `assets` is what `takeAssets` made, whose slots are added
+ * to. `engine` is the version of Egret that the game ran on. Gives back the actors: the slot of each, its clips with
+ * their length in seconds, and what differs from before.
+ */
+export function takeSkeletons({ owner, resources, assets, projectId, say, problems, engine = null }) {
   words.say = say;
-  const actors = [],
+  const runtime56 = ranBefore57(owner, engine),
+    actors = [],
     ids = new Set(assets.slots.map(one => one.id)),
     taken = new Set(),
     known = new Set(),
@@ -131,7 +145,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
           ske,
           sheets.map(({ tex }) => tex),
           pictures,
-          { name, project: projectId, prefix, folder, say }
+          { name, project: projectId, prefix, folder, say, runtime56 }
         );
     let made;
     try {

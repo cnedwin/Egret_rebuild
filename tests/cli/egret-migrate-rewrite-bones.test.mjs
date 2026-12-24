@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Armatures of DragonBones in the project that `egret-migrate rewrite` begins: the converter and `src/kit/actor.ts`
 // together, on a genuine engine, against what the runtime of Egret 5.4.1 showed and told for the same skeletons. The
-// skeletons and the numbers are in tests/fixtures/egret5-bones.json.
+// skeletons and the numbers are in tests/fixtures/egret5-bones.json, and in egret5-limbs.json those of a figure that moved
+// otherwise under the runtime of Egret 5.2.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,7 +23,9 @@ import { writeOlder } from '../fixtures/dragonbones2-writer.mjs';
 import { host } from '../helpers/engine.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url)),
-  measured = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/egret5-bones.json'), 'utf8'));
+  [measured, limbs] = ['bones', 'limbs'].map(name =>
+    JSON.parse(fs.readFileSync(path.join(root, `tests/fixtures/egret5-${name}.json`), 'utf8'))
+  );
 const { deep, cues, ropes } = measured.skeletons;
 measured.skeletons.deep = { ...deep, armature: [...deep.armature, ...cues.armature] };
 for (const [name, more] of Object.entries(ropes.others)) ropes.armature.push({ ...ropes.armature[0], name, ...more });
@@ -109,8 +112,8 @@ function begin(rig, layer) {
   return { cast, actor, told };
 }
 
-/** Brings the resources of a small project over, as `rewrite` does. */
-async function bring(files, resources) {
+/** Brings the resources of a small project over, as `rewrite` does. `engine` is the version of Egret that it was made for. */
+async function bring(files, resources, engine) {
   const dir = fs.mkdtempSync(path.join(project, 'game-')),
     owner = path.join(dir, 'old');
   for (const [name, content] of Object.entries({ ...files, 'resource/default.res.json': { groups: [], resources } })) {
@@ -122,16 +125,16 @@ async function bring(files, resources) {
     list = readResources(owner),
     assets = await takeAssets({ owner, resources: list, out: path.join(dir, 'new'), projectId: 'stall', say }),
     problems = [...list.problems, ...assets.problems],
-    actors = takeSkeletons({ owner, resources: list, assets, projectId: 'stall', say, problems });
+    actors = takeSkeletons({ owner, resources: list, assets, projectId: 'stall', say, problems, engine });
   return { actors, assets, problems, read: file => fs.readFileSync(path.join(dir, 'new', file)) };
 }
 
-/** Plays the measured plays of some skeletons as `read` has read them, and holds each step to what Egret 5 did. */
-const followPlays = (read, which = Object.keys(measured.skeletons)) =>
+/** Plays the measured plays of some skeletons as `read` has made them, and holds each step to what Egret 5 did. */
+const followPlays = (read, which = Object.keys(measured.skeletons), { skeletons, plays } = measured, more = {}) =>
   onStage(async ({ layer, game }) => {
     const rigs = {};
-    for (const name of which) rigs[name] = await rigsOf(convert(read(measured.skeletons[name])), game);
-    for (const [name, { skeleton, armature, steps, events, shown }] of Object.entries(measured.plays)) {
+    for (const name of which) rigs[name] = await rigsOf(convert(read(skeletons[name]), more), game);
+    for (const [name, { skeleton, armature, steps, events, shown }] of Object.entries(plays)) {
       if (!which.includes(skeleton)) continue;
       const { cast, actor, told } = begin(rigs[skeleton][armature], layer);
       cast.step = -1;
@@ -596,3 +599,223 @@ test('RB03 a skeleton of an earlier version, which says less of what was nested,
     assert.equal(xOf(actor, 'eye/root'), 6);
   });
 });
+
+/** The file of the first armature of a skeleton, with whatever a sheet of its own gives it. */
+const fileOf = (skeleton, sheet = measured.sheet) => {
+  const made = convertFiles(skeleton, sheet, blank(sheet), { name: skeleton.name });
+  return JSON.parse(made.files.get(made.actors[0].file));
+};
+
+test('RB11 numbers that a file leaves out or writes oddly are read as the runtime read them', () => {
+  const skeleton = winker([{ duration: 12 }]),
+    [say] = skeleton.armature[0].animation;
+  // No frame rate is 24 frames a second, a clip without a name is the default one, and half a frame at the end is shown.
+  skeleton.frameRate = 0;
+  say.duration = 11.5;
+  delete say.name;
+  const { skeleton: head, animations } = fileOf(skeleton);
+  assert.equal(head.fps, 24);
+  assert.deepEqual(Object.keys(animations), ['default', 'calm', 'eye/open', 'eye/shut']);
+  assert.equal(animations.default.bones.root.translatex.at(-1).time, 0.5);
+});
+
+test('RB12 a slanted picture shows what its sheet holds of it, and nothing that lies beside that', () => {
+  // Ten by eight pixels of a picture of twenty by sixteen, for the rest of it is clear.
+  const cut = {
+      name: 'a',
+      x: 40,
+      y: 10,
+      width: 10,
+      height: 8,
+      frameX: -3,
+      frameY: -2,
+      frameWidth: 20,
+      frameHeight: 16
+    },
+    skeleton = winker([{ duration: 12 }]);
+  skeleton.armature[1].skin[0].slot[0].display[0].transform = { skX: 30, skY: 0 };
+  const { uvs, vertices } = fileOf(skeleton, { ...measured.sheet, SubTexture: [cut] }).skins[0].attachments['eye/lid']
+      .a,
+    corner = (x, y) => [x - Math.sin(Math.PI / 6) * y, -Math.cos(Math.PI / 6) * y];
+  assert.deepEqual(uvs, [0.15, 0.125, 0.65, 0.125, 0.65, 0.625, 0.15, 0.625]);
+  [corner(-7, -6), corner(3, -6), corner(3, 2), corner(-7, 2)].flat().forEach((want, i) => {
+    assert.ok(Math.abs(vertices[i] - want) < 1e-3, `${i}: ${vertices[i]}, not ${want}`);
+  });
+});
+
+test('RB13 meshes of one name in two skins bend by their own keys on a surface', () => {
+  const { bent } = structuredClone(measured.skeletons),
+    [flag] = bent.armature,
+    [{ slot }] = flag.skin,
+    sail = slot.find(one => one.name === 'sail'),
+    track = skin => ({
+      ...{ name: 'sail', slot: 'sail', skin },
+      frame: [{ duration: 24, tweenEasing: 0, vertices: skin ? [40, 40] : [-9, 5] }]
+    }),
+    deformOf = () => fileOf(bent).animations.wave.attachments.default.sail.sail;
+  bent.armature = [flag, ...bent.armature.slice(1)];
+  flag.animation = flag.animation.filter(clip => clip.name === 'wave');
+  flag.animation[0].ffd = [track('')];
+  const alone = deformOf();
+  flag.skin.push({ name: 'winter', slot: [structuredClone(sail)] });
+  flag.animation[0].ffd = [track('winter'), track('')];
+  assert.deepEqual(deformOf(), alone);
+});
+
+test('RB14 a nested armature that began by an order to play on takes another one', async () => {
+  const skeleton = winker([{ duration: 12 }]),
+    [{ skin, animation }] = skeleton.armature;
+  skin[0].slot[0].display[0].actions = [['play']];
+  animation[0].slot = [{ name: 'eye', frame: [{ duration: 3 }, { duration: 9, actions: [['play']] }] }];
+  await onStage(async ({ layer, game }) => {
+    const { cast, actor } = begin((await rigsOf(convert(skeleton), game)).winker, layer);
+    actor.play('say');
+    for (let n = 0; n < 6; n++) cast.update(1 / 24);
+    assert.deepEqual([actor.clip, xOf(actor, 'root')], ['say', 6]);
+  });
+});
+
+test('RB15 a clip that is one pose is shown, repeats and ends at once, and the next one follows it', async () => {
+  await onStage(async ({ layer, game }) => {
+    const made = convert(winker([{ duration: 12 }])),
+      [{ file }] = made.actors,
+      document = JSON.parse(made.files.get(file));
+    // As the bones editor of Wing writes one.
+    document.animations.pose = { bones: { root: { translatex: [{ time: 0, value: 30 }] } } };
+    made.files.set(file, JSON.stringify(document));
+    const { cast, actor, told } = begin((await rigsOf(made, game)).winker, layer);
+    cast.step = 0;
+    actor.play('pose', { then: 'calm' });
+    cast.update(1 / 24);
+    assert.deepEqual(told, [
+      [0, 'loop', 'pose'],
+      [0, 'end', 'pose']
+    ]);
+    cast.update(1 / 24);
+    assert.equal(actor.clip, 'calm');
+  });
+});
+
+test('RB16 a mesh swings past the shape it goes to, and back behind the one it left, as far as a bone does', async () => {
+  const swings = [
+      { duration: 36, curve: [0.2, 1.8, 0.6, 1.6] },
+      { duration: 36, curve: [0.4, -0.9, 0.7, 0.2] },
+      { duration: 36, curve: [0.1, 6, 0.5, 5] },
+      { duration: 0 }
+    ],
+    places = [0, 20, -10, 5],
+    skeleton = winker([{ duration: 108 }]),
+    [figure] = skeleton.armature;
+  figure.bone.push({ name: 'beside', parent: 'root' });
+  figure.slot = [{ name: 'cloth', parent: 'root' }];
+  const mesh = { uvs: [0, 0, 1, 0, 1, 1, 0, 1], vertices: [-9, -9, 9, -9, 9, 9, -9, 9], triangles: [0, 1, 2, 0, 2, 3] };
+  figure.skin = [{ slot: [{ name: 'cloth', display: [{ type: 'mesh', name: 'cloth', path: 'body', ...mesh }] }] }];
+  figure.animation = [
+    {
+      ...{ name: 'say', duration: 108, playTimes: 1 },
+      bone: [{ name: 'beside', translateFrame: swings.map((key, i) => ({ ...key, x: places[i] })) }],
+      ffd: [{ name: 'cloth', slot: 'cloth', frame: swings.map((key, i) => ({ ...key, vertices: [places[i]] })) }]
+    }
+  ];
+  await onStage(async ({ layer, game }) => {
+    const { cast, actor } = begin((await rigsOf(convert(skeleton), game)).winker, layer),
+      far = [];
+    actor.play('say');
+    for (let n = 0; n < 36; n++) {
+      cast.update(1 / 8);
+      const { positions } = actor.getChildAt(0).getChildAt(0).geometry;
+      assert.ok(Math.abs(positions[0] + 9 - actor.bone('beside').x) < 0.25, `step ${n}: ${positions[0] + 9}`);
+      far.push(positions[0] + 9);
+    }
+    // Beyond 20, back from there first, and beyond 5 by three times the way.
+    assert.ok(far[5] > 28 && far[14] > 29 && Math.max(...far) > 50);
+  });
+});
+
+test('RB17 where keys would fill more than Wing opens, fewer of them stay a little further from what was', () => {
+  const { bent } = measured.skeletons,
+    whole = convert(bent).actors.find(one => one.armature === 'flag'),
+    largest = Math.floor(whole.bytes * 0.8),
+    small = convert(bent, { largest }).actors.find(one => one.armature === 'flag');
+  assert.ok(small.bytes <= largest);
+  assert.ok(small.errors.every(({ mesh }) => mesh < 1));
+  assert.ok([...small.notes.near].some(note => note.includes('within 0.3 pixels')));
+  assert.ok(![...whole.notes.near].some(note => note.includes('within 0.3 pixels')));
+  assert.throws(() => convert(bent, { largest: 999 }), /larger than the 8 MiB that Wing opens/);
+});
+
+test('RB18 a clip that repeats in even steps tells each repeat, and what stands at both ends of it, once', async () => {
+  const skeleton = winker([]),
+    [figure] = skeleton.armature,
+    [, calm] = figure.animation,
+    mark = name => ({ events: [{ name }] });
+  figure.animation = [2, 3, 4, 5, 8].map(duration => ({
+    ...{ ...calm, name: `of ${duration}`, duration },
+    frame: [
+      { duration, ...mark('first') },
+      { duration: 0, ...mark('last') }
+    ]
+  }));
+  await onStage(async ({ layer, game }) => {
+    const { winker: rig } = await rigsOf(convert(skeleton), game);
+    for (const { name } of figure.animation)
+      for (const rate of [30, 60, 120]) {
+        const { cast, actor, told } = begin(rig, layer);
+        actor.play(name);
+        for (let n = 0; n < rate * 20; n++) cast.update(1 / rate);
+        const [loops, first, last] = [name, 'first', 'last'].map(one => told.filter(row => row[2] === one).length);
+        assert.deepEqual([first, last], [loops + 1, loops], `${name} frames, ${rate} steps a second`);
+        actor.dispose();
+      }
+  });
+});
+
+test('RB19 limbs that reach for a goal, fades, mirrored bones and clips of one frame go as the runtime of the game had them', async () => {
+  const { skeletons, plays, older } = limbs,
+    stem = 'resource/bones/limbs';
+  await followPlays(skeleton => skeleton, ['limbs'], { skeletons, plays });
+  await followPlays(skeleton => skeleton, ['limbs'], { skeletons, plays: older }, { runtime56: true });
+  // The copy of the runtime in the project says which one that was, or else the version of Egret.
+  const library = version => ({
+      'libs/modules/dragonBones/dragonBones.min.js': Buffer.from(`t.VERSION="${version}",t.yDown=!0`)
+    }),
+    clipsOf = async (engine, more = {}) => {
+      const { read } = await bring(
+        {
+          [`${stem}_ske.json`]: skeletons.limbs,
+          [`${stem}_tex.json`]: { ...measured.sheet, imagePath: 'limbs_tex.png' },
+          [`${stem}_tex.png`]: blank(measured.sheet),
+          ...more
+        },
+        ['limbs_ske', 'limbs_tex'].map(name => ({ name, type: 'json', url: `bones/${name}.json` })),
+        engine
+      );
+      return JSON.parse(read('assets/bones/actor-limbs.bones.json')).animations;
+    },
+    [before, since] = [true, false].map(
+      runtime56 => JSON.parse(convert(skeletons.limbs, { runtime56 }).files.get('actor-limbs.bones.json')).animations
+    );
+  assert.notDeepEqual(before.held, since.held);
+  assert.deepEqual(await clipsOf('5.2.29'), before);
+  assert.deepEqual(await clipsOf('5.4.1'), since);
+  assert.deepEqual(await clipsOf(undefined), since);
+  assert.deepEqual(await clipsOf('5.4.1', library('5.6.300')), before);
+  assert.deepEqual(await clipsOf('5.2.9', library('5.7.000')), since);
+});
+
+test('RB20 a mesh is in its first shape again when its clip repeats, and what is nested lies where its slot does', () =>
+  onStage(async ({ layer, game }) => {
+    const { shown, met } = limbs.plays['limbs-flap'],
+      { cast, actor } = begin((await rigsOf(convert(limbs.skeletons.limbs), game)).limbs, layer);
+    actor.play('flap');
+    for (let n = 0; n < met.length; n++) {
+      cast.update(1 / 60);
+      // Two areas lie on each other, and the slot of something that sorts its own pictures passes between them.
+      assert.equal(actor.containsPoint(10, 0)[0], met[n], `step ${n}`);
+      if (!shown[n]) continue;
+      const { positions } = actor.getChildAt(0).getChildAt(0).geometry;
+      shown[n].sail.forEach((v, i) =>
+        assert.ok(Math.abs(positions[i] - v) < 0.1, `step ${n}: ${positions[i]}, not ${v}`)
+      );
+    }
+  }));
