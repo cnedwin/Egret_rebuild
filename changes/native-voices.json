@@ -2,10 +2,10 @@
   "date": "2026-12-24",
   "en": {
     "title": "A Wing game sounds in its player as it does in a page",
-    "body": "Some sounds of a page were missing once the game was packed. On PC and Android they are now heard:\n\n- Effects with a `pitch` or `rate` other than 1, whose pitch, pan and volume can change while they play.\n- Effects of `game.sfx.define`, and the music that `game.music` composes.\n- MP3 and Ogg music that goes on from its place after a pause, or begins at a place that the game gives.\n\nUp to 32 sounds play at once, as in a page. A player from before this change plays what it played before.\n\nThe packer also names the sound files that the chosen platform cannot play, such as AAC on PC, with the reason."
+    "body": "Some sounds of a page were missing once the game was packed. On PC, Android and iOS they are now heard:\n\n- Effects with a `pitch` or `rate` other than 1, whose pitch, pan and volume can change while they play.\n- Effects of `game.sfx.define`, and the music that `game.music` composes.\n- MP3 and Ogg music that goes on from its place after a pause, or begins at a place that the game gives.\n\nUp to 32 sounds play at once, as in a page. A player from before this change plays what it played before.\n\niOS does not play Ogg files. A package for iOS now holds them as AAC, so their music is heard there too.\n\nThe packer also names the sound files that the chosen platform cannot play, such as AAC on PC, with the reason."
   },
   "zh": {
     "title": "Wing 游戏打包后，声音和网页里一样",
-    "body": "有些声音在网页里有，打包后就没有了。现在 PC 和 Android 上都能听到：\n\n- `pitch` 或 `rate` 不为 1 的音效。播放中可以改变音高、声像和音量。\n- `game.sfx.define` 的音效，以及 `game.music` 现场生成的音乐。\n- MP3 和 Ogg 音乐暂停后从原位置继续，也可以从游戏指定的位置开始。\n\n同时最多播放 32 个声音，与网页相同。旧播放器仍按原来的方式播放。\n\n打包时还会列出所选平台放不了的声音文件和原因，例如 PC 上的 AAC。"
+    "body": "有些声音在网页里有，打包后就没有了。现在 PC、Android 和 iOS 上都能听到：\n\n- `pitch` 或 `rate` 不为 1 的音效。播放中可以改变音高、声像和音量。\n- `game.sfx.define` 的音效，以及 `game.music` 现场生成的音乐。\n- MP3 和 Ogg 音乐暂停后从原位置继续，也可以从游戏指定的位置开始。\n\n同时最多播放 32 个声音，与网页相同。旧播放器仍按原来的方式播放。\n\niOS 不能播放 Ogg 文件。现在 iOS 包把它们存成 AAC，里面的音乐也能听到了。\n\n打包时还会列出所选平台放不了的声音文件和原因，例如 PC 上的 AAC。"
   }
 }

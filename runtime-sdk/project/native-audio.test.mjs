@@ -436,3 +436,25 @@ test('the length of an MP3 is that of its frames, without what its encoder added
   assert(Math.abs(await seconds('cut.mp3')-9417*8/128000)<1e-4);
   f.output.dispose();
 });
+
+test('a file named Ogg that a package holds as AAC is read by what it holds, with its length to the sample',async()=>{
+  const box=(type,...parts)=>{
+    const body=Buffer.concat(parts.map(part=>Buffer.from(part))),head=Buffer.alloc(8);
+    head.writeUInt32BE(8+body.length);head.write(type,4,'latin1');
+    return Buffer.concat([head,body]);
+  };
+  const words=(...values)=>{const bytes=Buffer.alloc(4*values.length);values.forEach((value,at)=>bytes.writeUInt32BE(value,4*at));return bytes;};
+  // 1.5 s, written with 2112 samples of silence before it and 80 after it.
+  const sound=Buffer.alloc(28);sound.writeUInt16BE(2,16);sound.writeUInt16BE(44100,24);
+  const file=said=>new Uint8Array(Buffer.concat([box('ftyp','M4A ',words(0)),box('moov',
+    box('mvhd',words(0,0,0,44100,66150+2192),Buffer.alloc(80)),
+    box('trak',box('mdia',box('minf',box('stbl',box('stsd',words(0,1),box('mp4a',sound)))))),
+    box('udta',said))]));
+  const gapless=box('----','iTunSMPB',words(132),'data',words(1,0),' 00000000 00000840 00000050 0000000000010266 00000000');
+  const f=fixture({files:{'fog.ogg':file(gapless),'fog.m4a':file('nothing'),'bad.ogg':new Uint8Array(64)}}),{mixer,readBytes}=f.output;
+  const fog=await mixer.decode(await readBytes('fog.ogg'));
+  assert.deepEqual([fog.duration,fog.sampleRate,fog.channels],[1.5,44100,2]);
+  assert.equal((await mixer.decode(await readBytes('fog.m4a'))).duration,(66150+2192)/44100);
+  await assert.rejects(readBytes('bad.ogg').then(bytes=>mixer.decode(bytes)),/AUDIO_DECODE_FAILED|container/);
+  f.controller.abort();
+});

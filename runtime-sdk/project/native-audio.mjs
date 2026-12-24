@@ -85,6 +85,14 @@ function mpegLength(bytes,first) {
   return Math.max(0,frames*each-skipped);
 }
 
+/** The samples of an AAC file without the silence its encoder added, where the file says so, as Apple's do; or 0. */
+function gaplessFrames(bytes,from,to) {
+  const text=String.fromCharCode(...bytes.subarray(from,Math.min(to,from+4096)));
+  const said=/iTunSMPB[^]{16,24}? 00000000 [0-9A-F]{8} [0-9A-F]{8} ([0-9A-F]{16}) /.exec(text);
+  const frames=said ? parseInt(said[1],16) : 0;
+  return Number.isSafeInteger(frames) ? frames : 0;
+}
+
 function compressedContainer(bytes,path) {
   if(!/\.(?:mp3|ogg|m4a|aac)$/i.test(path) || bytes.byteLength<16 || bytes.byteLength>MAX_BYTES)
     throw Error('Unsupported compressed native audio container');
@@ -148,8 +156,9 @@ function compressedContainer(bytes,path) {
     const frames=granule>0?granule:Math.max(1,Math.round(((bytes.byteLength*8)/nominalBr)*rate));
     return {rate,channels,frames,compressed:true};
   }
-  if(ext==='m4a' && bytes.byteLength>=16 && fourcc(view,4,0x66747970)) {
-    let rate=0, channels=0, durationSec=0;
+  // The package of an iOS game holds an Ogg file as AAC, under the name that the game gives it.
+  if((ext==='m4a' || ext==='ogg') && fourcc(view,4,0x66747970)) {
+    let rate=0, channels=0, durationSec=0, exact=0;
     const walk=(start,end)=>{
       for(let off=start;off+8<=end;) {
         let size=view.getUint32(off,false), hdr=8;
@@ -168,7 +177,8 @@ function compressedContainer(bytes,path) {
             ?view.getUint32(body+24,false)*4294967296+view.getUint32(body+28,false)
             :view.getUint32(body+16,false);
           if(scale>0 && dur>0) durationSec=dur/scale;
-        } else if(type===0x73747364 && body+16<=boxEnd) {
+        } else if(type===0x75647461) exact||=gaplessFrames(bytes,body,boxEnd);
+        else if(type===0x73747364 && body+16<=boxEnd) {
           const entry=body+8;
           if(entry+36<=boxEnd) {
             const ch=view.getUint16(entry+24,false), sr=view.getUint16(entry+32,false);
@@ -183,7 +193,8 @@ function compressedContainer(bytes,path) {
     if(!rate) rate=44100;
     if(!channels) channels=2;
     if(durationSec<=0) durationSec=Math.max(0.001,(bytes.byteLength*8)/128000);
-    return {rate,channels,frames:Math.max(1,Math.round(durationSec*rate)),compressed:true};
+    const frames=Math.abs(exact/rate-durationSec)<.2 ? exact : Math.round(durationSec*rate);
+    return {rate,channels,frames:Math.max(1,frames),compressed:true};
   }
   throw Error('Invalid compressed native audio container');
 }

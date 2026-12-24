@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
+use alloc::{borrow::ToOwned, string::String, sync::Arc, vec::Vec};
+#[cfg(all(target_os = "ios", panic = "abort", not(test)))]
+use crate::ios_runtime::{Float32, Float64, Held, Lock};
+#[cfg(not(all(target_os = "ios", panic = "abort", not(test))))]
+use lock::{Held, Lock};
 
 const RATE: u64 = 48_000;
 /// A place in a clip is counted in parts of a frame this fine beyond the
@@ -22,6 +26,29 @@ const MAX_CACHE_BYTES: usize = 24 * 1024 * 1024;
 const MAX_ASSET_BYTES: usize = 128 * 1024 * 1024;
 #[cfg(feature = "desktop")]
 const MAX_CACHE_BYTES: usize = 256 * 1024 * 1024;
+
+/// The standard lock. A thread that panicked while it held one leaves it usable.
+#[cfg(not(all(target_os = "ios", panic = "abort", not(test))))]
+mod lock {
+    use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
+    pub struct Lock<T>(pub(super) Mutex<T>);
+    pub type Held<'a, T> = MutexGuard<'a, T>;
+    impl<T> Lock<T> {
+        pub const fn new(value: T) -> Self {
+            Self(Mutex::new(value))
+        }
+        pub fn lock(&self) -> Held<'_, T> {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        }
+        pub fn try_lock(&self) -> Option<Held<'_, T>> {
+            match self.0.try_lock() {
+                Ok(held) => Some(held),
+                Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+                Err(TryLockError::WouldBlock) => None,
+            }
+        }
+    }
+}
 
 struct Clip {
     rate: u64,
@@ -109,6 +136,45 @@ impl Clip {
     }
 }
 
+/// A sound too long to keep whole. Its host decodes a few seconds ahead of the voice, in order, and a loop goes round
+/// without a seam. Frames count on from the first one of the range through all rounds of a loop.
+struct Stream {
+    rate: u64,
+    channels: usize,
+    /// The frames of the whole sound.
+    frames: u64,
+    ring: Vec<i16>,
+    /// The frames before this one were given.
+    given: u64,
+}
+impl Stream {
+    fn room(&self) -> u64 {
+        (self.ring.len() / self.channels) as u64
+    }
+    fn sample(&self, index: u64, channel: usize) -> f32 {
+        self.ring[(index % self.room()) as usize * self.channels + channel.min(self.channels - 1)] as f32
+    }
+}
+
+enum Sound {
+    Clip(Arc<Clip>),
+    Stream(Stream),
+}
+impl Sound {
+    fn rate(&self) -> u64 {
+        match self {
+            Sound::Clip(clip) => clip.rate,
+            Sound::Stream(stream) => stream.rate,
+        }
+    }
+    fn frames(&self) -> u64 {
+        match self {
+            Sound::Clip(clip) => clip.frames(),
+            Sound::Stream(stream) => stream.frames,
+        }
+    }
+}
+
 /// A level that is moved in a straight line, so that a fade makes no steps.
 struct Level {
     value: f32,
@@ -159,29 +225,37 @@ struct Voice {
     playing: bool,
     /// Made, and waiting for the others that are to begin with it.
     held: bool,
-    /// Those that begin together, until the last of them has its clip.
+    /// Those that begin together, until the last of them has its sound.
     group: u32,
-    clip: Option<Arc<Clip>>,
+    sound: Option<Sound>,
 }
 impl Voice {
     fn step(&mut self) {
-        if let Some(clip) = self.clip.as_ref() {
-            self.step = (clip.rate as f64 * self.speed * FINE as f64).round() as u64;
+        if let Some(sound) = self.sound.as_ref() {
+            self.step = (sound.rate() as f64 * self.speed * FINE as f64).round() as u64;
+        }
+    }
+    /// Whether there is something to hear. The host of a stream gives its first frames after it opened it.
+    fn ready(&self) -> bool {
+        match self.sound.as_ref() {
+            Some(Sound::Clip(_)) => true,
+            Some(Sound::Stream(stream)) => stream.given > self.cursor / (RATE * FINE),
+            None => false,
         }
     }
     /// Seconds into the range it is heard at.
     fn position(&self) -> f64 {
-        match self.clip.as_ref() {
-            Some(clip) => self.cursor as f64 / (RATE * FINE) as f64 / clip.rate as f64,
+        match self.sound.as_ref() {
+            Some(sound) => (self.cursor % (self.count * RATE * FINE)) as f64 / (RATE * FINE) as f64 / sound.rate() as f64,
             None => self.start,
         }
     }
-    fn attach(&mut self, clip: Arc<Clip>) -> bool {
-        if self.first >= clip.frames() {
+    fn attach(&mut self, sound: Sound) -> bool {
+        if self.first >= sound.frames() {
             self.alive = false;
             return false;
         }
-        let available = clip.frames() - self.first;
+        let available = sound.frames() - self.first;
         if self.count == 0 {
             self.count = available;
         }
@@ -190,7 +264,7 @@ impl Voice {
             return false;
         }
         if self.start > 0.0 {
-            let place = (self.start * clip.rate as f64).round() as u64;
+            let place = (self.start * sound.rate() as f64).round() as u64;
             // A loop goes on from its place in the round; what is over is not heard.
             if place >= self.count && !self.repeat {
                 self.alive = false;
@@ -198,35 +272,47 @@ impl Voice {
             }
             self.cursor = place % self.count * RATE * FINE;
         }
-        self.clip = Some(clip);
+        self.sound = Some(sound);
         self.step();
         true
     }
     fn next(&mut self) -> (f32, f32) {
-        let Some(clip) = self.clip.as_ref() else {
-            return (0.0, 0.0);
-        };
         let index = self.cursor / (RATE * FINE);
-        let next = if index + 1 < self.count {
-            index + 1
-        } else if self.repeat {
-            0
-        } else {
-            index
-        };
+        let last = index + 1 >= self.count;
         let t = (self.cursor % (RATE * FINE)) as f32 / (RATE * FINE) as f32;
-        let sample = |channel| {
-            let a = clip.sample(self.first + index, channel);
-            a + (clip.sample(self.first + next, channel) - a) * t
+        let ((a, b), rounds) = match self.sound.as_ref() {
+            None => return (0.0, 0.0),
+            Some(Sound::Clip(clip)) => {
+                let next = if !last { index + 1 } else if self.repeat { 0 } else { index };
+                let sample = |channel| {
+                    let a = clip.sample(self.first + index, channel);
+                    a + (clip.sample(self.first + next, channel) - a) * t
+                };
+                ((sample(0), sample(1)), false)
+            }
+            Some(Sound::Stream(stream)) => {
+                let next = if !last || self.repeat { index + 1 } else { index };
+                // It waits in its place for a host that is late.
+                if next >= stream.given {
+                    return (0.0, 0.0);
+                }
+                let sample = |channel| {
+                    let a = stream.sample(index, channel);
+                    a + (stream.sample(next, channel) - a) * t
+                };
+                ((sample(0), sample(1)), true)
+            }
         };
         let gain = self.gain.next();
-        let left = sample(0) * gain * (1.0 - self.pan.max(0.0));
-        let right = sample(1) * gain * (1.0 + self.pan.min(0.0));
+        let left = a * gain * (1.0 - self.pan.max(0.0));
+        let right = b * gain * (1.0 + self.pan.min(0.0));
         self.cursor += self.step;
         let end = self.count * RATE * FINE;
         if self.cursor >= end {
             if self.repeat {
-                self.cursor %= end;
+                if !rounds {
+                    self.cursor %= end;
+                }
             } else {
                 self.alive = false;
             }
@@ -251,7 +337,7 @@ impl Dynamics {
         let level=20.0*(left.abs().max(right.abs())/32768.0).max(1.0e-9).log10();
         let offset=level-self.threshold;
         let target=if offset<=-self.knee*0.5{0.0}else if self.knee>0.0&&offset<self.knee*0.5{
-            (1.0/self.ratio-1.0)*(offset+self.knee*0.5).powi(2)/(2.0*self.knee)
+            let above=offset+self.knee*0.5;(1.0/self.ratio-1.0)*(above*above)/(2.0*self.knee)
         }else{(1.0/self.ratio-1.0)*offset};
         let coeff=if target<self.reduction{self.attack_coeff}else{self.release_coeff};
         self.reduction=target+(self.reduction-target)*coeff;
@@ -261,13 +347,12 @@ impl Dynamics {
 
 /// Takes a lock that others hold for a moment only, or gives up after some microseconds. An audio callback must not wait
 /// for them, and giving up at once would leave a gap in the sound.
-fn briefly<T>(lock: &Mutex<T>) -> Option<MutexGuard<'_, T>> {
+fn briefly<T>(lock: &Lock<T>) -> Option<Held<'_, T>> {
     for _ in 0..256 {
-        match lock.try_lock() {
-            Ok(guard) => return Some(guard),
-            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
-            Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
+        if let Some(held) = lock.try_lock() {
+            return Some(held);
         }
+        core::hint::spin_loop();
     }
     None
 }
@@ -300,7 +385,7 @@ pub struct AudioStats {
 }
 
 /// How fast a voice may play, as on the web.
-const SPEEDS: std::ops::RangeInclusive<f64> = 0.25..=4.0;
+const SPEEDS: core::ops::RangeInclusive<f64> = 0.25..=4.0;
 /// A place to start from, in seconds, at most a day.
 const MAX_START: f64 = 86_400.0;
 struct Request {
@@ -315,10 +400,10 @@ struct Request {
     held: bool,
 }
 
-pub struct Mixer(Mutex<State>);
+pub struct Mixer(Lock<State>);
 impl Mixer {
     fn new() -> Self {
-        Self(Mutex::new(State {
+        Self(Lock::new(State {
             voices: Vec::with_capacity(MAX_VOICES),
             groups: 0,
             cache: Vec::new(),
@@ -333,14 +418,14 @@ impl Mixer {
             right_peak: 0,
         }))
     }
-    fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn state(&self) -> Held<'_, State> {
+        self.0.lock()
     }
-    fn reap_dead(voices: &mut Vec<Voice>, reaped: &mut Vec<Arc<Clip>>) {
+    fn reap_dead(voices: &mut Vec<Voice>, reaped: &mut Vec<Sound>) {
         for voice in voices.iter_mut() {
             if !voice.alive {
-                if let Some(clip) = voice.clip.take() {
-                    reaped.push(clip);
+                if let Some(sound) = voice.sound.take() {
+                    reaped.push(sound);
                 }
             }
         }
@@ -384,7 +469,7 @@ impl Mixer {
                     playing,
                     held,
                     group: 0,
-                    clip: None,
+                    sound: None,
                 });
                 id
             }
@@ -398,13 +483,13 @@ impl Mixer {
             return 2;
         };
         if let Some(clip) = state.stored.iter().find(|v| v.0 == path).map(|v| v.1.clone()) {
-            return if state.voices[i].attach(clip) { 1 } else { 2 };
+            return if state.voices[i].attach(Sound::Clip(clip)) { 1 } else { 2 };
         }
         let Some(c) = state.cache.iter().position(|v| v.0 == path) else {
             return 0;
         };
         let entry = state.cache.remove(c);
-        let result = state.voices[i].attach(entry.1.clone());
+        let result = state.voices[i].attach(Sound::Clip(entry.1.clone()));
         state.cache.push(entry);
         if result {
             1
@@ -439,7 +524,7 @@ impl Mixer {
                 };
                 evicted.push(state.cache.remove(c));
             }
-            if !state.voices[i].attach(clip.clone()) {
+            if !state.voices[i].attach(Sound::Clip(clip.clone())) {
                 return false;
             }
             state.cache.push((path.to_owned(), clip.clone()));
@@ -447,6 +532,68 @@ impl Mixer {
         })();
         drop((clip, reaped, evicted));
         attached
+    }
+    /// Gives a voice a sound of `frames` that its host decodes as it goes, `room` frames ahead at most. The answer is the
+    /// frame of its range that the host begins with.
+    #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+    fn stream(&self, id: u32, rate: u32, channels: u32, frames: u32, room: u32) -> Option<u64> {
+        let fits = (8_000..=192_000).contains(&rate) && (1..=2).contains(&channels) && (2..=1 << 20).contains(&room);
+        let mut stream = fits.then(|| Stream {
+            rate: rate.into(),
+            channels: channels as usize,
+            frames: frames.into(),
+            ring: vec![0; room as usize * channels as usize],
+            given: 0,
+        });
+        let mut place = None;
+        self.update_voice(id, |v| {
+            let Some(stream) = stream.take().filter(|_| v.sound.is_none()) else { return };
+            if v.attach(Sound::Stream(stream)) {
+                let first = v.cursor / (RATE * FINE);
+                if let Some(Sound::Stream(stream)) = v.sound.as_mut() {
+                    stream.given = first;
+                }
+                place = Some(first);
+            }
+        });
+        if place.is_none() {
+            self.stop(id);
+        }
+        place
+    }
+    /// How many frames a stream takes now, or nothing for a voice that has ended.
+    #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+    fn stream_room(&self, id: u32) -> Option<u64> {
+        let state = self.state();
+        let voice = state.voices.iter().find(|v| v.id == id && v.alive)?;
+        match voice.sound.as_ref() {
+            Some(Sound::Stream(stream)) => {
+                // A fast voice may stand beyond what was given.
+                let held = stream.given.saturating_sub(voice.cursor / (RATE * FINE));
+                Some(stream.room() - held)
+            }
+            _ => None,
+        }
+    }
+    /// The next frames of a stream, in order.
+    #[cfg(any(test, target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+    fn stream_feed(&self, id: u32, samples: &[i16]) -> bool {
+        let mut fed = false;
+        self.update_voice(id, |v| {
+            let at = v.cursor / (RATE * FINE);
+            let Some(Sound::Stream(stream)) = v.sound.as_mut() else { return };
+            let (room, frames) = (stream.room(), (samples.len() / stream.channels) as u64);
+            if samples.len() % stream.channels != 0 || frames > room - stream.given.saturating_sub(at) {
+                return;
+            }
+            let first = (stream.given % room) as usize * stream.channels;
+            let whole = samples.len().min(stream.ring.len() - first);
+            stream.ring[first..first + whole].copy_from_slice(&samples[..whole]);
+            stream.ring[..samples.len() - whole].copy_from_slice(&samples[whole..]);
+            stream.given += frames;
+            fed = true;
+        });
+        fed
     }
     fn alive(&self, id: u32) -> bool {
         self.state()
@@ -466,7 +613,7 @@ impl Mixer {
         let mut released = None;
         let stopped = self.update_voice(id, |v| {
             v.alive = false;
-            released = v.clip.take();
+            released = v.sound.take();
         });
         drop(released);
         stopped
@@ -474,7 +621,7 @@ impl Mixer {
     #[cfg(any(test, target_os = "android"))]
     fn start(&self, id: u32) -> bool {
         let mut state = self.state();
-        let Some(v) = state.voices.iter_mut().find(|v| v.id == id && v.alive && v.clip.is_some()) else {
+        let Some(v) = state.voices.iter_mut().find(|v| v.id == id && v.alive && v.sound.is_some()) else {
             return false;
         };
         v.playing = true;
@@ -514,7 +661,7 @@ impl Mixer {
     fn position(&self, id: u32) -> f64 {
         self.state().voices.iter().find(|v| v.id == id && v.alive).map_or(-1.0, Voice::position)
     }
-    /// Lets every voice that was made since be heard, all from the same frame: once the last of them has its clip.
+    /// Lets every voice that was made since be heard, all from the same frame: once the last of them has its sound.
     fn begin(&self) {
         let mut state = self.state();
         let group = state.groups.wrapping_add(1).max(1);
@@ -567,8 +714,8 @@ impl Mixer {
                 dynamics.reduction = 0.0;
             }
             (
-                std::mem::take(&mut state.voices),
-                std::mem::take(&mut state.cache),
+                core::mem::take(&mut state.voices),
+                core::mem::take(&mut state.cache),
             )
         };
         drop(retired);
@@ -585,7 +732,7 @@ impl Mixer {
         }
         for i in 0..state.voices.len() {
             let group = state.voices[i].group;
-            let waits = |v: &Voice| v.group == group && v.alive && !(v.playing && v.clip.is_some());
+            let waits = |v: &Voice| v.group == group && v.alive && !(v.playing && v.ready());
             if group != 0 && !state.voices.iter().any(waits) {
                 for voice in state.voices.iter_mut().filter(|v| v.group == group) {
                     voice.group = 0;
@@ -633,7 +780,7 @@ impl Mixer {
             ready: state
                 .voices
                 .iter()
-                .filter(|v| v.alive && v.clip.is_some())
+                .filter(|v| v.alive && v.sound.is_some())
                 .count() as u32,
             cache_bytes: state.cache.iter().map(|v| v.1.bytes()).sum::<usize>() as u32,
         }
@@ -663,7 +810,7 @@ struct OutputRegistry {
     outputs: Vec<Output>,
 }
 impl OutputRegistry {
-    fn new() -> Self {
+    const fn new() -> Self {
         Self {
             next: 1,
             outputs: Vec::new(),
@@ -728,23 +875,18 @@ impl OutputRegistry {
     }
 }
 
-#[cfg(any(target_env = "ohos", target_os = "android", feature = "desktop"))]
+#[cfg(any(target_env = "ohos", target_os = "android", target_os = "ios", feature = "desktop", all(target_os = "macos", feature = "metal-host-tests")))]
 mod ffi {
     use super::*;
-    use std::{slice, sync::OnceLock};
+    use core::slice;
 
-    fn outputs() -> &'static Mutex<OutputRegistry> {
-        static REGISTRY: OnceLock<Mutex<OutputRegistry>> = OnceLock::new();
-        REGISTRY.get_or_init(|| Mutex::new(OutputRegistry::new()))
-    }
-    fn lock_outputs() -> MutexGuard<'static, OutputRegistry> {
-        outputs()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    static OUTPUTS: Lock<OutputRegistry> = Lock::new(OutputRegistry::new());
+    fn lock_outputs() -> Held<'static, OutputRegistry> {
+        OUTPUTS.lock()
     }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_create() -> *mut Mixer {
-        crate::ffi_guard(std::ptr::null_mut(), || {
+        crate::ffi_guard(core::ptr::null_mut(), || {
             Arc::into_raw(Arc::new(Mixer::new())).cast_mut()
         })
     }
@@ -788,7 +930,7 @@ mod ffi {
         if p.is_null() || n == 0 || n > 128 {
             return None;
         }
-        std::str::from_utf8(unsafe { slice::from_raw_parts(p, n) }).ok()
+        core::str::from_utf8(unsafe { slice::from_raw_parts(p, n) }).ok()
     }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn egret_audio_cached(
@@ -898,6 +1040,35 @@ mod ffi {
             _ => false,
         })
     }
+    /// Opens a stream for a voice that has no sound yet, and answers the frame of its range that is given first, or -1.
+    #[cfg(any(target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_stream(
+        m: *const Mixer, id: u32, rate: u32, channels: u32, frames: u32, room: u32,
+    ) -> i64 {
+        crate::ffi_guard(-1, || {
+            unsafe { m.as_ref() }.and_then(|m| m.stream(id, rate, channels, frames, room)).map_or(-1, |frame| frame as i64)
+        })
+    }
+    #[cfg(any(target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_stream_room(m: *const Mixer, id: u32) -> i64 {
+        crate::ffi_guard(-1, || {
+            unsafe { m.as_ref() }.and_then(|m| m.stream_room(id)).map_or(-1, |frames| frames as i64)
+        })
+    }
+    #[cfg(any(target_os = "ios", all(target_os = "macos", feature = "metal-host-tests")))]
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn egret_audio_stream_feed(
+        m: *const Mixer, id: u32, samples: *const i16, values: usize,
+    ) -> bool {
+        crate::ffi_guard(false, || {
+            if samples.is_null() || values == 0 || values > 1 << 20 {
+                return false;
+            }
+            unsafe { m.as_ref() }.is_some_and(|m| m.stream_feed(id, unsafe { slice::from_raw_parts(samples, values) }))
+        })
+    }
     #[unsafe(no_mangle)]
     pub extern "C" fn egret_audio_limiter_version()->u32{1}
     #[unsafe(no_mangle)]
@@ -972,7 +1143,7 @@ mod ffi {
             }
             let output = unsafe { slice::from_raw_parts_mut(data, values) };
             // Never wait for output retirement, another callback, or host control.
-            match briefly(outputs()) {
+            match briefly(&OUTPUTS) {
                 Some(registry) => registry.render(token, output),
                 None => output.fill(0),
             }
@@ -1278,6 +1449,75 @@ mod tests {
     }
 
     #[test]
+    fn a_sound_given_piece_by_piece_is_heard_as_one_that_is_whole() {
+        let samples: Vec<i16> = (0..1000).map(|n| (n * 7919 % 20011) as i16 - 10000).collect();
+        for (start, repeat, speed, channels) in [
+            (0.0, true, 1.0, 1), (0.004, true, 0.6, 2), (0.003, true, 3.7, 1), (0.002, false, 1.3, 2), (0.0, false, 1.0, 2),
+        ] {
+            let (whole, pieces) = (Mixer::new(), Mixer::new());
+            let made = |mixer: &Mixer| mixer.reserve_voice(Request {
+                first: 20, count: 400, repeat, gain: 1.0, pan: 0.0, start, speed, playing: true, held: true,
+            });
+            let width = usize::from(channels);
+            let (a, b) = (made(&whole), made(&pieces));
+            assert!(whole.load(a, "a file", &wav(&samples, channels, 44100)));
+            let place = pieces.stream(b, 44100, channels.into(), (samples.len() / width) as u32, 64).unwrap();
+            assert_eq!(place, (start * 44100.0_f64).round() as u64);
+            whole.begin();
+            pieces.begin();
+            let mut next = place as usize;
+            for _ in 0..800 {
+                // The host gives what there is room for, and goes round the range by itself.
+                let room = pieces.stream_room(b).unwrap_or(0) as usize;
+                let feed: Vec<i16> = (next..next + room).take_while(|frame| repeat || *frame < 400)
+                    .flat_map(|frame| samples[(20 + frame % 400) * width..][..width].to_vec()).collect();
+                next += feed.len() / width;
+                assert!(feed.is_empty() || pieces.stream_feed(b, &feed));
+                let (mut expected, mut heard) = ([0; 16], [0; 16]);
+                whole.render(&mut expected);
+                pieces.render(&mut heard);
+                assert_eq!(heard, expected);
+                assert!((whole.position(a) - pieces.position(b)).abs() < 1e-9);
+            }
+            assert_eq!((whole.alive(a), pieces.alive(b)), (repeat, repeat));
+            assert!(pieces.stats().audible > 250);
+        }
+    }
+
+    #[test]
+    fn a_stream_waits_in_its_place_for_a_late_host_and_holds_back_what_begins_with_it() {
+        let mixer = Mixer::new();
+        assert!(mixer.store("pcm:1", &wav(&[100, 100, 100, 100, 100], 1, 48000)));
+        let slow = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        });
+        voice(&mixer, "pcm:1", 0.0, false, 1.0);
+        mixer.begin();
+        assert_eq!(mixer.stream(slow, 48000, 1, 4, 3), Some(0));
+        assert_eq!(mixer.stream(slow, 48000, 1, 4, 3), None, "a voice has one sound");
+        assert_eq!(left(&mixer, 1), [100]);
+        let slow = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        });
+        mixer.clear();
+        assert_eq!(mixer.stream(slow, 48000, 1, 4, 3), None);
+        let slow = mixer.reserve_voice(Request {
+            first: 0, count: 0, repeat: false, gain: 1.0, pan: 0.0, start: 0.0, speed: 1.0, playing: true, held: true,
+        });
+        voice(&mixer, "pcm:1", 0.0, false, 1.0);
+        mixer.begin();
+        assert_eq!(mixer.stream(slow, 48000, 1, 4, 3), Some(0));
+        assert_eq!((left(&mixer, 2), mixer.stream_room(slow)), (vec![0, 0], Some(3)));
+        assert!(!mixer.stream_feed(slow, &[1, 2, 3, 4]) && mixer.stream_feed(slow, &[1000, 2000, 3000]));
+        // The last frame that was given waits for the one after it.
+        assert_eq!(left(&mixer, 4), [1100, 2100, 100, 100]);
+        assert_eq!((mixer.position(slow), mixer.stream_room(slow)), (2.0 / 48000.0, Some(2)));
+        assert!(mixer.stream_feed(slow, &[4000]));
+        assert_eq!(left(&mixer, 3), [3100, 4000, 0]);
+        assert_eq!((mixer.alive(slow), mixer.stream_room(slow)), (false, None));
+    }
+
+    #[test]
     fn sounds_of_a_script_are_held_until_given_back() {
         let mixer = Mixer::new();
         let clip = wav(&[1000, 2000], 1, 48000);
@@ -1304,10 +1544,10 @@ mod tests {
         assert!(mixer.load(id, "tone", &wav(&[1200, -1200], 1, 48000)));
         let poisoner = mixer.clone();
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-            let _guard = poisoner.0.lock().unwrap();
+            let _guard = poisoner.0.lock();
             panic!("simulated thread panic while holding mixer lock");
         }));
-        assert!(mixer.0.is_poisoned());
+        assert!(mixer.0.0.is_poisoned());
         assert!(mixer.alive(id));
         let mut output = [0i16; 4];
         mixer.render(&mut output);

@@ -115,6 +115,7 @@ jobs:
           xcrun swiftc -parse-as-library -swift-version 5 -warnings-as-errors runtime-sdk/ios/app/AppleServices.swift \
             runtime-sdk/ios/test-apple-services.swift -o "$RUNNER_TEMP/apple-services"
           "$RUNNER_TEMP/apple-services"
+          node runtime-sdk/ios/check-voice-files.mjs
       - name: Verify matched Metal instance frames when the runner exposes a Metal device
         run: |
           metal=$(xcrun swift -e 'import Metal; print(MTLCreateSystemDefaultDevice() == nil ? "unavailable" : "available")')

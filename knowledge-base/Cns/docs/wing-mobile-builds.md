@@ -144,18 +144,18 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 **输入框。** 在手机上，输入框打开设备自己的文字编辑器，并显示其中输入的内容。该编辑器不能隐藏文字，所以带 `password` 的输入框不会打开，原因由 `onError` 告知。在 PC 上，键盘直接向输入框打字：方向键、Home 和 End 移动光标，按住 Shift 选取，Backspace 和 Delete 删除，点击放置光标，拖动选取。单行输入框按回车完成，按 Escape 取消。PC 游戏目前还收不到输入法和剪贴板的内容，因此玩家不能在其中输入中文。
 
-**声音。** `createBrowserAudio` 给出播放器的混音器，它的 `decode` 和 `stream` 读取包内的文件，`decode` 也接受游戏自己算出的 16 位 PCM WAV。在 PC 和 Android 上，声音和网页一致：
+**声音。** `createBrowserAudio` 给出播放器的混音器，它的 `decode` 和 `stream` 读取包内的文件，`decode` 也接受游戏自己算出的 16 位 PCM WAV。在 PC、Android 和 iOS 上，声音和网页一致：
 
 - 音效的 `pitch`、`rate`、`pan` 和音量在播放中随时可改。
 - `game.sfx.define` 的音效和 `game.music` 现场生成的音乐会响。
-- 音乐和循环暂停后从原位置继续，也可以从指定位置开始，WAV、MP3 和 Ogg 都是如此，Android 上还有 AAC。
+- 音乐和循环暂停后从原位置继续，也可以从指定位置开始，WAV、MP3 和 Ogg 都是如此，Android 和 iOS 上还有 AAC。
 - 同时最多播放 32 个声音，超出时按网页的规则停掉最不重要的一个。
 
-在 iOS 和鸿蒙上，`pitch` 或 `rate` 不为 1 的音效不会响，`game.music` 现场生成的音乐也不会响，请给游戏准备录好的音乐。暂停过的 WAV 文件会从原位置继续播放，MP3、Ogg 和 AAC 文件会从头开始。声音的 `pan` 保持开始播放时的值，同时最多播放 24 个声音。
+在鸿蒙上，`pitch` 或 `rate` 不为 1 的音效不会响，`game.music` 现场生成的音乐也不会响，请给游戏准备录好的音乐。暂停过的 WAV 文件会从原位置继续播放，MP3、Ogg 和 AAC 文件会从头开始。声音的 `pan` 保持开始播放时的值，同时最多播放 24 个声音。
 
 `Audio` 元素的 `playbackRate` 会连音高一起改变，网页默认保持音高。原生混音器没有网页版 `play` 的限幅器，很多响亮的声音叠在一起时可能削波。
 
-播放器放不了的声音文件，打包时会逐个列出原因，写在结果和 `wing-build.json` 的 `silentSounds` 里：大于 16 MiB 的文件，16 位单双声道 PCM 以外的 WAV，PC 上的 AAC、M4A 和 Opus，以及 iOS 上的 Ogg（iOS 18.4 起才能播放）。
+播放器放不了的声音文件，打包时会逐个列出原因，写在结果和 `wing-build.json` 的 `silentSounds` 里：大于 16 MiB 的文件，16 位单双声道 PCM 以外的 WAV，PC 上的 AAC、M4A 和 Opus，以及 iOS 上无法转换的 Ogg。iOS 不能播放 Ogg，打包时由 Mac 系统把它转换成 AAC，长度不变；系统读不了这个文件时才会列出。
 
 **鼠标。** PC 游戏只收到鼠标左键，列表靠拖动滚动。滚轮、悬停效果和其他按键需要更新的桌面宿主。
 

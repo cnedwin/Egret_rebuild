@@ -34,6 +34,37 @@ function convert(input, output, format, codec) {
   return run.status === 0;
 }
 
+/** Whether this Mac can read an Ogg file, and so can pack it as the AAC that iOS plays. */
+export function readsOgg(file) {
+  return process.platform === 'darwin' &&
+    spawnSync('/usr/bin/afinfo',[path.resolve(file)],{stdio:'ignore',timeout:30000}).status === 0;
+}
+
+/**
+ * Replaces a staged Ogg file, which the decoders of iOS refuse, with the same sound as AAC in an M4A file. It keeps
+ * its length to the sample. Where this Mac cannot read the file it stays as it is, and the player leaves it silent.
+ */
+export async function packOgg(staged) {
+  const file = path.resolve(staged);
+  if (!readsOgg(file)) return false;
+  const dir = await mkdtemp(path.join(path.dirname(file),'.audio-'));
+  try {
+    const output = path.join(dir,'audio.m4a'), head = (await readFile(file)).subarray(0,64);
+    // The channels of Vorbis follow its name, and those of Opus the version after its own.
+    const at = head.indexOf('vorbis'), channels = head[at < 0 ? head.indexOf('OpusHead') + 9 : at + 10];
+    // A low sample rate does not take the bit rate; the encoder then chooses its own.
+    for (const rate of [['-b',String(80000*(channels === 1 ? 1 : 2))],[]]) {
+      const run = spawnSync(converter,['-f','m4af','-d','aac','-q','127',...rate,file,output],{stdio:'ignore',timeout:60000});
+      if (run.status !== 0 || (await lstat(output)).size > limit) continue;
+      await rename(output,file);
+      return true;
+    }
+    return false;
+  } finally {
+    await rm(dir,{recursive:true,force:true});
+  }
+}
+
 // Only the staging copy is replaced. The original manifest size and digest
 // identify the logical WAV, while these additional fields identify its CAF.
 export async function packAudio(staged,measure) {

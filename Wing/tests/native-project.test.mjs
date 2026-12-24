@@ -12,6 +12,7 @@ import { nativeProject } from '../server/native-project.mjs';
 import { createSurface, canvasObservers } from '../server/native-surface.mjs';
 import { projectBoot, projectSlots, slotStageUrl } from '../server/play-preview.mjs';
 import { OFFICIAL_TEMPLATE_IDS } from '../server/workspace-manager.mjs';
+import { readsOgg } from '../../runtime-sdk/ios/packed-audio.mjs';
 
 const wing = path.resolve(import.meta.dirname, '..');
 const sources = {
@@ -186,12 +187,15 @@ test('a package names the sounds that its player would not play', async t => {
     'song.m4a PC 版不带 AAC 解码器',
     'voice.ogg PC 版不带 Opus 解码器'
   ]);
-  assert.deepEqual(await silent('ios'), [
-    ...everywhere,
-    'voice.ogg iOS 18.4 之前的系统不能播放 Ogg',
-    '雨.ogg iOS 18.4 之前的系统不能播放 Ogg'
-  ]);
-  for (const name of [...Object.keys(files), 'song.m4a']) fs.rmSync(path.join(dir, 'assets', name));
+  // An Ogg file is packed as AAC for iOS, where this computer can read it.
+  const music = path.resolve(import.meta.dirname, '../games/fogharbor-lamplighter/assets/bgm-berth.ogg');
+  fs.copyFileSync(music, path.join(dir, 'assets/berth.ogg'));
+  const unread = readsOgg(music) ? ['voice.ogg', '雨.ogg'] : ['berth.ogg', 'voice.ogg', '雨.ogg'];
+  assert.deepEqual(
+    (await silent('ios')).filter(line => line.includes('.ogg')),
+    unread.map(name => name + ' iOS 不能播放 Ogg，这台电脑也不能把它转换成 AAC')
+  );
+  for (const name of [...Object.keys(files), 'song.m4a', 'berth.ogg']) fs.rmSync(path.join(dir, 'assets', name));
   assert.equal((await nativeProject(options, 'pc')).receipt.silentSounds, undefined);
 });
 

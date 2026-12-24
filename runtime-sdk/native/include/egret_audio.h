@@ -39,6 +39,15 @@ bool egret_audio_pan(const EgretAudioMixer*, uint32_t, float);
 double egret_audio_position(const EgretAudioMixer*, uint32_t);
 bool egret_audio_store(const EgretAudioMixer*, const uint8_t* name, size_t, const uint8_t* wav, size_t);
 bool egret_audio_forget(const EgretAudioMixer*, const uint8_t* name, size_t);
+// iOS decodes a long file as it goes. A stream is opened for a voice that has no sound yet, with the rate, channels and
+// frames of the whole file and how many frames ahead are held. The answer is the frame of the voice's range that is given
+// first, or -1. Frames follow in order, round the range for a loop.
+#ifdef __APPLE__
+int64_t egret_audio_stream(const EgretAudioMixer*, uint32_t, uint32_t rate, uint32_t channels, uint32_t frames, uint32_t room);
+// How many frames may be given now, or -1 for a voice that has ended.
+int64_t egret_audio_stream_room(const EgretAudioMixer*, uint32_t);
+bool egret_audio_stream_feed(const EgretAudioMixer*, uint32_t, const int16_t*, size_t samples);
+#endif
 uint32_t egret_audio_limiter_version(void);
 bool egret_audio_configure_limiter(const EgretAudioMixer*,bool enabled,float threshold,float knee,float ratio,float attack,float release);
 void egret_audio_active(const EgretAudioMixer*, bool);

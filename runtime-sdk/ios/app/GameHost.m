@@ -12,6 +12,7 @@
 #import "RunRaster.h"
 #import "ImageDecoder.h"
 #import "GameAudio.h"
+#import "egret_audio.h"
 #import "NativeTextEditor.h"
 #import "NativeNetwork.h"
 #if EGRET_APPLE_SERVICES
@@ -675,6 +676,17 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"audioStop"] = ^BOOL(int voice) { return [audio stop:voice]; };
     bridge[@"audioAlive"] = ^BOOL(int voice) { return [audio alive:voice]; };
     bridge[@"audioMaster"] = ^BOOL(double volume) { return [audio setMaster:volume]; };
+    bridge[@"audioVoiceVersion"] = ^uint32_t { return egret_audio_voice_version(); };
+    bridge[@"audioVoice"] = ^int(NSString *path,double first,double count,double start,BOOL loop,double gain,double pan,double rate) {
+        return [audio voice:path first:first count:count start:start loop:loop gain:gain pan:pan rate:rate];
+    };
+    bridge[@"audioVoiceBegin"] = ^BOOL { return [audio beginVoices]; };
+    bridge[@"audioVoiceGain"] = ^BOOL(int voice,double gain,double seconds) { return [audio gain:gain voice:voice seconds:seconds]; };
+    bridge[@"audioVoiceRate"] = ^BOOL(int voice,double rate) { return [audio rate:rate voice:voice]; };
+    bridge[@"audioVoicePan"] = ^BOOL(int voice,double pan) { return [audio pan:pan voice:voice]; };
+    bridge[@"audioVoicePosition"] = ^double(int voice) { return [audio position:voice]; };
+    bridge[@"audioStore"] = ^BOOL(NSString *name,JSValue *wav) { return [audio store:name bytes:bufferData(wav,16*1024*1024)]; };
+    bridge[@"audioForget"] = ^BOOL(NSString *name) { return [audio forget:name]; };
     bridge[@"saveRead"] = ^NSString *(NSString *key) { return [owner readSave:key]; };
     bridge[@"saveWrite"] = ^BOOL(NSString *key, NSString *value) { return [owner writeSave:key value:value]; };
     bridge[@"saveRemove"] = ^BOOL(NSString *key) { return [owner removeSave:key]; };
