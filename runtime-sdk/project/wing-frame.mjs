@@ -3,6 +3,8 @@
 // pictures that the game made without the loader, and the filter of a browser's canvas. Here each becomes what the
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
 import {EgretError, copyImageData2DPixels, createImageData2D} from '@egret/engine';
+import {wingBakes} from './wing-bake.mjs';
+import {wingPacket} from './wing-packet.mjs';
 
 // What the player holds of pictures at once, in bytes.
 const HELD = 64 * 1024 * 1024;
@@ -10,8 +12,6 @@ const HELD = 64 * 1024 * 1024;
 const COPIES = 32, PATTERN = 1024;
 // The effects that it draws in a frame, and the clips around one of them.
 const GROUPS = 8, CLIPS = 8;
-// What its packet takes of a frame: draws, bytes of them, and different stacks of clips that are turned.
-const DRAWS = 4096, BYTES = 24 + DRAWS * 88, TURNED = 128;
 // What a frame holds too much of when the engine or the player refuses it, and what the engine takes of pictures.
 const TOO_MUCH = {
   FRAME_IMAGE_BUDGET:'images than a frame may',
@@ -123,122 +123,33 @@ function roomFor(commands) {
   return kept;
 }
 
-const sizes = new WeakMap();
-/** The bytes of the corners of a mesh in the packet. It has their colours where one of them is not plain. */
-function cornersOf(mesh) {
-  let bytes = sizes.get(mesh);
-  if (bytes === undefined) {
-    const {vertexCount, indexCount, lightColors, darkColors} = mesh;
-    const corner = 16 + (lightColors.some(value => value !== 1) ? 16 : 0) + (darkColors?.some(value => value !== 0) ? 12 : 0);
-    sizes.set(mesh, bytes = corner * vertexCount + 4 * indexCount);
-  }
-  return bytes;
-}
-const split = new WeakMap();
-/**
- * A mesh in pieces that look the same and take fewer bytes, or undefined where there are none. Triangles that follow each
- * other in one colour have it once, in the material of their piece, and not at each of their corners.
- */
-function piecesOf(mesh) {
-  if (split.has(mesh)) return split.get(mesh);
-  const {indices, positions, uvs, lightColors:light, darkColors} = mesh, runs = [];
-  const alike = (a, b) => light[4*a] === light[4*b] && light[4*a+1] === light[4*b+1] && light[4*a+2] === light[4*b+2] && light[4*a+3] === light[4*b+3];
-  const add = run => {
-    const before = runs.at(-1);
-    if (before === undefined || before.color !== undefined || run.color !== undefined) runs.push(run);
-    else {
-      before.order.push(...run.order);
-      for (const corner of run.corners) before.corners.add(corner);
-    }
-  };
-  let run;
-  // A piece of its own costs a draw, which a few corners do not make up for.
-  const end = () => { if (run) add(run.corners.size > 6 ? run : {...run, color:undefined}); };
-  if (!darkColors?.some(value => value !== 0)) for (let i = 0; i < indices.length; i += 3) {
-    const [a, b, c] = [indices[i], indices[i+1], indices[i+2]], color = alike(a, b) && alike(a, c) ? a : undefined;
-    if (run === undefined || (color === undefined) !== (run.color === undefined) || (color !== undefined && !alike(color, run.color))) {
-      end();
-      run = {color, order:[], corners:new Set()};
-    }
-    run.order.push(a, b, c);
-    run.corners.add(a).add(b).add(c);
-  }
-  end();
-  const made = !runs.some(({color}) => color !== undefined) ? undefined : runs.map(({color, order, corners}) => {
-    const kept = [...corners], place = new Map(kept.map((corner, i) => [corner, i]));
-    const take = (from, count) => Float32Array.from({length:kept.length * count}, (_, i) => from[kept[Math.floor(i / count)] * count + i % count]);
-    return {light:color === undefined ? undefined : [...light.slice(4*color, 4*color + 4)], mesh:{
-      vertexCount:kept.length, indexCount:order.length, triangleCount:order.length / 3, positions:take(positions, 2), uvs:take(uvs, 2),
-      lightColors:color === undefined ? take(light, 4) : new Float32Array(4 * kept.length).fill(1),
-      indices:Uint32Array.from(order, corner => place.get(corner))}};
-  });
-  split.set(mesh, made);
-  return made;
-}
-/** A frame with its meshes in such pieces. */
-function tight(frame) {
-  const materials = [...frame.materials], geometries = [...frame.geometries], commands = [], tints = new Map(), places = new Map();
-  for (const command of frame.commands) {
-    const found = command.kind === 'mesh' ? piecesOf(frame.geometries[command.geometryIndex]) : undefined;
-    if (found === undefined) commands.push(command);
-    else for (const {mesh, light} of found) {
-      let {materialIndex} = command;
-      if (light !== undefined) {
-        const key = [materialIndex, ...light].join();
-        if (!tints.has(key)) {
-          const {[materialIndex]:material} = materials;
-          tints.set(key, materials.push(Object.freeze({...material, light:Object.freeze(light.map((value, i) => value * material.light[i]))})) - 1);
-        }
-        materialIndex = tints.get(key);
-      }
-      if (!places.has(mesh)) places.set(mesh, geometries.push(mesh) - 1);
-      commands.push({...command, materialIndex, geometryIndex:places.get(mesh)});
-    }
-  }
-  return {...frame, materials, geometries, commands};
-}
-/** What of a frame the packet has no room for, or undefined where all of it has. */
-function excessOf({commands, materials, geometries, regions}) {
-  const stacks = new Set(), tints = materials.map(({light, dark}) => light.some(value => value !== 1) || dark.some(value => value !== 0) ? 28 : 0);
-  let draws = 0, bytes = 32;
-  for (const {kind, reason, materialIndex, geometryIndex, regionIndex, clips} of commands) {
-    if (kind === 'barrier') {
-      if (reason === 'effect-enter') bytes += 188;
-      continue;
-    }
-    const region = regions[regionIndex];
-    draws++;
-    bytes += tints[materialIndex] + (kind === 'mesh' ? 52 + cornersOf(geometries[geometryIndex]) : 68);
-    if (region && (region.quarterTurn || region.trimX || region.trimY || region.logicalWidth !== region.packed.width ||
-        region.logicalHeight !== region.packed.height)) bytes += 20;
-    if (clips.length === 0) continue;
-    const turned = clips.filter(({matrix:{a, b, c, d}}) => !(b === 0 && c === 0) && !(a === 0 && d === 0)).length;
-    if (turned === 0) continue;
-    if (!stacks.has(clips)) bytes += 4 + 40 * turned;
-    stacks.add(clips);
-    bytes += 4;
-  }
-  return draws > DRAWS || bytes > BYTES || stacks.size > TURNED ?
-    `A native player takes ${DRAWS} draws of a frame, and ${BYTES} bytes of them. This one has ${draws}, and ${bytes} bytes` : undefined;
-}
-/** The frame as it is given to a player, or an error before anything of it is given. */
-function measured(frame, isTintable) {
-  let excess = excessOf(frame);
-  if (excess !== undefined && isTintable) excess = excessOf(frame = tight(frame));
-  if (excess !== undefined) throw new EgretError('FRAME_BUDGET_EXCEEDED', {cause:new RangeError(excess)});
-  return frame;
-}
-
 /**
  * Makes frames that a native player can draw. `publish` puts an image in a page of the player, or gives nothing when
- * none is free, and `currentPages` tells what is there. `report` is told of what a player leaves out of a frame.
+ * none is free, and `currentPages` tells what is there. `report` is told of what a player leaves out of a frame, and
+ * `density` is how many dots the player shows of a unit of the stage.
  */
-export function wingFrames(services, {publish, currentPages, report}) {
+export function wingFrames(services, {publish, currentPages, report, density = 2}) {
   const own = new Map(), bounds = new WeakMap(), cuts = new WeakMap(), patterns = new WeakMap();
   let serial = 0, last, result, table, sources, bytes = 0;
-  services.scope.use({dispose() {
+  const bakes = wingBakes({density,
+    hasRoom(more) {
+      look();
+      return services.publishTransientPage !== undefined && bytes + more <= HELD;
+    },
+    publish(image) {
+      try { return services.publishTransientPage(image); }
+      // The pictures of the game and its words have all pages.
+      catch { return undefined; }
+    }});
+  const fit = wingPacket(bakes, services.sharedGameCapabilities?.includes('ui.spineTintScreen'));
+  /** Gives all pages back to the player that were filled here. */
+  function giveBack() {
     for (const {page} of own.values()) page.release();
     own.clear();
+    bakes.dispose();
+  }
+  services.scope.use({dispose() {
+    giveBack();
     last = result = table = sources = undefined;
   }});
 
@@ -258,27 +169,37 @@ export function wingFrames(services, {publish, currentPages, report}) {
     // A page of compressed blocks has no pixels to give. The encoder tells what to load instead.
     const wanted = pages.filter(({source, builtin}) => builtin === undefined && source !== undefined && (own.has(source) || !sources.has(source)))
       .map(page => page.source);
-    let needed = bytes;
-    for (const image of own.keys()) needed -= sizeOf(image);
-    for (const image of new Set(wanted)) needed += sizeOf(image);
+    const missing = () => {
+      let more = bytes - HELD;
+      for (const image of own.keys()) more -= sizeOf(image);
+      for (const image of new Set(wanted)) more += sizeOf(image);
+      return more;
+    };
+    if (missing() > 0) {
+      bakes.settle(pages);
+      look();
+    }
     // What the loaders gave stays, so this frame would have no room however much is taken away.
-    if (needed > HELD) throw crowded();
+    if (missing() > 0) throw crowded();
     serial++;
     for (const image of wanted) if (own.has(image)) own.get(image).drawn = serial;
+    const makeRoom = () => {
+      let oldest;
+      for (const [other, entry] of own) if (entry.drawn < serial && !(own.get(oldest)?.drawn <= entry.drawn)) oldest = other;
+      if (oldest === undefined) throw crowded();
+      own.get(oldest).page.release();
+      own.delete(oldest);
+      look();
+    };
     for (const image of wanted) {
       if (own.has(image)) continue;
       let page;
-      while ((page = bytes + sizeOf(image) <= HELD ? publish(image) : undefined) === undefined) {
-        let oldest;
-        for (const [other, entry] of own) if (entry.drawn < serial && !(own.get(oldest)?.drawn <= entry.drawn)) oldest = other;
-        if (oldest === undefined) throw crowded();
-        own.get(oldest).page.release();
-        own.delete(oldest);
-        look();
-      }
+      while ((page = bytes + sizeOf(image) <= HELD ? publish(image) : undefined) === undefined) makeRoom();
       own.set(image, {page, drawn:serial});
       look();
     }
+    // The loaders may have given more since.
+    while (bytes > HELD) makeRoom();
   }
 
   function boundsOf(mesh) {
@@ -335,7 +256,11 @@ export function wingFrames(services, {publish, currentPages, report}) {
   }
 
   function adapt(captured) {
-    if (captured === last) return;
+    if (captured === last) {
+      look();
+      if (bytes > HELD) supply(result.pages);
+      return true;
+    }
     let frame = captured;
     const fewer = roomFor(frame.commands);
     if (fewer !== undefined) {
@@ -379,10 +304,26 @@ export function wingFrames(services, {publish, currentPages, report}) {
       if (next !== undefined && commands !== frame.commands) commands.push(next);
     });
     if (materials !== frame.materials || commands !== frame.commands) frame = {...frame, materials, commands, geometries, regions, pages};
-    frame = measured(frame, services.sharedGameCapabilities?.includes('ui.spineTintScreen'));
-    supply(pages);
+    frame = fit(frame);
+    if (frame === undefined) return false;
+    supply(frame.pages);
     last = captured;
     result = frame;
+    bakes.settle(frame.pages);
+    return true;
+  }
+  /** Goes on with the last frame. One of another stage, or that shows a picture which has gone since, leaves no more than its background. */
+  function stay() {
+    look();
+    // A player ends a game that holds more pictures than it takes, and what the loaders gave stays. So the rest goes.
+    if (bytes > HELD) {
+      giveBack();
+      look();
+    }
+    const {width, height} = services.views.frame;
+    if (width === result.width && height === result.height && result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source))) return;
+    result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};
+    last = undefined;
   }
   const told = new Set();
   let refusedFrames = 0, shown;
@@ -407,21 +348,19 @@ export function wingFrames(services, {publish, currentPages, report}) {
       if (tick === shown && result !== undefined) return result;
       try {
         const captured = capture();
+        let isDrawn;
         try {
-          adapt(shade(captured));
+          isDrawn = adapt(shade(captured));
         } catch (cause) {
           if (!frames.blend.leave(cause?.code)) throw cause;
-          adapt(shade(captured));
+          isDrawn = adapt(shade(captured));
         }
-        told.clear();
+        if (isDrawn) told.clear();
+        else stay();
       } catch (cause) {
         const code = cause?.code;
         if (TOO_MUCH[code] === undefined) throw cause;
-        look();
-        const {width, height} = services.views.frame;
-        // A frame of another stage, or that shows a picture which has gone since, leaves no more than its background.
-        if (width !== result.width || height !== result.height || !result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source)))
-          result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};
+        stay();
         refusedFrames++;
         if (!told.has(code)) {
           told.add(code);

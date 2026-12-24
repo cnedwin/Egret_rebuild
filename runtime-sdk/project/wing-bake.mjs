@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: Apache-2.0
+// Shapes as pictures. A page gives the corners of a shape to the graphics card once and draws them from there. The
+// packet of a native player has the corners of all shapes in every frame, up to a size, and a map with hundreds of soft
+// lines and dots is several times larger. So the shapes for which a frame has no room are painted into pages here, once
+// and as finely as the player shows them, and drawn from there: a picture takes as much of the packet as a rectangle.
+import {copyImageData2DPixels, createImageData2D} from '@egret/engine';
+import {toCode, toLight} from './wing-glow.mjs';
+
+// The side of a page of shapes, and how many pages there are at most: 16 MiB.
+const EDGE = 1024, PAGES = 4;
+// What a picture takes of the packet besides what every mesh does, and what a shape has to spare for it at least.
+const PICTURE = 16, LEAST = 64;
+// Panels grow to their size when they open, and most games draw their shapes for that size. A shape that is painted on
+// the way there is painted for it.
+const GROWING = {least:.5, most:1.12};
+// How far from the size at which it is seen a shape may have been painted, and after how many frames of one size it is
+// painted again.
+const NEAR = .02, STILL = 6;
+// How many frames a page stays that none of them draws from.
+const UNSEEN = 120;
+
+const outlines = new WeakMap();
+/** The rectangle around the corners of a mesh. */
+export function outlineOf(mesh) {
+  let found = outlines.get(mesh);
+  if (found === undefined) {
+    const {positions:p, vertexCount} = mesh;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (let i = 0; i < 2 * vertexCount; i += 2) {
+      if (p[i] < left) left = p[i];
+      if (p[i] > right) right = p[i];
+      if (p[i + 1] < top) top = p[i + 1];
+      if (p[i + 1] > bottom) bottom = p[i + 1];
+    }
+    outlines.set(mesh, found = {x:left, y:top, width:right - left, height:bottom - top});
+  }
+  return found;
+}
+
+let codes, lights;
+/** A dot over another one: the light of three colours that covers a part of it. Both are words of four bytes. */
+function over(under, red, green, blue, part) {
+  codes ??= Uint8Array.from({length:4096}, (_, i) => Math.round(255 * toCode(i / 4095)));
+  const before = (under >>> 24) / 255 * (1 - part), all = before + part;
+  if (all === 0) return 0;
+  if (before > 0) {
+    lights ??= Float32Array.from({length:256}, (_, i) => toLight(i / 255));
+    red = (red * part + lights[under & 255] * before) / all;
+    green = (green * part + lights[under >>> 8 & 255] * before) / all;
+    blue = (blue * part + lights[under >>> 16 & 255] * before) / all;
+  }
+  return Math.round(255 * all) << 24 | codes[Math.round(4095 * blue)] << 16 | codes[Math.round(4095 * green)] << 8 | codes[Math.round(4095 * red)];
+}
+const within = value => value <= 0 ? 0 : value >= 1 ? 1 : value;
+const codeOf = light => Math.round(255 * toCode(light));
+
+/**
+ * Paints a mesh into a page of dots, one triangle over the other. `across` and `down` are the dots of a unit, `left` and
+ * `top` the first ones, which go to a place of the page.
+ */
+function paint({positions:p, indices, lightColors:light, vertexCount}, {left, top, across, down}, dots, toX, toY) {
+  const x = new Float64Array(vertexCount), y = new Float64Array(vertexCount);
+  for (let i = 0; i < vertexCount; i++) {
+    x[i] = p[2 * i] * across - left + toX;
+    y[i] = p[2 * i + 1] * down - top + toY;
+  }
+  const isAbove = (a, b) => y[a] < y[b] || (y[a] === y[b] && x[a] < x[b]);
+  // The colour of the last corner whose colour was asked for. Many have one.
+  let red = -1, green = -1, blue = -1, word = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    // The corners from the top down, so that two triangles find the same dots along a side that they share. Neither
+    // leaves one out there, and none is painted twice.
+    let a = indices[i], b = indices[i + 1], c = indices[i + 2], other;
+    if (isAbove(b, a)) { other = a; a = b; b = other; }
+    if (isAbove(c, b)) { other = b; b = c; c = other; }
+    if (isAbove(b, a)) { other = a; a = b; b = other; }
+    const u = x[b] - x[a], v = y[b] - y[a], s = x[c] - x[a], t = y[c] - y[a], area = u * t - s * v;
+    if (area === 0) continue;
+    const j = 4 * a, k = 4 * b, l = 4 * c, first = light[j + 3], second = light[k + 3] - first, third = light[l + 3] - first;
+    const isFlat = second === 0 && third === 0, last = Math.ceil(y[c] - .5);
+    if (isFlat && first === 0) continue;
+    const isPlain = light[j] === light[k] && light[j] === light[l] && light[j + 1] === light[k + 1] && light[j + 1] === light[l + 1] &&
+      light[j + 2] === light[k + 2] && light[j + 2] === light[l + 2];
+    if (isPlain && (light[j] !== red || light[j + 1] !== green || light[j + 2] !== blue)) {
+      red = light[j];
+      green = light[j + 1];
+      blue = light[j + 2];
+      word = codeOf(blue) << 16 | codeOf(green) << 8 | codeOf(red);
+    }
+    // How a value of the corners goes on from the first of them, to the right and down.
+    const step = (second * t - third * v) / area, drop = (third * u - second * s) / area;
+    const long = s / t, upper = v > 0 ? u / v : 0, lower = t > v ? (s - u) / (t - v) : 0;
+    for (let row = Math.ceil(y[a] - .5); row < last; row++) {
+      const below = row + .5 - y[a], one = x[a] + below * long, two = below < v ? x[a] + below * upper : x[b] + (below - v) * lower;
+      const from = Math.ceil(Math.min(one, two) - .5), end = row * EDGE + Math.ceil(Math.max(one, two) - .5);
+      let at = row * EDGE + from;
+      if (at >= end) continue;
+      if (isPlain && isFlat && first === 1) {
+        dots.fill(word | 255 << 24, at, end);
+        continue;
+      }
+      let along = from + .5 - x[a], opacity = first + step * along + drop * below;
+      if (isPlain) for (; at < end; at++, opacity += step) {
+        const under = dots[at];
+        dots[at] = under === 0 ? Math.round(255 * within(opacity)) << 24 | word : over(under, red, green, blue, within(opacity));
+      } else for (; at < end; at++, along++, opacity += step) {
+        const f = (along * t - below * s) / area, g = (below * u - along * v) / area, e = 1 - f - g;
+        dots[at] = over(dots[at], within(e * light[j] + f * light[k] + g * light[l]), within(e * light[j + 1] + f * light[k + 1] + g * light[l + 1]),
+          within(e * light[j + 2] + f * light[k + 2] + g * light[l + 2]), within(opacity));
+      }
+    }
+  }
+}
+/** The dots that a shape takes in a page at a size, with an empty one on each side, and its first dot. */
+function lookOf({x, y, width, height}, across, down, right, under) {
+  const left = Math.floor(x * across + right) - 1, top = Math.floor(y * down + under) - 1;
+  return {across, down, left:left - right, top:top - under, width:Math.ceil((x + width) * across + right) + 1 - left,
+    height:Math.ceil((y + height) * down + under) + 1 - top};
+}
+const smooth = new WeakMap();
+/** The material of a shape for its picture. */
+function picturesque(material) {
+  if (material.filter === 'linear' && material.magFilter === 'linear' && material.minFilter === 'linear' &&
+      material.samplingDomain === 'region') return material;
+  if (!smooth.has(material)) smooth.set(material, Object.freeze({...material, filter:'linear', magFilter:'linear', minFilter:'linear',
+    samplingDomain:'region', regionIsolation:'bounded'}));
+  return smooth.get(material);
+}
+
+/**
+ * The pictures of the shapes of a game. `publish` puts an image in a page of the player, or gives nothing when none is
+ * free, `hasRoom` tells whether the player holds so many more bytes of pictures, and `density` is its dots in a unit.
+ */
+export function wingBakes({publish, hasRoom, density}) {
+  // What is known of a shape: the first frame that had it and the last one, for how many it was as large as it is, and
+  // its picture.
+  const known = new WeakMap(), pages = new Set();
+  let retired = [], given = [], serial = 0;
+
+  function isShape(frame, {kind, materialIndex, regionIndex}) {
+    if (kind !== 'mesh' || frame.pages[frame.regions[regionIndex].pageIndex].builtin !== 'solid-white') return false;
+    const {blend, dark} = frame.materials[materialIndex];
+    return blend === 'normal' && dark[0] === 0 && dark[1] === 0 && dark[2] === 0;
+  }
+  /** The picture of a shape, as long as its page is there. */
+  function pictureOf(mesh) {
+    const picture = known.get(mesh)?.picture;
+    return picture !== undefined && pages.has(picture.page) ? picture : undefined;
+  }
+  /** Sees which shapes a frame has, to tell what stays from what the game draws anew each time. */
+  function look(frame) {
+    serial++;
+    for (const command of frame.commands) {
+      if (command.kind !== 'mesh') continue;
+      const mesh = frame.geometries[command.geometryIndex];
+      if (!known.has(mesh)) known.set(mesh, {since:serial, seen:0, still:0, across:0, down:0, picture:undefined});
+    }
+  }
+
+  /**
+   * The shapes of a frame for which a picture spares something, those first that spare most for their size. `isNew` tells
+   * that there are others, which no frame had before.
+   */
+  function shapesOf(frame, cornersOf) {
+    const all = new Map(), list = [];
+    let isNew = false, isMoving = false;
+    for (const command of frame.commands) {
+      if (!isShape(frame, command)) continue;
+      const mesh = frame.geometries[command.geometryIndex], spared = cornersOf(mesh) - PICTURE;
+      if (spared < LEAST) continue;
+      const {a, b, c, d, tx, ty} = command.matrix, across = Math.hypot(a, b) * density, down = Math.hypot(c, d) * density;
+      if (across === 0 || down === 0) continue;
+      let shape = all.get(mesh);
+      if (shape === undefined) all.set(mesh, shape = {mesh, spared:0, across:0, down:0, right:0, under:0});
+      shape.spared += spared;
+      // What stands upright is painted dot for dot as it lies on the stage.
+      const isUpright = b === 0 && c === 0;
+      if (across > shape.across) {
+        shape.across = across;
+        shape.right = isUpright && a > 0 ? tx * density % 1 : 0;
+      }
+      if (down > shape.down) {
+        shape.down = down;
+        shape.under = isUpright && d > 0 ? ty * density % 1 : 0;
+      }
+    }
+    for (const {mesh, across, down} of all.values()) {
+      const about = known.get(mesh), wasSeen = about.seen === serial - 1;
+      const isSame = wasSeen && Math.abs(across - about.across) + Math.abs(down - about.down) < 1e-4 * across;
+      if (wasSeen && !isSame) isMoving = true;
+      about.still = isSame ? about.still + 1 : 0;
+      about.seen = serial;
+      about.across = across;
+      about.down = down;
+    }
+    for (const {mesh, spared, across, down, right, under} of all.values()) {
+      const about = known.get(mesh), picture = pictureOf(mesh), size = across / density;
+      if (about.since === serial) {
+        isNew = true;
+        continue;
+      }
+      const isGrowing = isMoving && Math.abs(across - down) < 1e-4 * across && size > GROWING.least && size < GROWING.most;
+      const look = isGrowing ? lookOf(outlineOf(mesh), density, density, 0, 0) : lookOf(outlineOf(mesh), across, down, right, under);
+      const {width, height} = look;
+      if (width > EDGE || height > EDGE || mesh.darkColors?.some(value => value !== 0)) continue;
+      const isWrong = picture !== undefined && about.still > 0 && about.still % STILL === 0 &&
+        Math.max(Math.abs(across / picture.across - 1), Math.abs(down / picture.down - 1)) > NEAR;
+      list.push({mesh, about, look, spared, isWrong, dots:width * height});
+    }
+    return {isNew, list:list.sort((a, b) => b.spared / b.dots - a.spared / a.dots)};
+  }
+
+  /** A free place of a size, in a row of a page that is about as high. */
+  function placeFor(width, height) {
+    for (const page of pages) {
+      for (const row of page.rows) if (height <= row.height && 2 * height > row.height && row.end + width <= EDGE) {
+        row.end += width;
+        return {page, x:row.end - width, y:row.top};
+      }
+      if (page.end + height <= EDGE) {
+        page.rows.push({top:page.end, height, end:width});
+        page.end += height;
+        return {page, x:0, y:page.end - height};
+      }
+    }
+    if (pages.size === PAGES) return undefined;
+    pages.add({rows:[], end:0, image:undefined, handle:undefined, drawn:serial});
+    return placeFor(width, height);
+  }
+  /** Paints shapes and gives their pages to the player. Tells how many there was no place for. */
+  function fill(shapes) {
+    const full = new Map();
+    let left = 0;
+    // Higher ones come first, so that what is in a row is about as high.
+    for (const shape of [...shapes].sort((a, b) => b.look.height - a.look.height)) {
+      const place = placeFor(shape.look.width, shape.look.height);
+      if (place === undefined) left++;
+      else if (full.has(place.page)) full.get(place.page).push({shape, place});
+      else full.set(place.page, [{shape, place}]);
+    }
+    for (const [page, all] of full) {
+      let height = 128;
+      while (height < page.end) height *= 2;
+      const {image:old, handle:before} = page, bytes = 4 * EDGE * height;
+      let handle;
+      if (hasRoom(bytes)) {
+        const pixels = new Uint8Array(bytes), dots = new Uint32Array(pixels.buffer);
+        if (old !== undefined) pixels.set(copyImageData2DPixels(old));
+        for (const {shape:{mesh, look}, place:{x, y}} of all) paint(mesh, look, dots, x, y);
+        page.image = createImageData2D({width:EDGE, height, pixels});
+        handle = publish(page.image);
+      }
+      if (handle === undefined) {
+        page.image = old;
+        if (old === undefined) pages.delete(page);
+        left += all.length;
+        continue;
+      }
+      if (before !== undefined) retired.push({image:old, handle:before});
+      page.handle = handle;
+      page.drawn = serial;
+      for (const {shape:{about, look:{across, down, left, top, width, height}}, place:{x, y}} of all) about.picture = {page, across, down,
+        packed:{x, y, width, height}, rect:{x:left / across, y:top / down, width:width / across, height:height / down}};
+    }
+    return left;
+  }
+  /** Takes a page away once no frame shows it. */
+  function retire(page) {
+    retired.push({image:page.image, handle:page.handle});
+    pages.delete(page);
+  }
+  const clear = () => pages.forEach(retire);
+  /**
+   * Paints some of the shapes of a frame, and tells whether there was a place for any. Where most of the pages is of
+   * shapes that the frame does not have, all that it has goes to new ones.
+   */
+  function give(wanted, list) {
+    if (wanted.length === 0) return false;
+    const left = fill(wanted);
+    if (left === 0) return true;
+    const sizeOf = shapes => shapes.reduce((sum, {dots}) => sum + dots, 0), page = EDGE * EDGE;
+    const all = list.filter(shape => wanted.includes(shape) || pictureOf(shape.mesh) !== undefined);
+    if (2 * sizeOf(all) > pages.size * page || !hasRoom(4 * page * Math.ceil(1.5 * sizeOf(all) / page))) return left < wanted.length;
+    clear();
+    return fill(all) < all.length;
+  }
+
+  return {
+    look, shapesOf, clear,
+    /** Paints those of the shapes again that have come to rest at another size. */
+    refresh({list}) { give(list.filter(({isWrong}) => isWrong), list); },
+    /** Paints shapes until a frame is smaller by so many bytes, and tells whether it is smaller at all. */
+    paint({list}, spare) {
+      const wanted = [];
+      for (const shape of list) {
+        if (spare <= 0) break;
+        if (pictureOf(shape.mesh) !== undefined) continue;
+        wanted.push(shape);
+        spare -= shape.spared;
+      }
+      return give(wanted, list);
+    },
+    /** A frame that draws those of its shapes from the pages that are there. */
+    drawn(frame) {
+      if (pages.size === 0) {
+        given = [];
+        return frame;
+      }
+      const next = {...frame, commands:[...frame.commands], materials:[...frame.materials], regions:[...frame.regions], pages:[...frame.pages]};
+      const places = new Map();
+      const place = (table, key, make) => {
+        if (!places.has(key)) places.set(key, next[table].push(make()) - 1);
+        return places.get(key);
+      };
+      frame.commands.forEach((command, i) => {
+        const picture = command.kind === 'mesh' ? pictureOf(frame.geometries[command.geometryIndex]) : undefined;
+        if (picture === undefined || !isShape(frame, command)) return;
+        const {page, packed, rect} = picture, {[command.materialIndex]:material} = frame.materials, plain = picturesque(material);
+        page.drawn = serial;
+        const materialIndex = plain === material ? command.materialIndex : place('materials', plain, () => plain);
+        const regionIndex = place('regions', picture, () => ({pageIndex:place('pages', page, () => ({source:page.image})), packed,
+          logicalWidth:packed.width, logicalHeight:packed.height, quarterTurn:0, trimX:0, trimY:0}));
+        // One that is the same in the next frame is given again, so that the encoder keeps what it made of it.
+        const last = given[i];
+        if (last?.rect !== rect || last.regionIndex !== regionIndex || last.materialIndex !== materialIndex ||
+            last.matrix !== command.matrix || last.opacity !== command.opacity || last.clips !== command.clips) {
+          const {geometryIndex, ...draw} = command;
+          next.commands[i] = {...draw, kind:'image', rect, regionIndex, materialIndex};
+        } else next.commands[i] = last;
+      });
+      given = next.commands;
+      return places.size === 0 ? frame : next;
+    },
+    /** Takes the pages back from the player that have been replaced, and those not drawn for long, where `shown` has none of them. */
+    settle(shown) {
+      for (const page of pages) if (serial - page.drawn > UNSEEN) retire(page);
+      const isShown = ({image}) => shown.some(({source}) => source === image);
+      for (const old of retired) if (!isShown(old)) old.handle.release();
+      if (retired.length > 0) retired = retired.filter(isShown);
+    },
+    /** Takes all of them back at once. */
+    dispose() {
+      clear();
+      for (const {handle} of retired) handle.release();
+      retired = [];
+    }
+  };
+}

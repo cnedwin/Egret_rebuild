@@ -73,7 +73,7 @@ function shapeOf(mesh, codeOf) {
 }
 
 /** The box on the stage of a rectangle that a matrix places. */
-function boxOf({a, b, c, d, tx, ty}, {x, y, width, height}) {
+export function boxOf({a, b, c, d, tx, ty}, {x, y, width, height}) {
   const p = x + width / 2, q = y + height / 2, middleX = a * p + c * q + tx, middleY = b * p + d * q + ty;
   const reachX = (Math.abs(a) * width + Math.abs(c) * height) / 2, reachY = (Math.abs(b) * width + Math.abs(d) * height) / 2;
   return {left:middleX - reachX, right:middleX + reachX, top:middleY - reachY, bottom:middleY + reachY};

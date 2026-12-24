@@ -163,6 +163,9 @@ function framePump(services, ports) {
   };
 }
 
+/** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
+const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
+
 async function run(host, services, {width,height,mode,background = 0,start}, world, frames, {readText,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
@@ -174,11 +177,10 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
   const pump = framePump(services,hostPorts), page = pageFrames(report);
   const design = {width,height};
   let active, attachedSun, setupFailure, drawn, fitStage, requested = false, closed = false;
-  // Native atlas labels rasterize at the host's text density, two unless
-  // the host says otherwise. Measure with the same provider synchronously
-  // so setup can place text before texture upload.
-  const given = host.textDensity;
-  const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
+  // Native atlas labels rasterize at the host's text density. Measure with
+  // the same provider synchronously so setup can place text before texture
+  // upload.
+  const density = densityOf(host);
   // An error that stops nothing is told where a page tells its own.
   function report(error, level = 'error') {
     if (globalThis.console) globalThis.console[level](error);
@@ -356,7 +358,7 @@ export async function openWingGame(host, project, options = {}) {
     create(services) {
       const {publish,...media} = wingAssets(services,project.assets,mode === '3d');
       compact = wingVectors(services);
-      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report});
+      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host)});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
       return run(host,services,project,world,frames,media);

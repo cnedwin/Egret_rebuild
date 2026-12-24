@@ -57,7 +57,7 @@ function soften(dots) {
   return dots;
 }
 function softened(page) {
-  // Pages of a world are mixed as light in a page too, and those of words are drawn by the player for its own mixing.
+  // Pages of a world are mixed as light in a page too, and words are nearest to those of a page as they are.
   if (page.slot > LAST_PICTURE_PAGE || page.worldColor === true || page.worldData === true) return page;
   let made = pages.get(page);
   if (made === undefined) pages.set(page, made = Object.freeze({...page, pixels:() => soften(page.pixels())}));

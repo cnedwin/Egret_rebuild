@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {copyImageData2DPixels} from '@egret/engine';
+import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
+import {toCode,toLight} from './wing-glow.mjs';
+import {wingBakes} from './wing-bake.mjs';
+import {wingPacket} from './wing-packet.mjs';
+
+const EDGE = 1024;
+const near = (a,b,much=1e-6,message) => assert.ok(Math.abs(a-b)<=much,`${message ?? ''} ${a} is not near ${b}`);
+
+/** A frame with meshes of plain colours, each at a place. */
+function frameOf(shapes) {
+  return {width:320,height:200,pages:[{builtin:'solid-white',source:{width:1,height:1}}],
+    regions:[{pageIndex:0,packed:{x:0,y:0,width:1,height:1},logicalWidth:1,logicalHeight:1,trimX:0,trimY:0,quarterTurn:0}],
+    materials:[Object.freeze({blend:'normal',light:[1,1,1,1],dark:[0,0,0],filter:'linear',magFilter:'linear',minFilter:'linear',samplingDomain:'region'})],
+    geometries:shapes.map(({mesh})=>mesh),
+    commands:shapes.map(({matrix={}},i)=>({kind:'mesh',ordinal:i,materialIndex:0,geometryIndex:i,regionIndex:0,opacity:1,clips:[],
+      matrix:{a:1,b:0,c:0,d:1,tx:0,ty:0,...matrix}}))};
+}
+/** Triangles over some corners: x, y, and the light and the opacity of each. */
+function meshOf(corners,indices) {
+  return {vertexCount:corners.length,indexCount:indices.length,triangleCount:indices.length/3,indices:Uint32Array.from(indices),
+    positions:Float32Array.from(corners.flatMap(([x,y])=>[x,y])),uvs:new Float32Array(2*corners.length).fill(.5),
+    lightColors:Float32Array.from(corners.flatMap(([,,...color])=>color))};
+}
+/** Paints the shapes of a frame, and gives what is drawn of them: each as the dots of its picture. */
+function painted(shapes,{density=1}={}) {
+  const images = [], bakes = wingBakes({density,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}}), frame = frameOf(shapes);
+  const cost = () => 1000;
+  // What stays from one frame to the next is worth a picture.
+  bakes.look(frame);
+  assert.equal(bakes.shapesOf(frame,cost).isNew,true);
+  bakes.look(frame);
+  const found = bakes.shapesOf(frame,cost);
+  assert.equal(found.isNew,false);
+  assert.equal(found.list.length,shapes.length);
+  assert.equal(bakes.paint(found,1e9),true);
+  const drawn = bakes.drawn(frame);
+  return drawn.commands.map(({kind,rect,regionIndex,geometryIndex})=>{
+    assert.equal(kind,'image');
+    assert.equal(geometryIndex,undefined);
+    const {packed,pageIndex,logicalWidth,logicalHeight} = drawn.regions[regionIndex], {source} = drawn.pages[pageIndex], pixels = copyImageData2DPixels(source);
+    assert.deepEqual([logicalWidth,logicalHeight],[packed.width,packed.height]);
+    return {rect,...packed,dot(x,y){const at = 4*((packed.y+y)*source.width+packed.x+x);return [...pixels.subarray(at,at+4)];}};
+  });
+}
+const lights = (...codes) => codes.map(code=>toLight(code/255));
+
+test('a shape is painted dot for dot where its corners are, as finely as the player shows it',()=>{
+  const color = [...lights(200,100,50),1], box = meshOf([[2,3,...color],[6,3,...color],[6,5,...color],[2,5,...color]],[0,1,2,0,2,3]);
+  const [picture] = painted([{mesh:box}],{density:2});
+  // Four units by two are eight dots by four, with an empty one on each side.
+  assert.deepEqual([picture.width,picture.height],[10,6]);
+  assert.deepEqual(picture.rect,{x:1.5,y:2.5,width:5,height:3});
+  for (let y=0;y<6;y++) for (let x=0;x<10;x++)
+    assert.deepEqual(picture.dot(x,y),x>0&&x<9&&y>0&&y<5 ? [200,100,50,255] : [0,0,0,0],x+','+y);
+  // One between two dots of the stage is painted as it lies there, and one that is larger in as many dots.
+  const [moved,larger] = painted([{mesh:box,matrix:{tx:.25}},{mesh:{...box},matrix:{a:3,d:3}}],{density:2});
+  assert.deepEqual([moved.width,moved.rect.x],[11,1.25]);
+  assert.deepEqual([larger.width,larger.height],[26,14]);
+  near(larger.rect.x+larger.rect.width/2,4);
+});
+
+test('triangles that share a side leave no dot out and paint none twice, and those over others cover them',()=>{
+  // A fan around a middle that is between the dots, of a colour that lets half through.
+  const color = [...lights(255,255,255),.5], ring = Array.from({length:13},(_,i)=>[8.3+7*Math.cos(i*Math.PI*2/13),8.1+7*Math.sin(i*Math.PI*2/13),...color]);
+  const fan = meshOf([[8.3,8.1,...color],...ring],ring.flatMap((_,i)=>[0,i+1,(i+1)%13+1]));
+  const [disc] = painted([{mesh:fan}]);
+  let count = 0;
+  for (let y=0;y<disc.height;y++) for (let x=0;x<disc.width;x++) {
+    const alpha = disc.dot(x,y)[3];
+    assert.ok(alpha===0||alpha===128,x+','+y+' '+alpha);
+    if (alpha) count++;
+  }
+  // About as many dots as the area has units, and the middle of the disc without a hole.
+  near(count,13/2*49*Math.sin(2*Math.PI/13),6);
+  for (let i=-4;i<5;i++) assert.equal(disc.dot(8-disc.rect.x+i,8-disc.rect.y)[3],128);
+  // Half of white over a dark red one: both have a part, in light.
+  const red = [...lights(120,0,0),.5], square = color => [[0,0,...color],[4,0,...color],[4,4,...color],[0,4,...color]], order = [0,1,2,0,2,3];
+  const [both] = painted([{mesh:meshOf([...square(red),...square(color)],[...order,...order.map(i=>i+4)])}]);
+  const [r,g,,alpha] = both.dot(2,2), code = light => 255*toCode(light);
+  near(alpha,255*.75,1);
+  near(r,code((.5+toLight(120/255)*.25)/.75),1);
+  near(g,code(.5/.75),1);
+});
+
+test('opacities and colours go on from corner to corner as they do on the stage',()=>{
+  const [a,b] = [lights(255,0,0),lights(0,0,255)], wide = [[0,0,...a,1],[16,0,...b,0],[16,4,...b,0],[0,4,...a,1]];
+  const [fade] = painted([{mesh:meshOf(wide,[0,1,2,0,2,3])}]);
+  for (let x=0;x<16;x++) {
+    const [red,,blue,alpha] = fade.dot(x+1,2), at = (x+.5)/16;
+    near(alpha,255*(1-at),1);
+    near(red,255*toCode(1-at),1.5);
+    near(blue,255*toCode(at),1.5);
+  }
+  // One colour whose opacity goes on.
+  const plain = lights(10,200,90), [soft] = painted([{mesh:meshOf(wide.map(([x,y,,,,alpha])=>[x,y,...plain,alpha]),[0,1,2,0,2,3])}]);
+  for (let x=0;x<16;x++) assert.deepEqual(soft.dot(x+1,1),[10,200,90,Math.round(255*(1-(x+.5)/16))]);
+});
+
+/** A game with many soft discs, more than a packet has room for, on a sheet that it moves. */
+async function open(build,options={}) {
+  const warnings = [], shown = {};
+  const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
+    await play({...design,...options,onWarning:warning=>warnings.push(warning),setup(game) {
+      const sheet = new egret.DisplayObjectContainer();
+      game.browser.stage.addChild(sheet);
+      Object.assign(shown,{game,egret,sheet,disc(x,y,color=0x3366cc,alpha=1,radius=6) {
+        const node = new egret.Shape();
+        node.graphics.smoothing = 1;
+        node.graphics.beginFill(color,alpha).drawCircle(0,0,radius).endFill();
+        node.x = x;node.y = y;
+        sheet.addChild(node);
+        return node;
+      }});
+      return build(shown);
+    }});
+  });
+  draws(host);
+  const session = await start();
+  let tick = 0;
+  return {...shown,session,warnings,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},
+    async [Symbol.asyncDispose](){await session.close();}};
+}
+/** The draws of a frame, without the walls around groups. */
+const draw = frame => frame.commands.filter(({kind})=>kind!=='barrier');
+const count = (frame,kind) => draw(frame).filter(command=>command.kind===kind).length;
+/** The page of the player that a picture is drawn from. */
+const pageOf = (view,frame,{regionIndex}) => view.session.currentPages().find(({source})=>source===frame.pages[frame.regions[regionIndex].pageIndex].source);
+const many = 500, across = 25;
+const field = ({disc},color,alpha) => Array.from({length:many},(_,i)=>disc(6+i%across*12.5,6+Math.floor(i/across)*9.5,color ?? i*7919%0xffffff,alpha,6+i/1e4));
+
+test('a frame that is too large has shapes as pictures from its second frame on, each where it was',async()=>{
+  let discs;
+  await using view = await open(shown=>{discs = field(shown);});
+  // The first frame waits for the next one, which tells what of it stays. Nobody is told of a frame that was left out.
+  assert.equal(draw(view.frame()).length,0);
+  const frame = view.frame(), all = draw(frame);
+  assert.equal(all.length,many);
+  assert.ok(count(frame,'image')>many/4&&count(frame,'mesh')>0,'only as many as it takes are pictures');
+  assert.deepEqual([view.warnings,view.game.browser.getFrameUsage().refusedFrames],[[],0]);
+  all.forEach((command,i)=>{
+    near(command.matrix.tx,discs[i].x,1e-4);
+    near(command.matrix.ty,discs[i].y,1e-4);
+    if (command.kind!=='image') return;
+    // A soft disc: whole in the middle, and nothing around it.
+    const page = pageOf(view,frame,command), {packed} = frame.regions[command.regionIndex], pixels = page.pixels(), {rect} = command;
+    const dot = (x,y) => [...pixels.subarray(4*((packed.y+y)*page.width+packed.x+x)).subarray(0,4)], color = i*7919%0xffffff;
+    assert.deepEqual(dot(packed.width>>1,packed.height>>1),[color>>16,color>>8&255,color&255,255]);
+    assert.equal(dot(0,0)[3],0);
+    near(rect.x+rect.width/2,0,.3);
+    near(packed.width/rect.width,2);
+  });
+  // A frame at rest is drawn from the same pages with the same commands.
+  const pictures = () => draw(view.frame()).filter(({kind})=>kind==='image'), first = new Set(pictures());
+  assert.ok(pictures().every(command=>first.has(command)));
+  // Once there is room for all of them, the pages go.
+  const held = view.session.currentPages().length;
+  discs.slice(20).forEach(node=>view.sheet.removeChild(node));
+  for (let i=0;i<119;i++) assert.equal(view.session.currentPages().length,(view.frame(),held));
+  const plain = view.frame();
+  assert.deepEqual([count(plain,'image'),count(plain,'mesh')],[0,20]);
+  assert.ok(view.session.currentPages().length<held);
+});
+
+test('shapes beside the stage or outside their clip take nothing, and what blurs into it stays',async()=>{
+  await using view = await open(shown=>{
+    field(shown).forEach((node,i)=>{ if (i>=30) node.x += 1000; });
+    const {sheet,egret:{DisplayObjectContainer}} = shown, blurred = new DisplayObjectContainer(), cut = new DisplayObjectContainer();
+    const [near,far] = [shown.disc(-20,100),shown.disc(200,100)];
+    blurred.addChild(near);
+    blurred.renderEffect = {blurRadius:8};
+    cut.addChild(far);
+    cut.clipRect = {x:0,y:0,width:50,height:50};
+    sheet.addChild(blurred);
+    sheet.addChild(cut);
+  });
+  // Enough of it goes that nothing has to wait or to be painted.
+  const frame = view.frame();
+  assert.deepEqual([count(frame,'mesh'),count(frame,'image')],[31,0]);
+  assert.ok(draw(frame).some(({matrix})=>matrix.tx===-20));
+});
+
+test('what a game draws anew in every frame is not painted, and a sheet is painted again once it has its size',async()=>{
+  let discs, live, serial = 0;
+  await using view = await open(shown=>{
+    discs = field(shown);
+    live = shown.disc(100,100);
+  });
+  const step = () => {
+    live.graphics.clear();
+    live.graphics.beginFill(0xff0000).drawCircle(0,0,5+serial++%2).endFill();
+    return view.frame();
+  };
+  const dots = frame => { const {regionIndex,rect} = draw(frame).find(({kind})=>kind==='image'); return frame.regions[regionIndex].packed.width/rect.width; };
+  const sources = frame => frame.pages.map(({source})=>source);
+  step();
+  const first = step();
+  near(dots(first),2);
+  for (let i=0;i<5;i++) {
+    const frame = step();
+    assert.equal(draw(frame).at(-1).kind,'mesh');
+    assert.deepEqual(sources(frame),sources(first));
+  }
+  // While it grows, the pictures grow with it.
+  for (const scale of [1.2,1.4,1.6]) {
+    view.sheet.scaleX = view.sheet.scaleY = scale;
+    const frame = step();
+    near(dots(frame),2);
+    near(draw(frame)[0].matrix.a,scale);
+  }
+  for (let i=0;i<5;i++) near(dots(step()),2);
+  const large = step();
+  near(dots(large),3.2,.01);
+  assert.deepEqual(view.warnings,[]);
+  assert.equal(discs.length,many);
+});
+
+test('the opacity of a soft shape is made for the light of a player once, with a picture and without',async()=>{
+  for (const blendSpace of ['srgb','linear']) {
+    await using view = await open(shown=>{field(shown,0x204060,.5);},{blendSpace});
+    view.frame();
+    const frame = view.frame(), seen = {mesh:new Set(),image:new Set()};
+    for (const command of draw(frame)) {
+      if (command.kind==='mesh') seen.mesh.add(Math.round(255*Math.max(...frame.geometries[command.geometryIndex].lightColors.filter((_,i)=>i%4===3))));
+      else {
+        const page = pageOf(view,frame,command), {packed} = frame.regions[command.regionIndex], pixels = page.pixels();
+        seen.image.add(pixels[4*((packed.y+(packed.height>>1))*page.width+packed.x+(packed.width>>1))+3]);
+      }
+    }
+    assert.deepEqual([seen.mesh.size,seen.image.size],[1,1]);
+    assert.deepEqual(seen.mesh,seen.image);
+    const [alpha] = seen.image;
+    // In light, less than half of a dark colour looks as half of it does among codes.
+    assert.ok(blendSpace==='linear' ? alpha===128 : alpha>150,blendSpace+' '+alpha);
+  }
+});
+
+test('a frame that nothing makes small enough waits once and is then refused',()=>{
+  const color = [...lights(200,100,50),1], ring = Array.from({length:30},(_,i)=>[8+7*Math.cos(i*Math.PI/15),8+7*Math.sin(i*Math.PI/15),...color]);
+  const disc = () => meshOf(ring,ring.slice(2).flatMap((_,i)=>[0,i+1,i+2])), anew = () => frameOf(Array.from({length:600},()=>({mesh:disc()})));
+  const frame = anew();
+  const error = {code:'FRAME_BUDGET_EXCEEDED'};
+  // No room in the player, no page of it that is free, and shapes that are other ones in every frame.
+  for (const [hasRoom,given] of [[false,{}],[true,undefined]]) {
+    const fit = wingPacket(wingBakes({density:1,hasRoom:()=>hasRoom,publish:()=>given}),true);
+    assert.ok(fit(frame)===undefined);
+    for (let i=0;i<3;i++) assert.throws(()=>fit(frame),error);
+  }
+  const images = [], fit = wingPacket(wingBakes({density:1,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}}),true);
+  assert.ok(fit(anew())===undefined);
+  assert.throws(()=>fit(anew()),error);
+  assert.equal(images.length,0);
+  // The same one twice is what it takes.
+  const next = anew();
+  assert.ok(fit(next)===undefined);
+  assert.equal(fit(next).commands.length,600);
+  assert.equal(images.length,1);
+});
+
+test('pages that are full of what is gone make room for what is there',()=>{
+  const color = [...lights(200,100,50),1], released = [], images = [];
+  const box = size => meshOf([[0,0,...color],[size,0,...color],[size,size,...color],[0,size,...color]],[0,1,2,0,2,3]);
+  const bakes = wingBakes({density:1,hasRoom:()=>true,publish(image){images.push(image);return {release(){released.push(image);}};}});
+  const paint = shapes => {
+    const frame = frameOf(shapes.map(mesh=>({mesh})));
+    bakes.look(frame);
+    bakes.shapesOf(frame,()=>1000);
+    bakes.look(frame);
+    assert.equal(bakes.paint(bakes.shapesOf(frame,()=>1000),1e9),true);
+    const drawn = bakes.drawn(frame);
+    bakes.settle(drawn.pages);
+    assert.ok(drawn.commands.every(({kind})=>kind==='image'));
+    return new Set(drawn.commands.map(({regionIndex})=>drawn.pages[drawn.regions[regionIndex].pageIndex].source));
+  };
+  // Four of these fill a page, so four pages are sixteen.
+  const boxes = Array.from({length:17},()=>box(500)), first = paint(boxes.slice(0,16));
+  assert.equal(first.size,4);
+  assert.equal(images.length-released.length,4);
+  const [last] = paint(boxes.slice(16));
+  assert.ok(!first.has(last));
+  assert.equal(images.length-released.length,1);
+  bakes.dispose();
+  assert.equal(images.length,released.length);
+});

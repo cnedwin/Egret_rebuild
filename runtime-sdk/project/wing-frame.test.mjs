@@ -163,6 +163,49 @@ test('a page of the player is given back by a picture that is not drawn any more
   await engine.dispose();
 });
 
+test('what the loaders give takes the place of pictures that are not drawn any more, also while the stage rests',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
+  // Pages are told by their size alone here: 4 MiB each.
+  const page = () => ({width:1024,height:1024}), own = Array.from({length:3},page), pages = new Set(), list = () => {
+    table = [...pages].map(source=>({source,...source}));
+  };
+  let table = [];
+  const frame = {width:1,height:1}, frames = wingFrames({scope,views:{frame}},{report(){},currentPages:()=>table,publish(source){
+    pages.add(source);list();
+    return {release(){pages.delete(source);list();}};
+  }});
+  let tick = 0;
+  const showing = (...sources) => ({...frame,materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))});
+  frames.begin(showing());
+  frames.draw(++tick,()=>showing(...own));
+  const still = showing(own[0]);
+  frames.draw(++tick,()=>still);
+  assert.equal(pages.size,3);
+  // Fourteen more are 68 MiB with these three, and the player holds 64.
+  for (let i=0;i<14;i++) pages.add(page());
+  list();
+  frames.draw(++tick,()=>still);
+  assert.equal(pages.size,16);
+  assert.equal(own.filter(source=>pages.has(source)).length,2);
+  assert.ok(pages.has(own[0]));
+  assert.equal(frames.usage().refusedFrames,0);
+  // Then there is no room for the one that is shown either. The game goes on, and shows it once there is some again.
+  const [one,two] = [page(),page()];
+  pages.add(one).add(two);
+  list();
+  assert.equal(frames.draw(++tick,()=>still).pages.length,0);
+  assert.equal(pages.size,16);
+  assert.equal(frames.usage().refusedFrames,1);
+  frames.draw(++tick,()=>still);
+  assert.equal(frames.usage().refusedFrames,2);
+  pages.delete(two);
+  list();
+  assert.deepEqual(frames.draw(++tick,()=>still).pages,[{source:own[0]}]);
+  assert.equal(frames.usage().refusedFrames,2);
+  scope.dispose();
+  await engine.dispose();
+});
+
 /** The corners of all triangles in the order in which they are drawn, each with its place and its colour. */
 function corners(frame) {
   const list = [];
