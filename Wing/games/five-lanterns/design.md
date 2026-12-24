@@ -95,7 +95,7 @@ The gold light of the furnace lamp marks the action that moves the current scree
 
 | Token | Color and size |
 | --- | --- |
-| Primary / text on it | Furnace-lamp gold #FFC557 / charred ink #481F11 |
+| Primary / text on it | Furnace-lamp gold #FEC557 / charred ink #481F11 |
 | Secondary / text on it | Night-water teal #134854 / rice paper #FFEFC7 |
 | Warning / text on it | Cinnabar #993D2E / warm white #FFEFDA |
 | Background / text on it / caption | Indigo ink #061D29 / rice paper #FFEFC7 / old bronze #F1C780 |

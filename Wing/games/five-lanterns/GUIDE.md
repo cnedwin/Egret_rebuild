@@ -25,7 +25,7 @@ Lanterns of the Five (五行照夜) is a portrait card battle fought over a shar
 `wing.project.json` (`wow`) and `design.md` name two moments.
 
 - **The five-element show.** When a card follows the element that generates it (wood → fire → earth → metal → water → wood), five rings light in turn around the screen, starting from the previous card's element, around a crest with both beads and the word *Generation*. Within 1.04 s the camera leans in on the duel and returns while the hand and the board stay put; a five-note chime plays and the boosted damage numbers rise larger and warmer. A card without damage raises the rings too (Rampart after Spark), but only direct damage takes the ×1.5.
-- **The last gate.** When the final hit brings down the gatekeeper of the last stage (the Tidekeeper at Moonless Ferry), the lamps on the top bar light, a river band cut from the stage's `victoryBackdrop` print (`bg-arrival`) fades in with three lantern glows rippling on the water, and both figures move at about half speed as the gatekeeper falls. The end screen follows 1.24 s later.
+- **The last gate.** When the final hit brings down the gatekeeper of the last stage (the Tidekeeper at Moonless Ferry), the lamps on the top bar light, a river band cut from the stage's `victoryBackdrop` print (`bg-arrival`) fades in with three lantern glows rippling on the water, the words and buttons below it go dark, and both figures move at about half speed as the gatekeeper falls. The end screen follows 1.24 s later.
 
 | Piece | Where |
 | --- | --- |
@@ -88,7 +88,7 @@ The actor export includes the shared atlas page, which also contains other figur
 | `src/scenes/lantern-ui.ts` | `lanternUi`, the skinned interface; the legacy card `legacyRow`, the deck card `deckRow`, two buttons; `bordered`, a round card with a border made of two fills |
 | `src/scenes/deck-book.ts` | `deckBook`: the run deck in a window, by touch and by keys |
 | `src/scenes/tinted-words.ts` | `tint`: colours for the amounts, elements and effects in a sentence; `tintBriefly` for a line that keeps changing |
-| `src/scenes/lights.ts` | `rim` for outline widths, `glowDisc` and `lightOf` for a light, `glint` for a flash, `sayAmount` for numbers that jump out |
+| `src/scenes/lights.ts` | `rim` for outline widths, `glowDisc` and `lightOf` for a light, `glint` for one without a heart, `paintedLight` for one that flies, `sayAmount` for numbers that jump out |
 | `src/scenes/shelf.ts` | `Shelf`: words and lights that were taken down wait hidden, and the next ones that are the same are those again |
 | `src/scenes/pen.ts` | `fine`: smooth edges for a drawing, for the marks at rest on the ending; `framed`: a round panel with a border, in a quarter of the triangles |
 | `src/scenes/gauge.ts` | `Gauge`: a rounded health bar and the part about to be lost |
@@ -114,7 +114,7 @@ The actor export includes the shared atlas page, which also contains other figur
 
 | Token | Value |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffc557` / `0x481f11` |
+| `primary` / `onPrimary` | `0xfec557` / `0x481f11` |
 | `secondary` / `onSecondary` | `0x134854` / `0xffefc7` |
 | `danger` / `onDanger` | `0x993d2e` / `0xffefda` |
 | `surface` / `onSurface` / `muted` | `0x061d29` / `0xffefc7` / `0xf1c780` |
@@ -319,7 +319,8 @@ Each of these can be seen in the game, and each can be taken over on its own.
 - **Game art as interface skins**: the three legacies and the *Run deck* window are made with `createSkinUi` (`scenes/lantern-ui.ts`, `scenes/deck-book.ts`). Picture names are asset slots, so new art is a new skin; `slices` stretches the gilt edge of the board tray to a window of any size, and the list makes only the rows in view. Row heights and margins are in `legacyRow` and `deckRow`.
 - **Coloured amounts in a sentence**: `tint` in `scenes/tinted-words.ts` splits a description into `textRuns`: amounts are gold, elements have their colour from the `elements` table. Another word to bring out is one more line in `kinds`; the sentences in the tables stay as they are. The line under the board changes several times a second and uses `tintBriefly`: the engine draws a picture for every stretch, so there a word and its amount are one stretch, and fewer are drawn.
 - **Outlined words on the picture**: titles, amounts and damage use the `stroke` of `game.text` and stay readable on a bright scene. `rim` in `scenes/lights.ts` takes the width from the size of the letters: a larger `share` is thicker, and the result stays a multiple of 0.25, as some fractions keep the words from being drawn.
-- **One clean light**: `glowDisc` in `scenes/lights.ts` draws the lamps, the furnace and the beads' light with a single radial gradient instead of many faint circles; `strength` sets how bright, and the radius may be anything. A light for a blink, or many at once, is a `glint`: it has no bright heart and a third of the triangles; beads cleared in a row share one, stretched to their length.
+- **One clean light**: `glowDisc` and `glint` in `scenes/lights.ts` draw the lamps, the furnace and the ring of five with radial gradients instead of many faint circles; `strength` sets how bright, and the radius may be anything.
+- **Lights by the dozen**: the lights of a chain, a cast and a hit are a `paintedLight` of the same file, a picture of 64 × 64 dots painted in code and handed to `game.browser.textureFromPixels`, so no art file is needed. Each is two triangles where a gradient takes 176, and a dozen in the air cost little; `fade` and `heart` are the two formulas for how dense it is, and beads cleared in a row share one, stretched to their length.
 - **Amounts that never cover each other**: when several jump out of one portrait, `say` in `scenes/battle.ts` lifts the earlier ones above the new one and lets the oldest go where the sky ends; `rise` of `sayAmount` is how high one floats, `seconds` how long it stays and `room` how far to the left and right it may reach.
 - **Words and lights that come back are not drawn again**: the hand is laid out anew on every move, and the words of a chain or an advantage and the light of cleared beads return again and again. `Shelf` in `scenes/shelf.ts` keeps what was taken down hidden on the stage and hands it out when the same is needed; the engine keeps the words of a hidden `game.text` drawn, so a card that stood there before has its name at once and a frame costs less. The `room` of `Shelf` is the most it keeps. Amounts such as energy and shield use `retainLastText` of `game.text`: the old number stays until the new one is drawn, so nothing blinks.
 - **A glow on what is chosen**: the `glow` of `renderEffect` marks the card about to be cast and the legacy about to be taken; `blur` is how wide it is and `strength` how dense. One card glows at a time, because an installed phone game draws at most 8 such effects in a frame; without it the outline still shows the choice.
@@ -348,6 +349,7 @@ With `game.reducedMotion` on, these lights, flights and bounces are left out or 
 | `game.show`, `game.confirm` | Wing's menus and the restart question in the game's layout | `interface.ts`, `battle.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, `onTap`, `image`, Graphics | drawing and taps | scenes |
 | `Bitmap` (`textureLease`, `sourceRect`), `clipRect` | shared pictures, atlas tiles, crops | `board-view.ts`, `actors.ts`, `bridge-light.ts`, `five-lights.ts` |
+| `game.browser.textureFromPixels`, `createSharedMaterial2D` | small lights painted in code that brighten what is under them | `lights.ts` |
 | `createSkinUi` (`@egret/2d`) | the reward cards, the deck window, coloured words in battle | `lantern-ui.ts`, `deck-book.ts`, `battle.ts` |
 | `renderEffect`, `graphics.smoothing`, gradient fills | blur, glow, smooth edges, lights | `depth.ts`, `surround.ts`, `pen.ts`, `lights.ts` |
 | `game.tween`, `after`, `burst`, `shake`, `hitStop`, `flash` | motion and feedback | `battle.ts`, `board-view.ts`, `screens.ts` |

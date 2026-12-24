@@ -1,5 +1,5 @@
 import type { DisplayObject, PlayGame, PlayText, PlayTextOptions, Sprite } from '@egret/2d';
-import { glint, glowDisc, lightRadius } from './lights.ts';
+import { paintedLight } from './lights.ts';
 
 /** How many things may wait. The engine keeps about a million pixels of hidden words drawn, far more than these take. */
 const room=36;
@@ -8,8 +8,7 @@ const room=36;
  * Things that come back. The hand is built anew on every move, and a chain, an amount or a flash is called again and
  * again, but most of them stood there a moment ago. What the shelf makes waits hidden once its layer goes through
  * `remove`, and the next one that is the same is handed out as it is. The engine keeps the words of a hidden text
- * drawn, so no word is drawn twice and no card stands without its name for a frame; and a round light is cut into its
- * triangles once.
+ * drawn, so no word is drawn twice and no card stands without its name for a frame.
  */
 export class Shelf {
   private readonly out=new Map<Sprite,{key:string;words?:string}>();
@@ -49,12 +48,7 @@ export class Shelf {
    * than high, it is one light for things in a row.
    */
   light(layer:Sprite, color:number, hot=false):Sprite {
-    const light=this.take((hot ? 'hot' : 'light')+color,layer,()=>{
-      const node=this.game.sprite(p=>hot ? glowDisc(p,0,0,lightRadius,color) : glint(p,0,0,lightRadius,color,1.1),layer);
-      node.blendMode='add';
-      node.touchEnabled=false;
-      return node;
-    });
+    const light=this.take((hot ? 'hot' : 'light')+color,layer,()=>paintedLight(this.game,layer,color,hot));
     light.x=light.y=0;
     return light;
   }

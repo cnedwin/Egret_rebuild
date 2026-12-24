@@ -742,8 +742,10 @@ class Arena {
         g.sprite(gr=>gr.beginFill(ink,.95).drawRoundRect(x-10,4,20,21,4).endFill(),tile);
         this.fit(this.caption(w.language==='en'?markName(w,c.elem)[0]:markName(w,c.elem),x,14,16,color,'center',tile,true),17);
       }
-      const fg=chosen?ink:ready?paper:0xc2ced1;
-      this.fit(this.caption(name,0,41,16,fg,'center',tile,true),cw-7);
+      // Dimmed, not written in grey: the same words come off the shelf when the card can be paid.
+      const title=this.caption(name,0,41,16,chosen?ink:paper,'center',tile,true);
+      title.alpha=chosen || ready ? 1 : .76;
+      this.fit(title,cw-7);
       const value=p && available[c.elem]<cost ? available[c.elem]+'/'+cost : estimate;
       this.fit(this.caption(value,0,59,16,chosen?ink:spark?0xffe18e:ready?color:0xb5c7d1,'center',tile,true),cw-6);
       g.onTap(tile,()=>{

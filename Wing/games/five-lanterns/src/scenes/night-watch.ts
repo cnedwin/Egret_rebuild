@@ -49,7 +49,7 @@ function lacquer(control: WingUiButton, width: number, primary = false) {
     for (let i = 0; i < button.numChildren; i++) {
       const halo = button.getChildAt(i);
       if ('graphics' in halo && !('text' in halo)) {
-        (halo.graphics as Sprite['graphics']).clear().beginFill(0xfff2bd, .74)
+        (halo.graphics as Sprite['graphics']).clear().beginFill(0xfef2bd, .74)
           .moveTo(-w + 18, -h + 7).lineTo(w - 18, -h + 7).lineTo(0, -h + 11).endFill();
       }
     }

@@ -1,6 +1,6 @@
 import { createCamera2D, type PlayGame, type Sprite } from '@egret/2d';
 import { elementRules } from '../data.ts';
-import { Gallery, paper } from './board-view.ts';
+import { Gallery, ink, paper } from './board-view.ts';
 import { generationCue, glowOpacity, glowSeconds, type LastGateCue } from '../light-cue.ts';
 import { H, W } from '../stage.ts';
 import { arrivalLights } from './bridge-light.ts';
@@ -159,12 +159,15 @@ export class FiveLights {
     }
     const g=this.game;
     const night=this.cover(0x101825,g.ui);
-    const river=g.sprite(undefined,g.ui);
+    const river=g.sprite(undefined,g.ui), print=g.sprite(undefined,river);
     river.touchChildren=river.touchEnabled=night.touchEnabled=false;
     river.y=405+this.view.drop;
-    river.clipRect={x:0,y:0,width:W,height:286};
-    this.art.picture(river,backdrop,225,140,470,300,'cover');
-    const glow=arrivalLights(g,river);
+    // The run is over: the words and buttons that asked for another move go dark under the print.
+    const {screen}=this.view, foot=screen.y+screen.height-river.y;
+    if(foot>285) river.graphics.beginFill(ink).drawRect(0,285,W,foot-285).endFill();
+    print.clipRect={x:0,y:0,width:W,height:286};
+    this.art.picture(print,backdrop,225,140,470,300,'cover');
+    const glow=arrivalLights(g,print);
     const rules=g.sprite(p=>p.lineStyle(1,0xdfb275,.9)
       .moveTo(0,1).lineTo(W,1).moveTo(0,284).lineTo(W,284),river);
     const paint=(t:number)=>{

@@ -3,7 +3,9 @@ import { softenBehind } from './depth.ts';
 
 export const lanternTheme = {
   palette: {
-    primary: 0xffc557, onPrimary: 0x481f11, secondary: 0x134854, onSecondary: 0xffefc7,
+    // One step below full red. An installed game takes a see-through fill of full red over full red for a solid one,
+    // so the breathing edge of a button would flash.
+    primary: 0xfec557, onPrimary: 0x481f11, secondary: 0x134854, onSecondary: 0xffefc7,
     danger: 0x993d2e, onDanger: 0xffefda, surface: 0x061d29, onSurface: 0xffefc7, muted: 0xf1c780
   },
   font: { display: 34, title: 26, body: 19, caption: 16 },

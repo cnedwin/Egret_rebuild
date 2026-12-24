@@ -1,8 +1,8 @@
-import type { Graphics, PlayGame, PlayText, Sprite } from '@egret/2d';
+import { Bitmap, createSharedMaterial2D, type Graphics, type PlayGame, type PlayText, type Sprite } from '@egret/2d';
 import type { Shelf } from './shelf.ts';
 
 const ivory=0xfff6d8;
-/** How large the shelf draws its lights. They are scaled from there. */
+/** How large a painted light is. It is scaled from there. */
 export const lightRadius=64;
 
 /**
@@ -13,8 +13,8 @@ export const rim=(size:number, share=.155)=>Math.max(2.5,Math.round(size*share*4
 
 /**
  * One round light: the colour, fading to nothing at the rim, and a hot heart. Any size, no steps between its rings.
- * Each of the two fades in one colour. A gradient from one colour to another is cut into many more rings, and a light
- * that moves is worked out anew in every frame. `glint` below is the light for a blink, or for many at once.
+ * Each of the two fades in one colour, because a gradient from one colour to another is cut into many more rings. For
+ * lights that hang in one place. One that flies, or one of a dozen, is a `paintedLight`.
  */
 export function glowDisc(p:Graphics, x:number, y:number, radius:number, color:number, strength=1) {
   const heart=radius*.34;
@@ -37,6 +37,49 @@ export function lightOf(game:PlayGame, layer:Sprite, color:number, radius:number
   const node=game.sprite(p=>glowDisc(p,0,0,radius,color),layer);
   node.blendMode='add';
   node.touchEnabled=false;
+  return node;
+}
+
+/** Dots across a painted light. It has no edge, so it may be shown many times larger than it was painted. */
+const dots=64;
+/** Adds to what is under it, and runs from dot to dot. */
+const glow=createSharedMaterial2D({blend:'add-accumulate',filter:'linear-srgb'});
+type Painted=ReturnType<PlayGame['browser']['textureFromPixels']>;
+const painted=new WeakMap<PlayGame,Map<string,Painted>>();
+
+/**
+ * A light as a small picture, painted here dot by dot, so there is no file to load. It takes two triangles where
+ * `glowDisc` takes 176, and a chain has a dozen of them in the air. Each colour is painted once in a game. The node is
+ * `lightRadius` wide on every side of its middle; a `hot` one has an ivory heart.
+ */
+export function paintedLight(game:PlayGame, layer:Sprite, color:number, hot:boolean) {
+  const node=game.sprite(undefined,layer), key=(hot ? 'hot' : 'light')+color;
+  node.touchEnabled=node.touchChildren=false;
+  let kept=painted.get(game);
+  if(!kept) painted.set(game,kept=new Map());
+  let picture=kept.get(key);
+  if(!picture) {
+    const pixels=new Uint8Array(4*dots*dots), half=dots/2;
+    const channel=(from:number, shift:number)=>from>>shift & 255, soft=(t:number)=>t<=0 ? 0 : t*t*(3-2*t);
+    for(let i=0;i<dots*dots;i++) {
+      const near=1-Math.hypot(i%dots+.5-half,Math.floor(i/dots)+.5-half)/half;
+      if(near<=0) continue;
+      const fade=hot ? .9*near**1.5 : .95*soft(near), heart=hot ? .88*soft((near-.62)/.38) : 0, all=Math.min(1,fade+heart);
+      [16,8,0].forEach((shift,j)=>{
+        pixels[4*i+j]=Math.min(255,Math.round((channel(color,shift)*fade+channel(ivory,shift)*heart)/all));
+      });
+      pixels[4*i+3]=Math.round(255*all);
+    }
+    kept.set(key,picture=game.browser.textureFromPixels(dots,dots,pixels));
+  }
+  void picture.then(lease=>{
+    if(node.isDisposed) return;
+    const light=new Bitmap(lease);
+    light.sharedMaterial=glow;
+    light.x=light.y=-lightRadius;
+    light.width=light.height=2*lightRadius;
+    node.addChild(light);
+  },()=>{});
   return node;
 }
 

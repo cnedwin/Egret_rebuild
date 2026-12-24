@@ -25,7 +25,7 @@
 `wing.project.json` 的 `wow` 字段和 `design.md` 写明了两个时刻。
 
 - **五行相生演出。** 一张牌紧接在生它的元素之后打出时（木 → 火 → 土 → 金 → 水 → 木），屏幕上从上一张牌的元素开始，五道光环依次亮起，环心的印章上是两颗珠和「相生」二字。镜头在 1.04 秒内推向对峙双方再回位，手牌和棋盘始终不动；五声铃响起，被加成的伤害数字放大并转为暖色。不造成伤害的牌同样能起环（灯花之后打垒石），但只有直接伤害才乘 1.5。
-- **末关一击。** 最后一关的守关人（无月渡的听潮客）被最后一击击倒时，顶栏的灯一齐点亮，一段取自该关 `victoryBackdrop` 版画（`bg-arrival`）的河面渐渐浮现，三盏渡灯的光在水上摇曳；守关人倒下时，两个人物都以约一半的速度动作。1.24 秒后进入结局画面。
+- **末关一击。** 最后一关的守关人（无月渡的听潮客）被最后一击击倒时，顶栏的灯一齐点亮，一段取自该关 `victoryBackdrop` 版画（`bg-arrival`）的河面渐渐浮现，三盏渡灯的光在水上摇曳，下方的提示和按钮随之暗去；守关人倒下时，两个人物都以约一半的速度动作。1.24 秒后进入结局画面。
 
 | 环节 | 位置 |
 | --- | --- |
@@ -88,7 +88,7 @@
 | `src/scenes/lantern-ui.ts` | `lanternUi` 皮肤界面；三选一的牌 `legacyRow`、牌组里的牌 `deckRow`、两种按钮；`bordered`：两层填充叠出来的带边圆角牌 |
 | `src/scenes/deck-book.ts` | `deckBook`：本局牌组窗口，触摸和按键都能翻看 |
 | `src/scenes/tinted-words.ts` | `tint`：给一句话里的数字、五行和效果词上色；`tintBriefly` 用在常变的那一行 |
-| `src/scenes/lights.ts` | `rim` 描边宽度、`glowDisc` 和 `lightOf` 一团光、`glint` 一闪的光、`sayAmount` 跳出的数字 |
+| `src/scenes/lights.ts` | `rim` 描边宽度、`glowDisc` 和 `lightOf` 一团光、`glint` 没有亮心的光、`paintedLight` 会飞的光、`sayAmount` 跳出的数字 |
 | `src/scenes/shelf.ts` | `Shelf`：撤下的字和光先藏起来，下次要用一样的就直接拿出来 |
 | `src/scenes/pen.ts` | `fine`：让一次绘制的边缘平滑，用在终局页静止的印记上；`framed`：带边的圆角底板，三角形只要描边画法的四分之一 |
 | `src/scenes/gauge.ts` | `Gauge`：圆角血条和将要失去的一段 |
@@ -114,7 +114,7 @@
 
 | 令牌 | 取值 |
 | --- | --- |
-| `primary` / `onPrimary` | `0xffc557` / `0x481f11` |
+| `primary` / `onPrimary` | `0xfec557` / `0x481f11` |
 | `secondary` / `onSecondary` | `0x134854` / `0xffefc7` |
 | `danger` / `onDanger` | `0x993d2e` / `0xffefda` |
 | `surface` / `onSurface` / `muted` | `0x061d29` / `0xffefc7` / `0xf1c780` |
@@ -319,7 +319,8 @@
 - **用素材当界面皮肤**：奖励三选一和「本局牌组」由 `createSkinUi` 搭成（`scenes/lantern-ui.ts`、`scenes/deck-book.ts`），图片名就是素材槽位，换图即换肤；棋匣的金边用 `slices` 拉成任意大小的窗口，列表只建看得见的几行，行高和留白写在 `legacyRow`、`deckRow` 里。
 - **一句话里的数字变色**：`scenes/tinted-words.ts` 的 `tint` 把说明拆成几段 `textRuns`，数字是金色，五行取 `elements` 表里的颜色；想突出别的词，在 `kinds` 里加一行即可，数据表里的句子不用改。棋盘下那行提示一秒会换好几次，用的是 `tintBriefly`：引擎给每一段各画一张图，所以那里把词和它的数字并成一段，段少就画得少。
 - **画面上的字带描边**：标题、数值、伤害数字都用 `game.text` 的 `stroke`，亮背景上也看得清；宽度由 `scenes/lights.ts` 的 `rim` 按字号算出，`share` 越大越粗，结果保持 0.25 的倍数，有些小数会让那段字画不出来。
-- **一团干净的光**：灯笼、炉火和五行珠的光由 `scenes/lights.ts` 的 `glowDisc` 用一次径向渐变画成，不再叠很多圈半透明圆；`strength` 调亮度，半径随意。一闪而过或一次亮起许多个的光用 `glint`，少一层亮心，三角形只有三分之一；消除时连成一排的珠子共用一片，把它横着拉长就行。
+- **一团干净的光**：灯笼、炉火和五行环上的光由 `scenes/lights.ts` 的 `glowDisc`、`glint` 用径向渐变画成，不再叠很多圈半透明圆；`strength` 调亮度，半径随意。
+- **光多了也不卡**：消除、出牌、命中时的光由同一文件的 `paintedLight` 用代码逐点画成一张 64×64 的小图，再交给 `game.browser.textureFromPixels`，不用素材文件。一团只有两个三角形，用渐变画要 176 个，所以十几团一起飞也不费劲；浓淡由 `fade` 和 `heart` 两个式子决定，连成一排的珠子共用一片，横着拉长就行。
 - **数字不会叠在一起**：同一个人身上接连跳出的数字，由 `scenes/battle.ts` 的 `say` 把先出来的往上推，天空放不下就先收走最早的一条；`sayAmount` 的 `rise` 是上飘多高，`seconds` 是停多久，`room` 是左右不能越过的范围。
 - **反复出现的字和光不重画**：每走一步手牌都要重摆，连消、相克的字和消除的光也一再出现。`scenes/shelf.ts` 的 `Shelf` 把撤下的先藏在台上，下次一样的直接拿来用；引擎会替藏着的 `game.text` 留着画好的字，所以用过的牌名不会空一下，画面也更省；`Shelf` 的 `room` 是最多留几件。能量、护盾这类数字用 `game.text` 的 `retainLastText`：新数字画好之前，旧的先留着，变化时不闪。
 - **选中的牌发光**：`renderEffect` 的 `glow` 标出要打的手牌和要带走的传承，`blur` 是光晕宽度，`strength` 是浓淡；同一时刻只亮一张，因为手机安装包一帧最多画 8 个这样的效果，画不下时还有描边表示选中。
@@ -348,6 +349,7 @@
 | `game.show`、`game.confirm` | 按游戏版式显示 Wing 的菜单和重开确认框 | `interface.ts`、`battle.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、`onTap`、`image`、Graphics | 绘制与点击 | 各场景 |
 | `Bitmap`（`textureLease`、`sourceRect`）、`clipRect` | 共享图片、图集切片、裁剪 | `board-view.ts`、`actors.ts`、`bridge-light.ts`、`five-lights.ts` |
+| `game.browser.textureFromPixels`、`createSharedMaterial2D` | 用代码画的小光，叠加时提亮下面的画面 | `lights.ts` |
 | `createSkinUi`（`@egret/2d`） | 奖励、牌组窗口、战斗说明的彩色文字 | `lantern-ui.ts`、`deck-book.ts`、`battle.ts` |
 | `renderEffect`、`graphics.smoothing`、渐变填充 | 虚化、发光、平滑边缘、灯光 | `depth.ts`、`surround.ts`、`pen.ts`、`lights.ts` |
 | `game.tween`、`after`、`burst`、`shake`、`hitStop`、`flash` | 动效与打击反馈 | `battle.ts`、`board-view.ts`、`screens.ts` |
