@@ -2,6 +2,7 @@
 // The parts of the shader panels that need no page: names, new files, words about cost, colours of the code.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { checkShaderSource } from '../server/shader-check.mjs';
 import { declaredNames, glslTokens } from '../src/shader/glsl.ts';
 import {
@@ -28,17 +29,16 @@ test('a new shader gets a file name and an export that JavaScript accepts', () =
   assert.equal(freeName('glow', ['src/shaders/Glow.ts', 'src/shaders/glow-2.ts']), 'glow-3');
 });
 
-test('a blank shader passes the check of the engine, as a material and as a filter', async t => {
+test('a blank shader passes the check of the engine, as a material and as a filter', async () => {
   for (const kind of ['material', 'filter']) {
     const file = 'src/shaders/fire-ring.ts';
     const [item] = await checkShaderSource({
       dir: import.meta.dirname,
       file,
       source: blankShader('fire-ring', kind),
-      vendorDir: new URL('../vendor', import.meta.url).pathname,
+      vendorDir: fileURLToPath(new URL('../vendor', import.meta.url)),
       full: true
     });
-    if (item.problems.some(one => one.code === 'SHADER_ENGINE')) return t.skip('engine without custom shaders');
     assert.deepEqual(item.problems, []);
     assert.equal(item.params.length, 2);
     assert.ok(Object.values(item.targets).every(one => one.ok));

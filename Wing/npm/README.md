@@ -8,6 +8,8 @@ When starting a game in the editor, you can ask the AI for a one-page brief and 
 
 Bring a game made with Egret 5 in with **更多 → 导入白鹭 5 项目**. It becomes an Egret 7 project that your agent rewrites, and Wing compares the result with the original screen by screen. Menus, lists and pop-ups made from your own pictures can be edited on the stage.
 
+The commands below select Wing 1.8.0. Check that your registry offers it first. If it does not, replace `@1.8.0` with `@1.7.0` to install [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0). Importing an Egret 5 project with Wing 1.8.0 requires `@egret/migrate@1.5.0` and TypeScript 5.9.3 from npm on first use.
+
 **Public npm**
 
 ```sh

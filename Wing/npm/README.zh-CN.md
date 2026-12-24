@@ -8,6 +8,8 @@
 
 打开「更多 → 导入白鹭 5 项目」，可以把白鹭 5 的游戏变成白鹭 7 工程，由 Agent 重写后，Wing 把它和原作逐屏对照。用自己的图片做的菜单、列表和弹窗，可以直接在舞台上修改。
 
+下方命令指定 Wing 1.8.0。请先确认所选渠道已提供该版本，尚未上架时可将 `@1.8.0` 改为 `@1.7.0` 来安装 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)。Wing 1.8.0 首次导入白鹭 5 项目需要从 npm 下载 `@egret/migrate@1.5.0` 和 TypeScript 5.9.3。
+
 **公共 npm**
 
 ```sh

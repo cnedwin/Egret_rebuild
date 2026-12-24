@@ -66,6 +66,8 @@ type Carry = { projectId: string; key: string; arm?: Record<string, Value> | tru
 
 // Drafts outlive the panel: another tab of the desk or another mode may be opened in between.
 const drafts = new Map<string, Map<string, Draft>>();
+// The stage outlives the panel. An old reply must not match a request after reopening it.
+let applySequence = 0;
 // A template becomes a copy on the first save, and the panel opens anew for that copy.
 let carried: Carry | undefined;
 /** The project the panel showed last, for a copy made of it. */
@@ -292,6 +294,9 @@ export function useShaderStudio(host: StudioHost) {
       setEntity(d.entity ?? null);
       if (d.entity && arm) wear(arm.key, { id: d.entity.id, label: d.entity.label }, arm.values);
       if (d.entity && (picking || arm)) endPick();
+    } else if (d.type === 'shader-applying') {
+      // The stage already found the target. Leave it time to compile the material.
+      if (asked.current?.drop && d.requestId === asked.current.requestId) window.clearTimeout(dropTimer.current);
     } else if (d.type === 'shader-applied') applied(d);
     else if (d.type === 'ready') {
       setStats(null);
@@ -329,6 +334,7 @@ export function useShaderStudio(host: StudioHost) {
     send({ type: 'set-paused', paused: false, inspect: false });
   }
   type Asked = {
+    requestId: number;
     key: string | null;
     before: Stats | null;
     held?: true;
@@ -344,9 +350,16 @@ export function useShaderStudio(host: StudioHost) {
     values?: Record<string, Value>,
     textures?: Record<string, string>
   ) {
-    asked.current = { key, before: statsNow.current, pictures: !!textures && Object.keys(textures).length > 0 };
+    const requestId = ++applySequence;
+    asked.current = {
+      requestId,
+      key,
+      before: statsNow.current,
+      pictures: !!textures && Object.keys(textures).length > 0
+    };
     send({
       type: 'shader-apply',
+      requestId,
       path: key,
       object: target.id,
       ...(values ? { values } : {}),
@@ -356,11 +369,12 @@ export function useShaderStudio(host: StudioHost) {
   }
   /** Puts a shader on what stands at a point of the stage. A stage that cannot tell lets the creator click it. */
   function drop(key: string, at: { x: number; y: number }, values?: Record<string, Value>) {
-    asked.current = { key, before: statsNow.current, drop: { key, values } };
-    send({ type: 'shader-apply', path: key, at, ...(values ? { values } : {}) });
+    const requestId = ++applySequence;
+    asked.current = { requestId, key, before: statsNow.current, drop: { key, values } };
+    send({ type: 'shader-apply', requestId, path: key, at, ...(values ? { values } : {}) });
     window.clearTimeout(dropTimer.current);
     dropTimer.current = window.setTimeout(() => {
-      if (asked.current?.drop) chooseFor(key, values);
+      if (asked.current?.requestId === requestId) chooseFor(key, values);
     }, 1200);
   }
   function chooseFor(key: string, values?: Record<string, Value>) {
@@ -370,6 +384,7 @@ export function useShaderStudio(host: StudioHost) {
     beginPick();
   }
   function applied(d: {
+    requestId?: number;
     path: string | null;
     object?: string;
     label?: string;
@@ -380,7 +395,8 @@ export function useShaderStudio(host: StudioHost) {
     problems?: Problem[];
   }) {
     const request = asked.current;
-    if (!request) return;
+    // Older project stages reply with just the path.
+    if (!request || d.path !== request.key || (d.requestId !== undefined && d.requestId !== request.requestId)) return;
     window.clearTimeout(dropTimer.current);
     asked.current = undefined;
     if (!d.ok) {
@@ -517,7 +533,9 @@ export function useShaderStudio(host: StudioHost) {
       if (!holding.current) objectTimer.current = window.setTimeout(commit, 450);
       return send({ type: 'shader-params', path: selected, object: entity.id, values });
     }
+    const requestId = ++applySequence;
     asked.current = {
+      requestId,
       key: selected,
       before: null,
       held: true,
@@ -525,6 +543,7 @@ export function useShaderStudio(host: StudioHost) {
     };
     send({
       type: 'shader-apply',
+      requestId,
       path: selected,
       object: entity.id,
       values: next,

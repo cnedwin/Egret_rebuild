@@ -286,6 +286,58 @@ test('the stage swaps a source while the game runs, keeps the old picture on a m
   assert.deepEqual([...new Set(posted.map(one => one.type))], ['shader-state']);
 });
 
+test('a slow shader cannot overwrite a later choice on the same object or block other objects', async t => {
+  const before = globalThis.__WING_SHADERS__;
+  t.after(() => {
+    if (before === undefined) delete globalThis.__WING_SHADERS__;
+    else globalThis.__WING_SHADERS__ = before;
+  });
+  const { installWingShaders } = await import('../public/runtime/wing-shaders.mjs');
+  const events = [];
+  const slow = Promise.withResolvers();
+  const studio = installWingShaders({
+    projectId: 'lights',
+    post: (type, body) => events.push({ type, ...body }),
+    controller: () => ({
+      pickEntity: () => ({ id: 'lamp' }),
+      async setEntityShader(object, path) {
+        if (path === 'slow') await slow.promise;
+        if (path === 'broken') throw Error('shader failed');
+        return { layout: { object, path } };
+      }
+    })
+  });
+  const drop = (path, requestId) => studio.handle({ type: 'shader-apply', at: { x: 3, y: 2 }, path, requestId });
+  const first = drop('slow', 1);
+  const broken = drop('broken', 2);
+  const latest = drop('glow', 3);
+  await studio.handle({ type: 'shader-apply', object: 'moon', path: 'light', requestId: 4 });
+  const select = type => events.filter(event => event.type === type);
+  assert.deepEqual(
+    select('shader-applying').map(event => event.requestId),
+    [1, 2, 3]
+  );
+  assert.deepEqual(
+    select('layout-updated').map(event => event.layout.path),
+    ['light']
+  );
+  slow.resolve();
+  await Promise.all([first, broken, latest]);
+  assert.deepEqual(
+    select('shader-applied').map(event => [event.requestId, event.ok]),
+    [
+      [4, true],
+      [1, true],
+      [2, false],
+      [3, true]
+    ]
+  );
+  assert.deepEqual(
+    select('layout-updated').map(event => event.layout.path),
+    ['light', 'slow', 'glow']
+  );
+});
+
 test('a declaration the engine refuses does not stop the game on the stage, and does not leave Wing', async t => {
   const { dir, put } = sample(t);
   const wrong = `import { createShader2D } from '@egret/2d';
