@@ -8419,8 +8419,11 @@ export async function wingPlay(options) {
   }
   // The game's words are in Wing's font unless it names its own, which Wing's own screens then take as well.
   playOptions.fontFamily = ctrl.fontFamily(options.fontFamily);
-  ctrl.runtime.designWidth = options.width || 960;
-  ctrl.runtime.designHeight = options.height || 540;
+  // The engine wants both named.
+  playOptions.width ??= 960;
+  playOptions.height ??= 540;
+  ctrl.runtime.designWidth = playOptions.width;
+  ctrl.runtime.designHeight = playOptions.height;
   // The end of every frame, Wing's before the game's own.
   playOptions.afterFrame = frameEnd(ctrl, options.afterFrame);
 
@@ -8572,8 +8575,11 @@ export async function wingPlay3d(options) {
   }
   // The game's words are in Wing's font unless it names its own, which Wing's own screens then take as well.
   playOptions.fontFamily = ctrl.fontFamily(options.fontFamily);
-  ctrl.runtime.designWidth = options.width || 960;
-  ctrl.runtime.designHeight = options.height || 540;
+  // The engine wants both named.
+  playOptions.width ??= 960;
+  playOptions.height ??= 540;
+  ctrl.runtime.designWidth = playOptions.width;
+  ctrl.runtime.designHeight = playOptions.height;
   // The end of every frame, Wing's before the game's own.
   playOptions.afterFrame = frameEnd(ctrl, options.afterFrame);
   ctrl.runtime.project3D = egret3d.projectToViewport3D;

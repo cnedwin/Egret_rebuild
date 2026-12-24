@@ -339,3 +339,27 @@ test('nested Spine discovery, playable HTML Spine JSON inlining, WeApp offClose/
   assert.ok(adapterJs.includes('HTMLCanvasElement.prototype.toBlob'));
   assert.ok(!adapterJs.includes('host.__WING_NATIVE_CANVASES__ && composite.fillRect'));
 });
+
+test('a game that names no size has a stage of 960 by 540, as its types say', () => {
+  const sdk = new URL('../public/runtime/wing-sdk.mjs', import.meta.url).href,
+    launch = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `const sizes = [];
+globalThis.__WING_STANDALONE_EGRET__ = true;
+globalThis.Egret = { play: async ({ width, height }) => { sizes.push([width, height]); throw new Error('enough'); } };
+const { wingPlay } = await import(${JSON.stringify(sdk)});
+for (const options of [{}, { width: 320, height: 400 }]) await wingPlay(options).catch(() => {});
+console.log(JSON.stringify(sizes));
+process.exit(0);`
+      ],
+      { encoding: 'utf8', timeout: 15000 }
+    );
+  assert.equal(launch.status, 0, launch.stderr);
+  assert.deepEqual(JSON.parse(launch.stdout), [
+    [960, 540],
+    [320, 400]
+  ]);
+});

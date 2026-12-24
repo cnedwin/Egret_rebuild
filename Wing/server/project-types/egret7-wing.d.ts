@@ -553,7 +553,9 @@ export interface WingPlay3dOptions extends Omit<Play3DOptions, 'width' | 'height
   readonly pauseButton?: boolean | { readonly x?: number; readonly y?: number };
   /** For `wingPlay`. It has no effect here: in a mini-game a 3D game stands clear of the platform's own button. */
   readonly wholeWindow?: boolean;
+  /** 960 unless given. */
   readonly width?: number;
+  /** 540 unless given. */
   readonly height?: number;
   readonly setup?: (game: Play3DGame, wing: WingContext<Play3DGame>) => void | Promise<void>;
   readonly update?: (seconds: number, game: Play3DGame, wing: WingContext<Play3DGame>) => void;
