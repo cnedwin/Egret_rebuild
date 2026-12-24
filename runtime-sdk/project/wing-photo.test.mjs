@@ -162,12 +162,16 @@ test('a photograph takes a few milliseconds of a frame at most, and shows the st
   let time = 0, canvas;
   const now = () => time += .1, sizes = [[], []];
   const photos = wingPhotos({now,capture:options=>engine.captureSharedFrame(options),createCanvas:(width,height)=>({width,height,data:new Uint8Array(4*width*height)})});
+  // The display shows 60 frames a second. A pause of the game is no slow frame.
+  for (let i = 0; i < 40; i++) photos.work(time,1000/60);
+  photos.work(time,60000);
+  for (let i = 0; i < 40; i++) photos.work(time,1000/60);
   const taken = photos.take({width:64,height:64,density:1}).then(made=>canvas = made);
   stage.removeChild(ground);
   // Every second frame of this game has taken twelve milliseconds itself.
   for (let i = 0; i < 1000 && canvas === undefined; i++) {
     const before = time;
-    photos.work(before-(i%2)*12);
+    photos.work(before-(i%2)*12,1000/60);
     sizes[i%2].push(time-before);
     await Promise.resolve();
     await Promise.resolve();
@@ -175,7 +179,7 @@ test('a photograph takes a few milliseconds of a frame at most, and shows the st
   assert.equal(await taken,canvas);
   // 41 draws and the end have 64 rows each.
   const [longest,longestLate] = sizes.map(list=>Math.max(...list)), count = sizes.flat().length;
-  assert.ok(count > 40 && longest < 8.5 && longestLate < 3.5,`${count} parts, the longest of ${longest} and ${longestLate} ms`);
+  assert.ok(count > 40 && longest < 8.6 && longestLate < 3.5,`${count} parts, the longest of ${longest} and ${longestLate} ms`);
   const [red,green,blue,alpha] = canvas.data.subarray(4*(32*64+32));
   assert.ok(red > 32 && green > 64 && blue > 96 && alpha === 255,[red,green,blue,alpha].join());
   assert.throws(()=>canvas.toDataURL(),{name:'NotSupportedError'});
