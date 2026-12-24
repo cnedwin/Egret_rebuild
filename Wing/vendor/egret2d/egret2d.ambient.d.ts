@@ -1403,6 +1403,11 @@ export interface SharedShaderTexture2D {
 export interface SharedShader2D {
     /** The same for the same source, declarations and way of drawing. */
     readonly id: string;
+    /**
+     * The id of the program this one is to take the place of, while a page runs. A Host asked to prepare it compiles it
+     * for every kind of draw it has the other for, so that nothing is drawn without a shader between the two.
+     */
+    readonly replaces?: string | undefined;
     readonly name: string;
     /** `direct`: the function colours the pixels of a draw. `offscreen`: it filters the finished picture of a group. */
     readonly drawing: 'direct' | 'offscreen';
@@ -1550,6 +1555,8 @@ export interface SharedRenderFrame2D {
     readonly shaders?: readonly SharedShader2D[];
     readonly shaderUses?: readonly SharedShaderUse2D[];
     readonly shaderRows?: Float32Array<ArrayBuffer>;
+    /** The source of a custom shader was still being read, so what has it is in this frame without it. */
+    readonly shadersReading?: true;
     /** Seconds of the engine clock, present when a program of the frame reads the time. */
     readonly time?: number;
 }
@@ -2291,6 +2298,8 @@ export interface ShaderPort2D {
      * disposed: the object is then drawn as if it had none. `upright` matters for an Egret 5 source alone.
      */
     program(drawing: 'direct' | 'offscreen', upright: boolean): SharedShader2D | undefined;
+    /** Whether there is no program because its source is still being read: there may be one in a later frame. */
+    readonly reading: boolean;
     /** Whether a filter of its own may colour one picture directly with the same result as on the picture of a group. */
     readonly simple: boolean;
     /** Writes `rowVectors` vectors with the values of the owner. */
@@ -2528,6 +2537,7 @@ export interface CapturedSharedContent2D {
     readonly shaders?: readonly SharedShader2D[];
     readonly shaderUses?: readonly SharedShaderUse2D[];
     readonly shaderRows?: Float32Array<ArrayBuffer>;
+    readonly shadersReading?: true;
 }
 /**
  * Iterative capture. All mutable owners stay inside this invocation, except what each node keeps of its own
@@ -6139,6 +6149,7 @@ export interface BrowserGameFrameUsage {
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
+ * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures,
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
  * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
  * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
@@ -6159,13 +6170,13 @@ export interface BrowserGameFrameUsage {
  * starts. What that function throws is the tool's, and is not told.
  */
 export interface BrowserGameWarning {
-    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED' | 'TEXTURE_MEMORY_SHORT' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK' | 'SHADER2D_COMPILE_FAILED';
+    readonly code: 'FRAME_IMAGES_NEAR_LIMIT' | 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_SHADER_BUDGET' | 'FRAME_BUDGET_EXCEEDED' | 'TEXTURE_MEMORY_SHORT' | 'LABEL_NOT_DRAWN' | 'LABEL_CACHE_NEAR_LIMIT' | 'PLAY_MADE_EVERY_FRAME' | 'BACKEND_FALLBACK' | 'SHADER2D_COMPILE_FAILED';
     readonly message: string;
     readonly usage?: BrowserGameFrameUsage;
     readonly cause?: unknown;
 }
 /** What a frame that was not drawn held too much of. */
-export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED';
+export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_SHADER_BUDGET' | 'FRAME_BUDGET_EXCEEDED';
 /**
  * What a frame that failed held too much of, or undefined when it failed for another reason. Such a frame is refused
  * before anything of it is drawn: as the stage is captured, or as the Host cuts its shapes and makes room for it. One
@@ -12585,6 +12596,7 @@ export interface ShaderShape2D {
 export class Program implements SharedShader2D {
     #private;
     readonly drawing: 'direct' | 'offscreen';
+    readonly replaces?: string | undefined;
     readonly id: string;
     readonly name: string;
     readonly alpha: 'straight' | 'premultiplied';
@@ -12599,7 +12611,7 @@ export class Program implements SharedShader2D {
     readonly textures: readonly SharedShaderTexture2D[];
     failed: boolean;
     readonly content: Content;
-    constructor(source: ShaderSource, content: Content, drawing: 'direct' | 'offscreen');
+    constructor(source: ShaderSource, content: Content, drawing: 'direct' | 'offscreen', replaces?: string | undefined);
     text(target: SharedShaderTarget2D, part?: 'fragment' | 'vertex'): SharedShaderText2D | undefined;
     prepare(target: SharedShaderTarget2D): Promise<void>;
     compiled(host: object): void;
@@ -13044,14 +13056,14 @@ export interface ShaderMaterial2D extends ObjectMaterial2D {
 export interface ShaderFilter2D extends ShaderMaterial2D, ObjectFilter2D {
 }
 /** The part of a port that is the same for materials, filters and Egret 5 filters. */
-export function portOf(source: ShaderSource, kind: 'material' | 'filter'): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'seen' | 'simple' | 'writeValue'>;
+export function portOf(source: ShaderSource, kind: 'material' | 'filter'): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'reading' | 'seen' | 'simple' | 'writeValue'>;
 /** Lets `prepareShaders2D` find the programs of a material or a filter. */
 export function registerSource(owner: object, source: ShaderSource, drawings: () => readonly SharedShader2D[]): void;
 /** A shader with values and pictures for `DisplayObject.material`. It ends with the scope. */
 export function createShaderMaterial2D(scope: Scope, options: ShaderMaterialOptions2D): ShaderMaterial2D;
 /** A shader with values and pictures for `DisplayObject.filters`. It ends with the scope. */
 export function createShaderFilter2D(scope: Scope, options: ShaderFilterOptions2D): ShaderFilter2D;
-/** A Host, or a game that has one. */
+/** A Host, a game of `createBrowserGame`, or a game of `play`. */
 export type ShaderHost2D = object;
 /**
  * Has a Host compile the shaders of materials and filters before they are shown, as while a game loads. It settles
