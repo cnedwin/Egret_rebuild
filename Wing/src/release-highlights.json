@@ -7,16 +7,16 @@
         "en": "Import an Egret 5 game from the More menu as an Egret 7 project, have your agent rewrite it and compare the two screen by screen."
       },
       {
+        "zh": "受击闪白、流光、溶解、水波、描边，说一句或点一下就能加上。改着色器时游戏不用重开，写错也保留原来的画面。",
+        "en": "Add a hit flash, shine, dissolve, water or outline by asking or with a click. Shaders change while the game runs, and a mistake keeps the picture."
+      },
+      {
         "zh": "用自己的图片做菜单、列表和弹窗，在舞台上直接移动、改字、改色，也能打进手机应用和 PC 包。",
         "en": "Make menus, lists and pop-ups from your own pictures and edit them on the stage. They also work in mobile apps and PC packages."
       },
       {
-        "zh": "微信和抖音小游戏可以显示好友排行。手机应用可以震动、感应方向、读取定位，并连接自己的服务器。",
-        "en": "Show friend rankings in WeChat and Douyin mini-games. Mobile apps can vibrate, sense tilt, read the location and reach your servers."
-      },
-      {
-        "zh": "点选、拖动和自动试玩都落在看到的部件上。加上 wholeWindow: true，二维游戏就能铺满小游戏窗口。",
-        "en": "Selections, drags and playtests land on the part you see. With wholeWindow: true a 2D game fills the window of a mini-game."
+        "zh": "小游戏可以显示好友排行，加上 wholeWindow: true 还能铺满窗口。手机应用可以震动、感应方向和读取定位。",
+        "en": "Mini-games can show friend rankings and fill the window with wholeWindow: true. Mobile apps can vibrate, sense tilt and read the location."
       },
       {
         "zh": "12 款模板换上新光影和新界面，铺满手机屏幕，使用引擎 7.5.0。手机导出用 RSDK 1.3.0，PC 版用桌面宿主 0.2.0。",

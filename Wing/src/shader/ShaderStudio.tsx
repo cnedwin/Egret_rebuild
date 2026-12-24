@@ -267,7 +267,13 @@ export function ShaderStudio(props: Props) {
             type="button"
             className="btn-primary"
             data-testid="shader-put-on"
-            disabled={!entity || busy || !studio.supported || hasErrors(item.problems) || !list?.some(one => one.key === selected)}
+            disabled={
+              !entity ||
+              busy ||
+              !studio.supported ||
+              hasErrors(item.problems) ||
+              !list?.some(one => one.key === selected)
+            }
             onClick={putOn}
           >
             {t('put')}
