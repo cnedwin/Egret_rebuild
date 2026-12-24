@@ -38,7 +38,7 @@ loop.start();
 | 设备绘制得比显示器刷新慢 | Host 持有两帧未完成的画面，拒绝第三帧；Engine 抛出 `FRAME_RENDER_FAILED`，其 cause 是 `WEBGL2_BACKPRESSURE` 或 `WEBGPU_BACKPRESSURE` | 跳过这一帧并计数。游戏仍然走了这一步 |
 | 循环停止后重新开始 | 停止期间的时间作为一步到来 | 重新开始后的第一步为 0 |
 
-为了跳帧，循环读取 `host.getStatus().pendingFrames`，所以要把创建 Engine 时用的 Host 交给它。如果 Host 创建时用了别的 `maxPendingFrames`，也要把同样的数字交给循环。不给 Host 时，循环仍会把因背压被拒绝的帧算作跳过，但此时 Engine 已经把这次拒绝作为诊断上报了。
+为了跳帧，循环读取 `host.getStatus().pendingFrames`，所以要把创建 Engine 时用的 Host 交给它。如果 Host 创建时用了别的 `maxPendingFrames`，也要把同样的数字交给循环。即便如此仍因背压被拒绝的帧，以及因设备内存不足（cause 以 `_OUT_OF_MEMORY` 结尾）被拒绝的帧，无论给没给 Host，都算作跳过并计数；此时 Engine 已经把这次拒绝作为诊断上报了。其他原因的拒绝会让循环停住。
 
 ## 出错时
 

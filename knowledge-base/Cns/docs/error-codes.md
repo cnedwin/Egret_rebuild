@@ -34,7 +34,7 @@
 | `DISPLAY_VALUE_INVALID` | 交给显示对象的值无效：位置、缩放、旋转和 alpha 是有限数字（alpha 会被限制在 0 到 1 之间），visible 是布尔值。 |
 | `FRAME_TRANSFORM_INVALID` | 某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。 |
 | `FRAME_BUDGET_EXCEEDED` | 舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。藏起来的内容也计入：不显示的页要从舞台上取下来。 |
-| `FRAME_IMAGE_BUDGET` | 这一帧使用的图片超出上限：64 页、4,096 个区域或 64 MiB 的不同像素。请把图片合并到更少的图集中。 |
+| `FRAME_IMAGE_BUDGET` | 这一帧取图的图片超出上限：4,096 个不同的区域，或 1 GiB 的不同像素。请把小图合并到图集中，并把不在屏幕上的内容从舞台取下来。 |
 | `FRAME_EFFECT_BUDGET` | 这一帧的效果组超出上限：最多 32 个带渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。 |
 | `GRAPHICS_FILL_REQUIRED` | 形状需要填充或线条。请在绘制前调用 beginFill 或 lineStyle。 |
 | `GRAPHICS_VALUE_INVALID` | 交给 graphics 的值无效：坐标是有限数字，尺寸不能为负，颜色在 0 到 0xffffff 之间，alpha 是有限数字（会被限制在 0 到 1 之间）。 |
@@ -502,8 +502,8 @@
 | `FRAME_BUDGET_EXCEEDED` | 舞台上的内容超出了一帧的上限：65,536 个节点或命令、256 种材质、4,096 个不同的几何体或 65,536 个网格三角形。半径 40 的圆是 32 个三角形。藏起来的内容也计入：不显示的页要从舞台上取下来。 |
 | `FRAME_EFFECT_BUDGET` | 这一帧的效果组超出上限：最多 32 个带渲染效果的节点（遮罩、模糊、颜色矩阵、发光或描边），最多嵌套 4 层。请隐藏屏幕外的节点；几个节点的效果相同时，放进同一个容器，只给容器设置效果。 |
 | `FRAME_ID_EXHAUSTED` | 帧的 `id` 计数器用尽了。请新建一个。 |
-| `FRAME_IMAGES_NEAR_LIMIT` | 这是浏览器游戏的告警，不是错误：一帧用到的图片已达上限的五分之四（64 页、4,096 个区域、64 MiB）。createAtlasLabel 的标签共用纹理页。 |
-| `FRAME_IMAGE_BUDGET` | 这一帧使用的图片超出上限：64 页、4,096 个区域或 64 MiB 的不同像素。请把图片合并到更少的图集中。 |
+| `FRAME_IMAGES_NEAR_LIMIT` | 这是浏览器游戏的告警，不是错误：一帧用到的图片已达上限的五分之四（4,096 个区域、1 GiB）。createAtlasLabel 的标签共用纹理页。 |
+| `FRAME_IMAGE_BUDGET` | 这一帧取图的图片超出上限：4,096 个不同的区域，或 1 GiB 的不同像素。请把小图合并到图集中，并把不在屏幕上的内容从舞台取下来。 |
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | 帧不支持 `profile metadata`。 |
 | `FRAME_REENTRANT` | 在捕获一帧的过程中又请求了一帧。请在帧循环中绘制，不要在捕获的回调里绘制。 |
 | `FRAME_RENDER_FAILED` | Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。 |
@@ -1401,7 +1401,7 @@
 | `WEBGL2_GEOMETRY_RANGE` | `geometry` 超出了WebGL2 Host的范围。 |
 | `WEBGL2_NOT_STARTED` | Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。 |
 | `WEBGL2_OPTIONS_INVALID` | 交给WebGL2 Host的选项无效：缺少某一项、类型不对或超出范围。 |
-| `WEBGL2_OUT_OF_MEMORY` | 图形设备内存不足。请减少纹理数量或尺寸。 |
+| `WEBGL2_OUT_OF_MEMORY` | 图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。 |
 | `WEBGL2_PRECISION_UNSUPPORTED` | WebGL2 Host不支持 `precision`。 |
 | `WEBGL2_REENTRANT` | 在WebGL2 Host自己的回调里又调用了它。 |
 | `WEBGL2_RENDER_FAILED` | WebGL2 Host的 `render` 失败了。原因在 cause 中。 |
@@ -1471,7 +1471,7 @@
 | `WEBGPU_INTERNAL` | WebGPU 报告了内部错误。原因在 cause 中。 |
 | `WEBGPU_NOT_STARTED` | Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。 |
 | `WEBGPU_OPTIONS_INVALID` | 交给WebGPU Host的选项无效：缺少某一项、类型不对或超出范围。 |
-| `WEBGPU_OUT_OF_MEMORY` | 图形设备内存不足。请减少纹理数量或尺寸。 |
+| `WEBGPU_OUT_OF_MEMORY` | 图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。 |
 | `WEBGPU_PRECISION_UNSUPPORTED` | WebGPU Host不支持 `precision`。 |
 | `WEBGPU_QUEUE_FAILED` | WebGPU Host的 `queue` 失败了。原因在 cause 中。 |
 | `WEBGPU_REENTRANT` | 在WebGPU Host自己的回调里又调用了它。 |

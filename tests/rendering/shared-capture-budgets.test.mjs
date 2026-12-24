@@ -158,40 +158,49 @@ test('CAPTURE B05 hidden unique geometry payload accepts exactly 16 MiB and reje
   });
 });
 
-test('CAPTURE B06 source identity admits 64 equal-byte images plus true source reuse and refuses 65', async () => {
+// Naming an image costs a frame nothing but a row of the region table: what is new to a device only its Host knows.
+test('CAPTURE B06 source identity admits as many equal-byte images as regions plus true source reuse and refuses one more', async () => {
   await scene(async f => {
     const items = [];
-    for (let index = 0; index < 64; index++) {
-      const item = await f.resource(); items.push(item);
+    for (let index = 0; index < 4096; index++) {
+      const item = await f.resource();
+      items.push(item);
       f.add(new egret.Bitmap(item.lease));
     }
-    const reused = await f.resource(items[0].source); f.add(new egret.Bitmap(reused.lease));
+    const reused = await f.resource(items[0].source);
+    f.add(new egret.Bitmap(reused.lease));
     const inspect = frame => {
-      assert.equal(frame.commands.length, 65); assert.equal(frame.pages.length, 64);
-      assert.equal(frame.regions.length, 64);
-      for (let index = 0; index < 64; index++) assert.equal(frame.pages[index].source, items[index].source);
+      assert.equal(frame.commands.length, 4097);
+      assert.equal(frame.pages.length, 4096);
+      assert.equal(frame.regions.length, 4096);
+      assert.ok(frame.pages.every((page, index) => page.source === items[index].source));
     };
     const before = baseline(f, inspect);
-    const extraItem = await f.resource(), extra = f.add(new egret.Bitmap(extraItem.lease));
+    const extraItem = await f.resource(),
+      extra = f.add(new egret.Bitmap(extraItem.lease));
     refusedThenRestored(f, before, 'FRAME_IMAGE_BUDGET', () => extra.dispose(), inspect);
   });
 });
 
-test('CAPTURE B07 source payload admits exactly 64 MiB with source reuse and rejects one more pixel', async () => {
+test('CAPTURE B07 source payload admits exactly 1 GiB with source reuse and rejects one more pixel', async () => {
   await scene(async f => {
     const items = [];
-    for (let index = 0; index < 16; index++) {
-      const item = await f.resource(image(1024, 1024)); items.push(item);
-      assert.equal(item.source.byteLength, 4194304);
+    for (let index = 0; index < 64; index++) {
+      const item = await f.resource(image(2048, 2048));
+      items.push(item);
+      assert.equal(item.source.byteLength, 16777216);
       f.add(new egret.Bitmap(item.lease));
     }
-    const reused = await f.resource(items[0].source); f.add(new egret.Bitmap(reused.lease));
-    const inspect = frame => { assert.equal(frame.pages.length, 16); assert.equal(frame.commands.length, 17); };
+    const reused = await f.resource(items[0].source);
+    f.add(new egret.Bitmap(reused.lease));
+    const inspect = frame => {
+      assert.equal(frame.pages.length, 64);
+      assert.equal(frame.commands.length, 65);
+    };
     const before = baseline(f, inspect);
-    const extraItem = await f.resource(image()), extra = f.add(new egret.Bitmap(extraItem.lease));
+    const extraItem = await f.resource(image()),
+      extra = f.add(new egret.Bitmap(extraItem.lease));
     refusedThenRestored(f, before, 'FRAME_IMAGE_BUDGET', () => extra.dispose(), inspect);
-    // Both source and canonical projection currently debit 4WH. This public
-    // boundary does not claim to selectively trip each of those equal ledgers.
   });
 });
 
@@ -278,23 +287,23 @@ test('CAPTURE B12 fully clipped bitmap pages are uncharged and partially visible
     parent.x = 4;
     parent.clipRect = { x: 0, y: 0, width: 10, height: 10 };
     const bitmaps = [];
-    for (let index = 0; index < 65; index++) {
+    for (let index = 0; index < 4097; index++) {
       const bitmap = f.add(new egret.Bitmap((await f.resource()).lease), parent);
       bitmap.x = 20;
       bitmaps.push(bitmap);
     }
     const hidden = f.capture();
     assert.deepEqual([hidden.pages.length, hidden.regions.length], [0, 0]);
-    assert.equal(hidden.commands.filter(command => command.reason === 'empty').length, 65);
+    assert.equal(hidden.commands.filter(command => command.reason === 'empty').length, 4097);
 
     bitmaps[0].x = 9.5;
     const partial = f.capture();
     assert.deepEqual([partial.pages.length, partial.regions.length], [1, 1]);
     assert.equal(partial.commands.filter(command => command.kind === 'image').length, 1);
 
-    for (const bitmap of bitmaps.slice(1, 64)) bitmap.x = 1;
-    assert.equal(f.capture().pages.length, 64);
-    bitmaps[64].x = 1;
+    for (const bitmap of bitmaps.slice(1, 4096)) bitmap.x = 1;
+    assert.equal(f.capture().pages.length, 4096);
+    bitmaps[4096].x = 1;
     assert.throws(() => f.capture(), hasCode('FRAME_IMAGE_BUDGET'));
   });
 });

@@ -56,8 +56,8 @@ globalThis.__labels = {
     };
   },
   /**
-   * `count` pictures of their own on the screen, each a texture of 8 × 8 pixels: more than a frame may hold when
-   * `count` is above 64, added eight a frame. Then all but `keep` are removed.
+   * `count` pictures of their own on the screen, each a texture of 8 × 8 pixels: more than a frame could
+   * hold through 7.4.0 when `count` is above 64, added eight a frame. Then all but `keep` are removed.
    */
   async images(count, keep) {
     const shown = [];

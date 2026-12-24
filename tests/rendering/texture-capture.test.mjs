@@ -113,7 +113,7 @@ test('earlier painter geometry errors win over later lease errors and budgets',a
   const e=await makeEngine(),rect=new egret.Sprite();rect.scaleX=Number.MAX_VALUE;rect.graphics.beginFill(1).drawRect(0,0,2,1);e.stage.addChild(rect);
   const {lease,bitmap}=await add(e);lease.release();code(()=>captureDrawn(e, options),'FRAME_TRANSFORM_INVALID');
   rect.visible=false;code(()=>captureDrawn(e, options),'ASSET_LEASE_RELEASED');bitmap.visible=false;
-  for(let i=0;i<65;i++)await add(e,image(1,1));code(()=>captureDrawn(e, options),'FRAME_IMAGE_BUDGET');await e.dispose();
+  for(let i=0;i<4097;i++)await add(e,image(1,1));code(()=>captureDrawn(e, options),'FRAME_IMAGE_BUDGET');await e.dispose();
 });
 
 test('single shared traversal reads each actual private visible record once',async()=>{

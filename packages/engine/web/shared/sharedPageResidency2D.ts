@@ -1,0 +1,769 @@
+// SPDX-License-Identifier: Apache-2.0
+// Which page textures a shared Host holds, for how long, and what each is charged. Metadata only: nothing here makes
+// a native call, runs a callback of an application or keeps a source image alive. A Host makes, writes and deletes
+// the textures and says what became of them; both shared Hosts follow the rules below, so they keep the same pages.
+//
+// A frame is never refused here. The budget is what the pages not in use may fill beside those in use: a page of the
+// frame being planned, or of one that has not finished, is never let go, however much that is.
+
+/** How the bytes of a source are held: as the premultiplied page every draw samples, or as they are given. */
+export type SharedPageEncoding2D = 'page' | 'data';
+/**
+ * A page is planned as `converting`, `uploading` once its texture exists, `submitted` once a frame that wrote it is
+ * submitted, when other frames may draw it, and `ready` once that frame has finished. `evicted` pages are no longer
+ * found and wait for the last frame that draws them. A `failed` page never had a texture.
+ */
+export type SharedPageState2D = 'converting' | 'uploading' | 'submitted' | 'ready' | 'evicted' | 'failed';
+/** How much of a page a device had room for: all of it, half its width and height, or nothing. */
+export type SharedPageGrade2D = 'whole' | 'half' | 'none';
+
+/** One page a frame draws from. `halfBytes` is what it costs at half its size, 0 for one that has no half. */
+export interface SharedPageNeed2D {
+  readonly index: number;
+  readonly source: object;
+  readonly encoding: SharedPageEncoding2D;
+  /** Levels the texture has to hold: 1, or the page and each smaller copy of it. */
+  readonly levels: number;
+  readonly bytes: number;
+  readonly halfBytes: number;
+}
+/** One texture of a page. Its Host reads it and writes `resource`; everything else is written here alone. */
+export interface SharedPageEntry2D<R extends object> {
+  readonly encoding: SharedPageEncoding2D;
+  readonly levels: number;
+  readonly grade: 'whole' | 'half';
+  /** What the texture is charged, with its smaller copies: bytes of texels or of compressed blocks. */
+  readonly bytes: number;
+  readonly state: SharedPageState2D;
+  /** Frames that draw it and have not finished. */
+  readonly pins: number;
+  resource: R | undefined;
+}
+interface Entry<R extends object> extends SharedPageEntry2D<R> {
+  grade: 'whole' | 'half';
+  bytes: number;
+  state: SharedPageState2D;
+  pins: number;
+  readonly slot: Slot<R>;
+  readonly need: Pick<SharedPageNeed2D, 'bytes' | 'halfBytes'>;
+  /** The generation it was made in: a page of an earlier one is gone with it. */
+  readonly epoch: object;
+  /** Whether the entry counts among the ready ones. */
+  listed: boolean;
+  allocated: boolean;
+  previous: Entry<R> | undefined;
+  next: Entry<R> | undefined;
+}
+/** What is known of one source in one encoding. It outlives its textures and does not hold the source. */
+interface Slot<R extends object> {
+  held: Entry<R> | undefined;
+  /** The most of it the device had room for when it was last made. */
+  grade: SharedPageGrade2D;
+  /** The frame it was let go in to keep to the budget. */
+  evictedIn: number;
+}
+/** What a frame takes from the residence and what it has to upload, by the index of the page in the frame. */
+export interface SharedPagePlan2D<R extends object> {
+  readonly hits: ReadonlyMap<number, SharedPageEntry2D<R>>;
+  /** Pages to make for this frame, `whole` or `half` as their grade says. */
+  readonly made: ReadonlyMap<number, SharedPageEntry2D<R>>;
+  /** Pages the device has no room for at all: their draws are left out. */
+  readonly missing: ReadonlySet<number>;
+  /**
+   * A page to make beside those the frame draws from, for a Host that learns only after a frame whether the device
+   * had room: the page the device refused before, whole again. The frame draws what stood for it until now.
+   */
+  readonly trial: { readonly index: number; readonly entry: SharedPageEntry2D<R> } | undefined;
+  /** Pages not in use that make room. */
+  readonly victims: readonly SharedPageEntry2D<R>[];
+}
+interface Plan<R extends object> extends SharedPagePlan2D<R> {
+  readonly hits: Map<number, Entry<R>>;
+  readonly made: Map<number, Entry<R>>;
+  readonly missing: Set<number>;
+  readonly victims: Entry<R>[];
+  trial: { readonly index: number; readonly entry: Entry<R> } | undefined;
+  readonly epoch: object;
+  /** Pages held at half size while a whole one is tried in their place. */
+  readonly standins: Map<number, Entry<R>>;
+  readonly revision: number;
+  readonly bytes: number;
+  readonly working: number;
+  retried: Slot<R> | undefined;
+  reserved: number;
+  /** The frame that took the plan. */
+  frame: number;
+  state: 'planned' | 'begun' | 'finished';
+}
+export interface SharedPageResidencyOptions2D<R extends object> {
+  /** A limit the developer gave: the ready pages never pass it. Without one the budget is automatic. */
+  readonly readyBytes?: number | undefined;
+  /** What the automatic budget starts at. */
+  readonly budgetBytes?: number | undefined;
+  /** Whether the Host learns only after a frame that the device had no room for a texture of it. */
+  readonly answersLater?: boolean | undefined;
+  /** Told of each entry that is no longer found, before any texture of it is deleted. Metadata work only. */
+  readonly detached?: ((entry: SharedPageEntry2D<R>) => void) | undefined;
+}
+/** Each number answers a question of its own; none stands in for another. */
+export interface SharedPageResidencyStatus2D {
+  /** What pages not in use may fill beside those in use, now; the developer's limit when there is one. */
+  readonly budgetBytes: number;
+  /** What the device was found to hold at most, or undefined while it has refused nothing. */
+  readonly ceilingBytes: number | undefined;
+  /** Pages the last frame drew from. */
+  readonly workingBytes: number;
+  /** The most any of the last 120 frames drew from. */
+  readonly peakWorkingBytes: number;
+  /** Textures that exist, whatever their state. */
+  readonly allocatedBytes: number;
+  /** Textures begun frames have yet to make. */
+  readonly reservedBytes: number;
+  /** Textures no longer found, waiting for the last frame that draws them. */
+  readonly releasingBytes: number;
+  readonly readyBytes: number;
+  readonly readyEntries: number;
+  readonly pinnedReadyBytes: number;
+  readonly pinnedReadyEntries: number;
+  /** Pages found and pages made, over all frames. */
+  readonly hits: number;
+  readonly misses: number;
+  readonly evictions: number;
+  /** Pages uploaded again within 300 frames of being let go. */
+  readonly returns: number;
+  /** Times the device had no room for a page. */
+  readonly refusals: number;
+  /** Pages of the last frame drawn at half size, and those left out. */
+  readonly halved: number;
+  readonly missing: number;
+}
+
+const MiB = 1048576;
+/** The most a developer may give for the pages of one frame, and for those kept ready. */
+export const SHARED_PAGE_LIMITS_2D = Object.freeze({ maxFramePageBytes: 1024 * MiB, maxReadyPageBytes: 4096 * MiB });
+/** What the automatic budget starts at. */
+export const SHARED_PAGE_BUDGET_2D = 128 * MiB;
+/** How far pages that keep coming back may raise it. A scene in use may hold more. */
+const BUDGET_GROWTH_LIMIT = 512 * MiB;
+/** Refusals never lower the ceiling below this. */
+const LEAST_CEILING = 32 * MiB;
+/** Textures kept at most, however small: past it the oldest not in use go. */
+const MOST_ENTRIES = 8192;
+/** Frames the working set is remembered for. */
+const WINDOW = 120;
+/** A page made again within this many frames of being let go has come back too soon. */
+const RETURN_FRAMES = 300;
+/** Pages that come back too soon before the budget grows by a quarter. */
+const RETURNS_TO_GROW = 4;
+/** Frames before a page the device refused is tried whole again; each failure doubles them. */
+const RETRY_FRAMES = 120,
+  LONGEST_RETRY_FRAMES = 7680;
+/** A context that is lost within this many frames while it holds much is taken to have run out of memory. */
+const SHORT_GENERATION_FRAMES = 600,
+  HEAVY_GENERATION_BYTES = 64 * MiB;
+
+/** The largest of the last `WINDOW` numbers. */
+class RecentPeak {
+  private readonly values = new Float64Array(WINDOW);
+  private at = 0;
+  public peak = 0;
+  public push(value: number): void {
+    const leaving = this.values[this.at]!;
+    this.values[this.at] = value;
+    this.at = (this.at + 1) % WINDOW;
+    if (value >= this.peak) this.peak = value;
+    else if (leaving === this.peak) {
+      let peak = 0;
+      for (let i = 0; i < WINDOW; i++) peak = Math.max(peak, this.values[i]!);
+      this.peak = peak;
+    }
+  }
+  public clear(): void {
+    this.values.fill(0);
+    this.peak = 0;
+  }
+}
+
+/** The pages of one Host, over all its context or device generations. */
+export class SharedPageResidency2D<R extends object> {
+  private readonly readyLimit: number | undefined;
+  private readonly answersLater: boolean;
+  private readonly detached: ((entry: SharedPageEntry2D<R>) => void) | undefined;
+  private epoch: object = {};
+  private slots = new WeakMap<object, { page?: Slot<R>; data?: Slot<R> }>();
+  // Ready pages, the one drawn longest ago first.
+  private oldest: Entry<R> | undefined;
+  private newest: Entry<R> | undefined;
+  private budget: number;
+  private ceiling = Infinity;
+  private readonly recent = new RecentPeak();
+  /** Pages another texture of theirs took the place of, which nothing draws: the next frame to finish gives them. */
+  private readonly replaced: Entry<R>[] = [];
+  private revision = 0;
+  private frame = 0;
+  private generationFrame = 0;
+  /** The latest frame when pages were last let go for want of memory, until a later frame is drawn. */
+  private relievedAt: number | undefined;
+  private retryAt = 0;
+  private retryWait = RETRY_FRAMES;
+  private soon = 0;
+  private soonSince = 0;
+  private entries = 0;
+  private allocatedBytes = 0;
+  private reservedBytes = 0;
+  private releasing = 0;
+  private readyBytes = 0;
+  private readyEntries = 0;
+  private pinnedBytes = 0;
+  private pinnedEntries = 0;
+  private working = 0;
+  private hits = 0;
+  private misses = 0;
+  private evictions = 0;
+  private returns = 0;
+  private refusals = 0;
+  private halved = 0;
+  private missing = 0;
+
+  public constructor(options: SharedPageResidencyOptions2D<R> = {}) {
+    this.readyLimit = options.readyBytes;
+    this.budget = options.budgetBytes ?? SHARED_PAGE_BUDGET_2D;
+    this.answersLater = options.answersLater === true;
+    this.detached = options.detached;
+  }
+
+  /** What pages may fill while frames draw from `working` bytes. */
+  private allowance(working: number): number {
+    if (this.readyLimit !== undefined) return this.readyLimit;
+    return Math.min(this.ceiling, Math.max(this.budget, 1.25 * Math.max(this.recent.peak, working)));
+  }
+  private slot(need: SharedPageNeed2D): Slot<R> {
+    let slots = this.slots.get(need.source);
+    if (slots === undefined) this.slots.set(need.source, (slots = {}));
+    return (slots[need.encoding] ??= { held: undefined, grade: 'whole', evictedIn: -Infinity });
+  }
+  private entry(slot: Slot<R>, need: SharedPageNeed2D, grade: 'whole' | 'half'): Entry<R> {
+    return {
+      encoding: need.encoding,
+      levels: need.levels,
+      grade,
+      bytes: grade === 'whole' ? need.bytes : need.halfBytes,
+      state: 'converting',
+      pins: 0,
+      resource: undefined,
+      slot,
+      need: { bytes: need.bytes, halfBytes: need.halfBytes },
+      epoch: this.epoch,
+      listed: false,
+      allocated: false,
+      previous: undefined,
+      next: undefined
+    };
+  }
+  /**
+   * What a frame that draws from these pages finds, makes and lets go. It changes nothing; `begin` does, and only
+   * while nothing else has. With `borrow` false only ready pages are found, not those of a frame that has not finished,
+   * and a Host that is answered later tries no page again.
+   */
+  public plan(needs: readonly SharedPageNeed2D[], borrow = true): SharedPagePlan2D<R> {
+    const hits = new Map<number, Entry<R>>(),
+      made = new Map<number, Entry<R>>(),
+      missing = new Set<number>(),
+      standins = new Map<number, Entry<R>>(),
+      used = new Set<Entry<R>>();
+    let bytes = 0,
+      working = 0,
+      retried: Slot<R> | undefined,
+      trial: Plan<R>['trial'];
+    for (const need of needs) {
+      if (hits.has(need.index) || made.has(need.index) || missing.has(need.index)) continue;
+      const slot = this.slot(need);
+      let held = slot.held;
+      if (held !== undefined && (held.levels < need.levels || (held.state !== 'ready' && !borrow))) held = undefined;
+      let grade = slot.grade;
+      if (grade !== 'whole' && retried === undefined && this.frame >= this.retryAt && (borrow || !this.answersLater)) {
+        retried = slot;
+        if (this.answersLater) {
+          trial = { index: need.index, entry: this.entry(slot, need, 'whole') };
+          bytes += need.bytes;
+        } else {
+          grade = 'whole';
+          if (held !== undefined) {
+            standins.set(need.index, held);
+            used.add(held);
+            held = undefined;
+          }
+        }
+      }
+      if (held !== undefined) {
+        hits.set(need.index, held);
+        used.add(held);
+        working += held.bytes;
+        continue;
+      }
+      if (grade === 'half' && need.halfBytes === 0) grade = 'none';
+      if (grade === 'none') {
+        missing.add(need.index);
+        continue;
+      }
+      const entry = this.entry(slot, need, grade);
+      made.set(need.index, entry);
+      bytes += entry.bytes;
+      working += entry.bytes;
+    }
+    // Only ready pages can go. The developer's limit is kept to exactly; the automatic budget goes a little below
+    // itself, so that a scene that hovers at it does not let one page go in every frame.
+    const allowed = this.allowance(working),
+      victims: Entry<R>[] = [];
+    let held = this.allocatedBytes + this.reservedBytes + bytes,
+      count = this.entries + made.size + (trial ? 1 : 0);
+    if (held > allowed || count > MOST_ENTRIES) {
+      const goal = this.readyLimit === undefined ? Math.floor(0.95 * allowed) : allowed;
+      for (let entry = this.oldest; entry !== undefined; entry = entry.next) {
+        if (held <= goal && count <= MOST_ENTRIES) break;
+        if (entry.pins !== 0 || used.has(entry)) continue;
+        victims.push(entry);
+        held -= entry.bytes;
+        count--;
+      }
+    }
+    const plan: Plan<R> = {
+      hits,
+      made,
+      missing,
+      victims,
+      trial,
+      epoch: this.epoch,
+      standins,
+      revision: this.revision,
+      bytes,
+      working,
+      retried,
+      reserved: 0,
+      frame: 0,
+      state: 'planned'
+    };
+    return plan;
+  }
+  /** Whether nothing has changed since `plan` was made. */
+  public isCurrent(plan: SharedPagePlan2D<R>): boolean {
+    return (plan as Plan<R>).state === 'planned' && (plan as Plan<R>).revision === this.revision;
+  }
+  /** Takes the plan: its pages are held for the frame, and its victims are no longer found. The Host deletes those. */
+  public begin(input: SharedPagePlan2D<R>): void {
+    const plan = input as Plan<R>;
+    if (!this.isCurrent(plan)) throw new TypeError('stale page plan');
+    plan.state = 'begun';
+    this.revision++;
+    plan.frame = ++this.frame;
+    for (const entry of plan.hits.values()) this.pin(entry);
+    for (const entry of plan.standins.values()) this.pin(entry);
+    if (plan.trial) {
+      plan.trial.entry.pins++;
+      this.entries++;
+    }
+    for (const entry of plan.made.values()) {
+      entry.pins++;
+      this.entries++;
+      if (this.frame - entry.slot.evictedIn <= RETURN_FRAMES) this.cameBack();
+      entry.slot.evictedIn = -Infinity;
+    }
+    for (const entry of plan.victims) {
+      this.detach(entry);
+      entry.slot.evictedIn = this.frame;
+      this.evictions++;
+    }
+    if (plan.retried !== undefined) this.retryAt = this.frame + this.retryWait;
+    this.reservedBytes += plan.reserved = plan.bytes;
+    this.recent.push(plan.working);
+    this.working = plan.working;
+    this.hits += plan.hits.size;
+    this.misses += plan.made.size;
+    this.countShort(plan);
+  }
+  private countShort(plan: Plan<R>): void {
+    this.missing = plan.missing.size;
+    this.halved = 0;
+    for (const entry of plan.hits.values()) if (entry.grade === 'half') this.halved++;
+    for (const entry of plan.made.values()) if (entry.grade === 'half') this.halved++;
+  }
+  private cameBack(): void {
+    this.returns++;
+    if (this.frame - this.soonSince > RETURN_FRAMES) {
+      this.soonSince = this.frame;
+      this.soon = 0;
+    }
+    if (++this.soon < RETURNS_TO_GROW) return;
+    this.soon = 0;
+    this.soonSince = this.frame;
+    this.budget = Math.max(this.budget, Math.min(BUDGET_GROWTH_LIMIT, 1.25 * this.budget));
+  }
+  private pin(entry: Entry<R>): void {
+    if (entry.listed) {
+      if (entry.pins === 0) {
+        this.pinnedBytes += entry.bytes;
+        this.pinnedEntries++;
+      }
+      // Drawn now: the last to go.
+      this.unlink(entry);
+      this.append(entry);
+    }
+    entry.pins++;
+  }
+  /** Takes one frame's hold off a page; true when the page is no longer found and nothing draws it. */
+  private unpin(entry: Entry<R>): boolean {
+    entry.pins--;
+    if (entry.listed && entry.pins === 0) {
+      this.pinnedBytes -= entry.bytes;
+      this.pinnedEntries--;
+    }
+    return entry.pins === 0 && entry.state === 'evicted' && entry.allocated;
+  }
+  private append(entry: Entry<R>): void {
+    entry.previous = this.newest;
+    entry.next = undefined;
+    if (this.newest) this.newest.next = entry;
+    else this.oldest = entry;
+    this.newest = entry;
+  }
+  private unlink(entry: Entry<R>): void {
+    if (entry.previous) entry.previous.next = entry.next;
+    else this.oldest = entry.next;
+    if (entry.next) entry.next.previous = entry.previous;
+    else this.newest = entry.previous;
+    entry.previous = entry.next = undefined;
+  }
+  private list(entry: Entry<R>): void {
+    entry.listed = true;
+    this.append(entry);
+    this.readyBytes += entry.bytes;
+    this.readyEntries++;
+    if (entry.pins > 0) {
+      this.pinnedBytes += entry.bytes;
+      this.pinnedEntries++;
+    }
+  }
+  private unlist(entry: Entry<R>): void {
+    if (!entry.listed) return;
+    entry.listed = false;
+    this.unlink(entry);
+    this.readyBytes -= entry.bytes;
+    this.readyEntries--;
+    if (entry.pins > 0) {
+      this.pinnedBytes -= entry.bytes;
+      this.pinnedEntries--;
+    }
+  }
+  /** The page is no longer found. Its texture stays until the Host says it is deleted. */
+  private detach(entry: Entry<R>): void {
+    if (entry.state === 'evicted' || entry.state === 'failed') return;
+    this.unlist(entry);
+    if (entry.slot.held === entry) entry.slot.held = undefined;
+    entry.state = 'evicted';
+    if (entry.allocated) this.releasing += entry.bytes;
+    this.revision++;
+    this.detached?.(entry);
+  }
+  /** The texture of a page this frame makes exists, and is charged until it is `deleted` or `withdrawn`. */
+  public allocated(input: SharedPagePlan2D<R>, made: SharedPageEntry2D<R>, resource: R): void {
+    const plan = input as Plan<R>,
+      entry = made as Entry<R>;
+    if (plan.epoch !== this.epoch) return;
+    entry.resource = resource;
+    entry.allocated = true;
+    entry.state = 'uploading';
+    plan.reserved -= entry.bytes;
+    this.reservedBytes -= entry.bytes;
+    this.allocatedBytes += entry.bytes;
+  }
+  /** Its texture was deleted because the device had no room; the page may be made again for the same frame. */
+  public withdrawn(input: SharedPagePlan2D<R>, made: SharedPageEntry2D<R>): void {
+    const plan = input as Plan<R>,
+      entry = made as Entry<R>;
+    if (plan.epoch !== this.epoch || !entry.allocated) return;
+    entry.allocated = false;
+    entry.resource = undefined;
+    entry.state = 'converting';
+    this.allocatedBytes -= entry.bytes;
+    plan.reserved += entry.bytes;
+    this.reservedBytes += entry.bytes;
+  }
+  /**
+   * The device had no room for a page this frame makes, and its texture is withdrawn. Returns what stands for the page
+   * now: the smaller texture already held, `half` when the same entry is to be made at half its size, or `none` when
+   * its draws are left out.
+   */
+  public refuse(input: SharedPagePlan2D<R>, index: number): 'standin' | 'half' | 'none' {
+    const plan = input as Plan<R>,
+      entry = plan.made.get(index)!,
+      standin = plan.standins.get(index);
+    this.wasRefused(plan, entry.slot);
+    if (standin === undefined && entry.grade === 'whole' && entry.need.halfBytes > 0) {
+      entry.slot.grade = entry.grade = 'half';
+      plan.reserved -= entry.bytes - entry.need.halfBytes;
+      this.reservedBytes -= entry.bytes - entry.need.halfBytes;
+      entry.bytes = entry.need.halfBytes;
+      this.countShort(plan);
+      return 'half';
+    }
+    this.abandon(plan, entry);
+    plan.made.delete(index);
+    if (standin !== undefined) {
+      plan.standins.delete(index);
+      plan.hits.set(index, standin);
+      this.countShort(plan);
+      return 'standin';
+    }
+    // Detail goes before a picture does: another page of the frame is made smaller, and this one is asked for again.
+    // While a texture waits for the last frame that draws it, its room is about to come and nothing more is given up.
+    entry.slot.grade =
+      entry.need.halfBytes > 0 && (this.releasing > 0 || this.shrinkLargest(plan) > 0) ? 'half' : 'none';
+    plan.missing.add(index);
+    this.countShort(plan);
+    return 'none';
+  }
+  /** The device had no room for the page on trial, and its texture is withdrawn. */
+  public refuseTrial(input: SharedPagePlan2D<R>): void {
+    const plan = input as Plan<R>;
+    if (plan.epoch !== this.epoch || plan.trial === undefined) return;
+    const { entry } = plan.trial;
+    plan.trial = undefined;
+    this.wasRefused(plan, entry.slot);
+    this.abandon(plan, entry);
+  }
+  /**
+   * The device ran out of memory somewhere in this frame, and there is no telling which of its pages was too much:
+   * the largest of them are made smaller, or left out, from the next frame on, until a quarter of what the frame
+   * made is saved. Returns whether there was a page to make smaller.
+   */
+  public refuseLargest(input: SharedPagePlan2D<R>): boolean {
+    const plan = input as Plan<R>;
+    if (plan.epoch !== this.epoch || plan.made.size === 0) return false;
+    const made = [...plan.made.values()].sort((a, b) => b.bytes - a.bytes);
+    let goal = made.reduce((sum, entry) => sum + entry.bytes, 0) / 4;
+    for (const { slot, grade, bytes, need } of made) {
+      if (goal <= 0) break;
+      this.wasRefused(plan, slot);
+      if (grade === 'whole' && need.halfBytes > 0) {
+        slot.grade = 'half';
+        goal -= bytes - need.halfBytes;
+        continue;
+      }
+      const saved = this.shrinkLargest(plan);
+      if (saved === 0) slot.grade = 'none';
+      goal -= saved || bytes;
+    }
+    return true;
+  }
+  /**
+   * Lets the largest page the frame draws whole go when the frame ends, to be made at half its size by the next one.
+   * Returns the bytes that saves, or 0 when no page of the frame can be smaller.
+   */
+  private shrinkLargest(plan: Plan<R>): number {
+    let largest: Entry<R> | undefined;
+    for (const pages of [plan.hits, plan.made])
+      for (const entry of pages.values())
+        if (
+          entry.slot.grade === 'whole' &&
+          entry.grade === 'whole' &&
+          entry.allocated &&
+          entry.need.halfBytes > 0 &&
+          entry.bytes > (largest?.bytes ?? 0)
+        )
+          largest = entry;
+    if (largest === undefined) return 0;
+    largest.slot.grade = 'half';
+    this.detach(largest);
+    return largest.bytes - largest.need.halfBytes;
+  }
+  private wasRefused(plan: Plan<R>, slot: Slot<R>): void {
+    this.refusals++;
+    this.revision++;
+    if (plan.retried === slot) {
+      plan.retried = undefined;
+      this.retryWait = Math.min(LONGEST_RETRY_FRAMES, 2 * this.retryWait);
+    }
+    this.retryAt = this.frame + this.retryWait;
+  }
+  /** The page is not made after all. */
+  private abandon(plan: Plan<R>, entry: Entry<R>): void {
+    plan.reserved -= entry.bytes;
+    this.reservedBytes -= entry.bytes;
+    entry.state = 'failed';
+    entry.pins = 0;
+    this.entries--;
+  }
+  /** Every page this frame makes is written and in the order of the device: other frames may draw them. */
+  public submitted(input: SharedPagePlan2D<R>): void {
+    const plan = input as Plan<R>;
+    if (plan.epoch !== this.epoch || plan.state !== 'begun') return;
+    for (const entry of plan.made.values()) this.publish(entry);
+    this.revision++;
+  }
+  private publish(entry: Entry<R>): void {
+    if (entry.state !== 'uploading') return;
+    const { slot } = entry,
+      held = slot.held;
+    // Another frame made the same page meanwhile. The one that serves less goes.
+    if (held !== undefined && held.levels >= entry.levels && (held.grade === 'whole' || entry.grade === 'half')) return;
+    if (held !== undefined) {
+      this.detach(held);
+      if (held.pins === 0) this.replaced.push(held);
+    }
+    slot.held = entry;
+    entry.state = 'submitted';
+    if (entry.grade === 'whole' && slot.grade !== 'whole') {
+      slot.grade = 'whole';
+      this.retryWait = RETRY_FRAMES;
+      this.retryAt = this.frame + 1;
+    }
+  }
+  /**
+   * The frame has finished, or never will. With `kept` its pages are ready, as far as a developer's limit has room;
+   * without, those it made are gone. Returns every page no longer found that nothing draws any more: the Host deletes
+   * their textures.
+   */
+  public finish(input: SharedPagePlan2D<R>, kept: boolean): SharedPageEntry2D<R>[] {
+    const plan = input as Plan<R>,
+      gone: Entry<R>[] = [];
+    const begun = plan.state === 'begun' && plan.epoch === this.epoch;
+    plan.state = 'finished';
+    if (!begun) return gone;
+    if (kept && this.wasRelieved(plan)) this.relievedAt = undefined;
+    this.revision++;
+    this.reservedBytes -= plan.reserved;
+    plan.reserved = 0;
+    const release = (entry: Entry<R>): void => {
+      if (this.unpin(entry)) gone.push(entry);
+    };
+    for (const entry of plan.hits.values()) release(entry);
+    for (const entry of plan.standins.values()) release(entry);
+    const made = [...plan.made.values()];
+    if (plan.trial) {
+      made.push(plan.trial.entry);
+    }
+    // A page no other frame could draw until now: one on trial, or of a Host that waits for its frame to end.
+    if (kept) for (const entry of made) this.publish(entry);
+    gone.push(...this.replaced.splice(0));
+    for (const entry of made) {
+      if (!entry.allocated) {
+        entry.pins--;
+        entry.state = 'failed';
+        this.entries--;
+        continue;
+      }
+      if (
+        kept &&
+        entry.state === 'submitted' &&
+        (this.readyLimit === undefined || this.readyBytes + entry.bytes <= this.readyLimit)
+      ) {
+        entry.state = 'ready';
+        this.list(entry);
+      } else this.detach(entry);
+      release(entry);
+    }
+    return gone;
+  }
+  /** The texture of a page no longer found is deleted. One whose deletion is not known to have worked stays charged. */
+  public deleted(input: SharedPageEntry2D<R>): void {
+    const entry = input as Entry<R>;
+    if (entry.epoch !== this.epoch || !entry.allocated) return;
+    entry.allocated = false;
+    entry.resource = undefined;
+    this.entries--;
+    this.allocatedBytes -= entry.bytes;
+    if (entry.state === 'evicted') this.releasing -= entry.bytes;
+  }
+  /**
+   * The device ran out of memory, or the system asks for some back: what it holds from now on is held against what
+   * it held then. Returns every page not in use, which the Host deletes. None of them has come back too soon.
+   */
+  public relieve(): SharedPageEntry2D<R>[] {
+    this.relievedAt = this.frame;
+    this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, Math.floor(0.75 * this.allocatedBytes)));
+    const gone = this.takeReady(false);
+    this.evictions += gone.length;
+    return gone;
+  }
+  /**
+   * Whether room was made since the last frame that was drawn, and before this one was planned. Refused all the same,
+   * a frame is not helped by making room again: its pages must be fewer or smaller.
+   */
+  public wasRelieved(plan: SharedPagePlan2D<R>): boolean {
+    return this.relievedAt !== undefined && (plan as Plan<R>).frame > this.relievedAt;
+  }
+  /** Lets every ready page go, those of frames not finished too, for a Host that ends: it deletes what this returns. */
+  public release(): SharedPageEntry2D<R>[] {
+    return this.takeReady(true);
+  }
+  private takeReady(pinned: boolean): Entry<R>[] {
+    const gone: Entry<R>[] = [];
+    for (let entry = this.oldest; entry !== undefined; ) {
+      const next = entry.next;
+      if (pinned || entry.pins === 0) {
+        this.detach(entry);
+        gone.push(entry);
+      }
+      entry = next;
+    }
+    this.revision++;
+    return gone;
+  }
+  /**
+   * The context or device is gone, and every texture with it: `clear` follows. What was learned of the device stays,
+   * and one lost soon after it was made, while it held much, is taken to have run out of memory.
+   */
+  public noteLoss(): void {
+    if (this.frame - this.generationFrame < SHORT_GENERATION_FRAMES && this.allocatedBytes >= HEAVY_GENERATION_BYTES)
+      this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, Math.floor(0.75 * this.allocatedBytes)));
+    this.generationFrame = this.frame;
+  }
+  /** Forgets every page. What becomes of the frames begun before changes nothing here. */
+  public clear(): void {
+    for (let entry = this.oldest; entry !== undefined; ) {
+      const next = entry.next;
+      entry.listed = false;
+      entry.previous = entry.next = undefined;
+      entry.state = 'evicted';
+      entry.allocated = false;
+      entry.resource = undefined;
+      entry = next;
+    }
+    this.oldest = this.newest = undefined;
+    this.epoch = {};
+    this.replaced.length = 0;
+    this.slots = new WeakMap();
+    this.entries = this.allocatedBytes = this.reservedBytes = this.releasing = 0;
+    this.readyBytes = this.readyEntries = this.pinnedBytes = this.pinnedEntries = 0;
+    this.retryAt = 0;
+    this.retryWait = RETRY_FRAMES;
+    this.recent.clear();
+    this.revision++;
+  }
+  /** Every ready page, the one drawn longest ago first. */
+  public *ready(): IterableIterator<SharedPageEntry2D<R>> {
+    for (let entry = this.oldest; entry !== undefined; entry = entry.next) yield entry;
+  }
+  public status(): SharedPageResidencyStatus2D {
+    return Object.freeze({
+      budgetBytes: Math.floor(this.allowance(0)),
+      ceilingBytes: this.ceiling === Infinity ? undefined : this.ceiling,
+      workingBytes: this.working,
+      peakWorkingBytes: this.recent.peak,
+      allocatedBytes: this.allocatedBytes,
+      reservedBytes: this.reservedBytes,
+      releasingBytes: this.releasing,
+      readyBytes: this.readyBytes,
+      readyEntries: this.readyEntries,
+      pinnedReadyBytes: this.pinnedBytes,
+      pinnedReadyEntries: this.pinnedEntries,
+      hits: this.hits,
+      misses: this.misses,
+      evictions: this.evictions,
+      returns: this.returns,
+      refusals: this.refusals,
+      halved: this.halved,
+      missing: this.missing
+    });
+  }
+}

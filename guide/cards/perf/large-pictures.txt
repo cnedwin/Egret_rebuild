@@ -1,0 +1,35 @@
+---
+id: large-pictures
+title: "Many large pictures in one frame: what the device keeps, and what happens when it has no room"
+applies: [play, engine, web]
+triggers: [maxFramePageBytes, maxReadyPageBytes, FRAME_IMAGE_BUDGET, WEBGL2_OUT_OF_MEMORY, WEBGPU_OUT_OF_MEMORY, WEBGL2_FRAME_BUDGET, WEBGPU_FRAME_BUDGET, "2048 textures", "large pictures", "too many textures", "texture memory", "out of memory", "blurry picture", "picture missing on phone", "大图", "显存不足", "显存不够", "纹理内存", "图片变模糊", "图片消失"]
+local: [canvas, engineOptions]
+baseline: 7.5.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/shared-render-profile-contract.md, line: 213, commit: e9dad73e82a92044c30dd7993cd1b2c150b12914, pin: e9dad73e82a92044c30dd7993cd1b2c150b12914 }
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/web/webgl2/WebGL2Host.ts, line: 1, commit: e9dad73e82a92044c30dd7993cd1b2c150b12914, pin: e9dad73e82a92044c30dd7993cd1b2c150b12914 }
+engine: e9dad73e82a92044c30dd7993cd1b2c150b12914
+---
+
+# Many large pictures in one frame: what the device keeps, and what happens when it has no room
+
+Since 7.5.0 a frame may draw from as many pictures as the scene needs. Only 4,096 different regions of pictures and 1 GiB of them, as a guard, bound it. Before, five pictures of 2048 by 2048 were refused with `FRAME_IMAGE_BUDGET`, in every frame, though all were in the device already.
+
+The engine decides what stays there. A picture drawn before is not uploaded again; the ones in use are never let go, and of the others those drawn longest ago go first.
+
+When the device has no room for a picture, in this order:
+
+1. pictures nothing draws are deleted, and the frame is tried again;
+2. the largest are held at half their width and height, so they look softer;
+3. some are left out, and the rest of the frame is drawn.
+
+The game goes on, and tries the pictures whole again after a while. A Host made by hand tells `onDiagnostic` the code `WEBGL2_OUT_OF_MEMORY` or `WEBGPU_OUT_OF_MEMORY`.
+
+Rules:
+
+- Leave `maxFramePageBytes` and `maxReadyPageBytes` out. They have no default since 7.5.0: without them the room grows with what the scene draws from.
+- Give them only for a fixed limit, to `createSharedWebGL2Host` (`SharedWebGL2HostOptions.maxFramePageBytes`, `SharedWebGL2HostOptions.maxReadyPageBytes`) or `createSharedWebGPUHost` (`SharedWebGPUHostOptions.maxFramePageBytes`, `SharedWebGPUHostOptions.maxReadyPageBytes`). They are kept to exactly: a frame that names more is refused with `WEBGL2_FRAME_BUDGET` or `WEBGPU_FRAME_BUDGET` as its cause. They may be raised, to 1 GiB and 4 GiB.
+- A 2048 by 2048 picture takes 16 MiB of the device, and a third more with `mipmaps`. Phones hold less than a computer: take what is not on the screen off the stage, and ship KTX2 pictures (`ktx2-pictures`), which take a quarter.
+- If pictures look soft or are missing on one phone, count what one frame draws from with `game.browser.getFrameUsage()`, or `getFrameUsage()` of a `createBrowserGame` game, before you blame the art.
+
+Many small pictures are another matter: they fit, and still draw slower than one atlas. For text see `label-pages`. `knowledge-base/en/docs/shared-render-profile-contract.md` has the whole rule under "Page textures".

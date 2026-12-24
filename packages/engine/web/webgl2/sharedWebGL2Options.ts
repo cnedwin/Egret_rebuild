@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { SharedPreparationOptions2D } from '../../rendering/prepareSharedDraws2D.js';
+import { SHARED_PAGE_LIMITS_2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedStorageLimits2D } from '../shared/sharedSubmissionStorage2D.js';
 import type { WebGL2HostDiagnostic } from './webgl2Types.js';
 
@@ -8,10 +9,16 @@ export type SharedWebGL2PageBatching = 'multi-page' | 'single-page';
 export interface SharedWebGL2Configuration extends SharedPreparationOptions2D, SharedStorageLimits2D {
   /** Distinct regions one frame may name; at most the profile's 4,096. */
   readonly maxFrameRegions: number;
-  /** Bytes of distinct pages one frame may name; at most the profile's 64 MiB. */
-  readonly maxFramePageBytes: number;
-  /** Bytes of page textures kept ready between frames; at most 128 MiB. */
-  readonly maxReadyPageBytes: number;
+  /**
+   * Bytes of distinct pages one frame may name, with their smaller copies; a frame that names more is refused. At
+   * most 1 GiB, which is also what holds without it.
+   */
+  readonly maxFramePageBytes: number | undefined;
+  /**
+   * Bytes of page textures kept ready between frames, never passed; at most 4 GiB. Without it the Host decides: it
+   * keeps what the last frames drew from and, of the rest, as much as its budget holds.
+   */
+  readonly maxReadyPageBytes: number | undefined;
   readonly maxBackingPixels: number;
   readonly enableReadback: boolean;
   readonly enableEffects: boolean;
@@ -61,8 +68,8 @@ const DEFAULTS: SharedWebGL2Configuration = Object.freeze({
   restoreTimeoutMs: 10000,
   // Read and judged after every earlier option, so their arrival changes no earlier refusal.
   maxFrameRegions: 4096,
-  maxFramePageBytes: 67108864,
-  maxReadyPageBytes: 134217728,
+  maxFramePageBytes: undefined,
+  maxReadyPageBytes: undefined,
   blendSpace: 'linear',
   pageBatching: 'multi-page',
   preserveDrawingBuffer: false,
@@ -141,14 +148,19 @@ export function admitSharedWebGL2Options(input: SharedWebGL2HostOptions): {
       if (value !== 'multi-page' && value !== 'single-page') throw new TypeError(key);
     } else if (key === 'sampling') {
       if (value !== 'exact' && value !== 'hardware') throw new TypeError(key);
-    } else {
+    } else if (value !== undefined || (key !== 'maxFramePageBytes' && key !== 'maxReadyPageBytes')) {
       if (
         typeof value !== 'number' ||
         !Number.isFinite(value) ||
         (key !== 'pixelRatio' && !Number.isSafeInteger(value))
       )
         throw new TypeError(key);
-      const maximum = key === 'restoreTimeoutMs' ? 30000 : DEFAULTS[key];
+      const maximum =
+        key === 'maxFramePageBytes' || key === 'maxReadyPageBytes'
+          ? SHARED_PAGE_LIMITS_2D[key]
+          : key === 'restoreTimeoutMs'
+            ? 30000
+            : DEFAULTS[key];
       if (value <= 0 || (key !== 'pixelRatio' && value > maximum)) throw new RangeError(key);
     }
     Object.defineProperty(configuration, key, { value, enumerable: true });

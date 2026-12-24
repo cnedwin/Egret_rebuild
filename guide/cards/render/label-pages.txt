@@ -15,7 +15,7 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Many words on screen: atlas labels share pages; glyph sheets for banners
 
-A frame takes at most 64 images and 4,096 regions. Each `browser.createLabel` of `createBrowserGame` is an image of its own, so at engine `9d801be` a map with a hundred place names failed its first frame with `FRAME_IMAGE_BUDGET`.
+Each `browser.createLabel` of `createBrowserGame` is an image of its own and holds one of 64 places in the text cache, so a map with a hundred place names does not show them all. Many images also draw slower than few. A frame drew from at most 64 images before 7.5.0; since then only 4,096 regions of images and 1 GiB bound it.
 
 - **Many short labels** (place names, unit counts, a score board): `browser.createAtlasLabel` takes the same options and draws on pages it shares with other such labels. In `examples/label-budget` the test requires a hundred short labels to fit on at most eight pages, and once drawn they hold nothing in the text cache. `game.text` of `play` is drawn this way.
 - **Words on things that move** from a fixed set of characters (banners, unit flags): draw every character once into one canvas, lease it once with `textureFromCanvas`, and cut each one out with `sourceRect`.
@@ -33,7 +33,7 @@ flag.sourceRect = at['曹'];
 
 Rules:
 
-- Count images before choosing: one per `browser.createLabel`, a few shared pages for every `browser.createAtlasLabel`, 64 a frame. `browser.getFrameUsage()` says what the last frame held, and `onWarning` is told `FRAME_IMAGES_NEAR_LIMIT` before a frame is refused.
+- Count images before choosing: one per `browser.createLabel`, a few shared pages for every `browser.createAtlasLabel`. `browser.getFrameUsage()` says what the last frame drew from, and `onWarning` is told when labels run short of room or are not drawn.
 - Reuse one glyph sheet. When replacing it, move all users to the new lease before releasing the old one. Release a late result immediately if its view has closed, as in the Nine Provinces minimap.
 - Paint glyphs white and tint by what is behind them, so one sheet serves every colour.
 
