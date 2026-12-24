@@ -112,20 +112,22 @@ test('a shape that erases is painted like others, and its picture takes away wha
   for (let x=0;x<16;x++) near(side.dot(x+1,2)[3],255*(x+.5)/16,1);
 });
 
-test('a shape that is larger than a page is painted in parts, which go on from each other dot for dot',()=>{
-  // Opacity goes on to the right and light goes on down, so each dot tells where it is.
-  const [width,height] = [2000,1400], corner = (x,y) => [x,y,1-y/height,0,0,1-x/width];
-  const all = painted([{mesh:meshOf([corner(0,0),corner(width,0),corner(width,height),corner(0,height)],[0,1,2,0,2,3])}]);
-  assert.deepEqual(all.map(({rect})=>rect),[{x:-1,y:-1,width:1024,height:1024},{x:1023,y:-1,width:978,height:1024},
-    {x:-1,y:1023,width:1024,height:378},{x:1023,y:1023,width:978,height:378}]);
-  for (const {rect,dot,width:wide,height:high} of all) {
-    assert.deepEqual([rect.width,rect.height],[wide,high]);
-    for (const row of [0,1,300,high-2,high-1]) for (const column of [0,1,500,wide-2,wide-1]) {
-      const x = rect.x+column+.5, y = rect.y+row+.5, [red,,,alpha] = dot(column,row);
-      if (x<0||y<0||x>width||y>height) assert.equal(alpha,0);
-      else {
-        near(alpha,255*(1-x/width),1);
-        if (alpha>0) near(red,255*toCode(1-y/height),1.5);
+test('a shape that is wider or higher than a page is painted in parts, which go on from each other dot for dot',()=>{
+  for (const [width,height] of [[2500,400],[700,1400]]) {
+    // Opacity goes on to the right and light goes on down, so each dot tells where it is.
+    const corner = (x,y) => [x,y,1-y/height,0,0,1-x/width];
+    const all = painted([{mesh:meshOf([corner(0,0),corner(width,0),corner(width,height),corner(0,height)],[0,1,2,0,2,3])}]);
+    assert.deepEqual(all.map(({rect})=>rect),width>height ? [{x:-1,y:-1,width:1024,height:402},{x:1023,y:-1,width:1024,height:402},
+      {x:2047,y:-1,width:454,height:402}] : [{x:-1,y:-1,width:702,height:1024},{x:-1,y:1023,width:702,height:378}]);
+    for (const {rect,dot,width:wide,height:high} of all) {
+      assert.deepEqual([rect.width,rect.height],[wide,high]);
+      for (const row of [0,1,300,high-2,high-1]) for (const column of [0,1,400,wide-2,wide-1]) {
+        const x = rect.x+column+.5, y = rect.y+row+.5, [red,,,alpha] = dot(column,row);
+        if (x<0||y<0||x>width||y>height) assert.equal(alpha,0);
+        else {
+          near(alpha,255*(1-x/width),1);
+          if (alpha>0) near(red,255*toCode(1-y/height),1.5);
+        }
       }
     }
   }
@@ -366,17 +368,17 @@ test('pages that are full of what is gone make room for what is there',()=>{
   assert.equal(images.length,released.length);
 });
 
-test('a shape whose parts have no place together leaves the room to others',()=>{
+test('a shape whose parts have no place together leaves the room to others, and so does one that covers more than a page',()=>{
   const color = [...lights(200,100,50),1], images = [];
   const box = (width,height) => ({mesh:meshOf([[0,0,...color],[width,0,...color],[width,height,...color],[0,height,...color]],[0,1,2,0,2,3])});
   const bakes = wingBakes({density:1,hasRoom:()=>true,publish(image){images.push(image);return {release(){}};}});
-  // Two that take three pages each, of the four that there are, and seven more that take what is left.
-  const frame = frameOf([box(2000,1400),box(2000,1400),...Array.from({length:7},()=>box(500,500))]);
+  // Two of the wide ones leave a page of the four, which is not enough for the other. Four of the small ones fill it.
+  const frame = frameOf([box(1400,900),...Array.from({length:3},()=>box(1400,700)),...Array.from({length:5},()=>box(500,500))]);
   bakes.look(frame);
   bakes.shapesOf(frame,()=>1000);
   bakes.look(frame);
   assert.equal(bakes.paint(bakes.shapesOf(frame,()=>1000),1e9),true);
   const {commands} = bakes.drawn(frame);
-  assert.deepEqual(commands.map(({kind})=>kind),[...Array(4).fill('image'),'mesh',...Array(4).fill('image'),...Array(3).fill('mesh')]);
+  assert.deepEqual(commands.map(({kind})=>kind),['mesh',...Array(4).fill('image'),'mesh',...Array(4).fill('image'),'mesh']);
   assert.equal(images.length,4);
 });
