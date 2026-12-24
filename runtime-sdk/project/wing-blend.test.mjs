@@ -63,11 +63,12 @@ function shownAt({commands,materials,geometries,regions,pages},x,y) {
       if (u>rect.x&&v>rect.y&&u<rect.x+rect.width&&v<rect.y+rect.height) draw([...dot].map((value,i)=>i===3 ? value/255 : toLight(value/255)));
       continue;
     }
-    const {positions:p,indices,lightColors} = geometries[geometryIndex];
+    const {positions:p,indices,lightColors} = geometries[geometryIndex], {source,builtin} = pages[regions[regionIndex].pageIndex];
+    const dot = builtin ? [1,1,1,1] : [...copyImageData2DPixels(source).slice(0,4)].map((value,i)=>i===3 ? value/255 : toLight(value/255));
     for (let i=0;i<indices.length;i+=3) {
       const [a,b,c] = indices.slice(i,i+3), area = (p[2*b]-p[2*a])*(p[2*c+1]-p[2*a+1])-(p[2*c]-p[2*a])*(p[2*b+1]-p[2*a+1]);
       const u = ((p[2*b]-x)*(p[2*c+1]-y)-(p[2*c]-x)*(p[2*b+1]-y))/area, v = ((p[2*c]-x)*(p[2*a+1]-y)-(p[2*a]-x)*(p[2*c+1]-y))/area;
-      if (Math.min(u,v,1-u-v)>=0) draw([0,1,2,3].map(j=>u*lightColors[4*a+j]+v*lightColors[4*b+j]+(1-u-v)*lightColors[4*c+j]));
+      if (Math.min(u,v,1-u-v)>=0) draw([0,1,2,3].map(j=>dot[j]*(u*lightColors[4*a+j]+v*lightColors[4*b+j]+(1-u-v)*lightColors[4*c+j])));
     }
   }
   return light.map(value=>255*toCode(Math.min(1,value)));
@@ -97,6 +98,29 @@ test('a dark fill looks in a player nearly as in a page over any ground, and a b
   }
   assert.ok(apart(0,.62,.62).most>60);
   for (const value of [0,.2,.46,.5,.8,1]) assert.ok(opacityInLight(value,0)===0&&opacityInLight(value,1)===1,String(value));
+});
+
+test('a mesh of a picture that is half there at its corners looks nearly as in a page, and stays the same mesh',async()=>{
+  const colour = 0xb8b0e8, dot = [...codes(colour).map(code=>255*code),255], usual = [];
+  for (const [ground,limit] of [[0x3a2a50,5],[0x10182c,8],[0xa8d0e0,5]]) for (const [part,opacity] of [[.3,1],[.5,1],[.8,1],[.9,.5]]) {
+    const build = async scene=>{
+      shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+      const {game,egret} = scene, texture = await game.browser.textureFromPixels(4,4,Uint8Array.from({length:64},(_,i)=>dot[i%4]));
+      const made = new egret.Mesh2D(texture,egret.createTexturedGeometry2D({positions:Float32Array.of(20,20,220,20,20,180),uvs:Float32Array.of(0,0,1,0,0,1),
+        lightColors:Float32Array.from({length:12},(_,i)=>i%4===3 ? part : 1),indices:Uint16Array.of(0,1,2)}));
+      made.alpha = opacity;
+      game.browser.stage.addChild(made);
+    };
+    const page = mixed(codes(ground).map(code=>255*code),colour,part*opacity);
+    await using view = await open(build);
+    const [first,second] = [view.frame(),view.frame()];
+    assert.ok(off(shownAt(first,60,60),page)<limit,[ground.toString(16),part,opacity,off(shownAt(first,60,60),page)].join());
+    const [one,other] = [first,second].map(frame=>frame.geometries[drawsOf(frame).at(-1).geometryIndex]);
+    assert.equal(one,other);
+    await using plain = await open(build,{blendSpace:'linear'});
+    usual.push(off(shownAt(plain.frame(),60,60),page));
+  }
+  assert.ok(Math.max(...usual)>25,String(Math.max(...usual)));
 });
 
 test('over one ground a fill is one draw that looks in a player as in a page, in each of its three codes',async()=>{

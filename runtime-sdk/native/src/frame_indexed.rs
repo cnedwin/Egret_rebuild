@@ -89,7 +89,9 @@ pub(super) fn decode(mut bytes: &[u8], count: usize, size: [f32; 2], pages: &[[u
         let dark=policy&tint::VERTEX_DARK!=0;
         let material_tint=policy&tint::MATERIAL_TINT!=0;
         let known = MULTIPLY | ADD | LINEAR | VERTEX_LIGHT | SOLID_PAGE | if clip_set_count!=0{affine::AFFINE_DRAW}else{0} | if tint_frame{tint::FLAGS}else{0};
-        if (!extended && policy != 0) || policy & !known != 0 || (policy & (MULTIPLY | ADD | SCREEN)).count_ones()>1
+        if (!extended && policy != 0) || policy & !known != 0 || (policy & (MULTIPLY | ADD | SCREEN | ERASE)).count_ones()>1
+            // Outside a group it would cut through the stage, or the world under it.
+            || (policy & ERASE != 0 && stack.is_empty())
             || ((lit||dark) && tag & 2 == 0) || (white && tag & 3 != 2) {
             return Err(Error::Invalid);
         }

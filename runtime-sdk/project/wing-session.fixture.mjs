@@ -68,7 +68,7 @@ export function encode(game,tick,renderer) {
 }
 
 /** What the renderers of the four players draw besides plain pictures: given to `encode` once a host has said it. */
-export const renderer = {subtreeEffects:true,alphaMask:true,affineClip:true,spineTintScreen:true};
+export const renderer = {subtreeEffects:true,alphaMask:true,affineClip:true,spineTintScreen:true,groupErase:true};
 export function draws(host) {
-  host.sharedGameCapabilities = [...host.sharedGameCapabilities,'ui.alphaMask','ui.affineClip','ui.spineTintScreen'];
+  host.sharedGameCapabilities = [...host.sharedGameCapabilities,'ui.alphaMask','ui.affineClip','ui.spineTintScreen','ui.groupErase'];
 }

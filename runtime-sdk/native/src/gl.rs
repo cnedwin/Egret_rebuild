@@ -53,6 +53,7 @@ pub const BACK: u32 = 0x0405;
 pub const FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING: u32 = 0x8210;
 pub const BLEND: u32 = 0x0be2;
 pub const SCISSOR_TEST: u32 = 0x0c11;
+pub const ZERO: u32 = 0;
 pub const ONE: u32 = 1;
 pub const DST_COLOR: u32 = 0x0306;
 pub const ONE_MINUS_SRC_COLOR: u32 = 0x0301;

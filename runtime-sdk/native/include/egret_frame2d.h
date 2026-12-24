@@ -41,7 +41,8 @@ int32_t egret_frame2d_decode(EgretFrame2D *decoder, const uint8_t *packet, size_
 
 enum {
     EGRET_2D_ARRAYS = 0, EGRET_2D_INDEXED = 1, EGRET_2D_ENTER = 2, EGRET_2D_EXIT = 3,
-    EGRET_2D_MULTIPLY = 4, EGRET_2D_ADD = 8, EGRET_2D_LINEAR = 16, EGRET_2D_SCREEN = 512
+    EGRET_2D_MULTIPLY = 4, EGRET_2D_ADD = 8, EGRET_2D_LINEAR = 16, EGRET_2D_SCREEN = 512,
+    EGRET_2D_ERASE = 4096            /* Only inside a group: 0 of the source, 1 - its alpha of the group. */
 };
 typedef struct {
     uint32_t kind, page, first, count, policy;
@@ -86,9 +87,10 @@ typedef struct {
     float inverse[6], rect[4];
 } EgretAffineClip2D;
 uint32_t egret_frame2d_project_clip_version(void);
-/* Independent EGR8 decoder metadata. Borrowed until decode, page mutation or destruction; absent count is zero/NULL. */
+/* Independent EGR8 decoder metadata. Borrowed until decode, page mutation or destruction; absent count is zero/NULL.
+ * Version 2 also decodes EGRET_2D_ERASE. */
 uint32_t egret_frame2d_project_tint_version(void);
-/* Bit 0 screen blend, bit 1 actual two-color coefficients. Zero for neutral/retired frames. */
+/* Bit 0 screen blend, bit 1 actual two-color coefficients, bit 2 erase blend. Zero for neutral/retired frames. */
 uint32_t egret_frame2d_project_tint_modes(const EgretFrame2D *decoder);
 typedef struct EgretDarkColor2D { float rgb[3]; } EgretDarkColor2D;
 typedef struct EgretMaterialTint2D { float light[4], dark[3]; } EgretMaterialTint2D;

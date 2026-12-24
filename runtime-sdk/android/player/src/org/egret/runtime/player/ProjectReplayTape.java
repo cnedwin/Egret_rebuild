@@ -374,10 +374,11 @@ final class ProjectReplayTape {
             }
             if (++paint > PlayerGraphics.MAX_QUADS) throw new IOException("Too many project draws");
             boolean light = (tag & 32) != 0, white = (tag & 64) != 0;
-            boolean clipped=(tag&256)!=0,dark=(tag&1024)!=0,tint=(tag&2048)!=0,screen=(tag&512)!=0;
-            int blend=tag&(4|8|512);
-            sawTint |= dark||tint||screen;
-            if ((!extended && tag != kind) || (tag & ~(tintFrame?3967:affine?383:127)) != 0 || Integer.bitCount(blend)>1 || ((light||dark) && kind < 2) || (white && kind != 2))
+            boolean clipped=(tag&256)!=0,dark=(tag&1024)!=0,tint=(tag&2048)!=0,screen=(tag&512)!=0,erase=(tag&4096)!=0;
+            int blend=tag&(4|8|512|4096);
+            sawTint |= dark||tint||screen||erase;
+            // What erases does so in the group that holds it. The stage has nothing under it to show.
+            if ((!extended && tag != kind) || (tag & ~(tintFrame?8063:affine?383:127)) != 0 || Integer.bitCount(blend)>1 || ((light||dark) && kind < 2) || (white && kind != 2) || (erase && depth == 0))
                 throw new IOException("Unknown project draw policy");
             sawPolicy |= tag != kind;
             pos += 4;

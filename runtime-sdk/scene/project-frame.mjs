@@ -14,7 +14,10 @@ const MATERIAL_FRAME_MAGIC = 0x35524745;
 const MULTIPLY = 4, ADD = 8, LINEAR = 16, VERTEX_LIGHT = 32, SOLID_PAGE = 64;
 export const SPINE_TINT_MAGIC=0x38524745;
 // EGR8 extends typed draw records only; the original flags and payload remain untouched.
-const SCREEN=512, VERTEX_DARK=1024, MATERIAL_TINT=2048, TINT_FLAGS=SCREEN|VERTEX_DARK|MATERIAL_TINT;
+const SCREEN=512, VERTEX_DARK=1024, MATERIAL_TINT=2048;
+// Tint version 2: the alpha of the draw takes that share of what its effect group holds away.
+const ERASE=4096, TINT_FLAGS=SCREEN|VERTEX_DARK|MATERIAL_TINT|ERASE;
+const BLENDS=new Map([['normal',0],['multiply-factor',MULTIPLY],['add-accumulate',ADD],['screen',SCREEN],['erase',ERASE]]);
 const advancedFormats = new Set([ATLAS_FRAME_MAGIC, INDEXED_FRAME_MAGIC, MATERIAL_FRAME_MAGIC, EFFECT_MAGIC, AFFINE_MAGIC, SPINE_TINT_MAGIC]);
 export const isAdvancedProjectFrame = magic => advancedFormats.has(magic);
 const HEADER = 24, QUAD = 64, MAX_QUADS = 4096;
@@ -56,11 +59,12 @@ function clipBounds(clips, width, height) {
   return [left, top, Math.max(left, right), Math.max(top, bottom)];
 }
 
-function materialFlags(material, spineTintScreen) {
+function materialFlags(material, spineTintScreen, groupErase) {
+  const blend=BLENDS.get(material?.blend);
   if (!material || material.light?.length!==4 || material.dark?.length!==3 ||
       !material.light.every(v=>Number.isFinite(v)&&v>=0&&v<=1) ||
       !material.dark.every(v=>Number.isFinite(v)&&v>=0&&v<=1) ||
-      (!['normal','multiply-factor','add-accumulate'].includes(material.blend) && !(spineTintScreen && material.blend==='screen')) ||
+      blend===undefined || (blend===SCREEN&&!spineTintScreen) || (blend===ERASE&&!groupErase) ||
       !['linear', 'nearest'].includes(material.filter)
       || material.magFilter !== material.filter || material.minFilter !== material.filter
       || material.addressU !== 'clamp-to-edge' || material.addressV !== 'clamp-to-edge'
@@ -70,10 +74,7 @@ function materialFlags(material, spineTintScreen) {
   const exact=spineTintScreen?Math.fround:v=>v;
   const tinted=!material.light.every(v=>exact(v)===1)||!material.dark.every(v=>exact(v)===0);
   if(tinted&&!spineTintScreen)throw new Error('Unsupported project material');
-  let flags = material.filter === 'linear' ? LINEAR : 0;
-  if (material.blend === 'multiply-factor') flags |= MULTIPLY;
-  if (material.blend === 'add-accumulate') flags |= ADD;
-  if (material.blend === 'screen') flags |= SCREEN;
+  let flags = (material.filter === 'linear' ? LINEAR : 0) | blend;
   if(tinted)flags|=MATERIAL_TINT;
   return flags;
 }
@@ -260,11 +261,11 @@ function canReuse(saved, cmd, material, frame, slots) {
 
 // Only the project player feeds this encoder immutable Engine captures. A command
 // can keep its identity while its material, atlas entry or page binding changes.
-export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false} = {}) {
+export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false} = {}) {
   const records = [];
   return {
     encode(frame, frameId, pageIds) {
-      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true); }
+      try { return encode(frame, frameId, pageIds, records, subtreeEffects, alphaMask, affineClip, spineTintScreen===true, groupErase===true); }
       catch (error) { records.length = 0; throw error; }
     },
     clear() { records.length = 0; }
@@ -273,11 +274,11 @@ export function createCapturedProjectEncoder({subtreeEffects = true, alphaMask =
 
 // pageIds is the project's Map from the original ImageData2D object to the
 // resident slot uploaded by its native host. Capture-local page order can vary.
-export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false, spineTintScreen=false} = {}) {
-  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip, spineTintScreen===true);
+export function encodeProjectFrame(frame, frameId, pageIds, {alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false} = {}) {
+  return encode(frame, frameId, pageIds, undefined, true, alphaMask, affineClip, spineTintScreen===true, groupErase===true);
 }
 
-function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false) {
+function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false) {
   if (frame.profile !== 'egret.shared-frame2d/1' || frame.colorRecipe !== 'egret.linear-srgb-pma/1' ||
       frame.targetRepresentation !== 'egret.srgb-pma8-target/1' ||
       !(frame.outputAlpha === 'premultiplied' || (frame.outputAlpha === 'opaque' && frame.clearAlpha === 1)))
@@ -341,7 +342,9 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     } else if (command.kind === 'rect' || command.kind === 'image' || command.kind === 'mesh') {
       if (++count > MAX_QUADS) throw new RangeError('Project draw limit exceeded');
       const index = command.materialIndex;
-      const policy = flags[index] ??= materialFlags(frame.materials[index],spineTintScreen);
+      const policy = flags[index] ??= materialFlags(frame.materials[index],spineTintScreen,groupErase);
+      // Outside a group it would cut through the stage, or the world under it.
+      if ((policy & ERASE) && !stack?.length) throw new Error('Unsupported project eraser outside an effect group');
       const plan=affinePlan(command.clips);
       if(plan){clipPlans??=new Map();clipPlans.set(command,plan);}
       if (command.kind === 'mesh' || policy !== 0) needsTypedDraws = true;

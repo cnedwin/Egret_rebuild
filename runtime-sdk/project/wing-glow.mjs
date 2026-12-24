@@ -6,7 +6,7 @@
 // is as strong as the codes are, of which there is more the brighter the ground. So a player gets these two for every
 // glow, each with its part as a tint. The parts are different for the three codes, as the ground is.
 import {createImageData2D, isImageData2D} from '@egret/engine';
-import {dotsOf} from './wing-ground.mjs';
+import {colourOf, dotsOf, shownBy} from './wing-ground.mjs';
 
 export const toLight = code => code <= .04045 ? code / 12.92 : ((code + .055) / 1.055) ** 2.4;
 export const toCode = light => light <= .0031308 ? 12.92 * light : 1.055 * light ** (1 / 2.4) - .055;
@@ -22,7 +22,7 @@ const LARGEST = 1024 * 1024;
 // A tint below this shows nothing.
 const FAINT = 1 / 1024;
 
-const parts = [];
+const NONE = Object.freeze([0, 0, 0]), parts = [];
 /** How much of a glow's light, and how much of light as strong as its codes, a page adds with a part of the codes. */
 function partsOf(part, ground) {
   const key = Math.round(255 * part) << 6 | Math.round(64 * ground);
@@ -43,6 +43,19 @@ const CODES = steps(toCode), LIGHTS = steps(toLight), at = (table, value) => tab
 const dots = [value => value, toCode].map(codeOf =>
   Uint8Array.from({length:(255 * 255 >> 4) + 1}, (_, i) => Math.round(255 * codeOf(16 * i / (255 * 255)))));
 
+/**
+ * What a page adds of a picture with two tints, of which `dark` is for where it is not white: a code for the picture, and
+ * one for all that it covers, whatever its colours are. The two are right for white, and for the mean code of the picture.
+ */
+function partsOfTints(mean, light, dark) {
+  const all = toCode(light);
+  if (dark === 0 || mean > .99) return [all, 0];
+  const own = Math.min(.9, mean), share = toLight(own), wanted = toCode(share * light + (1 - share) * dark);
+  if (light <= dark) return [0, wanted];
+  const cover = Math.max(0, (wanted - own * all) / (1 - own));
+  return [all - cover, cover];
+}
+
 /** What `make` gives for an object and a key, once. */
 function once(all, object, key, make) {
   let made = all.get(object);
@@ -50,22 +63,36 @@ function once(all, object, key, make) {
   if (!made.has(key)) made.set(key, make());
   return made.get(key);
 }
-const pictures = new WeakMap(), meshes = new WeakMap();
-/** A part of a picture as one of the two, over black, since nothing is seen through light. */
-function pictureOf(image, {x, y, width, height}, which) {
-  return once(pictures, image, [which, x, y, width, height].join(), () => {
+const pictures = new WeakMap(), meshes = new WeakMap(), halves = new WeakMap();
+/** A part of a picture, or of what it covers as if it were white, as one of the two, over black, since nothing is seen through light. */
+function pictureOf(image, {x, y, width, height}, which, isCover) {
+  return once(pictures, image, [which, isCover, x, y, width, height].join(), () => {
     const from = dotsOf(image), pixels = new Uint8Array(4 * width * height), codes = dots[which];
     for (let row = 0, to = 0; row < height; row++) {
       for (let i = 4 * ((y + row) * image.width + x), end = i + 4 * width; i < end; i += 4, to += 4) {
         const alpha = from[i + 3];
         if (alpha === 0) continue;
-        pixels[to] = codes[from[i] * alpha >> 4];
-        pixels[to + 1] = codes[from[i + 1] * alpha >> 4];
-        pixels[to + 2] = codes[from[i + 2] * alpha >> 4];
+        for (let j = 0; j < 3; j++) pixels[to + j] = codes[(isCover ? 255 : from[i + j]) * alpha >> 4];
         pixels[to + 3] = 255;
       }
     }
     return createImageData2D({width, height, pixels});
+  });
+}
+/**
+ * The two parts of a mesh with two tints at its corners, for a picture of these codes, and the greatest codes with which
+ * the first one adds the picture. One of which nothing is seen is undefined.
+ */
+function halvesOf(mesh, codes) {
+  return once(halves, mesh, codes.join(), () => {
+    const {lightColors:lights, darkColors:darks, vertexCount} = mesh, made = [0, 1].map(() => Float32Array.from(lights)), most = [NONE, NONE].map(codes => [...codes]);
+    for (let i = 0; i < vertexCount; i++) for (let j = 0; j < 3; j++) {
+      partsOfTints(codes[j], lights[4 * i + j], darks[3 * i + j]).forEach((code, half) => {
+        made[half][4 * i + j] = toLight(code);
+        most[half][j] = Math.max(most[half][j], code * lights[4 * i + 3]);
+      });
+    }
+    return {most:most[0], shapes:made.map((lightColors, half) => most[half].some(code => code > 0) ? {...mesh, darkColors:undefined, lightColors} : undefined)};
   });
 }
 /** A mesh whose corners add the light of one of the two. */
@@ -165,7 +192,7 @@ export function wingGlow() {
       const all = made.get(command) ?? [], kept = all[index];
       made.set(command, all);
       const same = kept !== undefined && kept.source === material && kept.material.light.every((value, channel) => value === light[channel]);
-      const tinted = same ? kept.material : Object.freeze({...material, blend:'add-accumulate', light:Object.freeze(light)});
+      const tinted = same ? kept.material : Object.freeze({...material, blend:'add-accumulate', light:Object.freeze(light), dark:NONE});
       look = {...look, opacity:1, materialIndex:place('materials', tinted, tinted)};
       if (!same || Object.keys(look).some(key => kept.command[key] !== look[key]))
         all[index] = {source:material, material:tinted, command:{...command, ...look}};
@@ -184,40 +211,58 @@ export function wingGlow() {
       }
       const {samplingDomain, light, dark} = material, region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
       const box = samplingDomain === 'page' ? {x:0, y:0, width:page?.source.width, height:page?.source.height} : region?.packed;
+      const isPicture = region !== undefined && page.builtin === undefined, isTinted = colors => colors?.some(value => value !== 0);
       // In the group of an effect there is nothing under a glow yet. It covers like any picture.
-      if (groups > 0 || opacity === 0 || dark.some(value => value !== 0) ||
-          (region && page.builtin === undefined && (!isImageData2D(page.source) || box.width * box.height > LARGEST))) {
+      if (groups > 0 || opacity === 0 || (isTinted(dark) && !(isPicture && kind === 'image')) ||
+          (isPicture && (!isImageData2D(page.source) || box.width * box.height > LARGEST))) {
         next.commands.push(command);
         return;
       }
-      const ground = underOf(command).codes.map(code => Math.min(BRIGHTEST, code));
-      const opacities = ground.map((under, channel) => opacity * light[3] * toCode(light[channel]) * part(under));
+      const mesh = frame.geometries[geometryIndex], ground = underOf(command).codes.map(code => Math.min(BRIGHTEST, code));
+      const opacitiesOf = tones => ground.map((under, channel) => opacity * light[3] * tones[channel] * part(under));
+      let codes = light.slice(0, 3).map(toCode), covers = NONE, shapes = [mesh], over = ground;
+      if (isPicture && isTinted(kind === 'mesh' ? mesh.darkColors : dark)) {
+        const own = colourOf(page.source, kind === 'mesh' ? shownBy(mesh, region.packed) : region.packed);
+        let most;
+        if (kind === 'mesh') {
+          ({shapes, most} = halvesOf(mesh, own));
+          covers = codes;
+        } else {
+          [codes, covers] = [0, 1].map(half => own.map((mean, channel) => partsOfTints(mean, light[channel], dark[channel])[half]));
+          most = codes;
+        }
+        // What is added to all that is covered comes over the picture, which has added something between none and all of it.
+        over = opacitiesOf(most).map((opacity, channel) => Math.min(BRIGHTEST, ground[channel] + opacity * own[channel] / 2));
+      }
       if (kind === 'rect') {
-        const {fillColor, fillAlpha} = command, code = channel => (fillColor >>> 16 - 8 * channel & 255) / 255 * fillAlpha;
+        const {fillColor, fillAlpha} = command, code = channel => (fillColor >>> 16 - 8 * channel & 255) / 255 * fillAlpha, opacities = opacitiesOf(codes);
         const color = ground.reduce((sum, under, channel) => sum << 8 | Math.round(255 * toCode(lightAdded(code(channel) * opacities[channel], under))), 0);
         next.commands.push(drawn(command, 0, material, [1, 1, 1, 1], {fillColor:color, fillAlpha:1}));
         return;
       }
-      const shares = ground.map((under, channel) => partsOf(opacities[channel], under));
       let index = 0;
-      for (const which of [0, 1]) {
-        const tints = shares.map(share => share[which]), most = Math.max(...tints);
-        if (most < FAINT) continue;
-        const look = {regionIndex};
-        if (page.builtin === undefined) {
-          const picture = pictureOf(page.source, box, which), pageIndex = place('pages', picture, {source:picture});
-          look.regionIndex = place('regions', [regionIndex, which, samplingDomain].join(),
-            {...region, pageIndex, ...(samplingDomain !== 'page' && {packed:{x:0, y:0, width:box.width, height:box.height}})});
+      [codes, covers].forEach((tones, half) => {
+        const shape = shapes[half], shares = opacitiesOf(tones).map((opacity, channel) => partsOf(opacity, (half === 0 ? ground : over)[channel]));
+        if (kind === 'mesh' && shape === undefined) return;
+        for (const which of [0, 1]) {
+          const tints = shares.map(share => share[which]), most = Math.max(...tints);
+          if (most < FAINT) continue;
+          const look = {regionIndex};
+          if (isPicture) {
+            const picture = pictureOf(page.source, box, which, half === 1), pageIndex = place('pages', picture, {source:picture});
+            look.regionIndex = place('regions', [regionIndex, which, half, samplingDomain].join(),
+              {...region, pageIndex, ...(samplingDomain !== 'page' && {packed:{x:0, y:0, width:box.width, height:box.height}})});
+          }
+          if (kind === 'mesh') {
+            const lit = meshOf(shape, which);
+            look.geometryIndex = lit === mesh ? geometryIndex : place('geometries', lit, lit);
+          }
+          // A tint goes up to all of a picture. More of it is drawn twice.
+          const times = Math.ceil(most);
+          for (let i = 0; i < times; i++) (which === 0 ? next.commands : second).push(
+            drawn(command, index++, material, [...tints.map(tint => tint / times), 1], look));
         }
-        if (kind === 'mesh') {
-          const mesh = frame.geometries[geometryIndex], lit = meshOf(mesh, which);
-          look.geometryIndex = lit === mesh ? geometryIndex : place('geometries', lit, lit);
-        }
-        // A tint goes up to all of a picture. More of it is drawn twice.
-        const times = Math.ceil(most);
-        for (let i = 0; i < times; i++) (which === 0 ? next.commands : second).push(
-          drawn(command, index++, material, [...tints.map(tint => tint / times), 1], look));
-      }
+      });
     });
     next.commands.push(...second);
     return result = next;

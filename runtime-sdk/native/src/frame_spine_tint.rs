@@ -6,7 +6,10 @@ pub(super) const MAGIC: u32 = 0x38524745;
 pub(crate) const SCREEN: u32 = 512;
 pub(super) const VERTEX_DARK: u32 = 1024;
 pub(super) const MATERIAL_TINT: u32 = 2048;
-pub(super) const FLAGS: u32 = SCREEN|VERTEX_DARK|MATERIAL_TINT;
+/// Tint version 2. The alpha of the draw takes that share of what its group
+/// holds away, colour and coverage alike.
+pub(crate) const ERASE: u32 = 4096;
+pub(super) const FLAGS: u32 = SCREEN|VERTEX_DARK|MATERIAL_TINT|ERASE;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

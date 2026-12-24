@@ -610,10 +610,10 @@ test('an E3DB adapter cannot return an affine HUD to a renderer without the actu
   await probe.close();
 });
 
-test('native Spine tint requires frame8 plus independent tint version, not inherently clip version',async()=>{
+test('native Spine tint requires frame8 plus independent tint version, not inherently clip version, and erasers its second one',async()=>{
   const offered={},sessions=[];
   const open=name=>async host=>{offered[name]=host.sharedGameCapabilities;return {width:1,height:1,pages:[],capture(){},close(){}};};
-  for(const [frame,tint,clip] of [[undefined,undefined,undefined],[7,1,1],[8,0,1],[8,'1',1],[8,1,0],[8,1,1]]){
+  for(const [frame,tint,clip] of [[undefined,undefined,undefined],[7,1,1],[8,0,1],[8,'1',1],[8,1,0],[8,1,1],[7,2,1],[8,'2',1],[8,2,0],[8,2,1]]){
     const label=String(frame)+'-'+String(tint)+'-'+typeof tint+'-'+String(clip);
     const probes={projectFrameVersion:()=>frame,projectTintVersion:()=>tint,projectClipVersion:()=>clip};
     const a=createAndroidPortableProject({width:1,height:1,openGame:open('android'+label)},{page(){},releasePage(){},...probes});
@@ -623,7 +623,10 @@ test('native Spine tint requires frame8 plus independent tint version, not inher
   }
   try{
     await Promise.all(sessions.map(([,ready])=>ready));
-    for(const [name,available] of Object.entries(offered))assert.equal(available.includes('ui.spineTintScreen'),/8-1-number-[01]$/.test(name),name);
+    for(const [name,available] of Object.entries(offered)){
+      assert.equal(available.includes('ui.spineTintScreen'),/8-[12]-number-[01]$/.test(name),name);
+      assert.equal(available.includes('ui.groupErase'),/8-2-number-[01]$/.test(name),name);
+    }
   }finally{await Promise.all(sessions.map(([session])=>session.close()));}
 });
 

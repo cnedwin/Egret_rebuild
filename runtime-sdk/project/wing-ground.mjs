@@ -42,6 +42,20 @@ export function colourOf(image, rect) {
   return cover === 0 ? [0, 0, 0] : [red / cover, green / cover, blue / cover];
 }
 
+/** The part of a picture that a mesh shows. */
+export function shownBy({uvs}, {x, y, width, height}) {
+  let left = 1, top = 1, right = 0, bottom = 0;
+  for (let i = 0; i < uvs.length; i += 2) {
+    left = Math.min(left, uvs[i]);
+    top = Math.min(top, uvs[i + 1]);
+    right = Math.max(right, uvs[i]);
+    bottom = Math.max(bottom, uvs[i + 1]);
+  }
+  const column = Math.floor(Math.max(0, left) * (width - 1)), row = Math.floor(Math.max(0, top) * (height - 1));
+  return {x:x + column, y:y + row, width:Math.ceil(Math.min(1, right) * (width - 1)) + 1 - column,
+    height:Math.ceil(Math.min(1, bottom) * (height - 1)) + 1 - row};
+}
+
 const outlines = new WeakMap();
 /** The rectangle around the corners of a mesh. */
 export function outlineOf(mesh) {
@@ -180,7 +194,10 @@ export function groundOf({width, height, clearColor, materials, regions, pages, 
       }
       if (kind === 'mesh') {
         const {positions, vertexCount} = geometries[geometryIndex], {a, b, c, d, tx, ty} = matrix, step = Math.ceil(vertexCount / 8);
-        for (let i = 0; i < 2 * vertexCount; i += 2 * step) look(a * positions[i] + c * positions[i + 1] + tx, b * positions[i] + d * positions[i + 1] + ty);
+        // For a corner that is beside the stage, the nearest place of the stage is looked at.
+        const near = (value, size) => Math.max(0, Math.min(size - .5, value));
+        for (let i = 0; i < 2 * vertexCount; i += 2 * step)
+          look(near(a * positions[i] + c * positions[i + 1] + tx, width), near(b * positions[i] + d * positions[i + 1] + ty, height));
       } else {
         const {left, right, top, bottom} = shownOf(matrix, rect, clips), wide = right - left, tall = bottom - top;
         look(left + .5 * wide, top + .5 * tall);
