@@ -169,6 +169,7 @@ export function ShaderStudio(props: Props) {
             <button
               type="button"
               data-testid="shader-blank"
+              disabled={!studio.supported}
               aria-expanded={creating}
               onClick={() => setCreating(!creating)}
             >
@@ -266,7 +267,7 @@ export function ShaderStudio(props: Props) {
             type="button"
             className="btn-primary"
             data-testid="shader-put-on"
-            disabled={!entity || busy || hasErrors(item.problems) || !list?.some(one => one.key === selected)}
+            disabled={!entity || busy || !studio.supported || hasErrors(item.problems) || !list?.some(one => one.key === selected)}
             onClick={putOn}
           >
             {t('put')}
