@@ -51,26 +51,35 @@ JsScene::~JsScene() { Dispose(); }
 void JsScene::Require(JSVM_Status status, const char* operation) {
     if (status != JSVM_OK) {
         // Clear a failed invocation so that teardown can still retire the scene.
-        const std::string reason = env_ && status == JSVM_PENDING_EXCEPTION ? Reason() : std::string{};
+        const std::string reason = env_ ? Reason() : std::string{};
         throw std::runtime_error(std::string("Harmony JSVM ") + operation + ": " + std::to_string(status) +
             (reason.empty() ? reason : ", " + reason));
     }
 }
 
-/** What the script threw, in its own words and at most 512 bytes of them. Nothing where it cannot be told. */
+/** What the script threw, in its own words. Nothing where it threw nothing or it cannot be told. */
 std::string JsScene::Reason() noexcept {
     try {
+        // A script that does not compile or run gives another status than a function that throws.
+        bool pending = false;
         JSVM_Value exception = nullptr, text = nullptr;
-        if (OH_JSVM_GetAndClearLastException(env_, &exception) != JSVM_OK || !exception) return {};
-        char words[513]{};
-        size_t length = 0;
-        if (OH_JSVM_CoerceToString(env_, exception, &text) == JSVM_OK &&
-            OH_JSVM_GetValueStringUtf8(env_, text, words, sizeof words, &length) == JSVM_OK)
-            return std::string(words, std::min(length, sizeof words - 1));
+        if (OH_JSVM_IsExceptionPending(env_, &pending) != JSVM_OK || !pending ||
+            OH_JSVM_GetAndClearLastException(env_, &exception) != JSVM_OK || !exception) return {};
+        if (OH_JSVM_CoerceToString(env_, exception, &text) == JSVM_OK) return Words(text);
         // An object that cannot become text has thrown again.
         OH_JSVM_GetAndClearLastException(env_, &exception);
     } catch (...) { /* The status says enough. */ }
     return {};
+}
+
+/** The beginning of a message, which says what went wrong: at most 2 KiB of it. */
+std::string JsScene::Words(JSVM_Value value) {
+    std::string words(2049, '\0');
+    size_t length = 0;
+    if (OH_JSVM_GetValueStringUtf8(env_, value, words.data(), words.size(), &length) != JSVM_OK)
+        throw std::runtime_error("Unreadable Harmony message");
+    words.resize(std::min(length, words.size() - 1));
+    return words;
 }
 
 JSVM_Value JsScene::String(const char* value, size_t length) {
@@ -205,7 +214,7 @@ bool JsScene::Ready(uint32_t& width, uint32_t& height) {
     Scope active(*this);
     auto state = Global("EgretHarmonyStatus");
     auto label = Text(Get(state, "state"));
-    if (label == "error") throw std::runtime_error(Text(Get(state, "message")));
+    if (label == "error") throw std::runtime_error(Words(Get(state, "message")));
     if (label == "opening") return false;
     if (label != "ready") throw std::runtime_error("Unexpected Harmony scene state");
     width = Unsigned(Get(state, "width"));
@@ -530,7 +539,7 @@ void JsScene::Close() {
             Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "close microtasks");
             auto state = Global("EgretHarmonyStatus");
             auto label = Text(Get(state, "state"));
-            if (label == "error") throw std::runtime_error(Text(Get(state, "message")));
+            if (label == "error") throw std::runtime_error(Words(Get(state, "message")));
             if (label != "closed") throw std::runtime_error("Harmony game close did not settle; native host retired");
         }
     } catch (...) {

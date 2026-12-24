@@ -35,8 +35,12 @@ export interface SurfaceViewport {
 
 const within = (value: number, limit: number): number => Math.max(0, Math.min(Math.round(value), limit));
 const size = (value: number): boolean => Number.isFinite(value) && value >= 1 && value <= 16384;
-/** How far a covered strip reaches into the window from the edge that it lies at. A cutout begins a little within. */
-const reach = (depth: number, across: number, far: number): number => depth > 0 && across > 0 ? Math.max(depth, far) : 0;
+/**
+ * How far a covered strip reaches into the window from the edge that it lies at. A cutout begins a little within. A strip
+ * that lies far from the edge was measured in the shape that the window had, or will have: it is as deep in this one.
+ */
+const reach = (depth: number, across: number, far: number): number =>
+  depth > 0 && across > 0 ? (far > depth && far <= 3 * depth ? far : depth) : 0;
 
 /**
  * The surface as it is now, or `previous` where nothing has changed or nothing can be measured yet. The insets are what
@@ -61,6 +65,9 @@ export function measureSurface(previous: SurfaceViewport | undefined, surface: M
   top = within(top - y, height);
   right = within(x + width - windowWidth + right, width - left);
   bottom = within(y + height - windowHeight + bottom, height - top);
+  // A game has to lie somewhere, also on a surface that is no larger than what covers it.
+  if (left + right >= width) left = right = 0;
+  if (top + bottom >= height) top = bottom = 0;
   if (previous !== undefined && previous.width === width && previous.height === height && previous.density === density &&
     previous.left === left && previous.top === top && previous.right === right && previous.bottom === bottom) return previous;
   const next: SurfaceViewport = {

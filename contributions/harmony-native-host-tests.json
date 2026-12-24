@@ -2,9 +2,12 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/TextRules.h",
-      "originRole": "First-party text rules of the HarmonyOS host that find characters with the ICU library of the system and tell a space at the end of a text; independently authored with AI assistance; Apache-2.0.",
-      "criticalComment": true
+      "path": "runtime-sdk/harmonyos/js-scene.fixture.cpp",
+      "originRole": "First-party stand-in for the script engine of HarmonyOS, made from Node-API, with commands of a test for the packaged script bridge; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/js-scene.test.mjs",
+      "originRole": "First-party tests that compile the packaged script bridge of HarmonyOS and run scripts with it in Node; independently authored with AI assistance; Apache-2.0."
     },
     {
       "path": "runtime-sdk/harmonyos/native-host.fixture.cpp",
@@ -13,6 +16,11 @@
     {
       "path": "runtime-sdk/harmonyos/native-host.test.mjs",
       "originRole": "First-party tests that compile the packaged HarmonyOS host and its text rules with the compiler of the machine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/harmonyos/project/entry/src/main/cpp/TextRules.h",
+      "originRole": "First-party text rules of the HarmonyOS host that find characters with the ICU library of the system and tell a space at the end of a text; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []
