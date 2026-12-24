@@ -263,6 +263,32 @@ test('a shape and the line around it are two draws each, one over the other, and
   assert.deepEqual(blendsOf(many.frame()),['normal']);
 });
 
+test('a shape of many colours that stays as it is looks as in a page, each colour over what is under it',async()=>{
+  // A dial: its shadow, its ring, its face, a pale part of the face, and two marks.
+  const draws = [[0x4b3a32,.14,6,80],[0xf2b441,1,0,80],[0xfff8ea,1,0,60],[0x8fd3e8,.28,0,40],[0xffffff,.55,-70,8],[0x5b8db8,.55,20,12]], ground = 0xdcefe6;
+  let made;
+  await using view = await open(scene=>{
+    shape(scene,graphics=>graphics.beginFill(ground).drawRect(0,0,320,200).endFill());
+    made = shape(scene,graphics=>{for (const [color,opacity,down,radius] of draws) graphics.beginFill(color,opacity).drawCircle(160,100+down,radius).endFill();});
+  });
+  const page = (x,y,alpha)=>draws.reduce((under,[color,opacity,down,radius])=>
+    Math.hypot(x-160,y-100-down)<radius ? mixed(under,color,opacity*alpha) : under,codes(ground).map(code=>255*code));
+  const apart = (frame,alpha=1)=>Math.max(...[[160.3,183.1],[225.3,100.7],[212.3,100.7],[180.3,90.7],[160.3,30.1],[160.3,120.7]].map(([x,y])=>
+    off(shownAt(frame,x,y),page(x,y,alpha))));
+  const mesh = frame=>frame.geometries[drawsOf(frame).at(-1).geometryIndex];
+  // One that changes with every frame is not worth it.
+  assert.ok(apart(view.frame())>10);
+  const frame = view.frame();
+  assert.deepEqual(blendsOf(frame),['normal','normal']);
+  assert.ok(apart(frame)<3,String(apart(frame)));
+  assert.equal(mesh(view.frame()),mesh(frame));
+  for (const alpha of [.9,.8,.7]) {
+    made.alpha = alpha;
+    assert.notEqual(mesh(view.frame()),mesh(frame));
+  }
+  assert.ok(apart(view.frame(),.7)<3,String(apart(view.frame(),.7)));
+});
+
 test('a frame that has no room for a second draw of its fills has one of each, and the next one that has room does not',async()=>{
   const told = [], many = 4000, wide = 60;
   let dots;
@@ -281,6 +307,47 @@ test('a frame that has no room for a second draw of its fills has one of each, a
   for (const dot of dots.slice(9)) dot.visible = false;
   assert.deepEqual([count(),count()],[9+2*wide,9+2*wide]);
   assert.deepEqual(told,[]);
+});
+
+test('shapes with many corners have two draws as far as the packet has room for them, and what covers most for its bytes comes first',async()=>{
+  // Discs beside each other that are one shape, over two grounds.
+  const discs = (scene,rows)=>shape(scene,graphics=>{
+    graphics.beginFill(0x24423f,.5);
+    for (let i=0;i<20*rows;i++) graphics.drawCircle(8+16*(i%20),8+16*Math.floor(i/20),7);
+    graphics.endFill();
+  });
+  const told = [], blends = async(...all)=>{
+    await using view = await open(scene=>{
+      halves(scene);
+      for (const rows of all) discs(scene,rows);
+      shape(scene,graphics=>graphics.beginFill(0x24423f,.5).drawRect(0,0,320,200).endFill());
+    },{onWarning:({code})=>told.push(code)});
+    view.frame();
+    return blendsOf(view.frame()).slice(2);
+  };
+  const two = ['multiply-factor','add-accumulate'];
+  assert.deepEqual(await blends(2),[...two,...two]);
+  assert.deepEqual(await blends(2,6),[...two,...two,...two]);
+  assert.deepEqual(await blends(2,12),[...two,'normal',...two]);
+  assert.deepEqual(told,[]);
+});
+
+test('a small fill that stays is told with its ground from the second frame on, and one that moves is not',async()=>{
+  let made;
+  await using view = await open(scene=>{
+    shape(scene,graphics=>graphics.beginFill(0xffffff).drawRect(0,0,320,200).endFill());
+    made = shape(scene,graphics=>graphics.beginFill(0x8fd3e8,.42).drawRect(0,0,7,7).endFill());
+  });
+  const page = mixed([255,255,255],0x8fd3e8,.42), apart = frame=>off(shownAt(frame,3.5,3.6),page), last = frame=>drawsOf(frame).at(-1);
+  assert.ok(apart(view.frame())>5);
+  const frame = view.frame();
+  assert.ok(apart(frame)<1.5,String(apart(frame)));
+  for (let i=0;i<70;i++) assert.equal(last(view.frame()),last(frame));
+  for (let i=0;i<4;i++) {
+    made.x += 1;
+    assert.ok(apart(view.frame())>5);
+  }
+  assert.ok(apart(view.frame())<1.5);
 });
 
 test('the corners of a shape that cover nothing or all stay, and those between are for linear light',async()=>{
@@ -305,8 +372,8 @@ test('the corners of a shape that cover nothing or all stay, and those between a
   assert.deepEqual(shade[1],[of(0,.4).toFixed(3)]);
   // What a shape covers as a whole is told with the ground that it has, a grey here.
   assert.ok(Math.abs(shade[0]*of(0,.4)-opacityInLight(0,.2,mean(0x808080)))<1e-6);
-  const mesh = value=>value.geometries[value.commands.find(({kind})=>kind==='mesh').geometryIndex];
-  assert.equal(mesh(view.frame()),mesh(frame));
+  const mesh = value=>value.geometries[value.commands.find(({kind})=>kind==='mesh').geometryIndex], still = mesh(view.frame());
+  assert.equal(mesh(view.frame()),still);
   made.visible = false;
   assert.equal(opacities(view.frame()).length,2);
 });
