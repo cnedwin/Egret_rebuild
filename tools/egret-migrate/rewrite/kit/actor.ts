@@ -7,6 +7,7 @@
 //   const keeper = cast.add(new Actor(rig));
 //   layer.addChild(keeper);
 //   keeper.play('attack', { fade: 0.12, times: 1, then: 'idle' });
+//   cast.onSound(({ name }) => playSound(`${name}_mp3`));          // the sounds that stand in the clips
 //   // in update(seconds): cast.update(seconds);
 import {
   createSharedGeometry2D, createSharedMaterial2D, Mesh2D, Sprite,
@@ -28,6 +29,10 @@ export interface ActorEvent {
   readonly ints?: readonly number[];
   readonly floats?: readonly number[];
   readonly strings?: readonly string[];
+}
+/** A sound that stands in a clip, `name` as the artist wrote it. */
+export interface ActorSound extends ActorEvent {
+  readonly actor: Actor;
 }
 export interface PlayClip {
   /** Seconds in which the pose before goes over into this clip; 0, at once, unless given. */
@@ -59,6 +64,21 @@ export interface BonePlace {
   readonly rotation: number;
   readonly scaleX: number;
   readonly scaleY: number;
+}
+
+/** Where a line meets the edge of an area, and which way that edge looks: degrees, clockwise from the right. */
+export interface EdgePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly rotation: number;
+}
+/** What a line meets on its way. */
+export interface ActorHit {
+  /** The slot that it comes to first. */
+  readonly slot: string;
+  /** Where it goes in, and where it comes out for the last time: one point if an end of the line lies inside. */
+  readonly enter: EdgePoint;
+  readonly leave: EdgePoint;
 }
 
 // ---- The file -----------------------------------------------------------------------------------------------------
@@ -93,6 +113,10 @@ interface Slot {
   readonly name: string;
   readonly bone: number;
   readonly picture: string | null;
+  /** The picture it was drawn with. In a nested armature `picture` is the one with which its first clip begins. */
+  readonly drawn: string | null;
+  /** Which of its displays it turns to at rest. */
+  readonly display: number;
   readonly color: readonly number[];
   readonly blend: 'normal' | 'add-accumulate' | 'multiply-factor' | 'screen';
   /** The slot that holds this one's added light. */
@@ -108,10 +132,51 @@ interface Clip {
   readonly colors: Map<number, (Track | undefined)[]>;
   readonly bends: { readonly slot: number; readonly picture: Picture; readonly track: Track; readonly shapes: number[][] }[];
   readonly orders: { readonly t: number; readonly order: number[] }[];
-  readonly events: ActorEvent[];
+  /** Which of its displays a slot turns to, where more than a picture hangs on that. */
+  readonly turns: Map<number, { readonly t: number[]; readonly at: number[] }>;
+  readonly words: Word[];
+  /** Whether any of its words stands after its beginning. */
+  readonly late: boolean;
   /** For every bone that keeps its own direction: how this clip turns the bones above it. */
   readonly above: { readonly bone: number; readonly tracks: Track[] }[];
 }
+/** What stands at a moment of a clip: a mark for the game, a sound, or an order to play something else. */
+interface Word {
+  readonly event: ActorEvent;
+  readonly sound: string | undefined;
+  readonly order: Order | undefined;
+}
+/** An order to the figure or, with `in`, to what is nested in slots of it. Numbers are seconds. */
+interface Order {
+  readonly play?: string;
+  readonly hold?: string;
+  readonly go?: true;
+  readonly stop?: string | true;
+  readonly in?: readonly string[];
+  readonly from?: number;
+  readonly times?: number;
+  readonly fade?: number;
+}
+/** An armature that sat in a slot of another one. It has clips of its own, and begins them whenever its slot turns to it. */
+interface Nested {
+  /** The slot around it, -1 for one that is always there, and as which of its displays it shows. */
+  readonly slot: number;
+  readonly display: number;
+  /** How the names of its clips begin. */
+  readonly prefix: string;
+  readonly mask: Uint8Array;
+  readonly start: readonly Order[];
+}
+/** An area that can be hit, as it was drawn on the bone of its slot, y down. A polygon has corners, the others stand around their middle. */
+interface Area {
+  readonly type: 'rectangle' | 'ellipse' | 'polygon';
+  readonly matrix: Matrix;
+  readonly width: number;
+  readonly height: number;
+  readonly vertices: readonly number[];
+}
+/** a, b, c, d, x, y. */
+type Matrix = readonly [number, number, number, number, number, number];
 interface Region {
   readonly page: number;
   readonly x: number;
@@ -183,7 +248,11 @@ function onFrames(value: any, fps: number): void {
   if (!value || typeof value !== 'object') return;
   if (typeof value.time === 'number') {
     const frame = Math.round(value.time * fps);
-    if (Math.abs(frame / fps - value.time) < 2e-6) value.time = frame / fps;
+    if (Math.abs(frame / fps - value.time) < 2e-6) {
+      value.time = frame / fps;
+      // DragonBones took the seconds times the rate for the frame. The first moment for which that gives this frame may lie a hair before it.
+      for (let less = value.time; frame > 0 && (less *= 1 - Number.EPSILON / 2) * fps >= frame; ) value.time = less;
+    }
   }
   for (const inner of Object.values(value)) onFrames(inner, fps);
 }
@@ -233,9 +302,12 @@ export class Rig {
   /** @internal */ readonly slots: Slot[];
   /** @internal */ readonly moves = new Map<string, Clip>();
   /** @internal */ readonly pictures = new Map<string, Picture>();
+  /** @internal By slot what it holds for each skin and display. */ readonly areas = new Map<number, Map<string, Area>>();
   /** @internal */ readonly boneAt: Map<string, number>;
   /** @internal */ readonly slotAt: Map<string, number>;
   /** @internal */ readonly old: any;
+  /** @internal */ readonly nested: Nested[];
+  /** @internal The innermost nested armature that a slot belongs to, or -1. */ readonly inside: number[];
   /** @internal Bones that did not turn with their parents in the old skeleton, and all bones above each. */
   readonly upright: { readonly bone: number; readonly above: number[] }[];
   readonly #regions: Map<string, Region>;
@@ -260,26 +332,49 @@ export class Rig {
       return { bone, above };
     });
     const slots: any[] = file.slots ?? [];
+    const nested: any[] = this.old.nested ?? (this.old.layers ?? []).map(({ clip, bones }: any) => ({ prefix: '', bones, start: [{ play: clip }] }));
+    const drawn = Object.assign({}, ...nested.map(n => n.pictures)), picture = (s: any): string | null => (s.visible === false ? null : (s.attachment ?? null));
     this.slotAt = new Map(slots.map((s, i) => [s.name, i]));
     this.slots = slots.map(s => ({
       name: s.name,
       bone: this.boneAt.get(s.bone)!,
-      picture: s.visible === false ? null : (s.attachment ?? null),
+      picture: picture(s),
+      drawn: s.name in drawn ? drawn[s.name] : picture(s),
+      display: this.old.turns?.[s.name]?.rest ?? 0,
       color: colorOf(s.color),
       blend: BLENDS[(s.blend ?? 'normal') as keyof typeof BLENDS],
       flash: this.slotAt.get(s.name + FLASH) ?? -1,
       hidden: s.name.endsWith(FLASH) && this.slotAt.has(s.name.slice(0, -FLASH.length))
     }));
+    this.nested = nested.map(n => ({ slot: this.slotAt.get(n.slot) ?? -1, display: n.display ?? 0, prefix: n.prefix, mask: this.mask(n.bones), start: n.start }));
+    this.inside = this.slots.map(({ bone }) => this.nested.reduce((found, { mask }, i) => (mask[bone] ? i : found), -1));
     this.skins = (file.skins ?? []).map((s: any) => s.name);
     for (const skin of file.skins ?? [])
       for (const [slot, list] of Object.entries<any>(skin.attachments ?? {})) {
         if (this.slots[this.slotAt.get(slot)!]!.hidden) continue; // the slot below draws its light itself
         for (const [key, a] of Object.entries<any>(list)) this.pictures.set(`${skin.name}\n${slot}\n${key}`, this.#picture(a, key));
       }
-    onFrames(file.animations, file.skeleton?.fps || 24);
-    onFrames(this.old.events, file.skeleton?.fps || 24);
-    for (const [name, a] of Object.entries<any>(file.animations ?? {})) this.moves.set(name, this.#clip(name, a));
+    for (const [skin, slots] of Object.entries<any>(this.old.hits ?? {}))
+      for (const [slot, list] of Object.entries<any>(slots))
+        for (const [display, a] of Object.entries<any>(list)) {
+          const s = this.slotAt.get(slot), area: Area = { matrix: [1, 0, 0, 1, 0, 0], width: 0, height: 0, vertices: [], ...a };
+          if (s !== undefined) this.areas.set(s, (this.areas.get(s) ?? new Map<string, Area>()).set(`${skin}\n${display}`, area));
+        }
+    /** The frames in a second of a clip, which a nested armature may count otherwise. */
+    const rate = (clip: string): number => nested.filter(n => n.fps && clip.startsWith(n.prefix)).at(-1)?.fps ?? (file.skeleton?.fps || 24);
+    for (const event of this.old.events ?? []) onFrames(event, rate(event.clip));
+    for (const { clips } of Object.values<any>(this.old.turns ?? {})) for (const [name, keys] of Object.entries(clips ?? {})) onFrames(keys, rate(name));
+    for (const [name, a] of Object.entries<any>(file.animations ?? {})) {
+      const fps = rate(name), last = lastKey(a), frame = Math.round(last * fps);
+      onFrames(a, fps);
+      this.moves.set(name, this.#clip(name, a, Math.abs(frame / fps - last) < 2e-6 ? frame / fps : last));
+    }
     this.clips = Object.fromEntries([...this.moves].map(([name, c]) => [name, c.seconds]));
+  }
+  /** @internal The clip that plays when none is named. */
+  get first(): string {
+    const { start } = this.old;
+    return this.moves.has(start) ? start : (this.moves.keys().next().value ?? '');
   }
   /** How many seconds a clip lasts, 0 if there is none of that name. */
   seconds(clip: string): number {
@@ -311,6 +406,19 @@ export class Rig {
   /** Lets go of the sheet. Actors of the rig must be gone. */
   dispose(): void {
     for (const lease of this.leases.splice(0)) lease?.release();
+  }
+  /** @internal Which bones these are, each with all below it. */
+  mask(names: readonly string[]): Uint8Array {
+    const mask = new Uint8Array(this.bones.length);
+    for (const name of names) mask[this.bone(name)] = 1;
+    this.bones.forEach((b, i) => b.parent >= 0 && mask[b.parent] && (mask[i] = 1));
+    return mask;
+  }
+  /** @internal */
+  bone(name: string): number {
+    const b = this.boneAt.get(name);
+    if (b === undefined) throw Error(`No bone ${name}: ${this.bones.map(x => x.name).join(', ')}`);
+    return b;
   }
   /** @internal */
   material(page: number, blend: Slot['blend']): SharedMaterial2D {
@@ -359,9 +467,9 @@ export class Rig {
     return { page: r.page, count, uvs, triangles: a.triangles, points, ends, bones, weights, color, soft };
   }
 
-  #clip(name: string, a: any): Clip {
-    const old = this.old.clips?.[name], count = this.slots.length;
-    const clip: Clip = { name, seconds: lastKey(a), times: old?.plays ?? 0, bones: [], shows: new Map(), colors: new Map(), bends: [], orders: [], events: [], above: [] };
+  #clip(name: string, a: any, seconds: number): Clip {
+    const old = this.old.clips?.[name], count = this.slots.length, late = old?.late ?? (a.events ?? []).some((e: any) => e.time > 0);
+    const clip: Clip = { name, seconds, times: old?.plays ?? 0, bones: [], shows: new Map(), colors: new Map(), bends: [], orders: [], turns: new Map(), words: [], late, above: [] };
     for (const [bone, lines] of Object.entries<any>(a.bones ?? {}))
       for (const [kind, keys] of Object.entries<any>(lines)) {
         const move = MOVES[kind], b = this.boneAt.get(bone)!;
@@ -407,10 +515,15 @@ export class Rig {
       }
       clip.orders.push({ t: key.time ?? 0, order });
     }
+    for (const [slot, { clips }] of Object.entries<any>(this.old.turns ?? {})) {
+      const s = this.slotAt.get(slot), keys: any[] | undefined = clips?.[name];
+      if (s !== undefined && keys) clip.turns.set(s, { t: keys.map(k => k.time), at: keys.map(k => k.show) });
+    }
     const more: any[] = (this.old.events ?? []).filter((e: any) => e.clip === name);
     for (const e of a.events ?? []) {
-      const { clip: _, time: __, ...rest } = more.find(m => m.name === e.name && Math.abs(m.time - (e.time ?? 0)) < 1e-4) ?? {};
-      clip.events.push({ ...rest, name: e.name, clip: name, time: e.time ?? 0, int: e.int ?? 0, float: e.float ?? 0, string: e.string ?? '' });
+      const { clip: _, time: __, ...rest } = more.find(m => m.name === e.name && Math.abs(m.time - (e.time ?? 0)) < 1e-4) ?? {}, cue = this.old.cues?.[e.name] ?? {};
+      const event = { ...rest, name: cue.sound ?? e.name, clip: name, time: e.time ?? 0, int: e.int ?? 0, float: e.float ?? 0, string: e.string ?? '' };
+      clip.words.push({ event, sound: cue.sound, order: cue.play || cue.hold || cue.stop || cue.go ? cue : undefined });
     }
     return clip;
   }
@@ -444,6 +557,7 @@ export async function loadRig(game: PlayGame, url: string | null): Promise<Rig> 
 /** One playing of a clip. */
 interface Run {
   readonly clip: Clip;
+  readonly layer: Layer;
   /** Seconds since the start, all repeats together. */
   total: number;
   readonly times: number;
@@ -463,7 +577,7 @@ interface Run {
   /** Whether `hold` made it, which leaves pictures and their order alone. */
   held: boolean;
   /** What it said last of the slots and their order. It speaks again when that changes, and the last word counts. */
-  readonly said: { readonly shown: (string | null | undefined)[]; readonly tone: Float64Array; order?: readonly number[] };
+  readonly said: { readonly shown: (string | null | undefined)[]; readonly display: (number | undefined)[]; readonly tone: Float64Array; order?: readonly number[] };
   /** Once another clip took over: how long this one takes to go, from which share. */
   leaving?: { readonly seconds: number; readonly from: number; passed: number };
 }
@@ -472,8 +586,8 @@ interface Layer {
   /** By bone; without it the layer moves the whole figure. */
   mask: Uint8Array | undefined;
   runs: Run[];
-  /** An armature that was nested in the old one: it goes on by itself, whatever the figure does. */
-  readonly nested: boolean;
+  /** The nested armature whose clips these are, -1 for the figure's own. */
+  readonly owner: number;
 }
 /** Pictures that go into one mesh. `light` and `dark` are what white and black of the picture become. */
 interface Row {
@@ -483,7 +597,7 @@ interface Row {
   size: number;
   readonly parts: { readonly slot: number; readonly name: string; readonly picture: Picture; readonly light: readonly number[]; readonly dark: readonly number[] }[];
 }
-type Told = { readonly kind: 'mark'; readonly event: ActorEvent } | { readonly kind: 'loop' | 'end'; readonly run: Run };
+type Told = { readonly kind: 'mark'; readonly event: ActorEvent } | { readonly kind: 'sound'; readonly event: ActorEvent } | { readonly kind: 'loop' | 'end'; readonly run: Run };
 
 const toLight = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const toCode = (l: number) => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
@@ -512,6 +626,65 @@ function clipTime(run: Run): number {
 }
 const shareOf = (run: Run) => (run.leaving ? run.leaving.from * Math.max(0, 1 - run.leaving.passed / run.leaving.seconds) : run.share);
 
+const shift = ([a, b, c, d, x, y]: Matrix, px: number, py: number): [number, number] => [a * px + c * py + x, b * px + d * py + y];
+/** Whether an area holds a point, both in its own coordinates. */
+function holds({ type, width, height, vertices }: Area, x: number, y: number): boolean {
+  if (type !== 'polygon') {
+    const w = width / 2, h = height / 2;
+    return Math.abs(x) <= w && Math.abs(y) <= h && (type === 'rectangle' || Math.hypot(x, (y * w) / h) <= w);
+  }
+  // DragonBones took the size of a polygon for its right and lower end. One that is drawn far from its origin holds less there.
+  const across = vertices.filter((_, i) => i % 2 === 0), down = vertices.filter((_, i) => i % 2), left = Math.min(...across), top = Math.min(...down);
+  if (!(x >= left && x <= Math.max(...across) - left && y >= top && y <= Math.max(...down) - top)) return false;
+  let inside = false;
+  across.forEach((ax, i) => {
+    const ay = down[i]!, k = (i || across.length) - 1, bx = across[k]!, by = down[k]!;
+    if (ay < y !== by < y && ax + ((y - ay) * (bx - ax)) / (by - ay) < x) inside = !inside;
+  });
+  return inside;
+}
+/** How far along a line it meets an edge, from 0 to 1, and which way the edge looks there, as an angle. */
+interface Crossing {
+  readonly at: number;
+  readonly normal: number;
+}
+/** Where a line goes into an area and where it comes out, in the coordinates of the area. */
+function crossings({ type, width, height, vertices }: Area, ax: number, ay: number, bx: number, by: number): readonly [Crossing, Crossing] | null {
+  const dx = bx - ax, dy = by - ay, back = ({ at, normal }: Crossing): Crossing => ({ at, normal: normal + Math.PI });
+  if (type === 'polygon') {
+    const met: Crossing[] = [];
+    for (let i = 0, k = vertices.length - 2; i < vertices.length; k = i, i += 2) {
+      const cx = vertices[k]!, cy = vertices[k + 1]!, ex = vertices[i]! - cx, ey = vertices[i + 1]! - cy, both = dx * ey - dy * ex;
+      const at = ((cx - ax) * ey - (cy - ay) * ex) / both, along = ((cx - ax) * dy - (cy - ay) * dx) / both;
+      if (at >= 0 && at <= 1 && along >= 0 && along <= 1) met.push({ at, normal: Math.atan2(ey, ex) - Math.PI / 2 });
+    }
+    const near = met.reduce((a, b) => (b.at < a.at ? b : a), met[0]!), far = met.reduce((a, b) => (b.at > a.at ? b : a), met[0]!);
+    return met.length ? [near, met.length > 1 ? far : back(near)] : null;
+  }
+  const w = width / 2, h = height / 2;
+  let near: Crossing = { at: -Infinity, normal: 0 }, far: Crossing = { at: Infinity, normal: 0 };
+  if (type === 'rectangle') {
+    // Each pair of sides cuts a piece out of the line; what all of them leave lies inside.
+    for (const [from, by, half, turn] of [[ay, dy, h, Math.PI / 2], [ax, dx, w, 0]] as const) {
+      if (!by && Math.abs(from) > half) return null;
+      if (!by) continue;
+      const low = { at: (-half - from) / by, normal: turn ? -turn : Math.PI }, high = { at: (half - from) / by, normal: turn }, [first, last] = by > 0 ? [low, high] : [high, low];
+      if (first.at > near.at) near = first;
+      if (last.at < far.at) far = last;
+    }
+  } else {
+    // An ellipse is a circle once its height is stretched to its width.
+    const k = w / h, p = ay * k, q = dy * k, long = dx * dx + q * q, middle = -(ax * dx + p * q) / long, half = Math.sqrt(middle * middle - (ax * ax + p * p - w * w) / long);
+    const edge = (at: number): Crossing => ({ at, normal: Math.atan2((ay + dy * at) * k * k, ax + dx * at) });
+    [near, far] = [edge(middle - half), edge(middle + half)];
+  }
+  const starts = near.at < 0, ends = far.at > 1;
+  if (!(near.at <= far.at && near.at <= 1 && far.at >= 0) || (starts && ends)) return null;
+  // An end that lies inside leaves one edge to meet. DragonBones turned its other direction round, for a rectangle the first.
+  if (starts) return type === 'rectangle' ? [back(far), far] : [far, back(far)];
+  return ends ? [near, back(near)] : [near, far];
+}
+
 /**
  * A figure on the stage. It is a sprite: place, turn, mirror (`scaleX = -1`), fade and tween it as any other. It moves
  * only when its `Cast` is updated, or by `advance`. `game.remove(actor)` ends it.
@@ -526,10 +699,18 @@ export class Actor extends Sprite {
   #paint = PLAIN;
   readonly #painted = new Map<number, typeof PLAIN>();
   readonly #layers: Layer[];
-  readonly #pins = new Map<number, string | null>();
+  /** One layer for each nested armature, and which of them their slots have turned to. */
+  readonly #inner: Layer[];
+  readonly #on: boolean[];
+  /** Those that began after the last step: in the next one they stand on their first pose. */
+  readonly #fresh = new Set<number>();
+  /** Orders of clips to their own figure: they are carried out when this step has been drawn. */
+  readonly #orders: { readonly order: Order; readonly owner: number }[] = [];
+  readonly #pins = new Map<number, { readonly name: string | null; readonly display: number }>();
   readonly #bends = new Map<number, number[]>();
   readonly #held: { readonly holder: Sprite; readonly bone: number; readonly slot: number }[] = [];
   readonly #shown: (string | null)[];
+  readonly #display: number[];
   /** Per slot red, green, blue and alpha, and the colour its flash adds; as stored in pictures, 0 to 1. */
   readonly #tone: Float64Array;
   readonly #local: Float64Array;
@@ -544,7 +725,7 @@ export class Actor extends Sprite {
   /** Whether something was asked for that the pose does not show yet, and whether the meshes show the pose. */
   #changed = false;
   #drawn = false;
-  readonly #hear = { mark: new Set<(event: ActorEvent) => void>(), loop: new Set<(clip: string) => void>(), end: new Set<(clip: string) => void>() };
+  readonly #hear = { mark: new Set<(event: ActorEvent) => void>(), sound: new Set<(sound: ActorSound) => void>(), loop: new Set<(clip: string) => void>(), end: new Set<(clip: string) => void>() };
 
   constructor(rig: Rig, skin = 'default') {
     super();
@@ -555,13 +736,17 @@ export class Actor extends Sprite {
     this.#left = new Float64Array(rig.bones.length);
     this.#tone = new Float64Array(rig.slots.length * 7);
     this.#shown = rig.slots.map(s => s.picture);
+    this.#display = rig.slots.map(s => s.display);
     this.#plain = this.#order = rig.slots.map((_, i) => i);
-    this.#layers = [{ name: '', mask: undefined, runs: [], nested: false }];
+    this.#layers = [{ name: '', mask: undefined, runs: [], owner: -1 }];
+    this.#inner = rig.nested.map(({ mask }, owner) => ({ name: '', mask, runs: [], owner }));
+    this.#on = rig.nested.map(() => false);
     this.addChild(this.#body);
     rig.slots.forEach((slot, s) => this.#tone.set(slot.color, s * 7));
-    for (const { clip, bones } of rig.old.layers ?? [])
-      if (rig.moves.has(clip)) this.#layers.push({ name: clip, mask: this.#mask(bones), runs: [this.#start(clip, 0, {})], nested: true });
-    this.#settle();
+    this.#busy = true;
+    this.#settle(-1);
+    this.#fresh.clear();
+    this.#busy = false;
     this.#refresh();
   }
 
@@ -580,11 +765,16 @@ export class Actor extends Sprite {
     const run = this.#layers[0]!.runs.at(-1);
     return run ? clipTime(run) : 0;
   }
-  /** Plays a clip from its start. A name the skeleton does not know changes nothing. */
-  play(clip: string, options: PlayClip = {}): this {
+  /** Plays a clip from its start: the one that the skeleton names first, unless told. A name it does not know changes nothing. */
+  play(clip: string = this.rig.first, options: PlayClip = {}): this {
     if (!this.rig.moves.has(clip)) return this.#unknown(clip);
-    if (options.alone ?? options.fade === undefined) for (const layer of this.#layers) if (layer.name && !layer.nested) this.#end(layer, options.fade ?? 0);
-    return this.#put(this.#layers[0]!, clip, options);
+    if (options.alone ?? options.fade === undefined)
+      for (const layer of this.#layers)
+        if (layer.name) {
+          this.#forget(layer);
+          this.#end(layer, options.fade ?? 0);
+        }
+    return this.#ask(this.#layers[0]!, clip, options);
   }
   /**
    * Plays a clip on some bones only, over everything below: a wave of the hand while walking. Each `layer` has a name;
@@ -592,19 +782,22 @@ export class Actor extends Sprite {
    * showed stays until a clip begins or shows another one there: `play` the clip below again to have its own back.
    */
   overlay(layer: string, clip: string | null, options: Partial<Overlay> = {}): this {
-    let found = this.#layers.find(l => l.name === layer && !l.nested);
+    let found = this.#layers.find(l => l.name === layer);
     if (clip === null) {
-      if (found && layer) this.#end(found, options.fade ?? 0);
+      if (found && layer) {
+        this.#forget(found);
+        this.#end(found, options.fade ?? 0);
+      }
       return this.#refresh();
     }
     if (!layer) throw Error('An overlay needs a name');
     if (!this.rig.moves.has(clip)) return this.#unknown(clip);
     if (!found) {
       if (!options.bones?.length) throw Error(`The overlay ${layer} says no bones`);
-      this.#layers.push((found = { name: layer, mask: undefined, runs: [], nested: false }));
+      this.#layers.push((found = { name: layer, mask: undefined, runs: [], owner: -1 }));
     }
-    if (options.bones) found.mask = this.#mask(options.bones);
-    return this.#put(found, clip, options);
+    if (options.bones) found.mask = this.rig.mask(options.bones);
+    return this.#ask(found, clip, options);
   }
   /**
    * Stands still in a clip, `progress` from 0 to 1, and ends the overlays. As in DragonBones, that moves and colours the
@@ -612,13 +805,13 @@ export class Actor extends Sprite {
    */
   hold(clip: string, progress: number): this {
     const run = this.#layers[0]!.runs.at(-1);
-    if (run?.clip.name === clip && run.speed === 0 && run.share >= 1 && !this.#layers.some(l => l.name && !l.nested)) {
+    if (run?.clip.name === clip && run.speed === 0 && run.share >= 1 && !this.#layers.some(l => l.name)) {
       run.total = within(progress) * run.clip.seconds;
-      this.#settle();
+      this.#settle(-1);
       return this.#refresh();
     }
-    for (const layer of this.#layers) if (layer.name && !layer.nested) layer.runs = [];
-    return this.#put(this.#layers[0]!, clip, { from: progress, speed: 0, times: 0 }, true);
+    for (const layer of this.#layers) if (layer.name) layer.runs = [];
+    return this.#ask(this.#layers[0]!, clip, { from: progress, speed: 0, times: 0 }, true);
   }
 
   // -- Looks --
@@ -628,13 +821,14 @@ export class Actor extends Sprite {
    * stays through all clips; without a second argument the clips decide again.
    */
   show(slot: string, what?: number | string | null): this {
-    const s = this.#slot(slot);
+    const s = this.#slot(slot), displays: (string | null)[] = this.rig.old.displays?.[slot] ?? [this.rig.slots[s]!.drawn];
     if (what === undefined) this.#pins.delete(s);
     else {
-      const name = typeof what === 'number' ? (this.rig.old.displays?.[slot]?.[what] ?? null) : what;
+      const name = typeof what === 'number' ? (displays[what] ?? null) : what;
       if (name !== null && !this.#find(s, name)) throw Error(`The slot ${slot} has no picture ${String(what)}`);
-      this.#pins.set(s, name);
+      this.#pins.set(s, { name, display: typeof what === 'number' ? what : name === null ? -1 : displays.indexOf(name) });
     }
+    this.#wake(this.rig.inside[s]!, false);
     return this.#refresh();
   }
   /** What a slot shows now. */
@@ -665,12 +859,12 @@ export class Actor extends Sprite {
 
   /** Where a bone is now. */
   bone(name: string): BonePlace {
-    const [a, b, c, d, x, y] = this.#place(this.#bone(name));
+    const [a, b, c, d, x, y] = this.#place(this.rig.bone(name));
     return { x, y, rotation: Math.atan2(b, a) / RAD, scaleX: Math.hypot(a, b), scaleY: (a * d - b * c < 0 ? -1 : 1) * Math.hypot(c, d) };
   }
   /** Moves a bone on top of what its clip does: degrees clockwise, pixels, and sizes to multiply. `null` ends it. */
   nudge(bone: string, by: Partial<BonePlace> | null): this {
-    const b = this.#bone(bone);
+    const b = this.rig.bone(bone);
     if (by) this.#bends.set(b, [by.x ?? 0, -(by.y ?? 0), -(by.rotation ?? 0), by.scaleX ?? 1, by.scaleY ?? 1]);
     else this.#bends.delete(b);
     return this.#refresh();
@@ -681,12 +875,40 @@ export class Actor extends Sprite {
    * It leaves with `game.remove` or with the figure.
    */
   attach<T extends DisplayObject>(node: T, to: string): T {
-    const slot = this.rig.slotAt.get(to) ?? -1, bone = slot < 0 ? this.#bone(to) : this.rig.slots[slot]!.bone, holder = new Sprite();
+    const slot = this.rig.slotAt.get(to) ?? -1, bone = slot < 0 ? this.rig.bone(to) : this.rig.slots[slot]!.bone, holder = new Sprite();
     holder.addChild(node);
     this.#held.push({ holder, bone, slot: slot < 0 ? Infinity : slot });
     this.#shape = '';
     this.#refresh();
     return node;
+  }
+
+  // -- Hits --
+
+  /**
+   * The slot in whose area a place lies, the one furthest behind if there are several. The areas are those that were
+   * drawn in DragonBones: they go with their bones, and count while their slot shows them. Places are in the coordinates
+   * of the actor, `actor.globalToLocal(x, y)` gives them for the stage. With a name only that slot is asked, and so are
+   * those of a nested armature, as in 'eye/lid'.
+   */
+  containsPoint(x: number, y: number, slot?: string): string | null {
+    return this.#areas(slot).find(({ area, into }) => holds(area, ...shift(into, x, y)))?.slot ?? null;
+  }
+  /** What a line meets, from one place to another. One that lies wholly inside of an area meets no edge of it. */
+  intersectsSegment(fromX: number, fromY: number, toX: number, toY: number, slot?: string): ActorHit | null {
+    let enter: Crossing | undefined, leave: Crossing | undefined, first = '';
+    for (const { slot: name, area, place, into } of this.#areas(slot)) {
+      const met = crossings(area, ...shift(into, fromX, fromY), ...shift(into, toX, toY));
+      if (!met) continue;
+      const [near, far] = met.map(({ at, normal }) => {
+        const x = Math.cos(normal), y = Math.sin(normal);
+        return { at, normal: Math.atan2(place[1] * x + place[3] * y, place[0] * x + place[2] * y) };
+      }) as [Crossing, Crossing];
+      if (!enter || near.at < enter.at) [enter, first] = [near, name];
+      if (!leave || far.at > leave.at) leave = far;
+    }
+    const point = ({ at, normal }: Crossing): EdgePoint => ({ x: fromX + (toX - fromX) * at, y: fromY + (toY - fromY) * at, rotation: normal / RAD });
+    return enter && leave ? { slot: first, enter: point(enter), leave: point(leave) } : null;
   }
 
   // -- Listening --
@@ -695,6 +917,11 @@ export class Actor extends Sprite {
   onEvent(listener: (event: ActorEvent) => void): () => void {
     this.#hear.mark.add(listener);
     return () => this.#hear.mark.delete(listener);
+  }
+  /** Hears the sounds that stand in the clips, also in those of a nested armature. `Cast.onSound` hears those of all. */
+  onSound(listener: (sound: ActorSound) => void): () => void {
+    this.#hear.sound.add(listener);
+    return () => this.#hear.sound.delete(listener);
   }
   /** Hears the end of every repeat, the last one too. */
   onLoop(listener: (clip: string) => void): () => void {
@@ -718,16 +945,19 @@ export class Actor extends Sprite {
   step(seconds: number): void {
     const dt = seconds * this.speed;
     this.#busy = true;
-    if (dt > 0) {
-      for (const layer of this.#layers) {
-        for (const run of layer.runs) this.#move(run, dt, !layer.nested);
-        layer.runs = layer.runs.filter(({ leaving }) => !leaving || leaving.passed < leaving.seconds);
-      }
-      for (let i = this.#layers.length - 1; i > 0; i--) if (!this.#layers[i]!.runs.length) this.#layers.splice(i, 1);
-      this.#settle(true);
-      this.#pose();
-      this.#drawn = false;
-    }
+    if (dt <= 0) return;
+    this.#go(-1, dt);
+    this.#inner.forEach((_, i) => {
+      if (this.#seen(i) && !this.#waits(i)) this.#go(i, dt);
+    });
+    this.#fresh.clear();
+    this.#pose();
+    this.#drawn = false;
+    if (!this.#orders.length) return;
+    // As in DragonBones, this picture is still that of the clip which gave the order.
+    this.#draw();
+    for (const { order, owner } of this.#orders.splice(0)) this.#obey(order, owner);
+    this.#changed = false;
   }
   /** @internal */
   tell(): void {
@@ -736,13 +966,17 @@ export class Actor extends Sprite {
     for (const t of told) {
       if (this.isDisposed) return;
       if (t.kind === 'mark') for (const f of [...this.#hear.mark]) f(t.event);
-      else for (const f of [...this.#hear[t.kind]]) f(t.run.clip.name);
+      else if (t.kind === 'sound') {
+        const sound = { ...t.event, actor: this };
+        for (const f of [...this.#hear.sound]) f(sound);
+        this.cast?.hear(sound);
+      } else for (const f of [...this.#hear[t.kind]]) f(t.run.clip.name);
       if (t.kind !== 'end') continue;
-      const { run } = t, { then, wish: fade } = run, layer = this.#layers.find(l => l.runs.at(-1) === run);
+      const { run } = t, { then, wish: fade, layer } = run;
       run.then = undefined;
       if (typeof then === 'function') then();
       // Whoever listened may have chosen another clip already.
-      else if (then !== undefined && layer) this.#put(layer, then, { fade });
+      else if (then !== undefined && this.#layers.includes(layer)) this.#put(layer, then, { fade });
     }
     this.#busy = false;
     if (this.isDisposed) return;
@@ -766,38 +1000,103 @@ export class Actor extends Sprite {
     if (s === undefined) throw Error(`No slot ${name}: ${this.rig.slots.filter(x => !x.hidden).map(x => x.name).join(', ')}`);
     return s;
   }
-  #bone(name: string): number {
-    const b = this.rig.boneAt.get(name);
-    if (b === undefined) throw Error(`No bone ${name}: ${this.rig.bones.map(x => x.name).join(', ')}`);
-    return b;
-  }
-  #mask(names: readonly string[]): Uint8Array {
-    const mask = new Uint8Array(this.rig.bones.length);
-    for (const name of names) mask[this.#bone(name)] = 1;
-    this.rig.bones.forEach((b, i) => b.parent >= 0 && mask[b.parent] && (mask[i] = 1));
-    return mask;
-  }
-  #start(clip: string, wish: number, { fade = 0, times, speed = 1, from = 0, then, run = false }: PlayClip): Run {
+  #start(layer: Layer, clip: string, wish: number, { fade = 0, times, speed = 1, from = 0, then, run = false }: PlayClip): Run {
     const c = this.rig.moves.get(clip)!;
-    return { clip: c, total: within(from) * c.seconds, times: times ?? c.times, speed, fade, wish, runs: run, share: fade > 0 ? 0 : 1, waited: 0, started: false, done: false, over: false, held: false, then, said: { shown: [], tone: new Float64Array(this.#tone.length).fill(NaN) } };
+    return { clip: c, layer, total: within(from) * c.seconds, times: times ?? c.times, speed, fade, wish, runs: run, share: fade > 0 ? 0 : 1, waited: 0, started: false, done: false, over: false, held: false, then, said: { shown: [], display: [], tone: new Float64Array(this.#tone.length).fill(NaN) } };
   }
   #put(layer: Layer, clip: string, options: PlayClip, held = false): this {
     if (!this.rig.moves.has(clip)) return this.#unknown(clip);
     // The first clip of all has nothing to fade from and begins at once.
-    const run = this.#start(clip, options.fade ?? 0, this.#layers.some(l => !l.nested && l.runs.length) ? options : { ...options, fade: 0 });
+    const { owner } = layer, busy = owner < 0 ? this.#layers.some(l => l.runs.length) : layer.runs.length > 0;
+    const run = this.#start(layer, clip, options.fade ?? 0, busy ? options : { ...options, fade: 0 });
     run.held = held;
     if (run.fade > 0) this.#end(layer, run.fade);
     else layer.runs = [];
     layer.runs.push(run);
-    if (run.fade <= 0) this.#settle();
+    this.#follow(owner, clip);
+    if (run.fade <= 0) this.#settle(owner);
     return this.#refresh();
+  }
+  /** Puts what the game asks for. It goes before what the clips until now were to lead to. */
+  #ask(layer: Layer, clip: string, options: PlayClip, held = false): this {
+    this.#forget(layer);
+    return this.#put(layer, clip, options, held);
+  }
+  #forget({ runs }: Layer): void {
+    for (const run of runs) if (typeof run.then === 'string') run.then = undefined;
+  }
+  /** Does what a clip orders: the clip it names comes with the fade that it brings along itself. */
+  #obey(order: Order, owner: number): void {
+    const { rig } = this, layer = owner < 0 ? this.#layers[0]! : this.#inner[owner]!, run = layer.runs.at(-1), prefix = rig.nested[owner]?.prefix ?? '';
+    if (order.stop) {
+      if (run && (order.stop === true || prefix + order.stop === run.clip.name)) run.speed = 0;
+    } else if (order.go && run) run.speed ||= 1;
+    else if (order.go && owner >= 0) for (const first of rig.nested[owner]!.start) this.#obey(first, owner);
+    else {
+      const name = order.go ? rig.first : prefix + (order.play ?? order.hold), seconds = rig.seconds(name), from = order.from && seconds ? { from: order.from / seconds } : {};
+      if (order.hold) this.#put(layer, name, { ...from, speed: 0, times: 0 }, true);
+      else this.#put(layer, name, { ...from, fade: order.fade ?? rig.old.clips?.[name]?.fade ?? 0, ...(order.times === undefined ? {} : { times: order.times }) });
+    }
+  }
+  /** What is nested plays its clip of the same name along, unless it does so already. */
+  #follow(owner: number, clip: string): void {
+    const { nested, inside, moves, old } = this.rig, name = clip.slice(nested[owner]?.prefix.length ?? 0);
+    nested.forEach(({ slot, prefix }, i) => {
+      if (slot < 0 || inside[slot] !== owner || !this.#on[i]) return;
+      const same = prefix + name, layer = this.#inner[i]!;
+      if (moves.has(same) && !layer.runs.some(run => run.clip.name === same)) this.#put(layer, same, { fade: old.clips?.[same]?.fade ?? 0 });
+    });
+  }
+  /** Begins what is nested when its slot turns to it, and forgets its clips when the slot turns away. */
+  #wake(owner: number, waits = true): void {
+    const { nested, inside, moves } = this.rig;
+    nested.forEach(({ slot, display, start, prefix }, i) => {
+      if ((slot < 0 ? -1 : inside[slot]) !== owner) return;
+      const on = slot < 0 || (this.#pins.get(slot)?.display ?? this.#display[slot]) === display;
+      if (on === this.#on[i]) return;
+      this.#on[i] = on;
+      this.#inner[i]!.runs = [];
+      if (waits) this.#fresh.add(i);
+      if (on) for (const order of start) if (moves.has(prefix + (order.play ?? order.hold))) this.#obey(order, i);
+    });
+  }
+  /** Whether a nested armature is on the stage: its slot has turned to it, and so has the slot around that one. */
+  #seen(i: number): boolean {
+    const around = this.rig.inside[this.rig.nested[i]!.slot] ?? -1;
+    return this.#on[i]! && (around < 0 || this.#seen(around));
+  }
+  #waits(i: number): boolean {
+    const around = this.rig.inside[this.rig.nested[i]!.slot] ?? -1;
+    return this.#fresh.has(i) || (around >= 0 && this.#waits(around));
   }
   /** Lets every clip of a layer go. One that is going already keeps its own pace. */
   #end(layer: Layer, seconds: number): void {
     if (seconds <= 0) layer.runs = [];
     for (const run of layer.runs) run.leaving ??= { seconds, from: run.share, passed: 0 };
   }
-  #move(run: Run, dt: number, heard: boolean): void {
+  /** Moves the clips of the figure, or of one nested armature, and does what they order. */
+  #go(owner: number, dt: number): void {
+    const layers = owner < 0 ? this.#layers : [this.#inner[owner]!], orders: Order[] = [], { nested, inside, slots } = this.rig;
+    for (let l = layers.length - 1; l >= 0; l--) {
+      const layer = layers[l]!;
+      for (const run of layer.runs) this.#move(run, dt, orders);
+      layer.runs = layer.runs.filter(({ leaving }) => !leaving || leaving.passed < leaving.seconds);
+      if (l > 0 && !layer.runs.length) layers.splice(l, 1);
+    }
+    this.#settle(owner, true);
+    for (const order of orders) {
+      const { in: slotsOf, play } = order;
+      if (slotsOf)
+        nested.forEach(({ slot }, i) => {
+          if (inside[slot] === owner && this.#on[i] && slotsOf.includes(slots[slot]!.name)) this.#obey(order, i);
+        });
+      else {
+        this.#orders.push({ order, owner });
+        if (play) this.#follow(owner, (nested[owner]?.prefix ?? '') + play);
+      }
+    }
+  }
+  #move(run: Run, dt: number, orders: Order[]): void {
     run.over = run.done;
     if (run.leaving) {
       run.leaving.passed += dt;
@@ -809,23 +1108,33 @@ export class Actor extends Sprite {
       if (run.share < 1 && !run.runs) return;
     }
     if (run.done) return;
-    const { clip, times } = run, length = clip.seconds, from = run.total, first = !run.started;
+    const { clip, times } = run, length = clip.seconds, from = run.total, first = !run.started, own = run.layer.owner < 0;
     run.started = true;
     run.total += dt * run.speed;
     if (length <= 0) return;
     const whole = times ? times * length : Infinity, to = Math.min(run.total, whole);
-    if (heard && run.speed > 0)
+    const say = ({ event, sound, order }: Word) => {
+      if (order) orders.push(order);
+      else if (sound !== undefined) this.#told.push({ kind: 'sound', event });
+      else if (own) this.#told.push({ kind: 'mark', event });
+    };
+    let begun = false;
+    if (run.speed > 0)
       for (let lap = Math.floor(from / length); lap * length <= to && lap * length < whole; lap++) {
-        for (const event of clip.events) {
-          const at = lap * length + event.time;
-          if (at <= to && (at > from || (first && at === from))) this.#told.push({ kind: 'mark', event });
+        for (const word of clip.words) {
+          const at = lap * length + word.event.time;
+          if (at <= to && (at > from || (first && at === from)) && !(begun && word.event.time === 0)) say(word);
         }
         const end = (lap + 1) * length;
-        if (end > from && end <= to) this.#told.push({ kind: 'loop', run });
+        if (end <= from || end > to) continue;
+        // DragonBones came past the marks at the start before it told that the clip begins anew, unless those are all it has.
+        begun = clip.late && end < whole;
+        if (begun) for (const word of clip.words) if (word.event.time === 0) say(word);
+        if (own) this.#told.push({ kind: 'loop', run });
       }
     if (run.total < whole) return;
     run.done = true;
-    if (heard || run.then) this.#told.push({ kind: 'end', run });
+    if (own) this.#told.push({ kind: 'end', run });
   }
 
   #find(slot: number, name: string): Picture | undefined {
@@ -833,8 +1142,8 @@ export class Actor extends Sprite {
     return rig.pictures.get(this.#skin + key) ?? rig.pictures.get('default' + key);
   }
   #picked(slot: number): string | null {
-    const pin = this.#pins.get(slot);
-    return pin === undefined ? this.#shown[slot]! : pin;
+    const pin = this.#pins.get(slot), inside = this.rig.inside[slot]!;
+    return inside >= 0 && !this.#seen(inside) ? null : pin ? pin.name : this.#shown[slot]!;
   }
   /**
    * Pictures, colours and the order of the slots belong to the clip that spoke last, as in DragonBones. When its fade
@@ -842,20 +1151,22 @@ export class Actor extends Sprite {
    * go over during the fade. Layers speak from the top down, so the lowest has the last word in a step; `grow` says
    * that this is a step in time.
    */
-  #settle(grow = false): void {
-    const { rig } = this, tone = this.#tone, want = new Float64Array(7);
-    for (let l = this.#layers.length - 1; l >= 0; l--) {
-      const { mask, runs, nested } = this.#layers[l]!, run = runs.at(-1);
+  #settle(owner: number, grow = false): void {
+    const { rig } = this, tone = this.#tone, want = new Float64Array(7), nested = owner >= 0, layers = nested ? [this.#inner[owner]!] : this.#layers;
+    for (let l = layers.length - 1; l >= 0; l--) {
+      const { mask, runs } = layers[l]!, run = runs.at(-1);
       if (!run || run.leaving || (run.share < 1 && !grow)) continue;
       const { clip, said, share } = run, time = clipTime(run), full = share >= 1, part = share ** 4;
       rig.slots.forEach((slot, s) => {
         if (slot.hidden || (mask && !mask[slot.bone])) return;
-        // Of what was nested, only what it changes itself counts: the rest is up to the clips of the figure.
         const shows = clip.shows.get(s), colors = clip.colors.get(s), flash = slot.flash >= 0 ? clip.colors.get(slot.flash) : undefined;
-        if (full && !run.held && (shows || !nested)) {
-          const i = shows ? keyAt(shows.t, time) : -1, name = i < 0 ? slot.picture : shows!.names[i]!;
+        // The figure and each armature in it turn to their own pictures. Files from before that was written down do not tell them apart.
+        if (full && !run.held && (rig.old.nested ? rig.inside[s] === owner : shows || !nested)) {
+          const i = shows ? keyAt(shows.t, time) : -1, name = i < 0 ? slot.drawn : shows!.names[i]!, turns = clip.turns.get(s), display = turns?.at[keyAt(turns.t, time)] ?? slot.display;
           if (name !== said.shown[s]) this.#shown[s] = said.shown[s] = name;
+          if (display !== said.display[s]) this.#display[s] = said.display[s] = display;
         }
+        // Of the colours in something nested, only what it changes itself counts: the rest is up to the clips of the figure.
         if (nested && !colors && !flash) return;
         const strength = flash ? valueAt(flash[3] ?? NEVER, time, 1) : 0;
         let news = !full;
@@ -875,14 +1186,16 @@ export class Actor extends Sprite {
       const order = clip.orders.filter(o => o.t <= time).at(-1)?.order ?? this.#plain;
       if (order !== said.order) this.#order = said.order = order;
     }
+    this.#wake(owner);
   }
 
   /** Mixes the clips and places the bones, as a, b, c, d, x, y with y up. */
   #pose(): void {
     const { rig } = this, local = this.#local.fill(0), left = this.#left.fill(1), world = this.#world;
+    const layers = [...this.#layers, ...this.#inner];
     // The uppermost layer takes its share first; what it leaves goes to the next.
-    for (let l = this.#layers.length - 1; l >= 0; l--) {
-      const { runs, mask } = this.#layers[l]!;
+    for (let l = layers.length - 1; l >= 0; l--) {
+      const { runs, mask } = layers[l]!;
       let sum = 0;
       for (const run of runs) {
         const share = shareOf(run), time = clipTime(run);
@@ -925,6 +1238,19 @@ export class Actor extends Sprite {
     const w = bone * 6, m = this.#world;
     return [m[w]!, -m[w + 2]!, -m[w + 1]!, m[w + 3]!, m[w + 4]!, -m[w + 5]!];
   }
+  /** The areas that can be hit now, from behind to the front, with the way from the actor into each. */
+  #areas(slot?: string): { readonly slot: string; readonly area: Area; readonly place: Matrix; readonly into: Matrix }[] {
+    const { rig } = this;
+    return (slot === undefined ? this.#order.filter(s => rig.inside[s]! < 0) : [this.#slot(slot)]).flatMap(s => {
+      const areas = rig.areas.get(s), inside = rig.inside[s]!, key = `\n${this.#pins.get(s)?.display ?? this.#display[s]!}`;
+      const area = areas && (inside < 0 || this.#seen(inside)) ? (areas.get(this.#skin + key) ?? areas.get('default' + key)) : undefined;
+      if (!area) return [];
+      const [a, b, c, d, x, y] = this.#place(rig.slots[s]!.bone), [e, f, g, h, u, v] = area.matrix;
+      const place: Matrix = [a * e + c * f, b * e + d * f, a * g + c * h, b * g + d * h, a * u + c * v + x, b * u + d * v + y];
+      const [p, q, r, t, m, n] = place, size = p * t - q * r;
+      return size ? [{ slot: rig.slots[s]!.name, area, place, into: [t / size, -q / size, -r / size, p / size, (r * n - t * m) / size, (q * m - p * n) / size] as const }] : [];
+    });
+  }
   /** Shows what was changed: now, or at the end of the tick that is going on. */
   #refresh(): this {
     this.#changed = true;
@@ -938,7 +1264,7 @@ export class Actor extends Sprite {
   #corners(slot: number, picture: Picture, out: Float32Array, at: number): void {
     const world = this.#world, bone = this.rig.slots[slot]!.bone;
     let points: ArrayLike<number> = picture.points, bent: Float64Array | undefined, left = 1;
-    const layers = this.#layers.filter(({ mask }) => !mask || mask[bone]), bendOf = (run: Run) => run.clip.bends.find(b => b.slot === slot && b.picture === picture);
+    const layers = [...this.#layers, ...this.#inner].filter(({ mask }) => !mask || mask[bone]), bendOf = (run: Run) => run.clip.bends.find(b => b.slot === slot && b.picture === picture);
     // As in DragonBones, a clip that is over bends nothing once another one does.
     const others = layers.some(({ runs }) => runs.some(run => !run.over && bendOf(run)));
     for (let l = layers.length - 1; l >= 0; l--) {
@@ -1079,6 +1405,19 @@ export class Cast {
   speed = 1;
   paused = false;
   readonly actors = new Set<Actor>();
+  readonly #sound = new Set<(sound: ActorSound) => void>();
+  /**
+   * Hears the sounds that stand in the clips of all its actors, those of nested armatures too, as the `soundEventManager` did
+   * for DragonBones: `cast.onSound(({ name }) => playSound(`${name}_mp3`))`. Gives back what ends the listening.
+   */
+  onSound(listener: (sound: ActorSound) => void): () => void {
+    this.#sound.add(listener);
+    return () => this.#sound.delete(listener);
+  }
+  /** @internal */
+  hear(sound: ActorSound): void {
+    for (const f of [...this.#sound]) f(sound);
+  }
   add<T extends Actor>(actor: T): T {
     actor.cast?.remove(actor);
     this.actors.add(actor);

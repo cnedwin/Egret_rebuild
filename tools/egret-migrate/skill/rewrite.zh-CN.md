@@ -604,6 +604,10 @@ function update(seconds: number): void {
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`、`invalidUpdate()`、`bone.global` | `hero.nudge('head', { rotation: 10 })`，单位是度；`hero.bone('head')` |
 | `FRAME_EVENT`、`LOOP_COMPLETE`、`COMPLETE` | `hero.onEvent(({ name }) => {})`、`hero.onLoop(done)`、`hero.onEnd(done)` |
+| `SOUND_EVENT`，动画里自带的声音 | `cast.onSound(({ name }) => playSound(name + '_mp3'))`，写一次管所有角色 |
+| 动画里安排的、跳到另一段动画的动作 | 不用写，角色自己会跳 |
+| `armature.containsPoint(x, y)`、`intersectsSegment(0, 0, 90, 40)` | `hero` 上有同样的两个方法，用的是原来画好的碰撞框。框总是跟着骨骼走 |
+| IK、路径约束、曲面 | 都算进了关键帧。要改动作，就直接改骨骼和网格 |
 | 整个人物上的颜色滤镜 | `hero.paint(0xff8080)` |
 | `getTextureDisplay('hat_b')` | `hero.rig.picture('hat_b')` |
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |

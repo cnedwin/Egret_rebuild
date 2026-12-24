@@ -3,25 +3,80 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { convertFiles } from './bones/convert.mjs';
+import { isPacked, unpack } from './bones/dbbin.mjs';
+import { words } from './bones/eval.mjs';
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+/** A skeleton as data, from JSON or from the binary form that the DragonBones editor writes as well. */
+function readSkeleton(file) {
+  const bytes = fs.readFileSync(file);
+  return isPacked(bytes) ? unpack(bytes) : readJson(file);
+}
+const stemOf = file => path.posix.basename(file).replace(/(?:_ske)?\.(?:json|dbbin|bin)$/i, '');
+/** What two files of one skeleton have in common, whichever form each is in. */
+const contentOf = ske =>
+  JSON.stringify([ske.name, ske.armature?.map(a => [a.name, a.animation?.map(clip => [clip.name, clip.duration])])]);
 
-/** Which atlas belongs to a skeleton: the one of the same name, or else the only one beside it. */
-function atlasOf(one, resources, owner) {
-  const atlases = [...resources.items.values()].filter(other => other.holds === 'bones-atlas' && !other.missing),
-    folder = path.posix.dirname(one.file),
-    stem = path.posix.basename(one.file).replace(/_ske\.json$|\.json$/i, ''),
-    named = atlases.find(
-      other =>
-        path.posix.dirname(other.file) === folder &&
-        path.posix.basename(other.file).replace(/_tex\.json$|\.json$/i, '') === stem
-    );
-  if (named) return named;
-  const near = atlases.filter(other => path.posix.dirname(other.file) === folder),
-    said = near.find(
-      other => readJson(path.join(owner, other.file)).name === readJson(path.join(owner, one.file)).name
-    );
-  return said ?? (near.length === 1 ? near[0] : undefined);
+const folderOf = file => path.posix.dirname(file);
+/** The atlases of the resource list with what each holds. `hero_tex_0.json` is one of `hero`, like `hero_tex.json`. */
+const readAtlases = (resources, owner) =>
+  [...resources.items.values()]
+    .filter(one => one.holds === 'bones-atlas' && !one.missing)
+    .map(({ file }) => {
+      const tex = readJson(path.join(owner, file));
+      return {
+        ...{ file, tex, parts: new Set(tex.SubTexture.map(part => part.name)) },
+        stem: path.posix.basename(file).replace(/(?:_tex(?:[_-]?\d+)?)?\.json$/i, ''),
+        picture: path.posix.join(folderOf(file), tex.imagePath ?? path.posix.basename(file).replace(/\.json$/i, '.png'))
+      };
+    })
+    .sort((a, b) => a.file.localeCompare(b.file, 'en', { numeric: true }));
+/** The pictures that a skeleton asks for. */
+const picturesOf = ske =>
+  new Set(
+    (ske.armature ?? [])
+      .flatMap(armature => armature.skin ?? [])
+      .flatMap(skin => skin.slot ?? [])
+      .flatMap(slot => slot.display ?? [])
+      .filter(one => one && ['image', 'mesh'].includes(String(one.type ?? 'image').toLowerCase()))
+      .map(one => one.path ?? one.name)
+  );
+/** Takes atlases out of `pool`, the one that holds most of the `asked` pictures first, until all are there or none helps. */
+function gatherAtlases(pool, asked) {
+  const lacking = new Set(asked),
+    found = [],
+    count = one => [...lacking].filter(name => one.parts.has(name)).length;
+  while (lacking.size) {
+    const [best] = pool.filter(count).sort((a, b) => count(b) - count(a));
+    if (!best) break;
+    found.push(best);
+    for (const name of best.parts) lacking.delete(name);
+  }
+  return { found, lacking };
+}
+/**
+ * Which atlases belong to a skeleton: those with its name, or the only one beside it, or else those that hold what it
+ * shows. Pictures that its own ones lack are looked for beside them, in atlases that carry no other skeleton's name.
+ */
+function atlasesOf(one, ske, atlases, stems) {
+  const isNear = other => folderOf(other.file) === folderOf(one.file),
+    near = atlases.filter(isNear),
+    free = atlases.filter(other => !stems.has(`${folderOf(other.file)}/${other.stem}`)),
+    named = near.filter(other => other.stem === stemOf(one.file)),
+    said = named.length ? named : near.filter(other => other.tex.name === ske.name),
+    own = said.length ? said : near.length === 1 ? near : [],
+    asked = picturesOf(ske);
+  if (own.length) {
+    const lacking = [...asked].filter(name => !own.some(other => other.parts.has(name)));
+    return [...own, ...gatherAtlases(free.filter(isNear), lacking).found];
+  }
+  // What stands beside the skeleton comes before what lies elsewhere.
+  const nearFirst = pool => [...pool].sort((a, b) => isNear(b) - isNear(a)),
+    alone = gatherAtlases(nearFirst(free), asked),
+    all = gatherAtlases(nearFirst(new Set([...free, ...near])), asked),
+    { found, lacking } = all.lacking.size < alone.lacking.size ? all : alone;
+  // A few pictures of one name do not make an atlas that of a skeleton.
+  return lacking.size * 2 <= asked.size ? found : [];
 }
 
 /**
@@ -29,43 +84,55 @@ function atlasOf(one, resources, owner) {
  * to. Gives back the actors: the slot of each, its clips with their length in seconds, and what differs from before.
  */
 export function takeSkeletons({ owner, resources, assets, projectId, say, problems }) {
+  words.say = say;
   const actors = [],
     ids = new Set(assets.slots.map(one => one.id)),
-    taken = new Set();
-  for (const one of assets.armatures) {
-    const atlas = atlasOf(one, resources, owner);
-    if (!atlas) {
+    taken = new Set(),
+    known = new Set(),
+    atlases = readAtlases(resources, owner),
+    stems = new Set(assets.armatures.map(one => `${folderOf(one.file)}/${stemOf(one.file)}`));
+  // JSON goes first: the binary form of the same skeleton says sizes with two digits after the point.
+  const isJson = one => /\.json$/i.test(one.file);
+  for (const one of [...assets.armatures].sort((a, b) => isJson(b) - isJson(a))) {
+    let ske;
+    try {
+      ske = readSkeleton(path.join(owner, one.file));
+    } catch (error) {
+      problems.push(`${one.file}: ${error.message}`);
+      continue;
+    }
+    const print = [folderOf(one.file), stemOf(one.file), contentOf(ske)].join();
+    if (!isJson(one) && known.has(print)) {
+      assets.carried.add(one.file);
+      continue;
+    }
+    known.add(print);
+    const found = atlasesOf(one, ske, atlases, stems);
+    if (!found.length) {
       problems.push(say(`${one.file}: no atlas was found for this skeleton.`, `${one.file}：没有找到这份骨架的图集。`));
       continue;
     }
-    taken.add(atlas.file);
-    const tex = readJson(path.join(owner, atlas.file)),
-      picture = path.posix.join(
-        path.posix.dirname(atlas.file),
-        tex.imagePath ?? path.posix.basename(atlas.file).replace(/\.json$/i, '.png')
-      ),
-      stem = path.posix.basename(one.file).replace(/_ske\.json$|\.json$/i, ''),
-      home = assets.homeOf(one.file),
-      folder = assets.names.folder(home);
-    if (!fs.existsSync(path.join(owner, picture))) {
-      problems.push(
-        say(
-          `${atlas.file} asks for ${picture}, which the project does not have.`,
-          `${atlas.file} 要用的 ${picture} 不在工程里。`
-        )
-      );
-      continue;
-    }
-    const name = path.posix.basename(assets.names(home, stem, '.png')).replace(/\.png$/, ''),
-      ske = readJson(path.join(owner, one.file)),
+    for (const { file } of found) taken.add(file);
+    const sheets = found.filter(({ file, picture }) => {
+      const there = fs.existsSync(path.join(owner, picture));
+      if (!there)
+        problems.push(
+          say(`${file} asks for ${picture}, which the project does not have.`, `${file} 要用的 ${picture} 不在工程里。`)
+        );
+      return there;
+    });
+    if (!sheets.length) continue;
+    const home = assets.homeOf(one.file),
+      folder = assets.names.folder(home),
+      name = path.posix.basename(assets.names(home, stemOf(one.file), '.png')).replace(/\.png$/, ''),
+      pictures = sheets.map(({ picture }) => fs.readFileSync(path.join(owner, picture))),
       make = prefix =>
-        convertFiles(ske, tex, fs.readFileSync(path.join(owner, picture)), {
-          name,
-          project: projectId,
-          prefix,
-          folder,
-          say
-        });
+        convertFiles(
+          ske,
+          sheets.map(({ tex }) => tex),
+          pictures,
+          { name, project: projectId, prefix, folder, say }
+        );
     let made;
     try {
       made = make('actor-');
@@ -88,15 +155,19 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
         made: 'converted'
       };
     }
-    for (const file of [one.file, atlas.file, picture]) assets.carried.add(file);
-    for (const text of made.remarks) problems.push(`${picture}: ${text}`);
+    for (const file of [one.file, ...sheets.flatMap(({ file, picture }) => [file, picture])]) assets.carried.add(file);
+    for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
     for (const actor of made.actors) {
       const { animations, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
-        { clips, displays } = _wingBonesMeta.dragonBones,
+        { clips, displays, cues = {} } = _wingBonesMeta.dragonBones,
         shows = Object.entries(displays).filter(([, list]) => list.length > 1),
-        marks = Object.entries(animations).flatMap(([clip, { events }]) =>
-          events ? [[clip, [...new Set(events.map(event => event.name))]]] : []
-        );
+        marks = Object.entries(animations)
+          .map(([clip, { events = [] }]) => [
+            clip,
+            [...new Set(events.map(event => event.name))].filter(name => !cues[name])
+          ])
+          .filter(([, names]) => names.length),
+        sounds = [...new Set(Object.values(cues).flatMap(({ sound }) => sound ?? []))];
       actors.push({
         ...{ id: actor.id, armature: actor.armature, from: one.file, resource: one.name, height: actor.height },
         sums: {
@@ -105,7 +176,8 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
             clips: Object.fromEntries(Object.entries(clips).map(([clip, { plays }]) => [clip, plays]))
           },
           ...(shows.length && { shows: Object.fromEntries(shows) }),
-          ...(marks.length && { marks: Object.fromEntries(marks) })
+          ...(marks.length && { marks: Object.fromEntries(marks) }),
+          ...(sounds.length && { sounds })
         },
         notes: Object.fromEntries(Object.entries(actor.notes).map(([kind, list]) => [kind, [...list]]))
       });
@@ -118,8 +190,8 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     const names = spare.slice(0, 5).join(', ') + (spare.length > 5 ? ' …' : '');
     problems.push(
       say(
-        `${spare.length} atlases of armatures have no skeleton that could be read, and neither they nor their pictures came along: ${names}. What is read is JSON from the resource list, a skeleton with one atlas. Export those that are binary, packed or use several atlases anew.`,
-        `有 ${spare.length} 份龙骨图集没有找到能读的骨架，图集和图片都没有带来：${names}。能读的是资源清单里的 JSON 骨架，一份配一张图集；二进制的、打在压缩包里的、用了几张图集的，请重新导出。`
+        `${spare.length} atlases of armatures have no skeleton that could be read, and neither they nor their pictures came along: ${names}. What is read is JSON and .dbbin from the resource list. Export those that are packed in an archive anew.`,
+        `有 ${spare.length} 份龙骨图集没有找到能读的骨架，图集和图片都没有带来：${names}。能读的是资源清单里的 JSON 和 .dbbin 骨架；打在压缩包里的，请重新导出。`
       )
     );
   }

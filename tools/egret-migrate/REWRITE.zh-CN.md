@@ -99,7 +99,7 @@ npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game -
 | 图片、图集、声音、位图字体 | 槽位，名字不变，在 `slots.json` 和 `assets/` 里。图集切成一张张单独的图 |
 | EXML 皮肤 | `src/skins/` 里的函数，部件、位置、状态和动画都一样 |
 | JSON 文件 | `tables.json` 里的数据表，可以在 Wing 里改。不是一行行条目的，变成 `src/data/` 里的模块 |
-| 4.0 到 5.5 的龙骨 JSON | 白鹭 7 的骨骼动画，Wing 的编辑器能打开 |
+| 龙骨 2 到 5.6 的骨架，JSON 或二进制 `.dbbin` | 白鹭 7 的骨骼动画，Wing 的编辑器能打开，声音、事件和碰撞框都在。IK、路径约束和曲面变成普通的关键帧 |
 | 脚本库 | `src/sdk/` 里的模块 |
 | 与引擎无关的规则 | 原来位置上的模块 |
 | 其余代码 | `design/original/src/`，旁边有原作的画面，供对照阅读 |

@@ -704,7 +704,12 @@ async function begin(options, out) {
         '/**',
         ' * The characters with bones, each by the name of its armature, or of its slot where several have one name: its slot,',
         ' * its clips with how often each plays, 0 for ever, what a part of it can show instead of what it shows at first, and',
-        ' * the marks that stand in its clips.',
+        ...(actors.some(one => one.sums.sounds)
+          ? [
+              ' * the marks that stand in its clips. `sounds` are the sounds that stand there: a scene plays them when they are due',
+              ' * with `cast.onSound(({ name }) => playSound(name))`, where the name becomes that of the slot.'
+            ]
+          : [' * the marks that stand in its clips.']),
         ' */',
         `export const ACTORS = ${valueText(Object.fromEntries(actors.map(one => [actorName(one), one.sums])))} as const;`
       ].join('\n')
