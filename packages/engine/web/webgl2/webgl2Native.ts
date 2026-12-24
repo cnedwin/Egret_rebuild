@@ -477,6 +477,8 @@ export class GLNativeSession {
       return safe;
     }
     this.beforeCleanup?.();
+    // It may have found the context gone, and its objects with it.
+    if (this.invalidated) return this.cleanup(last);
     for (const owner of others) {
       owner.outcome = 'unknown';
       try {

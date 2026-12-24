@@ -11,7 +11,7 @@ import type { SharedWebGL2LayerEffect2D } from './webgl2Types.js';
 import { readSharedLayerEffect2D, readSharedLayerPlacement2D } from '../shared/sharedLayers2D.js';
 import type { SharedLayerEffect2D, SharedLayerRead2D } from '../shared/sharedLayers2D.js';
 
-export { MAX_LAYER_HANDLES, sharedLayerBakeRefusal2D } from '../shared/sharedLayers2D.js';
+export { MAX_LAYER_HANDLES, sharedLayerBakeRefusal2D, writeWithAllShaders } from '../shared/sharedLayers2D.js';
 
 export interface LayerRevision {
   readonly owner: GLNativeOwner;

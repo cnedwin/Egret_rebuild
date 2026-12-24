@@ -997,6 +997,130 @@ for (const other of ['a deletion', 'the frame before it'])
       assert.equal(h.getStatus().cleanupOutcome, 'safe');
     }));
 
+/** A Host that has drawn enough for every buffer and target of two frames at a time, and then a frame that has not asked. */
+async function withUnasked(body) {
+  await author(async a => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas }),
+      picture = value => egret.createImageData2D({ width: 2, height: 2, pixels: new Uint8Array(16).fill(value) }),
+      show = async (value, material) => {
+        const id = `late-${value}-${a.engine.stage.numChildren}`,
+          type = egret.createAssetType(id, egret.isTexture);
+        a.engine.assets.register(type, {
+          load: async () => egret.createTexture(picture(value)),
+          dispose: value => value.dispose()
+        });
+        const lease = a.scope.use(
+            await a.engine.assets.acquire(egret.createAssetRef(type, id), { signal: a.scope.signal })
+          ),
+          node = a.scope.use(new egret.Bitmap(lease));
+        if (material) node.sharedMaterial = material;
+        a.engine.stage.addChild(node);
+        return node;
+      };
+    try {
+      await h.start();
+      const shown = await show(1);
+      f.autoSignal = false;
+      for (let i = 0; i < 2; i++) h.renderSharedFrame(a.frame());
+      f.signalAll();
+      await h.whenIdle();
+      const from = f.events.length;
+      h.renderSharedFrame(a.frame());
+      assert.ok(!f.events.slice(from).some(([name]) => name === 'getError'), 'the frame has not asked');
+      await body({ ...a, f, h, show, shown, picture });
+    } finally {
+      f.onCall = undefined;
+      f.autoSignal = true;
+      f.signalAll();
+      await h.close().catch(() => {});
+    }
+    assert.equal(h.getStatus().cleanupOutcome, 'safe');
+  });
+}
+
+test('want of memory of a warm GL frame is not taken for that of the pictures the next frame makes', async () =>
+  withUnasked(async ({ f, h, frame, show, shown }) => {
+    f.errors.push(1285);
+    await show(2);
+    shown.dispose();
+    const from = f.events.length;
+    h.renderSharedFrame(frame());
+    assert.equal(
+      f.events.slice(from).filter(([name]) => name === 'texStorage2D').length,
+      1,
+      'the picture is made once'
+    );
+    f.signalAll();
+    await assert.rejects(h.whenIdle(), code('OUT_OF_MEMORY'));
+    assert.equal(h.getStatus().state, 'active');
+  }));
+
+test('an error of a warm GL frame is still its own when a picture is prepared before its fence', async () =>
+  withUnasked(async ({ f, h, frame, picture }) => {
+    f.errors.push(1282);
+    assert.equal(await h.prepareSharedImages([picture(3)]), true);
+    assert.equal(h.getStatus().state, 'active');
+    f.signalAll();
+    await assert.rejects(h.whenIdle(), code('VALIDATION'));
+    assert.throws(() => h.renderSharedFrame(frame()), code('VALIDATION'));
+  }));
+
+test('an error of a GL frame before it makes a program leaves nothing unknown', async () =>
+  withUnasked(async ({ f, h, frame, show, shown }) => {
+    f.signalAll();
+    await h.whenIdle();
+    await show(
+      1,
+      egret.createSharedMaterial2D({
+        light: [1, 1, 1, 1],
+        dark: [0, 0, 0],
+        blend: 'normal',
+        samplingDomain: 'region',
+        filter: 'linear',
+        addressU: 'repeat',
+        addressV: 'repeat',
+        regionIsolation: 'strict',
+        mipLevel: 0,
+        minFilter: 'linear',
+        magFilter: 'linear',
+        maxAnisotropy: 1,
+        mipmapFilter: 'none'
+      })
+    );
+    shown.dispose();
+    f.onCall = name => {
+      if (name === 'clear') (f.onCall = undefined), f.errors.push(1282);
+    };
+    const from = f.events.length;
+    assert.throws(() => h.renderSharedFrame(frame()), code('VALIDATION'));
+    assert.ok(!f.events.slice(from).some(([name]) => name === 'createProgram'));
+  }));
+
+test('a GL context the application loses between two calls of one task is seen before the next', async () =>
+  author(async a => {
+    const f = glPorts();
+    let gone = false;
+    const { isContextLost } = f.gl;
+    f.gl.isContextLost = () => gone || isContextLost();
+    const h = createSharedWebGL2Host({ canvas: f.canvas });
+    try {
+      await h.start();
+      for (let i = 0; i < 2; i++) {
+        h.renderSharedFrame(a.frame());
+        await h.whenIdle();
+      }
+      f.autoSignal = false;
+      h.renderSharedFrame(a.frame());
+      gone = true;
+      const from = f.events.length;
+      assert.throws(() => h.renderSharedFrame(a.frame()), code('CONTEXT_LOST'));
+      assert.deepEqual(f.events.slice(from), [], 'nothing is called on a context that is gone');
+    } finally {
+      await h.close().catch(() => {});
+    }
+  }));
+
 for (const [kind, options, submit] of [
   ['makes objects', {}, (h, a) => h.renderSharedFrame(a.engine.captureSharedFrame({ width: 11, height: 7 }))],
   // Drawn before the two of the other size, so that all it takes is there but the size of the canvas.

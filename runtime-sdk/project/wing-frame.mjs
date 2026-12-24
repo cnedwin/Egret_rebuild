@@ -248,14 +248,18 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   // What stays with the player between frames, and what one frame may need. Of the pictures that are put in pages here, a
   // player that tells how much it keeps has a quarter of that besides those of the frame, in case one is shown again.
   const room = () => residency?.room ?? HELD, most = memory.managed ? memory.limit : HELD;
-  const bakes = wingBakes({density,
-    hasRoom:all => services.publishTransientPage !== undefined && taken(drawing) + all <= room(),
+  // The shapes of a frame that has more of them than the packet takes. A frame without them shows less than it has, so they
+  // may need as much as one frame may, also where the player keeps less than that between frames.
+  const bakes = wingBakes({density, most:memory.managed ? 8 : 4,
+    hasRoom:all => services.publishTransientPage !== undefined && taken(drawing) + all <= (memory.managed ? most : room()),
     publish(image) {
       try { return services.publishTransientPage(image); }
-      // The pictures of the game and its words have all pages.
+      // The words of the game have all of these pages.
       catch { return undefined; }
     }});
-  const fit = wingPacket(bakes, services.sharedGameCapabilities?.includes('ui.spineTintScreen'));
+  const fit = wingPacket(bakes, services.sharedGameCapabilities?.includes('ui.spineTintScreen'), (count, whole) => leaveOut('2d-frame-size',
+    `A frame has more shapes than a native player takes at once: ${whole.draws} draws, and ${whole.bytes} bytes of them and their corners. ${
+      count} of them ${count === 1 ? 'is' : 'are'} not drawn. Show fewer at once, or make those with many corners a picture.`));
   /** Gives all pages back to the player that were filled here. */
   function giveBack() {
     for (const page of own.values()) page.release();
@@ -601,8 +605,9 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     });
     if (materials !== frame.materials || commands !== frame.commands) frame = {...frame, materials, commands, geometries, regions, pages};
     drawing = frame.pages;
-    frame = fit(frame);
-    if (frame === undefined) return false;
+    let isAgain = false;
+    frame = fit(frame, canStay(), () => isAgain = frames.blend.leave('FRAME_BUDGET_EXCEEDED'));
+    if (frame === undefined) return isAgain ? undefined : false;
     frame = shownOf(frame);
     frame = without(frame, supply(frame.pages));
     last = captured;
@@ -612,11 +617,16 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   }
   /** Whether the pictures of the last frame are still there, and the player can hold them. */
   const hasPictures = () => taken(result.pages) <= most && result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source));
+  /** Whether the last frame is of this stage, and what it shows is still there. */
+  function canStay() {
+    const {width, height} = services.views.frame;
+    return result !== undefined && width === result.width && height === result.height && hasPictures();
+  }
   /** Goes on with the last frame. One of another stage, or that shows a picture which has gone since, leaves no more than its background. */
   function stay() {
     latest = undefined;
+    if (canStay()) return;
     const {width, height} = services.views.frame;
-    if (width === result.width && height === result.height && hasPictures()) return;
     globalThis.EgretCost?.say(`EMPTY FRAME: another stage ${width !== result.width || height !== result.height}, taken ${taken(result.pages)} of ${most}, ` +
       `gone ${result.pages.filter(({source, builtin}) => builtin === undefined && !sources.has(source)).length} of ${result.pages.length} pages`);
     result = {...result, width, height, materials:[], commands:[], geometries:[], regions:[], pages:[]};

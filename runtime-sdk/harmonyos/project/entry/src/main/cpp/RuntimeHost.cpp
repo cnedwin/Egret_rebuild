@@ -14,6 +14,12 @@
 #define EGRET_TIMED(step)
 #endif
 
+#if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
+#define EGRET_TIMED(step) const FrameTimes<>::Span timed(times_, FrameTimes<>::step)
+#else
+#define EGRET_TIMED(step)
+#endif
+
 namespace {
 #if defined(EGRET_HARMONY_LOG) && EGRET_HARMONY_LOG
 // Six words begin a 2D frame, the last of them the number of its draws and of the bounds of its effects.

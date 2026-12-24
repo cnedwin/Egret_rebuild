@@ -35,7 +35,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `FRAME_TRANSFORM_INVALID` | A display object is placed where its corners are not finite numbers. Check its x, y, scale and rotation, and those of its parents. |
 | `FRAME_BUDGET_EXCEEDED` | The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage. |
 | `FRAME_IMAGE_BUDGET` | The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage. |
-| `FRAME_EFFECT_BUDGET` | The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it. |
+| `FRAME_EFFECT_BUDGET` | The frame has more effect groups than it takes: 32 nodes with `filters` or a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it. |
 | `GRAPHICS_FILL_REQUIRED` | A shape needs a fill or a line. Call beginFill or lineStyle before drawing it. |
 | `GRAPHICS_VALUE_INVALID` | A value given to graphics is not valid: coordinates are finite numbers, sizes are not negative, a colour is 0 to 0xffffff and an alpha is a finite number (held to 0 and 1). |
 | `ASSET_PROVIDER_MISSING` | No provider is registered for this type of asset. Register one with engine.assets.register before acquiring it. |
@@ -500,14 +500,14 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | Code | Meaning |
 | --- | --- |
 | `FRAME_BUDGET_EXCEEDED` | The stage holds more than one frame takes: 65,536 nodes or commands, 256 materials, 4,096 different geometries or 65,536 mesh triangles. A circle of radius 40 is 32 triangles. What is hidden counts too: take a page that does not show off the stage. |
-| `FRAME_EFFECT_BUDGET` | The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it. |
+| `FRAME_EFFECT_BUDGET` | The frame has more effect groups than it takes: 32 nodes with `filters` or a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it. |
 | `FRAME_ID_EXHAUSTED` | The id counter of a frame ran out. Make a new one. |
 | `FRAME_IMAGES_NEAR_LIMIT` | A warning of the browser game, not an error: a frame draws from four fifths of the images one may (4,096 regions, 1 GiB). Labels of createAtlasLabel share pages. |
 | `FRAME_IMAGE_BUDGET` | The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage. |
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | The profile metadata is not supported by a frame. |
 | `FRAME_REENTRANT` | A frame was asked for while another was being captured. Draw from the frame loop, not from inside a callback of the capture. |
 | `FRAME_RENDER_FAILED` | The Host refused or failed to draw the frame. The reason is in cause: a code ending in _BACKPRESSURE means the Host was still busy with earlier frames, which the frame loop of @egret/engine/web/loop avoids. |
-| `FRAME_SHADER_BUDGET` | The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter. |
+| `FRAME_SHADER_BUDGET` | The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter. When cause speaks of copies of the screen instead, the frame was drawn: put the objects that read the screen one right after another, or draw them under one filter. |
 | `FRAME_STAGE_INVALID` | A frame is captured from the stage of an Engine, and this is not one. |
 | `FRAME_TRANSFORM_INVALID` | A display object is placed where its corners are not finite numbers. Check its x, y, scale and rotation, and those of its parents. |
 
