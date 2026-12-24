@@ -57,6 +57,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['KEYBOARD', 'the keyboard'],
   ['KTX2', 'KTX2 picture decoding'],
   ['LAYOUT', 'a layout'],
+  ['SHADER2D', 'a custom 2D shader'],
   ['MANIFEST_BINDING', 'a manifest binding'],
   ['MANIFEST_GROUP', 'a manifest group'],
   ['MOTION', 'a motion'],
@@ -420,6 +421,16 @@ const WRITTEN: Readonly<Record<string, string>> = {
   TEXTURE_DISPOSED: 'The texture was disposed and can no longer be shown.',
   TEXTURE_IMAGE_COMPRESSED:
     'The texture shows a compressed image, which has no pixels to read. Read texture.compressedImageData instead.',
+  SHADER2D_INPUT_INVALID:
+    'What was given to a custom 2D shader is not valid: a field of createShader2D, a texture, or an option of a material or filter. Which one and the rule are in cause.',
+  SHADER2D_PARAMETER_INVALID:
+    'A parameter of a custom 2D shader got a name it does not declare, or a value of another type. Give a float a number, a vec2, vec3 or vec4 a list of as many numbers, and a color 0xRRGGBB. Which one is in cause.',
+  SHADER2D_COMPILE_FAILED:
+    'A custom 2D shader has a mistake or the device cannot compile it. Objects that use it are drawn without it. The file, line and column and what to do are in cause, and all findings are in shader.messages.',
+  SHADER2D_UNSUPPORTED:
+    'This renderer or this place does not run custom 2D shaders, or not one of this kind: a static layer, for one, takes no shader that reads the time or the screen. What is not supported is in cause.',
+  FRAME_SHADER_BUDGET:
+    'The frame uses custom shaders in more than 1,024 combinations of a shader and its extra pictures. Share one material between objects and give each its own values with setShaderParameter.',
   KTX2_INVALID:
     'What was given to read a KTX2 picture is not valid: the file is not a 2D picture as the Egret content build writes it, or a request, option or transcoder module is wrong. Which check refused it is in cause.',
   KTX2_TRANSCODE_FAILED:

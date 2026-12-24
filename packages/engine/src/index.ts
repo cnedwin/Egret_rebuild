@@ -100,6 +100,14 @@ export type {
   SharedBarrierCommand2D,
   SharedEffect2D,
   SharedGlow2D,
+  SharedShader2D,
+  SharedShaderCall2D,
+  SharedShaderFilter2D,
+  SharedShaderFinding2D,
+  SharedShaderTarget2D,
+  SharedShaderText2D,
+  SharedShaderTexture2D,
+  SharedShaderUse2D,
   SharedRenderCommand2D,
   SharedRenderFrame2D,
   SharedRenderHostAdapter
@@ -136,3 +144,4 @@ export type { AtlasFrameLayout } from '@egret/runtime';
 export type { DisplaySubtreeTicket } from './core/displaySubtreeTicket.js';
 
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from '@egret/runtime';
+export type { ObjectFilter2D, ObjectMaterial2D, ShaderValue2D } from '@egret/runtime';

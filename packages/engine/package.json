@@ -212,6 +212,10 @@
       "types": "./dist/web/semantics.d.ts",
       "import": "./dist/web/semantics.js"
     },
+    "./shader2d": {
+      "types": "./dist/web/shader2d.d.ts",
+      "import": "./dist/web/shader2d.js"
+    },
     "./web/ktx2": {
       "types": "./dist/web/ktx2.d.ts",
       "import": "./dist/web/ktx2.js"

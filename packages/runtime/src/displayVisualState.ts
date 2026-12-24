@@ -8,6 +8,7 @@ import { EgretError } from "./EgretError.js";
 import type { RenderEffect2D } from "./renderEffect.js";
 import { forgetShapeMaskImage } from "./graphicsShape.js";
 import type { ShapeState } from "./graphicsShape.js";
+import type { NodeShading } from "./displayShader.js";
 
 export interface Primitive {
   readonly rect: Rectangle2D;
@@ -38,6 +39,8 @@ export interface VisualState {
   sharedMaterial: SharedMaterial2D | null;
   renderBoundary: "none" | "isolate";
   renderEffect: RenderEffect2D | undefined;
+  /** The custom shaders of the node and its own values of their parameters; undefined for a node without any. */
+  shading: NodeShading | undefined;
   /**
    * The live nodes that take this one as their shape mask, or undefined when none does. While any does, it is not drawn,
    * as Egret hid a mask.
@@ -64,19 +67,45 @@ const readRevisionState = states.get.bind(states);
 const sameValue = Object.is;
 
 // An engine may opt in to reading its visual revision without walking the stage.
-const observedEngines = new WeakMap<object, { revision: number; watches: number }>();
+interface ObservedEngine {
+  revision: number;
+  watches: number;
+  /** Whether what the last frame of this engine showed looks different now though nothing was written to it. */
+  moving: (() => boolean) | undefined;
+}
+const observedEngines = new WeakMap<object, ObservedEngine>();
 const readObserved = observedEngines.get.bind(observedEngines);
 let observations = 0;
+// Custom shaders are shared by engines: a program that became ready, or a value of a material, counts for each of them.
+let shaderChanges = 0,
+  shaderPrograms = 0;
+/** A value of a custom shader changed; `program` also has every node ask again what it is drawn with. */
+export function recordShaderChange(program: boolean): void {
+  shaderChanges++;
+  if (program) shaderPrograms++;
+}
+/** Changes when a program became ready, failed or was replaced. */
+export function shaderProgramRevision(): number {
+  return shaderPrograms;
+}
+/** The frame a capture just made of the stage moves by itself, or does not. Read by the watch of an engine alone. */
+export function recordMovingFrame(context: object, moving: (() => boolean) | undefined): void {
+  if (observations === 0) return;
+  const observed = readObserved(context);
+  if (observed !== undefined) observed.moving = moving;
+}
 
 export function watchDisplayRevision(context: object): { readonly revision: number; dispose(): void } {
-  const state = readObserved(context) ?? { revision: 0, watches: 0 };
+  const state = readObserved(context) ?? { revision: 0, watches: 0, moving: undefined };
   observedEngines.set(context, state);
   observations++;
   state.watches++;
   let live = true;
   return Object.freeze({
     get revision() {
-      return state.revision;
+      // A frame that moves by itself is out of date whenever it is looked at.
+      if (state.moving?.() === true) state.revision = state.revision >= REVISION_RESTART ? 0 : state.revision + 1;
+      return state.revision + shaderChanges;
     },
     dispose() {
       if (!live) return;
@@ -150,6 +179,7 @@ export function registerVisual(node: DisplayObject): void {
     anchorOffsetY: 0,
     visible: true,
     renderEffect: undefined,
+    shading: undefined,
     maskUsers: undefined,
     sharedMaterial: null,
     renderBoundary: "none",
@@ -212,6 +242,7 @@ export function releaseVisualReferences(node: DisplayObject): void {
       held.renderEffect = withoutShapeMask(masked);
       recordVisualChange(user, VISUAL_APPEARANCE);
     }
+  state.shading = undefined;
   forgetShapeMaskImage(node);
   state.sharedCapture = undefined;
 }

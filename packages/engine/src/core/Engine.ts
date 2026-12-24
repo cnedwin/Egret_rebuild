@@ -449,7 +449,8 @@ export class Engine {
         clearColor,
         clearAlpha,
         outputAlpha,
-        ...content
+        ...content,
+        ...(content.shaders?.some(shader => shader.usesTime) === true ? { time: this.clock.elapsedSeconds } : undefined)
       }) as SharedRenderFrame2D;
       registerSharedFrame(frame);
       this.nextFrameId++;
