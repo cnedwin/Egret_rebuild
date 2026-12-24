@@ -790,6 +790,62 @@ test('GL working validation is made once for a target and a warm bind error stil
     }
   }));
 
+test('GL effect groups add no error query to a warm frame, and an error among them keeps the frame off the canvas', async () =>
+  author(async a => {
+    const f = glPorts(),
+      h = createSharedWebGL2Host({ canvas: f.canvas, enableEffects: true });
+    const draw = async frame => {
+      const before = f.events.length;
+      h.renderSharedFrame(frame);
+      await h.whenIdle();
+      return f.events.slice(before);
+    };
+    const count = (events, name) => events.filter(row => row[0] === name).length;
+    try {
+      await h.start();
+      const plain = a.frame();
+      await draw(plain);
+      const queries = count(await draw(plain), 'getError');
+      // Blur, glow and color matrix groups beside each other, so that every kind of pass is in the frame.
+      const effects = [
+        { blurRadius: 1 },
+        { glow: { color: 0xff8000 } },
+        { colorMatrix: [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0] }
+      ];
+      let passes = 0;
+      for (const renderEffect of [...effects, ...effects]) {
+        const node = a.scope.use(new egret.Sprite());
+        a.engine.stage.addChild(node);
+        node.graphics.beginFill(0x00ff00).drawRect(1, 1, 3, 3).endFill();
+        node.renderEffect = renderEffect;
+        const frame = a.frame();
+        await draw(frame);
+        const warm = await draw(frame);
+        assert.equal(count(warm, 'getError'), queries, 'an effect group asks for no error of its own');
+        assert.ok(count(warm, 'drawArrays') > passes, 'and has passes of its own');
+        passes = count(warm, 'drawArrays');
+      }
+
+      // An error raised between two passes stays until the check before the canvas is drawn.
+      const frame = a.frame();
+      let binds = 0;
+      f.onCall = (name, args) => {
+        if (name === 'framebufferTexture2D' && args[3] && ++binds === 5) f.errors.push(1285);
+      };
+      const before = f.events.length;
+      assert.throws(() => h.renderSharedFrame(frame), code('OUT_OF_MEMORY'));
+      assert.ok(binds > 5, 'the error came in the middle of the passes');
+      const events = f.events.slice(before),
+        canvas = events.findLastIndex(row => row[0] === 'drawBuffers' && row[1][0] === f.gl.BACK);
+      assert.ok(canvas > 0, 'the frame got as far as binding the canvas');
+      assert.equal(count(events.slice(canvas), 'drawArrays'), 0, 'and drew nothing on it');
+      assert.equal(h.getStatus().state, 'failed');
+    } finally {
+      f.onCall = undefined;
+      await h.close();
+    }
+  }));
+
 test('GL effect target switches qualify each distinct target once and refuse an incomplete new target', async () =>
   author(async a => {
     const f = glPorts(),
