@@ -66,12 +66,13 @@ export function benchRow(ui:SkinUi,root:SkinBox):SkinRowParts<BenchLine> {
   // The plate gives way under a finger. Its row keeps the room that it has in the list.
   const plate=ui.box({in:root,centerX:0,centerY:0,width:'100%',height:'100%'});
   const face=ui.shape({in:plate,width:'100%',height:'100%',radius:10});
-  ui.shape({in:plate,left:10,centerY:0,width:66,height:66,radius:14,color:0x071c25});
-  const picture=ui.picture({in:plate,left:15,centerY:0,width:56,height:56});
+  ui.shape({in:plate,left:10,top:8,width:66,height:66,radius:14,color:0x071c25});
+  const picture=ui.picture({in:plate,left:15,top:13,width:56,height:56});
+  // The ranks stand under the picture, so the longest English line beside it keeps its room.
+  const steps=ui.label({in:ui.box({in:plate,left:10,top:76,width:66,height:18}),centerX:0,centerY:0,size:14});
   const name=ui.label({in:plate,left:86,top:9,size:21,bold:true});
   const stat=ui.label({in:plate,left:86,top:37,size:16,color:mist});
   const gain=ui.label({in:plate,left:86,bottom:8,size:17});
-  const steps=ui.label({in:plate,right:12,top:36,size:17});
   const price=ui.box({in:plate,right:13,bottom:9,layout:'row',gap:4,align:'center'});
   const coin=ui.picture({in:price,width:22,height:22,picture:'coin-port',collapse:true});
   const cost=ui.label({in:price,size:20,bold:true});
