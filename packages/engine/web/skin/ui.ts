@@ -53,7 +53,7 @@ import {
 } from './scroll.js';
 import { SkinShape, type SkinShapeOptions } from './shape.js';
 import type { SkinMeasureText } from './text.js';
-import { whenTaken } from './touch.js';
+import { takesTaps, tappedAt, whenTaken } from './touch.js';
 
 /** What an interface needs to know of its game. */
 export interface SkinUiOptions {
@@ -401,6 +401,7 @@ export class SkinUi implements Shared {
   /**
    * Calls `run` when a finger comes down on a thing and is lifted from it, however far it went in between: any part, and any
    * other display object, takes taps as a button does. `game.onTap` gives up after 12 units, a millimetre or two of a phone.
+   * One that slides from a button in it, or from another thing with taps of its own, to what is beside that taps neither.
    * Of a thing in another the inner one is told first, and `event.stopPropagation()` keeps the tap from the outer one. It
    * is the finger's `end` event that is stopped then: an outer thing that listens for `end` itself does not hear it either.
    * Gives back a function that ends it.
@@ -409,15 +410,21 @@ export class SkinUi implements Shared {
     const { pointer, stage } = this.game.browser,
       { begin, end } = pointer!.events,
       holds = (at: DisplayObject | undefined): boolean => at !== undefined && (at === node || holds(at.parent)),
-      down = new WeakSet<PointerSession>(),
+      // What each finger came down on: the thing itself, or one in it that takes taps too.
+      down = new WeakMap<PointerSession, DisplayObject | undefined>(),
       stops = [
-        node.on(begin, ({ payload: { session } }) => {
-          down.add(session);
+        takesTaps(node),
+        node.on(begin, ({ target, payload: { session } }) => {
+          down.set(session, tappedAt(target as DisplayObject));
           whenTaken(session, () => void down.delete(session));
         }),
         node.on(end, event => {
           const { session, globalX, globalY } = event.payload;
-          if (down.delete(session) && holds(hitTestStage(stage, globalX, globalY))) this.call(run, event);
+          if (!down.has(session)) return;
+          const from = down.get(session),
+            at = hitTestStage(stage, globalX, globalY);
+          down.delete(session);
+          if (holds(at) && tappedAt(at) === from) this.call(run, event);
         })
       ];
     // The engine knows it as a thing to tap then, and gives a sprite that only holds others their room to be tapped in.

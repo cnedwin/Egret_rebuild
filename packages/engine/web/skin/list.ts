@@ -9,7 +9,7 @@ import type { SkinAmong, SkinPressState, Skin } from './button.js';
 import { edgesOf, measureLayout, placeLayout, type SkinLayout, type Spot, type Things } from './layout.js';
 import { merge, SkinPart, within, type SkinPlace, type SkinSize } from './part.js';
 import { SkinScroll } from './scroll.js';
-import { whenTaken } from './touch.js';
+import { takesTaps, whenTaken } from './touch.js';
 import type { SkinUi } from './ui.js';
 
 /** What a skin gives a row of a list. */
@@ -42,6 +42,7 @@ export class SkinRow<Item, Parts extends SkinAmong<SkinRowParts<Item>> = SkinRow
     this.skin = skin;
     this.parts = ui.dress(this, skin);
     this.solid = true;
+    takesTaps(this);
     this.begin(options);
   }
   /** Is given an item by its list. */

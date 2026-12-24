@@ -1036,6 +1036,62 @@ test('SK43 an area that a finger stops on its way back from past its end still c
     }
   }));
 
+// Break caught: a finger that let go of a small button by sliding off it, to the thing that held the button, tapped that thing.
+test('SK44 a finger that slides between a thing to tap and one in it taps neither', async () =>
+  fixture(async ({ ui, root, finger, tap }) => {
+    const heard = [],
+      hears = what => () => void heard.push(what),
+      box = ui.box({ in: root, width: 400, height: 400 }),
+      dot = ui.shape({ in: box, x: 200, y: 0, width: 100, height: 50 }),
+      slide = (from, to) => {
+        const one = finger();
+        one.down(...from);
+        one.to(...to);
+        one.up(...to);
+        return heard.splice(0);
+      },
+      [beside, elsewhere] = [
+        [350, 350],
+        [390, 300]
+      ];
+    ui.button({ in: box, x: 0, y: 0, width: 100, height: 50, text: 'button', onTap: hears('button') });
+    ui.list({
+      ...{ in: box, y: 100, width: 100, height: 50, items: ['row'], onTap: hears('row') },
+      item: (ui, root) => (root.natural({ width: 100, height: 50 }), {})
+    });
+    ui.slider({
+      ...{ in: box, x: 200, y: 100, width: 100, height: 50 },
+      skin: (ui, root) => ({
+        track: ui.shape({ in: root, width: 100, height: 50 }),
+        thumb: ui.shape({ in: root, width: 10, height: 50 })
+      })
+    });
+    const stop = ui.onTap(dot, hears('dot'));
+    ui.onTap(box, hears('box'));
+    assert.deepEqual(slide(beside, elsewhere), ['box']);
+    for (const inner of [
+      [50, 25],
+      [250, 25],
+      [50, 125],
+      [250, 125]
+    ]) {
+      assert.deepEqual(slide(inner, beside), [], `from ${inner}`);
+      assert.deepEqual(slide(beside, inner), [], `to ${inner}`);
+    }
+    assert.deepEqual(slide([50, 25], [250, 25]), [], 'nor from one in it to another one');
+    // Lifted where it came down it taps both, the inner one first.
+    for (const [at, what] of [
+      [[50, 25], 'button'],
+      [[250, 25], 'dot'],
+      [[50, 125], 'row']
+    ]) {
+      tap(...at);
+      assert.deepEqual(heard.splice(0).sort(), ['box', what].sort());
+    }
+    stop();
+    assert.deepEqual(slide([250, 25], beside), ['box'], 'what takes no taps any more is a part of the thing around it');
+  }));
+
 test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {
   const told = [];
   await fixture(

@@ -399,7 +399,7 @@ ui.label({ in: card, centerX: 0, centerY: 0, size: 26, text: 'Turn over' });
 const stop = ui.onTap(card, () => stop());
 ```
 
-`game.onTap` gives up once the finger has moved 12 units, which on a phone is a millimetre or two. Of a thing in another, the inner one is told first and the outer one after it; `event.stopPropagation()` in the inner one keeps the tap from the outer one. The event is the finger's `end`: an outer thing that listens for `pointer.events.end` itself, for a drag, does not hear a stopped one either.
+`game.onTap` gives up once the finger has moved 12 units, which on a phone is a millimetre or two. Of a thing in another, the inner one is told first and the outer one after it; `event.stopPropagation()` in the inner one keeps the tap from the outer one. A finger that slides from a button in it, or from another thing with taps of its own, to what is beside that taps neither. The event is the finger's `end`: an outer thing that listens for `pointer.events.end` itself, for a drag, does not hear a stopped one either.
 
 ### Switches and radio buttons
 

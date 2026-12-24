@@ -7,7 +7,7 @@ import type { SkinLayout } from './layout.js';
 import { wait } from './moves.js';
 import { merge, type SkinPart, type SkinPlace } from './part.js';
 import type { SkinArt } from './pictures.js';
-import { whenTaken } from './touch.js';
+import { takesTaps, whenTaken } from './touch.js';
 import type { SkinUi } from './ui.js';
 
 /** `'down'` while a finger holds it, and `'disabled'` while it takes no taps. */
@@ -80,6 +80,7 @@ export class SkinButton extends SkinBox {
       endHold = (): void => {};
     const input = ui.game.browser.pointer!;
     this.touchChildren = false;
+    takesTaps(this);
     this.onSize(({ width, height }) => void (this.hitArea = { x: 0, y: 0, width, height }));
     this.on(input.events.begin, ({ payload }) => {
       if (this.#pressed) return;

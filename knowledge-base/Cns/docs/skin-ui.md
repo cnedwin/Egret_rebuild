@@ -399,7 +399,7 @@ ui.label({ in: card, centerX: 0, centerY: 0, size: 26, text: '翻开' });
 const stop = ui.onTap(card, () => stop());
 ```
 
-`game.onTap` 在手指挪开 12 个单位以后就不算了，在手机上那只有一两毫米。点中里面的东西时，里面的先叫，外面的再叫；里面的写 `event.stopPropagation()`，外面的就不叫。拦下的是这根手指的 `end` 事件：外面的东西如果为了拖动自己监听 `pointer.events.end`，也就收不到这一次。
+`game.onTap` 在手指挪开 12 个单位以后就不算了，在手机上那只有一两毫米。点中里面的东西时，里面的先叫，外面的再叫；里面的写 `event.stopPropagation()`，外面的就不叫。手指按住里面的按钮（或者别的能点的东西）滑到外面再松开，两边都不算点。拦下的是这根手指的 `end` 事件：外面的东西如果为了拖动自己监听 `pointer.events.end`，也就收不到这一次。
 
 ### 开关和单选
 

@@ -6,7 +6,7 @@ import type { Skin } from './button.js';
 import type { SkinLayout } from './layout.js';
 import { run, type Move } from './moves.js';
 import { merge, type SkinPart, type SkinPlace } from './part.js';
-import { keep } from './touch.js';
+import { keep, takesTaps } from './touch.js';
 import type { SkinUi } from './ui.js';
 
 /** The numbers of a bar or a slider. */
@@ -287,6 +287,7 @@ export class SkinSlider extends SkinBox {
     let beside = 0;
     this.touchChildren = false;
     this.touchEnabled = true;
+    takesTaps(this);
     this.on(input.events.begin, ({ payload }) => {
       const { track, thumb } = this.parts;
       if (!this.enabled || thumb === undefined || this.#finger !== undefined) return;

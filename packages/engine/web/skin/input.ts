@@ -9,7 +9,7 @@ import type { TextFieldControl } from '@egret/engine/ui';
 import type { DisplayObject, Engine } from '@egret/engine';
 import { SkinBox, type SkinBoxOptions } from './box.js';
 import type { Skin } from './button.js';
-import { whenTaken } from './touch.js';
+import { takesTaps, whenTaken } from './touch.js';
 import { SkinLabel, lookOf, type SkinLabelLook } from './label.js';
 import type { SkinLayout } from './layout.js';
 import type { Move } from './moves.js';
@@ -158,6 +158,7 @@ export class SkinField extends SkinPart {
   private hear(target: SkinPart): void {
     target.touchChildren = false;
     target.touchEnabled = true;
+    takesTaps(target);
     target.on(this.ui.game.browser.pointer!.events.begin, ({ payload }) =>
       // A drag that scrolls the area around it does not open it.
       whenTaken(payload.session, () => {
