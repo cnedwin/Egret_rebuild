@@ -54,7 +54,7 @@ async function launch() {
     run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href),backend);
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
-    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip'||id==='ui.spineTintScreen');
+    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip'||id==='ui.spineTintScreen'||id==='ui.groupErase');
     const options={canvas:hud,pixelRatio:1,outputAlpha:alpha,blendSpace:project.blendSpace,enableEffects:effects,enableReadback:true};
     run.hud=backend==='webgpu'?createSharedWebGPUHost(options):createSharedWebGL2Host(options);
     await run.hud.start();

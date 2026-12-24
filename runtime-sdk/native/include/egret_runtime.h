@@ -21,7 +21,7 @@ int32_t egret_chunk_encode_base64(const uint8_t *source, size_t length,
 uint32_t egret_renderer_project_frame_version(void);
 /* Independent EGR7 affine clip renderer capability. */
 uint32_t egret_renderer_project_clip_version(void);
-/* Independent EGR8 two-color and screen blend renderer capability. */
+/* Independent EGR8 two-color and screen blend renderer capability. 2 also draws the erasers of an effect group. */
 uint32_t egret_renderer_project_tint_version(void);
 /* Independent static GPU layer owner operations, only on the renderer's EGL thread.
  * The explicit bake/release acknowledgements include completion; ordinary presentation does not. */

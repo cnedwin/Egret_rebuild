@@ -148,6 +148,7 @@ export function createDesktopScene(bridge, openGame, {dynamicViewport = false} =
     alphaMask: version(bridge, 'projectMaskVersion') >= 1,
     affineClip: frameVersion >= 7 && version(bridge, 'projectClipVersion') >= 1,
     spineTintScreen: frameVersion >= 8 && version(bridge, 'projectTintVersion') >= 1,
+    groupErase: version(bridge, 'projectTintVersion') >= 2,
     ...world, ...(shared.length && {sharedGameCapabilities: shared})
   });
   const desktop = {...scene, gamepads, ...(compose && {compose}),
