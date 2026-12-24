@@ -7,11 +7,6 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/web/shared/sharedScreenReads2D.ts",
-      "originRole": "First-party plan of the copies a frame makes for custom 2D shaders that read what is drawn; independently authored with AI assistance; Apache-2.0.",
-      "criticalComment": true
-    },
-    {
       "path": "tests/rendering/shader2d-webgpu.test.mjs",
       "originRole": "First-party controls of custom 2D shaders on the public WebGPU Host over test-owned GPU ports; independently authored with AI assistance; Apache-2.0."
     },
