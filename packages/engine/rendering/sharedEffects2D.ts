@@ -238,7 +238,7 @@ export class EffectTargetSizes2D {
         last.height >= size.height &&
         last.width * last.height <= 2 * size.width * size.height + TARGET_STEP * TARGET_STEP;
       const side = (wanted: number, before: number, limit: number): number =>
-        // The picture of a filter may be wider than the surface.
+        // The picture of a filter may be larger than the target around it.
         Math.max(wanted, Math.min(limit, kept ? before : Math.ceil(wanted / TARGET_STEP) * TARGET_STEP));
       const chosen =
         last === undefined || (last.width === size.width && last.height === size.height)
