@@ -360,7 +360,7 @@ test('the portal sample loads project textures on the isolated stage origin', {
   await withEffect(all, 'portal');
   const sample = id('shader-sample');
   await page.locator('[data-testid=shader-sample][data-state=drawing]').waitFor();
-  const file = '/games-live/five-lanterns/assets/bg-furnace.jpg';
+  const file = '/games-live/five-lanterns/assets/bg-ferry.jpg';
   const failed = [];
   page.on('requestfailed', request => {
     if (new URL(request.url()).pathname !== file) return;
@@ -379,11 +379,12 @@ test('the portal sample loads project textures on the isolated stage origin', {
   };
   const expected = await page.evaluate(
     center,
-    new Uint8Array(fs.readFileSync(path.join(all.dir, 'assets/bg-furnace.jpg')))
+    new Uint8Array(fs.readFileSync(path.join(all.dir, 'assets/bg-ferry.jpg')))
   );
-  async function checkPicture() {
-    await id('shader-texture-beyond').selectOption('bg-furnace');
-    await until('the furnace picture inside the portal', async () => {
+  async function checkPicture(whileLoading) {
+    await id('shader-texture-beyond').selectOption('bg-ferry');
+    await whileLoading?.();
+    await until('the ferry picture inside the portal', async () => {
       const actual = await page.evaluate(center, new Uint8Array(await sample.locator('canvas').screenshot()));
       assert.deepEqual(failed, []);
       return actual.every((n, i) => Math.abs(n - expected[i]) < 40);
@@ -410,7 +411,26 @@ test('the portal sample loads project textures on the isolated stage origin', {
   await id('mode-retro').click();
   await id('retro-tab-shader').click();
   await stageReady(page, false, 'shader-stage');
-  await checkPicture();
+  // The new material must open as far as the last slider edit, even if its picture was still loading.
+  const opening = page.locator('[data-param=open] input[type=number]');
+  await opening.fill('0');
+  await page.locator('[data-param=open] input[type=range][value="0"]').waitFor();
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  await page.route('**' + file, async route => {
+    if (route.request().resourceType() === 'fetch') await release.promise;
+    await route.continue().catch(() => {});
+  });
+  const requested = page.waitForRequest(r => r.resourceType() === 'fetch' && new URL(r.url()).pathname === file);
+  await checkPicture(async () => {
+    try {
+      await requested;
+      await opening.fill('1');
+      await page.locator('[data-param=open] input[type=range][value="1"]').waitFor();
+    } finally {
+      release.resolve();
+    }
+  });
   assert.deepEqual([errors, failed], [[], []]);
 });
 

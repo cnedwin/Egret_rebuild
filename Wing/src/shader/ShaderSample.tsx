@@ -47,6 +47,8 @@ export function ShaderSample({ stageHost, item, values, textures, pictures, choi
       .then(() => one.shader(item, item.stage!, values, textures))
       .then(said => {
         if (sample.current !== one) return;
+        // The sliders may have moved while the new material was loading its pictures.
+        if (!said) one.values(now.current.values);
         setTrouble(said ?? '');
         setState('drawing');
       })
