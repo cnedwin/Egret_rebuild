@@ -1986,10 +1986,6 @@ static BOOL checkCustomShaders(NSString *root,id<MTLDevice> device) {
             }
             ++total;
         }
-        if(test[@"like"]){
-            const uint8_t *plain=images[test[@"like"]].bytes;
-            for(NSUInteger i=0;i<width*height*4;i++)if(abs((int)pixels[i]-(int)plain[i])>1){NSLog(@"%@ differs from %@ at byte %lu",name,test[@"like"],(unsigned long)i);return NO;}
-        }
     }
     if(offline)goto done;
     {

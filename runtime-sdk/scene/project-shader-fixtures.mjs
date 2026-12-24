@@ -113,7 +113,30 @@ async function open() {
 const probes = (left, top, color, tolerance = 1) => [[1, 1], [5, 9], [14, 2], [10, 13]].map(([x, y]) => [left + x, top + y, ...color((x + .5) / 16, (y + .5) / 16, x, y), tolerance]);
 const flat = (left, top, color, tolerance) => probes(left, top, () => color, tolerance);
 
-/** Each case builds a scene and says what is expected of it, or that it is to look as the case `like` does. */
+const EDGE = 1 / 64;
+/**
+ * Every pixel that the pictures alone decide, over what is under them: `[picture, matrix, tint, opacity, blend, clip]`
+ * each, whose matrix `[a, b, c, d, x, y]` takes texels to the stage. The middle of a pixel that lies on a line between two
+ * texels, or on an edge, may fall on either side of it, so such pixels are left out.
+ */
+function painted(pictures) {
+  const all = [];
+  for (let y = 0; y < HEIGHT; y++) pixels: for (let x = 0; x < WIDTH; x++) {
+    let color = BACK;
+    for (const {width, height, texel, matrix:[a, b, c, d, tx, ty], white = [1, 1, 1], black = [0, 0, 0], alpha = 1, mode, clip} of pictures) {
+      const px = x + .5 - tx, py = y + .5 - ty, scale = a*d - b*c, u = (d*px - c*py) / scale, v = (a*py - b*px) / scale;
+      const [left, top, right, bottom] = clip ?? [0, 0, width, height];
+      if (u < left - EDGE || v < top - EDGE || u > right + EDGE || v > bottom + EDGE) continue;
+      if ([u, v].some(at => Math.abs(at - Math.round(at)) <= EDGE)) continue pixels;
+      const [r, g, blue, opacity] = texel(Math.floor(u), Math.floor(v));
+      color = over([r, g, blue].map((value, i) => code(light(value / 255) * white[i] + (1 - light(value / 255)) * black[i])), opacity / 255 * alpha, color, mode);
+    }
+    all.push([x, y, ...color, 1]);
+  }
+  return all;
+}
+
+/** Each case builds a scene and says what is expected of it. */
 const CASES = {
   parameters(s) {
     s.picture('a', 0, 0, {material:s.material('same')});
@@ -143,7 +166,8 @@ const CASES = {
     return [...flat(0, 0, over(units(A), 128 / 255)), ...flat(16, 0, over(units(A), .5)), ...flat(32, 0, over(units(A), .125)),
       ...flat(48, 0, over([tinted[0] / 2, tinted[1] / 2, (tinted[2] + 1) / 2]))];
   },
-  // The function returns what it gets, so everything is where and how it is without it: see `like`.
+  // The function returns what it gets, so everything is where and how it is without it. Both ways are held to the colours
+  // of the formulas, not to each other: where a picture is not opaque, cards round the two up to 2 apart, and each by 1.
   pictures(s, plain) {
     const material = plain ? undefined : s.material('same');
     s.picture('many', 1, 1, {size:22, material});
@@ -151,6 +175,14 @@ const CASES = {
     const turned = s.picture('many', 58, 4, {size:18, rotation:30, alpha:.7, material, sharedMaterial:egret.createSharedMaterial2D({light:[1, .5, .25, .9], dark:[.1, 0, .3]})});
     turned.clipRect = {x:1, y:1, width:5, height:6};
     s.picture('many', 47, 22, {size:8, blendMode:'multiply', material});
+    const many = {width:8, height:8, texel}, cos = Math.cos(Math.PI / 6) * 18 / 8, sin = Math.sin(Math.PI / 6) * 18 / 8;
+    return painted([
+      {...many, matrix:[22 / 8, 0, 0, 22 / 8, 1, 1]},
+      // Of 10 by 11 units, whose left column and upper two rows were trimmed. It lies in its page turned by a quarter.
+      {...many, matrix:[2, 0, 0, 20 / 11, 28, 40 / 11], texel:(x, y) => texel(7 - y, x)},
+      {...many, matrix:[cos, sin, -sin, cos, 58, 4], white:[1, .5, .25], black:[.1, 0, .3], alpha:.7*.9, clip:[1, 1, 6, 7]},
+      {...many, matrix:[1, 0, 0, 1, 47, 22], mode:'multiply'}
+    ]);
   },
   blends(s) {
     for (const [i, blendMode] of ['add', 'multiply', 'screen'].entries()) s.picture('a', 16*i, 0, {blendMode, material:s.material('half')});
@@ -257,7 +289,7 @@ export async function writeShaderFixtures(dir) {
         writeFileSync(join(dir, file), egret.copyImageData2DPixels(source));
         return {slot, width:source.width, height:source.height, file};
       });
-      cases.push({name:title, physical:[WIDTH, HEIGHT], pages, programs, expected:expected ?? [], ...(name === 'world' && {world:true}), ...(name === 'pictures' && !plain && {like:name + '-plain'})});
+      cases.push({name:title, physical:[WIDTH, HEIGHT], pages, programs, expected:expected ?? [], ...(name === 'world' && {world:true})});
     } finally {
       scene.scope.dispose();
       await scene.engine.dispose();

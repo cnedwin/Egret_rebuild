@@ -26,11 +26,10 @@ const here = dirname(fileURLToPath(import.meta.url)), dir = mkdtempSync(join(tmp
 
 /** The cases of all manifests in one shape: a frame, its pages and programs, and the colours at some of its pixels. */
 async function collect() {
-  const cases = [], read = (from, name) => readFileSync(join(from, name)), known = new Map();
+  const cases = [], read = (from, name) => readFileSync(join(from, name));
   const manifest = (from, name) => JSON.parse(readFileSync(join(from, name), 'utf8'));
   const add = (from, prefix, test, {size, pages = [], expected = [], programs = []}) => {
-    known.set(prefix + test.name, cases.length);
-    cases.push({name:prefix + test.name, size, packet:read(from, test.name + '.bin'), expected, programs, like:known.get(prefix + test.like) ?? 0xffffffff,
+    cases.push({name:prefix + test.name, size, packet:read(from, test.name + '.bin'), expected, programs,
       pages:pages.map(page => ({slot:page.slot, width:page.w ?? page.width, height:page.h ?? page.height, pixels:read(from, page.file)}))});
   };
   await writeFixtures(dir);
@@ -55,9 +54,9 @@ async function collect() {
 function pack(cases) {
   const parts = [], word = value => parts.push(Buffer.from(Int32Array.of(value).buffer)), bytes = data => { word(data.length); parts.push(Buffer.from(data)); };
   word(cases.length);
-  for (const {name, size, like, pages, programs, packet, expected = []} of cases) {
+  for (const {name, size, pages, programs, packet, expected = []} of cases) {
     bytes(Buffer.from(name));
-    for (const value of [...size, like, pages.length]) word(value);
+    for (const value of [...size, pages.length]) word(value);
     for (const {slot, width, height, pixels} of pages) {
       for (const value of [slot, width, height]) word(value);
       bytes(pixels);

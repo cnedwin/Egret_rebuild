@@ -66,6 +66,14 @@ test('what the player says of a wrong program goes to its author once, and it is
     assert.equal(shaders.programs.number(bad, 0, false), 0);
   }
   assert.deepEqual(told, [['report', 'bad', {stage:'compile', target:'wgsl', part:'fragment', log:'unknown name', line:3}]]);
+  // A driver that joins two functions does not always say which one it refuses, and nobody guesses.
+  const joined = player({stage:'link', part:'other', log:'too many inputs'}), apart = createPlayerShaders(joined, signal);
+  apart.begin(false);
+  apart.programs.number(program('joined', told), 0, false);
+  joined.finish(2);
+  apart.begin(false);
+  assert.equal(apart.programs.number(program('joined', told), 0, false), 0);
+  assert.deepEqual(told.at(-1), ['report', 'joined', {stage:'link', target:'wgsl', log:'too many inputs'}]);
   // One that has no words in the language of the player is told of as well, after they were asked for.
   const mute = program('mute', told, {text:() => undefined});
   await shaders.host.prepareShaders2D([mute]);
