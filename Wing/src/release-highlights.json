@@ -11,16 +11,16 @@
         "en": "Make menus, lists and pop-ups from your own pictures and edit them on the stage. They also work in mobile apps and PC packages."
       },
       {
-        "zh": "点选、拖动和自动试玩都落在看到的部件上，不论它套在几层盒子里。舞台报错时，模块化游戏的入口保持原样。",
-        "en": "Selections, drags and playtests land on the part you see, however deeply nested. An error no longer replaces the entry of a modular game."
+        "zh": "微信和抖音小游戏可以显示好友排行。手机应用可以震动、感应方向、读取定位，并连接自己的服务器。",
+        "en": "Show friend rankings in WeChat and Douyin mini-games. Mobile apps can vibrate, sense tilt, read the location and reach your servers."
       },
       {
-        "zh": "给 wingPlay 加上 wholeWindow: true，二维游戏就能铺满微信和抖音小游戏的整个窗口。",
-        "en": "Set wholeWindow: true in wingPlay to have a 2D game fill the whole window of a WeChat or Douyin mini-game."
+        "zh": "点选、拖动和自动试玩都落在看到的部件上。加上 wholeWindow: true，二维游戏就能铺满小游戏窗口。",
+        "en": "Selections, drags and playtests land on the part you see. With wholeWindow: true a 2D game fills the window of a mini-game."
       },
       {
-        "zh": "12 款模板使用引擎 7.5.0，手机导出配套 RSDK 1.3.0，PC 版配套桌面宿主 0.2.0。锁定版本的项目保留原引擎。",
-        "en": "All 12 templates use Engine 7.5.0. Use RSDK 1.3.0 for mobile apps and Desktop host 0.2.0 for PC. Pinned projects keep their engine."
+        "zh": "12 款模板换上新光影和新界面，铺满手机屏幕，使用引擎 7.5.0。手机导出用 RSDK 1.3.0，PC 版用桌面宿主 0.2.0。",
+        "en": "All 12 templates have new light and screens that fill a phone, on Engine 7.5.0. Use RSDK 1.3.0 for mobile and Desktop host 0.2.0 for PC."
       }
     ]
   },
