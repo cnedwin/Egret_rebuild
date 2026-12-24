@@ -10,7 +10,23 @@
 
 EGS 0.8.2 的两个客户端包都固定依赖 `@egret/engine@7.4.0`。新工程使用同版 2D 模块，原生移动端配套 RSDK 1.2.1。使用引擎 7.3.2 的工程请保留 [EGS 0.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.1) 客户端和 RSDK 1.2.0。[EGS 0.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.0) 对应引擎 7.3.1。安装客户端需要访问公共 npm。
 
-Wing 1.7.0 的 Windows 完整安装包随附 EGS 0.8.2。应用内更新会保留原有宿主。使用 Wing 1.6.0 随附的 EGS 0.8.0 时，请将 `EGS_BIN` 设为 0.8.2 可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 0.8.2 CLI。
+**配合引擎 7.5.0 使用。** 已发布的 EGS 0.8.2 客户端仍依赖 `@egret/engine` 7.4.0。从当前源码重新打包的客户端使用 `@egret/engine@7.5.0`，与 Wing 1.8.0 内置的 2D 模块一致。要在引擎 7.5.0 的 npm 工程里使用已发布的客户端，请在安装前让两者共用一份引擎，在 `package.json` 中这样写，原生移动端配套 RSDK 1.3.0。使用 GitHub Packages 时，把两处包名改为 `@cnedwin/egret-egs-client`。
+
+~~~json
+{
+  "dependencies": {
+    "@egret/egs-client": "0.8.2",
+    "@egret/engine": "7.5.0"
+  },
+  "overrides": {
+    "@egret/egs-client": { "@egret/engine": "$@egret/engine" }
+  }
+}
+~~~
+
+安装后，`npm ls @egret/engine` 只列出 7.5.0。不写 `overrides` 时，npm 会装上两份引擎，TypeScript 不接受把游戏场景传给 `joinGameRoom`。
+
+Wing 1.8.0 的 Windows 完整安装包随附 EGS 0.8.2。应用内更新会保留原有宿主。使用 Wing 1.6.0 随附的 EGS 0.8.0 时，请将 `EGS_BIN` 设为 0.8.2 可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 0.8.2 CLI。
 
 请参阅 [0.8.2 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.2)，从同一渠道安装 CLI 和客户端。Rust 宿主和 CLI 使用 Node.js 26.7.0。第一次执行需要服务端的命令时，CLI 会用 Rust 1.100.0、Cargo 和本机链接器编译锁定版本的源码。需能访问依赖仓库，或提前备好 Cargo 缓存。用户缓存按系统、架构与源提交区分，只保留生成的可执行文件。查看版本无需 Cargo。仅连接已有服务的游戏可以单独安装客户端。
 
@@ -60,7 +76,7 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features apple-serv
 
 重新构建会保留已有工程中的 `client/engine.mjs`。如需同步到 7.4.0，请先对照用 0.8.2 新建的同模板工程，检查并保留本地修改。
 
-如果游戏直接依赖 `@egret/engine`，请同时升级游戏引擎和客户端。运行 `npm ls @egret/engine @egret/runtime @egret/contracts`，确认游戏和客户端共用 7.4.0。混用 7.3.2 和 7.4.0 会导致 `joinGameRoom` 无法接受场景的 `Scope`，TypeScript 报错 `TS2322`，事件对象的 `instanceof` 检查也可能失败。
+如果游戏直接依赖 `@egret/engine`，请同时升级游戏引擎和客户端。运行 `npm ls @egret/engine @egret/runtime @egret/contracts`，确认游戏和客户端共用 7.4.0。混用 7.3.2 和 7.4.0 会导致 `joinGameRoom` 无法接受场景的 `Scope`，TypeScript 报错 `TS2322`，事件对象的 `instanceof` 检查也可能失败。使用引擎 7.5.0 的游戏需要写上[前文](#安装-082)的 `overrides`。
 
 ## 从 0.7.x 升级
 

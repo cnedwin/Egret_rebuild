@@ -4,7 +4,7 @@
 
 白鹭引擎 [7.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.4.0) 支持为 [World3D 模型](world3d-character-shapes.md)创建曲线造型和随动纹理，并保留更多 GLB 导出细节。
 
-下表固定到 7.4.0 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.7.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
+下表固定到 7.4.0 的可编辑示例、浏览器文件与模块归档。其他白鹭工具单独发行。[RSDK 构建工具包](rsdk-developer-preview.md) · [Egret Migrate](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.5.0/tools/egret-migrate/README.zh-CN.md) · [Egret Wing](https://github.com/cnedwin/Egret_rebuild/blob/wing-v1.8.0/Wing/README.zh-CN.md) · [龙骨](https://github.com/cnedwin/Egret_rebuild/blob/bones-v7.1.2/Bones/README.zh-CN.md) · [Egret Game Server](https://github.com/cnedwin/Egret_rebuild/blob/main/GameServer/release/README.zh-CN.md)
 
 使用龙骨的 GitHub 镜像时，仅为 `@cnedwin` 配置 `@cnedwin:registry=https://npm.pkg.github.com`。让 `@egret/engine` 继续使用公共 npm 源。仅需独立播放器时，可直接从公共 npm 安装 `@egret/bones`。
 

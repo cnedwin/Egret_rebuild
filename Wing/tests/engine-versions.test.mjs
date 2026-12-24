@@ -100,7 +100,7 @@ test('both Studio bundles expose the Engine 7.3.2 compressed image API', async (
   }
 });
 
-test('the bundled Engine 7.4.0 World3D models and checks a swept part and a custom field', async () => {
+test('the bundled Engine 7.5.0 World3D models and checks a swept part and a custom field', async () => {
   const { sdfSweep, sdfField, checkSdfGeometry3D } = await import('../vendor/egret3d/egret3d.mjs');
   const rod = sdfSweep(
     [
