@@ -262,7 +262,7 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
       : '上次本地预检待处理';
   const needsId = release
     ? /^(?:org|com)\.example\.|^org\.egret\.runtime\.ios\.sample$/i.test(config?.appId ?? '')
-    : config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'ipa', 'signed-hap'].includes(format);
+    : config?.appId.startsWith('org.example.') && ['aab', 'release-apk', 'signed-hap'].includes(format);
   const exportIssue = native ? config?.exportIssue : undefined;
   const missing = [
     ...new Set([
