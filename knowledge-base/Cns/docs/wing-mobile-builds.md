@@ -136,7 +136,7 @@ TestFlight 验收需要实际安装。先安装 A，创建存档并关闭游戏�
 
 **网页里的名字。** 脚本在网页里能直接用的名字在这里同样可用，写不写 `window.` 都行：`document`、`navigator`、`location`、`localStorage`、`sessionStorage`、`matchMedia`、`fetch`、`WebSocket`、`URL`、`Event`、`Audio`、`Image`、`Path2D`、`TextEncoder`、`atob`、`createImageBitmap`、`requestAnimationFrame`、各种定时器等。没有 `crypto`、`Blob`、`OffscreenCanvas`、`XMLHttpRequest`、`Worker` 和 `indexedDB`，使用前请先用 `typeof` 判断。播放器只显示舞台，游戏加进 `document.body` 的内容不显示，日志会提示一次。`document.createElement` 只能创建画布、图片、声音和链接，创建其他元素会报错。
 
-**画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素最多用 18 毫秒；换成 iOS 那样不带编译器的脚本引擎，画这么大的渐变约需 200 毫秒，把一张图片放大到这么大约需 500 毫秒。请在载入场景时画一次，之后重复使用。
+**画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。`devicePixelRatio` 是舞台上一个单位对应的像素数，`game.canvas` 的 `width` 和 `height` 也按像素给出，都与网页上一样；画布按这个倍数加大再画，就和屏幕一样清晰。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素，常见的画法用不到 20 毫秒；换成 iOS 那样不带编译器的脚本引擎，纯色和竖直的渐变约需 1 毫秒，其他渐变约需 200 毫秒，把一张图片放大到这么大约需 300 毫秒。请在载入场景时画一次，之后重复使用。
 
 **服务器。** `fetch` 可以读取包内文件和 `data:` 地址。只有安装包列出了某个服务器的来源，才能用 `fetch` 和 `WebSocket` 访问它。iOS 包列出 `native/ios/network.json` 里的来源，其他平台只列出[数值更新](#可选的数值更新)用的来源。访问其他服务器时，请求会失败，`WebSocket` 以 1006 关闭，与网页连不上服务器时一样，游戏继续运行。只能使用 `https:` 和 `wss:`，不支持子协议。
 

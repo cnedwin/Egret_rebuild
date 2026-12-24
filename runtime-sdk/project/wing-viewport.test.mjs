@@ -54,6 +54,8 @@ test('a game that fills its window has the whole surface of an Android player, a
     assert.deepEqual(frame(),[720,1600]);
     assert.deepEqual(arranged,[[{x:0,y:-160,width:720,height:1600},{x:0,y:-112,width:720,height:1520}]]);
     assert.deepEqual([game.browser.frame,game.browser.unitsPerCssPixel,game.canvas.clientHeight],[{width:720,height:1600},2,1600]);
+    // It has as many pixels as in a page: two to the unit, on a screen with two or more to the point.
+    assert.deepEqual([game.canvas.width,game.canvas.height],[1440,3200]);
     // The button is above the lower edge of the surface, and so far above the edge of the design.
     tap(.5,(1600-60)/1600);
     frame();
@@ -62,6 +64,7 @@ test('a game that fills its window has the whole surface of an Android player, a
     measure(surface(2,720,640,{left:0,top:0,right:0,bottom:0}));
     tap(.5,(1600-60)/1600);
     assert.deepEqual(frame(),[720,640]);
+    assert.deepEqual([game.canvas.width,game.canvas.height],[1440,1280]);
     assert.deepEqual([told,events.filter(type=>type==='resize')],[[[720,640]],['resize']]);
     assert.deepEqual(arranged.slice(1),[[{x:0,y:320,width:720,height:640},{x:0,y:320,width:720,height:640}]]);
     assert.equal(pressed,1,'the finger was on the former surface');
@@ -70,6 +73,28 @@ test('a game that fills its window has the whole surface of an Android player, a
     assert.equal(pressed,2);
     assert.deepEqual(game.pointer,{...game.pointer,x:360,y:900});
   } finally { await player.close(); }
+});
+
+test('the canvas has the pixels that a page gives it',async()=>{
+  for (const [box,pixelRatio,asked,wanted] of [
+    [[360,800],3,{},[1440,3200]],
+    [[360,800],1.25,{},[900,2000]],
+    // A unit covers one and a half pixels of this screen, and two are drawn. On the next they would be too many.
+    [[360,800],3,{pixelRatio:'screen'},[1440,3200]],
+    [[360,800],2,{pixelRatio:'screen'},[720,1600]],
+    [[1080,2400],3,{pixelRatio:'screen'},[1574,3497]],
+    [[360,800],3,{pixelRatio:1.5},[1080,2400]],
+    [[360,800],3,{wholeScale:true},[720,1600]]
+  ]) {
+    let game;
+    const {player,measure,frame} = android(portrait,({play})=>play({...portrait,fit:'fixedWidth',...asked,setup(it){game = it;}}));
+    measure({...surface(1,...box),pixelRatio,pixelWidth:box[0]*pixelRatio,pixelHeight:box[1]*pixelRatio});
+    await player.start();
+    try {
+      frame();
+      assert.deepEqual([game.canvas.width,game.canvas.height],wanted,JSON.stringify([box,pixelRatio,asked]));
+    } finally { await player.close(); }
+  }
 });
 
 test('the stage grows where a game with the whole surface asks for bars, and is never too large for its player',async()=>{
@@ -141,4 +166,20 @@ test('a player that does not tell its size shows the design',async()=>{
   const session = await open();
   try { assert.deepEqual([session.width,session.height,session.resize],[320,200,undefined]); }
   finally { await session.close(); }
+});
+
+test('a game of few frames a second is on a surface of another size at once, before its next step',async()=>{
+  let steps = 0;
+  const {player,measure,frame} = android(portrait,async({play})=>{
+    await play({...portrait,fit:'fixedWidth',frameRate:10,update(){steps++;}});
+  });
+  measure(surface(1,360,800));
+  await player.start();
+  try {
+    for (let i=0;i<6;i++) assert.deepEqual(frame(),[720,1600]);
+    assert.equal(steps,1);
+    measure(surface(2,720,640));
+    assert.deepEqual(frame(),[720,640]);
+    assert.equal(steps,1);
+  } finally { await player.close(); }
 });

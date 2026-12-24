@@ -34,7 +34,7 @@ export function surfaceHoverInput(options, surface, report) {
     removers.push(() => surface.removeEventListener(type, listener));
   }
   function close() { for (const remove of removers.splice(0)) remove(); }
-  const isOver = ({clientX, clientY}) => clientX >= 0 && clientY >= 0 && clientX < surface.width && clientY < surface.height;
+  const isOver = ({clientX, clientY}) => clientX >= 0 && clientY >= 0 && clientX < surface.clientWidth && clientY < surface.clientHeight;
   const canHover = ({pointerType}) => pointerType === 'mouse' || pointerType === 'pen';
   function hover(event) {
     if (!canHover(event)) return;

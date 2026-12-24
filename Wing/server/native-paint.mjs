@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a canvas paints with, colours, gradients and pictures, and how each goes onto the pixels that are there already.
 // Pixels are straight RGBA bytes. A paint is `[r, g, b, a]` with the alpha from 0 to 1, or a function that writes such
-// colours for the pixels of a row: `paint(y, from, to, out)`.
+// colours for the pixels of a row, `paint(y, from, to, out)`, or gives the one colour that all of them have.
 import { invert, multiply } from './native-path.mjs';
 
 const failure = (name, message) => Object.assign(new Error(message), { name });
@@ -126,10 +126,11 @@ export class CanvasGradient {
   paint(matrix) {
     const back = invert(matrix);
     if (!back || this.#stops.length === 0) return undefined;
+    const table = this.#colors();
+    if (this.#kind === 'linear') return this.#straight(table, back);
     const way = this.#way();
     if (!way) return undefined;
-    const table = this.#colors(),
-      [a, b, c, d, e, f] = back;
+    const [a, b, c, d, e, f] = back;
     return (y, from, to, out) => {
       let x = a * (from + 0.5) + c * (y + 0.5) + e,
         v = b * (from + 0.5) + d * (y + 0.5) + f;
@@ -148,14 +149,31 @@ export class CanvasGradient {
       }
     };
   }
+  /** The paint of a gradient between two points: along a row it goes on evenly, or not at all. */
+  #straight(table, [a, b, c, d, e, f]) {
+    const [x, y, u, v] = this.#values,
+      length = (u - x) ** 2 + (v - y) ** 2;
+    if (!(length > 0)) return undefined;
+    const [dx, dy] = [(u - x) / length, (v - y) / length],
+      [across, down, first] = [a * dx + b * dy, c * dx + d * dy, (e - x) * dx + (f - y) * dy];
+    return (line, from, to, out) => {
+      let at = across * (from + 0.5) + down * (line + 0.5) + first;
+      const count = to - from,
+        isEven = Math.abs(across) * count * STEPS < 0.5;
+      for (let j = 0; j < count * 4; j += 4, at += across) {
+        const step = at >= 1 ? (STEPS - 1) * 4 : at > 0 ? ((at * (STEPS - 1) + 0.5) | 0) * 4 : 0;
+        if (isEven) return table.subarray(step, step + 4);
+        out[j] = table[step];
+        out[j + 1] = table[step + 1];
+        out[j + 2] = table[step + 2];
+        out[j + 3] = table[step + 3];
+      }
+      return undefined;
+    };
+  }
   /** How far along the gradient a point is: NaN for one that it does not reach. */
   #way() {
     const values = this.#values;
-    if (this.#kind === 'linear') {
-      const [x, y, u, v] = values,
-        length = (u - x) ** 2 + (v - y) ** 2;
-      return length > 0 ? (px, py) => ((px - x) * (u - x) + (py - y) * (v - y)) / length : undefined;
-    }
     if (this.#kind === 'conic') {
       const [start, x, y] = values;
       return (px, py) => {
@@ -165,7 +183,8 @@ export class CanvasGradient {
     }
     const [x, y, r, u, v, s] = values,
       [dx, dy, dr] = [u - x, v - y, s - r];
-    if (dx === 0 && dy === 0) return dr ? (px, py) => (Math.hypot(px - x, py - y) - r) / dr : undefined;
+    if (dx === 0 && dy === 0)
+      return dr ? (px, py) => (Math.sqrt((px - x) * (px - x) + (py - y) * (py - y)) - r) / dr : undefined;
     // The circles lie side by side: the largest of those through the point that has a radius counts.
     const a = dx * dx + dy * dy - dr * dr;
     return (px, py) => {
@@ -211,10 +230,67 @@ function reduce({ data, width }, [left, top, right, bottom], across, down) {
   return { data: result, width: w, height: h };
 }
 
+let between = new Float32Array(0);
+/**
+ * The paint of a picture that stands straight and is drawn larger, or a little smaller: two of its rows are mixed first,
+ * and each pixel from two places of that. Colours count as much as they cover.
+ */
+function stretched({ data, width, height }, a, d, e, f) {
+  return (y, from, to, out) => {
+    const v = d * (y + 0.5) + f - 0.5,
+      line = Math.floor(v),
+      share = v - line,
+      upper = Math.max(0, Math.min(height - 1, line)) * width,
+      lower = Math.max(0, Math.min(height - 1, line + 1)) * width,
+      start = a * (from + 0.5) + e - 0.5,
+      end = a * (to - 0.5) + e - 0.5,
+      first = Math.floor(Math.min(start, end)),
+      count = Math.floor(Math.max(start, end)) + 3 - first;
+    if (between.length < count * 4) between = new Float32Array(count * 4);
+    let isWhole = true;
+    for (let i = 0, j = 0; i < count; i++, j += 4) {
+      const x = first + i < 0 ? 0 : first + i < width ? first + i : width - 1,
+        p = (upper + x) * 4,
+        q = (lower + x) * 4,
+        m = data[p + 3],
+        n = data[q + 3];
+      if (m === 255 && n === 255) {
+        between[j] = data[p] + (data[q] - data[p]) * share;
+        between[j + 1] = data[p + 1] + (data[q + 1] - data[p + 1]) * share;
+        between[j + 2] = data[p + 2] + (data[q + 2] - data[p + 2]) * share;
+        between[j + 3] = 1;
+      } else {
+        const above = (m * (1 - share)) / 255,
+          below = (n * share) / 255;
+        between[j] = data[p] * above + data[q] * below;
+        between[j + 1] = data[p + 1] * above + data[q + 1] * below;
+        between[j + 2] = data[p + 2] * above + data[q + 2] * below;
+        between[j + 3] = above + below;
+        isWhole = false;
+      }
+    }
+    for (let j = 0, u = start - first; j < (to - from) * 4; j += 4, u += a) {
+      const x = u < 0 ? 0 : Math.floor(u),
+        p = x * 4,
+        part = u - x,
+        r = between[p] + (between[p + 4] - between[p]) * part,
+        g = between[p + 1] + (between[p + 5] - between[p + 1]) * part,
+        b = between[p + 2] + (between[p + 6] - between[p + 2]) * part,
+        sum = isWhole ? 1 : between[p + 3] + (between[p + 7] - between[p + 3]) * part,
+        scale = sum > 0 ? 1 / sum : 0;
+      out[j] = r * scale;
+      out[j + 1] = g * scale;
+      out[j + 2] = b * scale;
+      out[j + 3] = sum;
+    }
+  };
+}
+
 /**
  * The paint of a picture `{ data, width, height }`. `matrix` puts its pixels where they are drawn, and its edge goes on
  * around it unless `wrap` repeats it across and down. `box` is the part of it that is drawn. A picture drawn much smaller
- * is mixed from all of its pixels where `fine` asks for that, and from the nearest four at each place otherwise.
+ * is mixed from all of its pixels where `fine` asks for that, and from the nearest four at each place otherwise. A paint
+ * whose pixels are those of the picture gives them as they are: `words(y, from, to)`.
  */
 export function pictureOf(picture, matrix, { box, smooth = true, fine = false, wrap } = {}) {
   let back = invert(matrix);
@@ -236,7 +312,9 @@ export function pictureOf(picture, matrix, { box, smooth = true, fine = false, w
     // Pixels that fall on pixels are taken as they are.
     isExact =
       a === 1 && b === 0 && c === 0 && d === 1 && Math.abs(e - Math.round(e)) + Math.abs(f - Math.round(f)) < 1e-6;
-  return (y, from, to, out) => {
+  if (smooth && !wrap && !isExact && b === 0 && c === 0 && Math.abs(a) <= 2)
+    return stretched({ data, width, height }, a, d, e, f);
+  const paint = (y, from, to, out) => {
     const count = to - from,
       [u0, v0] = [c * (y + 0.5) + e, d * (y + 0.5) + f];
     for (let i = 0; i < count; i++) {
@@ -279,6 +357,16 @@ export function pictureOf(picture, matrix, { box, smooth = true, fine = false, w
           out[j + n] = (data[p + n] * i0 + data[q + n] * i1 + data[r + n] * i2 + data[k + n] * i3) / sum;
     }
   };
+  if (isExact && !wrap && data.byteOffset % 4 === 0) {
+    const [x, z] = [Math.round(e), Math.round(f)];
+    paint.words = (y, from, to) => {
+      const start = data.byteOffset + ((y + z) * width + from + x) * 4;
+      return y + z < 0 || y + z >= height || from + x < 0 || to + x > width
+        ? undefined
+        : new Uint32Array(data.buffer, start, to - from);
+    };
+  }
+  return paint;
 }
 
 // How much of the new colour and of the old is left: `[n, m, o, p]` for `n + m * old alpha` and `o + p * new alpha`.
@@ -323,23 +411,55 @@ let row = new Float32Array(0);
  * Puts paint onto a row of `target`, a picture whose corner is at `left, top`. `cover` and `held` tell for each pixel
  * from `from` on how much of it the shape and the clip cover; without one it is all of it.
  */
-export function paintRow(target, y, from, to, paint, { alpha = 1, cover, held, operation = 'source-over' } = {}) {
-  const { data, width, left = 0, top = 0 } = target,
+export function paintRow(target, y, from, to, paint, options = {}) {
+  const { alpha = 1, cover, held, operation = 'source-over', isSoft = false } = options,
+    { data, width, left = 0, top = 0 } = target,
     count = to - from,
-    start = ((y - top) * width + from - left) * 4,
-    isSolid = typeof paint !== 'function';
-  let [r, g, b, a] = isSolid ? paint : [0, 0, 0, 0];
-  if (!isSolid) {
-    if (row.length < count * 4) row = new Float32Array(count * 4);
-    paint(y, from, to, row);
-  }
-  if (operation === 'source-over') {
-    if (isSolid && cover === undefined && held === undefined && a * alpha > 0.998) {
-      const pixel = new Uint8Array([r, g, b, 255]);
-      new Uint32Array(data.buffer, data.byteOffset + start, count).fill(new Uint32Array(pixel.buffer)[0]);
+    start = ((y - top) * width + from - left) * 4;
+  // The pixels of a picture that is drawn as it is are copied, but for the soft ones.
+  if (paint.words && !isSoft && alpha === 1 && !cover && !held && operation === 'source-over') {
+    const given = paint.words(y, from, to);
+    if (given) {
+      const words = new Uint32Array(data.buffer, data.byteOffset + start, count);
+      for (let i = 0; i < count; i++) {
+        const word = given[i];
+        if (word >>> 24 === 255) words[i] = word;
+        else if (word >>> 24 > 0) {
+          const first = i;
+          while (i + 1 < count && given[i + 1] >>> 24 > 0 && given[i + 1] >>> 24 < 255) i++;
+          paintRow(target, y, from + first, from + i + 1, paint, { isSoft: true });
+        }
+      }
       return;
     }
+  }
+  let one = paint;
+  if (typeof paint === 'function') {
+    if (row.length < count * 4) row = new Float32Array(count * 4);
+    one = paint(y, from, to, row);
+  }
+  const isSolid = one !== undefined;
+  let [r, g, b, a] = one ?? [0, 0, 0, 0];
+  if (operation === 'source-over') {
+    const isEven = isSolid && cover === undefined && held === undefined,
+      words = isEven ? new Uint32Array(data.buffer, data.byteOffset + start, count) : undefined;
+    if (isEven && a * alpha < 0.002) return;
+    if (isEven && a * alpha > 0.998) {
+      const pixel = new Uint8Array([r + 0.5, g + 0.5, b + 0.5, 255]);
+      words.fill(new Uint32Array(pixel.buffer)[0]);
+      return;
+    }
+    // Pixels beside each other are often alike, and so is what becomes of them under one colour.
+    let seen, made;
     for (let i = 0, at = start; i < count; i++, at += 4) {
+      if (isEven) {
+        const word = words[i];
+        if (word === seen) {
+          words[i] = made;
+          continue;
+        }
+        seen = word;
+      }
       if (!isSolid) a = row[i * 4 + 3];
       let share = a * alpha;
       if (cover !== undefined) share *= cover[i];
@@ -370,17 +490,24 @@ export function paintRow(target, y, from, to, paint, { alpha = 1, cover, held, o
         data[at + 2] = (b * share + data[at + 2] * base) / total + 0.5;
         data[at + 3] = total * 255 + 0.5;
       }
+      if (isEven) made = words[i];
     }
     return;
   }
   const mix = MIXES[operation],
     [n, m, o, p] = SHARES[operation] ?? SHARES['source-over'];
   for (let i = 0, at = start; i < count; i++, at += 4) {
-    if (!isSolid) [r, g, b, a] = row.subarray(i * 4, i * 4 + 4);
+    if (!isSolid) {
+      r = row[i * 4];
+      g = row[i * 4 + 1];
+      b = row[i * 4 + 2];
+      a = row[i * 4 + 3];
+    }
     const share = a * alpha * (cover === undefined ? 1 : cover[i]),
       kept = held === undefined ? 1 : held[i],
       old = data[at + 3] / 255,
-      [mine, theirs] = [share * (n + m * old), old * (o + p * share)],
+      mine = share * (n + m * old),
+      theirs = old * (o + p * share),
       total = Math.min(1, mine + theirs) * kept + old * (1 - kept);
     if (total < 0.002) {
       data[at] = data[at + 1] = data[at + 2] = data[at + 3] = 0;
@@ -399,8 +526,11 @@ export function paintRow(target, y, from, to, paint, { alpha = 1, cover, held, o
   }
 }
 
-/** Softens one channel of a picture as `blur()` does, by a Gaussian curve or, for a wide one, by three means. */
-function soften(plane, width, height, sigma) {
+/**
+ * Softens one channel of a picture as `blur()` does, by a Gaussian curve or, for a wide one, by three means. Around the
+ * picture there is nothing.
+ */
+export function soften(plane, width, height, sigma) {
   const passes = [];
   if (sigma < 3) {
     const reach = Math.ceil(sigma * 3),
@@ -414,30 +544,36 @@ function soften(plane, width, height, sigma) {
       count = Math.round((12 * sigma * sigma - 3 * small * small - 12 * small - 9) / (-4 * small - 4));
     for (let i = 0; i < 3; i++) passes.push(i < count ? small : small + 2);
   }
-  const line = new Float32Array(Math.max(width, height));
+  const line = new Float32Array(Math.max(width, height) + Math.max(...passes.map(pass => pass.length ?? pass)));
   function sweep(lines, length, advance, stride, pass) {
     const isMean = typeof pass === 'number',
-      reach = ((isMean ? pass : pass.length) - 1) / 2;
+      size = isMean ? pass : pass.length,
+      reach = (size - 1) / 2;
     for (let i = 0; i < lines; i++) {
       const start = i * advance;
+      // The line with nothing before and after it. A pixel becomes what those from `t` on, `size` of them, make of it.
+      line.fill(0);
+      if (stride === 1) line.set(plane.subarray(start, start + length), reach);
+      else for (let t = 0; t < length; t++) line[reach + t] = plane[start + t * stride];
       let sum = 0,
-        isEmpty = true;
-      for (let t = 0; t < length; t++) {
-        line[t] = plane[start + t * stride];
-        if (line[t] !== 0) isEmpty = false;
+        // From here on, all up to the last one of them are alike. Where none is another, the pixel stays as it is.
+        changed = 0;
+      for (let t = 0; t < size - 1; t++) {
+        sum += line[t];
+        if (t > 0 && line[t] !== line[t - 1]) changed = t;
       }
-      if (isEmpty) continue;
-      if (isMean) for (let t = 0; t < reach && t < length; t++) sum += line[t];
-      for (let t = 0; t < length; t++) {
-        if (isMean) {
-          if (t + reach < length) sum += line[t + reach];
-          if (t > reach) sum -= line[t - reach - 1];
-          plane[start + t * stride] = sum / pass;
-        } else {
-          sum = 0;
-          for (let k = -reach; k <= reach; k++) if (t + k >= 0 && t + k < length) sum += line[t + k] * pass[k + reach];
-          plane[start + t * stride] = sum;
+      for (let t = 0, last = size - 1; t < length; t++, last++) {
+        if (isMean) sum += line[last];
+        if (last > 0 && line[last] !== line[last - 1]) changed = last;
+        if (changed > t) {
+          if (isMean) plane[start + t * stride] = sum / size;
+          else {
+            let mixed = 0;
+            for (let k = 0; k < size; k++) mixed += line[t + k] * pass[k];
+            plane[start + t * stride] = mixed;
+          }
         }
+        if (isMean) sum -= line[t];
       }
     }
   }
@@ -460,18 +596,4 @@ export function blur({ data, width, height }, sigma) {
     for (let c = 0; c < 3; c++) data[i * 4 + c] = alpha > 0.5 ? hold((planes[c][i] * 255) / alpha + 0.5, 255) : 0;
     data[i * 4 + 3] = alpha + 0.5;
   }
-}
-/** The shadow of a picture: what it covers, softened, in one colour. */
-export function shadowOf({ data, width, height }, sigma, [r, g, b, a]) {
-  const plane = new Float32Array(width * height),
-    result = new Uint8Array(width * height * 4);
-  for (let i = 0; i < plane.length; i++) plane[i] = data[i * 4 + 3];
-  if (sigma > 0) soften(plane, width, height, sigma);
-  for (let i = 0; i < plane.length; i++) {
-    result[i * 4] = r;
-    result[i * 4 + 1] = g;
-    result[i * 4 + 2] = b;
-    result[i * 4 + 3] = plane[i] * a + 0.5;
-  }
-  return result;
 }
