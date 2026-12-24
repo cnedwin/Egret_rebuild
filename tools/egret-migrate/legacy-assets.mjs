@@ -5,7 +5,7 @@ import { validateClassicBitmapFont } from './compat/bitmap-label.mjs';
 import { createHash } from 'node:crypto';
 import { crc32, inflateSync } from 'node:zlib';
 import { PNG } from 'pngjs';
-import { TARGET_ENGINE_VERSION } from './compat/versions.mjs';
+import { largestPicture, TARGET_ENGINE_VERSION } from './compat/versions.mjs';
 import { planLegacyResourceManifestConversion } from '../../packages/project/dist/legacy-res-plan.js';
 import { logicalPath } from '../lib/file-identity.mjs';
 
@@ -14,8 +14,8 @@ const caBXLoaders = ['7.2.6', '7.2.7', '7.3.0', '7.3.1', '7.3.2', '7.4.0', '7.5.
 
 // The classic player interpolates one texel across the trim edge. Prove this safe on
 // the normalized PNG at conversion time, without copying a texture in the browser.
-export function paddedBonePage({ width, height, regions }, bytes) {
-  if (!regions.length || regions.length > 1024 || width * height > 4194304) return;
+export function paddedBonePage({ width, height, regions }, bytes, engineVersion) {
+  if (!regions.length || regions.length > 1024 || width * height > largestPicture(engineVersion)) return;
   const bounds = [],
     edges = [];
   let taps = 0;
@@ -376,7 +376,7 @@ export function normalizeLegacyPng(
       chunks.size + image.length + 2 > 1024 ||
       width > 4096 ||
       height > 4096 ||
-      width * height > 4194304
+      width * height > largestPicture(engineVersion)
     )
       refused('The original PNG exceeds the Web texture limits.', { path: key, type: 'caBX' });
   }

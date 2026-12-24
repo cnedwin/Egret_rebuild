@@ -1,4 +1,581 @@
 {
   "schemaVersion": 1,
-  "waivers": []
+  "waivers": [
+    {
+      "name": "SharedDrawState2D.shader",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedEffect2D.shaders",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedImageCommand2D.shader",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedMeshCommand2D.shader",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRectangleCommand2D.shader",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRenderFrame2D.shaderRows",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRenderFrame2D.shadersReading",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRenderFrame2D.shaderUses",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRenderFrame2D.shaders",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRenderFrame2D.time",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedRenderHostAdapter.prepareShaders2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShader2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShader2D.replaces",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderCall2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderFilter2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderFinding2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderTarget2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderText2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderTexture2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedShaderUse2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "Bitmap.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Bitmap.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Bitmap.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "DisplayObjectContainer.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "DisplayObjectContainer.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "DisplayObjectContainer.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Mesh2D.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Mesh2D.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Mesh2D.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "NineSliceBitmap.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "NineSliceBitmap.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "NineSliceBitmap.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Shape.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Shape.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Shape.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Sprite.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Sprite.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Sprite.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Stage.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Stage.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Stage.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Paragraph.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Paragraph.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "Paragraph.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayBar.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayBar.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayBar.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayButton.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayButton.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayButton.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayText.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayText.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "PlayText.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "TextField.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "TextField.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "TextField.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "GameViewText.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "GameViewText.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "GameViewText.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinBar.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinBar.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinBar.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinBox.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinBox.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinBox.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinButton.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinButton.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinButton.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinDigits.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinDigits.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinDigits.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinField.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinField.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinField.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinInput.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinInput.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinInput.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinLabel.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinLabel.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinLabel.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinList.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinList.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinList.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPages.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPages.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPages.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPart.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPart.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPart.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPicture.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPicture.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinPicture.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinRadio.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinRadio.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinRadio.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinRow.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinRow.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinRow.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinScroll.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinScroll.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinScroll.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinScrollBar.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinScrollBar.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinScrollBar.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinShape.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinShape.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinShape.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinSlider.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinSlider.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinSlider.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinTabs.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinTabs.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinTabs.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinToggle.filters",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinToggle.material",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SkinToggle.setShaderParameter",
+      "reason": "Inherited from DisplayObject; the card custom-shaders teaches the name there."
+    },
+    {
+      "name": "SharedLayerWebGL2Host.prepareShaders2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedWebGL2Host.prepareShaders2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "SharedWebGPUHost.prepareShaders2D",
+      "reason": "Part of a captured frame between the engine and its Hosts; custom-shaders-2d.md describes it for writers of Hosts."
+    },
+    {
+      "name": "CapturedSharedContent2D.shaderRows",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "ShaderPort2D.reading",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "CapturedSharedContent2D.shadersReading",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "CapturedSharedContent2D.shaderUses",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "CapturedSharedContent2D.shaders",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "ShaderPort2D",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "readShaderPicture2D",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "recordShaderChange",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "registerShaderPort2D",
+      "reason": "Joins @egret/engine/shader2d to the runtime; a game never calls it."
+    },
+    {
+      "name": "CompiledShader2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "Shader2DOptions",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderMessage2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderReport2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderFilterOptions2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderHost2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderMaterialOptions2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderPicture2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderInput2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderParameter2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderParameterInput2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderTextureInput2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderParameterType2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ObjectFilter2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ObjectMaterial2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "ShaderValue2D",
+      "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    }
+  ]
 }

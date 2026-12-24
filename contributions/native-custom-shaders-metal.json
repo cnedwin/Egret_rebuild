@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/app/MetalShaders2D.h",
+      "originRole": "First-party declarations of the registration and background compilation of custom 2D shaders in the iOS host; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/ios/app/MetalShaders2D.m",
+      "originRole": "First-party registration and background compilation of custom 2D shaders in the iOS host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/ios/app/Shader2D.metal",
+      "originRole": "First-party Metal template around the functions of a custom 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

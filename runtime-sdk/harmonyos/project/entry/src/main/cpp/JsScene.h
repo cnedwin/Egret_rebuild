@@ -7,6 +7,7 @@
 #include <functional>
 #include <vector>
 #include "SaveBindings.h"
+#include "ShaderBindings.h"
 #include "RasterBindings.h"
 
 #include "AudioBindings.h"
@@ -54,6 +55,8 @@ public:
     bool LayerCommands(uint32_t epoch,const ApplyPage& apply,const std::function<int32_t(bool,const uint8_t*,size_t)>& execute);
     int32_t LayerRestoreState(uint32_t epoch);
     void LayerFramePresented(uint32_t tick);
+    /** The custom 2D shaders of the game, or null where it has none. */
+    const EgretShaders* Shaders() const { return shaders_.List(); }
     bool HasProgramPreparation();
     void PreparePrograms(const std::function<int32_t(const uint8_t*,size_t)>& prepare);
     using DrawPacket = std::function<int32_t(const uint8_t*, size_t)>;
@@ -77,6 +80,7 @@ private:
     bool hasSenses_ = false;
     bool gaveWay_ = false;
     SaveBindings saves_;
+    ShaderBindings shaders_;
     RasterBindings raster_;
 
     AudioBindings audio_;

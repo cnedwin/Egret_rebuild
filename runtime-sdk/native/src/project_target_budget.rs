@@ -120,7 +120,7 @@ pub(crate) fn capacity_with_scene_readback(
                     let effect = effects.get(batch.first as usize)?;
                     active += 1;
                     needed =
-                        needed.max(active + usize::from(effect.blur > 0. || effect.glow.is_some()));
+                        needed.max(active + usize::from(effect.blur > 0. || effect.glow.is_some() || !effect.shaders.is_empty()));
                 }
                 EFFECT_EXIT => active = active.checked_sub(1)?,
                 _ => {}
@@ -185,7 +185,7 @@ mod tests {
             page: 0,
             opacity: 1.,
             clip: [0.; 4],
-            clip_id:0,tint:None,
+            clip_id:0,tint:None,shader:None,
             region: [0.; 4],
             mapping: None,
             indexed: false,
@@ -196,6 +196,7 @@ mod tests {
         ProjectEffect {
             clip: [0., 0., 1., 1.],
             clip_id:0,
+            shaders: alloc::vec::Vec::new(),
             matrix: None,
             blur,
             glow: None,

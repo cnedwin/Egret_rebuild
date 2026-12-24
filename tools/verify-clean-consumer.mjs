@@ -121,8 +121,9 @@ export function admitOutput(checkout, directory) {
  */
 export function separationFaults(entry, loaded, { draws }) {
   const faults = [],
-    // `play` is a browser entry by its own name, as the two Hosts are: a whole game in a page.
-    web = entry.split('/').some(part => part === 'web' || part === 'webgl2' || part === 'webgpu' || part === 'play'),
+    // `play` is a browser entry by its own name, as the two Hosts are: a whole game in a page. So is `shader2d`, whose
+    // shaders only the browser Hosts and the native players draw with.
+    web = entry.split('/').some(part => ['web', 'webgl2', 'webgpu', 'play', 'shader2d'].includes(part)),
     world = entry.includes('world3d');
   for (const file of loaded) {
     if (file.outside) faults.push(entry + ' loads ' + file.path + ' from outside the consumer');

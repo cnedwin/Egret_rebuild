@@ -1,5 +1,5 @@
 import type { PackedSharedDraw2D, PackedSharedEntry2D } from './packSharedDraws2D.js';
-import { SHARED_BATCH_PAGES_2D, SHARED_NO_PAGE_2D } from './packSharedDraws2D.js';
+import { sameSharedShader2D, SHARED_BATCH_PAGES_2D, SHARED_NO_PAGE_2D } from './packSharedDraws2D.js';
 import type { PreparedBatchScratch2D } from './preparedBatches2D.js';
 export interface PreparedSharedBatchPlan2D {
   readonly draws: PackedSharedDraw2D[];
@@ -26,6 +26,7 @@ function alike(a: PackedSharedDraw2D, b: PackedSharedDraw2D): boolean {
     x.material !== y.material ||
     (x.pageIndex === undefined) !== (y.pageIndex === undefined) ||
     a.regionWindow !== b.regionWindow ||
+    !sameSharedShader2D(a.shader, b.shader) ||
     xc.clips.length !== yc.clips.length
   )
     return false;
@@ -71,6 +72,8 @@ interface KeptSharedBatch2D {
   readonly pages: Int32Array<ArrayBuffer>;
   joined: PackedSharedDraw2D;
 }
+const shaderOf = (draw: PackedSharedDraw2D): Pick<PackedSharedDraw2D, 'shader'> | undefined =>
+  draw.shader === undefined ? undefined : { shader: draw.shader };
 const NO_ROWS = new Float32Array(0);
 /**
  * Only keep records already charged to a draw. A new command can borrow a whole allocation
@@ -86,7 +89,8 @@ function held(kept: KeptSharedBatches2D, draw: PackedSharedDraw2D, first: boolea
         vertexCount: draw.vertexCount,
         uniform: draw.uniform,
         regionWindow: draw.regionWindow,
-        pages: draw.pages
+        pages: draw.pages,
+        ...shaderOf(draw)
       }
     : undefined;
 }
@@ -128,7 +132,9 @@ export function prepareSharedBatches2D(
         start++;
         continue;
       }
-      const ceiling = Math.min(maxBufferSize, scratch.available());
+      const ceiling = Math.min(maxBufferSize, scratch.available()),
+        // The texture units of a program are its own pictures; the draws that share a call of it share their page.
+        mostPages = first.shader === undefined ? pageLimit : 1;
       const before = kept?.findBatch(first.prepared.command.ordinal);
       if (before !== undefined) {
         const members = before.members,
@@ -179,7 +185,7 @@ export function prepareSharedBatches2D(
             next.data.byteLength <= ceiling - total
           ) {
             const page = next.prepared.pageIndex;
-            same = page !== undefined && !old.pages.includes(page) && old.pages.length === pageLimit;
+            same = page !== undefined && !old.pages.includes(page) && old.pages.length >= mostPages;
           }
         }
         if (same && scratch.reserve(plan, total)) {
@@ -202,7 +208,8 @@ export function prepareSharedBatches2D(
                   vertexCount: old.vertexCount,
                   uniform: old.uniform,
                   regionWindow: old.regionWindow,
-                  pages: old.pages
+                  pages: old.pages,
+                  ...shaderOf(first)
                 };
           before.joined = joined;
           kept!.carryBatch(before);
@@ -222,7 +229,7 @@ export function prepareSharedBatches2D(
         if ('barrier' in next || !compatible(first, next, previous) || next.data.byteLength > ceiling - bytes) break;
         const page = next.prepared.pageIndex;
         if (page !== undefined && !pages.includes(page)) {
-          if (pages.length === pageLimit) break;
+          if (pages.length >= mostPages) break;
           pages = [...pages, page];
         }
         bytes += next.data.byteLength;
@@ -262,7 +269,8 @@ export function prepareSharedBatches2D(
           vertexCount: data.length / 13,
           uniform,
           regionWindow: first.regionWindow,
-          pages
+          pages,
+          ...shaderOf(first)
         };
         plan.draws.push(joined);
         plan.logicalSpans.push({ first: start, count: end - start });

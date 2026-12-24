@@ -348,7 +348,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         width:bake.width height:bake.height mipmapped:NO];
     desc.storageMode=MTLStorageModePrivate;desc.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
     id<MTLTexture> candidate=[_device newTextureWithDescriptor:desc];
-    if(!_project2D&&candidate)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library buffers:_buffers error:error];
+    if(!_project2D&&candidate)_project2D=[self newProject2D:error];
     id<MTLCommandBuffer> command=candidate&&_project2D?[_queue commandBuffer]:nil;
     BOOL accepted=command&&[_project2D encode:&frame decoder:_decoder target:candidate loadExistingColor:NO
         command:command pages:_pages error:error];
@@ -389,6 +389,11 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
     // invalidated together. Queue commands also retain their own attachments.
     if(_layerTextures.count)[self waitLayerReaders:NULL];
     [_layerTextures removeAllObjects];egret_layers2d_reset(_layerCache);_layerDrawCalls=0;
+}
+- (MetalProject2D *)newProject2D:(NSError **)error {
+    MetalProject2D *made=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library buffers:_buffers error:error];
+    made.shaders=_shaders;
+    return made;
 }
 - (void)releaseCodedTargets{_codedHud=nil;_codedWorld=nil;}
 - (BOOL)prepareCodedTargets:(id<MTLTexture>)target world:(BOOL)world error:(NSError **)error{
@@ -488,7 +493,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if(status){if(error)*error=[NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];return nil;}
         [_project2D releaseTargets];
         if(![self prepareCodedTargets:target world:NO error:error])return nil;
-        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library buffers:_buffers error:error];
+        if(!_project2D)_project2D=[self newProject2D:error];
         id<MTLCommandBuffer> command=[_queue commandBuffer];
         if(!_project2D||!command||![_project2D encodeCoded:&project decoder:_decoder target:_codedHud command:command pages:_pages error:error]||
             ![self resolveCoded:target world:NO command:command error:error])return nil;
@@ -507,7 +512,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             if(!layer||layer==target){if(error)*error=failure(@"Missing or feedback retained layer target");return nil;}
             [textures addObject:layer];
         }
-        if(!_project2D)_project2D=[[MetalProject2D alloc] initWithDevice:_device library:_quad.library buffers:_buffers error:error];
+        if(!_project2D)_project2D=[self newProject2D:error];
         id<MTLCommandBuffer> command=[_queue commandBuffer];
         if(!_project2D||!command||![_project2D encode:&project decoder:_decoder target:target loadExistingColor:NO command:command
             pages:_pages layerTextures:textures layerPlacements:placements layerCount:count error:error])return nil;
@@ -522,7 +527,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
             if (error) *error = [NSError errorWithDomain:@"EgretFrame" code:status userInfo:nil];
             return nil;
         }
-        if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_quad.library buffers:_buffers error:error];
+        if (!_project2D) _project2D = [self newProject2D:error];
         id<MTLCommandBuffer> command = [_queue commandBuffer];
         if (!_project2D || ![_project2D encode:&project decoder:_decoder target:target loadExistingColor:NO command:command pages:_pages error:error]) return nil;
         return command;
@@ -618,7 +623,7 @@ static NSUInteger pageBytes(NSUInteger width, NSUInteger height, BOOL mipmapped)
         if (projectHUD) {
             // The world and every HUD effect share this submission. Begin with
             // load, not clear, so advanced HUDs preserve previously drawn pixels.
-            if (!_project2D) _project2D = [[MetalProject2D alloc] initWithDevice:_device library:_quad.library buffers:_buffers error:error];
+            if (!_project2D) _project2D = [self newProject2D:error];
             if(codedWorld){
                 if(!_project2D||![_project2D encodeCoded:projectHUD decoder:_decoder target:_codedHud command:command pages:_pages error:error]||
                     ![self resolveCoded:target world:YES command:command error:error])return nil;

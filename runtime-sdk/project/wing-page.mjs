@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The helpers of the engine that read a page, and what a browser game tells of its page, for a game in a native player.
 // They keep their names and their answers. What they read comes from the player: its pictures, its saves and its touches.
-import {EgretError, copyImageData2DPixels} from '@egret/engine';
+import {EgretError, copyImageData2DPixels, isTexture} from '@egret/engine';
 import * as helpers from '@egret/native-play3d-session';
 import {refusal} from './wing-names.mjs';
 
@@ -82,7 +82,7 @@ export function wingPage({services, surface, ports, textInputs}) {
 }
 
 /** What `game.browser` has besides its engine, its stage and its loaders: a browser game tells it of its canvas. */
-export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing}) {
+export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing, shaders, prepare}) {
   const refuse = (name, why, instead) => () => { throw refusal('game.browser.' + name, why, instead); };
   const refuseFrame = refuse('drawFrame', 'the player draws every frame itself and no canvas holds one', 'what is on the stage is drawn with the next frame');
   // The surface has its size before the game begins, and the player draws from then on.
@@ -91,13 +91,23 @@ export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing}
   const unit = () => 1 / (screen().scale || 1);
   return {
     backend:'native', stats:undefined,
-    host:Object.freeze({getStatus:() => ({pendingFrames:0}), whenIdle:async () => {}}),
+    host:Object.freeze({getStatus:() => ({pendingFrames:0}), whenIdle:async () => {},
+      ...(shaders && {prepareShaders2D:programs => shaders.prepareShaders2D(programs)})}),
     invalidate() {},
     getStartupTiming:() => timing,
     onContextChange(listener) {
       if (typeof listener !== 'function') throw invalid();
       // The player makes its device again by itself, and draws the pictures of the game on it.
       return () => {};
+    },
+    async prepareTextures(textures, options = {}) {
+      if (!Array.isArray(textures) || options === null || typeof options !== 'object') throw invalid();
+      // A player draws no smaller copies of a picture on the stage, so there are none to prepare.
+      return prepare(textures.map(item => {
+        const texture = isTexture(item) ? item : item?.value;
+        if (!isTexture(texture)) throw invalid();
+        return texture.compressedImageData ?? texture.imageData;
+      }));
     },
     createLabel:createAtlasLabel,
     getLabelStatus() {

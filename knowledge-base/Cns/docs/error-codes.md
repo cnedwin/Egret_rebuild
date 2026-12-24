@@ -507,6 +507,7 @@
 | `FRAME_PROFILE_METADATA_UNSUPPORTED` | 帧不支持 `profile metadata`。 |
 | `FRAME_REENTRANT` | 在捕获一帧的过程中又请求了一帧。请在帧循环中绘制，不要在捕获的回调里绘制。 |
 | `FRAME_RENDER_FAILED` | Host 拒绝或未能绘制这一帧。原因在 cause 中：以 _BACKPRESSURE 结尾的错误码表示 Host 还在处理之前的帧，使用 @egret/engine/web/loop 的帧循环可以避免。 |
+| `FRAME_SHADER_BUDGET` | 这一帧用到的“着色器加额外贴图”的组合超过 1,024 种。请让多个对象共用一个材质，用 setShaderParameter 给每个对象各自的值。 |
 | `FRAME_STAGE_INVALID` | 帧是从 Engine 的舞台捕获的，而这不是一个舞台。 |
 | `FRAME_TRANSFORM_INVALID` | 某个显示对象被放到了角点不是有限数字的位置。请检查它及其父级的 x、y、缩放和旋转。 |
 
@@ -931,6 +932,15 @@
 | `SEQ_PLAYER_DISPOSED` | 序列播放器已销毁，不再接受任何操作。 |
 | `SEQ_PLAYER_INVALID` | 交给序列播放器的内容无效。 |
 
+### SHADER2D
+
+| 错误码 | 含义 |
+| --- | --- |
+| `SHADER2D_COMPILE_FAILED` | 自定义 2D 着色器的源码有错，或者设备编译不了。用到它的对象会按没有着色器的样子画。文件、行、列和改法见 cause，全部问题见 shader.messages。 |
+| `SHADER2D_INPUT_INVALID` | 给自定义 2D 着色器的内容无效：createShader2D 的某个字段、某张贴图，或者材质、滤镜的某个选项。是哪一项、规则是什么，见 cause。 |
+| `SHADER2D_PARAMETER_INVALID` | 自定义 2D 着色器的参数名没有声明过，或者值的类型不对。float 给一个数；vec2、vec3、vec4 给同样个数的数组；color 给 0xRRGGBB。是哪一个见 cause。 |
+| `SHADER2D_UNSUPPORTED` | 这个渲染器或这个位置不能运行自定义 2D 着色器，或者不能运行这一种：例如静态层不接受读取时间或屏幕的着色器。具体不支持什么见 cause。 |
+
 ### SHARED_MATERIAL
 
 | 错误码 | 含义 |
@@ -1092,6 +1102,7 @@
 | `TEXTURE_IMAGE_COMPRESSED` | 这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。 |
 | `TEXTURE_IMAGE_INVALID` | 交给纹理的 `image` 无效。 |
 | `TEXTURE_INVALID` | 交给纹理的内容无效。 |
+| `TEXTURE_MEMORY_SHORT` | 这是浏览器游戏的告警，不是错误：设备放不下一帧要画的图片，所以有的以一半大小画，或者略过；请减少同时画的图片、改小它们，或改用 KTX2 图片。 |
 | `TEXTURE_REGION_INVALID` | 交给纹理的 `region` 无效。 |
 
 ### TEXTURE_VIEW
@@ -1399,6 +1410,7 @@
 | `WEBGL2_FRAME_PROFILE_UNSUPPORTED` | WebGL2 Host不支持 `frame profile`。 |
 | `WEBGL2_GENERATION_EXHAUSTED` | WebGL2 Host的 `generation` 计数器用尽了。请新建一个。 |
 | `WEBGL2_GEOMETRY_RANGE` | `geometry` 超出了WebGL2 Host的范围。 |
+| `WEBGL2_IMAGE_UNREADABLE` | 有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。 |
 | `WEBGL2_NOT_STARTED` | Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。 |
 | `WEBGL2_OPTIONS_INVALID` | 交给WebGL2 Host的选项无效：缺少某一项、类型不对或超出范围。 |
 | `WEBGL2_OUT_OF_MEMORY` | 图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。 |
@@ -1468,6 +1480,7 @@
 | `WEBGPU_FRAME_PROFILE_UNSUPPORTED` | WebGPU Host不支持 `frame profile`。 |
 | `WEBGPU_GENERATION_EXHAUSTED` | WebGPU Host的 `generation` 计数器用尽了。请新建一个。 |
 | `WEBGPU_GEOMETRY_RANGE` | `geometry` 超出了WebGPU Host的范围。 |
+| `WEBGPU_IMAGE_UNREADABLE` | 有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。 |
 | `WEBGPU_INTERNAL` | WebGPU 报告了内部错误。原因在 cause 中。 |
 | `WEBGPU_NOT_STARTED` | Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。 |
 | `WEBGPU_OPTIONS_INVALID` | 交给WebGPU Host的选项无效：缺少某一项、类型不对或超出范围。 |

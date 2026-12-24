@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Shared display bindings for admitted legacy 2D projects and the browser host entry.
-import { createClassicFilters } from './compat/filters.mjs';
+import { createClassicFilters, engineShaders } from './compat/filters.mjs';
 import { createClassicEditor, browserClassicEditor, TextFieldInputType, TextFieldType } from './compat/text-input.mjs';
 import { bitmapFontResources, classicBitmapTextClass } from './compat/bitmap-label.mjs';
 import { captureTextFlow, HtmlTextParser, layoutTextFlow, richTextEvent } from './compat/rich-text.mjs';
@@ -688,7 +688,12 @@ function installClassicGraphics(raw, resolveLease, recordOp) {
 /** Shared display, RES, EUI and event bindings. Host ports own I/O and native lifecycle events. */
 export function createLegacyBindings(sdk, game, options, ports) {
   const identity = createHashDomain();
-  const classicFilters = createClassicFilters(game.scope.signal, ports.sharedEffects === true, identity.HashObject);
+  const classicFilters = createClassicFilters(
+    game.scope.signal,
+    ports.sharedEffects === true,
+    identity.HashObject,
+    engineShaders(sdk)
+  );
   const frameEvents = createFrameEvents(
     game,
     () => stage,
@@ -3081,14 +3086,14 @@ export function createLegacyBindings(sdk, game, options, ports) {
   };
 }
 
-function browserSurfaceRasterizer(doc, game, graphicsLogs) {
+function browserSurfaceRasterizer(doc, game, graphicsLogs, maxPixels = 4194304) {
   return (display, clip, scale = 1) => {
     if (!doc?.createElement || typeof game.textureFromCanvas !== 'function') return null;
     if (!Number.isFinite(scale) || scale <= 0 || scale > 8) return null;
     const bounds = clip ?? display?.getBounds?.(null, false) ?? { x: 0, y: 0, width: 0, height: 0 };
     const w = Math.ceil((bounds.width || 0) * scale);
     const h = Math.ceil((bounds.height || 0) * scale);
-    if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || w * h > 4194304) return null;
+    if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || w * h > maxPixels) return null;
     const canvas = doc.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -3245,6 +3250,11 @@ export async function launchLegacyWeb(sdk, options) {
     ...(upgrade.textWorkBudgetMs !== undefined ? { textWorkBudgetMs: upgrade.textWorkBudgetMs } : {}),
     ...(upgrade.stats !== undefined ? { stats: upgrade.stats } : {}),
     onError: options.onError,
+    // A shader that the engine cannot run leaves its objects drawn without it. Nobody would know why.
+    onWarning: warning => {
+      if (warning.code === 'SHADER2D_COMPILE_FAILED')
+        console.warn(`[egret-migrate] ${warning.code}: ${warning.message}`);
+    },
     autoStart: false
   });
   try {
@@ -3277,7 +3287,14 @@ export async function launchLegacyWeb(sdk, options) {
       },
       atlasRaster: (width, height, runs) => browserAtlasRaster(doc, game, width, height, runs),
       surfaceRaster: (display, clip, scale) =>
-        boundGraphicsLogs ? browserSurfaceRasterizer(doc, game, boundGraphicsLogs)(display, clip, scale) : null,
+        boundGraphicsLogs
+          ? browserSurfaceRasterizer(
+              doc,
+              game,
+              boundGraphicsLogs,
+              sdk.IMAGE_LIMITS_2D?.maxSourcePixels
+            )(display, clip, scale)
+          : null,
       parseXml: text => parseXmlDocument(text, doc),
       imageSource(source) {
         const copy = doc.createElement('canvas');

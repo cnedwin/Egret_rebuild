@@ -5,6 +5,7 @@ import android.os.Handler;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Map;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -64,7 +65,7 @@ final class ProjectBenchmark {
             pending = null;
             return;
         }
-        if (captures()) recorder.add(pending);
+        if (captures()) recorder.add(pending, owner.shaders()::description);
         frames++;
         if (frames == ProjectReplayTape.FRAMES) {
             terminal = pending;
@@ -150,6 +151,13 @@ final class ProjectBenchmark {
                 ProjectReplayTape loaded = ProjectReplayTape.read(file, width, height);
                 if (!expectedDigest.equals(loaded.sha256()))
                     throw new IOException("Replay tape differs from the expected capture SHA-256");
+                for (Map.Entry<Integer, String> shader : loaded.shaders().entrySet()) {
+                    if (!shaders.register(shader.getKey(), shader.getValue()))
+                        throw new IOException("The replay has a custom shader that this player does not take");
+                    // A program is built for those that ask for it: a filter or a draw.
+                    shaders.state(shader.getKey(), 0);
+                    shaders.state(shader.getKey(), 5);
+                }
                 return () -> {
                     tape = loaded;
                     digest = loaded.sha256();

@@ -2,10 +2,12 @@
 import {PROJECT_FRAME_MAGIC, SPINE_TINT_MAGIC, createCapturedProjectEncoder, isAdvancedProjectFrame} from '../scene/project-frame.mjs';
 import {CODED_COLOR_MAGIC,encodeCodedColorFrame,codedColorBody,validateCodedColorCapture} from '../scene/coded-color-frame.mjs';
 import {AFFINE_MAGIC} from '../scene/project-clips.mjs';
+import {SHADER_MAGIC} from '../scene/project-shaders.mjs';
 import {createNativeStaticLayers,encodeLayerBake,LAYER_WORLD_HUD,layerWorldHudBody} from '../scene/project-static-layers.mjs';
 import {createPlayerStorage} from './player-storage.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
 import {createHostServices} from './host-services.mjs';
+import {createPlayerShaders,hasPlayerShaders} from './portable-shaders.mjs';
 import {portableSharedGameCapabilities} from './shared-game-capabilities.mjs';
 import {inspectEtc2Packet} from './world-etc2-packet.mjs';
 import {createTextureResidency,materialColorPages} from './world-texture-residency.mjs';
@@ -77,7 +79,7 @@ function bindPages(snapshot,platform,compressedEtc2Admitted,memory) {
 }
 
 // Each immutable atlas snapshot belongs to the game. Fixed layouts bind only at open.
-export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
+export function createPortableScene(bridge, openGame, platform = 'Native', {dynamicViewport = false, advanced2D = false, alphaMask = false, affineClip = false, spineTintScreen=false, groupErase=false, customShader2D=false, staticLayers=false, staticLayersWorldHud=false,srgbBlend=false, atomicPageReplacement = advanced2D, advancedWorld3D = false, transparentWorld3D = false, portableWorldVersion = 0, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, composableAdvancedTransparency = false, composableGlslHooks = false,composableMetalHooks=false, composableTiledLights = false, composableSsao = false, composableCustomPost = false,composableMetalPost=false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false, composableSceneScale = false, composableIbl = false, composableAdvancedShadows = false, composableUvTransform = false, composableBillboards = false, composableLinearFog = false, composableSkyCube = false, composableWater=false, composableThinTransmission=false, waterRequiresPost=false,thinTransmissionRequiresPost=false, segmentedGeometry=false, adaptiveSamplers=false, adaptiveAnisotropy=false, sharedGameCapabilities = []} = {}) {
   const synchronousLayers=typeof bridge.layerBake==='function'&&typeof bridge.layerRelease==='function'&&typeof bridge.layerEpoch==='function'&&typeof bridge.layerEnsure==='function';
   const asyncLayers=typeof bridge.hostStartLayer==='function'&&typeof bridge.hostCancel==='function'&&typeof bridge.hostTake==='function';
   const layersAdmitted=advanced2D===true&&staticLayers===true&&(synchronousLayers||asyncLayers);
@@ -86,6 +88,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   const tintAdmitted=advanced2D===true&&spineTintScreen===true;
   // The frames of tint version 2: they say what an eraser takes out of its effect group.
   const eraseAdmitted=tintAdmitted&&groupErase===true;
+  const shadersAdmitted=tintAdmitted&&customShader2D===true&&hasPlayerShaders(bridge);
   const compressedEtc2Admitted=compressedEtc2===true&&typeof bridge.uploadEtc2==='function';
   const mixedAdmitted = instancedWorld3D === true && mixedWorld3D === true;
   const composableAdmitted = mixedAdmitted && advanced2D === true && composableWorld3D === true;
@@ -123,6 +126,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
   // How much of pictures the player keeps on its graphics card: 64 MiB, unless it tells.
   const memory = textureMemoryOf(bridge);
   const lifetime = new AbortController();
+  const shaders=shadersAdmitted?createPlayerShaders(bridge,lifetime.signal,slot=>atlas.slots.get(slot)?.softened===true):undefined;
   const audioListeners=new Set(),audioTicks=new Set();
   let audioRetiring=false,audioFailure;
   const observeAudio=(listeners,listener)=>{
@@ -149,6 +153,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       ...(clipAdmitted ? ['ui.affineClip'] : []),
       ...(tintAdmitted ? ['ui.spineTintScreen'] : []),
       ...(eraseAdmitted ? ['ui.groupErase'] : []),
+      ...(shadersAdmitted ? ['ui.customShader2D'] : []),
       ...(layersAdmitted ? ['ui.staticLayers'] : []),
       ...(layeredHudAdmitted?['ui.staticLayersWorldHud']:[]),
       ...(codedAdmitted?['ui.srgbBlend']:[]),
@@ -211,6 +216,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         ?bridge.audioLimiter(false,0,0,1,0,0):bridge.audioLimiter(true,settings.threshold,settings.knee,settings.ratio,settings.attack,settings.release))})
     })}),
     ...(layersAdmitted&&{createStaticLayers}),
+    ...(shaders&&{shaders2D:shaders.host}),
     storage: createPlayerStorage(bridge,lifetime.signal,platform),
     surface: {}, close: async () => {},
     setTimeout(callback, delay) {
@@ -218,7 +224,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       return () => globalThis.clearTimeout(id);
     }
   });
-  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted});
+  const encoder = createCapturedProjectEncoder({alphaMask:maskAdmitted,affineClip:clipAdmitted,spineTintScreen:tintAdmitted,groupErase:eraseAdmitted,shaders:shaders?.programs});
   const contacts = new Map();
   const resident = new Map();
   // The page for which the card had no memory in the last exchange, or the device none for its pixels, and what it said.
@@ -588,6 +594,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(kind===AFFINE_MAGIC&&(magic!==COMPOSABLE_MAGIC||!clipAdmitted))throw Error(platform+' affine HUD packet requires the negotiated project clip profile');
         if(kind===SPINE_TINT_MAGIC&&(magic!==COMPOSABLE_MAGIC||!tintAdmitted||packet.byteLength-stageAt<32||
            (hudView.getUint32(stageAt+24,true)!==0&&!clipAdmitted)))throw Error(platform+' Spine tint HUD packet requires the negotiated project tint/clip profile');
+        if(kind===SHADER_MAGIC&&(magic!==COMPOSABLE_MAGIC||!shadersAdmitted))throw Error(platform+' custom shader HUD packet requires the negotiated shader profile');
       }
     }
     if (magic===COMPOSABLE_MAGIC) {
@@ -943,6 +950,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
         if(!codedAdmitted||layerPlanner||(world&&world.composableSrgbHud!==true))throw Error(platform+' sRGB-coded UI unavailable');
         validateCodedColorCapture(captured);
       }else if(world?.composableSrgbHud===true)throw Error(platform+' coded HUD requires explicit sRGB UI');
+      // Neither a frame of codes nor one with layers that were baked has room for them.
+      shaders?.begin(coded||layerPlanner!==undefined);
       let bytes = encoder.encode(captured,index,atlas.bindings);
       const transparent = world !== undefined;
       const expectedAlpha = transparent ? 0 : 255;
@@ -951,7 +960,8 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
       const accepted = magic === PROJECT_FRAME_MAGIC || ((advanced2D && !transparent || worldEffects) && isAdvancedProjectFrame(magic) &&
         (magic!==AFFINE_MAGIC || clipAdmitted && (!transparent || world.composableWorld3D===true)) &&
         (magic!==SPINE_TINT_MAGIC || tintAdmitted && bytes.byteLength>=32 &&
-          (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(24,true)===0||clipAdmitted) && (!transparent||world.composableWorld3D===true)));
+          (new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(24,true)===0||clipAdmitted) && (!transparent||world.composableWorld3D===true)) &&
+        (magic!==SHADER_MAGIC || shadersAdmitted && (!transparent||world.composableWorld3D===true)));
       if (!accepted || bytes[16] !== expectedAlpha)
         throw Error(`${platform} requires ${transparent ? 'transparent' : 'opaque'} normal EGR2 quads`);
       if(coded)bytes=encodeCodedColorFrame(bytes,expectedAlpha);
@@ -1023,7 +1033,7 @@ export function createPortableScene(bridge, openGame, platform = 'Native', {dyna
           if (failures.length) throw new AggregateError(failures,`${platform} scene retirement failed`);
           return result;
         } finally {
-          encoder.clear(); resident.clear();audioListeners.clear();audioTicks.clear();layerSources.clear();preparedLayerSources=undefined;
+          shaders?.clear();encoder.clear(); resident.clear();audioListeners.clear();audioTicks.clear();layerSources.clear();preparedLayerSources=undefined;
           textureResidency?.clear();
           layout = atlas = pendingCapture = game = undefined;
         }

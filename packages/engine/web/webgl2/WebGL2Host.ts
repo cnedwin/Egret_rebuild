@@ -5,11 +5,13 @@ import { SharedLayerLedger2D } from '../shared/sharedLayerLedger2D.js';
 import type { SharedLayerSlot2D, SharedLayerWrite2D } from '../shared/sharedLayerLedger2D.js';
 import {
   sharedEffectGLSL,
+  sharedEffectSlots2D,
   walkSharedEffects2D,
   EFFECT_PASSES,
   EFFECT_UNIFORM_BYTES
 } from '../shared/sharedEffectShaders.js';
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
+import { EffectTargetSizes2D } from '../../rendering/sharedEffects2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
 import type {
@@ -17,9 +19,14 @@ import type {
   CompressedImageData2D,
   CompressedImageFormat2D,
   ImageData2D,
-  SharedRenderFrame2D
+  SharedRenderFrame2D,
+  SharedShader2D
 } from '@egret/contracts';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import type {
   SharedFrameUpload,
   SharedFrameUploadOptions,
@@ -53,7 +60,10 @@ import {
   sharedBackingExtent2D,
   SharedPreparationError
 } from '../../rendering/prepareSharedDraws2D.js';
+import type { PreparedSharedFrame2D } from '../../rendering/prepareSharedDraws2D.js';
 import { SharedPreparationRetention2D } from '../../rendering/sharedPreparationRetention2D.js';
+import { SHARED_SHADER_WINDOW_ALIGNMENT_2D, SHARED_SHADER_WINDOW_BYTES_2D } from '../../rendering/sharedShading2D.js';
+import type { SharedShaderAdmission2D } from '../../rendering/sharedShading2D.js';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
 import {
   packSharedDraws2D,
@@ -93,7 +103,11 @@ import {
   packSharedWebGL2RegionTable
 } from './sharedWebGL2Arena.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
-import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
+import type { MemoryCall } from '../shared/memoryPressure.js';
+import { PagePreparation2D, PreparationTurns, arePageImages } from '../shared/pagePreparation2D.js';
+import type { PagePreparationPort2D, PreparationHost, SharedImagePreparation } from '../shared/pagePreparation2D.js';
+import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { createRetentionLedger } from '../shared/sharedRetentionLedger.js';
 import {
@@ -141,6 +155,7 @@ import {
   readWebGL2LayerPlacement
 } from './webgl2LayerState.js';
 import type { LayerRevision, LayerRead, LayerProgram } from './webgl2LayerState.js';
+import type { RecordShading, ShadingTarget, SharedWebGL2Shading } from './webgl2Shading.js';
 
 const schedule = globalThis.setTimeout.bind(globalThis),
   cancel = globalThis.clearTimeout.bind(globalThis);
@@ -294,11 +309,13 @@ interface PreparedRecord {
   projections: (Uint8Array<ArrayBuffer> | undefined)[];
   ticket: Ticket | undefined;
   pagePlan: PagePlan;
+  shading: RecordShading | undefined;
 }
 interface RecordLayout {
   vertex: number;
   uniform: number;
   regions: number;
+  shaders: number;
   color: number;
   effectTargets: number[];
   effectUniforms: number[];
@@ -394,6 +411,7 @@ interface Record2D {
   wait: AwakeWait;
   layerWrite?: LayerWrite;
   layerReads?: LayerRead[];
+  shading: RecordShading | undefined;
   upload?: UploadWork;
   completion?: ReturnType<typeof deferred<void>>;
 }
@@ -459,6 +477,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
   private readonly residency: SharedPageResidency2D<Page>;
+  private readonly memory: MemoryWatch;
+  /** Uploads pictures between frames, before one draws them. */
+  private readonly preparation: PagePreparation2D<Page>;
+  private readonly turns: PreparationTurns<Page>;
+  private largeFrameWait = 0;
+  /** What the system asked for while a frame was being made, answered when it is. */
+  private memoryCall: MemoryCall | undefined;
   /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
   private blankPage: Page | undefined;
   /** The compressed page formats of the current generation, asked of its context as it started. */
@@ -481,6 +506,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private resolveProgram: WebGLProgram | undefined;
   private drawVAO: WebGLVertexArrayObject | undefined;
   private resolveVAO: WebGLVertexArrayObject | undefined;
+  /** The custom shaders, loaded with the first frame or preparation that has one. */
+  private shading: SharedWebGL2Shading | undefined;
+  private shadingLoad: Promise<SharedWebGL2Shading | undefined> | undefined;
+  private shadingWants: Parameters<SharedShaderAdmission2D>[] = [];
   private pump: ReturnType<typeof schedule> | undefined;
   private restoreTimer: ReturnType<typeof schedule> | undefined;
   private restoreWait: AwakeWait | undefined;
@@ -499,7 +528,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.surface = admitted.surface;
       this.options = admitted.configuration;
       this.sharedBlendSpace = admitted.configuration.blendSpace;
-      this.residency = new SharedPageResidency2D({ readyBytes: this.options.maxReadyPageBytes });
+      this.residency = new SharedPageResidency2D({
+        readyBytes: this.options.maxReadyPageBytes,
+        budgetBytes: sharedPageBudget2D(readDeviceMemory())
+      });
+      this.memory = new MemoryWatch(this.surface, call => this.answerMemory(call));
+      this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), clock);
+      this.turns = new PreparationTurns(this.preparation, this.preparationHost(), clock);
+      this.retention.targets = new EffectTargetSizes2D();
       this.callback = admitted.callback;
       this.frameTiming = admitted.measureSharedFrames ? createFrameTiming() : undefined;
     } catch (cause) {
@@ -610,7 +646,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         reservedCreditBytes: this.resourceNative.highReservedPageBytes
       },
       totals: this.resourceTotals,
-      saturated: this.resourceSaturated || this.resourceNative.saturated
+      saturated: this.resourceSaturated || this.resourceNative.saturated,
+      ...(this.shading === undefined ? undefined : { shaders: this.shading.status() })
     });
   }
   private stateError(): Error {
@@ -703,6 +740,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       return result.promise;
     }
     this.state = 'starting';
+    this.memory.open();
     this.ready = deferred<void>();
     this.starting = this.ready.promise;
     // Store the public barrier before any externally controlled canvas method.
@@ -742,7 +780,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       return;
     this.state = 'stopped';
     this.vertexUpload.clear();
+    void this.shading?.end();
     const failure = glFailure('WEBGL2_STOPPED');
+    this.turns.stop();
     this.ready?.reject(failure);
     this.cancelRestore();
     this.rejectUnbound(failure);
@@ -821,10 +861,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.lossToken = this.token;
     const cause = this.note('WEBGL2_CONTEXT_LOST', undefined, 'context');
     this.native?.lose();
+    this.shading?.lose();
     this.layers.dropAll();
     this.pool.invalidate();
     this.residency.noteLoss();
     this.residency.clear();
+    this.preparation.restart();
     this.blankPage = undefined;
     this.vertexUpload.clear();
     this.sampleResourceImages();
@@ -1048,6 +1090,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.generationGate(token);
       this.pageFormats = pageFormats;
       this.state = 'active';
+      this.shading?.begin(native);
+      this.turns.resume();
       this.generationFailure = null;
       const ended = clock();
       this.startupTiming = Object.freeze({
@@ -1147,6 +1191,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     return this.renderOwned(frame, undefined, { placements: layers });
   }
   private updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
+    // A layer is drawn once, so its shaders are compiled first; the capture does not change meanwhile.
+    const shaders = readOwnedSharedFrame(frame)?.shaders;
+    return shaders === undefined
+      ? this.writeLayer(slot, frame)
+      : this.prepareShaders(shaders, frame).then(() => this.writeLayer(slot, frame));
+  }
+  private writeLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
     return this.layers.write(slot, {
       disposed: () => glFailure('WEBGL2_LAYER_DISPOSED'),
       admit: () => {
@@ -1245,6 +1296,52 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     else write.done.resolve();
   }
 
+  /** The part of the Host for custom shaders. A frame that finds it missing draws without them, and asks for it. */
+  private loadShading(): Promise<SharedWebGL2Shading | undefined> {
+    return (this.shadingLoad ??= import('./webgl2Shading.js').then(
+      ({ SharedWebGL2Shading }) => {
+        if (this.state === 'closing' || this.state === 'closed') return undefined;
+        const shading = new SharedWebGL2Shading({
+          host: this,
+          settings: { coded: this.options.blendSpace === 'srgb', hardware: this.options.sampling === 'hardware' },
+          active: () => this.state === 'active',
+          whenReady: () => this.whenReady(),
+          schedule: (run, delayMs) => void schedule(run, delayMs),
+          now: clock
+        });
+        this.shading = shading;
+        if (this.state === 'active') shading.begin(this.native!);
+        for (const [shader, draw] of this.shadingWants) shading.admit(shader, draw);
+        this.shadingWants = [];
+        return shading;
+      },
+      (cause: unknown) => {
+        // Asked again a while later: the page may have been without its network.
+        schedule(() => (this.shadingLoad = undefined), 2000);
+        throw cause;
+      }
+    ));
+  }
+  private shaderAdmission(frame: SharedRenderFrame2D): SharedShaderAdmission2D | undefined {
+    const { shaders } = frame,
+      { shading } = this;
+    // The windows of parameters begin at multiples of 256 bytes, which every known device takes.
+    if (shaders === undefined || SHARED_SHADER_WINDOW_ALIGNMENT_2D % this.limits!.alignment !== 0) return undefined;
+    if (shading !== undefined) return (shader, draw) => shading.admit(shader, draw);
+    // What this frame would draw is compiled first, and nothing else.
+    this.shadingWants = [];
+    this.loadShading().catch(() => undefined);
+    return (...asked) => {
+      this.shadingWants.push(asked);
+      return false;
+    };
+  }
+  public prepareShaders2D(shaders: readonly SharedShader2D[]): Promise<void> {
+    return this.prepareShaders(shaders);
+  }
+  private async prepareShaders(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
+    await (await this.loadShading())?.prepare(shaders, frame);
+  }
   public renderSharedFrame(input: SharedRenderFrame2D): undefined {
     return this.renderOwned(input);
   }
@@ -1291,21 +1388,44 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               throw glFailure(refusal === 'profile' ? 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' : 'WEBGL2_FRAME_INVALID');
             if (layerWrite) {
               const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes);
-              if (bake) throw glFailure(bake === 'invalid' ? 'WEBGL2_LAYER_INVALID' : 'WEBGL2_LAYER_BUDGET');
+              if (bake)
+                throw glFailure(
+                  bake === 'reading'
+                    ? 'WEBGL2_LAYER_NOT_READY'
+                    : bake === 'invalid'
+                      ? 'WEBGL2_LAYER_INVALID'
+                      : 'WEBGL2_LAYER_BUDGET'
+                );
             }
             const backing = sharedBackingExtent2D(frame, options.pixelRatio, options.maxBackingPixels);
             if (!backing) throw glFailure('WEBGL2_BACKING_LIMIT');
             const { width, height } = backing;
             // A frame baked into a layer is another sequence of frames; it neither takes nor replaces what the ordinary frames keep.
             // A compressed page of a format this generation cannot sample is refused here, as `profile`.
-            const prepared = prepareSharedDrawsForSubmission2D(
-              frame,
-              width,
-              height,
-              options,
-              layerWrite ? undefined : this.retention,
-              this.pageFormats
-            );
+            const prepare = (admit: SharedShaderAdmission2D | undefined): PreparedSharedFrame2D =>
+              prepareSharedDrawsForSubmission2D(
+                frame,
+                width,
+                height,
+                options,
+                layerWrite ? undefined : this.retention,
+                this.pageFormats,
+                admit
+              );
+            const limits = this.limits!,
+              admit = this.shaderAdmission(frame);
+            let prepared = prepare(admit);
+            // The picture of a filter may be larger than the frame, and then than a target can be: without its filter.
+            if (
+              prepared.shading &&
+              prepared.effects.levels.some(
+                level =>
+                  Math.max(level.width, level.height) > limits.texture ||
+                  level.width > limits.viewportWidth ||
+                  level.height > limits.viewportHeight
+              )
+            )
+              prepared = prepare((shader, draw) => draw !== undefined && admit!(shader, draw));
             const ticket = !layerWrite && !staging && this.ticket && !this.ticket.bound ? this.ticket : undefined;
             const reserve = staging ? options.enableReadback : !!ticket;
             const fees = planSharedStorageFees2D(prepared, options),
@@ -1314,7 +1434,6 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                 staging: reserve ? fees.colorBytes : 0,
                 output: reserve ? fees.colorBytes : 0
               });
-            const limits = this.limits!;
             if (
               width > limits.texture ||
               height > limits.texture ||
@@ -1331,7 +1450,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                   region: { x: 0, y: 0, width: image.width, height: image.height },
                   byteLength:
                     levels === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, levels),
-                  levels
+                  levels,
+                  encoding: page.encoding ?? ('page' as const)
                 };
               }),
               commandViews: [],
@@ -1347,7 +1467,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             const sampled = packed.map(draw =>
               'barrier' in draw || !draw.vertexCount ? undefined : draw.prepared.pageIndex
             );
-            const pagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled));
+            if (prepared.shading) sampled.push(...this.shading!.pages(prepared, packed));
+            const needs = sharedPageNeeds2D(storage, sampled);
+            if (!staging && !layerWrite && !ticket && this.preparation.holds(needs, this.largeFrameWait))
+              throw glFailure('WEBGL2_BACKPRESSURE');
+            this.preparation.finish(needs);
+            const pagePlan = this.residency.plan(needs);
+            this.preparation.refresh(needs, pagePlan);
             const timingNative = pagePlan.made.size ? this.native : undefined,
               started = timingNative?.startTiming();
             let pages: ReturnType<typeof materializeSharedPages2D>;
@@ -1358,6 +1484,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             }
             materialized = pages.canonicalBytes;
             this.active();
+            for (const { index, cause } of pages.unread) {
+              this.residency.unread(pagePlan, index);
+              this.reportFrame('WEBGL2_IMAGE_UNREADABLE', cause, staging ? null : this.serial + 1);
+            }
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -1373,7 +1503,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               batch.draws.some(draw => draw.regionWindow >= 0) ? packSharedRegions2D(frame) : undefined
             );
             checkSharedWebGL2ArenaCapacity(arena, this.arenaOwner());
-            return { storage, arena, batch, ...pages, ticket, pagePlan, layerWrite, layerReads };
+            const shading = prepared.shading && this.shading!.plan(prepared, arena);
+            return { storage, arena, batch, ...pages, ticket, pagePlan, layerWrite, layerReads, shading };
           },
           failure => {
             owned = failure;
@@ -1419,6 +1550,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.phase = undefined;
       this.busy = false;
       this.retireLost();
+      this.answerWaitingCall();
+      this.turns.drawn();
       this.cpu.resolve();
     }
   }
@@ -1438,7 +1571,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const vertex = p.arena.vertexBytes ? add('vertex', p.arena.vertexBytes) : -1,
       uniform = p.arena.uniformBytes ? add('uniform', p.arena.uniformBytes) : -1,
       color = p.layerWrite ? -1 : add('color', p.storage.colorBytes, width, height);
-    const regions = p.arena.regionTable ? add('uniform', p.arena.regionTable.bytes) : -1;
+    const regions = p.arena.regionTable ? add('uniform', p.arena.regionTable.bytes) : -1,
+      shaders = p.shading ? add('uniform', p.shading.bytes) : -1;
     // Siblings share a source and scratch by extent. Their screen origins belong to the draws, not the pool key.
     const effectTargets: number[] = [];
     for (const { width, height } of effects.levels) {
@@ -1454,7 +1588,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     return {
       requests,
       plan,
-      layout: { vertex, uniform, regions, color, effectTargets, effectUniforms, pageTextures: new Map() }
+      layout: { vertex, uniform, regions, shaders, color, effectTargets, effectUniforms, pageTextures: new Map() }
     };
   }
   private stageLife(token: object): void {
@@ -1640,6 +1774,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       leases: [],
       pagePlan: p.pagePlan,
       pageVictims: [],
+      shading: p.shading,
       native,
       pool: this.pool,
       rawOwners: [],
@@ -1781,7 +1916,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private makePage(record: Record2D, index: number, entry: PageEntry): void {
     const native = record.native,
       gl = native.gl,
-      { image, levels = 1 } = record.storage.projectionPlan.views[index]!,
+      { image, levels = 1, encoding } = record.storage.projectionPlan.views[index]!,
       {
         width,
         height,
@@ -1797,7 +1932,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       wrapS: gl.CLAMP_TO_EDGE,
       wrapT: gl.CLAMP_TO_EDGE
     });
-    if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, kept);
+    if (image.format === 'rgba8unorm') native.texture(owner, width, height, encoding === 'data' ? 'data' : false, kept);
     else native.texture(owner, width, height, false, 1, image.format);
   }
   private unmakePage(record: Record2D, entry: PageEntry): void {
@@ -1836,7 +1971,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           this.reservePage(record, (verdict === 'half' ? entry.bytes : 0) - bytes);
           if (verdict !== 'half') break;
         }
-      if (short) this.reportMemory(record.serial || null);
+      if (short) this.reportFrame('WEBGL2_OUT_OF_MEMORY', undefined, record.serial || null);
     }
     for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
     for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
@@ -1901,16 +2036,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     }
     return writes;
   }
-  private reportMemory(serial: number | null): void {
-    this.report(
-      Object.freeze({
-        code: 'WEBGL2_OUT_OF_MEMORY',
-        cause: undefined,
-        phase: 'frame',
-        serial,
-        generation: this.generation
-      })
-    );
+  /** Tells of a frame drawn with less than it asked for, or not at all, after which the Host goes on. */
+  private reportFrame(
+    code: 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE',
+    cause: unknown,
+    serial: number | null
+  ): void {
+    this.report(Object.freeze({ code, cause, phase: 'frame', serial, generation: this.generation }));
   }
   /** Deletes every page, buffer and target no frame uses. Returns whether there was one. */
   private releaseIdle(native: GLNativeSession): boolean {
@@ -1919,7 +2051,141 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.resourceTotal('readyCapacityEvictions', pages.length);
     this.deletePages(native, pages);
     for (const handle of handles) this.disposeHandle(handle, native, this.pool);
+    this.shading?.releaseScreens();
     return pages.length + handles.length > 0;
+  }
+  public prepareSharedImages(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options: SharedImagePreparation = {}
+  ): Promise<boolean> {
+    if (!arePageImages(images)) throw glFailure('WEBGL2_OPTIONS_INVALID', new TypeError('Images to prepare'));
+    return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  public getTextureStatus(): SharedTextureStatus {
+    return this.preparation.status(this.snapshot().pendingColorBytes, this.pool.getStatus().idleBytes);
+  }
+  public holdLargeFrames(waitMs: number): void {
+    this.largeFrameWait = waitMs > 0 ? waitMs : 0;
+  }
+  private preparationHost(): PreparationHost {
+    return {
+      state: () =>
+        this.state === 'active' && !this.unsafe
+          ? 'active'
+          : ['new', 'starting', 'lost', 'restoring'].includes(this.state)
+            ? 'waiting'
+            : 'ended',
+      isBusy: () => this.busy,
+      isHidden: () => this.surface.ownerDocument?.visibilityState === 'hidden',
+      turn: work => {
+        const native = this.native!;
+        this.busy = true;
+        this.cpu = deferred<void>();
+        this.phase = 'poll';
+        try {
+          work();
+        } catch (cause) {
+          if (!native.invalidated && this.state === 'active') {
+            const failure = this.note(
+              isGLFailure(cause) ? (cause.code as WebGL2HostErrorCode) : 'WEBGL2_RENDER_FAILED',
+              isGLFailure(cause) ? cause.cause : cause,
+              'frame'
+            );
+            this.state = 'failed';
+            this.revokeUploads(failure);
+          }
+        } finally {
+          this.phase = undefined;
+          this.busy = false;
+          this.retireLost();
+          this.answerWaitingCall();
+          this.sampleResourceImages();
+          this.cpu.resolve();
+        }
+      },
+      later: (run, ms) => {
+        const id = schedule(run, ms);
+        return () => cancel(id);
+      }
+    };
+  }
+  private preparationPort(): PagePreparationPort2D<Page> {
+    return {
+      accepts: image => {
+        const edge = this.limits?.texture ?? 0;
+        return (
+          image.width <= edge &&
+          image.height <= edge &&
+          (image.format === 'rgba8unorm' || this.pageFormats.includes(image.format))
+        );
+      },
+      begin: () => this.native!.reset(1, 1),
+      make: (image, { width, height, levels }, bytes) => {
+        const native = this.native!,
+          { gl } = native;
+        this.resourceNative.reservedPageBytes += bytes;
+        const owner = native.create('Texture', bytes, undefined, { reservedPageBytes: bytes });
+        if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, levels);
+        else native.texture(owner, width, height, false, 1, image.format);
+        if (!native.hasRoom()) {
+          if (!native.cleanup(owner)) this.unsafe = true;
+          return undefined;
+        }
+        return {
+          resource: {
+            native: owner,
+            white: false,
+            levels,
+            minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+            magFilter: gl.NEAREST,
+            wrapS: gl.CLAMP_TO_EDGE,
+            wrapT: gl.CLAMP_TO_EDGE
+          }
+        };
+      },
+      write: (page, image, { level, width, x, y, height, data }) => {
+        const { gl } = this.native!;
+        gl.bindTexture(gl.TEXTURE_2D, page.native.value as WebGLTexture);
+        if (image.format === 'rgba8unorm')
+          gl.texSubImage2D(gl.TEXTURE_2D, level, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        else
+          gl.compressedTexSubImage2D(
+            gl.TEXTURE_2D,
+            level,
+            0,
+            y,
+            width,
+            height,
+            this.native!.pageFormat(image.format),
+            data
+          );
+      },
+      settled: () => this.native!.hasRoom(),
+      remove: entry => this.deletePages(this.native!, [entry]),
+      wake: () => this.turns.schedule()
+    };
+  }
+  private answerWaitingCall(): void {
+    const call = this.memoryCall;
+    if (call === undefined) return;
+    this.memoryCall = undefined;
+    this.answerMemory(call);
+  }
+  /** Gives back what nothing has drawn lately, when the system wants memory or the page goes out of view. */
+  private answerMemory(call: MemoryCall): void {
+    if (this.busy) {
+      this.memoryCall = strongerCall(this.memoryCall, call);
+      return;
+    }
+    const { native } = this;
+    if (this.state !== 'active' || this.unsafe || !native || native.invalidated) return;
+    if (call === 'critical') this.turns.pause();
+    const pages = this.residency.shrink(call !== 'hidden');
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    this.deletePages(native, pages);
+    if (call !== 'moderate')
+      for (const handle of this.pool.detachIdleForClose()) this.disposeHandle(handle, native, this.pool);
+    this.sampleResourceImages();
   }
   /**
    * Whether a frame failed because the device has no memory for it. The frame is not drawn, and the Host goes on:
@@ -1931,7 +2197,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (this.state !== 'active' || this.unsafe || native.invalidated || !native.isOutOfMemory(cause)) return false;
     if (record.failure) return true;
     record.failure = glFailure('WEBGL2_OUT_OF_MEMORY', isGLFailure(cause) ? cause.cause : cause);
-    this.reportMemory(record.serial || null);
+    this.reportFrame('WEBGL2_OUT_OF_MEMORY', undefined, record.serial || null);
     const again = this.residency.wasRelieved(record.pagePlan),
       released = this.releaseIdle(native);
     // A frame still being drawn gives its room back; one that failed as this did gave it already.
@@ -1966,9 +2232,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       if (data.byteLength) work.writes.push({ kind: 'buffer', target, lease, offset, data, unit, cursor: 0 });
     };
     // Each buffer is one write of everything it holds, copied into one block first; chunks split it by whole rows.
-    const { vertex, uniform, regions } = work.layout;
-    if (vertex >= 0) buffer(gl.ARRAY_BUFFER, vertex, 0, packSharedWebGL2Vertices(work.arena), 52);
-    if (uniform >= 0) buffer(gl.UNIFORM_BUFFER, uniform, 0, packSharedWebGL2Uniforms(work.arena), 16);
+    const { vertex, uniform, regions, shaders } = work.layout,
+      moved = record.shading?.moved;
+    if (vertex >= 0) buffer(gl.ARRAY_BUFFER, vertex, 0, moved?.rows ?? packSharedWebGL2Vertices(work.arena), 52);
+    if (uniform >= 0) buffer(gl.UNIFORM_BUFFER, uniform, 0, moved?.blocks ?? packSharedWebGL2Uniforms(work.arena), 16);
+    if (shaders >= 0) buffer(gl.UNIFORM_BUFFER, shaders, 0, record.storage.prepared.shading!.table, 16);
     if (regions >= 0) buffer(gl.UNIFORM_BUFFER, regions, 0, packSharedWebGL2RegionTable(work.arena.regionTable!), 16);
     for (let i = 0; i < record.storage.prepared.effects.groups.length; i++)
       buffer(
@@ -2187,7 +2455,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       gl = native.gl,
       { width, height } = p.storage.prepared;
     const { requests, plan, layout } = this.planRecord(p),
-      { vertex, uniform, regions } = layout;
+      { vertex, uniform, regions, shaders } = layout,
+      moved = p.shading?.moved;
     const record: Record2D = {
       serial: this.serial + 1,
       generation: this.generation,
@@ -2201,6 +2470,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       leases: [],
       pagePlan: p.pagePlan,
       pageVictims: [],
+      shading: p.shading,
       native,
       pool: this.pool,
       rawOwners: [],
@@ -2268,11 +2538,16 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       // copied into one block first.
       if (vertex >= 0) {
         gl.bindBuffer(gl.ARRAY_BUFFER, record.leases[vertex]!.handle.resource.value as WebGLBuffer);
-        this.vertexUpload.write(p.arena, rows => gl.bufferSubData(gl.ARRAY_BUFFER, 0, rows));
+        if (moved) gl.bufferSubData(gl.ARRAY_BUFFER, 0, moved.rows);
+        else this.vertexUpload.write(p.arena, rows => gl.bufferSubData(gl.ARRAY_BUFFER, 0, rows));
       }
       if (uniform >= 0) {
         gl.bindBuffer(gl.UNIFORM_BUFFER, record.leases[uniform]!.handle.resource.value as WebGLBuffer);
-        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, packSharedWebGL2Uniforms(p.arena));
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, moved?.blocks ?? packSharedWebGL2Uniforms(p.arena));
+      }
+      if (shaders >= 0) {
+        gl.bindBuffer(gl.UNIFORM_BUFFER, record.leases[shaders]!.handle.resource.value as WebGLBuffer);
+        gl.bufferSubData(gl.UNIFORM_BUFFER, 0, p.storage.prepared.shading!.table);
       }
       if (regions >= 0) {
         gl.bindBuffer(gl.UNIFORM_BUFFER, record.leases[regions]!.handle.resource.value as WebGLBuffer);
@@ -2440,7 +2715,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const native = record.native,
       gl = native.gl,
       { width, height, frame } = record.storage.prepared;
-    const { vertex, uniform, regions, color, pageTextures } = layout;
+    const { vertex, uniform, regions, shaders, color, pageTextures } = layout;
+    const { prepared } = record.storage,
+      shaded = record.shading,
+      shading = shaded && this.shading;
+    shading?.frame();
     const colorTexture = (record.layerWrite?.revision?.owner ?? record.leases[color]!.handle.resource)
       .value as WebGLTexture;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer!);
@@ -2464,6 +2743,34 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       bound = -1;
     // The page each texture unit after the first holds. A unit keeps its page until a batch needs another there.
     const units: (number | undefined)[] = [];
+    // Where draws go now, and how that target is bound again after a copy of it was made for a shader that reads it.
+    let drawn: ShadingTarget = { texture: colorTexture, rect: { x: 0, y: 0, width, height }, depth: 0 },
+      rebind = (): void => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer!);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colorTexture, 0);
+        gl.viewport(0, 0, width, height);
+        gl.scissor(0, 0, width, height);
+      };
+    /** Binds what a custom shader reads beside its first page. The units it takes hold no page of a batch after it. */
+    const bindShader = (
+      call: Parameters<SharedWebGL2Shading['bind']>[3],
+      kind: Parameters<SharedWebGL2Shading['bind']>[4],
+      origin: PreparedEffect2D['rect'] | undefined,
+      behind: ShadingTarget
+    ): void => {
+      const taken = shading!.bind(
+        native,
+        shaded!,
+        prepared,
+        call,
+        kind,
+        origin,
+        behind,
+        record.leases[shaders]!.handle.resource.value as WebGLBuffer,
+        index => pageTextures.get(index)!
+      );
+      for (const unit of taken) units[unit] = -1;
+    };
     const table = arena.regionTable;
     // Effect passes set their own blend factors. Re-establish them on the first draw after every bind.
     let lastBlend: Parameters<typeof sharedWebGL2BlendFactors>[0] | undefined;
@@ -2567,6 +2874,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       const draw = range.draw,
         material = draw.prepared.material,
         page = draw.prepared.pageIndex;
+      if (shading?.before(native, shaded!, prepared, draw, drawn, this.framebuffer!, this.resolveVAO!)) {
+        this.frameDrawCalls++;
+        rebind();
+        bindDraw();
+      }
       const plain = page === undefined || (draw.pages.length === 1 && plainPage(draw.pages[0]!));
       // A batch's block holds its material's address modes, so a batch repeats a region or holds it at its edge.
       const repeat =
@@ -2580,7 +2892,15 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           : draw.pages.length > 1
             ? this.pagedProgram!
             : this.program!;
-      if (wanted !== program) {
+      if (draw.shader) {
+        bindShader(
+          draw.shader,
+          { material, solid: draw.prepared.command.kind === 'rect' },
+          shaded!.origins.get(range),
+          drawn
+        );
+        program = undefined;
+      } else if (wanted !== program) {
         gl.useProgram(wanted);
         program = wanted;
       }
@@ -2651,6 +2971,21 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           gl.clear(gl.COLOR_BUFFER_BIT);
         }
       };
+      const drawInto = (target: WebGLTexture, rect: PreparedEffect2D['rect'], depth: number): void => {
+        drawn = { texture: target, rect, depth };
+        // Keep the original projection and sample locations, even for a fractional transform. The positions of draws
+        // in a target that reaches over the edge of the frame, where GL would cut them, count from the target already.
+        const place = (): void => {
+          if (rect.x < 0 || rect.y < 0 || rect.x + rect.width > width || rect.y + rect.height > height)
+            gl.viewport(0, 0, rect.width, rect.height);
+          else gl.viewport(-rect.x, rect.y + rect.height - height, width, height);
+        };
+        rebind = () => {
+          setTarget(target, false, rect);
+          place();
+        };
+        place();
+      };
       const groups = record.storage.prepared.effects.groups;
       const ranges = new Map(arena.sharedRanges.map(range => [range.draw.prepared.command.ordinal, range]));
       const effectPass = (
@@ -2710,16 +3045,43 @@ class SharedGLHost implements SharedLayerWebGL2Host {
         walkSharedEffects2D(frame.commands, groups, targets, colorTexture, {
           enter: (target, group) => {
             setTarget(target, true, group.rect);
-            // Keep the original projection and sample locations, even for a fractional transform.
-            gl.viewport(-group.rect.x, group.rect.y + group.rect.height - height, width, height);
+            shaded?.screens.cleared(group.depth);
+            drawInto(target, group.rect, group.depth);
             bindDraw();
           },
           leave: () => undefined,
           pass: effectPass,
           resume: (target, group) => {
             setTarget(target, false, group.parent);
-            gl.viewport(-group.parent.x, group.parent.y + group.parent.height - height, width, height);
+            shaded?.screens.drew(group.depth - 1, false, () => ({
+              ...group.rect,
+              x: group.rect.x - group.parent.x,
+              y: group.rect.y - group.parent.y
+            }));
+            drawInto(target, group.parent, group.depth - 1);
             bindDraw();
+          },
+          filter: (group, index, target, source) => {
+            const { use, span } = group.filters![index]!,
+              depth = group.depth - 1,
+              parent: ShadingTarget = {
+                texture: depth === 0 ? colorTexture : targets[sharedEffectSlots2D(group).parent]!,
+                rect: group.parent,
+                depth
+              };
+            if (shading!.beforeFilter(native, shaded!, prepared, use, parent, this.framebuffer!, this.resolveVAO!))
+              this.frameDrawCalls++;
+            setTarget(target, true, group.rect);
+            gl.disable(gl.BLEND);
+            gl.bindVertexArray(this.resolveVAO!);
+            gl.bindTexture(gl.TEXTURE_2D, source);
+            // The texture unit mixes the picture's texels. Every other pass reads single ones.
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            bindShader({ use, span }, undefined, undefined, parent);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            this.frameDrawCalls++;
+            gl.bindTexture(gl.TEXTURE_2D, null);
           },
           draw: ordinal => {
             const range = ranges.get(ordinal);
@@ -2835,6 +3197,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
     gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, null, 0, 128);
     gl.bindBufferRange(gl.UNIFORM_BUFFER, 1, null, 0, SHARED_REGION_WINDOW_BYTES_2D);
+    if (this.shading) gl.bindBufferRange(gl.UNIFORM_BUFFER, 2, null, 0, SHARED_SHADER_WINDOW_BYTES_2D);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
     if (this.options.enableEffects) {
       gl.activeTexture(gl.TEXTURE1);
@@ -2993,6 +3356,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.phase = undefined;
       this.busy = false;
       this.retireLost();
+      this.answerWaitingCall();
       this.cpu.resolve();
       this.schedulePump();
     }
@@ -3091,6 +3455,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       record.projections = [];
       if (work) this.scratch.release(work.batch);
       this.records.delete(record);
+      if (record.shading) this.shading?.finished(record.shading, !record.failure);
       if (record.ticket) {
         if (record.failure) record.ticket.reject(record.failure);
         else if (record.readback) record.ticket.resolve(record.readback);
@@ -3123,6 +3488,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
+    const compiling = this.shading?.end();
+    this.memory.close();
+    this.turns.stop();
     this.vertexUpload.clear();
     this.cleanupOutcome = 'pending';
     this.cancelRestore();
@@ -3135,7 +3503,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.layers.slots.clear();
     const cpu = this.cpu.promise;
     void cpu.then(async () => {
-      await Promise.allSettled([...this.records].map(record => record.done.promise));
+      await Promise.allSettled([...[...this.records].map(record => record.done.promise), compiling]);
       let failure = this.native?.cleanupFailure;
       const attempt = (cleanup: () => void): void => {
         try {

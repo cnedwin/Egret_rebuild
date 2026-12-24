@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import <MetalKit/MetalKit.h>
-@class EgretFrameBuffers;
+@class EgretFrameBuffers, EgretMetalShaders2D;
 
 /// Thread-confined, one game and one MTLDevice. Never owns frame resources.
 @interface EgretMetalCache : NSObject
@@ -42,6 +42,8 @@
 @property(nonatomic,readonly) NSUInteger residentTexturePayloadBytes;
 /// What textures and retained layers may take together. 64 MiB unless the host sets it.
 @property(nonatomic) NSUInteger textureLimit;
+/// The custom 2D shaders of the game, which the host keeps. Set before the first frame.
+@property(nonatomic) EgretMetalShaders2D *shaders;
 @property(nonatomic,readonly) NSUInteger residentLayerBytes,readyLayers,layerBakeCount,layerDrawCalls;
 /// Complete and acknowledge one GPU-only retained layer bake/replacement.
 - (BOOL)bakeLayer:(NSData *)packet error:(NSError **)error;

@@ -9,6 +9,7 @@ import {
 } from './prepareSharedDraws2D.js';
 import { packedOrientation } from './packedOrientation.js';
 import { sharedPageLevels2D } from './sharedColor2D.js';
+import type { PackedSharedShader2D } from './sharedShading2D.js';
 /**
  * `regionWindow` is the window of the region table this draw's region is in, or -1 for a draw without a region.
  * `pages` are the pages of the frame the draw samples, in the order of the texture units that hold them: the
@@ -23,6 +24,8 @@ export interface PackedSharedDraw2D {
   readonly uniform: Uint8Array<ArrayBuffer>;
   readonly regionWindow: number;
   readonly pages: readonly number[];
+  /** The custom shader the draw runs; a draw without one, or whose program does not run yet, has no such field. */
+  readonly shader?: PackedSharedShader2D;
 }
 export type PackedSharedEntry2D = PackedSharedDraw2D | { readonly barrier: true; readonly ordinal: number };
 /**
@@ -186,12 +189,15 @@ function writeBlock(
   }
 }
 /** Geometry reuse leaves just two per-draw attributes, present identically on every packed vertex. */
-function sameRowAttributes(draw: PreparedSharedDraw2D, rows: Float32Array): boolean {
+function sameRowAttributes(draw: PreparedSharedDraw2D, rows: Float32Array, slot: number): boolean {
   if (rows.length === 0) return true;
-  const command = draw.command;
-  const slot = command.kind === 'rect' ? 0 : command.regionIndex % SHARED_REGION_WINDOW_2D;
-  return rows[11] === slot && Object.is(rows[12], Math.fround(command.opacity));
+  return rows[11] === slot && Object.is(rows[12], Math.fround(draw.command.opacity));
 }
+/** Two draws run the same program with rows in one window, or none does. */
+export function sameSharedShader2D(a: PackedSharedShader2D | undefined, b: PackedSharedShader2D | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && a.use === b.use && a.span === b.span);
+}
+const regionOf = (draw: PreparedSharedDraw2D): number => (draw.command.kind === 'rect' ? 0 : draw.command.regionIndex);
 /** Blocks are allocated this many at a time: draws next to each other mostly share one. */
 const BLOCKS = 32;
 /**
@@ -209,7 +215,14 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
     budget = prepared.budget;
   const retention = prepared.retention,
     retained = prepared.retained,
-    entries = prepared.entries;
+    entries = prepared.entries,
+    shading = prepared.shading;
+  // The rows of parameters are laid out first: the place of a draw's row is a part of its slot.
+  shading?.begin();
+  const shaded =
+    shading && entries.map(entry => (entry.kind === 'draw' ? shading.place(entry.command.ordinal) : undefined));
+  const slotOf = (draw: PreparedSharedDraw2D, entry: number): number =>
+    (regionOf(draw) % SHARED_REGION_WINDOW_2D) + (shaded?.[entry]?.step ?? 0);
   // A fan of n corners yields at most n-2 triangles; collapsed ones are dropped below and leave the tail unused.
   let capacity = 0;
   for (let entry = 0; entry < entries.length; entry++) {
@@ -219,7 +232,7 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
     if (kept?.rows !== undefined) {
       // Fading a retained mesh only needs a copy of its rows. The original fan
       // reservation also covers the full fallback when the replay budget runs out.
-      if (!kept.rested && !sameRowAttributes(draw, kept.rows)) capacity += kept.vertexReservation;
+      if (!kept.rested && !sameRowAttributes(draw, kept.rows, slotOf(draw, entry))) capacity += kept.vertexReservation;
       continue;
     }
     if (isPreparedContainedQuad(draw)) capacity += 6;
@@ -283,20 +296,26 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
       continue;
     }
     const kept = retained?.[entry],
-      keptRows = kept?.rows;
-    if (keptRows !== undefined && (kept!.rested || sameRowAttributes(draw, keptRows))) {
+      keptRows = kept?.rows,
+      slot = slotOf(draw, entry),
+      shader = shaded?.[entry]?.shader;
+    if (keptRows !== undefined && (kept!.rested || sameRowAttributes(draw, keptRows, slot))) {
       if (budget.tryReplayStageCost(kept!.rowsCost!)) {
         // The record of a draw that rested since it was packed has this command, this page and these rows.
         // Another command can have identical vertex bytes. Only its rows may be shared: the
         // page, region window, material block and ordinal must still describe this command.
         let packed = kept!.rested ? kept!.packed : undefined;
-        if (packed === undefined || packed.prepared !== draw) {
-          const index = draw.command.kind === 'rect' ? 0 : draw.command.regionIndex,
-            slot = index % SHARED_REGION_WINDOW_2D,
-            opacity = draw.command.opacity;
+        if (
+          packed === undefined ||
+          packed.prepared !== draw ||
+          !sameSharedShader2D(packed.shader, shader) ||
+          // Other draws may have moved the row of this one in its window.
+          (shader !== undefined && !sameRowAttributes(draw, packed.data, slot))
+        ) {
+          const opacity = draw.command.opacity;
           let data = keptRows;
           // The kept rows have the place and the opacity of the frame that packed them. Kept rows are never written.
-          if (kept!.rested && !sameRowAttributes(draw, data)) {
+          if (kept!.rested && !sameRowAttributes(draw, data, slot)) {
             data = data.slice();
             for (let o = 11; o < data.length; o += ROW) {
               data[o] = slot;
@@ -314,8 +333,9 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
             data,
             vertexCount: kept!.vertexCount,
             uniform: keptBlockOf(draw, rested),
-            regionWindow: draw.region ? Math.floor(index / SHARED_REGION_WINDOW_2D) : -1,
-            pages
+            regionWindow: draw.region ? Math.floor(regionOf(draw) / SHARED_REGION_WINDOW_2D) : -1,
+            pages,
+            ...(shader === undefined ? undefined : { shader })
           };
           // Without room to keep it, the record is this frame's alone and is made again for the next.
           if (kept!.rested && retention!.keepPacked(kept!, packed)) rested = packed;
@@ -333,9 +353,7 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
       used = 0;
     }
     const opacity = draw.command.opacity,
-      index = draw.command.kind === 'rect' ? 0 : draw.command.regionIndex;
-    const slot = index % SHARED_REGION_WINDOW_2D,
-      regionWindow = draw.region ? Math.floor(index / SHARED_REGION_WINDOW_2D) : -1;
+      regionWindow = draw.region ? Math.floor(regionOf(draw) / SHARED_REGION_WINDOW_2D) : -1;
     let pages = NO_PAGES;
     if (draw.region) {
       const known = pagesOf[draw.pageIndex!];
@@ -472,10 +490,12 @@ export function packSharedDraws2D(prepared: PreparedSharedFrame2D, localProjecti
       vertexCount: vertices,
       uniform: blockOf(draw, fresh),
       regionWindow,
-      pages
+      pages,
+      ...(shader === undefined ? undefined : { shader })
     };
     result.push(fresh);
   }
+  shading?.finish(prepared.effects.groups);
   if (localProjection && prepared.effects.depth) projectEffectDraws(result, prepared.effects.groups);
   return result;
 }

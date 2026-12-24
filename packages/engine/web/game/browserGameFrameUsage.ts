@@ -41,14 +41,21 @@ export interface BrowserGameFrameUsage {
  * Something to know before it shows: `FRAME_IMAGES_NEAR_LIMIT` when a frame holds four fifths of what a frame may hold
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
+ * `FRAME_SHADER_BUDGET` when it held more than 1,024 combinations of a custom shader and its extra pictures,
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
- * drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
+ * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
+ * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
+ * their size or left out; told again only after a minute without), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
  * `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME`
  * when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
  * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
  * Host failed before it took the canvas), so WebGL2 draws instead; `cause` is what went wrong.
+ *
+ * `SHADER2D_COMPILE_FAILED` tells, once for each custom 2D shader, that it has a mistake or the browser refused it: its
+ * `message` has the shader's name, the line and the column and what to write instead, and its objects are drawn without
+ * it.
  *
  * A page whose `globalThis.__egretAgent` has a `warning` function is told every warning as well, whether or not the
  * game asked for them: a tool that runs the game for an agent (tools/verify-game.mjs) puts it there before the game
@@ -59,18 +66,25 @@ export interface BrowserGameWarning {
     | 'FRAME_IMAGES_NEAR_LIMIT'
     | 'FRAME_IMAGE_BUDGET'
     | 'FRAME_EFFECT_BUDGET'
+    | 'FRAME_SHADER_BUDGET'
     | 'FRAME_BUDGET_EXCEEDED'
+    | 'TEXTURE_MEMORY_SHORT'
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
     | 'PLAY_MADE_EVERY_FRAME'
-    | 'BACKEND_FALLBACK';
+    | 'BACKEND_FALLBACK'
+    | 'SHADER2D_COMPILE_FAILED';
   readonly message: string;
   readonly usage?: BrowserGameFrameUsage;
   readonly cause?: unknown;
 }
 
 /** What a frame that was not drawn held too much of. */
-export type FrameBudgetCode = 'FRAME_IMAGE_BUDGET' | 'FRAME_EFFECT_BUDGET' | 'FRAME_BUDGET_EXCEEDED';
+export type FrameBudgetCode =
+  | 'FRAME_IMAGE_BUDGET'
+  | 'FRAME_EFFECT_BUDGET'
+  | 'FRAME_SHADER_BUDGET'
+  | 'FRAME_BUDGET_EXCEEDED';
 /**
  * What a frame that failed held too much of, or undefined when it failed for another reason. Such a frame is refused
  * before anything of it is drawn: as the stage is captured, or as the Host cuts its shapes and makes room for it. One
@@ -84,6 +98,7 @@ export function heldTooMuch(cause: unknown): FrameBudgetCode | undefined {
       return heldTooMuch(cause.cause);
     case 'FRAME_IMAGE_BUDGET':
     case 'FRAME_EFFECT_BUDGET':
+    case 'FRAME_SHADER_BUDGET':
     case 'FRAME_BUDGET_EXCEEDED':
       return cause.code;
     // Coordinates that are out of range have this code as well, and those a frame of less would keep.
@@ -189,7 +204,9 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
             ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 1 GiB)'
             : code === 'FRAME_EFFECT_BUDGET'
               ? 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)'
-              : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
+              : code === 'FRAME_SHADER_BUDGET'
+                ? 'custom shaders than a frame may (1,024 combinations of a shader and its extra pictures)'
+                : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
           ', and was not drawn; the last frame stays on the screen until one fits.',
         usage,
         cause

@@ -23,6 +23,8 @@ uint32_t egret_renderer_project_frame_version(void);
 uint32_t egret_renderer_project_clip_version(void);
 /* Independent EGR8 two-color and screen blend renderer capability. 2 also draws the erasers of an effect group. */
 uint32_t egret_renderer_project_tint_version(void);
+/* EGR9: draws and filters with the custom 2D shaders of a game. 1 draws those of an EgretShaders list. */
+uint32_t egret_renderer_project_shader_version(void);
 /* Independent static GPU layer owner operations, only on the renderer's EGL thread.
  * The explicit bake/release acknowledgements include completion; ordinary presentation does not. */
 uint32_t egret_renderer_project_layer_version(void);
@@ -72,6 +74,25 @@ uint64_t egret_renderer_world_instanced_triangles(const EgretRenderer *renderer)
  * Byte buffers remain caller-owned and must stay readable throughout the call.
  * Returns: 0 success, 1 invalid input/profile, 2 missing page, 3 GPU failure, 4 missing World3D predecessor.
  */
+/* The custom 2D shaders of one game. The thread of its scripts registers programs and asks for them, and the thread of the
+ * GL context builds them; the list outlives a context, so the next one builds them again. See docs/rsdk-native-custom-shaders. */
+typedef struct EgretShaders EgretShaders;
+const EgretShaders *egret_shaders_create(void);
+/* No thread may use the list any more. A renderer keeps a share of its own. */
+void egret_shaders_destroy(const EgretShaders *shaders);
+/* A description as UTF-8 JSON, with GLSL ES 3.00 functions. 1 where it was taken. */
+int32_t egret_shaders_register(const EgretShaders *shaders,uint32_t number,const uint8_t *text,size_t length);
+/* 0 while it is built, which the first question begins, 1 when it draws with this blend, 2 when it cannot. */
+uint32_t egret_shaders_state(const EgretShaders *shaders,uint32_t number,uint32_t blend);
+/* Whether egret_renderer_build_shaders has something to build that a script waits for. */
+int32_t egret_shaders_pending(const EgretShaders *shaders);
+/* Why a program cannot be used, as JSON. Gives its bytes, which are written where `capacity` has room for them. */
+size_t egret_shaders_log(const EgretShaders *shaders,uint32_t number,uint8_t *out,size_t capacity);
+void egret_shaders_release(const EgretShaders *shaders,uint32_t number);
+/* One step of building on the thread of the context: before each frame, and whenever something is pending. How many are left. */
+int32_t egret_renderer_build_shaders(EgretRenderer *renderer,const EgretShaders *shaders);
+/* The list alone: a frame that needs a program of it waits until it is built. */
+int32_t egret_renderer_adopt_shaders(EgretRenderer *renderer,const EgretShaders *shaders);
 EgretRenderer *egret_renderer_create(void);
 void egret_renderer_destroy(EgretRenderer *renderer);
 void egret_renderer_abandon(EgretRenderer *renderer);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "MetalProject2D.h"
 #import "FrameBuffers.h"
+#import "MetalShaders2D.h"
 #import <simd/simd.h>
 #include <math.h>
 #include <string.h>
@@ -33,6 +34,15 @@ _Static_assert(sizeof(ClipParams)==332,"Metal affine clip uniform block layout")
 typedef struct {vector_float4 rectangle,bounds,multiply,add;vector_float2 viewport;uint32_t hasEffect,reserved;} LayerParams;
 _Static_assert(sizeof(LayerParams)==80 && sizeof(EgretLayerPlacement2D)==72,"Metal retained layer uniform layout");
 
+// What the template of a custom shader is told of a draw or a filter.
+typedef struct {
+    float logical[2], physical[2], time;
+    uint32_t flags, row, pad;
+    float bounds[4];
+} ShaderFrame;
+_Static_assert(sizeof(ShaderFrame)==48 && sizeof(EgretShaderVertex2D)==84,"Metal custom shader layout");
+
+// In the order in which the scene counts the blends of custom shaders.
 enum { Normal, Add, Multiply, Screen, Erase, Replace };
 enum { BlurHorizontal, BlurVertical, SpreadHorizontal, Composite };
 
@@ -98,6 +108,10 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device,id<MTLLibrary> l
     return pipelineWithFormat(device,library,vertex,fragment,blend,MTLPixelFormatBGRA8Unorm_sRGB,error);
 }
 
+id<MTLRenderPipelineState> EgretShaderPipeline2D(id<MTLDevice> device,id<MTLLibrary> library,BOOL filters,uint32_t blend,NSError **error){
+    return pipeline(device,library,filters?@"s2dFilterVertex":@"s2dDrawVertex",filters?@"s2dFilterFragment":@"s2dDrawFragment",(int)blend,error);
+}
+
 static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUInteger)255; }
 
 @interface MetalProject2D ()
@@ -113,6 +127,8 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     id<MTLBuffer> _premultipliedCodes;
     id<MTLRenderPipelineState> _draw[5], _tintDraw[5], _filter, _composite, _layers,_codedDraw;
     NSMutableArray<id<MTLTexture>> *_planes;
+    // What is drawn already, as a custom shader reads it.
+    id<MTLTexture> _screen;
 }
 
 - (instancetype)initWithDevice:(id<MTLDevice>)device library:(id<MTLLibrary>)library buffers:(EgretFrameBuffers *)buffers error:(NSError **)error {
@@ -134,7 +150,7 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     return self;
 }
 
-- (void)releaseTargets { [_planes removeAllObjects]; }
+- (void)releaseTargets { [_planes removeAllObjects]; _screen = nil; }
 
 - (void)trimPlanes:(NSUInteger)count target:(id<MTLTexture>)target {
     // Trim the CPU-owned cache before the world acquires any new targets.
@@ -144,9 +160,10 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     while (_planes.count > count) [_planes removeLastObject];
 }
 
-- (BOOL)preparePlanes:(NSUInteger)count target:(id<MTLTexture>)target error:(NSError **)error {
+- (BOOL)preparePlanes:(NSUInteger)count screen:(BOOL)screen target:(id<MTLTexture>)target error:(NSError **)error {
     [self trimPlanes:count target:target];
-    if (_planes.count == count) return YES;
+    if (!screen || _screen.width != target.width || _screen.height != target.height) _screen = nil;
+    if (_planes.count == count && (_screen != nil) == screen) return YES;
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm_sRGB
         width:target.width height:target.height mipmapped:NO];
     desc.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
@@ -155,6 +172,11 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
         id<MTLTexture> plane = [_device newTextureWithDescriptor:desc];
         if (!plane) { [self releaseTargets]; return fail(error,@"Cannot allocate isolated effect targets"); }
         [_planes addObject:plane];
+    }
+    if (screen && !_screen) {
+        desc.usage = MTLTextureUsageShaderRead;
+        _screen = [_device newTextureWithDescriptor:desc];
+        if (!_screen) { [self releaseTargets]; return fail(error,@"Cannot allocate the screen of a shader"); }
     }
     return YES;
 }
@@ -183,6 +205,63 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
     if (!encoder) return NO;
     [self filter:p radius:radius operation:op source:source spread:source mask:nil clips:NULL encoder:encoder];
     [encoder endEncoding];
+    return YES;
+}
+
+// Copies what is drawn on a target or a plane. A surface that allows no copies has none.
+- (BOOL)copyScreen:(id<MTLTexture>)from command:(id<MTLCommandBuffer>)command {
+    if (!_screen || from.framebufferOnly) return NO;
+    id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
+    [blit copyFromTexture:from sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
+        sourceSize:MTLSizeMake(_screen.width,_screen.height,1) toTexture:_screen destinationSlice:0 destinationLevel:0
+        destinationOrigin:MTLOriginMake(0,0,0)];
+    [blit endEncoding];
+    return blit != nil;
+}
+// Binds what a custom shader reads beside its vertices and its clips. NO for a picture that is not there.
+- (BOOL)bindShader:(const EgretShaderUse2D *)use frame:(const EgretShaderFrame2D *)frame linear:(BOOL)linearFilter
+        source:(id<MTLTexture>)source rows:(id<MTLBuffer>)rows at:(NSUInteger)at logicalSize:(const float *)logicalSize target:(id<MTLTexture>)target
+         pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages encoder:(id<MTLRenderCommandEncoder>)encoder {
+    ShaderFrame p = {.logical={logicalSize[0],logicalSize[1]}, .physical={target.width,target.height}, .time=frame->time,
+        .flags=use->flags | (linearFilter ? 16u : 0u), .row=use->row};
+    memcpy(p.bounds,use->bounds,sizeof(p.bounds));
+    [encoder setVertexBytes:&p length:sizeof(p) atIndex:1];
+    [encoder setFragmentBytes:&p length:sizeof(p) atIndex:1];
+    [encoder setVertexBuffer:rows offset:at+use->window*sizeof(*frame->vectors) atIndex:2];
+    [encoder setFragmentBuffer:rows offset:at+use->window*sizeof(*frame->vectors) atIndex:2];
+    [encoder setVertexTexture:source atIndex:0];
+    [encoder setFragmentTexture:source atIndex:0];
+    for (NSUInteger i = 0; i < 4; i++) {
+        id<MTLTexture> extra = pages[@(use->textures[i])];
+        if (!extra) return NO;
+        [encoder setFragmentTexture:extra atIndex:1+i];
+    }
+    [encoder setFragmentTexture:_screen ?: pages[@0] atIndex:5];
+    return source != nil;
+}
+// Runs the filters of a group one after the other over its plane, which each replaces.
+- (BOOL)runFilters:(const EgretShaderUse2D *)uses count:(size_t)count frame:(const EgretShaderFrame2D *)frame depth:(NSUInteger)depth
+            parent:(id<MTLTexture>)parent rows:(id<MTLBuffer>)rows at:(NSUInteger)at logicalSize:(const float *)logicalSize
+             pages:(NSDictionary<NSNumber *,id<MTLTexture>> *)pages command:(id<MTLCommandBuffer>)command {
+    BOOL copied = NO;
+    for (size_t i = 0; i < count; i++) {
+        const EgretShaderProgram2D *program = &frame->programs[uses[i].program];
+        // Without its program the group stays as it was before this filter.
+        id<MTLRenderPipelineState> state = [_shaders pipelineFor:program->number blend:EgretShaderFilter2D];
+        if (!state) continue;
+        // A filter sees what is behind its group.
+        if ((program->flags & EGRET_SHADER_SCREEN) && !copied && !(copied = [self copyScreen:parent command:command])) continue;
+        if (depth+1 >= _planes.count) return NO;
+        id<MTLTexture> to = _planes[depth+1];
+        id<MTLRenderCommandEncoder> encoder = begin(command,to,MTLLoadActionClear,(MTLClearColor){0});
+        [encoder setRenderPipelineState:state];
+        BOOL bound = [self bindShader:&uses[i] frame:frame linear:YES source:_planes[depth] rows:rows at:at logicalSize:logicalSize
+            target:to pages:pages encoder:encoder];
+        if (bound) [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
+        [encoder endEncoding];
+        if (!encoder || !bound) return NO;
+        [_planes exchangeObjectAtIndex:depth withObjectAtIndex:depth+1];
+    }
     return YES;
 }
 
@@ -257,7 +336,26 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
         if(!_layers)_layers=pipeline(_device,_library,@"retainedLayerVertex",@"retainedLayerFragment",Normal,error);
         if(!_layers)return NO;
     }
-    if (![self preparePlanes:scene->auxiliary_count target:target error:error]) return NO;
+    // EGR9: vertices, indices and parameters of the draws with custom shaders have a lane of their own.
+    const EgretShaderFrame2D *shaderFrame=egret_frame2d_get_shader_frame(decoder);
+    if(shaderFrame&&coded)return fail(error,@"Coded UI has no custom shaders");
+    if (![self preparePlanes:scene->auxiliary_count screen:shaderFrame&&shaderFrame->reads_screen target:target error:error]) return NO;
+    id<MTLBuffer> shaderLanes=nil;
+    NSUInteger shaderIndices=0,shaderRows=0;
+    if(shaderFrame){
+        const NSUInteger vertexBytes=shaderFrame->vertex_count*sizeof(*shaderFrame->vertices);
+        const NSUInteger indexBytes=shaderFrame->index_count*sizeof(*shaderFrame->indices);
+        const NSUInteger rowBytes=shaderFrame->vector_count*sizeof(*shaderFrame->vectors);
+        shaderIndices=alignLane(vertexBytes);
+        shaderRows=alignLane(shaderIndices+indexBytes);
+        // A program without parameters has a row to bind too.
+        shaderLanes=[_buffers reserveUpload:shaderRows+MAX(rowBytes,(NSUInteger)256) command:command];
+        if(!shaderLanes)return fail(error,@"Cannot allocate the parameters of custom shaders");
+        uint8_t *lanes=shaderLanes.contents;
+        if(vertexBytes)memcpy(lanes,shaderFrame->vertices,vertexBytes);
+        if(indexBytes)memcpy(lanes+shaderIndices,shaderFrame->indices,indexBytes);
+        if(rowBytes)memcpy(lanes+shaderRows,shaderFrame->vectors,rowBytes);
+    }
     size_t darkCount=0;
     const EgretDarkColor2D *darkSource=egret_frame2d_get_vertex_darks(decoder,&darkCount);
     if(darkSource&&darkCount!=scene->vertex_count)return fail(error,@"Invalid decoded vertex dark lane");
@@ -334,6 +432,12 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
                 ClipParams clips;
                 if(!copyClips(&clips,source,count,scene->logical_size,parent))
                     return fail(error,@"Invalid decoded effect affine clips");
+                size_t filterCount=0;
+                const EgretShaderUse2D *filters=shaderFrame?egret_frame2d_get_effect_shaders(decoder,draw->first,&filterCount):NULL;
+                const uint32_t *shown=scene->effects[draw->first].scissor;
+                if(filterCount&&shown[2]&&shown[3]&&![self runFilters:filters count:filterCount frame:shaderFrame depth:depth parent:parent
+                        rows:shaderLanes at:shaderRows logicalSize:scene->logical_size pages:pages command:command])
+                    return fail(error,@"Cannot run the custom filters of a group");
                 encoder = [self exitGroup:&scene->effects[draw->first] mask:mask maskTexture:maskTexture
                               logicalSize:scene->logical_size clips:&clips depth:depth parent:parent command:command];
             }
@@ -342,6 +446,41 @@ static NSUInteger alignLane(NSUInteger length) { return (length+255)&~(NSUIntege
             continue;
         }
         if (!draw->scissor[2] || !draw->scissor[3]) continue;
+        if (draw->kind == EGRET_2D_SHADER) {
+            const EgretShaderUse2D *use=shaderFrame?egret_frame2d_get_command_shader(decoder,i):NULL;
+            if(!use){[encoder endEncoding];return fail(error,@"Missing shader of a draw");}
+            const EgretShaderProgram2D *program=&shaderFrame->programs[use->program];
+            const uint32_t blend=draw->policy&EGRET_2D_ERASE?Erase:draw->policy&EGRET_2D_SCREEN?Screen:draw->policy&EGRET_2D_MULTIPLY?Multiply:draw->policy&EGRET_2D_ADD?Add:Normal;
+            id<MTLRenderPipelineState> state=[_shaders pipelineFor:program->number blend:blend];
+            // What a program that cannot be used would colour is not there. The rest of the frame is.
+            if(!state)continue;
+            if(program->flags&EGRET_SHADER_SCREEN){
+                id<MTLTexture> current=depth?_planes[depth-1]:target;
+                [encoder endEncoding];
+                BOOL copied=[self copyScreen:current command:command];
+                encoder=begin(command,current,MTLLoadActionLoad,(MTLClearColor){0});
+                bindGeometry=YES;lastClips=NULL;lastClipCount=SIZE_MAX;
+                if(!encoder)return fail(error,@"Cannot encode project render pass");
+                if(!copied)continue;
+            }
+            size_t clipCount=0;
+            const EgretAffineClip2D *clipSet=egret_frame2d_get_command_clips(decoder,i,&clipCount);
+            ClipParams clips;
+            [encoder setRenderPipelineState:state];
+            [encoder setScissorRect:scissor(draw->scissor)];
+            [encoder setVertexBuffer:shaderLanes offset:0 atIndex:0];
+            if(!copyClips(&clips,clipSet,clipCount,scene->logical_size,target)||
+                ![self bindShader:use frame:shaderFrame linear:(draw->policy&EGRET_2D_LINEAR)!=0 source:pages[@(draw->page)] rows:shaderLanes at:shaderRows
+                    logicalSize:scene->logical_size target:target pages:pages encoder:encoder]){
+                [encoder endEncoding];return fail(error,@"Missing picture or invalid clips of a custom shader");
+            }
+            [encoder setFragmentBytes:&clips length:sizeof(clips) atIndex:3];
+            [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:draw->count indexType:MTLIndexTypeUInt32
+                             indexBuffer:shaderLanes indexBufferOffset:shaderIndices+draw->first*sizeof(uint32_t)];
+            // The lanes and the clips of the other draws are bound again.
+            bindGeometry=YES;lastClips=NULL;lastClipCount=SIZE_MAX;
+            continue;
+        }
         if (bindGeometry) {
             uint32_t lit = lightBytes != 0;
             [encoder setVertexBuffer:geometry offset:0 atIndex:0];

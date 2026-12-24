@@ -54,6 +54,7 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/particles',
   '@egret/engine/physics2d',
   '@egret/engine/resources',
+  '@egret/engine/shader2d',
   '@egret/engine/text',
   '@egret/engine/tilemap',
   '@egret/engine/ui',
@@ -86,8 +87,8 @@ export const STUDIO_ENTRIES = Object.freeze([
   '@egret/engine/webgl2'
 ]);
 
-/** Those that engines which run in Wing may lack: `background` came with 7.4.0 and `skin` with 7.5.0. */
-const LATER_ENTRIES = new Set(['@egret/engine/web/background', '@egret/engine/web/skin']);
+/** Those that engines which run in Wing may lack: `background` came with 7.4.0, `skin` and `shader2d` with 7.5.0. */
+const LATER_ENTRIES = new Set(['@egret/engine/shader2d', '@egret/engine/web/background', '@egret/engine/web/skin']);
 /** The packages the files are made from, as `tools/pack-single-file.mjs` makes them. */
 export const PACKED_PACKAGES = Object.freeze(['contracts', 'runtime', 'engine']);
 

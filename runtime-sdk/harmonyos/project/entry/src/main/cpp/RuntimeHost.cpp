@@ -180,7 +180,10 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     scene_.Advance(elapsed_);
     ready_ = scene_.Ready(width_, height_);
     const bool preparing=scene_.HasProgramPreparation(),layering=scene_.HasLayerCommands();
-    if (!ready_&&!preparing&&!layering) return false;
+    // A game may wait for its shaders before its first frame, and only a context builds them.
+    const EgretShaders* const shaders=scene_.Shaders();
+    const bool shading=shaders&&egret_shaders_pending(shaders)!=0;
+    if (!ready_&&!preparing&&!layering&&!shading) return false;
     if(ready_){width = width_; height = height_;}
     if (!surfaceId_) return ready_;
     if (!Attach()) return ready_;
@@ -192,6 +195,9 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     }
     // Only a real EGL context can acknowledge a prepared program catalog.
     if(preparing)scene_.PreparePrograms([this](const uint8_t* data,size_t length){return egret_renderer_prepare_world_programs(renderer_,data,length);});
+    // One step for each frame. A new context gets the list at least, of which its frames then build what they need.
+    if(shading)egret_renderer_build_shaders(renderer_,shaders);
+    else if(shaders)egret_renderer_adopt_shaders(renderer_,shaders);
     // A new context republishes its ordinary pages, then invalidates queued
     // commands from the old epoch before any layer operation is executed.
     int32_t layerState=1;
@@ -227,10 +233,11 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     int64_t candidate = -1;
     uint8_t format = 0;
     uint32_t resetFlags = 1;
-    // A non-empty EGR8 clip table also requires the independent clip capability.
+    // A non-empty EGR8 or EGR9 clip table also requires the independent clip capability.
     const auto ProjectExtensionSupported=[](const uint8_t *data,size_t size){
         if(data[3]=='7')return egret_renderer_project_frame_version()>=7&&egret_renderer_project_clip_version()>=1;
-        if(data[3]!='8'||size<32||egret_renderer_project_frame_version()<8||egret_renderer_project_tint_version()<1)return false;
+        if(data[3]=='9'&&egret_renderer_project_shader_version()<1)return false;
+        if((data[3]!='8'&&data[3]!='9')||size<32||egret_renderer_project_frame_version()<8||egret_renderer_project_tint_version()<1)return false;
         return !(data[24]||data[25]||data[26]||data[27])||egret_renderer_project_clip_version()>=1;
     };
     const auto draw = [&](const uint8_t* bytes, size_t length) {
@@ -268,7 +275,7 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
                     tail+=offset;
                     if(word(tail+4)!=word(bytes+4)||tail[16]!=0)return int32_t{1};
                 }
-                if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && (tail[3]=='7'||tail[3]=='8') &&
+                if(tail[0]=='E' && tail[1]=='G' && tail[2]=='R' && (tail[3]>='7'&&tail[3]<='9') &&
                     (bytes[3]!='B' || !ProjectExtensionSupported(tail,length-(size_t)(tail-bytes)))) return int32_t{1};
             }
         }
@@ -282,9 +289,9 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
         // World3D and EGR2 on the existing portable-resident profile, with its
         // material and predecessor admission checks unchanged.
         if (bytes[0] == 'E' && bytes[1] == 'G' && bytes[2] == 'R' &&
-            bytes[3] >= '3' && bytes[3] <= '8') {
+            bytes[3] >= '3' && bytes[3] <= '9') {
             if (bytes[16] != 255) return int32_t{1}; // Opaque standalone target only.
-            if ((bytes[3]=='7'||bytes[3]=='8')&&!ProjectExtensionSupported(bytes,length)) return int32_t{1};
+            if (bytes[3]>='7'&&!ProjectExtensionSupported(bytes,length)) return int32_t{1};
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         }
         if(bytes[0]=='E'&&bytes[1]=='3'&&bytes[2]=='G'&&bytes[3]=='2')

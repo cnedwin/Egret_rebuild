@@ -101,6 +101,7 @@ try {
   // Package source as text so Xcode does not consume it as a compile phase input.
   await copyFile(path.join(root,'runtime-sdk/ios/app/Quad.metal'),path.join(stage,'Quad.metal.txt'));
   await copyFile(path.join(root,'runtime-sdk/ios/app/World.metal'),path.join(stage,'World.metal.txt'));
+  await copyFile(path.join(root,'runtime-sdk/ios/app/Shader2D.metal'),path.join(stage,'Shader2D.metal.txt'));
   for (const [source,name] of [['LICENSE','LICENSE'],['NOTICE','NOTICE'],
       ['third-party/robust-predicates-3.0.3.LICENSE','robust-predicates.LICENSE']])
     await copyFile(path.join(root,source),path.join(stage,name));

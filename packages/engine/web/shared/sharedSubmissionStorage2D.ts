@@ -122,7 +122,10 @@ export function checkSharedCapacity2D(storage: SharedStoragePlan2D, owner: Share
   if (!Number.isSafeInteger(owner.serial) || owner.serial < 0 || owner.serial >= Number.MAX_SAFE_INTEGER)
     fail('serial');
 }
-/** What the draws and masks of a frame ask of the residence of a Host: each page they sample, once. */
+/**
+ * What the draws and masks of a frame ask of the residence of a Host: each page they sample, once, and each image of
+ * data, which is in a frame only for the shaders that read it. `sampled` may name pages the shaders read beside those.
+ */
 export function sharedPageNeeds2D(
   storage: SharedSubmissionStorage2D,
   sampled: Iterable<number | undefined>
@@ -130,12 +133,16 @@ export function sharedPageNeeds2D(
   const needs = new Map<number, SharedPageNeed2D>();
   const add = (index: number | undefined): void => {
     if (index === undefined || needs.has(index)) return;
-    const { image, byteLength, levels = 1 } = storage.projectionPlan.views[index]!;
-    const halfBytes = sharedHalfPage2D(image, levels)?.bytes ?? 0;
-    needs.set(index, { index, source: image, encoding: 'page', levels, bytes: byteLength, halfBytes });
+    const { image, byteLength, levels = 1, encoding = 'page' } = storage.projectionPlan.views[index]!;
+    // Numbers have no half: a shader that reads a table would read other entries.
+    const halfBytes = encoding === 'data' ? 0 : (sharedHalfPage2D(image, levels)?.bytes ?? 0);
+    needs.set(index, { index, source: image, encoding, levels, bytes: byteLength, halfBytes });
   };
   for (const index of sampled) add(index);
   for (const group of storage.prepared.effects.groups) add(group.maskPageIndex);
+  storage.projectionPlan.views.forEach(({ encoding }, index) => {
+    if (encoding === 'data') add(index);
+  });
   return [...needs.values()];
 }
 /**
@@ -188,22 +195,43 @@ export function substituteSharedRegions2D(
     );
   }
 }
-/** Converts the pages a frame has to upload; the residence of the Host says which. */
+/** An image that keeps no pixels of its own and could not be read again. */
+export interface UnreadSharedPage2D {
+  readonly index: number;
+  readonly cause: unknown;
+}
+/**
+ * Converts the pages a frame has to upload; the residence of the Host says which. Each is read once. One that keeps
+ * no pixels and cannot be read again is told of in `unread`, and the frame is drawn without it.
+ */
 export function materializeSharedPages2D(
   storage: SharedSubmissionStorage2D,
   cold: { readonly has: (index: number) => boolean },
   diagnostics?: SharedPageCopyDiagnostics2D
-): { projections: (Uint8Array<ArrayBuffer> | undefined)[]; canonicalBytes: number } {
+): {
+  projections: (Uint8Array<ArrayBuffer> | undefined)[];
+  canonicalBytes: number;
+  unread: readonly UnreadSharedPage2D[];
+} {
+  const unread: UnreadSharedPage2D[] = [];
   let canonicalBytes = 0;
   storage.projectionPlan.views.forEach((view, index) => {
     if (cold.has(index)) canonicalBytes += view.byteLength;
   });
   const before = diagnostics?.canonicalBytes;
   try {
-    const projections = storage.projectionPlan.views.map((view, index) =>
-      cold.has(index) ? copySharedPagePixels(view.image, diagnostics, view.levels ?? 1) : undefined
-    );
-    return { projections, canonicalBytes };
+    const projections = storage.projectionPlan.views.map((view, index) => {
+      if (!cold.has(index)) return undefined;
+      try {
+        return copySharedPagePixels(view.image, diagnostics, view.levels ?? 1, view.encoding);
+      } catch (cause) {
+        if ((cause as { code?: unknown } | undefined)?.code !== 'IMAGE_DATA_UNREADABLE') throw cause;
+        canonicalBytes -= view.byteLength;
+        unread.push({ index, cause });
+        return undefined;
+      }
+    });
+    return { projections, canonicalBytes, unread };
   } catch (cause) {
     // No returned projection array owns the earlier completed copies on this exit.
     if (diagnostics) diagnostics.canonicalBytes = before!;

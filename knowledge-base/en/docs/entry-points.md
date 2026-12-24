@@ -24,6 +24,7 @@ Every factory is named `create...` and returns an object with `dispose()`.
 | Start a game in a page with one call: Host, Engine, input and loop | `createBrowserGame` | `@egret/engine/web/game` |
 | ... and see frames a second and what a frame holds | `createBrowserStatsPanel`, or `stats: true` | `@egret/engine/web/game` |
 | Prepare a retained Canvas 2D layer and send only changed regions | [`createBackgroundLayer`, `mountBackgroundPainter`](background-layer.md) | `@egret/engine/web/background` |
+| Colour, bend or filter 2D objects with a function of your own | [`createShader2D`, `createShaderMaterial2D`, `createShaderFilter2D`, `CustomFilter`](custom-shaders-2d.md) | `@egret/engine/shader2d` |
 | Run the game on each frame the display shows | `createBrowserFrameLoop` | `@egret/engine/web/loop` |
 | Read input by action, rebind, save, repeat random numbers, add touch controls | [`createInputActions`, `createSaveStore`, `createRandom`, `bindBrowserInputActions`, `createTouchStick`](game-kit.md) | `@egret/engine/kit`, `@egret/engine/web/kit` |
 | Load an image as a texture | `game.loadTexture(url)` of `createBrowserGame` (and `game.textureFromCanvas`, `game.textureFromPixels` for a texture painted in code), `createBrowserTextureProvider` for exact PNG, or [`decodeBrowserImage` and `textureFromCanvas`](browser-images.md) for any picture or a painted canvas | `@egret/engine/web/game`, `@egret/engine/web/image`, `@egret/engine/web/kit` |

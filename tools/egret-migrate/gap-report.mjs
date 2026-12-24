@@ -19,6 +19,7 @@ import { inspectLegacyProject, readProjectFile, supportedModules } from './inspe
 import { isClassicType, namespaces, reviewUse } from './compatibility.mjs';
 import { collectSemanticUses, loadTypeScript, compilerDigest } from './semantic-usage.mjs';
 import { sourceTokens } from './ts-transform.mjs';
+import { readShaders } from './shaders/project.mjs';
 
 function walkDirFiles(owner, subDir) {
   const abs = path.join(owner, subDir);
@@ -277,6 +278,14 @@ export function generateGapReport(folder, options = {}) {
     if (diagnostic.code === 'MIGRATE_MODULE_UNSUPPORTED')
       for (const name of diagnostic.details?.modules ?? []) if (typeof name === 'string') external.add(name);
   }
+  let shaders;
+  if (options.typescript !== undefined)
+    shaders = readShaders({ ts: loadTypeScript(options.typescript), owner, files: tsFiles });
+  else if (apiReview.supportedApisUsed.includes('egret.CustomFilter'))
+    shaders = {
+      status: 'not read',
+      next: 'Pass `--typescript <TypeScript 5 package>` to have every shader of the game read.'
+    };
   const adapters = [...external].sort().map(module => ({
     kind: 'module',
     module,
@@ -498,6 +507,7 @@ export function generateGapReport(folder, options = {}) {
     },
     scope:
       'The names, skins and resources of the project were compared with what `convert` takes. Members of objects and what the game does with them were not, and nothing here says that the converted game starts or plays the same. `egret-migrate port` moves the project without rewriting it, and `egret-migrate compare` checks that it looks the same.',
+    ...((Array.isArray(shaders) ? shaders.length : shaders) && { shaders }),
     recommendedConvertFlags: recommendedFlags,
     adapters,
     discoveredBones,

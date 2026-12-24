@@ -16,7 +16,7 @@ const RECORD: usize = 72;
 
 /// Lazy GLES variants have no owned program until linking succeeds. Count
 /// and retire the same names, including after partial initialization.
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 pub(crate) fn linked_shadow_programs(names: [u32; 2]) -> impl Iterator<Item = u32> {
     names.into_iter().filter(|&name| name != 0)
 }

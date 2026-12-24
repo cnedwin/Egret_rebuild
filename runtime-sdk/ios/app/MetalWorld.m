@@ -32,7 +32,7 @@ typedef NS_ENUM(NSUInteger, ProgramKind) {
 @implementation EgretMetalProgram
 @end
 
-static NSString *generatedName(NSString *source) {
+NSString *EgretGeneratedMetalName(NSString *source) {
     NSData *bytes=[source dataUsingEncoding:NSUTF8StringEncoding];
     if(!bytes.length||bytes.length>UINT32_MAX)return nil;
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
@@ -84,7 +84,7 @@ static NSString *generatedName(NSString *source) {
     if(post)_post=post;
 }
 - (EgretMetalProgram *)program:(ProgramKind)kind source:(NSString *)source error:(NSError **)error {
-    NSString *name=kind==QuadProgram?@"Quad":kind==WorldProgram?@"World":generatedName(source);
+    NSString *name=kind==QuadProgram?@"Quad":kind==WorldProgram?@"World":EgretGeneratedMetalName(source);
     if(!name){if(error)*error=worldError(@"Missing generated Metal shader source");return nil;}
     EgretMetalProgram *prior=kind<HookProgram?_fixed[kind]:kind==HookProgram?_hooks[name]:_post;
     if([prior.name isEqualToString:name]){_libraryHits++;return prior;}

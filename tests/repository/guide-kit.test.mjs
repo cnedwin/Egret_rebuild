@@ -64,6 +64,28 @@ test('create both playable projects, pin the reference and search locally after 
   assert.match(local('--area', 'genre', 'side scroller'), /genre-side-scroller/);
   assert.match(local('--card', 'first-playable-world'), /declared only/);
   assert.match(local('--list'), /node .egret\/tools\/guide-cli.mjs/);
+
+  // The shader tool, its skill and the effects came along, and check a shader of the game against the game's engine.
+  assert.match(read(path.join(game, 'AGENTS.md')), /\.egret\/tools\/shader-2d\/skill\/SKILL\.md/);
+  for (const file of ['tools/shader-2d/skill/SKILL.md', 'examples/shader-effects/effects.json'])
+    assert.equal(read(path.join(game, '.egret', file)), read(path.join(ROOT, file)));
+  const engine = path.join(ROOT, 'packages/engine');
+  assert.match(
+    ok(
+      run(
+        game,
+        '.egret/tools/shader-2d/check.mjs',
+        '.egret/examples/shader-effects/effects/dissolve.mjs',
+        '--engine',
+        engine
+      )
+    ),
+    /dissolve  OK: WebGL2, WebGPU, Metal/
+  );
+  // Before the packages are installed the command says what is missing.
+  const early = run(game, '.egret/tools/shader-2d/check.mjs', '.egret/examples/shader-effects/effects/dissolve.mjs');
+  assert.equal(early.status, 2);
+  assert.match(early.stderr, /Install the packages of the game first/);
 });
 
 test('guide init keeps the game, lockfile and existing instructions, and refuses a second installation', t => {

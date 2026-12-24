@@ -120,6 +120,7 @@ impl EgretFrame2D {
         self.project.material_tints.clear();
         self.project.tint_modes=0;
         self.project.effect_clips.clear();
+        self.project.shaders = None;
     }
 
     /// Only full raw RGBA pages may source an environment cube. Compressed

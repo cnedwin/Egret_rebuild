@@ -1,0 +1,243 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/shader-effects/README.md",
+      "originRole": "First-party documentation of 2D shader effects. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/README.zh-CN.md",
+      "originRole": "First-party documentation of 2D shader effects. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects.json",
+      "originRole": "First-party catalog of the 2D shader effects: names, uses, cost and suggested values. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/burning.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/dissolve.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/energy-shield.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/freeze.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/heat-haze.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/hit-flash.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/normal-light.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/outline.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/portal.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/ui-shine.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/water.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/weapon-shine.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/effects/wind.mjs",
+      "originRole": "First-party 2D shader effect of the example library, written for Egret. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/index.html",
+      "originRole": "First-party page of the 2D shader effects example. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/main.mjs",
+      "originRole": "First-party page program of the 2D shader effects example. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/pictures.mjs",
+      "originRole": "First-party normal map and reeds made by code for the 2D shader effects example. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/scenes.mjs",
+      "originRole": "First-party scenes of the 2D shader effects example; they borrow first-party Egret Wing game artwork by path. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/burning.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/dissolve.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/energy-shield.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/freeze.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/heat-haze.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/hit-flash.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/normal-light.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/outline.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/portal.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/ui-shine.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/water.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/weapon-shine.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/thumbs/wind.webp",
+      "originRole": "First-party rendering of a 2D shader effect scene, drawn by the engine from Egret Wing game artwork of this repository, which was generated with OpenAI image generation. Apache-2.0."
+    },
+    {
+      "path": "examples/shader-effects/verify.mjs",
+      "originRole": "First-party browser check of the 2D shader effects on both backends. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/shader-effects-2d.md",
+      "originRole": "First-party documentation of 2D shader effects. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/shader-effects-2d.md",
+      "originRole": "First-party documentation of 2D shader effects. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/repository/shader-2d-tool.test.mjs",
+      "originRole": "First-party tests of the 2D shader tool and the effect catalog. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/check.mjs",
+      "originRole": "First-party command that checks and previews 2D shader files. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/measure.mjs",
+      "originRole": "First-party picture measures of the 2D shader checks. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/preview-page.mjs",
+      "originRole": "First-party page program of the 2D shader preview. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/preview.mjs",
+      "originRole": "First-party headless preview of 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/read.mjs",
+      "originRole": "First-party reader of 2D shader files that tells findings at the author's lines. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/SKILL.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/SKILL.zh-CN.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/effects.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/effects.zh-CN.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/language.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/language.zh-CN.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/repairs.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/repairs.zh-CN.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/speed.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tools/shader-2d/skill/references/speed.zh-CN.md",
+      "originRole": "First-party skill for making 2D shaders. Independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "examples/shader-effects/README.md",
+      "zh": "examples/shader-effects/README.zh-CN.md"
+    },
+    {
+      "en": "knowledge-base/en/docs/shader-effects-2d.md",
+      "zh": "knowledge-base/Cns/docs/shader-effects-2d.md"
+    },
+    {
+      "en": "tools/shader-2d/skill/SKILL.md",
+      "zh": "tools/shader-2d/skill/SKILL.zh-CN.md"
+    },
+    {
+      "en": "tools/shader-2d/skill/references/effects.md",
+      "zh": "tools/shader-2d/skill/references/effects.zh-CN.md"
+    },
+    {
+      "en": "tools/shader-2d/skill/references/language.md",
+      "zh": "tools/shader-2d/skill/references/language.zh-CN.md"
+    },
+    {
+      "en": "tools/shader-2d/skill/references/repairs.md",
+      "zh": "tools/shader-2d/skill/references/repairs.zh-CN.md"
+    },
+    {
+      "en": "tools/shader-2d/skill/references/speed.md",
+      "zh": "tools/shader-2d/skill/references/speed.zh-CN.md"
+    }
+  ]
+}

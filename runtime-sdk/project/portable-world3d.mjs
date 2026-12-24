@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {CODED_COLOR_MAGIC} from '../scene/coded-color-frame.mjs';
 import {LAYER_WORLD_HUD} from '../scene/project-static-layers.mjs';
+import {SHADER_MAGIC} from '../scene/project-shaders.mjs';
 import { createWorldProjectEncoder } from './world3d-frame.mjs';
 import { createPortableFragmentRegistry } from './world3d-custom-fragment.mjs';
 import {createComposableGlslRegistry,createComposableMetalRegistry} from './world3d-glsl-hooks.mjs';
@@ -156,7 +157,7 @@ export function createPortableWorld3D(currentView, { skinning = false, residentG
       recoverable = false;
       streamed = false;
       const magic = hud instanceof Uint8Array && hud.byteLength >= 24 && new DataView(hud.buffer,hud.byteOffset,4).getUint32(0,true);
-      if (magic !== PORTABLE_HUD && !(composableLayeredHud&&magic===LAYER_WORLD_HUD) && !(composableSrgbHud&&magic===CODED_COLOR_MAGIC) && !(composableWorld3D && (magic===0x37524745||magic===0x38524745)) && !((advancedWorld3D || composableWorld3D) && [0x33524745,0x34524745,0x35524745,0x36524745].includes(magic)))
+      if (magic !== PORTABLE_HUD && !(composableLayeredHud&&magic===LAYER_WORLD_HUD) && !(composableSrgbHud&&magic===CODED_COLOR_MAGIC) && !(composableWorld3D && (magic===0x37524745||magic===0x38524745||magic===SHADER_MAGIC)) && !((advancedWorld3D || composableWorld3D) && [0x33524745,0x34524745,0x35524745,0x36524745].includes(magic)))
         throw new RangeError('Portable World3D requires a transparent EGR2 HUD (or an advanced opt-in)');
       // Only a host that confirms the previous draw in this device generation
       // may reference its geometry. A legacy host still receives full frames.

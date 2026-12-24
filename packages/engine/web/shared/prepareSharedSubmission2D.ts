@@ -35,7 +35,7 @@ export const materializeSharedPages2D: (
   storage: SharedSubmissionStorage2D,
   cold: { readonly has: (index: number) => boolean },
   diagnostics?: SharedPageCopyDiagnostics2D
-) => { projections: (Uint8Array<ArrayBuffer> | undefined)[]; canonicalBytes: number } = materializeSharedStoragePages2D;
+) => ReturnType<typeof materializeSharedStoragePages2D> = materializeSharedStoragePages2D;
 function failDevice(): never {
   throw noteOwnedPreparationFailure(new SharedStorageError2D('device'));
 }
@@ -65,6 +65,15 @@ export function planSharedSubmission2D(
   for (const draw of prepared.entries)
     if (draw.kind === 'draw' && (52 * draw.vertexReservation > hardware.maxBufferSize || 128 > hardware.maxBufferSize))
       failDevice();
+  // The table of a frame's shader parameters is one part of a uniform buffer, and a filtered group may be larger than the frame.
+  if (
+    prepared.shading !== undefined &&
+    (prepared.shading.bytes > hardware.maxBufferSize ||
+      prepared.effects.levels.some(
+        level => level.width > hardware.maxTextureDimension2D || level.height > hardware.maxTextureDimension2D
+      ))
+  )
+    failDevice();
   // The region table is one buffer of whole windows; a frame with a draw that has a region needs it.
   if (
     prepared.entries.some(draw => draw.kind === 'draw' && draw.region !== undefined && draw.vertexReservation > 0) &&
@@ -81,7 +90,8 @@ export function planSharedSubmission2D(
       image,
       region: { x: 0, y: 0, width: image.width, height: image.height },
       byteLength: levels === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, levels),
-      levels
+      levels,
+      encoding: page.encoding ?? ('page' as const)
     };
   });
   const projectionPlan: ProjectionPlan2D = {
@@ -159,6 +169,8 @@ export interface SharedUploadLayout2D {
   readonly regionPlace: SharedUploadPlace2D | undefined;
   readonly effectPlaces: readonly SharedUploadPlace2D[];
   readonly layerPlaces: readonly SharedUploadPlace2D[];
+  /** The table of shader parameters: window `i` begins at this place and `shading.offsets[i]` bytes more. */
+  readonly shaderPlace?: SharedUploadPlace2D;
 }
 /** What the layout of a frame's uploads reads of a draw. */
 export interface SharedUploadDraw2D {
@@ -175,7 +187,8 @@ export function planSharedUploadLayout2D(
   regionBytes: number,
   effectBytes: readonly number[],
   layerBytes: readonly number[],
-  maxBufferSize: number
+  maxBufferSize: number,
+  shaderBytes = 0
 ): SharedUploadLayout2D {
   const limit = maxBufferSize - (maxBufferSize % 4);
   const close = (segments: SharedUploadSegment2D[], used: number): void => {
@@ -217,9 +230,19 @@ export function planSharedUploadLayout2D(
   }
   const regionPlace = regionBytes > 0 ? place(regionBytes) : undefined;
   const effectPlaces = effectBytes.map(place),
-    layerPlaces = layerBytes.map(place);
+    layerPlaces = layerBytes.map(place),
+    shaderPlace = shaderBytes > 0 ? place(shaderBytes) : undefined;
   close(uniformSegments, used);
-  return { vertexSegments, vertexPlaces, uniformSegments, blockPlaces, regionPlace, effectPlaces, layerPlaces };
+  return {
+    vertexSegments,
+    vertexPlaces,
+    uniformSegments,
+    blockPlaces,
+    regionPlace,
+    effectPlaces,
+    layerPlaces,
+    ...(shaderPlace === undefined ? {} : { shaderPlace })
+  };
 }
 /** Bytes of a typed array, as a view of the same memory. */
 function bytesOf(data: ArrayBufferView<ArrayBuffer>): Uint8Array<ArrayBuffer> {
@@ -259,6 +282,7 @@ export function packSharedUniformSegment2D(
     readonly regions: Uint32Array<ArrayBuffer> | undefined;
     readonly effects: readonly ArrayBufferView<ArrayBuffer>[];
     readonly layers: readonly ArrayBufferView<ArrayBuffer>[];
+    readonly shaders?: Uint8Array<ArrayBuffer> | undefined;
   }
 ): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(layout.uniformSegments[segment]!.used);
@@ -269,5 +293,6 @@ export function packSharedUniformSegment2D(
   put(layout.regionPlace, parts.regions);
   for (let i = 0; i < parts.effects.length; i++) put(layout.effectPlaces[i], parts.effects[i]);
   for (let i = 0; i < parts.layers.length; i++) put(layout.layerPlaces[i], parts.layers[i]);
+  put(layout.shaderPlace, parts.shaders);
   return bytes;
 }

@@ -1,0 +1,41 @@
+---
+id: custom-shaders
+title: Your own 2D shader: a material on each object, a filter on the whole picture
+applies: [play, engine, web]
+triggers: [createShader2D, createShaderMaterial2D, createShaderFilter2D, CustomFilter, setShaderParameter, compileShader2D, prepareShaders2D, "custom shader", "2d shader", "fragment shader", "dissolve effect", "wave distortion", "weapon shine", "water ripple", "heat haze", "shader uniform", SHADER2D_INPUT_INVALID, SHADER2D_PARAMETER_INVALID, SHADER2D_COMPILE_FAILED, SHADER2D_UNSUPPORTED, FRAME_SHADER_BUDGET, "自定义着色器", "2D 着色器", "溶解效果", "波浪扭曲", "自定义滤镜", "着色器参数", "武器流光", "水面波纹", "能量护盾"]
+local: [customFragment, setShaderParameter]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: tests/rendering/shader2d-capture.test.mjs, line: 77, commit: 07692dc38d0fc99cbe9ea341967c70210171287d, pin: 07692dc38d0fc99cbe9ea341967c70210171287d }
+  - { repo: cnedwin/Egret_rebuild, path: tests/rendering/shader2d-packing.test.mjs, line: 134, commit: 07692dc38d0fc99cbe9ea341967c70210171287d, pin: 07692dc38d0fc99cbe9ea341967c70210171287d }
+engine: 07692dc38d0fc99cbe9ea341967c70210171287d
+---
+
+# Your own 2D shader: a material on each object, a filter on the whole picture
+
+`@egret/engine/shader2d` takes one function in a part of GLSL. First see in [this table](../../../knowledge-base/en/docs/shader-effects-2d.md) whether `renderEffect`, `blendMode` or a tint does it. Then copy the nearest of thirteen [effects](../../../examples/shader-effects/effects.json): flash, shine, fire, dissolve, water, ice, outline, shield, portal, normal map light, wind, UI shine, haze.
+
+```js
+import { createShader2D, createShaderMaterial2D } from '@egret/engine/shader2d';
+
+const flash = createShader2D({
+  name: 'flash',
+  uniforms: { amount: { type: 'float', value: 0 }, tone: { type: 'color', value: 0xffffff } },
+  fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return vec4(mix(color.rgb, tone, amount), color.a); }'
+});
+layer.material = createShaderMaterial2D(scope, { shader: flash });
+enemy.setShaderParameter('amount', 1);
+```
+
+- **A material** (`DisplayObject.material`) colors every picture, shape and text in the object, in the draw call of its neighbours. Share one `ShaderMaterial2D` and give each object its own values with `DisplayObject.setShaderParameter`.
+- **A filter** (`DisplayObject.filters`, up to four) works on the finished picture of the object and may read beside a pixel with `texture(source, uv)`. `createShaderFilter2D` gives a `ShaderFilter2D`; set `padding` when it draws outside the object. Filters are effect groups: 32 in a frame, with `effects: true`.
+- **Egret 5**: `new CustomFilter(vertex, fragment, uniforms)` takes the old sources; changed `uniforms` show in the next frame.
+- **Extra pictures**: `textures: { noise: { kind: 'data', wrap: 'repeat' } }`, always whole pictures. Noise, masks and normals are `kind: 'data'`.
+- **Corners**: a vertex function needs `reach`, the farthest a corner moves, and a `grid` to bend a picture.
+
+`node tools/shader-2d/check.mjs <file> --preview out` (`.egret/tools/…` in a new game) tells mistakes by line and draws three moments; `skill/SKILL.md` beside it leads the work.
+
+A mistake never stops the game: the object is drawn without the shader. `Shader2D.ready` and `Shader2D.messages` give line, column and what to write instead. `Shader2D.replaceSource` changes the function while the game runs. `await prepareShaders2D(game, [material])` compiles before a scene shows; `SHADER2D_UNSUPPORTED` there means that this Host has none. `SharedHostResourceStatus.shaders` counts programs, refusals and the copies made for `screen`. A build tool may pass the result of `compileShader2D(options)` as `compiled`: the game then loads no translator.
+
+**Replay.** Put 200 sprites of one atlas under one material with a value each: the draw calls stay as they were.
+
+先看判断表，再从十三个现成效果里挑最近的改。材质随每张图绘制、可合批，参数用 `DisplayObject.setShaderParameter` 给；滤镜作用于画好的画面，要开 `effects: true`。写错时对象照常显示，提示给出行号和改法。

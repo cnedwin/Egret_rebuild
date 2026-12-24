@@ -50,6 +50,7 @@ const SUPPORTED_EGRET_MEMBERS = new Set([
   'Endian',
   'ColorMatrixFilter',
   'BlurFilter',
+  'CustomFilter',
   'GlowFilter',
   'DropShadowFilter',
   'BitmapFilterQuality',
@@ -206,11 +207,6 @@ const API_SUGGESTIONS = Object.freeze({
   'egret.tween': {
     action: 'Rewrite classic timeline groups as explicit chains with `egret.Tween.get(target)`.',
     egret7Equivalent: 'egret.Tween / egret.Ease'
-  },
-  'egret.CustomFilter': {
-    action:
-      'Custom WebGL1 GLSL fragment shaders from Egret 5 cannot run directly on WebGL2/WebGPU; port to `RenderEffect2D` or `SharedMaterial2D`.',
-    egret7Equivalent: 'DisplayObject.renderEffect / createSharedMaterial2D'
   }
 });
 

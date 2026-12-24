@@ -10,6 +10,8 @@ interface SharedEffectGroup2D {
   readonly depth: number;
   readonly radius: number;
   readonly spread: number;
+  /** Custom filters that run now, first to last. */
+  readonly filters?: readonly unknown[];
 }
 /**
  * The effect targets a group uses, as indices into the frame's list: the source its draws go to, its scratch, and
@@ -34,13 +36,15 @@ export interface SharedEffectWalk2D<Group, Target> {
   leave(): void;
   /** One pass of a group into a target, reading a source; the composite also reads the scratch as the glow. */
   pass(group: Group, mode: SharedEffectPass, target: Target, source: Target, glow?: Target): void;
+  /** One custom filter of a group, `group.filters[index]`, into a target of the same size, reading the other. */
+  filter?(group: Group, index: number, target: Target, source: Target): void;
   /** The draws that follow a group go to the target it composited onto. */
   resume(target: Target, group: Group): void;
   /** A command that neither begins nor ends a group. */
   draw(ordinal: number): void;
 }
 /**
- * Walks a frame's commands through its effect groups in the order both Hosts run them: a blur across then down
+ * Walks a frame's commands through its effect groups in the order both Hosts run them: the custom filters, a blur across then down
  * when the group has a radius, a spread for a glow or outline, then the composite onto the group's parent.
  */
 export function walkSharedEffects2D<Group extends SharedEffectGroup2D, Target>(
@@ -59,8 +63,14 @@ export function walkSharedEffects2D<Group extends SharedEffectGroup2D, Target>(
     else if (exit) {
       walk.leave();
       const slots = sharedEffectSlots2D(exit),
-        source = targets[slots.source]!,
+        count = walk.filter === undefined ? 0 : (exit.filters?.length ?? 0);
+      let source = targets[slots.source]!,
         scratch = targets[slots.scratch]!;
+      for (let i = 0; i < count; i++) {
+        // The two targets of the group change places, so what follows reads what the last filter wrote.
+        walk.filter!(exit, i, scratch, source);
+        [source, scratch] = [scratch, source];
+      }
       if (exit.radius > 0) {
         walk.pass(exit, 'horizontal', scratch, source);
         walk.pass(exit, 'vertical', source, scratch);

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {
-  createAssetRef, createAssetType, createImageData2D, createTexture, isTexture, copyImageData2DPixels
-} from '@egret/engine';
+import {copyImageData2DPixels, createAssetRef, createAssetType, createImageData2D, createTexture, createWritableTexture as writable, EgretError, isTexture} from '@egret/engine';
 import { Texture3D, loadGltf3D } from '@egret/engine/world3d';
 import {decodeBytes} from './player-text-assets.mjs';
 
@@ -219,6 +217,15 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
   // A shared image is published once for as long as the engine has leases.
   const type = createAssetType('egret.wing.upload', isTexture);
   let serial = 0, resident = 0;
+  const drawnType = createAssetType('egret.wing.writable', isTexture), drawn = new Map();
+  engine.assets.register(drawnType, {
+    async load({id}) {
+      const texture = drawn.get(id);
+      drawn.delete(id);
+      return texture;
+    },
+    dispose:texture => texture.dispose()
+  });
   // What all loaded pictures may take together here, apart from what the graphics card has.
   const most = memory.managed ? memory.limit : 48 * MiB, largest = memory.managed ? memory.page : 16 * MiB;
   // The pictures that no lease holds any more and that a scene may ask for again, the oldest first, and all that are loaded.
@@ -318,6 +325,20 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
     try { return await lease(id, owner); }
     finally { pending.delete(id); }
   }
+  /** A texture that the game writes to. `wing-frame.mjs` puts it in a page of the player as it is when a frame draws it. */
+  async function createWritableTexture(width, height) {
+    let texture;
+    try { texture = writable(width, height); }
+    catch (cause) { throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', {cause}); }
+    const id = String(++serial);
+    drawn.set(id, texture);
+    try {
+      return scope.use(await engine.assets.acquire(createAssetRef(drawnType, id), {signal:scope.signal}));
+    } finally {
+      // Where the scope ended first nothing has the texture.
+      if (drawn.delete(id)) texture.dispose();
+    }
+  }
   async function textureFromCanvas(source) {
     const {width, height} = source;
     const context = source.getContext?.('2d');
@@ -363,7 +384,7 @@ export function wingAssets(services, paths, spatial, memory = {managed:false}) {
   }
   return {
     async loadTexture(url) { return lease(imageKey(url)); },
-    textureFromPixels, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D, readText, publish, takePage,
+    textureFromPixels, createWritableTexture, textureFromCanvas, loadTexture3D, loadGltfFromUrl3D, readText, publish, takePage,
     /** Whether a picture gives its pixels without being decoded again. */
     isReady:image => images.isReady?.(image) ?? true,
     /** The system is short of memory: what only waits to be asked for again goes, and so do pixels that can be decoded again. */

@@ -2,8 +2,9 @@
 import type { CompressedImageData2D, ImageData2D } from '@egret/contracts';
 import type { OwnedWebGPUTexture } from './webgpuLifetime.js';
 
-/** The format of a page texture: the format of its source, with sRGB codes. */
+/** The format of a page texture: the format of its source, with sRGB codes, or its bytes as they are for data. */
 export type ImageResidencyFormat =
+  | 'rgba8unorm'
   | 'rgba8unorm-srgb'
   | 'astc-4x4-unorm-srgb'
   | 'bc7-rgba-unorm-srgb'
@@ -30,6 +31,10 @@ export interface WebGPUPage {
   validation?: Promise<void>;
 }
 /** The texture format a shared Host keeps a page of this source in. */
-export function sharedWebGPUPageFormat(image: ImageData2D | CompressedImageData2D): ImageResidencyFormat {
+export function sharedWebGPUPageFormat(
+  image: ImageData2D | CompressedImageData2D,
+  encoding: 'page' | 'data' = 'page'
+): ImageResidencyFormat {
+  if (encoding === 'data' && image.format === 'rgba8unorm') return 'rgba8unorm';
   return SHARED_PAGE_FORMATS[image.format];
 }

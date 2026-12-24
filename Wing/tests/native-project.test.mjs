@@ -574,3 +574,19 @@ test('native canvas observers follow only the owning surface, coalesce resizes a
     [[4, 4]]
   ]);
 });
+
+test('only a game with the name of a custom shader in one of its modules carries what makes them', async t => {
+  const { options, put } = sample(t);
+  const files = async () => Object.keys((await nativeProject(options, 'ios')).entries);
+  put('src/look.ts', "export const look = 'plain';\n");
+  put('src/main.ts', "import { look } from './look.ts';\nconsole.log(look);\n");
+  put('src/notes.ts', "import { createShader2D } from '@egret/2d';\n");
+  assert.ok(!(await files()).includes('wing-shaders.mjs'));
+  put('src/look.ts', "import * as egret from '@egret/2d';\nexport const look = egret.CustomFilter;\n");
+  const { entries } = await nativeProject(options, 'ios');
+  assert.ok(entries['wing-shaders.mjs'].toString().includes("'@egret/engine/shader2d'"));
+  assert.match(
+    entries['game.mjs'].toString(),
+    /openWingGame\(host, \{ \.\.\.project, language: boot\.language, start, shaders \}, options\)/
+  );
+});

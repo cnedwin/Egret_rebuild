@@ -71,9 +71,9 @@ impl SegmentSequence {
         Some(())
     }
     pub(super) fn completed(&self)->Option<&[u8]>{self.completed.as_deref()}
-    #[cfg(any(test, target_os = "android", target_env = "ohos"))]
+    #[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
     pub(super) fn release_completed(&mut self) { self.completed = None; }
-    #[cfg(any(test, target_os = "android", target_env = "ohos"))]
+    #[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
     pub(super) fn cpu_bytes(&self) -> usize {
         self.partial.as_ref().map_or(0, |p| p.bytes.capacity()) +
             self.completed.as_ref().map_or(0, |bytes| bytes.capacity())

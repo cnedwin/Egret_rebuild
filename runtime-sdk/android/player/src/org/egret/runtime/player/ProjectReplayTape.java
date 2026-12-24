@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
@@ -24,23 +25,31 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 
 /** A bounded, local recording of the exact project submissions and immutable RGBA page versions. */
 final class ProjectReplayTape {
     static final int FRAMES = 210;
-    private static final int MAGIC = 0x45475250, FULL_VERSION = 1, RESIDENT_VERSION = 2, EGR2 = 0x32524745, EGR3 = 0x33524745, EGR4 = 0x34524745, EGR5 = 0x35524745, EGR6 = 0x36524745, EGR7 = 0x37524745, EGR8=0x38524745;
+    private static final int MAGIC = 0x45475250, FULL_VERSION = 1, RESIDENT_VERSION = 2, EGR2 = 0x32524745, EGR3 = 0x33524745, EGR4 = 0x34524745, EGR5 = 0x35524745, EGR6 = 0x36524745, EGR7 = 0x37524745, EGR8=0x38524745, EGR9 = WorldProjectPacket.SHADER_FRAME_MAGIC;
+    /** Added to the version of a tape whose frames have custom shaders. It has their descriptions before its frames. */
+    private static final int WITH_SHADERS = 16, MAX_SHADERS = 1024;
     private static final int MAX_BYTES = 64 << 20, MAX_GENERATIONS = 4096, CHECKSUM = 32;
     private static final int HEADER = 5 * Integer.BYTES, REUSE = -1;
     private final PlayerGraphics.Frame[] frames;
     private final WorldProjectPacket.GeometryState[] geometry;
     private final String digest;
 
-    private ProjectReplayTape(PlayerGraphics.Frame[] frames, WorldProjectPacket.GeometryState[] geometry, byte[] checksum) {
+    private final Map<Integer, String> shaders;
+
+    private ProjectReplayTape(PlayerGraphics.Frame[] frames, WorldProjectPacket.GeometryState[] geometry, Map<Integer, String> shaders, byte[] checksum) {
+        this.shaders = shaders;
         this.frames = frames;
         this.geometry = geometry;
         digest = hex(checksum);
     }
     String sha256() { return digest; }
+    /** The descriptions of the custom shaders that its frames name, by their numbers. */
+    Map<Integer, String> shaders() { return shaders; }
     PlayerGraphics.Frame frame(int index, int epoch) {
         PlayerGraphics.Frame stored = frames[index];
         return new PlayerGraphics.Frame(epoch, stored.bytes, stored.pages);
@@ -56,6 +65,7 @@ final class ProjectReplayTape {
         private final int width, height;
         private final ArrayList<PlayerGraphics.Frame> frames = new ArrayList<>(FRAMES);
         private final IdentityHashMap<PlayerGraphics.Page, Boolean> pages = new IdentityHashMap<>();
+        private final TreeMap<Integer, String> shaders = new TreeMap<>();
         private long fileBytes = HEADER + CHECKSUM;
         private int version = FULL_VERSION;
         private WorldProjectPacket.GeometryState previousWorld;
@@ -69,7 +79,10 @@ final class ProjectReplayTape {
 
         // Call after a successful native draw. Published page maps and Page objects are
         // immutable; the command packet is copied only on this opt-in capture path.
-        boolean add(PlayerGraphics.Frame frame) throws IOException {
+        boolean add(PlayerGraphics.Frame frame) throws IOException { return add(frame, number -> null); }
+
+        /** `descriptions` has what the game registered under the number of a custom shader. */
+        boolean add(PlayerGraphics.Frame frame, IntFunction<String> descriptions) throws IOException {
             int index = frames.size();
             if (index == FRAMES || (index != 0 && frame.epoch != frames.get(0).epoch))
                 throw new IOException("Replay collection crossed its session boundary");
@@ -79,6 +92,19 @@ final class ProjectReplayTape {
                 throw new IOException("Replay capture exceeds its storage budget");
             byte[] owned = frame.bytes.clone();
             WorldProjectPacket.GeometryState world = validatePacket(owned, index, width, height, frame.pages, previousWorld);
+            Map<Integer, String> named = new HashMap<>();
+            for (int number : shaderNumbers(owned)) {
+                String description = descriptions.apply(number), known = shaders.get(number);
+                if (description == null || (known != null && !known.equals(description)))
+                    throw new IOException("Unknown or replaced custom shader " + number);
+                if (known == null) {
+                    named.put(number, description);
+                    next += 8L + description.getBytes(StandardCharsets.UTF_8).length;
+                }
+            }
+            if (shaders.isEmpty() && !named.isEmpty()) next += 4;
+            if (shaders.size() + named.size() > MAX_SHADERS || next > MAX_BYTES)
+                throw new IOException("Replay capture exceeds its storage budget");
             Map<Integer, PlayerGraphics.Page> previous = index == 0 ? null : frames.get(index - 1).pages;
             if (!frame.pages.equals(previous)) {
                 if (frame.pages.size() > 255) throw new IOException("Too many replay slots");
@@ -103,6 +129,7 @@ final class ProjectReplayTape {
             if (world != null && world.incremental()) version = RESIDENT_VERSION;
             frames.add(new PlayerGraphics.Frame(frame.epoch, owned, frame.pages));
             previousWorld = world;
+            shaders.putAll(named);
             fileBytes = next;
             return frames.size() == FRAMES;
         }
@@ -118,8 +145,16 @@ final class ProjectReplayTape {
                 try (FileOutputStream file = new FileOutputStream(temp);
                      DigestOutputStream hash = new DigestOutputStream(new BufferedOutputStream(file), sha);
                      DataOutputStream out = new DataOutputStream(hash)) {
-                    out.writeInt(MAGIC); out.writeInt(version);
+                    out.writeInt(MAGIC); out.writeInt(version + (shaders.isEmpty() ? 0 : WITH_SHADERS));
                     out.writeInt(width); out.writeInt(height); out.writeInt(FRAMES);
+                    if (!shaders.isEmpty()) {
+                        out.writeInt(shaders.size());
+                        for (Map.Entry<Integer, String> shader : shaders.entrySet()) {
+                            byte[] text = shader.getValue().getBytes(StandardCharsets.UTF_8);
+                            out.writeInt(shader.getKey()); out.writeInt(text.length);
+                            out.write(text);
+                        }
+                    }
                     IdentityHashMap<PlayerGraphics.Page, Integer> ids = new IdentityHashMap<>();
                     Map<Integer, PlayerGraphics.Page> previous = null;
                     byte[] block = new byte[16384];
@@ -175,8 +210,20 @@ final class ProjectReplayTape {
             MessageDigest sha = sha256Digest();
             Input in = new Input(raw, sha, size - CHECKSUM);
             int magic = in.integer(), version = in.integer();
+            boolean custom = (version & WITH_SHADERS) != 0;
+            version &= ~WITH_SHADERS;
             if (magic != MAGIC || (version != FULL_VERSION && version != RESIDENT_VERSION) || in.integer() != width
                 || in.integer() != height || in.integer() != FRAMES) throw new IOException("Replay header mismatch");
+            TreeMap<Integer, String> shaders = new TreeMap<>();
+            if (custom) {
+                int count = in.integer();
+                if (count < 1 || count > MAX_SHADERS) throw new IOException("Invalid replay shaders");
+                for (int i = 0; i < count; i++) {
+                    int number = in.integer();
+                    if (number < 1 || number > 65535 || (!shaders.isEmpty() && number <= shaders.lastKey())) throw new IOException("Invalid replay shaders");
+                    shaders.put(number, new String(in.bytes(in.integer()), StandardCharsets.UTF_8));
+                }
+            }
             ArrayList<PlayerGraphics.Page> generations = new ArrayList<>();
             PlayerGraphics.Frame[] frames = new PlayerGraphics.Frame[FRAMES];
             WorldProjectPacket.GeometryState[] geometry = new WorldProjectPacket.GeometryState[FRAMES];
@@ -205,6 +252,7 @@ final class ProjectReplayTape {
                 byte[] bytes = in.command(in.integer());
                 WorldProjectPacket.GeometryState predecessor = version == RESIDENT_VERSION && index > 0 ? geometry[index - 1] : null;
                 geometry[index] = validatePacket(bytes, index, width, height, snapshot, predecessor);
+                for (int number : shaderNumbers(bytes)) if (!shaders.containsKey(number)) throw new IOException("Unknown custom shader " + number);
                 frames[index] = new PlayerGraphics.Frame(0, bytes, snapshot);
             }
             if (in.remaining != 0) throw new IOException("Trailing replay payload");
@@ -212,7 +260,7 @@ final class ProjectReplayTape {
             raw.readFully(expected);
             if (!MessageDigest.isEqual(actual, expected) || raw.read() != -1)
                 throw new IOException("Replay checksum or length mismatch");
-            return new ProjectReplayTape(frames, geometry, actual);
+            return new ProjectReplayTape(frames, geometry, Collections.unmodifiableMap(shaders), actual);
         }
     }
 
@@ -275,11 +323,17 @@ final class ProjectReplayTape {
     private static void validateHud(ByteBuffer data, int id, int width, int height,
                                     Map<Integer, PlayerGraphics.Page> pages) throws IOException {
         int format = data.getInt(0), quads = data.getInt(20);
-        if ((format != EGR2 && format != EGR3 && format != EGR4 && format != EGR5 && format != EGR6 && format != EGR7 && format != EGR8) || data.getInt(4) != id || data.getInt(8) != width
-            || data.getInt(12) != height || quads < 0 || quads > PlayerGraphics.MAX_QUADS + (format == EGR6 || format == EGR7 || format==EGR8 ? 16 : 0))
+        if ((format != EGR2 && format != EGR3 && format != EGR4 && format != EGR5 && format != EGR6 && format != EGR7 && format != EGR8 && format != EGR9) || data.getInt(4) != id || data.getInt(8) != width
+            || data.getInt(12) != height || quads < 0 || quads > PlayerGraphics.MAX_QUADS + (format == EGR6 || format == EGR7 || format==EGR8 || format==EGR9 ? 16 : 0))
             throw new IOException("Invalid or discontinuous project frame");
+        if (format == EGR9) {
+            ShaderTable shaders = ShaderTable.read(data);
+            validateIndexedPacket(shaders.records, quads, width, height, pages, true, true, true, true, shaders);
+            shaders.finish();
+            return;
+        }
         if (format == EGR4 || format == EGR5 || format == EGR6 || format == EGR7 || format==EGR8) {
-            validateIndexedPacket(data, quads, width, height, pages, format != EGR4, format == EGR6 || format == EGR7 || format==EGR8, format == EGR7 || format==EGR8,format==EGR8);
+            validateIndexedPacket(data, quads, width, height, pages, format != EGR4, format == EGR6 || format == EGR7 || format==EGR8, format == EGR7 || format==EGR8,format==EGR8,null);
             return;
         }
         int recordsEnd = 24 + quads * PlayerGraphics.QUAD_BYTES;
@@ -318,6 +372,90 @@ final class ProjectReplayTape {
             for(boolean value:used)if(!value)throw new IOException("Unused affine clip set");
         }
     }
+    /** The numbers of the custom shaders that a frame has. */
+    private static int[] shaderNumbers(byte[] bytes) throws IOException {
+        ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (!WorldProjectPacket.hasShaders(data)) return new int[0];
+        data.position(WorldProjectPacket.stageOffset(data));
+        return ShaderTable.read(data.slice().order(ByteOrder.LITTLE_ENDIAN)).numbers;
+    }
+
+    /** The end of an EGR9 frame: its programs, the rows of their parameters, and which of the programs were named. */
+    private static final class ShaderTable {
+        static final int USE_BYTES = 12, WINDOW = 1024, VERTEX = 8, FILTER = 16;
+        ByteBuffer records;
+        int vectors;
+        int[] numbers, strides, flags, textures;
+        boolean[] used;
+
+        static ShaderTable read(ByteBuffer data) throws IOException {
+            int footer = data.limit() - 16;
+            if (footer < 32) throw new IOException("Truncated custom shader table");
+            ShaderTable table = new ShaderTable();
+            table.vectors = data.getShort(footer + 4) & 0xffff;
+            int count = data.getShort(footer + 6) & 0xffff, length = data.getInt(footer + 8), start = data.limit() - length;
+            if (!Float.isFinite(data.getFloat(footer)) || table.vectors > 4 * WINDOW || count < 1 || count > 64 || data.getInt(footer + 12) != 0
+                || length != 16 + 16 * table.vectors + 8 * count || start < 32) throw new IOException("Invalid custom shader table");
+            for (int at = start; at < start + 16 * table.vectors; at += 4)
+                if (!Float.isFinite(data.getFloat(at))) throw new IOException("Invalid custom shader parameter");
+            table.numbers = new int[count];
+            table.strides = new int[count];
+            table.flags = new int[count];
+            table.textures = new int[count];
+            table.used = new boolean[count];
+            for (int i = 0, at = start + 16 * table.vectors; i < count; i++, at += 8) {
+                int number = table.numbers[i] = data.getShort(at) & 0xffff, stride = table.strides[i] = data.get(at + 2) & 255;
+                int flags = table.flags[i] = data.get(at + 3) & 255, columns = data.get(at + 5), rows = data.get(at + 6);
+                table.textures[i] = data.get(at + 4) & 255;
+                boolean local = (flags & 1) != 0, moves = (flags & VERTEX) != 0;
+                int least = moves ? 1 : 0, most = moves ? 64 : 0;
+                if (number == 0 || stride > 18 || flags > 31 || table.textures[i] > 4 || data.get(at + 7) != 0 || columns < least || columns > most
+                    || rows < least || rows > most || (local ? stride < 2 : stride > 16 || moves) || (moves && (flags & FILTER) != 0))
+                    throw new IOException("Invalid custom shader program");
+                for (int before = 0; before < i; before++) if (table.numbers[before] == number) throw new IOException("Duplicate custom shader program");
+            }
+            ByteBuffer records = data.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+            records.limit(start);
+            table.records = records;
+            return table;
+        }
+
+        /** Checks what a draw, or a filter, says of its program. */
+        int use(ByteBuffer data, int at, Map<Integer, PlayerGraphics.Page> pages, boolean filter) throws IOException {
+            requireRemaining(data, at, USE_BYTES);
+            int number = data.getShort(at) & 0xffff, row = data.getShort(at + 2) & 0xffff, options = data.getInt(at + 8), program = 0;
+            while (program < numbers.length && numbers[program] != number) program++;
+            if (program == numbers.length || (flags[program] & FILTER) != 0 != filter || (options & ~(filter ? 6 : 7)) != 0
+                || (strides[program] == 0 ? row != 0 : row + strides[program] > vectors || row % WINDOW + strides[program] > WINDOW))
+                throw new IOException("Invalid custom shader draw");
+            for (int i = 0; i < 4; i++) {
+                int slot = data.get(at + 4 + i) & 255;
+                if (i < textures[program] != (slot != 0)) throw new IOException("Invalid custom shader pictures");
+                if (slot != 0 && !pages.containsKey(slot)) throw new IOException("Missing project page " + slot);
+            }
+            used[program] = true;
+            return at + USE_BYTES;
+        }
+
+        int filters(ByteBuffer data, int at, Map<Integer, PlayerGraphics.Page> pages) throws IOException {
+            requireRemaining(data, at, 4);
+            int count = data.getInt(at);
+            if (count < 1 || count > 4) throw new IOException("Invalid custom filters");
+            at += 4;
+            for (int i = 0; i < count; i++) {
+                at = use(data, at, pages, true);
+                requireRemaining(data, at, 16);
+                for (int axis = 0; axis < 16; axis += 4)
+                    if (!(Math.abs(data.getFloat(at + axis)) <= 16777216f) || (axis >= 8 && data.getFloat(at + axis) <= 0)) throw new IOException("Invalid custom filter bounds");
+                at += 16;
+            }
+            return at;
+        }
+        void finish() throws IOException {
+            for (boolean one : used) if (!one) throw new IOException("Unused custom shader program");
+        }
+    }
+
     private static ClipTable readClipTable(ByteBuffer data,boolean allowEmpty) throws IOException {
         requireRemaining(data,24,8);
         int count=data.getInt(24),length=data.getInt(28);
@@ -354,7 +492,7 @@ final class ProjectReplayTape {
     // EGR4 records are interleaved in painter order. Bounds-check every variable
     // section before indexing it so malformed tapes cannot publish a partial session.
     private static void validateIndexedPacket(ByteBuffer data, int draws, int width, int height,
-                                             Map<Integer, PlayerGraphics.Page> pages, boolean extended, boolean layered, boolean affine,boolean tintFrame) throws IOException {
+                                             Map<Integer, PlayerGraphics.Page> pages, boolean extended, boolean layered, boolean affine,boolean tintFrame,ShaderTable shaders) throws IOException {
         ClipTable clips=affine ? readClipTable(data,tintFrame) : null;
         int pos = affine ? clips.end : 24;
         int depth = 0, groups = 0, paint = 0;
@@ -364,7 +502,7 @@ final class ProjectReplayTape {
             int tag = data.getInt(pos), kind = tag & 3;
             if (layered && tag == 128) {
                 if (++depth > 4 || ++groups > 8) throw new IOException("Too many isolated groups");
-                pos = validateEffect(data, pos + 4, width, height, pages,clips);
+                pos = validateEffect(data, pos + 4, width, height, pages,clips,shaders);
                 continue;
             }
             if (layered && tag == 129) {
@@ -378,7 +516,7 @@ final class ProjectReplayTape {
             int blend=tag&(4|8|512|4096);
             sawTint |= dark||tint||screen||erase;
             // What erases does so in the group that holds it. The stage has nothing under it to show.
-            if ((!extended && tag != kind) || (tag & ~(tintFrame?8063:affine?383:127)) != 0 || Integer.bitCount(blend)>1 || ((light||dark) && kind < 2) || (white && kind != 2) || (erase && depth == 0))
+            if ((!extended && tag != kind) || (tag & ~((tintFrame?8063:affine?383:127)|(shaders!=null?8192:0))) != 0 || Integer.bitCount(blend)>1 || ((light||dark) && kind < 2) || (white && kind != 2) || (erase && depth == 0))
                 throw new IOException("Unknown project draw policy");
             sawPolicy |= tag != kind;
             pos += 4;
@@ -392,6 +530,7 @@ final class ProjectReplayTape {
                 pos += PlayerGraphics.QUAD_BYTES + (kind == 1 ? 20 : 0);
                 if(clipped)pos=clips.readId(data,pos);
                 if(tint)pos=validateMaterialTint(data,pos);
+                if ((tag & 8192) != 0) pos = shaders.use(data, pos, pages, false);
                 continue;
             }
             if (kind != 2 && kind != 3) throw new IOException("Unknown indexed project draw");
@@ -432,9 +571,10 @@ final class ProjectReplayTape {
             }
             if(clipped)pos=clips.readId(data,pos);
             if(tint)pos=validateMaterialTint(data,pos);
+            if ((tag & 8192) != 0) pos = shaders.use(data, pos, pages, false);
         }
         if (!(layered ? (affine||groups>0)&&depth==0 : extended?sawPolicy:sawMesh) || pos!=data.limit()) throw new IOException("Invalid indexed project packet length or contents");
-        if(tintFrame&&!sawTint)throw new IOException("Empty Spine tint frame");
+        if(tintFrame&&shaders==null&&!sawTint)throw new IOException("Empty Spine tint frame");
         if(affine)clips.finish();
     }
 
@@ -460,12 +600,12 @@ final class ProjectReplayTape {
     }
 
     /** Admit the complete effect before accepting a replay frame or replacing its page generations. */
-    private static int validateEffect(ByteBuffer data, int pos, int width, int height, Map<Integer, PlayerGraphics.Page> pages,ClipTable clips) throws IOException {
+    private static int validateEffect(ByteBuffer data, int pos, int width, int height, Map<Integer, PlayerGraphics.Page> pages,ClipTable clips,ShaderTable shaders) throws IOException {
         requireRemaining(data, pos, 20);
         int flags = data.getInt(pos);
         float left = data.getFloat(pos + 4), top = data.getFloat(pos + 8);
         float right = data.getFloat(pos + 12), bottom = data.getFloat(pos + 16);
-        if ((flags&15)==0 || (flags&~(clips!=null?31:15))!=0 || !(0 <= left && left <= right && right <= width)
+        if ((flags&(shaders!=null?47:15))==0 || (flags&~((clips!=null?31:15)|(shaders!=null?32:0)))!=0 || !(0 <= left && left <= right && right <= width)
                 || !(0 <= top && top <= bottom && bottom <= height))
             throw new IOException("Invalid isolated group clip or options");
         pos += 20;
@@ -501,6 +641,7 @@ final class ProjectReplayTape {
             pos += 44;
         }
         if((flags&16)!=0)pos=clips.readId(data,pos);
+        if ((flags & 32) != 0) pos = shaders.filters(data, pos, pages);
         return pos;
     }
 

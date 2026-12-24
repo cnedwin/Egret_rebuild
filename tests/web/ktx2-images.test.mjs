@@ -178,10 +178,10 @@ test('KTX01 a page of any size is read for its own size and alpha, nothing trans
   assert.deepEqual({ ...inspectKtx2Image2D(page(1, 1)) }, { width: 1, height: 1, hasAlpha: true });
   // Zstandard is how the content build stores a page; the stand-in payload is not read.
   assert.equal(inspectKtx2Image2D(page(5, 3, { supercompression: 2 })).width, 5);
-  // The largest pages: a side of 4096, and as many pixels as a 2D image may have, its blocks included.
+  // The largest pages have 4096 on each side, blocks included.
   assert.equal(inspectKtx2Image2D(page(4096, 1024)).height, 1024);
-  assert.equal(inspectKtx2Image2D(page(2048, 2048)).width, 2048);
-  assert.equal(IMAGE_LIMITS_2D.maxSourcePixels, 2048 * 2048);
+  assert.equal(inspectKtx2Image2D(page(4095, 1024)).width, 4095);
+  assert.equal(IMAGE_LIMITS_2D.maxSourcePixels, 4096 * 4096);
 });
 
 test('KTX02 a file that is not a 2D page of the content build is refused with KTX2_INVALID, naming the check', () => {
@@ -192,10 +192,7 @@ test('KTX02 a file that is not a 2D page of the content build is refused with KT
   refused(renamed, /^identifier$/);
   refused(page(4, 4).subarray(0, 79), /^header$/);
   refused(page(4097, 4), /^size$/);
-  refused(page(4096, 1025), /^size$/);
-  // 2047 x 2049 fits the pixels of a 2D image, but its blocks cover 2048 x 2052, which does not.
-  assert.ok(2047 * 2049 <= IMAGE_LIMITS_2D.maxSourcePixels);
-  refused(page(2047, 2049), /^size$/);
+  refused(page(4, 4097), /^size$/);
   refused(page(4, 4, { depth: 1 }), /^shape$/);
   refused(page(4, 4, { faces: 6 }), /^shape$/);
   refused(page(4, 4, { vkFormat: 37 }), /vkFormat 37/);

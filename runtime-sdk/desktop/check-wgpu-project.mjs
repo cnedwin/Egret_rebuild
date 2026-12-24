@@ -14,6 +14,7 @@ import {writeFixtures} from '../ios/check-metal-project.mjs';
 import {writeMaskFixtures} from '../ios/mask-metal-fixtures.mjs';
 import {writeAffineClipFixtures} from '../scene/project-affine-clip-fixtures.mjs';
 import {writeSpineTintFixtures} from '../scene/project-spine-tint-fixtures.mjs';
+import {writeShaderFixtures} from '../scene/project-shader-fixtures.mjs';
 
 const {values} = parseArgs({options: {
   host: {type: 'string'},
@@ -32,6 +33,7 @@ try {
   const tint = join(dir, 'spine-tint');
   mkdirSync(tint);
   await writeSpineTintFixtures(tint);
+  await writeShaderFixtures(dir);
   execFileSync(resolve(values.host), ['--check-fixtures', dir, '--backend', values.backend,
     '--dx12-compiler', values['dx12-compiler'], ...values['library-dir'].flatMap(dir => ['--library-dir', resolve(dir)]),
     ...(values['allow-software'] ? ['--allow-software'] : []), '--power', values.power], {stdio: 'inherit'});

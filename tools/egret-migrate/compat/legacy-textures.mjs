@@ -171,6 +171,8 @@ export function createChunkedSpriteSheet(sdk, lease, frames, profile) {
 // Every drawable record points into the same lease map used by RES and Bitmap.
 // A cropped Texture holds geometry metadata only. The page owner retires its storage.
 export function createLegacyTextures(sdk, game, entries, HashObject, ports, observe, readField, isContainer) {
+  // The most pixels of one picture, as the engine beneath the game says: more since 7.5.0.
+  const largest = sdk.IMAGE_LIMITS_2D?.maxSourcePixels ?? 4194304;
   const dataRows = new WeakMap(),
     textureRows = new WeakMap(),
     byLease = new WeakMap(),
@@ -689,7 +691,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
       const trimX = frame.offsetX ?? 0;
       const trimY = frame.offsetY ?? 0;
       const rotated = frame.rotated === true;
-      if (outW <= 0 || outH <= 0 || outW > 4096 || outH > 4096 || outW * outH > 4194304) return null;
+      if (outW <= 0 || outH <= 0 || outW > 4096 || outH > 4096 || outW * outH > largest) return null;
       const src = readPagePixels(imageData);
       const dst = new Uint8Array(outW * outH * 4);
       for (let dy = 0; dy < h; dy++) {
@@ -714,7 +716,7 @@ export function createLegacyTextures(sdk, game, entries, HashObject, ports, obse
     if (entry.tiles && entry.width > 0 && entry.height > 0) {
       const outW = entry.width;
       const outH = entry.height;
-      if (outW > 4096 || outH > 4096 || outW * outH > 4194304) return null;
+      if (outW > 4096 || outH > 4096 || outW * outH > largest) return null;
       if (!entry.tiles.every(t => t.lease?.value?.imageData)) return null;
       const dst = new Uint8Array(outW * outH * 4);
       for (const tile of entry.tiles) {

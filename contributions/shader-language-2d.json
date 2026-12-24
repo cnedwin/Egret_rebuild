@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/shader2d/shaderDiagnostics2D.ts",
+      "originRole": "First-party codes and limits of the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderDiagnosticText2D.ts",
+      "originRole": "First-party English and Chinese sentences of the findings of the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderTokens2D.ts",
+      "originRole": "First-party tokens and macros of the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderTree2D.ts",
+      "originRole": "First-party checked tree of the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderValues2D.ts",
+      "originRole": "First-party constant arithmetic of the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderBuiltins2D.ts",
+      "originRole": "First-party table of the built-in functions of the 2D shader language, after the names and signatures of the GLSL ES 3.00 specification; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderReader2D.ts",
+      "originRole": "First-party reader and type checker of the 2D shader language, a subset of GLSL ES 3.00; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderLegacy2D.ts",
+      "originRole": "First-party recognition of the default vertex shader of an Egret 5 CustomFilter by what it computes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderParameters2D.ts",
+      "originRole": "First-party layout and writing of the parameters of a 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderPrinter2D.ts",
+      "originRole": "First-party shared printer of the 2D shader language and its bridge convention; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderGlsl2D.ts",
+      "originRole": "First-party GLSL ES 3.00 words of the 2D shader printer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderWgsl2D.ts",
+      "originRole": "First-party WGSL words of the 2D shader printer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderMsl2D.ts",
+      "originRole": "First-party Metal words of the 2D shader printer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderCompiler2D.ts",
+      "originRole": "First-party check of a whole 2D shader or Egret 5 filter; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/shader2d/shaderDescription2D.ts",
+      "originRole": "First-party checked input and frozen description of a 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/shader2d-effects.mjs",
+      "originRole": "First-party twelve original 2D effects for the shader checks; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/shader2d-corpus.mjs",
+      "originRole": "First-party small shaders for every construct of the 2D shader language; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/shader2d-filters.mjs",
+      "originRole": "First-party original filters written the way an Egret 5 CustomFilter is; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/shader2d-styles.mjs",
+      "originRole": "First-party original 2D shaders and filters in different ways of writing; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/shader2d-random.mjs",
+      "originRole": "First-party generator of random 2D shader programs with the same program in JavaScript; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/shader2d-templates.mjs",
+      "originRole": "First-party minimal templates that define the bridge of the 2D shader language in GLSL, WGSL and Metal; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/shader2d-browser.mjs",
+      "originRole": "First-party opt-in browser run that compares the printed 2D shaders on WebGL2 and WebGPU; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-language.test.mjs",
+      "originRole": "First-party unit of the 2D shader language, its findings and its printed texts; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-parameters.test.mjs",
+      "originRole": "First-party unit of the description and the parameters of a 2D shader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-mistakes.test.mjs",
+      "originRole": "First-party unit of common slips, hostile texts and language differences in the 2D shader language; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/shader-language-2d.md",
+      "originRole": "First-party English reference of the 2D shader language; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/shader-language-2d.md",
+      "originRole": "First-party Simplified Chinese reference of the 2D shader language; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/shader-language-2d.md",
+      "zh": "knowledge-base/Cns/docs/shader-language-2d.md"
+    }
+  ]
+}

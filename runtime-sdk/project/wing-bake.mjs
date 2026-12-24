@@ -129,8 +129,8 @@ export function wingBakes({publish, hasRoom, density}) {
   const known = new WeakMap(), pages = new Set();
   let retired = [], given = [], serial = 0;
 
-  function isShape(frame, {kind, materialIndex, regionIndex}) {
-    if (kind !== 'mesh' || frame.pages[frame.regions[regionIndex].pageIndex].builtin !== 'solid-white') return false;
+  function isShape(frame, {kind, materialIndex, regionIndex, shader}) {
+    if (kind !== 'mesh' || shader !== undefined || frame.pages[frame.regions[regionIndex].pageIndex].builtin !== 'solid-white') return false;
     const {blend, dark} = frame.materials[materialIndex];
     // What two triangles of a shape erase one after the other is what their opacities cover together.
     return (blend === 'normal' || blend === 'erase') && dark[0] === 0 && dark[1] === 0 && dark[2] === 0;

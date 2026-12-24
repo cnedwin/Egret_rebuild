@@ -24,6 +24,8 @@ const ABSENT = [
   ['createBrowserVideo', 'the browser plays the film', 'createSpriteSheet() with createSequenceController() plays the pictures of a short one'],
   ['createWebAudioBackend', 'the browser plays the sounds', 'createBrowserAudio() and game.sfx play them with the player']
 ];
+const UNSHADED = ['compileShader2D createShader2D createShaderFilter2D createShaderMaterial2D prepareShaders2D CustomFilter',
+  'no module of it had this name when it was packed', 'write the name in a module of the game, not put together as it runs'];
 const RENDERER = ['the player draws the world itself', 'wingPlay3d() gives the scene and the camera that it draws'];
 const ABSENT_3D = [
   ['WebGL2Renderer3D createWebGL2Renderer3D World3DView createWorld3DView createWorld3DApp createWorld3DHost createWorld3DOverlay ' +
@@ -40,10 +42,13 @@ export function refusal(name, why, instead) {
   return Object.assign(new Error(`${name} is not in a native game: ${why}. Instead, ${instead}.`), {name:'NotSupportedError'});
 }
 
-/** A function for each name that a game of this mode is not given. Calling it, or making one with `new`, says why. */
-export function absentNames(mode) {
+/**
+ * A function for each name that a game of this mode is not given. Calling it, or making one with `new`, says why.
+ * `hasShaders` tells whether the game was packed with what makes custom 2D shaders.
+ */
+export function absentNames(mode, hasShaders = true) {
   const told = {};
-  for (const [names, why, instead] of mode === '3d' ? [...ABSENT, ...ABSENT_3D] : ABSENT)
+  for (const [names, why, instead] of [...ABSENT, ...mode === '3d' ? ABSENT_3D : [], ...hasShaders ? [] : [UNSHADED]])
     for (const name of names.split(' '))
       told[name] = Object.defineProperty(function () { throw refusal(name, why, instead); }, 'name', {value:name});
   return told;

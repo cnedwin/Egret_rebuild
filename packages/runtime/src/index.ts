@@ -32,7 +32,8 @@ export { Graphics } from "./Graphics.js";
 export type { LineStyleOptions, GradientColorStop, GradientBoxMatrix } from "./Graphics.js";
 export { collectSharedFrameContent } from "./sharedFrameCapture.js";
 export type { CapturedSharedContent2D } from "./sharedFrameCapture.js";
-export { Texture, createTexture, createTextureView, isTexture } from "./Texture.js";
+export { Texture, createTexture, createTextureView, createWritableTexture, isTexture } from "./Texture.js";
+export type { WritableTexture } from "./Texture.js";
 export { Bitmap } from "./Bitmap.js";
 export { Mesh2D } from "./Mesh2D.js";
 export { createSequenceClip } from "./sequenceClip.js";
@@ -60,3 +61,6 @@ export type { SpriteSheet, SpriteSheetFrameInput } from "./spriteSheet.js";
 export type { AtlasFrameLayout } from "./atlasFrameLayout.js";
 
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "./renderEffect.js";
+export { readShaderPicture2D, registerShaderPort2D } from "./displayShader.js";
+export { recordShaderChange } from "./displayVisualState.js";
+export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "./displayShader.js";

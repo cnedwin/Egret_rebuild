@@ -79,7 +79,7 @@ pub(crate) struct Geometry<'a> {
 /// A GLES mesh needs byte counts for admission/draws, not a second CPU copy
 /// of an immutable streamed definition. Legacy inline packets still require
 /// exact byte comparison before reuse; counts or hashes cannot authorize it.
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 pub(crate) struct GeometryRetention {
     pub stride: usize,
     pub required_joints: usize,
@@ -88,7 +88,7 @@ pub(crate) struct GeometryRetention {
     inline: Option<(Vec<u8>, Vec<u8>)>,
 }
 
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 impl GeometryRetention {
     pub fn streamed(data: &Geometry<'_>) -> Self {
         Self { stride: data.stride, required_joints: data.required_joints,
@@ -166,7 +166,7 @@ fn valid_sampler_code(code:u32)->bool {
         min_lod<=2 && code&3!=3 && (code>>2)&3!=3 &&
         (code&0x780==0 || code&0x70==0) && (min_lod==0 || code&0x7f0==0)
 }
-#[cfg(any(test, target_os = "android", target_env = "ohos"))]
+#[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
 pub(crate) fn sampler_anisotropy(code: u32, maximum: f32) -> Option<f32> {
     let requested = ((code >> 7) & 15) as f32 + 1.;
     if requested <= maximum { return Some(requested); }
@@ -549,9 +549,9 @@ impl<M> StagedMeshes<M> {
     pub fn assembly_peak_bytes(&self)->usize {self.segments.peak()}
     // Only the synchronous GLES uploader calls this. Metal's staging ABI
     // instead returns borrowed pointers valid until the next call.
-    #[cfg(any(test, target_os = "android", target_env = "ohos"))]
+    #[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
     pub fn release_completed_payload(&mut self) { self.segments.release_completed(); }
-    #[cfg(any(test, target_os = "android", target_env = "ohos"))]
+    #[cfg(any(test, target_os = "android", target_env = "ohos", feature = "gles-host-tests"))]
     pub fn assembly_cpu_bytes(&self) -> usize { self.segments.cpu_bytes() }
     pub fn complete(&self, frame: &WorldFrame<'_>) -> bool {
         if frame.segmented_geometry {self.sequence.total==0&&self.segments.complete(frame)}
@@ -715,8 +715,8 @@ impl<'a> WorldFrame<'a> {
         // The composable v3 capability extends the existing LIT1 direct-light
         // and fog lane with one bounded directional shadow tile. Other effect sections remain excluded.
         let composable = magic == COMPOSABLE_MAGIC;
-        if !(crate::frame::HEADER_BYTES..=crate::frame::MAX_FRAME_BYTES).contains(&overlay.len())
-            || (!matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745) && !(composable && matches!(word(overlay,0),0x37524745|0x38524745)))
+        if !crate::frame::has_length(overlay)
+            || (!matches!(word(overlay, 0), 0x32524745 | 0x33524745 | 0x34524745 | 0x35524745 | 0x36524745) && !(composable && matches!(word(overlay,0),0x37524745|0x38524745|0x39524745)))
             || word(overlay, 4) != word(bytes, 4) || word(overlay, 16) & 255 != 0 {
             return None;
         }

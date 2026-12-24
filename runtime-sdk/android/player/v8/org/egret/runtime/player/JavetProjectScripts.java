@@ -396,6 +396,12 @@ public final class JavetProjectScripts extends ScriptSession {
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
         @V8Function public int projectTintVersion() { return PlayerGpu.projectTintVersion(); }
+        @V8Function public int projectShaderVersion() { return PlayerGpu.projectShaderVersion(); }
+        @V8Function public String shader2dLanguage() { return "glsl"; }
+        @V8Function public boolean shader2d(int number, String description) { return shaders.register(number, description); }
+        @V8Function public int shader2dState(int number, int blend) { return shaders.state(number, blend); }
+        @V8Function public String shader2dLog(int number) { return shaders.log(number); }
+        @V8Function public void releaseShader2d(int number) { shaders.release(number); }
         @V8Function public int projectSrgbBlendVersion(){return PlayerGpu.projectSrgbBlendVersion();}
         @V8Function public int projectLayerVersion(){return PlayerGpu.projectLayerVersion();}
         @V8Function public int projectLayerTransport(){return 2;}

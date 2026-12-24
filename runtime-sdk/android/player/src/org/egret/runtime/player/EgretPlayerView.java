@@ -59,7 +59,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private Runnable closeAfterSaves;
     private GLSurfaceView surface;
     private PlayerGraphics graphics;
-    private ScriptSession scripts;
+    private volatile ScriptSession scripts;
     private ProjectBenchmark benchmark;
     final PlayerTiming timing = new PlayerTiming();
     private String vmVersion, lastError;
@@ -250,6 +250,16 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     boolean usesDynamicViewport() { return project != null && project.dynamicViewport; }
     ProjectViewport measuredViewport() { return viewport; }
     ProjectViewport requestedFrameViewport() { return requestedViewport; }
+    /** From the thread of the scripts, for each frame in which one of them waits for a custom shader. */
+    void buildShaders() {
+        ui.post(() -> {
+            if (scripts == null || surface == null || ending) return;
+            PlayerShaders shaders = scripts.shaders;
+            surface.queueEvent(() -> graphics.buildShaders(shaders));
+        });
+    }
+    /** What the frames of this game name programs of. */
+    PlayerShaders shaders() { ScriptSession current = scripts; return current == null ? null : current.shaders; }
     private boolean viewportReady() { return !usesDynamicViewport() || (graphics.contexts==contextAtLastReady && graphics.viewportReady(viewport)); }
 
     int projectViewportVersion() { return usesDynamicViewport() ? 1 : 0; }
@@ -811,7 +821,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         }
         closed = true;
         activity.getApplicationContext().unregisterComponentCallbacks(memory);
-        if (scripts != null) { scripts.destroy(); scripts = null; }
+        if (scripts != null) { scripts.destroy(); scripts.shaders.close(); scripts = null; }
         if (surface != null) removeView(surface);
         if (receipt != null) {
             try { projectClose = new JSONTokener(receipt).nextValue(); }

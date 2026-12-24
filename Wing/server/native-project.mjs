@@ -282,6 +282,14 @@ export function sensesOf(source) {
 }
 
 /**
+ * The names of the engine that make custom 2D shaders. A native game carries the part of the engine that reads and
+ * prints them only where one of its modules has such a name.
+ */
+const SHADER_NAMES =
+  /\b(?:compileShader2D|createShader2D|createShaderFilter2D|createShaderMaterial2D|prepareShaders2D|CustomFilter)\b/;
+const SHADER_MODULE = 'wing-shaders.mjs';
+
+/**
  * In a page, what is on `window` is there under its bare name as well, what the game itself puts there included. Here
  * `window` is a value of the scope that the game runs in, so such a bare name is read from it.
  */
@@ -308,12 +316,13 @@ function readFromWindow(source) {
 
 // Each open creates a fresh lexical scope. Nothing is installed on the JS VM's
 // global object and all imported game modules share this one Wing controller.
-function launchModule(source, settings, tuningSpec, bootFiles) {
+function launchModule(source, settings, tuningSpec, bootFiles, hasShaders) {
   const result =
     [
       "import {openWingGame} from './wing-session.mjs';",
       "import {createWingPorts} from './wing-ports.mjs';",
       ...(tuningSpec ? ["import {startTuning} from './rsdk-tuning-runtime.mjs';"] : []),
+      ...(hasShaders ? ["import * as shaders from './" + SHADER_MODULE + "';"] : []),
       'async function run({' + portNames + '}) {',
       source,
       '}',
@@ -324,7 +333,9 @@ function launchModule(source, settings, tuningSpec, bootFiles) {
       ...(tuningSpec ? ['  startTuning(host,' + JSON.stringify(tuningSpec) + ',boot.tuning);'] : []),
       '  const project = ' + JSON.stringify(settings) + ';',
       '  const start = async session => run(await createWingPorts(session, boot, project));',
-      '  return openWingGame(host, { ...project, language: boot.language, start }, options);',
+      '  return openWingGame(host, { ...project, language: boot.language, start' +
+        (hasShaders ? ', shaders' : '') +
+        ' }, options);',
       '}'
     ].join('\n') + '\n';
   parse(result, { sourceType: 'module', ecmaVersion: 'latest' });
@@ -346,12 +357,13 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   const runtime = path.join(kit, 'runtime-sdk/project');
   const entries = Object.create(null);
   // The session is that of the chosen build kit.
-  withImports(entries, 'wing-session.mjs', file => {
+  const fromKit = file => {
     const full = path.join(runtime, file);
     if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isFile() || !fs.readdirSync(runtime).includes(file))
       throw new Error('请安装含 Wing 原生运行时的 RSDK 构建套件。缺少 ' + file);
     return fs.readFileSync(full);
-  });
+  };
+  withImports(entries, 'wing-session.mjs', fromKit);
   validateMetadata(dir);
   const {
     surfacePlayers = [],
@@ -407,9 +419,19 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     }
     nativeModels.push(...[...models].filter(file => !pinned.has(file)).sort());
   }
+  let hasShaders = false;
   const code = readFromWindow(
-    await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true })
+    await bundlePlayableProject({
+      projectDir: dir,
+      engineModulePath,
+      sdkPath,
+      native: true,
+      onSource: text => void (hasShaders ||= SHADER_NAMES.test(text))
+    })
   );
+  // A kit from before custom shaders has no such module.
+  hasShaders &&= fs.existsSync(path.join(runtime, SHADER_MODULE));
+  if (hasShaders) withImports(entries, SHADER_MODULE, fromKit);
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
   // Any other player shows the design, with bars where its surface has another shape.
   const dynamicViewport = surfacePlayers.includes(target) && fillsWindow(code);
@@ -437,7 +459,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     code,
     { width, height, mode, assets, ranges: effects.ranges },
     tuningSpec,
-    bootFiles
+    bootFiles,
+    hasShaders
   );
   entries['main.mjs'] = Buffer.from(
     [

@@ -29,6 +29,12 @@ A picture has at most 4096 pixels on each side. The image limits of the engine t
 
 Decoded pictures are counted apart from the graphics card. With an engine that can ask for the pixels of an image again, a picture whose pixels take 1 MiB or more, and at least twice its packed size, keeps its packed bytes, gives up its pixels after they were sent and is decoded again when the graphics card needs it. With another engine the pixels stay. Pictures that a game painted itself always keep their pixels, because nothing can make them again.
 
+## What a game can ask for
+
+- `game.browser.prepareTextures(textures)` sends pictures before a frame shows them, at most 16 MiB in one frame. It gives `true` when all of them are on the graphics card, and `false` when some have no room beside what the frame shows. They stay like any other picture that was shown just now. A player without a report says which pictures have a page.
+- `game.browser.createWritableTexture(width, height)` gives a texture that the game writes to, as in a page. A player sends the whole picture again after a write, not the changed rectangle alone, so a large one that changes in every frame is expensive. Both the picture and its last state stay in the memory of the scripts.
+- `reportMemoryPressure('moderate' | 'critical')` does what a warning of the system does.
+
 ## When the system is short of memory
 
 | System | Event | Level for the game |
@@ -38,7 +44,7 @@ Decoded pictures are counted apart from the graphics card. With an engine that c
 | HarmonyOS | `onMemoryLevel` | `critical` for `MEMORY_LEVEL_CRITICAL`; `moderate` otherwise |
 | WeChat and Douyin mini-games | `onMemoryWarning` | `critical` from level 15 or without a level; `moderate` below |
 
-Native players then give up the pictures that the frame does not show and the decoded pictures that nothing uses. The desktop host does not listen to the system's memory events. In a mini-game the adapter passes the level to the engine if the engine has an entry for it, and does nothing otherwise. It also sets `navigator.deviceMemory` from the memory that the platform reports, rounded to a power of two and at most 8.
+Native players then give up the pictures that the frame does not show and the decoded pictures that nothing uses. What else in the scripts registered for the engine's memory pressure hears of the warning too. The desktop host does not listen to the system's memory events. In a mini-game the adapter passes the level to the engine if the engine has an entry for it, and does nothing otherwise. It also sets `navigator.deviceMemory` from the memory that the platform reports, rounded to a power of two and at most 8.
 
 After the app comes back from the background or the graphics device was lost, the player sends the pictures of the current frame again. Of the others, those whose pixels are still in the memory of the scripts follow at up to 16 MiB for each frame, and the rest when they are shown.
 
