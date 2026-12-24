@@ -44,6 +44,8 @@ test('CI starts every part of each runner’s plan, and names the runner whose t
         planParts(total, runner).map(part => part.units.map(unit => unit.name)),
         named.join(' ')
       );
+  // A plan longer than a pipe holds at once is printed to its end.
+  assert.equal(JSON.parse(plan('1/300').stdout).length, 300);
   // A runner without times of its own is refused, not planned by another's, and so is anything written wrong.
   for (const wrong of ['1/2 --runner macos-15', '1/2 --runner=macos-15', '1/2 --runner', '1/2 --runer x', '1-2', '3/2'])
     assert.equal(plan(...wrong.split(' ')).status, 2, wrong);

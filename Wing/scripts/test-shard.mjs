@@ -272,11 +272,12 @@ function commandLine(args) {
   } catch {}
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
-  const asked = commandLine(process.argv.slice(2));
+/** Prints the plan or runs the part, and returns the exit status: an exit here would cut a long plan off in a pipe. */
+function main(args) {
+  const asked = commandLine(args);
   if (!asked) {
     console.error(`Usage: node scripts/test-shard.mjs <part>/<parts> [--runner ${RUNNERS.join('|')}] [--plan]`);
-    process.exit(2);
+    return 2;
   }
   const { index, total, runner } = asked;
   const parts = planParts(total, runner);
@@ -288,7 +289,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
         2
       )
     );
-    process.exit(0);
+    return 0;
   }
   const part = parts[index - 1];
   console.log(
@@ -302,5 +303,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
     });
     if (result.status !== 0) failed = true;
   }
-  process.exit(failed ? 1 : 0);
+  return failed ? 1 : 0;
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename))
+  process.exitCode = main(process.argv.slice(2));
