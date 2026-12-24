@@ -77,12 +77,13 @@ test('a line has its middle where a canvas has that of the font',async()=>{
   const fonts = {
     Arial:[.9053,.2119,.7222,-.88,.12,.2757], Helvetica:[.77,.23,.7222,-.88,.12,.3153], Futura:[1.0386,.2598,.7334,-.88,.12,.2531],
     'Yuanti SC':[1.06,.34,.674,-.8005,.1995,.36], 'Kaiti SC':[1.06,.34,.807,-.776,.224,.36], 'Wawati SC':[1.06,.34,.647,-.81,.19,.31],
+    Roboto:[.9277,.2441,.7129,-.88,.12,.25], 'HarmonyOS Sans':[.928,.244,.745,-.83,.096,.35],
     // One that nobody knows: the bar fills its square, or it is of another font and the line has to do.
     Square:[.9,.2,.7,-.85,.15,.35], Line:[.9,.2,.7,-.85,.15,.3182]
   };
   await using view = await open(()=>{},{player(host) {
     host.raster.measureTextInk = runs => runs.map(({text,fontFamily,size})=>{
-      const [ascent,descent,width,top,bottom] = fonts[fontFamily], isBar = text==='\uff5c', told = isBar && fontFamily==='Line' ? 1.1 : ascent;
+      const [ascent,descent,width,top,bottom] = fonts[fontFamily], isBar = text==='\uff5c', told = isBar && ['Roboto','Line'].includes(fontFamily) ? 1.1 : ascent;
       return {width:width*size,ascent:told*size,descent:descent*size,left:0,right:width*size,top:(isBar ? top : -.7)*size,bottom:(isBar ? bottom : 0)*size};
     });
   }});

@@ -55,7 +55,9 @@ export function wingMeasureText(raster, density) {
     // The upright bar of a Chinese font fills its square from the top to the bottom. One of another font, which has other
     // room for its line, says nothing of this one.
     const own = bar.ascent === ascent && bar.descent === descent && bar.bottom - bar.top > LARGEST / 2;
-    middle = KNOWN.find(([up, down, , wide]) => near(ascent, up) && near(descent, down) && (wide === undefined || near(letter.width, wide)))?.[2] ??
+    // HarmonyOS Sans has the line of Roboto, and also the bar, which Roboto leaves to another font.
+    middle = own && near(ascent, .928) && near(descent, .244) ? .35 :
+      KNOWN.find(([up, down, , wide]) => near(ascent, up) && near(descent, down) && (wide === undefined || near(letter.width, wide)))?.[2] ??
       (own ? -(bar.top + bar.bottom) / 2 / LARGEST : ascent + descent > 0 ? (ascent - descent) / (ascent + descent) / 2 : 0);
     middles.set(key, middle);
     return middle;
