@@ -42,7 +42,7 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 启动 Wing 前在本地环境配置工具路径和签名，修改环境变量后重启。密钥和密码不要写入工程、共享命令、截图或日志。也可导出 H5 工程后在 IDE 内签名。构建时下载 SDK 依赖可能需要联网。
 
 - Android 使用 `JAVA_HOME`、`ANDROID_HOME` 和 `GRADLE_HOME`。正式签名请在私有环境提供密钥库绝对路径 `EGRET_ANDROID_KEYSTORE`、`EGRET_ANDROID_KEY_ALIAS`、`EGRET_ANDROID_STORE_PASSWORD`、`EGRET_ANDROID_KEY_PASSWORD`。
-- Mac 配置 `APPLE_TEAM_ID`。先在 Xcode 设好证书和描述文件。CLI 不会注册设备或创建描述文件。
+- Mac 配置 `APPLE_TEAM_ID`。先在 Xcode 设好证书和描述文件。CLI 不会注册设备或创建描述文件。打 `ipa` 之前，Wing 先在本机查找能给这个应用标识签名的开发描述文件；没有或已经到期时，立刻说明该怎么做，并列出本机已有描述文件的标识。免费的个人团队就够用，它的描述文件 7 天到期。这种开发包可以使用 `org.example` 开头的标识。
 - 按需指定 `DEVECO_STUDIO_HOME`。将 `WING_HARMONY_SIGN_DIR` 设为已有 DevEco `.sign` 目录的绝对路径，其中须有 `sign-config.json5`。签名材料使用绝对路径，配置名称不是 `default` 时设置 `WING_HARMONY_SIGN_NAME`。
 
 若要使用独立本机签名，显式设置 `WING_HARMONY_SIGN_MODE=local`。使用 DevEco JDK 17 或更高版本，将 `app.p12`、`app.cer` 和 `app.p7b` 放入外置的 `WING_HARMONY_SIGN_DIR`。通过本机秘密管理工具提供 `WING_HARMONY_KEY_ALIAS`、`WING_HARMONY_KEY_PASSWORD` 和 `WING_HARMONY_STORE_PASSWORD`。使用 SHA256withECDSA 和严格匹配包名的发布描述文件。测试凭据不能用于商店发布。

@@ -209,18 +209,19 @@ function writeMesh(view, at, cmd, draw, frame, clipPlan) {
     const x = positions[i*2], y = positions[i*2 + 1];
     const px = a*x + c*y + tx, py = b*x + d*y + ty;
     const u = uvs[i*2], v = uvs[i*2 + 1];
-    if (!Number.isFinite(px) || !Number.isFinite(py) || Math.abs(px) > 16777216 || Math.abs(py) > 16777216 ||
-        !Number.isFinite(u) || !Number.isFinite(v) || u < 0 || u > 1 || v < 0 || v > 1)
+    // A comparison refuses what is no number too, and calls nothing. An iOS player runs this without a compiler.
+    if (!(px >= -16777216 && px <= 16777216 && py >= -16777216 && py <= 16777216 && u >= 0 && u <= 1 && v >= 0 && v <= 1))
       throw new RangeError('Invalid project mesh coordinates');
-    for (let channel = 0; channel < 4; channel++) {
+    // The layout found that each light is 1, or each dark 0, where the packet has none of them.
+    if (withLight) for (let channel = 0; channel < 4; channel++) {
       const light = lightColors[i*4 + channel];
-      if (!Number.isFinite(light) || light < 0 || light > 1)throw new Error('Unsupported project mesh vertex tint');
-      if (withLight) view.setFloat32(cursor + INDEXED_VERTEX + 4*channel, light, true);
-      if(channel<3&&darkColors){
-        const dark=darkColors[i*3+channel];
-        if(!Number.isFinite(dark)||dark<0||dark>1||(!withDark&&Math.fround(dark)!==0))throw new Error('Unsupported project mesh vertex tint');
-        if(withDark)view.setFloat32(cursor+INDEXED_VERTEX+(withLight?16:0)+4*channel,dark,true);
-      }
+      if (!(light >= 0 && light <= 1))throw new Error('Unsupported project mesh vertex tint');
+      view.setFloat32(cursor + INDEXED_VERTEX + 4*channel, light, true);
+    }
+    if (withDark) for (let channel = 0; channel < 3; channel++) {
+      const dark=darkColors[i*3+channel];
+      if(!(dark>=0&&dark<=1))throw new Error('Unsupported project mesh vertex tint');
+      view.setFloat32(cursor+INDEXED_VERTEX+(withLight?16:0)+4*channel,dark,true);
     }
     view.setFloat32(cursor, px, true);
     view.setFloat32(cursor + 4, py, true);
