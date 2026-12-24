@@ -21,7 +21,7 @@ import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { heartbeat } from './build-jobs.mjs';
 import { readJsonOr } from './durable-file.mjs';
-import { ImportError, finishedWords, ledgerOf, openEntries } from './egret5-import.mjs';
+import { ImportError, UNCOMPARED, finishedWords, ledgerOf, openEntries } from './egret5-import.mjs';
 import { gatherSteps, STEPS_FOLDER } from './egret5-steps.mjs';
 import { removeTree } from './engine-versions.mjs';
 import { runGameTests } from './game-tests.mjs';
@@ -215,7 +215,7 @@ export class Egret5Rewriter {
   #pause({ record, dir }, why) {
     const last = record.reviews.at(-1),
       seen = !last?.compared
-        ? '还没有比过画面'
+        ? `还没有比过画面${last ? `：${UNCOMPARED[last.lacks]}` : ''}`
         : last.open
           ? `上次对照还有 ${last.open} 处不同`
           : '对照过的画面没有看得见的差别',
@@ -311,6 +311,7 @@ export class Egret5Rewriter {
         print,
         view: result.view ?? '',
         compared: result.status !== 'not compared',
+        lacks: result.status !== 'not compared' ? '' : lacking(record.study, { steps, trouble, unread }),
         whole: shown.length === 1 + otherViews(first.result.view).length,
         ...told(result, name, out, { steps, types, tests, trouble, unread }),
         report: name && `${name}/index.html`
@@ -461,6 +462,14 @@ You work inside Egret Wing, so a few things differ from \`design/how.md\`:
     ].join('\n\n');
   }
 }
+
+/** What kept a look from comparing screens: the tool was given no steps, and compares nothing without them. */
+const lacking = (study, { steps, trouble, unread }) =>
+  (!study?.complete && 'original') ||
+  (unread && 'ledger') ||
+  (trouble && 'export') ||
+  (steps.broken.length && 'broken') ||
+  'steps';
 
 /** What a look gives where the tool was not asked. */
 const NOT_COMPARED = {

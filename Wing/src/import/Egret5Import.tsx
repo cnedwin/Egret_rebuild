@@ -629,7 +629,9 @@ function ReviewView({ one, review }: { one: ImportSnapshot; review: ImportReview
       <p>
         {review.compared
           ? `在 ${screenOf(review.view)}的屏幕上比了 ${total} 个画面：一致 ${screens.same}、接近 ${screens.close}、有意不同 ${screens.explained}、不同 ${screens.different}、缺 ${screens.missing}。`
-          : '还没有比过画面。要有能同时玩原作和重写版的步骤脚本，放在工程的 design/steps 里；Agent 重写时会写，也可以自己照 design/how.md 第 2 节写。'}
+          : review.lacks === 'steps'
+            ? '还没有比过画面。要有能同时玩原作和重写版的步骤脚本，放在工程的 design/steps 里；Agent 重写时会写，也可以自己照 design/how.md 第 2 节写。'
+            : '还没有比过画面。'}
         {review.passed &&
           (review.whole ? '换成更长的屏幕和手机的高清屏也通过了。' : '更长的屏幕和手机的高清屏还没有对照。')}
       </p>

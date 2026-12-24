@@ -693,6 +693,15 @@ export function openEntries(ledger) {
     : '台账 design/ledger.json 读不了，看不出写到哪里';
 }
 
+/** Why a look compared no screen (`lacks`), in the workbench's words. */
+export const UNCOMPARED = {
+  original: '没有拍到原来的画面',
+  ledger: '台账读不了',
+  export: '导不出网页版',
+  broken: '步骤脚本都不能用',
+  steps: '没有能同时玩两边的步骤脚本'
+};
+
 /** What a finished game is said to be: what was settled, and how many screens that rests on. */
 export function finishedWords(ledger, { screens }) {
   const seen = screens.same + screens.close + screens.explained;
@@ -719,7 +728,7 @@ function says(record, { dir, ledger, review, complete }) {
   if (!study?.complete) parts.push('没有拍到原来的画面，还不能对照');
   else if (!review) parts.push('还没有和原作对照过');
   else if (review.outdated) parts.push('上次对照以后游戏又改过，要再对照一次');
-  else if (!review.compared) parts.push('还没有比过画面：没有能同时玩两边的步骤脚本');
+  else if (!review.compared) parts.push(`还没有比过画面：${UNCOMPARED[review.lacks]}`);
   else if (!review.passed) parts.push(`上次对照还有 ${review.open} 处不同`);
   else if (!review.whole) parts.push('这一种屏幕上对照通过了，还要换两种屏幕再对照一次');
   const why =

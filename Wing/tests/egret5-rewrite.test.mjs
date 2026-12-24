@@ -373,6 +373,7 @@ test('without an agent the project stays, and it can be compared all the same', 
   const looked = await settled(made.id);
   assert.deepEqual([looked.review.compared, looked.review.passed, looked.complete], [false, false, false]);
   assert.match(looked.says, /还没有比过画面：没有能同时玩两边的步骤脚本/);
+  assert.equal(looked.review.lacks, 'steps');
 
   // A creator who writes by hand puts the steps into the project, as the guide says.
   const dir = (await ask('/api/projects/' + made.project.id)).body.project.diskPath;
@@ -386,6 +387,31 @@ test('without an agent the project stays, and it can be compared all the same', 
   for (const file of [screen.old, screen.new, screen.diff])
     assert.equal((await fetch(`${app.url}/api/egret5/imports/${made.id}/files/${file}`)).status, 200, file);
   assert.equal(calls().filter(call => call.command === 'review').length, 2, 'what differs is not looked at in others');
+
+  // Whatever else keeps the screens from being compared is told as it is, with what to mend below it.
+  for (const [name, torn, lacks, says, failure] of [
+    ['src/main.ts', 'export const = ;\n', 'export', /还没有比过画面：导不出网页版/, /^导不出网页版：./],
+    [
+      'design/steps/mine.mjs',
+      'export default async player => {\n',
+      'broken',
+      /步骤脚本都不能用/,
+      /^步骤脚本 mine\.mjs 不能用：./
+    ],
+    ['design/ledger.json', '{', 'ledger', /台账读不了/, /^台账 design\/ledger\.json 读不了：./]
+  ]) {
+    const whole = fs.readFileSync(path.join(dir, name), 'utf8');
+    put(dir, { [name]: torn });
+    await ask(`/api/egret5/imports/${made.id}/review`, {});
+    const { review, says: said, complete } = await settled(made.id);
+    assert.deepEqual([review.compared, review.lacks, review.passed, complete], [false, lacks, false, false]);
+    assert.match(said, says);
+    assert.ok(
+      review.failures.some(line => failure.test(line)),
+      JSON.stringify(review.failures)
+    );
+    put(dir, { [name]: whole });
+  }
 });
 
 test('an agent that cannot work here, or that is stopped, leaves the project as far as it was', async t => {

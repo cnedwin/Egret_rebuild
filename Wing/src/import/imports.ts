@@ -44,6 +44,8 @@ export interface ImportReview {
   view: string;
   /** Screens were compared, and not the ledger alone. */
   compared: boolean;
+  /** What kept the screens from being compared; empty when they were. */
+  lacks: '' | 'original' | 'ledger' | 'export' | 'broken' | 'steps';
   /** The game is alike in the other windows too, which a finished one has to be. */
   whole: boolean;
   passed: boolean;
