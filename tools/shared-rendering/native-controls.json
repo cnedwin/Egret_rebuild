@@ -170,12 +170,12 @@
     "to": "if (format !== 'bgra8unorm')",
     "implementation": "Invert the actual storage-format normalization condition so the final raw R/B channels are swapped for either accepted storage format.",
     "original": {
-      "bytes": 178106,
-      "sha256": "b12fdce4544c80edf7e9714247eb5388fe8b6be58596ec59888b3e7220dc6dc1"
+      "bytes": 192075,
+      "sha256": "9c98a2c993ce84d0b0350687eae1822fd923c7eb75a33658a08a8a0e19672695"
     },
     "changed": {
-      "bytes": 178106,
-      "sha256": "0a8ddc8015378e170591b57f599c0de8666030bef9cf0d5c7f9f71a58d9f1795"
+      "bytes": 192075,
+      "sha256": "4a963dd31e0f971bb64586769d7a759bc2447e491485f116d0eb953098ce35e3"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
@@ -188,12 +188,12 @@
     "to": "export function prepareSharedBatches2D(input, maxBufferSize, scratch, kept, pageLimit = SHARED_BATCH_PAGES_2D) {\n    input = [...input].sort((a, b) => 'barrier' in a || 'barrier' in b ? 0 : (a.prepared.pageIndex ?? -1) - (b.prepared.pageIndex ?? -1));\n    const plan = {",
     "implementation": "Sort the selected barrier-free physical draw inputs by source page, turning A-B-A into A-A-B while preserving the same geometry and colors.",
     "original": {
-      "bytes": 12288,
-      "sha256": "3db99c581420da9c9db123dd31797903f6b7941bc6b25d2a5c7543925f54a499"
+      "bytes": 12757,
+      "sha256": "6209a2acfe7fe1fdfa47a7d0b09633df0150328a564ab34810e30732b4f28bef"
     },
     "changed": {
-      "bytes": 12427,
-      "sha256": "e3c74b3a92a3c1bd3d3af6ee3a7ea5d4f2102f54370ef7de1548ff9b558acc02"
+      "bytes": 12896,
+      "sha256": "33182f903ab5f5180e1802607c54bbb58cf2f3e1df7d27fc6538f6ef4abf31ee"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   }
