@@ -296,7 +296,7 @@ async function run(host, services, {width,height,mode,background = 0,start}, wor
     frames.onWarning = warning => {
       // Nothing on the screen says why it stays as it was, so the log of the player does, once for each reason.
       const {code,message,cause} = warning;
-      if (!told.has(code)) report(message + ' ' + (cause?.cause ?? cause)?.message, 'warn');
+      if (!told.has(code)) report([message, (cause?.cause ?? cause)?.message].filter(Boolean).join(' '), 'warn');
       told.add(code);
       options.onWarning?.(warning);
     };
