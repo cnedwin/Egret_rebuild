@@ -126,7 +126,7 @@ For damage numbers and scores, call `game.browser.createGlyphFont` once with up 
 
 Packaged recordings can play together through `createInput`. Looping stems start on the same host tick, with separate volume envelopes. Use the original playback rate. A timing adjustment of up to half a PCM sample per loop accommodates duration rounding. The native mixer does not guarantee sample-accurate scheduling, pitch changes or the full Web Audio graph.
 
-An Android build that does not open, or stops, says so on the screen in English and Chinese. A debug package has the whole error in its log, along with what the game writes to `console`: `adb logcat -s Egret`.
+An Android build that does not open, or stops, says so on the screen in English and Chinese. It then opens anew when the player leaves the app and comes back. A debug package has the whole error in its log, along with what the game writes to `console`: `adb logcat -s Egret`.
 
 Wing minifies application scripts and omits inline source maps in these native builds. The export ZIP contains readable project inputs. Keep it private. Use the game’s actual mechanics, assets, user experience and review notes to explain its value. Wing does not add random code or change behavior during review. Review [Apple’s guidelines](https://developer.apple.com/app-store/review/guidelines/) including 2.5.2, 4.2, 4.3 and the separate conditions in 4.7. A native build cannot guarantee approval.
 

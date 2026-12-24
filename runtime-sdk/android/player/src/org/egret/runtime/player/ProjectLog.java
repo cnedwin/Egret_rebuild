@@ -28,6 +28,9 @@ final class ProjectLog {
         return line;
     }
 
+    /** What a game itself is told of a failure, and may show: all of it in a debuggable app, and in another the line of its log. */
+    String told(String text) { return debug ? text : withoutPaths(firstLine(text)); }
+
     /** What a game writes to its console. */
     void said(String level, String text) { if (debug) write(priority(level), text); }
 

@@ -357,7 +357,7 @@ public final class JavetProjectScripts extends ScriptSession {
                 if (owner.ending) return;
                 String error = null;
                 try { execute(files); }
-                catch (Exception failure) { error = describe(failure); }
+                catch (Exception failure) { error = owner.log.told(describe(failure)); }
                 if (!owner.ending) tasks.invokeVoid("scriptGroupResult", name, error);
             }));
         }
