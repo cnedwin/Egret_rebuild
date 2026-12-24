@@ -2,10 +2,10 @@
   "date": "2026-12-24",
   "en": {
     "title": "An error in a timer no longer stops a native Wing game",
-    "body": "In a page, an error that nothing catches in a timer stops that timer callback alone. In the native players it stopped the whole game, also for an error that a game throws from a timer only to have it logged. An error in a callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask` or `ResizeObserver` now stops that callback alone on Android, iOS, HarmonyOS and PC. `window` hears an `error` event, `window.onerror` works as in a page, and the player's log has the error unless the game calls `preventDefault()`.\n\nWhere a game does have to stop, as for an error in its `update`, the iOS app shows the error on a dark ground, so that it can be read over any picture. Export the game again to have this."
+    "body": "In a page, an error that nothing catches in a timer ends that one call alone. In the native players it stopped the whole game, also for an error that a game throws from a timer only to have it logged. An error in a callback of `setTimeout`, `setInterval`, `requestAnimationFrame`, `queueMicrotask` or `ResizeObserver` now ends that one call alone on Android, iOS, HarmonyOS and PC. `window` hears an `error` event, `window.onerror` works as in a page, and the player's log has the error unless the game calls `preventDefault()`.\n\nWhere a game does have to stop, as for an error in its `update`, the iOS app shows the error on a dark ground, so that it can be read over any picture. Export the game again to have this."
   },
   "zh": {
     "title": "定时器里出错不再让原生 Wing 游戏停下",
-    "body": "在网页里，定时器回调中没有接住的错误只停下这一个回调。以前在原生播放器里，它会让整个游戏停下，游戏为了记日志而特意在定时器里抛出的错误也是如此。现在，在 Android、iOS、鸿蒙和 PC 上，`setTimeout`、`setInterval`、`requestAnimationFrame`、`queueMicrotask` 和 `ResizeObserver` 的回调出错时，都只停下出错的那个回调。`window` 会收到 `error` 事件，`window.onerror` 的用法与网页一样；播放器的日志会记下错误，除非游戏调用了 `preventDefault()`。\n\n游戏确实需要停下时，例如 `update` 里出错，iOS 应用会把错误显示在深色底上，盖在什么画面上都看得清。重新导出游戏后生效。"
+    "body": "在网页里，定时器回调中没有接住的错误只中断这一次调用。以前在原生播放器里，它会让整个游戏停下，游戏为了记日志而特意在定时器里抛出的错误也是如此。现在，在 Android、iOS、鸿蒙和 PC 上，`setTimeout`、`setInterval`、`requestAnimationFrame`、`queueMicrotask` 和 `ResizeObserver` 的回调出错时，都只中断出错的那一次调用。`window` 会收到 `error` 事件，`window.onerror` 的用法与网页一样；播放器的日志会记下错误，除非游戏调用了 `preventDefault()`。\n\n游戏确实需要停下时，例如 `update` 里出错，iOS 应用会把错误显示在深色底上，盖在什么画面上都看得清。重新导出游戏后生效。"
   }
 }
