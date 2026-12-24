@@ -1,28 +1,33 @@
-import { defineModel } from './kit/model3d.ts';
+import { defineModel, type ModelGrain } from './kit/model3d.ts';
+
+/** The weave of the silk on a kite. It lies on the cloth, so it dips and banks with the sail. */
+export const silkGrain:ModelGrain={surface:'cloth',scale:34,strength:.3,bump:.35};
 
 type Point = [number,number];
 type PaperCut = {
   paper:number; shadow:number; silk:number; ink:number;
+  /** The dyed silk of the bands that stream from the kart: strong enough to follow at speed. */
+  band:number;
   outline:Point[]; stamp:Point[]; width:number; height:number;
 };
 // Coordinates describe one half of a sheet, from the lower binding to the crown.
 // The same woodblock is printed on the compact folded sheet and the deployed wing.
 export const paperCuts:Record<string,PaperCut>={
-  sui:{paper:0xe44435,shadow:0xb32d37,silk:0xffc25d,ink:0x973946,width:.64,height:1.08,
+  sui:{paper:0xe44435,shadow:0xb32d37,silk:0xffc25d,ink:0x973946,band:0xe8391f,width:.64,height:1.08,
     outline:[[0,0],[1,.58],[0,1]],stamp:[[.10,.46],[.44,.58],[.19,.75],[.30,.59]]},
-  yan:{paper:0x326368,shadow:0x213e47,silk:0xeac384,ink:0x344261,width:.65,height:.96,
+  yan:{paper:0x326368,shadow:0x213e47,silk:0xeac384,ink:0x344261,band:0x2487b8,width:.65,height:.96,
     outline:[[0,0],[.82,.29],[1,.83],[.67,.98],[0,.92]],stamp:[[.15,.34],[.67,.47],[.67,.77],[.54,.76],[.54,.55],[.15,.45]]},
-  lin:{paper:0x538578,shadow:0x285854,silk:0xf6d668,ink:0x315b48,width:.63,height:1.13,
+  lin:{paper:0x538578,shadow:0x285854,silk:0xf6d668,ink:0x315b48,band:0x1fa083,width:.63,height:1.13,
     outline:[[0,0],[.64,.31],[1,.94],[.4,.76],[0,1]],stamp:[[.12,.31],[.46,.49],[.69,.74],[.37,.61]]},
-  tong:{paper:0xec873b,shadow:0xad5034,silk:0xffe1a0,ink:0x78462e,width:.78,height:.88,
+  tong:{paper:0xec873b,shadow:0xad5034,silk:0xffe1a0,ink:0x78462e,band:0xf07a1c,width:.78,height:.88,
     outline:[[0,0],[.92,.40],[1,.72],[.77,.94],[.42,.87],[0,1]],stamp:[[.17,.24],[.65,.70],[.78,.66],[.49,.45]]},
-  xiu:{paper:0x98503f,shadow:0x573d36,silk:0xffcf9c,ink:0x49342e,width:.78,height:.97,
+  xiu:{paper:0x98503f,shadow:0x573d36,silk:0xffcf9c,ink:0x49342e,band:0xcf2350,width:.78,height:.97,
     outline:[[0,0],[.57,.24],[.8,.13],[.74,.50],[1,.80],[.69,1],[0,.70]],stamp:[[.22,.58],[.44,.74],[.75,.76],[.57,.55],[.38,.49]]},
-  ge:{paper:0xd18868,shadow:0x995339,silk:0xffebcd,ink:0x724934,width:.71,height:1.03,
+  ge:{paper:0xd18868,shadow:0x995339,silk:0xffebcd,ink:0x724934,band:0xf0506c,width:.71,height:1.03,
     outline:[[0,0],[.54,.36],[.94,.10],[.78,.62],[1,.91],[.43,.79],[0,1]],stamp:[[.11,.63],[.63,.52],[.73,.66],[.39,.65],[.19,.72]]},
-  lu:{paper:0xb9543b,shadow:0x813c38,silk:0xffcd88,ink:0x563842,width:.67,height:1.09,
+  lu:{paper:0xb9543b,shadow:0x813c38,silk:0xffcd88,ink:0x563842,band:0xd8481f,width:.67,height:1.09,
     outline:[[0,0],[.68,.22],[.83,.49],[1,.68],[.76,.69],[.86,.91],[.40,.8],[0,1]],stamp:[[.12,.47],[.35,.67],[.50,.57],[.68,.69],[.47,.42],[.34,.52]]},
-  cen:{paper:0x52827b,shadow:0x345b59,silk:0xd8a761,ink:0x28515a,width:.76,height:.91,
+  cen:{paper:0x52827b,shadow:0x345b59,silk:0xd8a761,ink:0x28515a,band:0x2490a0,width:.76,height:.91,
     outline:[[0,0],[.47,.25],[.86,.36],[1,.63],[.72,.64],[.87,.84],[.53,.84],[0,1]],stamp:[[.12,.46],[.39,.62],[.58,.59],[.72,.65],[.56,.48],[.38,.50],[.13,.37]]}
 };
 export function openSail(id:string,pilot=false){
@@ -108,21 +113,33 @@ export function openSail(id:string,pilot=false){
       for(let i=0;i<vertices.length;i+=3)vertices[i+2]+=Math.abs(vertices[i])*.42;
     }
     m.all().turn(81,0,0).ground(.72);
+    // In the game a moving band of silk takes the place of each tail (src/streamers.ts). It is tied to the wing tip.
+    const tails=new Set(['ribbon-tie','trailing-silk','silk-tail-tip']);
+    const tips=new Map<number,[number,number,number]>();
+    for(const {name,points} of m.partsOf())if(name==='silk-faced-rib')for(let i=0;i<points.length;i+=3){
+      const side=Math.sign(points[i]!);
+      if(Math.abs(points[i]!)>Math.abs(tips.get(side)?.[0]??0))tips.set(side,[points[i]!,points[i+1]!,points[i+2]!]);
+    }
+    for(const part of m.partsOf())if(tails.has(part.name)){
+      const side=Math.sign(part.points[0]!);
+      part.swivel={name:side<0?'tail-left':'tail-right',at:tips.get(side)!};
+    }
     const [x,y,z]=binding.middle;
     const line=m.limb([.25,.01,-.12],[x+.085,y,z],.027,0xffdf93,{end:.021,sides:5}).name('bridle-cord');
     m.mirror('x',line);
-  });
+  },{grain:silkGrain});
 }
+/** Sunset passes through the thin paper of a flying kite: the colours of its lit and its shaded half. */
+export const backlit:Record<string,[number,number]>={
+  sui:[0xff874c,0xc83239],yan:[0x69b9ad,0x285e6a],lin:[0xd9ba55,0x667741],tong:[0xffbc50,0xc75a27],
+  xiu:[0xe97d61,0x923d49],ge:[0xf2ad87,0xbb5a50],lu:[0xf09255,0xa14a39],cen:[0x81bb9d,0x367c7c]
+};
 /** The same printed silk, stretched upright by a single flying line after the race. */
 export function releasedKite(id:string){
   const cut=paperCuts[id]??paperCuts.sui!;
   return defineModel('festival-sail-'+id,m=>{
     const width=1.56*cut.width/.69,height=2.18*cut.height;
-    // Sunset passes through the thin paper. Bake the lit and shaded folds into its two faces.
-    const backlit:Record<string,[number,number]>={
-      sui:[0xff874c,0xc83239],yan:[0x69b9ad,0x285e6a],lin:[0xd9ba55,0x667741],tong:[0xffbc50,0xc75a27],
-      xiu:[0xe97d61,0x923d49],ge:[0xf2ad87,0xbb5a50],lu:[0xf09255,0xa14a39],cen:[0x81bb9d,0x367c7c]
-    };
+    // Bake the lit and shaded folds into its two faces.
     const [warm,dyed]=backlit[id]??backlit.sui;
     function panel(points:Point[],ink:number,z:number,name:string,depth=.065){
       const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
@@ -152,6 +169,9 @@ export function releasedKite(id:string){
       cut.paper,-.018,'long-forked-tail');
     panel([[.10,foot-.61],[.17,foot-.65],[.04,foot-.97],[-.37,foot-1.15],[-.21,foot-.88]],
       warm,-.030,'windward-tail');
+    // In the game one long band with paper bows takes the place of these three (src/streamers.ts).
+    const tails=new Set(['tail-binding','long-forked-tail','windward-tail']);
+    for(const part of m.partsOf())if(tails.has(part.name))part.swivel={name:'tail',at:[0,foot+.05,-.05]};
   },{floats:true,shade:0});
 }
 export function barrierModel(kind:string){
@@ -230,6 +250,8 @@ export function prizeTail(id:string,color:number){
     const clasp=m.box(.23,.11,.16,0xf4ba63).ground().name('clasp');
     const band=m.box(.21,.045,.72,color).beside(clasp,'back').sink(.07).name('reward-ribbon');
     const edge=m.box(.023,.015,.65,0xffe6ad).on(band,{x:.083}).sink(.007).name('selvedge');m.mirror('x',edge);
+    // In the game a moving band takes the place of the still ribbon behind the clasp (src/streamers.ts).
+    for(const part of m.partsOf())if(part.name=='clasp')part.swivel={name:'prize',at:[0,.055,-.07]};
   });
 }
 

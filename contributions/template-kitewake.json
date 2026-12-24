@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/games/kitewake/src/screen.ts",
+      "originRole": "First-party Kitewake layout for a full screen: layers that keep to an edge or a corner clear of a notch, pictures that cover the screen, outlined words and the place of the pause button. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "Wing/games/kitewake/src/streamers.ts",
+      "originRole": "First-party Kitewake silk bands and kite tails: shaped once with the engine's own signed-distance sweeps, drawn out to each length and colour in one skinned mesh and bent link by link in the wind. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/template-kitewake.json",
+      "originRole": "First-party bilingual changelog entry for the Kitewake template. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

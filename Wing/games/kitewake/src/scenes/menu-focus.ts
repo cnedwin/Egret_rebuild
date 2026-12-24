@@ -2,13 +2,15 @@ import type {Play3DGame} from '@egret/3d';
 import type {WingContext,WingUiButtonOptions} from '@egret/wing/runtime';
 import {nextMenuTarget} from '../menu-navigation.ts';
 
-type Target={x:number;y:number;width:number;height:number;tap:()=>void};
+type Target={readonly x:number;readonly y:number;width:number;height:number;tap:()=>void};
 
 /** The same actions and hit rectangles serve touch, the directional pad and the left stick. */
 export function createMenuFocus(game:Play3DGame,w:WingContext<Play3DGame>){
   const targets:Target[]=[];
   const mark=game.sprite(()=>{},game.ui);
   let selected=0;
+  /** Where the mark was drawn: its button moves with the edge of the screen it belongs to. */
+  let drawn={x:NaN,y:NaN};
   function directions(){
     const pad=game.keys.gamepad(),x=pad?.axis(0)??0,y=pad?.axis(1)??0;
     return [!!pad?.value(12)||y<-.6,!!pad?.value(13)||y>.6,
@@ -18,6 +20,7 @@ export function createMenuFocus(game:Play3DGame,w:WingContext<Play3DGame>){
   function paint(){
     const g=mark.graphics.clear(),t=targets[selected];
     if(!t)return;
+    drawn={x:t.x,y:t.y};
     const halfW=t.width/2+4,halfH=t.height/2+4;
     for(const [width,color] of [[6,0x152f35],[3,0xffedbc]]){
       g.lineStyle(width,color);
@@ -39,10 +42,14 @@ export function createMenuFocus(game:Play3DGame,w:WingContext<Play3DGame>){
   return {
     add,
     button(words:string,options:WingUiButtonOptions&{x:number;y:number;width:number;height:number},tap:()=>void,initial=false){
-      return w.ui.button(words,options,add({...options,tap},initial));
+      const {width,height,layer}=options;
+      return w.ui.button(words,options,add({width,height,tap,
+        get x(){return options.x+(layer?.x??0);},get y(){return options.y+(layer?.y??0);}},initial));
     },
     update(back?:()=>void){
       const next=directions(),edge=next.map((v,i)=>v&&!held[i]);held=next;
+      const mine=targets[selected];
+      if(mine&&(mine.x!==drawn.x||mine.y!==drawn.y))paint();
       if(game.asking||!targets.length)return;
       if(edge[5]||game.keys.pressed('escape')){if(back){game.sfx.play('silk-tap');back();}return;}
       if(edge[0]||game.keys.pressed('up','w'))move(0,-1);

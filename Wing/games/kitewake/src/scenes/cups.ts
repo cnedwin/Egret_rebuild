@@ -1,24 +1,28 @@
 import { picture } from '../art.ts';
-import type { Play3DGame, Sprite } from '@egret/3d';
+import type { Play3DGame, PlayTextOptions, Sprite } from '@egret/3d';
 import type { WingContext, WingUiRole } from '@egret/wing/runtime';
 import { session, selectedTrack, startNew, equipRibbon } from '../session.ts';
 import { standings, compareTie, recordKey, raceClock, ribbonNeighbour, type EventChoice } from '../championship.ts';
 import { playMood } from '../audio.ts';
 import {createMenuFocus} from './menu-focus.ts';
+import {corner,cover,edged,forButtons} from '../screen.ts';
 import {buildCourse,sampleCourse} from '../course.ts';
 import {featuresFor,sampleBranch} from '../course-features.ts';
 type Wing=WingContext<Play3DGame>;
 const ink=0x172c33, paper=0xfff1d9, gold=0xffcb78, muted=0xb6c9c6;
-function panel(g:Play3DGame,x:number,y:number,width:number,height:number,c=ink){return g.rect(x+width/2,y+height/2,width,height,c,g.ui);}
-function label(g:Play3DGame,s:string,x:number,y:number,size:number,c=paper,bold=false){
-  return g.text(s,{x,y,size,color:c,bold,retainLastText:true});
+/** A side of the page: what is put in its layer keeps to that side of the screen, laid out as on the design. */
+type Side={g:Play3DGame;layer:Sprite};
+function panel({g,layer}:Side,x:number,y:number,width:number,height:number,c=ink){return g.rect(x+width/2,y+height/2,width,height,c,layer);}
+function label({g,layer}:Side,s:string,x:number,y:number,size:number,c=paper,bold=false,options:PlayTextOptions={}){
+  return edged(g,s,x,y,size,{color:c,bold,layer,...options});
 }
-function button(g:Play3DGame,w:Wing,s:string,x:number,y:number,width:number,role:WingUiRole,tap:()=>void,height=60,size=role==='primary'?23:18){
-  return w.ui.button(s,{x,y,width,height:Math.max(64,height),role,size},()=>{g.sfx.play('silk-tap');tap();});
+function button({g,layer}:Side,w:Wing,s:string,x:number,y:number,width:number,role:WingUiRole,tap:()=>void,height=60,size=role==='primary'?23:18){
+  return w.ui.button(s,{x,y,width,height:Math.max(64,height),role,size,layer:forButtons(layer)},()=>{g.sfx.play('silk-tap');tap();});
 }
 export function courseBackdrop(g:Play3DGame,w:Wing,kind:'atlas'|'ledger',opacity=.72){
   const path=kind==='atlas'?picture(w,'back-atlas'):picture(w,'back-ledger');
-  const screen=w.scenes.scope.signal,wash=panel(g,0,0,960,540,0x10242c);
+  const screen=w.scenes.scope.signal,wash=panel({g,layer:g.ui},0,0,960,540,0x10242c);
+  cover(g,w,wash,true);
   // A driver can advance as soon as the scores appear. Decode first, then attach the cached image while the same
   // sheet is still shown; Wing places a picture whose screen has ended on no layer.
   if(path)void g.browser.loadTexture(path).then(async lease=>{
@@ -26,7 +30,7 @@ export function courseBackdrop(g:Play3DGame,w:Wing,kind:'atlas'|'ledger',opacity
       if(screen.aborted)return;
       const image=await g.image(path,{x:480,y:270,width:960,height:540,layer:g.ui});
       if(screen.aborted)return;
-      g.ui.setChildIndex(image,0);wash.alpha=opacity;
+      g.ui.setChildIndex(image,0);wash.alpha=opacity;cover(g,w,image);
     }finally{lease.release();}
   }).catch(()=>{});
 }
@@ -49,33 +53,34 @@ export function registerCups(wing:Wing) {
     async setup(g,w){
       const screen=w.scenes.scope.signal;
       held=padButtons(g);ready=false;playMood(g,'shed');courseBackdrop(g,w,'atlas');
+      const left={g,layer:corner(g,w,{x:'left'})},right={g,layer:corner(g,w,{x:'right'})};
       const data=session.data,groups=data.cups.map(c=>({title:c[w.language],tracks:data.tracks.filter(t=>t.cupId===c.id)}));
       const singles=data.tracks.filter(t=>!data.cups.some(c=>c.id===t.cupId));
       if(singles.length)groups.push({title:w.text('singleGroup'),tracks:singles});
       const tracks=groups.flatMap(group=>group.tracks);
       const current=w.progress.has('auto')?session.course.track:selectedTrack();
       index=Math.max(0,tracks.findIndex(t=>t.id===current.id));
-      label(g,w.text('cup.atlas'),36,24,35,paper,true);
-      const itinerary=label(g,'',37,72,19,muted);
-      panel(g,35,96,421,355,ink);
+      label(left,w.text('cup.atlas'),36,24,35,paper,true);
+      const itinerary=label(left,'',37,72,19,muted);
+      panel(left,35,96,421,355,ink);
       const courses=tracks.map(buildCourse);
       const profiles=courses.map(course=>course.points.map(p=>p.y));
       const profileScale=Math.max(1,...profiles.map(p=>Math.max(...p)-Math.min(...p)));
-      const profile=g.sprite(()=>{},g.ui);
+      const profile=g.sprite(()=>{},left.layer);
       const maps:Sprite[]=[];
       const pictures=tracks.map(async(t,i)=>{
         const url=picture(w,'map-'+t.art);
         if(!url)return;
-        const s=await g.image(url,{x:245.5,y:213,width:413,height:232,layer:g.ui}).catch(()=>undefined);
+        const s=await g.image(url,{x:245.5,y:213,width:413,height:232,layer:left.layer}).catch(()=>undefined);
         if(s){maps[i]=s;s.visible=i===index;s.name=t[w.language];}
       });
-      const overlay=g.sprite(()=>{},g.ui);
-      const legendBacking=panel(g,39,97,413,27,ink);
-      const legend=label(g,w.text('guide.mapKey'),48,99,18,paper,true);
-      const trackLabel=label(g,'',46,333,27,gold,true),trackSpec=label(g,'',47,369,17,muted);
-      const shortcut=label(g,'',47,397,18,paper);
-      const routeNotes=label(g,'',47,423,19,paper);
-      const best=label(g,'',483,32,18,gold);
+      const overlay=g.sprite(()=>{},left.layer);
+      const legendBacking=panel(left,39,97,413,27,ink);
+      const legend=label(left,w.text('guide.mapKey'),48,99,18,paper,true);
+      const trackLabel=label(left,'',46,333,27,gold,true),trackSpec=label(left,'',47,369,17,muted);
+      const shortcut=label(left,'',47,397,18,paper);
+      const routeNotes=label(left,'',47,423,19,paper);
+      const best=label(right,'',483,32,18,gold);
       const columns:{title:string;rows:number[]}[]=[];
       let firstIndex=0;
       for(const group of groups){
@@ -87,14 +92,14 @@ export function registerCups(wing:Wing) {
       }
       const cells=columns.map((column,c)=>{
         const x=482+c%2*229;
-        const heading=label(g,column.title,x,87,w.language==='zh'?26:20,gold,true);
+        const heading=label(right,column.title,x,87,w.language==='zh'?26:20,gold,true);
         const entries=column.rows.map((row,j)=>{
           const track=tracks[row],y=174+j*99;
           const cup=data.cups.find(c=>c.id===track.cupId);
           const round=cup?cup.tracks.indexOf(track.id)+1:j+1;
-          const caption=label(g,w.text('cup.stationLaps',{n:round,laps:track.laps}),x+7,y-57,18,muted);
-          const pick=button(g,w,track[w.language],x+100,y,197,'secondary',()=>selectIndex(row));
-          const mark=panel(g,x-7,y-19,5,38,gold);
+          const caption=label(right,w.text('cup.stationLaps',{n:round,laps:track.laps}),x+7,y-57,18,muted);
+          const pick=button(right,w,track[w.language],x+100,y,197,'secondary',()=>selectIndex(row));
+          const mark=panel(right,x-7,y-19,5,38,gold);
           return {caption,pick,mark,row};
         });
         return {heading,entries};
@@ -107,7 +112,7 @@ export function registerCups(wing:Wing) {
           selectIndex(next[Math.min(j,next.length-1)]);
         }else selectIndex(rows[(j+vertical+rows.length)%rows.length]);
       };
-      if(columns.length>2)button(g,w,w.text('nextPage'),859,38,148,'secondary',()=>{
+      if(columns.length>2)button(right,w,w.text('nextPage'),859,38,148,'secondary',()=>{
         const next=(Math.floor(currentColumn()/2)+1)%Math.ceil(columns.length/2);
         selectIndex(columns[next*2].rows[0]);
       });
@@ -133,9 +138,8 @@ export function registerCups(wing:Wing) {
         const [x,y]=xy(sampleCourse(course,layout.ramp));
         mapPen.lineStyle(2,0x523323).beginFill(0xffcd62).moveTo(x,y-9).lineTo(x+7,y-2).lineTo(x,y+7).lineTo(x-7,y-2).lineTo(x,y-9).endFill();
         mapPen.lineStyle(2,0xffdd81).moveTo(x,y+6).lineTo(x+3,y+10).lineTo(x,y+13);
-        g.ui.setChildIndex(overlay,g.ui.numChildren-1);
-        g.ui.setChildIndex(legendBacking,g.ui.numChildren-1);
-        g.ui.setChildIndex(legend,g.ui.numChildren-1);
+        // The pictures of the maps arrive later than what is drawn over them.
+        for(const over of [overlay,legendBacking,legend])left.layer.setChildIndex(over,left.layer.numChildren-1);
         maps.forEach((s,i)=>{s.visible=i===index;});cells.forEach(({heading,entries},col)=>{
           const visible=Math.floor(col/2)===Math.floor(currentColumn()/2);
           heading.visible=visible;
@@ -182,10 +186,10 @@ export function registerCups(wing:Wing) {
         (mode==='cup'?cupButton:singleButton).text=w.text('grid.retryVenue',{track:name});
         ready=true;
       };
-      button(g,w,w.text('grid.back'),99,489,145,'secondary',()=>void w.scenes.goto('title'));
-      button(g,w,w.text('guide.awards'),254,489,145,'secondary',()=>void w.scenes.goto('awards'));
-      const singleButton=button(g,w,'',465,489,242,'secondary',()=>launch('single'));
-      const cupButton=button(g,w,'',768,489,325,'primary',()=>launch('cup'),68,22);
+      button(left,w,w.text('grid.back'),99,489,145,'secondary',()=>void w.scenes.goto('title'));
+      button(left,w,w.text('guide.awards'),254,489,145,'secondary',()=>void w.scenes.goto('awards'));
+      const singleButton=button(right,w,'',465,489,242,'secondary',()=>launch('single'));
+      const cupButton=button(right,w,'',768,489,325,'primary',()=>launch('cup'),68,22);
       selectIndex(index);await Promise.all(pictures);
       // A screen left while its maps loaded takes no input: `ready` is the next one's.
       if(screen.aborted)return;
@@ -210,8 +214,9 @@ export function registerCups(wing:Wing) {
     label:wing.text('ribbon.title'),pause:false,icon:'🎗',
     async setup(g,w){
       held=padButtons(g);courseBackdrop(g,w,'ledger');playMood(g,'pier');
-      label(g,w.text('ribbon.title'),36,27,40,paper,true);
-      label(g,w.text('ribbon.rules'),37,84,19,muted);
+      const sides=(['left','right'] as const).map(x=>({g,layer:corner(g,w,{x})})),[left,right]=sides;
+      label(left,w.text('ribbon.title'),36,27,40,paper,true);
+      label(left,w.text('ribbon.rules'),37,84,19,muted);
       const status: (()=>void)[]=[];
       const choices:{id:string,column:number,row:number,mark:Sprite}[]=[];
       let selected=0;
@@ -227,8 +232,8 @@ export function registerCups(wing:Wing) {
       };
       navigateRibbon=(horizontal,vertical)=>focus(ribbonNeighbour(choices,selected,horizontal,vertical));
       const badges:Promise<unknown>[]=[];
-      const badge=(id:string,x:number,y:number,size:number)=>{
-        badges.push(g.image(picture(w,id),{x,y,width:size,height:size,layer:g.ui}).catch(()=>undefined));
+      const badge=({layer}:Side,id:string,x:number,y:number,size:number)=>{
+        badges.push(g.image(picture(w,id),{x,y,width:size,height:size,layer}).catch(()=>undefined));
       };
       const columns=session.data.cups.flatMap(cup=>{
         const rewards=session.data.cupRewards.filter(r=>r.cupId===cup.id);
@@ -241,27 +246,27 @@ export function registerCups(wing:Wing) {
         ribbonPage=(ribbonPage+step+pages)%pages;
         void w.scenes.goto('awards');
       };
-      if(pages>1)button(g,w,w.text('nextPage'),481,488,180,'secondary',()=>nextRibbonPage(1));
+      if(pages>1)button({g,layer:g.ui},w,w.text('nextPage'),481,488,180,'secondary',()=>nextRibbonPage(1));
       columns.slice(2*ribbonPage,2*ribbonPage+2).forEach(({cup,rewards},i)=>{
-        const x=38+i*452;
-        panel(g,x,133,430,297);
-        badge(cup.crest,x+30,166,42);
-        label(g,cup[w.language],x+59,148,24,gold,true);
+        const x=38+i*452,side=sides[i]!;
+        panel(side,x,133,430,297);
+        badge(side,cup.crest,x+30,166,42);
+        label(side,cup[w.language],x+59,148,24,gold,true);
         const completed=session.profile.results[cup.id];
         // Right-aligned to the panel's edge, clear of a cup name as long as "Wind Relay Cup".
-        if(completed)g.text(w.text('result.rank',{rank:completed.rank})+'  ·  '+w.text('cup.points',{n:completed.points}),
-          {x:x+412,y:152,size:17,color:muted,align:'right',retainLastText:true});
+        if(completed)label(side,w.text('result.rank',{rank:completed.rank})+'  ·  '+w.text('cup.points',{n:completed.points}),
+          x+412,152,17,muted,false,{align:'right'});
         rewards.forEach((r,j)=>{
           const y=206+j*74,owned=session.profile.ribbons.includes(r.id);
-          badge('swatch-'+r.art,x+27,y+23,43);
-          label(g,r[w.language],x+55,y,20,paper,true);
-          label(g,w.text(r.condition),x+55,y+27,17,muted);
-          const state=label(g,'',x+177,y+10,18,gold);
+          badge(side,'swatch-'+r.art,x+27,y+23,43);
+          label(side,r[w.language],x+55,y,20,paper,true);
+          label(side,w.text(r.condition),x+55,y+27,17,muted);
+          const state=label(side,'',x+177,y+10,18,gold);
           status.push(()=>{state.text=w.text(session.profile.equippedRibbon===r.id?'cup.wearing':owned?'cup.owned':'cup.locked');});
           if(owned){
-            const mark=panel(g,x+4,y-5,5,58,gold);
+            const mark=panel(side,x+4,y-5,5,58,gold);
             const index=choices.push({id:r.id,column:i,row:j,mark})-1;
-            button(g,w,w.text('cup.equip'),x+352,y+21,116,'secondary',()=>{
+            button(side,w,w.text('cup.equip'),x+352,y+21,116,'secondary',()=>{
               focus(index);equipFocused();
             },48);
           }
@@ -269,8 +274,8 @@ export function registerCups(wing:Wing) {
       });
       focus(Math.max(0,choices.findIndex(c=>c.id===session.profile.equippedRibbon)));
       status.forEach(fn=>fn());
-      button(g,w,w.text('grid.map'),140,488,200,'secondary',()=>void w.scenes.goto('courses'));
-      button(g,w,w.text('grid.back'),820,488,213,'primary',()=>void w.scenes.goto('title'),68);
+      button(left,w,w.text('grid.map'),140,488,200,'secondary',()=>void w.scenes.goto('courses'));
+      button(right,w,w.text('grid.back'),820,488,213,'primary',()=>void w.scenes.goto('title'),68);
       await Promise.all(badges);
     },
     update(_dt,g,w){
@@ -300,18 +305,19 @@ export function registerCups(wing:Wing) {
       }
       playMood(g,receipt.won?'pier':'reprise');g.sfx.play(receipt.won?'silk-win':'silk-lose');
       const rows=standings(run),player=rows[receipt.rank-1];
-      panel(g,0,0,960,540,0x112831);
+      cover(g,w,panel({g,layer:g.ui},0,0,960,540,0x112831),true);
+      const left={g,layer:corner(g,w,{x:'left'})},right={g,layer:corner(g,w,{x:'right'})};
       // An English cup name runs to about x 250 at this size; the place and points start after it.
       const english=w.language==='en';
-      label(g,cup[w.language],28,19,28,gold,true);
-      label(g,w.text('result.rank',{rank:receipt.rank}),english?272:212,20,29,paper,true);
-      label(g,w.text('cup.points',{n:receipt.points}),english?412:395,25,20,muted);
-      const image=(slot:string,x:number,y:number,width:number,height:number)=>{
+      label(left,cup[w.language],28,19,28,gold,true);
+      label(left,w.text('result.rank',{rank:receipt.rank}),english?272:212,20,29,paper,true);
+      label(left,w.text('cup.points',{n:receipt.points}),english?412:395,25,20,muted);
+      const image=({layer}:Side,slot:string,x:number,y:number,width:number,height:number)=>{
         const url=picture(w,slot);
-        return url?g.image(url,{x,y,width,height,layer:g.ui}).catch(()=>undefined):undefined;
+        return url?g.image(url,{x,y,width,height,layer}).catch(()=>undefined):undefined;
       };
       const painting=picture(w,'back-podium');
-      if(painting)await g.image(painting,{x:265,y:208,width:482,height:271,layer:g.ui}).catch(()=>undefined);
+      if(painting)await g.image(painting,{x:265,y:208,width:482,height:271,layer:left.layer}).catch(()=>undefined);
       if(screen.aborted)return;
       // Ceremonial Gold / Silver / Bronze laurel & rank plaque pedestals anchored directly onto the three podium steps!
       const podiumX=[281,196,366], podiumFloor=[256,274,278], podiumSize=[122,102,98];
@@ -335,60 +341,61 @@ export function registerCups(wing:Wing) {
           // Subtle golden halo ring behind top-3 half-body portrait
           pen.lineStyle(1.6,medal,i===0?.75:.48).drawCircle(cx,fy-sz*.48,sz*.43);
         });
-      },g.ui);
+      },left.layer);
       plaques.touchEnabled=false;
       const portraits=rows.slice(0,3).map(async (row,i)=>{
         const x=podiumX[i]!,floor=podiumFloor[i]!,size=podiumSize[i]!;
         const driver=session.data.drivers.find(d=>d.id===row.driverId)!;
-        const portrait=await image('portrait-'+driver.art,x,floor-size*.48,size,size);
+        const portrait=await image(left,'portrait-'+driver.art,x,floor-size*.48,size,size);
         if(portrait)portrait.name=driver[w.language];
-        g.text((i+1)+' · '+driver[w.language],{
-          x,y:floor+2,size:17,color:medalColors[i]!,bold:true,align:'center',retainLastText:true
-        });
+        const plate=label(left,(i+1)+' · '+driver[w.language],x,floor+2,17,medalColors[i]!,true,{align:'center'});
+        plate.scaleX=Math.min(1,(i===0?92:76)/Math.max(1,plate.width));
       });
-      label(g,w.text('cup.history'),28,358,18,gold,true);
+      label(left,w.text('cup.history'),28,358,18,gold,true);
       session.data.cups.forEach((c,i)=>{
         const past=session.profile.results[c.id];
-        if(past)label(g,c[w.language]+' · '+w.text('result.rank',{rank:past.rank}),28,385+i*26,17,muted);
+        if(past)label(left,c[w.language]+' · '+w.text('result.rank',{rank:past.rank}),28,385+i*26,17,muted);
       });
-      if(!receipt.awards.length)label(g,w.text(player.finishes?'cup.colorsKept':'cup.noRibbon'),269,357,17,muted);
+      if(!receipt.awards.length)label(left,w.text(player.finishes?'cup.colorsKept':'cup.noRibbon'),269,357,17,muted);
       else g.sfx.play('silk-award');
       receipt.awards.forEach((id,j)=>{
         const r=session.data.cupRewards.find(a=>a.id===id)!;
-        portraits.push((async()=>{await image('swatch-'+r.art,285,369+j*26,28,28);})());
-        label(g,r[w.language],311,357+j*26,17,paper);
+        portraits.push((async()=>{await image(left,'swatch-'+r.art,285,369+j*26,28,28);})());
+        label(left,r[w.language],311,357+j*26,17,paper);
       });
       const worn=session.data.cupRewards.find(r=>r.id===session.profile.equippedRibbon);
-      if(worn)label(g,w.text('cup.wornRibbon',{name:worn[w.language]}),28,438,17,gold);
-      panel(g,521,15,414,441,ink);
-      label(g,w.text('cup.scores'),538,28,25,gold,true);
+      if(worn)label(left,w.text('cup.wornRibbon',{name:worn[w.language]}),28,438,17,gold);
+      panel(right,521,15,414,441,ink);
+      label(right,w.text('cup.scores'),538,28,25,gold,true);
       rows.forEach((r,i)=>{
         const y=77+i*46,me=r.driverId===run.driverId;
-        if(me){panel(g,530,y-6,396,44,0x40564f);panel(g,530,y-6,3,44,gold);}
-        label(g,String(i+1).padStart(2,'0'),541,y,20,me?gold:muted);
+        // Alternate rows stand on a lighter band, so that a name and its points far to the right are read as one line.
+        if(me){panel(right,530,y-6,396,44,0x40564f);panel(right,530,y-6,3,44,gold);}
+        else if(i%2)panel(right,530,y-6,396,44,0x1e3942);
+        label(right,String(i+1).padStart(2,'0'),541,y,20,medalColors[i]??(me?gold:muted),i<3);
         const name=session.data.drivers.find(d=>d.id===r.driverId)![w.language];
         const tie=i?compareTie(rows[i-1],r):undefined;
         // A driver on the same points as the one above gets a note under the name: the rule that ordered the two, this
         // row's value and the value above. The name moves up a little so that both lines stay inside the row's band,
         // and the note keeps 17 units, readable on a phone, starting a little left of the name to end inside the band.
-        label(g,name,630,tie?y-3:y,21,paper,me);
-        label(g,w.text('cup.points',{n:r.points}),840,y,19,me?gold:paper);
+        label(right,name,630,tie?y-3:y,21,paper,me);
+        label(right,w.text('cup.points',{n:r.points}),912,y,19,me?gold:paper,me,{align:'right'});
         if(tie){
           const value=(n:number)=>tie.field==='totalMs'?raceClock(n):String(n);
-          label(g,w.text('cup.tieNote',{rule:w.text(tie.label),mine:value(tie.second),above:value(tie.first)}),
+          label(right,w.text('cup.tieNote',{rule:w.text(tie.label),mine:value(tie.second),above:value(tie.first)}),
             624,y+19,17,muted);
         }
         portraits.push((async()=>{
-          const face=await image('portrait-'+session.data.drivers.find(d=>d.id===r.driverId)!.art,596,y+13,40,40);
+          const face=await image(right,'portrait-'+session.data.drivers.find(d=>d.id===r.driverId)!.art,596,y+13,40,40);
           if(face)face.name=name;
         })());
       });
       const leave=(scene:string)=>{w.progress.erase('auto');void w.scenes.goto(scene);};
       podiumMenu=createMenuFocus(g,w);
       backFromPodium=()=>leave('title');
-      podiumMenu.button(w.text('guide.awards'),{x:151,y:489,width:211,height:68,role:'primary',size:23},()=>leave('awards'),true);
-      podiumMenu.button(w.text('grid.map'),{x:448,y:489,width:201,height:64,role:'secondary',size:18},()=>leave('courses'));
-      podiumMenu.button(w.text('grid.back'),{x:811,y:489,width:218,height:64,role:'secondary',size:18},backFromPodium);
+      podiumMenu.button(w.text('guide.awards'),{x:151,y:489,width:211,height:68,role:'primary',size:23,layer:forButtons(left.layer)},()=>leave('awards'),true);
+      podiumMenu.button(w.text('grid.map'),{x:448,y:489,width:201,height:64,role:'secondary',size:18,layer:forButtons(left.layer)},()=>leave('courses'));
+      podiumMenu.button(w.text('grid.back'),{x:811,y:489,width:218,height:64,role:'secondary',size:18,layer:forButtons(right.layer)},backFromPodium);
       await Promise.all(portraits);
     },
     update(){podiumMenu?.update(backFromPodium);}

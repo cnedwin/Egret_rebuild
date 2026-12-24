@@ -1,11 +1,13 @@
 import {raceShowcase} from './showcase.ts';
-import { type Play3DGame, type PlayThing3D, createTrail3D, createGpuParticles3D, createGeometry3D, createUnlitMaterial3D, createWater3D, type Material3D, Mesh3D, Raycaster3D } from '@egret/3d';
+import { type Object3D, type Play3DGame, type PlayThing3D, createTrail3D, createGpuParticles3D, createGeometry3D, createUnlitMaterial3D, createWater3D, type Material3D, Mesh3D, Raycaster3D } from '@egret/3d';
 import type { WingContext } from '@egret/wing/runtime';
 import {angleDelta, buildCourse, clamp, sampleCourse, type Course} from './course.ts';
 import { session } from './session.ts';
 import type {LakeLanding} from './race-features.ts';
 import {wetSurface,tyreFootprint,featuresFor,sampleBranch,sampleLake,sampleRoute} from './course-features.ts';
-import {openSail,releasedKite,reedClump,barrierModel,forkFlag,prizeTail} from './festival-models.ts';
+import {backlit,openSail,releasedKite,reedClump,barrierModel,forkFlag,paperCuts,prizeTail} from './festival-models.ts';
+import {scarves} from './drivers.ts';
+import {createStreamers,knotOf,placeOf,type Streamer} from './streamers.ts';
 import type {CarState} from './state.ts';
 import {carModel, ferryModel, steerWheelModel, rearWheelModel, plainModel, finModel, braceModel, personalLivery, wheelTally, foldedSail, driverModel, gateModel, firGate, lanternGate, dockModel, shedModel, firModel, willowModel} from './models.ts';
 import {createBanks} from './banks.ts';
@@ -18,6 +20,8 @@ import {obscures,framePair,chaseAimHeight,packClearance,rearPressure,blocksChase
 
 const DEG=180/Math.PI;
 type Wing=WingContext<Play3DGame>;
+/** The evening breeze over the bay, in metres a second. */
+const BREEZE:readonly [number,number,number]=[-3.6,.5,1.1];
 
 /** 开启全场景级联实时方向光阴影，使赛车、门架、树木、染坊与渡亭在霞光路面上投下柔和斜长投影。 */
 export function enableDuskShadows(game:Play3DGame):void {
@@ -54,12 +58,12 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       : wing.slot3d('part-plain',{width:1.92,height:.31,depth:.48,fallback:()=>plainModel.add(game)});
   const driver=wing.slot3d('driver-'+driverArt,{width:.82,height:1.03,depth:.66,fallback:()=>driverModel(driverArt).add(game)});
   const look=driver.node.getObjectByName('look');
-  const silk=driver.node.getObjectByName('kerchief');
-  if(silk && look) {
-    const [x,y,z]=silk.position;
-    silk.removeFromParent();
-    look.addChild(silk);
-    silk.setPosition(x-look.position[0],y-look.position[1],z-look.position[2]);
+  const scarf=knotOf(driver,'kerchief');
+  if(scarf && look) {
+    const [x,y,z]=scarf.position;
+    scarf.removeFromParent();
+    look.addChild(scarf);
+    scarf.setPosition(x-look.position[0],y-look.position[1],z-look.position[2]);
   }
   const livery=wing.slot3d('livery-'+driverArt,{width:1.86,height:.35,depth:.85,fallback:()=>personalLivery(driverArt).add(game)});
   const kite=wing.slot3d('kite-folded-'+driverArt,{width:1.56,height:1.16,depth:.98,fallback:()=>foldedSail(driverArt,marked).add(game)});
@@ -68,8 +72,27 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
   const ribbon=session.data.cupRewards.find(r=>r.id===session.profile.equippedRibbon && session.loadout.driverId===driverId);
   const tail=ribbon?wing.slot3d('ribbon-tail-'+ribbon.art,{width:.23,height:.11,depth:.78,fallback:()=>prizeTail(ribbon.id,parseInt(ribbon.color.slice(1),16)).add(game)}):undefined;
 
+  // The silk that streams from the kart: both tails of its kite, the ends of a scarf and a prize ribbon.
+  // `out` leads a band to its own side of the kart, so the rider stays in sight from behind.
+  const ties:{band:Streamer;out:number;knot:()=>Object3D|undefined}[]=[];
+  const cut=paperCuts[driverArt]??paperCuts.sui!;
+  for(const side of [-1,1]){
+    const name=side<0?'tail-left':'tail-right',folded=knotOf(kite,name),spreadOut=knotOf(open,name);
+    if(folded||spreadOut)ties.push({band:{length:inspection?1.75:2.3,width:inspection?.12:.15,colors:[cut.band,cut.band,cut.silk],hem:cut.silk},
+      out:side,knot:()=>open.visible?spreadOut:folded});
+  }
+  if(scarf)for(const [i,colors] of (scarves[driverArt]??[]).entries())
+    ties.push({band:{length:.7-.14*i,width:.058,colors},out:.35-.7*i,knot:()=>scarf});
+  const prize=tail&&knotOf(tail,'prize');
+  if(prize&&ribbon){
+    const color=parseInt(ribbon.color.slice(1),16);
+    ties.push({band:{length:1.5,width:.13,colors:[color],hem:0xffe6ad},out:0,knot:()=>prize});
+  }
+  const course={yaw:0,speed:0,unfolded:0};
+
   function pose(x:number,y:number,z:number,yaw:number,lean=0,pitch=0,spread=0,steerDeg=0,spins?:readonly number[],flutterPhase=0,speedMps=0){
     const sx=Math.sin(yaw),cz=Math.cos(yaw);
+    course.yaw=yaw;course.speed=Math.abs(speedMps);course.unfolded=spread;
     chassis.x=x;chassis.y=y;chassis.z=z;chassis.rotationY=yaw*DEG;chassis.rotationZ=lean;chassis.rotationX=pitch;
     function mount(thing:PlayThing3D,along:number,up:number,across=0){
       const tiltedUp=up*Math.cos(lean/DEG)+across*Math.sin(lean/DEG), side=across*Math.cos(lean/DEG)-up*Math.sin(lean/DEG);
@@ -100,15 +123,13 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
     // Seat driver so outstretched hands wrap directly onto steering wheel rim, leaning & looking into corner apex!
     mount(driver,-.18,ferry?.56:.58);
     const steerNorm=clamp(steerDeg/28,-1.2,1.2);
-    // The palms stay on the wheel. Turn the gaze independently, and let the
-    // scarf stream outwards under lateral acceleration instead of following yaw.
+    // The palms stay on the wheel. Turn the gaze independently.
     const still=game.reducedMotion;
     const running=still?0:Math.min(1,Math.abs(speedMps)/19);
     const beat=Math.sin(flutterPhase*11.2);
     driver.rotationZ+=steerNorm*(look?2.5:6.5);
     driver.rotationY+=steerDeg*(look?.11:.38);
     look?.setRotation(.085*running-.16*spread+.017*running*beat,steerNorm*.32,steerNorm*.093);
-    silk?.setRotation(.14+running*(.26+.145*beat),-.57*steerNorm,.16*running*Math.sin(flutterPhase*8.1));
 
     mount(livery,-1.28,ferry?.38:.41);
     const windTremor=game.reducedMotion?0:Math.sin(flutterPhase*(3.6+speedMps*.24))*(1.6+Math.min(4.2,speedMps*.13));
@@ -170,6 +191,7 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
       part.visible=false;
     }
   }
+  /** Whether a part of the kart now lets the view through: its silk then folds away. */
   function yieldSight(eye:ViewPoint,targets:ViewPoint[],ray:Raycaster3D,road=false){
     for(const target of targets){
       const dx=target.x-eye.x,dy=target.y-eye.y,dz=target.z-eye.z;
@@ -185,8 +207,9 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
         }
       }
     }
+    return original.size>0;
   }
-  return {showSolid,clearRear,yieldSight,chassis,driver,livery,kite,part,open,tail,pose,
+  return {showSolid,clearRear,yieldSight,chassis,driver,livery,kite,part,open,tail,pose,ties,course,
     rearTargets(){
       if(!tally)return [];
       const yaw=tally.rotationY/DEG;
@@ -194,6 +217,32 @@ export function createKart(game:Play3DGame,wing:Wing,driverId:string,vehicleId=s
     },
     dispose(){showSolid();for(const mat of translucent.values())mat.dispose();for(const node of components)game.remove(node);}
   };
+}
+
+/** The silk of these karts, moved together after their poses. A kart that gives way to the camera folds its silk away. */
+export function hangKartSilk(game:Play3DGame,karts:readonly ReturnType<typeof createKart>[],breeze=BREEZE){
+  const ties=karts.flatMap((kart,index)=>kart.ties.map(tie=>({kart,index,...tie})));
+  const silk=createStreamers(game,ties.map(tie=>tie.band),{name:'kart-silk'});
+  return {
+    update(dt:number,shown:(index:number)=>boolean=()=>true){
+      ties.forEach(({kart:{course:{yaw,speed,unfolded},chassis},index,out,knot},n)=>{
+        // The air behind a kart opens to both sides and carries the bands up from the tail bar.
+        const wake=out*(1.3+speed*.52),to=knot();
+        // A creator's own kite may have no knots: nothing streams from it.
+        if(!to){silk.hide(n);return;}
+        silk.hold(n,placeOf(to),[breeze[0]+Math.cos(yaw)*wake,breeze[1]+speed*.16,breeze[2]-Math.sin(yaw)*wake],
+          {shown:shown(index),to,floor:unfolded>.01?-Infinity:chassis.y,stretch:1+.4*unfolded});
+      });
+      silk.update(dt,game.reducedMotion);
+    },
+    hide(index:number){ties.forEach((tie,n)=>{if(tie.index===index)silk.hide(n);});},
+    settle:silk.settle,dispose:silk.dispose
+  };
+}
+/** The long tail of a kite in the sky, with paper bows in the colours of its silk. */
+function kiteTail(art:string):Streamer {
+  const {silk}=paperCuts[art]??paperCuts.sui!,[warm,dyed]=backlit[art]??backlit.sui!;
+  return {length:4.1,width:.2,colors:[silk,0xfff1cc,silk,warm],bows:4,bowColor:dyed,weight:1.1};
 }
 
 /**
@@ -250,14 +299,17 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
   // The folded sail clears the driver even at the two ends of the camera orbit.
   const loadout=session.loadout;
   const heroKart=createKart(game,wing,loadout.driverId,loadout.vehicleId,loadout.partId,true,true);
+  const heroSilk=hangKartSilk(game,[heroKart],[-4.8,1.7,.1]);
 
   // Soaring backlit swallow kites high over the dusk river bay
-  const skyKites=['sui','yan','lin','ge','cen'].map((art,i)=>{
+  const flying=['sui','yan','lin','ge','cen'];
+  const tails=createStreamers(game,flying.map(kiteTail),{name:'sky-tails',glow:true});
+  const skyKites=flying.map((art,i)=>{
     const k=wing.slot3d('festival-sail-'+art,{width:3.5,height:3.3,depth:.22,fallback:()=>releasedKite(art).add(game)});
     const bx=-5+i*7.9, by=5.5+(i%3)*1.56, bz=24+(i%2)*8;
     k.x=bx;k.y=by;k.z=bz;k.scale=.76+(i%3)*.12;
     props.push(k);
-    return {kite:k,bx,by,bz,phase:i*1.4};
+    return {kite:k,knot:knotOf(k,'tail'),bx,by,bz,phase:i*1.4};
   });
 
   let age=0, frame=0;
@@ -279,6 +331,11 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
     } else {
       skyKites.forEach(({kite})=>kite.node.lookAt(1.2,1.6,-4.5));
     }
+    heroSilk.update(dt);
+    skyKites.forEach(({kite,knot},i)=>{
+      if(knot)tails.hold(i,placeOf(knot),[-2.9-.8*Math.sin(age*.7+i),0,.3],{size:kite.scale});
+    });
+    tails.update(dt,calm);
 
     // Gentle cinematic orbit framing the hero kart on right-center & glowing river bay + mountains behind!
     const orbit=calm?0:Math.sin(age*.28)*.08 + game.keys.axis().x*.05;
@@ -299,6 +356,7 @@ export function createTitleShowcase(game:Play3DGame,wing:Wing){
   return {
     step,
     dispose(){
+      heroSilk.dispose();tails.dispose();
       heroKart.dispose();
       for(const p of props)game.remove(p);
       for(const m of [sky.mesh,quay.mesh,water])m.removeFromParent();
@@ -395,7 +453,14 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       if(path===sampleLake)lakeFlags.push({flag,y:p.y});
     }
   }
-  const festival:{kite:PlayThing3D;x:number;y:number;z:number;delay:number;rise:number;bank:number}[]=[];
+  const festival:{kite:PlayThing3D;knot:Object3D|undefined;x:number;y:number;z:number;delay:number;rise:number;bank:number}[]=[];
+  // Which kite flies in each place of the finish. Their tails are woven here, before the race, not at the finish line.
+  const flown=Array.from({length:36},(_,i)=>{
+    const id=cars[(i*3+Math.floor(i/8))%cars.length]!.driverId;
+    return session.data.drivers.find(driver=>driver.id===id)?.art??session.data.drivers[0].art;
+  });
+  const festivalTails=createStreamers(game,flown.map(kiteTail),{name:'festival-tails',glow:true});
+  festivalTails.mesh.visible=false;
   const finishEye=sampleCourse(course,-7,-10),finishAim=sampleCourse(course,15,0);
   const riseRate=wing.tune('festivalLift',session.tuning.festivalLift);
   let celebration=0, lakeFraming=0, worldClock=0;
@@ -417,6 +482,9 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     return {mist,dust};
   });
   const team=cars.map((c,i)=>createKart(game,wing,c.driverId,c.vehicleId,c.partId,false,i===0));
+  const teamSilk=hangKartSilk(game,team);
+  /** Karts whose silk is folded away, since they stand between the camera and the player. */
+  const yielding=team.map(()=>false);
   const sightRay=new Raycaster3D();
   wing.tag(team[0]!.chassis,{id:'player-kart',label:session.data.vehicles.find(row=>row.id===cars[0].vehicleId)?.[wing.language],role:'player',tunableKeys:['chaseFov','cameraDistance']});
   const positions:number[]=[];
@@ -555,6 +623,8 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
       const shade=shadows[i]!;shade.visible=!(f.gliding&&f.lake);shade.setPosition(-c.x,groundHere.y+.055,c.z);shade.setRotation(-slope/DEG,-c.yaw,0);
       kick[i]=Math.max(0,kick[i]!-dt*2.4);
     });
+    if(fresh)teamSilk.settle();
+    teamSilk.update(safeDt,i=>!hiddenRivals[i]&&!yielding[i]);
 
     const c=now[0]!,speed=clamp(Math.abs(c.speedMps)/c.top,0,1.15);
     const full=show.speedLines, flying=!!c.feature?.gliding;
@@ -633,6 +703,14 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         kite.node.rotateOnAxis([0,1,0],.055*Math.sin(age*.93+i));
         kite.node.rotateOnAxis([0,0,1],(bank+(1-lift)*9+3*Math.sin(i+age))/DEG);
       });
+      // The tails lag behind the kites as they climb, then swing over the finish bank with the breeze.
+      const span=Math.hypot(finishAim.x-finishEye.x,finishAim.z-finishEye.z)||1;
+      const acrossX=(finishAim.z-finishEye.z)/span,acrossZ=(finishAim.x-finishEye.x)/span;
+      festival.forEach(({kite,knot},i)=>{
+        const gust=2.7+.8*Math.sin(celebration*.8+i*.4);
+        if(knot)festivalTails.hold(i,placeOf(knot),[acrossX*gust,0,acrossZ*gust],{shown:kite.visible,size:kite.scale});
+      });
+      festivalTails.update(realDt,game.reducedMotion);
     }
 
     const a=fresh?1:1-Math.exp(-Math.max(0,dt)*8.5);
@@ -787,7 +865,8 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
     sight.visible=egret.visible=false;
     landscape.update(Math.max(0,dt),lakeFraming);
     sight.visible=showSight;egret.visible=showPrint;
-    if(!festival.length){
+    if(festival.length)yielding.fill(false);
+    else{
       const actor=team[0]!,wingTip=actor.open.visible?actor.open:actor.kite;
       const protectedPoints=[pilot,...actor.rearTargets(),
         {x:actor.livery.x,y:actor.livery.y+.19,z:actor.livery.z},
@@ -814,6 +893,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
           blocksChase(rearWeights[i-1]!,hiddenRivals[i]!) && followsKart(c,other);
         if(hiddenRivals[i]){
           team[i]!.clearRear();
+          teamSilk.hide(i);
           shadows[i]!.visible=false;
           const wheel=wheelEffects[i]!;
           wheel.dust.visible=false;
@@ -821,9 +901,11 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
           continue;
         }
         const nearRays=protectedPoints.filter(point=>obscures(game.camera,point,envelope,.1));
-        if(nearRays.length)team[i]!.yieldSight(game.camera,nearRays,sightRay);
+        let clear=nearRays.length>0&&team[i]!.yieldSight(game.camera,nearRays,sightRay);
         const roadRays=lanePoints.filter(point=>obscures(game.camera,point,envelope,.1));
-        if(roadRays.length)team[i]!.yieldSight(game.camera,roadRays,sightRay,true);
+        if(roadRays.length&&team[i]!.yieldSight(game.camera,roadRays,sightRay,true))clear=true;
+        if(clear)teamSilk.hide(i);
+        yielding[i]=clear;
       }
     }
     fresh=false;
@@ -848,7 +930,7 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         const x=-finishEye.x+(fx-fz*across)*depth;
         const z=finishEye.z+(fz+fx*across)*depth;
         const y=finishEye.y+4+(skyline+altitude)*depth;
-        const id=session.data.drivers.find(driver=>driver.id===cars[(i*3+row)%cars.length]!.driverId)?.art??session.data.drivers[0].art;
+        const id=flown[i]!;
         const k=wing.slot3d('festival-sail-'+id,{width:3.5,height:3.3,depth:.22,fallback:()=>releasedKite(id).add(game)});
         const delay=game.reducedMotion?0:crest?.24+(i-32)*.13:.17*row+.070*((column*3+row)%4)+(side>0?.085:0);
         const rise=depth*(.14+.025*((i*3)%5));
@@ -856,10 +938,11 @@ export function createRaceWorld(game:Play3DGame,wing:Wing,course:Course,cars:Car
         k.x=x;k.z=z;k.y=y-rise;k.visible=delay===0;
         k.scale=depth*(crest?.028:.027+.002*row+.003*Math.sin(i*1.8));
         k.node.lookAt(-finishEye.x,finishEye.y+4,finishEye.z);
-        festival.push({kite:k,x,y,z,delay,rise,bank});
+        festival.push({kite:k,knot:knotOf(k,'tail'),x,y,z,delay,rise,bank});
       }
+      festivalTails.mesh.visible=true;
     },
-    dispose(){banks.dispose();for(const {kite} of festival)game.remove(kite);for(const n of [...exhaust.map(e=>e.trail),...wheelEffects.flatMap(e=>[...e.mist,e.dust])]){n.removeFromParent();n.dispose();}for(const k of team)k.dispose();for(const p of props)game.remove(p);
+    dispose(){banks.dispose();teamSilk.dispose();festivalTails.dispose();for(const {kite} of festival)game.remove(kite);for(const n of [...exhaust.map(e=>e.trail),...wheelEffects.flatMap(e=>[...e.mist,e.dust])]){n.removeFromParent();n.dispose();}for(const k of team)k.dispose();for(const p of props)game.remove(p);
       for(const s of shadows)s.removeFromParent();sight.removeFromParent();sightGeo.dispose();sightInk.dispose();sightBorder.dispose();shadowGeometry.dispose();shadowMaterial.dispose();landscape.dispose();}
   };
 }
