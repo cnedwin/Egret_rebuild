@@ -205,7 +205,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 在布局里改的内容记在 `layout.json` 里，不动代码，每一种导出都会用上。它按界面和部件的名字对应，所以这些名字不要改。一段文字里有几种样式的，要在代码里改。
 
-在 **发布与测试** 里导出游戏：网页、单个 HTML 文件或微信小游戏。
+在 **发布与测试** 里导出游戏：网页、单个 HTML 文件或微信小游戏。原作有微信好友排行的，新工程里会有 `src/kit/shared-canvas.ts` 来显示它。画排行的 `openDataContext` 目录 Wing 导出时不带，怎样加进导出的工程，参考文档里有说明。
 
 ## 限制
 

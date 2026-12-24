@@ -122,6 +122,7 @@ await wingPlay({
   ...STAGE,
   pixelRatio: engineIsReady ? 'screen' : 1,
   pauseButton: false,
+  // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
     if (!engineIsReady) {
       game.text('Egret 7.5.0 …', { x: STAGE.width / 2, y: STAGE.height / 2, align: 'center', size: 32 });
@@ -451,7 +452,18 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `egret.getOption('seed')` | `new URLSearchParams(location.search).get('seed')` |
 | `egret.lifecycle.onPause`、`DEACTIVATE` | `whenAway(wing.scenes.scope, done, draw, { blur: true })`。不带 `blur` 时，别的窗口挡在前面不算离开 |
 | `window.platform`、`wx.*`、各种 SDK 的脚本 | 原来放它们的模块，调用不变：`src/Platform.ts`、`src/sdk/`。一律写 `window.platform`，`window.innerWidth`、`window.devicePixelRatio` 也一样：小游戏里不写 `window` 就找不到 |
+| `platform.openDataContext.createDisplayObject(null, w, h)`、`postMessage(data)` | 先 `showSharedCanvas(game, { in: box, free: [btnClose] })`，它在 `src/kit/shared-canvas.ts` 里；再 `wx.getOpenDataContext().postMessage(data)`。表后有说明 |
 | `ExternalInterface` | 也放进 `src/Platform.ts`；外面的 App 要提供什么，写进 `design.md` |
+
+**微信好友排行**由另一段程序画在共享画布上，它叫开放数据域。游戏只能把这张画布放到屏幕上，不能读取，所以引擎的贴图装不了它。源码用到它时，`rewrite` 会放入 `src/kit/shared-canvas.ts`，并在 `src/main.ts` 里写好 `onFrameTiming: drawSharedCanvas`。少了这一行，什么都画不出来。
+
+- 先调用 `showSharedCanvas`，再发消息。它会把共享画布设成和游戏画布一样大，白鹭 5 也是这样做的，而重设大小会清空画布。
+- 游戏画在同一位置的内容都会被盖住，只有 `free` 里的部件露出来，圆角的写 `{ part: btnClose, radius: 40 }`。要在上面打开窗口或弹出提示，先把排行所在的部件藏起来。
+- 排行里自己画了按钮的，按画布铺满窗口来找触点。请把这样的排行放在和屏幕一样大的部件上。
+- `sharedCanvasMode` 保持默认。选了 `screenCanvas`，画布由微信自己显示，游戏画不了。
+- 浏览器里没有这张画布：控制台提示一次，游戏照常运行。想在浏览器里看它的位置，把别的画布传给 `canvas`。
+
+画排行的程序不用改，但 **Wing 导出时不带它**。导出以后，把老工程的 `openDataContext` 目录放到 `game.js` 旁边，在 `game.json` 里加上 `"openDataContext": "openDataContext"`。预览和上传请用微信开发者工具：由 Wing 发起的预览和上传会重新打包，里面没有这个目录。下次导出到同一位置之前，先移走改过的 `game.json`，因为 Wing 不会覆盖它，导出后再给新的补上这一行。目录会留着。
 
 ### 界面
 
