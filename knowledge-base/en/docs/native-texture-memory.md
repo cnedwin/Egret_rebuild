@@ -57,3 +57,5 @@ Use a game that shows more pictures of 2048 by 2048 pixels than fit into the bud
 3. Put the app in the background for a minute and bring it back. The same picture must return, and the game must go on.
 4. Repeat step 3 ten times and compare the memory of the app with the first time: `adb shell dumpsys meminfo <package>` on Android, the memory gauge of Xcode on iOS and the profiler of DevEco Studio on HarmonyOS.
 5. Record the model, its memory, the system version and the largest value.
+
+On 2026-12-25 games with 16 pictures of 2048 by 2048 and with six of 4096 by 4096 ran for three minutes each. On a Galaxy Z Fold7 they moved between 467 and 588 MiB and between 437 and 700 MiB without a steady rise; after ten returns from the background the picture was right and the graphics memory the same. On an iPhone 15 Pro Max they settled at about 423 and 565 MiB. For the iPhone the background and the memory warning were checked in the simulator only. The records are `verification/devices/native-custom-shaders-pictures-fold7-20261225.json` and `verification/devices/native-custom-shaders-pictures-iphone-20261225.json`.

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-24",
+  "sourceBaseline": "4428c36e3177d609abd6013e46b5c3351fd6479c",
+  "device": {
+    "gpu": "Maleoon 910",
+    "os": "HarmonyOS 7.0",
+    "browser": "Huawei Browser 6.11.2.300, ArkWeb 7.0.0.111 (Chrome 144)",
+    "parallelShaderCompile": false,
+    "webgpuAdapter": null
+  },
+  "warmFrames": {
+    "scope": "A trial build that asks for errors once after the fence of a warm frame, on the source baseline. The change of this record follows its rule; the merged change was not run on the phone.",
+    "method": "640 x 960, everything moving, one second to settle and four seconds counted. Order old, new, new, old.",
+    "rows": [
+      {
+        "scene": "400 sprites of 12 pictures, 51 draws",
+        "framesASecond": {
+          "old": [
+            30.4,
+            33.0
+          ],
+          "new": [
+            52.5,
+            53.9
+          ]
+        },
+        "submissionMedianMs": {
+          "old": [
+            24.3,
+            22.6
+          ],
+          "new": [
+            9.2,
+            8.3
+          ]
+        },
+        "errorQueriesAFrame": {
+          "old": 6,
+          "new": 1
+        }
+      },
+      {
+        "scene": "60 sprites and four blurred groups",
+        "framesASecond": {
+          "old": [
+            36.5,
+            37.9
+          ],
+          "new": [
+            58.2,
+            57.8
+          ]
+        },
+        "submissionMedianMs": {
+          "old": [
+            19.0,
+            18.8
+          ],
+          "new": [
+            6.1,
+            6.1
+          ]
+        }
+      }
+    ]
+  },
+  "customShaders": {
+    "scope": "examples/custom-shaders with 55 programs, before and after several programs go to the driver at once (commit c3cb29935).",
+    "readyMs": {
+      "old": [
+        13267,
+        13117,
+        13558
+      ],
+      "new": [
+        4840,
+        4760,
+        5104
+      ]
+    },
+    "oneProgramMs": {
+      "median": [
+        100,
+        104
+      ],
+      "most": [
+        173,
+        178
+      ]
+    },
+    "fourProgramsTogetherMs": [
+      182,
+      218
+    ],
+    "cases": "45 of 45"
+  },
+  "notChecked": [
+    "The merged change on the phone",
+    "WebGPU, which this browser has no adapter for"
+  ]
+}

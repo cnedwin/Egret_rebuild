@@ -73,7 +73,7 @@ Sometimes the project's own renderer still puts a frame on the screen. It shows 
 | `loading` | Egret 7 is loading, usually for the first few frames. In Safari also for a moment after the canvas got another size |
 | `unsupported` | The browser has neither WebGL 2 nor WebGPU, or Egret 7 does not start on this device |
 | `canvas-size` | The canvas has more than 16,777,216 pixels. This happens on a phone when the page has no `viewport` tag |
-| `pictures` | The pictures of one frame take more than 64 MiB |
+| `pictures` | The pictures of one frame take more than 1 GiB, or more than 64 MiB with an Egret 7 before 7.5.0 |
 | `failed` | Egret 7 could not draw a frame, for example because the graphics device was taken away. It tries again after a second, and waits longer each time it fails again |
 | `slow` | For a while, Egret 7 took more than 60% of the time a frame has: 10 ms at 60 frames a second, 20 ms at 30. The usual cause on a phone is a filter or a mask over much of the screen with something moving in it. Egret 7 goes on once the stage is quiet |
 

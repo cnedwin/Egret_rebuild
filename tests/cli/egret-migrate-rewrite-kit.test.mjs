@@ -26,7 +26,7 @@ put('package.json', '{ "type": "module" }');
 put('node_modules/@egret/2d/package.json', '{ "name": "@egret/2d", "type": "module", "exports": "./index.mjs" }');
 put(
   'node_modules/@egret/2d/index.mjs',
-  ['@egret/engine', '@egret/engine/bitmapfont']
+  ['@egret/engine', '@egret/engine/bitmapfont', '@egret/engine/shader2d']
     .map(entry => `export * from ${JSON.stringify(import.meta.resolve(entry))};\n`)
     .join('')
 );
@@ -51,8 +51,11 @@ for (const name of ['motion.ts', 'picture.ts'])
     name,
     `import { performance, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
-put('effects.ts', fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit/effects.ts'), 'utf8'));
-const { haloed } = await import(pathToFileURL(path.join(project, 'effects.ts')).href);
+for (const name of ['effects.ts', 'shading.ts'])
+  put(name, fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8'));
+const { haloed, setEffect, prepareEffects, GRAY, tinted, filled } = await import(
+  pathToFileURL(path.join(project, 'effects.ts')).href
+);
 const { move, stopMoves, repeat, clip, holdTime } = await import(pathToFileURL(path.join(project, 'motion.ts')).href),
   { uncaught, page } = await import(pathToFileURL(path.join(project, 'page-clock.mjs')).href);
 
@@ -505,4 +508,140 @@ test('RK10 the light around a picture is painted in steps, and is what it was po
   await haloed(game, pictureOf('disc', 300, 300), { color: 0xff9a3c, blur: 24 });
   done = true;
   assert.ok(turns > 1, `${turns}`);
+});
+
+/** The same with a Host that compiles shaders when it is told to, or that has none. */
+async function shaded(run, { hasShaders = true } = {}) {
+  await play(async ({ game, frame, art }) => {
+    const waiting = [],
+      prepareShaders2D = shaders =>
+        new Promise(resolve =>
+          waiting.push(() => {
+            for (const shader of shaders) shader.compiled?.(adapter);
+            resolve();
+          })
+        ),
+      adapter = hasShaders ? { prepareShaders2D } : {};
+    game.browser = { host: adapter };
+    const picture = given => Object.assign(new egret.Bitmap(art), given),
+      group = (...inside) => {
+        const node = new egret.Sprite();
+        inside.forEach(one => node.addChild(one));
+        return node;
+      };
+    /** Lets the Host compile, and waits until the kit has heard of it. */
+    const compile = async () => {
+      const ready = prepareEffects(game);
+      for (let i = 0; i < 200 && hasShaders && !waiting.length; i++) await new Promise(go => setTimeout(go, 5));
+      waiting.splice(0).forEach(go => go());
+      await ready;
+    };
+    await run({ game, frame, picture, group, compile, show: node => game.ui.addChild(node) });
+  });
+}
+const wayOf = node =>
+  [
+    node.material && 'material',
+    node.filters && `filters ${node.filters.length}`,
+    node.renderEffect && Object.keys(node.renderEffect).filter(key => node.renderEffect[key])
+  ]
+    .filter(Boolean)
+    .flat()
+    .join(' ');
+
+test('RK11 a matrix alone is a shader as soon as there is one, and the effect of the engine until then', async () => {
+  await shaded(async ({ picture, show, compile }) => {
+    const icon = show(picture()),
+      other = show(picture());
+    setEffect(icon, { matrix: GRAY });
+    assert.equal(wayOf(icon), 'colorMatrix');
+    assert.deepEqual([...icon.renderEffect.colorMatrix], [...GRAY]);
+    await compile();
+    assert.equal(wayOf(icon), 'material');
+    setEffect(other, { matrix: tinted(0x80ff40) });
+    assert.equal(other.material, icon.material, 'one material, so that they are drawn at once');
+    setEffect(other, { matrix: filled(0xff0000), alpha: 0.5 });
+    assert.equal(wayOf(other), 'colorMatrix', 'what fades as a whole is one picture');
+    for (const node of [icon, other]) setEffect(node);
+    assert.deepEqual([icon, other].map(wayOf), ['', '']);
+  });
+  await shaded(
+    async ({ picture, show, compile }) => {
+      const icon = show(picture());
+      await compile();
+      setEffect(icon, { matrix: GRAY });
+      setEffect(icon, { blur: 12, blurY: 0 });
+      assert.equal(wayOf(icon), 'blurRadius');
+    },
+    { hasShaders: false }
+  );
+});
+
+test('RK12 what a shader would show otherwise than one picture keeps the effect of the engine', async () => {
+  await shaded(async ({ frame, picture, group, show, compile }) => {
+    await compile();
+    const bright = [1.4, 0, 0, 0, 30, 0, 1.4, 0, 0, 30, 0, 0, 1.4, 0, 30, 0, 0, 0, 1, 0],
+      way = (node, matrix = GRAY) => {
+        show(node);
+        setEffect(node, { matrix });
+        return wayOf(node);
+      };
+    assert.equal(way(group(picture(), group(picture({ alpha: 0.5 })))), 'material');
+    assert.equal(way(picture(), bright), 'material');
+    assert.equal(way(group(picture()), bright), 'colorMatrix', 'colours cut off before they are mixed');
+    assert.equal(
+      way(
+        picture(),
+        GRAY.map((v, i) => (i === 19 ? 60 : v))
+      ),
+      'colorMatrix',
+      'an alpha from nothing'
+    );
+    assert.equal(way(picture({ blendMode: 'add' })), 'colorMatrix');
+    assert.equal(way(group(picture({ blendMode: 'erase' }))), 'colorMatrix');
+    const masked = picture();
+    masked.renderEffect = { shapeMask: show(new egret.Sprite()) };
+    assert.equal(way(masked), 'shapeMask colorMatrix');
+    setEffect(masked);
+    assert.equal(wayOf(masked), 'shapeMask');
+
+    // What comes into it later counts from the next frame on.
+    const late = group(picture()),
+      inside = picture({ blendMode: 'add' });
+    assert.equal(way(late), 'material');
+    late.addChild(inside);
+    frame();
+    assert.equal(wayOf(late), 'colorMatrix');
+    inside.blendMode = 'normal';
+    frame();
+    assert.equal(wayOf(late), 'material');
+    // One inside another is coloured twice, whichever came first.
+    setEffect(inside, { matrix: tinted(0xff0000) });
+    assert.deepEqual([late, inside].map(wayOf), ['colorMatrix', 'material']);
+  });
+});
+
+test('RK13 a blur that differs to the sides, or reaches far, is made of two filters in the units of the node', async () => {
+  await shaded(async ({ frame, picture, show, compile }) => {
+    const node = show(picture({ scaleX: 2 }));
+    setEffect(node, { blur: 10, blurY: 0 });
+    assert.equal(wayOf(node), 'blurRadius');
+    assert.equal(node.renderEffect.blurRadius, 5);
+    await compile();
+    assert.equal(wayOf(node), 'filters 2');
+    const told = () => node.filters.map(({ padding, uniforms }) => [padding, ...uniforms.way]);
+    assert.deepEqual(told(), [
+      [5, 5, 0],
+      [0, 0, 0]
+    ]);
+    node.scaleX = 1;
+    frame();
+    assert.equal(told()[0][0], 10);
+    setEffect(node, { blur: 4 });
+    assert.equal(wayOf(node), 'blurRadius');
+    setEffect(node, { blur: 20, matrix: GRAY });
+    assert.equal(wayOf(node), 'filters 2 colorMatrix');
+    setEffect(node);
+    assert.equal(wayOf(node), '');
+  });
 });
