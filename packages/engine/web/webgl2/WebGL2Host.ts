@@ -10,6 +10,7 @@ import {
   EFFECT_UNIFORM_BYTES
 } from '../shared/sharedEffectShaders.js';
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
+import { EffectTargetSizes2D } from '../../rendering/sharedEffects2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
 import type {
@@ -19,7 +20,11 @@ import type {
   ImageData2D,
   SharedRenderFrame2D
 } from '@egret/contracts';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import type {
   SharedFrameUpload,
   SharedFrameUploadOptions,
@@ -93,7 +98,11 @@ import {
   packSharedWebGL2RegionTable
 } from './sharedWebGL2Arena.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
-import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
+import type { MemoryCall } from '../shared/memoryPressure.js';
+import { PagePreparation2D, PreparationTurns, arePageImages } from '../shared/pagePreparation2D.js';
+import type { PagePreparationPort2D, PreparationHost, SharedImagePreparation } from '../shared/pagePreparation2D.js';
+import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { createRetentionLedger } from '../shared/sharedRetentionLedger.js';
 import {
@@ -459,6 +468,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
   private readonly residency: SharedPageResidency2D<Page>;
+  private readonly memory: MemoryWatch;
+  /** Uploads pictures between frames, before one draws them. */
+  private readonly preparation: PagePreparation2D<Page>;
+  private readonly turns: PreparationTurns<Page>;
+  private largeFrameWait = 0;
+  /** What the system asked for while a frame was being made, answered when it is. */
+  private memoryCall: MemoryCall | undefined;
   /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
   private blankPage: Page | undefined;
   /** The compressed page formats of the current generation, asked of its context as it started. */
@@ -499,7 +515,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.surface = admitted.surface;
       this.options = admitted.configuration;
       this.sharedBlendSpace = admitted.configuration.blendSpace;
-      this.residency = new SharedPageResidency2D({ readyBytes: this.options.maxReadyPageBytes });
+      this.residency = new SharedPageResidency2D({
+        readyBytes: this.options.maxReadyPageBytes,
+        budgetBytes: sharedPageBudget2D(readDeviceMemory())
+      });
+      this.memory = new MemoryWatch(this.surface, call => this.answerMemory(call));
+      this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), clock);
+      this.turns = new PreparationTurns(this.preparation, this.preparationHost(), clock);
+      this.retention.targets = new EffectTargetSizes2D();
       this.callback = admitted.callback;
       this.frameTiming = admitted.measureSharedFrames ? createFrameTiming() : undefined;
     } catch (cause) {
@@ -703,6 +726,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       return result.promise;
     }
     this.state = 'starting';
+    this.memory.open();
     this.ready = deferred<void>();
     this.starting = this.ready.promise;
     // Store the public barrier before any externally controlled canvas method.
@@ -743,6 +767,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.state = 'stopped';
     this.vertexUpload.clear();
     const failure = glFailure('WEBGL2_STOPPED');
+    this.turns.stop();
     this.ready?.reject(failure);
     this.cancelRestore();
     this.rejectUnbound(failure);
@@ -825,6 +850,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.pool.invalidate();
     this.residency.noteLoss();
     this.residency.clear();
+    this.preparation.restart();
     this.blankPage = undefined;
     this.vertexUpload.clear();
     this.sampleResourceImages();
@@ -1048,6 +1074,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.generationGate(token);
       this.pageFormats = pageFormats;
       this.state = 'active';
+      this.turns.schedule();
       this.generationFailure = null;
       const ended = clock();
       this.startupTiming = Object.freeze({
@@ -1331,7 +1358,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
                   region: { x: 0, y: 0, width: image.width, height: image.height },
                   byteLength:
                     levels === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, levels),
-                  levels
+                  levels,
+                  encoding: page.encoding ?? ('page' as const)
                 };
               }),
               commandViews: [],
@@ -1347,7 +1375,12 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             const sampled = packed.map(draw =>
               'barrier' in draw || !draw.vertexCount ? undefined : draw.prepared.pageIndex
             );
-            const pagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled));
+            const needs = sharedPageNeeds2D(storage, sampled);
+            if (!staging && !layerWrite && !ticket && this.preparation.holds(needs, this.largeFrameWait))
+              throw glFailure('WEBGL2_BACKPRESSURE');
+            this.preparation.finish(needs);
+            const pagePlan = this.residency.plan(needs);
+            this.preparation.refresh(needs, pagePlan);
             const timingNative = pagePlan.made.size ? this.native : undefined,
               started = timingNative?.startTiming();
             let pages: ReturnType<typeof materializeSharedPages2D>;
@@ -1358,6 +1391,10 @@ class SharedGLHost implements SharedLayerWebGL2Host {
             }
             materialized = pages.canonicalBytes;
             this.active();
+            for (const { index, cause } of pages.unread) {
+              this.residency.unread(pagePlan, index);
+              this.reportFrame('WEBGL2_IMAGE_UNREADABLE', cause, staging ? null : this.serial + 1);
+            }
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -1419,6 +1456,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.phase = undefined;
       this.busy = false;
       this.retireLost();
+      this.answerWaitingCall();
+      this.turns.drawn();
       this.cpu.resolve();
     }
   }
@@ -1781,7 +1820,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private makePage(record: Record2D, index: number, entry: PageEntry): void {
     const native = record.native,
       gl = native.gl,
-      { image, levels = 1 } = record.storage.projectionPlan.views[index]!,
+      { image, levels = 1, encoding } = record.storage.projectionPlan.views[index]!,
       {
         width,
         height,
@@ -1797,7 +1836,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       wrapS: gl.CLAMP_TO_EDGE,
       wrapT: gl.CLAMP_TO_EDGE
     });
-    if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, kept);
+    if (image.format === 'rgba8unorm') native.texture(owner, width, height, encoding === 'data' ? 'data' : false, kept);
     else native.texture(owner, width, height, false, 1, image.format);
   }
   private unmakePage(record: Record2D, entry: PageEntry): void {
@@ -1836,7 +1875,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           this.reservePage(record, (verdict === 'half' ? entry.bytes : 0) - bytes);
           if (verdict !== 'half') break;
         }
-      if (short) this.reportMemory(record.serial || null);
+      if (short) this.reportFrame('WEBGL2_OUT_OF_MEMORY', undefined, record.serial || null);
     }
     for (const [index, entry] of pagePlan.hits) layout.pageTextures.set(index, entry.resource!);
     for (const [index, entry] of pagePlan.made) layout.pageTextures.set(index, entry.resource!);
@@ -1901,16 +1940,13 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     }
     return writes;
   }
-  private reportMemory(serial: number | null): void {
-    this.report(
-      Object.freeze({
-        code: 'WEBGL2_OUT_OF_MEMORY',
-        cause: undefined,
-        phase: 'frame',
-        serial,
-        generation: this.generation
-      })
-    );
+  /** Tells of a frame drawn with less than it asked for, or not at all, after which the Host goes on. */
+  private reportFrame(
+    code: 'WEBGL2_OUT_OF_MEMORY' | 'WEBGL2_IMAGE_UNREADABLE',
+    cause: unknown,
+    serial: number | null
+  ): void {
+    this.report(Object.freeze({ code, cause, phase: 'frame', serial, generation: this.generation }));
   }
   /** Deletes every page, buffer and target no frame uses. Returns whether there was one. */
   private releaseIdle(native: GLNativeSession): boolean {
@@ -1920,6 +1956,139 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.deletePages(native, pages);
     for (const handle of handles) this.disposeHandle(handle, native, this.pool);
     return pages.length + handles.length > 0;
+  }
+  public prepareSharedImages(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options: SharedImagePreparation = {}
+  ): Promise<boolean> {
+    if (!arePageImages(images)) throw glFailure('WEBGL2_OPTIONS_INVALID', new TypeError('Images to prepare'));
+    return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  public getTextureStatus(): SharedTextureStatus {
+    return this.preparation.status(this.snapshot().pendingColorBytes, this.pool.getStatus().idleBytes);
+  }
+  public holdLargeFrames(waitMs: number): void {
+    this.largeFrameWait = waitMs > 0 ? waitMs : 0;
+  }
+  private preparationHost(): PreparationHost {
+    return {
+      state: () =>
+        this.state === 'active' && !this.unsafe
+          ? 'active'
+          : ['new', 'starting', 'lost', 'restoring'].includes(this.state)
+            ? 'waiting'
+            : 'ended',
+      isBusy: () => this.busy,
+      isHidden: () => this.surface.ownerDocument?.visibilityState === 'hidden',
+      turn: work => {
+        const native = this.native!;
+        this.busy = true;
+        this.cpu = deferred<void>();
+        this.phase = 'poll';
+        try {
+          work();
+        } catch (cause) {
+          if (!native.invalidated && this.state === 'active') {
+            const failure = this.note(
+              isGLFailure(cause) ? (cause.code as WebGL2HostErrorCode) : 'WEBGL2_RENDER_FAILED',
+              isGLFailure(cause) ? cause.cause : cause,
+              'frame'
+            );
+            this.state = 'failed';
+            this.revokeUploads(failure);
+          }
+        } finally {
+          this.phase = undefined;
+          this.busy = false;
+          this.retireLost();
+          this.answerWaitingCall();
+          this.sampleResourceImages();
+          this.cpu.resolve();
+        }
+      },
+      later: (run, ms) => {
+        const id = schedule(run, ms);
+        return () => cancel(id);
+      }
+    };
+  }
+  private preparationPort(): PagePreparationPort2D<Page> {
+    return {
+      accepts: image => {
+        const edge = this.limits?.texture ?? 0;
+        return (
+          image.width <= edge &&
+          image.height <= edge &&
+          (image.format === 'rgba8unorm' || this.pageFormats.includes(image.format))
+        );
+      },
+      begin: () => this.native!.reset(1, 1),
+      make: (image, { width, height, levels }, bytes) => {
+        const native = this.native!,
+          { gl } = native;
+        this.resourceNative.reservedPageBytes += bytes;
+        const owner = native.create('Texture', bytes, undefined, { reservedPageBytes: bytes });
+        if (image.format === 'rgba8unorm') native.texture(owner, width, height, false, levels);
+        else native.texture(owner, width, height, false, 1, image.format);
+        if (!native.hasRoom()) {
+          if (!native.cleanup(owner)) this.unsafe = true;
+          return undefined;
+        }
+        return {
+          resource: {
+            native: owner,
+            white: false,
+            levels,
+            minFilter: levels > 1 ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST,
+            magFilter: gl.NEAREST,
+            wrapS: gl.CLAMP_TO_EDGE,
+            wrapT: gl.CLAMP_TO_EDGE
+          }
+        };
+      },
+      write: (page, image, { level, width, x, y, height, data }) => {
+        const { gl } = this.native!;
+        gl.bindTexture(gl.TEXTURE_2D, page.native.value as WebGLTexture);
+        if (image.format === 'rgba8unorm')
+          gl.texSubImage2D(gl.TEXTURE_2D, level, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        else
+          gl.compressedTexSubImage2D(
+            gl.TEXTURE_2D,
+            level,
+            0,
+            y,
+            width,
+            height,
+            this.native!.pageFormat(image.format),
+            data
+          );
+      },
+      settled: () => this.native!.hasRoom(),
+      remove: entry => this.deletePages(this.native!, [entry]),
+      wake: () => this.turns.schedule()
+    };
+  }
+  private answerWaitingCall(): void {
+    const call = this.memoryCall;
+    if (call === undefined) return;
+    this.memoryCall = undefined;
+    this.answerMemory(call);
+  }
+  /** Gives back what nothing has drawn lately, when the system wants memory or the page goes out of view. */
+  private answerMemory(call: MemoryCall): void {
+    if (this.busy) {
+      this.memoryCall = strongerCall(this.memoryCall, call);
+      return;
+    }
+    const { native } = this;
+    if (this.state !== 'active' || this.unsafe || !native || native.invalidated) return;
+    if (call === 'critical') this.turns.pause();
+    const pages = this.residency.shrink(call !== 'hidden');
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    this.deletePages(native, pages);
+    if (call !== 'moderate')
+      for (const handle of this.pool.detachIdleForClose()) this.disposeHandle(handle, native, this.pool);
+    this.sampleResourceImages();
   }
   /**
    * Whether a frame failed because the device has no memory for it. The frame is not drawn, and the Host goes on:
@@ -1931,7 +2100,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     if (this.state !== 'active' || this.unsafe || native.invalidated || !native.isOutOfMemory(cause)) return false;
     if (record.failure) return true;
     record.failure = glFailure('WEBGL2_OUT_OF_MEMORY', isGLFailure(cause) ? cause.cause : cause);
-    this.reportMemory(record.serial || null);
+    this.reportFrame('WEBGL2_OUT_OF_MEMORY', undefined, record.serial || null);
     const again = this.residency.wasRelieved(record.pagePlan),
       released = this.releaseIdle(native);
     // A frame still being drawn gives its room back; one that failed as this did gave it already.
@@ -2993,6 +3162,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.phase = undefined;
       this.busy = false;
       this.retireLost();
+      this.answerWaitingCall();
       this.cpu.resolve();
       this.schedulePump();
     }
@@ -3123,6 +3293,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
+    this.memory.close();
+    this.turns.stop();
     this.vertexUpload.clear();
     this.cleanupOutcome = 'pending';
     this.cancelRestore();

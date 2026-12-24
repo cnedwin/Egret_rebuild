@@ -138,6 +138,7 @@ const expectedRuntimeValues = [
 const completeRuntimeValues = [
   ...expectedRuntimeValues,
   'createTextureView',
+  'createWritableTexture',
   'collectSharedFrameContent',
   // What @egret/engine/shader2d needs of the nodes; the engine's own root has none of them.
   'readShaderPicture2D',

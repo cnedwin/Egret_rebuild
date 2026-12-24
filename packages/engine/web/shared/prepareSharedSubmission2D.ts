@@ -35,7 +35,7 @@ export const materializeSharedPages2D: (
   storage: SharedSubmissionStorage2D,
   cold: { readonly has: (index: number) => boolean },
   diagnostics?: SharedPageCopyDiagnostics2D
-) => { projections: (Uint8Array<ArrayBuffer> | undefined)[]; canonicalBytes: number } = materializeSharedStoragePages2D;
+) => ReturnType<typeof materializeSharedStoragePages2D> = materializeSharedStoragePages2D;
 function failDevice(): never {
   throw noteOwnedPreparationFailure(new SharedStorageError2D('device'));
 }
@@ -90,7 +90,8 @@ export function planSharedSubmission2D(
       image,
       region: { x: 0, y: 0, width: image.width, height: image.height },
       byteLength: levels === 1 ? image.byteLength : sharedPageChainBytes2D(image.width, image.height, levels),
-      levels
+      levels,
+      encoding: page.encoding ?? ('page' as const)
     };
   });
   const projectionPlan: ProjectionPlan2D = {

@@ -3,8 +3,15 @@
 // An image is fetched only when `loadTexture` asks for it, at most four at a time, and decoded by its bytes: a KTX2
 // picture is transcoded for the game's Host with the transcoder of the game's `ktx2` option.
 import { EgretError } from '@egret/runtime';
-import { createAssetRef, createAssetType, createImageData2D, createTexture, isTexture } from '@egret/engine';
-import type { AssetLease, DisplayObject, Engine, Scope, Texture } from '@egret/engine';
+import {
+  createAssetRef,
+  createAssetType,
+  createImageData2D,
+  createTexture,
+  createWritableTexture,
+  isTexture
+} from '@egret/engine';
+import type { AssetLease, DisplayObject, Engine, Scope, Texture, WritableTexture } from '@egret/engine';
 import { admitStaticGraphicsTextureOptions, rasterizeStaticGraphics } from '../shared/staticGraphicsTexture.js';
 import type { StaticGraphicsTextureOptions } from '../shared/staticGraphicsTexture.js';
 import { createBrowserTextureProvider } from '../image.js';
@@ -12,7 +19,7 @@ import { decodeBrowserImage, sniffBrowserImageFormat, textureFromCanvas } from '
 import { createGameKtx2Transcoder, decodeKtx2Texture, isKtx2File } from '../ktx2/ktx2Textures.js';
 import type { GameKtx2 } from '../ktx2/ktx2Textures.js';
 import { createGameImageAdmission } from './GameImageAdmission.js';
-import { readDetachedGraphicsCapture } from '#egret-textured-frame-state';
+import { readDetachedGraphicsCapture, watchLoadedTextures } from '#egret-textured-frame-state';
 
 const invalid = (): EgretError => new EgretError('BROWSER_GAME_OPTIONS_INVALID');
 const whole = (value: unknown): value is number =>
@@ -90,6 +97,16 @@ async function decodeOtherPng(bytes: Uint8Array<ArrayBuffer>): Promise<Texture> 
   }
 }
 
+type TextureImage = Texture['imageData'] | NonNullable<Texture['compressedImageData']>;
+/** The part of a Host that uploads images before a frame draws them. */
+interface ImageHost {
+  prepareSharedImages?(
+    images: readonly TextureImage[],
+    options?: { readonly mipmaps?: boolean; readonly ahead?: boolean }
+  ): Promise<boolean>;
+}
+const imageOf = (texture: Texture): TextureImage => texture.compressedImageData ?? texture.imageData;
+
 /** The textures of a game, and the end of its image provider. */
 export interface GameTextures {
   /** A texture of the image at a URL, leased for the game's scope. */
@@ -101,10 +118,17 @@ export interface GameTextures {
     pixels: Uint8Array | Uint8ClampedArray,
     owner?: Scope
   ): Promise<AssetLease<Texture>>;
+  /** A transparent texture whose pixels are written later, leased for the game's scope. */
+  createWritableTexture(width: number, height: number): Promise<AssetLease<WritableTexture>>;
   /** A texture of what a canvas holds now, leased for the game's scope. */
   textureFromCanvas(source: HTMLCanvasElement | OffscreenCanvas): Promise<AssetLease<Texture>>;
   /** A bounded independent texture of detached native Graphics. */
   textureFromStaticGraphics(root: DisplayObject, options: StaticGraphicsTextureOptions): Promise<AssetLease<Texture>>;
+  /** Uploads textures before a frame draws them; whether all of them are on the device. */
+  prepareTextures(
+    textures: readonly (Texture | AssetLease<Texture>)[],
+    options?: { readonly mipmaps?: boolean }
+  ): Promise<boolean>;
   /** After the Engine has ended: the image provider ends, and a KTX2 transcoder the game made is closed. */
   close(): Promise<void>;
 }
@@ -113,7 +137,9 @@ export interface GameTextures {
  * Registers the game's two texture types with its Engine. `ktx2`, the game's option and its Host's formats, lets it
  * load KTX2 pictures; without it a KTX2 picture is refused with `KTX2_TRANSCODER_REQUIRED`.
  */
-export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2): GameTextures {
+export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2, host?: ImageHost): GameTextures {
+  // Whatever loads a texture through the Engine's assets, the Host has it on the device before it is drawn, if it can.
+  watchLoadedTextures(engine, texture => void host?.prepareSharedImages?.([imageOf(texture)], { ahead: true }));
   // Keep the strict PNG decoder and its ownership contract. Route other known encodings by
   // bytes so file names, query strings and response content types cannot select a wrong decoder.
   const imageType = createAssetType<Texture>('egret.browser-game.image', isTexture);
@@ -236,13 +262,18 @@ export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2
       // Larger than the 2D image limits: 4,096 pixels on an edge, 4,194,304 in all.
       throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', { cause });
     }
+    return leaseMade(texture, owner);
+  };
+  /** Puts a texture made in code under the Engine's assets, whose lease ends it. */
+  const leaseMade = async <T extends Texture>(texture: T, owner: Scope): Promise<AssetLease<T>> => {
     const key = freePaintedKeys.pop() ?? 'painted-' + ++paintedCount;
     painted.set(key, texture);
     paintedKeys.set(texture, key);
     try {
       const lease = await engine.assets.acquire(createAssetRef(paintedType, key), { signal: owner.signal });
       try {
-        return owner.use(lease);
+        // The lease of the texture given: its own type is the asset type of every painted texture.
+        return owner.use(lease) as unknown as AssetLease<T>;
       } catch (cause) {
         lease.release();
         throw cause;
@@ -257,11 +288,30 @@ export function createGameTextures(engine: Engine, scope: Scope, ktx2?: GameKtx2
     }
   };
   return {
+    async prepareTextures(textures, options = {}) {
+      if (!Array.isArray(textures) || options === null || typeof options !== 'object') throw invalid();
+      const images = textures.map((item: unknown) => {
+        const texture = isTexture(item) ? item : (item as AssetLease<unknown> | undefined)?.value;
+        if (!isTexture(texture)) throw invalid();
+        return imageOf(texture);
+      });
+      return (await host?.prepareSharedImages?.(images, { mipmaps: options.mipmaps === true })) ?? false;
+    },
     async loadTexture(url: string) {
       if (typeof url !== 'string' || url === '') throw invalid();
       return scope.use(await engine.assets.acquire(createAssetRef(imageType, url), { signal: scope.signal }));
     },
     leasePixels,
+    async createWritableTexture(width: number, height: number) {
+      if (!whole(width) || !whole(height)) throw invalid();
+      let texture: WritableTexture;
+      try {
+        texture = createWritableTexture(width, height);
+      } catch (cause) {
+        throw new EgretError('BROWSER_GAME_OPTIONS_INVALID', { cause });
+      }
+      return leaseMade(texture, scope);
+    },
     async textureFromCanvas(source: HTMLCanvasElement | OffscreenCanvas) {
       if (source === null || typeof source !== 'object' || typeof source.getContext !== 'function') throw invalid();
       const { width, height } = source;

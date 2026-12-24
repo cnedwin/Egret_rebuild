@@ -6,6 +6,7 @@ import { engineOf } from "./engineAffinity.js";
 import { EgretError } from "./EgretError.js";
 
 import type { RenderEffect2D } from "./renderEffect.js";
+import { textureWrites } from "./Texture.js";
 import { forgetShapeMaskImage } from "./graphicsShape.js";
 import type { ShapeState } from "./graphicsShape.js";
 import type { NodeShading } from "./displayShader.js";
@@ -105,7 +106,7 @@ export function watchDisplayRevision(context: object): { readonly revision: numb
     get revision() {
       // A frame that moves by itself is out of date whenever it is looked at.
       if (state.moving?.() === true) state.revision = state.revision >= REVISION_RESTART ? 0 : state.revision + 1;
-      return state.revision + shaderChanges;
+      return state.revision + textureWrites() + shaderChanges;
     },
     dispose() {
       if (!live) return;

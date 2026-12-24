@@ -467,8 +467,15 @@ for (const [name, allowed] of Object.entries(expected)) {
         const clause = code.slice(0, match.index).match(/\b(import|export)(\s+type)?\s*\{([^{}]+)\}\s*$/);
         if (
           staticOwner
-            ? !clause || clause[1] !== 'import' || clause[2] || clause[3].trim() !== 'readDetachedGraphicsCapture'
-            : /\b(?:registerDetachedGraphicsCapture|readDetachedGraphicsCapture)\b/.test(clause?.[3] ?? '')
+            ? !clause ||
+              clause[1] !== 'import' ||
+              clause[2] ||
+              clause[3]
+                .split(',')
+                .some(member => !['readDetachedGraphicsCapture', 'watchLoadedTextures'].includes(member.trim()))
+            : /\b(?:registerDetachedGraphicsCapture|readDetachedGraphicsCapture|watchLoadedTextures|reportLoadedTexture)\b/.test(
+                clause?.[3] ?? ''
+              )
         )
           throw new Error(`${file}: private detached capture outside named reader`);
       } else if (imported === '@egret/runtime/paragraph' || imported === '@egret/engine/paragraph') {

@@ -741,17 +741,20 @@ export class GLNativeSession {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   }
-  /** Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks. */
+  /**
+   * Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks, and one
+   * of `data` holds its bytes as they are, which nothing decodes.
+   */
   public texture(
     owner: GLNativeOwner,
     width: number,
     height: number,
-    working: boolean,
+    working: boolean | 'data',
     levels = 1,
     format?: GLPageFormat
   ): void {
     const gl = this.gl;
-    const srgb = working ? !this.codedTargets : this.hardwarePages;
+    const srgb = working === 'data' ? false : working ? !this.codedTargets : this.hardwarePages;
     gl.bindTexture(gl.TEXTURE_2D, owner.value as WebGLTexture);
     gl.texStorage2D(
       gl.TEXTURE_2D,

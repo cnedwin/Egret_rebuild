@@ -210,6 +210,47 @@ function cutTo(b: Extent, limit: EffectRect2D): Extent | undefined {
     bottom = Math.min(b.bottom, limit.y + limit.height);
   return left < right && top < bottom ? { left, top, right, bottom } : undefined;
 }
+/** Targets of the effects of one frame, with its picture, past which sizes are not rounded up: a frame may take twice. */
+const ROUNDED_TARGET_BYTES = 33554432;
+const TARGET_STEP = 64;
+/**
+ * The sizes of the targets a Host drew its last frame's effects in. A filter that grows by a pixel a frame would ask for
+ * a new pair of textures in each: a pair is kept while the effects fit in it and fill half of it, and one that has to
+ * grow does so by steps. What is drawn is the same in a target of any size. The first frame has exact sizes.
+ */
+export class EffectTargetSizes2D {
+  private last: readonly { readonly width: number; readonly height: number }[] = [];
+
+  public fit(
+    exact: readonly { readonly width: number; readonly height: number }[],
+    width: number,
+    height: number
+  ): readonly { width: number; height: number }[] {
+    const levels: { width: number; height: number }[] = [];
+    let bytes = 4 * width * height;
+    for (const [depth, size] of exact.entries()) {
+      const last = this.last[depth],
+        // A group lies in the target of the one around it.
+        most = levels[depth - 1] ?? { width, height };
+      const kept =
+        last !== undefined &&
+        last.width >= size.width &&
+        last.height >= size.height &&
+        last.width * last.height <= 2 * size.width * size.height + TARGET_STEP * TARGET_STEP;
+      const side = (wanted: number, before: number, limit: number): number =>
+        // The picture of a filter may be larger than the target around it.
+        Math.max(wanted, Math.min(limit, kept ? before : Math.ceil(wanted / TARGET_STEP) * TARGET_STEP));
+      const chosen =
+        last === undefined || (last.width === size.width && last.height === size.height)
+          ? { ...size }
+          : { width: side(size.width, last.width, most.width), height: side(size.height, last.height, most.height) };
+      bytes += 8 * chosen.width * chosen.height;
+      levels.push(chosen);
+    }
+    this.last = bytes > ROUNDED_TARGET_BYTES ? exact.map(size => ({ ...size })) : levels;
+    return this.last;
+  }
+}
 /**
  * Plan only from validated, clipped backing geometry. No retained vertex or draw block is changed.
  * Grow bounds outwards from children, then place the shared pair at each depth inside its actual parent.
@@ -220,11 +261,12 @@ export function fitEffectTargets2D(
   entries: readonly EffectEntry2D[],
   width: number,
   height: number,
+  sizes?: Pick<EffectTargetSizes2D, 'fit'>,
   shading?: SharedShading2D
 ): PreparedEffects2D {
   if (!effects.depth) return effects;
   const surface = { x: 0, y: 0, width, height };
-  const levels = Array.from({ length: effects.depth }, () => ({ width: 1, height: 1 }));
+  const exact = Array.from({ length: effects.depth }, () => ({ width: 1, height: 1 }));
   const bounds = effects.groups.map(() => ({ left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }));
   const regions: EffectRect2D[] = [];
   const filters: (readonly PreparedFilter2D[] | undefined)[] = [];
@@ -266,7 +308,7 @@ export function fitEffectTargets2D(
       }
       const rect = footprint(group, bounds[index]!, limit);
       regions[index] = rect;
-      const level = levels[group.depth - 1]!;
+      const level = exact[group.depth - 1]!;
       level.width = Math.max(level.width, rect.width);
       level.height = Math.max(level.height, rect.height);
       const parent = stack[stack.length - 1];
@@ -277,6 +319,7 @@ export function fitEffectTargets2D(
       }
     }
   }
+  const levels = sizes?.fit(exact, width, height) ?? exact;
   const ancestors = [surface];
   const groups = effects.groups.map((group, index) => {
     const parent = ancestors[group.depth - 1]!;
