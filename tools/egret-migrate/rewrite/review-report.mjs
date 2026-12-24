@@ -246,7 +246,23 @@ const startNote = ({ name, saved, parameters }) => [
   `${name} ${saved ? `with ${saved} saved ${saved === 1 ? 'value' : 'values'}` : 'without a save'}${parameters.length ? ` and ${parameters.join(', ')} in the address` : ''}`,
   `${name} ${saved ? `带 ${saved} 项存档` : '没有存档'}${parameters.length ? `，网址里有 ${parameters.join('、')}` : ''}`
 ];
-function heads({ status, view, backend, fineness, starts = [], screens, sounds, states, failures, errors, stale }) {
+/** Addresses outside the games that gave nothing, and which game asked them if only one did. */
+const unansweredNotes = ({ old, new: next }) => {
+  const list = zh =>
+    [...new Set([...old, ...next])]
+      .map(address => {
+        if (!next.includes(address)) return address + (zh ? '（只有原版去取）' : ' (asked by the original alone)');
+        return address + (old.includes(address) ? '' : zh ? '（只有重写版去取）' : ' (asked by the new game alone)');
+      })
+      .join(zh ? '、' : ', ');
+  return [
+    `Nothing came from ${list()}. What a game gets from there is missing in the pictures, so it was not compared. Let the steps give both games the same invented answers, or pass \`--online\`.`,
+    `从 ${list(true)} 没有取到东西。游戏从那里取的，画面上都没有，等于没有对照过。在步骤脚本里给两边同样的假数据，或者加上 \`--online\`。`
+  ];
+};
+
+function heads({ status, view, backend, fineness, starts = [], unanswered, ...rest }) {
+  const { screens, sounds, states, failures, errors, stale } = rest;
   const lines = [];
   if (status === 'not compared')
     lines.push(['The screens were not compared: there were no --steps.', '没有对照画面：没有给 --steps。']);
@@ -274,6 +290,7 @@ function heads({ status, view, backend, fineness, starts = [], screens, sounds, 
       ]
     );
   if (stale) lines.push(STALE);
+  if (unanswered) lines.push(unansweredNotes(unanswered));
   if (fineness < 0.9)
     lines.push([
       `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: 'screen'\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,

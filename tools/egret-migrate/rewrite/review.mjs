@@ -454,6 +454,7 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     played = [],
     states = [],
     lists = { errors: { old: [], new: [] }, failures: { old: [], new: [], again: [] } },
+    unanswered = { old: new Set(), new: new Set() },
     backends = new Set(),
     finenesses = [],
     fileOf = createFileNames(),
@@ -509,7 +510,10 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
             status: isDeepStrictEqual(values.old, values.new) ? 'same' : steady ? 'different' : 'close'
           });
         }
-      for (const side of [old, next]) lists.errors[side.name].push(...side.errors.values());
+      for (const side of [old, next]) {
+        lists.errors[side.name].push(...side.errors.values());
+        for (const address of side.unanswered) unanswered[side.name].add(address);
+      }
       if (next.backend) backends.add(next.backend);
       if (next.fineness) finenesses.push(next.fineness);
       if (options.backend && next.backend && next.backend !== options.backend)
@@ -590,6 +594,9 @@ async function playAll(options, steps, { ledger, study, web, project, out }) {
     view: `${view.width}x${view.height}@${density}`,
     ...(backends.size && { backend: [...backends].map(one => BACKENDS[one] ?? one).join(', ') }),
     ...(finenesses.length && { fineness: Math.round(Math.min(...finenesses) * 100) / 100 }),
+    ...((unanswered.old.size || unanswered.new.size) && {
+      unanswered: { old: [...unanswered.old], new: [...unanswered.new] }
+    }),
     steps: played.map(part => part.name),
     // Parameters by their names alone: one may be a key that opens an account.
     starts: steps.map(({ name, storage, query }) => ({
@@ -632,6 +639,7 @@ async function reviewInto(out, options) {
       backend,
       fineness,
       starts = [],
+      unanswered,
       states = [],
       sounds = { status: 'same', notes: [], old: [], new: [] }
     } = seen ?? {},
@@ -651,6 +659,7 @@ async function reviewInto(out, options) {
       ...(backend && { backend }),
       ...(fineness && { fineness }),
       ...(starts.length && { starts }),
+      ...(unanswered && { unanswered }),
       ledger: { ...account, blank: path.join(study, 'design', 'ledger.json'), ...(idle?.length && { idle }) },
       screens: {
         same: count('same'),

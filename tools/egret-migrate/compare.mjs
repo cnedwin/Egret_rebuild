@@ -187,7 +187,8 @@ export async function openSide(browser, name, shared) {
     side = {
       ...{ name: classic ? 'old' : 'new', page, frames: 0, failures: [], sounds: [] },
       ...{ egret: null, device: null, renderer: null },
-      ...{ errors: new Map(), states: new Map(), pictures: new Map(), covered: new Set(), blank: new Set() }
+      ...{ errors: new Map(), states: new Map(), pictures: new Map(), covered: new Set(), blank: new Set() },
+      unanswered: new Set()
     };
   const note = (kind, given) => {
     const text = String(given).replaceAll(server.url, '/'),
@@ -207,6 +208,17 @@ export async function openSide(browser, name, shared) {
   page.on('response', response => {
     if (response.status() >= 400) note('missing file', new URL(response.url()).pathname);
   });
+  // What another server gives is missing in both games while they are offline. Then their pictures are alike for that
+  // reason alone, and somebody has to know.
+  const inVain = address => {
+    const { protocol, origin } = new URL(address);
+    if (/^(?:http|ws)s?:$/.test(protocol) && origin !== new URL(server.url).origin) side.unanswered.add(origin);
+  };
+  page.on('requestfailed', request => {
+    // A page that goes away breaks off what it was waiting for.
+    if (request.failure()?.errorText !== 'net::ERR_ABORTED') inVain(request.url());
+  });
+  page.on('websocket', socket => socket.on('socketerror', () => inVain(socket.url())));
   await page.addInitScript(controlPage, control);
   const devtools = await context.newCDPSession(page);
   let screen = view;

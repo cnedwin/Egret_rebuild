@@ -147,7 +147,8 @@ export function engineFeatures(bytes) {
     textInput: /\bcreateBrowserTextInput\b/.test(text),
     particles: /\bcreateParticleEmitter\b/.test(text),
     gestures: /\bcreateGestures\b/.test(text),
-    semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text)
+    semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text),
+    skinUi: /\bcreateSkinUi\b/.test(text)
   };
 }
 
@@ -286,6 +287,10 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
   else if (!engineInfo.features.bitmapfont || !engineInfo.features.textInput)
     recommendations.push(
       'Only `convert` and `rebuild` need an `egret2d.mjs` built with `--with migrate-full`, if your game uses BitmapLabel/BitmapText or EditableText/TextInput. `port` and a rewrite work with the plain bundle.'
+    );
+  if (!lacks.engine && !engineInfo.features.skinUi)
+    recommendations.push(
+      'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Egret 7.5.0 and newer have it: install `@egret/2d@7.5.0` anew. In Wing, the project needs that version too.'
     );
   if (lacks.playwright)
     recommendations.push(

@@ -1036,7 +1036,8 @@ test('Agent CLI synthesis: doctor, gap-report, multi-manifest + auto-bones conve
     textInput: true,
     particles: true,
     gestures: true,
-    semantics: true
+    semantics: true,
+    skinUi: false
   });
   const prevEnv = process.env.EGRET_MIGRATE_ESBUILD;
   process.env.EGRET_MIGRATE_ESBUILD = esbuildPath;

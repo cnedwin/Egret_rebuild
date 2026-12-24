@@ -50,7 +50,7 @@ npx egret-migrate study --source ./old-game --out ./first-look
 | `ledger.json` | Every class with each thing that it does and the line where: an answer to a tap, a sound, a motion, a value in the save |
 | `design/ledger.json` | The same things, with room for where each one went. `rewrite` takes it along |
 | `skins.json` | Every EXML skin as a tree |
-| `original/web/` | The original, compiled. It runs on any static web server, where Egret 7 draws its stage. `study` and `review` play it with its own renderer |
+| `original/web/` | The original, compiled. It runs on any static web server, where Egret 7 draws its stage. `study` and `review` play it with its own renderer. To see that yourself, make `js/egret7-classic.js` an empty file in a copy of the folder |
 
 By itself the tool taps around for a while. That shows whether the game runs, but not every screen of it. Write down how a player reaches them, in one or more steps files:
 
@@ -220,7 +220,7 @@ Export the game from **发布与测试**: web pages, a single HTML file, or a We
 - **Not every pixel is equal.** Letters and soft edges are drawn by another engine. `close` allows for that. Where the original looks different each time it is played, as with sparks thrown at random, the report can only hold the new game to what two runs of the original have in common. Look at such pictures yourself.
 - **Borders given in code.** `rewrite` reads which borders the code gives a picture. Where the picture or the numbers are only known while the game runs, `design.md` names the line, and you write the borders.
 - **Saves.** The new game reads an old save when its code does so, and only at the address of the old game, for `localStorage` belongs to the scheme, host and port. Test it with a copy of a real save.
-- **Services.** The comparison does not test login, payment, advertising or game servers. Without `--online` both games run offline, and then neither has what only a platform gives, such as the name and picture of a player. To compare those screens, let the steps give both games the same invented answers.
+- **Services.** The comparison does not test login, payment, advertising or game servers. Without `--online` both games run offline, and then neither has what only a platform gives, such as the name and picture of a player. The report names the servers that gave nothing. To compare those screens, let the steps give both games the same invented answers.
 - **Versions.** 5.0 projects need modules of 5.1 to 5.4 to be played. 4.x and older are not supported.
 
 The route was worked out on two games made for this purpose, and both are finished: an upright one with Egret 5.4.1 and 52 interfaces, and a lying one with 5.3.10 and 123. `review` compared 116 pictures of the first and 119 of the second at the size of the design, and a part of them in windows of other shapes. Apart from improvements made on purpose, no picture was `different` or `missing`, and both ledgers are complete. 30 battles of the first game ended with the same result as in the original.

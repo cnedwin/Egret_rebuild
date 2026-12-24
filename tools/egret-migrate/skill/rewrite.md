@@ -26,7 +26,7 @@ Three rules come before all others.
 
 ## 2. Step by step
 
-1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server. Opened there, Egret 7 draws its stage. The pictures and `review` show it as its own renderer draws it: where the two differ, go by the pictures.
+1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server. Opened there, Egret 7 draws its stage. The pictures and `review` show it as its own renderer draws it: where the two differ, go by the pictures. With an empty `js/egret7-classic.js` in a copy of the folder, its own renderer draws in your browser too.
 2. **Put the folder under Git, let Wing fetch engine 7.5.0, and only then open the project in its window.** The commands below fetch the engine and write `types/`, which the type check needs. The first screen is the gallery: turn it with the arrow keys and compare each interface with its picture.
 3. **Write the steps.** A steps file plays the game as a player does, and the same file plays the original and the new game. It finds things by what they show. Write one for each way through the game: the first start, every window, a round won and a round lost, another app and back, coming back with an old save.
 4. **Write the common layer**, on which all others stand: words, events, save, sound, the change of screens, windows, short notes, the loading screen, `src/main.ts`. Section 3 has a small one.
@@ -94,7 +94,7 @@ await player.state(
 );
 ```
 
-**What only a platform gives**, such as the name and picture of a player, is missing in both games while they run offline, and an empty place equals an empty place. Give both the same invented answers, with `addInitScript` and `reload` or with `evaluate`, and compare those screens once more.
+**What only a platform gives**, such as the name and picture of a player, is missing in both games while they run offline, and an empty place equals an empty place. `review.txt` names the servers that gave nothing. Give both the same invented answers, with `addInitScript` and `reload` or with `evaluate`, and compare those screens once more.
 
 **Rules with chance in them** get a test as well: play the old rules with fixed seeds, keep the answers in a file under `tests/`, and hold the new rules to them.
 

@@ -881,7 +881,8 @@ test('an error that only the new game has makes it different, also one that its 
 
 /**
  * A browser as far as a review needs one. The page of a game holds what it answers, by the name of the function that asks
- * it, and `reports`, what it says to the browser. `saved` is what else it answers a player who has been there before.
+ * it, `reports`, what it says to the browser, and `lost`, the addresses that gave it nothing with the error of the
+ * browser. `saved` is what else it answers a player who has been there before.
  */
 const standInBrowser = () => {
   const png = new PNG({ width: 40, height: 40 });
@@ -902,6 +903,9 @@ const open = () => {
       const { saved: more, ...rest } = await (await fetch(url)).json();
       says = { ...rest, ...(saved && more) };
       for (const error of says.reports ?? []) tell.pageerror(error);
+      for (const [address, errorText] of says.lost ?? [])
+        if (address.startsWith('ws')) tell.websocket({ url: () => address, on: (name, run) => run() });
+        else tell.requestfailed({ url: () => address, failure: () => ({ errorText }) });
     },
     evaluate: async run => says[run.name] ?? null
   };
@@ -1016,6 +1020,39 @@ test('a report says how each steps file began, and what blurs or shifts all pict
   const fine = reviewText(await playedWith(t, { first: steps.first }, { next: drawn(1.2) }));
   assert.match(fine, /^The steps began so: first without a save\.$/m);
   assert.doesNotMatch(fine, /of the pixels that|odd width/);
+});
+
+test('an address that gave nothing is told, for what comes from there is missing in both games alike', async t => {
+  const none = 'net::ERR_NAME_NOT_RESOLVED',
+    old = [
+      ['https://faces.test/7.png?key=secret', none],
+      ['https://faces.test/8.png', none],
+      ['wss://shop.test/goods', none]
+    ],
+    // The page goes away before the last one answers, and the picture in the code never leaves the computer.
+    next = [
+      old[0],
+      ['https://top.test/list', 'net::ERR_FAILED'],
+      ['https://ads.test/', 'net::ERR_ABORTED'],
+      ['data:,x', none]
+    ],
+    told = await playedWith(t, { home: shots('home') }, { old: { lost: old }, next: { lost: next } });
+  assert.equal(told.status, 'same');
+  assert.deepEqual(told.unanswered, {
+    old: ['https://faces.test', 'wss://shop.test'],
+    new: ['https://faces.test', 'https://top.test']
+  });
+  assert.match(
+    reviewText(told),
+    /^Nothing came from https:\/\/faces\.test, wss:\/\/shop\.test \(asked by the original alone\), https:\/\/top\.test \(asked by the new game alone\)\. /m
+  );
+  assert.match(
+    reviewPage(told),
+    /从 https:\/\/faces\.test、wss:\/\/shop\.test（只有原版去取）、https:\/\/top\.test（只有重写版去取） 没有/
+  );
+  const { unanswered, ...quiet } = await playedWith(t, { home: shots('home') });
+  assert.equal(unanswered, undefined);
+  assert.doesNotMatch(reviewText(quiet), /Nothing came from/);
 });
 
 test('a review in which nobody saw the original is not the same', async t => {
