@@ -1,0 +1,22 @@
+{
+ "schemaVersion": 1,
+ "files": [
+  {
+   "path": "verification/devices/desktop-host-shader2d-windows-20261224.json",
+   "originRole": "First-party record of custom 2D shaders in the desktop host on Windows, on four back ends and two GPUs. Independently authored with AI assistance. Apache-2.0."
+  },
+  {
+   "path": "verification/devices/large-pictures-performance-windows-20261224.json",
+   "originRole": "First-party record of the performance of 2D pictures before and after their new management on Windows. Independently authored with AI assistance. Apache-2.0."
+  },
+  {
+   "path": "verification/devices/shader2d-web-windows-20261224.json",
+   "originRole": "First-party record of custom 2D shaders and the shared rendering gates in Edge on Windows. Independently authored with AI assistance. Apache-2.0."
+  },
+  {
+   "path": "verification/devices/shader2d-webgl2-maleoon-20261224.json",
+   "originRole": "First-party record of custom 2D shaders, large pictures and error queries on a Maleoon 910 phone. Independently authored with AI assistance. Apache-2.0."
+  }
+ ],
+ "documents": []
+}

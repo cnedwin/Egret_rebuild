@@ -1,0 +1,2029 @@
+{
+ "schemaVersion": 1,
+ "recordedAt": "2026-12-24",
+ "commits": {
+  "before": "06247a3d7 (main)",
+  "after": "016ebbad97d32b5361c5afb59e98bdbd8ffea88b (try/shaders)",
+  "harness": "2860db83bf532cd23a1b74045ba6c9235514a5fd (engine/large-pictures), examples/texture-pressure/measure.mjs"
+ },
+ "environment": {
+  "os": "Windows 11, 10.0.26300 x64",
+  "processor": "Intel Core Ultra 9 275HX",
+  "gpu": "NVIDIA GeForce RTX 5090 Laptop GPU, driver 32.0.16.2147",
+  "browser": "Microsoft Edge 159.0.4402.78",
+  "node": "v26.7.0",
+  "playwright": "1.65.0",
+  "power": "mains",
+  "mode": "headless",
+  "renderers": [
+   "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 Laptop GPU (0x00002C58) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+   "nvidia blackwell"
+  ],
+  "load": "nothing else heavy ran"
+ },
+ "scope": "Seventeen scenes of 2D pictures on the engine before and after its management of large pictures. 180 steps a scene, 1,200 of \"long\", one run each. Every value is [before, after]. The commits are of test branches of Engine 7.5.0, not of its release.",
+ "countChecks": "44 of 44 agree",
+ "scenes": {
+  "webgl2": {
+   "one-pixel-each": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "162.2"
+    ],
+    "frameMs mean/p95/p99": [
+     "6.5/9.7/9.9",
+     "6.2/9.7/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "0.84/1.00/1.20"
+    ],
+    "stutters/long/frames": [
+     "1/0/180",
+     "13/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "64.0/64.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "124/-",
+     "137/25.6"
+    ],
+    "memoryMiB": [
+     "69.1",
+     "70.7"
+    ],
+    "memoryGrowthMiB": [
+     "0.0",
+     "0.3"
+    ],
+    "pictures": "only one side drew"
+   },
+   "atlas-4": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "154.0",
+     "151.5"
+    ],
+    "frameMs mean/p95/p99": [
+     "6.5/9.7/9.8",
+     "6.6/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.91/1.20/2.30",
+     "1.00/1.30/2.30"
+    ],
+    "stutters/long/frames": [
+     "1/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "64.0",
+     "64.0"
+    ],
+    "textureMiB now/most": [
+     "71.0/71.0",
+     "71.0/71.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "121/105.9",
+     "126/96.5"
+    ],
+    "memoryMiB": [
+     "71.3",
+     "71.7"
+    ],
+    "memoryGrowthMiB": [
+     "0.6",
+     "0.7"
+    ],
+    "pictures": "the same"
+   },
+   "atlas-8": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "148.6"
+    ],
+    "frameMs mean/p95/p99": [
+     "6.6/9.7/9.8",
+     "6.7/9.7/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "1.01/1.30/1.80"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "135.0/135.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "238/-",
+     "277/28.8"
+    ],
+    "memoryMiB": [
+     "133.3",
+     "135.9"
+    ],
+    "memoryGrowthMiB": [
+     "-0.0",
+     "0.6"
+    ],
+    "pictures": "only one side drew"
+   },
+   "atlas-16": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "140.2"
+    ],
+    "frameMs mean/p95/p99": [
+     "6.1/9.7/9.8",
+     "7.1/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "0.98/1.30/2.00"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "17.0/16.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "15.5"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "263.0/263.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "450/-",
+     "578/19.7"
+    ],
+    "memoryMiB": [
+     "261.5",
+     "264.1"
+    ],
+    "memoryGrowthMiB": [
+     "0.3",
+     "0.7"
+    ],
+    "pictures": "only one side drew"
+   },
+   "icons-atlas": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "133.9",
+     "136.2"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.4/9.8/9.9",
+     "7.3/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "2.17/3.00/4.90",
+     "2.30/3.10/6.60"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "5.0/4.0",
+     "5.0/4.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "12.0",
+     "12.0"
+    ],
+    "textureMiB now/most": [
+     "19.0/19.0",
+     "19.0/19.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "37/47.7",
+     "36/33.0"
+    ],
+    "memoryMiB": [
+     "23.9",
+     "24.2"
+    ],
+    "memoryGrowthMiB": [
+     "0.7",
+     "0.6"
+    ],
+    "pictures": "the same"
+   },
+   "icons-loose": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "131.7"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.3/9.8/9.8",
+     "7.5/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "4.56/5.70/8.80"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "153.0/152.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "10.5"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "17.6/17.6"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "611/-",
+     "615/77.0"
+    ],
+    "memoryMiB": [
+     "18.3",
+     "26.1"
+    ],
+    "memoryGrowthMiB": [
+     "-0.2",
+     "1.5"
+    ],
+    "pictures": "only one side drew"
+   },
+   "battle": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "137.5",
+     "137.7"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.3/9.8/9.9",
+     "7.3/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "2.56/3.90/7.40",
+     "2.66/4.00/7.70"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "121.0/120.0",
+     "121.0/120.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "32.0",
+     "14.3"
+    ],
+    "textureMiB now/most": [
+     "39.0/39.0",
+     "39.0/39.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "68/74.7",
+     "96/46.9"
+    ],
+    "memoryMiB": [
+     "43.2",
+     "43.8"
+    ],
+    "memoryGrowthMiB": [
+     "2.3",
+     "2.5"
+    ],
+    "pictures": "the same"
+   },
+   "map": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "133.3",
+     "137.9"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.5/9.8/14.3",
+     "7.2/9.8/14.0"
+    ],
+    "cpuMs mean/p95/p99": [
+     "1.23/2.60/12.40",
+     "0.86/1.30/1.50"
+    ],
+    "stutters/long/frames": [
+     "6/0/180",
+     "4/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.38/12.0",
+     "0.25/6.7"
+    ],
+    "firstFrameUploadMiB": [
+     "8.0",
+     "8.0"
+    ],
+    "textureMiB now/most": [
+     "55.0/55.0",
+     "59.0/59.0"
+    ],
+    "cacheHits": [
+     "97.4%",
+     "97.7%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "19/28.1",
+     "19/14.3"
+    ],
+    "memoryMiB": [
+     "54.6",
+     "31.0"
+    ],
+    "memoryGrowthMiB": [
+     "40.7",
+     "16.7"
+    ],
+    "pictures": "the same"
+   },
+   "churn": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "136.5",
+     "137.0"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.3/9.8/9.9",
+     "7.3/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "1.11/2.10/2.30",
+     "1.09/2.00/3.20"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.22/1.0",
+     "0.16/1.0"
+    ],
+    "firstFrameUploadMiB": [
+     "8.0",
+     "4.0"
+    ],
+    "textureMiB now/most": [
+     "44.0/44.0",
+     "44.0/44.0"
+    ],
+    "cacheHits": [
+     "97.2%",
+     "97.9%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "24/30.8",
+     "32/13.8"
+    ],
+    "memoryMiB": [
+     "43.6",
+     "15.0"
+    ],
+    "memoryGrowthMiB": [
+     "30.0",
+     "0.4"
+    ],
+    "pictures": "the same"
+   },
+   "reuse": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "133.3",
+     "137.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.4/9.8/9.8",
+     "7.1/9.8/12.0"
+    ],
+    "cpuMs mean/p95/p99": [
+     "4.26/5.40/11.40",
+     "4.62/6.60/10.90"
+    ],
+    "stutters/long/frames": [
+     "1/0/180",
+     "3/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "16.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "23.0/23.0",
+     "23.0/23.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "47/59.6",
+     "49/48.3"
+    ],
+    "memoryMiB": [
+     "34.0",
+     "32.5"
+    ],
+    "memoryGrowthMiB": [
+     "1.9",
+     "-0.1"
+    ],
+    "pictures": "the same"
+   },
+   "view-whole": {
+    "result": [
+     "refused (WEB_PNG_INPUT_LIMIT)",
+     "drawn"
+    ],
+    "fps": [
+     "-",
+     "140.9"
+    ],
+    "frameMs mean/p95/p99": [
+     "-",
+     "7.1/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-",
+     "0.79/1.00/1.20"
+    ],
+    "stutters/long/frames": [
+     "-",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "-",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "36.0"
+    ],
+    "textureMiB now/most": [
+     "-",
+     "43.0/43.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "-/-",
+     "76/48.8"
+    ],
+    "memoryMiB": [
+     "-",
+     "42.3"
+    ],
+    "memoryGrowthMiB": [
+     "-",
+     "0.1"
+    ],
+    "pictures": "only one side drew"
+   },
+   "view-pieces": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "138.1",
+     "138.6"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.2/9.8/9.9",
+     "7.2/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.90/1.20/1.30",
+     "0.83/1.10/1.20"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "52.0",
+     "34.0"
+    ],
+    "textureMiB now/most": [
+     "59.0/59.0",
+     "59.0/59.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "96/88.2",
+     "128/45.3"
+    ],
+    "memoryMiB": [
+     "58.2",
+     "59.1"
+    ],
+    "memoryGrowthMiB": [
+     "0.2",
+     "0.6"
+    ],
+    "pictures": "the same"
+   },
+   "patch": {
+    "result": [
+     "drawn",
+     "refused (BITMAP_LEASE_INVALID)"
+    ],
+    "fps": [
+     "119.8",
+     "-"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.9/13.4/17.0",
+     "-"
+    ],
+    "cpuMs mean/p95/p99": [
+     "6.97/8.50/13.10",
+     "-"
+    ],
+    "stutters/long/frames": [
+     "14/0/180",
+     "-"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "-"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "3.95/4.0",
+     "-"
+    ],
+    "firstFrameUploadMiB": [
+     "4.0",
+     "-"
+    ],
+    "textureMiB now/most": [
+     "139.0/143.0",
+     "-"
+    ],
+    "cacheHits": [
+     "1.2%",
+     "-"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "18/19.8",
+     "-/-"
+    ],
+    "memoryMiB": [
+     "142.2",
+     "-"
+    ],
+    "memoryGrowthMiB": [
+     "124.4",
+     "-"
+    ],
+    "pictures": "only one side drew"
+   },
+   "ktx2": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "135.6",
+     "141.8"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.4/9.8/9.8",
+     "7.0/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.87/1.20/1.50",
+     "0.88/1.20/1.40"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "4.0",
+     "1.0"
+    ],
+    "textureMiB now/most": [
+     "11.0/11.0",
+     "11.0/11.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "145/22.7",
+     "122/17.5"
+    ],
+    "memoryMiB": [
+     "11.2",
+     "11.6"
+    ],
+    "memoryGrowthMiB": [
+     "0.7",
+     "0.7"
+    ],
+    "pictures": "the same"
+   },
+   "long": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "130.3",
+     "133.9"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.5/9.8/15.1",
+     "7.4/9.8/14.0"
+    ],
+    "cpuMs mean/p95/p99": [
+     "2.45/5.70/10.70",
+     "2.01/3.20/4.30"
+    ],
+    "stutters/long/frames": [
+     "32/1/1200",
+     "22/0/1200"
+    ],
+    "draws/batches": [
+     "63.0/62.0",
+     "63.0/62.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.71/16.0",
+     "0.37/6.4"
+    ],
+    "firstFrameUploadMiB": [
+     "32.0",
+     "1.0"
+    ],
+    "textureMiB now/most": [
+     "134.0/166.0",
+     "254.0/263.0"
+    ],
+    "cacheHits": [
+     "97.4%",
+     "98.4%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "75/77.5",
+     "121/28.5"
+    ],
+    "memoryMiB": [
+     "135.9",
+     "57.4"
+    ],
+    "memoryGrowthMiB": [
+     "95.8",
+     "17.0"
+    ],
+    "pictures": "the same"
+   },
+   "lost": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "141.1",
+     "135.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.1/9.8/9.8",
+     "7.4/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.92/1.20/2.20",
+     "0.96/1.20/2.20"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "16.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "23.0/23.0",
+     "23.0/23.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "38/44.4",
+     "37/33.1"
+    ],
+    "memoryMiB": [
+     "23.7",
+     "23.7"
+    ],
+    "memoryGrowthMiB": [
+     "0.8",
+     "0.4"
+    ],
+    "pictures": "the same"
+   },
+   "hidden": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "140.2",
+     "138.7"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.1/9.8/9.8",
+     "7.2/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.92/1.20/2.00",
+     "0.95/1.20/2.10"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "16.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "23.0/23.0",
+     "23.0/23.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "36/44.2",
+     "37/32.2"
+    ],
+    "memoryMiB": [
+     "23.3",
+     "23.7"
+    ],
+    "memoryGrowthMiB": [
+     "0.4",
+     "0.5"
+    ],
+    "pictures": "the same"
+   }
+  },
+  "webgpu": {
+   "one-pixel-each": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "137.7"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.2/9.8/9.9",
+     "7.3/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "0.30/0.40/0.50"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "0.0"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "64.0/64.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "121/-",
+     "126/3.1"
+    ],
+    "memoryMiB": [
+     "69.0",
+     "70.6"
+    ],
+    "memoryGrowthMiB": [
+     "-0.0",
+     "0.3"
+    ],
+    "pictures": "only one side drew"
+   },
+   "atlas-4": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "136.9",
+     "136.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.3/9.8/9.8",
+     "7.3/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.52/0.70/1.60",
+     "0.53/0.70/1.60"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "64.0",
+     "64.0"
+    ],
+    "textureMiB now/most": [
+     "71.0/71.0",
+     "71.0/71.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "122/84.8",
+     "120/76.7"
+    ],
+    "memoryMiB": [
+     "70.1",
+     "70.6"
+    ],
+    "memoryGrowthMiB": [
+     "-0.5",
+     "-0.4"
+    ],
+    "pictures": "the same"
+   },
+   "atlas-8": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "139.0"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.2/9.8/9.8",
+     "7.2/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "0.67/1.00/2.10"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "3.0"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "135.0/135.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "245/-",
+     "239/20.1"
+    ],
+    "memoryMiB": [
+     "133.1",
+     "135.9"
+    ],
+    "memoryGrowthMiB": [
+     "0.0",
+     "0.8"
+    ],
+    "pictures": "only one side drew"
+   },
+   "atlas-16": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "138.7"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.0/9.8/9.8",
+     "7.2/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "0.73/0.90/1.70"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "17.0/16.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "17.4"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "263.0/263.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "482/-",
+     "555/38.2"
+    ],
+    "memoryMiB": [
+     "261.2",
+     "264.4"
+    ],
+    "memoryGrowthMiB": [
+     "0.0",
+     "1.0"
+    ],
+    "pictures": "only one side drew"
+   },
+   "icons-atlas": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "132.8",
+     "133.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.5/9.8/9.8",
+     "7.4/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "2.17/2.80/5.90",
+     "2.19/2.80/5.50"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "5.0/4.0",
+     "5.0/4.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "12.0",
+     "12.0"
+    ],
+    "textureMiB now/most": [
+     "19.0/19.0",
+     "19.0/19.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "43/34.9",
+     "38/33.3"
+    ],
+    "memoryMiB": [
+     "24.6",
+     "25.4"
+    ],
+    "memoryGrowthMiB": [
+     "1.2",
+     "1.3"
+    ],
+    "pictures": "the same"
+   },
+   "icons-loose": {
+    "result": [
+     "refused (FRAME_IMAGE_BUDGET)",
+     "drawn"
+    ],
+    "fps": [
+     "0.0",
+     "139.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.1/9.8/9.8",
+     "7.0/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-/-/-",
+     "3.07/4.30/7.90"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-/-",
+     "153.0/152.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "10.5"
+    ],
+    "textureMiB now/most": [
+     "0.0/0.0",
+     "17.6/17.6"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "625/-",
+     "599/45.5"
+    ],
+    "memoryMiB": [
+     "18.3",
+     "28.7"
+    ],
+    "memoryGrowthMiB": [
+     "-0.2",
+     "2.3"
+    ],
+    "pictures": "only one side drew"
+   },
+   "battle": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "136.6",
+     "133.6"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.3/9.8/9.8",
+     "7.5/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "2.25/3.80/6.90",
+     "2.35/3.30/7.10"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "121.0/120.0",
+     "121.0/120.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "32.0",
+     "32.0"
+    ],
+    "textureMiB now/most": [
+     "39.0/39.0",
+     "39.0/39.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "69/58.7",
+     "73/41.3"
+    ],
+    "memoryMiB": [
+     "43.7",
+     "44.2"
+    ],
+    "memoryGrowthMiB": [
+     "2.7",
+     "2.7"
+    ],
+    "pictures": "the same"
+   },
+   "map": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "133.8",
+     "133.4"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.5/9.8/13.8",
+     "7.5/9.8/14.5"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.57/0.60/8.50",
+     "0.42/0.60/1.00"
+    ],
+    "stutters/long/frames": [
+     "2/0/180",
+     "4/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.22/12.0",
+     "0.24/6.4"
+    ],
+    "firstFrameUploadMiB": [
+     "8.0",
+     "8.0"
+    ],
+    "textureMiB now/most": [
+     "55.0/55.0",
+     "59.0/59.0"
+    ],
+    "cacheHits": [
+     "98.5%",
+     "97.3%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "19/18.0",
+     "20/14.6"
+    ],
+    "memoryMiB": [
+     "30.4",
+     "30.9"
+    ],
+    "memoryGrowthMiB": [
+     "16.5",
+     "16.6"
+    ],
+    "pictures": "the same"
+   },
+   "churn": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "142.6",
+     "136.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.0/9.8/9.9",
+     "7.3/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.54/1.50/1.70",
+     "0.54/1.30/1.50"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.16/1.0",
+     "0.16/1.0"
+    ],
+    "firstFrameUploadMiB": [
+     "8.0",
+     "8.0"
+    ],
+    "textureMiB now/most": [
+     "44.0/44.0",
+     "44.0/44.0"
+    ],
+    "cacheHits": [
+     "97.9%",
+     "97.9%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "23/19.3",
+     "26/11.3"
+    ],
+    "memoryMiB": [
+     "14.5",
+     "14.9"
+    ],
+    "memoryGrowthMiB": [
+     "0.4",
+     "0.4"
+    ],
+    "pictures": "the same"
+   },
+   "reuse": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "131.6",
+     "133.0"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.4/9.8/13.5",
+     "7.4/9.8/13.3"
+    ],
+    "cpuMs mean/p95/p99": [
+     "4.13/5.30/11.00",
+     "4.07/5.10/12.30"
+    ],
+    "stutters/long/frames": [
+     "2/0/180",
+     "2/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "16.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "23.0/23.0",
+     "23.0/23.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "49/45.8",
+     "48/41.9"
+    ],
+    "memoryMiB": [
+     "33.8",
+     "35.0"
+    ],
+    "memoryGrowthMiB": [
+     "2.1",
+     "2.3"
+    ],
+    "pictures": "the same"
+   },
+   "view-whole": {
+    "result": [
+     "refused (WEB_PNG_INPUT_LIMIT)",
+     "drawn"
+    ],
+    "fps": [
+     "-",
+     "141.0"
+    ],
+    "frameMs mean/p95/p99": [
+     "-",
+     "7.1/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "-",
+     "0.35/0.50/0.50"
+    ],
+    "stutters/long/frames": [
+     "-",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "-",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "-",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "-",
+     "36.0"
+    ],
+    "textureMiB now/most": [
+     "-",
+     "43.0/43.0"
+    ],
+    "cacheHits": [
+     "-",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "-/-",
+     "77/42.3"
+    ],
+    "memoryMiB": [
+     "-",
+     "42.5"
+    ],
+    "memoryGrowthMiB": [
+     "-",
+     "0.2"
+    ],
+    "pictures": "only one side drew"
+   },
+   "view-pieces": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "136.1",
+     "136.1"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.3/9.8/9.8",
+     "7.3/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.36/0.50/0.60",
+     "0.38/0.50/0.80"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "52.0",
+     "52.0"
+    ],
+    "textureMiB now/most": [
+     "59.0/59.0",
+     "59.0/59.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "97/72.7",
+     "99/51.6"
+    ],
+    "memoryMiB": [
+     "57.9",
+     "59.0"
+    ],
+    "memoryGrowthMiB": [
+     "-0.1",
+     "0.7"
+    ],
+    "pictures": "the same"
+   },
+   "patch": {
+    "result": [
+     "drawn",
+     "refused (BITMAP_LEASE_INVALID)"
+    ],
+    "fps": [
+     "110.7",
+     "-"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.6/9.8/14.4",
+     "-"
+    ],
+    "cpuMs mean/p95/p99": [
+     "6.43/8.10/12.60",
+     "-"
+    ],
+    "stutters/long/frames": [
+     "5/0/180",
+     "-"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "-"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "3.95/4.0",
+     "-"
+    ],
+    "firstFrameUploadMiB": [
+     "4.0",
+     "-"
+    ],
+    "textureMiB now/most": [
+     "135.0/135.0",
+     "-"
+    ],
+    "cacheHits": [
+     "1.3%",
+     "-"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "22/12.3",
+     "-/-"
+    ],
+    "memoryMiB": [
+     "34.0",
+     "-"
+    ],
+    "memoryGrowthMiB": [
+     "16.2",
+     "-"
+    ],
+    "pictures": "only one side drew"
+   },
+   "ktx2": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "139.5",
+     "137.3"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.2/9.8/9.8",
+     "7.3/9.8/9.9"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.52/0.80/1.30",
+     "0.53/0.90/1.40"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "4.0",
+     "2.0"
+    ],
+    "textureMiB now/most": [
+     "11.0/11.0",
+     "11.0/11.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "114/12.3",
+     "117/10.7"
+    ],
+    "memoryMiB": [
+     "11.0",
+     "10.6"
+    ],
+    "memoryGrowthMiB": [
+     "0.2",
+     "-0.3"
+    ],
+    "pictures": "the same"
+   },
+   "long": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "133.5",
+     "135.6"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.4/9.8/14.0",
+     "7.4/9.8/13.0"
+    ],
+    "cpuMs mean/p95/p99": [
+     "1.77/2.90/7.90",
+     "1.60/2.50/3.30"
+    ],
+    "stutters/long/frames": [
+     "21/1/1200",
+     "18/0/1200"
+    ],
+    "draws/batches": [
+     "63.0/62.0",
+     "63.0/62.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.35/16.0",
+     "0.36/7.6"
+    ],
+    "firstFrameUploadMiB": [
+     "32.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "135.0/135.0",
+     "254.0/263.0"
+    ],
+    "cacheHits": [
+     "98.6%",
+     "98.5%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "76/60.3",
+     "99/28.3"
+    ],
+    "memoryMiB": [
+     "56.8",
+     "57.7"
+    ],
+    "memoryGrowthMiB": [
+     "16.9",
+     "17.3"
+    ],
+    "pictures": "the same"
+   },
+   "lost": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "141.4",
+     "135.4"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.1/9.8/9.8",
+     "7.4/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.64/0.80/1.70",
+     "0.69/0.90/1.70"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "16.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "23.0/23.0",
+     "23.0/23.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "38/30.3",
+     "40/28.6"
+    ],
+    "memoryMiB": [
+     "23.1",
+     "23.6"
+    ],
+    "memoryGrowthMiB": [
+     "0.2",
+     "0.3"
+    ],
+    "pictures": "the same"
+   },
+   "hidden": {
+    "result": [
+     "drawn",
+     "drawn"
+    ],
+    "fps": [
+     "138.7",
+     "138.5"
+    ],
+    "frameMs mean/p95/p99": [
+     "7.2/9.8/9.8",
+     "7.2/9.8/9.8"
+    ],
+    "cpuMs mean/p95/p99": [
+     "0.64/0.80/2.20",
+     "0.64/0.90/1.70"
+    ],
+    "stutters/long/frames": [
+     "0/0/180",
+     "0/0/180"
+    ],
+    "draws/batches": [
+     "2.0/1.0",
+     "2.0/1.0"
+    ],
+    "uploadMiBAFrame mean/max": [
+     "0.00/0.0",
+     "0.00/0.0"
+    ],
+    "firstFrameUploadMiB": [
+     "16.0",
+     "16.0"
+    ],
+    "textureMiB now/most": [
+     "23.0/23.0",
+     "23.0/23.0"
+    ],
+    "cacheHits": [
+     "100.0%",
+     "100.0%"
+    ],
+    "loadMs pictures/firstFrameCpu": [
+     "38/29.8",
+     "37/28.5"
+    ],
+    "memoryMiB": [
+     "22.3",
+     "23.5"
+    ],
+    "memoryGrowthMiB": [
+     "-0.7",
+     "0.2"
+    ],
+    "pictures": "the same"
+   }
+  }
+ },
+ "patchScene": {
+  "why": "After the change the scene \"patch\" was refused with BITMAP_LEASE_INVALID. The harness called the engine's createWritableTexture, which gives a texture without a lease, in place of the game's. This is no fault of the engine.",
+  "repeated": "With the call corrected on this computer only, three runs, the middle one:",
+  "scenes": {
+   "webgl2": {
+    "patch": {
+     "result": [
+      "drawn",
+      "drawn"
+     ],
+     "fps": [
+      "125.4",
+      "153.6"
+     ],
+     "frameMs mean/p95/p99": [
+      "7.3/12.3/14.6",
+      "6.5/9.8/9.8"
+     ],
+     "cpuMs mean/p95/p99": [
+      "6.71/7.80/10.30",
+      "0.81/1.00/1.20"
+     ],
+     "stutters/long/frames": [
+      "18/0/180",
+      "0/0/180"
+     ],
+     "draws/batches": [
+      "2.0/1.0",
+      "2.0/1.0"
+     ],
+     "uploadMiBAFrame mean/max": [
+      "3.98/4.0",
+      "0.02/0.0"
+     ],
+     "firstFrameUploadMiB": [
+      "4.0",
+      "4.0"
+     ],
+     "textureMiB now/most": [
+      "143.0/143.0",
+      "11.0/11.0"
+     ],
+     "cacheHits": [
+      "0.6%",
+      "0.6%"
+     ],
+     "loadMs pictures/firstFrameCpu": [
+      "20/21.2",
+      "17/18.8"
+     ],
+     "memoryMiB": [
+      "150.3",
+      "18.6"
+     ],
+     "memoryGrowthMiB": [
+      "132.5",
+      "0.4"
+     ],
+     "pictures": "the same"
+    }
+   },
+   "webgpu": {
+    "patch": {
+     "result": [
+      "drawn",
+      "drawn"
+     ],
+     "fps": [
+      "116.0",
+      "153.6"
+     ],
+     "frameMs mean/p95/p99": [
+      "6.7/9.8/13.3",
+      "6.5/9.7/9.9"
+     ],
+     "cpuMs mean/p95/p99": [
+      "6.16/8.00/11.50",
+      "0.32/0.50/0.60"
+     ],
+     "stutters/long/frames": [
+      "5/0/180",
+      "0/0/180"
+     ],
+     "draws/batches": [
+      "2.0/1.0",
+      "2.0/1.0"
+     ],
+     "uploadMiBAFrame mean/max": [
+      "3.94/4.0",
+      "0.02/0.0"
+     ],
+     "firstFrameUploadMiB": [
+      "4.0",
+      "4.0"
+     ],
+     "textureMiB now/most": [
+      "135.0/135.0",
+      "11.0/11.0"
+     ],
+     "cacheHits": [
+      "1.4%",
+      "0.6%"
+     ],
+     "loadMs pictures/firstFrameCpu": [
+      "23/12.2",
+      "19/10.7"
+     ],
+     "memoryMiB": [
+      "34.0",
+      "18.4"
+     ],
+     "memoryGrowthMiB": [
+      "16.2",
+      "0.2"
+     ],
+     "pictures": "the same"
+    }
+   }
+  }
+ },
+ "stutters": "Do not compare the counts of stutters. The harness counts gaps over 1.5 times a display interval that it measures anew in each run, from 4.2 to 7.4 ms in headless Edge. Three more runs of \"one-pixel-each\" on WebGL2 counted up to 151 of 180 with no gap over 9.9 ms in any.",
+ "fps": "Headless Edge paces the frames; compare the CPU times.",
+ "notCovered": [
+  "The final commit of the release",
+  "The integrated GPU",
+  "More than one run of each scene, \"patch\" aside"
+ ]
+}
