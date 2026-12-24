@@ -106,7 +106,7 @@ score.text = '37/100'; // 使用同一张图页
 
 **label 随它的显示对象一起结束。** label 的 `display` 被销毁，或者从某个父节点上取下后那个父节点被销毁，这个 label 会在下一帧结束，归还它在文本缓存里的位置。显示对象与父节点属于不同的 scope 时，父节点销毁只会把它取下，不会销毁它；这里处理的就是这种情况。`game.getLabelStatus()` 会先结束这样的 label 再计数。一个父节点下的 500 个 label 被移除后，缓存里不再有任何 label 的位置，只剩它为复用保留的 31 个光栅。
 
-**一帧的图片。** 一帧最多从图片里取 4,096 个不同的矩形，这些图片合计不超过 1 GiB。显卡同时留多少张由引擎决定：画过的图留在显存里，不再重复上传；放不下的图用一半大小画，或者略过，其余内容照画（见[2D 纹理怎么管](2d-textures.md)）。`game.prepareTextures(textures)` 让图片在被画之前就位，`game.createWritableTexture(width, height)` 给出可以局部改写的纹理，`game.host.getTextureStatus()` 说明显存用在哪里。一帧要新上传的图片超过 64 MiB 时，最多等 250 毫秒，期间上一帧留在屏幕上，`drawFrame()` 返回 `undefined`。给了 `onWarning` 时，设备放不下会收到 `TEXTURE_MEMORY_SHORT`。`game.getFrameUsage()` 给出上一帧用到的量：`pages`、`regions`、`imageBytes`、`limits`，以及 `refusedFrames`。超出上限的帧不画，循环照常继续：屏幕上保留上一帧，直到有一帧放得下。给了 `onWarning` 时：
+**一帧的图片。** 一帧最多从图片里取 4,096 个不同的矩形，这些图片合计不超过 1 GiB。显卡同时留多少张由引擎决定：画过的图留在显存里，不再重复上传；放不下的图用一半大小画，或者略过，其余内容照画（见[2D 纹理怎么管](2d-textures.md)）。`game.prepareTextures(textures)` 让图片在被画之前就位，`game.createWritableTexture(width, height)` 给出可以局部改写的纹理，`game.host.getTextureStatus?.()` 说明显存用在哪里。一帧要新上传的图片超过 64 MiB 时，最多等 250 毫秒，期间上一帧留在屏幕上，`drawFrame()` 返回 `undefined`。给了 `onWarning` 时，设备放不下会收到 `TEXTURE_MEMORY_SHORT`。`game.getFrameUsage()` 给出上一帧用到的量：`pages`、`regions`、`imageBytes`、`limits`，以及 `refusedFrames`。超出上限的帧不画，循环照常继续：屏幕上保留上一帧，直到有一帧放得下。给了 `onWarning` 时：
 - 一帧用到某项上限的五分之四时，告知 `FRAME_IMAGES_NEAR_LIMIT`；
 - 有帧因图片超限没画时，告知 `FRAME_IMAGE_BUDGET`；
 - 遮罩等[渲染效果](filters.md#一帧能画多少组)超过 32 个，或嵌套超过 4 层的帧同样不画，告知 `FRAME_EFFECT_BUDGET`，也计入 `refusedFrames`；

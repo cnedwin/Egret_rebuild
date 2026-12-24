@@ -2129,7 +2129,7 @@ test('BG23  a frame of more than 32 effects is not drawn, which is told once, an
     );
     assert.match(
       warnings[0].message,
-      /^A frame held more effects than a frame may \(32 nodes with .*, and was not drawn/
+      /^A frame held more effects than a frame may \(32 nodes with a filter, .*, and was not drawn/
     );
     icons[32].visible = false;
     step(32);

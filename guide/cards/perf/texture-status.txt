@@ -12,7 +12,7 @@ engine: 6459d4b7fd1023e8cf2e8ce65dd46f845fe7f176
 
 # Where 2D texture memory goes, and low-memory warnings
 
-`game.browser.host.getTextureStatus()` gives a `SharedTextureStatus`:
+`game.browser.host.getTextureStatus?.()` gives a `SharedTextureStatus`:
 
 - `bytes.uploaded` above 0 in every frame: a texture is made each frame. In one frame, with a stutter: prepare the scene (`ready-textures`).
 - `returns` that keeps growing: the pictures of nearby screens do not fit together. Make them smaller, or use KTX2.

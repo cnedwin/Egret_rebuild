@@ -203,7 +203,7 @@ export function createGameFrameUsage(warn: (warning: BrowserGameWarning) => void
           (code === 'FRAME_IMAGE_BUDGET'
             ? 'images than a frame may (' + FRAME_PAGES + ' images, ' + FRAME_REGIONS + ' regions, 1 GiB)'
             : code === 'FRAME_EFFECT_BUDGET'
-              ? 'effects than a frame may (32 nodes with a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)'
+              ? 'effects than a frame may (32 nodes with a filter, a mask, a blur, a color matrix, a glow or an outline, nested 4 deep)'
               : code === 'FRAME_SHADER_BUDGET'
                 ? 'custom shaders than a frame may (1,024 combinations of a shader and its extra pictures)'
                 : 'shapes than a frame may, or effects over a larger area (the cause tells which limit it was)') +
