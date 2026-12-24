@@ -42,13 +42,19 @@ export interface BrowserGameFrameUsage {
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
- * drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
+ * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
+ * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
+ * their size or left out; told again only after a minute without), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
  * `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME`
  * when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
  * With `backend: 'auto'`, `BACKEND_FALLBACK` tells, once, as the game is made, that the browser has WebGPU but it could
  * not be used (a read of `navigator.gpu` threw, an adapter or device was refused or not given in time, or the WebGPU
  * Host failed before it took the canvas), so WebGL2 draws instead; `cause` is what went wrong.
+ *
+ * `SHADER2D_COMPILE_FAILED` tells, once for each custom 2D shader, that it has a mistake or the browser refused it: its
+ * `message` has the shader's name, the line and the column and what to write instead, and its objects are drawn without
+ * it.
  *
  * A page whose `globalThis.__egretAgent` has a `warning` function is told every warning as well, whether or not the
  * game asked for them: a tool that runs the game for an agent (tools/verify-game.mjs) puts it there before the game
@@ -60,10 +66,12 @@ export interface BrowserGameWarning {
     | 'FRAME_IMAGE_BUDGET'
     | 'FRAME_EFFECT_BUDGET'
     | 'FRAME_BUDGET_EXCEEDED'
+    | 'TEXTURE_MEMORY_SHORT'
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
     | 'PLAY_MADE_EVERY_FRAME'
-    | 'BACKEND_FALLBACK';
+    | 'BACKEND_FALLBACK'
+    | 'SHADER2D_COMPILE_FAILED';
   readonly message: string;
   readonly usage?: BrowserGameFrameUsage;
   readonly cause?: unknown;

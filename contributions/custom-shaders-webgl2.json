@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "documents": [],
+  "files": [
+    {
+      "path": "packages/engine/web/webgl2/webgl2Shading.ts",
+      "originRole": "First-party WebGL2 program cache, drawing and screen copies of custom 2D shaders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/webgl2/sharedWebGL2CustomShaders.ts",
+      "originRole": "First-party GLSL templates of custom 2D shaders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/rendering/shader2d-webgl2.test.mjs",
+      "originRole": "First-party behavior test of custom 2D shaders on the WebGL2 Host over controlled ports; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}

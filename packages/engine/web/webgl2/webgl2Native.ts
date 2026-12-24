@@ -158,6 +158,8 @@ export class GLNativeSession {
   public codedTargets = false;
   /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
   public hardwarePages = false;
+  /** The context has KHR_parallel_shader_compile, found when its first programs were made. */
+  public parallelPrograms = false;
   private readonly calls = new Map<string, (...args: unknown[]) => unknown>();
   /** The context's getExtension once it is read: null when the context has none. */
   private lookup: ((name: string) => unknown) | null | undefined;
@@ -581,6 +583,7 @@ export class GLNativeSession {
     const completion = extension?.COMPLETION_STATUS_KHR;
     this.gate();
     // COMPLETION_STATUS_KHR is 0x91B1 by the extension's specification; anything else is not that extension.
+    this.parallelPrograms = completion === 0x91b1;
     return completion === 0x91b1 ? this.prepareTogether(sources, completion, wait) : undefined;
   }
   private async prepareTogether(
@@ -741,17 +744,20 @@ export class GLNativeSession {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   }
-  /** Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks. */
+  /**
+   * Allocates a texture and sets how it is sampled. A page of a compressed `format` takes that of its blocks, and one
+   * of `data` holds its bytes as they are, which nothing decodes.
+   */
   public texture(
     owner: GLNativeOwner,
     width: number,
     height: number,
-    working: boolean,
+    working: boolean | 'data',
     levels = 1,
     format?: GLPageFormat
   ): void {
     const gl = this.gl;
-    const srgb = working ? !this.codedTargets : this.hardwarePages;
+    const srgb = working === 'data' ? false : working ? !this.codedTargets : this.hardwarePages;
     gl.bindTexture(gl.TEXTURE_2D, owner.value as WebGLTexture);
     gl.texStorage2D(
       gl.TEXTURE_2D,

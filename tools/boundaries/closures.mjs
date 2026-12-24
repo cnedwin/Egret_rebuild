@@ -2578,6 +2578,17 @@ for (const file of [
   'dist/web/shared/sharedLayerLedger2D.d.ts'
 ])
   currentSceneLiteralClosure['packages/engine/' + file] = [['static', './shared/sharedHostDeferred.js']];
+// Custom 2D shaders: the Host loads their templates and programs with the first frame that has one, and names the
+// types of that module. Which copies of the screen a frame makes is planned by a module without native calls.
+const screenReads = '../shared/sharedScreenReads2D.js',
+  customShading = '../../rendering/sharedShading2D.js';
+reviseClosureEdges('packages/engine/web/webgpu/WebGPUHost.ts', [
+  './webgpuShader2D.js',
+  screenReads,
+  customShading,
+  customShading
+]);
+reviseClosureEdges('packages/engine/dist/web/webgpu/WebGPUHost.js', [screenReads, customShading]);
 // Both Hosts keep their page textures by one private module of rules and accounts, which imports nothing. Its rules
 // take the place of the demand and the victims the WebGPU Host chose for itself.
 const pageResidency = '../shared/sharedPageResidency2D.js';
@@ -2604,6 +2615,62 @@ for (const file of ['web', 'dist/web'].flatMap(root =>
   (root === 'web' ? ['.ts'] : ['.js', '.d.ts']).map(end => root + '/shared/sharedPageResidency2D' + end)
 ))
   currentSceneLiteralClosure['packages/engine/' + file] = [];
+// Both Hosts hear of memory pressure through one private module, which imports nothing.
+const memoryPressure = '../shared/memoryPressure.js';
+for (const [file, count] of [
+  ['web/webgl2/WebGL2Host.ts', 2],
+  ['dist/web/webgl2/WebGL2Host.js', 1],
+  ['web/webgpu/WebGPUHost.ts', 2],
+  ['dist/web/webgpu/WebGPUHost.js', 1]
+])
+  reviseClosureEdges('packages/engine/' + file, Array(count).fill(memoryPressure));
+for (const file of [
+  'web/shared/memoryPressure.ts',
+  'dist/web/shared/memoryPressure.js',
+  'dist/web/shared/memoryPressure.d.ts'
+])
+  currentSceneLiteralClosure['packages/engine/' + file] = [];
+// Custom 2D shaders on WebGL2: the Host loads their programs and templates with the first frame that has one, and names
+// the types of that module.
+const customShading2D = '../../rendering/sharedShading2D.js',
+  preparedFrame2D = '../../rendering/prepareSharedDraws2D.js';
+reviseClosureEdges('packages/engine/web/webgl2/WebGL2Host.ts', [
+  './webgl2Shading.js',
+  preparedFrame2D,
+  customShading2D,
+  customShading2D
+]);
+reviseClosureEdges('packages/engine/dist/web/webgl2/WebGL2Host.js', [customShading2D]);
+// Both Hosts keep the sizes of their effect targets between frames, and the preparation carries them.
+for (const file of [
+  'web/webgl2/WebGL2Host.ts',
+  'dist/web/webgl2/WebGL2Host.js',
+  'web/webgpu/WebGPUHost.ts',
+  'dist/web/webgpu/WebGPUHost.js'
+])
+  reviseClosureEdges('packages/engine/' + file, ['../../rendering/sharedEffects2D.js']);
+// Both Hosts upload images between frames through one private module, which converts them as a frame would.
+const pagePreparation = '../shared/pagePreparation2D.js';
+for (const [file, count] of [
+  ['web/webgl2/WebGL2Host.ts', 2],
+  ['dist/web/webgl2/WebGL2Host.js', 1],
+  ['web/webgl2/webgl2Types.ts', 1],
+  ['dist/web/webgl2/webgl2Types.d.ts', 1],
+  ['web/webgpu/WebGPUHost.ts', 2],
+  ['dist/web/webgpu/WebGPUHost.js', 1],
+  ['dist/web/webgpu/WebGPUHost.d.ts', 1]
+])
+  reviseClosureEdges('packages/engine/' + file, Array(count).fill(pagePreparation));
+for (const [file, count] of [
+  ['web/shared/pagePreparation2D.ts', 2],
+  ['dist/web/shared/pagePreparation2D.js', 1],
+  ['dist/web/shared/pagePreparation2D.d.ts', 1]
+])
+  currentSceneLiteralClosure['packages/engine/' + file] = [
+    ...Array(count).fill(['static', '@egret/contracts']),
+    ...(file.endsWith('.d.ts') ? [] : [['static', '../../rendering/sharedColor2D.js']]),
+    ...(file.endsWith('.js') ? [] : [['static', './sharedPageResidency2D.js']])
+  ];
 // A Host-owned fully visible quad is encoded by one shared renderer helper. Its return type edge erases in JS.
 for (const name of [
   'rendering/prepareSharedDraws2D.ts',

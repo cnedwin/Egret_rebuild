@@ -359,6 +359,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The frame draws from more images than one frame may: 4,096 different regions of them, or 1 GiB of distinct pixels. Pack small images into atlases, and take what is not on the screen off the stage.',
   FRAME_EFFECT_BUDGET:
     'The frame has more effect groups than it takes: 32 nodes with a render effect (a mask, a blur, a color matrix, a glow or an outline), nested 4 deep. Hide what is off the screen, and give nodes that share an effect one container with it.',
+  TEXTURE_MEMORY_SHORT:
+    'A warning of the browser game, not an error: the device had no room for the pictures a frame draws, so some are drawn at half their size or left out; draw fewer or smaller pictures at once, or use KTX2 pictures.',
   FRAME_IMAGES_NEAR_LIMIT:
     'A warning of the browser game, not an error: a frame draws from four fifths of the images one may (4,096 regions, 1 GiB). Labels of createAtlasLabel share pages.',
   PLAY_MADE_EVERY_FRAME:
@@ -488,6 +490,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The browser took the WebGL2 context away. The Host restores it when the browser gives it back; frames are refused until then.',
   WEBGL2_OUT_OF_MEMORY:
     'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
+  WEBGL2_IMAGE_UNREADABLE:
+    'A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later.',
   WEBGL2_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGL2Host.',
   WEBGL2_NOT_STARTED:
@@ -498,6 +502,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The browser took the WebGPU device away. The Host recovers where recovery is enabled; frames are refused until then.',
   WEBGPU_OUT_OF_MEMORY:
     'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
+  WEBGPU_IMAGE_UNREADABLE:
+    'A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later.',
   WEBGPU_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGPUHost.',
   WEBGPU_NOT_STARTED:

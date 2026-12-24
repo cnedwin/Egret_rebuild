@@ -1102,6 +1102,7 @@
 | `TEXTURE_IMAGE_COMPRESSED` | 这个纹理显示的是压缩图像，没有可读的像素。请改读 texture.compressedImageData。 |
 | `TEXTURE_IMAGE_INVALID` | 交给纹理的 `image` 无效。 |
 | `TEXTURE_INVALID` | 交给纹理的内容无效。 |
+| `TEXTURE_MEMORY_SHORT` | 这是浏览器游戏的告警，不是错误：设备放不下一帧要画的图片，所以有的以一半大小画，或者略过；请减少同时画的图片、改小它们，或改用 KTX2 图片。 |
 | `TEXTURE_REGION_INVALID` | 交给纹理的 `region` 无效。 |
 
 ### TEXTURE_VIEW
@@ -1409,6 +1410,7 @@
 | `WEBGL2_FRAME_PROFILE_UNSUPPORTED` | WebGL2 Host不支持 `frame profile`。 |
 | `WEBGL2_GENERATION_EXHAUSTED` | WebGL2 Host的 `generation` 计数器用尽了。请新建一个。 |
 | `WEBGL2_GEOMETRY_RANGE` | `geometry` 超出了WebGL2 Host的范围。 |
+| `WEBGL2_IMAGE_UNREADABLE` | 有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。 |
 | `WEBGL2_NOT_STARTED` | Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。 |
 | `WEBGL2_OPTIONS_INVALID` | 交给WebGL2 Host的选项无效：缺少某一项、类型不对或超出范围。 |
 | `WEBGL2_OUT_OF_MEMORY` | 图形设备的内存放不下这一帧。这一帧不画，Host 继续工作：先删掉没有用到的纹理，再把最大的几张改成一半大小，仍放不下时才略过一些图。反复出现时，请减少纹理数量或尺寸。 |
@@ -1478,6 +1480,7 @@
 | `WEBGPU_FRAME_PROFILE_UNSUPPORTED` | WebGPU Host不支持 `frame profile`。 |
 | `WEBGPU_GENERATION_EXHAUSTED` | WebGPU Host的 `generation` 计数器用尽了。请新建一个。 |
 | `WEBGPU_GEOMETRY_RANGE` | `geometry` 超出了WebGPU Host的范围。 |
+| `WEBGPU_IMAGE_UNREADABLE` | 有一张图不在内存里保留像素，这一帧要上传它时重新读取失败，原因见 cause。这一帧照常画出，只是少了这张图；Host 继续工作，过一些帧会再读一次。 |
 | `WEBGPU_INTERNAL` | WebGPU 报告了内部错误。原因在 cause 中。 |
 | `WEBGPU_NOT_STARTED` | Host 还没有启动。Engine 会启动它的 Host；请等 createEngine 完成后再绘制。 |
 | `WEBGPU_OPTIONS_INVALID` | 交给WebGPU Host的选项无效：缺少某一项、类型不对或超出范围。 |

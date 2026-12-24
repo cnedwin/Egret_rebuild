@@ -195,7 +195,7 @@ for (const failure of ['provider', 'schema', 'dimensions', 'sequence'])
 // Break caught: an atlas artifact is still held to the earlier 1,048,576-pixel area, or to none.
 // The page here is 2 x 1, so an artifact within the area bound reaches the dimension comparison
 // and one beyond it is refused as an artifact first.
-test('an atlas artifact may describe the largest image area and no larger', async () => {
+test('an atlas artifact may describe the largest image and no larger', async () => {
   const sized = (w, h) =>
     fixture(x => {
       for (const target of [x.atlas, x.atlas.sequenceInput, x.sequence.sequenceInput]) {
@@ -209,10 +209,9 @@ test('an atlas artifact may describe the largest image area and no larger', asyn
       }
     });
   for (const [w, h, code] of [
-    [2048, 2048, 'CONTENT_DIMENSIONS_FAILED'],
-    [4096, 1024, 'CONTENT_DIMENSIONS_FAILED'],
-    [2049, 2048, 'CONTENT_ARTIFACT_FAILED'],
-    [4096, 1025, 'CONTENT_ARTIFACT_FAILED'],
+    [2049, 2048, 'CONTENT_DIMENSIONS_FAILED'],
+    [4096, 4096, 'CONTENT_DIMENSIONS_FAILED'],
+    [4096, 4097, 'CONTENT_ARTIFACT_FAILED'],
     [4097, 1, 'CONTENT_ARTIFACT_FAILED']
   ]) {
     const s = await setup(sized(w, h));

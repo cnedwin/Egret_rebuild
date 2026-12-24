@@ -92,7 +92,7 @@ function sequence(value: unknown, id: string): SequenceClipInput {
   if (
     !artifactInteger(input.atlasWidth, 1, 4096) ||
     !artifactInteger(input.atlasHeight, 1, 4096) ||
-    input.atlasWidth * input.atlasHeight > 4194304 ||
+    input.atlasWidth * input.atlasHeight > 16777216 ||
     !Array.isArray(input.frames) ||
     input.frames.length < 1 ||
     input.frames.length > 1024
@@ -127,7 +127,7 @@ export function parseAtlasArtifact(text: string, id: string): AtlasArtifact {
     value.pageDependency !== 0 ||
     !artifactInteger(value.width, 1, 4096) ||
     !artifactInteger(value.height, 1, 4096) ||
-    value.width * value.height > 4194304 ||
+    value.width * value.height > 16777216 ||
     !Array.isArray(value.frames) ||
     value.frames.length < 1 ||
     value.frames.length > 1024

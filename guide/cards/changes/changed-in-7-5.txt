@@ -20,7 +20,7 @@ Engine 7.5.0 adds screens built from a design and lifts limits that games ran in
 - Pass `stroke`, `strokeColor` and `shadow` to `game.text`. See `text-outline`.
 - Load PNGs as they are. Palettes, greys, 16-bit channels, interlacing and colour profiles need no conversion. See `picture-decode`.
 - Put up to 32 blurs, colour changes, glows and shape masks in a frame, and four times as many triangles inside clips. A frame over a budget is not drawn, `onWarning` is told why, and the game goes on; it used to stop. See `effect-groups` and `hud-geometry-budget`.
-- Draw many large pictures in one frame: five of 2048 by 2048 used to be refused. Leave `maxFramePageBytes` and `maxReadyPageBytes` out. See `large-pictures`.
+- Draw many large pictures in one frame; five of 2048 by 2048 were refused. Leave `maxFramePageBytes` and `maxReadyPageBytes` out. See `large-pictures`, `ready-textures`.
 - Pass `orientation: 'portrait'` or `'landscape'` to `play` or `createBrowserGame` for a game that is made for one way of holding a phone. The picture turns by a right angle when the window lies the other way. See `screen-orientation`.
 - Pass `frameRate: 30` to save power, and set `game.frameRate` to change it in the settings of a game. See `frame-rate`.
 - Pass `pixelRatio: 'screen'` to draw as many pixels as the screen shows, also in a large window. See `play-resolution`.

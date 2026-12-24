@@ -1,6 +1,10 @@
 import type { CancellationSignal } from '@egret/contracts';
 import { AwakeWait } from '../shared/awakeWait.js';
-import type { SharedDeviceSessionStatus, SharedHostResourceStatus } from '../shared/sharedDeviceSession.js';
+import type {
+  SharedDeviceSessionStatus,
+  SharedHostResourceStatus,
+  SharedTextureStatus
+} from '../shared/sharedDeviceSession.js';
 import {
   addResourceTotal,
   createImagesHighWater,
@@ -24,7 +28,12 @@ import type {
   SharedFrameSubmission,
   SharedFrameUpload
 } from '../shared/sharedFrameUpload.js';
-import type { CompressedImageFormat2D, SharedRenderFrame2D, SharedRenderHostAdapter } from '@egret/contracts';
+import type {
+  CompressedImageFormat2D,
+  SharedRenderFrame2D,
+  SharedRenderHostAdapter,
+  SharedShader2D
+} from '@egret/contracts';
 import { SHARED_FRAME_PROFILE_2D } from '@egret/contracts';
 import { admitSharedWebGPUOptions } from './sharedWebGPUOptions.js';
 import type { SharedWebGPUHostOptions, SharedWebGPUConfiguration } from './sharedWebGPUOptions.js';
@@ -64,6 +73,10 @@ import {
   sharedTargetChannel2D
 } from '../../rendering/sharedColor2D.js';
 import { createSharedWebGPUPipeline, SHARED_BLENDS, SHARED_PIPELINE_KINDS } from './webgpuSharedPass.js';
+import type { WebGPUShaderPrograms2D, WebGPUShaderRole2D } from './webgpuShader2D.js';
+import { SHARED_SHADER_WINDOW_BYTES_2D } from '../../rendering/sharedShading2D.js';
+import type { SharedShaderAdmission2D } from '../../rendering/sharedShading2D.js';
+import { sharedDrawPlace2D, SharedScreenReads2D } from '../shared/sharedScreenReads2D.js';
 import {
   createSharedEffectPipeline,
   sharedEffectSlots2D,
@@ -72,6 +85,7 @@ import {
   EFFECT_UNIFORM_BYTES
 } from '../shared/sharedEffectShaders.js';
 import type { SharedEffectPass } from '../shared/sharedEffectShaders.js';
+import { EffectTargetSizes2D } from '../../rendering/sharedEffects2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
 import {
   createSharedResolvePipeline,
@@ -102,7 +116,11 @@ import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
 import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
 import type { ProjectionPlan2D } from '../shared/imageProjections2D.js';
-import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
+import type { MemoryCall } from '../shared/memoryPressure.js';
+import { PagePreparation2D, PreparationTurns, arePageImages } from '../shared/pagePreparation2D.js';
+import type { PagePreparationPort2D, PreparationHost, SharedImagePreparation } from '../shared/pagePreparation2D.js';
+import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { sharedPageNeeds2D } from '../shared/sharedSubmissionStorage2D.js';
 import { sharedWebGPUPageFormat } from './webgpuImageResidency.js';
@@ -165,6 +183,7 @@ export type WebGPUHostErrorCode =
   | 'WEBGPU_RENDER_FAILED'
   | 'WEBGPU_VALIDATION'
   | 'WEBGPU_OUT_OF_MEMORY'
+  | 'WEBGPU_IMAGE_UNREADABLE'
   | 'WEBGPU_INTERNAL'
   | 'WEBGPU_SCOPE_FAILED'
   | 'WEBGPU_QUEUE_FAILED'
@@ -298,12 +317,29 @@ export interface SharedWebGPULayerStatus {
   readonly pendingLayers: number;
 }
 /** A host that draws shared frames with WebGPU: start and stop it, stage frames, read them back, and recover from a lost device. */
-export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedFrameProfile' | 'renderSharedFrame'> {
+export interface SharedWebGPUHost
+  extends Pick<SharedRenderHostAdapter, 'sharedFrameProfile' | 'renderSharedFrame' | 'prepareShaders2D'> {
   readonly surface: HTMLCanvasElement;
   start(): Promise<void>;
   stop(): void;
   close(): Promise<void>;
   whenIdle(): Promise<void>;
+  /**
+   * Uploads images before a frame draws them, a few milliseconds at a time between frames. Resolves with `true` once
+   * all are on the device, and with `false` when some are not, for want of room or because the host ended: those are
+   * uploaded by the frame that draws them. `mipmaps` prepares their smaller copies too, for a material that samples
+   * them. With `ahead` nobody waits: they are uploaded when there is idle time and room to spare.
+   */
+  prepareSharedImages?(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options?: SharedImagePreparation
+  ): Promise<boolean>;
+  /**
+   * Lets the picture on the screen stay for up to `waitMs` when one frame brings more than 64 MiB of new images: such
+   * a frame is refused with `WEBGPU_BACKPRESSURE`, some of its images are uploaded, and the caller asks for the frame
+   * again at the next beat. Zero, as at the start, draws each frame at once. A frame to be read back is never held.
+   */
+  holdLargeFrames?(waitMs: number): void;
   getStatus(): WebGPUHostStatus;
   setTimeout(callback: () => void, delayMs: number): () => void;
   getSessionStatus(): SharedDeviceSessionStatus<WebGPUHostFailure>;
@@ -312,6 +348,8 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
   stageSharedFrame(frame: SharedRenderFrame2D, options?: SharedFrameUploadOptions): SharedFrameUpload;
   requestReadback(): Promise<SharedWebGPUReadback>;
   getSharedStatus(): SharedWebGPUHostStatus;
+  /** Where the memory of 2D images is, and how the device's part of it is kept. */
+  getTextureStatus?(): SharedTextureStatus;
   /** Draw calls of the last frame encoded: its batches, a pass for each effect, kept layers and the copy to the canvas. */
   getFrameDrawCalls(): number;
   /** Enable shared 2D preparation counts. Read the last completed ordinary batch plan, if any. */
@@ -396,7 +434,9 @@ function compressedFormatsOf(features: unknown, gate: () => void): readonly Comp
  * of 4 x 4 blocks of 16 bytes for a compressed format.
  */
 function pageRowLayout(format: ImageResidencyFormat, width: number): { bytes: number; texels: 1 | 4 } {
-  return format === 'rgba8unorm-srgb' ? { bytes: 4 * width, texels: 1 } : { bytes: 16 * (width / 4), texels: 4 };
+  return format === 'rgba8unorm-srgb' || format === 'rgba8unorm'
+    ? { bytes: 4 * width, texels: 1 }
+    : { bytes: 16 * (width / 4), texels: 4 };
 }
 const DEVICE_LIMIT_KEYS = [
   'maxTextureDimension2D',
@@ -482,6 +522,8 @@ type SharedPlan = {
   layerReads: LayerRead[] | undefined;
   /** Where the frame's rows and blocks go, planned when the frame is submitted. */
   uploads?: SharedUploadLayout2D;
+  /** The copies of targets that custom shaders of the frame read, or undefined for none. */
+  screens?: SharedScreenReads2D | undefined;
 };
 interface SharedRecipe {
   effectTargets: { resource: OwnedWebGPUTexture; view: GPUTextureView }[];
@@ -495,6 +537,18 @@ interface SharedRecipe {
   /** Absent for a bake, which has no copy to the canvas. */
   resolveBinding: GPUBindGroup | undefined;
   layerBindings: GPUBindGroup[];
+  /** Present when a draw or a filter of the frame runs a custom shader. */
+  shaders?: SharedShaderRecipe;
+}
+type Target = { resource: OwnedWebGPUTexture; view: GPUTextureView };
+/** What the custom shaders of a frame bind, held by the frame whatever the programs of the Host become. */
+interface SharedShaderRecipe {
+  readonly programs: WebGPUShaderPrograms2D;
+  readonly draws: Map<PackedSharedDraw2D, { role: WebGPUShaderRole2D; binding: GPUBindGroup; reads: boolean }>;
+  /** For each group with filters, in order. */
+  readonly filters: Map<PreparedEffect2D, { role: WebGPUShaderRole2D; binding: GPUBindGroup; reads: boolean }[]>;
+  /** By the depth of the target a copy is of. */
+  readonly screens: Map<number, Target>;
 }
 type StageWrite =
   | {
@@ -658,6 +712,13 @@ class WebGPUHostImplementation {
   private closingBuffers: readonly RetentionHandle[] = [];
   private imageEnabled = false;
   private readonly residency: SharedPageResidency2D<WebGPUPage>;
+  private readonly memory: MemoryWatch;
+  /** Uploads pictures between frames, before one draws them. */
+  private readonly preparation: PagePreparation2D<WebGPUPage>;
+  private readonly turns: PreparationTurns<WebGPUPage>;
+  private largeFrameWait = 0;
+  /** What the system asked for while a frame was being made, answered when it is. */
+  private memoryCall: MemoryCall | undefined;
   /** Pages no longer found whose textures are not known to be deleted. */
   private readonly imageCleanup = new Set<PageEntry>();
   private ticket: Ticket | undefined;
@@ -698,6 +759,10 @@ class WebGPUHostImplementation {
    */
   private shaderModule: GPUDevice['createShaderModule'] | undefined;
   private lazyPipeline: GPUDevice['createRenderPipeline'] | undefined;
+  /** The custom shaders of this Host. Their module loads with the first one; until then `shaderWants` keeps what was asked. */
+  private shaders: WebGPUShaderPrograms2D | undefined;
+  private shaderLoading: Promise<void> | undefined;
+  private shaderWants: Parameters<SharedShaderAdmission2D>[] = [];
   private removeListener: (() => void) | undefined;
   // Pending borrowed device.lost retains only this detachable cell after lease return.
   private lossCell: { notify?: (cause: unknown) => void; unknown?: (cause: unknown) => void } = {};
@@ -736,6 +801,7 @@ class WebGPUHostImplementation {
       this.options = admitted.configuration;
       this.residency = new SharedPageResidency2D({
         readyBytes: admitted.configuration.maxReadyPageBytes,
+        budgetBytes: sharedPageBudget2D(readDeviceMemory()),
         answersLater: true,
         detached: entry => {
           if (entry.resource === undefined) return;
@@ -743,6 +809,10 @@ class WebGPUHostImplementation {
           this.bindingCache.invalidateTexture(entry.resource);
         }
       });
+      this.memory = new MemoryWatch(admitted.surface, call => this.answerMemory(call));
+      this.preparation = new PagePreparation2D(this.residency, this.preparationPort(), () => this.now());
+      this.turns = new PreparationTurns(this.preparation, this.preparationHost(), () => this.now());
+      this.retention.targets = new EffectTargetSizes2D();
       this.borrowed = admitted.borrowed;
       this.callback = admitted.callback;
       SHARED_OPTIONS.set(this, admitted.configuration);
@@ -795,6 +865,10 @@ class WebGPUHostImplementation {
           }),
         enumerable: true
       },
+      prepareShaders2D: {
+        value: (shaders: readonly SharedShader2D[]): Promise<void> => this.prepareShaders([...shaders]),
+        enumerable: true
+      },
       createSharedLayer2D: { value: (): SharedWebGPULayer2D => this.createLayer(), enumerable: true },
       renderSharedFrameWithLayers: {
         value: (frame: SharedRenderFrame2D, layers: readonly SharedWebGPULayerPlacement2D[]): undefined => {
@@ -843,7 +917,63 @@ class WebGPUHostImplementation {
     // A ready handle is one whose state says so: the Host is active on the generation that baked it.
     return this.layers.status(revision => this.state === 'active' && this.layerReady(revision), this.layerBytes);
   }
-  private updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
+  /** Loads the module of custom shaders, once. When it cannot be had, every shader that was asked for is refused. */
+  private loadShaders(): Promise<void> {
+    return (this.shaderLoading ??= import('./webgpuShader2D.js').then(
+      ({ WebGPUShaderPrograms2D }) => {
+        if (this.closing) return;
+        const { blendSpace } = SHARED_OPTIONS.get(this)!;
+        this.shaders = new WebGPUShaderPrograms2D(this, blendSpace === 'srgb', () => this.now());
+        this.attachShaders();
+        for (const [shader, draw] of this.shaderWants)
+          if (draw !== undefined || shader.drawing === 'offscreen') this.shaders.admit(shader, draw);
+        this.shaderWants = [];
+      },
+      (cause: unknown) => {
+        const log = `The part of the engine that runs custom shaders did not load: ${String(cause)}`;
+        for (const [shader] of this.shaderWants) shader.report(this, { stage: 'link', target: 'wgsl', log });
+        this.shaderWants = [];
+      }
+    ));
+  }
+  /** Gives the programs the device frames are drawn with now. */
+  private attachShaders(): void {
+    const { shaders, device, state } = this;
+    if (shaders === undefined || device === undefined || state !== 'active') return;
+    // Read when a program compiles, so that a device without one of these refuses that program and nothing else.
+    const native = <K extends keyof GPUDevice>(key: K): GPUDevice[K] => this.method(device, key, () => undefined);
+    shaders.attach({
+      module: this.shaderModule!,
+      pipeline: descriptor => native('createRenderPipelineAsync')(descriptor),
+      groupLayout: descriptor => native('createBindGroupLayout')(descriptor),
+      pipelineLayout: descriptor => native('createPipelineLayout')(descriptor),
+      push: this.push!,
+      pop: this.pop!
+    });
+  }
+  /** Which custom shaders a frame runs. A frame without any asks nothing. */
+  private shaderAdmission(frame: SharedRenderFrame2D): SharedShaderAdmission2D | undefined {
+    if (frame.shaders === undefined) return undefined;
+    this.shaders?.begin();
+    return (shader, draw) => {
+      if (this.shaders !== undefined) return this.shaders.admit(shader, draw);
+      this.shaderWants.push([shader, draw]);
+      this.loadShaders();
+      return false;
+    };
+  }
+  private async prepareShaders(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
+    if (this.shaders === undefined) {
+      if (this.closing) return;
+      for (const shader of shaders) this.shaderWants.push([shader, undefined]);
+      await this.loadShaders();
+    }
+    await this.shaders?.prepare(shaders, frame);
+  }
+  private async updateLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
+    // A layer is drawn once: it waits for the shaders it is to be drawn with.
+    const shaders = this.state === 'active' ? readOwnedSharedFrame(frame)?.shaders : undefined;
+    if (shaders !== undefined) await this.prepareShaders(shaders, frame);
     return this.layers.write(slot, {
       disposed: () => error('WEBGPU_LAYER_DISPOSED'),
       admit: () => {
@@ -1021,7 +1151,8 @@ class WebGPUHostImplementation {
       highPending: this.resourceHighPending,
       highImages: this.resourceHighImages,
       totals: this.resourceTotals,
-      saturated: this.resourceSaturated
+      saturated: this.resourceSaturated,
+      ...(this.shaders === undefined ? undefined : { shaders: this.shaders.status() })
     });
   }
   private noteUnknownResource(resource: {
@@ -1117,8 +1248,10 @@ class WebGPUHostImplementation {
     }
     if (this.firstFailure === null) this.firstFailure = failure;
     this.generationFailure = failure;
-    if (this.state !== 'closing' && this.state !== 'closed' && this.state !== 'stopped' && !safeRecovery)
+    if (this.state !== 'closing' && this.state !== 'closed' && this.state !== 'stopped' && !safeRecovery) {
       this.state = 'failed';
+      this.shaders?.settle();
+    }
     this.cancelTicket(error(code, cause));
     this.diagnose(failure);
     this.revokeStages(error(code, cause));
@@ -1165,6 +1298,8 @@ class WebGPUHostImplementation {
     )
       this.state = 'stopped';
     const failure = error('WEBGPU_STOPPED');
+    this.turns.stop();
+    this.shaders?.settle();
     this.revokeRecovery(failure);
     this.revokeStages(failure);
     this.invalidateImageResidency();
@@ -1179,6 +1314,7 @@ class WebGPUHostImplementation {
     this.starting = barrier.promise;
     this.startingPending = true;
     this.state = 'starting';
+    this.memory.open();
     if (SHARED_OPTIONS.has(this)) {
       this.readiness = barrier;
       this.readinessPending = true;
@@ -1314,6 +1450,7 @@ class WebGPUHostImplementation {
       this.readinessPending = true;
     }
     this.residency.noteLoss();
+    this.shaders?.detach(true);
     // Confirmed generation loss invalidates CPU retention before ready stages retire.
     // Otherwise context-invalidated settlement reaches a still-active ledger.
     this.invalidateImageResidency();
@@ -1432,6 +1569,7 @@ class WebGPUHostImplementation {
             this.bufferPool = createWebGPURetentionPool(this.imageEpoch, this.resourceReuse);
             this.bindingCache = createWebGPUBindingCache(this.imageEpoch);
             this.residency.clear();
+            this.preparation.restart();
             this.lossCell = {};
             this.owner = undefined;
             this.sharedPipelines.clear();
@@ -1539,6 +1677,7 @@ class WebGPUHostImplementation {
     this.encoder = undefined;
     this.shaderModule = undefined;
     this.lazyPipeline = undefined;
+    this.shaders?.detach(false);
     this.resolvePipeline = undefined;
     this.resolveLayout = undefined;
     this.effectPipelines.clear();
@@ -1855,8 +1994,10 @@ class WebGPUHostImplementation {
       const failed = configured.find(outcome => outcome.status === 'rejected');
       if (failed?.status === 'rejected') throw failed.reason;
       this.state = 'active';
+      this.attachShaders();
       this.imageEnabled = true;
       this.generationFailure = null;
+      this.turns.resume();
     } catch (cause) {
       const classified = cause instanceof ClassifiedWebGPUFailure ? cause : undefined;
       const original = classified ? classified.original : cause;
@@ -1950,6 +2091,148 @@ class WebGPUHostImplementation {
         }
       }
     }
+  }
+  public prepareSharedImages(
+    images: readonly (ImageData2D | CompressedImageData2D)[],
+    options: SharedImagePreparation = {}
+  ): Promise<boolean> {
+    if (!arePageImages(images)) throw error('WEBGPU_OPTIONS_INVALID', new TypeError('Images to prepare'));
+    return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  public getTextureStatus(): SharedTextureStatus {
+    return this.preparation.status(this.pendingColorBytes, this.resourceStatus().current.reusable.idleBytes);
+  }
+  public holdLargeFrames(waitMs: number): void {
+    this.largeFrameWait = waitMs > 0 ? waitMs : 0;
+  }
+  private preparationHost(): PreparationHost {
+    return {
+      state: () =>
+        this.state === 'active' && !this.unsafe && this.imageEnabled && !this.owner?.invalidated
+          ? 'active'
+          : ['new', 'starting', 'active', 'lost', 'restoring'].includes(this.state) && !this.unsafe
+            ? 'waiting'
+            : 'ended',
+      isBusy: () => this.busy,
+      isHidden: () => this.surface.ownerDocument?.visibilityState === 'hidden',
+      turn: work => {
+        this.busy = true;
+        this.cpu = deferred<void>();
+        const { owner } = this;
+        try {
+          work();
+        } catch (cause) {
+          if (this.state === 'active' && !owner?.invalidated) this.fail('WEBGPU_RENDER_FAILED', cause, 'frame', null);
+        } finally {
+          this.busy = false;
+          const call = this.memoryCall;
+          if (call !== undefined) {
+            this.memoryCall = undefined;
+            this.answerMemory(call);
+          }
+          this.sampleResourceImages();
+          this.cpu.resolve();
+        }
+      },
+      later: (run, ms) => this.ownedTimeout(run, ms)
+    };
+  }
+  private preparationPort(): PagePreparationPort2D<WebGPUPage> {
+    return {
+      accepts: image => {
+        const edge = this.limits.maxTextureDimension2D;
+        return (
+          image.width <= edge &&
+          image.height <= edge &&
+          (image.format === 'rgba8unorm' || this.sampledCompressedFormats().includes(image.format))
+        );
+      },
+      begin: () => undefined,
+      make: (image, size, bytes) => this.makeAhead(sharedWebGPUPageFormat(image), size, bytes),
+      write: (page, _image, { level, width, x, y, height, bytesPerRow, data }) => {
+        const write = (): void =>
+          (this.owner?.native.writeTexture ?? this.writeTexture!)(
+            { texture: page.resource.texture, mipLevel: level, origin: { x, y, z: 0 }, aspect: 'all' },
+            data,
+            { offset: 0, bytesPerRow, rowsPerImage: data.byteLength / bytesPerRow },
+            { width, height, depthOrArrayLayers: 1 }
+          );
+        if (page.validation === undefined) write();
+        else {
+          // The device has not said yet whether the page has room. Those who draw it are told, and not twice.
+          this.push!('validation');
+          try {
+            write();
+          } finally {
+            void observed(this.pop!());
+          }
+        }
+        this.resourcePageWrite(data.byteLength);
+      },
+      settled: () => true,
+      remove: entry => this.destroyPage(entry),
+      wake: () => this.turns.schedule()
+    };
+  }
+  /** The texture of a page no frame draws yet, in error scopes of its own: they say later whether there was room. */
+  private makeAhead(
+    format: ImageResidencyFormat,
+    size: { readonly width: number; readonly height: number; readonly levels: number },
+    bytes: number
+  ): { readonly resource: WebGPUPage; readonly answer: Promise<boolean> } {
+    const { owner } = this,
+      push = this.push!,
+      pop = this.pop!,
+      answers: Promise<GPUError | null>[] = [],
+      // What making a page asks of a frame: its generation, and places for what it makes.
+      record = { owner, views: [], textures: [], unsafe: false } as unknown as Submission;
+    let made: WebGPUPage | undefined,
+      pushed = 0;
+    try {
+      for (const filter of ['out-of-memory', 'validation'] as const) {
+        push(filter);
+        pushed++;
+      }
+      this.pageTexture(
+        record,
+        () => this.active(),
+        format,
+        size,
+        bytes,
+        page => (made = page)
+      );
+    } catch (cause) {
+      if (made) for (const _failure of cleanupWebGPUTexture(made.resource)) this.noteUnknownResource(made.resource);
+      throw cause;
+    } finally {
+      for (; pushed > 0; pushed--) answers.push(observed(pop()));
+    }
+    return {
+      resource: made!,
+      answer: Promise.all(answers).then(
+        faults => faults.every(fault => !fault),
+        () => false
+      )
+    };
+  }
+  /** Gives back what nothing has drawn lately, when the system wants memory or the page goes out of view. */
+  private answerMemory(call: MemoryCall): void {
+    if (this.busy) {
+      this.memoryCall = strongerCall(this.memoryCall, call);
+      return;
+    }
+    if (this.state !== 'active' || this.unsafe || !this.imageEnabled || this.owner?.invalidated) return;
+    if (call === 'critical') this.turns.pause();
+    const pages = this.residency.shrink(call !== 'hidden');
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    try {
+      for (const entry of pages) this.destroyPage(entry);
+      if (call !== 'moderate')
+        for (const handle of this.bufferPool.detachIdleForClose()) this.destroyPooledBuffer(handle);
+    } catch (cause) {
+      this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
+    }
+    this.sampleResourceImages();
   }
   /** Waits for what is known of memory: in this frame, and in those that wrote the pages it draws. */
   private async memoryAnswered(record: Submission, own: Promise<void>): Promise<void> {
@@ -2119,10 +2402,10 @@ class WebGPUHostImplementation {
   /** Makes and writes the texture of a page, or queues its rows for a staged frame. */
   private makePage(record: Submission, gate: () => void, index: number, entry: PageEntry): WebGPUPage {
     const use = record.imageUse!,
-      { image, levels: wanted = 1 } = record.projectionPlan!.views[index]!,
+      { image, levels: wanted = 1, encoding } = record.projectionPlan!.views[index]!,
       half = entry.grade === 'half' ? sharedHalfPage2D(image, wanted)! : undefined,
       size = half ?? { width: image.width, height: image.height, levels: wanted },
-      page = this.pageTexture(record, gate, sharedWebGPUPageFormat(image), size, entry.bytes, made => {
+      page = this.pageTexture(record, gate, sharedWebGPUPageFormat(image, encoding), size, entry.bytes, made => {
         record.textures.push(made.resource);
         this.residency.allocated(use.plan, entry, made);
         this.sampleResourceImages();
@@ -2445,7 +2728,8 @@ class WebGPUHostImplementation {
                 height,
                 options,
                 layerWrite ? undefined : this.retention,
-                this.sampledCompressedFormats()
+                this.sampledCompressedFormats(),
+                this.shaderAdmission(frame)
               ),
               ticket = !layerWrite && this.ticket && !this.ticket.bound ? this.ticket : undefined;
             const storage = planSharedSubmission2D(
@@ -2461,7 +2745,14 @@ class WebGPUHostImplementation {
             const sampled = packed.map(entry =>
               'barrier' in entry || entry.vertexCount === 0 ? undefined : entry.prepared.pageIndex
             );
-            const imagePlan = this.residency.plan(sharedPageNeeds2D(storage, sampled), !staging);
+            // And the extra pictures of its shaders. Those of a shader that does not run yet are ready when it does.
+            for (const use of frame.shaderUses ?? []) sampled.push(...use.pages);
+            const needs = sharedPageNeeds2D(storage, sampled);
+            if (!staging && !layerWrite && !ticket && this.preparation.holds(needs, this.largeFrameWait))
+              refuse('WEBGPU_BACKPRESSURE');
+            this.preparation.finish(needs);
+            const imagePlan = this.residency.plan(needs, !staging);
+            this.preparation.refresh(needs, imagePlan);
             const pages = materializeSharedPages2D(
               storage,
               { has: index => imagePlan.made.has(index) || imagePlan.trial?.index === index },
@@ -2469,6 +2760,10 @@ class WebGPUHostImplementation {
             );
             materialized = pages.canonicalBytes;
             this.active();
+            for (const { index, cause } of pages.unread) {
+              this.residency.unread(imagePlan, index);
+              this.diagnose(Object.freeze({ code: 'WEBGPU_IMAGE_UNREADABLE', cause, phase: 'frame', serial: null }));
+            }
             // A staged frame writes its rows after later frames are prepared, so it is given batches of its own.
             batch = prepareSharedBatches2D(
               packed,
@@ -2530,6 +2825,12 @@ class WebGPUHostImplementation {
       if (!batch?.transferred) this.resourceCpu.canonicalBytes -= materialized;
       if (batch && !batch.transferred) this.batchScratch.release(batch);
       this.busy = false;
+      const call = this.memoryCall;
+      if (call !== undefined) {
+        this.memoryCall = undefined;
+        this.answerMemory(call);
+      }
+      this.turns.drawn();
       this.cpu.resolve();
     }
   }
@@ -3122,9 +3423,11 @@ class WebGPUHostImplementation {
       p.regions?.byteLength ?? 0,
       prepared.effects.groups.map(group => group.uniform.byteLength),
       (p.layerReads ?? []).map(() => SHARED_LAYER_UNIFORM_BYTES),
-      this.limits.maxBufferSize
+      this.limits.maxBufferSize,
+      prepared.shading?.table.byteLength
     );
     p.uploads = uploads;
+    const shaders = prepared.shading && this.shadersOf(p);
     for (const segment of uploads.vertexSegments) buffer('vertex', 40, segment.size);
     for (const segment of uploads.uniformSegments) buffer('uniform', 72, segment.size);
     // Working targets hold light, encoded by the format on store, or the codes of a space that mixes them.
@@ -3156,6 +3459,12 @@ class WebGPUHostImplementation {
       addTarget(width, height);
       addTarget(width, height);
     }
+    let screenBytes = 0;
+    for (const depth of p.screens?.depths ?? []) {
+      const { width, height } = p.screens!.sizeOf(depth);
+      addTarget(width, height);
+      screenBytes += 4 * width * height;
+    }
     const bufferPlan = this.bufferPool.plan(requests),
       bufferLeases: (RetentionLease | undefined)[] = new Array(requests.length).fill(undefined);
     for (const lease of bufferPlan.leases) bufferLeases[lease.requestId] = lease;
@@ -3182,7 +3491,7 @@ class WebGPUHostImplementation {
       shared: {
         frame,
         draws: batch.draws,
-        colorBytes: storage.colorBytes + storage.effectBytes,
+        colorBytes: storage.colorBytes + storage.effectBytes + screenBytes,
         canonicalBytes: p.canonicalBytes,
         rawTargets
       },
@@ -3226,9 +3535,10 @@ class WebGPUHostImplementation {
     this.pendingGeometryBytes += record.geometryBytes;
     // Active targets and retained canonical CPU arrays have separate ledgers.
     // Neither is an upload byte or a second idle retention allowance.
-    this.pendingColorBytes += storage.colorBytes + storage.effectBytes;
+    this.pendingColorBytes += record.shared!.colorBytes;
     this.pendingCanonicalBytes += p.canonicalBytes;
     this.sampleResourcePending();
+    if (shaders) this.shaders!.drew(shaders, done.promise);
     if (stageInput) return this.admitStageRecord(record, p, done, stageInput.signal, stageDeadline);
     const ticket = p.ticket;
     if (ticket) ticket.bound = true;
@@ -3364,6 +3674,133 @@ class WebGPUHostImplementation {
     this.sharedPipelines.set(key, made);
     return made;
   }
+  /** The pipeline and the layouts of a draw: those of its custom shader, or one of the Host's own. */
+  private drawRole(
+    draw: PackedSharedDraw2D,
+    frame: SharedRenderFrame2D,
+    gate: () => void
+  ): Pick<WebGPUShaderRole2D, 'pipeline' | 'layout' | 'regions'> {
+    const { shader, prepared } = draw;
+    return shader === undefined
+      ? this.sharedRole(draw, gate)
+      : this.shaders!.role(
+          frame.shaders![frame.shaderUses![shader.use]!.shaderIndex]!,
+          prepared.pageIndex === undefined ? 'solid' : 'sampled',
+          prepared.material.blend
+        );
+  }
+  /** The custom shaders that run in a frame. Finds which targets they read, so that the frame gets copies of them. */
+  private shadersOf(p: SharedPlan): readonly SharedShader2D[] {
+    const { frame, width, height, effects } = p.storage.prepared,
+      shaderOf = (use: number): SharedShader2D => frame.shaders![frame.shaderUses![use]!.shaderIndex]!,
+      run = new Set<SharedShader2D>(),
+      screens = new SharedScreenReads2D();
+    const read = (depth: number): void =>
+      screens.need(depth, depth === 0 ? { width, height } : effects.levels[depth - 1]!);
+    for (const draw of p.batch.draws) {
+      if (draw.shader === undefined) continue;
+      const shader = shaderOf(draw.shader.use),
+        { ordinal } = draw.prepared.command;
+      run.add(shader);
+      if (shader.usesScreen)
+        read(
+          effects.groups.reduce((d, one) => (one.enter < ordinal && ordinal < one.exit ? Math.max(d, one.depth) : d), 0)
+        );
+    }
+    for (const { filters, depth } of effects.groups)
+      for (const { shader } of filters ?? []) {
+        run.add(shader);
+        if (shader.usesScreen) read(depth - 1);
+      }
+    if (screens.depths.length > 0) p.screens = screens;
+    return [...run];
+  }
+  /** What the custom shaders of a frame bind: their window of the table, their pictures and what is drawn so far. */
+  private shaderRecipe(
+    record: Submission,
+    p: SharedPlan,
+    recipe: SharedRecipe,
+    pages: ReadonlyMap<number, WebGPUPage>,
+    uniforms: readonly SubmissionBufferLease[],
+    gate: () => void
+  ): SharedShaderRecipe {
+    const { frame, shading, effects } = p.storage.prepared,
+      programs = this.shaders!,
+      uploads = p.uploads!,
+      table = uploads.shaderPlace!,
+      smooth = this.sharedSamplers.get('linear:clamp-to-edge:clamp-to-edge')!,
+      screens = new Map<number, Target>();
+    const { effectTargets } = recipe;
+    p.screens?.depths.forEach((depth, i) => screens.set(depth, effectTargets[2 * effects.levels.length + i]!));
+    const bind = (
+      { use, span }: { readonly use: number; readonly span: number },
+      role: WebGPUShaderRole2D,
+      depth: number,
+      more: GPUBindGroupEntry[] = []
+    ): GPUBindGroup => {
+      const { shaderIndex, pages: extra } = frame.shaderUses![use]!,
+        shader = frame.shaders![shaderIndex]!;
+      const entries: GPUBindGroupEntry[] = [
+        {
+          binding: 0,
+          resource: {
+            buffer: uniforms[table.segment]!.handle.resource.buffer,
+            offset: table.offset + shading!.offsets[span]!,
+            size: SHARED_SHADER_WINDOW_BYTES_2D
+          }
+        },
+        ...more
+      ];
+      shader.textures.forEach(({ filter, wrap }, i) => {
+        const mode = wrap === 'repeat' ? wrap : 'clamp-to-edge';
+        entries.push(
+          { binding: 1 + i, resource: pages.get(extra[i]!)!.view! },
+          { binding: 5 + i, resource: this.sharedSamplers.get(`${filter}:${mode}:${mode}`)! }
+        );
+      });
+      if (shader.usesScreen)
+        entries.push({ binding: 9, resource: screens.get(depth)!.view }, { binding: 10, resource: smooth });
+      const binding = record.owner!.native.bindGroup({ layout: role.own, entries });
+      record.bindings.push(binding);
+      gate();
+      return binding;
+    };
+    const draws: SharedShaderRecipe['draws'] = new Map(),
+      filters: SharedShaderRecipe['filters'] = new Map();
+    for (const draw of p.batch.draws) {
+      if (draw.shader === undefined) continue;
+      const role = this.drawRole(draw, frame, gate) as WebGPUShaderRole2D,
+        { ordinal } = draw.prepared.command,
+        depth = effects.groups.reduce((d, g) => (g.enter < ordinal && ordinal < g.exit ? Math.max(d, g.depth) : d), 0);
+      const reads = frame.shaders![frame.shaderUses![draw.shader.use]!.shaderIndex]!.usesScreen;
+      draws.set(draw, { role, binding: bind(draw.shader, role, depth), reads });
+    }
+    effects.groups.forEach((group, g) => {
+      if (group.filters === undefined) return;
+      const slots = sharedEffectSlots2D(group),
+        block = uploads.effectPlaces[g]!;
+      filters.set(
+        group,
+        group.filters.map((filter, i) => {
+          const role = programs.role(filter.shader, 'filter');
+          const binding = bind(filter, role, group.depth - 1, [
+            { binding: 11, resource: effectTargets[i & 1 ? slots.scratch : slots.source]!.view },
+            { binding: 12, resource: smooth },
+            {
+              binding: 13,
+              resource: {
+                buffer: uniforms[block.segment]!.handle.resource.buffer,
+                offset: block.offset,
+                size: EFFECT_UNIFORM_BYTES
+              }
+            }
+          ]);
+          return { role, binding, reads: filter.shader.usesScreen };
+        })
+      );
+    });
+    return { programs, draws, filters, screens };
+  }
   private prepareSharedGPU(
     record: Submission,
     p: SharedPlan,
@@ -3377,9 +3814,13 @@ class WebGPUHostImplementation {
     const realize = (index: number): void => {
       if (!realized.has(index)) realized.set(index, this.realizePage(record, gate, index));
     };
+    const { shading, frame } = p.storage.prepared;
+    if (shading) for (const use of frame.shaderUses!) use.pages.forEach(realize);
     for (const draw of batch.draws) for (const index of draw.pages) realize(index);
     for (const { maskPageIndex } of p.storage.prepared.effects.groups)
       if (maskPageIndex !== undefined) realize(maskPageIndex);
+    // And what the frame uploads for its shaders, which no draw names.
+    for (const index of plan.made.keys()) realize(index);
     this.tryPage(record, gate, outcomes);
     if (record.layerWrite) record.layerWrite.short = plan.missing.size > 0;
     // The buffers of the frame's uploads, in the order the submission asked for them: its vertex buffers, then its
@@ -3418,7 +3859,8 @@ class WebGPUHostImplementation {
           blocks: batch.draws.map(draw => draw.uniform),
           regions: p.regions,
           effects: groups.map(group => group.uniform),
-          layers: layerBlocks
+          layers: layerBlocks,
+          shaders: shading?.table
         }),
         16
       );
@@ -3436,7 +3878,7 @@ class WebGPUHostImplementation {
       const source = draw.prepared,
         index = source.pageIndex,
         sampled = index !== undefined,
-        role = this.sharedRole(draw, gate);
+        role = this.drawRole(draw, frame, gate);
       const image = sampled ? (plan.hits.get(index) ?? plan.made.get(index)) : undefined;
       const view = sampled ? realized.get(index)!.view : undefined,
         sampler = sampled
@@ -3486,7 +3928,7 @@ class WebGPUHostImplementation {
       const made = new Map<GPUBindGroupLayout, Map<number, GPUBindGroup>>();
       for (const draw of batch.draws) {
         if (draw.regionWindow < 0) continue;
-        const layout = this.sharedRole(draw, gate).regions!;
+        const layout = this.drawRole(draw, frame, gate).regions!;
         let byWindow = made.get(layout);
         if (!byWindow) {
           byWindow = new Map();
@@ -3515,7 +3957,7 @@ class WebGPUHostImplementation {
       }
     }
     // Raw slots follow request order even for pooled textures, in both direct and staged submissions.
-    const effectTargets = [];
+    const effectTargets: Target[] = [];
     for (const slot of record.shared!.rawTargets)
       if (slot.requestId !== colorId) effectTargets.push(this.submissionTarget(record, slot.requestId, gate));
     const effects = new Map<PreparedEffect2D, Map<SharedEffectPass, GPUBindGroup>>();
@@ -3525,8 +3967,10 @@ class WebGPUHostImplementation {
         uniform = uniformLeases[at.segment]!.handle.resource;
       const bindings = new Map<SharedEffectPass, GPUBindGroup>(),
         slots = sharedEffectSlots2D(group),
-        source = effectTargets[slots.source]!,
-        scratch = effectTargets[slots.scratch]!;
+        // Each custom filter leaves its picture in the other of the two.
+        turned = ((group.filters?.length ?? 0) & 1) === 1,
+        source = effectTargets[turned ? slots.scratch : slots.source]!,
+        scratch = effectTargets[turned ? slots.source : slots.scratch]!;
       for (const mode of EFFECT_PASSES) {
         const role = this.effectPipelines.get(mode)!;
         const entries: GPUBindGroupEntry[] = [
@@ -3583,7 +4027,18 @@ class WebGPUHostImplementation {
       gate();
     }
 
-    return { vertices, bindings, regionBindings, color, resolveBinding, effectTargets, effects, layerBindings };
+    const recipe: SharedRecipe = {
+      vertices,
+      bindings,
+      regionBindings,
+      color,
+      resolveBinding,
+      effectTargets,
+      effects,
+      layerBindings
+    };
+    if (shading) recipe.shaders = this.shaderRecipe(record, p, recipe, realized, uniformLeases, gate);
+    return recipe;
   }
   /**
    * The target of a bake: made for the layer rather than taken from the pool, owned by the frame until its completion
@@ -3734,8 +4189,48 @@ class WebGPUHostImplementation {
       active.pass.draw(6);
       this.frameDrawCalls++;
     }
+    const { shaders } = recipe,
+      { screens } = p;
+    // The target of the draws, while the frame has custom shaders: where it is and how deep in groups.
+    let depth = 0,
+      drawn: { readonly view: GPUTextureView; readonly rect: PreparedEffect2D['rect'] } = {
+        view: color.view,
+        rect: { x: 0, y: 0, width, height }
+      };
+    /** Brings the copy of a target up to date for a shader that reads it. No pass is open. */
+    const copyScreen = (of: number, view: GPUTextureView, part: PreparedEffect2D['rect']): void => {
+      const { pipeline, layout } = shaders!.programs.copy!,
+        size = screens!.sizeOf(of),
+        whole = part.width === size.width && part.height === size.height;
+      const binding = record.owner!.native.bindGroup({ layout, entries: [{ binding: 0, resource: view }] });
+      record.bindings.push(binding);
+      gate();
+      const run = openPass(shaders!.screens.get(of)!.view, whole);
+      run.pass.setPipeline(pipeline);
+      run.pass.setViewport(0, 0, size.width, size.height, 0, 1);
+      run.pass.setScissorRect(part.x, part.y, part.width, part.height);
+      run.pass.setBindGroup(0, binding);
+      run.pass.draw(3);
+      this.frameDrawCalls++;
+      run.end();
+      gate();
+    };
     const drawOne = (draw: PackedSharedDraw2D): void => {
-      const role = this.sharedRole(draw, gate);
+      const custom = shaders?.draws.get(draw);
+      if (custom?.reads) {
+        const part = screens!.read(depth);
+        if (part) {
+          active.end();
+          gate();
+          copyScreen(depth, drawn.view, part);
+          active = openPass(drawn.view, false);
+          active.pass.setViewport(0, 0, drawn.rect.width, drawn.rect.height, 0, 1);
+          active.pass.setScissorRect(0, 0, drawn.rect.width, drawn.rect.height);
+          active.hasFullViewport = true;
+        }
+      }
+      screens?.drew(depth, custom?.reads === true, () => sharedDrawPlace2D(draw.data, drawn.rect));
+      const role = custom?.role ?? this.sharedRole(draw, gate);
       active.pass.setPipeline(role.pipeline);
       // These two states belong to the pass, including across pipeline changes.
       // The initial pass sets its viewport lazily. A reopened attachment already has its own full viewport.
@@ -3752,6 +4247,7 @@ class WebGPUHostImplementation {
       }
       active.pass.setBindGroup(0, bindings.get(draw)!);
       if (draw.regionWindow >= 0) active.pass.setBindGroup(1, recipe.regionBindings.get(draw)!);
+      if (custom) active.pass.setBindGroup(custom.role.group, custom.binding);
       active.pass.draw(draw.vertexCount, 1, rows.first, 0);
       this.frameDrawCalls++;
     };
@@ -3765,15 +4261,19 @@ class WebGPUHostImplementation {
         parent?: PreparedEffect2D['parent']
       ): void => {
         // WebGPU measures a composite from the parent's top left. All other passes fill their own attachment.
-        const x = parent ? rect.x - parent.x : 0,
-          y = parent ? rect.y - parent.y : 0;
-        pass.setViewport(x, y, rect.width, rect.height, 0, 1);
-        pass.setScissorRect(x, y, rect.width, rect.height);
+        // The picture of a custom filter may reach over the parent, and is cut there.
+        const x = parent ? Math.max(0, rect.x - parent.x) : 0,
+          y = parent ? Math.max(0, rect.y - parent.y) : 0,
+          right = parent ? Math.min(parent.width, rect.x - parent.x + rect.width) : rect.width,
+          bottom = parent ? Math.min(parent.height, rect.y - parent.y + rect.height) : rect.height;
+        pass.setViewport(x, y, Math.max(0, right - x), Math.max(0, bottom - y), 0, 1);
+        pass.setScissorRect(x, y, Math.max(0, right - x), Math.max(0, bottom - y));
       };
       const openDrawPass = (view: GPUTextureView, clear: boolean, rect: PreparedEffect2D['rect']): void => {
         active = openPass(view, clear);
         setViewport(active.pass, rect);
         active.hasFullViewport = true;
+        drawn = { view, rect };
       };
       const effectPass = (group: PreparedEffect2D, mode: SharedEffectPass, view: GPUTextureView): void => {
         const composite = mode === 'composite';
@@ -3790,6 +4290,7 @@ class WebGPUHostImplementation {
         enter: (target, group) => {
           active.end();
           gate();
+          screens?.cleared((depth = group.depth));
           openDrawPass(target.view, true, group.rect);
         },
         leave: () => {
@@ -3797,7 +4298,33 @@ class WebGPUHostImplementation {
           gate();
         },
         pass: (group, mode, target) => effectPass(group, mode, target.view),
-        resume: (target, group) => openDrawPass(target.view, false, group.parent),
+        filter: (group, index, target) => {
+          const { role, binding, reads } = shaders!.filters.get(group)![index]!,
+            part = reads ? screens!.read(group.depth - 1) : undefined;
+          if (part)
+            copyScreen(
+              group.depth - 1,
+              group.depth === 1 ? color.view : recipe.effectTargets[sharedEffectSlots2D(group).parent]!.view,
+              part
+            );
+          const run = openPass(target.view, true);
+          run.pass.setPipeline(role.pipeline);
+          setViewport(run.pass, group.rect);
+          run.pass.setBindGroup(0, binding);
+          run.pass.draw(3);
+          this.frameDrawCalls++;
+          run.end();
+          gate();
+        },
+        resume: (target, group) => {
+          depth = group.depth - 1;
+          screens?.drew(depth, false, () => ({
+            ...group.rect,
+            x: group.rect.x - group.parent.x,
+            y: group.rect.y - group.parent.y
+          }));
+          openDrawPass(target.view, false, group.parent);
+        },
         draw: ordinal => {
           const draw = byOrdinal.get(ordinal);
           if (draw) drawOne(draw);
@@ -3806,6 +4333,10 @@ class WebGPUHostImplementation {
     }
     active.end();
     gate();
+    if (screens && shaders) {
+      shaders.programs.screenCopies += screens.copies;
+      shaders.programs.screenCopiesSkipped += screens.skipped;
+    }
     if (canvasView) {
       const resolveRaw = begin({
         colorAttachments: [
@@ -4287,6 +4818,9 @@ class WebGPUHostImplementation {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
+    this.memory.close();
+    this.shaders?.close();
+    this.turns.stop();
     this.cleanupOutcome = 'pending';
     this.retention.clear();
     this.revokeRecovery(error('WEBGPU_CLOSED'));

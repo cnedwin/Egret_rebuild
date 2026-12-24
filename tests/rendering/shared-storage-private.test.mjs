@@ -10,7 +10,8 @@ import {
   planSharedStorageFees2D,
   withSharedReadbackLayout2D,
   checkSharedCapacity2D,
-  materializeSharedPages2D
+  materializeSharedPages2D,
+  sharedPageNeeds2D
 } from '../../packages/engine/dist/web/shared/sharedSubmissionStorage2D.js';
 import { canonicalPage } from '../../tools/shared-rendering/oracle.mjs';
 import * as gpu from '../../packages/engine/dist/web/shared/prepareSharedSubmission2D.js';
@@ -216,7 +217,7 @@ test('UNIT SST07 cold materialization retains actual page identity and independe
   assert.equal(s.projectionPlan.views[0].image, image);
   assert.deepEqual(s.projectionPlan.views[0].region, { x: 0, y: 0, width: 2, height: 1 });
   const ready = materializeSharedPages2D(s, new Set());
-  assert.deepEqual(ready, { projections: [undefined], canonicalBytes: 0 });
+  assert.deepEqual(ready, { projections: [undefined], canonicalBytes: 0, unread: [] });
   const cold = materializeSharedPages2D(s, new Set([0]));
   assert.equal(cold.canonicalBytes, 8);
   assert.deepEqual([...cold.projections[0]], [187, 0, 0, 128, 0, 255, 0, 255]);
@@ -256,7 +257,7 @@ test('UNIT SST08 a page the Host holds is not read', () => {
       scratchBytes: 0
     }
   };
-  assert.deepEqual(materializeSharedPages2D(s, new Set()), { projections: [undefined], canonicalBytes: 0 });
+  assert.deepEqual(materializeSharedPages2D(s, new Set()), { projections: [undefined], canonicalBytes: 0, unread: [] });
   assert.equal(imageReads, 0);
 });
 
@@ -393,4 +394,51 @@ test("UNIT SST11 a frame larger than the device's largest buffer takes another b
   );
   const second = gpu.packSharedVertexSegment2D(layout, 1, draws);
   assert.equal(second.length, 300 * 13);
+});
+
+test('UNIT SST12 an image of data is asked for whether a draw samples it or not, whole or not at all, and beside the page', () => {
+  const image = createImageData2D({ width: 256, height: 256, pixels: new Uint8Array(4 * 65536).fill(7) }),
+    view = encoding => ({ image, region: { x: 0, y: 0, width: 256, height: 256 }, byteLength: 262144, encoding }),
+    storage = {
+      ...tight(),
+      projectionPlan: { views: [view('page'), view('data'), view(undefined)], commandViews: [] }
+    };
+  const needs = sharedPageNeeds2D(storage, [0]);
+  assert.deepEqual(
+    needs.map(({ index, encoding, halfBytes }) => [index, encoding, halfBytes]),
+    [
+      [0, 'page', 65536],
+      [1, 'data', 0]
+    ]
+  );
+  assert.ok(needs.every(({ source }) => source === image));
+});
+
+test("UNIT SST13 an image that cannot be read again is left out, and the bytes of the others are the frame's", () => {
+  const reloadable = createImageData2D[Symbol.for('egret.contracts.imageData2D.reloadable')];
+  let reads = 0;
+  const good = reloadable(1, 1, () => (reads++, new Uint8Array([1, 2, 3, 255]))),
+    bad = reloadable(1, 1, () => {
+      throw new Error('gone');
+    }),
+    views = [good, bad, good].map(image => ({ image, byteLength: 4, levels: 1 })),
+    diagnostics = {
+      canonicalBytes: 0,
+      scratchBytes: 0,
+      highCanonicalBytes: 0,
+      highScratchBytes: 0,
+      highTemporaryBytes: 0
+    };
+  const pages = materializeSharedPages2D(
+    { ...tight(), projectionPlan: { views } },
+    { has: index => index < 2 },
+    diagnostics
+  );
+  assert.deepEqual([...pages.projections[0]], [1, 2, 3, 255]);
+  assert.deepEqual(pages.projections.slice(1), [undefined, undefined]);
+  assert.deepEqual([pages.canonicalBytes, diagnostics.canonicalBytes, reads], [4, 4, 1]);
+  assert.deepEqual(
+    pages.unread.map(({ index, cause }) => [index, cause.cause.message]),
+    [[1, 'gone']]
+  );
 });

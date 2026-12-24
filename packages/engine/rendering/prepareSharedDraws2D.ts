@@ -1299,7 +1299,7 @@ function prepareSharedGeometry(
   retention?.commit();
   // The region table is uploaded with the frame: 48 bytes for each of its regions.
   return {
-    effects: fitEffectTargets2D(effects, entries, width, height, shading),
+    effects: fitEffectTargets2D(effects, entries, width, height, retention?.targets, shading),
     frame,
     width,
     height,

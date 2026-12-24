@@ -44,8 +44,15 @@ const contentPositiveInput={
   base:{path:'tests/types/resources-group-positive.ts',bytes:1227,sha256:'a7fca32ac1ae4ae64755eba012b4bc90150b478a572d28dc44ee21935335a5c4'},
   current:{path:'tests/types/resources-group-positive.ts',bytes:2642,sha256:'d9755ac66717e206f023b5b878e253a891a8ae03344a7aef0e1f2d3dc01d457b'},
 };
+// This current positive adds only the optional member `shaders`, which both Hosts have once a custom 2D shader was drawn.
+const shaderPositiveInput={
+  base:{path:'tests/types/shared-host-resource-diagnostics-positive.ts',bytes:1379,sha256:'4f9d10658368e5ae915a80c56517ea46bf7f4a99fa3ae61394579f8d678ab842'},
+  current:{path:'tests/types/shared-host-resource-diagnostics-positive.ts',bytes:1391,sha256:'94a4c1fe7826d720449ad845db396b8888ae4d18fc3b6417a88d78a15d72b2ca'},
+};
 function currentInput(pin){
-  return JSON.stringify(pin)===JSON.stringify(contentPositiveInput.base)?contentPositiveInput.current:pin;
+  for(const renewed of [contentPositiveInput,shaderPositiveInput])
+    if(JSON.stringify(pin)===JSON.stringify(renewed.base))return renewed.current;
+  return pin;
 }
 
 function verify(){

@@ -24,6 +24,9 @@ export type {
   BrowserGameParagraphLabelOptions
 } from './game/browserGameParagraph.js';
 export type { BrowserGameGlyphFont, BrowserGameGlyphFontOptions } from './game/browserGameGlyphFont.js';
+export { reportMemoryPressure } from './shared/memoryPressure.js';
+export type { MemoryPressureLevel } from './shared/memoryPressure.js';
+export type { SharedTextureStatus } from './shared/sharedDeviceSession.js';
 export { createBrowserStatsPanel } from './game/BrowserStatsPanel.js';
 export type {
   BrowserStatsPanel,
