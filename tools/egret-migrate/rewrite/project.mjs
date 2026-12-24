@@ -524,16 +524,42 @@ async function begin(options, out) {
       '    // As in the original: a number may begin a line of words, and these signs never do.\n    neverFirst: /[!),.:?\\]}…”、。，！）》】]/,\n',
     ofItsTime = (name, text) =>
       older && name === 'src/app/ui.ts' ? text.replace('    fonts: FONTS,\n', line => line + rule) : text;
+  /**
+   * The files that show what the open data domain of WeChat draws. The sources of the game say so, and no line that is a
+   * note. The template of Egret 5 for WeChat speaks of that domain in every project.
+   */
+  const friends = own
+      .filter(file =>
+        /^(?!\s*(?:\/\/|\*)).*\b(?:openDataContext|getOpenDataContext|sharedCanvas)\b/m.test(readText(file))
+      )
+      .map(file => `\`${sources.get(file)}\``),
+    /** The canvas of that domain is drawn over every frame, and only the entry hears of those from the engine. */
+    withFriends = (name, text) =>
+      friends.length && name === 'src/main.ts'
+        ? text
+            .replace('import { registerGallery }', "import { drawSharedCanvas } from './kit/shared-canvas.ts';\n$&")
+            .replace(
+              '  pauseButton: false,\n',
+              '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
+            )
+        : text;
+  if (friends.length)
+    problems.push(
+      say(
+        `The ranking of friends, which the open data domain of WeChat draws on a canvas of its own (${friends.join(', ')}): \`showSharedCanvas\` of \`src/kit/shared-canvas.ts\` shows it, in the place of \`openDataContext.createDisplayObject\`. The folder of that domain did not come along. Put it into the mini game that Wing exports, and name it in \`game.json\` there.`,
+        `好友排行由微信的开放数据域画在单独一张画布上（${friends.join('、')}）：用 \`src/kit/shared-canvas.ts\` 的 \`showSharedCanvas\` 显示，代替 \`openDataContext.createDisplayObject\`。开放数据域的目录没有带来：请放进 Wing 导出的小游戏工程，并在那里的 \`game.json\` 里写上目录名。`
+      )
+    );
   for (const folder of ['template', ...(actors.length ? ['template-actors'] : [])])
     for (const file of filesUnder(path.join(HERE, folder))) {
       const name = posix(path.relative(path.join(HERE, folder), file));
-      write(name, ofItsTime(name, fs.readFileSync(file, 'utf8')));
+      write(name, withFriends(name, ofItsTime(name, fs.readFileSync(file, 'utf8'))));
     }
   // Wing writes these anew whenever it opens and checks the project.
   write('.gitignore', 'types/\n.wing/health.json');
+  const unused = [...(actors.length ? [] : ['actor.ts']), ...(friends.length ? [] : ['shared-canvas.ts'])];
   for (const file of filesUnder(path.join(HERE, 'kit')))
-    if (actors.length || path.basename(file) !== 'actor.ts')
-      write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
+    if (!unused.includes(path.basename(file))) write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
   write(
     'src/stage.ts',
     [
