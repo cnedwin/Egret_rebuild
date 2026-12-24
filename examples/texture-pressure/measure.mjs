@@ -569,7 +569,7 @@ async function main(args) {
     browser: `${settings.channel} ${finished.find(run => run.browser)?.browser ?? ''}${settings.headed ? '' : '（无头）'}`,
     renderers: [...new Set(finished.map(run => run.load?.renderer).filter(Boolean))],
     loadPerCore: known.length === 0 ? undefined : Number(Math.max(...known).toFixed(2)),
-    busy: known.some(value => value > 0.5)
+    busy: known.length === 0 ? undefined : known.some(value => value > 0.5)
   };
   report.software = report.machine.renderers.some(name => /swiftshader|software|llvmpipe|warp/i.test(name));
   report.minutes = Number(((Date.now() - began) / 60000).toFixed(1));

@@ -510,7 +510,7 @@ async function main(args) {
   }
   const known = loads.filter(value => value !== undefined);
   report.machine.loadPerCore = known.length === 0 ? undefined : Number(Math.max(...known).toFixed(2));
-  report.machine.busy = known.some(value => value > 0.5);
+  report.machine.busy = known.length === 0 ? undefined : known.some(value => value > 0.5);
   fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(path.join(output, '对照表.md'), gamesMarkdown(report));
   console.log(output);

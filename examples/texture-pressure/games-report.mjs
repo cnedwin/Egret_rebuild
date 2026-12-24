@@ -87,6 +87,8 @@ export function gamesMarkdown(report) {
   );
   if (machine.busy)
     lines.push('> **电脑当时很忙，帧时间、FPS、加载时间不能当结论。** 画面、Draw Call、上传和纹理占用不受影响。', '');
+  // Windows has no load average.
+  if (machine.busy === undefined) lines.push('> 没有检查电脑当时忙不忙：这个系统不报告负载。', '');
   lines.push(
     '| | 游戏文件（MiB） | 引擎（KiB） | 引擎压缩后（KiB） | 合计（MiB） |',
     '| --- | --- | --- | --- | --- |'
