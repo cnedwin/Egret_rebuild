@@ -251,9 +251,36 @@ export function fillPolygon(target: Target, outline: readonly number[], color: S
   for (let i = 1; i + 1 < ring.length; i++)
     target.indices.push(first + ring[0]!, first + ring[i]!, first + ring[i + 1]!);
 }
+/**
+ * Tells which vertices are at one place, as a text of both coordinates would. Writing one for every corner is what a line
+ * that is drawn anew in each frame took longest for where scripts are not compiled.
+ */
+class Places {
+  readonly #positions: readonly number[];
+  /** The vertex of a place by one number that is hardly ever that of two places, and the vertices for which it was. */
+  readonly #vertices = new Map<number, number>();
+  readonly #others: number[] = [];
+  constructor(positions: readonly number[]) {
+    this.#positions = positions;
+  }
+  /** The first vertex that was asked for with this place, which is this one if there was none. */
+  at(x: number, y: number, vertex: number): number {
+    const P = this.#positions,
+      key = x + 1.618033988749895 * y,
+      first = this.#vertices.get(key);
+    if (first === undefined) {
+      this.#vertices.set(key, vertex);
+      return vertex;
+    }
+    if (P[2 * first] === x && P[2 * first + 1] === y) return first;
+    for (const other of this.#others) if (P[2 * other] === x && P[2 * other + 1] === y) return other;
+    this.#others.push(vertex);
+    return vertex;
+  }
+}
 /** Triangles given as x, y of each corner, added with one vertex for each different corner. */
 function addTriangles(target: Target, triangles: readonly number[], color: ShapePaint, boundary?: number[]): void {
-  const known = new Map<string, number>(),
+  const known = new Places(target.positions),
     one = [0, 0],
     corner = [0, 0, 0];
   let kept = 0;
@@ -261,13 +288,12 @@ function addTriangles(target: Target, triangles: readonly number[], color: Shape
     for (let k = 0; k < 3; k++) {
       const x = triangles[i + 2 * k]!,
         y = triangles[i + 2 * k + 1]!,
-        key = x + ',' + y;
-      let index = known.get(key);
-      if (index === undefined) {
+        next = target.positions.length / 2,
+        index = known.at(x, y, next);
+      if (index === next) {
         one[0] = x;
         one[1] = y;
-        index = paint(target, one, color);
-        known.set(key, index);
+        paint(target, one, color);
       }
       corner[k] = index;
     }
@@ -280,24 +306,19 @@ function addTriangles(target: Target, triangles: readonly number[], color: Shape
 }
 /** Three side bits per original triangle. Coincident vertices share the same edge identity. */
 function originalBoundary(target: Target, firstIndex: number): number[] {
-  const { positions, indices } = target;
+  const { positions, indices } = target,
+    count = positions.length / 2;
   const masks = new Array<number>((indices.length - firstIndex) / 3).fill(0);
-  const places = new Map<string, number>(),
-    sides = new Map<string, number>();
-  const same = (vertex: number): number => {
-    const key = positions[2 * vertex]! + ',' + positions[2 * vertex + 1]!;
-    const found = places.get(key);
-    if (found !== undefined) return found;
-    places.set(key, vertex);
-    return vertex;
-  };
+  const places = new Places(positions),
+    sides = new Map<number, number>();
+  const same = (vertex: number): number => places.at(positions[2 * vertex]!, positions[2 * vertex + 1]!, vertex);
   for (let at = firstIndex; at < indices.length; at += 3) {
     const corners = [same(indices[at]!), same(indices[at + 1]!), same(indices[at + 2]!)];
     if (corners[0] === corners[1] || corners[1] === corners[2] || corners[2] === corners[0]) continue;
     for (let side = 0; side < 3; side++) {
       const a = corners[side]!,
         b = corners[(side + 1) % 3]!,
-        key = a < b ? a + ':' + b : b + ':' + a;
+        key = a < b ? a * count + b : b * count + a;
       sides.set(key, sides.has(key) ? -1 : at - firstIndex + side);
     }
   }
@@ -375,92 +396,125 @@ export function fillOutlines(
         Math.abs(target.uvs[i + 1]! * bitmap.height) > GRAPHICS_SHAPE_LIMITS.maxRepeatPixels
       )
         return false;
-  if (feather > 0) featherEdges(target, indices, feather, boundary);
+  if (feather > 0) featherEdges(target, vertices, indices, feather, boundary);
   return true;
 }
 /**
- * A band around the triangles from `firstIndex` on, as wide as `width`, that fades from their colour at their edge to
- * nothing: what smooths an edge that would otherwise be a stair of pixels. An edge of theirs is a side that only one
- * of the triangles has; where two edges meet the band turns with them, no farther out than twice its width.
+ * A band around the triangles from `firstIndex` on, whose vertices are those from `firstVertex` on, as wide as `width`,
+ * that fades from their colour at their edge to nothing: what smooths an edge that would otherwise be a stair of pixels.
+ * An edge of theirs is a side that only one of the triangles has; where two edges meet the band turns with them, no
+ * farther out than twice its width.
  */
-function featherEdges(target: Target, firstIndex: number, width: number, boundary?: readonly number[]): void {
-  const P = target.positions,
-    I = target.indices,
-    last = I.length;
-  // Vertices at one place are one vertex here: the first of them.
-  const places = new Map<string, number>(),
+function featherEdges(
+  target: Target,
+  firstVertex: number,
+  firstIndex: number,
+  width: number,
+  boundary?: readonly number[]
+): void {
+  const { positions: P, colors: C, uvs, indices: I } = target,
+    last = I.length,
+    inner = P.length / 2,
+    count = inner - firstVertex;
+  // Vertices at one place are one vertex here: the first of them that a triangle has. Each is looked up once.
+  const places = new Places(P),
+    known = new Int32Array(count).fill(-1),
     same = (v: number): number => {
-      const key = P[2 * v]! + ',' + P[2 * v + 1]!,
-        found = places.get(key);
-      if (found !== undefined) return found;
-      places.set(key, v);
-      return v;
+      let first = known[v - firstVertex]!;
+      if (first < 0) known[v - firstVertex] = first = places.at(P[2 * v]!, P[2 * v + 1]!, v);
+      return first;
     };
-  const sides = new Map<string, { u: number; v: number; nx: number; ny: number; times: number }>();
+  // The sides in the order they are met in: the corner of a triangle where each begins, and how many triangles have it.
+  const sides = new Map<number, number>(),
+    begins: number[] = [],
+    times: number[] = [];
   for (let i = firstIndex; i + 2 < last; i += 3) {
-    const mask = boundary?.[(i - firstIndex) / 3] ?? 7;
+    const mask = boundary === undefined ? 7 : (boundary[(i - firstIndex) / 3] ?? 7);
     if (mask === 0) continue;
-    const t = [same(I[i]!), same(I[i + 1]!), same(I[i + 2]!)];
-    if (t[0] === t[1] || t[1] === t[2] || t[2] === t[0]) continue;
+    const a = same(I[i]!),
+      b = same(I[i + 1]!),
+      c = same(I[i + 2]!);
+    if (a === b || b === c || c === a) continue;
     for (let k = 0; k < 3; k++) {
       if ((mask & (1 << k)) === 0) continue;
-      const u = t[k]!,
-        v = t[(k + 1) % 3]!,
-        w = t[(k + 2) % 3]!,
-        key = u < v ? u + ':' + v : v + ':' + u,
-        seen = sides.get(key);
-      if (seen !== undefined) {
-        seen.times++;
+      const u = k === 0 ? a : k === 1 ? b : c,
+        v = k === 0 ? b : k === 1 ? c : a,
+        key = u < v ? (u - firstVertex) * count + v : (v - firstVertex) * count + u,
+        side = sides.get(key);
+      if (side !== undefined) {
+        times[side] = times[side]! + 1;
         continue;
       }
-      const dx = P[2 * v]! - P[2 * u]!,
-        dy = P[2 * v + 1]! - P[2 * u + 1]!,
-        length = Math.hypot(dx, dy);
-      // The side's normal, pointing away from the triangle's third corner.
-      let nx = dy / length,
-        ny = -dx / length;
-      if (nx * (P[2 * w]! - P[2 * u]!) + ny * (P[2 * w + 1]! - P[2 * u + 1]!) > 0) {
-        nx = -nx;
-        ny = -ny;
-      }
-      sides.set(key, { u, v, nx, ny, times: 1 });
+      sides.set(key, times.length);
+      begins.push(i + k);
+      times.push(1);
     }
   }
-  const sums = new Map<number, [number, number, number, number]>();
-  for (const side of sides.values()) {
-    if (side.times !== 1) continue;
-    for (const at of [side.u, side.v]) {
-      const sum = sums.get(at);
-      if (sum === undefined) sums.set(at, [side.nx, side.ny, side.nx, side.ny]);
-      else {
-        sum[0] += side.nx;
-        sum[1] += side.ny;
+  // The vertices on an edge in the order they are met in, with the normal of their first edge and the sum of all. `outer`
+  // has the vertex that will lie outside of each. `edges` has the ends of each edge.
+  const edges: number[] = [],
+    at: number[] = [],
+    firstX: number[] = [],
+    firstY: number[] = [],
+    sumX: number[] = [],
+    sumY: number[] = [],
+    outer = new Int32Array(count).fill(-1);
+  for (let side = 0; side < times.length; side++) {
+    if (times[side] !== 1) continue;
+    const begin = begins[side]!,
+      k = (begin - firstIndex) % 3,
+      u = same(I[begin]!),
+      v = same(I[k === 2 ? begin - 2 : begin + 1]!),
+      w = same(I[k === 0 ? begin + 2 : begin - 1]!),
+      dx = P[2 * v]! - P[2 * u]!,
+      dy = P[2 * v + 1]! - P[2 * u + 1]!,
+      length = Math.hypot(dx, dy);
+    // The side's normal, pointing away from the triangle's third corner.
+    let nx = dy / length,
+      ny = -dx / length;
+    if (nx * (P[2 * w]! - P[2 * u]!) + ny * (P[2 * w + 1]! - P[2 * u + 1]!) > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    edges.push(u, v);
+    for (let end = 0; end < 2; end++) {
+      const vertex = end === 0 ? u : v,
+        met = outer[vertex - firstVertex]! - inner;
+      if (met < 0) {
+        outer[vertex - firstVertex] = inner + at.length;
+        at.push(vertex);
+        firstX.push(nx);
+        firstY.push(ny);
+        sumX.push(nx);
+        sumY.push(ny);
+      } else {
+        sumX[met] = sumX[met]! + nx;
+        sumY[met] = sumY[met]! + ny;
       }
     }
   }
-  const outer = new Map<number, number>();
-  for (const [at, sum] of sums) {
-    let nx = sum[0],
-      ny = sum[1];
+  for (let i = 0; i < at.length; i++) {
+    const v = at[i]!;
+    let nx = sumX[i]!,
+      ny = sumY[i]!;
     const length = Math.hypot(nx, ny);
     if (length < 1e-6) {
-      nx = sum[2];
-      ny = sum[3];
+      nx = firstX[i]!;
+      ny = firstY[i]!;
     } else {
       nx /= length;
       ny /= length;
     }
-    const reach = width / Math.max(0.5, nx * sum[2] + ny * sum[3]);
-    outer.set(at, P.length / 2);
-    P.push(P[2 * at]! + nx * reach, P[2 * at + 1]! + ny * reach);
-    target.colors.push(target.colors[4 * at]!, target.colors[4 * at + 1]!, target.colors[4 * at + 2]!, 0);
-    target.uvs.push(0.5, 0.5);
+    const reach = width / Math.max(0.5, nx * firstX[i]! + ny * firstY[i]!);
+    P.push(P[2 * v]! + nx * reach, P[2 * v + 1]! + ny * reach);
+    C.push(C[4 * v]!, C[4 * v + 1]!, C[4 * v + 2]!, 0);
+    uvs.push(0.5, 0.5);
   }
-  for (const side of sides.values()) {
-    if (side.times !== 1) continue;
-    const u2 = outer.get(side.u)!,
-      v2 = outer.get(side.v)!;
-    I.push(side.u, side.v, v2, side.u, v2, u2);
+  for (let i = 0; i < edges.length; i += 2) {
+    const u = edges[i]!,
+      v = edges[i + 1]!,
+      outerV = outer[v - firstVertex]!;
+    I.push(u, v, outerV, u, outerV, outer[u - firstVertex]!);
   }
 }
 
@@ -665,7 +719,7 @@ function strokeSolid(target: Target, points: readonly number[], loop: boolean, s
     boundary = cut.boundary;
     addTriangles(target, cut.triangles, style, boundary);
   }
-  if (feather > 0) featherEdges(target, from, feather, boundary);
+  if (feather > 0) featherEdges(target, vertices, from, feather, boundary);
 }
 
 /**
@@ -876,6 +930,19 @@ export function drawingFits(drawing: ShapeDrawing): boolean {
   if (drawing.done.length >= GRAPHICS_SHAPE_LIMITS.maxBatches) return false;
   return shapeFits(drawing.positions.length / 2, drawing.indices.length);
 }
+/** Mixes how many numbers a list has into a hash, and four of them in every `step`, as they are in single precision. */
+function mix(hash: number, list: readonly number[], step: number): number {
+  const length = list.length,
+    words = new Int32Array(new Float32Array(list).buffer),
+    end = length - 3;
+  let mixed = (31 * hash + length) | 0,
+    i = 0;
+  // No sum here is beyond the whole numbers that a double has exactly.
+  for (; i < end; i += step)
+    mixed = (31 * (31 * (31 * (31 * mixed + words[i]!) + words[i + 1]!) + words[i + 2]!) + words[i + 3]!) | 0;
+  for (; i < length; i++) mixed = (31 * mixed + words[i]!) | 0;
+  return mixed;
+}
 /** The geometries and bounds of a node's shapes, or undefined while they hold no triangle. */
 export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
   if (shape.resolved !== undefined) return shape.resolved;
@@ -891,25 +958,18 @@ export function resolveShape(shape: ShapeState): ResolvedShape | undefined {
   if (batches.length === 0) return undefined;
   // Two drawings are the same when their numbers are. A key of all the numbers written out would be as long as the
   // drawing each time it changes; a short key is mixed from them instead, and a match is checked number by number.
-  let h1 = 0x811c9dc5,
-    h2 = 0x1b873593,
-    count = 0;
-  const mix = (value: number): void => {
-    // The value as two whole numbers that tell any two different doubles apart in practice: its integer and scaled fraction parts.
-    const whole = Math.trunc(value),
-      part = Math.round((value - whole) * 4294967296);
-    h1 = Math.imul(h1 ^ (whole | 0), 0x01000193) ^ (part | 0);
-    h2 = Math.imul(h2 + (part | 0), 0x85ebca6b) ^ (whole | 0) ^ (h2 >>> 15);
-    count++;
-  };
-  for (const batch of batches) {
-    for (const list of [batch.positions, batch.colors, batch.indices]) {
-      mix(list.length);
-      for (let i = 0; i < list.length; i++) mix(list[i]!);
+  let count = 0,
+    hash = 0;
+  for (const { positions, colors, indices, uvs, bitmap } of batches) {
+    const lists = [positions, colors, indices];
+    if (bitmap !== undefined) lists.push(uvs);
+    // Drawings that differ do so in places. Of the colours one vertex in four is mixed in, and few of the indices.
+    for (let i = 0; i < lists.length; i++) {
+      hash = mix(hash, lists[i]!, [4, 16, 64, 4][i]!);
+      count += lists[i]!.length;
     }
-    if (batch.bitmap !== undefined) for (let i = 0; i < batch.uvs.length; i++) mix(batch.uvs[i]!);
   }
-  const key = count + ':' + (h1 >>> 0) + ':' + (h2 >>> 0);
+  const key = count + ':' + hash;
   let kept = shared.get(key);
   // A key that matches a different drawing is not that drawing: it is made anew and takes the key.
   if (kept !== undefined && !sameDrawing(kept, batches)) kept = undefined;
@@ -1167,6 +1227,10 @@ function remember(mask: object, key: string, matrix: Matrix2D, value: ShapeMaskI
  * The alpha the triangles cover in each pixel of a grid over a rectangle: each pixel is sampled at a grid of points,
  * each sample takes the triangles over it one upon another, and the pixel is the mean of its samples. Red, green
  * and blue are white.
+ *
+ * Scripts are not compiled in a native player for iOS, where a mask as large as a hand took a second when each sample
+ * was asked about each triangle. So the sides of a triangle tell which samples of a row are in it for sure, and those of
+ * an opaque one are filled at once. Only those too near to a side for that are asked one by one.
  */
 function rasterize(
   points: readonly number[],
@@ -1183,7 +1247,21 @@ function rasterize(
     down = rows * n,
     sx = across / width,
     sy = down / height;
-  const cover = new Float32Array(across * down);
+  const cover = new Float32Array(across * down),
+    // For each row of samples: from where on and up to where any may be covered, and a run of them that are wholly.
+    first = new Int32Array(down).fill(across),
+    end = new Int32Array(down),
+    wholeFrom = new Int32Array(down),
+    wholeTo = new Int32Array(down);
+  const addWhole = (y: number, from: number, to: number): void => {
+    if (from <= wholeTo[y]! && to >= wholeFrom[y]!) {
+      if (from < wholeFrom[y]!) wholeFrom[y] = from;
+      if (to > wholeTo[y]!) wholeTo[y] = to;
+    } else if (to - from > wholeTo[y]! - wholeFrom[y]!) {
+      wholeFrom[y] = from;
+      wholeTo[y] = to;
+    }
+  };
   for (let t = 0; t < points.length; t += 6) {
     const ax = (points[t]! - left) * sx,
       ay = (points[t + 1]! - top) * sy,
@@ -1199,10 +1277,52 @@ function rasterize(
     const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))),
       x1 = Math.min(across - 1, Math.ceil(Math.max(ax, bx, cx))),
       y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))),
-      y1 = Math.min(down - 1, Math.ceil(Math.max(ay, by, cy)));
+      y1 = Math.min(down - 1, Math.ceil(Math.max(ay, by, cy))),
+      isOpaque = alphaA === 1 && alphaB === 1 && alphaC === 1;
+    // The share of a corner at a sample is `base + px * alongX + py * alongY` parts of the area. It is rounded there and
+    // below, by a hundredth of `near` at most, as no corner is further away than the sides of the grid.
+    const turn = area > 0 ? 1 : -1,
+      alongX = [turn * (by - cy), turn * (cy - ay), turn * (ay - by)],
+      alongY = [turn * (cx - bx), turn * (ax - cx), turn * (bx - ax)],
+      base = [turn * (bx * cy - by * cx), turn * (cx * ay - cy * ax), turn * (ax * by - ay * bx)],
+      near = 1e-12 * (across + down) ** 2;
     for (let y = y0; y <= y1; y++) {
       const py = y + 0.5;
-      for (let x = x0; x <= x1; x++) {
+      // The samples that may be in the triangle, and those that are for sure.
+      let from = x0,
+        to = x1,
+        sureFrom = x0,
+        sureTo = x1;
+      for (let i = 0; i < 3; i++) {
+        const step = alongX[i]!,
+          share = base[i]! + py * alongY[i]!;
+        if (Math.abs(step) * across < near) {
+          // The side runs along the row.
+          if (share < 2 * near) sureTo = -1;
+          if (share < -2 * near) to = -1;
+          continue;
+        }
+        const side = -share / step - 0.5,
+          off = near / Math.abs(step);
+        if (step > 0) {
+          from = Math.max(from, Math.ceil(side - off));
+          sureFrom = Math.max(sureFrom, Math.ceil(side + off));
+        } else {
+          to = Math.min(to, Math.floor(side + off));
+          sureTo = Math.min(sureTo, Math.floor(side - off));
+        }
+      }
+      if (from > to) continue;
+      const row = y * across;
+      if (from < first[y]!) first[y] = from;
+      if (to >= end[y]!) end[y] = to + 1;
+      for (let x = from; x <= to; x++) {
+        if (isOpaque && x === sureFrom && x <= sureTo) {
+          cover.fill(1, row + x, row + sureTo + 1);
+          addWhole(y, x, sureTo + 1);
+          x = sureTo;
+          continue;
+        }
         const px = x + 0.5;
         // Where the sample is between the corners; a sample on a side shared by two triangles is in one of them.
         const wa = ((bx - px) * (cy - py) - (by - py) * (cx - px)) / area,
@@ -1211,21 +1331,39 @@ function rasterize(
         if (wa < 0 || wb < 0 || wc < 0) continue;
         if ((wa === 0 && !edgeOwns(bx, by, cx, cy, area)) || (wb === 0 && !edgeOwns(cx, cy, ax, ay, area))) continue;
         if (wc === 0 && !edgeOwns(ax, ay, bx, by, area)) continue;
-        const alpha = Math.max(0, Math.min(1, wa * alphaA + wb * alphaB + wc * alphaC)),
-          at = y * across + x;
-        cover[at] = cover[at]! + alpha * (1 - cover[at]!);
+        const mixed = wa * alphaA + wb * alphaB + wc * alphaC,
+          alpha = mixed > 1 ? 1 : mixed > 0 ? mixed : 0,
+          before = cover[row + x]!;
+        cover[row + x] = before + alpha * (1 - before);
+        if (isOpaque) addWhole(y, x, x + 1);
       }
     }
   }
-  const pixels = new Uint8Array(4 * columns * rows);
-  for (let row = 0; row < rows; row++)
-    for (let column = 0; column < columns; column++) {
-      let sum = 0;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) sum += cover[(row * n + j) * across + column * n + i]!;
-      const at = 4 * (row * columns + column);
-      pixels[at] = pixels[at + 1] = pixels[at + 2] = 255;
-      pixels[at + 3] = Math.round((255 * sum) / (n * n));
+  const pixels = new Uint8Array(4 * columns * rows).fill(255);
+  for (let row = 0; row < rows; row++) {
+    let begin = across,
+      stop = 0,
+      from = 0,
+      to = across;
+    for (let y = row * n; y < row * n + n; y++) {
+      begin = Math.min(begin, first[y]!);
+      stop = Math.max(stop, end[y]!);
+      from = Math.max(from, wholeFrom[y]!);
+      to = Math.min(to, wholeTo[y]!);
     }
+    for (let column = 0; column < columns; column++) {
+      const x = column * n;
+      // Wholly covered pixels are there already.
+      if (x >= from && x + n <= to) {
+        column = Math.floor(to / n) - 1;
+        continue;
+      }
+      let sum = 0;
+      if (x + n > begin && x < stop)
+        for (let y = row * n; y < row * n + n; y++) for (let i = 0; i < n; i++) sum += cover[y * across + x + i]!;
+      pixels[4 * (row * columns + column) + 3] = Math.round((255 * sum) / (n * n));
+    }
+  }
   return pixels;
 }
 /** The top-left rule: a sample exactly on a side belongs to the triangle on one side of it only. */

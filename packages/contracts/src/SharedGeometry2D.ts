@@ -93,15 +93,10 @@ export function createSharedGeometry2D(input: SharedGeometryInput2D): SharedGeom
   // Store validated f32-roundtrip components in nursery-allocated typed arrays; materialize frozen JS Arrays lazily.
   const slab = admitSharedGeometrySlab2D(
     positionsCopy,
-    positionsTag,
     uvsCopy,
-    uvsTag,
     lightColorsCopy,
-    lightColorsTag,
     darkColorsCopy,
-    darkColorsTag,
     indicesCopy,
-    indicesTag,
     vertexCount,
     indexCount,
     subject

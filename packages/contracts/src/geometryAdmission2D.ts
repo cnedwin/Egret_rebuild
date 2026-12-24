@@ -25,6 +25,7 @@ export type GeometryPayload2D =
 const Bytes = Uint8Array;
 const Floats = Float32Array;
 const Words16 = Uint16Array;
+const Words32 = Uint32Array;
 const Numbers = Array;
 const Registry = WeakMap;
 const bindCall = Function.prototype.bind.bind(Function.prototype.call);
@@ -61,8 +62,10 @@ const subarrayFloat = bindCall(Floats.prototype.subarray) as (
 ) => Float32Array<ArrayBuffer>;
 const setTyped = bindCall(typedArrayPrototype.set) as (
   target: Float32Array | Uint16Array,
-  source: Float32Array | Uint16Array
+  source: GeometryPayload2D,
+  offset?: number
 ) => void;
+const includesWord = bindCall(typedArrayPrototype.includes) as (source: Uint32Array, word: number) => boolean;
 const readArrayBufferByteLength = bindCall(
   Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!
 ) as (value: ArrayBuffer) => number;
@@ -204,104 +207,64 @@ export interface SharedGeometryCopyTarget2D {
   readonly indices?: Uint16Array;
 }
 
-/** Validates and packs all five shared geometry streams into V8 nursery-friendly typed arrays in G7 order. */
+/** Whether every element of a stream is within bounds that are numbers of single precision too. NaN never is. */
+function isWithin(source: GeometryPayload2D, from: number, to: number, least: number, most: number): boolean {
+  let i = from;
+  // Four at a time: where scripts are not compiled, the steps of the loop would take as long as the comparisons.
+  for (const end = to - 3; i < end; i += 4) {
+    const a = source[i]!,
+      b = source[i + 1]!,
+      c = source[i + 2]!,
+      d = source[i + 3]!;
+    if (!(a >= least && a <= most && b >= least && b <= most && c >= least && c <= most && d >= least && d <= most))
+      return false;
+  }
+  for (; i < to; i++) {
+    const value = source[i]!;
+    if (!(value >= least && value <= most)) return false;
+  }
+  return true;
+}
+
+/**
+ * Validates and packs all five shared geometry streams into V8 nursery-friendly typed arrays. The engine's own copy of
+ * a typed array rounds to single precision as `Math.fround` does, so the streams are copied whole and then checked. All
+ * refusals are one and the same, and nothing that was copied before one leaves here.
+ */
 export function admitSharedGeometrySlab2D(
   positionsSource: GeometryPayload2D,
-  positionsTag: FloatTag,
   uvsSource: GeometryPayload2D,
-  uvsTag: FloatTag,
   lightColorsSource: GeometryPayload2D,
-  lightColorsTag: FloatTag,
   darkColorsSource: GeometryPayload2D,
-  darkColorsTag: FloatTag,
   indicesSource: GeometryPayload2D,
-  indicesTag: IndexTag,
   vertexCount: number,
   indexCount: number,
   subject: GeometrySubject2D
 ): SharedGeometrySlab2D {
   const floats = new Floats(11 * vertexCount);
   const indices = new Words16(indexCount);
-  const pairLength = 2 * vertexCount;
-  const uvBase = pairLength;
+  const uvBase = 2 * vertexCount;
   const lightBase = 4 * vertexCount;
-  const lightLength = 4 * vertexCount;
   const darkBase = 8 * vertexCount;
-  const darkLength = 3 * vertexCount;
-  // Monomorphic Float32 fast path for Spine and typed 2D producers; `value + 0` canonicalizes -0 to +0 branchlessly.
+  setTyped(floats, positionsSource);
+  setTyped(floats, uvsSource, uvBase);
+  setTyped(floats, lightColorsSource, lightBase);
+  setTyped(floats, darkColorsSource, darkBase);
+  // No single precision number is beyond these bounds but the infinities. Colours are checked before they are rounded.
   if (
-    positionsTag === 'Float32Array' &&
-    uvsTag === 'Float32Array' &&
-    lightColorsTag === 'Float32Array' &&
-    darkColorsTag === 'Float32Array'
+    !isWithin(floats, 0, uvBase, -3.4028234663852886e38, 3.4028234663852886e38) ||
+    !isWithin(floats, uvBase, lightBase, -1048576, 1048576) ||
+    !isWithin(lightColorsSource, 0, 4 * vertexCount, 0, 1) ||
+    !isWithin(darkColorsSource, 0, 3 * vertexCount, 0, 1) ||
+    !isWithin(indicesSource, 0, indexCount, 0, vertexCount - 1)
   ) {
-    const posF32 = positionsSource as Float32Array<ArrayBuffer>;
-    const uvF32 = uvsSource as Float32Array<ArrayBuffer>;
-    const lightF32 = lightColorsSource as Float32Array<ArrayBuffer>;
-    const darkF32 = darkColorsSource as Float32Array<ArrayBuffer>;
-    for (let i = 0; i < pairLength; i++) {
-      const value = posF32[i]!;
-      if (!finite(value)) throw new RangeFault(`${subject} numeric range is invalid`);
-      floats[i] = value + 0;
-    }
-    for (let i = 0; i < pairLength; i++) {
-      const value = uvF32[i]!;
-      if (!(value >= -1048576 && value <= 1048576)) throw new RangeFault(`${subject} numeric range is invalid`);
-      floats[uvBase + i] = value + 0;
-    }
-    for (let i = 0; i < lightLength; i++) {
-      const value = lightF32[i]!;
-      if (!(value >= 0 && value <= 1)) throw new RangeFault(`${subject} numeric range is invalid`);
-      floats[lightBase + i] = value + 0;
-    }
-    for (let i = 0; i < darkLength; i++) {
-      const value = darkF32[i]!;
-      if (!(value >= 0 && value <= 1)) throw new RangeFault(`${subject} numeric range is invalid`);
-      floats[darkBase + i] = value + 0;
-    }
-  } else {
-    for (let i = 0; i < pairLength; i++) {
-      const value = positionsSource[i]!;
-      if (!finite(value)) throw new RangeFault(`${subject} numeric range is invalid`);
-      const rounded = positionsTag === 'Float32Array' ? value : fround(value);
-      if (!finite(rounded)) throw new RangeFault(`${subject} numeric range is invalid`);
-      floats[i] = rounded + 0;
-    }
-    for (let i = 0; i < pairLength; i++) {
-      const value = uvsSource[i]!;
-      if (!finite(value)) throw new RangeFault(`${subject} numeric range is invalid`);
-      const rounded = uvsTag === 'Float32Array' ? value : fround(value);
-      if (!(rounded >= -1048576 && rounded <= 1048576)) throw new RangeFault(`${subject} numeric range is invalid`);
-      floats[uvBase + i] = rounded + 0;
-    }
-    for (let i = 0; i < lightLength; i++) {
-      const value = lightColorsSource[i]!;
-      if (!(value >= 0 && value <= 1)) throw new RangeFault(`${subject} numeric range is invalid`);
-      const rounded = lightColorsTag === 'Float32Array' ? value : fround(value);
-      floats[lightBase + i] = rounded + 0;
-    }
-    for (let i = 0; i < darkLength; i++) {
-      const value = darkColorsSource[i]!;
-      if (!(value >= 0 && value <= 1)) throw new RangeFault(`${subject} numeric range is invalid`);
-      const rounded = darkColorsTag === 'Float32Array' ? value : fround(value);
-      floats[darkBase + i] = rounded + 0;
-    }
+    throw new RangeFault(`${subject} numeric range is invalid`);
   }
-  if (indicesTag === 'Uint16Array') {
-    const idx16 = indicesSource as Uint16Array<ArrayBuffer>;
-    for (let i = 0; i < indexCount; i++) {
-      const value = idx16[i]!;
-      if (value >= vertexCount) throw new RangeFault(`${subject} numeric range is invalid`);
-      indices[i] = value;
-    }
-  } else {
-    const idx32 = indicesSource as Uint32Array<ArrayBuffer>;
-    for (let i = 0; i < indexCount; i++) {
-      const value = idx32[i]!;
-      if (value >= vertexCount) throw new RangeFault(`${subject} numeric range is invalid`);
-      indices[i] = value;
-    }
+  // `value + 0` makes a negative zero, the one number of these bits, a positive one.
+  if (includesWord(new Words32(readBuffer(floats)), 0x80000000)) {
+    for (let i = 0; i < 11 * vertexCount; i++) floats[i] = floats[i]! + 0;
   }
+  setTyped(indices, indicesSource);
   return { vertexCount, floats, indices };
 }
 

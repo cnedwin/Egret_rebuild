@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-24",
+  "guide": {
+    "files": [
+      "packages/contracts/src/SharedGeometry2D.ts",
+      "packages/contracts/src/geometryAdmission2D.ts",
+      "packages/runtime/src/graphicsShape.ts"
+    ],
+    "internal": "The same drawings give the same pixels and geometry through the same entries, in fewer steps."
+  },
+  "en": {
+    "title": "Shapes that change take less time, most of all where scripts are not compiled",
+    "body": "The image of a mask, the band that smooths an edge, and the check of a drawing's numbers are worked out in fewer steps. In an engine without a compiler, as in a native export for iOS, the image of a round mask of 315 by 315 pixels takes 20 ms where it took 1.2 seconds, and a frame that draws many moving lines anew takes about a third less. Pixels and geometry are the same to the last bit."
+  },
+  "zh": {
+    "title": "图形改变时花的时间更少，脚本没有即时编译的地方最明显",
+    "body": "遮罩的图、让边缘变柔和的那一圈，以及对图形数字的检查，现在用更少的步骤算出来。脚本没有即时编译时，例如 iOS 原生应用，一张 315×315 像素的圆形遮罩从 1.2 秒降到 20 毫秒，每帧重画许多流动线条的画面少花约三分之一的时间。像素和几何与原来逐位相同。"
+  }
+}
