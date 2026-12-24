@@ -20,7 +20,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** All four checkout tools remain discoverable when their shared command component is unavailable. */
 const CHECKOUT_TOOLS = ['wing_describe_commands', 'wing_build_engine', 'wing_export_project', 'wing_doctor'];
 /** A result with ok false is a tool error. */
-const RESULT_TOOLS = new Set([...CHECKOUT_TOOLS, 'wing_check_project', 'wing_prepare_wechat', 'wing_prepare_douyin']);
+const RESULT_TOOLS = new Set([
+  ...CHECKOUT_TOOLS,
+  'wing_check_project',
+  'wing_check_shader',
+  'wing_preview_shader',
+  'wing_prepare_wechat',
+  'wing_prepare_douyin'
+]);
 /** What a client of the MCP server asks with to read a card of the guide by its id. */
 const READ_CARD = id => `wing_search_egret_guide "${id}"`;
 const GUIDE_PHASES = ['prototype', 'content', 'delivery'];
@@ -268,6 +275,52 @@ export const WING_MCP_TOOLS = [
     }
   },
   {
+    name: 'wing_check_shader',
+    description:
+      "Checks a game's custom 2D shaders (`src/shaders/*.ts`) with the engine's own compiler and returns each with its parameters, what it costs and a diagnostic for every mistake: file, line, column, code and what to write instead, in English and in Chinese. With `path` and `source` it checks a draft that is not saved and gives the GLSL, WGSL and Metal texts too. Nothing is run or written. 用引擎自己的编译器检查 2D 着色器，返回参数、代价和带行列号的诊断；给出 path 和 source 就检查没保存的草稿，并给出各平台的转换结果。不运行游戏，不写文件。",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string' },
+        path: { type: 'string', description: 'One file, such as src/shaders/dissolve.ts. 只查一个文件。' },
+        source: { type: 'string', description: 'The text of `path` to check instead of the saved one. 没保存的源码。' }
+      },
+      required: ['projectId'],
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'wing_preview_shader',
+    description:
+      'Draws one custom 2D shader of a game at fixed moments and returns a picture with the moments side by side, and numbers: how much of the picture it changes, how much moves between moments and the average color. Without `picture` it is drawn on a figure with soft edges. Look at the picture before calling an effect done. 把着色器在固定时刻画出来，返回并排的图和数值；做完效果先看这张图。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string' },
+        path: { type: 'string', description: 'Such as src/shaders/dissolve.ts.' },
+        source: { type: 'string', description: 'A draft that is not saved. 没保存的源码。' },
+        name: { type: 'string', description: 'Which shader, when the file has several. 文件里有几个时选一个。' },
+        at: {
+          type: 'array',
+          items: { type: 'number' },
+          description: 'Seconds, rising, at most 6. Default 0, 0.5, 1.5.'
+        },
+        params: { type: 'object', description: 'Values of parameters. 参数值。' },
+        sweep: {
+          type: 'string',
+          description:
+            'A parameter to take from its min to its max over the moments, such as progress. 从最小扫到最大的参数。'
+        },
+        picture: { type: 'string', description: 'A picture of the game, such as assets/hero.png. 游戏里的一张图。' },
+        textures: { type: 'object', description: 'Extra pictures by name, under assets/. 额外贴图。' },
+        as: { type: 'string', enum: ['material', 'filter'] },
+        backend: { type: 'string', enum: ['webgl2', 'webgpu'] }
+      },
+      required: ['projectId', 'path'],
+      additionalProperties: false
+    }
+  },
+  {
     name: 'wing_prepare_wechat',
     description:
       'Checks a trusted saved Wing game for WeChat Mini Games. Executes the local export with simulated host APIs and reports conversion, startup assets, level packages, a CDN plan, size limits and migration hints. Set build to true only to refresh the local IDE project. Never uploads or opens DevTools. 检查可信游戏的微信导出、资源转换、首屏与关卡分包、CDN 计划、包体风险和平台改动建议。可选生成本地工程，不上传或发布。',
@@ -507,6 +560,23 @@ export function createMcpDispatcher({
       );
       return JSON.parse(checked.text);
     }
+    if (name === 'wing_check_shader') {
+      const { checkProjectShaders, checkShaderDraft } = await import('./shader-check.mjs');
+      const { dir } = workspace.requireProject(args.projectId);
+      let shaders;
+      if (args.path === undefined) shaders = await checkProjectShaders(dir);
+      else {
+        // What the stage swaps in is of no use to a client.
+        const { stage, shape, items, ...one } = await checkShaderDraft(dir, args);
+        shaders = [one, ...(items ?? []).slice(1).map(({ stage, shape, ...other }) => other)];
+      }
+      return { ok: shaders.every(one => one.problems.every(found => found.severity !== 'error')), shaders };
+    }
+    if (name === 'wing_preview_shader') {
+      const { previewShader } = await import('./shader-preview.mjs');
+      const { projectId, ...asked } = args;
+      return await previewShader(workspace.requireProject(projectId).dir, asked);
+    }
     if (name === 'wing_list_projects') {
       return { projects: workspace.listCatalog().allProjects };
     }
@@ -628,13 +698,21 @@ export function createMcpDispatcher({
             ? await gameServer.call(params.name, params.arguments)
             : await callTool(params?.name, params?.arguments || {});
           // A result object of the egret command that did not succeed is a tool error the client should read.
+          let picture;
+          if (Buffer.isBuffer(data?.picture)) {
+            picture = { type: 'image', data: data.picture.toString('base64'), mimeType: 'image/png' };
+            delete data.picture;
+          }
           const failed = (online || RESULT_TOOLS.has(params?.name)) && data?.ok === false;
           return {
             jsonrpc: '2.0',
             id,
             result: {
               // The guide's cards and an explanation are text, given as the command prints them.
-              content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }],
+              content: [
+                { type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) },
+                ...(picture ? [picture] : [])
+              ],
               ...(online ? { structuredContent: data } : {}),
               ...(failed ? { isError: true } : {})
             }

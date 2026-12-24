@@ -285,6 +285,17 @@ Wing 在卡片接近可视区时才加载图片和动画预览。滚远后会卸
 
 新表需要游戏读取才会生效。用上面的敌人表，用行里的 `hp` 初始化生命，把 50 改成 45，重开后检查斥候生命为 45、守卫仍为 100，再在导出版本里复验。可以请编程智能体把这条检查加入工程的规则测试。修改录音说明不会改变音频文件。
 
+### 编写和调整 2D 着色器
+
+受击闪白、流光、溶解、水波、护盾、扭曲、描边这类效果写成 2D 着色器，一个效果一个文件：`src/shaders/<名>.ts`，里面写一个 `export const <名> = createShader2D({ ... })`，从 `@egret/engine/shader2d` 导入。语言见[自定义 2D 着色器](../knowledge-base/Cns/docs/custom-shaders-2d.md)，随 Wing 附带的十三个现成效果见 [2D 着色器效果](../knowledge-base/Cns/docs/shader-effects-2d.md)。
+
+- **直接说要什么。** 在要求里写出效果，例如“敌人受击时闪白”。Agent 从最接近的现成效果改起。做完后 Wing 检查每个着色器，有错就带着文件、行、列交给 Agent 修。
+- **改了马上看到。** 舞台在游戏运行时换上新的着色器函数。源码有错时保留原来的画面，并指出是哪一行。增加或改名参数、贴图，或者改 `reach`、`grid`，舞台会重新开始。
+- **调参数不改源码。** 在 Wing 里调的值保存在源码旁边的 `src/shaders/params.json`，源码不会被改写。预览和所有导出都使用这些值。游戏运行时自己设置的值优先。
+- **成品游戏。** 导出时就把着色器转换好写进游戏：网页带 GLSL 和 WGSL，微信、抖音、安卓、鸿蒙带 GLSL，电脑带 WGSL，苹果带 Metal。成品里没有转换器，也不用等转换。选项要到运行时才知道的着色器，以及用到 `CustomFilter`、`compileShader2D`、`replaceSource` 的游戏，会保留转换器，gzip 后约 27 KB。
+- **小游戏。** 自定义着色器需要 WebGL 2，引擎本身也需要。手机没有 WebGL 2 时，游戏会用微信或抖音的弹窗告诉玩家。显卡驱动只拒绝某个着色器时，对象按没有着色器的样子画，游戏照常进行。
+- **给别的 AI 工具。** `egret-wing mcp` 的 `wing_check_shader` 返回游戏着色器或草稿的诊断；`wing_preview_shader` 在固定时刻画出一个着色器，返回图片和数值，`sweep` 让一个参数从最小走到最大。
+
 ### 2. 📦 多文件模块化 TypeScript 与局部手术级补丁（P0-2）
 - **标准四目录工程架构**：新克隆或升级的项目自动按职责拆分为 `src/scenes/stage.scene.ts`、`src/entities/actors.ts`、`src/ui/hud.ts`、`src/systems/gameplay.ts` 及 `src/main.ts`，并附带完整的 `tsconfig.json` 与 `types/egret7-wing.d.ts` 类型声明（Cursor / VS Code 打开即享完整类型提示）。
 - **2ms 实时热转译 + 手术级 Diff Patch**：后端内置 TypeScript 实时 ES Module 转译与语法门禁，AI 对话迭代仅检索并局部修补目标模块，不破坏无关系统与已锁定的 `📌` 手感参数。
