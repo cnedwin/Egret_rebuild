@@ -137,7 +137,7 @@ test('two pictures that differ are told apart, and the table says so', () => {
     machine: { system: 's', processor: 'p', browser: 'b', busy: true },
     backends: ['webgl2'],
     sides: [
-      { name: 'before', commit: 'one', code: { webgl2: { files: 1, bytes: 1024, gzipBytes: 1024 } } },
+      { name: 'before', commit: 'one', code: { webgl2: { files: 1, bytes: 1024, gzipBytes: 1024, sha256: 'abcdef0123456789' } } },
       { name: 'after', commit: 'two', code: {} }
     ],
     checks: [{ side: 'before', backend: 'webgl2', rows: [{ zh: '项', expected: 1, counted: 2, ok: false }] }],

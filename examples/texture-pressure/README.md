@@ -6,7 +6,7 @@ This page loads the 2D renderer with pictures, and a script runs it on one or tw
 
 ## Run it
 
-Build each engine first with `node tools/build.mjs`. Then, on a computer with nothing else to do:
+Build each engine first with `node tools/build.mjs`. A checkout that others still work in changes under a run: compare the digest of the engine code in the table, or measure a copy of its `packages` folder. Then, on a computer with nothing else to do:
 
 ```text
 node examples/texture-pressure/measure.mjs --playwright <playwright-core folder> --output <new folder> --before <packages folder> --after <packages folder>
@@ -60,4 +60,4 @@ The page uses public entries only. An engine need not tell how much it uploads, 
 - **CPU memory** is the script heap and its buffers after a collection.
 - **Engine code** is every module the page fetched, plain and compressed one by one. A bundled game is smaller.
 
-Times, rates and memory mean nothing on a busy computer; the table says so when the load was high. Pictures, uploads, draws and batches hold all the same. Headless Edge draws with the computer's GPU on a Mac; the table warns when it was software. Phones, Safari, Firefox and native players are not measured here.
+Times, rates and memory mean nothing on a busy computer; the table says so when the load was high. Pictures, draws and batches hold all the same. The bytes uploaded in a run can vary a little with when pictures arrive, and on engines that write a picture again while an earlier frame is unfinished. Headless Edge draws with the computer's GPU on a Mac; the table warns when it was software. Phones, Safari, Firefox and native players are not measured here.

@@ -145,6 +145,7 @@ function notesOf(run) {
   if (run.sceneCounts?.way === 'part') notes.push('用局部更新接口，只写改过的一块');
   const late = run.sceneCounts?.late ?? (run.sceneCounts?.map?.late ?? 0) + (run.sceneCounts?.churn?.late ?? 0);
   if (late > 0) notes.push(`图还没到的次数 ${late}`);
+  if (run.run?.held > 0) notes.push(`有 ${run.run.held} 拍没有画，引擎在等前面的帧`);
   if (run.message !== undefined) notes.push('引擎的话：' + run.message.replaceAll('\n', ' ').slice(0, 160));
   if (run.firstSame === false) notes.push('刚开始的画面和稳定后的不一样');
   if (run.event?.drawn !== undefined)
@@ -172,15 +173,15 @@ export function markdown(report) {
   lines.push('');
   if (report.machine.busy)
     lines.push(
-      '> **电脑当时很忙，帧时间、FPS、加载时间和内存不能当结论。** 画面、上传字节、Draw Call 和批次不受影响。',
+      '> **电脑当时很忙，帧时间、FPS、加载时间和内存不能当结论。** 画面、Draw Call 和批次不受影响；上传总量会随图片到得早晚略有出入。',
       ''
     );
   if (report.software) lines.push('> **用的是软件渲染，速度不代表显卡。**', '');
-  lines.push('| 引擎 | 版本 | 后端 | 这一页用到的引擎代码 |', '| --- | --- | --- | --- |');
+  lines.push('| 引擎 | 版本 | 后端 | 这一页用到的引擎代码 | 代码校验值 |', '| --- | --- | --- | --- | --- |');
   for (const side of report.sides)
     for (const [backend, code] of Object.entries(side.code))
       lines.push(
-        `| ${NAMES[side.name]} | ${side.commit ?? '不明'}${side.changed ? '（有没提交的改动）' : ''} | ${backend} | ${code.files} 个文件，${(code.bytes / 1024).toFixed(0)} KiB，压缩后 ${(code.gzipBytes / 1024).toFixed(0)} KiB |`
+        `| ${NAMES[side.name]} | ${side.commit ?? '不明'}${side.changed ? '（有没提交的改动）' : ''} | ${backend} | ${code.files} 个文件，${(code.bytes / 1024).toFixed(0)} KiB，压缩后 ${(code.gzipBytes / 1024).toFixed(0)} KiB | \`${code.sha256.slice(0, 12)}\` |`
       );
   lines.push('');
   if (report.checks.length > 0) {

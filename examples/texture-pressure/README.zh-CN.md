@@ -6,7 +6,7 @@
 
 ## 运行
 
-先在两个引擎的目录里各运行 `node tools/build.mjs`。然后在空闲的电脑上：
+先在两个引擎的目录里各运行 `node tools/build.mjs`。别人还在改的目录会中途变化：请核对表里的代码校验值，或者先复制一份 `packages` 再测。然后在空闲的电脑上：
 
 ```text
 node examples/texture-pressure/measure.mjs --playwright <playwright-core 目录> --output <新目录> --before <packages 目录> --after <packages 目录>
@@ -60,4 +60,4 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core 目录>
 - **CPU 内存**是主动回收后的脚本堆和它的缓冲区。
 - **引擎代码**是网页取过的全部模块，原始大小和逐个压缩后的大小。打包后的游戏更小。
 
-电脑很忙时，时间、帧率和内存都不能当结论，负载高时表里会写明。画面、上传量、Draw Call 和批次不受影响。在 Mac 上，无头 Edge 用的是电脑自己的显卡；如果是软件渲染，表里会提醒。这里不测手机、Safari、Firefox 和原生播放器。
+电脑很忙时，时间、帧率和内存都不能当结论，负载高时表里会写明。画面、Draw Call 和批次不受影响。上传总量会随图片到得早晚略有出入；有的引擎在前一帧没完成时会把同一张图再写一次，出入更大。在 Mac 上，无头 Edge 用的是电脑自己的显卡；如果是软件渲染，表里会提醒。这里不测手机、Safari、Firefox 和原生播放器。
