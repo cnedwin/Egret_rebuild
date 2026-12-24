@@ -2354,7 +2354,12 @@ test('BG30 a game draws from four images of 2048 and one more, uploads them once
     try {
       assert.equal(gpu.backend, 'webgpu');
       await pumped(f, bigImages(gpu));
-      assert.ok(gpu.drawFrame(gpu.frame));
+      let waited = 0;
+      for (; gpu.drawFrame(gpu.frame) === undefined; waited++) {
+        assert.ok(waited < 100);
+        await pumped(f, new Promise(done => setTimeout(done, 1)));
+      }
+      assert.ok(waited > 0);
       assert.equal(uploaded, FOUR_AND_ONE);
       assert.ok(gpu.drawFrame(gpu.frame));
       await pumped(f, gpu.host.whenIdle());
