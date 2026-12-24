@@ -983,6 +983,31 @@ test('SK41 a list goes on scrolling with a finger whose row has left the window'
     assert.ok(made.length <= 7, `${made.length} rows`);
   }));
 
+test('SK42 a button that something has come to lie over is not tapped when its finger is lifted', async () =>
+  fixture(async ({ ui, root, finger, tap }) => {
+    const heard = [],
+      [one, other] = [0, 200].map(x =>
+        ui.button({
+          ...{ in: root, x, y: 0, width: 100, height: 50, text: `at ${x}` },
+          onTap: () => {
+            heard.push(x);
+            cover.visible = true;
+          }
+        })
+      ),
+      cover = ui.box({ in: root, width: 720, height: 600, solid: true, visible: false }),
+      [first, second] = [finger(1), finger(2)];
+    first.down(50, 25);
+    second.down(250, 25);
+    assert.deepEqual([one.state, other.state], ['down', 'down']);
+    first.up(50, 25);
+    second.up(250, 25);
+    assert.deepEqual([heard.splice(0), other.state], [[0], 'up']);
+    cover.visible = false;
+    tap(250, 25);
+    assert.deepEqual(heard, [200]);
+  }));
+
 test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {
   const told = [];
   await fixture(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Buttons and switches. How one looks is its skin: a function that puts parts in it and may tell its states apart.
 import { createActionControl } from '@egret/engine/ui';
+import { hitTestStage } from '../internal/stageQueries.js';
 import { SkinBox, type SkinBoxOptions } from './box.js';
 import type { SkinLayout } from './layout.js';
 import { wait } from './moves.js';
@@ -74,6 +75,7 @@ export class SkinButton extends SkinBox {
     this.onHold = options.onHold;
     this.sound = options.sound;
     let held = false,
+      isOver = false,
       from = { globalX: 0, globalY: 0 },
       endHold = (): void => {};
     const input = ui.game.browser.pointer!;
@@ -83,6 +85,10 @@ export class SkinButton extends SkinBox {
       if (this.#pressed) return;
       from = payload;
       whenTaken(payload.session, () => this.letGo());
+    });
+    // Something else may lie over it by then, as a window that another finger has opened. Heard before the control hears it.
+    this.on(input.events.end, ({ payload: { globalX, globalY } }) => {
+      isOver = hitTestStage(ui.game.browser.stage, globalX, globalY) === this;
     });
     this.#control = createActionControl({
       input,
@@ -101,7 +107,7 @@ export class SkinButton extends SkinBox {
         }
         this.paint();
       },
-      onActivate: () => void (held || this.tap())
+      onActivate: () => void (held || !isOver || this.tap())
     });
     this.on(input.events.move, ({ payload: at }) => {
       if (Math.hypot(at.globalX - from.globalX, at.globalY - from.globalY) > STRAY) endHold();
