@@ -2,16 +2,20 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "' + f);\ntests/cli/egret-migrate-open-data.test.mjs",
-      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0."
-    },
-    {
       "path": "Wing/server/weapp-open-data.mjs",
       "originRole": "First-party packing, checking and simulation of the program that draws the ranking of friends in a WeChat or Douyin mini game. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {
       "path": "Wing/tests/weapp-open-data.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-open-data.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/cli/egret-migrate-shared-canvas.test.mjs",
       "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0."
     },
     {
