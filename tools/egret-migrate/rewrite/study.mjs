@@ -311,8 +311,8 @@ export function readme(ledger, chinese = false) {
   if (migrate)
     lines.push(
       say(
-        '| `original/web/` | The original, compiled and ready to run |',
-        '| `original/web/` | 编译好的原作，放在网页服务器上就能运行 |'
+        '| `original/web/` | The original, compiled and ready to run on a web server. Opened by itself it is drawn by Egret 7, as after `port`; the pictures here and `review` show it as its own renderer draws it |',
+        '| `original/web/` | 编译好的原作，放在网页服务器上就能运行。直接打开时，画面由白鹭 7 来画，和 `port` 的结果一样；这里的图和 `review` 用的是它自己的渲染器 |'
       )
     );
   if (drawn.length)
@@ -370,6 +370,14 @@ export function readme(ledger, chinese = false) {
       say('Sounds that were not heard', '没有听到的声音'),
       say('No step came to where these play.', '没有步骤走到播放它们的地方。'),
       resources.filter(one => one.type === 'sound' && !heard.has(one.name)).map(one => `- ${one.name}`)
+    );
+    section(
+      say('Addresses that gave nothing', '没有取到东西的网址'),
+      say(
+        'The game asked these while it was played. What it gets from there is missing in the pictures. A steps file can give the game an invented answer, and later the same one to both games.',
+        '玩的时候，游戏去这些网址取过东西。从那里取的，画面上都没有。可以在步骤脚本里给它假数据，以后对照时也给两边同样的。'
+      ),
+      (play.unanswered ?? []).map(address => `- ${address}`)
     );
   }
   section(
@@ -537,11 +545,12 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
   const settings = await side.page.evaluate(pageSettings).catch(() => ({}));
   const { failures, frames, egret } = side,
     errors = [...side.errors.values()],
+    unanswered = [...side.unanswered],
     // Code of the game answers this, so it is asked when all else is noted.
     drawn = await side.page.evaluate(drawnPictures, words).catch(() => []);
   await side.close();
   return {
-    ...{ scenes, counted, frames, errors, drawn, settings, engine: egret },
+    ...{ scenes, counted, frames, errors, unanswered, drawn, settings, engine: egret },
     sounds: sounds.map(one => ({ ...(several && { steps: name }), ...one })),
     failures: failures.map(one => (several ? `${name}: ${one}` : one))
   };
@@ -567,7 +576,7 @@ async function play(options, steps, shared) {
         query: queryOf(options, one.query)
       }).catch(({ message }) => ({
         // As when a page never finishes loading. What the others saw and what was read stay.
-        ...{ scenes: [], sounds: [], counted: [], drawn: [], errors: [], frames: 0 },
+        ...{ scenes: [], sounds: [], counted: [], drawn: [], errors: [], unanswered: [], frames: 0 },
         failures: [`${one.name}: ${message.split('\n')[0]}`]
       }));
     });
@@ -586,6 +595,7 @@ async function play(options, steps, shared) {
       return { name, file, size: [width, height] };
     }),
     ...{ errors: [...new Set(all('errors'))], failures: all('failures') },
+    unanswered: [...new Set(all('unanswered'))],
     ...{ frames: played.reduce((sum, one) => sum + one.frames, 0), engine: played.find(one => one.engine)?.engine },
     settings: played[0]?.settings
   };
@@ -744,7 +754,7 @@ async function studyInto(out, options) {
         volume,
         resource: soundOf(sha256, name)
       })),
-      ...{ errors: seen.errors, failures: seen.failures }
+      ...{ errors: seen.errors, failures: seen.failures, unanswered: seen.unanswered }
     },
     ...{ notes: built.notes, problems: [...problems, ...broken, ...unread, ...found.problems] }
   };

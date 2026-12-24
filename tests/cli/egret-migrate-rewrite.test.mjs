@@ -971,6 +971,59 @@ test('what a group of the game loads includes its sounds, but no music', compile
   assert.deepEqual([GROUPS.first?.sounds ?? [], GROUPS.later.sounds], [[], ['ring_mp3']]);
 });
 
+test(
+  'borders that the code gives a picture hold wherever it is shown, and those that it only computes are told',
+  compiles,
+  async () => {
+    const names = ['paper_png', 'sign_png'],
+      { report, read, json, out } = await begin(
+        {
+          ...small('5.4.1'),
+          'src/Main.ts': `class Main extends egret.Sprite {
+  open(size: number) {
+    const paper = this.show('paper_png');
+    paper.scale9Grid = new egret.Rectangle(4, 5, 6, 7);
+    this.show('sign_png').scale9Grid = new egret.Rectangle(size, size, 2, 2);
+  }
+  show(name: string): any { return new egret.Bitmap(RES.getRes(name)); }
+}
+`,
+          ...Object.fromEntries(names.map(name => [`resource/${name.replace('_', '.')}`, paint(20, 16)])),
+          'resource/default.res.json': {
+            groups: [],
+            resources: names.map(name => ({ name, type: 'image', url: name.replace('_', '.') }))
+          }
+        },
+        alone
+      ),
+      { SLICES } = await import(pathToFileURL(path.join(out, 'src/data/pictures.ts')));
+    assert.deepEqual(SLICES, { paper_png: [4, 5, 10, 4] });
+    const [paper, sign] = names.map(name => json('slots.json').slots.find(one => one.id === name).prompt);
+    assert.match(paper, / 4, 5, 10, 4 from the left, top, right and bottom\.$/);
+    assert.ok(!sign.includes('borders'));
+    assert.equal(report.problems.length, 1);
+    assert.match(report.problems[0], /`src\/Main\.ts:5` `new egret\.Rectangle\(size, size, 2, 2\)`/);
+    assert.match(read('design.md'), /^- .*`src\/Main\.ts:5`/m);
+  }
+);
+
+test('what the loading screen did goes on in the one that the new project has', compiles, async () => {
+  const files = {
+      ...small('5.4.1'),
+      'src/LoadingUI.ts': `class LoadingUI extends egret.Sprite {
+  onProgress(now: number, all: number) { this.addChild(new egret.TextField()).text = now + '/' + all; }
+}
+`
+    },
+    study = { 'ledger.json': { ...ledger, units: [...units.slice(0, 1), unit('LoadingUI', 'view', [])], skins: [] } },
+    { read, out } = await begin(files, { study });
+  assert.match(
+    read('design.md'),
+    /^\| `src\/scenes\/loading\.ts` \| LoadingUI \(`design\/original\/src\/LoadingUI\.ts`\) \|/m
+  );
+  assert.ok(fs.existsSync(path.join(out, 'src/scenes/loading.ts')));
+});
+
 test('radio buttons that the code puts into groups of their own are told where no skin says so', compiles, async () => {
   const files = code => ({
     ...small('5.4.1'),

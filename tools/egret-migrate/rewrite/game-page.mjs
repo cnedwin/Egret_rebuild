@@ -464,7 +464,10 @@ export function gameState() {
   const controller = window.__wingController,
     game = controller?.runtime?.rawGame;
   if (window.__stageBootError) return { failed: String(window.__stageBootError?.message ?? window.__stageBootError) };
+  const width = game?.canvas?.getBoundingClientRect().width ?? 0;
   return {
+    // How many pixels the game draws along a line for each one that the screen has there.
+    fineness: width > 0 ? game.canvas.width / (width * devicePixelRatio) : null,
     made: Boolean(game),
     ready: Boolean(game && controller.runtime.latestState !== undefined && game.time > 0),
     backend: game?.browser?.backend ?? null,

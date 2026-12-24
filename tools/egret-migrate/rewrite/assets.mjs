@@ -68,6 +68,13 @@ function fontData(text, file) {
   return Object.keys(frames).length ? { file, frames } : text;
 }
 
+/** What the prompt of a slot says of a picture with borders. */
+export const borderNote = (slice, say) =>
+  say(
+    ` Its borders keep their size when it is stretched: ${slice.join(', ')} from the left, top, right and bottom.`,
+    ` 拉伸时四边不变形：左、上、右、下依次是 ${slice.join('、')}。`
+  );
+
 /** A picture of one clear dot. */
 const EMPTY = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg==',
@@ -163,13 +170,7 @@ export async function takeAssets({
       (part
         ? say(`The part ${part} of ${file} in the original.`, `原作 ${file} 里的 ${part}。`)
         : say(`${file} of the original.`, `原作的 ${file}。`)) +
-      (slice
-        ? ' ' +
-          say(
-            `Its borders keep their size when it is stretched: ${slice.join(', ')} from the left, top, right and bottom.`,
-            `拉伸时四边不变形：左、上、右、下依次是 ${slice.join('、')}。`
-          )
-        : '');
+      (slice ? borderNote(slice, say) : '');
     pictures.set(name, {
       ...one,
       id: addSlot({ name, kind: 'sprite2d', file: one.file, prompt, from, made: part ? 'cut' : 'copied' })

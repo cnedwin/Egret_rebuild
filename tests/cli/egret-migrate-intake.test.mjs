@@ -123,6 +123,11 @@ test('doctor skips stale local bundles for the matching import-only package with
   const ready = await runDoctor({ cwd: root });
   assert.equal(ready.status, 'ready');
   assert.deepEqual(ready.engine, pkg);
+  // One version may have been packed twice, and only one of the bundles draws the interfaces of a rewrite.
+  const wantsSkins = report => report.recommendations.some(text => text.includes('`createSkinUi`'));
+  assert.equal(wantsSkins(ready), true);
+  write('node_modules/@egret/2d/egret2d.mjs', '/*! Egret engine 7.5.0 */\nexport { a as createSkinUi };');
+  assert.equal(wantsSkins(await runDoctor({ cwd: root })), false);
   assert.equal(discoverEngineBundle('egret2d.mjs', root).version, '7.2.7');
   write('unknown.mjs', 'export {};');
   const report = await runDoctor({ cwd: root, engine: 'unknown.mjs' });

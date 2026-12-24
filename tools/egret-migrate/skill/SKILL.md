@@ -28,10 +28,11 @@ egret-migrate doctor
 egret-migrate study --source ./old-game --out ./study
 ```
 
-`study` compiles the game and plays it, so `commands.port.ready` and `commands.compare.ready` of `doctor` must be true. Begin with the `README.md` of the study. Look at the pictures, and serve `original/web` to play the game yourself.
+`study` compiles the game and plays it, and `review` plays it again, so `commands.study.ready`, `commands.rewrite.ready` and `commands.review.ready` of `doctor` must be true. What `doctor` says of esbuild and `--with migrate-full` is for `convert` alone. Begin with the `README.md` of the study. Look at the pictures, and serve `original/web` to play the game yourself. Egret 7 draws it there; the pictures show it as its own renderer does.
 
 - "Not reached yet" names the places in the code that the run did not come to. Write steps files that go there, and run `study` again with `--steps` into a new folder. The same files compare the two games later. `PORT.md` describes them under "Compare both games".
 - The status `incomplete` means that the sources were read, but the original could not be run. "What stops it from running" names the cause, such as missing classic modules (`--classic-modules`). With `--old`, `study` plays a build that runs. Without a running original there is nothing to compare with: tell the user before you go on.
+- An entry `browser` under "What stops it from running" means that no browser could be opened. All that the sources tell is there, and `rewrite` begins the project from it, so go on. Run `study` once more as soon as there is a browser, and give that folder to `review`.
 
 **Done when** the status is `studied`, every screen and window has a picture, and you know the reason for all that is still listed as not reached or missing.
 

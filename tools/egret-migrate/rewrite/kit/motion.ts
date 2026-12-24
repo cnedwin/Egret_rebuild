@@ -12,6 +12,9 @@ interface Clock {
   readonly ahead: number;
   at: number;
   time: number;
+  /** Whether everything stands still, and when that began by the page's clock, until a frame has made up for it. */
+  held: boolean;
+  since: number | undefined;
 }
 
 /**
@@ -38,7 +41,10 @@ const clocks = new WeakMap<PlayGame, Clock>(),
 function clockOf(game: PlayGame): Clock {
   const known = clocks.get(game),
     ahead = known?.ahead ?? performance.now() - played(game),
-    clock = known ?? { moves: new Map(), others: new Set(), ahead, at: whole(played(game) + ahead), time: game.time },
+    clock: Clock = known ?? {
+      ...{ moves: new Map(), others: new Set(), ahead, at: whole(played(game) + ahead), time: game.time },
+      ...{ held: false, since: undefined }
+    },
     renew = (): void => {
       // `game.restart` sets the time back, and calls everything off.
       if (game.time < clock.time) [clock.moves, clock.others].forEach(runs => runs.clear());
@@ -49,15 +55,28 @@ function clockOf(game: PlayGame): Clock {
   clocks.set(game, clock);
   game.engine.clock.onTick(game.scope, () => {
     renew();
+    if (clock.held) return;
     const at = whole(played(game) + ahead),
-      passed = at - clock.at;
+      // The engine leaves out most of the time in which a page had no frames, so this counts by the page's clock.
+      passed = clock.since === undefined ? at - clock.at : whole(performance.now()) - clock.since;
     clock.at = at;
+    clock.since = undefined;
     // What is begun in here is moved from the next frame on, and what is stopped in here moves no more.
     const others = [...clock.others];
     for (const run of [...clock.moves.keys()].reverse()) if (clock.moves.has(run)) safely(() => run(passed));
     for (const run of others) if (clock.others.has(run)) safely(() => run(passed));
   });
   return clock;
+}
+
+/**
+ * Holds every move, timer and clip while the player is away, and lets them go on when they are back. The next frame then
+ * makes up for all of that time at once, as in Egret 5: what was moving stands where it would be by now.
+ */
+export function holdTime(game: PlayGame, away: boolean): void {
+  const clock = clockOf(game);
+  clock.held = away;
+  if (away) clock.since ??= whole(performance.now());
 }
 
 type Curve = 'quad' | 'cubic' | 'quart' | 'quint' | 'sine' | 'circ' | 'back' | 'bounce' | 'elastic';

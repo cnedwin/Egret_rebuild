@@ -643,6 +643,34 @@ new Shop();
   );
 });
 
+test('addresses that gave the original nothing are named, and a study from before that has none', () => {
+  const told = (play, zh) =>
+    readme(
+      {
+        ...{
+          page: {},
+          modules: [],
+          skins: [],
+          resources: [],
+          drawn: [],
+          missing: [],
+          outside: [],
+          stops: [],
+          notes: []
+        },
+        ...{ play: { scenes: [], sounds: [], failures: [], errors: [], ...play }, problems: [], units: [] }
+      },
+      zh
+    );
+  const unanswered = ['https://faces.test', 'wss://shop.test'];
+  assert.match(
+    told({ unanswered }),
+    /^## Addresses that gave nothing\n\n.+\n\n- https:\/\/faces\.test\n- wss:\/\/shop\.test$/m
+  );
+  assert.match(told({ unanswered }, true), /^## 没有取到东西的网址\n\n.+\n\n- https:\/\/faces\.test$/m);
+  assert.doesNotMatch(told({}), /Addresses/);
+});
+
 test('what may not have run is told beside what did not, unless nothing was counted', () => {
   const told = (...runs) =>
     readme({

@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { deliveredFiles, filesUnder, isFile, isFolder, readClassicProject } from '../classic-project.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
-import { takeAssets } from './assets.mjs';
+import { borderNote, takeAssets } from './assets.mjs';
+import { takeBorders } from './borders.mjs';
 import { briefText } from './brief.mjs';
 import { controlsOf, controlText } from './controls.mjs';
 import { declaredNames, exportedTypes, libraryModule, needsClassicEngine } from './libraries.mjs';
@@ -264,6 +265,43 @@ function notesOf(ts, program, own) {
     })(source);
   }
   return notes;
+}
+
+/** The borders in the code that a person has to write: those of pictures that the code does not name, and several of one. */
+function bordersLeft(rest, say) {
+  const unknown = rest.filter(one => one.open),
+    several = rest.filter(one => !one.open),
+    lines = [];
+  if (unknown.length) {
+    const places = unknown.map(
+      ({ place, says, known }) =>
+        `\`${place}\` \`${says}\`` +
+        (known.length
+          ? say(
+              ` (beside ${known.map(id => `\`${id}\``).join(', ')})`,
+              `（${known.map(id => `\`${id}\``).join('、')}以外的图）`
+            )
+          : '')
+    );
+    lines.push(
+      say(
+        `The code gives borders to pictures with \`scale9Grid\` in ${unknown.length} places where it does not say which pictures, or how wide: ${places.join(', ')}. They are not in \`src/data/pictures.ts\`. Where you write such a place anew, say \`slice: [left, top, right, bottom]\` of its \`ui.picture\`: the first two numbers, the width of the picture − x − width, and its height − y − height.`,
+        `代码里有 ${unknown.length} 处用 \`scale9Grid\` 给图片定了拉伸时不变形的边，但看不出是哪张图或是多宽：${places.join('、')}。它们没有写进 \`src/data/pictures.ts\`。重写到那里时，给 \`ui.picture\` 写上 \`slice: [左, 上, 右, 下]\`：左、上就是前两个数，右是图宽 − x − 宽，下是图高 − y − 高。`
+      )
+    );
+  }
+  if (several.length) {
+    const places = several.map(({ place, pictures }) =>
+      pictures.map(({ id, slice }) => `\`${place}\` \`${id}\` \`slice: [${slice.join(', ')}]\``)
+    );
+    lines.push(
+      say(
+        `The original stretches these pictures with other borders in other places, or whole. They are not in \`src/data/pictures.ts\`. Say the borders where you write such a place anew: ${places.flat().join(', ')}`,
+        `这些图片在原作的别处用了不同的边，或者整张拉伸，所以没有写进 \`src/data/pictures.ts\`。重写到那里时写上那一处的边：${places.flat().join('、')}`
+      )
+    );
+  }
+  return lines;
 }
 
 /**
@@ -560,6 +598,16 @@ async function begin(options, out) {
     ].join('\n')
   );
 
+  // What only the code says of the interfaces and of the pictures.
+  const wired = wireSkins({ ts, program, own, units: ledger.units, skins, nameOf }),
+    borders = takeBorders({
+      ...{ ts, program, own, skins, pictures: assets.pictures },
+      nameOf: file => sources.get(path.resolve(file)),
+      wornBy: name => wired.wornBy(name).filter(Boolean)
+    });
+  for (const { id, slice } of borders.taken) assets.slots.find(one => one.id === id).prompt += borderNote(slice, say);
+  problems.push(...bordersLeft(borders.rest, say));
+
   // Data. What the project asks for by name is called so, and a file of the original that is called the same makes way.
   const slices = [...new Map([...assets.pictures.values()].filter(one => one.slice).map(one => [one.id, one.slice]))],
     isPicture = name => assets.pictures.get(name)?.id,
@@ -601,7 +649,8 @@ async function begin(options, out) {
     [
       '/**',
       ' * The borders of pictures that keep their size when they are stretched: from the left, top, right and bottom. The',
-      ' * interfaces of the original give these. What its code gives as `scale9Grid` is written where that code goes.',
+      ' * resource lists of the original give these, and its code does. They hold wherever a picture is shown: a place that',
+      ' * stretches one whole says `slice: [0, 0, 0, 0]`.',
       ' */',
       `export const SLICES: Readonly<Record<string, readonly [number, number, number, number]>> = {\n${slices.map(([name, slice]) => `  ${key(name)}: [${slice.join(', ')}]`).join(',\n')}\n};`,
       '',
@@ -651,8 +700,7 @@ async function begin(options, out) {
   write('tables.json', json(tables));
 
   // Skins become code. The classes of the game that they name become functions beside them.
-  const wired = wireSkins({ ts, program, own, units: ledger.units, skins, nameOf }),
-    controls = controlsOf(ledger.units, file => freePlace(inSource(file), true)),
+  const controls = controlsOf(ledger.units, file => freePlace(inSource(file), true)),
     wornBy = new Map(),
     /** What a class wears by itself. One that does not say so may still name one skin alone. */
     wearsOf = unit => {
@@ -948,7 +996,10 @@ async function begin(options, out) {
   /** Where what a file of the original does is written: with the control that is there of it, or beside what has its place now. */
   const placeOf = (file, source) => {
     const own = [...controls.values()].filter(one => one.unit.file === source).map(one => one.file),
-      isEntry = ledger.units.some(unit => unit.kind === 'entry' && unit.file === source);
+      units = ledger.units.filter(unit => unit.file === source),
+      isEntry = units.some(unit => unit.kind === 'entry');
+    // The template of Egret 5 calls its loading screen so. The new project has one that runs already.
+    if (units.length > 0 && units.every(unit => unit.class === 'LoadingUI')) return 'src/scenes/loading';
     return isEntry || own.includes(file) || !places.has(`${file}.ts`.toLowerCase())
       ? file
       : (own[0] ?? freePlace(file));

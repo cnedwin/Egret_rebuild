@@ -675,18 +675,40 @@ export function compareScreens(old, next, { again, fickle, out } = {}) {
         })
       );
   }
-  // Chance puts sparks and leaves elsewhere each time. Then each side has some where the other has none, of one kind.
-  const scattering = [one => !one.large, one => !one.large && !one.when]
-    .map(takes => [alone.old, alone.new].map(list => list.filter(takes)))
-    .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
-    .map(({ lists, glows }) => ({ lists, times: moreOf(...glows) }))
-    .find(({ times }) => times <= 8);
+  // Chance puts sparks and leaves elsewhere each time. Where the original runs twice, those that only one of its runs has
+  // tell of which kind they are and how many: what else is in another place is a mistake, such as a shard that has
+  // another shape. Without a second run each side has to have some where the other has none, of one kind.
+  const strewn = (pictures, moves, beyond) => {
+      const near = beside(beyond),
+        cells = [...moves.keys()].filter(at => moves[at] && !near[at]);
+      return { cells, glow: glowOf(lens, pictures, cells) };
+    },
+    runs = again && !apart ? [strewn(olds, oldMoves, otherMoves), strewn(others, otherMoves, oldMoves)] : undefined,
+    usual = runs && sumOf(runs.map(one => one.glow)),
+    fewest = runs ? Math.min(...runs.map(one => amount(one.glow))) : 0,
+    // Both runs of the original strew them, and the new game has hardly any, wherever it might have put them.
+    lacks = fewest >= GLOW.edge && 4 * amount(strewn(news, newMoves, always).glow) < fewest,
+    scattering =
+      !lacks &&
+      [one => !one.large, one => !one.large && !one.when]
+        .map(takes => [alone.old, alone.new].map(list => list.filter(takes)))
+        .filter(lists => lists.some(list => list.length))
+        .map(lists => ({ lists, glows: lists.map(list => sumOf(list.map(one => one.glow))) }))
+        .find(({ glows }) => {
+          if (!usual) return moreOf(...glows) <= 8;
+          const [missing, extra] = glows.map(amount),
+            found = sumOf(glows);
+          // Both runs of the original have what is missing, in one place: chance does that less often than it adds some.
+          return missing <= 2 * extra && likeness(found, usual) >= 0.85 && amount(found) <= 2 * amount(usual);
+        });
+  if (lacks) regions.push(describe(runs[0].cells, { kind: 'moves', status: 'close', alone: 'old' }));
   if (scattering) {
-    const { lists, times } = scattering;
+    const { lists, glows } = scattering,
+      many = usual ? amount(sumOf(glows)) > amount(usual) : moreOf(...glows) > 4;
     regions.push(
       describe(
         lists.flat().flatMap(one => one.cells),
-        { kind: 'scattered', status: times > 4 ? 'close' : 'same', count: lists.map(list => list.length) }
+        { kind: 'scattered', status: many ? 'close' : 'same', count: lists.map(list => list.length) }
       )
     );
     for (const [at, side] of ['old', 'new'].entries())

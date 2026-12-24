@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { takeBorders } from '../../tools/egret-migrate/rewrite/borders.mjs';
 import { controlsOf, controlText } from '../../tools/egret-migrate/rewrite/controls.mjs';
 import { readSkin } from '../../tools/egret-migrate/rewrite/skins.mjs';
 import { createViews } from '../../tools/egret-migrate/rewrite/views.mjs';
@@ -653,5 +654,170 @@ class LampRow extends eui.ItemRenderer {
         ]
       ]
     );
+  }
+);
+
+test('borders that only the code gives belong to the pictures that it shows there', compiles, t => {
+  const dir = folder(t, {
+      'egret.d.ts': `declare namespace egret { class Rectangle { constructor(x?: number, y?: number, width?: number, height?: number); }
+class Texture { } class Bitmap { constructor(texture?: Texture); texture: Texture; scale9Grid: Rectangle; } }
+declare namespace eui { class Component { skinName: any; } class Image extends egret.Bitmap { constructor(source?: any); source: any; } }
+declare namespace RES { function getRes(name: string): any; }`,
+      'src/Stall.ts': `const EDGE = 8;
+const createPicture = (name: string): egret.Bitmap => new egret.Bitmap(RES.getRes(name));
+class Sign extends egret.Bitmap {
+  constructor(isOpen: boolean) {
+    super(RES.getRes(isOpen ? 'open_png' : 'closed_png'));
+    this.scale9Grid = new egret.Rectangle(10, 10, 10, 10);
+  }
+}
+class Stall extends eui.Component {
+  private paper: egret.Bitmap;
+  private frame: eui.Image;
+  private late: egret.Bitmap;
+  private board: eui.Image;
+  constructor() {
+    super();
+    this.skinName = 'StallSkin';
+  }
+  private open(kind: number): void {
+    this.paper = new egret.Bitmap();
+    if (kind === 1) this.paper.texture = RES.getRes('green_png');
+    else this.paper.texture = RES.getRes('blue_png');
+    this.paper.scale9Grid = new egret.Rectangle(10, 10, 14, 13);
+    this.frame = new eui.Image;
+    this.frame.source = 'frame_png';
+    this.frame['scale9Grid'] = new egret.Rectangle(EDGE, EDGE, 40 - 2 * EDGE, 4);
+    // this.frame.scale9Grid = new egret.Rectangle(1, 1, 1, 1);
+    this.board.scale9Grid = new egret.Rectangle(5, 5, 20, 20);
+    let bitmap = createPicture('shelf_png');
+    bitmap.scale9Grid = new egret.Rectangle(4, 4, 32, 22);
+    bitmap = createPicture('lamp_png');
+    bitmap.scale9Grid = null;
+    this.boxed('box_png');
+    this.boxed('crate_png');
+  }
+  private boxed(name: string): egret.Bitmap {
+    const box = new egret.Bitmap(RES.getRes(name));
+    box.scale9Grid = new egret.Rectangle(3, 3, 34, 24);
+    return box;
+  }
+  private rest(size: number, loaded: egret.Texture): void {
+    this.late = new egret.Bitmap();
+    this.late.texture = loaded;
+    this.late.scale9Grid = new egret.Rectangle(5, 8, 7, 5);
+    const wide = createPicture('wide_png'), one = createPicture('two_png'), other = createPicture('two_png');
+    wide.scale9Grid = new egret.Rectangle(size, size, size, size);
+    one.scale9Grid = new egret.Rectangle(2, 2, 36, 26);
+    other.scale9Grid = new egret.Rectangle(6, 6, 28, 18);
+    createPicture('sheet_png').scale9Grid = new egret.Rectangle(1, 1, 38, 28);
+  }
+}
+`
+    }),
+    ts = createRequire(import.meta.url)(compiler),
+    file = path.join(dir, 'src/Stall.ts'),
+    program = ts.createProgram([file, path.join(dir, 'egret.d.ts')], { noEmit: true, types: [], target: 1 }),
+    skins = read([
+      exml(
+        'StallSkin',
+        `<e:Image id="board" source="board_png" width="300" height="80"/>
+<e:Image source="green_png"/><e:Image source="sheet_png" width="100%"/><e:Image source="frame_png" height="9" scale9Grid="8,8,24,4"/>`
+      )
+    ]),
+    names = 'open closed green blue frame shelf lamp box crate wide two sheet board'.split(' '),
+    pictures = new Map(names.map(name => [`${name}_png`, { id: name, width: 40, height: 30 }])),
+    { taken, rest } = takeBorders({
+      ...{ ts, program, own: [file], skins, pictures },
+      nameOf: () => 'src/Stall.ts',
+      wornBy: name => (name === 'Stall' ? ['StallSkin'] : [])
+    });
+  assert.deepEqual(Object.fromEntries(taken.map(one => [one.id, one.slice])), {
+    ...{ open: [10, 10, 20, 10], closed: [10, 10, 20, 10], green: [10, 10, 16, 7], blue: [10, 10, 16, 7] },
+    ...{ frame: [8, 8, 8, 18], board: [5, 5, 15, 5], shelf: [4, 4, 4, 4], box: [3, 3, 3, 3], crate: [3, 3, 3, 3] }
+  });
+  assert.deepEqual(skins.get('StallSkin').children[0].props.scale9Grid, [5, 5, 20, 20]);
+  // Pictures that are loaded, numbers that are computed, two borders for one picture, and one that a skin stretches whole.
+  assert.deepEqual(
+    rest.map(({ place, ...one }) => one),
+    [
+      { says: 'new egret.Rectangle(5, 8, 7, 5)', open: true, known: [] },
+      { says: 'new egret.Rectangle(size, size, size, size)', open: true, known: [] },
+      { says: 'new egret.Rectangle(2, 2, 36, 26)', pictures: [{ id: 'two', slice: [2, 2, 2, 2] }] },
+      { says: 'new egret.Rectangle(6, 6, 28, 18)', pictures: [{ id: 'two', slice: [6, 6, 6, 6] }] },
+      { says: 'new egret.Rectangle(1, 1, 38, 28)', pictures: [{ id: 'sheet', slice: [1, 1, 1, 1] }] }
+    ]
+  );
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  for (const { place, says } of rest) assert.ok(lines[Number(place.split(':')[1]) - 1].endsWith(`${says};`), place);
+});
+
+test(
+  'borders that lead back to themselves or change on the way are left to a person, and every branch counts',
+  compiles,
+  t => {
+    const file = path.join(folder(t, {}), 'M.ts'),
+      ts = createRequire(import.meta.url)(compiler),
+      head = `class Rectangle { x: number; constructor(x?: number, y?: number, width?: number, height?: number) { } setTo(...all: number[]): void { } clone(): Rectangle { return this; } }
+class Bitmap { constructor(name?: string) { } texture: any; scale9Grid: Rectangle; }
+const pic = (name: string): Bitmap => new Bitmap(name), here = new Rectangle(4, 4, 32, 22);
+`,
+      /** The borders that a piece of code gives by picture, and how many places are left with what is known there. */
+      told = code => {
+        fs.writeFileSync(file, head + code);
+        const pictures = new Map(['a', 'b', 'c'].map(id => [`${id}_png`, { id, width: 40, height: 30 }]));
+        pictures.set('lost_png', { id: 'lost' });
+        const { taken, rest } = takeBorders({
+          ...{ ts, own: [file], skins: new Map(), pictures, nameOf: () => 'M.ts', wornBy: () => [] },
+          program: ts.createProgram([file], { noEmit: true, types: [], target: 1 })
+        });
+        return [taken.map(one => `${one.id} ${one.slice}`), rest.map(one => one.known)];
+      },
+      left = [[], [[]]];
+    // The only line of a game that says `scale9Grid` may copy those of another picture.
+    assert.deepEqual(told(`function f(from: Bitmap) { pic('a_png').scale9Grid = from.scale9Grid; }`), left);
+    assert.deepEqual(
+      told(`let one: Rectangle, two: Rectangle; one = two; two = one; pic('a_png').scale9Grid = one;`),
+      left
+    );
+    assert.deepEqual(
+      told(
+        `class A { w: number; f() { this.w = this.w * 2; pic('a_png').scale9Grid = new Rectangle(this.w, 4, 4, 4); } }`
+      ),
+      left
+    );
+    for (const change of ['edge += 6', 'edge++', '--edge'])
+      assert.deepEqual(
+        told(`let edge = 4; ${change}; pic('a_png').scale9Grid = new Rectangle(edge, 4, 4, 4);`),
+        left,
+        change
+      );
+    for (const change of ['late.x = 4', 'late.setTo(4, 4, 4, 4)'])
+      assert.deepEqual(told(`const late = new Rectangle(); ${change}; pic('a_png').scale9Grid = late;`), left, change);
+    assert.deepEqual(told(`here.clone(); pic('a_png').scale9Grid = here;`), [['a 4,4,4,4'], []]);
+
+    const all = [['a 4,4,4,4', 'b 4,4,4,4'], []];
+    assert.deepEqual(
+      told(
+        `function f(on: boolean) { let b: Bitmap; if (on) b = pic('a_png'); else b = pic('b_png'); b.scale9Grid = here; }`
+      ),
+      all
+    );
+    assert.deepEqual(
+      told(`function f(on: boolean) { let b = pic('a_png'); if (on) b = pic('b_png'); b.scale9Grid = here; }`),
+      all
+    );
+    assert.deepEqual(
+      told(`function f(kind: number) { let b: Bitmap; switch (kind) { case 1: b = pic('a_png'); break; default: b = pic('b_png'); }
+b.scale9Grid = here; }`),
+      all
+    );
+    // One that is made anew for sure hides the one before it.
+    assert.deepEqual(told(`let b = pic('c_png'); b = pic('a_png'); b.scale9Grid = here;`), [['a 4,4,4,4'], []]);
+    // How wide the borders are of a picture that the project lacks cannot be told either.
+    assert.deepEqual(told(`function f(on: boolean) { pic(on ? 'a_png' : 'lost_png').scale9Grid = here; }`), [
+      ['a 4,4,4,4'],
+      [['a']]
+    ]);
   }
 );
