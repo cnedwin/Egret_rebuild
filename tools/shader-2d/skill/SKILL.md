@@ -22,7 +22,7 @@ Work in this order: decide, write, check, preview, look, repair, make it cheap. 
 | A flash that fades, shine, dissolve, freeze, shield, portal, normal map light, UI shine | A shader as a **material** |
 | Something drawn around the figure: flames, an outline that flows | A shader as a **filter** |
 | Water that bends or mirrors, heat haze | A material that reads `screen`, few of them |
-| Grass, flags, hanging lamps in the wind | A **vertex** function |
+| Grass, trees, hanging lamps in the wind | A **vertex** function |
 
 Never make these from a sequence of large pictures, a copy of the art for each state, or pixels written every frame.
 
@@ -72,7 +72,7 @@ node <tool>/check.mjs src/shaders/flash.ts --preview out/shaders --sweep amount 
 
 This draws `flash-webgl2.png`: the picture without the shader and then three moments. **Open the picture and look at it.** The command only measures; it cannot see that an effect is ugly.
 
-- `--sweep amount` moves a parameter from its `min` to its `max`. An effect with a progress needs it.
+- `--sweep amount` moves a parameter from its `min` up: a third of the way, two thirds, and its `max`. An effect with a progress needs it.
 - `--set tone=0xff8800 --set width=4` sets others. `--at 0.2,0.8,2` chooses the moments.
 - `--as filter --padding 48` for a filter. `--picture white` for a shader that paints everything itself.
 - `--texture normals=assets/hero-normal.png` gives an extra picture; without it soft noise is used.
@@ -95,7 +95,11 @@ const material = createShaderMaterial2D(scope, { shader: flash });
 await prepareShaders2D(game, [material]);       // while loading; rejects when the Host runs no custom shaders
 enemies.material = material;                    // one material for all of them
 enemy.setShaderParameter('amount', 1);          // one of them
+boss.filters = [createShaderFilter2D(scope, { shader: burning, padding: 56 })];
+gate.material = createShaderMaterial2D(scope, { shader: portal, textures: { beyond: await game.loadTexture(url) } });
 ```
+
+`game` is a game of `createBrowserGame` or `play`, and `scope` is `game.scope`; with `play`, write `game.browser.loadTexture`. Filters need `effects: true`, which `play` has set. A mistake in a shader comes once to the game's `onWarning`.
 
 Play the moment the effect belongs to, in the real game: the first use, the next one, after a restart. Take the material away with `null` when it is over.
 

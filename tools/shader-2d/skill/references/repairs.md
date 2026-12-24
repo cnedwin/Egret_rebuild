@@ -29,9 +29,11 @@
 | Everything white | Mix towards the color, `c + (1.0 - c) * light`, instead of adding |
 | Noise like sand | Its cells are smaller than a pixel: divide by a larger number |
 | A pattern that breaks at joints | `localPosition` in place of `uv`, material on the container |
+| Every part of a figure dissolves or freezes by itself | `uv.y` starts anew in every picture: take the height from `localPosition.y`, or `upward` at 0 |
+| Black, or an older picture, where `screen` is read | More than 16 copies of the screen in a frame: draw the readers one right after another |
 | A pattern far too large | The node with the material is scaled: put the material on a container that is not |
 | A rectangle that shows itself in haze or water | Let the shift fade to zero at the border of `uv` |
 | Different edges with WebGPU | `fwidth(uv)` in place of the `fwidth` of a computed value |
 | A driver refuses what `check.mjs` accepts | `shader.messages` has a `DRIVER` line. Split the long expression there and report the source to the engine |
 
-In a running game `shader.state` and `shader.messages` say how a shader is, and `onDiagnostic` is told once of one that was refused. A refused shader never stops the game: its objects are drawn without it.
+In a running game `shader.state` and `shader.messages` say how a shader is, and the game's `onWarning` (`onDiagnostic` of an Engine) is told once of one that was refused. A refused shader never stops the game: its objects are drawn without it.

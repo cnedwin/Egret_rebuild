@@ -7,12 +7,12 @@ All are in `examples/shader-effects/effects` beside the tool's own folder tree, 
 | `hit-flash` | Hits, a heal, a warning | Material on the container of all enemies | 1 |
 | `weapon-shine` | Rare weapons, a charge | Material on the weapon | 1 |
 | `ui-shine` | The button to press, a reward | Material on the control's container, with `size` | 1 |
-| `dissolve` | Defeat, teleport, a used card | Material | 1 |
+| `dissolve` | Defeat, teleport, a used card | Material; `upward` 0 on a figure of several pictures | 1 |
 | `freeze` | Ice; with other colors also stone or gold | Material | 5 |
 | `energy-shield` | Shields, barriers | Material on a white square | 1 |
 | `portal` | Doors, summoning, a magic mirror | Material on a white square, texture `beyond` | 2 |
 | `normal-light` | A torch, a lamp that moves | Material, texture `normals` | 2 |
-| `wind` | Plants, flags, cloth, hanging lamps | Material on the container of the plants | 1 |
+| `wind` | Plants; hanging lamps with `hang` at 1 | Material on the container of the plants | 1 |
 | `burning` | Fire on an object | Filter, `padding` over `tall` | 13 |
 | `outline` | The chosen or legendary figure | Filter, `padding` over `width` + `glow` | 37 |
 | `water` | Ponds, rivers, the sea from the side | Material on a white rectangle, drawn late | 3, with the screen |

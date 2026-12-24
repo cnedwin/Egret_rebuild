@@ -93,4 +93,4 @@ The group then takes its mask and clips and is drawn over its parent with normal
 
 ## Not in this slice
 
-- Custom shader filters; backdrop blur; a blur of different width across and down (Egret's `blurX` and `blurY` are one `blur` here); quality levels; a glow that turns with its object.
+- Shaders of your own, which [custom 2D shaders](custom-shaders-2d.md) draw; backdrop blur; a blur of different width across and down (Egret's `blurX` and `blurY` are one `blur` here); quality levels; a glow that turns with its object.

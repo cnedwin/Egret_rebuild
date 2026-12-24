@@ -186,8 +186,9 @@ export async function previewShaders(reports, options) {
             });
           const shot = async (time, index, on = true, ground = 'scene') => {
             const value = swept && {
+              // The last moment is at the max: with three of them a third of the way, two thirds and all of it.
               [options.sweep]:
-                (swept.min ?? 0) + (((swept.max ?? 1) - (swept.min ?? 0)) * (index + 1)) / (moments.length + 1)
+                (swept.min ?? 0) + (((swept.max ?? 1) - (swept.min ?? 0)) * (index + 1)) / moments.length
             };
             const { pixels, ...size } = await tab.evaluate(
               ([at, how]) => __preview.draw(at, how),

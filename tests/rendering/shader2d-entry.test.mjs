@@ -127,6 +127,11 @@ test('a Host is asked to compile, and a Host without custom shaders is refused',
     ['ready', 'ready']
   );
   assert.deepEqual(asked.map(one => one.drawing).sort(), ['direct', 'offscreen']);
+  let played = 0;
+  await prepareShaders2D({ browser: { host: { prepareShaders2D: async list => void (played = list.length) } } }, [
+    material
+  ]);
+  assert.equal(played, 1, 'a game of play() has its Host in browser');
   assert.match(asked[0].text('glsl').text, /s2d_fragment/);
   assert.match(asked[0].text('wgsl').text, /s2d_fragment/);
   assert.equal(asked[0].text('msl') === undefined, false, 'compileShader2D loaded the Metal printer before');

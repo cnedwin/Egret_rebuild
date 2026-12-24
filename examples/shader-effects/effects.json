@@ -86,8 +86,8 @@
       "avoid": { "en": "A plain fade: tween `alpha`.", "zh": "普通淡出，缓动 `alpha` 就行。" },
       "cost": { "samples": 1, "screen": false, "time": false },
       "advice": {
-        "en": "Tween `progress` from 0 to 1 in 0.6 to 1.5 seconds. Run it backwards to appear.",
-        "zh": "用 0.6 到 1.5 秒把 `progress` 从 0 缓动到 1。倒着播就是出现。"
+        "en": "Tween `progress` from 0 to 1 in 0.6 to 1.5 seconds. Run it backwards to appear. For a figure of several pictures set `upward` to 0: each picture has feet of its own.",
+        "zh": "用 0.6 到 1.5 秒把 `progress` 从 0 缓动到 1。倒着播就是出现。由几张图拼成的角色把 `upward` 设为 0，因为每张图都有自己的底边。"
       },
       "suggested": { "edge": 0.14, "grain": 22, "upward": 0.5 }
     },
@@ -247,7 +247,7 @@
         "en": "Plants bend from the foot in wind that comes in gusts, by moving the corners of a grid.",
         "zh": "植物从根部弯曲，风一阵一阵。做法是移动网格的顶点。"
       },
-      "goodFor": { "en": "Grass, reeds, trees, flags and hanging lamps, hundreds at once.", "zh": "草、芦苇、树、旗帜、挂灯，同屏几百个。" },
+      "goodFor": { "en": "Grass, reeds, trees and hanging lamps, hundreds at once.", "zh": "草、芦苇、树、挂灯，同屏几百个。" },
       "avoid": {
         "en": "A plant the player must tap exactly: taps are still tested against its unbent shape.",
         "zh": "需要精确点中的植物。点按仍按没弯曲的形状判断。"

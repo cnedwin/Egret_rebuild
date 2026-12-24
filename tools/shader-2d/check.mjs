@@ -23,7 +23,7 @@ const USAGE = `check.mjs <file.mjs|file.ts> ... [options]
     --picture <file>|white  the picture to put it on (a painted figure), or a white square
     --texture name=<file>   an extra picture of the shader (soft noise)
     --set name=value        a parameter: a number, 0xRRGGBB, or numbers with commas
-    --sweep name            moves this parameter from its min to its max over the moments
+    --sweep name            moves this parameter up to its max over the moments
     --at 0.5,1,1.5          the moments in seconds
     --playwright <module>   Playwright, or set EGRET_PLAYWRIGHT; else playwright or playwright-core of the project`;
 
