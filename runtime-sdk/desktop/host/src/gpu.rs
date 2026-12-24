@@ -2,7 +2,7 @@
 //! Adapter selection in a fixed fallback order, the stage target and the
 //! present pass that letterboxes the stage into the window.
 use crate::render2d::shader_source;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 pub fn elapsed_ms(since: Instant) -> f64 {
@@ -123,6 +123,22 @@ pub struct Gpu {
     pub dx12_compiler: Option<&'static str>,
     /// The device runs World3D: storage buffers in vertex shaders.
     pub world3d: bool,
+    lost: Arc<OnceLock<String>>,
+}
+
+/// What a player reads when the driver took the graphics device away: after a
+/// crash or an update of the driver, or when the GPU was removed. Every
+/// texture, buffer and pipeline goes with a device, and nothing here makes
+/// them again, so the game ends and says why.
+pub const GPU_LOST: &str = "The graphics driver stopped or was changed, so the game cannot go on drawing. Start it again. \
+Update the graphics driver if this happens often.";
+pub const GPU_LOST_ZH: &str = "显卡驱动停止响应或刚刚更新过，游戏无法继续绘制。请重新启动游戏。如果经常出现，请更新显卡驱动。";
+
+impl Gpu {
+    /// The words for a device that is lost, with the reason of the driver.
+    pub fn loss(&self) -> Option<String> {
+        self.lost.get().map(|reason| format!("{GPU_LOST}\n\n{reason}"))
+    }
 }
 
 /// World3D pulls vertices, instance rows and skin palettes from storage
@@ -192,9 +208,14 @@ fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler, 
         ..Default::default()
     })).map_err(|error| format!("device: {error}"))?;
     times.device = elapsed_ms(started);
+    let lost = Arc::new(OnceLock::new());
+    let heard = lost.clone();
+    device.set_device_lost_callback(move |reason, message| {
+        let _ = heard.set(format!("{reason:?}: {message}"));
+    });
     let dx12_compiler = (info.backend == wgpu::Backend::Dx12).then_some(compiler_name);
     let world3d = world3d_capable(&adapter);
-    Ok((Gpu { instance, adapter, device, queue, info, software: is_software, attempts: Vec::new(), times, dx12_compiler, world3d },
+    Ok((Gpu { instance, adapter, device, queue, info, software: is_software, attempts: Vec::new(), times, dx12_compiler, world3d, lost },
         surface))
 }
 
@@ -425,4 +446,19 @@ pub fn surface_config(surface: &wgpu::Surface, adapter: &wgpu::Adapter, width: u
     config.alpha_mode = alpha_mode;
     config.desired_maximum_frame_latency = 2;
     Some(config)
+}
+
+#[cfg(test)]
+mod lost_tests {
+    use super::*;
+
+    #[test]
+    fn a_device_that_the_driver_takes_away_is_told_of() {
+        // A machine without any GPU has nothing to lose.
+        let Ok((gpu, _)) = open(BackendChoice::Auto, true, ShaderCompiler::Auto, wgpu::PowerPreference::None, None) else { return };
+        assert_eq!(gpu.loss(), None);
+        gpu.device.destroy();
+        let _ = gpu.device.poll(wgpu::PollType::Poll);
+        assert!(gpu.loss().is_some_and(|words| words.starts_with(GPU_LOST)));
+    }
 }

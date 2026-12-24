@@ -533,3 +533,55 @@ fn filters_are_told_by_effect_and_tints_become_one_pair() {
     assert_eq!(decoder.decode(&packet(b"EGR5", &[shaded(16, &quad(), 7, 0, [0; 4], 0)]), [16, 8]), 1);
     for length in 0..bytes.len() { assert_ne!(decoder.decode(&bytes[..length], [16, 8]), 0); }
 }
+
+/// Any packet is refused as a whole, or all that a host reads by it is there.
+#[test]
+fn a_damaged_frame_with_shaders_never_points_beside_what_it_has() {
+    let mut decoder = Decoder::new();
+    let filter = [shader_use(9, 0, [1, 0, 0, 0], 0), words([0., 0., 16., 8.].map(f32::to_bits))].concat();
+    let mut group = words([128, 32]);
+    group.extend(words([0., 0., 16., 8.].map(f32::to_bits)));
+    group.extend([words([1]), filter].concat());
+    let records = [group, shaded(16, &quad(), 7, 2, [1, 0, 0, 0], 0), shaded(16, &quad(), 7, 1026, [1, 0, 0, 0], 6), words([129]), tagged(16, &quad())];
+    let good = shader_packet(&records, &vec![[1., 0., 0., 1.]; 1030], &[[7, 0, 2, 13, 1, 3, 2, 0], [9, 0, 2, 17, 1, 0, 0, 0]]);
+    assert_eq!(decoder.decode(&good, [16, 8]), 0);
+    let ends: Vec<usize> = (0..260).chain(good.len() - 60..good.len()).collect();
+    let (mut seed, mut drawn, mut refused) = (0x9e37_79b9u32, 0, 0);
+    let mut next = |bound: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as usize % bound
+    };
+    for _ in 0..12_000 {
+        let mut bad = good.clone();
+        for _ in 0..1 + next(3) {
+            let at = ends[next(ends.len())];
+            bad[at] = match next(4) { 0 => 0, 1 => 255, 2 => bad[at] ^ 1 << next(8), _ => next(256) as u8 };
+        }
+        if decoder.decode(&bad, [16, 8]) != 0 {
+            refused += 1;
+            continue;
+        }
+        drawn += 1;
+        let shared = unsafe { egret_frame2d_get_shader_frame(decoder.handle) };
+        if shared.is_null() { continue; }
+        let frame = unsafe { *shared };
+        let indices = unsafe { slice::from_raw_parts(frame.indices, frame.index_count) };
+        assert!(indices.iter().all(|index| (*index as usize) < frame.vertex_count));
+        let is_there = |shader: &EgretShaderUse2D| {
+            let program = unsafe { *frame.programs.add(shader.program as usize) };
+            assert!((shader.program as usize) < frame.program_count && shader.window % 1024 == 0);
+            assert!(shader.window as usize + (shader.row + program.stride) as usize <= frame.vector_count);
+            assert!(shader.textures.iter().all(|slot| *slot < 2));
+        };
+        for (at, command) in decoder.commands().iter().enumerate().filter(|(_, command)| command.kind == 4) {
+            assert!((command.first + command.count) as usize <= frame.index_count);
+            is_there(unsafe { &*egret_frame2d_get_command_shader(decoder.handle, at) });
+        }
+        let mut count = 0;
+        let filters = unsafe { egret_frame2d_get_effect_shaders(decoder.handle, 0, &mut count) };
+        if count > 0 { unsafe { slice::from_raw_parts(filters, count) }.iter().for_each(is_there); }
+    }
+    assert!(drawn > 200 && refused > 2_000, "{drawn} {refused}");
+}

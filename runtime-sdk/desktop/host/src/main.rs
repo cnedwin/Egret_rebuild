@@ -1582,6 +1582,9 @@ impl App {
             self.logical) else {
             return;
         };
+        if let Some(loss) = gpu.loss() {
+            return self.fail(event_loop, loss);
+        }
         let frame_start = Instant::now();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let index = self.tick;
@@ -2173,7 +2176,10 @@ fn show_failure(_message: &str, _title: &str) {}
 fn dialog_text(message: &str, chinese: bool) -> String {
     let message = match message.strip_prefix(js::WORLD3D_NEEDED) {
         Some(rest) if chinese => format!("{}{rest}", js::WORLD3D_NEEDED_ZH),
-        _ => message.to_string(),
+        _ => match message.strip_prefix(gpu::GPU_LOST) {
+            Some(rest) if chinese => format!("{}{rest}", gpu::GPU_LOST_ZH),
+            _ => message.to_string(),
+        },
     };
     let lines: Vec<&str> = message.lines().filter(|line| !line.trim_start().starts_with("at ")).collect();
     let text = lines.join("\n");
@@ -2295,6 +2301,8 @@ mod tests {
         let chinese = dialog_text(&failure, true);
         assert!(chinese.starts_with(js::WORLD3D_NEEDED_ZH));
         assert!(!chinese.contains("game.js"));
+        assert_eq!(dialog_text(&format!("{}\n\nUnknown: removed", gpu::GPU_LOST), true),
+            format!("{}\n\nUnknown: removed", gpu::GPU_LOST_ZH));
         // Other failures keep their words, in either language.
         assert_eq!(dialog_text("window: no display", true), "window: no display");
     }
