@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Wing's built-in engine is 7.5.0, with the skin interface in it",
+    "body": "Games on the engine that comes with Wing, the 12 templates among them, can import `createSkinUi` and `textRuns` from `@egret/2d` and `@egret/3d` without a download. The stage, the type check and the exports use the same files. A game that names a release in its engine menu keeps that release."
+  },
+  "zh": {
+    "title": "Wing 内置引擎升级到 7.5.0，自带皮肤界面",
+    "body": "使用 Wing 自带引擎的游戏（包括 12 款模板）不用下载，就能从 `@egret/2d` 和 `@egret/3d` 导入 `createSkinUi` 与 `textRuns`。舞台、类型检查和导出用的是同一份文件。在引擎菜单里指定了发布版的游戏，继续使用指定的版本。"
+  }
+}
