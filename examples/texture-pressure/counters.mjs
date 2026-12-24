@@ -292,15 +292,21 @@ export function countContext(gl, tally = createTally()) {
  * who opens the game for the first time has none. `mark` changes the colors by less than a display can show.
  */
 export function renewPrograms(gl, mark) {
-  const { shaderSource } = gl;
+  const { createShader, shaderSource } = gl,
+    fragments = new WeakSet();
+  // Asking the context for the kind of a shader would hold the page until the driver has caught up.
+  gl.createShader = kind => {
+    const shader = createShader.call(gl, kind);
+    if (shader !== null && kind === gl.FRAGMENT_SHADER) fragments.add(shader);
+    return shader;
+  };
   gl.shaderSource = (shader, source) => {
     const [, out] = /\bout\s+(?:(?:low|medium|high)p\s+)?vec4\s+(\w+)/.exec(source) ?? [],
-      end = source.lastIndexOf('}'),
-      isFragment = gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER;
+      end = source.lastIndexOf('}');
     shaderSource.call(
       gl,
       shader,
-      isFragment && out !== undefined && end > 0
+      fragments.has(shader) && out !== undefined && end > 0
         ? source.slice(0, end) + `  ${out}.r += ${(mark * 1e-9).toExponential(6)};\n` + source.slice(end)
         : source
     );
