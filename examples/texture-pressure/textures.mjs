@@ -161,7 +161,7 @@ function layer(name, width, height) {
 export function paint(name) {
   const [kind, first, second] = name.split('-');
   if (kind === 'dot') return { width: 1, height: 1, pixels: Uint8Array.of(255, 64, 32, 255) };
-  if (kind === 'atlas') return figures(name, 2048, 256);
+  if (kind === 'atlas' || kind === 'swell') return figures(name, 2048, 256);
   if (kind === 'skin' || kind === 'page') return figures(name, 1024, 256);
   if (kind === 'churn') return figures(name, 512, 128);
   if (kind === 'icons') return iconSheet(name, 1024, 48);

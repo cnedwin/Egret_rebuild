@@ -22,6 +22,7 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core 目录>
 | `--long-seconds` | `20` | `long` 的长度；写 `600` 就是十分钟 |
 | `--repeat` | `1` | 每个场景跑几次；按 CPU 时间取中间一次，两个引擎轮流先跑 |
 | `--channel` | `msedge` | 用本机安装的哪个浏览器 |
+| `--cold` | 关 | 每个着色程序对驱动都是新的，相当于玩家第一次打开游戏（WebGL2） |
 | `--headed` | 关 | 显示浏览器窗口 |
 
 一个引擎跑完全套约六分钟。输出目录里有 `report.json`、`对照表.md`、固定几步的画面 `shots/`、每一帧的时间 `frames/`。计数不准、页面出错，或两个引擎画面不同时，脚本以代码 1 结束。
@@ -42,6 +43,8 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core 目录>
 | `ktx2` | 四张 KTX2 图，由内容构建用的编码器按种子现做 |
 | `long` | 地图、战斗、加载释放一起跑 |
 | `lost` | 拿走显卡设备再还回来 |
+| `pressure` | 先 4 张 2048² 图集，涨到 20 张，再退回 4 张；最后由页面告诉引擎内存吃紧 |
+| `effects-off`、`effects` | 104 个角色；同样的角色加上 `examples/shader-effects` 的 13 种效果，第一帧之前先编译好 |
 | `hidden` | 另一个标签页挡在前面一秒半 |
 
 每个场景只由“第几步”决定，所以两个引擎不管快慢，同一步的画面应当相同。引擎拒绝的场景照实写“拒绝”和它给的错误码，不会改小来迁就。电脑报告内存吃紧时，跳过 `atlas-8` 和 `atlas-16`，正在跑的也会停下。
@@ -57,7 +60,29 @@ node examples/texture-pressure/measure.mjs --playwright <playwright-core 目录>
 - **帧时间**是游戏循环两拍之间的时间。和上一帧隔了超过 25 毫秒（60 Hz 下的一个半周期）算卡顿，超过 50 毫秒算长卡顿；门槛在所有屏幕上都一样。60 Hz 的屏幕看不出比 16.7 毫秒更快的差别，这时比 CPU 时间。
 - **纹理占用**按建图和删图的调用推算，包含多级缩小和压缩块。驱动多占的部分和画布本身看不到。
 - **命中率**是画出的一帧里用到的图，有多少不用在这一帧重新写入。
-- **CPU 内存**是主动回收后的脚本堆和它的缓冲区。
+- **Shader 编译**在 WebGL2 上数程序，在 WebGPU 上数渲染管线。等待时间从第一个编译请求算到最后一个有结果；卡住页面的时间是这些调用本身用掉的。
+- **CPU 内存**是主动回收后的脚本堆和它的缓冲区。`long` 中途停六次回收再量，内存一直涨就看得出来。
 - **引擎代码**是网页取过的全部模块，原始大小和逐个压缩后的大小。打包后的游戏更小。
 
 电脑很忙时，时间、帧率和内存都不能当结论，负载高时表里会写明。画面、Draw Call 和批次不受影响。上传总量会随图片到得早晚略有出入；有的引擎在前一帧没完成时会把同一张图再写一次，出入更大。在 Mac 上，无头 Edge 用的是电脑自己的显卡；如果是软件渲染，表里会提醒。这里不测手机、Safari、Firefox 和原生播放器。
+
+## 一款成品游戏换引擎前后对比
+
+`games.mjs` 让同一款游戏在两个版本的引擎上各玩一遍，游戏文件、步骤、随机数和时钟都一样。游戏一个字不改，只有引擎的文件从别处取。
+
+```text
+node examples/texture-pressure/games.mjs --playwright <playwright-core 目录> --output <新目录> --game <网页游戏> --steps <步骤.mjs> --before <引擎> --after <引擎>
+```
+
+引擎有两种给法。游戏里的引擎是 `tools/vendor-game.mjs` 复制的，就给一份用 `node tools/build.mjs` 构建好的代码仓库；游戏是 Egret Wing 导出的，就给 `tools/pack-single-file.mjs --with studio` 写出的目录。[游戏案例库](https://github.com/cnedwin/PortedGamesEgret)里的《心动选修课》属于前一种：
+
+```text
+git clone --filter=blob:none --sparse --depth 1 https://github.com/cnedwin/PortedGamesEgret games
+git -C games sparse-checkout set LoveElective
+git worktree add ../engine-before 06247a3d7
+node examples/texture-pressure/games.mjs --playwright <playwright-core 目录> --output <新目录> --game games/LoveElective --steps examples/texture-pressure/steps/love-elective.mjs --view 1280x720 --before ../engine-before --after .
+```
+
+两份代码都要先装依赖并构建。`steps/autoplay.mjs` 让 Wing 导出的游戏自己玩。`--other` 再加一份同一款游戏的另一种样子，用 `--after` 的引擎跑，例如 `--game` 不带着色器、它带。`--rounds 2` 按前、后、后、前的顺序量；`--soak 60` 在步骤做完后再跑一分钟，量六次内存。Windows 上命令相同。
+
+每一边都先慢慢跑一遍：等文件、等显卡都算在同一帧里，画面逐像素比，Draw Call、上传和纹理也在这一遍里数。其余几遍按屏幕的节奏跑，用来量时间；等文件的时间不算慢帧。首次加载另外量，用网页自己的时钟。浏览器只能访问本机。某一步做不下去、页面报错或两张画面不同时，命令以代码 1 结束。

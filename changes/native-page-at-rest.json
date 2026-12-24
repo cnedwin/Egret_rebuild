@@ -2,10 +2,10 @@
   "date": "2026-12-25",
   "en": {
     "title": "A page at rest costs less script, most of all in the installed game",
-    "body": "Three things that were worked out again for every frame are now kept while nothing they depend on has changed: the place of each text of the interface on the pixels of the screen, the area of a control that takes taps by the bounds of what is in it, and, in the native players, what is under each draw that is seen through. The frames that the players get are the same, byte for byte. A page of cards over a blurred game took about 4.7 ms of script a frame without a compiler, and takes about 3.9 ms now; a game that moves everything in each frame is not faster."
+    "body": "Three things that were worked out again for every frame are now kept while nothing they depend on has changed: the place of each text of the interface on the pixels of the screen, the area of a control that takes taps by the bounds of what is in it, and, in the native players, what is under each draw that is seen through. The frames that the players get are the same, byte for byte. On a phone with a Maleoon 910 a page of cards over a blurred game went from about 22 to 20 ms of script a frame, and from 29.0 to 30.9 frames a second; a game that moves everything in each frame is not faster."
   },
   "zh": {
     "title": "画面停着时脚本更省，安装包里最明显",
-    "body": "有三件事以前每帧都重新推算，现在只要相关的东西没变就直接沿用：界面上每行字对齐到屏幕像素的位置，按内容边界接收点按的控件的区域，以及原生播放器里每样半透明的东西底下是什么颜色。交给播放器的画面数据逐字节相同。没有即时编译时，一页压在模糊画面上的卡片每帧脚本从约 4.7 毫秒降到约 3.9 毫秒；每帧什么都在动的画面不会更快。"
+    "body": "有三件事以前每帧都重新推算，现在只要相关的东西没变就直接沿用：界面上每行字对齐到屏幕像素的位置，按内容边界接收点按的控件的区域，以及原生播放器里每样半透明的东西底下是什么颜色。交给播放器的画面数据逐字节相同。在一台 Maleoon 910 手机上，一页压在模糊画面上的卡片每帧脚本从约 22 毫秒降到约 20 毫秒，每秒 29.0 帧变为 30.9 帧；每帧什么都在动的画面不会更快。"
   }
 }

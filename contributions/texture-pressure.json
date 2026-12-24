@@ -62,6 +62,36 @@
     {
       "path": "examples/texture-pressure/README.zh-CN.md",
       "originRole": "First-party Chinese guide of the texture pressure comparison; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/texture-pressure/games.mjs",
+      "originRole": "First-party tool that plays one finished web game on two builds of the engine with the same files, steps, chance and clock, compares its pictures and measures its frames; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/games-page.mjs",
+      "originRole": "First-party page side of the comparison of finished games: counts what a game asks of the graphics interface and lets one frame go by on each frame of the screen; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/games-report.mjs",
+      "originRole": "First-party numbers and Chinese table of the comparison of finished games; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/games.test.mjs",
+      "originRole": "First-party tests of the parts of the comparison of finished games that need no browser; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/steps/love-elective.mjs",
+      "originRole": "First-party steps through the game Love Elective of the owner's collection of ported games, by the names it gives to a screen reader; holds nothing of the game; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/texture-pressure/steps/autoplay.mjs",
+      "originRole": "First-party steps that let a game exported by Egret Wing play itself; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

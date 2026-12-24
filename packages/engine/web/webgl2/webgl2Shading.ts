@@ -3,6 +3,7 @@
 // filter with one binds beside an ordinary draw. A Host loads this with the first custom shader it is given and says
 // when its context starts and ends; everything native goes through the session of that context.
 import type { SharedMaterial2D, SharedRenderFrame2D, SharedShader2D, SharedShaderFinding2D } from '@egret/contracts';
+import { SHARED_REGION_WINDOW_BYTES_2D } from '../../rendering/packSharedDraws2D.js';
 import type { PackedSharedEntry2D } from '../../rendering/packSharedDraws2D.js';
 import type { PreparedSharedFrame2D } from '../../rendering/prepareSharedDraws2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
@@ -18,7 +19,7 @@ import {
   SHADER_SCREEN_UNIT
 } from './sharedWebGL2CustomShaders.js';
 import type { BuiltShaderSource, ShaderDrawKind, ShaderSourceSettings } from './sharedWebGL2CustomShaders.js';
-import { sharedWebGL2ResolveVertexSource } from './sharedWebGL2Shaders.js';
+import { sharedWebGL2BlendFactors, sharedWebGL2ResolveVertexSource } from './sharedWebGL2Shaders.js';
 import type { GLNativeOwner, GLNativeSession } from './webgl2Native.js';
 
 type Range = SharedWebGL2ArenaPlan['sharedRanges'][number];
@@ -102,7 +103,18 @@ interface Sent {
   readonly vertex: GLNativeOwner;
   readonly fragment: GLNativeOwner;
   /** Stands behind the programs that went in one turn: once it is reached, their outcome is there. */
-  readonly mark: { sync: GLNativeOwner | undefined; readonly at: number };
+  mark: { sync: GLNativeOwner | undefined; readonly at: number };
+  /** Whether it linked and was drawn with out of sight, which the mark now stands behind. */
+  drawn: boolean;
+}
+/** What a new program is drawn with out of sight: one point, nothing in its blocks, and a picture of one pixel. */
+interface Trial {
+  readonly framebuffer: GLNativeOwner;
+  readonly target: GLNativeOwner;
+  readonly picture: GLNativeOwner;
+  readonly buffer: GLNativeOwner;
+  readonly rows: GLNativeOwner;
+  readonly none: GLNativeOwner;
 }
 
 /** Programs of sources beyond this many go when no frame asked for them this long: a page that edits a shader makes many. */
@@ -128,7 +140,15 @@ const AT_ONCE_PARALLEL = [4, 8] as const,
 /** The time a turn takes for programs: while the game draws, and at least while something waits for them. */
 const TURN_MS = 6,
   WAITED_TURN_MS = 24;
-const ROW = 13;
+const ROW = 13,
+  /** The size and the byte offset of each attribute of a row. */
+  ROWS = [
+    [2, 0],
+    [2, 8],
+    [4, 16],
+    [3, 32],
+    [2, 44]
+  ] as const;
 
 const repeats = (material: SharedMaterial2D): boolean =>
   material.samplingDomain === 'region' &&
@@ -159,6 +179,7 @@ export class SharedWebGL2Shading {
   #copierFinding: SharedShaderFinding2D | undefined;
   /** The programs the driver of this context has. */
   #sent: Sent[] = [];
+  #unseen: Trial | undefined;
   #ended = false;
   #drained: Promise<void> | undefined;
   #waiters: (() => void)[] = [];
@@ -188,6 +209,7 @@ export class SharedWebGL2Shading {
     this.#screens.clear();
     const jammed = this.#sent.flatMap(({ variant }) => (variant?.entry.finding === undefined ? (variant ?? []) : []));
     this.#sent = [];
+    this.#unseen = undefined;
     for (const variant of jammed) variant.jams++;
     // Drawing one of them may be what the device failed at: those whose first frame it never finished, or else those
     // it finished a moment ago, unless it was compiling. One alone is known; several are tried again one at a time.
@@ -438,8 +460,8 @@ export class SharedWebGL2Shading {
           known.push(one);
         }
         if (known.length > 0) {
-          const taken = this.#finish(native, known, until);
-          this.#sent = this.#sent.slice(taken);
+          const { taken, kept } = this.#finish(native, known, until, waited);
+          this.#sent = [...kept, ...this.#sent.slice(taken)];
         }
         const mark: Sent['mark'] = { sync: undefined, at: began },
           before = this.#sent.length;
@@ -500,6 +522,9 @@ export class SharedWebGL2Shading {
       if (this.#sent.length === 0) break;
       await this.#turn(8);
     }
+    if (this.#unseen !== undefined && native !== undefined && !this.#isGone(native))
+      native.cleanupTogether(Object.values(this.#unseen) as GLNativeOwner[]);
+    this.#unseen = undefined;
     this.#again = false;
     this.#alone = false;
   }
@@ -516,8 +541,9 @@ export class SharedWebGL2Shading {
     if (at >= 0) this.#queue.splice(at, 1);
   }
   /** Whether the outcome of a program is there, asked without waiting for it. */
-  #isBuilt({ gl, parallelPrograms }: GLNativeSession, { program, mark }: Sent): boolean {
-    if (parallelPrograms) return gl.getProgramParameter(program.value as WebGLProgram, COMPLETION_STATUS) === true;
+  #isBuilt({ gl, parallelPrograms }: GLNativeSession, { program, mark, drawn }: Sent): boolean {
+    if (parallelPrograms && !drawn)
+      return gl.getProgramParameter(program.value as WebGLProgram, COMPLETION_STATUS) === true;
     return (
       mark.sync === undefined ||
       this.#host.now() - mark.at > MARK_MS ||
@@ -539,7 +565,8 @@ export class SharedWebGL2Shading {
         vertex: native.create('Shader', 0, gl.VERTEX_SHADER),
         fragment: native.create('Shader', 0, gl.FRAGMENT_SHADER),
         program: native.create('Program'),
-        mark
+        mark,
+        drawn: false
       },
       program = sent.program.value as WebGLProgram;
     // Before the driver sees any of it, so that a context lost by it is known to be.
@@ -555,14 +582,26 @@ export class SharedWebGL2Shading {
     }
     gl.linkProgram(program);
   }
-  /** Learns the outcome of programs, the first at least and more until the time is up; how many it learned of. */
-  #finish(native: GLNativeSession, known: readonly Sent[], until: number): number {
+  /**
+   * Learns the outcome of programs, the first at least and more until the time is up. Returns how many it learned of,
+   * and those of them that are drawn with out of sight first, one at a time while nothing waits for them.
+   */
+  #finish(
+    native: GLNativeSession,
+    known: readonly Sent[],
+    until: number,
+    waited: boolean
+  ): { readonly taken: number; readonly kept: Sent[] } {
     const outcomes: { readonly one: Sent; readonly finding: SharedShaderFinding2D | undefined }[] = [];
     let failure: { readonly cause: unknown } | undefined;
     this.#host.settle();
     for (const one of known) {
-      if (outcomes.length > 0 && this.#host.now() > until) break;
+      if (outcomes.length > 0 && (this.#host.now() > until || (!waited && !one.drawn))) break;
       let finding: SharedShaderFinding2D | undefined;
+      if (one.drawn) {
+        outcomes.push({ one, finding });
+        continue;
+      }
       try {
         finding = this.#outcome(native, one);
         if (finding === undefined && one.variant !== undefined)
@@ -580,7 +619,7 @@ export class SharedWebGL2Shading {
       failure = { cause };
     }
     if (failure !== undefined && this.#isGone(native)) throw failure.cause;
-    const done = outcomes.flatMap(({ one }) => [one.vertex, one.fragment]);
+    const done = outcomes.flatMap(({ one }) => (one.drawn ? [] : [one.vertex, one.fragment]));
     for (const { mark } of known) {
       if (mark.sync !== undefined) done.push(mark.sync);
       mark.sync = undefined;
@@ -590,13 +629,18 @@ export class SharedWebGL2Shading {
       // It is one of them, and nothing says which: they go again one at a time.
       native.cleanupTogether(outcomes.map(({ one }) => one.program));
       this.#alone = true;
-      return outcomes.length;
+      return { taken: outcomes.length, kept: [] };
     }
+    const kept: Sent[] = [];
     for (const { one, finding: found } of outcomes) {
       const { variant } = one;
       let finding = found;
       if (finding === undefined && failure !== undefined) finding = failed(failure.cause);
       if (finding !== undefined) native.cleanup(one.program);
+      if (finding === undefined && !one.drawn && (variant === undefined || this.#isWanted(variant))) {
+        kept.push(one);
+        continue;
+      }
       if (variant === undefined) {
         if (finding === undefined) this.#copier = one.program.value as WebGLProgram;
         else this.#copierFinding = finding;
@@ -604,7 +648,7 @@ export class SharedWebGL2Shading {
       }
       const { entry } = variant;
       this.#leave(variant);
-      if (entry.finding !== undefined || entry.variants.get(variant.kind) !== variant) {
+      if (!this.#isWanted(variant)) {
         if (finding === undefined) native.cleanup(one.program);
         continue;
       }
@@ -624,7 +668,80 @@ export class SharedWebGL2Shading {
       }
     }
     this.#settle();
-    return outcomes.length;
+    if (kept.length > 0) this.#draw(native, kept);
+    return { taken: outcomes.length, kept };
+  }
+  #isWanted(variant: Variant): boolean {
+    return variant.entry.finding === undefined && variant.entry.variants.get(variant.kind) === variant;
+  }
+  /**
+   * Draws once with each of these programs where nobody sees it. Many drivers finish a program only when it is first
+   * drawn with: 24 of them held the first frame of a game for a second and a half in a browser on a Mac. The state is
+   * that of a usual draw, so that what the driver makes here is what a frame needs.
+   */
+  #draw(native: GLNativeSession, programs: readonly Sent[]): void {
+    const gl = native.gl,
+      { framebuffer, picture, buffer, rows, none } = (this.#unseen ??= this.#makeTrial(native)),
+      bind = (buffer: WebGLBuffer | null, texture: WebGLTexture | null): void => {
+        for (const [index, bytes] of [128, SHARED_REGION_WINDOW_BYTES_2D, SHARED_SHADER_WINDOW_BYTES_2D].entries())
+          gl.bindBufferRange(gl.UNIFORM_BUFFER, index, buffer, 0, bytes);
+        gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+        for (let unit = SHADER_SCREEN_UNIT; unit >= 0; unit--) {
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+        }
+      };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer.value as WebGLFramebuffer);
+    gl.viewport(0, 0, 1, 1);
+    bind(buffer.value as WebGLBuffer, picture.value as WebGLTexture);
+    for (const one of programs) {
+      const isFilter = (one.variant?.kind ?? 'filter') === 'filter';
+      gl.useProgram(one.program.value as WebGLProgram);
+      gl.bindVertexArray((isFilter ? none : rows).value as WebGLVertexArrayObject);
+      if (isFilter) gl.disable(gl.BLEND);
+      else {
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(...sharedWebGL2BlendFactors('normal'));
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      one.drawn = true;
+    }
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+    gl.useProgram(null);
+    bind(null, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const mark: Sent['mark'] = { sync: native.create('Sync'), at: this.#host.now() };
+    for (const one of programs) one.mark = mark;
+    gl.flush();
+  }
+  #makeTrial(native: GLNativeSession): Trial {
+    const gl = native.gl,
+      bytes = SHARED_SHADER_WINDOW_BYTES_2D,
+      trial: Trial = {
+        framebuffer: native.create('Framebuffer'),
+        target: native.create('Texture', 4),
+        picture: native.create('Texture', 4),
+        buffer: native.create('Buffer', bytes),
+        rows: native.create('VertexArray'),
+        none: native.create('VertexArray')
+      };
+    native.texture(trial.picture, 1, 1, true);
+    native.texture(trial.target, 1, 1, true);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, trial.framebuffer.value as WebGLFramebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, trial.target.value as WebGLTexture, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, trial.buffer.value as WebGLBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(trial.rows.value as WebGLVertexArrayObject);
+    for (const [index, [size, offset]] of ROWS.entries()) {
+      gl.enableVertexAttribArray(index);
+      gl.vertexAttribPointer(index, size, gl.FLOAT, false, 4 * ROW, offset);
+      gl.vertexAttribDivisor(index, 0);
+    }
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    return trial;
   }
   #outcome(native: GLNativeSession, one: Sent): SharedShaderFinding2D | undefined {
     const gl = native.gl,

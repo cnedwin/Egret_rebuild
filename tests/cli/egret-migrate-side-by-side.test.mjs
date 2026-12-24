@@ -208,6 +208,33 @@ const turning = `export default async player => {
 };
 `;
 
+/**
+ * The graphics device is busy for a second of real time while the clock of the page goes on at once. The engine gives a
+ * device two frames at a time, so it has to be waited for.
+ */
+const busy = `export default async player => {
+  await player.page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    window.busyUntil = 0;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+      const gl = getContext.call(this, kind, ...more);
+      if (kind !== 'webgl2' || !gl || Object.hasOwn(gl, 'clientWaitSync')) return gl;
+      const wait = gl.clientWaitSync.bind(gl);
+      gl.clientWaitSync = (...args) =>
+        window.__compare.real.performance.now() < window.busyUntil ? gl.TIMEOUT_EXPIRED : wait(...args);
+      return gl;
+    };
+  });
+  await player.reload();
+  await player.step(30);
+  await player.press(() => window.game.button);
+  await player.step(4);
+  await player.evaluate(() => void (window.busyUntil = window.__compare.real.performance.now() + 1000));
+  await player.step(60);
+  await player.shot('after the device was busy');
+};
+`;
+
 function project(dir) {
   const write = (key, data) => {
     const file = path.join(dir, 'kite', key);
@@ -282,6 +309,10 @@ test('a ported game looks and answers as the original, also where the classic re
   assert.ok(turned.renderer.covered > 0, 'The page took the name of Safari.');
   assert.equal(turned.pictures.same + turned.pictures.close, 2, JSON.stringify(turned, null, 1));
   assert.deepEqual(turned.errors.new, []);
+  fs.writeFileSync(path.join(dir, 'busy.mjs'), busy);
+  const waited = await compare('busy', { steps: path.join(dir, 'busy.mjs') });
+  assert.equal(waited.renderer.covered, 0, JSON.stringify(waited.renderer));
+  assert.equal(waited.pictures.same + waited.pictures.close, 1, JSON.stringify(waited.pictures, null, 1));
   // Without WebGL 2 the classic renderer goes on. The canvas below it still takes the input at any size.
   fs.writeFileSync(path.join(ported, 'web/js/egret7-engine.js'), 'export {};\n');
   const covered = await compare('covered');
