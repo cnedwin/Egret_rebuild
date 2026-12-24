@@ -11,6 +11,14 @@ const stone = 0x526478, slate = 0x25394d, brass = 0xd29a54, gold = 0xffcb63;
 
 const outline = [[-10.8, 4.3], [-11.0, 1.6], [-8.7, -1.4], [-5.2, -3.6], [-4.1, -6.5], [.7, -9.8], [4.8, -10.1], [6, -7.3], [4.9, -4.1], [6, 0.4], [5, 3.1], [1, 4.7], [-3.2, 6.3], [-6.1, 6.15], [-9.3, 5.5]];
 
+type Ground = ReturnType<Carving['facet']>[];
+/** Rain has ribbed the cliffs. The ground they carry is only a little uneven, so that roads, towers and enemies on it
+ * stay easy to tell apart. */
+function weathered(p: Carving, ground: Ground) {
+    p.m.all().surface('bark');
+    p.m.group(...ground).surface('plaster');
+}
+
 function surface(p: Carving) {
     const cx = -2, cz = -1.4;
     const upper: V[] = outline.map(([x, z]) => [x, 0, z]);
@@ -18,11 +26,12 @@ function surface(p: Carving) {
     const lower: V[] = outline.map(([x, z], i) => [cx + (x - cx) * (.69 + i % 3 * .045), -3.4 - i % 4 * .59, cz + (z - cz) * .76]);
     const inner: V[] = outline.map(([x, z], i) => [cx + (x - cx) * .55, -.02, cz + (z - cz) * (.47 + i % 3 * .04)]);
     const turf = [0x34514f, 0x37574e, 0x426157, 0x526850, 0x355554], rock = [0x445366, 0x344355, 0x283b51, 0x576474, 0x384c5a];
+    const ground: Ground = [];
     for (let i = 0; i < upper.length; i++) {
         const j = (i + 1) % upper.length, k = i % 5;
-        p.facet(upper[j], upper[i], inner[i], turf[k]).name('草坡');
-        p.facet(upper[j], inner[i], inner[j], turf[(k + 1) % 5]).name('草坡');
-        p.facet(inner[j], inner[i], [cx, -.01, cz], turf[(k + 3) % 5]).name('草坡');
+        ground.push(p.facet(upper[j], upper[i], inner[i], turf[k]).name('草坡'),
+            p.facet(upper[j], inner[i], inner[j], turf[(k + 1) % 5]).name('草坡'),
+            p.facet(inner[j], inner[i], [cx, -.01, cz], turf[(k + 3) % 5]).name('草坡'));
         p.facet(upper[i], upper[j], middle[i], 0x627565).name('崖缘');
         p.facet(upper[j], middle[j], middle[i], 0x50615d).name('崖缘');
         p.facet(middle[i], middle[j], lower[i], rock[k]).name('崖壁');
@@ -39,6 +48,7 @@ function surface(p: Carving) {
             p.facet(seam(.08,.26),seam(.64,.22),seam(.10,.32),i%2?0x708782:0x627c7f).name('矿脉');
         }
     }
+    weathered(p, ground);
 }
 
 /** The island carries the same spring as the whale on the chart. Cut it into the static
@@ -95,9 +105,7 @@ export function island(g: Game, c: Content) {
     if(c.level.terrain) return carved('island-'+c.level.id,p=>archipelago(p,c.level.landscape,c.level.terrain!),{floats:true}).add(g);
     return carved('island-cape', p => {
         surface(p);
-        // One grain serves both: mottled where a face looks up, as turf, and ribbed down the cliffs. The spring laid on
-        // it next stays clear water.
-        p.m.all().surface('bark');
+        // The spring is laid on after the ground has its grain and stays clear water.
         capeSpring(p);
         // Shored piers, copper cleats and two ruined signal masts mark the headlands.
         const pier=defineModel('cape-pier',m=>{
@@ -156,10 +164,11 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
     const [cx,cz]=s.center, ring=id==='ring';
     const vertex=([x,z]:Point,height:number,scale=1):V=>[cx+(x-cx)*scale,height,cz+(z-cz)*scale];
     const keelScale=ring?.91:.64;
+    const ground:Ground=[];
     for(const triangle of deckTriangles(s)){
         const [a,b,c]=triangle;
         const tone=Math.floor((a[0]+b[0]+c[0]+90)/10+(a[1]+b[1]+c[1]+90)/12)%4;
-        p.facet(vertex(a,0),vertex(b,0),vertex(c,0),s.turf[tone===2?3:0]).name('turf');
+        ground.push(p.facet(vertex(a,0),vertex(b,0),vertex(c,0),s.turf[tone===2?3:0]).name('turf'));
         p.facet(vertex(c,-s.depth,keelScale),vertex(b,-s.depth,keelScale),vertex(a,-s.depth,keelScale),s.rock[tone]).name('keel');
     }
     const cliffs=[s.coast,...s.windows].map((points,contour)=>points.map((pt,i)=>[
@@ -234,12 +243,12 @@ function archipelago(p:Carving,id:string,s:IslandTerrain) {
         p.drum([0,.055,0],[1.54,.11,1.54],0xb69768,.985,10).name('dais');
         p.drum([0,.117,0],[1.34,.045,1.34],0x686459,1,10).name('platform');
     }
-    p.m.all().surface('bark');
+    weathered(p,ground);
     const outcrops=ring?[[-4.9,1,1.6,1.32],[-2.32,-5.8,1.64,1.23],[3.6,-2.3,1.87,1.21],[-3.9,5.0,1.25,.85],[7.6,-.6,1.32,1.05]]:
         [[-7.3,.22,2.12,1.16],[-2.42,-4.48,1.9,1.2],[2.5,-7.1,1.53,1.53],[5.45,-1.15,1.89,1.36],[3.6,4.18,1.48,1.25],[-2.0,6.95,1.63,1.01],[-2,1.27,1.7,1.3]];
     for(const [i,[x,z,rx,rz]] of outcrops.entries()){
         const slab:V[]=[[-1,-.15],[-.63,-.79],[.42,-.83],[1.02,.08],[.44,.72],[-.48,.93]].map(([u,v])=>[x+u*rx,.012,z+v*rz]);
-        slab.forEach((v,j)=>p.facet(slab[(j+1)%slab.length],v,[x,.012,z],s.turf[1+(i+j%3)%3]).surface('bark').name('苔地'));
+        slab.forEach((v,j)=>p.facet(slab[(j+1)%slab.length],v,[x,.012,z],s.turf[1+(i+j%3)%3]).surface('plaster').name('苔地'));
     }
     const groves=ring?[[-10.45,-2.2,.83],[-7.15,-4.15,1.35],[-4.4,-7.9,1.05],[-.1,-7.25,1.32],[5.65,-5.75,1.55],[8.3,-1.55,1.1],[8.25,3.35,1.03],[1.55,4.45,.93],[-5.4,6.1,1.33],[-8,3.42,.97]]:
         [[-8.65,-2.42,.97],[-5.13,-5.82,1.13],[-2.35,-7.42,1.21],[3.02,-8.25,.79],[5.6,-4.38,1.4],[9.0,-2.82,.92],[8.95,1.65,1.25],[4.54,4.75,.93],[2.42,6.8,1.36],[-2.8,8.55,.9],[-5.1,5.47,1.35],[-7.1,3.47,1.1]];

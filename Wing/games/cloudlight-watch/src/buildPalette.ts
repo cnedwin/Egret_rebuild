@@ -2,7 +2,7 @@ import type {Game,Wing} from './data.ts';
 import {effectiveRank, topRank, type Content, type Rank} from './content.ts';
 import {rankPrice} from './research.ts';
 import type {Run} from './state.ts';
-import {action,availability,arenaArt,bundled,change,figures,panel,label,amber,muted,ivory,ink,type Piece} from './interface.ts';
+import {action,availability,arenaArt,bundled,change,figures,fit,panel,label,amber,muted,ivory,ink,type Piece} from './interface.ts';
 import {corner} from './edges.ts';
 import {sitePreview, type SitePreview} from './sitePreview.ts';
 import {crownPalette} from './crownPalette.ts';
@@ -177,7 +177,7 @@ export function buildPalette(g:Game,w:Wing,c:Content,run:Run,buy:(type:string)=>
             commit.text=next?detail.text+' · '+w.text('cost',{n:price}):w.text('close');
             footer.text=w.text('sand')+' · '+run.sand;
         }
-        footer.scaleX=Math.min(1,268/Math.max(1,footer.width));
+        fit(footer,268,true);
         availability(commit,price>run.sand?w.text('missingSand',{n:price-run.sand}):'');
     }
     show();

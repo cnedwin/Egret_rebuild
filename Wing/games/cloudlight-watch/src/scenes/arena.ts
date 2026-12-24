@@ -6,7 +6,7 @@ import { chooseOrder, demoCamera, tourCutRate, voyageRate, advanceFleet, firstVo
 import { makeWorld } from '../world.ts';
 import { initialCamera } from '../state.ts';
 import { advance, build, upgrade, selectCrown, callWave, type Fact } from '../rules.ts';
-import { arenaArt, bundled, figures, panel, label, action, controls, amber, ivory, muted, outline } from '../interface.ts';
+import { arenaArt, bundled, figures, fit, panel, label, action, controls, amber, ivory, muted, outline } from '../interface.ts';
 import { buildPalette, paletteTop } from '../buildPalette.ts';
 import { advanceBossCinematic, bossCinematicActive, cinematicClock, skipBossArrival, whalefallStep } from '../boss.ts';
 import { bossHud } from '../bossHud.ts';
@@ -250,7 +250,7 @@ export function registerArena(w: Wing) {
                     view.route.text=group.route;
                     view.name.text=w.text('groupCount',{name:c.enemies[group.enemy][w.language],n:group.count});
                     // A long name keeps clear of the next column.
-                    view.name.scaleX=Math.min(1,150/Math.max(1,view.name.width));
+                    fit(view.name,150,true);
                 });
             }
             function drawHUD(dt: number) {

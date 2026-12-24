@@ -54,37 +54,67 @@ export interface Piece {
     readonly size?: number;
 }
 
+type Words = ReturnType<Game['text']>;
+
+/**
+ * Runs `lay` now and again once the words that were just set are drawn. Words that keep their last picture keep its
+ * width as well until the new one is ready, so what is laid out by their width is laid out twice.
+ */
+function settled(text: Words, lay: () => void) {
+    text.ready.then(lay, lay);
+}
+
+/** Narrows words to the room they have, whatever they say now. With `squeeze` they stay as tall as they were. */
+export function fit(text: Words, room: number, squeeze = false) {
+    const lay = () => {
+        if (text.isDisposed) return;
+        // `width` counts the scale the words have already.
+        text.scaleX = Math.min(1, room / Math.max(1, text.width / text.scaleX));
+        if (!squeeze) text.scaleY = text.scaleX;
+    };
+    lay();
+    settled(text, lay);
+}
+
 /**
  * One line set in several looks, as in "Power 18 → 27" with the 27 larger and lit. `game.text` draws a string in a
  * single look, so each piece is a text of its own, set one after the other by its width.
  */
-export function figures(g: Game, x: number, y: number, look: LabelLook & { readonly size?: number; readonly align?: 'left' | 'center' | 'right' } = {}) {
-    const size = look.size ?? interfaceTheme.font.body, large = Math.round(size * 1.34);
+export function figures(g: Game, x: number, y: number, look: LabelLook & { readonly size?: number } = {}) {
+    const size = look.size ?? interfaceTheme.font.body, large = Math.round(size * 1.34), gap = Math.round(size * .26);
     const row = g.sprite(undefined, look.layer ?? g.ui);
     row.x = x;
     row.y = y;
-    const texts: ReturnType<Game['text']>[] = [];
-    let shown = '';
+    const texts: Words[] = [];
+    let shown = '', count = 0;
+    const lay = () => {
+        const line = texts.slice(0, count);
+        if (row.isDisposed || line.some(text => text.isDisposed)) return;
+        // From picture to picture, for the outline of the large figure counts in its width. What follows that figure is
+        // its unit, or words that begin with a space of their own.
+        let at = -(line[0]?.stroke ?? 0);
+        for (const text of line) {
+            text.x = at + text.stroke;
+            at += text.width + (text.stroke ? 0 : gap);
+        }
+    };
     return {
         row,
         set(pieces: readonly Piece[]) {
             const key = JSON.stringify(pieces);
             if (key === shown) return;
             shown = key;
-            let at = 0;
+            count = pieces.length;
             pieces.forEach((piece, i) => {
                 const text = texts[i] ??= g.text('', { x: 0, y: 0, size, bold: true, layer: row, strokeColor: outline, baseline: 'middle', retainLastText: true });
                 text.size = piece.size ?? (piece.strong ? large : size);
                 text.stroke = piece.strong ? 5 : 0;
                 text.color = piece.color ?? ivory;
                 text.text = piece.text;
-                text.x = at;
-                text.visible = true;
-                at += text.width + (piece.strong ? 2 : 6);
             });
-            for (const text of texts.slice(pieces.length)) text.visible = false;
-            const from = look.align === 'center' ? at / 2 : look.align === 'right' ? at : 0;
-            for (const text of texts) text.x -= from;
+            texts.forEach((text, i) => { text.visible = i < count; });
+            lay();
+            for (const text of texts.slice(0, count)) settled(text, lay);
         }
     };
 }

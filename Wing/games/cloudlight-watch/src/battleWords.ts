@@ -2,7 +2,7 @@ import { framePoint, type cameraFrame } from './camera.ts';
 import type { Content } from './content.ts';
 import type { Game } from './data.ts';
 import { corner } from './edges.ts';
-import { amber, ivory, outline } from './interface.ts';
+import { amber, fit, ivory, outline } from './interface.ts';
 import type { Fact } from './rules.ts';
 import type { Run } from './state.ts';
 
@@ -108,9 +108,8 @@ export function battleBanner(g: Game) {
             words.color = color;
             under.text = detail;
             words.y = detail ? -14 : 0;
-            words.scaleX = Math.min(1, 860 / Math.max(1, words.width));
-            words.scaleY = words.scaleX;
-            under.scaleX = under.scaleY = Math.min(1, 800 / Math.max(1, under.width));
+            fit(words, 860);
+            fit(under, 800);
             age = 0;
             stay = seconds;
         },

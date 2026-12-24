@@ -925,7 +925,8 @@ function arrays(parts: readonly PartData[]): { positions: Float32Array; normals:
 const GRAIN: Readonly<Partial<Record<SurfaceKind3D, { scale: number; strength: number; bump: number }>>> = {
   brick: { scale: 1.75, strength: 0.62, bump: 0.55 }, // ashlar blocks some 0.57 wide and 0.29 high
   stone: { scale: 1.3, strength: 0.6, bump: 0.5 },
-  bark: { scale: 0.9, strength: 0.5, bump: 0.35 }, // ribs down a cliff, and mottled turf where the face looks up
+  bark: { scale: 0.9, strength: 0.5, bump: 0.35 }, // ribs down a cliff
+  plaster: { scale: 1.1, strength: 0.6, bump: 0.15 }, // turf and worn slabs: soft and uneven, with no edge to a patch
   wood: { scale: 1.6, strength: 0.6, bump: 0.4 },
   metal: { scale: 1.6, strength: 0.4, bump: 0.2 },
   cloth: { scale: 7, strength: 0.45, bump: 0.3 }
