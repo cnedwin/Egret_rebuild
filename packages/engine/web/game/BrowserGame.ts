@@ -399,6 +399,8 @@ function isWebKitBrowser(): boolean {
   return /AppleWebKit\//.test(userAgent) && !/(?:Chrome|Chromium|Edg|OPR|SamsungBrowser)\//.test(userAgent);
 }
 
+/** How long the picture before a scene of many new images may stay while they are uploaded. */
+const LARGE_FRAME_WAIT_MS = 250;
 /** How long `'auto'` waits for the browser to give a WebGPU adapter and a device of it before it draws with WebGL2. */
 const WEBGPU_WAIT_MS = 3000;
 
@@ -1082,6 +1084,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         update?.(seconds);
       }
     }));
+    // A scene with more than 64 MiB of new pictures is sent over a few beats, a quarter of a second at most.
+    host.holdLargeFrames?.(LARGE_FRAME_WAIT_MS);
     // Images the game loads, and pixels painted in code; each texture is leased for a scope.
     // A KTX2 picture is transcoded for the formats the game's Host samples when the picture is decoded.
     const textures = createGameTextures(

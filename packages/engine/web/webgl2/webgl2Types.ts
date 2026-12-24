@@ -247,6 +247,12 @@ export interface SharedWebGL2Host extends SharedRenderHostAdapter {
     images: readonly (ImageData2D | CompressedImageData2D)[],
     options?: SharedImagePreparation
   ): Promise<boolean>;
+  /**
+   * Lets the picture on the screen stay for up to `waitMs` when one frame brings more than 64 MiB of new images: such
+   * a frame is refused with `WEBGL2_BACKPRESSURE`, some of its images are uploaded, and the caller asks for the frame
+   * again at the next beat. Zero, as at the start, draws each frame at once. A frame to be read back is never held.
+   */
+  holdLargeFrames?(waitMs: number): void;
   start(): Promise<void>;
   stop(): void;
   close(): Promise<void>;

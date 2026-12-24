@@ -467,6 +467,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   /** Uploads pictures between frames, before one draws them. */
   private readonly preparation: PagePreparation2D<Page>;
   private readonly turns: PreparationTurns<Page>;
+  private largeFrameWait = 0;
   /** What the system asked for while a frame was being made, answered when it is. */
   private memoryCall: MemoryCall | undefined;
   /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
@@ -1369,6 +1370,8 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               'barrier' in draw || !draw.vertexCount ? undefined : draw.prepared.pageIndex
             );
             const needs = sharedPageNeeds2D(storage, sampled);
+            if (!staging && !layerWrite && !ticket && this.preparation.holds(needs, this.largeFrameWait))
+              throw glFailure('WEBGL2_BACKPRESSURE');
             this.preparation.finish(needs);
             const pagePlan = this.residency.plan(needs);
             const timingNative = pagePlan.made.size ? this.native : undefined,
@@ -1953,6 +1956,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   ): Promise<boolean> {
     if (!arePageImages(images)) throw glFailure('WEBGL2_OPTIONS_INVALID', new TypeError('Images to prepare'));
     return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
+  }
+  public holdLargeFrames(waitMs: number): void {
+    this.largeFrameWait = waitMs > 0 ? waitMs : 0;
   }
   private preparationHost(): PreparationHost {
     return {

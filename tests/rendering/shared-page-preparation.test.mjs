@@ -126,3 +126,44 @@ test('WP07 WebGL2: pictures waiting when the context is lost are uploaded to the
     assert.equal(await done, true);
     assert.equal(sized(held, 2048), 4);
   }));
+
+for (const [name, pressure] of backends) {
+  // Break caught: a new scene of many large pictures stopped everything until all of it was converted and sent.
+  test(`WP08 ${name}: a frame of more than 64 MiB of new pictures waits its turn, and not for long`, () =>
+    pressure({}, async ({ host, page, draw, idle, images }) => {
+      const scene = async (count, value) => {
+        const nodes = [];
+        for (let x = 0; x < count; x++)
+          nodes.push(await page(2048, 2048, { x, image: picture(2048, 2048, value + x) }));
+        return nodes;
+      };
+      const first = await scene(5, 100);
+      assert.equal(draw(...first).ok, true, 'a Host that was not told to draws every frame');
+      await idle();
+      host.holdLargeFrames(250);
+      assert.equal(draw(...(await scene(4, 110))).ok, true, '64 MiB are drawn at once');
+      await idle();
+      const next = await scene(6, 120);
+      let sent = 0,
+        beats = 0;
+      const started = performance.now();
+      for (;;) {
+        const frame = draw(...next);
+        sent += frame.uploaded;
+        beats++;
+        if (frame.ok) break;
+        assert.match(frame.cause ?? frame.code, /BACKPRESSURE/);
+        assert.ok(frame.uploaded < 96 * MiB);
+        await pause(1);
+      }
+      assert.ok(beats > 1, 'it waited');
+      assert.ok(performance.now() - started < 1500);
+      await idle();
+      assert.ok(sent <= 96 * MiB, 'nothing is sent twice');
+      assert.equal(draw(...next).uploaded, 0);
+      await idle();
+      assert.ok(images().readyBytes >= 96 * MiB);
+      assert.equal(draw(...(await scene(5, 130))).ok, true, 'and not again at once');
+      await idle();
+    }));
+}

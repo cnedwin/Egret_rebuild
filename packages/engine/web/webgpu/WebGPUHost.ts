@@ -319,6 +319,12 @@ export interface SharedWebGPUHost extends Pick<SharedRenderHostAdapter, 'sharedF
     images: readonly (ImageData2D | CompressedImageData2D)[],
     options?: SharedImagePreparation
   ): Promise<boolean>;
+  /**
+   * Lets the picture on the screen stay for up to `waitMs` when one frame brings more than 64 MiB of new images: such
+   * a frame is refused with `WEBGPU_BACKPRESSURE`, some of its images are uploaded, and the caller asks for the frame
+   * again at the next beat. Zero, as at the start, draws each frame at once. A frame to be read back is never held.
+   */
+  holdLargeFrames?(waitMs: number): void;
   getStatus(): WebGPUHostStatus;
   setTimeout(callback: () => void, delayMs: number): () => void;
   getSessionStatus(): SharedDeviceSessionStatus<WebGPUHostFailure>;
@@ -679,6 +685,7 @@ class WebGPUHostImplementation {
   /** Uploads pictures between frames, before one draws them. */
   private readonly preparation: PagePreparation2D<WebGPUPage>;
   private readonly turns: PreparationTurns<WebGPUPage>;
+  private largeFrameWait = 0;
   /** What the system asked for while a frame was being made, answered when it is. */
   private memoryCall: MemoryCall | undefined;
   /** Pages no longer found whose textures are not known to be deleted. */
@@ -1989,6 +1996,9 @@ class WebGPUHostImplementation {
     if (!arePageImages(images)) throw error('WEBGPU_OPTIONS_INVALID', new TypeError('Images to prepare'));
     return this.preparation.add(images, options.mipmaps === true, options.ahead === true);
   }
+  public holdLargeFrames(waitMs: number): void {
+    this.largeFrameWait = waitMs > 0 ? waitMs : 0;
+  }
   private preparationHost(): PreparationHost {
     return {
       state: () =>
@@ -2618,6 +2628,8 @@ class WebGPUHostImplementation {
               'barrier' in entry || entry.vertexCount === 0 ? undefined : entry.prepared.pageIndex
             );
             const needs = sharedPageNeeds2D(storage, sampled);
+            if (!staging && !layerWrite && !ticket && this.preparation.holds(needs, this.largeFrameWait))
+              refuse('WEBGPU_BACKPRESSURE');
             this.preparation.finish(needs);
             const imagePlan = this.residency.plan(needs, !staging);
             const pages = materializeSharedPages2D(

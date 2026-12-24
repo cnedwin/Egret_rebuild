@@ -2310,14 +2310,20 @@ test('BG30 a game draws from four images of 2048 and one more, uploads them once
   try {
     await bigImages(game);
     game.loop.start();
-    step(0);
+    // More than 64 MiB of new pictures is sent over a few beats, and nothing is sent twice.
+    let beats = 0;
+    for (; uploaded < FOUR_AND_ONE; beats++) {
+      assert.ok(beats < 100);
+      step(16 * beats);
+    }
+    assert.ok(beats > 1);
     assert.equal(uploaded, FOUR_AND_ONE);
-    for (let i = 1; i < 4; i++) step(16 * i);
+    for (let i = beats; i < beats + 4; i++) step(16 * i);
     assert.equal(uploaded, FOUR_AND_ONE, 'the second frame uploads nothing');
     assert.equal(game.loop.state, 'running');
     const usage = game.getFrameUsage();
     assert.deepEqual([usage.refusedFrames, usage.pages, usage.imageBytes], [0, 5, FOUR_AND_ONE]);
-    assert.ok(outcomes.includes('submitted') && !outcomes.includes('refused'), String(outcomes));
+    assert.ok(outcomes.includes('submitted') && !outcomes.slice(beats).includes('refused'), String(outcomes));
     assert.deepEqual([errors, warnings], [[], []]);
   } finally {
     await game.dispose();

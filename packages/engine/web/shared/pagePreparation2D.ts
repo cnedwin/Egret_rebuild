@@ -80,10 +80,22 @@ const LEAST_AHEAD_BYTES = 65536;
 /** The most images that wait to be uploaded ahead unasked; the oldest are dropped. */
 const MOST_AHEAD = 1024;
 
+/** New pages of one frame past this are sent over several, while the picture before it stays. */
+const LARGE_FRAME_BYTES = 64 * MiB,
+  /** With no more than this left, the frame sends it and is drawn. */
+  LAST_BYTES = 16 * MiB,
+  /** What a turn that draws nothing spends on them. */
+  HOLD_TURN_MS = 12,
+  /** How soon a picture may stay again. */
+  HOLD_AGAIN_MS = 1000;
+
 /** The images one Host uploads ahead. */
 export class PagePreparation2D<R extends object> {
   private readonly tasks = new Set<Task<R>>();
   private readonly bySource = new WeakMap<object, Task<R>>();
+  /** When the picture on the screen began to stay for a frame, and when it may again. */
+  private heldSince: number | undefined;
+  private holdAgainAt = -Infinity;
   /** Bytes written in a millisecond, conversion included. */
   private rate: number | undefined;
   /** Bytes and pages written ahead of a frame. */
@@ -234,6 +246,40 @@ export class PagePreparation2D<R extends object> {
       this.drop(task);
       for (const batch of batches.splice(0)) this.count(batch, true);
     }
+  }
+  /**
+   * Whether a frame should wait, up to `waitMs`, because its new pages are more than one frame should send: some are
+   * sent now, and the frame that is asked for next sends more. The frame that is drawn at last sends the rest.
+   */
+  public holds(needs: readonly SharedPageNeed2D[], waitMs: number): boolean {
+    if (waitMs === 0) return false;
+    const now = this.now(),
+      missing = needs.filter(need => need.encoding === 'page' && this.residency.lacks(need));
+    let bytes = 0;
+    for (const need of missing) bytes += need.bytes;
+    if (this.heldSince === undefined) {
+      if (bytes <= LARGE_FRAME_BYTES || now < this.holdAgainAt) return false;
+      this.heldSince = now;
+    }
+    if (bytes > LAST_BYTES && now - this.heldSince < waitMs) {
+      const batch: Batch = { images: new Set(), mipmaps: false, left: Infinity, all: true, resolve: () => undefined };
+      for (const { source, levels } of missing) {
+        const image = source as PageImage;
+        let task = this.bySource.get(image);
+        if (task && task.levels < levels) {
+          this.drop(task);
+          for (const waiting of task.batches.splice(0)) this.count(waiting, true);
+          task = undefined;
+        }
+        task ??= this.queue(image, levels, false);
+        if (task.batches.length === 0) task.batches.push(batch);
+      }
+      this.step(HOLD_TURN_MS, true);
+      if (missing.some(({ source }) => this.bySource.has(source))) return true;
+    }
+    this.heldSince = undefined;
+    this.holdAgainAt = this.now() + HOLD_AGAIN_MS;
+    return false;
   }
   /** Returns false when the time is over or the device has to answer first. */
   private advance(task: Task<R>, end: number, ask: boolean): boolean {

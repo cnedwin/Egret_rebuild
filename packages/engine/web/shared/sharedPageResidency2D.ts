@@ -588,6 +588,16 @@ export class SharedPageResidency2D<R extends object> {
       this.pinnedEntries--;
     }
   }
+  /** Whether a frame would have to upload the page whole, and it could be uploaded before. */
+  public lacks({ source, encoding, levels }: SharedPageNeed2D): boolean {
+    const slot = this.slots.get(source)?.[encoding];
+    if (slot === undefined) return true;
+    return (
+      !(slot.held !== undefined && slot.held.levels >= levels) &&
+      slot.grade === 'whole' &&
+      this.frame >= slot.unreadUntil
+    );
+  }
   /** Nothing waits for the page any more. */
   private arrived(entry: Entry<R>): void {
     if (!entry.awaited) return;
