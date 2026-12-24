@@ -2,7 +2,9 @@
 """Assemble the committed source kits twice and verify them as a recipient."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -12,6 +14,26 @@ import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
 VERSION = "1.3.0"
+# How a script names another file, and how a Rust source takes one in.
+REFERENCES = {
+    ".mjs": re.compile(r"""(?:from|import)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]|new URL\(\s*['"](\.{1,2}/[^'"]+)['"]"""),
+    ".rs": re.compile(r'include_(?:str|bytes)!\(\s*"([^"]+)"'),
+}
+
+
+def missing_sources(kit, committed):
+    """Committed files that a file of the kit names and the kit does not have."""
+    missing = set()
+    for file in sorted(kit.rglob("*")):
+        reference = REFERENCES.get(file.suffix)
+        if reference is None or file.name.endswith(".test.mjs"):
+            continue
+        here = file.relative_to(kit)
+        for found in reference.finditer(file.read_text(encoding="utf-8")):
+            name = Path(os.path.normpath(here.parent / next(filter(None, found.groups())))).as_posix()
+            if name in committed and not (kit / name).is_file():
+                missing.add(f"{here.as_posix()} -> {name}")
+    return sorted(missing)
 
 
 class PreviewKitTest(unittest.TestCase):
@@ -48,6 +70,8 @@ class PreviewKitTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ENTRY.parents[2]).decode("ascii").strip()
+            committed = set(subprocess.check_output(["git", "ls-tree", "-r", "-z", "--name-only", "HEAD"],
+                                                    cwd=ENTRY.parents[2]).decode("utf-8").split("\0"))
             for name in ("first", "second"):
                 subprocess.run([sys.executable, str(ENTRY), "--out", str(root / name)], check=True)
             sums = []
@@ -175,6 +199,7 @@ class PreviewKitTest(unittest.TestCase):
                                      target == "harmonyos")
                     self.assertFalse(any("/.sign/" in name or name.endswith(".p12") for name in members))
                     archive.extractall(kit)
+                self.assertEqual(missing_sources(kit, committed), [])
                 manifest = json.loads((kit / "kit.json").read_bytes())
                 self.assertEqual(manifest["engineVersion"], "7.5.0")
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
