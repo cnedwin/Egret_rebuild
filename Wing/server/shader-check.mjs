@@ -53,6 +53,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { projectEngineDir } from './engine-versions.mjs';
 import { publicModule } from './project-modules.mjs';
 import { writeFileDurable } from './durable-file.mjs';
+import { makesShadersItself } from './shader-compiler-part.mjs';
 import {
   declaresShaders,
   openShaderModule,
@@ -567,20 +568,26 @@ export async function buildShaderModule({
   vendorDir = projectEngineDir(dir),
   notes
 }) {
+  if (makesShadersItself(source)) notes?.push({ file, isTranslated: false });
   if (!declaresShaders(source)) return null;
+  const none = () => {
+    notes?.push({ file, isTranslated: false });
+    return null;
+  };
   const engine = await shaderEngine(vendorDir);
-  if (!engine) return null;
+  if (!engine) return none();
   let module;
   try {
     module = openShaderModule(file, source, {
       read: projectReader(dir, null, name => sourceOf(dir, name))
     });
   } catch (error) {
-    if (error instanceof SyntaxError) return null;
+    if (error instanceof SyntaxError) return none();
     throw error;
   }
-  const shaders = readShaders(module),
-    params = readShaderParams(dir),
+  const shaders = readShaders(module);
+  if (shaders.length === 0) return none();
+  const params = readShaderParams(dir),
     texts = new Map();
   for (const entry of shaders) {
     const compiled = entry.options && (await translate(engine, entry.options)).compiled;
@@ -646,7 +653,7 @@ export async function wornShaders(dir) {
 export function metalShaders(notes) {
   const seen = new Map();
   for (const { options, compiled } of notes) {
-    const texts = compiled?.texts.msl;
+    const texts = options && compiled?.texts.msl;
     if (!texts) continue;
     const textures = Object.values(options.textures ?? {}).map(one => ({
       kind: one.kind ?? 'color',

@@ -16,6 +16,8 @@ import { createHash } from 'node:crypto';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
 import { maxModelBytes } from './model-lod.mjs';
 import { slotLevels } from './slot-lod.mjs';
+import { allShadersTranslated, makesShadersItself, withoutShaderCompiler } from './shader-compiler-part.mjs';
+import { mentionsShaders } from './shader-source.mjs';
 import { bundleModularTsProject, ENGINE_DECLARATIONS, listProjectSourceFiles } from './ts-modular.mjs';
 import { connectWechatPlatform } from './weapp-platform.mjs';
 import { createWechatPacks, readWechatLoading } from './weapp-loading.mjs';
@@ -193,7 +195,6 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
     ? playableProjectIs3d(projectDir, project.mode)
     : project.mode === '3d' || rawCode.includes('wingPlay3d');
   const engineFile = path.join(vendorDir, is3D ? 'egret3d/egret3d' : 'egret2d/egret2d');
-  const engineJs = fs.readFileSync(engineFile + '.js', 'utf8').replace(/<\/script>/gi, '<\\/script>');
 
   let rawSdk =
     !modular && sdkPath && fs.existsSync(sdkPath)
@@ -219,11 +220,22 @@ export async function exportPlayableHtml({ projectDir, vendorDir, sdkPath, offli
     }
     rawSdk = rawSdk.replace(/<\/script>/gi, '<\\/script>');
   }
+  const shaderNotes = [];
   const standaloneGameCode = (
     modular
-      ? await bundlePlayableProject({ projectDir, engineModulePath: engineFile + '.mjs', sdkPath })
+      ? await bundlePlayableProject({ projectDir, engineModulePath: engineFile + '.mjs', sdkPath, shaderNotes })
       : rawCode.replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '')
   ).replace(/<\/script>/gi, '<\\/script>');
+
+  // The translator of custom shaders stays behind when the build translated all there are.
+  const isTranslated = modular
+    ? allShadersTranslated(shaderNotes)
+    : !mentionsShaders(rawCode) && !makesShadersItself(rawCode);
+  const engineSource = fs.readFileSync(engineFile + '.js', 'utf8');
+  const engineJs = (isTranslated ? withoutShaderCompiler(engineSource) : engineSource).replace(
+    /<\/script>/gi,
+    '<\\/script>'
+  );
 
   // The page is the game's: its name, its summary, its icon and the link of its store, not the engine's.
   const release = readRelease(projectDir);
@@ -325,11 +337,13 @@ function wechatModules(projectDir, engineModulePath, sdkPath) {
   const script = [
     "import { readFileSync } from 'node:fs';",
     'import { bundlePlayableProject } from ' + JSON.stringify(entry.href) + ';',
-    "process.stdout.write(await bundlePlayableProject(JSON.parse(readFileSync(0, 'utf8'))));"
+    'const shaderNotes = [];',
+    "const code = await bundlePlayableProject({ ...JSON.parse(readFileSync(0, 'utf8')), shaderNotes });",
+    'process.stdout.write(JSON.stringify({ code, isTranslated: shaderNotes.every(one => one.isTranslated) }));'
   ].join('\n');
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     // The game is run in an async function: a mini-game has no modules.
-    input: JSON.stringify({ projectDir, engineModulePath, sdkPath, start: true }),
+    input: JSON.stringify({ projectDir, engineModulePath, sdkPath, start: true, shaderTarget: 'glsl' }),
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     encoding: 'utf8',
     windowsHide: true,
@@ -338,7 +352,7 @@ function wechatModules(projectDir, engineModulePath, sdkPath) {
   });
   if (child.error) throw child.error;
   if (child.status !== 0) throw new Error(child.stderr || 'Wing mini-game module build failed');
-  return child.stdout;
+  return JSON.parse(child.stdout);
 }
 
 // Serialized into the WeChat adapter. Keep these functions independent of Node and of the editor.
@@ -1235,9 +1249,17 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   );
 
   const slotsDoc = readSlots(projectDir, project.mode);
-  const bundledGameCode = modular
+  const built = modular
     ? wechatModules(projectDir, path.join(vendorDir, is3D ? 'egret3d/egret3d.mjs' : 'egret2d/egret2d.mjs'), sdkPath)
-    : bundleModularTsProject(projectDir).replace(/import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g, '');
+    : {
+        code: bundleModularTsProject(projectDir).replace(
+          /import\s*\{[^}]+\}\s*from\s*['"]\/runtime\/wing-sdk\.mjs['"];?/g,
+          ''
+        )
+      };
+  const bundledGameCode = built.code;
+  const isTranslated =
+    built.isTranslated ?? (!mentionsShaders(bundledGameCode) && !makesShadersItself(bundledGameCode));
 
   const bakedAtlas = wechatAssets(
     projectDir,
@@ -1312,10 +1334,8 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding
-  const engineUmdRaw = fs.readFileSync(
-    path.join(vendorDir, is3D ? 'egret3d/egret3d.js' : 'egret2d/egret2d.js'),
-    'utf8'
-  );
+  const engineUmd = fs.readFileSync(path.join(vendorDir, is3D ? 'egret3d/egret3d.js' : 'egret2d/egret2d.js'), 'utf8');
+  const engineUmdRaw = isTranslated ? withoutShaderCompiler(engineUmd) : engineUmd;
   files['vendor/egret.js'] = strToU8(
     `${engineUmdRaw}\nglobalThis.Egret = Egret;\nif (typeof window !== 'undefined') window.Egret = Egret;\nif (typeof module !== 'undefined') module.exports = Egret;\n`
   );

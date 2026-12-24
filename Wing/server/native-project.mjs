@@ -14,6 +14,7 @@ import { prepareEffects } from './native-effects.mjs';
 import { mobileSettings } from './mobile-project.mjs';
 import { unlistedServers } from './release-kit.mjs';
 import { bundlePlayableProject, playableProjectIs3d } from './playable-bundle.mjs';
+import { metalShaders } from './shader-check.mjs';
 import { projectBoot, projectSlots, publicModule, validSegment } from './play-preview.mjs';
 import { slotLevels } from './slot-lod.mjs';
 import { projectUsesSpine } from './spine-runtime.mjs';
@@ -407,9 +408,13 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     }
     nativeModels.push(...[...models].filter(file => !pinned.has(file)).sort());
   }
+  // Each player reads one language: Metal on iOS, WGSL on computers, GLSL on Android and HarmonyOS.
+  const shaderNotes = [];
+  const shaderTarget = { ios: 'msl', android: 'glsl', harmonyos: 'glsl' }[target] ?? 'wgsl';
   const code = readFromWindow(
-    await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true })
+    await bundlePlayableProject({ projectDir: dir, engineModulePath, sdkPath, native: true, shaderTarget, shaderNotes })
   );
+  const shaders2D = target === 'ios' ? metalShaders(shaderNotes) : [];
   const requiredV8Features = ['Intl', 'WebAssembly'].filter(name => new RegExp('\\b' + name + '\\b').test(code));
   // Any other player shows the design, with bars where its surface has another shape.
   const dynamicViewport = surfacePlayers.includes(target) && fillsWindow(code);
@@ -431,6 +436,8 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
     pages: [],
     assets: assetNames,
     ...(target === 'ios' && mode === '3d' && { nativeModels }),
+    // Xcode builds these with the app, so that none is built while the game runs.
+    ...(shaders2D.length && { nativeMetal: { shaders2D } }),
     nativeCapabilities: { required }
   });
   entries['game.mjs'] = launchModule(

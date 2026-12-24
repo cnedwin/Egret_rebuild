@@ -314,6 +314,59 @@ export function thirdPartyDependencies(packagesDir) {
 }
 
 /**
+ * The translator of custom 2D shaders as a part of its own at the head of a file, between two comments, which the engine
+ * calls when a game first makes a shader. A game whose shaders were translated when it was built needs none of it:
+ * Wing's exports take the part out (`Wing/server/shader-compiler-part.mjs`). Null for an engine without such shaders.
+ */
+async function shaderCompilerPart(esbuild, modules, resolve) {
+  const entry = modules.get('@egret/engine/shader2d');
+  if (!entry || !fs.existsSync(entry)) return null;
+  const web = path.dirname(entry),
+    parts = [
+      path.join(web, 'shader2d', 'shaderCompiler.js'),
+      path.join(web, '..', 'rendering', 'shader2d', 'shaderMsl2D.js'),
+      path.join(web, '..', 'rendering', 'shader2d', 'shaderDiagnosticText2D.js')
+    ];
+  const made = await esbuild.build({
+    stdin: {
+      contents: parts.map(file => `export * from ${JSON.stringify(file.split(path.sep).join('/'))};`).join('\n'),
+      resolveDir: web,
+      sourcefile: 'shader-compiler.js'
+    },
+    bundle: true,
+    minify: true,
+    write: false,
+    target: 'es2022',
+    platform: 'browser',
+    legalComments: 'none',
+    logLevel: 'silent',
+    plugins: [resolve],
+    format: 'iife',
+    globalName: 'made'
+  });
+  return {
+    text:
+      '/*egret:shader2d-compiler{*/function egretShader2DCompiler(){' +
+      made.outputFiles[0].text.trim() +
+      'return egretShader2DCompiler=()=>made,made}/*}egret:shader2d-compiler*/',
+    plugin: {
+      name: 'egret-shader-compiler',
+      setup(build) {
+        build.onResolve({ filter: /shader(?:Compiler|Msl2D|DiagnosticText2D)\.js$/ }, wanted =>
+          wanted.kind === 'dynamic-import' && parts.includes(path.resolve(wanted.resolveDir, wanted.path))
+            ? { path: 'shader-compiler', namespace: 'egret-shader-compiler' }
+            : undefined
+        );
+        build.onLoad({ filter: /.*/, namespace: 'egret-shader-compiler' }, () => ({
+          contents: 'module.exports = egretShader2DCompiler();',
+          loader: 'js'
+        }));
+      }
+    }
+  };
+}
+
+/**
  * Packs the engine whose packages are in `packagesDir` into `out/egret2d` and `out/egret3d`, which must not exist yet.
  * `version` is the release's; `llms` is the guide to put beside each file. Returns the report: the files with their
  * sizes and digests, the entries the engine lacks and, for each file, the names Wing's runtime reads that it does not
@@ -388,6 +441,9 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
     for (const entry of entries) namespaces.push([entry, await import(pathToFileURL(modules.get(entry)).href)]);
     const names = singleFileNames(namespaces);
     const source = singleFileSource(names);
+    const translator = entries.includes('@egret/engine/shader2d')
+      ? await shaderCompilerPart(esbuild, modules, resolve)
+      : null;
     const declarations = singleFileTypes(entries, base, packagesDir);
     const banner = bannerOf(what);
     const files = [
@@ -406,9 +462,9 @@ export async function packStudioEngine({ packagesDir, out, version, llms, esbuil
         target: 'es2022',
         platform: 'browser',
         legalComments: 'none',
-        banner: { js: banner },
+        banner: { js: banner + (translator ? '\n' + translator.text : '') },
         logLevel: 'silent',
-        plugins: [resolve],
+        plugins: translator ? [translator.plugin, resolve] : [resolve],
         ...format
       });
       if (result.outputFiles.length !== 1) throw refuse('ENGINE_PACK_SPLIT', file + ' came out as more than one file.');
