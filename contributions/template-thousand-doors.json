@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": "Wing/games/thousand-doors/src/scenes/light.ts",
+      "originRole": "First-party module of the A Thousand Doors template that draws every light of the street from one soft dot. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
       "path": "Wing/games/thousand-doors/src/scenes/paper-ui.ts",
       "originRole": "First-party module of the A Thousand Doors template that creates its shared 2D interface kit, its wrapped text and its primary button. Independently authored with AI assistance under Apache-2.0."
     },

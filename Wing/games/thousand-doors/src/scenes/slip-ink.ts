@@ -2,7 +2,8 @@ import type { PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { trailInk } from './tube-effects.ts';
 import { page } from './screen-fit.ts';
-import { label, gold, lampLight } from './street.ts';
+import { lampLight } from './light.ts';
+import { label, gold } from './street.ts';
 import type { slipPairings } from '../slip-pairings.ts';
 
 type Pair=ReturnType<typeof slipPairings>[number];

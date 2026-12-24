@@ -61,9 +61,9 @@
 下面每一条都能搬进自己的游戏。改动里面的数值，画面马上看得出差别。
 
 - **铺满长屏。** `src/main.ts` 写 `fit: 'expand'`，450 × 800 的街面留在正中，规则里的坐标一个不动，四周多出来的地方由街景的镜像和夜色接着画（`src/scenes/street.ts` 的 `hangStreet`、`dusk`）。上沿的题匾和读数画在 `head(game)` 上，下沿的按钮画在 `foot(game)` 上，这两层在 `src/scenes/screen-fit.ts` 里按 `game.safe` 各自贴边。
-- **烟花现画，不用贴图。** `src/scenes/fight-effects.ts` 的 `drawFlower` 沿每条辐射线画三笔，放多大都清楚；`blendMode = 'add'` 把它加在夜色上，盖到的地方会被照亮。`petals` 是辐射线条数，`radius` 是大小，六朵的位置和颜色在 `saluteBlooms` 表里。
-- **光是一片渐变。** `street.ts` 的 `glowing` 画同一种颜色、只变透明度的径向渐变，`lampLight` 把它加在街上，`aura` 画牌子四周的一圈光。门火剩得越多，守灯人脚下越亮（`src/scenes/fight-view.ts` 的 `hearth`）。`across`、`down` 是半宽和半高，`strength` 是中心亮度。
-- **渐变要画得省。** 一帧最多画 65,536 个三角形，藏起来的图形也算在内。同色的圆光约一百多个，中途换颜色会多切两三倍。许多小块不要共用一个渐变，也不要放进同一次填色：每一笔单独从 `beginFill` 到 `endFill`，只要五个左右。
+- **满街的光共用一张图。** `src/scenes/light.ts` 在开局时算出一张 128 × 128 的柔光圆点，染上颜色、拉到要的大小，再加到街上，盖到的砖石就亮起来。`lampLight` 是一盏灯，`ember` 是飘着的火星，`aura` 是牌子四周的一圈光，`makeBand` 是烧着的引线。`across`、`down` 是半宽和半高，`strength` 是中心亮度，`color` 是光的颜色。门火剩得越多，守灯人脚下越亮（`src/scenes/fight-view.ts` 的 `hearth`）。
+- **灯多了就用图，少用渐变。** 一个叠加的渐变要切成几百个三角形，一张图只要两个。网页一帧最多画 65,536 个三角形，安装包一帧最多送约 350 KB 的图形数据；几十盏渐变灯会超出，画面停在上一帧。渐变留给铺满屏幕的夜色和牌面（`street.ts` 的 `dusk`、`board`）。
+- **烟花现画，不用贴图。** `src/scenes/fight-effects.ts` 的 `fireFlower` 沿每条辐射线画三笔，放多大都清楚。笔画只画一次，绽放时只改大小和透明度；底下衬一盏灯光，照亮背后的街。`petals` 是辐射线条数，`radius` 是大小，六朵的位置和颜色在 `saluteBlooms` 表里。每一笔单独从 `beginFill` 到 `endFill`，只要两三个三角形；许多笔放进同一次填色，会互相切成几千个。
 - **数字带深边。** `street.ts` 的 `edgeOf` 给浅色字加深色描边；伤害数字用 4 单位的边，压在灯笼和纸兽上也读得清（`fight-view.ts` 的 `numbers`）。原生安装包画描边、不画投影，所以不靠 `shadow`；描边宽取 0.5 的整数倍。
 - **先打中谁，谁描金边。** `fight-view.ts` 的 `aimedAt` 是一个 `outline`，只套在金线会先碰到的那一只上，`width` 是边的宽度。
 - **花坊是能滚动的货单。** `src/scenes/shop-counter.ts` 用 `createSkinUi` 做列表，只为看得见的几行建部件，选中、按下各有样子。在 `heroes`、`arenas` 或 `permanentUpgrades` 加一行就多一件货，行的大小是文件开头的 `wide` 和 `high`。这套工具不管键盘，方向键和手柄仍走 `src/scenes/workshop.ts` 的 `update`。
@@ -99,7 +99,7 @@
 | `src/scenes/level.ts` | 注册 `title` 和 `level`：街面、输入、「发射」与金箭、竹筒栏、暂停菜单、末妖慢镜、自动试玩的速度，以及每一发的存档与统计 |
 | `src/scenes/physics.ts` | `makeStreetPhysics`：引擎物理世界、各个刚体和风车关节、计响、入廊 |
 | `src/scenes/fight-view.ts` | `makeFightView`：状态栏、小妖及其动作、瞄线和给目标描的金边、拖尾、伤害数字、碰撞音、被掀飞的纸偶 |
-| `src/scenes/fight-effects.ts` | `drawFlower`（一朵烟花）；`makeFightEffects`：火星与纸屑的粒子发射器、碰点的闪光、爆面花印、满响的金线与礼花 |
+| `src/scenes/fight-effects.ts` | `fireFlower`（一朵烟花）；`makeFightEffects`：火星与纸屑的粒子发射器、碰点的闪光、爆面花印、满响的金线与礼花 |
 | `src/scenes/corridor-view.ts` | `makeCorridorView`：牌坊、响柱和风车的图片，32 道刻痕，响廊牌子 |
 | `src/scenes/lane-lights.ts` | `makeLaneLights`：十二盏庙灯及首发点灯 |
 | `src/scenes/enemy-signs.ts` | `hangWaveCord`（场地上方的十五枚门钉）、`makeEnemySigns`（地面上的预告标记、首领名牌）、`markEnemy` |
@@ -112,7 +112,8 @@
 | `src/scenes/workshop.ts` | `mountWorkshop`：三个柜台、购买与焦点 |
 | `src/scenes/shop-counter.ts` | `counterList`（货单）、`counterWindows`（买到手时弹出的牌） |
 | `src/scenes/dawn.ts` | `dawnGate`：天明时打开的门和十五枚门钉 |
-| `src/scenes/street.ts` | `theme`；字和牌面：`label`、`edgeOf`、`board`、`plate`、`cartouche`；光：`glowing`、`lampLight`、`aura`；背景：`drawStreet`、`hangBackdrop`、`hangSign` |
+| `src/scenes/street.ts` | `theme`；字和牌面：`label`、`edgeOf`、`board`、`plate`、`cartouche`；背景：`drawStreet`、`hangBackdrop`、`hangSign` |
+| `src/scenes/light.ts` | `lampLight`、`ember`、`aura`、`makeLight`、`makeBand`：一张柔光圆点染成的各种光 |
 | `src/scenes/paper-ui.ts` | `paperUi`（`createSkinUi` 的一套部件）、`passage`（自动换行的字）、`figures`、`mainButton`、`notice`、`leap` |
 | `src/scenes/screen-fit.ts` | `arrangeScreen`、`onScreen`；`page`、`head`、`foot` 三层；`acrossScreen` |
 | `src/scenes/prints.ts`、`print-bindings.ts` | `mountPrint`、`mountCounterPrint`、`warmPrints`；自动生成的 `indexedPrint` 和 `playRecordedLine` |
@@ -410,16 +411,17 @@
 | `world.addBody` | 墙、顶、灯笼、木桩、响柱和斜檐是 `restitution` 为 1、无摩擦的静态刚体；响廊入口和小妖是传感器；每枚爆竹是一个动态圆 | `src/scenes/physics.ts:40–45`、`:98`、`:105` |
 | `world.addJoint`（`distance`，`length: 0`） | 把风车的动态叶片钉在轴心；每步由规则设定叶片角度 | `src/scenes/physics.ts:68–71`、`:113–114` |
 | `world.onContact`、`world.step`、`world.removeBody`、`world.dispose` | 接触排队后交给规则，每次分离后再碰才算一响；用累加器按固定步推进；爆竹和小妖消失时移除刚体；清理 | `src/scenes/physics.ts:72–81`、`:141–204`；`:128`、`:238–241`；`:86`；`:242` |
-| 预计弹道 | `trajectoryInfo` 用与刚体相同的发射点、半径、轮廓和反射法则画出金线，长度以 `aimLength` 为限，叶片之后画成虚线 | `src/rules.ts:304–349`；`src/mechanisms.ts:58`、`:83`；`src/scenes/fight-view.ts:237–283` |
-| 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:285–302`、`:303–345` |
-| `createParticleEmitter`（`@egret/engine/particles`） | 八个加色火星发射器（4 到 14 粒，共 66 粒）和一个纸屑发射器（36 片），用 `burstAtMany` 在真实碰点发射，减少动态效果时清空 | `src/scenes/fight-effects.ts:3`、`:106–109`、`:112–119`、`:135`、`:149`、`:225–227` |
+| 预计弹道 | `trajectoryInfo` 用与刚体相同的发射点、半径、轮廓和反射法则画出金线，长度以 `aimLength` 为限，叶片之后画成虚线 | `src/rules.ts:304–349`；`src/mechanisms.ts:58`、`:83`；`src/scenes/fight-view.ts:241–287` |
+| 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:289–306`、`:307–346` |
+| `createParticleEmitter`（`@egret/engine/particles`） | 八个加色火星发射器（4 到 14 粒，共 66 粒）和一个纸屑发射器（36 片），用 `burstAtMany` 在真实碰点发射，减少动态效果时清空 | `src/scenes/fight-effects.ts:3`、`:139–142`、`:145–152`、`:168`、`:182`、`:247–249` |
 | `fit: 'expand'`、`arrange`、`game.screen`、`game.safe` | 街面铺满整个屏幕，读数和按钮贴着安全区的边 | `src/main.ts:22`；`src/scenes/screen-fit.ts` |
-| `createSkinUi`、`ui.scroll`、`ui.list`、`ui.popups` | 花坊的货单和买到手时的牌；会换行的字 | `src/scenes/paper-ui.ts:22`；`src/scenes/shop-counter.ts:96`、`:124` |
-| `textRuns`、`stroke`、`strokeColor`、`retainLastText` | 一句话里只亮数字，浅色字带深边，读数换字时不空一下 | `src/scenes/paper-ui.ts:79`；`src/scenes/street.ts:28` |
-| `renderEffect`（`blurRadius`、`outline`） | 弹窗和结算页背后的街失焦；瞄准的那只描金边 | `src/scenes/shell.ts:69`；`src/scenes/street.ts:165`；`src/scenes/fight-view.ts:59` |
-| `beginRadialGradientFill`、`beginLinearGradientFill`、`blendMode` | 灯光、牌子四周的光、烟花和金线，都现画并加在街上 | `src/scenes/street.ts:84`、`:91`、`:106`；`src/scenes/fight-effects.ts:23` |
+| `createSkinUi`、`ui.scroll`、`ui.list`、`ui.popups` | 花坊的货单和买到手时的牌；会换行的字 | `src/scenes/paper-ui.ts:23`；`src/scenes/shop-counter.ts:96`、`:124` |
+| `textRuns`、`stroke`、`strokeColor`、`retainLastText` | 一句话里只亮数字，浅色字带深边，读数换字时不空一下 | `src/scenes/paper-ui.ts:80`；`src/scenes/street.ts:29` |
+| `renderEffect`（`blurRadius`、`outline`） | 弹窗和结算页背后的街失焦；瞄准的那只描金边 | `src/scenes/shell.ts:69`；`src/scenes/street.ts:134`；`src/scenes/fight-view.ts:60` |
+| `game.browser.textureFromPixels`、`createSharedMaterial2D`、`NineSliceBitmap` | 灯、火星、牌子四周的光和引线，都是一张柔光圆点染色后加在街上 | `src/scenes/light.ts:20`、`:39`、`:84` |
+| `beginLinearGradientFill`、`beginRadialGradientFill` | 夜色和牌面；烟花的笔画用纯色现画 | `src/scenes/street.ts`；`src/scenes/fight-effects.ts:45` |
 | `Bitmap` | 静止的远景、花坊、题匾和门 | `src/scenes/still-prints.ts` |
-| `game.timeScale` | 末妖慢镜（`slowScale` 0.28，持续真实时间 `slowTime` 0.36 秒）和自动试玩的速度 | `src/scenes/level.ts:175–189`、`:370`、`:380–383` |
+| `game.timeScale` | 末妖慢镜（`slowScale` 0.28，持续真实时间 `slowTime` 0.36 秒）和自动试玩的速度 | `src/scenes/level.ts:170–184`、`:365`、`:375–378` |
 | `createUiSemantics`（`@egret/engine/ui/semantics`） | 交给 `wingPlay` 的语义树：每个画面一行状态，两枚金箭作为按钮 | `src/scenes/reading.ts:2`、`:9`、`:19–27`、`:29–33`；`src/main.ts:20` |
 | `wingPlay`（`@egret/wing/runtime`） | 舞台、适配、背景、暂停键、语义树、`setup`、`update` | `main.ts` |
 | `wing.scenes` | 七个画面，标题带 `front` | `scenes/level.ts`、`scenes/screens.ts`、`main.ts` |

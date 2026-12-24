@@ -9,8 +9,9 @@ import { keeperLine, speakKeeper, music, sound, drumSound } from '../audio.ts';
 import { strikeDrum } from '../projectiles.ts';
 import { firePad, mountSaluteDrum } from './salute-drum.ts';
 import { save, resume, unfinishedSave } from '../persistence.ts';
-import { cartouche, drawStreet, glowing, hangSign, label } from './street.ts';
-import { drawFlower } from './fight-effects.ts';
+import { ember } from './light.ts';
+import { cartouche, drawStreet, hangSign, label } from './street.ts';
+import { fireFlower } from './fight-effects.ts';
 import { leap, mainButton, notice } from './paper-ui.ts';
 import { foot, head, shifts } from './screen-fit.ts';
 import { makeStreetPhysics } from './physics.ts';
@@ -42,19 +43,13 @@ function enterStreet(game:PlayGame,w:WingContext,front:boolean) {
   const {rules}=content;
   // Decorative paper sparks stay behind the actors. Only an actual contact
   // can light a rosette. Both pools live and die with this street.
-  // Sparks, flowers and lamps are gradients that are added to the street. They light what they pass over, stay smooth at
-  // any size and take none of the few filters that a frame may have.
-  const sparks = game.reducedMotion ? [] : Array.from({length:22},(_,i)=>{
-    const hue=i%3===0?0xff5a2a:0xffb04a,reach=i%4===0?12:8;
-    const ember=game.sprite(g=>glowing(g,hue,.8,reach).beginFill(0xffe9b8).drawCircle(0,0,reach*.17).endFill(),game.world);
-    ember.blendMode='add';
-    return ember;
-  });
+  const sparks = game.reducedMotion ? [] : Array.from({length:22},(_,i)=>
+    ember(game,game.world,i%4===0?13:9,i%3===0?0xff5a2a:0xffa53a));
   interface Flower {node:Sprite;life:number;span:number;whole:number}
   function sow(colors:number[],petals:number):Flower[] {
     return game.reducedMotion?[]:colors.map(color=>{
-      const node=game.sprite(g=>drawFlower(g,color,petals,59),game.world);
-      node.blendMode='add';node.visible=false;
+      const node=fireFlower(game,game.world,color,petals,59);
+      node.visible=false;
       return {node,life:0,span:0,whole:1};
     });
   }

@@ -3,7 +3,8 @@ import { createSkinUi, textRuns, type PlayGame, type PlayText, type Skin, type S
 import type { WingContext, WingUiButtonOptions } from '@egret/wing/runtime';
 import { W } from '../stage.ts';
 import { page } from './screen-fit.ts';
-import { aura, board, cream, edgeOf, plate, theme, uiFont } from './street.ts';
+import { aura } from './light.ts';
+import { board, cream, edgeOf, plate, theme, uiFont } from './street.ts';
 
 /** A cord along the right edge of a list, with a bead that shows where the list is. */
 const Cord: Skin<SkinScrollParts> = (ui, root) => ({
@@ -49,8 +50,8 @@ export function mainButton(game: PlayGame, w: WingContext, words: string,
   const glow = holder.getChildAt(0);
   if (label && glow !== label) {
     const light = glow as Sprite;
-    aura(light.graphics.clear(), 0xffa030, .95, x, y + 3, width, height, 24);
-    light.blendMode = 'add';
+    light.graphics.clear();
+    aura(game, light, 0xffa030, .95, x, y + 3, width, height, 24);
   }
   const face = game.sprite(undefined, holder);
   holder.setChildIndex(face, label ? holder.getChildIndex(label) : holder.numChildren - 1);

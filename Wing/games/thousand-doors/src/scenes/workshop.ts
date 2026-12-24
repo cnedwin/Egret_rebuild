@@ -80,7 +80,7 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
     browse(cabinet,ids(cabinet)[index]);
   });
   const windows=counterWindows(g,w);
-  const buy=mainButton(g,w,'',{x:225,y:652,width:338,height:76,size:24,layer:foot(g)},()=>confirm());
+  const buy=mainButton(g,w,'',{x:225,y:652,width:338,height:76,size:w.language==='en'?21:24,layer:foot(g)},()=>confirm());
   const enter=w.ui.button(w.text(activeWatch()?'continue':'goStreet'),{
     x:151,y:738,width:205,height:64,size:19,role:'secondary',layer:foot(g)
   },()=>depart());
@@ -234,6 +234,8 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
     }
   }
   openCounter={browse,confirm,depart,update};refresh();
+  // Escape puts away the card of a purchase before it opens the pause.
+  w.pause.back(()=>{const held=windows.open;windows.close();return held;});
   readScene(w,()=>[funds.text,w.text(captions[cabinet]),shown().spoken].filter(Boolean).join(' · '));
   w.pause.items([{text:w.text('leaveSaved'),leave:true,tap:()=>{save(w,'workshop');w.pause.close();leave('title');}}]);
 }

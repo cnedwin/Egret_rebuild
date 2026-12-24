@@ -5,9 +5,10 @@ import type { WingContext } from '@egret/wing/runtime';
 import { content,countWord,type Point,type RecipeRow } from '../data.ts';
 import { keeperLine, sound } from '../audio.ts';
 import { state } from '../state.ts';
-import { drawFlower } from './fight-effects.ts';
+import { fireFlower } from './fight-effects.ts';
 import { figures, passage } from './paper-ui.ts';
-import { cream, gold, label, lampLight } from './street.ts';
+import { lampLight } from './light.ts';
+import { cream, gold, label } from './street.ts';
 import { readScene } from './reading.ts';
 import { signatureTiming,weaveFrame } from '../signature-timing.ts';
 import { acrossScreen, page } from './screen-fit.ts';
@@ -99,10 +100,19 @@ export function mountWeave(g:PlayGame,w:WingContext,recipe:RecipeRow,done:()=>vo
       .drawRect(x,y,width,height).endFill();
   });
   w.tag(veil,{id:'fusion-night',label:w.text('fusionTitle'),role:'scenery'});
-  const flower=g.sprite(p=>drawFlower(p,0xffa838,48,112),page(g));
-  flower.x=225;flower.y=centerY;flower.blendMode='add';flower.visible=false;
+  const flower=fireFlower(g,page(g),0xffa838,48,112);
+  flower.x=225;flower.y=centerY;flower.visible=false;
   const lines=g.sprite(undefined,page(g));
   lines.blendMode='add';
+  // The burning head of each fuse: three lights in one another, and a star of eight points.
+  const flames=threadColours.map((color,i)=>{
+    const flame=lampLight(g,page(g),0,0,58,58,.62,color);
+    lampLight(g,flame,0,0,24,24,.9,threadLight[i]);
+    lampLight(g,flame,0,0,11,11,1,0xffffff);
+    g.sprite(p=>p.beginFill(threadLight[i]).moveTo(0,-12).lineTo(4,-3).lineTo(12,0).lineTo(4,3).lineTo(0,12)
+      .lineTo(-4,3).lineTo(-12,0).lineTo(-4,-3).lineTo(0,-12).endFill(),flame);
+    return flame;
+  });
   const heads=[recipe.a,recipe.b].map(id=>mountPrint(g,w,content.tubes[id].slot,{
     x:225,y:paperY,width:54,height:54,layer:page(g),role:'reward'
   }));
@@ -142,14 +152,8 @@ export function mountWeave(g:PlayGame,w:WingContext,recipe:RecipeRow,done:()=>vo
         for(let j=4;j<=steps;j+=4)
           p.beginFill(threadColours[i],strength*(.18+.77*j/steps)).drawCircle(path[j].x+Math.sin(j+i)*12,path[j].y+7,2.1).endFill();
       }
-      if(moving) {
-        p.beginRadialGradientFill(point.x,point.y,46,[{offset:0,color:0xffffff},{offset:.16,color:threadLight[i]},
-          {offset:.4,color:threadColours[i],alpha:.5},{offset:1,color:threadColours[i],alpha:0}]).drawCircle(point.x,point.y,46).endFill();
-        p.beginFill(threadLight[i]).moveTo(point.x,point.y-12).lineTo(point.x+4,point.y-3)
-          .lineTo(point.x+12,point.y).lineTo(point.x+4,point.y+3).lineTo(point.x,point.y+12)
-          .lineTo(point.x-4,point.y+3).lineTo(point.x-12,point.y).lineTo(point.x-4,point.y-3)
-          .lineTo(point.x,point.y-12).endFill();
-      }
+      flames[i].visible=moving;
+      flames[i].x=point.x;flames[i].y=point.y;
     }
     if(t===1&&!clock.opened) {
       clock.opened=true;sound(g,'reward',1.32);

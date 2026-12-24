@@ -10,10 +10,11 @@ import { save } from '../persistence.ts';
 import { speakKeeper, music, sound } from '../audio.ts';
 import { page } from './screen-fit.ts';
 import { figures, mainButton, notice, passage } from './paper-ui.ts';
-import { cartouche, cream, glowing, gold, hangBackdrop, label, lampLight, theme } from './street.ts';
+import { ember, lampLight } from './light.ts';
+import { cartouche, cream, gold, hangBackdrop, label, theme } from './street.ts';
 import { mountPauseSeal } from './shell.ts';
 import { dawnGate } from './dawn.ts';
-import { drawFlower } from './fight-effects.ts';
+import { fireFlower } from './fight-effects.ts';
 import { mountSlips } from './draft.ts';
 import { mountRecipeBook, mountWeave, paperY } from './fusion.ts';
 import {mountWorkshop, updateWorkshop} from './workshop.ts';
@@ -75,7 +76,7 @@ function base(g:PlayGame,w:WingContext,title:string,shop=false,heading=w.text(ti
   // The die-cut border belongs to the UI; every figure and location is a replaceable print.
   const slips=title==='draftTitle';
   const nightEnd=title==='win' || title==='loss';
-  cartouche(g,225,slips?351:nightEnd?350:364,slips?420:390,slips?548:nightEnd?560:524);
+  cartouche(g,225,slips?355:nightEnd?350:364,slips?420:390,slips?540:nightEnd?560:524);
   label(g,heading,225,slips||nightEnd?116:149,w.language==='zh'?34:26,gold,true);
   w.pause.items([{text:w.text('leaveSaved'),leave:true,tap:()=>{save(w);w.pause.close();void w.scenes.goto('title');}},
     {text:w.text('workshop'),tap:()=>{w.pause.close();go(w,'workshop');}}]);
@@ -113,7 +114,7 @@ function ledger(g:PlayGame,w:WingContext,won:boolean) {
   // Long and short rays are two fills, for each of them has to fade out exactly where it ends.
   const rays=won?g.sprite(p=>{
     for(const [first,far,wide] of [[0,204,.15],[1,174,.1]]) {
-      p.beginRadialGradientFill(0,0,far,[{offset:0,color:0xffc873,alpha:.8},{offset:.6,color:0xffc873,alpha:.34},{offset:1,color:0xffc873,alpha:0}]);
+      p.beginRadialGradientFill(0,0,far,[{offset:0,color:0xff9430,alpha:1},{offset:.6,color:0xff9430,alpha:.6},{offset:1,color:0xff9430,alpha:0}]);
       for(let i=first;i<16;i+=2) {
         const a=i*Math.PI/8,b=a+wide;
         p.moveTo(0,0).lineTo(Math.cos(a)*far,Math.sin(a)*far).lineTo(Math.cos(b)*far,Math.sin(b)*far).lineTo(0,0);
@@ -138,10 +139,7 @@ function ledger(g:PlayGame,w:WingContext,won:boolean) {
   // loose scraps of door paper drift back down. Keep all motion inside the print.
   const flecks=Array.from({length:won?11:7},(_,i)=>{
     if(!won) return mountPrint(g,w,'fx-confetti',{x:126+i*30,y:300,width:8,height:10,layer:page(g),role:'scenery'});
-    const reach=i%3?9:13;
-    const ember=g.sprite(p=>glowing(p,0xffa844,.85,reach).beginFill(0xfff0c8).drawCircle(0,0,reach*.17).endFill(),page(g));
-    ember.blendMode='add';
-    return ember;
+    return ember(g,page(g),i%3?10:14,0xffa03a);
   });
   let elapsed=0;
   ledgerWeather=dt=>{
@@ -203,10 +201,9 @@ function ledger(g:PlayGame,w:WingContext,won:boolean) {
       const print=mountPrint(g,w,item.slot,{x:225,y:296,width:74,height:74,layer:page(g),role:'reward'});
       if(!g.reducedMotion) g.tween(print).to({y:238,rotation:10},.36,'quadOut');
     }
-    // Three flowers of the colour of the closing slip open over the gates, one after another. The picture is bright, so
-    // they are painted on it: added to it, their colours would wash out to white.
+    // Three flowers of the colour of the closing slip open over the gates, one after another.
     if(!g.reducedMotion) for(const [i,[x,y,size]] of [[116,262,.8],[225,240,1],[334,284,.86]].entries()) g.after(i*.13,()=>{
-      const flower=g.sprite(p=>drawFlower(p,color,36,92),page(g));
+      const flower=fireFlower(g,page(g),color,36,92,.16);
       flower.x=x;flower.y=y;flower.scaleX=flower.scaleY=.2;
       g.burst(x,y,{color,count:18,speed:135,size:3,life:.7,gravity:100});
       g.tween(flower).to({scaleX:size,scaleY:size},.34,'quadOut').to({alpha:0,y:y+10},.42,'quadIn').call(()=>g.remove(flower));

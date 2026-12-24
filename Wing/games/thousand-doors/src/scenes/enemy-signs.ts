@@ -4,6 +4,7 @@ import { content } from '../data.ts';
 import { enemyPoint } from '../rules.ts';
 import { state, type Enemy } from '../state.ts';
 import { sound } from '../audio.ts';
+import { lampLight } from './light.ts';
 import { head } from './screen-fit.ts';
 import { mountPrint } from './prints.ts';
 import { board, edgeOf, uiFont } from './street.ts';
@@ -32,10 +33,7 @@ export function hangWaveCord(game:PlayGame) {
   // The knot of this wave is a lit bead.
   const now=knots.findIndex(k=>k.number===state.wave);
   if(now<0) return;
-  const light=game.sprite(g=>g.lineStyle().beginRadialGradientFill(0,0,24,[{offset:0,color:0xffd88a,alpha:.9},
-    {offset:.35,color:0xffa838,alpha:.4},{offset:1,color:0xff7a2a,alpha:0}]).drawCircle(0,0,24).endFill(),rope);
-  light.blendMode='add';
-  light.x=left+(right-left)*now/Math.max(1,knots.length-1);light.y=y;
+  lampLight(game,rope,left+(right-left)*now/Math.max(1,knots.length-1),y,24,24,.9,0xffb850);
 }
 
 /** A bar with light along its upper edge. */

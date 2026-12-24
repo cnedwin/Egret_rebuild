@@ -19,7 +19,8 @@ import { hangWaveCord, makeEnemySigns, markEnemy } from './enemy-signs.ts';
 import { makeLaneLights } from './lane-lights.ts';
 import { tubeName } from './tube-rack.ts';
 import { head, page } from './screen-fit.ts';
-import { board, label, lampLight, uiFont } from './street.ts';
+import { lampLight } from './light.ts';
+import { board, label, uiFont } from './street.ts';
 import { beadsForFlight, showWeaponMark, trailInk, type WeaponMark } from './tube-effects.ts';
 
 const gold = 0xffcb74, ivory = 0xffedc4, ink = 0x181a26;
@@ -71,7 +72,7 @@ export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
     board(g, 17, 102, 416, 43, 16);
     for (const x of [148, 301]) g.lineStyle(1, gold, .3).moveTo(x, 113).lineTo(x, 134);
   }, head(game));
-  mountPrint(game,w,'ui-hp',{x:173,y:124,width:23,height:23,layer:status,role:'gate-health'});
+  const fire = mountPrint(game,w,'ui-hp',{x:173,y:124,width:23,height:23,layer:status,role:'gate-health'});
   const wave = label(game, '', 82, 124, 20, gold, true, status, true);
   const hp = label(game, '', 237, 124, 20, ivory, true, status, true);
   const ammo = label(game, '', 365, 124, 19, ivory, false, status, true);
@@ -142,7 +143,7 @@ export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
     const node=game.text('',{size:34,bold:true,color:ivory,stroke:4,strokeColor:0x2a0b12,align:'center',baseline:'middle',
       layer:page(game),fontFamily:uiFont});
     node.visible=false;
-    return {node,key:'',age:1,baseY:0,size:.8};
+    return {node,key:'',age:1,baseY:0,lift:0,size:.8};
   });
   const marks=Array.from({length:inkLimits.weaponMarks},()=>{
     const node=game.sprite();
@@ -153,9 +154,12 @@ export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
   const lastProp=new Map<string,number>();
   function printNumber(key:string,x:number,y:number,text:string,killed:boolean) {
     const slot=numbers.find(s=>s.key===key)??numbers.reduce((a,b)=>a.age>=b.age?a:b);
-    slot.key=key;slot.baseY=y;slot.age=0;
+    // Neighbours that are struck together take turns, one low and one high, so no figure lies on another.
+    if(slot.key!==key || !slot.node.visible)
+      slot.lift=numbers.some(s=>s!==slot && s.age<.1 && Math.abs(s.node.x-x)<60 && Math.abs(s.baseY-y)<16)?32:0;
+    slot.key=key;slot.baseY=y-slot.lift;slot.age=0;
     slot.size=killed?1:.8;slot.node.color=killed?0xffd75e:ivory;
-    slot.node.text=text;slot.node.x=x;slot.node.y=Math.max(192,y);slot.node.visible=true;slot.node.alpha=1;
+    slot.node.text=text;slot.node.x=x;slot.node.y=Math.max(192,slot.baseY);slot.node.visible=true;slot.node.alpha=1;
   }
   function paintImpacts(dt:number) {
     if(notice.visible && performance.now()>=noticeUntil) notice.visible=false;
@@ -178,7 +182,7 @@ export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
       const t=Math.min(1,s.age/.56);
       s.node.y=Math.max(192,s.baseY-(game.reducedMotion?0:28*t));
       s.node.alpha=t<.62?1:(1-t)/.38;
-      s.node.scaleX=s.node.scaleY=s.size*(game.reducedMotion?1:1+.6*Math.max(0,1-s.age/.12)**2);
+      s.node.scaleX=s.node.scaleY=s.size*(game.reducedMotion?1:1+.35*Math.max(0,1-s.age/.12)**2);
       s.node.visible=t<1;s.age+=dt;
     }
     for(const s of marks) if(s.node.visible) {
@@ -337,10 +341,7 @@ export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
       // 拖尾沿真实固定步采样，只有跨过显示帧的弹芯才占用图槽。
       const head=v.marks[v.marks.length-1];
       if(!v.display) {
-        // The trail and the shell are light in the night: both are added to the street they pass over.
-        const trail=game.sprite();
-        trail.blendMode='add';
-        const art=game.sprite();
+        const trail=game.sprite(),art=game.sprite();
         lampLight(game,art,0,-5,v.small?34:54,v.small?34:54,.8,0xffa236);
         mountPrint(game,w,content.tubes[v.tube].slot,{x:0,y:2,layer:art,
           width:v.small?12:20,height:v.small?18:29,role:'projectile',fallbackDraw:tubeSilhouette});
@@ -460,6 +461,7 @@ export function makeFightView(game: PlayGame, w: WingContext, sign?: Sprite) {
       loaded=hash;
       wave.text=w.text('wave',{n:state.wave});
       hp.text=w.text('gateHp',{n:state.hp});
+      [fire.x,hp.x]=w.language==='en'?[167,240]:[173,237];
       hp.color=state.hp<=2?0xffa184:ivory;
       ammo.text=countText(w,'shotsLeft',{n:state.ammo});
     }

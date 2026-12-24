@@ -2,11 +2,12 @@ import type { PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { content, countText } from '../data.ts';
 import { paperImpact } from '../paper-beats.ts';
-import { corridorReady } from '../rules.ts';
+import { corridorReady, enemyPoint } from '../rules.ts';
 import { state } from '../state.ts';
 import { page } from './screen-fit.ts';
 import { mountPrint } from './prints.ts';
-import { board, label, lampLight } from './street.ts';
+import { lampLight } from './light.ts';
+import { board, label } from './street.ts';
 import { mountBellows, mountVane } from './chime-cuts.ts';
 
 const amber=0xffb94d, ivory=0xffe9a5;
@@ -103,6 +104,13 @@ export function makeCorridorView(game:PlayGame,w:WingContext) {
     const words=finishing?countText(w,'bounceCount',{n:steps}):contact>0&&state.shot?countText(w,'bounceCount',{n:contact}):
       available?w.text('corridorReady'):countText(w,'corridorCooling',{n:Math.max(0,state.corridorReadyTurn-state.turn)});
     if(words!==lastWords){caption.text=words;lastWords=words;}
+    // A puppet that has come as far as the plate matters more than its words. A count of chimes is always seen.
+    const counts=finishing||contact>0&&flight;
+    const hides=!counts&&state.enemies.some(enemy=>{
+      const at=enemyPoint(enemy);
+      return enemy.hp>0&&Math.abs(at.y-readout.y)<46&&Math.abs(at.x-readout.x)<plateWidth/2+20;
+    });
+    readout.alpha+=((hides?0:1)-readout.alpha)*Math.min(1,dt*9);
   }
   return {update,wheel,strikeVane(){vaneAge=0;}};
 }

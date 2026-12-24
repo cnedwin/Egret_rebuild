@@ -4,7 +4,8 @@ import { content, gameRows, type Point } from '../data.ts';
 import { drumBeat, drumShell, drumWindow, enemyPoint, frontRank } from '../projectiles.ts';
 import { state, type Projectile } from '../state.ts';
 import { foot } from './screen-fit.ts';
-import { cream, gold, label, lampLight } from './street.ts';
+import { lampLight } from './light.ts';
+import { cream, gold, label } from './street.ts';
 
 export const firePad={x:354,y:665,width:168,height:76};
 type Cue='idle'|'listen'|'open'|'locked';

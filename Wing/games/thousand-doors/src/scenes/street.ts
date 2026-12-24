@@ -1,4 +1,5 @@
 import { gateMark } from './gate-mark.ts';
+import { lampLight } from './light.ts';
 import { hangPicture } from './still-prints.ts';
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
@@ -78,38 +79,6 @@ export function cartouche(game:PlayGame,x:number,y:number,w:number,h:number,laye
   return shape;
 }
 
-/** A light about (0, 0): one colour, strongest in the middle, and so faint towards the edge that none is seen. It costs
- * little more than a hundred triangles at any size. A light that also changes its colour on the way out is cut into three
- * times as many rings. */
-export function glowing(g:Graphics,color:number,strength:number,across:number,down=across) {
-  return g.beginRadialGradientFill(0,0,across,[
-    {offset:0,color,alpha:strength},{offset:.32,color,alpha:strength*.58},{offset:.66,color,alpha:strength*.16},{offset:1,color,alpha:0}
-  ],down).drawEllipse(-across,-down,2*across,2*down).endFill();
-}
-
-/** Light that stands around a plate, `reach` wide: even along its sides and round at its corners. */
-export function aura(g:Graphics,color:number,strength:number,x:number,y:number,width:number,height:number,reach:number) {
-  const inset=10,far=reach+inset,left=x+inset,right=x+width-inset,top=y+inset,foot=y+height-inset;
-  const fade=[{offset:0,color,alpha:strength},{offset:.5,color,alpha:strength*.42},{offset:1,color,alpha:0}];
-  for(const [cx,side] of [[left,-1],[right,1]] as const) {
-    for(const [cy,up] of [[top,-1],[foot,1]] as const)
-      g.beginRadialGradientFill(cx,cy,far,fade).drawRect(side<0?cx-far:cx,up<0?cy-far:cy,far,far).endFill();
-    g.beginLinearGradientFill(cx,0,cx+side*far,0,fade).drawRect(side<0?cx-far:cx,top,far,foot-top).endFill();
-  }
-  for(const [cy,up] of [[top,-1],[foot,1]] as const)
-    g.beginLinearGradientFill(0,cy,0,cy+up*far,fade).drawRect(left,up<0?cy-far:cy,right-left,far).endFill();
-  return g;
-}
-
-/** Light in the street. It is added to what lies under it, so the paving itself grows brighter, as beside a lamp, and it
- * takes none of the few filters that a frame may have. */
-export function lampLight(game:PlayGame,layer:Sprite,x:number,y:number,across:number,down:number,strength:number,color=0xff9a3c) {
-  const light=game.sprite(g=>glowing(g,color,strength,across,down),layer);
-  light.blendMode='add';
-  light.x=x;light.y=y;
-  return light;
-}
-
 /** The night outside the picture: it deepens from the edges of the stage to those of the screen. */
 function dusk(g:Graphics,x:number,y:number,width:number,height:number) {
   const right=x+width,bottom=y+height;
@@ -175,7 +144,7 @@ export function hangSign(game:PlayGame,wing:WingContext) {
     gateMark(game,wing);
   }
   hangPicture(game,wing,'title-plaque',sign,255,84);
-  game.text(wing.text('title'),{x:0,y:0,layer:sign,size:zh?39:24,fontFamily:zh?'"KaiTi", "STKaiti", "Kaiti SC", serif':'Georgia, "Times New Roman", serif',
+  game.text(wing.text('title'),{x:0,y:0,layer:sign,size:zh?39:22,fontFamily:zh?'"KaiTi", "STKaiti", "Kaiti SC", serif':'Georgia, "Times New Roman", serif',
     bold:true,align:'center',baseline:'middle',color:cream,stroke:zh?2.5:2,strokeColor:0x4d0c0a});
   return sign;
 }

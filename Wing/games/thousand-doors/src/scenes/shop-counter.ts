@@ -1,6 +1,6 @@
 import type { PlayGame, Skin, SkinLabelLook, SkinRowParts, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
-import { drawFlower } from './fight-effects.ts';
+import { fireFlower } from './fight-effects.ts';
 import { paperUi } from './paper-ui.ts';
 import { onScreen, page, shifts } from './screen-fit.ts';
 import { soften } from './shell.ts';
@@ -132,8 +132,8 @@ export function counterWindows(game: PlayGame, w: WingContext) {
       const ground = game.sprite(undefined, body);
       const draw = () => { ground.graphics.clear(); board(ground.graphics, 0, 0, body.width, body.height, 28, .98); };
       const stage = ui.box({ in: body, width: 220, height: 214 });
-      const flower = game.sprite(g => drawFlower(g, 0xffa838, 40, 100), stage);
-      flower.blendMode = 'add'; flower.x = 110; flower.y = 107;
+      const flower = fireFlower(game, stage, 0xffa838, 40, 100);
+      flower.x = 110; flower.y = 107;
       const [width, height] = ware.shape === 'keeper' ? [128, 196] : ware.shape === 'street' ? [108, 192] : [150, 150];
       ui.picture({ in: stage, centerX: 0, centerY: 0, width, height, picture: ware.print });
       if (ware.shape === 'street') ui.shape({ in: stage, centerX: 0, centerY: 0, width, height, opacity: 0, stroke: 2, strokeColor: gold });

@@ -5,13 +5,10 @@ import {state} from '../state.ts';
 import {sound} from '../audio.ts';
 import {wickFrame,wickBeat} from '../signature-timing.ts';
 import {mountPrint} from './prints.ts';
-import {glowing} from './street.ts';
+import {makeLight} from './light.ts';
 
-/** A wick and the light around it. The light is one gradient that is added to the street: it warms the paper of the
- * lantern and the wall behind it, and its edge cannot be seen. */
-function wick(g:Graphics,hue:number,reach:number,strength:number,flame:boolean) {
-  glowing(g,hue,strength,reach);
-  if(!flame) return;
+/** The flame of a wick that a shot has lit, with eight rays about it. */
+function flare(g:Graphics) {
   g.beginFill(0xfff2b8).moveTo(0,-12).cubicCurveTo(1,-4,8,-1,6,5).cubicCurveTo(4,11,-8,10,-6,2)
     .cubicCurveTo(-5,-2,-1,-5,0,-12).endFill().lineStyle(1.6,0xffe6a1,.8);
   for(let i=0;i<8;i++) {
@@ -32,13 +29,15 @@ export function makeLaneLights(game:PlayGame,w:WingContext) {
         id:'eave-lamp-'+i});
       lamp.alpha=.72;
     }
-    const glow=game.sprite(undefined,glows);
-    glow.x=p.x;glow.y=p.y;glow.blendMode='add';
+    // The light is added to the street: it warms the paper of the lantern and the wall behind it, and has no edge.
+    const {node:glow,set:shine}=makeLight(game,glows);
+    glow.x=p.x;glow.y=p.y;
+    const flame=game.sprite(flare,glow);flame.visible=false;
     const core=mountPrint(game,w,'lantern-core',{x:p.x,y:p.y,width:collider?12:7,height:collider?16:10,
       layer:glows,id:'printed-wick-'+i,role:'wick'});
     core.alpha=.3;
     w.tag(glow,{id:'temple-wick-'+i,role:'lamp-light'});
-    return {glow,core,reach:collider?44:30,phase:i*2.4};
+    return {glow,shine,flame,core,reach:collider?44:30,phase:i*2.4};
   });
   // Overlay every wick after the illustrations, including newly mounted prints.
   game.world.addChild(glows);
@@ -58,10 +57,10 @@ export function makeLaneLights(game:PlayGame,w:WingContext) {
     if(mode===last) return;
     last=mode;
     const hue=full?(content.evolvedTubes[ignition!]?.lampColor??0xffbb56):0xff9d42;
-    for(const {glow,core,reach} of points) {
+    for(const {shine,flame,core,reach} of points) {
       core.alpha=frame.alpha;
-      glow.graphics.clear();
-      wick(glow.graphics,hue,reach*(full?1.9:warm?1.5:1),full?.95:warm?.8:.4,full && !game.reducedMotion);
+      shine(hue,full?.95:warm?.8:.4,reach*(full?1.9:warm?1.5:1));
+      flame.visible=full && !game.reducedMotion;
     }
   }
   return {update,remaining:beat.remaining,launch(){
