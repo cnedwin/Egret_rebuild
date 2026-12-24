@@ -552,7 +552,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | Egret 5 | Egret 7 |
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
-| `anchorOffsetX`, `skewX`, `getBounds()`, `localToGlobal()`, `getChildByName()`, `setChildIndex()`, `beginGradientFill()` | the same. `swapChildren` is two calls of `setChildIndex` |
+| `anchorOffsetX`, `skewX`, `getBounds()`, `localToGlobal()`, `getChildByName()`, `setChildIndex()`, `beginGradientFill()` | the same. `swapChildren` is two calls of `setChildIndex`. One exception: a part of eui that stood by `left`, `right` or `horizontalCenter`, or in a layout such as `HorizontalLayout`, stayed where it was when only its `anchorOffsetX` changed, because eui laid it out again in the same frame and made up for it. Here it does move aside. Leave out a shake that the original never showed |
 | `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`, and compare it with `node.getBounds()` |
 | `removeChild(node)`, `removeChildren()`, `REMOVED_FROM_STAGE` | `node.dispose()`: what lies in it, its listeners and its motions end with it. `removeChild` only takes it off, to be put back later, and its motions go on. What else has to end with a part: `part.own(done)` |
 | `bitmap.texture = other`, `width`, `height` | `node.textureLease = art; resize(node, 96, 96)` |
