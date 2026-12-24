@@ -1439,6 +1439,9 @@ test('the ranking of friends is drawn after a frame of the engine alone, and Web
         get(sizes, name) {
           if (!(name in sizes)) throw new Error(`Nobody may ask the shared canvas for its ${String(name)}.`);
           return sizes[name];
+        },
+        set(_, name) {
+          throw new Error(`A canvas that the game gives keeps its ${String(name)}.`);
         }
       }
     ),
@@ -1573,7 +1576,9 @@ test('in the mini games that Wing packs the ranking goes onto the screen, after 
       ...rest
     ]);
   };
-  const board = showSharedCanvas(game, { in: box });
+  let board = showSharedCanvas(game, { in: box });
+  // It is as large as the canvas of the game: by that the other program lays out what it draws.
+  assert.deepEqual(shared, { width: 80, height: 40 });
   const alone = [['game', 0, 0, 160, 80, 1]];
   assert.deepEqual(copy(), alone, 'before the first frame');
   box.alpha = 0.5;
@@ -1588,4 +1593,11 @@ test('in the mini games that Wing packs the ranking goes onto the screen, after 
   assert.deepEqual(copy(), alone, 'hidden');
   board.dispose();
   assert.equal(pen.drawImage, drawImage);
+  // A size would empty it, also the one that it has.
+  Object.freeze(shared);
+  box.visible = true;
+  board = showSharedCanvas(game, { in: box });
+  drawSharedCanvas({ outcome: 'submitted' });
+  assert.deepEqual(copy(), [...alone, ['ranking', 0, 0, 10, 6, 0.5]]);
+  board.dispose();
 });

@@ -27,7 +27,10 @@ export interface SharedCanvasOptions {
    * `{ part: btnClose, radius: 40 }`. Half the size of the part makes a circle.
    */
   readonly free?: readonly (SkinPart | { readonly part: SkinPart; readonly radius: number })[];
-  /** The canvas: that of the platform unless given. A browser has none, and any other canvas can stand in for it there. */
+  /**
+   * The canvas: that of the platform unless given. A browser has none, and any other canvas can stand in for it there. A
+   * canvas given here keeps its size.
+   */
   readonly canvas?: Source | null;
 }
 /** What is drawn after a frame: the canvas, its place on its part, and where that part and those above it are on the stage. */
@@ -48,8 +51,10 @@ const shown = new Set<{ draw(): void }>();
 let told = false;
 /**
  * Shows the ranking on a part of the interface: `const board = showSharedCanvas(game, { in: box, free: [btnClose] })`.
- * `board.dispose()` takes it away sooner than the part. The game asks for what it shows as before, with
- * `wx.getOpenDataContext().postMessage(…)`.
+ * `board.dispose()` takes it away sooner than the part.
+ *
+ * The game asks for what it shows as before, with `wx.getOpenDataContext().postMessage(…)`, and does so after this call: the
+ * canvas is made as large as that of the game here, which empties it.
  *
  * It lies over the whole game. Whatever else is in its place is covered, also what comes there later: hide the part before a
  * window or a toast opens above it. A scroll area does not cut it off either. Where there is no such canvas, or the platform
@@ -77,7 +82,7 @@ export function showSharedCanvas(game: PlayGame, options: SharedCanvasOptions): 
       told = true;
     };
   try {
-    canvas = options.canvas ?? platform()?.getOpenDataContext?.().canvas;
+    canvas = options.canvas ?? canvasFor(game);
     if (!canvas) throw new Error('The platform gives none.');
     // In a mini game the first canvas is the one on the screen, and the game may draw on another.
     const screen = platform()?.getOpenDataContext === undefined ? null : document.querySelector('canvas');
@@ -98,6 +103,17 @@ export function drawSharedCanvas({ outcome }: { readonly outcome: string }): voi
   if (outcome === 'submitted') for (const board of [...shown]) board.draw();
 }
 
+/**
+ * The canvas of the platform, as large as that of the game. Egret 5 kept the two alike, and the program that draws the
+ * ranking lays it out by this size. A new size empties a canvas, so it is only set where it is another.
+ */
+function canvasFor(game: PlayGame): Source | undefined {
+  const canvas = platform()?.getOpenDataContext?.().canvas,
+    { width, height } = game.canvas;
+  if (canvas && canvas.width !== width) canvas.width = width;
+  if (canvas && canvas.height !== height) canvas.height = height;
+  return canvas;
+}
 /** What there is to draw now; nothing while the part, or what holds it, is hidden or the canvas is empty. */
 function boardOf(canvas: Source, { in: part, x = 0, y = 0, free = [], ...size }: SharedCanvasOptions): Board | undefined {
   const { width = part.area.width - x, height = part.area.height - y } = size,
