@@ -168,7 +168,7 @@ test('a mesh that is another one in the next frame, under the same command, is t
   assert.deepEqual([...mesh.lightColors],Array(12).fill(.5));
   const plain = {...mesh,lightColors:new Float32Array(12).fill(1)};
   const meshesOf = given=>{
-    const {commands,geometries} = glow(given,given);
+    const {commands,geometries} = glow(given,()=>({codes:[.1,.2,.3]}));
     return commands.filter(({kind})=>kind==='mesh').map(({geometryIndex})=>geometries[geometryIndex]);
   };
   for (const lit of meshesOf(frame)) assert.ok(lit!==mesh&&lit.lightColors[3]===1&&lit.lightColors[0]<.5);
@@ -232,8 +232,8 @@ test('a frame with more glows than it has draws for adds them as they are, and t
   assert.deepEqual(told,[]);
 });
 
-test('the ground is told by what covers it: pictures in parts, shapes by their area, and nothing outside a clip',async()=>{
-  const night = [20,30,80,255], day = [240,220,160,255];
+test('the ground is told by what covers it: pictures and shapes in parts, and nothing outside a clip',async()=>{
+  const night = [20,30,80,255], day = [240,220,160,255], frameOf = [90,40,20,255], inside = [200,180,120,255];
   await using view = await open(async scene=>{
     const {egret,stage} = scene;
     const sky = await bitmap(scene);
@@ -244,6 +244,15 @@ test('the ground is told by what covers it: pictures in parts, shapes by their a
     const list = stage.addChild(new egret.Sprite());
     list.clipRect = {x:0,y:0,width:60,height:40};
     list.addChild(new egret.Shape()).graphics.beginFill(0xffffff).drawRect(0,0,320,200).endFill();
+    shape(scene,graphics=>graphics.beginFill(0x00ffff).drawCircle(150,120,30).endFill());
+    // A frame whose middle is wide on the stage and small in its picture, and a rectangle that is turned.
+    const dots = Uint8Array.from({length:4*16*16},(_,i)=>(Math.floor(i/4)%16>5&&Math.floor(i/4)%16<10 ? inside : frameOf)[i%4]);
+    const columns = [[0,0],[6,6/16],[94,10/16],[100,1]], corners = columns.flatMap(([x,u])=>[[x,0,u,0],[x,60,u,1]]);
+    const panel = stage.addChild(new egret.Mesh2D(await scene.game.browser.textureFromPixels(16,16,dots),egret.createTexturedGeometry2D({
+      positions:Float32Array.from(corners.flatMap(([x,y])=>[x,y])),uvs:Float32Array.from(corners.flatMap(([,,u,v])=>[u,v])),
+      lightColors:new Float32Array(32).fill(1),indices:Uint16Array.from([0,2,4].flatMap(i=>[i,i+1,i+2,i+2,i+1,i+3]))})));
+    Object.assign(panel,{x:200,y:120});
+    Object.assign(shape(scene,graphics=>graphics.beginFill(0xff00ff).drawRect(-40,-4,80,8).endFill()),{x:60,y:140,rotation:45});
   },{images:{sky:picture(16,16,x=>x<8 ? night : day)},options:{blendSpace:'linear'}});
   const frame = view.frame();
   // A shape is not looked at before it comes a second time.
@@ -252,12 +261,23 @@ test('the ground is told by what covers it: pictures in parts, shapes by their a
     for (const command of frame.commands) if (command.kind!=='barrier') made.cover(command);
     return made;
   });
-  const under = (x,y)=>stage.under({kind:'rect',matrix:{a:1,b:0,c:0,d:1,tx:x-2,ty:y-2},rect:{x:0,y:0,width:4,height:4}}).map(code=>Math.round(255*code));
-  const near = (actual,expected)=>assert.ok(apart(actual,expected)<=12,actual+' '+expected);
+  const at = (x,y,width=4,height=4)=>stage.under({kind:'rect',matrix:{a:1,b:0,c:0,d:1,tx:x-width/2,ty:y-height/2},rect:{x:0,y:0,width,height},clips:[]});
+  const under = (x,y)=>at(x,y).codes.map(code=>Math.round(255*code));
+  const near = (actual,expected)=>assert.ok(apart(actual,expected)<=2,actual+' '+expected);
   near(under(90,80),night.slice(0,3));
   near(under(230,80),day.slice(0,3));
   near(under(90,150),night.slice(0,3).map(value=>value/2));
-  near(under(230,150),day.slice(0,3).map(value=>value/2));
+  near(under(310,150),day.slice(0,3).map(value=>value/2));
   near(under(260,30),[255,0,0]);
   near(under(30,20),[255,255,255]);
+  // In a circle there is its colour, and beside it in its box what is behind it.
+  near(under(150,120),[0,255,255]);
+  near(under(123,147),night.slice(0,3).map(value=>value/2));
+  // The middle of a frame is as wide as it is on the stage, and not as in its picture.
+  for (const x of [215,250,285]) near(under(x,150),inside.slice(0,3));
+  near(under(70,150),[255,0,255]);
+  near(under(70,130),night.slice(0,3).map(value=>value/2));
+  // What is wide is told at more places, and how far they differ.
+  assert.ok(at(90,80,60,30).spread<.01);
+  assert.ok(at(160,80,60,30).spread>.5);
 });

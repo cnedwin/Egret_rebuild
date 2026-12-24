@@ -5,6 +5,7 @@
 // and as finely as the player shows them, and drawn from there: a picture takes as much of the packet as a rectangle.
 import {copyImageData2DPixels, createImageData2D} from '@egret/engine';
 import {toCode, toLight} from './wing-glow.mjs';
+import {outlineOf} from './wing-ground.mjs';
 
 // The side of a page of shapes, and how many pages there are at most: 16 MiB.
 const EDGE = 1024, PAGES = 4;
@@ -18,24 +19,6 @@ const GROWING = {least:.5, most:1.12};
 const NEAR = .02, STILL = 6;
 // How many frames a page stays that none of them draws from.
 const UNSEEN = 120;
-
-const outlines = new WeakMap();
-/** The rectangle around the corners of a mesh. */
-export function outlineOf(mesh) {
-  let found = outlines.get(mesh);
-  if (found === undefined) {
-    const {positions:p, vertexCount} = mesh;
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    for (let i = 0; i < 2 * vertexCount; i += 2) {
-      if (p[i] < left) left = p[i];
-      if (p[i] > right) right = p[i];
-      if (p[i + 1] < top) top = p[i + 1];
-      if (p[i + 1] > bottom) bottom = p[i + 1];
-    }
-    outlines.set(mesh, found = {x:left, y:top, width:right - left, height:bottom - top});
-  }
-  return found;
-}
 
 let codes, lights;
 /** A dot over another one: the light of three colours that covers a part of it. Both are words of four bytes. */
