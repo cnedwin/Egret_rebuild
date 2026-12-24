@@ -154,6 +154,8 @@ export class GLNativeSession {
   public cleanupFailure: { readonly cause: unknown } | undefined;
   public recordOwners: GLNativeOwner[] | undefined;
   public timingSerial: number | null = null;
+  /** How many native objects this session made, fences aside. A frame that adds none can use only what was proven. */
+  public created = 0;
   /** Working targets hold codes (RGBA8, mixed as a 2D canvas mixes) rather than light (SRGB8_ALPHA8). */
   public codedTargets = false;
   /** Page textures hold SRGB8_ALPHA8 for hardware sRGB decode and TMU filtering instead of RGBA8 integer fetches. */
@@ -401,8 +403,10 @@ export class GLNativeSession {
       this.observeResource(owner);
       throw cause;
     }
-    if (value !== null && typeof value === 'object') owner.value = value;
-    else {
+    if (value !== null && typeof value === 'object') {
+      owner.value = value;
+      if (kind !== 'Sync') this.created++;
+    } else {
       owner.outcome = 'deleted';
       this.owners.delete(owner);
       throw new Error('WebGL2 allocation returned null: ' + kind);
@@ -415,7 +419,8 @@ export class GLNativeSession {
     this.gate();
     return owner;
   }
-  public cleanup(owner: GLNativeOwner): boolean {
+  /** With `ask` false no error query follows the deletion; the next query of the context finds what it raised. */
+  public cleanup(owner: GLNativeOwner, ask = true): boolean {
     if (owner.outcome !== 'owned') return owner.outcome !== 'unknown';
     if (!owner.value) {
       owner.outcome = 'deleted';
@@ -435,8 +440,10 @@ export class GLNativeSession {
       this.calls.get('delete' + owner.kind)!(owner.value);
       const lost = this.calls.get('isContextLost')!();
       const query = this.calls.get('getError')!;
-      let error: unknown;
-      if (this.timing && owner.kind === 'Sync') {
+      let error: unknown = 0;
+      if (!ask) {
+        // Left to the next query.
+      } else if (this.timing && owner.kind === 'Sync') {
         const start = this.startTiming();
         try {
           error = query();
@@ -708,7 +715,7 @@ export class GLNativeSession {
     if (!qualified) this.qualifiedDepthTargets.set(color, (qualified = new WeakSet()));
     qualified.add(depth);
   }
-  public attachment(working: boolean): void {
+  public attachment(working: boolean, ask = true): void {
     const gl = this.gl,
       attachment = working ? gl.COLOR_ATTACHMENT0 : gl.BACK;
     const start = this.recordOwners ? this.startTiming() : undefined;
@@ -728,7 +735,7 @@ export class GLNativeSession {
     } finally {
       this.finishTiming(working ? 'working-framebuffer-validation' : 'default-framebuffer-validation', start);
     }
-    this.check();
+    if (ask) this.check();
   }
   public reset(width: number, height: number): void {
     const gl = this.gl;
