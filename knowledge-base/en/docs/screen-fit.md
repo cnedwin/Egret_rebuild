@@ -16,7 +16,7 @@ A game is designed for one size and played on screens of every shape: a phone he
    - `'fixedNarrow'` is `'expand'`;
    - `'fixedWide'` scales the design until it covers the space, and the stage is what the space shows of it.
 
-   Where the stage is smaller than the design, the design is centred on it and its edges are not shown. Egret 5 rounded stage sizes to the nearest unit; here they are rounded down, so the stage never reaches past the space.
+   Where the stage is smaller than the design, the design is centred on it and its edges are not shown. Egret 5 rounded stage sizes to the nearest unit; here they are rounded down.
 6. **Whole steps for pixel art.** With `wholeScale: true`, a stage unit covers a whole number of the device's pixels: the scale is rounded down to the step below, and the rest of the space is bars. `pixelRatio` says how many device pixels a pixel of the space has. Where the space cannot hold the design at one device pixel a unit, the scale stays as the fit makes it.
 
 | Egret 5 `scaleMode` | `fit` | On a phone taller than the design (portrait design) |
@@ -68,6 +68,14 @@ The plan is frozen. Plan again whenever the space or the insets change. What is 
 - `game.screen` is the plan now, and `game.frame` the frame drawn at its size.
 - `game.onScreenChange(listener)` calls `listener` with the new plan after the stage size, CSS scale, orientation or safe part changes, and returns its removal. A contained canvas can change only its CSS scale while the design and safe part stay the same; listeners, including Play's `arrange`, are called for that change too. Identical plans do not cause another notification.
 - Pointer and hover input map the page to the stage at its current size. Each takes a `size` function for a stage that changes size; the game gives it.
+
+With `'expand'` and the four fixed modes the canvas is as large as the element it is in, and no line of the page shows at an edge:
+
+- The element is measured in CSS pixels and parts of them. The window of an Android phone may be 411.43 CSS pixels wide, and the canvas is then that wide.
+- The stage is still whole units. They leave less than one unit of the space, which all the units of that side share: each is drawn that little larger, as in Egret 5. `left` and `top` of `game.screen` are therefore 0, and `scale` is the value before the sharing; pointers, hover and `safe` are measured by the canvas's real width and height.
+- Where a unit takes a number of canvas pixels with a part, as on a desktop shown at 125 % or 150 %, a last column or row that the stage covers by half or less is not in the canvas, so `background` does not show there.
+
+`'contain'` and `wholeScale` leave their bars as before. To fill a space with a canvas you place from `planScreen` yourself, give it the size of the space, not `width × scale`.
 
 A page has `safe-area-inset` values only when its viewport meta tag says `viewport-fit=cover`:
 
@@ -212,6 +220,7 @@ Return the nonempty scene name actually reached, after checking readiness. The r
   - at 540 × 960 it takes the portrait size;
   - a tap in the page reaches a button that `arrange` placed in the safe part.
 - The same browser screen-fit fixture shrinks and enlarges an embedded 200 × 100 design through CSS scales 2 → 0.9 → 3. Its arrange callback keeps a 44 CSS-pixel button, the safe and design rectangles stay the same, the two actual changes notify once each, and the final mouse tap reaches the button.
+- `tests/web/play-screen-pixels.test.mjs` (SP04 to SP08) checks the five fits that fill the window in Node. In nine windows, some of them of phones with a part of a pixel, the canvas is as large as its element, the stage is whole units, and pointers at the corners and between them reach the right place. At six pixel ratios the stage covers more than half of the canvas's last column and row.
 - `tests/native/wechat-minigame.test.mjs` checks that the adapter reports WeChat's safe area as the page's insets, and that a game with an `orientation` is shown there as without one.
 - `tests/web/browser-game.test.mjs` (BG28 to BG44) checks `orientation` in Node, on a stand-in for a page that lays its canvas out by the CSS the engine writes:
   - a landscape and a portrait game with every fit, turned, and in the box beside a mouse;

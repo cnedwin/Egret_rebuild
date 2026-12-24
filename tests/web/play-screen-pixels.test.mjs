@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// `play({ pixelRatio: 'screen' })`: how many pixels its canvas has on pages of several sizes and densities. Pages and
-// GL ports are the test's own; what a browser shows of it is not established here.
+// How many pixels the canvas of a game has on pages of several sizes and densities, with `pixelRatio: 'screen'` and
+// without, and that a stage which fills the window leaves no line of the page beside it. Pages and GL ports are the
+// test's own; examples/play/verify-screen-edges.mjs looks at what a browser shows.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { play } from '@egret/engine/play';
@@ -32,7 +33,7 @@ async function drawn({ look, ratio = 1, seen, ...options }) {
       assert.ok(game.browser.drawFrame(game.browser.frame));
       const { width, height } = game.browser.frame,
         { canvas } = game;
-      seen?.(canvas.parentElement);
+      seen?.(canvas.parentElement, game.browser, page);
       return { pixels: [canvas.width, canvas.height], stage: [width, height] };
     } finally {
       await game.dispose();
@@ -92,7 +93,7 @@ test('SP03 a game that is turned, or stands in a box beside a mouse, has the pix
   assert.deepEqual(beside, { pixels: [1440, 2560], stage: [720, 1280] });
 });
 
-test('SP04 without it, or on a canvas of the page, a game has the pixels it always had', async () => {
+test('SP04 without it, or on a canvas of the page, a game has its ratio of pixels', async () => {
   const look = { width: 1920, height: 950 };
   for (const [ratio, density] of [
     [1, 1],
@@ -100,7 +101,9 @@ test('SP04 without it, or on a canvas of the page, a game has the pixels it alwa
     [3, 2]
   ]) {
     const { pixels, stage } = await drawn({ look, ratio, ...LANDSCAPE });
-    assert.deepEqual(pixels, [Math.ceil(stage[0] * density), Math.ceil(stage[1] * density)], String(ratio));
+    assert.deepEqual(stage, [1455, 720], String(ratio));
+    // 2182.5 of them at 1.5: half a pixel would show what the canvas is cleared to.
+    assert.deepEqual(pixels, [Math.floor(1455 * density), 720 * density], String(ratio));
     const design = { width: 1280, height: 720 };
     assert.deepEqual(
       await drawn({ look, ratio, canvas: true, ...design, ...sharp }),
@@ -126,4 +129,91 @@ test('SP05 what a stage that fills the window leaves at its edges has its colour
   assert.equal(await around({ fit: 'expand', wholeScale: true }), '#000000');
   assert.equal(await around({ transparent: true }), 'transparent');
   assert.equal(await around({ background: undefined }), '#000000');
+});
+
+/** The fits with which the stage takes all of the window, with designs of both shapes. */
+const FILLING = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'].flatMap(fit => [
+    { width: 414, height: 736, fit },
+    { width: 1280, height: 720, fit }
+  ]),
+  /** Windows with odd and even sides, and those of phones whose screens are no whole number of the page's pixels. */
+  WINDOWS = [
+    [390, 844, 3],
+    [393, 851, 2.75],
+    [853, 1279, 1.5],
+    [844, 390, 3],
+    [1023, 767, 1],
+    [1366, 657, 1.25],
+    [1080 / 2.625, 1920 / 2.625, 2.625],
+    [2400 / 2.75, 1080 / 2.75, 2.75],
+    // An element of the page may have any size, and its computed one is told to a few digits.
+    [2400 / 2.75, 1080 / 2.75, 1]
+  ];
+
+// Break caught: a line of the page at the top and at the bottom of a phone, or at the right of a window.
+test('SP06 a stage that fills the window is as large as it, in whole units, and is touched where it is seen', async () => {
+  for (const game of FILLING)
+    for (const [width, height, ratio] of WINDOWS) {
+      const name = `${game.fit} of ${game.width} x ${game.height} in ${width} x ${height} at ${ratio}`,
+        seen = (holder, browser, page) => {
+          const canvas = page.boxOf(page.canvas),
+            around = page.boxOf(holder),
+            { width: wide, height: high } = browser.frame;
+          for (const side of ['left', 'top', 'width', 'height'])
+            assert.ok(Math.abs(canvas[side] - around[side]) < 2e-3, `${name}, ${side}: ${canvas[side]}`);
+          assert.deepEqual([browser.screen.left, browser.screen.top], [0, 0], name);
+          assert.deepEqual(browser.screen.safe, { x: 0, y: 0, width: wide, height: high }, name);
+          for (const [x, y] of [
+            [0, 0],
+            [0.5, 0.25],
+            [1, 1]
+          ]) {
+            const at = browser.toStage(canvas.left + x * canvas.width, canvas.top + y * canvas.height);
+            assert.ok(Math.abs(at.x - x * wide) < 1e-6 && Math.abs(at.y - y * high) < 1e-6, name);
+          }
+        },
+        { stage } = await drawn({ look: { width, height, ratio }, ratio, seen, ...game });
+      assert.ok(stage.every(Number.isSafeInteger), name + ': ' + stage);
+      // A unit is as wide as it is high, but for the part of one that whole units leave.
+      const across = width / stage[0],
+        down = height / stage[1];
+      assert.ok(Math.abs(width - stage[0] * down) < down || Math.abs(height - stage[1] * across) < across, name);
+    }
+  // A phone of 1080 by 2400 pixels has the stage of its shape, 9 to 20, and not one of what `clientWidth` says.
+  const { stage } = await drawn({
+    look: { width: 1080 / 2.75, height: 2400 / 2.75, ratio: 2.75 },
+    ratio: 2.75,
+    ...PORTRAIT
+  });
+  assert.deepEqual(stage, [720, 1600]);
+});
+
+// Break caught: a page that opens with its game a little smaller, and keeps a line beside it once that has ended.
+test('SP07 the window is measured in its own pixels, whatever the page shows it as', async () => {
+  for (const scale of [0.999, 0.5]) {
+    let size;
+    const look = { width: 411.4, height: 731.4, ratio: 2, scale },
+      seen = (_holder, browser, page) =>
+        (size = [page.canvas.style.width, page.canvas.style.height, browser.screen.scale]);
+    await drawn({ look, ratio: 2, seen, width: 720, height: 1280, fit: 'fixedWidth' });
+    assert.deepEqual(size, ['411.4px', '731.4px', 411.4 / 720], String(scale));
+  }
+});
+
+// Break caught: a line in the colour the canvas is cleared to at the right or below, at 125 % or 150 % of a desktop.
+test('SP08 the stage covers more than half of the last pixels of its canvas, whatever their ratio', async () => {
+  for (const game of [LANDSCAPE, PORTRAIT, { width: 333, height: 201 }])
+    for (const [width, height] of [
+      [1920, 950],
+      [1366, 657],
+      [391, 845]
+    ])
+      for (const pixelRatio of [0.9420289855, 1, 1.1, 1.25, 1.5, 2.625]) {
+        const { pixels, stage } = await drawn({ look: { width, height }, pixelRatio, ...game });
+        pixels.forEach((count, side) => {
+          const covered = stage[side] * pixelRatio - (count - 1),
+            name = `${game.width} x ${game.height} in ${width} x ${height} at ${pixelRatio}: ${count} of ${stage[side] * pixelRatio}`;
+          assert.ok(covered > 0.5 - 1e-9 && covered <= 1.5 + 1e-9, name);
+        });
+      }
 });

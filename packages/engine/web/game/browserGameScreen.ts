@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // How a browser game's canvas fills the element it is in: sized now and whenever the element changes size, centred,
-// and, with the fits that follow the plan of the screen, given that plan with the page's safe-area insets. A game with
+// and, with the fits that follow the plan of the screen, given that plan with the page's safe-area insets. With those
+// whose stage fills the element the canvas is as large as the element is, to the part of a pixel, so that no line of
+// the page is seen beside it: what whole stage units leave of it, less than one, makes each that little larger. A game with
 // an orientation may stand a quarter turned in it: the stage is then planned for the element turned, and the canvas is
 // laid out upright and turned on the page.
 import type { ScreenFit, ScreenInsets, ScreenPlan, ScreenSize } from '../screen.js';
@@ -45,6 +47,35 @@ function agentInsets(): ScreenInsets | undefined {
   return { top: insets.top!, right: insets.right!, bottom: insets.bottom!, left: insets.left! };
 }
 
+/**
+ * The size of an element inside its borders, in its own pixels and parts of one. `clientWidth` and `clientHeight` are
+ * whole numbers: in a phone's window that is 411.43 pixels wide they say 411, and a canvas of that size would leave a
+ * line of the page beside it. The computed size has the part, and not the scale of a transform around the element,
+ * which its rectangle on the page has.
+ */
+export function sizeInside(element: HTMLElement): ScreenSize {
+  const view = (element.ownerDocument as Document | null | undefined)?.defaultView,
+    style = typeof view?.getComputedStyle === 'function' ? view.getComputedStyle(element) : undefined,
+    ratio = Number(view?.devicePixelRatio),
+    read = (value: string | undefined): number => Number.parseFloat(value ?? '');
+  const inside = (whole: number, side: 'width' | 'height', from: 'Left' | 'Top', to: 'Right' | 'Bottom'): number => {
+    const size = read(style?.[side]),
+      exact =
+        style?.boxSizing === 'border-box'
+          ? size - read(style[`border${from}Width`]) - read(style[`border${to}Width`])
+          : size + read(style?.[`padding${from}`]) + read(style?.[`padding${to}`]);
+    // One with a scroll bar, or whose size is not computed, as that of an inline element, is as large as it says.
+    if (!(whole > 0) || !finite(exact) || Math.abs(exact - whole) >= 1) return whole;
+    // It is told to a few digits. An element that takes whole pixels of the screen, as a window does, takes just those.
+    const pixels = exact * ratio;
+    return Math.abs(pixels - Math.round(pixels)) < 0.02 ? Math.round(pixels) / ratio : exact;
+  };
+  return {
+    width: inside(element.clientWidth, 'width', 'Left', 'Right'),
+    height: inside(element.clientHeight, 'height', 'Top', 'Bottom')
+  };
+}
+
 /** What a game's canvas is fitted by. */
 export interface GameCanvasFit {
   readonly canvas: HTMLCanvasElement;
@@ -82,9 +113,44 @@ function standInsets(insets: ScreenInsets | undefined, stand: GameStand | undefi
   };
 }
 
+/**
+ * The plan of a stage that is shown over all of its room. Whole units leave less than one of it, and each is drawn that
+ * little larger, as Egret 5 does: the stage begins in the corner, and what the insets cover of it is measured so.
+ */
+function shownOverAll(plan: ScreenPlan, room: ScreenSize, insets: ScreenInsets | undefined): ScreenPlan {
+  const { width, height } = plan,
+    across = width / room.width,
+    down = height / room.height,
+    x = (insets?.left ?? 0) * across,
+    y = (insets?.top ?? 0) * down;
+  return Object.freeze({
+    ...plan,
+    left: 0,
+    top: 0,
+    safe: Object.freeze({
+      x,
+      y,
+      width: Math.max(0, width - (insets?.right ?? 0) * across - x),
+      height: Math.max(0, height - (insets?.bottom ?? 0) * down - y)
+    })
+  });
+}
+
+/**
+ * A side of a room that a stage of so many units is to take, or, where it is a hair short of one unit more, what that
+ * takes. A size is laid out in parts of a pixel and told to a few digits: a stage of the room's own shape would miss a
+ * unit by them.
+ */
+function sideFor(side: number, units: number, scale: number): number {
+  const rest = side - units * scale;
+  return rest > scale / 2 && scale - rest < 1 / 32 ? (units + 1) * scale : side;
+}
+
 /** Fits the canvas now and on every change of its element's size; the result ends the watching, and any turn. */
 export function fitGameCanvas(input: GameCanvasFit): () => void {
-  const { canvas, holder, fit, width, height, wholeScale, plan, current, follow, movedTo } = input;
+  const { canvas, holder, fit, width, height, wholeScale, plan, current, follow, movedTo } = input,
+    // Whether the stage fills the element, but for the bars that whole steps of its scale leave.
+    fills = fit !== 'contain' && !wholeScale;
   let watcher: ResizeObserver | undefined, probe: HTMLElement | undefined;
   let unwatch = (): void => {};
   // What the page itself gave the canvas of those styles, while they are the engine's, to give it back.
@@ -275,7 +341,7 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
       const { style } = canvas,
         { position, display } = style;
       style.position = 'absolute';
-      const box = { width: holder.clientWidth, height: holder.clientHeight };
+      const box = sizeInside(holder);
       style.position = position;
       if (!(box.width > 0 && box.height > 0)) return undefined;
       // It is the element's own if a canvas that fills it leaves the element so: one without the gap that a line of
@@ -290,15 +356,15 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
       return own ? { box, at: there } : undefined;
     };
     const place = (): void => {
-      const projected = holder.getBoundingClientRect();
-      // CSS dimensions are set in the holder's layout space. A transformed bounding box is
-      // measured in page space and would multiply the ancestor scale a second time.
-      const whole = {
-          width: holder.clientWidth || projected.width,
-          height: holder.clientHeight || projected.height
-        },
+      const projected = holder.getBoundingClientRect(),
+        // CSS dimensions are set in the holder's layout space. A transformed bounding box is
+        // measured in page space and would multiply the ancestor scale a second time.
+        inside = sizeInside(holder),
         held = orientation === undefined ? undefined : freed(projected),
-        box = held?.box ?? whole;
+        box = held?.box ?? {
+          width: inside.width || projected.width,
+          height: inside.height || projected.height
+        };
       // A holder that is hidden, or not laid out yet, has no size to fit to: the canvas stays as it was, for every fit,
       // until the holder has one again.
       if (!(box.width > 0 && box.height > 0 && finite(box.width) && finite(box.height))) return;
@@ -337,18 +403,25 @@ export function fitGameCanvas(input: GameCanvasFit): () => void {
         return;
       }
       // The element is where it was measured: a canvas that was turned, and is not now, may hold it open for a moment.
-      const insets = pageInsets(held?.at ?? projected);
-      let next = plan({ width: room.width, height: room.height }, standInsets(insets, stand));
+      const insets = standInsets(pageInsets(held?.at ?? projected), stand);
+      let next = plan({ width: room.width, height: room.height }, insets);
+      if (fills) {
+        const { width: across, height: down, scale } = next;
+        next = plan({ width: sideFor(room.width, across, scale), height: sideFor(room.height, down, scale) }, insets);
+        next = shownOverAll(next, room, insets);
+      }
+      const wide = fills ? room.width : next.width * next.scale,
+        tall = fills ? room.height : next.height * next.scale;
       // Beside a mouse, the place of the stage is that of its box in the element, and its own in the box.
       if (stand !== undefined && turn === 0)
         next = Object.freeze({ ...next, left: stand.inX + next.left, top: stand.inY + next.top });
       const before = current();
       follow(next);
-      style.width = next.width * next.scale + 'px';
-      style.height = next.height * next.scale + 'px';
+      style.width = wide + 'px';
+      style.height = tall + 'px';
       // Whole steps are enlarged as they are, a canvas pixel to a square of the device's.
       if (wholeScale) style.imageRendering = 'pixelated';
-      lay(next.left, next.top, next.width * next.scale, next.height * next.scale);
+      lay(next.left, next.top, wide, tall);
       const moved =
         turned ||
         next.width !== before.width ||

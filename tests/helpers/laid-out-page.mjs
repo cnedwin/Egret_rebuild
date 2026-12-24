@@ -48,7 +48,8 @@ function matrixOf(transform) {
  * pixels of the screen in one of its own. With `turns` false it stands in for a page, as a mini-game does, whose
  * computed styles know no transform; with `media` false it has no `matchMedia`, and with a function that one. An
  * `empty` page has no canvas in it: the first one the engine makes is the page's. A canvas with `display: none`, or out
- * of the page, has no place there and no size.
+ * of the page, has no place there and no size. The `clientWidth` and `clientHeight` of an element are whole numbers, as in
+ * a browser; the parts of a pixel are in its computed size and in its rectangle.
  */
 export function laidOutPage({
   ports,
@@ -268,6 +269,12 @@ export function laidOutPage({
     set style(value) {
       this.#style.cssText = value;
     }
+    get clientWidth() {
+      return Math.round(sizeOf(this).width);
+    }
+    get clientHeight() {
+      return Math.round(sizeOf(this).height);
+    }
     setSelectionRange(start, end) {
       this.selectionStart = start;
       this.selectionEnd = end;
@@ -441,6 +448,12 @@ export function laidOutPage({
           scale: 'none',
           zoom: '1',
           'object-fit': 'fill',
+          // Laid out in parts of a pixel, and told to a few digits.
+          ...(node !== canvas && {
+            'box-sizing': 'content-box',
+            width: Number(sizeOf(node).width.toPrecision(6)) + 'px',
+            height: Number(sizeOf(node).height.toPrecision(6)) + 'px'
+          }),
           ...Object.fromEntries(
             ['top', 'right', 'bottom', 'left'].flatMap(side => [
               ['padding-' + side, (safe ? insets[side] : 0) + 'px'],
@@ -508,10 +521,10 @@ export function laidOutPage({
     };
   }
   Object.defineProperties(holder, {
-    clientWidth: { get: () => open().width },
-    clientHeight: { get: () => open().height },
-    offsetWidth: { get: () => open().width + 2 * border },
-    offsetHeight: { get: () => open().height + 2 * border },
+    clientWidth: { get: () => Math.round(open().width) },
+    clientHeight: { get: () => Math.round(open().height) },
+    offsetWidth: { get: () => Math.round(open().width + 2 * border) },
+    offsetHeight: { get: () => Math.round(open().height + 2 * border) },
     clientLeft: { value: border },
     clientTop: { value: border }
   });

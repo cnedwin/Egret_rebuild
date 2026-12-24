@@ -3466,7 +3466,8 @@ test('BG40 play gives a turned game its pointer, its touch controls, and what it
         page.pointer('pointermove', to.x, to.y, { ...mouse, movementX: to.x - from.x, movementY: to.y - from.y });
         step();
         near([game.pointer.x, game.pointer.y], [design.x, design.y], name);
-        near(moved, [20 / unit, 8 / unit], name);
+        // Each side of the stage has its own size of a unit: whole units take all of the window.
+        near(moved, [(20 * own.width) / stage().width, (8 * own.height) / stage().height], name);
         // A finger on the button holds its key, one on the stick pushes it, and one on the icon taps it.
         const press = (x, y, ...to) => {
           const point = at(game.toStage(x, y));
@@ -3487,8 +3488,9 @@ test('BG40 play gives a turned game its pointer, its touch controls, and what it
         near(press(200, 600, 300, 0).slice(1), [1, 0], name + ', the stick to the right');
         near(press(200, 600, 0, 300).slice(1), [0, 1], name + ', the stick down');
         // A stick that starts under the finger moves once the finger has gone 8 CSS pixels, whichever way.
-        near(press(600, 100, 60, 0).slice(1), [(60 - 8 * unit) / 100, 0], name + ', a floating stick to the right');
-        near(press(600, 100, 0, 60).slice(1), [0, (60 - 8 * unit) / 100], name + ', a floating stick down');
+        const [across, down] = [(8 * stage().width) / own.width, (8 * stage().height) / own.height];
+        near(press(600, 100, 60, 0).slice(1), [(60 - across) / 100, 0], name + ', a floating stick to the right');
+        near(press(600, 100, 0, 60).slice(1), [0, (60 - down) / 100], name + ', a floating stick down');
         told.tapped = 0;
         press(240, 315);
         assert.equal(told.tapped, 1, name);
