@@ -192,7 +192,9 @@ export async function drumScene(game:PlayGame,w:WingContext,stage:StageWorld){
   const life=gauge(game,bar,12,31,264,20,0xffc07a,0xb8301f);
   game.sprite(g=>g.lineStyle(1,0x3a1210).beginFill(0xffe08a).moveTo(132,-3).lineTo(137,10).lineTo(132,23)
     .lineTo(127,10).lineTo(132,-3).endFill(),life.track);
-  label(game,zh?names.nameZh:names.nameEn,14,18,22,0xffe2a2,'left',true,bar);
+  const name=label(game,zh?names.nameZh:names.nameEn,14,18,22,0xffe2a2,'left',true,bar);
+  // The figures at the other end of the line keep their place, so a long English name is drawn narrower.
+  name.scaleX=Math.min(1,166/name.width);
   const health=label(game,'',274,18,21,cream,'right',false,bar,true);
   const cue=label(game,'',144,66,21,0xffcf7c,'center',false,bar);
   let hitTime=0,lastForm=-1,lastLook:Look;
@@ -264,7 +266,7 @@ export async function drumScene(game:PlayGame,w:WingContext,stage:StageWorld){
     telegraph.visible=!stitch && pre>0 && !b?.marks;telegraph.x=planted.x;telegraph.y=planted.y;
     telegraph.scaleX=facing*(spec?.distance || spec?.reach || 82);telegraph.alpha=.4+.6*pre;
     if(b){
-      const value=b.hp+' / '+b.maxHp;if(health.text!==value){health.text=value;life.fill(b.hp/b.maxHp);}
+      const value=b.hp+'/'+b.maxHp;if(health.text!==value){health.text=value;life.fill(b.hp/b.maxHp);}
       const m=spec as (typeof spec & Words)|undefined;
       const words=b.hp===0?(zh?names.fallenZh:names.fallenEn):flip?(zh?names.turnZh:names.turnEn):
         m?(zh?m.nameZh:m.nameEn):'';

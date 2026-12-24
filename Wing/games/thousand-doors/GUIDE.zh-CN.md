@@ -415,7 +415,7 @@
 | 飞行拖尾 | 每个固定步记录位置，保留 `trailLife`（0.14 秒），画成两层，并带各爆法的纹样 | `src/scenes/fight-view.ts:289–306`、`:307–346` |
 | `createParticleEmitter`（`@egret/engine/particles`） | 八个加色火星发射器（4 到 14 粒，共 66 粒）和一个纸屑发射器（36 片），用 `burstAtMany` 在真实碰点发射，减少动态效果时清空 | `src/scenes/fight-effects.ts:3`、`:139–142`、`:145–152`、`:168`、`:182`、`:247–249` |
 | `fit: 'expand'`、`arrange`、`game.screen`、`game.safe` | 街面铺满整个屏幕，读数和按钮贴着安全区的边 | `src/main.ts:22`；`src/scenes/screen-fit.ts` |
-| `createSkinUi`、`ui.scroll`、`ui.list`、`ui.popups` | 花坊的货单和买到手时的牌；会换行的字 | `src/scenes/paper-ui.ts:23`；`src/scenes/shop-counter.ts:96`、`:124` |
+| `createSkinUi`、`ui.scroll`、`ui.list`、`ui.popups` | 花坊的货单和买到手时的牌；会换行的字 | `src/scenes/paper-ui.ts:23`；`src/scenes/shop-counter.ts:102`、`:130` |
 | `textRuns`、`stroke`、`strokeColor`、`retainLastText` | 一句话里只亮数字，浅色字带深边，读数换字时不空一下 | `src/scenes/paper-ui.ts:80`；`src/scenes/street.ts:29` |
 | `renderEffect`（`blurRadius`、`outline`） | 弹窗和结算页背后的街失焦；瞄准的那只描金边 | `src/scenes/shell.ts:69`；`src/scenes/street.ts:134`；`src/scenes/fight-view.ts:60` |
 | `game.browser.textureFromPixels`、`createSharedMaterial2D`、`NineSliceBitmap` | 灯、火星、牌子四周的光和引线，都是一张柔光圆点染色后加在街上 | `src/scenes/light.ts:20`、`:39`、`:84` |

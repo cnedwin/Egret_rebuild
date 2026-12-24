@@ -81,8 +81,11 @@ export function mountSlips(g:PlayGame,w:WingContext) {
         p.lineStyle(2,ink).moveTo(0,-19).lineTo(4,-25).lineTo(9,-26);
       }});
     // The words stay on the paper, above the printed band at the foot of the slip.
-    passage(g,w,card.name,0,25,en?94:104,44,en?18:21,ink,{layer:leaf,bold:true,lineSpacing:1});
-    label(g,card.summary,0,57,19,ruby,true,leaf);
+    // A long English name breaks at its space, which would otherwise count when its first line is centred.
+    const name=en&&card.name.length>9?card.name.replace(' ','\n'):card.name;
+    passage(g,w,name,0,25,en?94:104,44,en?18:21,ink,{layer:leaf,bold:true,lineSpacing:1});
+    const summary=label(g,card.summary,0,57,19,ruby,true,leaf);
+    summary.scaleX=Math.min(1,90/summary.width);
     label(g,card.change,0,79,18,ink,false,leaf);
     if(!g.reducedMotion) {
       // The slips are dealt one after another.

@@ -9,7 +9,7 @@ import {state} from '../state.ts';
 import {craftBonus,equip,nextPrice,purchase,rankOf,reserveFor,shortfall} from '../workshop.ts';
 import {mainButton,notice} from './paper-ui.ts';
 import {readScene} from './reading.ts';
-import {foot,head,page,shifts} from './screen-fit.ts';
+import {foot,head,onScreen,page,shifts} from './screen-fit.ts';
 import {counterList,counterWindows,gain,type Ware} from './shop-counter.ts';
 import {board,cream,gold,label,plate} from './street.ts';
 
@@ -43,7 +43,8 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
   let cabinet:Cabinet='hero';
   const choices={hero:state.selectedHero||ids('hero')[0],arena:state.selectedArena||ids('arena')[0],craft:ids('craft')[0]};
   let id=choices.hero;
-  let displayedRank=0,focus=2,showFocus=false,leaving=false;
+  // The keyboard and the pad start on the shelves: 0 is the tabs, 1 the shelves, then the three buttons.
+  let displayedRank=0,focus=1,showFocus=false,leaving=false;
   let lastAction=Number.NEGATIVE_INFINITY;
   const staffed=()=>!leaving&&w.scenes.current==='workshop'&&!w.pause.paused;
   const money=(n:number)=>countText(w,'money',{n});
@@ -234,6 +235,8 @@ export function mountWorkshop(g:PlayGame,w:WingContext,go:(scene:string)=>void) 
     }
   }
   openCounter={browse,confirm,depart,update};refresh();
+  // The frame of the keyboard goes with the shelves and the buttons when the screen changes its shape.
+  onScreen(drawFocus);
   // Escape puts away the card of a purchase before it opens the pause.
   w.pause.back(()=>{const held=windows.open;windows.close();return held;});
   readScene(w,()=>[funds.text,w.text(captions[cabinet]),shown().spoken].filter(Boolean).join(' · '));

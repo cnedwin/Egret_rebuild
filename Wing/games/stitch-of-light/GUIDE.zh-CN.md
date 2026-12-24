@@ -67,7 +67,7 @@
 - **铺满长屏。** `src/main.ts` 写 `fit: 'expand'`，960 × 540 的设计区留在正中，两侧多出来的地方也归戏台；贴边的东西在 `src/scenes/screen-fit.ts` 的 `onScreen(() => …)` 里按 `safeEdges` 摆放，转屏、改窗口后自己回到边上，要改边距就改这些回调里的数。
 - **远景退后一步。** `src/scenes/stage-world.ts` 给整组远景一个 `blurRadius`，影人和台面就从布景里站了出来；`farBlur` 现在是 2，可取 0 到 8 的整数，越大越远。
 - **影人边缘透光。** 灯在布后，皮影四周会漏光：`src/scenes/chrome.ts` 的 `rim` 是一个 `glow`，套在装着全部影人的那一层上，一层只算一份滤镜；`blur` 管光有多宽，`strength` 管有多亮。
-- **灯光用渐变，不叠半透明圆。** `chrome.ts` 的 `lampLight` 画一片径向渐变，用 `blendMode = 'add'` 加在布上，照到的地方真的变亮，标题的油灯、每枚灯芯和灯满时的「合剪」键都用它；`across`、`down` 是光斑的半宽和半高，`strength` 是中心亮度。
+- **灯光用渐变，不叠半透明圆。** `chrome.ts` 的 `lampLight` 画一片径向渐变，用 `blendMode = 'add'` 加在布上，照到的地方真的变亮，标题的油灯、每枚灯芯和灯满时的「合剪」键都用它；`across`、`down` 是光斑的半宽和半高，`strength` 是中心亮度。布本身是浅黄的，再加黄光会发柠檬色，所以照满整幅布的灯取偏红的 `lampColor`，中心才是暖白。
 - **字带深边。** `chrome.ts` 的 `edgeOf` 给浅色字加深色描边，压在画上也读得清；原生安装包画描边、不画投影，所以不靠 `shadow`。描边宽取字号的 8%，限制在 2 到 4 之间，并取 0.5 的整数倍。
 - **伤害数字弹出来。** `src/scenes/stage-interface.ts` 的 `leap` 让带边的数字弹起、放大、淡走；字号、上升高度是 `size` 和 `rise`，减少晃动和闪光时只上升、不缩放。
 - **一句话里只亮要紧的数。** `chrome.ts` 的 `told` 用 `textRuns` 给用语表里填进 `{n}` 的值换色加粗，中英文语序不同也不必拆句；天赋谱「12 → 14」的新值另用朱红和 30 号字（`src/scenes/screens.ts`）。
@@ -449,16 +449,16 @@
 | `camera.zoomTo`、`camera.worldToScreen` | 命中推镜（重击 1.045、轻击 1.019，0.07 秒推近，停 0.11 秒，0.16 秒回正）；伤害数字和合击的屏幕空间入场按世界坐标定位 | `src/scenes/stage-world.ts:105–107`；`src/scenes/level.ts:58`、`:194`、`:276`；`src/scenes/trio.ts:51–52` |
 | 代码搭建的皮影骨架 | `rigActor` 由 `rigs` 的一行搭出关节树（先是髋，再把每块骨头按支点挂在父骨下），每块骨片是一个取 `rig-parts` 中 `sourceRect` 的 `Bitmap`；受击时所有骨片换到象牙色的一组（`flashOffset`） | `src/scenes/puppet-rig.ts:74–103`、`:130–148`、`:175–179` |
 | 纸偶身段 | `pose` 按呼吸、步态、起跳收膝、落地、出招的蓄与放、受击后仰、举盾和闪身，转动髋、躯干、头、上臂、前臂、手以及每条腿的大腿、小腿和脚；剪尾犬用四条腿走 | `src/scenes/puppets.ts:74–143` |
-| 铰接与双形态纸偶 | 缺口蛾和爆穗团从各自原画上切出 `left`、`right`、`core`；每位首领的两种形态切成六个关节，按招式摆出身段 | `src/scenes/dye-puppets.ts:37–57`、`:85–88`；`src/scenes/drum.ts:21–41`、`:200–232` |
-| `wing.act` | 向槽位演员派发攻击、跳、受击、落败、庆贺和闪身 | `src/scenes/puppets.ts:83`；`src/scenes/dye-puppets.ts:62`；`src/scenes/drum.ts:199`、`:291` |
+| 铰接与双形态纸偶 | 缺口蛾和爆穗团从各自原画上切出 `left`、`right`、`core`；每位首领的两种形态切成六个关节，按招式摆出身段 | `src/scenes/dye-puppets.ts:37–57`、`:85–88`；`src/scenes/drum.ts:21–41`、`:202–234` |
+| `wing.act` | 向槽位演员派发攻击、跳、受击、落败、庆贺和闪身 | `src/scenes/puppets.ts:83`；`src/scenes/dye-puppets.ts:62`；`src/scenes/drum.ts:201`、`:293` |
 | `createParticleEmitter`（`@egret/2d`） | 受重力的纸屑（120）、`spark` 纹理上的加色火星（120）、合击碎纸（每种敌偶一个 `confetti` 发射器，按 `paperInk` 着色，18 或 6 片）和风口闸的碎屑（20）；在事件处迸发，随画面更新，随作用域释放 | `src/scenes/stage-world.ts:191–199`、`:202–220`、`:290`；`src/scenes/vent.ts:28` |
-| 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光）；全部影人的透光（`rim`） | `src/scenes/trio.ts:31–32`；`src/scenes/drum.ts:165`、`:167`、`:211`；`src/scenes/dye-puppets.ts:60`、`:89–91`；`src/scenes/chrome.ts:134`；`src/scenes/stage-world.ts:173` |
-| 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:164`、`:166`、`:256–257`；`src/scenes/dye-puppets.ts:59`、`:89–91` |
+| 带 `outline` 与 `glow` 的 `renderEffect` | 合击的剪纸轨迹（描边）和它的飘带（发光）；首领第二形态（描边）和它的转身层（发光）；点燃的爆穗团（发光）；全部影人的透光（`rim`） | `src/scenes/trio.ts:31–32`；`src/scenes/drum.ts:165`、`:167`、`:213`；`src/scenes/dye-puppets.ts:60`、`:89–91`；`src/scenes/chrome.ts:140`；`src/scenes/stage-world.ts:173` |
+| 带 `colorMatrix` 的 `renderEffect` | 首领和铰接纸偶受击时的象牙色闪白 | `src/scenes/drum.ts:164`、`:166`、`:258–259`；`src/scenes/dye-puppets.ts:59`、`:89–91` |
 | `beginRadialGradientFill`、`beginLinearGradientFill`、`blendMode` | 加在布上的灯光、灯芯的光、漆牌和按键的明暗 | `scenes/chrome.ts` 的 `lampLight`、`board`、`gauge`，`scenes/stage-interface.ts`、`scenes/stage-world.ts` |
 | `game.touchStick`、`game.touchButton` | 摇杆（半径 42）和分别绑定 `space`、`j`、`k`、`l`、`i` 的五个键，用 `ui-actions` 的格子装饰；它们的轴向和按键与键盘、手柄一起进入 `game.keys` | `src/scenes/stage-interface.ts:25–62`、`:90`、`:101–112` |
 | `createBrowserAudio`（`@egret/engine/web/audio`） | 带 `music`、`voice` 两条总线和限幅器的引擎混音器：解码后的配乐 WAV 交叉淡入，随附声口录音，音量跟随 Wing 的设置，暂停时挂起 | `src/audio.ts:2`、`:31–53`、`:91–111`、`:124–150` |
 | `game.sfx`、`game.music` | 定义并播放 24 个配方（脚步音高左右交替，星印逐级升高）；配乐无法播放时用引擎生成的乐曲 | `src/audio.ts:78`、`:83`、`:136–141`；`src/scenes/seals.ts:38` |
-| `game.hitStop`、`game.shake`、`game.flash`、`game.burst`、`game.tween` | 打击手感：0.035 或 0.065 秒停顿，2 或 4 像素震屏，收场闪屏，火星，伤害数字 | `src/scenes/level.ts:59–73`、`:192–194`、`:230`；`src/scenes/stage-interface.ts:156` |
+| `game.hitStop`、`game.shake`、`game.flash`、`game.burst`、`game.tween` | 打击手感：0.035 或 0.065 秒停顿，2 或 4 像素震屏，收场闪屏，火星，伤害数字 | `src/scenes/level.ts:59–73`、`:192–194`、`:230`；`src/scenes/stage-interface.ts:154` |
 | `wingPlay`（`@egret/wing/runtime`） | 铺满屏幕的舞台（`fit`、`orientation`、`wholeWindow`、`arrange`）、背景、暂停键、WebGL2 采样与合批、`setup`、`update` | `src/main.ts:17–25`、`:45` |
 | `wing.scenes` | 六个画面，标题带 `front` 及其 `resume` | `scenes/screens.ts`、`scenes/level.ts`、`main.ts` |
 | `wing.table`、`wing.tune` | 表格与滑杆 | `content.ts` |
