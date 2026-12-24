@@ -61,7 +61,7 @@ function targetProfile(target, networkEnabled, advancedWorld3D, v8Profile,window
     segmentedGeometryVersion:1,...(windowControlsEnabled&&{windowControlsEnabled:true})
   };
   const available = [...shared];
-  available.push('host.textEditor');
+  available.push('host.textEditor',...(android||harmony?['host.textEditorPassword']:[]));
   if(android||harmony)available.push('world3d.composableGlslHooks','world3d.nativeProgramPrewarm','audio.nativeDynamics');
   if(target!=='ios')available.push('world3d.composableCustomPost','world3d.composableSceneScale');
   else available.push('world3d.composableMetalHooks','world3d.composableMetalPost');
@@ -129,7 +129,9 @@ export function analyzeGameCapabilities({
         (importer === 'workspace/runtime-sdk/project/native-world3d-helpers.mjs' &&
           ['screen.js','world3d/app3D.js','world3d/post3D.js'].some(name=>resolved==='workspace/packages/engine/dist/web/'+name)) ||
         (importer === 'workspace/runtime-sdk/project/native-play3d-session.mjs' &&
-          resolved === 'workspace/packages/engine/dist/web/world3d/BrowserPlay3D.js');
+          ['play.js','gestures.js','screen.js','skin.js','gamepad.js','kit.js','loop.js',
+            ...['BrowserPlay3D','FollowControls3D','OrbitControls3D','TransformControls3D','app3D','frameTrace3D','post3D','regionStream3D']
+              .map(name=>'world3d/'+name+'.js')].some(name=>resolved==='workspace/packages/engine/dist/web/'+name));
       if (!adapterInternal && isBrowserOnly(specifier,resolved)) {
         unsupportedImportCount++;
         if (unsupportedImports.length < maxFindings) unsupportedImports.push({...finding,

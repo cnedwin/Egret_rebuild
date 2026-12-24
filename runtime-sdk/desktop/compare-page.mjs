@@ -140,7 +140,9 @@ async function fireDue() {
  */
 async function openOnClock(host, sound) {
   let done = false;
-  const opening = openGame(host, {capabilities: host.capabilities})
+  // The render host draws the frames as they are captured. A Wing game changes its own for a native player.
+  const capabilities = [...host.capabilities, ...(project.blendSpace === 'srgb' ? ['ui.srgbBlend'] : [])];
+  const opening = openGame(host, {capabilities, present: frame => frame})
     .finally(() => { done = true; });
   await quiet();
   while (!done) {
@@ -236,7 +238,7 @@ async function run() {
   if (project.nativeCapabilities.required.includes('world3d')) throw Error('World3D games are not compared yet');
   const canvas = document.querySelector('#hud');
   // The desktop host always draws effects; a game may use them without declaring them.
-  const options = {canvas, pixelRatio: 1, outputAlpha: 'opaque', enableEffects: true, enableReadback: true};
+  const options = {canvas, pixelRatio: 1, outputAlpha: 'opaque', blendSpace: project.blendSpace, enableEffects: true, enableReadback: true};
   const hud = backend === 'webgpu' ? createSharedWebGPUHost(options) : createSharedWebGL2Host(options);
   await hud.start();
   // Bind the render host's own timers while the real ones are still in place.
@@ -273,7 +275,7 @@ async function run() {
     }
     const ticket = index === frames - 1 || snapshots.has(index) ? hud.requestReadback() : undefined;
     adapter.tick();
-    hud.renderSharedFrame(game.capture(index));
+    hud.renderSharedFrame(game.present?.(index) ?? game.capture(index));
     await quiet();
     await hud.whenIdle();
     if (ticket) {
@@ -283,7 +285,7 @@ async function run() {
   }
   const {bytes, ...frame} = readback;
   const realMs = Math.round(real.now() - began);
-  const meta = {backend, userAgent: navigator.userAgent, gpu: await describeGpu(), virtualReadyMs, frames, realMs,
+  const meta = {backend, blendSpace: project.blendSpace, userAgent: navigator.userAgent, gpu: await describeGpu(), virtualReadyMs, frames, realMs,
     frame: {width: frame.width, height: frame.height, format: frame.format, sourceFormat: frame.sourceFormat,
       colorSpace: frame.colorSpace, alphaMode: frame.alphaMode, frameId: frame.frameId}};
   await send(meta, bytes);

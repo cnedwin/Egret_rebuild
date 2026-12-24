@@ -11,7 +11,7 @@ final class PlayerFramePacer {
     private int targetRate, rates, idle, switches, thermalStatus=-1, pressure;
     private boolean haveDisplay, samplePending, idleMode;
     private long coolSince=Long.MIN_VALUE, lastCoolVsync;
-    private int displayLimit;
+    private int displayLimit, displayFastest;
     private long period,tolerance,next=Long.MIN_VALUE,last=Long.MIN_VALUE;
 
     static boolean supports(int rate){return rate==30||rate==60||rate==90||rate==120;}
@@ -29,10 +29,14 @@ final class PlayerFramePacer {
     int thermalStatus(){return thermalStatus;}
     int effectiveThermalClass(){return pressure;}
 
+    void displayRate(float hz){displayRate(hz,0);}
     // An active display bounds the quality budget. Only legacy sessions
-    // without an authored target use it to select a thermal ceiling.
-    void displayRate(float hz){
+    // without an authored target use its fastest mode to select a thermal
+    // ceiling. The active rate cannot: Android lowers it by itself, also
+    // because a ceiling already holds the game at 60, and would halve it again.
+    void displayRate(float hz,int mask){
         displayLimit=hz>=118?120:hz>=88?90:hz>=58?60:hz>=28?30:0;
+        displayFastest=Math.max(displayLimit,(mask&RATE_120)!=0?120:(mask&RATE_90)!=0?90:0);
         if(!adaptive&&configuredRate==0&&pressure==WARM)applyRate();
     }
     static int thermalClass(int status){
@@ -60,7 +64,7 @@ final class PlayerFramePacer {
         int intent=adaptive?highest():configuredRate;
         int target=idleMode?60:intent;
         if(pressure>=WARM){
-            int base=intent==0?displayLimit:intent;
+            int base=intent==0?displayFastest:intent;
             int cap=pressure==HOT||base<=60?30:60;
             target=target==0?cap:Math.min(target,cap);
         }

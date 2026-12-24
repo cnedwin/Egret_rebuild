@@ -100,8 +100,9 @@ declare module '@egret/android-player-project' {
     /** Claim the next system Back once. A newer overlay resolves the previous wait with false. */
     waitForBack(signal?: AbortSignal): Promise<boolean>;
     edit(text: string): void;
+    /** `password` hides what is typed, on a host with the capability `host.textEditorPassword`. It has one line. */
     editText(options?: {text?: string; multiline?: boolean; inputMode?: 'text' | 'tel'; maxLength?: number;
-      digitsOnly?: boolean; onFocus?: () => void; onChange?: (value: string) => void}, signal?: AbortSignal): Promise<
+      digitsOnly?: boolean; password?: boolean; onFocus?: () => void; onChange?: (value: string) => void}, signal?: AbortSignal): Promise<
       {status: 'confirmed'; text: string} | {status: 'canceled'}>;
     state(value: unknown): void;
     playSound(assetPath: string): void;

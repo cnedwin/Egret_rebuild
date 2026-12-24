@@ -23,14 +23,19 @@ declare module '@egret/native-audio' {
     readonly clock?: ()=>number;
   }
   export interface NativeAudioOutput {
-    /** Existing core mixer; arbitrary decoded buffers and dynamic pan/rate remain unsupported. Game pause requires the optional host transport. */
+    /**
+     * Existing core mixer. `stream` takes the path of a packaged file. `decode` takes the bytes of a packaged file, and
+     * of a 16-bit PCM WAV the game made itself where `limitations.dynamicPcm` is true. A player without voices of
+     * version 1 plays packaged sounds alone, at their own speed, keeps the pan of a voice, and hears a compressed file
+     * from its beginning after a pause. Game pause requires the optional host transport.
+     */
     readonly mixer: AudioMixer;
     readBytes(path:string):Promise<ArrayBuffer>;
     readJson(path:string):Promise<unknown>;
     dispose():void;
     readonly limitations:Readonly<{
-      limiterRequested:boolean;limiter:boolean;dynamicPcm:false;arbitraryCodec:false;
-      dynamicPan:false;playbackRate:false;gamePause:boolean;audioClock:'frame-observed host transport';
+      limiterRequested:boolean;limiter:boolean;dynamicPcm:boolean;arbitraryCodec:false;
+      dynamicPan:boolean;playbackRate:boolean;gamePause:boolean;audioClock:'frame-observed host transport';
     }>;
     snapshot():ReturnType<AudioMixer['snapshot']> & Readonly<{
       hostRefused:number;pendingVoices:number;indexedBankBytes:number;provenanceBytes:number;

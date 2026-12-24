@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/ios/viewport.test.mjs",
+      "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

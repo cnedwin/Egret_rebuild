@@ -72,6 +72,9 @@ try {
       builder.onResolve({filter:/^egret-ios:game$/}, () => ({path:values['observe-project']
         ? path.join(root,'runtime-sdk/ios/observe-project.mjs') : gameEntry}));
       if (values['observe-project']) builder.onResolve({filter:/^egret-ios:observed-game$/}, () => ({path:gameEntry}));
+      builder.onResolve({filter:/^egret-ios:options$/}, () => ({path:'options',namespace:'egret-ios'}));
+      builder.onLoad({filter:/^options$/,namespace:'egret-ios'}, () => ({loader:'json',
+        contents:JSON.stringify({dynamicViewport:project?.dynamicViewport === true})}));
       builder.onResolve({filter:/^@egret\/native-world3d$/}, () => ({path:path.join(root,'runtime-sdk/project/portable-world3d.mjs')}));
       builder.onResolve({filter:/^@egret\/(android|native)-player-network$/}, () => ({path:path.join(root,'runtime-sdk/project/network.mjs')}));
       builder.onResolve({filter:/^@egret\/native-world-pages$/}, () => ({path:path.join(root,'runtime-sdk/project/native-world-pages.mjs')}));

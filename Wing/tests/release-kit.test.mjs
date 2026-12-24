@@ -25,6 +25,7 @@ import {
   releaseProblems,
   releaseState,
   storeShots,
+  unlistedServers,
   writeRelease
 } from '../server/release-kit.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -96,17 +97,56 @@ test('the creator writes the ids and the link, and what no store takes is refuse
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'release.json'), 'utf8')).wechat.rewardedAdUnit, undefined);
 });
 
+test('the servers of a game are given once, as origins, and one that the code names besides is told of', t => {
+  const dir = folder(t, {
+    'wing.project.json': { id: 'bay', title: '海湾' },
+    'release.json': LISTING,
+    'game.mjs': `const icon = 'http://www.w3.org/2000/svg';
+fetch('https://api.example.com/v1/scores');
+new WebSocket(\`wss://game.example.com:8443/\${room}\`);
+fetch('http://old.example.com/list');`
+  });
+  for (const servers of ['http://api.example.com', 'api.example.com', 'https://me:key@api.example.com'])
+    assert.throws(() => writeRelease(dir, { servers }), /https:\/\/ 或 wss:\/\//);
+  const many = Array.from({ length: 32 }, (_, i) => `https://s${i}.example.com`);
+  assert.throws(() => writeRelease(dir, { servers: many }), /最多写 31 个/);
+  const given = 'https://api.example.com/v1/scores\n\n https://API.example.com:443 ';
+  assert.deepEqual(writeRelease(dir, { servers: given }).servers, ['https://api.example.com']);
+  const missing = unlistedServers(dir);
+  assert.deepEqual(
+    missing.map(({ server }) => server),
+    ['wss://game.example.com:8443', 'http://old.example.com']
+  );
+  assert.match(missing[1].reason, /只能连接 https/);
+  const told = releaseState(dir).problems.filter(({ target }) => target === 'native');
+  assert.match(told[0].text, /^wss:\/\/game\.example\.com:8443 没有写进/);
+  // An address that was put into the file by hand and is none is told of, and refused by a package.
+  fs.writeFileSync(path.join(dir, 'release.json'), JSON.stringify({ ...LISTING, servers: ['api.example.com'] }));
+  assert.deepEqual(readRelease(dir).servers, []);
+  assert.match(
+    releaseState(dir)
+      .problems.map(problem => problem.text)
+      .join(),
+    /https:\/\/ 或 wss:\/\/ 开头：api/
+  );
+  assert.throws(() => unlistedServers(dir), /https:\/\/ 或 wss:\/\//);
+  assert.deepEqual(writeRelease(dir, { servers: '' }).servers, []);
+});
+
 test("an agent's release keeps the ids and the link only the creator gives", () => {
   const agent = JSON.stringify({
     ...LISTING,
     wechat: { appId: 'wxffffffffffffffff' },
-    storeUrl: 'https://agent.example.com'
+    storeUrl: 'https://agent.example.com',
+    servers: ['https://agent.example.com']
   });
-  const creator = JSON.stringify({ name: { zh: '旧名' }, wechat: { appId: 'wx0123456789abcdef' } });
+  const servers = ['https://api.example.com'];
+  const creator = JSON.stringify({ name: { zh: '旧名' }, wechat: { appId: 'wx0123456789abcdef' }, servers });
   const merged = JSON.parse(mergeAgentRelease(agent, creator));
   assert.deepEqual(merged.name, LISTING.name);
   assert.deepEqual(merged.wechat, { appId: 'wx0123456789abcdef' });
   assert.equal(merged.storeUrl, undefined);
+  assert.deepEqual(merged.servers, servers);
   assert.equal(mergeAgentRelease('not json', creator), creator);
 });
 

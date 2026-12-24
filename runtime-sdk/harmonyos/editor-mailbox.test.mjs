@@ -33,12 +33,28 @@ test('local editor request works offline, settles once and filters old edit even
     assert.equal(session.editorResult(jobs[1].id,true,'late'),false);
   }finally{await session.close();}
 });
+test('a game learns whether the editor of its host hides a password',async()=>{
+  for(const textEditorPassword of [false,true]){
+    let capabilities;
+    const session=createHarmonySession(value=>{capabilities=value.sharedGameCapabilities;return scene({events:[]});},{},undefined,{textEditorPassword});
+    await session.ready;
+    assert.deepEqual(['host.textEditor','host.textEditorPassword'].map(name=>capabilities.includes(name)),[true,textEditorPassword]);
+    await session.close();
+  }
+});
 test('editor cancellation, background, close, validation and network isolation share the session lifetime',async()=>{
   let host;
   const s=createHarmonySession(value=>{host=value;return scene({events:[]});},{},undefined,true);
   try{
     await s.ready;
     await assert.rejects(host.host.call('egret.editText',{text:'x',maxLength:8193}),/length/);
+    for(const wrong of [{password:1},{password:true,multiline:true}])
+      await assert.rejects(host.host.call('egret.editText',wrong),/Invalid editor request/);
+    const secret=host.host.call('egret.editText',{text:'x',password:true});
+    const [hidden]=s.editorRequests();
+    assert.equal(hidden.options.password,true);
+    assert.equal(s.editorResult(hidden.id,true,'xy'),true);
+    assert.deepEqual(await secret,{status:'confirmed',text:'xy'});
     const ctrl=new AbortController();
     const first=host.host.call('egret.editText',{text:'a1二2',inputMode:'tel',digitsOnly:true,maxLength:3},ctrl.signal);
     const [job]=s.editorRequests();

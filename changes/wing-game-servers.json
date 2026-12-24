@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Native packages and mini-games reach the game's own servers",
+    "body": "Name the servers of a game once in Wing's publish panel, and its Android, iOS, HarmonyOS and PC packages reach them with `fetch` and `WebSocket`. In WeChat and Douyin mini-games `fetch` now sends data and `WebSocket` stays connected, as in a page, and the export lists the domains to register. A server that the code names and the project does not is listed when the game is packaged. `egret-wing --help` prints the commands instead of opening the workbench. In a game rewritten by Egret Migrate, the editor opens the line of the screen that a selected part belongs to."
+  },
+  "zh": {
+    "title": "安装包和小游戏能连接游戏自己的服务器",
+    "body": "在 Wing 的发布面板里写一次服务器地址，安卓、iOS、鸿蒙和 PC 四种安装包就都能用 `fetch` 和 `WebSocket` 访问它们。微信和抖音小游戏里的 `fetch` 现在也能发送数据，`WebSocket` 能保持连接，与网页里一样，导出包会列出要登记的域名。代码里写了却没有登记的服务器，打包时会逐个列出。`egret-wing --help` 改为显示用法，不再打开工作台。用 Egret Migrate 重写的游戏，在编辑器里选中部件后，会打开它所在界面的那一行代码。"
+  }
+}

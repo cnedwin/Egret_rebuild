@@ -106,6 +106,19 @@ test('version routes require the workbench origin, physical key and exact inputs
   assert.equal(fs.existsSync(path.join(dir, '.git')), false);
 });
 
+test('an interface that does not exist answers 404 in words, not with the page of the workbench', async t => {
+  const { app } = await fixture(t);
+  for (const method of ['GET', 'POST']) {
+    const answer = await fetch(app.url + '/api/no-such-interface', {
+      method,
+      headers: { origin: app.url, 'Content-Type': 'application/json' },
+      body: method === 'POST' ? '{}' : undefined
+    });
+    assert.equal(answer.status, 404);
+    assert.match((await answer.json()).error, /no-such-interface/);
+  }
+});
+
 test('incomplete configuration does not create an unusable version, and history stays readable', async t => {
   const { call, dir, run, git } = await fixture(t);
   const tuning = path.join(dir, 'tuning.json');

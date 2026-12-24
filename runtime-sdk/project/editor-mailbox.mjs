@@ -15,15 +15,16 @@ function limitText(value, options) {
 function optionsFrom(json) {
   const value = JSON.parse(json);
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw TypeError('Invalid editor request');
-  const {text='',multiline=false,digitsOnly=false,maxLength=8192,inputMode='text',editorId=0}=value;
+  const {text='',multiline=false,digitsOnly=false,password=false,maxLength=8192,inputMode='text',editorId=0}=value;
   if (typeof text !== 'string' || text.length>8192 ||
       typeof multiline !== 'boolean' || typeof digitsOnly !== 'boolean' ||
+      typeof password !== 'boolean' || (password&&multiline) ||
       !['text','tel'].includes(inputMode) ||
       !Number.isInteger(editorId) || editorId<0 || editorId>0x7fffffff)
     throw TypeError('Invalid editor request');
   if (!Number.isInteger(maxLength)||maxLength<1||maxLength>8192)
     throw RangeError('Invalid editor length');
-  const options = {text,multiline,digitsOnly,maxLength,inputMode,editorId};
+  const options = {text,multiline,digitsOnly,maxLength,inputMode,editorId,...(password&&{password})};
   options.text=limitText(text,options);
   return options;
 }

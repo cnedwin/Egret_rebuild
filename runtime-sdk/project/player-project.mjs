@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // One engine and root scope belong to one project view. Only captured Egret commands cross the bridge.
-import { createEngine, copyImageData2DPixels } from '@egret/engine';
+import { SHARED_FRAME_PROFILE_2D, createEngine, createEngineForProfile, copyImageData2DPixels } from '@egret/engine';
 import { createCapturedProjectEncoder } from '../scene/project-frame.mjs';
 import { base64 } from '../scene/commands.mjs';
 import { createPlayerRaster } from './player-raster.mjs';
@@ -10,7 +10,7 @@ import { createPlayerAssets } from './player-text-assets.mjs';
 
 import { createPlayerStorage } from './player-storage.mjs';
 
-export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld),maxPageSlot=255} = {}) {
+export function createPlayerProject(definition, native, composeWorld, extendServices, portableCapture = false, portableRaster, {transparentStage = Boolean(composeWorld),maxPageSlot=255,codedFrames=false} = {}) {
   if(!Number.isInteger(maxPageSlot)||maxPageSlot<32||maxPageSlot>255)throw RangeError("Invalid project page partition");
   // Ask the installed native library once. Older player archives have no probe.
   const version = typeof native.projectFrameVersion === 'function' ? native.projectFrameVersion() : 0;
@@ -37,7 +37,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
   });
   let engine, scope, game, opening, closing, retirement, frameId = 0;
   let paused = false, stopped = false, lastTime = -1, pagesReleased = 0;
-  let anchor, simulationSeconds = 0;
+  let anchor, simulationSeconds = 0, captured, isKept = false;
   let pageSnapshot;
 
   // The handle captures only its ID and its own identity. Keeping a stale handle
@@ -119,7 +119,7 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
         pageSnapshot = undefined;
         // The optional World3D capture owns a pooled draw list of the last scene.
         composeWorld = extendServices = undefined;
-        engine = scope = game = undefined;
+        engine = scope = game = captured = undefined;
       }
       if (failures.length) throw new AggregateError(failures, 'Project disposal failed');
       return snapshot;
@@ -136,15 +136,18 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       simulationSeconds += Math.min(gap, 0.1, engine.clock.maxDeltaSeconds);
       anchor = lastTime = elapsedMs;
       if (!playOwnsClock) engine.advanceTime(simulationSeconds);
+      isKept = false;
       game.update?.(elapsedMs);
+      if (isKept && captured !== undefined) return captured;
     }
-    return engine.captureSharedFrame(frameOptions);
+    return captured = engine.captureSharedFrame(frameOptions);
   }
 
   return Object.freeze({
     textResult, hostResult,
     ...(portableCapture && {
       capture,
+      stage:() => frameOptions,
       // The layer owner may borrow the real page table while setup is awaiting GPU acknowledgement.
       layerPages(){if(stopped||!engine)throw Error('Project unavailable');return pageSnapshot??=Object.freeze([...resident.values()].map(entry=>entry.page));},
       currentPages() {
@@ -169,13 +172,17 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
       if (stopped) return Promise.reject(new Error('Project closed'));
       opening ??= (async () => {
         try {
-          engine = await createEngine({ host: {
+          const port = {
             surface: {}, close: async () => {},
             setTimeout(callback, milliseconds) {
               const timer = setTimeout(callback, milliseconds);
               return () => clearTimeout(timer);
             }
-          } });
+          };
+          // A renderer of the page that draws these frames itself, and mixes the codes of colours, takes only those that say so.
+          engine = await (codedFrames ? createEngineForProfile({ host: {
+            ...port, sharedFrameProfile: SHARED_FRAME_PROFILE_2D, sharedBlendSpace: 'srgb', renderSharedFrame() {}
+          } }, SHARED_FRAME_PROFILE_2D) : createEngine({ host: port }));
           if (stopped) return;
           scope = engine.createScope();
           const raster = portableCapture && portableRaster ? portableRaster : createPlayerRaster(native, lifetime.signal);
@@ -189,6 +196,16 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
                 throw RangeError('Invalid Play background');
               playOwnsClock = true;
               frameOptions = Object.freeze({...frameOptions,clearColor});
+            },
+            // For the update of a game that has drawn nothing since: the frame before is shown again, and none is captured.
+            keepFrame() { isKept = true; },
+            // The stage of a game that fills whatever surface its player has. The frames are of this size from here on.
+            resizeStage({width, height}) {
+              if (stopped) throw Error('Project closed');
+              if (![width,height].every(side => Number.isInteger(side) && side > 0 && side <= 4096))
+                throw RangeError('Invalid stage dimensions');
+              frameOptions = Object.freeze({...frameOptions,width,height});
+              captured = undefined;
             }}),
             publishTransientPage(image) {
               // App-declared classic image pages occupy 1..223. Dynamic PNG and text share the remaining slots.
@@ -221,6 +238,11 @@ export function createPlayerProject(definition, native, composeWorld, extendServ
                 request.maxLength = options.maxLength;
               }
               if (options.digitsOnly === true) request.digitsOnly = true;
+              // Only a host with `host.textEditorPassword` hides what is typed. Another one shows it.
+              if (options.password === true) {
+                if (request.multiline) throw new TypeError('A password has one line');
+                request.password = true;
+              }
               const {onFocus,onChange} = options;
               if (onFocus === undefined && onChange === undefined) return editHost.call('egret.editText',request,signal ?? lifetime.signal);
               if ((onFocus !== undefined && typeof onFocus !== 'function') || (onChange !== undefined && typeof onChange !== 'function'))

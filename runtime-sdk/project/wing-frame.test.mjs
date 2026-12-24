@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test,{mock} from 'node:test';
+import {createEngine,createImageData2D} from '@egret/engine';
+import {design,draws,encode,fixture,renderer} from './wing-session.fixture.mjs';
+import {wingFrames} from './wing-frame.mjs';
+
+/** A picture whose red tells the column of a pixel and whose green tells its row. */
+const chart = (width,height) => createImageData2D({width,height,
+  pixels:Uint8Array.from({length:width*height*4},(_,i)=>[i/4%width,Math.floor(i/4/width),0,255][i%4])});
+
+async function open(build,size=[4,4],options={}) {
+  const {host,open:start,elapse} = fixture('2d',async({play,egret})=>{
+    await play({...design,...options,setup:game=>build({game,egret,ui:egret.createSkinUi(game)})});
+  });
+  host.images.decode = async()=>chart(...size);
+  draws(host);
+  const session = await start();
+  let tick = 0;
+  return {session,frame(){elapse(20);encode(session,++tick,renderer);return session.capture(tick);},
+    async [Symbol.asyncDispose](){await session.close();}};
+}
+
+/** What a mesh shows at the middle of each unit of a rectangle, as the column and the row of its picture. */
+function shown(frame,{width,height}) {
+  const seen = new Map();
+  for (const {kind,geometryIndex,regionIndex,matrix} of frame.commands) {
+    if (kind!=='mesh'||frame.pages[frame.regions[regionIndex].pageIndex].builtin!==undefined) continue;
+    const {positions:p,uvs,indices} = frame.geometries[geometryIndex], {packed} = frame.regions[regionIndex];
+    const {source} = frame.pages[frame.regions[regionIndex].pageIndex];
+    const at = i => [matrix.a*p[2*i]+matrix.tx,matrix.d*p[2*i+1]+matrix.ty,packed.x+uvs[2*i]*packed.width,packed.y+uvs[2*i+1]*packed.height];
+    for (let i=0;i<indices.length;i+=3) {
+      const [a,b,c] = [0,1,2].map(j=>at(indices[i+j])), area = (b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);
+      for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+        // A little beside the middle, so that no point lies on the side that two triangles share.
+        const px = x+.5+1/64, py = y+.5+1/128;
+        const u = ((b[0]-px)*(c[1]-py)-(c[0]-px)*(b[1]-py))/area, v = ((c[0]-px)*(a[1]-py)-(a[0]-px)*(c[1]-py))/area, w = 1-u-v;
+        if (Math.min(u,v,w)<0) continue;
+        const [s,t] = [2,3].map(axis=>Math.floor(u*a[axis]+v*b[axis]+w*c[axis])), key = x+','+y;
+        assert.ok(!seen.has(key),'drawn twice: '+key);
+        seen.set(key,[s,t,source.width,source.height]);
+      }
+    }
+  }
+  return seen;
+}
+
+test('a picture that repeats over a part is drawn as pieces of it, or from a page with many of it',async()=>{
+  // Six copies of it are pieces; more than 32 are a page of up to 1024 pixels, which is as large as the part shows of it.
+  for (const [width,height,drawnFrom] of [[10,6,'4x4'],[40,30,'40x32']]) {
+    await using view = await open(async({ui})=>{
+      await ui.load(['assets/a.png']);
+      ui.picture({in:ui.screen(),x:0,y:0,width,height,picture:'assets/a.png',fill:'repeat'});
+    });
+    const frame = view.frame(), seen = shown(frame,{width,height});
+    assert.equal(seen.size,width*height);
+    const pages = new Set();
+    for (const [key,[s,t,wide,high]] of seen) {
+      const [x,y] = key.split(',').map(Number);
+      assert.deepEqual([s%4,t%4],[x%4,y%4],key);
+      pages.add(wide+'x'+high);
+    }
+    assert.deepEqual([...pages],[drawnFrom]);
+    // A frame at rest keeps what was cut.
+    assert.ok(view.frame().geometries.every(mesh=>frame.geometries.includes(mesh)));
+  }
+});
+
+test('pictures that a game makes itself reach the player, with a blend that draws the same',async()=>{
+  await using view = await open(async({game,egret})=>{
+    const {Bitmap,Mesh2D,createAssetRef,createAssetType,createTexture,isTexture,createSharedMaterial2D,createTexturedGeometry2D} = egret;
+    const type = createAssetType('chart',isTexture);
+    game.browser.engine.assets.register(type,{load:async()=>createTexture(chart(2,2)),dispose:texture=>texture.dispose()});
+    const texture = await game.browser.engine.assets.acquire(createAssetRef(type,'own'));
+    const add = (blend,options={}) => {
+      const bitmap = new Bitmap(texture);
+      bitmap.sharedMaterial = createSharedMaterial2D({blend,...options});
+      game.browser.stage.addChild(bitmap);
+    };
+    add('add-preserve');add('erase');add('normal',{filter:'linear-srgb'});add('normal',{filter:'linear',mipmapFilter:'linear'});
+    game.browser.stage.addChild(new Mesh2D(texture,createTexturedGeometry2D({positions:Float32Array.of(0,0,8,0,0,8),
+      uvs:Float32Array.of(0,0,1,0,0,1),lightColors:new Float32Array(12).fill(1),indices:Uint16Array.of(0,1,2)})));
+  });
+  const frame = view.frame(), drawn = frame.commands.filter(({kind})=>kind!=='barrier').map(({materialIndex})=>frame.materials[materialIndex]);
+  assert.deepEqual(drawn.map(({blend,light})=>[blend,...light]),
+    [['add-accumulate',1,1,1,1],['normal',0,0,0,1],['normal',1,1,1,1],['normal',1,1,1,1],['normal',1,1,1,1]]);
+  assert.ok(drawn.every(({filter,mipmapFilter='none'})=>['linear','nearest'].includes(filter)&&mipmapFilter==='none'));
+  assert.deepEqual(view.session.adaptations,[]);
+  assert.ok(view.session.currentPages().some(({source})=>source.width===2));
+});
+
+test('what is erased from the stage shows the background of the game',async()=>{
+  await using view = await open(async({game,ui,egret:{Shape}})=>{
+    await ui.load(['assets/a.png']);
+    ui.picture({in:ui.screen(),picture:'assets/a.png',blend:'erase',alpha:.5});
+    const shape = new Shape();
+    shape.graphics.beginFill(0xffffff).drawRect(0,0,20,20).endFill();
+    shape.blendMode = 'erase';
+    game.browser.stage.addChild(shape);
+  },undefined,{background:0x0a80ff});
+  const light = [10,128,255].map(code=>code/255<=.04045 ? code/255/12.92 : ((code/255+.055)/1.055)**2.4);
+  const frame = view.frame(), drawn = frame.commands.filter(({kind})=>kind!=='barrier').map(({materialIndex})=>frame.materials[materialIndex]);
+  assert.equal(drawn.length,2);
+  // Both tints alike give all of a picture that colour, whatever its own is, and leave it the alpha it has.
+  for (const {blend,light:bright,dark} of drawn) {
+    assert.equal(blend,'normal');
+    for (const [i,value] of light.entries()) assert.ok(Math.abs(bright[i]-value)<1e-9&&Math.abs(dark[i]-value)<1e-9,String([bright,dark]));
+    assert.equal(bright[3],1);
+  }
+  assert.deepEqual(view.session.adaptations,[]);
+});
+
+test('what a picture erases from the group of an effect is left out and told once',async()=>{
+  const told = [];
+  await using view = await open(async({ui})=>{
+    await ui.load(['assets/a.png']);
+    const box = ui.box({in:ui.screen(),x:0,y:0,width:40,height:40});
+    ui.picture({in:box,picture:'assets/a.png'});
+    ui.picture({in:box,x:2,picture:'assets/a.png',blend:'erase'});
+    box.renderEffect = {blurRadius:2};
+    ui.picture({in:ui.screen(),x:60,y:0,picture:'assets/a.png',blend:'erase'});
+  },undefined,{onWarning:({code,message})=>told.push([code,message])});
+  const count = () => view.frame().commands.filter(({kind})=>kind!=='barrier').length;
+  assert.deepEqual([count(),count()],[2,2]);
+  assert.deepEqual(view.session.adaptations,['2d-erase-not-drawn']);
+  assert.deepEqual(told,[['2d-erase-not-drawn','What erases a part of a node with an effect, or of what lies over a world, is not drawn by a native player.']]);
+});
+
+test('a frame with more effects than a player draws keeps the masks, and the bounds of one that it leaves out',async()=>{
+  const told = [];
+  await using view = await open(async({ui,egret:{Shape}})=>{
+    await ui.load(['assets/a.png']);
+    const page = ui.box({in:ui.screen(),x:10,y:20,width:200,height:100,clip:true});
+    page.renderEffect = {colorMatrix:[.3,.6,.1,0,0,.3,.6,.1,0,0,.3,.6,.1,0,0,0,0,0,1,0]};
+    for (let i=0;i<9;i++) {
+      const face = ui.box({in:page,x:i*20,y:0,width:16,height:16}), round = new Shape();
+      ui.picture({in:face,width:16,height:16,picture:'assets/a.png'});
+      round.graphics.beginFill(0xffffff).drawCircle(8,8,6).endFill();
+      face.addChild(round);
+      face.mask = round;
+    }
+  },undefined,{onWarning:warning=>told.push(warning)});
+  const place = clips => clips.map(({matrix,rect})=>[matrix.tx+rect.x,matrix.ty+rect.y,rect.width,rect.height].map(Math.round));
+  const {commands} = view.frame(), groups = commands.filter(({reason})=>reason==='effect-enter');
+  // Nine masks and the matrix of the page around them are ten. The matrix goes, and the last mask.
+  assert.equal(groups.length,8);
+  assert.ok(groups.every(({effect})=>effect.maskRect!==undefined&&effect.colorMatrix===undefined));
+  // What the page cut off is still cut off, in the groups that are left and beside them.
+  for (const {effect} of groups) assert.deepEqual(place(effect.clips),[[10,20,200,100]]);
+  const faces = commands.filter(({kind})=>kind==='image');
+  assert.equal(faces.length,9);
+  assert.deepEqual(faces.slice(0,8).flatMap(({clips})=>place(clips)),[]);
+  const [,bounds] = place(faces[8].clips);
+  assert.deepEqual(place(faces[8].clips)[0],[10,20,200,100]);
+  assert.ok(bounds[0]<=172&&bounds[0]+bounds[2]>=184&&bounds[2]<=16,String(bounds));
+  assert.deepEqual(view.session.adaptations,['2d-effect-limit']);
+  view.frame();
+  assert.deepEqual(told.map(({code,usage})=>[code,usage.refusedFrames]),[['2d-effect-limit',0]]);
+  assert.match(told[0].message,/more than 8 nodes with effects/);
+});
+
+test('a page of the player is given back by a picture that is not drawn any more, when another needs it',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
+  const pages = new Set(), list = () => {table = [...pages].map(source=>({source,width:source.width,height:source.height}));};
+  let table = [];
+  const frame = {width:1,height:1}, frames = wingFrames({scope,views:{frame}},{report(){},currentPages:()=>table,publish(source){
+    if (pages.size===3) return undefined;
+    pages.add(source);list();
+    return {release(){pages.delete(source);list();}};
+  }});
+  const [a,b,c,d] = Array.from({length:4},()=>chart(1,1)), told = [];
+  frames.onWarning = ({code,message,usage,cause}) => told.push([code,message,usage.refusedFrames,cause.cause.message]);
+  let tick = 0;
+  const showing = (...sources) => ({...frame,materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))});
+  const draw = (...sources) => frames.draw(++tick,()=>showing(...sources));
+  frames.begin(showing());
+  assert.deepEqual(draw(a,b,c,d),showing());
+  told.pop();
+  draw(a,b,c);
+  draw(a,c);
+  draw(a,c,d);
+  assert.deepEqual([a,b,c,d].map(source=>pages.has(source)),[true,false,true,true]);
+  // The last frame stays, and the game goes on behind it.
+  assert.deepEqual(draw(a,b,c,d).pages.map(({source})=>source),[a,c,d]);
+  assert.equal(frames.usage().refusedFrames,2);
+  assert.match(told.shift().join(),/^FRAME_IMAGE_BUDGET,A frame held more images than a frame may, .* until one fits\.,2,This frame shows more pictures than a native player holds/);
+  assert.equal(told.length,0);
+  scope.dispose();
+  assert.equal(pages.size,0);
+  await engine.dispose();
+});
+
+test('what the loaders give takes the place of pictures that are not drawn any more, also while the stage rests',async()=>{
+  const engine = await createEngine({host:{surface:{},close:async()=>{},setTimeout(){return()=>{};}}}), scope = engine.createScope();
+  // Pages are told by their size alone here: 4 MiB each.
+  const page = () => ({width:1024,height:1024}), own = Array.from({length:3},page), pages = new Set(), list = () => {
+    table = [...pages].map(source=>({source,...source}));
+  };
+  let table = [];
+  const frame = {width:1,height:1}, frames = wingFrames({scope,views:{frame}},{report(){},currentPages:()=>table,publish(source){
+    pages.add(source);list();
+    return {release(){pages.delete(source);list();}};
+  }});
+  let tick = 0;
+  const showing = (...sources) => ({...frame,materials:[],commands:[],geometries:[],regions:[],pages:sources.map(source=>({source}))});
+  frames.begin(showing());
+  frames.draw(++tick,()=>showing(...own));
+  const still = showing(own[0]);
+  frames.draw(++tick,()=>still);
+  assert.equal(pages.size,3);
+  // Fourteen more are 68 MiB with these three, and the player holds 64.
+  for (let i=0;i<14;i++) pages.add(page());
+  list();
+  frames.draw(++tick,()=>still);
+  assert.equal(pages.size,16);
+  assert.equal(own.filter(source=>pages.has(source)).length,2);
+  assert.ok(pages.has(own[0]));
+  assert.equal(frames.usage().refusedFrames,0);
+  // Then there is no room for the one that is shown either. The game goes on, and shows it once there is some again.
+  const [one,two] = [page(),page()];
+  pages.add(one).add(two);
+  list();
+  assert.equal(frames.draw(++tick,()=>still).pages.length,0);
+  assert.equal(pages.size,16);
+  assert.equal(frames.usage().refusedFrames,1);
+  frames.draw(++tick,()=>still);
+  assert.equal(frames.usage().refusedFrames,2);
+  pages.delete(two);
+  list();
+  assert.deepEqual(frames.draw(++tick,()=>still).pages,[{source:own[0]}]);
+  assert.equal(frames.usage().refusedFrames,2);
+  scope.dispose();
+  await engine.dispose();
+});
+
+/** The corners of all triangles in the order in which they are drawn, each with its place and its colour. */
+function corners(frame) {
+  const list = [];
+  for (const {kind,geometryIndex,materialIndex,matrix} of frame.commands) if (kind==='mesh') {
+    const {positions:p,lightColors,indices} = frame.geometries[geometryIndex], {light} = frame.materials[materialIndex];
+    for (const i of indices) list.push([p[2*i]+matrix.tx,p[2*i+1]+matrix.ty,...light.map((value,j)=>Math.fround(value*lightColors[4*i+j]))]);
+  }
+  return list;
+}
+
+test('a frame that is too large for the packet with a colour at every corner has it once for each run of triangles',async()=>{
+  // Three discs of one colour each and a box that goes from one colour to another, all in one mesh.
+  const colors = [[1,0,0,1],[0,.5,0,1],[0,0,1,.25]], positions = [], lights = [], indices = [];
+  colors.forEach((color,n)=>{
+    const first = positions.length / 2;
+    for (let i=0;i<24;i++) {
+      positions.push(n*4+2+2*Math.cos(i*Math.PI/12),2+2*Math.sin(i*Math.PI/12));
+      lights.push(...color);
+      if (i>1) indices.push(first,first+i-1,first+i);
+    }
+  });
+  indices.push(72,73,74,72,74,75);
+  for (const [x,y] of [[0,0],[1,0],[1,1],[0,1]]) { positions.push(x,y); lights.push(1,x,y,1); }
+  const count = 130;
+  let shows;
+  const build = isAll => async({game,egret:{Mesh2D,createTexturedGeometry2D}}) => {
+    const picture = await game.browser.loadTexture('assets/a.png');
+    const mesh = createTexturedGeometry2D({positions:Float32Array.from(positions),uvs:new Float32Array(positions.length),
+      lightColors:Float32Array.from(lights),indices:Uint16Array.from(indices)});
+    for (let i=0;i<(isAll ? count : 1);i++) {
+      const node = new Mesh2D(picture,mesh);
+      node.x = i % 8;
+      game.browser.stage.addChild(node);
+    }
+    shows = game;
+  };
+  await using one = await open(build(false));
+  const whole = one.frame();
+  assert.equal(whole.commands.length,1);
+  await using all = await open(build(true));
+  const frame = all.frame();
+  assert.equal(shows.browser.getFrameUsage().refusedFrames,0);
+  // Each is its three discs and the box now. A disc has its colour in its material, and the meshes are shared.
+  assert.equal(frame.commands.length,4*count);
+  assert.deepEqual(frame.commands.slice(0,4).map(({materialIndex})=>frame.materials[materialIndex].light),[...colors,[1,1,1,1]]);
+  assert.equal(new Set(frame.commands.map(({geometryIndex})=>geometryIndex)).size,4);
+  const drawn = corners(whole), seen = corners(frame);
+  assert.equal(seen.length,count*drawn.length);
+  for (let i=0;i<count;i++)
+    assert.deepEqual(seen.slice(i*drawn.length,(i+1)*drawn.length),drawn.map(([x,...rest])=>[x+i%8,...rest]));
+});
+
+test('a frame that holds more than the packet takes is left out as in a page, and the game goes on',async()=>{
+  const warnings = [], logged = [];
+  mock.method(console,'warn',text=>logged.push(text));
+  let many, moved, game;
+  await using view = await open(async({game:made,egret,ui})=>{
+    game = made;
+    await ui.load(['assets/a.png']);
+    moved = ui.picture({in:ui.screen(),x:1,picture:'assets/a.png'});
+    const {Mesh2D,DisplayObjectContainer,createTexturedGeometry2D} = egret;
+    const picture = await game.browser.loadTexture('assets/a.png');
+    // Four thousand drawn strips of eight corners are twice the bytes of a packet.
+    const strip = createTexturedGeometry2D({positions:Float32Array.of(0,0,1,0,2,0,3,0,0,1,1,1,2,1,3,1),
+      uvs:Float32Array.of(0,0,.3,0,.6,0,1,0,0,1,.3,1,.6,1,1,1),lightColors:new Float32Array(32).fill(1),
+      indices:Uint16Array.of(0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6)});
+    many = new DisplayObjectContainer();
+    many.visible = false;
+    for (let i=0;i<4000;i++) many.addChild(new Mesh2D(picture,strip));
+    game.browser.stage.addChild(many);
+  },[4,4],{onWarning:warning=>warnings.push(warning)});
+  const place = frame => frame.commands.filter(({kind})=>kind==='mesh'||kind==='image').map(({matrix})=>matrix.tx);
+  assert.deepEqual(place(view.frame()),[1]);
+  many.visible = true;moved.x = 2;
+  assert.deepEqual([place(view.frame()),place(view.frame())],[[1],[1]]);
+  assert.equal(warnings.length,1);
+  assert.equal(warnings[0].code,'FRAME_BUDGET_EXCEEDED');
+  assert.match(warnings[0].cause.cause.message,/^A native player takes 4096 draws of a frame, and 360472 bytes of them\. This one has 4001, and 1008/);
+  assert.equal(game.browser.getFrameUsage().refusedFrames,2);
+  many.visible = false;
+  assert.deepEqual(place(view.frame()),[2]);
+  many.visible = true;
+  view.frame();
+  assert.equal(warnings.length,2);
+  // The player's log tells it once.
+  mock.restoreAll();
+  assert.equal(logged.length,1);
+  assert.match(logged[0],/^A frame held more shapes .+ until one fits\. A native player takes 4096 draws .+ This one has 4001, and 1008/);
+});

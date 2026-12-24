@@ -225,7 +225,7 @@ final class PlayerRaster {
         String family = run.optString("fontFamily", "sans-serif");
         if (family.isEmpty() || family.length() > 256) throw new IllegalArgumentException("Invalid font family");
         boolean italic = run.optBoolean("italic", false);
-        Typeface face = family.equals("sans-serif") ? Typeface.DEFAULT : Typeface.create(family, Typeface.NORMAL);
+        Typeface face = PlayerFonts.of(family);
         Typeface type = Build.VERSION.SDK_INT >= 28
             ? Typeface.create(face, weight, italic)
             : Typeface.create(face, (weight >= 600 ? Typeface.BOLD : Typeface.NORMAL) | (italic ? Typeface.ITALIC : 0));

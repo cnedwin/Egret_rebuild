@@ -6,10 +6,13 @@ import android.app.AlertDialog;
 import android.graphics.PointF;
 import android.opengl.GLSurfaceView;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
+import android.text.method.PasswordTransformationMethod;
 import android.util.SparseArray;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -23,6 +26,8 @@ final class PlayerInput {
     private final java.util.LinkedHashMap<Integer,String> pressedKeys=new java.util.LinkedHashMap<>();
     private AlertDialog editor;
     int events, edits;
+    /** {@code MotionEvent.FLAG_CANCELED} of Android 13. An older one never sets it. */
+    private static final int FLAG_CANCELED = 0x20;
 
     PlayerInput(EgretPlayerView owner, Activity activity, GLSurfaceView surface, ProjectAssets project) {
         this.owner = owner;
@@ -39,6 +44,8 @@ final class PlayerInput {
             int at = event.getActionIndex();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    // The first finger of a new gesture: none of an earlier one is left, whatever became of its end.
+                    cancelPointers();
                 case MotionEvent.ACTION_POINTER_DOWN:
                     point("down", event.getPointerId(at), event.getX(at) * sx, event.getY(at) * sy);
                     return true;
@@ -48,7 +55,9 @@ final class PlayerInput {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP:
-                    point("up", event.getPointerId(at), event.getX(at) * sx, event.getY(at) * sy);
+                    // Android 13 takes one finger back this way, such as a palm, while the others go on.
+                    point((event.getFlags() & FLAG_CANCELED) != 0 ? "cancel" : "up", event.getPointerId(at),
+                        event.getX(at) * sx, event.getY(at) * sy);
                     pointers.remove(event.getPointerId(at));
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -169,12 +178,23 @@ final class PlayerInput {
         edits++;
     }
 
+    /** Dots stand for what is typed. The field cannot be copied, no keyboard learns from it and no service offers to keep it. */
+    private static void hide(EditText field, boolean digits) {
+        field.setRawInputType(digits ? InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        field.setImeOptions(field.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+    }
+
     /** A dialog is a single input session. Dismissal and submission settle the same reply once. */
     Runnable openEditor(String json, ProjectHostServices.Reply reply) {
         try {
             JSONObject options = new JSONObject(json);
             String initial = options.optString("text", "");
             boolean multiline = options.optBoolean("multiline", false);
+            boolean password = options.optBoolean("password", false);
+            if (password && multiline) { reply.reject("Invalid editor request"); return null; }
             if (!owner.isPlaying() || activity.isFinishing() || activity.isDestroyed()) {
                 reply.reject("Editor requires a foreground game");
                 return null;
@@ -187,7 +207,9 @@ final class PlayerInput {
             int session = options.optInt("editorId", 0);
             boolean digitsOnly = options.optBoolean("digitsOnly", false);
             if (digitsOnly) field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789"));
-            if ("tel".equals(options.optString("inputMode"))) field.setRawInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            boolean telephone = "tel".equals(options.optString("inputMode"));
+            if (password) hide(field, digitsOnly || telephone);
+            else if (telephone) field.setRawInputType(InputType.TYPE_CLASS_PHONE);
             int maxLength = options.optInt("maxLength", 8192);
             if (maxLength < 1 || maxLength > 8192) { reply.reject("Invalid editor length"); return null; }
             field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(maxLength)});

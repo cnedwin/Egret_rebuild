@@ -461,8 +461,8 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getResByUrl(url)`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
 | A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
-| `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. In a mini game that Wing exports, `fetch` only reads, and `wx.request` sends |
-| `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The mini game has none: `wx.connectSocket` |
+| `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. From Wing 1.8.0 the same in a mini game, whose domains you register on the console of the platform, and in a native package, which needs `"servers": ["https://…", "wss://…"]` in `release.json` |
+| `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The same in a mini game and in a native package, by the rules of `fetch` |
 | `ByteArray` | `const view = new DataView(buffer)`, `view.getInt32(0)`, with the high byte first as before. `readUTF()`: `getUint16(at)` says how many bytes follow, for `new TextDecoder().decode(bytes)` |
 | `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. The mini game has none: turn the XML into JSON beforehand |
 | `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, `'wx' in window` |

@@ -3512,6 +3512,11 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      if (pathname.startsWith('/api/')) {
+        sendJson(res, 404, { error: `没有 ${req.method} ${pathname} 这个接口。` });
+        return;
+      }
+
       // 4. Static Workbench & Public Runtime Assets
       const publicCandidate = path.join(publicDir, pathname.replace(/^\/+/, ''));
       if (

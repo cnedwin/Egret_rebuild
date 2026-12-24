@@ -11,6 +11,13 @@
 
 #include "AudioBindings.h"
 
+/** What the page measured of the surface, in pixels. The insets are left, top, right and bottom. */
+struct SurfaceMeasure {
+    uint32_t revision, width, height;
+    double density;
+    double insets[4];
+};
+
 struct HarmonyAssetRead {
     uint32_t id;
     std::string resource;
@@ -22,7 +29,8 @@ public:
     JsScene(const JsScene&) = delete;
     JsScene& operator=(const JsScene&) = delete;
     ~JsScene();
-    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources);
+    void Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow);
+    void Viewport(const SurfaceMeasure& measured);
     void Advance(double elapsedMs);
     bool Ready(uint32_t& width, uint32_t& height);
     using ApplyPage = std::function<int32_t(uint32_t, uint32_t, uint32_t, const uint8_t*, size_t, bool, bool, bool)>;
@@ -35,6 +43,7 @@ public:
     std::string NetworkRequests();
     void NetworkResult(uint32_t id, bool ok, const std::string& text);
     std::string AudioRequests();
+    void AudioPlace(uint32_t id, double seconds, bool playing);
     void AudioEnded(uint32_t id);
     bool HasLayerCommands();
     // Process actual binary layer operations after their immutable page changes.
@@ -73,5 +82,6 @@ private:
     std::string Text(JSVM_Value value, size_t limit = 4096);
     uint32_t Unsigned(JSVM_Value value);
     void Require(JSVM_Status status, const char* operation);
+    std::string Reason() noexcept;
     void Dispose() noexcept;
 };

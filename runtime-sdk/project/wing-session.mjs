@@ -2,45 +2,75 @@
 import * as core from '@egret/engine';
 import * as kit from '@egret/engine/kit';
 import * as scene from '@egret/engine/world3d';
-import * as camera from '@egret/engine/camera';
-import * as physics from '@egret/engine/physics2d';
-import * as particles from '@egret/engine/particles';
-import * as tilemap from '@egret/engine/tilemap';
+import * as animation from '@egret/engine/animation';
+import * as audio from '@egret/engine/audio';
 import * as bitmapfont from '@egret/engine/bitmapfont';
+import * as camera from '@egret/engine/camera';
+import * as contacts from '@egret/engine/input';
+import * as gamepad from '@egret/engine/input/gamepad';
+import * as hover from '@egret/engine/input/hover';
+import * as layout from '@egret/engine/layout';
+import * as paragraph from '@egret/engine/paragraph';
+import * as particles from '@egret/engine/particles';
+import * as physics from '@egret/engine/physics2d';
+import * as resources from '@egret/engine/resources';
+import * as text from '@egret/engine/text';
+import * as tilemap from '@egret/engine/tilemap';
+import * as ui from '@egret/engine/ui';
+import * as editing from '@egret/engine/ui/editing';
 import * as semantics from '@egret/engine/ui/semantics';
+import * as view from '@egret/engine/ui/view';
+import * as viewSession from '@egret/engine/ui/view-session';
+import * as video from '@egret/engine/video';
 import {openSharedGame} from '@egret/native-game';
 import {planScreen} from '@egret/native-world3d';
-import {
-  createPlaySession, createPlay3DSession, createGestures, synthesizeSfx, wrapPlayWords
-} from '@egret/native-play3d-session';
+import * as sessions from '@egret/native-play3d-session';
 import {wingAssets,wingHost} from './wing-assets.mjs';
+import {wingBlend} from './wing-blend.mjs';
+import {wingFrames} from './wing-frame.mjs';
 import {wingGlyphFont} from './wing-glyphs.mjs';
+import {surfaceHoverInput} from './wing-hover.mjs';
+import {absentNames} from './wing-names.mjs';
+import {pageFrames,wingBrowser,wingPage} from './wing-page.mjs';
 import {wingCapabilities} from './wing-profile.mjs';
+import {wingMeasureText,wingSkinUi} from './wing-skin.mjs';
+import {wingTextInputs} from './wing-text-input.mjs';
 import {wingWorld} from './wing-world.mjs';
 import {wingVectors} from './wing-vector.mjs';
 
+// The sessions and the loop are the player's own. Every other name of theirs is one that a game may import.
+const {createPlaySession,createPlay3DSession,createBrowserFrameLoop,...helpers} = sessions;
+
+// The ways of `fit` in which a stage fills its window, and the most units that a player's stage has along a side.
+const FILLS = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'], LONGEST = 4096;
+
 // A single logical surface. Client coordinates have already been projected into
-// the design by the native player, including the platform's safe-area fit.
+// the stage by the native player, including the platform's safe-area fit.
 // A host's pointer is a finger unless it says the player has a mouse.
 function inputSurface(width, height, ports, pointer = 'touch') {
   const listeners = new Map(), contacts = new Map();
-  let primary;
+  let primary, resting;
   function removeEventListener(type, callback) {
     const held = listeners.get(type)?.get(callback);
     if (!held) return;
     listeners.get(type).delete(callback);
     held.signal?.removeEventListener('abort', held.cancel);
   }
+  // The window hears of what happens to the canvas after it, and those of its listeners that ask for `capture` before.
+  // `stopped` is 'here' for an event that goes no further than those who hear it, and 'now' for one that goes nowhere.
   function emit(type, sample) {
-    const event = {type, target:surface, currentTarget:surface, defaultPrevented:false,
-      preventDefault(){this.defaultPrevented = true;}, ...sample};
-    for (const [callback, record] of [...(listeners.get(type) ?? [])]) {
+    const event = {type, target:surface, currentTarget:surface, defaultPrevented:false, stopped:undefined,
+      preventDefault(){this.defaultPrevented = true;}, stopPropagation(){this.stopped ??= 'here';},
+      stopImmediatePropagation(){this.stopped = 'now';}, ...sample};
+    ports.events?.capture?.(event);
+    for (const [callback, record] of event.stopped ? [] : [...(listeners.get(type) ?? [])]) {
+      if (event.stopped === 'now') break;
       if (listeners.get(type)?.get(callback) !== record) continue;
       if (record.once) removeEventListener(type, callback);
       if (typeof callback === 'function') callback.call(surface, event);
       else callback.handleEvent(event);
     }
-    ports.events?.emit(type,event);
+    if (!event.stopped) ports.events?.emit(type,event);
     return event;
   }
   const surface = {
@@ -56,7 +86,9 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     },
     removeEventListener
   };
-  function input({type,id,x,y,pointerType=pointer,buttons,timestamp}) {
+  const modifiers = ({shiftKey = false, ctrlKey = false, altKey = false, metaKey = false}) => ({shiftKey, ctrlKey, altKey, metaKey});
+  function input(sample) {
+    const {type, id, x, y, pointerType = pointer, button = type === 'move' ? -1 : 0, buttons, timestamp} = sample;
     if (!Number.isSafeInteger(id) || id < 1 || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const prior = contacts.get(id);
     if (type === 'down') {
@@ -67,10 +99,27 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     if (end) contacts.delete(id);
     else contacts.set(id,{x,y,pointerType});
     emit('pointer' + type, {
-      pointerId:id, pointerType, isPrimary:id === primary, clientX:x, clientY:y, button:0,
-      buttons:buttons ?? (end ? 0 : 1), movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y),
+      pointerId:id, pointerType, isPrimary:id === primary, clientX:x, clientY:y, button,
+      buttons:buttons ?? (end ? 0 : 1), movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y), ...modifiers(sample),
       timeStamp:timestamp ?? performance.now()
     });
+    resting &&= {x,y};
+  }
+  // The mouse while it presses nothing on the surface: a page tells where it is, that it came and that it left.
+  function hover(sample) {
+    const {type, id, x, y, buttons = 0, timestamp} = sample, prior = resting;
+    if (contacts.has(id) || !Number.isFinite(x) || !Number.isFinite(y) || (type === 'leave' && !prior)) return;
+    const event = {pointerId:id, pointerType:'mouse', isPrimary:true, clientX:x, clientY:y, button:-1, buttons,
+      movementX:x - (prior?.x ?? x), movementY:y - (prior?.y ?? y), ...modifiers(sample), timeStamp:timestamp ?? performance.now()};
+    resting = type === 'leave' ? undefined : {x,y};
+    if (!prior) for (const kind of ['pointerover','pointerenter']) emit(kind, event);
+    for (const kind of resting ? ['pointermove'] : ['pointerout','pointerleave']) emit(kind, event);
+  }
+  // Its wheel, in the pixels of a page. True when a listener prevented what a page would do by itself.
+  function wheel(sample) {
+    const {x, y, deltaX, deltaY, timestamp} = sample;
+    return emit('wheel', {clientX:x, clientY:y, deltaX, deltaY, deltaZ:0, deltaMode:0, button:0, buttons:0, ...modifiers(sample),
+      timeStamp:timestamp ?? performance.now()}).defaultPrevented;
   }
   // A key as the DOM gives it, to the listeners of the surface: Play's
   // keyboard and the game's own. True when a listener prevented its default.
@@ -84,12 +133,21 @@ function inputSurface(width, height, ports, pointer = 'touch') {
     }).defaultPrevented;
   }
   return {
-    surface, input, key,
+    surface, input, hover, wheel, key,
+    /** Where the mouse is, while it is over the surface. */
+    get resting(){return resting;},
+    /** Its size in units of the stage, and in pixels: a game reads from the two how fine its edges can be, as in a page. */
+    resizeSurface(next, pixels) {
+      ({width,height} = next);
+      Object.assign(surface,{width:pixels.width,height:pixels.height,clientWidth:width,clientHeight:height});
+    },
     pause() {
       for (const [id, point] of [...contacts]) input({type:'cancel',id,...point});
+      resting = undefined;
       emit('blur');
     },
     resume() { emit('focus'); },
+    resized() { emit('resize'); },
     dispose() {
       contacts.clear();
       for (const map of listeners.values()) for (const {cancel} of map.values()) cancel();
@@ -100,62 +158,160 @@ function inputSurface(width, height, ports, pointer = 'touch') {
 
 // The player's capture owns the only engine tick. Never schedule browser frames
 // or present from here. Native presentation and geometry recovery follow capture.
-function framePump(services, ports) {
-  let state = 'idle', step, elapsed = 0, prior;
+// The loop is the engine's own, given the frames of the player, so that a game steps
+// as often and tells of its frames as in a page.
+function framePump(ports) {
+  let loop, callback, failure, hasDrawn = false, isDrawing = false;
   return {
-    createLoop(hooks) {
-      step = hooks;
-      return {
-        get state(){return state;},
-        start(){if (state !== 'closed') state = 'running';},
-        stop(){if (state !== 'closed') state = 'idle';},
-        dispose(){state = 'closed'; step = undefined;}
-      };
+    get isDrawing(){return isDrawing;},
+    createLoop({engine, onError, ...hooks}) {
+      let passed = 0;
+      return loop = createBrowserFrameLoop({...hooks,
+        engine:{
+          clock:engine.clock,
+          advanceTime(seconds) {
+            ports.events?.emit('tick',{dt:seconds - passed});
+            passed = seconds;
+            engine.advanceTime(seconds);
+          },
+          renderSharedFrame(frame) {
+            isDrawing = hasDrawn = true;
+            try { return engine.renderSharedFrame(frame); }
+            finally { isDrawing = false; }
+          }
+        },
+        onError(error) {
+          failure = {error};
+          onError?.(error);
+        },
+        requestFrame(next) { callback = next; return 1; },
+        cancelFrame() { callback = undefined; }
+      });
     },
-    reset(){prior = undefined;},
+    /** The time until the next frame is no time of the game. */
+    reset() {
+      if (loop?.state !== 'running') return;
+      loop.stop();
+      loop.start();
+    },
+    /** Takes a frame of the display. False where the game draws nothing new in it, as one before the next is due. */
     update(now) {
-      if (state !== 'running') return;
-      const dt = prior === undefined ? 0 : Math.min(services.engine.clock.maxDeltaSeconds, .1, Math.max(0, now - prior) / 1000);
-      prior = now;
-      elapsed += dt;
-      const hooks = step;
-      try {
-        ports.events?.emit('tick',{dt});
-        hooks.engine.advanceTime(elapsed);
-        hooks.update();
-        if (state !== 'running') return;
-        hooks.beforeRender?.();
-        hooks.afterFrame?.();
-      } catch (error) {
-        if (state !== 'closed') state = 'failed';
-        hooks.onError?.(error);
-        throw error;
-      }
+      const next = callback;
+      if (next === undefined) return true;
+      callback = failure = undefined;
+      hasDrawn = false;
+      next(now);
+      if (failure) throw failure.error;
+      return hasDrawn;
     }
   };
 }
 
-async function run(host, services, {width,height,mode,assets,start}, world) {
+/** The most pixels that a page gives a canvas which is as sharp as its screen. */
+const MOST_PIXELS = 5.5e6;
+
+/** How many dots a player shows of a unit of the stage at most: two, unless it says otherwise. */
+const densityOf = ({textDensity:given}) => typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
+
+async function run(host, services, {width,height,mode,background = 0,language,start}, world, frames, {readText,...media}) {
   const spatial = mode === '3d';
   const hostPorts = {host};
   // A desktop host has a keyboard and a mouse: keys reach Play, a click is a
   // mouse's, and hints start in the keyboard's words.
   const desk = host.keyboardAndMouse === true;
-  const {surface,input,key,pause,resume,dispose} = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
+  const inputs = inputSurface(width,height,hostPorts,desk ? 'mouse' : 'touch');
+  const {surface,input,hover:hovered,wheel,key,pause,resume,resizeSurface,resized,dispose} = inputs;
   hostPorts.canvas = surface;
-  const media = wingAssets(services, assets, spatial);
-  const pump = framePump(services,hostPorts);
+  const pump = framePump(hostPorts), page = pageFrames(report);
   const design = {width,height};
-  let active, attachedSun, setupFailure, requested = false, closed = false;
+  let active, attachedSun, setupFailure, drawn, fitStage, hoverInput, requested = false, closed = false;
+  // Native atlas labels rasterize at the host's text density. Measure with
+  // the same provider synchronously so setup can place text before texture
+  // upload.
+  const density = densityOf(host);
+  // An error that stops nothing is told where a page tells its own.
+  function report(error, level = 'error') {
+    if (globalThis.console) globalThis.console[level](error);
+    else services.state({wingLog:{level,message:String(error).slice(0,1024)}});
+  }
+  const {pointer,createAtlasLabel} = services.views;
+  /** The mouse over the display objects of the game, made for the first that asks for it. */
+  const hoverOver = desk ? () => hoverInput ??= surfaceHoverInput({engine:services.engine,scope:services.views.scope,width,height},surface,report)
+    : () => undefined;
+  // The canvases that the game paints on measure words as its labels do.
+  const measureText = hostPorts.measureText = wingMeasureText(services.raster,density,language);
+  const textInputs = wingTextInputs({stage:services.engine.stage,scope:services.views.scope,pointer,createAtlasLabel,measureText,
+    graphemes:services.raster.graphemes,keys:desk,typing:desk ? host.typing : undefined,report,
+    hidesPassword:host.sharedGameCapabilities?.includes('host.textEditorPassword') === true,
+    editText:host.sharedGameCapabilities?.includes('host.textEditor') ? services.editText : undefined});
+
+  let shape = '';
+  /** The shape of the mouse, as the game asks for it by the style of its canvas or of its page. */
+  function showCursor() {
+    const {resting} = inputs, {canvas, document} = hostPorts;
+    if (resting === undefined) return;
+    const asked = [canvas,document?.body,document?.documentElement].map(node => node?.style?.cursor).find(value => value && value !== 'inherit');
+    // A picture has the name of a usual shape after it, and none is drawn here.
+    const next = textInputs.contains(resting.x,resting.y) ? 'text' : String(asked ?? 'auto').split(',').at(-1).trim();
+    if (next !== shape) host.setCursor(shape = next);
+  }
+
+  /** Where the stage goes: over the whole surface of a player that tells its size, as in a page, and else as it was designed. */
+  function planStage({fit, portrait, insets, orientation = 'any', background:color = background}) {
+    // As in a page, a stage reaches under a notch and a home bar where the viewport of its page has `viewport-fit=cover`.
+    // One made for an orientation has bars in a window of the other, as in a page beside a mouse.
+    host.viewport?.cover?.({whole:hostPorts.covers?.() ?? true, color,
+      shape:orientation === 'any' ? undefined : orientation === 'portrait' && portrait || design});
+    const box = host.viewport?.current;
+    if (box === undefined) return planScreen({box:design, design, insets});
+    // A package in which one of these ways is written has the whole surface, without bars. A game that asks for bars all
+    // the same has more of its stage at the edges instead.
+    return planScreen({box, design, portrait, fit:FILLS.includes(fit) ? fit : 'expand', insets:insets ?? box.insets,
+      uiScale:{min:Math.max(box.width, box.height) / LONGEST}});
+  }
 
   async function startFlat(options) {
+    let screen;
+    const {pixelRatio:asked,wholeScale} = options;
+    // `'screen'` counts the pixels that a page shows of a unit. Here it is the density of the player, as if nothing were asked.
+    const pixelRatio = wholeScale ? asked ?? 1 : asked === undefined || asked === 'screen' ? density : asked;
+    /** As many pixels as a page gives the canvas of a game that asks for these, up to those of a canvas that a page keeps. */
+    function pixelsOf({width,height,scale}) {
+      const box = host.viewport?.current,
+        ratio = spatial ? 1 : typeof asked === 'number' ? asked : wholeScale ? 1 : box === undefined ? 2 :
+          asked === undefined ? Math.min(2,box.pixelRatio) :
+          Math.min(Math.ceil(scale*box.pixelRatio - 1e-6),Math.sqrt(MOST_PIXELS/(width*height)));
+      return {width:Math.ceil(width*ratio),height:Math.ceil(height*ratio)};
+    }
+    fitStage = () => {
+      screen = planStage(options);
+      resizeSurface(screen,pixelsOf(screen));
+      if (host.viewport === undefined) return;
+      world?.resize(screen);
+      services.resizeStage(screen);
+    };
+    fitStage();
+    frames.begin(services.engine.captureSharedFrame({...services.views.frame, ...(spatial ? {clearAlpha:0} :
+      {clearColor:options.background ?? background, outputAlpha:'opaque'})}));
+    const told = new Set();
+    frames.onWarning = warning => {
+      // Nothing on the screen says why it stays as it was, so the log of the player does, once for each reason.
+      const {code,message,cause} = warning;
+      if (!told.has(code)) report([message, (cause?.cause ?? cause)?.message].filter(Boolean).join(' '), 'warn');
+      told.add(code);
+      options.onWarning?.(warning);
+    };
+    if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'));
+    const browser = wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing});
     const game = {
-      ...services.views, ...media,
+      ...services.views, ...media, ...browser,
+      get unitsPerCssPixel(){return browser.unitsPerCssPixel;},
+      get hover(){return hoverOver();},
       createGlyphFont:options=>wingGlyphFont(services,media,options),
       // Play text and its asynchronous atlas display must retire together.
       // The native UI scope closes on host abort, before project teardown.
-      engine:services.engine, scope:services.views.scope, stage:services.engine.stage, frame:design,
-      screen:planScreen({box:design, design, insets:options.insets}),
+      engine:services.engine, scope:services.views.scope, stage:services.engine.stage,
+      get frame(){return services.views.frame;}, get screen(){return screen;},
       toStage(x,y){return {x,y};},
       dispose
     };
@@ -167,12 +323,7 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
       try { await options.setup?.(game); }
       catch (error) { setupFailure = {error}; throw error; }
     }
-    // Native atlas labels rasterize at the host's text density, two unless
-    // the host says otherwise. Measure with the same provider synchronously
-    // so setup can place text before texture upload.
-    const given = host.textDensity;
-    const density = typeof given === 'number' && Number.isFinite(given) && given >= 1 && given <= 4 ? given : 2;
-    return createPlaySession({...options,setup,pixelRatio:options.pixelRatio ?? (options.wholeScale ? 1 : density)},{
+    return createPlaySession({...options,setup,pixelRatio},{
       game, surface, events:surface, storage:services.storage,
       createLoop:pump.createLoop, mixer:hostPorts.audio, ...(desk && {pointer:'fine'}),
       measureTextInk(lines,{family,size,weight,italic}) {
@@ -213,8 +364,11 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
   const play3d = options => launch('3d', options);
   const play3dAttached = options => launch('3d', options, true);
   const egret = {
-    ...core, ...kit, ...camera, ...physics, ...particles, ...tilemap, ...bitmapfont, ...semantics,
-    ...(spatial && scene), play, play3d, play3dAttached, createGestures, synthesizeSfx, wrapPlayWords,
+    ...absentNames(mode), ...core, ...kit, ...animation, ...audio, ...bitmapfont, ...camera, ...contacts, ...editing, ...gamepad,
+    ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...text, ...tilemap, ...ui, ...video,
+    ...view, ...viewSession, ...(spatial && scene), ...helpers, ...wingPage({services,surface,ports:hostPorts,textInputs}),
+    ...(desk && {createBrowserHoverInput:options => surfaceHoverInput(options,surface,report)}),
+    play, play3d, play3dAttached, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),
     loadTexture3D:media.loadTexture3D, loadGltfFromUrl3D:media.loadGltfFromUrl3D,
     browserSaveStorage:() => services.storage
   };
@@ -223,6 +377,8 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     closed = true;
     try { await active?.dispose(); }
     finally {
+      textInputs.dispose();
+      page.dispose();
       world?.dispose();
       dispose();
     }
@@ -231,10 +387,21 @@ async function run(host, services, {width,height,mode,assets,start}, world) {
     await start({play,play3d,play3dAttached,services,egret,hostPorts});
     if (!active) throw Error('Wing entry must await wingPlay or wingPlay3d');
     return {
-      input, ...(desk && {key}), pause(){pump.reset(); pause();}, resume(){pump.reset(); resume();},
+      input, ...(desk && {hover:hovered,wheel,key,typing:textInputs.key}),
+      pause(){pump.reset(); textInputs.pause(); pause();},
+      resume(){pump.reset(); drawn = undefined; resume();},
+      ...(host.viewport !== undefined && {resize() {
+        fitStage();
+        resized();
+      }}),
       update(now) {
         if (setupFailure) throw setupFailure.error;
-        pump.update(now);
+        const hasDrawn = pump.update(now);
+        page.draw(now);
+        textInputs.frame(now-(drawn ?? now));
+        if (host.setCursor) showCursor();
+        drawn = now;
+        if (!hasDrawn && frames.canKeep()) services.keepFrame();
       }, close,
       ...(spatial && {world3D:() => world.world3D(active.sun ?? attachedSun), worldPages:world.worldPages})
     };
@@ -265,18 +432,28 @@ export async function openWingGame(host, project, options = {}) {
     adaptations.add(name);
     options.onAdaptation?.(name);
   }
-  let compact, world;
+  // A page that presents a 2D game itself mixes the codes of all its colours, which a native player does for plain
+  // frames alone. It takes the frames as they are captured.
+  const blendSpace = mode === '2d' && options.present !== undefined && [...options.capabilities ?? []].includes('ui.srgbBlend') ? 'srgb' : 'linear';
+  if (blendSpace === 'srgb') requires.push('ui.srgbBlend');
+  let compact, frames, world;
   const game = await openSharedGame({
-    width, height, clearColor:background, blendSpace:'linear', requires,
+    width, height, clearColor:background, blendSpace, requires,
     create(services) {
+      const {publish,...media} = wingAssets(services,project.assets,mode === '3d');
       compact = wingVectors(services);
+      frames = wingFrames(services,{publish,currentPages:()=>game.currentPages(),report,density:densityOf(host)});
       if (mode === '3d') world = wingWorld(services,width,height,report,hooks,
         host.worldAdaptiveAnisotropy===true,host.worldMaterialCache===true);
-      return run(host,services,project,world);
+      return run(host,services,project,world,frames,media);
     }
   }, host, {
-    ...options, subtreeEffects:true,
+    // What the player can do besides is there for the game too, such as the network of a package that lists its servers.
+    ...options, capabilities:options.capabilities ?? host.sharedGameCapabilities, subtreeEffects:true,
     ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
-  return Object.freeze({...game,get pages(){return game.currentPages();},get adaptations(){return [...adaptations];},capture(tick){return compact(game.capture(tick));}});
+  const currentPages = () => frames.blend.pages(game.currentPages());
+  return Object.freeze({...game,get width(){return game.width;},get height(){return game.height;},
+    get pages(){return currentPages();},currentPages,get adaptations(){return [...adaptations];},
+    capture:tick=>frames.draw(tick,()=>game.capture(tick),frame=>compact(frames.blend(frame)))});
 }

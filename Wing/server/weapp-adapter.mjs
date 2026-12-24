@@ -4,10 +4,24 @@
  * safe areas to the game. The local verifier models host calls, not actual GPU pixels.
  */
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
+import { buildSync } from 'esbuild';
 import { pictureSize } from './art-weight.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
+
+let network;
+/** The network of a mini-game as one text, which leaves its `install` in `wingNetwork`. */
+const networkText = () =>
+  (network ??= buildSync({
+    entryPoints: [fileURLToPath(new URL('./weapp-network.mjs', import.meta.url))],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingNetwork',
+    legalComments: 'none'
+  }).outputFiles[0].text);
 
 export function generateEgret7WeappAdapterJs(platform = 'wechat') {
   if (!['wechat', 'douyin'].includes(platform)) throw new Error('Unsupported mini-game platform');
@@ -94,9 +108,9 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       if (!m.has(key)) m.set(key, []);
       const capture = typeof opts === 'boolean' ? opts : Boolean(opts?.capture);
       const arr = m.get(key);
-      if (!arr.some(item => item.fn === fn && item.capture === capture)) {
-        arr.push({ fn, capture });
-      }
+      if (opts?.signal?.aborted || arr.some(item => item.fn === fn && item.capture === capture)) return;
+      arr.push({ fn, capture, once: Boolean(opts?.once) });
+      opts?.signal?.addEventListener('abort', () => this.removeEventListener(type, fn, capture));
     }
     removeEventListener(type, fn, opts) {
       const m = _getEtMap(this);
@@ -115,6 +129,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       const arr = m?.get(String(evt.type));
       if (arr && arr.length) {
         for (const item of arr.slice()) {
+          if (item.once) this.removeEventListener(evt.type, item.fn, item.capture);
           try { item.fn.call(this, evt); } catch (err) { console.error('[Egret7 Adapter Event Error]', err); }
         }
       }
@@ -687,6 +702,25 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     return binary;
   }
 
+  // Some game VMs omit TextDecoder. Decode complete UTF-8 sequences in bounded
+  // chunks. Spreading an entire level into fromCharCode can exceed the VM stack.
+  function responseText(buffer) {
+    if (typeof TextDecoder === 'function') return new TextDecoder().decode(buffer);
+    const bytes = new Uint8Array(buffer);
+    const chunks = [];
+    let start = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 3 : 0;
+    while (start < bytes.length) {
+      let end = Math.min(start + 4096, bytes.length);
+      while (end > start && end < bytes.length && (bytes[end] & 192) === 128) end--;
+      if (end === start) throw Error('Invalid UTF-8 text');
+      let encoded = '';
+      for (let i = start; i < end; i++) encoded += '%' + (bytes[i] + 256).toString(16).slice(1);
+      chunks.push(decodeURIComponent(encoded));
+      start = end;
+    }
+    return chunks.join('');
+  }
+
   if (typeof globalThis.Blob !== 'function') {
     globalThis.Blob = class Blob {
       constructor(parts = [], opts = {}) {
@@ -700,6 +734,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
         this.size = total;
       }
       async arrayBuffer() { return this._bytes.buffer; }
+      async text() { return responseText(this._bytes.buffer); }
     };
     win.Blob = globalThis.Blob;
   }
@@ -757,46 +792,13 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     win.AudioContext = globalThis.AudioContext;
   }
 
+  ${networkText()}
+  const server = wingNetwork.install({ api: hostApi, host: globalThis, textOf: responseText });
+  for (const name of ['URL', 'URLSearchParams', 'Headers', 'WebSocket']) win[name] ??= globalThis[name];
   if (typeof globalThis.fetch !== 'function') {
-    // Some game VMs omit TextDecoder. Decode complete UTF-8 sequences in bounded
-    // chunks. Spreading an entire level into fromCharCode can exceed the VM stack.
-    function responseText(buffer) {
-      if (typeof TextDecoder === 'function') return new TextDecoder().decode(buffer);
-      const bytes = new Uint8Array(buffer);
-      const chunks = [];
-      let start = bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 3 : 0;
-      while (start < bytes.length) {
-        let end = Math.min(start + 4096, bytes.length);
-        while (end > start && end < bytes.length && (bytes[end] & 192) === 128) end--;
-        if (end === start) throw Error('Invalid UTF-8 text');
-        let encoded = '';
-        for (let i = start; i < end; i++) encoded += '%' + (bytes[i] + 256).toString(16).slice(1);
-        chunks.push(decodeURIComponent(encoded));
-        start = end;
-      }
-      return chunks.join('');
-    }
-    globalThis.fetch = function(input) {
-      const rawUrl = typeof input === 'string' ? input : String(input?.url || '');
-      if (/^https?:\\/\\//i.test(rawUrl) && typeof hostApi.request === 'function') {
-        return new Promise((resolve, reject) => {
-          hostApi.request({
-            url: rawUrl,
-            responseType: 'arraybuffer',
-            success(res) {
-              const ab = res.data instanceof ArrayBuffer ? res.data : new ArrayBuffer(0);
-              resolve({
-                ok: res.statusCode >= 200 && res.statusCode < 300,
-                status: res.statusCode,
-                arrayBuffer: async () => ab,
-                text: async () => responseText(ab),
-                json: async () => JSON.parse(responseText(ab))
-              });
-            },
-            fail: reject
-          });
-        });
-      }
+    globalThis.fetch = function(input, options) {
+      const rawUrl = typeof input === 'string' ? input : String(input?.url ?? input ?? '');
+      if (/^https?:\\/\\//i.test(rawUrl) && typeof hostApi.request === 'function') return server(rawUrl, options);
 
       const cleanPath = rawUrl.replace(/^\\.?\\/+/, '').split('?')[0];
       const fsMgr = typeof hostApi.getFileSystemManager === 'function' ? hostApi.getFileSystemManager() : null;
@@ -1058,6 +1060,7 @@ async function runWeappSandbox(zipBuffer, platform) {
   checkProps(layout?.props);
   const packageReady = !missing.size && !runtimeErrors.length && !leakedSvgs.length;
   const startupAssets = new Set();
+  const servers = new Set();
   function assetBytes(name) {
     const clean = String(name)
       .replace(/^\.?\/+/, '')
@@ -1502,6 +1505,12 @@ async function runWeappSandbox(zipBuffer, platform) {
       };
       return img;
     },
+    // The check has no network. A game that asks its server hears what it hears on a phone that is offline.
+    request({ url, fail }) {
+      servers.add(/^[a-z]+:\/\/[^/?#]+/i.exec(url)?.[0] ?? url);
+      queueMicrotask(() => fail?.({ errMsg: 'request:fail 导出检查不连接网络' }));
+      return { abort() {} };
+    },
     getStorageSync: k => (storageMap.has(k) ? storageMap.get(k) : ''),
     setStorageSync: (k, v) => storageMap.set(k, v),
     removeStorageSync: k => storageMap.delete(k),
@@ -1779,6 +1788,8 @@ async function runWeappSandbox(zipBuffer, platform) {
   for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.slots ?? {})) checkAsset(name);
   for (const name of Object.values(sandbox.__WING_INLINE_BOOT__?.assetPaths ?? {})) checkAsset(name);
   checkProps(sandbox.__WING_INLINE_BOOT__?.layout?.props);
+  if (servers.size)
+    warnings.push(`检查时没有连接网络，请在真机上核对游戏与 ${[...servers].slice(0, 5).join('、')} 的通信。`);
   if (missing.size) runtimeErrors.push('Missing assets: ' + [...missing].slice(0, 5).join(', '));
   runtimeErrors.push(...gameErrors);
   return {

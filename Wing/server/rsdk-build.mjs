@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { installedKit, needKit } from './rsdk-project.mjs';
+import { installedKit, needKit, reachesServers } from './rsdk-project.mjs';
 import { buildAndroid, androidTools } from './mobile/android.mjs';
 import { buildHarmonyos, harmonyosTools } from './mobile/harmonyos.mjs';
 import { buildRsdkIos, rsdkIosTools } from './rsdk-ios.mjs';
@@ -122,7 +122,8 @@ export async function buildRsdk({ cwd, target, format, env, receipt, directDir, 
   if (target === 'ios')
     return buildRsdkIos({ cwd, format, env, run, rsdkRoot, esbuild, receipt, projectDir, onIosEvidence });
   const app = path.join(cwd, 'app');
-  const { name, appId, version, versionCode, iconSha256, tuning } = receipt;
+  const { name, appId, version, versionCode, iconSha256 } = receipt,
+    networked = reachesServers(receipt);
   const base = [
     '--project',
     projectDir,
@@ -136,13 +137,13 @@ export async function buildRsdk({ cwd, target, format, env, receipt, directDir, 
     String(versionCode),
     '--version-name',
     version,
-    ...(tuning ? ['--network', path.join(cwd, 'network.json')] : [])
+    ...(networked ? ['--network', path.join(cwd, 'network.json')] : [])
   ];
   const icon = path.join(cwd, 'icon.png');
   const script = (name, ...args) => prepare(process.execPath, [path.join(rsdkRoot, 'runtime-sdk', name), ...args]);
   const invoke = runIn(app);
   if (target === 'android') {
-    if (tuning) base.push('--channel', await networkChannel(cwd, rsdkRoot, env));
+    if (networked) base.push('--channel', await networkChannel(cwd, rsdkRoot, env));
     const aar = path.join(cwd, 'player.aar');
     const cache =
       env.EGRET_V8_CACHE ||

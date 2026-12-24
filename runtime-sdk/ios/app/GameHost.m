@@ -12,6 +12,7 @@
 #import "RunRaster.h"
 #import "ImageDecoder.h"
 #import "GameAudio.h"
+#import "egret_audio.h"
 #import "NativeTextEditor.h"
 #import "NativeNetwork.h"
 #if EGRET_APPLE_SERVICES
@@ -139,6 +140,13 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     BOOL _yardDidBackground, _yardGPUWorkScheduled;
 #endif
     CGSize _stageSize;
+    // What the scripts hear of a surface that fills the view, and how often it has changed.
+    NSString *_viewport;
+    CGRect _viewportFrame;
+    UIEdgeInsets _viewportInsets;
+    CGFloat _viewportRatio, _viewportAspect;
+    uint32_t _viewportRevision;
+    BOOL _fillsView, _keepsClear;
     BOOL _ready, _suspended, _closed, _diagnose, _finished, _awaitingPresentation;
 }
 - (void)viewDidLoad {
@@ -303,9 +311,56 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #endif
 }
 
+// A stage that fills the view has the place of the status bar, and the first swipe from an edge of the screen.
+- (BOOL)prefersStatusBarHidden { return _fillsView; }
+- (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return _fillsView ? UIRectEdgeAll : UIRectEdgeNone; }
+
+// Lays the surface over the view and measures it, for a stage that takes the shape of the window. The scripts read the
+// measure with each frame, so that a frame is never drawn for a size that the surface no longer has.
+- (void)fillView {
+    CGRect bounds = self.view.bounds;
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    CGFloat ratio = self.view.window.windowScene.screen.nativeScale;
+    // UIKit may briefly publish insets of another size during a rotation.
+    if (!_surface || !(ratio > 0) || !(bounds.size.width-safe.left-safe.right >= 1) ||
+        !(bounds.size.height-safe.top-safe.bottom >= 1)) return;
+    BOOL turned = _viewportAspect > 0 && (bounds.size.height > bounds.size.width) != (_viewportAspect < 1);
+    if (_keepsClear || turned) {
+        bounds = UIEdgeInsetsInsetRect(bounds,safe);
+        safe = UIEdgeInsetsZero;
+    }
+    // A window of the other orientation than that of the game shows all of it, with bars.
+    if (turned) {
+        CGFloat height = MIN(bounds.size.height,bounds.size.width/_viewportAspect);
+        bounds = CGRectInset(bounds,(bounds.size.width-height*_viewportAspect)/2,(bounds.size.height-height)/2);
+    }
+    // Whole pixels, so that nothing is drawn between two of them.
+    long left = lround(CGRectGetMinX(bounds)*ratio), top = lround(CGRectGetMinY(bounds)*ratio);
+    long width = lround(CGRectGetMaxX(bounds)*ratio)-left, height = lround(CGRectGetMaxY(bounds)*ratio)-top;
+    CGRect frame = CGRectMake(left/ratio,top/ratio,width/ratio,height/ratio);
+    if (_viewport && CGRectEqualToRect(frame,_viewportFrame) && ratio == _viewportRatio &&
+        UIEdgeInsetsEqualToEdgeInsets(safe,_viewportInsets)) return;
+    // A viewport change retires the old coordinate mapping before publishing the new one.
+    if (_viewport) [self cancelContacts];
+    _viewportFrame = frame;
+    _viewportInsets = safe;
+    _viewportRatio = ratio;
+    _surface.contentScaleFactor = ratio;
+    _surface.frame = frame;
+    NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"revision":@(++_viewportRevision),
+        @"width":@(width/ratio),@"height":@(height/ratio),@"pixelWidth":@(width),@"pixelHeight":@(height),@"pixelRatio":@(ratio),
+        @"insets":@{@"left":@(safe.left),@"top":@(safe.top),@"right":@(safe.right),@"bottom":@(safe.bottom)}}
+        options:0 error:nil];
+    _viewport = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+}
+- (void)viewSafeAreaInsetsDidChange {
+    [super viewSafeAreaInsetsDidChange];
+    if (_fillsView) [self fillView];
+}
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     [_editor focusIfNeeded];
+    if (_fillsView) { [self fillView]; return; }
     CGRect r = UIEdgeInsetsInsetRect(self.view.bounds,self.view.safeAreaInsets);
     if (!_surface || _stageSize.width <= 0 || _stageSize.height <= 0) return;
     // UIKit may briefly publish an empty safe area during rotation or scene attachment.
@@ -577,7 +632,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
 #endif
     bridge[@"networkWake"] = ^{ [owner queueNetworkDrain]; };
     bridge[@"networkClose"] = ^{ GameHost *host=owner;if(host){[host->_network close];host->_network=nil;} };
-    bridge[@"textEditorVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_editor ? 1 : 0; };
+    bridge[@"textEditorVersion"] = bridge[@"textEditorPasswordVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_editor ? 1 : 0; };
     bridge[@"editorWake"] = ^{ [owner queueEditorDrain]; };
     bridge[@"worldInstancingVersion"] = ^uint32_t { return egret_world3d_instancing_version(); };
     bridge[@"worldMixedMaterialsVersion"] = ^uint32_t { return egret_world3d_mixed_materials_version(); };
@@ -608,6 +663,24 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"layerRelease"]=^BOOL(JSValue *value){
         GameHost *host=owner;NSData *packet=bufferData(value,16);
         return host&&host->_frame&&packet&&[host->_frame releaseLayer:packet error:NULL];
+    };
+    // The stage of such a game takes the size of the surface, which it reads as text before it opens and with each frame.
+    bridge[@"projectViewportVersion"] = ^uint32_t { GameHost *host=owner; return host && host->_surface ? 1 : 0; };
+    bridge[@"projectViewport"] = ^NSString * { GameHost *host=owner; return (host ? host->_viewport : nil) ?: @"null"; };
+    // What a notch and the bar at the bottom cover belongs to the surface, or is of the colour given. A game made for
+    // one orientation tells its width divided by its height, and any other 0.
+    bridge[@"fillView"] = ^(BOOL keepsClear,uint32_t color,double aspect) {
+        GameHost *host=owner;
+        if (!host || host->_closed) return;
+        host.view.backgroundColor=[UIColor colorWithRed:(color>>16&255)/255. green:(color>>8&255)/255. blue:(color&255)/255. alpha:1];
+        host->_keepsClear=keepsClear;
+        host->_viewportAspect=aspect;
+        if (!host->_fillsView) {
+            host->_fillsView=YES;
+            [host setNeedsStatusBarAppearanceUpdate];
+            [host setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
+        }
+        [host fillView];
     };
     bridge[@"now"] = ^double { return CACurrentMediaTime()*1000; };
     bridge[@"worldFrameStatusV1"] = ^uint32_t { return [owner worldFrameStatus]; };
@@ -675,6 +748,17 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     bridge[@"audioStop"] = ^BOOL(int voice) { return [audio stop:voice]; };
     bridge[@"audioAlive"] = ^BOOL(int voice) { return [audio alive:voice]; };
     bridge[@"audioMaster"] = ^BOOL(double volume) { return [audio setMaster:volume]; };
+    bridge[@"audioVoiceVersion"] = ^uint32_t { return egret_audio_voice_version(); };
+    bridge[@"audioVoice"] = ^int(NSString *path,double first,double count,double start,BOOL loop,double gain,double pan,double rate) {
+        return [audio voice:path first:first count:count start:start loop:loop gain:gain pan:pan rate:rate];
+    };
+    bridge[@"audioVoiceBegin"] = ^BOOL { return [audio beginVoices]; };
+    bridge[@"audioVoiceGain"] = ^BOOL(int voice,double gain,double seconds) { return [audio gain:gain voice:voice seconds:seconds]; };
+    bridge[@"audioVoiceRate"] = ^BOOL(int voice,double rate) { return [audio rate:rate voice:voice]; };
+    bridge[@"audioVoicePan"] = ^BOOL(int voice,double pan) { return [audio pan:pan voice:voice]; };
+    bridge[@"audioVoicePosition"] = ^double(int voice) { return [audio position:voice]; };
+    bridge[@"audioStore"] = ^BOOL(NSString *name,JSValue *wav) { return [audio store:name bytes:bufferData(wav,16*1024*1024)]; };
+    bridge[@"audioForget"] = ^BOOL(NSString *name) { return [audio forget:name]; };
     bridge[@"saveRead"] = ^NSString *(NSString *key) { return [owner readSave:key]; };
     bridge[@"saveWrite"] = ^BOOL(NSString *key, NSString *value) { return [owner writeSave:key value:value]; };
     bridge[@"saveRemove"] = ^BOOL(NSString *key) { return [owner removeSave:key]; };
@@ -727,9 +811,12 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
     });
 }
 - (NSData *)packet:(NSUInteger)index {
-    JSValue *frame = [_context[@"EgretIosScene"] invokeMethod:@"frame" withArguments:@[@(index)]];
+    JSValue *scene = _context[@"EgretIosScene"], *frame = [scene invokeMethod:@"frame" withArguments:@[@(index)]];
     // The native decoder applies the smaller standalone EGR2 limit after identifying the packet.
-    return EgretCaptureBuffer(frame,2 * 1024 * 1024,_frame.buffers);
+    NSData *packet = EgretCaptureBuffer(frame,2 * 1024 * 1024,_frame.buffers);
+    // A check draws a copy of each frame. A game that fills the window gives no next one before this.
+    if (packet && _fillsView) [scene invokeMethod:@"confirmFrame" withArguments:@[@(index)]];
+    return packet;
 }
 - (NSData *)residentPacket:(uint32_t)index {
     JSValue *frame = [_context[@"EgretIosScene"] invokeMethod:@"frame"
@@ -1299,7 +1386,7 @@ static NSData *bufferData(JSValue *value, NSUInteger maximum) {
             [stats[@"sourceCompiles"] unsignedIntValue], [stats[@"libraryLoads"] unsignedIntValue]);
         _startup=nil;
     }
-    if(_layerSession)[scene invokeMethod:@"confirmFrame" withArguments:@[@(index)]];
+    if(_layerSession||_fillsView)[scene invokeMethod:@"confirmFrame" withArguments:@[@(index)]];
     if (_awaitingPresentation) {
         _awaitingPresentation = NO;
         // The simulator SDK does not expose the device presentation callback. The verifier reads

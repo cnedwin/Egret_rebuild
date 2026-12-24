@@ -83,6 +83,29 @@ test('Wing rejects an unexpected export or a mismatched identity in the Organize
   }
 });
 
+test('the servers of a game reach the iOS packager, and a list of the project has to name them all', async t => {
+  const { options, calls, proof } = fixture(t);
+  options.receipt.servers = ['https://api.example.com', 'wss://game.example.com'];
+  Object.assign(proof, {
+    distribution: 'debugging',
+    ipa: 'export/Game.ipa',
+    exportedApp: { developmentProfileVerified: true }
+  });
+  options.format = 'ipa';
+  await buildRsdkIos(options);
+  const { args } = calls.pop();
+  assert.equal(args[args.indexOf('--network') + 1], path.join(options.cwd, 'network.json'));
+  const own = path.join(options.cwd, 'game', 'native', 'ios');
+  mkdirSync(own, { recursive: true });
+  const origins = ['https://api.example.com'];
+  writeFileSync(
+    path.join(own, 'network.json'),
+    JSON.stringify({ schemaVersion: 2, origins, webSocketRedirects: 'reject' })
+  );
+  await assert.rejects(buildRsdkIos(options), /请将 wss:\/\/game\.example\.com 加入 native\/ios\/network\.json/);
+  assert.equal(calls.length, 0);
+});
+
 test('Wing refuses unconfirmed artwork before running Xcode and passes only explicitly requested tuning', async t => {
   const { options, calls, proof } = fixture(t);
   const icon = options.receipt.iconSha256;

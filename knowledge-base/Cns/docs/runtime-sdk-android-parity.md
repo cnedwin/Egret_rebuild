@@ -67,4 +67,6 @@ Android 播放器工程清单和 portable 定义都设置 `dynamicViewport: true
 
 工程通过 `resize(viewport)` 负责布局（返回舞台每轴不超过 4096 单位）。触摸仍沿用共享输入会话，等待测量或已被替换的视口不能投递旧接触。工程可以同时实现 `confirmFrame(frameId)` 与 `retireFrame(frameId)` 回调。前者仅在同一图形代际成功绘制发出的帧之后调用；被中断的帧退休，不视为已显示。工程可等待真实加载画面提交后再发布体积较大的后台资源。
 
+使用 [`@egret/native-game`](rsdk-shared-game-entry.md) 的游戏用 `create` 收到的服务 `resizeStage` 更换舞台，可以在打开之前调用，也可以在自己的 `resize(viewport)` 里调用。Wing 游戏两者都不用写：选项里有 `fit: 'expand'`、`'fixedWidth'`、`'fixedHeight'`、`'fixedNarrow'` 或 `'fixedWide'` 时，Wing 会替它开启，像网页按窗口计算那样按测得的表面计算舞台，并通过 `game.browser.onScreenChange` 告知新的舞台。见[原生播放器里的 2D 游戏和皮肤界面](wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
+
 Java 和 portable 会话回归涵盖安全区测量、尺寸或图形代际变化、接触退休、真实绘制确认和旧帧拒绝。SDK36 Java 编译及 JVM 夹具不等同于物理屏幕呈现、实际挖孔几何、旋转／折叠行为或延迟的验收。此可选能力未增加单独的逐帧 GPU 渲染分辨率缩放、原生键盘映射或新的绘图后端；Android 真机验收仍独立进行。

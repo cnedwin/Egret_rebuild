@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { beginWork } from './WorkProgress';
 import React, { useEffect, useState } from 'react';
+import { SilentSounds } from './SilentSounds';
+import { UnlistedServers } from './UnlistedServers';
 import { StoreReview } from './StoreReview';
 
 const targets = {
@@ -114,6 +116,8 @@ type Result = {
     packageReceiptFile?: string;
     assetPacks?: PublishedPacks;
     symbols?: { dsym: string; sourceMap: string };
+    silentSounds?: { file: string; reason: string }[];
+    unlistedServers?: { server: string; reason: string }[];
     signature: 'distribution' | 'organizer' | 'verified' | 'debug' | 'unsigned' | 'simulator';
   };
 };
@@ -420,6 +424,8 @@ export function MobileExport({ project, desktop, revision }: { project: string; 
             <code title={result.artifactSha256}>{result.out}</code>
           </div>
         )}
+        <SilentSounds sounds={result?.silentSounds} />
+        <UnlistedServers servers={result?.unlistedServers} />
       </div>
       {native && target === 'ios' && <PackDelivery plan={config?.iosAssetPlan} built={result?.assetPacks} />}
       {release && (

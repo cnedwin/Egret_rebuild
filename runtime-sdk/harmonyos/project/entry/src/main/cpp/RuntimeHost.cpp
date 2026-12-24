@@ -23,12 +23,19 @@ void RuntimeHost::CheckThread() const {
     if (std::this_thread::get_id() != owner_) throw std::runtime_error("Harmony host must stay on its owning UI thread");
 }
 
-void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources) {
+void RuntimeHost::Open(const uint8_t* script, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow) {
     CheckThread();
     if (open_) throw std::runtime_error("Harmony host already open");
-    scene_.Open(script, length, filesDirectory, std::move(resources));
+    scene_.Open(script, length, filesDirectory, std::move(resources), fillsWindow);
     scene_.Pause();
     open_ = true;
+    fillsWindow_ = fillsWindow;
+}
+
+void RuntimeHost::Viewport(const SurfaceMeasure& measured) {
+    CheckThread();
+    // The script checks the numbers. The next frame has the new stage, and EGL takes its own size at the next swap.
+    if (open_ && fillsWindow_) scene_.Viewport(measured);
 }
 
 void RuntimeHost::Surface(uint64_t id) {
@@ -278,8 +285,11 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
             return egret_renderer_draw(renderer_, bytes, length, physicalWidth, physicalHeight);
         return egret_renderer_draw_portable_resident(renderer_, bytes, length, physicalWidth, physicalHeight);
     };
+    // A frame that fails is asked for again as it was. In a window that a game fills it may have another size by then, so it is new.
+    const uint32_t index = tick_;
+    if (fillsWindow_) ++tick_;
     try {
-        drawStatus = scene_.Frame(tick_, epoch_, presentedWorld_, PageWriter(), draw);
+        drawStatus = scene_.Frame(index, epoch_, presentedWorld_, PageWriter(), draw);
         if (drawStatus == 4 && candidate >= 0) {
             const uint8_t expected = format == '3' ? '1' : format == '4' ? '2' : format == '7' ? '7' : format == '9' ? '9' : format == 'A' ? 'A' : format == 'B' ? 'B' : '5';
             drawStatus = scene_.RecoverFrame(epoch_, static_cast<uint32_t>(candidate), expected, resetFlags, draw);
@@ -308,8 +318,9 @@ bool RuntimeHost::Tick(uint32_t& width, uint32_t& height) {
     // The next VM frame may refer to geometry only once the surface accepted its predecessor.
     presentedWorld_ = candidate;
     recoveryFailures_ = 0;
-    if(layerSession_)scene_.LayerFramePresented(tick_);
-    ++tick_;
+    // A game that fills the window takes a new size only between frames that it knows to be on the screen.
+    if(layerSession_||fillsWindow_)scene_.LayerFramePresented(index);
+    if (!fillsWindow_) ++tick_;
     return true;
 }
 
@@ -353,13 +364,18 @@ std::string RuntimeHost::AudioRequests() {
     return open_ ? scene_.AudioRequests() : std::string{};
 }
 
+void RuntimeHost::AudioPlace(uint32_t id, double seconds, bool playing) {
+    CheckThread();
+    if (open_) scene_.AudioPlace(id, seconds, playing);
+}
+
 void RuntimeHost::AudioEnded(uint32_t id) {
     CheckThread();
     if (open_) scene_.AudioEnded(id);
 }
 
 void RuntimeHost::Close() {
-    layerSession_=false;
+    layerSession_=fillsWindow_=false;
     CheckThread();
     Detach();
     surfaceId_ = 0;

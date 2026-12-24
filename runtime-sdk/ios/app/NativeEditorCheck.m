@@ -59,9 +59,17 @@ NSDictionary *EgretCheckNativeEditor(UIView *view) {
     BOOL digits=[field.text isEqual:@"123"];
     [editor applyRequests:@[@{@"id":@3,@"cancel":@YES}]];
     BOOL retired=!editor.active && results.count==2;
+
+    [editor applyRequests:@[@{@"id":@4,@"options":@{@"text":@"old1",@"maxLength":@6,@"password":@YES}}]];
+    field=(UITextField *)control(view,@"egret-editor-field");
+    // UIKit empties a hidden field at the first key. The words that the game gave it stay.
+    [field insertText:@"x"];
+    BOOL hidden=field.secureTextEntry && [field.text isEqual:@"old1x"] && [events.lastObject isEqual:@[@4,@"change",@"old1x"]];
+    [editor applyRequests:@[@{@"id":@4,@"cancel":@YES},@{@"id":@5,@"options":@{@"text":@"",@"password":@YES,@"multiline":@YES}}]];
+    hidden=hidden && !editor.active && results.count==3 && [results.lastObject isEqual:@[@5,@NO,@""]];
     [editor retire];
     return @{@"source":@"controlled-uikit",@"focused":@(focused),@"selection":@(selection),@"normalized":@(normalized),
         @"single":@(single),@"multiline":@(multiline),@"marked":@(marked),@"committed":@(committed),
-        @"stale":@(stale),@"canceled":@(canceled),@"keypad":@(keypad),@"digits":@(digits),@"retired":@(retired)};
+        @"stale":@(stale),@"canceled":@(canceled),@"keypad":@(keypad),@"digits":@(digits),@"retired":@(retired),@"hidden":@(hidden)};
 }
 #endif

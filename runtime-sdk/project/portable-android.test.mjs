@@ -118,6 +118,15 @@ test('mismatched or closing portable project retires the owner without publishin
   assert.equal(releases,0);
 });
 
+test('a game that cannot open tells why once, in its own words',async () => {
+  const wrong=new Error('No such picture'), released=[];
+  const native={page(){},releasePage(slot){released.push(slot);}};
+  const player=createAndroidPortableProject({width:32,height:32,async openGame(){throw wrong;}},native);
+  await assert.rejects(player.start(),error=>error===wrong);
+  assert.deepEqual(await player.close(),{pagesReleased:0});
+  assert.deepEqual(released,[]);
+});
+
 test('portable opening can consume Android packaged bytes through the common asynchronous asset bridge',async () => {
   const requested=[], canceled=[];
   const result = Buffer.from([0,65,255]).toString('base64');
@@ -287,6 +296,8 @@ test('portable Android exposes bounded image decode, raster and owned native edi
   }};
   player=createAndroidPortableProject(definition,native);
   await player.start();
+  assert.ok(host.sharedGameCapabilities.includes('host.textEditor'));
+  assert.ok(!host.sharedGameCapabilities.includes('host.textEditorPassword'));
   const edit=host.host.call('egret.editText',{editorId:12});
   assert.equal(reply.editorId,12);
   assert.equal(player.input({type:'editorFocus',id:12}),true);
@@ -307,6 +318,11 @@ test('portable Android exposes bounded image decode, raster and owned native edi
   assert.equal(closed,1);
   assert.deepEqual(cancels,[reply.id]);
   assert.throws(()=>host.images.decode(new Uint8Array([2,3,4])),{name:'AbortError'});
+  // A player whose editor hides what is typed says so.
+  const hiding=createAndroidPortableProject(definition,{...native,textEditorPasswordVersion:()=>1});
+  await hiding.start();
+  assert.ok(host.sharedGameCapabilities.includes('host.textEditorPassword'));
+  await hiding.close();
   const legacy=createAndroidPortableProject({width:32,height:32,openGame(oldHost){
     assert.equal(oldHost.raster,undefined);
     assert.equal(oldHost.images,undefined);

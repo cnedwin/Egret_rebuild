@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Paused music and loops of a native game go on",
+    "body": "A native player could not take up a loop in the middle. After `game.pause()` and `game.resume()`, the loops of `game.sfx.loop` were silent for the rest of the game, and `mixer.music.resume()` threw an error. Now both go on:\n\n- A WAV file, and every effect that the packer makes, is heard from where it was paused to its end, and then from its beginning again.\n- An MP3, Ogg or AAC file starts again from its beginning, because no player can begin one at a place within it.\n\n`mixer.stream(url)` now opens a file of the package, as it opens one of the site in a page."
+  },
+  "zh": {
+    "title": "原生游戏暂停后，音乐和循环音效会接着放",
+    "body": "原生播放器过去不能从循环的中间开始播放。`game.pause()` 之后再 `game.resume()`，`game.sfx.loop` 的循环音效到游戏结束都不再响，`mixer.music.resume()` 会抛出错误。现在两者都会接着放：\n\n- WAV 文件和打包时生成的音效，从暂停的位置播到结尾，再从头循环。\n- MP3、Ogg 和 AAC 文件从头开始，因为播放器无法从这类文件的中间开始播放。\n\n`mixer.stream(url)` 现在能打开包内的文件，用法与网页里打开网站上的文件相同。"
+  }
+}

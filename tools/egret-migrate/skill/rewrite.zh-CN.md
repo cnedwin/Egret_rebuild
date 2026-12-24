@@ -461,8 +461,8 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `RES.getResByUrl(url)`、别处的图片 | `await game.browser.loadTexture(url)` |
 | 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
-| `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 导出的小游戏里，`fetch` 只能读取，发送数据用 `wx.request` |
-| `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏里没有它，用 `wx.connectSocket` |
+| `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
+| `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏和安装包里也这样用，规则和 `fetch` 一样 |
 | `ByteArray` | `const view = new DataView(buffer)`、`view.getInt32(0)`，和以前一样高位字节在前。`readUTF()`：`getUint16(at)` 是后面的字节数，这些字节用 `new TextDecoder().decode(bytes)` 解开 |
 | `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`。小游戏里没有它，XML 要事先转成 JSON |
 | `Capabilities.language`、`os`、`runtimeType` | `navigator.language`、`/Android/.test(navigator.userAgent)`、`'wx' in window` |

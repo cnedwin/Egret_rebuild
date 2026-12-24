@@ -4,9 +4,9 @@
 // exporter resolves this host-independent game entry during bundling.
 declare module '@egret/native-game' {
   import type { PlayerGame, PlayerServices } from '@egret/android-player-project';
-  import type { PortableGame, PortableHost, PortablePage } from '@egret/android-player-portable';
+  import type { NativeViewport, PortableGame, PortableHost, PortablePage } from '@egret/android-player-portable';
   import type { createPlayerNetwork } from '@egret/native-player-network';
-  import type { createNativeUiHost } from '@egret/native-ui-host';
+  import type { createNativeUiHost, NativeUiScreen } from '@egret/native-ui-host';
   import type { ImageData2D } from '@egret/engine';
   import type { createPortableWorld3D, PortableWorldView } from '@egret/native-world3d';
 
@@ -14,7 +14,7 @@ declare module '@egret/native-game' {
     | 'assets' | 'input.touch' | 'storage' | 'audio' | 'audio.nativeDynamics' | 'ui' | 'ui.text' | 'ui.views' | 'ui.confirm' | 'ui.dragAndDrop' | 'ui.glyphs' | 'ui.alphaMask' | 'ui.affineClip' | 'ui.spineTintScreen' | 'ui.staticLayers' | 'ui.staticLayersWorldHud' | 'ui.srgbBlend' | 'images' | 'network'
     | 'world3d' | 'world3d.skinning' | 'world3d.residentGeometry' | 'world3d.streamGeometry'
     | 'world3d.advanced' | 'world3d.transparent' | 'world3d.customFragment' | 'world3d.planarReflection' | 'world3d.instancing' | 'world3d.mixedMaterials' | 'world3d.composable' | 'world3d.composableLighting' | 'world3d.composableShadows' | 'world3d.composablePbrMaps' | 'world3d.composableParticles' | 'world3d.composableReflection' | 'world3d.composablePost' | 'world3d.composableSamplers' | 'world3d.composableAdvancedTransparency' | 'world3d.composableGlslHooks' | 'world3d.composableMetalHooks' | 'world3d.composableMetalPost' | 'world3d.composableTiledLights' | 'world3d.composableSsao' | 'world3d.composableCustomPost' | 'world3d.composableLargeInstances' | 'world3d.composableHdrInstances' | 'world3d.compressedEtc2' | 'world3d.composableSceneScale' | 'world3d.segmentedGeometry' | 'world3d.composableIbl' | 'world3d.composableAdvancedShadows' | 'world3d.composableUvTransform' | 'world3d.composableBillboards' | 'world3d.composableLinearFog' | 'world3d.composableSkyCube' | 'world3d.composableWater' | 'world3d.composableThinTransmission'
-    | 'host.textEditor' | 'host.gameCenter' | 'host.storeKit' | 'host.signInWithApple' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
+    | 'host.textEditor' | 'host.textEditorPassword' | 'host.gameCenter' | 'host.storeKit' | 'host.signInWithApple' | 'world3d.nativeProgramPrewarm' | 'host.windowControls' | 'input.keyboard';
   export const SHARED_GAME_CAPABILITIES: readonly SharedGameCapability[];
 
   export type SharedWorldView = ReturnType<Parameters<typeof createPortableWorld3D>[0]>;
@@ -86,9 +86,13 @@ declare module '@egret/native-game' {
       readonly views?:ReturnType<typeof createNativeUiHost>["game"];
       readonly staticLayers?: NativeStaticLayers;
       readonly network?: ReturnType<typeof createPlayerNetwork>;
+      /** Gives the frames and the native views another stage, of up to 4096 units a side: before the game opens, or in its `resize`. */
+      readonly resizeStage: (screen: NativeUiScreen) => void;
     };
 
   export interface SharedGameInstance extends PlayerGame {
+    /** Told of a new measure of the surface, on a host that has `viewport`. The game lays out its stage for it with `resizeStage`. */
+    resize?(viewport: NativeViewport): void;
     /** Required when the definition declares world3d; the current scene and camera remain game-owned. */
     world3D?(): SharedWorldView;
     /** Native texture sources from game-owned model assets. Keep the immutable snapshot stable until ownership changes. */
@@ -119,7 +123,10 @@ declare module '@egret/native-game' {
     readonly subtreeEffects?: boolean;
     readonly world3D?: Readonly<{kind: 'browser'}> |
       Readonly<{kind: 'native'; compose(currentView: () => SharedWorldView): PortableWorldView}>;
-    /** Optional presentation on a browser's own renderer. The adapter owns that renderer's retirement. */
+    /**
+     * Optional presentation on a browser's own renderer. The adapter owns that renderer's retirement. The frames of a
+     * game with `blendSpace: 'srgb'` are captured for a renderer that mixes in that space.
+     */
     readonly present?: (frame: ReturnType<PortableGame['capture']>,view: SharedWorldView | undefined,frameId: number) => unknown;
   }
 

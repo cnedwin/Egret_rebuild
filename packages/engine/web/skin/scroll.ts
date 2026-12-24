@@ -105,9 +105,9 @@ class Axis {
 /** Whether an area scrolls across, or down: an area inside another leaves it a drag that goes only the other's way. */
 const areas = new WeakMap<DisplayObject, (across: boolean) => boolean>();
 const hovers = new WeakMap<Engine, HoverInput>();
-/** The wheel of a mouse over the display objects of a game: none where the game does not run in a page. */
+/** The wheel of a mouse over the display objects of a game: that of the game, where it has one, or one of the page. */
 function hoverOf({ engine, scope, canvas, browser }: PlayGame): HoverInput | undefined {
-  let input = hovers.get(engine);
+  let input = browser.hover ?? hovers.get(engine);
   if (input === undefined && globalThis.window !== undefined) {
     const size = (): SkinSize => ({ width: browser.frame.width, height: browser.frame.height });
     input = createBrowserHoverInput({ engine, scope, canvas, ...size(), size, wheelPage: 'always' });

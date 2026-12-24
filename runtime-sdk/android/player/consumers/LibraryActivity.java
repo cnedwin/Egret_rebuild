@@ -18,7 +18,7 @@ public final class LibraryActivity extends Activity {
     private Button toggle;
     private TextView status;
     private EgretPlayerView player;
-    private boolean foreground;
+    private boolean foreground, failed;
     private String lastClose = "{}";
 
     @Override protected void onCreate(Bundle state) {
@@ -38,17 +38,19 @@ public final class LibraryActivity extends Activity {
     }
 
     private void open() {
+        failed = false;
         status.setText("Game library · Loading");
         toggle.setText("Close game");
         toggle.setEnabled(true);
         EgretPlayerView.Listener listener = new EgretPlayerView.Listener() {
             @Override public void onReady() { status.setText("Game library · Playing"); }
-            @Override public void onError(String message) { status.setText("Game library · " + message); }
+            // The message is for a developer. The log of a debug build has the whole error, under the tag Egret.
+            @Override public void onError(String message) { failed = true; }
             @Override public void onClosed() {
                 lastClose = player.getDiagnostics().toString();
                 slot.removeView(player);
                 player = null;
-                status.setText("Game library");
+                status.setText(failed ? "Game library · The game has stopped / 游戏已停止" : "Game library");
                 toggle.setText("Open game");
                 toggle.setEnabled(true);
             }

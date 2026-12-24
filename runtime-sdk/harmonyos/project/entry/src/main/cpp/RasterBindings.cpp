@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "RasterBindings.h"
+#include "TextRules.h"
 #include <multimedia/image_framework/image/image_source_native.h>
 #include <multimedia/image_framework/image/pixelmap_native.h>
 #include <native_drawing/drawing_bitmap.h>
@@ -225,10 +226,10 @@ Paragraph Layout(const TextRun& run, OH_Drawing_FontCollection* fonts, bool stro
     const int weight = std::clamp(int((run.weight + 50) / 100), 1, 9);
     OH_Drawing_SetTextStyleFontWeight(text.get(), FONT_WEIGHT_100 + weight - 1);
     OH_Drawing_SetTextStyleFontStyle(text.get(), run.italic ? FONT_STYLE_ITALIC : FONT_STYLE_NORMAL);
-    if (run.family != "sans-serif") {
-        const char* families[] = {run.family.c_str()};
-        OH_Drawing_SetTextStyleFontFamilies(text.get(), 1, families);
-    }
+    const auto names = FontNames(run.family);
+    std::vector<const char*> families;
+    for (const auto& name : names) families.push_back(name.c_str());
+    if (!families.empty()) OH_Drawing_SetTextStyleFontFamilies(text.get(), int(families.size()), families.data());
     OH_Drawing_SetTextStyleColor(text.get(), run.color);
     if (stroke) {
         pen.reset(OH_Drawing_PenCreate());
@@ -253,13 +254,23 @@ Paragraph Layout(const TextRun& run, OH_Drawing_FontCollection* fonts, bool stro
     return result;
 }
 
+// A line is as wide as what it shows, without the spaces at its end. The run after it starts behind them.
+double Advance(OH_Drawing_Typography* paragraph, const TextRun& run, OH_Drawing_FontCollection* fonts) {
+    if (!EndsWithSpace(run.text)) return OH_Drawing_TypographyGetLineWidth(paragraph, 0);
+    TextRun closed = run, mark = run;
+    closed.text += '.';
+    mark.text = ".";
+    const auto whole = Layout(closed, fonts), stop = Layout(mark, fonts);
+    return std::max(0., OH_Drawing_TypographyGetLineWidth(whole.get(), 0) - OH_Drawing_TypographyGetLineWidth(stop.get(), 0));
+}
+
 struct Metrics { double advance, ascent, descent, baseline; };
-Metrics Measure(OH_Drawing_Typography* paragraph, const TextRun& run) {
+Metrics Measure(OH_Drawing_Typography* paragraph, const TextRun& run, OH_Drawing_FontCollection* fonts) {
     if (run.text.empty()) return {0, 0, 0, 0};
     OH_Drawing_LineMetrics line{};
     if (!OH_Drawing_TypographyGetLineMetricsAt(paragraph, 0, &line))
         throw std::runtime_error("Cannot measure Harmony text line");
-    const Metrics value{OH_Drawing_TypographyGetLineWidth(paragraph, 0), line.ascender, line.descender,
+    const Metrics value{Advance(paragraph, run, fonts), line.ascender, line.descender,
                         OH_Drawing_TypographyGetAlphabeticBaseline(paragraph)};
     if (!std::isfinite(value.advance) || !std::isfinite(value.ascent) || !std::isfinite(value.descent) ||
         !std::isfinite(value.baseline) || value.advance < 0 || value.ascent < 0 || value.descent < 0)
@@ -306,7 +317,7 @@ RasterImage Draw(uint32_t width, uint32_t height, const std::vector<TextRun>& ru
     for (const auto& run : runs) {
         if (run.text.empty() || !run.maxWidth) continue;
         auto paragraph = Layout(run, fonts);
-        const auto metrics = Measure(paragraph.get(), run);
+        const auto metrics = Measure(paragraph.get(), run, fonts);
         if (!metrics.advance) continue;
         const double scale = std::min(1., run.maxWidth / metrics.advance);
         const double top = run.y + metrics.ascent - metrics.baseline;
@@ -376,7 +387,19 @@ JSVM_Value Ink(JSVM_Env env, OH_Drawing_Typography* paragraph, const Metrics& me
     return object;
 }
 
-enum class Action { DecodeImage, MeasureText, MeasureInk, DrawText };
+std::u16string Text16(JSVM_Env env, JSVM_Value value) {
+    size_t length = 0;
+    Check(OH_JSVM_GetValueStringUtf16(env, value, nullptr, 0, &length));
+    if (length > 8192) throw std::runtime_error("Harmony text exceeds its limit of characters");
+    std::u16string result(length + 1, u'\0');
+    size_t copied = 0;
+    Check(OH_JSVM_GetValueStringUtf16(env, value, result.data(), result.size(), &copied));
+    if (copied != length) throw std::runtime_error("Incomplete Harmony text");
+    result.resize(length);
+    return result;
+}
+
+enum class Action { DecodeImage, MeasureText, MeasureInk, DrawText, Graphemes };
 template <Action action>
 JSVM_Value JSVM_CDECL RasterCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
     try {
@@ -389,6 +412,16 @@ JSVM_Value JSVM_CDECL RasterCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept 
             size_t length = 0;
             Check(OH_JSVM_GetArraybufferInfo(env, args[0], &bytes, &length));
             return ToJsImage(env, Decode(static_cast<uint8_t*>(bytes), length));
+        } else if constexpr (action == Action::Graphemes) {
+            const auto ends = CharacterEnds(Text16(env, args[0]));
+            JSVM_Value result;
+            Check(OH_JSVM_CreateArrayWithLength(env, ends.size(), &result));
+            for (size_t i = 0; i < ends.size(); ++i) {
+                JSVM_Value end;
+                Check(OH_JSVM_CreateUint32(env, ends[i], &end));
+                Check(OH_JSVM_SetElement(env, result, uint32_t(i), end));
+            }
+            return result;
         } else {
             // Reset is available from API 18; keep the API 12 loader contract.
             using ResetDrawingError = void (*)();
@@ -407,7 +440,7 @@ JSVM_Value JSVM_CDECL RasterCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept 
                 Check(OH_JSVM_CreateArrayWithLength(env, runs.size(), &result));
                 for (size_t i = 0; i < runs.size(); ++i) {
                     auto paragraph = Layout(runs[i], fonts.get());
-                    const auto metric = Measure(paragraph.get(), runs[i]);
+                    const auto metric = Measure(paragraph.get(), runs[i], fonts.get());
                     JSVM_Value value;
                     if constexpr (action == Action::MeasureText)
                         Check(OH_JSVM_CreateDouble(env, metric.advance, &value));
@@ -428,10 +461,13 @@ void RasterBindings::Install(JSVM_Env env) {
     callbacks_[1] = {RasterCall<Action::MeasureText>, nullptr};
     callbacks_[2] = {RasterCall<Action::MeasureInk>, nullptr};
     callbacks_[3] = {RasterCall<Action::DrawText>, nullptr};
-    const char* names[] = {"decodeImage", "measureText", "measureTextInk", "drawText"};
+    callbacks_[4] = {RasterCall<Action::Graphemes>, nullptr};
+    const char* names[] = {"decodeImage", "measureText", "measureTextInk", "drawText", "graphemes"};
+    // The script finds the characters in its own way where the system does not.
+    const size_t count = FindsCharacters() ? 5 : 4;
     JSVM_Value object, global;
     Check(OH_JSVM_CreateObject(env, &object));
-    for (size_t i = 0; i < 4; ++i) {
+    for (size_t i = 0; i < count; ++i) {
         JSVM_Value function;
         Check(OH_JSVM_CreateFunction(env, names[i], JSVM_AUTO_LENGTH, &callbacks_[i], &function));
         Check(OH_JSVM_SetNamedProperty(env, object, names[i], function));

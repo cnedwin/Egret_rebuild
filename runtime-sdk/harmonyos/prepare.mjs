@@ -101,12 +101,17 @@ try {
   await mkdir(raw, { recursive: true });
   await stageRawAssets(raw, project?.assets);
   await writeFile(path.join(raw,'frame-rate.txt'),String(project?.nativeFrameRate??0)+'\n');
+  // The window and the page read it before the game opens: 1 gives the game the whole window, 0 its own shape between bars.
+  await writeFile(path.join(raw,'viewport.txt'),String(Number(project?.dynamicViewport===true))+'\n');
   const spineRequire = createRequire(path.join(root, 'packages/spine/package.json'));
   const result = await esbuild.build({
     entryPoints: [path.join(root, 'runtime-sdk/harmonyos/entry.mjs')],
     outfile: path.join(raw, 'scene.js'), bundle: true, minify: true, ...(values.sourcemap && { sourcemap: 'inline' }), target: 'es2022',
     platform: 'neutral', format: 'iife', legalComments: 'eof', metafile: true,
-    define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']) },
+    // A JSVM without Unicode data refuses a whole script for one literal such as /\p{L}/u. Made as it is used, it stops no game.
+    supported: { 'regexp-sticky-and-unicode-flags': false },
+    define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']),
+      EGRET_HARMONY_DYNAMIC_VIEWPORT: String(project?.dynamicViewport===true) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));

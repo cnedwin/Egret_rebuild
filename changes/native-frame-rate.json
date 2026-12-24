@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A native Wing game keeps the frame rate that it asks for",
+    "body": "`play` takes `frameRate`, the most frames that a game wants a second, and `game.frameRate` changes it as the game runs. A native player showed the number and stepped the game with every frame of the display all the same: 120 times a second on a display of 120 Hz.\n\nThe loop of a native game is now the engine's own, given the frames of the player. A game that asks for 30 or 60 frames steps that often on a display of 60, 90 or 120 Hz, at its own speed, and the frame shown before stays in between, without being captured again. `onFrameTiming` is told of each frame, and a game with `renderMode: 'on-demand'` captures one only when something on its stage has changed. Exported again, a game does so in the players that are installed already."
+  },
+  "zh": {
+    "title": "原生 Wing 游戏按自己要的帧率运行",
+    "body": "`play` 的 `frameRate` 是游戏每秒最多要多少帧，`game.frameRate` 可以在运行中修改。原生播放器以前只记下这个数字，仍然跟着屏幕的每一帧推进游戏：在 120 Hz 的屏幕上就是每秒 120 次。\n\n原生游戏现在使用引擎自己的帧循环，由播放器提供每一帧。要 30 帧或 60 帧的游戏，在 60、90 和 120 Hz 的屏幕上都按这个次数推进，速度不变；中间保持上一帧画面，不再重复取帧。`onFrameTiming` 会收到每一帧的用时；使用 `renderMode: 'on-demand'` 的游戏，舞台有变化时才重新取帧。重新导出游戏即可生效，已安装的播放器不用更换。"
+  }
+}

@@ -243,6 +243,8 @@ Windows 开发机配有 Intel Core Ultra 9 275HX、NVIDIA GeForce RTX 5090 Lapto
 
 PC 玩家用键盘和鼠标，桌面场景会把这一点告诉 Wing 会话。会话于是把指针事件报为 `mouse` 而不是 `touch`，Play 的操作提示也一开始就用键盘的说法：`fogharbor-lamplighter` 第一波显示用 WASD 和方向键走位，手机上则显示拖动左半屏。宿主把每个按键按 DOM 的写法（`code`、`key`、`repeat` 和四个修饰键）发给 Play 监听的界面。原生视图和键盘焦点目标先收到按键；自带按键处理的游戏收到它们没有接收的按键，以及所有抬起。窗口失去焦点或被遮挡时，按住的键会被松开；重新获得焦点时 winit 补发的按下会被忽略。在这次修改之前，宿主只把按键交给原生视图，所以没有一个按键能到达 Wing 模板游戏。
 
+Wing 游戏的输入框打开时，键盘直接向它打字，按键不会到达游戏。宿主没有为此提供文字编辑器，光标和选区由输入框画在舞台上。方向键、Home 和 End、按住 Shift 选取、Backspace、Delete、点击和拖动都与网页的文本框相同。输入法的文字和剪贴板还不会传给游戏。
+
 手柄由 gilrs 读取。宿主最多读取八个手柄，按网页 Gamepad API 的标准布局（17 个按钮、四个轴，y 轴向下）交给场景，场景用它们响应 `navigator.getGamepads()`。没有已知映射的手柄以空的 `mapping` 传入，Play 不会使用它。手柄状态改变时宿主才发送；窗口没有焦点时发送静止状态。gilrs 无法打开时，游戏照常运行，只是没有手柄，运行报告会给出原因。
 
 `--key` 和 `--pad` 在离屏运行中用脚本发送按键和手柄。运行报告统计发送的按键和被监听者接收的按键（`keys`），并给出手柄的读取方式、错误、同时出现的最多手柄数和发送次数（`gamepads`）。
@@ -342,7 +344,16 @@ node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./
 
 给出 `--playwright <dir>` 时，工具自己打开页面，`--channel msedge` 或 `chrome` 选择已安装的浏览器；不给时，工具为每个后端打印一个地址，由人手动打开。汇总记录浏览器的适配器及其是否为回退适配器、完全相同的通道比例、相差不超过 2 级和超过 8 级的比例，以及超过 8 级的最大区域，不含任何本地路径。
 
-2026 年 12 月 20 日，在开发用 Mac 上，以各游戏的逻辑尺寸，把 Metal 上的宿主与一个桌面应用内置的 Chromium 156 面板对比；该面板有硬件 WebGPU，WebGL2 经 ANGLE 走 Metal：
+浏览器页面按网页导出的样子绘制 2D Wing 游戏：除非游戏要求 `blendSpace: 'linear'`，颜色都按 sRGB 编码值混合；宿主画的是原生会话[换算后](../../knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)的内容。2026 年 12 月 24 日，在开发用 Mac 上，以各游戏的逻辑尺寸，把 Metal 上的宿主与无头 Edge 159 对比；该浏览器有硬件 WebGPU，WebGL2 经 ANGLE 走 Metal。每格是相差超过 8 级的通道比例和平均差：
+
+| Wing 模板，最后一帧 | 宿主与 WebGPU | 宿主与 WebGL2 | 宿主与 WebGL2，不换算时 |
+| --- | --- | --- | --- |
+| `tidelight`，450×800，第 200 帧 | 17.15% / 2.66 | 17.36% / 3.04 | 26.71% / 4.91 |
+| `fogharbor-lamplighter`，960×540，第 480 帧 | 29.21% / 4.18 | 29.59% / 4.85 | 64.79% / 9.49 |
+
+剩下的差异一是文字，两边的光栅化方式不同；二是盖在暗底上的半透明亮色，宿主画得偏亮：`tidelight` 的置灰按钮红色平均高 22 级，`fogharbor-lamplighter` 的战斗画面绿色平均高 3 级。把 `tidelight` 复制一份并改为 `blendSpace: 'linear'`，两边都不换算，这时与 WebGPU 相同的通道占 95.65%，超过 8 级的占 1.77%；与 WebGL2 相同的占 92.82%，超过 8 级的占 2.45%。记录见 [`desktop-host-wing-colours-macos-20261224.json`](../../verification/devices/desktop-host-wing-colours-macos-20261224.json)。
+
+2026 年 12 月 20 日的对比中，两边都按光的强度混合，浏览器是同一台 Mac 上一个桌面应用内置的 Chromium 156 面板：
 
 | Wing 模板，最后一帧 | 宿主与 WebGPU：相同 / 超过 8 | 宿主与 WebGL2：相同 / 超过 8 | WebGPU 与 WebGL2：相同 / 超过 8 |
 | --- | --- | --- | --- |
@@ -351,7 +362,7 @@ node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild ./
 
 最初几次运行发现了对比工具的三个缺陷和宿主的一个缺陷。两个后端共用同一份存档；镜头抖动用了未设种子的 `Math.random()`；浏览器按真实时间投递读取结果，使 `fogharbor-lamplighter` 的战斗比宿主晚几帧开始。宿主中，粗体中文回退到一款韩文字体，该字体缺少的字又回退到宋体，原因是 cosmic-text 的回退只接受字重完全相同的字体，而苹方没有粗体。现在宿主用已安装的中日韩字族绘制中日韩文字段，按浏览器的顺序选择（苹方、冬青黑体简体中文、微软雅黑、Noto Sans CJK SC 等），每段按 CSS 规则取本字族中最接近的字重。
 
-剩下超过 8 级的差异在文字上，两边的文字光栅化方式不同。`fogharbor-lamplighter` 缩放后的半透明雾层在画面大部分区域相差一到两级：原生配方移植自 iOS Metal 着色器，在线性光空间中插值纹素，浏览器渲染器则在编码值空间中插值。Windows、Edge 和 World3D 游戏尚未对比。记录见 [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json)。
+当时超过 8 级的差异都在文字上。`fogharbor-lamplighter` 缩放后的半透明雾层在画面大部分区域相差一到两级：原生配方移植自 iOS Metal 着色器，在线性光空间中插值纹素，浏览器渲染器则在编码值空间中插值。Windows 和 World3D 游戏尚未对比。记录见 [`desktop-host-p0-browser-macos-20261220.json`](../../verification/devices/desktop-host-p0-browser-macos-20261220.json)。
 
 ## 开发用 Mac 上的测量
 
@@ -454,7 +465,7 @@ Wing 模板《潮光显影》（450 × 800，20 个纹理页，6.5 MiB）的文�
 - PC 画质档的其余部分：World3D 内部的多重采样、高分辨率素材、每个 Wing 模板自己的后期效果，以及窗口在启动后改变时让文字跟随新的密度。自动超采样只在一次强制触发的本地检查中退回过；真正太慢的 GPU 还没有在窗口中验证。
 - World3D 在 Linux 上运行，以及与浏览器对比（对比页面目前拒绝 World3D 游戏）。管线库还没有在清空显卡驱动缓存后做过开与关的对比。2D 游戏也会建这 83 条 World3D 管线，在 Windows 上用 FXC 时会让四个线程忙一秒左右：场景可以告诉宿主它画不画 3D 世界。模板仍在点击开始的那一帧搭建关卡。
 - Windows 兼容档在显卡只有 Direct3D 11 驱动的机器上的表现，以及 macOS 和 Linux 上启动失败时的对话框；编码 HUD 和保留图层 HUD。
-- 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停和滚轮还没有传给游戏。
+- 在任何系统上用实体手柄测试，两台开发机都没有手柄。震动、鼠标右键和中键、悬停、滚轮、输入法的文字和剪贴板还没有传给游戏。游戏也收不到窗口的尺寸，所以想占满窗口的游戏仍保持设计时的形状，两侧留黑边。
 - 确定游戏附带的 ANGLE 和 DXC 版本及其许可声明，以及 Wing 如何提供它们。目前打包时从命令行或 `EGRET_DESKTOP_DXC_DIR`、`EGRET_DESKTOP_ANGLE_DIR` 指定的目录取用；计划与宿主本身一样，在项目第一次需要时下载，各项目共用。新版本放在旧版本旁边，不替换旧版本：每个项目锁定所用的版本，开发者同意后才换到新版本，这样已发布游戏的补丁仍用相同的组件构建。导出游戏时把锁定的版本复制进游戏目录。
 - 与 Dawn、以及向引擎暴露 WebGPU 接口的宿主做实测对比；本原型选择了 wgpu 和帧数据包路线，理由见上文。
 - 在三个系统上实际收听，Windows 和 Linux 设备上的声音，M4A 和 AAC 文件，以及选用系统默认以外的输出设备。

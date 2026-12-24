@@ -1,0 +1,513 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-23T23:30:51Z",
+  "sourceBaseline": "a726cc155ffef587145f8a1a2552abee6349d5c8",
+  "scope": "Fixed-step comparison of the desktop host with the web page of the same game on the development Mac: how near the colours of a native Wing game come to those of its web build, with the conversion of the native session and without it. Two 2D Wing templates, the host on Metal against the browser renderers on WebGPU and WebGL2, at the games' logical size. Not Windows, phones, World3D games, sound, window mode or a quality target.",
+  "build": {
+    "profile": "release",
+    "toolchain": "aarch64-apple-darwin",
+    "executableBytes": 75192224,
+    "executableSha256": "1a81e8d5d5f8ab30a5cfab4962a221cc5ed4b372c6e7c082e9c56243a0fa4cb0",
+    "note": "The host is built from unchanged sources of the baseline. The scripts are those of the change that adds this record, with the engine that has the skin interface."
+  },
+  "machine": {
+    "cpu": "Apple M4 Pro",
+    "cpuCount": 14,
+    "memoryBytes": 68719476736,
+    "os": "macOS 27.2.1",
+    "arch": "arm64",
+    "hostBackend": "Metal"
+  },
+  "browser": {
+    "kind": "Microsoft Edge, headless, driven by Playwright 1.65.2",
+    "version": "159.0.4402.72",
+    "webgpu": {
+      "vendor": "apple",
+      "architecture": "metal-3",
+      "device": "",
+      "description": "",
+      "fallback": false
+    },
+    "webgl2": {
+      "vendor": "Google Inc. (Apple)",
+      "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4 Pro, Unspecified Version)"
+    }
+  },
+  "procedure": [
+    "node runtime-sdk/desktop/compare-browser.mjs --host <egret-desktop> --esbuild <esbuild> --out <new dir> --wing-game <template> --playwright <dir> --channel msedge --headless --backends webgpu,webgl2 --frames N --tap F:X:Y --snapshot F ...",
+    "The page draws the game as its web build does: it mixes colours by their sRGB codes unless the game asks for blendSpace 'linear'.",
+    "notConverted is the same run from a copy of the scripts in which the session leaves out the conversion of what covers a part of its ground or adds light to it.",
+    "Images are compared channel by channel: identical, within 2, over 8, the largest and the mean difference of 255 levels."
+  ],
+  "games": {
+    "tidelight": {
+      "wingTemplate": "tidelight",
+      "logicalSize": [
+        450,
+        800
+      ],
+      "frames": 200,
+      "taps": [
+        "60:225:633"
+      ],
+      "snapshotFrames": [
+        30,
+        64,
+        120
+      ],
+      "converted": {
+        "virtualReadyMs": 0,
+        "hostFailure": null,
+        "blendSpaceOfThePage": "srgb",
+        "webgpu": {
+          "versusHost": {
+            "identical": 0.4452,
+            "within2": 0.5907,
+            "over8": 0.1715,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 2.658
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.153,
+              "within2": 0.4548,
+              "over8": 0.1704,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 2.966
+            },
+            {
+              "frame": 64,
+              "identical": 0.1484,
+              "within2": 0.4492,
+              "over8": 0.1675,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 2.956
+            },
+            {
+              "frame": 120,
+              "identical": 0.1153,
+              "within2": 0.3935,
+              "over8": 0.2302,
+              "maxChannelDelta": 239,
+              "meanChannelDelta": 3.233
+            }
+          ]
+        },
+        "webgl2": {
+          "versusHost": {
+            "identical": 0.4078,
+            "within2": 0.5894,
+            "over8": 0.1736,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 3.041
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.1481,
+              "within2": 0.453,
+              "over8": 0.1732,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 3.312
+            },
+            {
+              "frame": 64,
+              "identical": 0.1436,
+              "within2": 0.4475,
+              "over8": 0.1708,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 3.291
+            },
+            {
+              "frame": 120,
+              "identical": 0.11,
+              "within2": 0.3913,
+              "over8": 0.2328,
+              "maxChannelDelta": 243,
+              "meanChannelDelta": 3.672
+            }
+          ]
+        },
+        "webgpuVersusWebgl2": {
+          "identical": 0.8986,
+          "within2": 0.9877,
+          "over8": 0.0117,
+          "maxChannelDelta": 241,
+          "meanChannelDelta": 0.668
+        }
+      },
+      "notConverted": {
+        "virtualReadyMs": 0,
+        "hostFailure": null,
+        "blendSpaceOfThePage": "srgb",
+        "webgpu": {
+          "versusHost": {
+            "identical": 0.4482,
+            "within2": 0.6021,
+            "over8": 0.266,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 4.56
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.1711,
+              "within2": 0.448,
+              "over8": 0.3555,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 5.725
+            },
+            {
+              "frame": 64,
+              "identical": 0.172,
+              "within2": 0.4452,
+              "over8": 0.3562,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 5.719
+            },
+            {
+              "frame": 120,
+              "identical": 0.1118,
+              "within2": 0.3878,
+              "over8": 0.412,
+              "maxChannelDelta": 239,
+              "meanChannelDelta": 6.161
+            }
+          ]
+        },
+        "webgl2": {
+          "versusHost": {
+            "identical": 0.4101,
+            "within2": 0.6007,
+            "over8": 0.2671,
+            "maxChannelDelta": 241,
+            "meanChannelDelta": 4.911
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.1643,
+              "within2": 0.4465,
+              "over8": 0.3569,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 6.043
+            },
+            {
+              "frame": 64,
+              "identical": 0.165,
+              "within2": 0.4435,
+              "over8": 0.3577,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 6.028
+            },
+            {
+              "frame": 120,
+              "identical": 0.1043,
+              "within2": 0.3859,
+              "over8": 0.4133,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 6.568
+            }
+          ]
+        },
+        "webgpuVersusWebgl2": {
+          "identical": 0.8986,
+          "within2": 0.9877,
+          "over8": 0.0117,
+          "maxChannelDelta": 241,
+          "meanChannelDelta": 0.668
+        }
+      },
+      "linear": {
+        "change": "a copy of the template whose options have blendSpace: 'linear'; neither side converts, and the page mixes light",
+        "virtualReadyMs": 0,
+        "hostFailure": null,
+        "blendSpaceOfThePage": "linear",
+        "webgpu": {
+          "versusHost": {
+            "identical": 0.9565,
+            "within2": 0.9805,
+            "over8": 0.0177,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 1.006
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.9608,
+              "within2": 0.9791,
+              "over8": 0.0191,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 1.143
+            },
+            {
+              "frame": 64,
+              "identical": 0.9602,
+              "within2": 0.9791,
+              "over8": 0.0191,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 1.143
+            },
+            {
+              "frame": 120,
+              "identical": 0.9617,
+              "within2": 0.9814,
+              "over8": 0.0169,
+              "maxChannelDelta": 239,
+              "meanChannelDelta": 0.941
+            }
+          ]
+        },
+        "webgl2": {
+          "versusHost": {
+            "identical": 0.9282,
+            "within2": 0.9733,
+            "over8": 0.0245,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 1.437
+          },
+          "snapshots": [
+            {
+              "frame": 30,
+              "identical": 0.9372,
+              "within2": 0.9724,
+              "over8": 0.0256,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 1.538
+            },
+            {
+              "frame": 64,
+              "identical": 0.9354,
+              "within2": 0.9727,
+              "over8": 0.0253,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 1.521
+            },
+            {
+              "frame": 120,
+              "identical": 0.9369,
+              "within2": 0.9736,
+              "over8": 0.0243,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 1.426
+            }
+          ]
+        },
+        "webgpuVersusWebgl2": {
+          "identical": 0.93,
+          "within2": 0.9877,
+          "over8": 0.0113,
+          "maxChannelDelta": 241,
+          "meanChannelDelta": 0.672
+        }
+      }
+    },
+    "fogharbor-lamplighter": {
+      "wingTemplate": "fogharbor-lamplighter",
+      "logicalSize": [
+        960,
+        540
+      ],
+      "frames": 480,
+      "taps": [
+        "30:798:470"
+      ],
+      "snapshotFrames": [
+        60,
+        200,
+        400
+      ],
+      "converted": {
+        "virtualReadyMs": 0,
+        "hostFailure": null,
+        "blendSpaceOfThePage": "srgb",
+        "webgpu": {
+          "versusHost": {
+            "identical": 0.0381,
+            "within2": 0.2634,
+            "over8": 0.2921,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 4.179
+          },
+          "snapshots": [
+            {
+              "frame": 60,
+              "identical": 0.0403,
+              "within2": 0.2639,
+              "over8": 0.2955,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 4.165
+            },
+            {
+              "frame": 200,
+              "identical": 0.04,
+              "within2": 0.2699,
+              "over8": 0.2917,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 4.163
+            },
+            {
+              "frame": 400,
+              "identical": 0.0418,
+              "within2": 0.2571,
+              "over8": 0.2969,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 4.225
+            }
+          ]
+        },
+        "webgl2": {
+          "versusHost": {
+            "identical": 0.0377,
+            "within2": 0.2593,
+            "over8": 0.2959,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 4.845
+          },
+          "snapshots": [
+            {
+              "frame": 60,
+              "identical": 0.0395,
+              "within2": 0.2605,
+              "over8": 0.2994,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 4.839
+            },
+            {
+              "frame": 200,
+              "identical": 0.0395,
+              "within2": 0.2664,
+              "over8": 0.2957,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 4.837
+            },
+            {
+              "frame": 400,
+              "identical": 0.0413,
+              "within2": 0.2531,
+              "over8": 0.3007,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 4.888
+            }
+          ]
+        },
+        "webgpuVersusWebgl2": {
+          "identical": 0.8996,
+          "within2": 0.9871,
+          "over8": 0.0127,
+          "maxChannelDelta": 237,
+          "meanChannelDelta": 0.875
+        }
+      },
+      "notConverted": {
+        "virtualReadyMs": 0,
+        "hostFailure": null,
+        "blendSpaceOfThePage": "srgb",
+        "webgpu": {
+          "versusHost": {
+            "identical": 0.0259,
+            "within2": 0.0892,
+            "over8": 0.6463,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 8.886
+          },
+          "snapshots": [
+            {
+              "frame": 60,
+              "identical": 0.0319,
+              "within2": 0.113,
+              "over8": 0.6053,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 8.583
+            },
+            {
+              "frame": 200,
+              "identical": 0.0323,
+              "within2": 0.1046,
+              "over8": 0.6169,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 8.695
+            },
+            {
+              "frame": 400,
+              "identical": 0.0299,
+              "within2": 0.094,
+              "over8": 0.6381,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 8.891
+            }
+          ]
+        },
+        "webgl2": {
+          "versusHost": {
+            "identical": 0.0258,
+            "within2": 0.0891,
+            "over8": 0.6479,
+            "maxChannelDelta": 242,
+            "meanChannelDelta": 9.491
+          },
+          "snapshots": [
+            {
+              "frame": 60,
+              "identical": 0.0316,
+              "within2": 0.1129,
+              "over8": 0.6078,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 9.209
+            },
+            {
+              "frame": 200,
+              "identical": 0.0321,
+              "within2": 0.1044,
+              "over8": 0.6193,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 9.32
+            },
+            {
+              "frame": 400,
+              "identical": 0.0297,
+              "within2": 0.0943,
+              "over8": 0.6398,
+              "maxChannelDelta": 242,
+              "meanChannelDelta": 9.496
+            }
+          ]
+        },
+        "webgpuVersusWebgl2": {
+          "identical": 0.8996,
+          "within2": 0.9871,
+          "over8": 0.0127,
+          "maxChannelDelta": 237,
+          "meanChannelDelta": 0.875
+        }
+      }
+    }
+  },
+  "findings": [
+    {
+      "id": "nearer-with-the-conversion",
+      "detail": "On the last frame the conversion takes the mean difference to WebGL2 from 4.91 to 3.04 levels in tidelight and from 9.49 to 4.85 in the battle of fogharbor-lamplighter, and the channels that are more than 8 levels off from 26.7 to 17.4 percent and from 64.8 to 29.6 percent."
+    },
+    {
+      "id": "same-drawing-without-blending-differences",
+      "detail": "With blendSpace 'linear' on both sides, tidelight is 92.8 percent identical to WebGL2 and 2.5 percent over 8. On 20 December, before this change, it was 92.8 and 2.5 percent with another browser. The change leaves games that ask for linear light as they were."
+    },
+    {
+      "id": "bright-over-dark",
+      "kind": "limit of the conversion",
+      "detail": "The session gives a picture or a fill one opacity, chosen for a ground of middle brightness, because it does not know what is under it. What is bright and half there over a dark, coloured ground stays lighter than in the page: the greyed button of tidelight by 22 levels of red on average and 34 at most in 99 of 100 pixels, and the battle of fogharbor-lamplighter by 3.2 levels of green on average."
+    },
+    {
+      "id": "text-rasterizers",
+      "kind": "expected difference",
+      "detail": "Letters differ at their edges: the host shapes with cosmic-text and fills with swash, the browser draws with its Canvas text."
+    }
+  ],
+  "unverified": [
+    "Windows, D3D12, Vulkan and GL",
+    "iOS, Android and HarmonyOS players, whose renderers mix light in the same way",
+    "World3D games, whose own colours are not converted",
+    "window mode at monitor resolution, the post chain and supersampling"
+  ]
+}

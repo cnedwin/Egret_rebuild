@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A native Wing game has the canvas and the names of a page",
+    "body": "Besides the engine, the code of a Wing game uses what a script finds in a page. A native player had a part of that, so a game made for the web could stop at a name such as `WebSocket` or `Path2D`, and what it painted on a canvas looked rougher than in a page.\n\n- **Canvas.** A canvas that the game paints itself has smooth edges now, and knows strokes with caps, corners and dashes, radial and conic gradients, patterns, shadows, `blur()`, clips, blend modes, `Path2D` and `toDataURL()`. `devicePixelRatio` and the size of `game.canvas` tell the pixels of the screen, so a canvas can be as sharp as it. In a script engine without a compiler, such as the one on iOS, a gradient of 1,280 × 720 pixels takes about 200 ms instead of 750 on an Apple M4 Pro, and about 1 ms when it runs straight down.\n- **Names.** `Event`, `EventTarget`, `HTMLImageElement`, `HTMLAudioElement`, `Path2D`, `WebSocket`, `sessionStorage`, `TextEncoder`, `TextDecoder`, `atob`, `btoa` and `queueMicrotask` are there. An `Audio` tells its length and its place, can begin at a place in a WAV file, and reports what cannot be played. A picture can be loaded from a `data:` address.\n- **Servers.** `fetch` and `WebSocket` reach the servers that the package lists. Without them a request fails and a socket closes, as when a server is away, and the game goes on."
+  },
+  "zh": {
+    "title": "原生 Wing 游戏有了网页的画布和名字",
+    "body": "Wing 游戏的代码除了引擎，还会用到脚本在网页里能直接用的名字。原生播放器以前只有其中一部分，所以为网页写的游戏可能停在 `WebSocket` 或 `Path2D` 这样的名字上，自己画的画布也比网页上粗糙。\n\n- **画布。** 游戏自己画的画布现在边缘平滑，支持带端头、拐角和虚线的描边、径向和圆锥渐变、图案、阴影、`blur()`、裁剪、混合方式、`Path2D` 和 `toDataURL()`。`devicePixelRatio` 和 `game.canvas` 的大小按屏幕的像素给出，画布可以画得和屏幕一样清晰。在 Apple M4 Pro 上，换成 iOS 那样不带编译器的脚本引擎，画一块 1,280 × 720 像素的渐变从约 750 毫秒减到约 200 毫秒，竖直的渐变约 1 毫秒。\n- **名字。** 新增 `Event`、`EventTarget`、`HTMLImageElement`、`HTMLAudioElement`、`Path2D`、`WebSocket`、`sessionStorage`、`TextEncoder`、`TextDecoder`、`atob`、`btoa` 和 `queueMicrotask`。`Audio` 能给出总长和当前位置，WAV 文件可以从指定位置开始播放，不能播放时会触发 `error`。图片可以从 `data:` 地址载入。\n- **服务器。** `fetch` 和 `WebSocket` 可以访问安装包列出的服务器。没有列出时，请求失败，连接关闭，与服务器不在线时一样，游戏继续运行。"
+  }
+}

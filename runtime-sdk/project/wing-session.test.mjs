@@ -1,75 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import {setMaxListeners} from 'node:events';
-import {registerHooks} from 'node:module';
 import test from 'node:test';
-import {createImageData2D} from '@egret/engine';
-import {encodeProjectFrame} from '../scene/project-frame.mjs';
+import {encodeWav} from '@egret/engine/kit';
 import {wingCapabilities} from './wing-profile.mjs';
+import {createNativeAudio} from './native-audio.mjs';
 import {wingHost} from './wing-assets.mjs';
 import {createPlayerAssets} from './player-text-assets.mjs';
-
-// Resolve exactly the public aliases injected by the standalone game packers.
-// This is a controlled service test, without a platform font renderer or GPU.
-const routes = new Map([
-  ['@egret/native-game','./shared-game.mjs'],
-  ['@egret/native-world3d','./portable-world3d.mjs'],
-  ['@egret/native-world-pages','./native-world-pages.mjs'],
-  ['@egret/native-play3d-session','./native-play3d-session.mjs']
-]);
-const hooks = registerHooks({resolve(specifier,context,next) {
-  return routes.has(specifier)
-    ? {url:new URL(routes.get(specifier),import.meta.url).href,shortCircuit:true}
-    : next(specifier,context);
-}});
-let openWingGame;
-try { ({openWingGame} = await import('./wing-session.mjs')); }
-finally { hooks.deregister(); }
-
-const design = {width:320,height:200};
-function fixture(mode,start,extras={}) {
-  const controller = new AbortController();
-  const saves = new Map(), reads = [];
-  let now = 0;
-  const host = {
-    signal:controller.signal,
-    sharedGameCapabilities:wingCapabilities(mode),
-    audio:{play(){},stop(){},master(){},alive(){},gain(){}},
-    storage:{
-      setItem(key,value){saves.set(key,value);},
-      getItem:key=>saves.get(key) ?? null,
-      removeItem:key=>saves.delete(key)
-    },
-    images:{
-      decode(bytes){
-        assert.deepEqual([...bytes],[1,2,3]);
-        return createImageData2D({width:1,height:1,pixels:Uint8Array.of(100,130,140,255)});
-      },
-      page(){},updateRegion(){}
-    },
-    assets:{
-      readBytes(){},readText(){},
-      async *readChunks(name) {reads.push(name);yield Uint8Array.of(1,2);yield Uint8Array.of(3);}
-    },
-    raster:{
-      loadPng(){throw Error('Unpackaged image');},
-      measureText(runs){return runs.map(run=>run.text.length*run.size/2);},
-      graphemes(text){return Array.from(text);},
-      measureTextInk(runs){return runs.map(run=>({width:run.text.length*run.size/2,
-        ascent:run.size*.8,descent:run.size*.2,left:0,right:run.text.length*run.size/2,
-        top:-run.size*.8,bottom:run.size*.2}));},
-      drawText(width,height){return createImageData2D({width,height,pixels:new Uint8Array(width*height*4).fill(255)});}
-    }
-  };
-  const project = {...design,mode,start,assets:{'assets/a.png':'assets/packed.png'},...extras};
-  return {host,reads,abort:()=>controller.abort(),open:()=>openWingGame(host,project,{clock:()=>now}),elapse:delta=>{now+=delta;}};
-}
-
-function encode(game,tick) {
-  const frame = game.capture(tick);
-  const pages = new Map(game.currentPages().map(({source,slot})=>[source,slot]));
-  return encodeProjectFrame(frame,tick,pages);
-}
+import {design,encode,fixture} from './wing-session.fixture.mjs';
 
 test('native glyph counters share an outlined atlas, respect scope cleanup and reject invalid pages',async()=>{
   const {open,host} = fixture('2d',async({play,egret:{createBitmapText}})=>{
@@ -111,6 +49,81 @@ test('native glyph counters share an outlined atlas, respect scope cleanup and r
   finally { await game.close(); }
 });
 
+test('the loops of a game are heard again after a pause, from where they were',async()=>{
+  const plays=[],live=new Set(),file=encodeWav([new Float32Array(22050).fill(.5)],22050);
+  let loop,running;
+  const {open,host}=fixture('2d',async({play,hostPorts})=>{
+    const {mixer,readBytes}=createNativeAudio(host),bytes=await readBytes('loop.wav');
+    // Every effect that a game has from the start is this file, as a packed game finds each in its own.
+    hostPorts.audio=Object.freeze(Object.defineProperties({},{...Object.getOwnPropertyDescriptors(mixer),decode:{value:()=>mixer.decode(bytes)}}));
+    running=await play({...design,setup(game) {loop=game.sfx.loop('hum',{volume:.5});}});
+  });
+  Object.assign(host.audio,{state:'running',subscribe:()=>()=>{},onTick:()=>()=>{},master:()=>true,gain:()=>true,
+    play(path,spec) {live.add(plays.push(spec));return plays.length;},stop:id=>live.delete(id),alive:id=>live.has(id)});
+  host.assets.readChunks=async function*() {yield file;};
+  const game=await open();
+  try {
+    game.capture(0);
+    assert.deepEqual(plays.map(({first,count,loop})=>[first,count,loop]),[[0,22050,true]]);
+    running.pause();
+    assert.equal(live.size,0);
+    running.resume();
+    assert.equal(live.size,1);
+    const {first,count,loop:isLoop}=plays[1];
+    assert.deepEqual([first+count,isLoop],[22050,false]);
+    assert(first>0);
+    loop.stop(0);
+    assert.equal(live.size,0);
+  } finally {await game.close();}
+});
+
+// Break caught: an effect with a pitch, an effect that a game defines, or the music that the engine composes, silent in a
+// player though a page plays them.
+test('pitched effects, effects that a game defines and composed music are heard in a player with voices',async()=>{
+  const plays=[],live=new Map(),stored=new Map(),began=[];
+  let sounds,loop;
+  const {open,host}=fixture('2d',async({play,hostPorts})=>{
+    hostPorts.audio=createNativeAudio(host).mixer;
+    await play({...design,setup(game) {
+      sounds=game;
+      game.sfx.define('beep',{wave:'sine',from:500,seconds:.25,decay:0});
+      game.sfx.define('engine',{wave:'saw',from:90,seconds:.5,decay:0,seamless:true});
+    }});
+  });
+  const voice=(path,spec)=>{live.set(plays.push({path,...spec}),plays.at(-1));return plays.length;};
+  Object.assign(host.audio,{state:'running',subscribe:()=>()=>{},onTick:()=>()=>{},master:()=>true,gain:()=>true,
+    play:()=>assert.fail('a player with voices plays all through them'),stop:id=>live.delete(id),alive:id=>live.has(id),
+    voices:{play:voice,begin:()=>began.push(plays.length),gain:(id,value)=>{if(id) live.get(id).gain=value;return true;},
+      rate:(id,value)=>{live.get(id).rate=value;return true;},pan:(id,value)=>{live.get(id).pan=value;return true;},position:()=>-1,
+      store(name,bytes) {stored.set(name,new Uint8Array(bytes));return true;},forget:name=>stored.delete(name)}});
+  const game=await open();
+  const made=path=>new DataView(stored.get(path).buffer),settle=()=>new Promise(done=>setTimeout(done,20));
+  try {
+    await settle();
+    sounds.sfx.play('beep',{pitch:1.5,pan:-.5,volume:.5});
+    assert.deepEqual([plays[0].rate,plays[0].pan,plays[0].loop],[1.5,-.5,false]);
+    // The player is given the samples that a page would play: a WAV of 16 bits, here of a quarter of a second.
+    const beep=made(plays[0].path);
+    assert.deepEqual([beep.getUint32(0),beep.getUint16(34,true)],[0x52494646,16]);
+    assert(Math.abs(beep.getUint32(40,true)/2/beep.getUint32(24,true)-.25)<.03);
+    loop=sounds.sfx.loop('engine',{volume:.5});
+    loop.pitch=1.4;loop.pan=.25;
+    const engine=live.get(plays.length);
+    assert.deepEqual([engine.loop,engine.rate,engine.pan],[true,1.4,.25]);
+    // The parts of a piece begin together and go round together.
+    const before=plays.length;
+    await sounds.music.play('battle');
+    const parts=plays.slice(before);
+    assert(parts.length>1);
+    await settle();
+    assert.equal(began.at(-1),plays.length);
+    assert(!began.some(count=>count>before&&count<plays.length));
+    assert.deepEqual([...new Set(parts.map(part=>[part.loop,part.start,made(part.path).getUint32(40,true)].join()))].length,1);
+    sounds.music.stop(0);
+    assert(parts.every((_,i)=>!live.has(before+1+i)));
+  } finally {await game.close();}
+});
+
 test('a host text density measures and draws Play text at that density and keeps its logical size',async()=>{
   const run = async density => {
     const measured=[],drawn=[];
@@ -136,6 +149,40 @@ test('a host text density measures and draws Play text at that density and keeps
   assert.deepEqual(sizes(three),[[60],[60]]);
   // Only the whole raster pixels of padding around the ink follow the density.
   assert.ok(Math.abs(three.width-two.width)<1,`${two.width} ${three.width}`);
+});
+
+// Break caught: a game that asks for the pixels of its screen, as a page counts them, and does not open in a player, or
+// has words there at half of the player's density.
+test('a game that asks for the pixels of its screen is drawn at the density of its player',async()=>{
+  const run = async asked => {
+    const measured=new Set(),drawn=new Set(),errors=[],places=[];
+    const {open,host} = fixture('2d',async({play,egret})=>{
+      await play({...design,...asked,async setup(game){
+        // Words stand on whole pixels: at half a unit where a unit has two of them.
+        const title = game.text('Play',{size:20,x:150.5,y:5.5});
+        await title.ready;
+        const ui = egret.createSkinUi(game,{onError:error=>errors.push(error)});
+        ui.shape({in:ui.screen(),x:10,y:20,width:100,height:40,radius:8});
+        const label = ui.label({in:ui.screen(),x:10.3,y:20.3,size:20,text:'Skin'});
+        await label.ready;
+        places.push(title.width,...[title,label].map(words=>words.getChildAt(0)).map(({x,y})=>[x,y]));
+        // A player that does not tell its surface gives the canvas the pixels that a page would, two to the unit.
+        places.push([game.canvas.width,game.canvas.height,ui.density]);
+      }});
+    });
+    const measure = host.raster.measureTextInk, draw = host.raster.drawText;
+    host.raster.measureTextInk = runs => {for (const {text,size} of runs) if (text==='Play') measured.add(size);return measure(runs);};
+    host.raster.drawText = (w,h,runs) => {for (const {size} of runs) drawn.add(size);return draw(w,h,runs);};
+    const game = await open();
+    try { return {bytes:encode(game,0),measured:[...measured],drawn:[...drawn],errors,places}; }
+    finally { await game.close(); }
+  };
+  const plain = await run({});
+  assert.deepEqual([plain.measured,plain.drawn,plain.errors],[[40],[40],[]]);
+  assert.deepEqual(plain.places.at(-1),[design.width*2,design.height*2,2]);
+  assert.deepEqual(await run({pixelRatio:'screen'}),plain);
+  for (const wrong of [{pixelRatio:'window'},{pixelRatio:'screen',wholeScale:true}])
+    await assert.rejects(run(wrong),{code:'PLAY_OPTIONS_INVALID'});
 });
 
 test('an outlined Play text reaches the raster, keeps its outline and stands where the plain words stand',async()=>{
@@ -658,4 +705,49 @@ test('a game made for one orientation is drawn and pressed as the native host ho
   assert.deepEqual([plain.orientation,plain.pointer],['landscape',{x:220,y:50}]);
   assert.ok(plain.bytes.length>24);
   for (const orientation of ['any','landscape','portrait']) assert.deepEqual(await run({orientation}),plain,orientation);
+});
+
+test('the window hears of a touch before the canvas and after it, and each of them can keep it from the rest',async()=>{
+  const told=[],page={keep:undefined};
+  const {open} = fixture('2d',async({play,hostPorts})=>{
+    const hear = place => event => {
+      told.push([place,event.type,event.stopped].join(' ').trim());
+      if (page.keep===place) event.stopPropagation();
+    };
+    hostPorts.events = {capture:hear('before'),emit(type,event){if(type!=='tick')hear('after')(event);}};
+    hostPorts.canvas.addEventListener('pointerdown',event=>{
+      hear('canvas')(event);
+      if (page.keep==='now') event.stopImmediatePropagation();
+    });
+    hostPorts.canvas.addEventListener('pointerdown',hear('canvas too'));
+    await play(design);
+  });
+  const game = await open();
+  const touch = keep => {
+    page.keep = keep;
+    game.input({type:'down',id:1,x:5,y:5,dx:0,dy:0});
+    page.keep = undefined;
+    game.input({type:'cancel',id:1,x:5,y:5,dx:0,dy:0});
+    return told.splice(0).filter(line=>line.includes('pointerdown')).map(line=>line.replace(' pointerdown',''));
+  };
+  try {
+    assert.deepEqual(touch(),['before','canvas','canvas too','after']);
+    assert.deepEqual(touch('before'),['before']);
+    assert.deepEqual(touch('canvas'),['before','canvas','canvas too here']);
+    assert.deepEqual(touch('now'),['before','canvas']);
+  } finally {await game.close();}
+});
+
+test('a game reaches the network of a player that reports one, and none of a player that does not',async()=>{
+  const network = {request(){},connect(){},
+    capabilities:async()=>({httpMethods:['GET','POST'],httpHeaders:true,webSocket:true,webSocketRedirects:'reject'})};
+  for (const reported of [true,false]) {
+    let services;
+    const {open,host} = fixture('2d',async session=>{services=session.services;await session.play(design);});
+    if (reported) Object.assign(host,{network,sharedGameCapabilities:[...host.sharedGameCapabilities,'network']});
+    const game = await open();
+    try {
+      assert.equal(services.network,reported?network:undefined);
+    } finally {await game.close();}
+  }
 });

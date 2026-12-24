@@ -12,6 +12,8 @@ const nativeServices = [
   'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
+const voiceServices = ['audioVoiceVersion', 'audioVoice', 'audioVoiceBegin', 'audioVoiceGain', 'audioVoiceRate', 'audioVoicePan',
+  'audioVoicePosition', 'audioStore', 'audioForget'];
 const hostServices = ['hostStart', 'hostCancel', 'hostTake'];
 
 const dimension = value => Number.isInteger(value) && value > 0 && value <= 16384;
@@ -90,6 +92,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     for (const key of audioServices) bridge[key] = (...args) => native[key](...args);
     if(native.audioLimiterVersion?.()===1&&typeof native.audioLimiter==='function')bridge.audioLimiter=(...args)=>native.audioLimiter(...args);
     if(native.audioGamePauseVersion?.()===1&&typeof native.audioGamePause==='function')bridge.audioGamePause=paused=>native.audioGamePause(paused);
+    if(voiceServices.every(key=>typeof native[key]==='function'))for(const key of voiceServices)bridge[key]=(...args)=>native[key](...args);
   }
   if (hostServices.every(key => typeof native[key] === 'function')) {
     for (const key of hostServices) bridge[key] = (...args) => native[key](...args);
@@ -159,6 +162,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     ...(worldVersion >= 9 ? ['world3d.customFragment'] : []),
     ...(worldVersion >= 10 ? ['world3d.planarReflection'] : []),
     ...(hostServices.every(key => typeof bridge[key] === 'function') ? ['network','host.textEditor',
+      ...(native.textEditorPasswordVersion?.()===1?['host.textEditorPassword']:[]),
       ...(composableWorld3D&&typeof native.worldProgramPrewarmVersion==='function'&&native.worldProgramPrewarmVersion()>=1?['world3d.nativeProgramPrewarm']:[]),
       ...(native.windowControlsVersion?.()===1?['host.windowControls','input.keyboard']:[])] : [])
   ];
@@ -173,7 +177,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
     }));
   },'Android',{dynamicViewport,advanced2D:advanced,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:advanced&&Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,atomicPageReplacement:false,advancedWorld3D:advancedWorld,
     transparentWorld3D:worldVersion>=8,portableWorldVersion:worldVersion,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting,composableShadows,composablePbrMaps,composableParticles,composableReflection,composablePost,composableSamplers,composableAdvancedTransparency,composableGlslHooks,composableTiledLights,composableSsao,composableCustomPost,composableLargeInstances,composableHdrInstances,compressedEtc2,composableSceneScale,composableIbl,composableAdvancedShadows,composableUvTransform,composableBillboards,composableLinearFog,composableSkyCube,composableWater,composableThinTransmission,segmentedGeometry,adaptiveSamplers,adaptiveAnisotropy,sharedGameCapabilities});
-  let opening, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
+  let opening, refused, retirement, stopped = false, ready = false, tick = 0, captureEpoch, deferredLayerFrame=false;
 
   function retire() {
     if (!retirement) {
@@ -185,7 +189,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       (async () => {
         const failures = [];
         let result;
-        try { result = await scene.close(); } catch(error) { failures.push(error); }
+        // A scene that could not open closes with the error that `start` has told of already.
+        try { result = await scene.close(); } catch(error) { if (error !== refused) failures.push(error); }
         const pages = [...resident];
         resident.clear();
         for (const slot of pages) {
@@ -207,6 +212,7 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
         if (!scene.publish()) throw new Error('Portable atlas publication failed');
         ready = true;
       }).catch(async error => {
+        refused = error;
         try { await retire(); }
         catch (cleanup) { throw new AggregateError([error,cleanup],'Portable initialization and retirement failed'); }
         throw error;
@@ -259,8 +265,6 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
           ctrlKey:event.ctrlKey===true,altKey:event.altKey===true,metaKey:event.metaKey===true});
         return scene.keyEvent(event.type==='keyDown'?'down':'up',sample);
       }
-      // A pending physical layout invalidates positional contacts, not key releases.
-      if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision)return false;
       if (event.type==='editorFocus' || event.type==='editorChange') {
         // Editor sessions already carry shared positive IDs, not MotionEvent IDs.
         if (!Number.isInteger(event.id) || event.id<1 || event.id>0x7fffffff ||
@@ -272,7 +276,13 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       // the common positive IDs and derives deltas from lifetime-tracked contacts.
       if (!Number.isInteger(event.id) || event.id < 0 || event.id >= 0x7fffffff)
         return false;
-      return scene.touch(event.type,event.id + 1,event.x,event.y,width,height);
+      let {type} = event;
+      // While the layout changes, a place on the screen means nothing. A finger that leaves is let go without a click.
+      if(dynamicViewport&&readAndroidViewport(native,{allowPending:true})?.revision!==viewport.revision) {
+        if(type==='up')type='cancel';
+        if(type!=='cancel')return false;
+      }
+      return scene.touch(type,event.id + 1,event.x,event.y,width,height);
     },
     textResult(id,status) {
       if (!stopped) scene.textResult?.(id,status);

@@ -3,6 +3,7 @@
 #include "RuntimeProfile.h"
 #include "egret_runtime.h"
 #include "egret_etc2.h"
+#include <algorithm>
 #include <mutex>
 #include <stdexcept>
 #include <cstring>
@@ -49,13 +50,27 @@ JsScene::~JsScene() { Dispose(); }
 
 void JsScene::Require(JSVM_Status status, const char* operation) {
     if (status != JSVM_OK) {
-        if (env_ && status == JSVM_PENDING_EXCEPTION) {
-            // Clear a failed invocation so that teardown can still retire the scene.
-            JSVM_Value exception = nullptr;
-            OH_JSVM_GetAndClearLastException(env_, &exception);
-        }
-        throw std::runtime_error(std::string("Harmony JSVM ") + operation + ": " + std::to_string(status));
+        // Clear a failed invocation so that teardown can still retire the scene.
+        const std::string reason = env_ && status == JSVM_PENDING_EXCEPTION ? Reason() : std::string{};
+        throw std::runtime_error(std::string("Harmony JSVM ") + operation + ": " + std::to_string(status) +
+            (reason.empty() ? reason : ", " + reason));
     }
+}
+
+/** What the script threw, in its own words and at most 512 bytes of them. Nothing where it cannot be told. */
+std::string JsScene::Reason() noexcept {
+    try {
+        JSVM_Value exception = nullptr, text = nullptr;
+        if (OH_JSVM_GetAndClearLastException(env_, &exception) != JSVM_OK || !exception) return {};
+        char words[513]{};
+        size_t length = 0;
+        if (OH_JSVM_CoerceToString(env_, exception, &text) == JSVM_OK &&
+            OH_JSVM_GetValueStringUtf8(env_, text, words, sizeof words, &length) == JSVM_OK)
+            return std::string(words, std::min(length, sizeof words - 1));
+        // An object that cannot become text has thrown again.
+        OH_JSVM_GetAndClearLastException(env_, &exception);
+    } catch (...) { /* The status says enough. */ }
+    return {};
 }
 
 JSVM_Value JsScene::String(const char* value, size_t length) {
@@ -105,7 +120,7 @@ uint32_t JsScene::Unsigned(JSVM_Value value) {
     return result;
 }
 
-void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources) {
+void JsScene::Open(const uint8_t* source, size_t length, const std::string& filesDirectory, HarmonyResources resources, bool fillsWindow) {
     if (vm_ || !source || !length || length > MAX_SCRIPT_BYTES) throw std::runtime_error("Invalid Harmony game bundle");
     try {
         std::call_once(vmInit, [&] {
@@ -151,6 +166,10 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
                     Number(egret_renderer_world_program_prewarm_version())),"publish native program preparation capability");
         Require(OH_JSVM_SetNamedProperty(env_,global,"EgretHarmonyWorldSceneScaleVersion",
                     Number(egret_renderer_world_scene_scale_version())),"publish scene scale capability");
+        // A game may wait for its surface only where the page has said that it measures one.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyViewportVersion", Number(fillsWindow ? 1 : 0)), "publish surface measure");
+        // The text editor of the page hides a password.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorPasswordVersion", Number(1)), "publish password editor");
 #if defined(EGRET_HARMONY_JS_INSPECTOR) && EGRET_HARMONY_JS_INSPECTOR
         OH_JSVM_OpenInspector(env_, "127.0.0.1", 9229);
 #endif
@@ -461,8 +480,20 @@ std::string JsScene::AudioRequests() {
     return audio_.DrainMediaCommands();
 }
 
+void JsScene::AudioPlace(uint32_t id, double seconds, bool playing) {
+    audio_.MediaPlace(id, seconds, playing);
+}
+
 void JsScene::AudioEnded(uint32_t id) {
     audio_.MediaEnded(id);
+}
+
+void JsScene::Viewport(const SurfaceMeasure& measured) {
+    Scope active(*this);
+    const JSVM_Value args[] = { Number(measured.revision), Number(measured.width), Number(measured.height), Number(measured.density),
+        Number(measured.insets[0]), Number(measured.insets[1]), Number(measured.insets[2]), Number(measured.insets[3]) };
+    Call("EgretHarmonyViewport", args, 8);
+    Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "surface measure microtasks");
 }
 
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {

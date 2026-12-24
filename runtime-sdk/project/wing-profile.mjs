@@ -11,6 +11,9 @@ const world = [
   'composableThinTransmission'
 ];
 
+/** The players that tell a game how large their surface is, so that its stage can fill it. */
+export const surfacePlayers = ['android', 'ios', 'harmonyos', 'pc'];
+
 export function wingCapabilities(mode) {
   if (mode === '2d') return [...flat];
   if (mode !== '3d') throw TypeError('Expected a 2d or 3d Wing game');
