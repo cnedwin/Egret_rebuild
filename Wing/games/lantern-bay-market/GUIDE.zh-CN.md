@@ -330,6 +330,7 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 - **光是渐变，不再叠圆圈**（`scenes/fireworks.ts`、`scenes/steamer.ts`、`scenes/street.ts`）：灯光和烟花用 `beginRadialGradientFill`，再设 `blendMode = 'add'`。颜色停靠点决定光从中心到边缘怎样变淡。
 - **边缘平滑**（`scenes/pen.ts`）：`finePen` 给手绘图形设 `smoothing`，圆角和细线不再有锯齿。宽度取屏幕像素的 0.7 倍，最窄半个设计单位，改大会发虚。铺满屏幕、自己渐隐或由上百笔细线组成的图形，用 `widgets.ts` 的 `broad` 关掉它：平滑边要多画几倍的三角形，而安装包一帧能画的图形有上限。一直在动的小东西（渡船、蒸汽、花瓣）和页面背后虚化的柜台用 `plainPen`，也不带平滑边。
 - **反复出现的小件共用一张小图**（`scenes/stamps.ts`）：每道菜的等级徽章和影子、案板的格子、青瓷碟、订单里的对勾各只画一次。启动时 `cutStamps` 按画布的清晰度把它们画进一张图（`game.browser.textureFromPixels`），再用 `Mesh2D` 贴到各处，每件只有四个角。页面里只要有一处在动，引擎就把整页的顶点重传一遍，顶点越少，每一帧越省。要改颜色或大小，改 `designs` 里那一件的 `coats`；要加一件，先在 `Stamp` 里加名字，再在 `designs` 里写它的样子。
+- **案板上的夜港只画一次**（`scenes/bay-glaze.ts`）：标题还在的时候，`flattenBay` 把夜港的图形交给 `game.browser.textureFromStaticGraphics`，做成一张图。案板再贴这张图，约九千个顶点变成四个，图里的细线也都有平滑边。图还没做好时，以及在安装包里（还不能做这种图），夜港照旧直接画。两种都出自 `drawBay`，要改这幅画，改这一处就行。
 
 打开「减少晃动和闪光」后，册子只淡入，背后虚化减半，合成光、印章落下和火星都不出现。
 
@@ -356,6 +357,7 @@ Windows Edge 158 无头模式核对了点选、拖合、键盘、取消、首单
 | `game.sfx`、`bindScore` | 操作反馈、音乐切换与暂停 | `feedback.ts`、`score.ts`、`main.ts` |
 | `game.browser.loadTexture` | 画面显示前先解码图片 | `scene-art.ts` |
 | `game.browser.textureFromPixels`、`Mesh2D`、`createTexturedGeometry2D`、`createSharedMaterial2D` | 反复出现的小件 | `scenes/stamps.ts`、`main.ts` |
+| `game.browser.textureFromStaticGraphics`、`Bitmap` | 案板上的夜港 | `scenes/bay-glaze.ts`、`main.ts` |
 | `game.reducedMotion`、`game.timeScale` | 减少动态、试玩速度 | 各场景、`main.ts` |
 | `game.sprite`、`rect`、`circle`、`text`、Graphics、`clipRect` | 绘制 | 各场景 |
 

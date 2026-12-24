@@ -330,6 +330,7 @@ These come from what engine 7.3 to 7.5 added. Each line says where it is, why it
 - **Light is a gradient, not a stack of circles** (`scenes/fireworks.ts`, `scenes/steamer.ts`, `scenes/street.ts`): lamps and fireworks use `beginRadialGradientFill` with `blendMode = 'add'`. The colour stops say how the light fades from its middle to its edge.
 - **Smooth edges** (`scenes/pen.ts`): `finePen` sets the `smoothing` of shapes drawn by hand, so that round corners and thin lines have no steps. It is 0.7 of a pixel of the screen, and half a unit of the design at least; more makes them look soft. Shapes that fill the screen, fade out by themselves or are a hundred fine strokes turn it off with `broad` in `widgets.ts`: a smooth edge takes several times the triangles, and an installed package draws only so many in a frame. Small things that move all the time (the ferry, steam, petals) and the counter that goes out of focus behind a page use `plainPen`, which has none either.
 - **Small parts that repeat share one picture** (`scenes/stamps.ts`): the level badge and the shadow of every dish, the wells of the board, the celadon saucer and the tick of an order are each drawn once. At the start `cutStamps` paints them into one picture, as fine as the canvas (`game.browser.textureFromPixels`), and `Mesh2D` puts them wherever they stand, with four corners to each. When anything on a page moves, the engine sends every corner of the page again, so fewer corners make every frame cheaper. To change a colour or a size, edit the `coats` of that part in `designs`. For a new part, add its name to `Stamp` and describe it in `designs`.
+- **The bay on the board is painted once** (`scenes/bay-glaze.ts`): while the title shows, `flattenBay` hands the drawing of the bay to `game.browser.textureFromStaticGraphics`, which makes one picture of it. The board then shows that picture, with four corners in place of some nine thousand, and every thin stroke in it has a smooth edge. Until the picture is ready, and in an installed package, which cannot make one yet, the bay is drawn as before. Both come from `drawBay`, so that is the one place to change the scene.
 
 With *Reduce shaking and flashes* on, the album only fades in, the blur behind it is halved, and neither the light of a merge, the falling seal nor its sparks appear.
 
@@ -356,6 +357,7 @@ With *Reduce shaking and flashes* on, the album only fades in, the blur behind i
 | `game.sfx`, `bindScore` | action sounds, cue changes and pause | `feedback.ts`, `score.ts`, `main.ts` |
 | `game.browser.loadTexture` | decoding a screen's pictures before it shows | `scene-art.ts` |
 | `game.browser.textureFromPixels`, `Mesh2D`, `createTexturedGeometry2D`, `createSharedMaterial2D` | the small parts that repeat | `scenes/stamps.ts`, `main.ts` |
+| `game.browser.textureFromStaticGraphics`, `Bitmap` | the bay on the board | `scenes/bay-glaze.ts`, `main.ts` |
 | `game.reducedMotion`, `game.timeScale` | calm play, demo speed | scenes, `main.ts` |
 | `game.sprite`, `rect`, `circle`, `text`, Graphics, `clipRect` | drawing | scenes |
 
