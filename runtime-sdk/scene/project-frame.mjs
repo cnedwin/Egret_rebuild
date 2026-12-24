@@ -4,7 +4,8 @@
 // corners, two UV corners and the intersected logical clip (left,top,right,bottom).
 import {EFFECT_MAGIC, EFFECT_EXIT, MAX_EFFECT_GROUPS, MAX_EFFECT_DEPTH, prepareProjectEffect, writeEffectEnter} from './project-effects.mjs';
 import {AFFINE_MAGIC, AFFINE_DRAW, createProjectClipTable, nonAxisClip} from './project-clips.mjs';
-import {SHADER_BLENDS, SHADER_DRAW, SHADER_MAGIC, SHADER_USE_BYTES, SHADER_VECTORS, planShaders, writeShaderUse} from './project-shaders.mjs';
+import {SHADER_BLENDS, SHADER_CODES, SHADER_DRAW, SHADER_MAGIC, SHADER_SOFT_PICTURE, SHADER_SOFT_RESULT, SHADER_USE_BYTES, SHADER_VECTORS,
+  planShaders, writeShaderUse} from './project-shaders.mjs';
 
 export const PROJECT_FRAME_MAGIC = 0x32524745;
 const ATLAS_FRAME_MAGIC = 0x33524745;
@@ -496,7 +497,9 @@ function encode(frame, frameId, pageIds, records, subtreeEffects = true, alphaMa
     if (draw) {
       view.setUint32(base, draw.kind, true);
       let tail=base+draw.length;
-      if (draw.shader) writeShaderUse(view, tail -= SHADER_USE_BYTES, draw.shader, material.codeFilter === true && (draw.kind & LINEAR) ? 1 : 0);
+      if (draw.shader) writeShaderUse(view, tail -= SHADER_USE_BYTES, draw.shader, (material.codeFilter === true && (draw.kind & LINEAR) ? SHADER_CODES : 0) |
+        (draw.shader.softens && draw.texture?.slot > 0 && shaders.softened?.(draw.texture.slot) ? SHADER_SOFT_PICTURE : 0) |
+        (draw.shader.softens && material.blend === 'normal' ? SHADER_SOFT_RESULT : 0));
       if(draw.kind&MATERIAL_TINT){tail-=28;[...material.light,...material.dark].forEach((v,i)=>view.setFloat32(tail+4*i,v,true));}
       if(draw.clipId)view.setUint32(tail-4,draw.clipId,true);
       if (draw.geometry) {

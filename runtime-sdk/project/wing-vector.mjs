@@ -98,7 +98,7 @@ export function wingVectors(services) {
       table.set(mesh,{regionIndex,rect});
     }
     const commands = frame.commands.map(cmd => {
-      if (cmd.kind !== 'mesh') return cmd;
+      if (cmd.kind !== 'mesh' || cmd.shader !== undefined) return cmd;
       const stamp = table.get(frame.geometries[cmd.geometryIndex]);
       if (!stamp || frame.pages[frame.regions[cmd.regionIndex].pageIndex].builtin !== 'solid-white' ||
           frame.materials[cmd.materialIndex].blend !== 'normal') return cmd;

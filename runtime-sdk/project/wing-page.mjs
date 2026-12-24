@@ -82,7 +82,7 @@ export function wingPage({services, surface, ports, textInputs}) {
 }
 
 /** What `game.browser` has besides its engine, its stage and its loaders: a browser game tells it of its canvas. */
-export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing}) {
+export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing, shaders}) {
   const refuse = (name, why, instead) => () => { throw refusal('game.browser.' + name, why, instead); };
   const refuseFrame = refuse('drawFrame', 'the player draws every frame itself and no canvas holds one', 'what is on the stage is drawn with the next frame');
   // The surface has its size before the game begins, and the player draws from then on.
@@ -91,7 +91,8 @@ export function wingBrowser({screen, createAtlasLabel, labels, usage, isDrawing}
   const unit = () => 1 / (screen().scale || 1);
   return {
     backend:'native', stats:undefined,
-    host:Object.freeze({getStatus:() => ({pendingFrames:0}), whenIdle:async () => {}}),
+    host:Object.freeze({getStatus:() => ({pendingFrames:0}), whenIdle:async () => {},
+      ...(shaders && {prepareShaders2D:programs => shaders.prepareShaders2D(programs)})}),
     invalidate() {},
     getStartupTiming:() => timing,
     onContextChange(listener) {

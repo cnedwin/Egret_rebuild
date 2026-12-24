@@ -19,6 +19,7 @@ import * as tilemap from '@egret/engine/tilemap';
 import * as ui from '@egret/engine/ui';
 import * as editing from '@egret/engine/ui/editing';
 import * as semantics from '@egret/engine/ui/semantics';
+import * as shaders from '@egret/engine/shader2d';
 import * as view from '@egret/engine/ui/view';
 import * as viewSession from '@egret/engine/ui/view-session';
 import * as video from '@egret/engine/video';
@@ -316,8 +317,9 @@ async function run(host, services, {width,height,mode,background = 0,language,st
       told.add(code);
       options.onWarning?.(warning);
     };
+    if (host.shaders2D) host.shaders2D.onRefused = frames.unshaded;
     if (options.blendSpace !== 'linear') frames.blend = wingBlend(services.sharedGameCapabilities.includes('ui.spineTintScreen'),services.sharedGameCapabilities.includes('ui.groupErase'));
-    const browser = wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing});
+    const browser = wingBrowser({screen:()=>screen,createAtlasLabel,labels:()=>services.views.diagnostics().labels,usage:frames.usage,isDrawing:()=>pump.isDrawing,shaders:host.shaders2D});
     const game = {
       ...services.views, ...media, ...browser,
       get unitsPerCssPixel(){return browser.unitsPerCssPixel;},
@@ -381,7 +383,7 @@ async function run(host, services, {width,height,mode,background = 0,language,st
   const play3dAttached = options => launch('3d', options, true);
   const egret = {
     ...absentNames(mode), ...core, ...kit, ...animation, ...audio, ...bitmapfont, ...camera, ...contacts, ...editing, ...gamepad,
-    ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...text, ...tilemap, ...ui, ...video,
+    ...hover, ...layout, ...paragraph, ...particles, ...physics, ...resources, ...semantics, ...shaders, ...text, ...tilemap, ...ui, ...video,
     ...view, ...viewSession, ...(spatial && scene), ...helpers, ...wingPage({services,surface,ports:hostPorts,textInputs}),
     ...(desk && {createBrowserHoverInput:options => surfaceHoverInput(options,surface,report)}),
     play, play3d, play3dAttached, createSkinUi:wingSkinUi({measureText,textInput:textInputs.create,readText,report}),

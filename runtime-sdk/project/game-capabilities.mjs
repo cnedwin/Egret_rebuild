@@ -115,7 +115,8 @@ function isBrowserOnly(specifier, resolved) {
   return /^@egret\/engine\/(?:play$|web(?:gpu|gl2)?(?:\/|$))/.test(specifier) ||
     /^@egret\/(?:2d|3d)$/.test(specifier) ||
     /^@egret\/android-play3d-session$/.test(specifier) ||
-    /(?:^|\/)packages\/engine\/dist\/web\//.test(resolved);
+    // Custom shaders are of the page's part of the engine and touch no page: a player builds them.
+    /(?:^|\/)packages\/engine\/dist\/web\/(?!shader2d(?:\.js$|\/))/.test(resolved);
 }
 
 /**

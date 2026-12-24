@@ -39,6 +39,10 @@ const VERTEX: u32 = 8;
 const OFFSCREEN: u32 = 16;
 /// The four texels of a smooth read are mixed by their sRGB codes, as the browser's canvas does.
 const CODES: u32 = 1;
+/// The opacities of the picture are those for linear light, and the function gets those that a page has.
+const SOFT_PICTURE: u32 = 2;
+/// What the function gives has the opacity of a page, and is mixed with that for linear light.
+const SOFT_RESULT: u32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -143,7 +147,7 @@ impl ShaderFrame {
         let index = self.programs.iter().position(|program| program.number == number).ok_or(Error::Invalid)?;
         let program = self.programs[index];
         let stride = program.stride as usize;
-        if (program.flags & OFFSCREEN != 0) != filter || flags & !(if filter { 0 } else { CODES }) != 0
+        if (program.flags & OFFSCREEN != 0) != filter || flags & !(if filter { 0 } else { CODES } | SOFT_PICTURE | SOFT_RESULT) != 0
             || (stride == 0 && start != 0) || start + stride > self.vectors.len() || start % WINDOW + stride > WINDOW {
             return Err(Error::Invalid);
         }

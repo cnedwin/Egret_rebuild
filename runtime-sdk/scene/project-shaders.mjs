@@ -7,6 +7,8 @@ export const SHADER_USE_BYTES = 12, SHADER_FILTER_BYTES = SHADER_USE_BYTES + 16;
 /** Vectors of a frame, and those that a host binds at once. No row lies across the end of such a window. */
 export const SHADER_VECTORS = 4096, SHADER_WINDOW = 1024;
 const PROGRAMS = 64, FILTERS = 4, FOOTER = 16, PROGRAM = 8, LIMIT = 16777216;
+/** How a draw or a filter reads and mixes: see `custom.wgsl` of the desktop host. */
+export const SHADER_CODES = 1, SHADER_SOFT_PICTURE = 2, SHADER_SOFT_RESULT = 4;
 const LOCAL = 1, TIME = 2, SCREEN = 4, VERTEX = 8, OFFSCREEN = 16;
 /** The blends of a draw in the numbers of a host, and what a filter does: it replaces a plane. */
 export const SHADER_BLENDS = Object.freeze({normal:0, 'add-accumulate':1, 'multiply-factor':2, screen:3, erase:4, filter:5});
@@ -106,7 +108,7 @@ export function planShaders(frame, slots, programs, table) {
     if (at < 0) return void programs.refused?.(shader, 'parameters');
     if (program === undefined) listed.push(program = {number, width, textures:textures.length, flags:(head > 0 ? LOCAL : 0) |
       (shader.usesTime ? TIME : 0) | (shader.usesScreen ? SCREEN : 0) | (shader.vertex ? VERTEX : 0) | (isFilter ? OFFSCREEN : 0)});
-    return {number, at, textures};
+    return {number, at, textures, softens:frame.softened === true};
   }
   return {
     draw:(command, blend) => use(command.shader, blend, false),
@@ -157,7 +159,7 @@ export function writeShaderFilters(view, at, filters) {
   view.setUint32(at, filters.length, true);
   let p = at + 4;
   for (const filter of filters) {
-    writeShaderUse(view, p, filter);
+    writeShaderUse(view, p, filter, filter.softens ? SHADER_SOFT_PICTURE | SHADER_SOFT_RESULT : 0);
     filter.box.forEach((value, i) => view.setFloat32(p + SHADER_USE_BYTES + 4*i, value, true));
     p += SHADER_FILTER_BYTES;
   }

@@ -125,9 +125,13 @@ typedef struct {
     uint32_t program;                /* Index into the programs of the frame. */
     uint32_t window, row;            /* First vector of the window; for a filter also its row in the window. */
     uint32_t textures[4];            /* Page slots, 0 where unused. */
-    uint32_t flags;                  /* 1: mix the four texels of a smooth read by sRGB code. */
+    uint32_t flags;                  /* EGRET_SHADER_CODES and the two after it. */
     float bounds[4];                 /* A filter's box in frame coordinates: left, top, width, height, padding included. */
 } EgretShaderUse2D;
+/* CODES: the four texels of a smooth read are mixed by sRGB code. SOFT_PICTURE: the opacities that are read are those for
+ * linear light, and the function gets those of a page. SOFT_RESULT: its result has those of a page, and is mixed with those
+ * for linear light. See `page_alpha` and `light_alpha` in custom.wgsl. */
+enum { EGRET_SHADER_CODES = 1, EGRET_SHADER_SOFT_PICTURE = 2, EGRET_SHADER_SOFT_RESULT = 4 };
 typedef struct {
     float time;                      /* Seconds of the engine clock. */
     uint32_t reads_screen;           /* 1: the target budget holds one more physical plane for the copy. */

@@ -122,7 +122,9 @@ const plain = new WeakMap(), erasers = new WeakMap();
 function sampled(material, change) {
   const smooth = material.filter === 'nearest' ? material.filter : 'linear';
   return Object.freeze({...material, filter:smooth, minFilter:smooth, magFilter:smooth, mipmapFilter:'none',
-    addressU:'clamp-to-edge', addressV:'clamp-to-edge', ...change});
+    addressU:'clamp-to-edge', addressV:'clamp-to-edge',
+    // A custom shader of the material gets its colours mixed as those of a page are.
+    ...(material.filter === 'linear-srgb' && {codeFilter:true}), ...change});
 }
 /** A material as the packet has it for what is drawn on the stage. */
 function packed(material, clearColor) {
@@ -158,8 +160,8 @@ function overWorld(commands, materials) {
 }
 
 /** How much a picture loses without an effect: least without one that only sets its group apart, most without a mask. */
-function weight({maskRect, colorMatrix, blurRadius, glow}) {
-  return maskRect !== undefined ? 4 : colorMatrix !== undefined ? 3 : blurRadius > 0 ? 2 : glow !== undefined ? 1 : 0;
+function weight({maskRect, colorMatrix, blurRadius, glow, shaders}) {
+  return maskRect !== undefined ? 4 : colorMatrix !== undefined ? 3 : blurRadius > 0 || shaders !== undefined ? 2 : glow !== undefined ? 1 : 0;
 }
 /**
  * The commands of a frame without the effects for which a player has no room, and undefined where there is room for all.
@@ -207,7 +209,9 @@ function withoutPictures(frame, missing) {
     if (command.regionIndex === undefined || command.regionIndex < 0) commands.push(command);
     else if (regionAt.has(command.regionIndex)) commands.push({...command, regionIndex:regionAt.get(command.regionIndex)});
   }
-  return {...frame, commands, regions, pages};
+  // The encoder draws without a shader what has no page for one of its extra pictures.
+  const shaderUses = frame.shaderUses?.map(use => ({...use, pages:use.pages.map(page => places.get(page) ?? -1)}));
+  return {...frame, commands, regions, pages, ...(shaderUses && {shaderUses})};
 }
 
 /**
@@ -454,6 +458,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     // The materials of what takes away from a group. The stage itself has nothing under it but its background, or a world.
     const isEraser = ({kind, materialIndex}) => kind !== 'barrier' && frame.materials[materialIndex].blend === 'erase', away = new Set();
     const isErasing = erases && frame.materials.some(({blend}) => blend === 'erase');
+    if (frame.shaders !== undefined && services.sharedGameCapabilities?.includes('ui.customShader2D') !== true)
+      leaveOut('2d-custom-shader', 'This native player builds no custom shaders. What has one is drawn without it.');
     const fewer = roomFor(frame.commands, isErasing ? isEraser : () => false);
     if (fewer !== undefined) {
       tooMany();
@@ -507,7 +513,8 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
         // On the stage it is the background, and in a group the same material takes away.
         const {materialIndex} = command;
         if (!under.has(materialIndex)) under.set(materialIndex, materials.push(packed(material, frame.clearColor)) - 1);
-        next = {...next, materialIndex:under.get(materialIndex)};
+        // What is drawn there instead is the shape of the picture, which a shader has no part in.
+        next = {...next, materialIndex:under.get(materialIndex), shader:undefined};
       }
       if (next !== command && commands === frame.commands) commands = frame.commands.slice(0, i);
       if (next !== undefined && commands !== frame.commands) commands.push(next);
@@ -547,6 +554,12 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     /** Makes the draws of a frame look as they do where the game mixes colours, with `pages` and with others to `leave`. */
     blend:Object.assign(frame => frame, {pages:all => all, leave:() => false}),
     usage,
+    /** The encoder draws something without its custom shader, for this reason. */
+    unshaded(reason, name) {
+      const why = {parameters:'their parameters take more than 4096 vectors of four numbers', programs:'a frame has 64 of them at most',
+        picture:'one of its pictures has no page', surface:'this surface has none'}[reason];
+      leaveOut('2d-custom-shader-' + reason, `Something is drawn without its custom shader ${name}: ${why}.`);
+    },
     /** What is shown before the game has drawn anything: the empty stage. */
     begin(empty) { result = empty; },
     /** Whether the frame shown last can be shown again as it is, with all of its pictures. */
