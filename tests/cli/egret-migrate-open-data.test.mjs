@@ -182,8 +182,12 @@ test(
     const quiet = { 'src/Main.ts': 'class Main extends egret.Sprite { }\n' },
       beside = { 'stall_wxgame/openDataContext/index.js': program };
     const none = await begin(shelf(beside, quiet));
-    assert.deepEqual([none.names, none.note], [[], []]);
+    assert.deepEqual([none.names, none.note.length], [[], 1]);
+    assert.match(none.note[0], /`stall_wxgame\/openDataContext`, and no source of the game shows one.*`--open-data-/);
     assert.equal(fs.existsSync(path.join(none.out, 'minigame')), false);
+    // That of a game whose project is gone is not said to be of this one.
+    const stranger = await begin(shelf({ 'older_wxgame/openDataContext/index.js': program }, quiet));
+    assert.deepEqual([stranger.names, stranger.note], [[], []]);
     // Who names the folder says that the game has a ranking.
     const dir = shelf(beside, quiet);
     const named = await begin(dir, { 'open-data-context': path.join(dir, 'games/stall_wxgame/openDataContext') });
@@ -192,6 +196,22 @@ test(
     assert.match(named.note[0], /on a canvas of its own: `showSharedCanvas`/);
   }
 );
+
+test('a program that loads its pictures when it is told to is told so by the new game', compiles, async () => {
+  // The one of Egret 5's template draws nothing before that.
+  const asked = "wx.onMessage(data => { if (data.command == 'loadRes') preloadAssets(); });\n",
+    mainOf = async code => {
+      const { note, out } = await begin(shelf({ 'stall_wxgame/openDataContext/index.js': code }));
+      return { note: note[0], main: fs.readFileSync(path.join(out, 'src/main.ts'), 'utf8') };
+    };
+  const told = await mainOf(asked);
+  assert.match(told.main, /^import \{ drawSharedCanvas, postToSharedCanvas \} from '\.\/kit\/shared-canvas\.ts';$/m);
+  assert.match(told.main, /^\}\);\n\/\/ .+\npostToSharedCanvas\(\{ command: 'loadRes' \}\);\n$/m);
+  assert.match(told.note, /at `\{ command: 'loadRes' \}`, which `src\/main\.ts` sends/);
+  const other = await mainOf(program);
+  assert.match(other.main, /^import \{ drawSharedCanvas \} from/m);
+  assert.doesNotMatch(other.main + other.note, /loadRes|postToSharedCanvas/);
+});
 
 test('the command takes the folder', compiles, () => {
   const dir = shelf({ 'older_wxgame/openDataContext/index.js': program }),

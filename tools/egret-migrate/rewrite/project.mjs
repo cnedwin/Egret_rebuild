@@ -508,8 +508,9 @@ async function begin(options, out) {
     friends = own.filter(file => isFriendly(program.getSourceFile(file))).map(file => `\`${sources.get(file)}\``),
     given = options['open-data-context'],
     hasFriends = friends.length > 0 || given !== undefined,
-    /** The programs that may draw it. The first one comes along. */
-    rankings = hasFriends ? findPrograms(owner, given) : [],
+    programs = findPrograms(owner, given),
+    /** Those that may draw it. The first one comes along. */
+    rankings = hasFriends ? programs : [],
     whereIs = one => posix(path.relative(path.dirname(owner), one.folder));
   // A browser asks for the icon by itself. A name without an ending, as `OK`, is a word more often than a file.
   const beside = (project.page ? deliveredFiles(project, own.map(readText)).copies : [])
@@ -576,22 +577,26 @@ async function begin(options, out) {
       '    // As in the original: a number may begin a line of words, and these signs never do.\n    neverFirst: /[!),.:?\\]}…”、。，！）》】]/,\n',
     ofItsTime = (name, text) =>
       older && name === 'src/app/ui.ts' ? text.replace('    fonts: FONTS,\n', line => line + rule) : text;
+  const [ranking, ...others] = rankings,
+    taken = ranking && takeProgram(ranking, owner, out);
   /** The canvas of the open data domain is drawn over every frame, and only the entry hears of those from the engine. */
-  const withFriends = (name, text) =>
-    hasFriends && name === 'src/main.ts'
-      ? text
-          .replace('import { registerGallery }', "import { drawSharedCanvas } from './kit/shared-canvas.ts';\n$&")
-          .replace(
-            '  pauseButton: false,\n',
-            '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
-          )
-      : text;
+  const withFriends = (name, text) => {
+    if (!hasFriends || name !== 'src/main.ts') return text;
+    const names = taken?.isAskedToLoad ? 'drawSharedCanvas, postToSharedCanvas' : 'drawSharedCanvas',
+      main = text
+        .replace('import { registerGallery }', `import { ${names} } from './kit/shared-canvas.ts';\n$&`)
+        .replace(
+          '  pauseButton: false,\n',
+          '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
+        );
+    return taken?.isAskedToLoad
+      ? `${main}// The program that draws the ranking loads its pictures at this message, before the ranking is opened.\npostToSharedCanvas({ command: 'loadRes' });\n`
+      : main;
+  };
   if (hasFriends) {
-    const [ranking, ...others] = rankings,
-      taken = ranking && takeProgram(ranking, owner, out),
+    const files = friends.length ? say(` (${friends.join(', ')})`, `（${friends.join('、')}）`) : '',
       named = one => `\`${whereIs(one)}\``,
       listed = names => firstOf(names.map(name => `\`${name}\``)),
-      files = friends.length ? say(` (${friends.join(', ')})`, `（${friends.join('、')}）`) : '',
       en = [
         `The ranking of friends, which the open data domain of WeChat draws on a canvas of its own${files}: \`showSharedCanvas\` of \`src/kit/shared-canvas.ts\` shows it, in the place of \`openDataContext.createDisplayObject\`.`
       ],
@@ -611,6 +616,10 @@ async function begin(options, out) {
         `工程里和旁边都没有找到画排行的程序，\`${PROGRAM}\` 里先放了一份能用的：列出玩家存在 \`score\` 下的成绩。原作另有这段程序时，请用 \`--open-data-context <目录>\` 指明并重新开始。`
       );
     }
+    if (taken?.isAskedToLoad) {
+      en.push("It loads its pictures at `{ command: 'loadRes' }`, which `src/main.ts` sends as soon as the game runs.");
+      zh.push("它收到 `{ command: 'loadRes' }` 才加载图片，`src/main.ts` 在游戏运行起来后就会发这条消息。");
+    }
     if (others.length) {
       en.push(
         `Others were left where they are: ${others.map(named).join(', ')}. To take one of them, begin anew with \`--open-data-context <folder>\`.`
@@ -628,6 +637,14 @@ async function begin(options, out) {
       zh.push(`它还写了原作里没有的图片：${listed(taken.lost)}。`);
     }
     problems.push(say(en.join(' '), zh.join('')));
+  } else if (programs[0]?.isOwn) {
+    // Egret 5 put one into every project for WeChat. A game may still ask for it from a script beside its sources.
+    problems.push(
+      say(
+        `The original has a program that draws a ranking of friends, \`${whereIs(programs[0])}\`, and no source of the game shows one, so it did not come along. If the game does show it, begin anew with \`--open-data-context <folder>\`.`,
+        `原作有一份画好友排行的程序 \`${whereIs(programs[0])}\`，但游戏源码里没有显示排行，所以没有带来。游戏确实要显示排行时，请用 \`--open-data-context <目录>\` 指明并重新开始。`
+      )
+    );
   }
   const templates = [
     'template',

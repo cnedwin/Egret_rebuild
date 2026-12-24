@@ -11,9 +11,14 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { checkProjectEngineUse } from '../server/engine-check.mjs';
 import { packEngineKnowledge, writeEngineKnowledge } from '../server/engine-knowledge.mjs';
 import { exportProjectSourceZip, exportWechatMiniGameZip } from '../server/exporter.mjs';
+import { applyStudioEdit, prepareStudioEdit } from '../server/game-studio.mjs';
 import { verifyWeappBundleInJsvmSandbox as verify } from '../server/weapp-adapter.mjs';
 import { prepareWechat } from '../server/weapp-delivery.mjs';
 import { inspectWechatExport } from '../server/weapp-inspection.mjs';
+import { isolateWingHome } from './wing-home.mjs';
+import { startWing } from './wing-with-agent.mjs';
+
+isolateWingHome();
 
 const wing = fileURLToPath(new URL('../', import.meta.url));
 const options = { vendorDir: path.join(wing, 'vendor'), sdkPath: path.join(wing, 'public/runtime/wing-sdk.mjs') };
@@ -302,6 +307,25 @@ test('a ranking that the game has closed is not asked to draw again by that word
   assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 2, drawn: true });
 });
 
+test('a ranking that the simulated player has not opened is opened, whatever the game has sent before', async t => {
+  // As the template of Egret 5: pictures first, by a message of their own, and then the ranking.
+  const slow = `let icon;
+wx.onMessage(({ command }) => {
+  if (command === 'loadRes') (icon = wx.createImage()).src = 'openDataContext/art/icon.png';
+  if (command === 'open') sharedCanvas.getContext('2d').drawImage(icon, 0, 0, icon.width, icon.height);
+});
+`;
+  const files = { 'index.js': slow, 'art/icon.png': picture };
+  const send = 'globalThis.wx.getOpenDataContext().postMessage({ command: "loadRes" });';
+  const report = await verify(pack(project(t, files, send).dir, 'wechat'));
+  assert.deepEqual([report.ok, report.warnings], [true, []]);
+  assert.deepEqual(report.openData, { root: 'openDataContext', listens: true, messages: 1, drawn: true });
+  // Opened by the game without them, it fails there as it would on a phone.
+  const early = await verify(pack(project(t, files, send.replace('loadRes', 'open')).dir, 'wechat'));
+  assert.equal(early.ok, false);
+  assert.match(early.errors.join('\n'), /openDataContext\/index\.js:4/);
+});
+
 test('a program that fails is told of by its file and line, and the game may only show its canvas', async t => {
   const failing = program.replace("'open') return", "'open') return void 0;\n  return missing(message); return");
   const { dir } = project(t, { 'index.js': failing, 'art/icon.png': picture }, showing.replace('API', 'wx'));
@@ -407,4 +431,68 @@ test('a game of Wing, flat or in 3D, shows a ranking with the two files that an 
       }
     }
   }
+});
+
+/** The files of a game's folder `minigame/`, each by its path there with its words. */
+function beside(dir) {
+  const home = path.join(dir, 'minigame');
+  if (!fs.existsSync(home)) return {};
+  const files = fs.readdirSync(home, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile());
+  return Object.fromEntries(
+    files
+      .map(entry => path.join(entry.parentPath, entry.name))
+      .map(file => [path.relative(home, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')])
+      .sort()
+  );
+}
+
+test('a ranking that an AI adds to a game comes back from its workspace, and so does what it changes there', async t => {
+  const { dir: target } = project(t);
+  const ids = { previewId: 'studio-ranking', projectId: 'test-ranking' };
+  const edit = async change => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-open-data-edit-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    await prepareStudioEdit({ dir, source: target, ...ids, request: 'A ranking of friends' });
+    change(dir, path.join(dir, '.wing/studio/engine/friends'));
+    return applyStudioEdit({ dir, target, ...ids }).changed.map(({ file }) => file);
+  };
+  const changed = await edit((dir, friends) => {
+    fs.cpSync(path.join(friends, 'openDataContext'), path.join(dir, 'minigame/openDataContext'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src/kit'));
+    fs.copyFileSync(path.join(friends, 'shared-canvas.ts'), path.join(dir, 'src/kit/shared-canvas.ts'));
+  });
+  assert.deepEqual(changed.sort(), ['minigame/openDataContext/index.js', 'src/kit/shared-canvas.ts']);
+  const [name] = Object.keys(beside(target));
+  assert.equal(name, 'openDataContext/index.js');
+  assert.equal(unzipSync(pack(target, 'wechat'))['openDataContext/index.js'].length > 0, true);
+  await edit(dir => fs.appendFileSync(path.join(dir, 'minigame', name), '// Red, as the player asked.\n'));
+  assert.match(beside(target)[name], /Red, as the player asked\.\n$/);
+  await edit(dir => fs.rmSync(path.join(dir, 'minigame'), { recursive: true }));
+  assert.deepEqual(beside(target), {});
+});
+
+test('a game that an AI makes anew has the program of the new game, or keeps its own', async t => {
+  const { AgentOrchestrator } = await import('../server/agent-orchestrator.mjs');
+  const wing = await startWing(t, null);
+  const { dir: source, put } = project(t, { 'index.js': '// The first game.', 'part.js': '// Of the first game.' });
+  put('wing.project.json', JSON.stringify({ id: 'ranked', title: 'Ranked', mode: '2d', width: 360, height: 640 }));
+  const dir = path.join(wing.gamesRoot, 'ranked');
+  fs.cpSync(source, dir, { recursive: true });
+  const writer = new AgentOrchestrator({ memory: wing.app.memory, gamesRoot: wing.gamesRoot });
+  const remake = async files => {
+    const made = project(t, files, 'game.rect(0, 0, 10, 10, 0xffffff);').dir;
+    const code = fs.readFileSync(path.join(made, 'src/main.ts'), 'utf8');
+    const studio = { dir: made, studioId: 'studio-anew', rounds: 0, playtests: [] };
+    writer.writeNewGame = async () => ({ spec: { code }, studio, engineUsed: 'fixture' });
+    await writer.regenerateProject({ projectId: 'ranked', prompt: '重新生成' });
+    assert.equal(fs.readFileSync(path.join(dir, 'src/main.ts'), 'utf8'), code);
+    return beside(dir);
+  };
+  assert.deepEqual(await remake(), {
+    'openDataContext/index.js': '// The first game.',
+    'openDataContext/part.js': '// Of the first game.'
+  });
+  assert.deepEqual(await remake({ 'index.js': '// The new game.' }), {
+    'openDataContext/index.js': '// The new game.'
+  });
 });

@@ -28,7 +28,7 @@ fs.writeFileSync(
 fs.copyFileSync(source, path.join(dir, 'shared-canvas.ts'));
 const load = file => import(pathToFileURL(path.join(dir, file)).href),
   egret = await load('node_modules/@egret/2d/index.js'),
-  { drawSharedCanvas, showSharedCanvas } = await load('shared-canvas.ts');
+  { drawSharedCanvas, postToSharedCanvas, showSharedCanvas } = await load('shared-canvas.ts');
 
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
   /** Longer than a new size has to last. */
@@ -124,6 +124,15 @@ test('the canvas has the pixels of its place before the program is asked, and ge
   // A place on the part, in its units, and a fraction of a pixel is a whole one.
   showSharedCanvas(game, { in: part(10, 6), x: 1, y: 2, width: 5.2 }).dispose();
   assert.deepEqual(since(), ['width 11', 'height 8']);
+});
+
+test('the program hears of its pictures before the ranking is shown, and nobody does in a browser', async t => {
+  postToSharedCanvas({ command: 'loadRes' });
+  const { game, part, since } = await miniGame(t);
+  postToSharedCanvas({ command: 'loadRes' });
+  assert.deepEqual(since(), [{ command: 'loadRes' }]);
+  showSharedCanvas(game, { in: part(10, 6), message: open }).dispose();
+  assert.deepEqual(since(), ['width 20', 'height 12', open]);
 });
 
 test('when the window or the part changes, the picture stays whole until the size lasts, and is then drawn anew', async t => {
