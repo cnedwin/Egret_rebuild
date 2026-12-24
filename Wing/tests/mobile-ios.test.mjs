@@ -4,7 +4,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { iosProject, iosTools, buildIos } from '../server/mobile/ios.mjs';
+import { iosProject, iosTools, missingIosProfile, buildIos } from '../server/mobile/ios.mjs';
 
 const game = {
   name: '星海 & <Islands>',
@@ -88,6 +88,52 @@ test('iOS builds stop for missing signing input, invalid formats and tool errors
     buildIos({ format: 'simulator', cwd, env, run }),
     error => error.message.includes('Xcode') && !error.message.includes('sensitive')
   );
+});
+
+test('a development IPA is refused before a build of minutes where the Mac has no profile for its identifier', t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'Wing home ')),
+    team = 'ABCDEFGHIJ';
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const folder = path.join(home, 'Library/Developer/Xcode/UserData/Provisioning Profiles');
+  fs.mkdirSync(folder, { recursive: true });
+  let serial = 0;
+  /** A profile as Xcode keeps it: a property list between the bytes of its signature. */
+  const keep = (id, { expires = '2027-01-05T00:00:00Z', owner = team, development = true } = {}) =>
+    fs.writeFileSync(
+      path.join(folder, serial++ + '.mobileprovision'),
+      Buffer.concat([
+        Buffer.from([0x30, 0x82, 0xff, 0x00]),
+        Buffer.from(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Entitlements</key>\n<dict>
+          <key>application-identifier</key>\n<string>PREFIX.${id}</string><key>get-task-allow</key>\n<${development}/></dict>
+          <key>ExpirationDate</key>\n<date>${expires}</date>
+          <key>TeamIdentifier</key>\n<array>\n<string>${owner}</string>\n</array></dict></plist>`
+        ),
+        Buffer.from([0xa0, 0x82, 0x3c, 0x3f])
+      ])
+    );
+  const env = { HOME: home, APPLE_TEAM_ID: team },
+    now = Date.parse('2026-12-24T00:00:00Z');
+  const told = appId => missingIosProfile({ appId, env, now });
+  keep('dev.mine.kite');
+  keep('dev.mine.old', { expires: '2026-12-20T00:00:00Z' });
+  keep('dev.mine.store', { development: false });
+  keep('dev.theirs.game', { owner: 'KLMNOPQRST' });
+  assert.equal(told('dev.mine.kite'), undefined);
+  for (const appId of ['org.example.game0123456789ab', 'dev.mine.store', 'dev.theirs.game']) {
+    // What to do, and the identifiers that can be used at once. The other team is not told of.
+    assert.match(
+      told(appId),
+      new RegExp(`没有能给应用标识 ${appId} 签名.*不会改动你的 Apple 开发者账号.*填 ${appId}.*：dev\\.mine\\.kite。$`)
+    );
+  }
+  assert.match(told('dev.mine.old'), /dev\.mine\.old 的开发描述文件已经到期/);
+  keep('dev.mine.*');
+  assert.equal(told('dev.mine.old'), undefined);
+  assert.match(told('dev.minegame'), /没有/);
+  // Xcode decides where there is a profile that cannot be read here.
+  fs.writeFileSync(path.join(folder, 'other.mobileprovision'), 'signed in another way');
+  assert.equal(told('dev.minegame'), undefined);
 });
 
 test('simulator output must match the platform, identifier and original game', async t => {

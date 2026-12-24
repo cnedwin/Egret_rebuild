@@ -75,6 +75,65 @@ function appIcon(bytes) {
 
 const teamId = /^[A-Z0-9]{10}$/;
 
+/** The provisioning profiles that Xcode keeps on this Mac, where it does now and where older versions did. */
+function profileFiles(env) {
+  return ['Developer/Xcode/UserData', 'MobileDevice'].flatMap(dir => {
+    const folder = path.join(env.HOME || os.homedir(), 'Library', dir, 'Provisioning Profiles');
+    try {
+      return fs
+        .readdirSync(folder)
+        .filter(file => file.endsWith('.mobileprovision'))
+        .map(file => path.join(folder, file));
+    } catch {
+      return [];
+    }
+  });
+}
+
+// A profile is a property list in a signed message, which holds its text as it is. These are read only to tell what the
+// Mac lacks before a build of minutes. Xcode picks the profile, and the finished app is checked with codesign.
+function readProfile(file) {
+  if (fs.statSync(file).size > 1024 * 1024) return undefined;
+  const text = /<\?xml[^]*?<\/plist>/.exec(fs.readFileSync(file, 'latin1'))?.[0] ?? '';
+  const value = (key, type) => new RegExp(`<key>${key}</key>\\s*<${type}>([^<]*)</${type}>`).exec(text)?.[1];
+  const id = value('application-identifier', 'string'),
+    expires = Date.parse(value('ExpirationDate', 'date')),
+    teams = /<key>TeamIdentifier<\/key>\s*<array>([^]*?)<\/array>/.exec(text)?.[1].match(/[A-Z0-9]{10}/g);
+  if (id === undefined || !teams || Number.isNaN(expires)) return undefined;
+  const isDevelopment = /<key>get-task-allow<\/key>\s*<true\/>/.test(text);
+  return { appId: id.slice(id.indexOf('.') + 1), expires, teams, isDevelopment };
+}
+
+/**
+ * Tells what to do where no profile of this Mac signs an app with this identifier for the team, or undefined where one
+ * does. Wing asks Apple for none, as that changes the account of the developer. With a profile that it cannot read it
+ * tells nothing, and Xcode decides.
+ */
+export function missingIosProfile({ appId, env, now = Date.now() }) {
+  const own = [];
+  for (const file of profileFiles(env)) {
+    let profile;
+    try {
+      profile = readProfile(file);
+    } catch {}
+    if (!profile) return undefined;
+    if (profile.isDevelopment && profile.teams.includes(env.APPLE_TEAM_ID)) own.push(profile);
+  }
+  const fits = ({ appId: id }) => (id.endsWith('*') ? appId.startsWith(id.slice(0, -1)) : id === appId);
+  const valid = own.filter(({ expires }) => expires > now);
+  if (valid.some(fits)) return undefined;
+  const others = [...new Set(valid.map(profile => profile.appId).filter(id => !id.includes('*')))].slice(0, 5);
+  return (
+    (own.some(fits)
+      ? `本机用于应用标识 ${appId} 的开发描述文件已经到期。`
+      : `本机没有能给应用标识 ${appId} 签名的开发描述文件。`) +
+    'Wing 只使用本机已有的描述文件，不会改动你的 Apple 开发者账号。' +
+    `请连上手机，在 Xcode 新建一个 iOS 应用工程，Bundle Identifier 填 ${appId}，选好团队后在手机上运行一次，再回来构建` +
+    (others.length ? `；也可以在上架信息里把应用标识改成本机已有的：${others.join('、')}` : '') +
+    '。'
+  );
+}
+
 // Xcode uses the active developer directory. Check the local SDK without launching
 // the IDE or asking the account to register a device, app ID or new profile.
 export function iosTools({ format, env }) {
@@ -97,15 +156,7 @@ export function iosTools({ format, env }) {
       missing.push('请在 Xcode 中安装 iOS 平台，再选择完整 Xcode 作为命令行工具。');
     }
     if (format === 'ipa') {
-      const installed = ['Developer/Xcode/UserData', 'MobileDevice'].some(dir => {
-        try {
-          const folder = path.join(env.HOME || os.homedir(), 'Library', dir, 'Provisioning Profiles');
-          return fs.readdirSync(folder).some(file => file.endsWith('.mobileprovision'));
-        } catch {
-          return false;
-        }
-      });
-      if (!installed) missing.push('请先在 Xcode 配置匹配应用标识的开发证书和设备描述文件。');
+      if (!profileFiles(env).length) missing.push('请先在 Xcode 配置匹配应用标识的开发证书和设备描述文件。');
     }
   }
   if (format === 'ipa' && !teamId.test(env.APPLE_TEAM_ID || '')) {
