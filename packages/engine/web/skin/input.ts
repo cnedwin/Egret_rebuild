@@ -64,14 +64,14 @@ const TYPING: readonly (keyof SkinTyping)[] = [
   ],
   FIELD: readonly (keyof SkinFieldLook)[] = [...TYPING, 'text', 'prompt', 'promptColor'];
 
-/** What each game types into: a field of the page, which stands over one box at a time, or in a mini game the keyboard of WeChat. */
+/** What each game types into: a field of the page, which stands over one box at a time, or in a mini game the keyboard of WeChat or Douyin. */
 const editors = new WeakMap<Engine, BrowserTextInput>();
 function editorOf({ game: { engine, scope, canvas, browser }, textInput }: SkinUi): BrowserTextInput {
   let editor = textInput ?? editors.get(engine);
   if (editor === undefined) {
-    const { wx } = globalThis as { wx?: { showKeyboard?: unknown } },
+    const { wx, tt } = globalThis as { wx?: { showKeyboard?: unknown }; tt?: { showKeyboard?: unknown } },
       made = (editor = scope.use(
-        typeof wx?.showKeyboard === 'function'
+        typeof (wx ?? tt)?.showKeyboard === 'function'
           ? createWechatTextInput()
           : createBrowserTextInput({ canvas, logicalWidth: browser.frame.width, logicalHeight: browser.frame.height })
       ));

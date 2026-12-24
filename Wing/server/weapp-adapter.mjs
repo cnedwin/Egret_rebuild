@@ -474,10 +474,14 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     language: sys.language || 'zh-CN',
     maxTouchPoints: 5
   };
+  // The counter of a phone counts microseconds, and that of the developer tools milliseconds, as a page's does. The
+  // engine measures how long it waits for the GPU with it: counted a thousand times too fast, a slow frame ended a game.
+  const counter = typeof hostApi.getPerformance === 'function' ? hostApi.getPerformance() : undefined;
+  const device = (typeof hostApi.getDeviceInfo === 'function' ? hostApi.getDeviceInfo() : null)
+    || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : null) || {};
+  const perMillisecond = device.platform === 'devtools' ? 1 : 1000;
   globalThis.performance = globalThis.performance || {
-    now: (typeof hostApi.getPerformance === 'function' && hostApi.getPerformance()?.now)
-      ? () => hostApi.getPerformance().now()
-      : () => Date.now()
+    now: typeof counter?.now === 'function' ? () => counter.now() / perMillisecond : () => Date.now()
   };
   globalThis.requestAnimationFrame = globalThis.requestAnimationFrame
     || mainCanvas.requestAnimationFrame?.bind(mainCanvas)

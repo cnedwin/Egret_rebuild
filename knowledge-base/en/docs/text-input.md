@@ -122,20 +122,21 @@ An error thrown by `onChange`, `onCommit` or `onCancel` goes to `options.onError
 
 ## In a WeChat mini game
 
-A mini game has no page to put a field on. `createWechatTextInput(options)` of `@egret/engine/web/wechat-text-input` gives the same object as `createBrowserTextInput`, with `open`, `commit`, `cancel`, `setValue`, `move`, `resize`, `sync`, `getSnapshot` and `dispose`. It types into the keyboard WeChat shows with its own field above it: `wx.showKeyboard`, and the keyboard's input, confirm and complete events. `options.keyboard` is `wx` unless given, and `options.onError` is as above.
+A mini game has no page to put a field on. `createWechatTextInput(options)` of `@egret/engine/web/wechat-text-input` gives the same object as `createBrowserTextInput`, with `open`, `commit`, `cancel`, `setValue`, `move`, `resize`, `sync`, `getSnapshot` and `dispose`. It types into the keyboard WeChat shows with its own field above it: `wx.showKeyboard`, and the keyboard's input, confirm and complete events. `options.keyboard` is `wx` unless given, or `tt` in a Douyin mini game, which has the same calls. `options.onError` is as above.
 
 ```js
 import { createBrowserTextInput } from '@egret/engine/web/text-input';
 import { createWechatTextInput } from '@egret/engine/web/wechat-text-input';
 
+const platform = globalThis.wx ?? globalThis.tt; // WeChat or Douyin
 const input =
-  typeof wx === 'object' && typeof wx.showKeyboard === 'function'
+  typeof platform?.showKeyboard === 'function'
     ? createWechatTextInput()
     : createBrowserTextInput({ canvas, logicalWidth: 720, logicalHeight: 1280 });
 input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: name => (player.name = name) });
 ```
 
-The text boxes of the [skin UI](skin-ui.md#text-boxes) choose by themselves: in a mini game they open WeChat's keyboard.
+The text boxes of the [skin UI](skin-ui.md#text-boxes) choose by themselves: in a WeChat or Douyin mini game they open the keyboard of the platform.
 
 - The request is checked as the browser input checks it. Its value, `multiline`, `maxLength` and `enterKeyHint` reach the keyboard. WeChat draws its own field, so the place and the look are not used, and `move`, `resize` and `sync` have nothing to place.
 - `onChange` is told of each change, with `composing` always false: WeChat tells of the field's text, not of a composition.

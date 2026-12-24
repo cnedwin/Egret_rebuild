@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   createAssetRef,
   createAssetType,
@@ -1568,3 +1569,39 @@ test('SK47 a group turns on the button made last, of several with one value', as
     );
     assert.equal(group.value, 'blue');
   }));
+
+// Break caught: a box of a Douyin mini game opening the field of a page, which such a game has not: nothing could be typed.
+test('SK48 a box types into the keyboard of the mini game that it is in, of WeChat or of Douyin', async () => {
+  // A process of its own has the global of a platform; this one keeps its globals as they are.
+  const { EGRET_SKIN_PLATFORM: platform, NODE_TEST_CONTEXT, ...env } = process.env;
+  if (platform === undefined) {
+    for (const name of ['wx', 'tt']) {
+      const { status, stdout, stderr } = spawnSync(
+        process.execPath,
+        ['--test-name-pattern=SK48', fileURLToPath(import.meta.url)],
+        { env: { ...env, EGRET_SKIN_PLATFORM: name }, encoding: 'utf8' }
+      );
+      assert.equal(status, 0, name + stdout + stderr);
+    }
+    return;
+  }
+  const told = {},
+    shown = [],
+    listen = name => listener => void (told[name] = listener);
+  globalThis[platform] = {
+    showKeyboard: ({ defaultValue, maxLength }) => shown.push([defaultValue, maxLength]),
+    hideKeyboard: () => shown.push('hidden'),
+    ...{
+      onKeyboardInput: listen('input'),
+      onKeyboardConfirm: listen('confirm'),
+      onKeyboardComplete: listen('complete')
+    }
+  };
+  await fixture(async ({ ui, root, tap }) => {
+    const input = ui.input({ in: root, x: 0, y: 0, width: 300, height: 60, text: 'Bean', maxLength: 8 });
+    tap(20, 20);
+    told.input({ value: 'Bean Hill' });
+    told.confirm({ value: 'Bean Hil' });
+    assert.deepEqual([shown, input.text, input.editing], [[['Bean', 8], 'hidden'], 'Bean Hil', false]);
+  });
+});
