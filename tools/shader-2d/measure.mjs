@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What verify.mjs asks of pictures. A picture is { width, height, data }, four bytes a pixel, as a canvas gives them.
-// Everything here is arithmetic on pixels, so tests/rendering/shader-effects.test.mjs can hold it to known pictures.
+// What the preview and examples/shader-effects/verify.mjs ask of pictures. A picture is { width, height, data }, four bytes a pixel, as a canvas gives them.
+// Everything here is arithmetic on pixels, so tests/tools/shader-2d-tool.test.mjs can hold it to known pictures.
 
 /** The mean difference of red, green and blue, and the share of pixels where one of them differs by more than `far`. */
 export function difference(one, two, { far = 12, inside } = {}) {

@@ -135,16 +135,55 @@ try {
       }
       const rows = shots.map(shot => shot.row),
         moved = shots.slice(1).map((shot, index) => difference(shot.on, shots[index].on).apart);
-      check(backend, id, 'every frame is drawn', shots.every(shot => shot.on.drawn && shot.off.drawn), 'refused');
-      check(backend, id, 'changes the picture', Math.max(...rows.map(row => row.changed)) > 0.02, rows.map(row => short(row.changed)));
-      check(backend, id, 'changes nothing outside its place', rows.every(row => row.outside === 0), rows.map(row => short(row.outside)));
-      check(backend, id, 'stands still while time does', rows.every(row => row.still <= 1), rows.map(row => row.still));
+      check(
+        backend,
+        id,
+        'every frame is drawn',
+        shots.every(shot => shot.on.drawn && shot.off.drawn),
+        'refused'
+      );
+      check(
+        backend,
+        id,
+        'changes the picture',
+        Math.max(...rows.map(row => row.changed)) > 0.02,
+        rows.map(row => short(row.changed))
+      );
+      check(
+        backend,
+        id,
+        'changes nothing outside its place',
+        rows.every(row => row.outside === 0),
+        rows.map(row => short(row.outside))
+      );
+      check(
+        backend,
+        id,
+        'stands still while time does',
+        rows.every(row => row.still <= 1),
+        rows.map(row => row.still)
+      );
       check(backend, id, 'moves', Math.min(...moved) > 0.002, moved.map(short));
-      check(backend, id, 'tints no empty pixel', rows.every(row => (row.leaked ?? 0) === 0), rows.map(row => short(row.leaked ?? 0)));
-      check(backend, id, 'leaves no dark edge', rows.every(row => (row.dark ?? 0) <= (row.darkBefore ?? 0) + 0.05), rows.map(row => [short(row.dark ?? 0), short(row.darkBefore ?? 0)]));
+      check(
+        backend,
+        id,
+        'tints no empty pixel',
+        rows.every(row => (row.leaked ?? 0) === 0),
+        rows.map(row => short(row.leaked ?? 0))
+      );
+      check(
+        backend,
+        id,
+        'leaves no dark edge',
+        rows.every(row => (row.dark ?? 0) <= (row.darkBefore ?? 0) + 0.05),
+        rows.map(row => [short(row.dark ?? 0), short(row.darkBefore ?? 0)])
+      );
       const problems = [...said, ...(await page.evaluate(() => __effects.problems))];
       check(backend, id, 'nothing is warned of', problems.length === 0, problems.join(' '));
-      frames.set(`${backend} ${id}`, shots.map(({ on, off }) => ({ on, off })));
+      frames.set(
+        `${backend} ${id}`,
+        shots.map(({ on, off }) => ({ on, off }))
+      );
       results[id] ??= {};
       results[id][backend] = {
         draws: { on: shots[0].on.draws, off: shots[0].off.draws },
@@ -158,7 +197,13 @@ try {
       const [one, two] = backends.map(backend => frames.get(`${backend} ${id}`)),
         gaps = one.map((shot, index) => difference(shot.on, two[index].on, { far: 16 }));
       results[id].between = gaps.map(gap => ({ mean: short(gap.mean), apart: short(gap.apart), worst: gap.worst }));
-      check('both', id, 'WebGL2 and WebGPU draw the same', gaps.every(gap => gap.mean < 1 && gap.apart < 0.003), JSON.stringify(results[id].between));
+      check(
+        'both',
+        id,
+        'WebGL2 and WebGPU draw the same',
+        gaps.every(gap => gap.mean < 1 && gap.apart < 0.003),
+        JSON.stringify(results[id].between)
+      );
     }
   if (!options.only)
     for (const backend of backends) {
@@ -166,10 +211,26 @@ try {
         on = await draw(0.5),
         off = await draw(0.5, { on: false });
       results.crowd ??= { figures: 1000 };
-      results.crowd[backend] = { drawsWithShader: on.draws, drawsWithout: off.draws, changed: short(difference(on, off).apart) };
+      results.crowd[backend] = {
+        drawsWithShader: on.draws,
+        drawsWithout: off.draws,
+        changed: short(difference(on, off).apart)
+      };
       // Two vectors of parameters a figure: 511 figures fit in one window, so a thousand are two draw calls.
-      check(backend, 'crowd', 'a thousand figures share two draw calls', on.draws - off.draws <= 1, `${on.draws} against ${off.draws}`);
-      check(backend, 'crowd', 'the figures flash', results.crowd[backend].changed > 0.02, results.crowd[backend].changed);
+      check(
+        backend,
+        'crowd',
+        'a thousand figures share two draw calls',
+        on.draws - off.draws <= 1,
+        `${on.draws} against ${off.draws}`
+      );
+      check(
+        backend,
+        'crowd',
+        'the figures flash',
+        results.crowd[backend].changed > 0.02,
+        results.crowd[backend].changed
+      );
       await page.close();
     }
 
@@ -190,7 +251,8 @@ try {
           const blob = await canvas.convertToBlob({ type: kind, quality: q });
           const out = new Uint8Array(await blob.arrayBuffer());
           let words = '';
-          for (let at = 0; at < out.length; at += 0x8000) words += String.fromCharCode(...out.subarray(at, at + 0x8000));
+          for (let at = 0; at < out.length; at += 0x8000)
+            words += String.fromCharCode(...out.subarray(at, at + 0x8000));
           return btoa(words);
         },
         [shot.data.toString('base64'), shot.width, shot.height, width, type, quality]
@@ -205,7 +267,9 @@ try {
         const shots = frames.get(`${backend} ${id}`);
         for (const shot of [shots[0].off, ...shots.map(one => one.on)]) {
           const data = await picture(shot, 360, 'image/jpeg', 0.85);
-          cells.push(`<figure><img src="data:image/jpeg;base64,${data.toString('base64')}"><b>${id} ${backend}</b></figure>`);
+          cells.push(
+            `<figure><img src="data:image/jpeg;base64,${data.toString('base64')}"><b>${id} ${backend}</b></figure>`
+          );
         }
       }
     await page.setViewportSize({ width: 1440, height: 270 * group.length * backends.length });
