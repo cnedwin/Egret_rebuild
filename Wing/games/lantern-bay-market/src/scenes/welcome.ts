@@ -6,6 +6,7 @@ import type { CounterActions } from './counter.ts';
 import { nextOpeningAction } from '../rules.ts';
 import { canMergeAt } from '../rules/board.ts';
 import { above, below, fit, room, shores } from './room.ts';
+import { shine } from './shader-shelf.ts';
 import { art, box, brass, broad, label, namedButtonArea, star } from './widgets.ts';
 
 const gold = 0xffce72, cream = 0xfff0bf, teal = 0x093639;
@@ -176,7 +177,7 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
     letter(scene,wing.text('counter.guidePair',{dish:item[wing.language]}),207,529,cn?18:16,cream,cn?190:268);
   }
   const words=wing.text(saved?'counter.resume':'counter.open');
-  game.sprite(g=>{
+  const door=game.sprite(g=>{
     brass(g,225,707.5,330,65);
     for(const x of [97,353])star(g,x,705,7,8,0xab4316);
   },root);
@@ -223,6 +224,7 @@ export function openBasket(game:PlayGame, wing:WingContext, state:GameState, dat
       }
     }
     if(!calm())elapsed+=dt;
+    shine(door,!calm(),[60,675,330,65],{strength:.6,width:20});
     for (const [i,plume] of steam.entries()){
       const t=(elapsed*.42+i*.61)%1;
       plume.visible=!calm()&&selected<0&&dragging<0;

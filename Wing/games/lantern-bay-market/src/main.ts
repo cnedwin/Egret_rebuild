@@ -21,6 +21,7 @@ import { arrange, sharpness } from './scenes/room.ts';
 import { finePen } from './scenes/pen.ts';
 import { cutStamps } from './scenes/stamps.ts';
 import { flattenBay } from './scenes/bay-glaze.ts';
+import { prepareMarketShaders } from './scenes/market-shaders.ts';
 import { createBillVideo, hasRewardedPlacement, type RewardedHost } from './rewarded-bill.ts';
 
 let state:GameState;
@@ -387,6 +388,7 @@ await wingPlay({
     }
     await cutStamps(game,data.board,{createSharedMaterial2D,createTexturedGeometry2D,Mesh2D});
     void flattenBay(game,data.board,{Bitmap,Sprite});
+    void prepareMarketShaders(game);
     warmArt=sceneTextures(game,wing);
     await warmArt(wing.asset('lantern-welcome')
       ? welcomeArt(state,data,!wing.autoplay && wing.progress.has('auto'))
