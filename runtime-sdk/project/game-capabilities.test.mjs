@@ -136,7 +136,7 @@ test('the session alias alone reaches into the browser entries, and only for the
   const report=(importer,edges)=>analyzeGameCapabilities({target:'ios',workspaceRoot:root,projectRoot:'C:/game',
     metafile:{inputs:{[importer]:{imports:edges}}}}).unsupportedImports.map(finding=>finding.resolved);
   const alias=root+'/runtime-sdk/project/native-play3d-session.mjs', web='workspace/packages/engine/dist/web/';
-  const named=['play.js','skin.js','kit.js','screen.js','gamepad.js','world3d/OrbitControls3D.js'].map(file=>edge('../../packages/engine/dist/web/'+file,file));
+  const named=['play.js','skin.js','kit.js','screen.js','gamepad.js','loop.js','world3d/OrbitControls3D.js'].map(file=>edge('../../packages/engine/dist/web/'+file,file));
   assert.deepEqual(report(alias,named),[]);
   assert.deepEqual(report(alias,[edge('../../packages/engine/dist/web/webgl2.js','webgl2.js')]),[web+'webgl2.js']);
   // A game that takes the skin UI from its browser entry is told of the shared definition instead.

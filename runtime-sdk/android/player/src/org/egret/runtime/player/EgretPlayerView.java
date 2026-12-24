@@ -28,7 +28,10 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     public interface Listener {
         /** Called once, after the first successful native draw submission. */
         default void onReady() {}
-        /** Session or teardown failure, reported on the main thread. */
+        /**
+         * Session or teardown failure, reported on the main thread. The message is one line for a developer. A debuggable
+         * app has the whole error in its log, under the tag Egret; in another app no path of a file is in the message.
+         */
         default void onError(String message) {}
         /** JSON supplied by the game's EgretNativePlayer.state call. */
         default void onState(String json) {}
@@ -37,6 +40,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     final Handler ui = new Handler(Looper.getMainLooper());
+    final ProjectLog log;
     private final Listener listener;
     final ProjectHostServices hostServices;
     private final Activity activity;
@@ -108,6 +112,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         super(activity);
         mainThread();
         this.activity=activity;
+        ApplicationInfo app = activity.getApplicationInfo();
+        log = new ProjectLog(app != null && (app.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         this.listener = listener != null ? listener : new Listener() {};
         back = new ProjectBack(activity);
         java.util.Map<String, ProjectHostServices.Handler> registered = new java.util.HashMap<>(actions);
@@ -694,8 +700,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     }
 
     private void notifyError(String message) {
-        lastError = message == null ? "Project session failed" : message.substring(0, Math.min(512, message.length()));
-        listener.onError(message);
+        lastError = log.failure(message);
+        listener.onError(lastError);
     }
 
     void scriptProcessLost() {

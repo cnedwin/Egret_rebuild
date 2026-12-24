@@ -27,6 +27,28 @@ test('a pending surface layout retains non-positional key release',async()=>{
   }finally{await player.close();}
 });
 
+test('a finger that leaves while the layout changes is let go without a click, and an editor goes on',async()=>{
+  let measured=viewport(1,320,180);const events=[];
+  const native={projectViewportVersion:()=>1,projectViewport:()=>JSON.stringify(measured),page(){},releasePage(){}};
+  const player=createAndroidPortableProject({width:320,height:180,dynamicViewport:true,openGame(){return {
+    width:320,height:180,pages:[],capture(){},resize(){},close(){},input(event){events.push(event);}
+  };}},native);
+  await player.start();try{
+    assert.equal(player.input({type:'down',id:0,x:100,y:100}),true);
+    assert.equal(player.input({type:'down',id:1,x:120,y:100}),true);
+    // The surface has no size for a moment, and gets the one that it had: no layout follows that would let the finger go.
+    measured=null;
+    assert.equal(player.input({type:'move',id:0,x:140,y:100}),false);
+    assert.equal(player.input({type:'up',id:0,x:140,y:100}),true);
+    assert.equal(player.input({type:'cancel',id:1,x:140,y:100}),true);
+    assert.equal(player.input({type:'editorFocus',id:7}),true);
+    assert.equal(player.input({type:'editorChange',id:7,text:'灯'}),true);
+    measured=viewport(1,320,180);
+    assert.equal(player.input({type:'down',id:0,x:50,y:50}),true);
+    assert.deepEqual(events.map(({type,id})=>type+id),['down1','down2','cancel1','cancel2','editorFocus7','editorChange7','down1']);
+  }finally{await player.close();}
+});
+
 test('Android dynamic stage measures before open, projects contacts, and acknowledges only actual draws',async()=>{
   let measured=viewport(1,400,300),host;
   const calls=[],events=[];

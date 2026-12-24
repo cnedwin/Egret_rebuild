@@ -282,7 +282,9 @@ Android 播放器沿用 WebView 同步取回 Base64 数据块的方式。本轮�
 node runtime-sdk/android/player/export-project.mjs --project /projects/my-game --esbuild /path/to/node_modules/esbuild --out /projects/my-app/app/src/main/assets/game
 ```
 
-在主线程上创建 `new org.egret.runtime.player.EgretPlayerView(activity, "game", listener)` 并加入布局。将 Activity 的 `onResume()`、`onPause()` 转发给视图。退出游戏时调用 `close()`，等 `listener.onClosed()` 到达后再创建新视图。`onReady()` 表示首次原生绘制已成功提交，`onError(String)` 报告错误，`onState(String)` 接收游戏主动发送的 JSON。`getDiagnostics()` 提供会话统计和项目关闭回执。完整的两种 Activity 示例位于 `runtime-sdk/android/player/consumers/`。
+在主线程上创建 `new org.egret.runtime.player.EgretPlayerView(activity, "game", listener)` 并加入布局。将 Activity 的 `onResume()`、`onPause()` 转发给视图。退出游戏时调用 `close()`，等 `listener.onClosed()` 到达后再创建新视图。`onReady()` 表示首次原生绘制已成功提交，`onError(String)` 用一行给开发者看的话报告错误，`onState(String)` 接收游戏主动发送的 JSON。`getDiagnostics()` 提供会话统计和项目关闭回执。完整的两种 Activity 示例位于 `runtime-sdk/android/player/consumers/`。
+
+**错误。** 可调试的应用会把完整的错误写进自己的日志，标签是 `Egret`：出了什么错、经过哪些调用（带 `game.js` 里的位置），以及它的起因。日志里还有游戏写到 `console` 的内容，以及没有人处理的 Promise 拒绝。用 `adb logcat -s Egret` 查看。发行版只记一行错误，去掉文件路径，也不记录游戏自己输出的内容。两种版本在屏幕上都显示一句中英文，说明游戏打不开或已经停止。`game.js` 里的函数名是打包时换成的短名字。
 
 ## 支持的画面和验证范围
 

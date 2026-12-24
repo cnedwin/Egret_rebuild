@@ -118,6 +118,15 @@ test('mismatched or closing portable project retires the owner without publishin
   assert.equal(releases,0);
 });
 
+test('a game that cannot open tells why once, in its own words',async () => {
+  const wrong=new Error('No such picture'), released=[];
+  const native={page(){},releasePage(slot){released.push(slot);}};
+  const player=createAndroidPortableProject({width:32,height:32,async openGame(){throw wrong;}},native);
+  await assert.rejects(player.start(),error=>error===wrong);
+  assert.deepEqual(await player.close(),{pagesReleased:0});
+  assert.deepEqual(released,[]);
+});
+
 test('portable opening can consume Android packaged bytes through the common asynchronous asset bridge',async () => {
   const requested=[], canceled=[];
   const result = Buffer.from([0,65,255]).toString('base64');
