@@ -12,7 +12,7 @@ const world = [
 ];
 
 /** The players that tell a game how large their surface is, so that its stage can fill it. */
-export const surfacePlayers = ['android'];
+export const surfacePlayers = ['android', 'pc'];
 
 export function wingCapabilities(mode) {
   if (mode === '2d') return [...flat];

@@ -10,8 +10,8 @@ const design = {width: 400, height: 300};
 const SHIFT = 1, CONTROL = 2, META = 8;
 const stageOf = packet => { const view = new DataView(packet); return [view.getUint32(8, true), view.getUint32(12, true)]; };
 
-/** Opens a game in the script of the desktop. `bridge` is what the host has besides drawing. */
-async function open(start, {bridge = {}, size = design} = {}) {
+/** Opens a game in the script of the desktop. `bridge` is what the host has besides drawing. A package says whether its game `fills` the window. */
+async function open(start, {bridge = {}, size = design, fills = false} = {}) {
   const {host, open: openGame, elapse} = fixture('2d', start, size), pages = new Set();
   const calls = [];
   draws(host);
@@ -26,7 +26,7 @@ async function open(start, {bridge = {}, size = design} = {}) {
     Object.assign(host, {signal, keyboardAndMouse, setCursor, ...(viewport && {viewport}), ...(typing && {typing})});
     host.sharedGameCapabilities.push('input.keyboard');
     return openGame();
-  });
+  }, {dynamicViewport: fills});
   const layout = await scene.start();
   let tick = 0;
   assert.equal(scene.publish(), true);
@@ -154,6 +154,87 @@ test('the mouse has the shape that the game gives its canvas or its page', async
   ports.document.body.style.cursor = '';
   await view.frame();
   assert.deepEqual(shapes(), ['pointer', 'auto']);
+});
+
+/** A window of a size in points, with `ratio` pixels to each. `show` gives it another one. */
+function windowOf(width, height, ratio = 2) {
+  const kept = {asked: [], revision: 0};
+  const show = (width, height, ratio = 2) => Object.assign(kept, {width, height, ratio, revision: kept.revision + 1});
+  show(width, height, ratio);
+  return {kept, show, bridge: {
+    projectViewportVersion: () => 1,
+    projectViewport: () => JSON.stringify({revision: kept.revision, width: kept.width, height: kept.height, pixelWidth: kept.width * kept.ratio,
+      pixelHeight: kept.height * kept.ratio, pixelRatio: kept.ratio, insets: {left: 0, top: 0, right: 0, bottom: 0}}),
+    fillView(...asked) { kept.asked.push(asked); }
+  }};
+}
+
+test('a game that fills the window has the size that the window has, and the mouse is where it is seen', async () => {
+  const {kept, show, bridge} = windowOf(400, 300), told = [];
+  let game, list, resized = 0;
+  await using view = await open(async ({play, egret, hostPorts}) => {
+    hostPorts.events = {emit: type => { if (type === 'resize') resized++; }};
+    await play({...design, fit: 'expand', background: 0x102030, setup(it) {
+      game = it;
+      game.browser.onScreenChange(({width, height}) => told.push([width, height]));
+      const ui = egret.createSkinUi(game), root = ui.screen();
+      list = ui.scroll({in: root, x: 0, y: 0, width: 200, height: 100});
+      ui.box({in: list.content, x: 0, y: 0, width: 200, height: 600});
+    }});
+  }, {bridge, fills: true});
+  const {scene, calls} = view;
+  assert.deepEqual(kept.asked, [[false, 0x102030, 0]]);
+  assert.deepEqual([view.layout, await view.frame()], [design, [400, 300]]);
+  // Twice as wide, a window shows more at both sides.
+  show(800, 300);
+  assert.deepEqual([await view.frame(), await view.frame()], [[800, 300], [800, 300]]);
+  assert.deepEqual([told, resized, calls.splice(0)], [[[800, 300]], 1, [['ready', 800, 300]]]);
+  // Half as large, it shows everything at half the size: a point of the screen is two units, and the wheel goes by points.
+  show(200, 150, 1.5);
+  scene.pointer('move', 150, 75, 300, 225, -1, 0, 0);
+  assert.deepEqual([game.pointer.x, game.pointer.y], [200, 100]);
+  assert.deepEqual(calls.splice(0), [['ready', 400, 300]]);
+  assert.equal(game.browser.unitsPerCssPixel, 2);
+  assert.equal(scene.wheel(75, 30, 300, 225, 0, 30, 0), true);
+  await view.frame();
+  assert.equal(list.scrollY, 40);
+  // A finger, or the first button for the host of a package from before, comes to the new stage as well.
+  show(200, 300, 2);
+  assert.equal(scene.touch('down', 1, 200, 300, 400, 600), true);
+  scene.touch('up', 1, 200, 300, 400, 600);
+  assert.deepEqual([await view.frame(), game.pointer.x, game.pointer.y], [[400, 600], 200, 150]);
+  // It is hidden and shown again, and has another size by then.
+  scene.pause();
+  show(400, 300);
+  scene.resume();
+  assert.deepEqual(await view.frame(), [400, 300]);
+  assert.equal(view.scene.touch('down', 1, -5, 20, 800, 600), false);
+});
+
+test('a game made for one orientation says its shape and the colour beside it', async () => {
+  const size = {width: 300, height: 400}, wide = {width: 640, height: 360};
+  for (const [options, shape] of [
+    [{orientation: 'portrait'}, .75], [{orientation: 'any'}, 0], [{}, 0],
+    [{orientation: 'landscape', portrait: size}, 16 / 9], [{orientation: 'portrait', portrait: size}, .75]
+  ]) {
+    const {kept, bridge} = windowOf(300, 400), design = options.portrait ? wide : size;
+    await using view = await open(({play}) => play({...design, fit: 'fixedWidth', background: 0xabcdef, ...options, setup() {}}),
+      {bridge, size: design, fills: true});
+    await view.frame();
+    assert.deepEqual(kept.asked.at(-1), [false, 0xabcdef, shape], JSON.stringify(options));
+  }
+});
+
+test('a host that measures no window shows the design, and so does a package that asks for nothing else', async () => {
+  const start = ({play}) => play({...design, fit: 'expand', setup() {}});
+  const {kept, show, bridge} = windowOf(800, 300);
+  for (const options of [{fills: true}, {bridge}, {bridge: {...bridge, projectViewportVersion: () => 0}, fills: true}]) {
+    await using view = await open(start, options);
+    assert.deepEqual([view.layout, await view.frame()], [design, [400, 300]]);
+    show(300, 300);
+    assert.deepEqual([await view.frame(), view.calls], [[400, 300], []]);
+  }
+  assert.deepEqual(kept.asked, []);
 });
 
 /** A computer to type at: its input method, its clipboard, and the modifier of its shortcuts. */

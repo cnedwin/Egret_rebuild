@@ -7,6 +7,7 @@ use crate::audio::Audio;
 use crate::clipboard::Clipboard;
 use crate::images;
 use crate::render2d::Renderer2D;
+use crate::room::Room;
 use crate::save::SaveStore;
 use crate::text::TextRaster;
 use crate::typing::Field;
@@ -68,6 +69,9 @@ pub struct HostState {
     /// The text field that the input method of the system types in, or none.
     pub field: Option<Field>,
     pub clipboard: Clipboard,
+    /// What the window has for a game that fills it, or none for a game that
+    /// is shown as it was designed, with bars.
+    pub room: Option<Room>,
 }
 
 impl HostState {
@@ -79,7 +83,7 @@ impl HostState {
             ready: None, failure: None, closed: None, renderer: None, assets, save, audio: Audio::new(inline_audio),
             text: TextRaster::new(), diagnostics, logs: Vec::new(), virtual_ms: None, text_density: 2.0, world3d: false,
             network: None, network_wake: false, cursor: None, cursor_asked: false, field: None,
-            clipboard: Clipboard::own(None),
+            clipboard: Clipboard::own(None), room: None,
         }
     }
     pub fn now_ms(&self) -> f64 {
@@ -351,6 +355,23 @@ fn bridge_clipboard_write(scope: &mut v8::PinScope, args: v8::FunctionCallbackAr
     let text = string(scope, &args, 0);
     let is_written = text.is_some_and(|text| shared(scope).borrow_mut().clipboard.write(&text));
     rv.set_bool(is_written);
+}
+
+fn bridge_viewport_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(shared(scope).borrow().room.is_some() as u32);
+}
+fn bridge_viewport(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = shared(scope).borrow().room.as_ref().map_or("null".to_string(), Room::json);
+    rv.set(js_string(scope, &text));
+}
+/// Tells whether the game keeps clear of what covers the edges of a screen,
+/// which nothing does in a window, then the colour around it and its shape.
+fn bridge_fill_view(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let bars = integer(scope, &args, 1).and_then(|color| u32::try_from(color).ok()).unwrap_or(0);
+    let shape = number(scope, &args, 2).unwrap_or(0.0);
+    if let Some(room) = shared(scope).borrow_mut().room.as_mut() {
+        room.fill(shape, bars);
+    }
 }
 
 fn bridge_network_version(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -717,6 +738,8 @@ impl Runtime {
                 "textInputVersion" => bridge_text_input_version, "textInput" => bridge_text_input,
                 "commandKey" => bridge_command_key, "clipboardRead" => bridge_clipboard_read,
                 "clipboardWrite" => bridge_clipboard_write,
+                "projectViewportVersion" => bridge_viewport_version, "projectViewport" => bridge_viewport,
+                "fillView" => bridge_fill_view,
             );
             let diagnostics = v8::Boolean::new(scope, state.borrow().diagnostics);
             set_property(scope, bridge, "diagnostics", diagnostics.into());
