@@ -5,6 +5,16 @@
       "path": "Wing/server/weapp-open-data.mjs",
       "originRole": "First-party packing, checking and simulation of the program that draws the ranking of friends in a WeChat or Douyin mini game. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/friends.mjs",
+      "originRole": "First-party search for the program that draws the ranking of friends of an Egret 5 game, and its way into the new project. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template-friends/minigame/openDataContext/index.js",
+      "originRole": "First-party program that lists the scores of friends in the open data domain of WeChat and Douyin, for games that have none. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []

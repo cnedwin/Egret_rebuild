@@ -14,6 +14,7 @@ import { findCompiler } from '../port.mjs';
 import { takeAssets } from './assets.mjs';
 import { briefText } from './brief.mjs';
 import { controlsOf, controlText } from './controls.mjs';
+import { findPrograms, PROGRAM, takeProgram } from './friends.mjs';
 import { declaredNames, exportedTypes, libraryModule, needsClassicEngine } from './libraries.mjs';
 import { quietFields, toModules } from './modules.mjs';
 import { keysUnder, readResources } from './resources.mjs';
@@ -460,6 +461,18 @@ async function begin(options, out) {
   });
   problems.push(...assets.problems);
   const idOf = name => assets.ids.get(name) ?? name;
+  /** Whether the code of a source names what the open data domain of WeChat draws on. What only a note says is no code. */
+  const isFriendly = node =>
+      ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+        /^(?:openDataContext|getOpenDataContext|sharedCanvas)$/.test(node.text)) ||
+      ts.forEachChild(node, isFriendly),
+    /** The files that show it. The template of Egret 5 for WeChat speaks of that domain in every project; the sources decide. */
+    friends = own.filter(file => isFriendly(program.getSourceFile(file))).map(file => `\`${sources.get(file)}\``),
+    given = options['open-data-context'],
+    hasFriends = friends.length > 0 || given !== undefined,
+    /** The programs that may draw it. The first one comes along. */
+    rankings = hasFriends ? findPrograms(owner, given) : [],
+    whereIs = one => posix(path.relative(path.dirname(owner), one.folder));
   // A browser asks for the icon by itself. A name without an ending, as `OK`, is a word more often than a file.
   const beside = (project.page ? deliveredFiles(project, own.map(readText)).copies : [])
     .map(({ from, key }) => (isFolder(from) ? `${key}/` : key))
@@ -467,6 +480,7 @@ async function begin(options, out) {
       (key, _, all) =>
         /[./]/.test(key) &&
         !/^(?:resource\/$|libs\/modules\/|favicon\.ico$)/.test(key) &&
+        !rankings.some(one => key === `${posix(path.relative(owner, one.folder))}/`) &&
         !all.some(one => one !== key && one.endsWith('/') && key.startsWith(one))
     );
   if (beside.length)
@@ -524,38 +538,72 @@ async function begin(options, out) {
       '    // As in the original: a number may begin a line of words, and these signs never do.\n    neverFirst: /[!),.:?\\]}…”、。，！）》】]/,\n',
     ofItsTime = (name, text) =>
       older && name === 'src/app/ui.ts' ? text.replace('    fonts: FONTS,\n', line => line + rule) : text;
-  /** Whether the code of a source names what the open data domain of WeChat draws on. What only a note says is no code. */
-  const isFriendly = node =>
-      ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
-        /^(?:openDataContext|getOpenDataContext|sharedCanvas)$/.test(node.text)) ||
-      ts.forEachChild(node, isFriendly),
-    /** The files that show it. The template of Egret 5 for WeChat speaks of that domain in every project; the sources decide. */
-    friends = own.filter(file => isFriendly(program.getSourceFile(file))).map(file => `\`${sources.get(file)}\``),
-    /** The canvas of that domain is drawn over every frame, and only the entry hears of those from the engine. */
-    withFriends = (name, text) =>
-      friends.length && name === 'src/main.ts'
-        ? text
-            .replace('import { registerGallery }', "import { drawSharedCanvas } from './kit/shared-canvas.ts';\n$&")
-            .replace(
-              '  pauseButton: false,\n',
-              '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
-            )
-        : text;
-  if (friends.length)
-    problems.push(
-      say(
-        `The ranking of friends, which the open data domain of WeChat draws on a canvas of its own (${friends.join(', ')}): \`showSharedCanvas\` of \`src/kit/shared-canvas.ts\` shows it, in the place of \`openDataContext.createDisplayObject\`. The folder of that domain did not come along. Put it into the mini game that Wing exports, and name it in \`game.json\` there.`,
-        `好友排行由微信的开放数据域画在单独一张画布上（${friends.join('、')}）：用 \`src/kit/shared-canvas.ts\` 的 \`showSharedCanvas\` 显示，代替 \`openDataContext.createDisplayObject\`。开放数据域的目录没有带来：请放进 Wing 导出的小游戏工程，并在那里的 \`game.json\` 里写上目录名。`
-      )
-    );
-  for (const folder of ['template', ...(actors.length ? ['template-actors'] : [])])
+  /** The canvas of the open data domain is drawn over every frame, and only the entry hears of those from the engine. */
+  const withFriends = (name, text) =>
+    hasFriends && name === 'src/main.ts'
+      ? text
+          .replace('import { registerGallery }', "import { drawSharedCanvas } from './kit/shared-canvas.ts';\n$&")
+          .replace(
+            '  pauseButton: false,\n',
+            '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
+          )
+      : text;
+  if (hasFriends) {
+    const [ranking, ...others] = rankings,
+      taken = ranking && takeProgram(ranking, owner, out),
+      named = one => `\`${whereIs(one)}\``,
+      listed = names => firstOf(names.map(name => `\`${name}\``)),
+      files = friends.length ? say(` (${friends.join(', ')})`, `（${friends.join('、')}）`) : '',
+      en = [
+        `The ranking of friends, which the open data domain of WeChat draws on a canvas of its own${files}: \`showSharedCanvas\` of \`src/kit/shared-canvas.ts\` shows it, in the place of \`openDataContext.createDisplayObject\`.`
+      ],
+      zh = [
+        `好友排行由微信的开放数据域画在单独一张画布上${files}：用 \`src/kit/shared-canvas.ts\` 的 \`showSharedCanvas\` 显示，代替 \`openDataContext.createDisplayObject\`。`
+      ];
+    if (ranking) {
+      en.push(
+        `The program that draws it came along as it is, from ${named(ranking)} to \`${PROGRAM}\`, and Wing packs it with the mini game.`
+      );
+      zh.push(`画排行的程序已经从 ${named(ranking)} 原样带到 \`${PROGRAM}\`，Wing 导出小游戏时会带上它。`);
+    } else {
+      en.push(
+        `No program that draws it was found in the project or beside it, so \`${PROGRAM}\` holds a simple one: it lists the scores that players keep under \`score\`. When the original has one, begin anew with \`--open-data-context <folder>\`.`
+      );
+      zh.push(
+        `工程里和旁边都没有找到画排行的程序，\`${PROGRAM}\` 里先放了一份能用的：列出玩家存在 \`score\` 下的成绩。原作另有这段程序时，请用 \`--open-data-context <目录>\` 指明并重新开始。`
+      );
+    }
+    if (others.length) {
+      en.push(
+        `Others were left where they are: ${others.map(named).join(', ')}. To take one of them, begin anew with \`--open-data-context <folder>\`.`
+      );
+      zh.push(
+        `另外还有 ${others.map(named).join('、')}，没有带来。要换成其中一份，请用 \`--open-data-context <目录>\` 指明并重新开始。`
+      );
+    }
+    if (taken?.outside.length) {
+      en.push(`Pictures that it names beside its folder came along in it: ${listed(taken.outside)}.`);
+      zh.push(`它用到的、放在目录外面的图片也一起放了进去：${listed(taken.outside)}。`);
+    }
+    if (taken?.lost.length) {
+      en.push(`It names pictures that the original does not have: ${listed(taken.lost)}.`);
+      zh.push(`它还写了原作里没有的图片：${listed(taken.lost)}。`);
+    }
+    problems.push(say(en.join(' '), zh.join('')));
+  }
+  const templates = [
+    'template',
+    actors.length && 'template-actors',
+    hasFriends && !rankings.length && 'template-friends'
+  ];
+  for (const folder of templates.filter(Boolean))
     for (const file of filesUnder(path.join(HERE, folder))) {
       const name = posix(path.relative(path.join(HERE, folder), file));
       write(name, withFriends(name, ofItsTime(name, fs.readFileSync(file, 'utf8'))));
     }
   // Wing writes these anew whenever it opens and checks the project.
   write('.gitignore', 'types/\n.wing/health.json');
-  const unused = [...(actors.length ? [] : ['actor.ts']), ...(friends.length ? [] : ['shared-canvas.ts'])];
+  const unused = [...(actors.length ? [] : ['actor.ts']), ...(hasFriends ? [] : ['shared-canvas.ts'])];
   for (const file of filesUnder(path.join(HERE, 'kit')))
     if (!unused.includes(path.basename(file))) write(`src/kit/${path.basename(file)}`, fs.readFileSync(file, 'utf8'));
   write(
