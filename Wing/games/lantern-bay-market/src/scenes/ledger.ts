@@ -238,7 +238,7 @@ export function buildLedger(game:PlayGame,wing:WingContext,state:GameState,data:
     if(!owned) {
       // Not open yet: the stall is still a drawing in the blue of the board.
       const sketch=game.sprite(undefined,ui),glaze=shaders()?.closed;
-      game.sprite(g=>g.beginFill(0x3d2a1c,.5).drawEllipse(151,470,148,22).endFill(),sketch);
+      if(glaze)game.sprite(g=>g.beginFill(0x3d2a1c,.5).drawEllipse(151,470,148,22).endFill(),sketch);
       art(wing,sketch,stallFacade(data,stall.id,1),225,399,155,175);
       if(glaze)sketch.filters=[glaze];
       text(name(stall),225,514,25,ink,'center',true);
