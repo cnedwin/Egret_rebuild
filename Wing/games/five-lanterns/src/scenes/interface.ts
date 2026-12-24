@@ -17,6 +17,9 @@ export const lanternTheme = {
 export const lettering=(words:string, language:string)=>
   language==='en' && words && !/\d/.test(words) ? {fontFamily:'Georgia, serif'} : {};
 
+/** The corners of a menu. The engine frames the chosen button in a rectangle, and rounder ones would show outside it. */
+const corner=8;
+
 // Wing supplies the menu contents, bindings and focus. Its older templates
 // specify fixed row heights, so apply the game's phone layout as the view opens.
 export function fitMenuViews(game: PlayGame) {
@@ -42,11 +45,10 @@ export function fitMenuViews(game: PlayGame) {
         resolve(leave);
       };
       const question=show({label:message,modal:true,area:'safe',uiScale:false,
-        skin:{text:palette.onSurface,panel:palette.surface,size:font.body,radius:lanternTheme.radius},
-        root:{type:'panel',card:true,anchor:'center',width:400,height:438,padding:24,layout:'column',gap:14,
+        skin:{text:palette.onSurface,panel:palette.surface,accent:palette.primary,size:font.body,radius:corner},
+        root:{type:'panel',card:true,anchor:'center',width:400,height:310,padding:24,layout:'column',gap:14,
           children:[
             {type:'text',name:'question',text:message,height:114,size:font.body,align:'center'},
-            {type:'space',height:'fill'},
             {type:'button',name:'leave',text:options.yes,x:47,width:258,height:height.secondary,
               color:palette.danger,textColor:palette.onDanger},
             {type:'button',name:'stay',text:options.no,height:height.primary,
@@ -78,7 +80,7 @@ function menuLayout(view: ViewDescription): ViewDescription {
   const parts=card.children ?? [];
   const action=parts.find(p=>p.type==='button' && (p.name==='resume' || p.name==='close'));
   if(!action || action.type!=='button') return view;
-  const {palette,font,height,radius}=lanternTheme;
+  const {palette,font,height}=lanternTheme;
   const children:ViewPart[]=parts.filter(p=>p!==action && p.type!=='space').map(p=>{
     if(p.type==='panel' && p.layout==='row') return {...p,height:height.secondary,
       children:p.children?.map(c=>c.type==='button'?{...c,width:height.secondary}:c)};
@@ -91,7 +93,7 @@ function menuLayout(view: ViewDescription): ViewDescription {
   const contentHeight=children.reduce((sum,p)=>sum+(typeof p.height==='number'?p.height:0),0);
   return {...view,area:'safe',uiScale:false,
     skin:{...view.skin,panel:palette.surface,text:palette.onSurface,accent:palette.primary,
-      button:palette.secondary,buttonText:palette.onSecondary,radius,size:font.body},
-    root:{...veil,children:[{...card,width:412,height:Math.max(460,contentHeight+children.length*10+40),
-      children}]}};
+      button:palette.secondary,buttonText:palette.onSecondary,radius:corner,size:font.body},
+    // As high as what it holds, with some air over the main button.
+    root:{...veil,children:[{...card,width:412,height:contentHeight+children.length*10+56,children}]}};
 }

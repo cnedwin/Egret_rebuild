@@ -121,7 +121,7 @@
 | `font` | 大标题 34、标题 26、正文 19、注释 16 |
 | `radius`、`height` | 15；主按钮 64，次按钮和文字按钮 56 |
 
-舞台底色取 `palette.surface`，`board-view.ts` 的 `ink`、`paper`、`brass` 由调色板派生，场景文字不小于 `font.caption`。`fitMenuViews` 按这些令牌重排 Wing 的暂停、设置、制作名单界面和重开确认框，并把收尾操作放在底部，做成加高的主按钮。每个画面只有一个主按钮（`wing.ui.button` 的 `primary`），最亮，并带呼吸光晕：
+舞台底色取 `palette.surface`，`board-view.ts` 的 `ink`、`paper`、`brass` 由调色板派生，场景文字不小于 `font.caption`。`fitMenuViews` 按这些令牌重排 Wing 的暂停、设置、制作名单界面和重开确认框，窗口高度随内容增减，收尾操作放在底部，做成加高的主按钮。每个画面只有一个主按钮（`wing.ui.button` 的 `primary`），最亮，并带呼吸光晕：
 
 | 画面 | 主操作 | 次要操作 |
 | --- | --- | --- |
@@ -315,7 +315,7 @@
 
 - **铺满屏幕**：`main.ts` 用 `fit: 'expand'` 去掉长屏手机上下的黑边，`scenes/stand.ts` 把多出来的高度七成给对战、其余给按钮；`duelGrowth` 是对战最多加高多少，`arrange` 里改过的位置在转屏、拉窗口时都会重新算。
 - **电脑两侧的背景**：`scenes/surround.ts` 在 450 宽的棋盘两边铺同一张关卡图，用 `renderEffect` 的 `blurRadius` 虚化，免得抢眼；取值是 0 到 8 的整数，越小越清楚。
-- **打开窗口时背后虚化**：`scenes/depth.ts` 在牌组、暂停和确认框打开时把整个场景虚化，让人先看窗口；`softness` 调虚化程度。场景里原有的发光这时先收起，因为效果里再套效果要多占一整屏的显存。
+- **打开窗口时背后虚化**：`scenes/depth.ts` 在牌组、菜单和确认框打开时把背后的整个画面虚化，标题页也一样，让人先看窗口；`softness` 调虚化程度。场景里原有的发光这时先收起，因为效果里再套效果要多占一整屏的显存。
 - **用素材当界面皮肤**：奖励三选一和「本局牌组」由 `createSkinUi` 搭成（`scenes/lantern-ui.ts`、`scenes/deck-book.ts`），图片名就是素材槽位，换图即换肤；棋匣的金边用 `slices` 拉成任意大小的窗口，列表只建看得见的几行，行高和留白写在 `legacyRow`、`deckRow` 里。
 - **一句话里的数字变色**：`scenes/tinted-words.ts` 的 `tint` 把说明拆成几段 `textRuns`，数字是金色，五行取 `elements` 表里的颜色；想突出别的词，在 `kinds` 里加一行即可，数据表里的句子不用改。棋盘下那行提示一秒会换好几次，用的是 `tintBriefly`：引擎给每一段各画一张图，所以那里把词和它的数字并成一段，段少就画得少。
 - **画面上的字带描边**：标题、数值、伤害数字都用 `game.text` 的 `stroke`，亮背景上也看得清；宽度由 `scenes/lights.ts` 的 `rim` 按字号算出，`share` 越大越粗，结果保持 0.25 的倍数，有些小数会让那段字画不出来。

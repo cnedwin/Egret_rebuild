@@ -139,6 +139,9 @@ class Arena {
     // Over the beats of the board: beads that clear may not cover the words of the ring.
     this.lights=new FiveLights(g,this.art,landscape,this.shelf);
     if(isFinalStage(state.stageIndex)) this.art.preload([stage.victoryBackdrop]);
+    // A window has the title page behind it until the run begins, and the battle from then on.
+    const behind=()=>this.cover ? [this.cover.layer] : [g.world,this.ui];
+    behindWindows({get layers() {return behind();}});
     if (title && !w.autoplay && w.asset('keeper-night')) {
       this.ui.visible=field.visible=landscape.visible=false;
       this.cover=nightWatch(g,w,this.art,!!this.saved,()=>{
@@ -153,7 +156,6 @@ class Arena {
       },()=>this.begin(),()=>this.activateControl(0));
     }
     this.openingLabels=[];
-    behindWindows({layers:[g.world,this.ui]});
     followStand(stand=>{
       this.stand=stand;
       const duel=this.duel=duelPlaces(stand), {x,y,width,height}=stand.screen;

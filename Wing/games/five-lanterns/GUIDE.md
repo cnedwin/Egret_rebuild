@@ -121,7 +121,7 @@ The actor export includes the shared atlas page, which also contains other figur
 | `font` | display 34, title 26, body 19, caption 16 |
 | `radius`, `height` | 15; primary 64, secondary 56, text 56 |
 
-The stage background is `palette.surface`, `board-view.ts` derives `ink`, `paper` and `brass` from the palette, and captions never go below `font.caption`. `fitMenuViews` lays out Wing's pause, settings and credits views and the restart question with these tokens, the closing action as the tall primary button at the foot. Every screen has one primary `wing.ui.button`, the brightest, with a breathing glow:
+The stage background is `palette.surface`, `board-view.ts` derives `ink`, `paper` and `brass` from the palette, and captions never go below `font.caption`. `fitMenuViews` lays out Wing's pause, settings and credits views and the restart question with these tokens, each as high as what it holds, with the closing action as the tall primary button at the foot. Every screen has one primary `wing.ui.button`, the brightest, with a breathing glow:
 
 | Screen | Primary | Secondary |
 | --- | --- | --- |
@@ -315,7 +315,7 @@ Each of these can be seen in the game, and each can be taken over on its own.
 
 - **The whole screen**: `fit: 'expand'` in `main.ts` leaves no black bars on a tall phone, and `scenes/stand.ts` gives seven tenths of the extra height to the duel and the rest to the buttons; `duelGrowth` is the most the duel grows by, and what `arrange` places is placed again when the phone turns or the window changes.
 - **Scenery beside the column**: `scenes/surround.ts` shows the gate's own picture on both sides of the 450-unit board, blurred with the `blurRadius` of `renderEffect` so that it stays in the background; it takes a whole number from 0 to 8, and less is sharper.
-- **A blurred scene behind a window**: `scenes/depth.ts` puts the scene out of focus while the deck, the pause menu or a question is open; `softness` sets how far. The scene's own glows rest meanwhile, because an effect within an effect needs the memory of one more screen.
+- **A blurred scene behind a window**: `scenes/depth.ts` puts the scene out of focus while the deck, a menu or a question is open, on the title page as well; `softness` sets how far. The scene's own glows rest meanwhile, because an effect within an effect needs the memory of one more screen.
 - **Game art as interface skins**: the three legacies and the *Run deck* window are made with `createSkinUi` (`scenes/lantern-ui.ts`, `scenes/deck-book.ts`). Picture names are asset slots, so new art is a new skin; `slices` stretches the gilt edge of the board tray to a window of any size, and the list makes only the rows in view. Row heights and margins are in `legacyRow` and `deckRow`.
 - **Coloured amounts in a sentence**: `tint` in `scenes/tinted-words.ts` splits a description into `textRuns`: amounts are gold, elements have their colour from the `elements` table. Another word to bring out is one more line in `kinds`; the sentences in the tables stay as they are. The line under the board changes several times a second and uses `tintBriefly`: the engine draws a picture for every stretch, so there a word and its amount are one stretch, and fewer are drawn.
 - **Outlined words on the picture**: titles, amounts and damage use the `stroke` of `game.text` and stay readable on a bright scene. `rim` in `scenes/lights.ts` takes the width from the size of the letters: a larger `share` is thicker, and the result stays a multiple of 0.25, as some fractions keep the words from being drawn.

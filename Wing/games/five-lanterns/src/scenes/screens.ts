@@ -229,7 +229,8 @@ function endPage(p:LanternPage) {
   if(book.outcome==='lost') {
     const foe=actorAt('foe',book.stageIndex), last=book.lastDefeat;
     const c=last&&cardOf(last.cardId);
-    const source=last?.attacker==='player'?wing.text('player'):p.name(foe);
+    // The foe is named above; the line below says what struck, and how hard.
+    const source=last?.attacker==='player'?wing.text('player'):'';
     p.text(p.name(foe),225,-88,21,{align:'center',bold:true,layer:over,outlined:true});
     const line=last ? [source,c?p.name(c):'',last.counter?wing.text('counter'):wing.text('damage'),String(last.damage)].filter(Boolean).join(' · ') : '';
     if(line) p.text(line,225,-60,17,{color:brass,align:'center',bold:true,layer:over,maxWidth:397,outlined:true});
