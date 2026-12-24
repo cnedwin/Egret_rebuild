@@ -3,20 +3,27 @@
 #include "RuntimeProfile.h"
 #include "egret_runtime.h"
 #include "egret_etc2.h"
+#include "egret_texture_budget.h"
 #include <algorithm>
 #include <mutex>
 #include <stdexcept>
 #include <cstring>
+#include <unistd.h>
+#include <utility>
 
 namespace {
 std::once_flag vmInit;
 constexpr size_t MAX_SCRIPT_BYTES = 16 * 1024 * 1024;
-constexpr size_t MAX_PAGE_BYTES = 16 * 1024 * 1024;
-constexpr size_t MAX_ATLAS_BYTES = 64 * 1024 * 1024;
+constexpr size_t MAX_PAGE_BYTES = 64 * 1024 * 1024;
+constexpr size_t MAX_ATLAS_BYTES = EGRET_TEXTURE_LIMIT;
 constexpr size_t MAX_FRAME_BYTES = 2 * 1024 * 1024;
 uint32_t Word(const uint8_t* bytes) {
     return uint32_t(bytes[0]) | (uint32_t(bytes[1]) << 8) |
            (uint32_t(bytes[2]) << 16) | (uint32_t(bytes[3]) << 24);
+}
+uint64_t PhoneMemory() {
+    const long pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
+    return pages > 0 && size > 0 ? uint64_t(pages) * uint64_t(size) : 0;
 }
 }
 
@@ -182,6 +189,9 @@ void JsScene::Open(const uint8_t* source, size_t length, const std::string& file
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorPasswordVersion", Number(1)), "publish password editor");
         // It takes over what a game writes into its open field.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextEditorValueVersion", Number(1)), "publish written editor");
+        // How much of pictures stays on the graphics card, by the memory of the phone, and how much one frame may need.
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextureBudget", Number(egret_texture_budget(PhoneMemory()))), "publish texture budget");
+        Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonyTextureLimit", Number(EGRET_TEXTURE_LIMIT)), "publish texture limit");
         // The senses of the phone that the page has for this game, by name.
         Require(OH_JSVM_SetNamedProperty(env_, global, "EgretHarmonySenses", String(senses.data(), senses.size())), "publish senses");
         hasSenses_ = !senses.empty();
@@ -283,7 +293,15 @@ int32_t JsScene::ApplyPages(JSVM_Value pages, bool changes, const ApplyPage& app
             length > MAX_ATLAS_BYTES - total) throw std::runtime_error("Invalid Harmony page");
         total += length;
         const auto status = apply(slot, w, h, static_cast<const uint8_t*>(data), length, worldColor, worldData,false);
-        if (status) return status;
+        if (status) {
+            // The graphics card has no memory for it. The game gives way, so the next generation has less to take.
+            const JSVM_Value value = Number(slot);
+            bool available = false, gaveWay = false;
+            Require(OH_JSVM_IsFunction(env_, Global("EgretHarmonyTextureRefused"), &available), "texture refusal gate");
+            if (available) Require(OH_JSVM_GetValueBool(env_, Call("EgretHarmonyTextureRefused", &value, 1), &gaveWay), "texture refusal");
+            gaveWay_ = gaveWay;
+            return status;
+        }
     }
     return 0;
 }
@@ -544,6 +562,19 @@ void JsScene::CancelPointers() {
     if (!env_) return;
     Scope active(*this);
     Call("EgretHarmonyCancel");
+}
+
+bool JsScene::GaveWay() {
+    return std::exchange(gaveWay_, false);
+}
+
+void JsScene::MemoryPressure(const std::string& level) {
+    Scope active(*this);
+    bool available = false;
+    Require(OH_JSVM_IsFunction(env_, Global("EgretHarmonyMemoryPressure"), &available), "memory pressure gate");
+    if (!available) return;
+    const JSVM_Value value = String(level.data(), level.size());
+    Call("EgretHarmonyMemoryPressure", &value, 1);
 }
 
 void JsScene::Pause() {

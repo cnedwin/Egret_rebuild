@@ -75,13 +75,25 @@ test('the bridge between the HarmonyOS host and the script of a game', { skip },
       ['ReadResult', 8, 3], ['EditorEvent', 1, 'change', '\u5bc6\u7801'], ['EditorResult', 1, true, '\u5bc6\u7801']]);
     assert.deepEqual(answers.slice(10, 12), ['{"top":114}', null]);
   });
-  await t.test('pages reach the device once each, given back before others come, and no more than 64 MiB of them', () => {
-    const scene = sceneOf(`EgretHarmonyPages: fresh => fresh ? [{slot:1, width:2, height:3, data:bytes(24)}] : Array.from({length:5}, (_, i) => ({slot:i + 1, width:2048, height:2048, data:bytes(1 << 24)})),
+  await t.test('pages reach the device once each, given back before others come, and no more than 256 MiB of them', () => {
+    const scene = sceneOf(`EgretHarmonyPages: fresh => fresh ? [{slot:1, width:2, height:3, data:bytes(24)}] : Array.from({length:17}, (_, i) => ({slot:i + 1, width:2048, height:2048, data:bytes(1 << 24)})),
       EgretHarmonyFrame: tick => tick === 0 ? frame('EGR8') : {pages:[{slot:1, release:true}, {slot:1, width:4, height:1, data:bytes(16)}], packet:frame('EGR5')}`);
     const [, whole, first, second, seen, over, ...rest] = host(['open', scene, true], ['publish', true], ['frame', 0, 1], ['frame', 1, 1], ['presented', 1], ['publish', false], ['editors']);
     assert.deepEqual([whole, first, second, seen], [['1:2x3'], ['EGR8'.padEnd(20)], ['1', '1:4x1', 'EGR5'.padEnd(20)], null]);
     assert.equal(over, 'error: Invalid Harmony page');
     assert.deepEqual(JSON.parse(rest[0]), [['LayerFramePresented', 1]]);
+  });
+  await t.test('the script knows what the phone keeps of pictures, and hears of a page without room and of little memory', () => {
+    const scene = sceneOf(`EgretHarmonyPages: () => [{slot:1, width:2, height:3, data:bytes(24)}, {slot:2, width:2048, height:2048, data:bytes(1 << 24)}, {slot:3, width:1, height:1, data:bytes(4)}],
+      EgretHarmonyTextureRefused: slot => { heard.push(['Refused', slot]); return slot === 2; }, EgretHarmonyMemoryPressure: note('Memory')`) +
+      `heard.push([globalThis.EgretHarmonyTextureLimit, globalThis.EgretHarmonyTextureBudget % (1 << 24), globalThis.EgretHarmonyTextureBudget >= 1 << 26]);`;
+    const [, whole, , pages, gaveWay, again, , first, stays, , ...rest] = host(['open', scene, true], ['publish', true], ['refuse', 2], ['publish', true],
+      ['gaveWay'], ['gaveWay'], ['refuse', 1], ['publish', true], ['gaveWay'], ['memory', 'critical'], ['editors']);
+    assert.deepEqual([whole, pages, first], [['1:2x3', '2:2048x2048', '3:1x1'], ['1:2x3', '2:2048x2048'], ['1:2x3']]);
+    assert.deepEqual([gaveWay, again, stays], [true, false, false]);
+    assert.deepEqual(JSON.parse(rest[0]), [[1 << 28, 0, true], ['Refused', 2], ['Refused', 1], ['Memory', 'critical']]);
+    // A package from before hears of neither.
+    assert.deepEqual(host(['open', sceneOf(''), true], ['memory', 'moderate'], ['close']).slice(1, 2), [null]);
   });
   await t.test('the packaged script defines every function that the bridge calls', async () => {
     const bridge = await readFile(path.join(sources, 'JsScene.cpp'), 'utf8'), entry = await readFile(path.join(here, 'entry.mjs'), 'utf8');

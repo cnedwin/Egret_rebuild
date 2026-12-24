@@ -1926,6 +1926,22 @@ static BOOL checkCodedColorUi(NSString *dir,id<MTLDevice> device){
     printf("%lu Metal native coded UI operations, %lu independent probes, two refusals and exact fresh recovery passed (GLES-only scale excluded)\n",
         (unsigned long)executed,(unsigned long)probes);return YES;
 }
+// A renderer has 64 MiB for pictures until its host tells of more, and one of them may have 4096 pixels on each side.
+static BOOL checkTextureLimit(id<MTLDevice> device) {
+    MetalFrame *frame=[[MetalFrame alloc] initWithDevice:device error:nil];
+    NSData *large=[NSMutableData dataWithLength:2048*2048*4],*largest=[NSMutableData dataWithLength:4096*4096*4];
+    BOOL (^put)(NSData *,NSUInteger,NSUInteger)=^BOOL(NSData *pixels,NSUInteger slot,NSUInteger edge) {
+        return [frame upload:pixels slot:slot width:edge height:edge worldColor:NO];
+    };
+    for(NSUInteger slot=1;slot<=4;slot++)if(!put(large,slot,2048))return NO;
+    if(put(large,5,2048)||frame.residentTexturePayloadBytes!=64*1024*1024)return NO;
+    frame.textureLimit=256*1024*1024;
+    if(!put(largest,5,4096))return NO;
+    for(NSUInteger slot=6;slot<=13;slot++)if(!put(large,slot,2048))return NO;
+    if(put(large,14,2048))return NO;
+    // What a page gives back is there for the next one.
+    return [frame releasePage:5]&&put(large,14,2048);
+}
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2) return 2;
@@ -1935,6 +1951,7 @@ int main(int argc, const char *argv[]) {
         NSError *error = nil;
         MetalFrame *frame = [[MetalFrame alloc] initWithDevice:device error:&error];
         if (!frame || !cases.count) { NSLog(@"Test setup failed: %@",error); return 2; }
+        if (!checkTextureLimit(device)) { NSLog(@"Texture limit failed"); return 1; }
         size_t checked = 0;
         for (NSDictionary *test in cases) {
             NSString *name = test[@"name"];

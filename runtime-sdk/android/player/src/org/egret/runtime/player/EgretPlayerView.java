@@ -2,6 +2,8 @@
 package org.egret.runtime.player;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.ComponentCallbacks2;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.opengl.GLSurfaceView;
@@ -82,12 +84,22 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
     private volatile ProjectViewport requestedViewport;
     private ProjectViewport lastViewport; // UI-thread revision authority
     private long viewportRetiredFrames;
+    // How much of pictures stays on the card between frames, by the memory of the phone.
+    final int textureBudget;
     private JSONObject lastViewportRetirement;
     private PlayerGraphics.Frame rejectedWorldFrame;
     private long foregroundStartNs, elapsedNs, frames;
     private Object projectClose = JSONObject.NULL;
     volatile int epoch;
     volatile boolean ending;
+    private int refusedPages;
+    // Hears of the memory of the phone for as long as the player is open, whatever its Activity passes on.
+    private final ComponentCallbacks2 memory = new ComponentCallbacks2() {
+        @Override public void onTrimMemory(int level) { memoryPressure(PlayerMemory.pressure(level)); }
+        @SuppressWarnings("deprecation")
+        @Override public void onLowMemory() { memoryPressure("critical"); }
+        @Override public void onConfigurationChanged(android.content.res.Configuration unused) {}
+    };
 
     public EgretPlayerView(Activity activity, String projectAssetDir, Listener listener) {
         this(activity, projectAssetDir, listener, java.util.Collections.emptyMap(), null, null);
@@ -116,6 +128,10 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         ApplicationInfo app = activity.getApplicationInfo();
         log = new ProjectLog(app != null && (app.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         this.listener = listener != null ? listener : new Listener() {};
+        ActivityManager.MemoryInfo phone = new ActivityManager.MemoryInfo();
+        ActivityManager manager = (ActivityManager)activity.getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        if (manager != null) manager.getMemoryInfo(phone);
+        textureBudget = PlayerMemory.textureBudget(phone.totalMem);
         back = new ProjectBack(activity);
         java.util.Map<String, ProjectHostServices.Handler> registered = new java.util.HashMap<>(actions);
         if (registered.keySet().stream().anyMatch(name -> name.startsWith("egret."))) {
@@ -161,6 +177,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 saves = new ProjectSaveStorage(activity.getFilesDir(), project.root);
                 scripts = BundledScripts.open(this, activity, project);
             }
+            activity.getApplicationContext().registerComponentCallbacks(memory);
         } catch (Exception | LinkageError e) { reportFailure("Cannot open Egret project: " + e); }
     }
 
@@ -510,6 +527,8 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
                 rejectedWorldFrame = null;
                 busy = false;
                 requestedViewport = null;
+                // What only the old context had comes from the game again, before the next frame is asked for.
+                if (scripts != null && scriptReady && scripts.pages.hasReleasedPixels()) scripts.invoke("EgretPlayerProject.restorePages()");
                 if (benchmark != null) {
                     try { benchmark.newContext(); }
                     catch (IOException error) { fail(error.getMessage()); return; }
@@ -638,6 +657,26 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         schedule(); // Wait until UI measurement and GL dimensions agree again.
     }
 
+    /** The card had no memory for a page of this frame. The game gives way, and the next frame does with less. */
+    void pageRefused(PlayerGraphics.Frame frame, int page) {
+        if (frame.epoch != epoch || !isPlaying() || !busy) return;
+        if (++refusedPages > 16) { fail("The graphics card has no memory for the pictures of one frame"); return; }
+        invalidatePresentation();framePacer.discard();
+        rejectedWorldFrame = null;
+        requestedViewport = null;
+        busy = false;
+        timing.discontinuity();
+        scripts.invoke("EgretPlayerProject.pageRefused(" + page + "," + Integer.toUnsignedLong(frame.id()) + "," + frame.epoch + ")");
+        schedule();
+    }
+
+    private void memoryPressure(String level) {
+        if (!ending && scripts != null && scriptReady)
+            scripts.invoke("EgretPlayerProject.memoryPressure && EgretPlayerProject.memoryPressure('" + level + "')");
+    }
+    /** A recording has the pixels of all pages, so the player keeps them then. */
+    boolean keepsPagePixels() { return benchmark != null; }
+
     void missingWorldBase(PlayerGraphics.Frame rejected) {
         if (rejected.epoch != epoch || !isPlaying() || !busy) return;
         if (acknowledgedFrame < 0) { fail("World3D recovery requires a complete frame"); return; }
@@ -687,6 +726,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
         if ((project.dynamicViewport||layerSession) && scripts != null)
             scripts.invoke("EgretPlayerProject.confirmFrame(" + acknowledgedFrame + "," + token + ")");
         lastFrameId = frameId;
+        refusedPages = 0;
         frames++;
         if (!ready) {
             timing.firstDraw();
@@ -770,6 +810,7 @@ public final class EgretPlayerView extends FrameLayout implements AutoCloseable 
             if (benchmark.releaseOrWait(() -> finishClose(receipt, sessionError))) return;
         }
         closed = true;
+        activity.getApplicationContext().unregisterComponentCallbacks(memory);
         if (scripts != null) { scripts.destroy(); scripts = null; }
         if (surface != null) removeView(surface);
         if (receipt != null) {

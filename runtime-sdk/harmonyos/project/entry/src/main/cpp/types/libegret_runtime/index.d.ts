@@ -29,6 +29,8 @@ export const viewport: (revision: number, width: number, height: number, density
 export const surface: (surfaceId: string) => void;
 export const destroySurface: (surfaceId: string) => void;
 export const active: (value: boolean) => void;
+/** The phone is short of memory: `moderate` for what can be made again, or `critical`. */
+export const memoryPressure: (level: string) => void;
 export const cancelPointers: () => void;
 /** In units of the stage, or of the screen where the game fills the window. */
 export const pointer: (phase: string, id: number, x: number, y: number) => void;

@@ -20,7 +20,7 @@
 
 namespace {
 constexpr uint32_t MaxDimension = 4096;
-constexpr size_t MaxImagePixels = 4 * 1024 * 1024;
+constexpr size_t MaxImagePixels = size_t(MaxDimension) * MaxDimension;
 constexpr size_t MaxTextPixels = 1024 * 1024;
 constexpr size_t MaxImageBytes = 16 * 1024 * 1024;
 constexpr size_t MaxRuns = 256;

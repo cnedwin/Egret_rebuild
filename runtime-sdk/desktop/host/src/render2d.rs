@@ -18,7 +18,10 @@ pub const STAGE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrg
 const DRAW_RECORD: u64 = 256;
 const CLIP_RECORD: u64 = 512;
 const MAX_CLIPS: usize = 8;
-const TEXTURE_BUDGET: u64 = 1024 * 1024 * 1024;
+/// What pages may take together, which is what one frame of a game may need of them.
+pub const TEXTURE_LIMIT: u64 = 1024 * 1024 * 1024;
+/// The largest page: 4096 pixels on each side.
+const PAGE_BYTES: usize = 4 * 4096 * 4096;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Blend {
@@ -162,6 +165,7 @@ pub struct Renderer2D {
     decoder: *mut EgretFrame2D,
     pages: HashMap<u32, Page>,
     resident_bytes: u64,
+    peak_bytes: u64,
     codes_bind: wgpu::BindGroup,
     uniform_layout: wgpu::BindGroupLayout,
     page_layout: wgpu::BindGroupLayout,
@@ -368,7 +372,7 @@ impl Renderer2D {
             "filter_vertex", "filter_fragment", &[], Blend::Normal, format));
         let uniform_alignment = (device.limits().min_uniform_buffer_offset_alignment as u64).max(256);
         let mut renderer = Self {
-            device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, codes_bind, uniform_layout,
+            device, queue, decoder, pages: HashMap::new(), resident_bytes: 0, peak_bytes: 0, codes_bind, uniform_layout,
             page_layout, filter_layout, project_pipeline_layout, project_module,
             draw_pipelines: [Some(normal), Some(add), Some(multiply), None, None],
             tint_pipelines: [None, None, None, None, None],
@@ -447,6 +451,7 @@ impl Renderer2D {
     pub fn device(&self) -> &wgpu::Device { &self.device }
     pub fn queue(&self) -> &wgpu::Queue { &self.queue }
     pub fn resident_bytes(&self) -> u64 { self.resident_bytes }
+    pub fn peak_bytes(&self) -> u64 { self.peak_bytes }
     pub fn page_count(&self) -> usize { self.pages.len().saturating_sub(1) }
     pub fn plane_bytes(&self) -> u64 {
         let texel = self.format.block_copy_size(None).unwrap_or(4) as u64;
@@ -479,7 +484,9 @@ impl Renderer2D {
 
     /// `world_color` keeps every level of the sRGB texture for World3D
     /// colour sampling; `world_data` adds a linear copy with every level for
-    /// World3D data maps. Both count against the residency budget.
+    /// World3D data maps. Both count against the residency limit. False
+    /// where the graphics card has no memory for it, and the game then does
+    /// with less.
     pub fn upload(&mut self, slot: u32, width: u32, height: u32, rgba: &[u8], world_color: bool, world_data: bool) -> bool {
         if world_color || world_data {
             self.fold(1, &[slot, width, height, world_color as u32, world_data as u32], rgba);
@@ -487,7 +494,7 @@ impl Renderer2D {
             self.fold(1, &[slot, width, height], rgba);
         }
         if slot == 0 || slot > 255 || width == 0 || width > 16384 || height == 0 || height > 16384
-            || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > 16 * 1024 * 1024 {
+            || (width as usize) * (height as usize) * 4 != rgba.len() || rgba.len() > PAGE_BYTES {
             return false;
         }
         if (world_color || world_data) && !self.world_supported {
@@ -499,7 +506,7 @@ impl Renderer2D {
         }
         let bytes = page_bytes(width, height, world_color) + if world_data { page_bytes(width, height, true) } else { 0 };
         let previous = self.pages.get(&slot).map_or(0, |page| page.bytes);
-        if self.resident_bytes - previous + bytes > TEXTURE_BUDGET {
+        if self.resident_bytes - previous + bytes > TEXTURE_LIMIT {
             return false;
         }
         let levels = if world_color { full_chain(width, height) } else { 1 };
@@ -509,6 +516,7 @@ impl Renderer2D {
         }
         let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
         let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: Some(height) };
+        let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("page"), size, mip_level_count: levels, sample_count: 1, dimension: wgpu::TextureDimension::D2,
             format: STAGE_FORMAT, usage, view_formats: &[], texture_binding_view_dimension: None,
@@ -528,6 +536,9 @@ impl Renderer2D {
             self.queue.write_texture(data.as_image_copy(), rgba, layout, size);
             data
         });
+        if pollster::block_on(memory.pop()).is_some() {
+            return false;
+        }
         // World3D pages are admitted only with World3D, which brings mipmaps.
         let leveled = levels > 1 || data.as_ref().is_some_and(|data| data.mip_level_count() > 1);
         if let (true, Some(mips)) = (leveled, self.mips.as_ref()) {
@@ -556,6 +567,7 @@ impl Renderer2D {
         });
         self.serial += 1;
         self.resident_bytes = self.resident_bytes - previous + bytes;
+        self.peak_bytes = self.peak_bytes.max(self.resident_bytes);
         self.pages.insert(slot, Page { texture, bind, view, bytes, world_color, world_data, serial: self.serial });
         if let Some(world) = self.world.as_mut() {
             world.invalidate_page(slot);

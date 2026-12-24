@@ -3,12 +3,14 @@
 // pictures that the game made without the loader, and the filter of a browser's canvas. Here each becomes what the
 // packet does hold and looks the same, so that the encoder stays strict and a game is written once.
 import {EgretError, copyImageData2DPixels, createImageData2D, createSharedGeometry2D} from '@egret/engine';
+import {LAST_PICTURE_PAGE} from './wing-assets.mjs';
 import {wingBakes} from './wing-bake.mjs';
 import {depthOf, erasedFrom} from './wing-erase.mjs';
 import {toLight} from './wing-glow.mjs';
 import {wingPacket} from './wing-packet.mjs';
+import {wingResidency} from './wing-residency.mjs';
 
-// What the player holds of pictures at once, in bytes.
+// What a player from before holds of pictures at once, in bytes. One that tells how much it keeps has `wingResidency`.
 const HELD = 64 * 1024 * 1024;
 // A pattern that a shape shows more often than this is drawn from a page with many of it, of this size at most.
 const COPIES = 32, PATTERN = 1024;
@@ -20,7 +22,7 @@ const TOO_MUCH = {
   FRAME_EFFECT_BUDGET:'effects than a frame may',
   FRAME_BUDGET_EXCEEDED:'shapes than a frame may (the cause tells which limit it was)'
 };
-const LIMITS = Object.freeze({pages:64, regions:4096, imageBytes:64 * 1024 * 1024});
+const LIMITS = Object.freeze({pages:64, regions:4096, imageBytes:HELD});
 
 /**
  * Along one side of a picture: which copies of it a stretch of texture coordinates touches, where a copy begins and
@@ -193,20 +195,39 @@ function roomFor(commands, isEraser) {
   return kept;
 }
 
+/** A frame without the draws that show a picture of `missing`, and without those pictures. */
+function withoutPictures(frame, missing) {
+  const places = new Map(), pages = [], regions = [], regionAt = new Map();
+  frame.pages.forEach((page, i) => { if (!missing.has(page.source)) places.set(i, pages.push(page) - 1); });
+  frame.regions.forEach((region, i) => {
+    if (places.has(region.pageIndex)) regionAt.set(i, regions.push({...region, pageIndex:places.get(region.pageIndex)}) - 1);
+  });
+  const commands = [];
+  for (const command of frame.commands) {
+    if (command.regionIndex === undefined || command.regionIndex < 0) commands.push(command);
+    else if (regionAt.has(command.regionIndex)) commands.push({...command, regionIndex:regionAt.get(command.regionIndex)});
+  }
+  return {...frame, commands, regions, pages};
+}
+
 /**
  * Makes frames that a native player can draw. `publish` puts an image in a page of the player, or gives nothing when
  * none is free, and `currentPages` tells what is there. `report` is told of what a player leaves out of a frame, and
- * `density` is how many dots the player shows of a unit of the stage.
+ * `density` is how many dots the player shows of a unit of the stage. `memory` is what the player says it keeps of
+ * pictures, and `takePage` takes the page of a loaded one that has not been drawn for the longest time.
  */
-export function wingFrames(services, {publish, currentPages, report, density = 2}) {
+export function wingFrames(services, {publish, currentPages, report, density = 2, memory = {managed:false}, takePage = () => false}) {
   const own = new Map(), bounds = new WeakMap(), cuts = new WeakMap(), patterns = new WeakMap();
   // When each picture was drawn last, by the count of frames.
   const seen = new WeakMap();
   // Whether the player takes away from a group what is erased from it.
   const erases = services.sharedGameCapabilities?.includes('ui.groupErase') === true;
   let serial = 0, last, result, table, sources, bytes = 0, given, drawing = [];
+  const residency = memory.managed ? wingResidency(memory, page => sizeOf(page)) : undefined;
+  // What stays with the player between frames, and what one frame may need.
+  const room = () => residency?.room ?? HELD, most = memory.managed ? memory.limit : HELD;
   const bakes = wingBakes({density,
-    hasRoom:all => services.publishTransientPage !== undefined && taken(drawing) + all <= HELD,
+    hasRoom:all => services.publishTransientPage !== undefined && taken(drawing) + all <= room(),
     publish(image) {
       try { return services.publishTransientPage(image); }
       // The pictures of the game and its words have all pages.
@@ -261,20 +282,68 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     look();
     return true;
   }
-  /** Sees to it that all pictures of a frame are in pages. Those not drawn for the longest time make room for them. */
+  /**
+   * Sees to it that all pictures of a frame are in pages. Those not drawn for the longest time make room for them. Gives
+   * the pictures for which there is no page, where the player shows a frame without them.
+   */
   function supply(pages) {
-    if (taken(pages) > HELD) throw crowded();
+    if (taken(pages) > most) throw crowded();
     serial++;
-    const images = imagesOf(pages);
+    const images = imagesOf(pages), missing = new Set();
     for (const image of images) seen.set(image, serial);
     for (const image of images) if (!sources.has(image)) {
-      while (bytes + sizeOf(image) > HELD && giveOne());
+      while (bytes + sizeOf(image) > room() && giveOne());
       let page;
-      while ((page = publish(image)) === undefined) if (!giveOne()) throw crowded();
+      while ((page = publish(image)) === undefined) if (!giveOne() && !takeOne()) break;
+      if (page === undefined) {
+        if (residency === undefined) throw crowded();
+        missing.add(image);
+        continue;
+      }
       own.set(image, page);
       look();
     }
-    while (bytes > HELD && giveOne());
+    while (bytes > room() && giveOne());
+    return missing;
+  }
+  /** Takes a page from a loaded picture that this frame does not draw. */
+  function takeOne() {
+    if (!takePage(image => seen.get(image) === serial ? Infinity : seen.get(image) ?? 0)) return false;
+    look();
+    return true;
+  }
+  /**
+   * A frame as this player can show it: without the pictures that its card refused, and without some where the frame has
+   * more than it may need. Those that are there stay, and of the others the smaller ones come first.
+   */
+  function shownOf(frame) {
+    if (residency === undefined) return frame;
+    look();
+    const images = [...imagesOf(frame.pages)], missing = new Set(images.filter(residency.isRefused));
+    let free = most - table.reduce((sum, page) => sum + (isOfWorld(page) ? sizeOf(page) : 0), 0);
+    if (images.reduce((sum, image) => sum + sizeOf(image), 0) > free) {
+      const isThere = new Map(images.map(image => [image, residency.has(image) ? 0 : 1]));
+      for (const image of images.sort((a, b) => isThere.get(a) - isThere.get(b) || sizeOf(a) - sizeOf(b))) {
+        if (missing.has(image)) continue;
+        if (sizeOf(image) <= free) free -= sizeOf(image);
+        else missing.add(image);
+      }
+    }
+    return without(frame, missing);
+  }
+  function without(frame, missing) {
+    if (missing.size === 0) return frame;
+    leaveOut('2d-picture-memory', `A frame shows more pictures than the memory of this device has room for. ${missing.size} of them ${
+      missing.size === 1 ? 'is' : 'are'} not drawn. Show fewer at once, or smaller ones.`);
+    return withoutPictures(frame, missing);
+  }
+  /** The pages that a player gets which tells how much it keeps. */
+  function planned() {
+    if (given?.table === table && given.frame === result && given.turn === turn) return given.pages;
+    const shown = imagesOf(result.pages), kept = residency.plan(table, page => isOfWorld(page) || shown.has(page.source));
+    const before = given?.pages, isSame = before?.length === kept.size && before.every(page => kept.has(page));
+    given = {table, frame:result, turn, pages:isSame ? before : Object.freeze(table.filter(page => kept.has(page)))};
+    return given.pages;
   }
   /**
    * The pages that the player gets. It holds 64 MiB of them, and a game may have loaded more: those of the frame, and of the
@@ -282,6 +351,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
    */
   function hold() {
     look();
+    if (residency !== undefined) return planned();
     if (bytes <= HELD) return table;
     if (taken(result.pages) > HELD) stay();
     if (given?.table === table && given.frame === result) return given.pages;
@@ -354,7 +424,7 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   /** Shows the last frame again. The loaders may have given more pictures since. */
   function repeat() {
     look();
-    if (bytes > HELD) supply(result.pages);
+    if (bytes > room()) supply(result.pages);
     return true;
   }
   /** Tells once what a frame goes without. */
@@ -433,14 +503,15 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     drawing = frame.pages;
     frame = fit(frame);
     if (frame === undefined) return false;
-    supply(frame.pages);
+    frame = shownOf(frame);
+    frame = without(frame, supply(frame.pages));
     last = captured;
     result = frame;
     bakes.settle(frame.pages);
     return true;
   }
   /** Whether the pictures of the last frame are still there, and the player can hold them. */
-  const hasPictures = () => taken(result.pages) <= HELD && result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source));
+  const hasPictures = () => taken(result.pages) <= most && result.pages.every(({source, builtin}) => builtin !== undefined || sources.has(source));
   /** Goes on with the last frame. One of another stage, or that shows a picture which has gone since, leaves no more than its background. */
   function stay() {
     latest = undefined;
@@ -451,11 +522,11 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
   }
   const told = new Set(), left = new Set();
   // The frame shown last, as the engine gave it.
-  let refusedFrames = 0, shown, latest;
+  let refusedFrames = 0, shown, latest, turn = 0;
   function usage() {
     const {pages = [], regions = []} = result ?? {};
     return Object.freeze({pages:pages.length, regions:regions.length, imageBytes:pages.reduce((sum, {source}) => sum + (source ? sizeOf(source) : 0), 0),
-      limits:LIMITS, refusedFrames});
+      limits:residency === undefined ? LIMITS : Object.freeze({...LIMITS, pages:LAST_PICTURE_PAGE, imageBytes:most}), refusedFrames});
   }
   const frames = {
     /** What the game gave to be told of a frame that is left out, or of a part of one. */
@@ -468,12 +539,37 @@ export function wingFrames(services, {publish, currentPages, report, density = 2
     /** Whether the frame shown last can be shown again as it is, with all of its pictures. */
     canKeep:() => latest !== undefined && hasPictures(),
     hold,
+    /** The card has no memory for a page that `hold` gave. True where this frame can be shown another way now. */
+    refuse(page) {
+      const shown = imagesOf(result.pages);
+      if (isOfWorld(page) || residency?.refuse(page, other => isOfWorld(other) || shown.has(other.source)) !== true) return false;
+      given = undefined;
+      if (shown.has(page.source) && residency.isRefused(page.source)) result = shownOf(result);
+      return true;
+    },
+    /** The system is short of memory. What this frame does not show goes with the next one. */
+    trim(level) {
+      residency?.pressure(level);
+      given = undefined;
+    },
+    /** The card was lost, and a new one has nothing yet. */
+    renew() {
+      residency?.renew();
+      given = undefined;
+    },
+    memory:() => residency?.report(),
     /**
      * The frame that `capture` gives for a tick, with the draws that `shade` makes of its own, made for the player. Where
      * it holds too much, the last one stays, as in a page.
      */
     draw(tick, capture, shade = frame => frame) {
       if (tick === shown && result !== undefined) return result;
+      turn++;
+      // A picture that was left out for a while is tried again, so the frame is made anew.
+      if (residency?.begin(result === undefined ? 0 : taken(result.pages))) {
+        last = latest = undefined;
+        left.delete('2d-picture-memory');
+      }
       try {
         const next = capture();
         let isDrawn = next === latest ? repeat() : undefined;

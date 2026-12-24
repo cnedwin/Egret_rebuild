@@ -383,6 +383,15 @@ public final class JavetProjectScripts extends ScriptSession {
             try{return pages.publishBinary(id,width,height,source);}
             catch(IllegalArgumentException|OutOfMemoryError refused){return false;}
         }
+        /** A page of which the game has the pixels for as long as it is there. Only the card keeps them besides. */
+        @V8Function public boolean pageOnce(int id,int width,int height,V8ValueArrayBuffer rgba){
+            if(rgba==null)return false;
+            ByteBuffer source=rgba.getByteBuffer().duplicate();source.clear();
+            try{return pages.publishBinary(id,width,height,source,!owner.keepsPagePixels());}
+            catch(IllegalArgumentException|OutOfMemoryError refused){return false;}
+        }
+        @V8Function public int textureBudget(){return owner.textureBudget;}
+        @V8Function public int textureLimit(){return PlayerMemory.TEXTURE_LIMIT;}
         @V8Function public int projectFrameVersion() { return PlayerGpu.projectFrameVersion(); }
     @V8Function public int projectMaskVersion() { return PlayerGpu.projectMaskVersion(); }
         @V8Function public int projectClipVersion() { return PlayerGpu.projectClipVersion(); }
@@ -438,6 +447,16 @@ public final class JavetProjectScripts extends ScriptSession {
         }
         @V8Function public String raster(String json) { return raster.request(json); }
         @V8Function public String decodeImage(String encoded) { return raster.decodeImage(encoded); }
+        @V8Function public String decodeImageBinary(V8ValueArrayBuffer encoded) {
+            if (encoded == null) return "{\"error\":\"Missing image bytes\"}";
+            ByteBuffer source = encoded.getByteBuffer().duplicate(); source.clear();
+            return raster.decodeBinary(source);
+        }
+        @V8Function public boolean takeDecodedImage(V8ValueArrayBuffer destination) {
+            if (destination == null) return false;
+            ByteBuffer target = destination.getByteBuffer().duplicate(); target.clear();
+            return raster.takeDecoded(target);
+        }
         @V8Function public boolean readText(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.UTF8); }
         @V8Function public boolean readBytes(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.BYTES); }
         @V8Function public boolean openChunks(int id, String path) { return assetReads.start(id, path, ProjectAssetReads.Format.CHUNKS); }

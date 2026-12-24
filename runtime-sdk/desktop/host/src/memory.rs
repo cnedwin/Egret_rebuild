@@ -125,3 +125,50 @@ pub fn process_memory() -> ProcessMemory {
         private: ok.then_some(counters.private_usage as u64),
     }
 }
+
+/// The memory of the computer, or 0 where the system does not tell.
+#[cfg(unix)]
+pub fn physical_memory() -> u64 {
+    let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+    pages.max(0) as u64 * size.max(0) as u64
+}
+
+#[cfg(windows)]
+pub fn physical_memory() -> u64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Status {
+        length: u32,
+        load: u32,
+        total_physical: u64,
+        rest: [u64; 6],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(status: *mut Status) -> i32;
+    }
+    let mut status = Status { length: std::mem::size_of::<Status>() as u32, ..Default::default() };
+    if unsafe { GlobalMemoryStatusEx(&mut status) } != 0 { status.total_physical } else { 0 }
+}
+
+/// How much of pictures stays on the graphics card between frames: a
+/// thirty-second part of the memory of the computer, as on a phone, in steps
+/// of 16 MiB. A computer has at least 256 MiB, and at most 768 MiB for what
+/// no frame shows; the rest of the limit is for a frame that needs more.
+pub fn texture_budget(physical: u64) -> u64 {
+    const MIB: u64 = 1024 * 1024;
+    (physical / 32 / (16 * MIB) * (16 * MIB)).clamp(256 * MIB, 768 * MIB)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_computer_keeps_pictures_by_its_memory() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        assert_eq!([0, 4 * GIB, 8 * GIB, 16 * GIB, 24 * GIB, 64 * GIB].map(|total| texture_budget(total) >> 20), [256, 256, 256, 512, 768, 768]);
+        let total = physical_memory();
+        assert!(total > GIB && total < 1 << 50, "{total}");
+    }
+}

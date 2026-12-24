@@ -206,7 +206,7 @@ static NSMutableData *decodePixels(NSData *encoded, NSUInteger *width, NSUIntege
     NSUInteger h=[info[(__bridge NSString *)kCGImagePropertyPixelHeight] unsignedIntegerValue];
     NSNumber *tag=info[(__bridge NSString *)kCGImagePropertyOrientation];
     NSUInteger orientation=tag ? tag.unsignedIntegerValue : 1;
-    if (!w || w>4096 || !h || h>4096 || w*h>4194304 || orientation<1 || orientation>8) {
+    if (!w || w>4096 || !h || h>4096 || orientation<1 || orientation>8) {
         CFRelease(source);
         return nil;
     }

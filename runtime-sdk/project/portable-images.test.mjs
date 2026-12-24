@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {copyImageData2DPixels,createImageData2D} from '@egret/engine';
+import {createAndroidPortableProject} from './portable-android.mjs';
+
+const MiB = 1024 * 1024, HOOK = Symbol.for('egret.contracts.imageData2D.reloadable');
+const lifetime = () => new AbortController().signal;
+
+test('a large picture stays as it was packed once the graphics card has it, and is decoded again when it is asked for',async()=>{
+  // An engine that asks for pixels when they are needed. This one keeps the function beside an image of the same size.
+  const reads = new WeakMap(), former = Object.getOwnPropertyDescriptor(createImageData2D,HOOK);
+  createImageData2D[HOOK] = (width,height,read) => {
+    const image = createImageData2D({width,height,pixels:new Uint8Array(4*width*height)});
+    reads.set(image,read);
+    return image;
+  };
+  try {
+    const {createPortableImages,releaseDecoded} = await import('./portable-images.mjs?reloadable');
+    let decodes = 0, edge = 1024;
+    const images = createPortableImages({decodeImage(bytes) {
+      decodes++;
+      return {width:edge,height:edge,pixels:new Uint8Array(4*edge*edge).fill(new Uint8Array(bytes)[0])};
+    }},lifetime());
+    const first = images.decode(Uint8Array.of(7,8,9)), read = reads.get(first);
+    assert.equal(images.residentBytes(first),3);
+    assert.deepEqual([read()[0],read().length,decodes],[7,4*MiB,1],'the pixels wait for the card');
+    releaseDecoded(first);
+    releaseDecoded(first);
+    assert.deepEqual([read()[5],read()[6],decodes],[7,7,3]);
+    // What many pictures wait with is bounded, and the oldest is given up first.
+    edge = 2048;
+    const more = [1,2,3,4].map(n=>images.decode(Uint8Array.of(n)));
+    decodes = 0;
+    reads.get(more[3])();
+    reads.get(more[1])();
+    assert.equal(decodes,0);
+    reads.get(more[0])();
+    assert.equal(decodes,1);
+    images.trim();
+    reads.get(more[3])();
+    assert.equal(decodes,2);
+    // A small picture, and one that is nearly as large packed, keep their pixels.
+    edge = 64;
+    const small = images.decode(Uint8Array.of(5));
+    assert.equal(reads.has(small),false);
+    assert.equal(images.residentBytes(small),4*64*64);
+    assert.equal(copyImageData2DPixels(small)[0],5);
+    edge = 512;
+    assert.equal(reads.has(images.decode(new Uint8Array(600*1024))),false);
+  } finally {
+    if (former) Object.defineProperty(createImageData2D,HOOK,former); else delete createImageData2D[HOOK];
+  }
+});
+
+/** An Android player with a table of pages. It says what it was given and how. */
+function android(more = {}) {
+  const pages = new Map(), log = [];
+  return {pages,log,native:{
+    now:()=>0, pageBinaryVersion:()=>1,
+    pageBinary(id,width,height,data) { log.push('page '+id); pages.set(id,data); return true; },
+    pageOnce(id,width,height,data) { log.push('once '+id); pages.set(id,data); return true; },
+    releasePage(id) { log.push('release '+id); pages.delete(id); },
+    textureBudget:()=>112*MiB, textureLimit:()=>256*MiB, ...more
+  }};
+}
+const picture = edge => createImageData2D({width:edge,height:edge,pixels:new Uint8Array(4*edge*edge)});
+
+test('an Android player takes a page once, has it again after its context, and tells of one that its card refused',async()=>{
+  const {native,log,pages} = android(), heard = [];
+  let memory, table = [1,2].map(slot=>({slot,source:picture(2),width:2,height:2,pixels:()=>new Uint8Array(16)}));
+  const project = createAndroidPortableProject({width:8,height:8,openGame:host=>{
+    memory = host.textureMemory;
+    return {width:8,height:8,get pages(){return table;},currentPages:()=>table,capture(){throw Error('no frame');},close(){},
+      memoryPressure:level=>heard.push(level),pagesLost:()=>heard.push('lost'),
+      pageRefused(page){heard.push(page.slot);if(page.slot===1)return false;table = table.filter(one=>one!==page);return true;}};
+  }},native);
+  project.memoryPressure('critical');
+  await project.start();
+  assert.deepEqual(log,['once 1','once 2']);
+  assert.deepEqual(memory,{managed:true,budget:112*MiB,limit:256*MiB,page:64*MiB,upload:16*MiB});
+  project.memoryPressure('critical');
+  project.memoryPressure('whatever');
+  project.pageRefused(2,0,1);
+  assert.throws(()=>project.pageRefused(1,0,1),/no memory/);
+  log.length = 0;
+  project.restorePages();
+  assert.deepEqual(log.filter(line=>line.startsWith('once')),['once 1']);
+  assert.deepEqual([...pages.keys()].includes(1),true);
+  assert.deepEqual(heard,['lost','critical','moderate',2,1,'lost']);
+  await project.close();
+  project.restorePages();
+});
+
+test('an Android player from before keeps its pages itself, up to 64 MiB, and a refused one ends the game as it did',async()=>{
+  const {native,log} = android({pageOnce:undefined,textureBudget:undefined,textureLimit:undefined});
+  let memory = 'unset';
+  const large = picture(2048), pages = [1,2,3,4,5].map(slot=>({slot,source:slot===1?large:picture(1),width:2048,height:2048,pixels:()=>new Uint8Array(16*MiB)}));
+  const open = count => createAndroidPortableProject({width:8,height:8,openGame:host=>{
+    memory = host.textureMemory;
+    return {width:8,height:8,pages:pages.slice(0,count),currentPages:()=>pages.slice(0,count),capture(){},close(){}};
+  }},native);
+  const project = open(4);
+  await project.start();
+  assert.equal(memory,undefined);
+  assert.deepEqual(log,['page 1','page 2','page 3','page 4']);
+  assert.throws(()=>project.pageRefused(1,0,1),/no memory/);
+  await project.close();
+  await assert.rejects(open(5).start(),/atlas set exceeds 64 MiB/);
+});
+
+test('an Android player decodes into the memory of the script, where it can',async()=>{
+  let given, images;
+  const {native} = android({decodeImage(){throw Error('the slow way');},
+    decodeImageBinary(bytes){given = [...new Uint8Array(bytes)];return given[0]===9?'{"error":"broken"}':`{"width":2,"height":${given[0]}}`;},
+    takeDecodedImage(target){new Uint8Array(target).fill(3);return given[1]!==0;}});
+  const project = createAndroidPortableProject({width:8,height:8,openGame:host=>{
+    images = host.images;
+    return {width:8,height:8,pages:[],currentPages:()=>[],capture(){},close(){}};
+  }},native);
+  await project.start();
+  const image = images.decode(Uint8Array.of(3,1));
+  assert.deepEqual([image.width,image.height,...copyImageData2DPixels(image)],[2,3,...Array(24).fill(3)]);
+  assert.throws(()=>images.decode(Uint8Array.of(9)),/broken/);
+  assert.throws(()=>images.decode(Uint8Array.of(1,0)),/Incomplete/);
+  await project.close();
+});
