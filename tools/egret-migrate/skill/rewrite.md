@@ -453,7 +453,7 @@ void loadGroup('first', share => (part = share)).then(() => (part = 1));
 | `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. In a mini game that Wing exports, `fetch` only reads, and `wx.request` sends |
 | `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The mini game has none: `wx.connectSocket` |
 | `ByteArray` | `const view = new DataView(buffer)`, `view.getInt32(0)`, with the high byte first as before. `readUTF()`: `getUint16(at)` says how many bytes follow, for `new TextDecoder().decode(bytes)` |
-| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. The mini game has none: turn the XML into JSON beforehand |
+| `egret.XML.parse(text)` | `new DOMParser().parseFromString(text, 'text/xml')`. A mini game and a native package have none: turn the XML into JSON beforehand |
 | `Capabilities.language`, `os`, `runtimeType` | `navigator.language`, `/Android/.test(navigator.userAgent)`, `'wx' in window` |
 | `Point.distance(a, b)`, `Rectangle` | `Math.hypot(a.x - b.x, a.y - b.y)`, plain objects |
 | `egret.getDefinitionByName(name)`, `getQualifiedClassName(view)` | `const VIEWS = { BattleView: openBattle }`, then `VIEWS[name]()`; `view.name = 'BattleView'` |
@@ -566,7 +566,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |
 | Particles that no file describes | `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
 | `egret.ticker.pause()`, `resume()` | `game.pause()`, `game.resume()`. A page in the background stands still by itself |
-| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`, `box.addChild(film.display)`, `void film.play()`, `film.onEnded(done)`, and in `update`: `void film.update()`. It makes no sound unless `muted: false`. The mini game has none |
+| `egret.Video` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro_mp4')! }))`, `box.addChild(film.display)`, `void film.play()`, `film.onEnded(done)`, and in `update`: `void film.update()`. It makes no sound unless `muted: false`. A mini game and a native package have no video |
 | `addEventListener(TOUCH_TAP, f, this)` | `game.onTap(node, draw)`. Buttons and rows have an `onTap` of their own |
 | `TOUCH_BEGIN`, `TOUCH_MOVE`, `TOUCH_END`, `TOUCH_RELEASE_OUTSIDE`, `TOUCH_CANCEL` | `node.touchEnabled = true`, `node.on(pointer.events.begin, ({ payload }) => {})`. What follows goes to the thing that was pressed: `move`, then `end`, also outside of it, or `cancel` |
 | `stageX`, `localX`, `touchPointID` | `payload.globalX`, `box.globalToLocal(x, y)`, `payload.session` |
