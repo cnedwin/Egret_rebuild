@@ -6,9 +6,24 @@ import {createIosRunRaster} from './raster.mjs';
 import {createNativeEditorMailbox} from '../project/editor-mailbox.mjs';
 import {createNativeNetworkMailbox,createNativeRequestMailbox} from '../project/network-mailbox.mjs';
 import {withSharedGameMedia} from '../project/shared-game-capabilities.mjs';
+import {readNativeViewport,waitNativeViewport} from '../project/portable-viewport.mjs';
 
 // Preserve the original iOS entry name and diagnostics while sharing one native scene contract.
-export function createIosScene(bridge,openGame) {
+export function createIosScene(bridge,openGame,{dynamicViewport=false}={}) {
+  // A host that measures nothing shows the design, with bars.
+  const fills=dynamicViewport===true && typeof bridge.projectViewportVersion==='function' && bridge.projectViewportVersion()===1 &&
+    typeof bridge.projectViewport==='function' && typeof bridge.fillView==='function';
+  let viewport;
+  const viewportService=Object.freeze({
+    get current(){return viewport;},
+    // Without `whole` the surface stays clear of a notch and of the bar at the bottom. In a window of the other
+    // orientation than that of `shape` it has that shape, with bars. `color` is around it.
+    cover({whole,color,shape}){
+      bridge.fillView(!whole,color,shape ? shape.width/shape.height : 0);
+      viewport=readNativeViewport(bridge,'iOS');
+    }
+  });
+  if(fills)bridge.fillView(false,0,0);
   const instanceVersion=typeof bridge.worldInstancingVersion==='function' ? bridge.worldInstancingVersion() : 0;
   const instancedWorld3D=Number.isInteger(instanceVersion) && instanceVersion>=1;
   const mixedVersion=typeof bridge.worldMixedMaterialsVersion==='function' ? bridge.worldMixedMaterialsVersion() : 0;
@@ -79,28 +94,46 @@ export function createIosScene(bridge,openGame) {
     },
     hostTake(id){return mailbox?.bridge.hostTake(id) ?? network?.bridge.hostTake(id) ?? gameCenter?.bridge.hostTake(id) ?? apple?.bridge.hostTake(id);}
   }) : bridge;
-  scene=createPortableScene(native,host => {
+  scene=createPortableScene(native,async host => {
+    if(fills)viewport=await waitNativeViewport(bridge,host.signal,'iOS');
     const text = createGlyphRasterizer(bridge,host.signal);
     const images = createIosImages(bridge,host.signal);
     const raster = createIosRunRaster(bridge,host,images);
-    return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images}),...(raster && {raster})}));
-  },'iOS',{advanced2D:true,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,composablePost:composableWorld3D && composableVersion>=7,composableSamplers:composableWorld3D && composableVersion>=8,composableAdvancedTransparency:composableWorld3D && composableVersion>=9,composableTiledLights:composableWorld3D && composableVersion>=10,composableSsao:composableWorld3D && composableVersion>=11,composableLargeInstances:composableWorld3D && composableVersion>=12,composableHdrInstances:composableWorld3D && composableVersion>=12,composableIbl:composableWorld3D && composableVersion>=13,composableAdvancedShadows:composableWorld3D && composableVersion>=14,composableUvTransform:composableWorld3D && composableVersion>=15,composableBillboards:composableWorld3D && composableVersion>=16,composableLinearFog:composableWorld3D && composableVersion>=17,composableSkyCube:composableWorld3D && composableVersion>=18,composableMetalHooks:Number.isInteger(metalHooksVersion)&&metalHooksVersion>=1,composableMetalPost:Number.isInteger(metalPostVersion)&&metalPostVersion>=1,composableWater:composableWorld3D && composableVersion>=19,waterRequiresPost:true,composableThinTransmission:composableWorld3D && composableVersion>=20,thinTransmissionRequiresPost:true,compressedEtc2,segmentedGeometry,adaptiveSamplers,sharedGameCapabilities:[
+    return openGame(withSharedGameMedia(host,{...(text && {text}),...(images && {images}),...(raster && {raster}),
+      ...(fills && {viewport:viewportService})}));
+  },'iOS',{dynamicViewport:fills,advanced2D:true,alphaMask,affineClip,spineTintScreen,staticLayers,staticLayersWorldHud:staticLayers&&layerVersion>=2,srgbBlend:Number.isInteger(srgbBlendVersion)&&srgbBlendVersion>=1,instancedWorld3D,mixedWorld3D,composableWorld3D,composableLighting:composableWorld3D && composableVersion>=2,composableShadows:composableWorld3D && composableVersion>=3,composablePbrMaps:composableWorld3D && composableVersion>=4,composableParticles:composableWorld3D && composableVersion>=5,composableReflection:composableWorld3D && composableVersion>=6,composablePost:composableWorld3D && composableVersion>=7,composableSamplers:composableWorld3D && composableVersion>=8,composableAdvancedTransparency:composableWorld3D && composableVersion>=9,composableTiledLights:composableWorld3D && composableVersion>=10,composableSsao:composableWorld3D && composableVersion>=11,composableLargeInstances:composableWorld3D && composableVersion>=12,composableHdrInstances:composableWorld3D && composableVersion>=12,composableIbl:composableWorld3D && composableVersion>=13,composableAdvancedShadows:composableWorld3D && composableVersion>=14,composableUvTransform:composableWorld3D && composableVersion>=15,composableBillboards:composableWorld3D && composableVersion>=16,composableLinearFog:composableWorld3D && composableVersion>=17,composableSkyCube:composableWorld3D && composableVersion>=18,composableMetalHooks:Number.isInteger(metalHooksVersion)&&metalHooksVersion>=1,composableMetalPost:Number.isInteger(metalPostVersion)&&metalPostVersion>=1,composableWater:composableWorld3D && composableVersion>=19,waterRequiresPost:true,composableThinTransmission:composableWorld3D && composableVersion>=20,thinTransmissionRequiresPost:true,compressedEtc2,segmentedGeometry,adaptiveSamplers,sharedGameCapabilities:[
     'world3d','world3d.skinning','world3d.residentGeometry','world3d.streamGeometry',
     ...(editorAdmitted ? ['host.textEditor'] : []),
     ...(gameCenterAdmitted ? ['host.gameCenter'] : []),
     ...applePlugins.map(name=>'host.'+name),
     ...(networkAdmitted ? ['network'] : [])
   ]});
-  if(!mailbox && !network && !gameCenter && !apple)return scene;
+  if(!mailbox && !network && !gameCenter && !apple && !fills)return scene;
   let closing;
   return Object.freeze({...scene,
+    ...(fills && {
+      frame(...args){
+        const next=readNativeViewport(bridge,'iOS'),previous=viewport;
+        if(next.revision!==previous.revision){
+          viewport=next;
+          try{scene.resize(next);}catch(error){viewport=previous;throw error;}
+        }
+        return scene.frame(...args);
+      },
+      // The stage takes its new size with the next frame. Until then a place on the screen is one of no stage.
+      touch(...args){return readNativeViewport(bridge,'iOS',{allowPending:true})?.revision===viewport?.revision && scene.touch(...args);}
+    }),
     ...(mailbox && {editorRequests:mailbox.pull,editorResult:mailbox.deliver,editorNativeEvent:mailbox.event}),
     ...(gameCenter && {gameCenterRequests:gameCenter.pull,gameCenterResult:gameCenter.deliver}),
     ...(apple && {appleServicesRequests:apple.pull,appleServicesResult:apple.deliver}),
     ...(network && {networkRequests:network.pull,networkResult:network.deliver}),
     pause(){
       try{mailbox?.pause();}
-      finally{if(mailbox)bridge.editorWake();scene.pause();}
+      finally{
+        if(mailbox)bridge.editorWake();
+        if(fills)scene.retireFrame();
+        scene.pause();
+      }
     },
     resume(){mailbox?.resume();scene.resume();if(mailbox)bridge.editorWake();},
     close(){

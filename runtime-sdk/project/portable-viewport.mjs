@@ -20,16 +20,17 @@ export function checkViewport(value,platform='Native') {
     pixelRatio:value.pixelRatio,insets:Object.freeze({left:value.insets.left,top:value.insets.top,right:value.insets.right,bottom:value.insets.bottom})});
 }
 
-/** The Android UI thread publishes one immutable measured surface snapshot. */
-export function readAndroidViewport(native,{allowPending=false}={}) {
+/** The UI thread of a player publishes one immutable measured surface snapshot, or `null` before the first. */
+export function readNativeViewport(native,platform,{allowPending=false}={}) {
   if(typeof native?.projectViewportVersion!=='function'||native.projectViewportVersion()!==1||
       typeof native.projectViewport!=='function')
-    throw Error('Android dynamic viewport profile is not available');
+    throw Error(platform+' dynamic viewport profile is not available');
   const raw=native.projectViewport();
   if(raw==='null'&&allowPending)return undefined;
-  if(typeof raw!=='string'||raw.length>1024)throw Error('Invalid Android measured viewport');
-  return checkViewport(JSON.parse(raw),'Android');
+  if(typeof raw!=='string'||raw.length>1024)throw Error('Invalid '+platform+' measured viewport');
+  return checkViewport(JSON.parse(raw),platform);
 }
+export const readAndroidViewport=(native,options)=>readNativeViewport(native,'Android',options);
 
 function wait(signal) {
   return new Promise((resolve,reject)=>{
@@ -39,12 +40,13 @@ function wait(signal) {
     signal.addEventListener('abort',stop,{once:true});
   });
 }
-export async function waitAndroidViewport(native,signal) {
+export async function waitNativeViewport(native,signal,platform) {
   for(let attempt=0;attempt<1875;attempt++) {
     if(signal.aborted)throw signal.reason;
-    const snapshot=readAndroidViewport(native,{allowPending:true});
+    const snapshot=readNativeViewport(native,platform,{allowPending:true});
     if(snapshot)return snapshot;
     await wait(signal);
   }
-  throw Error('Android measured viewport was not published');
+  throw Error(platform+' measured viewport was not published');
 }
+export const waitAndroidViewport=(native,signal)=>waitNativeViewport(native,signal,'Android');

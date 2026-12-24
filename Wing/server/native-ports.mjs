@@ -573,6 +573,21 @@ export async function createWingPorts(
       return stage.height;
     }
   });
+  // What the page of a Wing game asks for. A game may ask for something else there, as it may in a page.
+  const viewport = {
+    ...element('meta'),
+    name: 'viewport',
+    get content() {
+      return this.getAttribute('content');
+    },
+    set content(value) {
+      this.setAttribute('content', value);
+    }
+  };
+  viewport.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover';
+  const covers = () => /\bviewport-fit\s*=\s*cover\b/i.test(viewport.content);
+  const querySelector = selector =>
+    /^\s*meta\[name=(["']?)viewport\1\]\s*$/i.test(selector) && viewport.parentElement ? viewport : null;
   const document = {
     ...events(),
     baseURI: '/',
@@ -581,7 +596,7 @@ export async function createWingPorts(
     visibilityState: 'visible',
     activeElement: null,
     documentElement: whole('html'),
-    head: whole('head'),
+    head: Object.assign(whole('head'), { querySelector }),
     body: whole('body'),
     createElement(tag) {
       const name = String(tag).toLowerCase();
@@ -600,13 +615,12 @@ export async function createWingPorts(
       throw unavailable('Native game cannot create an HTML ' + tag + ' element');
     },
     getElementById: id => document.body.children.find(item => item.id === id) ?? null,
-    querySelector() {
-      return null;
-    },
+    querySelector,
     querySelectorAll() {
       return [];
     }
   };
+  document.head.append(viewport);
   const { append } = document.body;
   document.body.append = function (...items) {
     if (!hasWarned)
@@ -758,6 +772,6 @@ export async function createWingPorts(
     captured = event;
     if (!signal.aborted) tell(window, event, true);
   };
-  Object.assign(hostPorts, { document, createCanvas, audio: player.mixer, events: { emit, capture } });
+  Object.assign(hostPorts, { document, createCanvas, covers, audio: player.mixer, events: { emit, capture } });
   return window;
 }
