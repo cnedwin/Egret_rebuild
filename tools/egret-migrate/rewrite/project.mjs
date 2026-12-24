@@ -551,8 +551,12 @@ async function begin(options, out) {
           '  pauseButton: false,\n',
           '$&  // The ranking of friends is drawn over each frame of the engine.\n  onFrameTiming: drawSharedCanvas,\n'
         );
+    // The first screen may show the ranking, so this comes before any.
     return taken?.isAskedToLoad
-      ? `${main}// The program that draws the ranking loads its pictures at this message, before the ranking is opened.\npostToSharedCanvas({ command: 'loadRes' });\n`
+      ? main.replace(
+          'await wingPlay({',
+          "// The program that draws the ranking loads its pictures at this message, and draws nothing without them.\npostToSharedCanvas({ command: 'loadRes' });\n$&"
+        )
       : main;
   };
   if (hasFriends) {
@@ -579,8 +583,8 @@ async function begin(options, out) {
       );
     }
     if (taken?.isAskedToLoad) {
-      en.push("It loads its pictures at `{ command: 'loadRes' }`, which `src/main.ts` sends as soon as the game runs.");
-      zh.push("它收到 `{ command: 'loadRes' }` 才加载图片，`src/main.ts` 在游戏运行起来后就会发这条消息。");
+      en.push("It loads its pictures at `{ command: 'loadRes' }`, which `src/main.ts` sends at its start.");
+      zh.push("它收到 `{ command: 'loadRes' }` 才加载图片，`src/main.ts` 一开始就发这条消息。");
     }
     if (others.length) {
       en.push(
