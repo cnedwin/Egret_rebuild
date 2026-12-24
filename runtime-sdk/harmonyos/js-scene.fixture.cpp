@@ -167,6 +167,7 @@ napi_value Command(napi_env caller, napi_callback_info info) {
             result = scene.Ready(width, height) ? Value(std::to_string(width) + "x" + std::to_string(height)) : Value(false);
         } else if (name == "viewport") scene.Viewport({uint32_t(Number(args[1])), uint32_t(Number(args[2])), uint32_t(Number(args[3])), Number(args[4]),
                 {Number(args[5]), Number(args[6]), Number(args[7]), Number(args[8])}});
+        else if (name == "place") result = Value(scene.Place());
         else if (name == "publish") scene.Publish(Pages(result = List()), Flag(args[1]));
         else if (name == "layers") {
             result = Value(double(scene.LayerRestoreState(uint32_t(Number(args[1])))));

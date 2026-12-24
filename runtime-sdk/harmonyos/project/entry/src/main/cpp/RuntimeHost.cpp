@@ -39,6 +39,12 @@ void RuntimeHost::Viewport(const SurfaceMeasure& measured) {
     if (open_ && fillsWindow_) scene_.Viewport(measured);
 }
 
+std::string RuntimeHost::Place() {
+    CheckThread();
+    // Any other game keeps its shape, and the page knows where that is.
+    return open_ && fillsWindow_ ? scene_.Place() : std::string{};
+}
+
 void RuntimeHost::Surface(uint64_t id) {
     CheckThread();
     if (!id) throw std::runtime_error("Invalid surface id");

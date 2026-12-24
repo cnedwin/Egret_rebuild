@@ -162,6 +162,11 @@ napi_value Tick(napi_env env, napi_callback_info info) {
             Require(napi_set_element(env, pending, i, job));
         }
         if (pending) Require(napi_set_named_property(env, result, "reads", pending));
+        const auto place = Host().Place();
+        if (!place.empty()) {
+            Require(napi_create_string_utf8(env, place.data(), place.size(), &value));
+            Require(napi_set_named_property(env, result, "place", value));
+        }
         const auto jobs = Host().NetworkRequests();
         if (!jobs.empty() && jobs != "[]") {
             Require(napi_create_string_utf8(env, jobs.data(), jobs.size(), &value));

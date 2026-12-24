@@ -525,6 +525,11 @@ void JsScene::Viewport(const SurfaceMeasure& measured) {
     Require(OH_JSVM_PerformMicrotaskCheckpoint(vm_), "surface measure microtasks");
 }
 
+std::string JsScene::Place() {
+    Scope active(*this);
+    return Text(Call("EgretHarmonyPlace"));
+}
+
 void JsScene::Pointer(const char* phase, int32_t id, double x, double y) {
     Scope active(*this);
     const JSVM_Value args[] = { String(phase, std::strlen(phase)), Number(id), Number(x), Number(y) };

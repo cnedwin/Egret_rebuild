@@ -56,6 +56,7 @@ public:
     bool ready = true;
     void Open(const uint8_t*, size_t, const std::string&, HarmonyResources, bool fills, const std::string&) { std::printf("open %d\n", fills); }
     void Viewport(const SurfaceMeasure& m) { std::printf("viewport %u %ux%u\n", m.revision, m.width, m.height); }
+    std::string Place() { return "part"; }
     void Advance(double) {}
     bool Ready(uint32_t& width, uint32_t& height) { width = 720; height = 1280; return ready; }
     bool Publish(const ApplyPage& apply, bool = true) {
@@ -179,6 +180,7 @@ int main() {
             else if (name == "lose-surface") host.ClearSurface(uint64_t(value));
             else if (name == "active") host.Active(value != 0);
             else if (name == "viewport") host.Viewport({uint32_t(value), 1260, 2720, 3.5, {}});
+            else if (name == "place") std::printf("place %s\n", host.Place().c_str());
             else if (name == "touch") host.Pointer("down", 1, 5, 6);
             else if (name == "draw-fails") drawStatus = int32_t(value);
             else if (name == "swap-fails") swapFails = true;
