@@ -17,8 +17,8 @@
 | `projectShaderVersion()` | 1 或以上：播放器能解析并画出 EGR9。 |
 | `shader2dLanguage()` | `wgsl`、`glsl` 或 `msl`。 |
 | `shader2d(number, description)` | 登记一个程序。说明是 JSON：`name`、`drawing`（`direct` 或 `offscreen`）、`alpha`（`straight` 或 `premultiplied`）、`appliesTint`、`rowVectors`、`usesTime`、`usesLocal`、`usesScreen`、`reach`、`grid`、`textures`（每张图的 `kind`、`wrap`、`filter`）、`fragment` 和 `bridge`（模板要为它定义的函数名），以及 `vertex` 和 `vertexBridge`。 |
-| `shader2dState(number, blend)` | 0 正在编译，1 可以用，2 失败。第一次问时在另一个线程开始编译。 |
-| `shader2dLog(number)` | 失败的原因，JSON：`stage`（`compile`、`link` 或 `device`）、`part`、`log` 和 `line`。行号从 1 起，按函数自己的文字数。 |
+| `shader2dState(number, blend)` | 0 正在编译，1 可以用，2 失败。第一次问某种混合时开始编译，不占用画面。电脑版和 iOS 在登记时就开始编最常用的那种，也就是 0 或 5。 |
+| `shader2dLog(number)` | 失败的原因，JSON：`stage`（`compile`、`link` 或 `device`）、`log`，知道时还有 `part` 和 `line`。行号从 1 起，按函数自己的文字数。驱动把两个函数一起拒绝时，常常不说是哪一个错，这时没有 `part`。 |
 | `releaseShader2d(number)` | 还回去。 |
 
 混合方式的编号：0 普通，1 相加，2 相乘，3 滤色，4 擦除，5 给过滤器用，直接替换画面。
@@ -72,7 +72,7 @@
 
 `runtime-sdk/native/src/project_shader.glsl` 是 GLSL ES 3.00 的模板。程序里只有函数用到的部分。混合方式是 OpenGL 的状态，所以六种混合共用一个程序。
 
-`project_shader_store.rs` 保管一个游戏的说明，图形上下文里只有由它们编好的程序。脚本在自己的线程登记和询问程序。上下文所在的线程在两帧之间调用 `egret_renderer_build_shaders`：驱动有 `GL_KHR_parallel_shader_compile` 时最多同时编译四个，再问哪些好了；没有时一次编译一个。一步最多收尾两个。上下文丢失后，一帧会先把自己点名的程序编好再画。新的上下文编不了的程序，只让它自己的物体不出现。
+`project_shader_store.rs` 保管一个游戏的说明，图形上下文里只有由它们编好的程序。脚本在自己的线程登记和询问程序。上下文所在的线程在两帧之间调用 `egret_renderer_build_shaders`：每一步交给驱动一个程序，同时最多有四个在编。驱动有 `GL_KHR_parallel_shader_compile` 时，问它哪些好了；没有时，到第四步才问，因为这类驱动很多也会在旁边编译。许多驱动在程序第一次画时还会再编译一次，所以每个程序先单独用一步，画一张谁也看不见的小图，之后脚本才知道它可以用。在 Mac 的 ANGLE 上，简单用例的第一帧从约 2 毫秒降到 0.6 毫秒，有四个程序时最长的一步从 14 毫秒降到 5 毫秒。上下文丢失后，一帧会先把自己点名的程序编好再画。新的上下文编不了的程序，只让它自己的物体不出现。
 
 Android 录制的画面可以带自定义着色器。这时录制文件里有它们的说明，版本号加 16。
 
@@ -94,14 +94,22 @@ iOS 的画面默认不允许复制。登记了要读屏幕的程序时，播放�
 
 ## 检查
 
+每个程序都能用最常用的混合画出来时，`prepareShaders2D` 才算完成。用别的混合的物体，在那条管线编好之前的几帧里不带着色器。
+
 `runtime-sdk/scene/project-shader-fixtures.mjs` 写出十六帧画面、按上面公式算出的颜色，以及三种语言的程序。电脑版这样画：
 
 ```sh
 node runtime-sdk/desktop/check-wgpu-project.mjs --host <egret-desktop>
 ```
 
-在 Apple M4 Pro 的 Metal 上，156 个颜色都相差不超过 1（满分 255），其中一例允许 2；另一个渲染器拿到同样的说明后，画出的字节相同。一千个参数不同的物体是一次绘制。没有在 Windows、Direct3D 12 和 Vulkan 上运行。
+在 Apple M4 Pro 的 Metal 上，4076 个颜色都相差不超过 1（满分 255），其中一例允许 2；另一个渲染器拿到同样的说明后，画出的字节相同。一千个参数不同的物体是一次绘制。
 
-`runtime-sdk/native/check-gles-project.mjs` 用 Android 和鸿蒙播放器的渲染器画全部 2D 核对画面，包括上面这些：可以在电脑上用 ANGLE 跑，也可以放进手机上的应用里跑。带着色器的画面还会在一个什么都没编译过的新上下文里再画一次。在 Apple M4 Pro 的 ANGLE 上，以及 Galaxy Z Fold7（Adreno 830）上，57 帧、4919 个颜色全部通过（后来加的第 58 帧里，顶点函数会读图片一个像素的大小，只在这台 Mac 上通过）：着色器的颜色相差不超过 1，第二个上下文画出的字节相同，写错的程序说出了行号。手机上最长的一步编译用了 18 毫秒。Android 播放器里跑过几个小游戏：十二种效果、一千个参数不同的物体、叠在 World3D 场景上的效果，切到后台再回来仍然正确。鸿蒙安装包已经打出，宿主在没有手机的情况下测试过；没有在鸿蒙设备上运行。
+带着“什么都不改”的着色器的图片，和不带着色器的同样图片，各自和公式算出的每个像素比，允许差 1。两者不互相比：在半透明的图片上，同一张显卡可能把两种画法舍入成相差 2 的数，而两个都是对的。像素中心正好落在两个贴图像素交界上的，不参加比较。World3D 需要着色器能用存储缓冲。没有它的显卡（例如用 ANGLE 走 Direct3D 11 的 OpenGL），那一帧记为 `SKIPPED`，既不算通过，也不算失败。
 
-`node runtime-sdk/ios/check-metal-project.mjs` 在 Mac 上用 iOS 播放器的渲染器画同样的画面：一次当场编译文字，一次用提前编好的库。在同一台 Mac 上，两次的 156 个颜色全部通过；清理之后换一个新的渲染器，画出的字节相同。在 iPhone 模拟器里跑过三个小游戏：十二种效果、叠在 World3D 场景上的、读屏幕的；切到后台再回来仍然正确，写错的着色器只让它自己的物体照常显示。没有在 iPhone 上运行。
+检查时像开窗运行那样，一边画一边编译，并逐例说明这段时间里每帧最长多久、第一次带着色器的那帧和下一帧各花多久。`--shader-build inline` 改成在第一帧里编译；离屏运行就是这样，好让结果在每台电脑上都一样。在同一台 Mac 上，系统缓存里什么都没有时，除一例以外，在第一帧里编译要 95 到 442 毫秒；提前在旁边编好的，第一帧是 0.5 到 5.0 毫秒。一个小游戏在一秒后突然用上四个新着色器：前一种方式停住 543 毫秒，后一种方式没有一帧超过 2.4 毫秒。运行报告的 `shaderPipelines` 里有这些时间，`waits` 是停下来等的帧数。OpenGL 的各个线程共用一个上下文，正在编译时画面可能要等，这样的游戏最好在加载时用 `prepareShaders2D`。
+
+较早一版的检查在 Windows 11 上运行过：GeForce RTX 5090 Laptop 上用 Direct3D 12、Vulkan 和 OpenGL，Intel 显卡上用前两种，由公式算出的颜色全部正确。现在这一版没有在那里运行。
+
+`runtime-sdk/native/check-gles-project.mjs` 用 Android 和鸿蒙播放器的渲染器画全部 2D 核对画面，包括上面这些：可以在电脑上用 ANGLE 跑，也可以放进手机上的应用里跑。带着色器的画面还会在一个什么都没编译过的新上下文里再画一次。在 Apple M4 Pro 的 ANGLE 上，以及 Galaxy Z Fold7（Adreno 830）上，57 帧、4919 个颜色全部通过（后来加的第 58 帧里，顶点函数会读图片一个像素的大小，只在这台 Mac 上通过）：着色器的颜色相差不超过 1，第二个上下文画出的字节相同，写错的程序说出了行号。手机上最长的一步编译用了 18 毫秒。现在的检查有 60 帧、8855 个颜色，在这台 Mac 上全部通过，没有在手机上运行。Android 播放器里跑过几个小游戏：十二种效果、一千个参数不同的物体、叠在 World3D 场景上的效果，切到后台再回来仍然正确。鸿蒙安装包已经打出，宿主在没有手机的情况下测试过；没有在鸿蒙设备上运行。
+
+`node runtime-sdk/ios/check-metal-project.mjs` 在 Mac 上用 iOS 播放器的渲染器画同样的画面：一次当场编译文字，一次用提前编好的库。在同一台 Mac 上，两次的 4076 个颜色全部通过；清理之后换一个新的渲染器，画出的字节相同。程序编好以后，没有一例的第一帧超过 10 毫秒。在 iPhone 模拟器里跑过三个小游戏：十二种效果、叠在 World3D 场景上的、读屏幕的；切到后台再回来仍然正确，写错的着色器只让它自己的物体照常显示。没有在 iPhone 上运行。
