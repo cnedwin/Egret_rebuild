@@ -147,13 +147,14 @@ export function readSharedLayerPlacement2D<Revision>(
 
 /**
  * Whether a frame may be baked into a layer: transparent clear, whole pixel sides, and only rectangles and images
- * drawn source-over without effects,
- * nor custom shaders that read the time or the place on the screen; `budget` when its target would pass the side or byte limits.
+ * drawn source-over without effects, nor custom shaders that read the time or the place on the screen; `budget` when
+ * its target would pass the side or byte limits; `reading` when the source of a custom shader was still being read as the
+ * frame was captured, for the layer would keep the picture without it.
  */
 export function sharedLayerBakeRefusal2D(
   frame: SharedRenderFrame2D,
   residentBytes: number
-): 'invalid' | 'budget' | undefined {
+): 'invalid' | 'budget' | 'reading' | undefined {
   if (
     frame.clearAlpha !== 0 ||
     !Number.isInteger(frame.width) ||
@@ -173,5 +174,6 @@ export function sharedLayerBakeRefusal2D(
     residentBytes + frame.width * frame.height * 4 > MAX_LAYER_BYTES
   )
     return 'budget';
+  if (frame.shadersReading === true) return 'reading';
   return undefined;
 }

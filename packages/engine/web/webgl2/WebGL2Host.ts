@@ -509,6 +509,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   /** The custom shaders, loaded with the first frame or preparation that has one. */
   private shading: SharedWebGL2Shading | undefined;
   private shadingLoad: Promise<SharedWebGL2Shading | undefined> | undefined;
+  private shadingWants: Parameters<SharedShaderAdmission2D>[] = [];
   private pump: ReturnType<typeof schedule> | undefined;
   private restoreTimer: ReturnType<typeof schedule> | undefined;
   private restoreWait: AwakeWait | undefined;
@@ -779,7 +780,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       return;
     this.state = 'stopped';
     this.vertexUpload.clear();
-    this.shading?.end();
+    void this.shading?.end();
     const failure = glFailure('WEBGL2_STOPPED');
     this.turns.stop();
     this.ready?.reject(failure);
@@ -1194,7 +1195,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const shaders = readOwnedSharedFrame(frame)?.shaders;
     return shaders === undefined
       ? this.writeLayer(slot, frame)
-      : this.prepareShaders2D(shaders).then(() => this.writeLayer(slot, frame));
+      : this.prepareShaders(shaders, frame).then(() => this.writeLayer(slot, frame));
   }
   private writeLayer(slot: LayerSlot, frame: SharedRenderFrame2D): Promise<void> {
     return this.layers.write(slot, {
@@ -1305,16 +1306,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
           settings: { coded: this.options.blendSpace === 'srgb', hardware: this.options.sampling === 'hardware' },
           active: () => this.state === 'active',
           whenReady: () => this.whenReady(),
-          schedule: (run, delayMs) => void schedule(run, delayMs)
+          schedule: (run, delayMs) => void schedule(run, delayMs),
+          now: clock
         });
         this.shading = shading;
         if (this.state === 'active') shading.begin(this.native!);
+        for (const [shader, draw] of this.shadingWants) shading.admit(shader, draw);
+        this.shadingWants = [];
         return shading;
       },
-      () => {
+      (cause: unknown) => {
         // Asked again a while later: the page may have been without its network.
         schedule(() => (this.shadingLoad = undefined), 2000);
-        return undefined;
+        throw cause;
       }
     ));
   }
@@ -1324,11 +1328,19 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     // The windows of parameters begin at multiples of 256 bytes, which every known device takes.
     if (shaders === undefined || SHARED_SHADER_WINDOW_ALIGNMENT_2D % this.limits!.alignment !== 0) return undefined;
     if (shading !== undefined) return (shader, draw) => shading.admit(shader, draw);
-    if (this.shadingLoad === undefined) void this.prepareShaders2D(shaders);
-    return undefined;
+    // What this frame would draw is compiled first, and nothing else.
+    this.shadingWants = [];
+    this.loadShading().catch(() => undefined);
+    return (...asked) => {
+      this.shadingWants.push(asked);
+      return false;
+    };
   }
-  public async prepareShaders2D(shaders: readonly SharedShader2D[]): Promise<void> {
-    await (await this.loadShading())?.prepare(shaders);
+  public prepareShaders2D(shaders: readonly SharedShader2D[]): Promise<void> {
+    return this.prepareShaders(shaders);
+  }
+  private async prepareShaders(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
+    await (await this.loadShading())?.prepare(shaders, frame);
   }
   public renderSharedFrame(input: SharedRenderFrame2D): undefined {
     return this.renderOwned(input);
@@ -1376,7 +1388,14 @@ class SharedGLHost implements SharedLayerWebGL2Host {
               throw glFailure(refusal === 'profile' ? 'WEBGL2_FRAME_PROFILE_UNSUPPORTED' : 'WEBGL2_FRAME_INVALID');
             if (layerWrite) {
               const bake = sharedLayerBakeRefusal2D(frame, this.layerBytes);
-              if (bake) throw glFailure(bake === 'invalid' ? 'WEBGL2_LAYER_INVALID' : 'WEBGL2_LAYER_BUDGET');
+              if (bake)
+                throw glFailure(
+                  bake === 'reading'
+                    ? 'WEBGL2_LAYER_NOT_READY'
+                    : bake === 'invalid'
+                      ? 'WEBGL2_LAYER_INVALID'
+                      : 'WEBGL2_LAYER_BUDGET'
+                );
             }
             const backing = sharedBackingExtent2D(frame, options.pixelRatio, options.maxBackingPixels);
             if (!backing) throw glFailure('WEBGL2_BACKING_LIMIT');
@@ -3469,7 +3488,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
-    this.shading?.end();
+    const compiling = this.shading?.end();
     this.memory.close();
     this.turns.stop();
     this.vertexUpload.clear();
@@ -3484,7 +3503,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.layers.slots.clear();
     const cpu = this.cpu.promise;
     void cpu.then(async () => {
-      await Promise.allSettled([...this.records].map(record => record.done.promise));
+      await Promise.allSettled([...[...this.records].map(record => record.done.promise), compiling]);
       let failure = this.native?.cleanupFailure;
       const attempt = (cleanup: () => void): void => {
         try {

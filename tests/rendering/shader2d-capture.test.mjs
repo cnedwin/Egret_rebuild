@@ -59,7 +59,7 @@ const amount = {
 const near = (a, b) => assert.ok(a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) < 1e-5), `${a} is ${b}`);
 
 test(
-  'a frame without a ready shader has no field of shaders',
+  'a frame without a ready shader says that alone, and one without shaders has no field of them',
   scene(async stage => {
     const node = bitmap();
     stage.addChild(node);
@@ -67,7 +67,8 @@ test(
     const shader = createShader2D(amount);
     node.material = createShaderMaterial2D(scope, { shader });
     let frame = capture();
-    assert.equal(JSON.stringify(Object.keys(frame)), before);
+    const { shadersReading, ...rest } = frame;
+    assert.deepEqual([shadersReading, JSON.stringify(Object.keys(rest))], [true, before]);
     assert.equal('shader' in frame.commands[0], false);
     // The node rested without its shader; a program that became ready is asked for again.
     await shader.ready;
@@ -75,6 +76,16 @@ test(
     assert.equal(frame.shaders[0].name, 'amount');
     assert.deepEqual(frame.commands[0].shader, { use: 0, row: 0 });
     assert.equal('time' in frame, false);
+    assert.equal('shadersReading' in frame, false);
+    // One that is wrong is not waited for.
+    const wrong = createShader2D({
+      name: 'wrong',
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return none; }'
+    });
+    node.material = createShaderMaterial2D(scope, { shader: wrong });
+    assert.equal(capture().shadersReading, true);
+    await wrong.ready;
+    assert.equal(JSON.stringify(Object.keys(capture())), before);
     node.material = null;
     assert.equal(JSON.stringify(Object.keys(capture())), before);
   })

@@ -289,4 +289,37 @@ export async function addDrawingCases({ game, cell, bitmap, picture, white, grou
     },
     [turnedFilter]
   );
+  cell(
+    // The place follows the corner: what is moved 16 to the right begins with a place of 16.
+    'the place in an object whose corners move',
+    (x, y) => (x >= 16 && x < 48 && y < 32 ? [4 * x + 2, 4 * y + 2, 0] : BLACK),
+    parent => {
+      const material = createShaderMaterial2D(scope, {
+        shader: plainShader('moved place', 'return vec4(localPosition / 64.0, 0.0, 1.0);', {
+          reach: 16,
+          vertex: 'vec2 customVertex(vec2 position, vec2 uv) { return position + vec2(16.0, 0.0); }'
+        })
+      });
+      bitmap(parent, white, 0, 0).material = material;
+      return material;
+    }
+  );
+  cell(
+    // Light without alpha is added to what is under it, also when another filter has it in between.
+    'light that goes through a second filter',
+    (x, y) => (y < 32 ? [255, x < 32 ? 0 : 255, 0] : BLACK),
+    parent => {
+      const premultiplied = { alpha: 'premultiplied' },
+        light = createShaderFilter2D(scope, {
+          shader: plainShader('light', 'return vec4(1.0, 0.0, 0.0, 0.0);', premultiplied)
+        }),
+        through = createShaderFilter2D(scope, { shader: plainShader('through', 'return color;', premultiplied) });
+      parent.graphics.beginFill(0x00ff00).drawRect(32, 0, 32, 32).endFill();
+      bitmap(parent, white, 0, 0).filters = [light, through];
+      bitmap(parent, white, 32, 0).filters = [light, through, through];
+      return [light, through];
+    },
+    // Mixed as light, a color without alpha has no light to give on.
+    true
+  );
 }

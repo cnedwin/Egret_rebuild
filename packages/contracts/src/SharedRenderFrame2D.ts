@@ -84,6 +84,11 @@ export interface SharedShaderTexture2D {
 export interface SharedShader2D {
   /** The same for the same source, declarations and way of drawing. */
   readonly id: string;
+  /**
+   * The id of the program this one is to take the place of, while a page runs. A Host asked to prepare it compiles it
+   * for every kind of draw it has the other for, so that nothing is drawn without a shader between the two.
+   */
+  readonly replaces?: string | undefined;
   readonly name: string;
   /** `direct`: the function colours the pixels of a draw. `offscreen`: it filters the finished picture of a group. */
   readonly drawing: 'direct' | 'offscreen';
@@ -251,6 +256,8 @@ export interface SharedRenderFrame2D {
   readonly shaders?: readonly SharedShader2D[];
   readonly shaderUses?: readonly SharedShaderUse2D[];
   readonly shaderRows?: Float32Array<ArrayBuffer>;
+  /** The source of a custom shader was still being read, so what has it is in this frame without it. */
+  readonly shadersReading?: true;
   /** Seconds of the engine clock, present when a program of the frame reads the time. */
   readonly time?: number;
 }

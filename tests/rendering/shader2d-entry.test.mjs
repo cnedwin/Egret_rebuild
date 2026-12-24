@@ -138,6 +138,32 @@ test('a Host is asked to compile, and a Host without custom shaders is refused',
   assert.equal(asked[0].text('glsl', 'vertex'), undefined);
 });
 
+test('of replacements in a row the newest that is right is used, and a report of ready is true', async () => {
+  const shader = createShader2D(tint),
+    material = createShaderMaterial2D(scope, { shader }),
+    asked = [],
+    source = value => ({ fragment: `vec4 customFragment(vec4 color, vec2 uv) { return vec4(${value}); }` });
+  const latest = async () => {
+    asked.length = 0;
+    await prepareShaders2D({ prepareShaders2D: async list => void asked.push(...list) }, [material]);
+    return asked[0].text('glsl').text;
+  };
+  const before = await latest(),
+    old = asked[0].id;
+  // The one with a mistake was asked for last, and says nothing of the right one before it.
+  let reports = await Promise.all([shader.replaceSource(source('0.25')), shader.replaceSource(source('nothing'))]);
+  assert.deepEqual(
+    reports.map(one => one.state),
+    ['ready', 'failed']
+  );
+  assert.notEqual(await latest(), before);
+  assert.match(await latest(), /0\.25/);
+  assert.equal(asked[0].replaces, old);
+  reports = await Promise.all(['0.5', '0.75'].map(value => shader.replaceSource(source(value))));
+  assert.match(await latest(), /0\.75/);
+  assert.equal(shader.state, 'ready');
+});
+
 /** The files a module loads at once, through its static imports in the engine. */
 function loadedWith(entry) {
   const seen = new Set(),

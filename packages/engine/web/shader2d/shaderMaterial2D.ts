@@ -106,11 +106,14 @@ class Values {
 export function portOf(
   source: ShaderSource,
   kind: 'material' | 'filter'
-): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'seen' | 'simple' | 'writeValue'> {
+): Pick<ShaderPort2D, 'kind' | 'legacy' | 'program' | 'reading' | 'seen' | 'simple' | 'writeValue'> {
   return {
     kind,
     legacy: source.shape.legacy,
     program: (drawing, upright) => source.program(drawing, upright),
+    get reading() {
+      return source.state === 'compiling' && source.content(true) === undefined;
+    },
     seen: engine => source.seen(engine),
     /** A colour function of the pixel alone, whatever picture the pixel is on. */
     get simple() {
@@ -191,6 +194,9 @@ function make(scope: Scope, options: ShaderFilterOptions2D, kind: 'material' | '
     },
     get padding() {
       return pad;
+    },
+    get reading() {
+      return !disposed && base.reading;
     },
     program: (drawing, upright) => (disposed ? undefined : base.program(drawing, upright)),
     seen: base.seen,

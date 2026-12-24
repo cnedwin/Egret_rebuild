@@ -5,6 +5,7 @@ import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import * as egret from '@egret/engine';
+import { createShader2D, createShaderMaterial2D } from '@egret/engine/shader2d';
 import { createBrowserGame, createBrowserStatsPanel } from '@egret/engine/web/game';
 import { createBrowserTextureProvider } from '@egret/engine/web/image';
 import { controlledFixture, runProvider } from '../resources/browser-png-fixture.mjs';
@@ -2061,8 +2062,47 @@ test('a game takes frameRate, drawn on demand too, and lets it be read and set w
   }
 });
 
+// Break caught: the refusal was no budget to the loop, which stopped for good.
+test('BG23b a frame of more than 1,024 uses of custom shaders is not drawn, which is told, and the game goes on', async t => {
+  const warnings = [];
+  const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
+    onWarning: warning => warnings.push(warning)
+  });
+  try {
+    const shader = createShader2D({
+      name: 'art',
+      textures: { art: {} },
+      fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return texture(art, uv); }'
+    });
+    await shader.ready;
+    const nodes = Array.from({ length: 1025 }, (_, i) => {
+      const node = game.stage.addChild(game.scope.use(new egret.Sprite())),
+        art = egret.createImageData2D({ width: 1, height: 1, pixels: new Uint8Array([i & 255, i >> 8, 0, 255]) });
+      node.graphics
+        .beginFill(0xffffff)
+        .drawRect(i % 32, i >> 5, 1, 1)
+        .endFill();
+      node.material = createShaderMaterial2D(game.scope, { shader, textures: { art } });
+      return node;
+    });
+    game.loop.start();
+    step(0);
+    nodes[0].visible = false;
+    step(16);
+    assert.deepEqual(outcomes, ['refused', 'submitted']);
+    assert.deepEqual(
+      warnings.map(one => one.code),
+      ['FRAME_SHADER_BUDGET']
+    );
+    assert.match(warnings[0].message, /more custom shaders than a frame may \(1,024 combinations/);
+    assert.deepEqual([game.loop.state, errors], ['running', []]);
+  } finally {
+    await game.dispose();
+  }
+});
+
 // Break caught: the frame was refused by the Host instead, with an error that stopped the loop for good.
-test('BG23 a frame of more than 32 effects is not drawn, which is told once, and the game goes on once it has 32', async t => {
+test('BG23  a frame of more than 32 effects is not drawn, which is told once, and the game goes on once it has 32', async t => {
   const warnings = [];
   const { game, errors, outcomes, step } = await steppedGame(t, glCanvas(), false, {
     effects: true,
