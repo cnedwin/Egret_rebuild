@@ -23,7 +23,14 @@ import {
 } from '../../tools/egret-migrate/compare-judge.mjs';
 import { controlPage, findTargets, stageState } from '../../tools/egret-migrate/compare-page.mjs';
 import { reportPage } from '../../tools/egret-migrate/compare-report.mjs';
-import { comparePort, createFileNames, playerOf, serve } from '../../tools/egret-migrate/compare.mjs';
+import {
+  comparePort,
+  createFileNames,
+  openBrowser,
+  openSide,
+  playerOf,
+  serve
+} from '../../tools/egret-migrate/compare.mjs';
 
 function folder(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-compare-'));
@@ -316,6 +323,7 @@ test('both pages get the same files, and only the side with Egret 7 gets its ren
   fs.writeFileSync(path.join(root, 'index.html'), '<title>game</title>');
   fs.writeFileSync(path.join(root, 'ton 1.mp3'), '0123456789');
   fs.writeFileSync(path.join(root, 'empty.json'), '');
+  fs.writeFileSync(path.join(root, '50%.png'), 'half');
   fs.writeFileSync(path.join(root, 'js/egret7-classic.js'), '// renderer');
   fs.writeFileSync(
     path.join(root, 'js/egret7-engine.js'),
@@ -346,6 +354,9 @@ test('both pages get the same files, and only the side with Egret 7 gets its ren
   assert.equal((await get(classic, 'empty.json')).status, 200);
   assert.equal((await get(classic, 'none.png')).status, 404);
   assert.equal((await get(classic, '..%2fsecret.txt')).status, 404);
+  // A game may ask for a file by its plain name, although that is no address.
+  assert.equal(await (await get(classic, '50%.png')).text(), 'half');
+  assert.equal((await get(classic, 'none%.png')).status, 404);
 });
 
 test('what can be pressed is found by where it is and what it says, whichever compiler wrote the game', () => {
@@ -490,6 +501,44 @@ test('a comparison ends when its browser does', async t => {
   // A server that still listened would keep the command waiting. One that was told to close takes a moment.
   for (let i = 0; i < 50 && listens(); i++) await new Promise(resolve => setImmediate(resolve));
   assert.equal(listens(), false);
+});
+
+test('a browser finds no server elsewhere, also through a proxy, unless it is asked for', async t => {
+  const playwright = path.join(folder(t), 'playwright.mjs');
+  fs.writeFileSync(
+    playwright,
+    `const launch = async ({ args, executablePath }) => {
+      if (executablePath) throw new Error('No browser is there');
+      return args.filter(one => /resolver|proxy/.test(one));
+    };
+    export const chromium = { launch };`
+  );
+  assert.deepEqual(await openBrowser({ playwright }), [
+    '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+    '--no-proxy-server'
+  ]);
+  assert.deepEqual(await openBrowser({ playwright, online: true }), []);
+  await assert.rejects(openBrowser({ playwright, executable: 'none' }), {
+    code: 'COMPARE_BROWSER',
+    message: /No browser is there/
+  });
+});
+
+test('a loop of a game that never ends is broken off', async t => {
+  const sent = [],
+    servers = [],
+    page = { evaluate: async () => true, on() {}, addInitScript() {}, goto() {} },
+    devtools = { send: async name => sent.push(name) },
+    browser = { newContext: async () => ({ newPage: async () => page, newCDPSession: async () => devtools }) },
+    side = await openSide(browser, 'old', { root: folder(t), servers });
+  t.after(async () => (await servers[0]).close());
+  assert.equal(await side.breakOff(), false);
+  // A page that was closed has no loop.
+  page.evaluate = async () => assert.fail('Target closed');
+  assert.equal(await side.breakOff(), false);
+  page.evaluate = () => new Promise(() => {});
+  assert.equal(await side.breakOff(), true);
+  assert.deepEqual(sent, ['Emulation.setDeviceMetricsOverride', 'Runtime.terminateExecution']);
 });
 
 /** A page as far as the clock of a comparison needs one. Requests and pictures end when a test says so. */
@@ -805,11 +854,15 @@ test('a sound ends when its length has passed in the time of the page', async ()
   await step(4);
   assert.equal(seen.length, 1);
   assert.equal(sound.ended, true);
+  // A file may be called so, although that is no address.
+  const half = vm.runInContext("new Audio('sounds/50%.mp3')", page);
+  Object.assign(half, { src: 'sounds/50%.mp3', duration: 0.1 }).play();
   assert.deepEqual(
     Array.from(page.__compare.sounds, ([, ...rest]) => Array.from(rest)),
     [
       ['bell 1.mp3', false, 1],
-      ['bell 1.mp3', false, 1]
+      ['bell 1.mp3', false, 1],
+      ['50%.mp3', false, 1]
     ]
   );
 });

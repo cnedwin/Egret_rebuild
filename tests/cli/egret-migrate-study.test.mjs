@@ -2,22 +2,33 @@
 // The parts of `egret-migrate study` that run without a browser and without Egret 5: what a game does by its sources, what
 // ran by the counts of a browser, where things stand on a described stage, and what is written for a game that cannot run.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { readClassicProject } from '../../tools/egret-migrate/classic-project.mjs';
+import { findCompiler } from '../../tools/egret-migrate/port.mjs';
 import { PNG } from 'pngjs';
 import { countsOf, createRunCheck } from '../../tools/egret-migrate/rewrite/coverage.mjs';
 import { boxOf, drawn, findOnStage, inPage, middleOf } from '../../tools/egret-migrate/rewrite/find.mjs';
+import { describeStage } from '../../tools/egret-migrate/rewrite/scene-page.mjs';
+import { readSources } from '../../tools/egret-migrate/rewrite/sources.mjs';
 import {
   abreast,
   blankLedger,
   controlOf,
   loadSteps,
+  nameSounds,
+  noteRuns,
+  playSide,
   queryOf,
+  readme,
   settingsOf,
   stopsOf,
   studyProject
@@ -392,11 +403,24 @@ test('a page in which no game came up is told, and not taken for a game that was
     page = { name: '000-start', picture: 'pictures/000-start.png' };
   assert.deepEqual(stopsOf([], { scenes: [page, { ...page, outline: 'pictures/000-start.txt' }] }), []);
   assert.deepEqual(stopsOf([lacks], null), [lacks]);
-  for (const scenes of [[], [page]]) {
-    const [stop, ...others] = stopsOf([], { scenes });
+  const says = (seen, ...words) => {
+    const [stop, ...others] = stopsOf([], seen);
     assert.deepEqual([stop.code, stop.path, others], ['STUDY_NOT_BEGUN', 'index.html', []]);
-    assert.match(stop.message, /--query/);
-  }
+    for (const word of words) assert.match(stop.message, word);
+  };
+  says({ scenes: [page] }, /The pictures show what it waits for.*--query/);
+  // The game itself went wrong, or the steps did.
+  const errors = [
+    'missing file: /a.png',
+    'logged exception: TypeError: no user: 7 |     at Main.start (/js/main.js:1:9)'
+  ];
+  says({ scenes: [page], errors }, /It threw `TypeError: no user: 7`/);
+  says(
+    { scenes: [page], failures: ['Error: The time ran out. |     at'] },
+    /came up in it\. Error: The time ran out\. /
+  );
+  says({ scenes: [], failures: ['start: Error: Nothing on the stage shows "Go". |     at'] }, /"Go"\.$/);
+  says({ scenes: [] }, /took no picture.*`await`/);
 });
 
 test('every picture of a study has a file of its own, and a study that fails leaves no folder', async t => {
@@ -442,4 +466,400 @@ test('some steps files are played at a time, and the results keep their order', 
   assert.deepEqual(results, [60, 2, 40, 2, 2, 2]);
   assert.ok(most <= 3);
   assert.deepEqual(await abreast([], assert.fail), []);
+});
+
+/** What the scripts of a small game do. `declared` is what its engine declares. */
+function read(t, files, { declared = '', sounds = [] } = {}) {
+  const { 'src/Main.ts': _, 'src/Score.ts': __, ...rest } = project,
+    owner = folder(t, { ...rest, 'src/Main.ts': '', 'libs/modules/egret/egret.d.ts': declared, ...files });
+  return readSources({
+    ...{ compiler: findCompiler(compiler, owner).compiler, project: readClassicProject(owner, {}), entry: 'Main' },
+    resources: new Map(sounds.map(name => [name, { name, type: 'sound' }]))
+  });
+}
+const things = ({ units }) =>
+  units.flatMap(({ file, does }) => does.map(one => `${file}:${one.line} ${one.kind} ${one.what}`));
+
+test('sources may lie in a folder that is called scripts, libs or template', compiles, t => {
+  const score = "egret.localStorage.setItem('best', '1');\n",
+    kept = "save egret.localStorage.setItem('best', '1')";
+  const found = read(t, {
+    ...{ 'src/scripts/A.ts': score, 'src/libs/B.ts': score, 'src/template/C.ts': score },
+    // The tools of the engine have these beside the sources.
+    ...{ 'scripts/config.ts': score, 'libs/D.ts': score }
+  });
+  assert.deepEqual(things(found), [
+    `src/libs/B.ts:1 ${kept}`,
+    `src/scripts/A.ts:1 ${kept}`,
+    `src/template/C.ts:1 ${kept}`
+  ]);
+});
+
+test('calls to scripts of others are told, also where the game takes them from the window', compiles, t => {
+  const found = read(t, {
+    'src/Pay.ts': `class Pay {
+  public static open(order: any): void {
+    window['wx']['requestPayment'](order);
+    (window as any).tracker.send('pay');
+    (window as any).Pay.close();
+    window['RES'].getRes('a_png');
+    window['setTimeout'](() => Pay.close(), 10);
+    window.bank.open();
+    window['mine'].close();
+  }
+  public static close(): void {}
+}
+interface Window { bank: any; RES: any }
+window['mine'] = Pay;
+window['tracker'] = window['tracker'] || {};
+`
+  });
+  assert.deepEqual(
+    things(found).filter(one => one.includes(' sdk ')),
+    [
+      "src/Pay.ts:3 sdk window['wx']['requestPayment'](order)",
+      "src/Pay.ts:4 sdk (window as any).tracker.send('pay')",
+      'src/Pay.ts:8 sdk window.bank.open()'
+    ]
+  );
+  assert.deepEqual(found.outside.map(({ name, uses }) => [name, uses]).sort(), [
+    ['bank', { open: ['src/Pay.ts:8'] }],
+    ['tracker', { send: ['src/Pay.ts:4'] }],
+    ['wx', { requestPayment: ['src/Pay.ts:3'] }]
+  ]);
+});
+
+test('a size, a pace and a number of fingers that the code gives the stage are told', compiles, t => {
+  const files = {
+      'src/Main.ts': `class Main extends eui.UILayer {
+  protected createChildren(): void {
+    this.stage.frameRate = 30;
+    this.stage.maxTouches = 1;
+    this.stage.setContentSize(720, 1280);
+  }
+}
+`
+    },
+    declared = `declare namespace egret {
+  class Stage { frameRate: number; maxTouches: number; setContentSize(width: number, height: number): void }
+}
+declare namespace eui { class UILayer { stage: egret.Stage } }
+`;
+  assert.deepEqual(things(read(t, files, { declared })), [
+    'src/Main.ts:3 screen this.stage.frameRate = 30',
+    'src/Main.ts:4 screen this.stage.maxTouches = 1',
+    'src/Main.ts:5 screen this.stage.setContentSize(720, 1280)'
+  ]);
+});
+
+test('a sound that a helper plays is told where the game names it', compiles, t => {
+  const files = {
+      'src/Sfx.ts': `class Sfx {
+  public static play(name: string): void {
+    const sound: egret.Sound = RES.getRes(name + '_wav');
+    if (sound) sound.play(0, 1);
+  }
+}
+`,
+      'src/Main.ts': `Sfx.play('paper');
+Sfx.play('');
+`
+    },
+    declared = `declare namespace egret { class Sound { play(startTime?: number, loops?: number): any } }
+declare namespace RES { function getRes(key: string): any }
+`;
+  assert.deepEqual(things(read(t, files, { declared, sounds: ['paper_wav'] })), [
+    "src/Main.ts:1 sound Sfx.play('paper')",
+    "src/Sfx.ts:3 sound name + '_wav': paper_wav",
+    'src/Sfx.ts:4 sound sound.play(0, 1)'
+  ]);
+});
+
+test('a button ran when its own answer did, and not when its answer was only made ready', compiles, t => {
+  const files = {
+    'src/Panel.ts': `class Panel extends eui.Component {
+  protected close(): void {
+    this.visible = false;
+  }
+}
+`,
+    'src/Shop.ts': `class Shop extends Panel {
+  private btnBuy: eui.Button;
+  private btnHelp: eui.Button;
+  private btnClose: eui.Button;
+  private btnMore: eui.Button;
+  private btnBack: eui.Button;
+  public constructor() {
+    super();
+    this.btnBuy.addEventListener(egret.TouchEvent.TOUCH_TAP, this.onTap, this);
+    this.btnHelp.addEventListener(egret.TouchEvent.TOUCH_TAP, this.onTap, this);
+    this.btnClose.addEventListener(egret.TouchEvent.TOUCH_TAP, this.close, this);
+    this.btnMore.addEventListener(egret.TouchEvent.TOUCH_TAP, window['more'], this);
+  }
+  private onTap(e: egret.TouchEvent): void {
+    switch (e.currentTarget) {
+      case this.btnBuy:
+        this.pay(3);
+        break;
+      case this.btnHelp:
+        this.help();
+        break;
+    }
+  }
+  private again(): void {
+    this.btnBack.addEventListener(egret.TouchEvent.TOUCH_TAP, this.pay, this);
+  }
+  private pay(coins: number): void {}
+  private help(): void {}
+}
+new Shop();
+`
+  };
+  const { units } = read(t, files),
+    // The browser saw all of the code run but these places.
+    checks = new Map(
+      Object.entries(files).map(([file, text]) => [
+        file,
+        at => !['this.help();', 'this.visible', 'this.btnBack'].some(one => text.startsWith(one, at))
+      ])
+    );
+  for (const unit of units) noteRuns(unit, checks);
+  assert.deepEqual(
+    units
+      .find(unit => unit.class === 'Shop')
+      .does.filter(one => one.kind === 'press')
+      .map(one => [one.what.split(' ')[0], one.ran]),
+    [
+      ['this.btnBuy', true],
+      ['this.btnHelp', false],
+      ['this.btnClose', false],
+      // Nobody finds this answer, so nothing is known.
+      ['this.btnMore', undefined],
+      // Its answer ran for another button. This one was never made ready.
+      ['this.btnBack', false]
+    ]
+  );
+});
+
+test('what may not have run is told beside what did not, unless nothing was counted', () => {
+  const told = (...runs) =>
+    readme({
+      ...{ page: {}, modules: [], skins: [], resources: [], drawn: [], missing: [], outside: [], stops: [], notes: [] },
+      ...{ play: { scenes: [], sounds: [], failures: [], errors: [] }, problems: [] },
+      units: [{ file: 'A.ts', does: runs.map((ran, i) => ({ kind: 'press', line: i + 1, what: 'button', ran })) }]
+    });
+  const counted = told(true, false, undefined);
+  assert.match(counted, /The run came to 1 of them\./);
+  assert.match(
+    counted,
+    /## Not reached yet\n\n.*\n\n- A\.ts:2 press: button\n- A\.ts:3 press: button \(nothing tells whether it ran\)\n$/
+  );
+  // Another compiler wrote this build, so its counts fit no source.
+  const other = told(undefined, undefined);
+  assert.match(other, /Nothing tells which of them the run came to\./);
+  assert.doesNotMatch(other, /Not reached yet/);
+});
+
+test('a class that nothing names is no gap of the steps, and is not called unused when it ran', compiles, t => {
+  const files = {
+    'src/Old.ts': `class Old {
+  public go(): void {
+    egret.localStorage.setItem('old', '1');
+  }
+}
+`,
+    // Something else is called by the same name.
+    'src/Used.ts': `class Used {
+  public go(): void {}
+}
+new Used().go();
+`
+  };
+  const marked = has => {
+    const unit = read(t, files).units.find(one => one.class === 'Old');
+    noteRuns(unit, new Map([['src/Old.ts', () => has]]));
+    return [unit.unused, unit.does.map(({ ran, unused }) => ({ ran, unused }))];
+  };
+  assert.deepEqual(marked(false), [true, [{ ran: false, unused: true }]]);
+  // A game may put the name together, as in `new window['O' + 'ld']()`.
+  assert.deepEqual(marked(true), [undefined, [{ ran: true, unused: undefined }]]);
+});
+
+test('a page that no longer answers is told to go on, so that everything else can be asked of it', async () => {
+  const side = { frames: 3, failures: [], breakOff: async () => true };
+  await playSide(side, () => new Promise(() => {}), 1);
+  assert.match(side.failures.join('\n'), /The time ran out.*\n.*a loop of the game never ends/);
+  const healthy = { frames: 3, failures: [], breakOff: async () => false };
+  await playSide(healthy, async () => {}, 1000);
+  assert.deepEqual(healthy.failures, []);
+});
+
+test('sounds that hold the same are told apart by the file that the game asked for', t => {
+  const files = { 'click.mp3': 'tick', 'shop.mp3': 'tick', 'gold.mp3': 'cling' },
+    sounds = [...Object.keys(files), 'gone.mp3'].map(file => ({ name: file.replace('.', '_'), type: 'sound', file })),
+    soundOf = nameSounds(folder(t, files), sounds),
+    [tick, cling] = ['tick', 'cling'].map(text => createHash('sha256').update(text).digest('hex'));
+  assert.equal(soundOf(tick, 'click.mp3'), 'click_mp3');
+  assert.equal(soundOf(tick, 'shop.mp3?v=3'), 'shop_mp3');
+  assert.equal(soundOf(cling, 'web audio 1.2 s'), 'gold_mp3');
+  // The bytes alone do not say which one it was.
+  assert.deepEqual(soundOf(tick, 'web audio 0.1 s'), ['click_mp3', 'shop_mp3']);
+  assert.equal(soundOf(undefined, 'click.mp3'), undefined);
+});
+
+test('a list of resources with a broken entry is read, and the entry is told', compiles, async t => {
+  const { groups, resources } = project['resource/default.res.json'],
+    source = folder(t, {
+      ...project,
+      'resource/default.res.json': { groups, resources: [{ name: 'half_png', type: 'image' }, null, ...resources] },
+      'resource/empty.res.json': 'null'
+    }),
+    out = path.join(folder(t), 'study'),
+    { problems } = await studyProject({ source, out, typescript: compiler }),
+    known = JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')).resources;
+  assert.deepEqual(
+    known.map(({ name, missing }) => [name, missing]),
+    [['half_png', true], ...resources.map(({ name }) => [name, undefined])]
+  );
+  assert.deepEqual(problems, [
+    'resource/default.res.json: an entry lacks its name or url: {"name":"half_png","type":"image"}',
+    'resource/default.res.json: an entry lacks its name or url: null'
+  ]);
+});
+
+test('a theme with a byte order mark still says which class wears which skin', compiles, async t => {
+  const source = folder(t, {
+      ...project,
+      'resource/default.thm.json': '\uFEFF' + JSON.stringify({ skins: { Score: 'resource/Home.exml' } }),
+      'resource/broken.thm.json': '{ "skins": '
+    }),
+    out = path.join(folder(t), 'study'),
+    { problems } = await studyProject({ source, out, typescript: compiler }),
+    { units } = JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8'));
+  assert.deepEqual(units.find(unit => unit.class === 'Score').skins, ['resource/Home.exml']);
+  assert.match(problems.join('\n'), /^resource\/broken\.thm\.json: .+$/);
+});
+
+test('an option that does not fit is told before anything is written', compiles, async t => {
+  const dir = folder(t, {
+      'kept.json': 'coins=7',
+      'steps.mjs': 'export default async player => {\n  await player.shot("home";\n};\n'
+    }),
+    [storage, steps] = ['kept.json', 'steps.mjs'].map(name => path.join(dir, name)),
+    source = folder(t, project),
+    out = path.join(folder(t), 'study'),
+    study = options => studyProject({ source, out, typescript: compiler, ...options });
+  await assert.rejects(study({ view: '720' }), { code: 'COMPARE_INPUT', message: /--view/ });
+  await assert.rejects(study({ storage }), { code: 'COMPARE_INPUT', message: /--storage/ });
+  await assert.rejects(study({ steps }), { code: 'STUDY_INPUT', message: /steps\.mjs cannot be read: / });
+  assert.equal(fs.existsSync(out), false);
+});
+
+test('a skin whose class has no name of its own is known by its file', () => {
+  const { $exmlClass7: Plain } = { $exmlClass7: class {} };
+  class ButtonSkin {}
+  const show = (skin, skinName) => ({
+    ...{ skin, skinName, visible: true, alpha: 1, width: 80, height: 40, blendMode: 'normal' },
+    ...{ localToGlobal: (x, y) => ({ x, y }), hasEventListener: () => false }
+  });
+  // The game asks for one skin by its file. A theme holds the other as a script.
+  const $children = [show(new Plain(), 'resource/Plain.exml'), show(new ButtonSkin(), 'skins.ButtonSkin')],
+    canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 400 }) },
+    player = { 'egret-player': { stage: { stageWidth: 400, stageHeight: 800, $children } } };
+  const page = vm.createContext({
+    window: {
+      egret: { is: (_, name) => name === 'eui.Component', Rectangle: class {} },
+      generateEUI: { paths: { 'resource/Button.exml': ButtonSkin } }
+    },
+    document: { querySelector: name => (name.endsWith('canvas') ? canvas : player) }
+  });
+  assert.deepEqual(
+    Array.from(vm.runInContext(`(${describeStage})([])`, page).tree.children, one => [one.skin, one.skinName]),
+    [
+      ['$exmlClass7', 'resource/Plain.exml'],
+      ['ButtonSkin', 'resource/Button.exml']
+    ]
+  );
+});
+
+/** A browser as far as the study around it needs one. Its pages show one stage and run no script. `load` opens one. */
+function standInBrowser(t, load = '') {
+  const png = Buffer.alloc(24);
+  png.writeUInt32BE(360, 16);
+  png.writeUInt32BE(640, 20);
+  const plain = { class: 'Shop', at: [0, 0, 720, 1280], skin: '$exmlClass7', skinName: 'resource/Plain.exml' },
+    told = {
+      describeStage: { stage: [720, 1280], tree: { class: 'egret.Stage', at: [0, 0, 720, 1280], children: [plain] } },
+      ...{ playedSounds: { sounds: [], on: [] }, drawnPictures: [], findTargets: [], stageState: 'draws' }
+    };
+  const dir = folder(t, {
+    'playwright.mjs': `const told = ${JSON.stringify(told)}, data = '${png.toString('base64')}';
+    const evaluate = async run => told[run.name] ?? (String(run) === '() => true' || undefined);
+    const coverage = { startJSCoverage: async () => {}, stopJSCoverage: async () => [] };
+    const newPage = async () => ({ evaluate, coverage, on() {}, addInitScript() {}, goto() { ${load} } });
+    const context = { newPage, newCDPSession: async () => ({ send: async () => ({ data }) }), close: async () => {} };
+    export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`
+  });
+  return path.join(dir, 'playwright.mjs');
+}
+
+test('an original that runs from another folder is played, and one that does not run is read', compiles, async t => {
+  const page = `${project['index.html']}<script>load("manifest.json")</script>`,
+    source = folder(t, {
+      ...{ ...project, 'index.html': page, 'template/web/index.html': page.replace('rate="60"', 'rate="30"') },
+      'resource/Plain.exml': '<e:Skin xmlns:e="http://ns.egret.com/eui"/>'
+    }),
+    old = folder(t, { 'index.html': '<title>game</title>' }),
+    study = async options => {
+      const out = path.join(folder(t), 'study'),
+        report = await studyProject({ source, out, old, typescript: compiler, view: '360x640', turns: 0, ...options });
+      return { ...report, readme: fs.readFileSync(path.join(out, 'README.md'), 'utf8') };
+    };
+  const played = await study({ playwright: standInBrowser(t) });
+  assert.deepEqual([played.pictures, played.skinsSeen], [1, 1]);
+  // Its scripts are not those of these sources, and the sources could not be built.
+  assert.match(played.readme, /Nothing tells which of them the run came to\./);
+  assert.doesNotMatch(played.readme, /was not played|`original\/web\/`/);
+  // The live game may use the other page.
+  assert.match(played.readme, /- index\.html: template.*frame-rate: 60 here, 30 there/);
+
+  // A page that never finishes loading, and no browser at all.
+  const hung = await study({ playwright: standInBrowser(t, "throw new Error('Timeout 30000ms exceeded.');") }),
+    bare = await study({ playwright: path.join(old, 'none.mjs') });
+  assert.deepEqual([hung.stops.at(-1).code, bare.stops.at(-1).code], ['STUDY_NOT_BEGUN', 'COMPARE_BROWSER']);
+  assert.deepEqual([hung.units, bare.units], [2, 2]);
+  assert.match(hung.readme, /- index\.html: No picture of the game was taken\. tour: Timeout 30000ms exceeded\./);
+  assert.match(bare.readme, /- browser: Install Playwright/);
+});
+
+test('a study that is told to end does so by itself, so that its browser ends with it', compiles, async t => {
+  if (process.platform === 'win32') return;
+  const old = folder(t, {
+      'index.html': '<title>game</title>',
+      'steps.mjs': 'export default () => new Promise(() => { console.log("playing"); setInterval(() => {}, 1000); });'
+    }),
+    running = spawn(
+      process.execPath,
+      [
+        ...[command, 'study', '--source', folder(t, project), '--old', old, '--out', path.join(folder(t), 'study')],
+        ...['--typescript', compiler, '--playwright', standInBrowser(t), '--steps', path.join(old, 'steps.mjs')]
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] }
+    );
+  await once(running.stdout, 'data');
+  running.kill('SIGTERM');
+  assert.deepEqual(await once(running, 'close'), [143, null]);
+});
+
+test('a game that was only published says that its sources are not there', async t => {
+  const { 'index.html': page, 'resource/default.res.json': list } = project,
+    source = folder(t, {
+      ...{ 'index.html': `${page}<script>load("manifest.json")</script>`, 'manifest.json': { initial: [], game: [] } },
+      'resource/default.res.json': list
+    }),
+    out = path.join(folder(t), 'study');
+  await studyProject({ source, out, playwright: standInBrowser(t), view: '360x640', turns: 0 });
+  const readme = fs.readFileSync(path.join(out, 'README.md'), 'utf8');
+  assert.match(readme, /The sources are not here.*\nThere are 0 skins and 2 resources\./);
+  assert.doesNotMatch(readme, /0 units|Resources that nothing names/);
 });

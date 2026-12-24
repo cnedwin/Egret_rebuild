@@ -36,10 +36,10 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | Code | What the tool found | What to do |
 | --- | --- | --- |
 | `STUDY_SOURCE` | `--source` is not a folder, or it holds neither `egretProperties.json` nor both `index.html` and `manifest.json`. | Pass the project folder that holds `egretProperties.json`, or the folder that `egret publish` wrote. |
-| `STUDY_INPUT` | A file given with `--steps` does not exist or has no default function, or the folder given with `--old` has no `index.html`. | Correct the option that `message` names. |
+| `STUDY_INPUT` | A file given with `--steps` does not exist, cannot be read or has no default function, or the folder given with `--old` has no `index.html`. | Correct the option that `message` names. |
 | `STUDY_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
 | `STUDY_OUTPUT` | The output folder exists already. | Name a new folder. |
-| `STUDY_NOT_BEGUN` | In `stops` of the report: the page of the game opened, but no game came up in it. It waits for parameters in its address, for a login or for a server. | Look at the pictures of the study. Pass what the page needs with `--query name=value`, once for each, or write a steps file that gets past it, and study the game again. |
+| `STUDY_NOT_BEGUN` | In `stops` of the report: the page of the game opened, but no game came up in it, or the steps took no picture of it. `message` says what went wrong. If nothing did, the page waits for parameters in its address, for a login or for a server. | Look at the pictures of the study. Pass what the page needs with `--query name=value`, once for each, or write a steps file that gets past it, and study the game again. A steps file takes a picture with `await player.shot('start')`. |
 | `REWRITE_INPUT` | `--study` is not a folder that `study` wrote, `--source` is a published build, or `--id` has something else than small letters, digits and hyphens. | Correct the option that `message` names. Without its sources a game cannot be rewritten: use `port`. |
 | `REWRITE_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
 | `REWRITE_OUTPUT` | The output folder exists already. | Name a new folder. |
@@ -99,8 +99,8 @@ The port was written. These codes are in its `notes`, and most of them need noth
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |
-| `COMPARE_INPUT` | An option does not fit: `--ported` is not a folder that `port` wrote, `--old` has no `index.html` or lacks scripts that its page loads, its `manifest.json` is not JSON, `--view` is not a size like `720x1280`, `--raster` is neither `gpu` nor `cpu`, the file given with `--steps` has no default function, or the output folder exists already. | Correct the option that `message` names. If `--old` was never built, build the original first or leave the option out. |
-| `COMPARE_BROWSER` | Playwright was not found, or no Chromium browser started. The tool tries the browser of Playwright, then Chrome, then Edge. | Run `npm install --save-dev playwright-core`, or pass `--playwright <module>`. Name another browser with `--executable <browser>`. |
+| `COMPARE_INPUT` | An option does not fit: `--ported` is not a folder that `port` wrote, `--old` has no `index.html` or lacks scripts that its page loads, its `manifest.json` is not JSON, `--view` is not a size like `720x1280`, the file given with `--storage` is not JSON, `--raster` is neither `gpu` nor `cpu`, the file given with `--steps` has no default function, or the output folder exists already. | Correct the option that `message` names. If `--old` was never built, build the original first or leave the option out. |
+| `COMPARE_BROWSER` | Playwright was not found, or no Chromium browser started. The tool tries the browser of Playwright, then Chrome, then Edge. `study` tells this in `stops` and still writes what it has read. | Run `npm install --save-dev playwright-core`, or pass `--playwright <module>`. Name another browser with `--executable <browser>`. |
 
 ## Any command
 

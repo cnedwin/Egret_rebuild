@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isFile, readClassicProject } from '../classic-project.mjs';
-import { createFileNames, openBrowser, openSide, playerOf, tour, viewOf } from '../compare.mjs';
+import { isFile, readClassicProject, withoutQuery } from '../classic-project.mjs';
+import { createFileNames, openBrowser, openSide, playerOf, storageOf, tour, viewOf } from '../compare.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { findCompiler, portProject } from '../port.mjs';
 import { countsOf, createRunCheck } from './coverage.mjs';
@@ -44,15 +44,16 @@ function readSkins(owner) {
 
 /** The skins that `*.thm.json` files give to classes. */
 function readThemes(owner) {
-  const themes = new Map();
+  const themes = new Map(),
+    problems = [];
   for (const key of keysUnder(owner).filter(one => /\.thm\.json$/.test(one) && !NOT_SKINS.test(one)))
     try {
-      const { skins = {} } = JSON.parse(fs.readFileSync(path.join(owner, key), 'utf8'));
+      const { skins = {} } = JSON.parse(fs.readFileSync(path.join(owner, key), 'utf8').replace(/^\uFEFF/, ''));
       for (const [name, skin] of Object.entries(skins)) themes.set(name, skin);
-    } catch {
-      // The port tells of files that hold no JSON.
+    } catch (error) {
+      problems.push(`${key}: ${error.message}`);
     }
-  return themes;
+  return { themes, problems };
 }
 
 /** Notes in every unit which skins it wears, and in every skin who wears it. */
@@ -82,7 +83,10 @@ export async function loadSteps(files, code) {
     .map(one => path.resolve(one))
     .entries()) {
     if (!isFile(file)) refuse(code, `There is no steps file ${file}.`);
-    const { default: run, storage, query } = await import(pathToFileURL(file).href);
+    const steps = await import(pathToFileURL(file).href).catch(error =>
+        refuse(code, `${file} cannot be read: ${error.message}`)
+      ),
+      { default: run, storage, query } = steps;
     if (typeof run !== 'function')
       refuse(code, `${file} is no steps file: it exports no default function that takes a player.`);
     // Two files of one name lie in two folders.
@@ -136,7 +140,7 @@ export async function inNewFolder(given, code, fill) {
 /** What a page is given before its first script runs: the time of day, the random numbers and what a player saved. */
 export const controlOf = (options, storage) => ({
   ...{ seed: options.seed ?? 7, online: options.online === true, epoch: Date.UTC(2020, 0, 1, 4) },
-  storage: storage ?? (options.storage ? JSON.parse(fs.readFileSync(path.resolve(options.storage), 'utf8')) : null)
+  storage: storage ?? storageOf(options.storage)
 });
 
 /**
@@ -175,6 +179,26 @@ export function listenTo(side, known) {
   return played;
 }
 
+/** Notes of everything that a unit does whether it ran, as far as `checks` tell it of the places in the sources. */
+export function noteRuns(unit, checks) {
+  const ran = checks.get(unit.file) ?? (() => undefined);
+  // What nothing names may still be asked for by a name that is put together, as in `cards[name]()`.
+  if (unit.methods.some(one => ran(one.probe))) delete unit.unused;
+  for (const one of unit.does) {
+    let has = ran(one.probe);
+    // A button that waits to be pressed did nothing yet.
+    if (has && one.answer !== undefined) has = checks.get(one.answer?.[0])?.(one.answer[1]);
+    if (has !== undefined) one.ran = has;
+    if (has) delete one.unused;
+    else if (unit.unused) one.unused = true;
+  }
+  for (const one of [...unit.does, ...unit.inner]) {
+    delete one.probe;
+    delete one.answer;
+  }
+  return ran;
+}
+
 /** What a page runs before its first script, so that `listenTo` hears it and its events keep the page's time. */
 export async function preparePage(page) {
   for (const script of [stampEvents, hearSounds, printSounds]) await page.addInitScript(script);
@@ -190,25 +214,43 @@ export async function playSide(side, run, milliseconds) {
     side.failures.push((error?.stack ?? String(error)).split('\n').slice(0, 2).join(' | '))
   );
   clearTimeout(alarm);
+  // Everything that is asked of the page from here on waits for it to answer.
+  if (await side.breakOff())
+    side.failures.push('The page no longer answered, as when a loop of the game never ends. It was broken off.');
 }
 
-/** Tells which resource of the game a sound is, by the hash of its file. */
-function nameSounds(owner, resources) {
-  const names = new Map();
+/**
+ * Tells which resource of the game a sound is, by the hash of its file. Where several files hold the same it is the one
+ * whose name the page asked for, and a list of them where the name does not tell either.
+ */
+export function nameSounds(owner, resources) {
+  const files = new Map();
   for (const { name, type, file } of resources)
-    if (file && (type === 'sound' || SOUND.test(file)) && isFile(path.join(owner, file)))
-      names.set(hash(fs.readFileSync(path.join(owner, file))), name);
-  return sha256 => names.get(sha256);
+    if (file && (type === 'sound' || SOUND.test(file)) && isFile(path.join(owner, file))) {
+      const sha256 = hash(fs.readFileSync(path.join(owner, file)));
+      files.set(sha256, [...(files.get(sha256) ?? []), { name, file: path.basename(file) }]);
+    }
+  return (sha256, asked) => {
+    const same = files.get(sha256) ?? [],
+      exact = same.filter(one => one.file === withoutQuery(asked)),
+      names = (exact.length ? exact : same).map(one => one.name);
+    return names.length > 1 ? names : names[0];
+  };
 }
 
 const plural = (number, one, many = one + 's') => `${number} ${number === 1 ? one : many}`;
 
 /** What a person or an agent reads first in the folder. */
-function readme({ engine, page, modules, units, skins, resources, drawn, missing, outside, stops, play, problems }) {
-  const all = units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file }))),
-    ran = all.filter(one => one.ran).length,
-    silent = all.filter(one => one.ran === false && !one.unused),
-    heard = new Set(play?.sounds.map(one => one.resource)),
+export function readme(ledger) {
+  const { migrate, engine, page, modules, units, skins, resources, drawn, missing, outside, stops, play } = ledger,
+    all = units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file }))),
+    // Of a build that somebody else compiled, nothing tells which code ran.
+    isCounted = all.some(one => one.ran !== undefined),
+    ran = isCounted
+      ? `The run came to ${all.filter(one => one.ran).length} of them.`
+      : 'Nothing tells which of them the run came to.',
+    silent = isCounted ? all.filter(one => !one.ran && !one.unused) : [],
+    heard = new Set(play?.sounds.flatMap(one => one.resource)),
     unused = resources.filter(one => !one.uses.length && !['json', 'sheet', 'text', 'font'].includes(one.type));
   const lines = ['# What the original game does', ''];
   const section = (title, about, rows, most = 200) => {
@@ -220,19 +262,22 @@ function readme({ engine, page, modules, units, skins, resources, drawn, missing
   lines.push(
     `Egret ${engine ?? 'of an unknown version'}, stage ${page['content-width'] ?? '?'}x${page['content-height'] ?? '?'}, scale mode ${page['scale-mode'] ?? 'unknown'}, ${page['frame-rate'] ?? 30} frames a second${modules.length ? `, modules ${modules.join(', ')}` : ''}.`,
     '',
-    `${plural(units.length, 'unit')} of code do ${plural(all.length, 'thing')} that a player may notice.${play ? ` The run came to ${ran} of them.` : ''} There are ${plural(skins.length, 'skin')} and ${plural(resources.length, 'resource')}.`,
+    units.length
+      ? `${plural(units.length, 'unit')} of code do ${plural(all.length, 'thing')} that a player may notice.${play ? ` ${ran}` : ''}`
+      : 'The sources are not here, so nothing tells what the code does.',
+    `There are ${plural(skins.length, 'skin')} and ${plural(resources.length, 'resource')}.`,
     '',
     '| File | What it holds |',
     '| --- | --- |',
     '| `ledger.json` | Every class with what it does, every skin, every resource and who uses it, and every call to scripts of others. `ran` says whether the run reached a thing. `inner` holds what only ties the old program together. `rest` names functions that no entry speaks of |',
-    '| `design/ledger.json` | The same things to be filled in. Copy it into the project of the rewrite, and say of each unit and thing where it went |',
+    '| `design/ledger.json` | The same things to be filled in. `rewrite` takes it along into the new project. Say there of each unit and thing where it went |',
     '| `skins.json` | Every skin as a tree: places, states, bindings and motions |'
   );
   if (play)
     lines.push(
-      '| `pictures/` | What the game showed. Beside each picture, a `.txt` names every visible object with its place, words, picture and effects. The `.json` holds the same for programs |',
-      '| `original/web/` | The original, compiled and ready to run |'
+      '| `pictures/` | What the game showed. Beside each picture, a `.txt` names every visible object with its place, words, picture and effects. The `.json` holds the same for programs |'
     );
+  if (migrate) lines.push('| `original/web/` | The original, compiled and ready to run |');
   if (drawn.length)
     lines.push(
       `| \`drawn/\` | ${plural(drawn.length, 'picture')} that the original cuts or draws by itself while it runs. No list of resources holds them |`
@@ -240,8 +285,13 @@ function readme({ engine, page, modules, units, skins, resources, drawn, missing
   lines.push('');
   section(
     'What stops it from running',
-    'The sources, skins and resources were read, but the original was not played. Settle these, and study it again: the rewrite can only be compared with a game that runs.',
+    'The sources, skins and resources were read. Settle these, and study it again: the rewrite can only be compared with a game that runs.',
     stops.map(one => `- ${one.path}: ${one.message}`)
+  );
+  section(
+    'What the build says',
+    'It chose, changed or left out these, or could not read them. The game that players know may differ there.',
+    ledger.notes.map(one => (one.path === '.' ? `- ${one.message}` : `- ${one.path}: ${one.message}`))
   );
   section(
     'Pictures',
@@ -254,9 +304,12 @@ function readme({ engine, page, modules, units, skins, resources, drawn, missing
   if (play) {
     section(
       'Not reached yet',
-      'The run never came here. Write steps that do, or the rewrite cannot be compared at these places.',
+      'The run never came here, as far as the tool can tell. Write steps that do, or the rewrite cannot be compared at these places.',
       [
-        ...silent.map(one => `- ${one.file}:${one.line} ${one.kind}: ${one.what.slice(0, 140)}`),
+        ...silent.map(one => {
+          const doubt = one.ran === undefined ? ' (nothing tells whether it ran)' : '';
+          return `- ${one.file}:${one.line} ${one.kind}: ${one.what.slice(0, 140)}${doubt}`;
+        }),
         ...skins.filter(one => !one.seen.length).map(one => `- ${one.file} was never on the screen`)
       ]
     );
@@ -268,12 +321,12 @@ function readme({ engine, page, modules, units, skins, resources, drawn, missing
   }
   section(
     'Nothing calls these',
-    'No other code of the game names the functions that hold these. Look before you write them anew: what a player can never come to may be dropped.',
+    'No other code of the game names the functions or classes that hold these. Look before you write them anew: what a player can never come to may be dropped.',
     all.filter(one => one.unused).map(one => `- ${one.file}:${one.line} ${one.kind}: ${one.what.slice(0, 140)}`)
   );
   section(
     'Scripts of others',
-    'The game calls these. They come along into the rewrite.',
+    'The game calls these. A library that the page loads comes along into the rewrite. What only a platform has, such as `wx`, does not.',
     outside.map(
       one =>
         `- \`${one.name}\` from ${one.from}: ${Object.entries(one.uses)
@@ -289,12 +342,12 @@ function readme({ engine, page, modules, units, skins, resources, drawn, missing
   section(
     'Resources that nothing names',
     'Neither the sources nor the skins name these. Data files may.',
-    unused.map(one => `- ${one.name}`)
+    units.length ? unused.map(one => `- ${one.name}`) : []
   );
   section(
     'Trouble',
     'These parts could not be read, or went wrong while the game ran.',
-    [...problems, ...(play?.failures ?? []), ...(play?.errors ?? [])].map(one => `- ${one}`)
+    [...ledger.problems, ...(play?.failures ?? []), ...(play?.errors ?? [])].map(one => `- ${one}`)
   );
   return lines.join('\n').trimEnd() + '\n';
 }
@@ -399,7 +452,7 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
       const worn = new Set();
       (function collect(node) {
         worn.add(node.class);
-        if (node.skin) worn.add(node.skin);
+        for (const name of [node.skin, node.skinName]) if (name) worn.add(name);
         node.children?.forEach(collect);
       })(told.tree);
       scene.shows = [...worn];
@@ -438,9 +491,9 @@ async function playOnce(browser, { run, name, storage }, { options, several, out
 async function play(options, steps, shared) {
   const servers = [],
     runs = steps.length ? steps : [{ name: 'tour' }],
+    browser = await openBrowser(options, 'gpu'),
     fileOf = createFileNames();
   fs.mkdirSync(path.join(shared.out, 'pictures'));
-  const browser = await openBrowser(options, 'gpu');
   let played;
   try {
     played = await abreast(runs, one =>
@@ -451,7 +504,11 @@ async function play(options, steps, shared) {
         fileOf,
         several: runs.length > 1,
         query: queryOf(options, one.query)
-      })
+      }).catch(({ message }) => ({
+        // As when a page never finishes loading. What the others saw and what was read stay.
+        ...{ scenes: [], sounds: [], counted: [], drawn: [], errors: [], frames: 0 },
+        failures: [`${one.name}: ${message.split('\n')[0]}`]
+      }))
     );
   } finally {
     for (const server of await Promise.all(servers)) server.close();
@@ -476,8 +533,20 @@ async function play(options, steps, shared) {
 /** What kept the original from being played: what its build lacks, or a page that opened and never had a stage. */
 export function stopsOf(stops, seen) {
   if (!seen || seen.scenes.some(one => one.outline)) return stops;
-  const message =
-    'The page opened, but no game came up in it. The pictures show what it waits for: often it is parameters in its address, a login or a server. Give it those with `--query name=value`, once for each, or with a steps file, and study it again.';
+  const { scenes, errors = [], failures = [] } = seen,
+    thrown = errors.find(one => /^(?:logged )?exception: /.test(one))?.replace(/^.*?: | \| .*$/g, ''),
+    lacks =
+      'parameters in its address, a login or a server. Give it those with `--query name=value`, once for each, or with a steps file, and study it again.',
+    failed = failures.map(one => one.split(' | ')[0]).join(' '),
+    why = thrown ? `It threw \`${thrown}\`.` : failed;
+  let message;
+  if (!scenes.length)
+    message = failed
+      ? `No picture of the game was taken. ${failed}`
+      : 'The steps took no picture of the game. Put `await player.shot("start")` into them, with `await` in front of every call, and study it again.';
+  else if (why) message = `The page opened, but no game came up in it. ${why} Often such a game lacks ${lacks}`;
+  else
+    message = `The page opened, but no game came up in it. The pictures show what it waits for: often it is ${lacks}`;
   return [...stops, { code: 'STUDY_NOT_BEGUN', path: 'index.html', message }];
 }
 
@@ -485,18 +554,18 @@ export function stopsOf(stops, seen) {
 async function buildOriginal(options, out) {
   let scripts = [];
   try {
-    const { migrate, source } = await portProject({
+    const { migrate, source, notes } = await portProject({
       ...options,
       out,
       maps: true,
       onScripts: found => (scripts = found)
     });
-    return { migrate, source, scripts, stops: [] };
+    return { migrate, source, notes, scripts, stops: [] };
   } catch (error) {
     // What keeps a game from running does not keep it from being read.
     if (error.code !== 'PORT_REFUSED' || error.details.problems.some(one => one.code === 'PORT_OUTPUT')) throw error;
     return {
-      scripts,
+      ...{ scripts, notes: error.details.notes },
       stops: error.details.problems.map(({ code, path: at, message }) => ({ code, path: at, message }))
     };
   }
@@ -519,6 +588,9 @@ async function studyInto(out, options) {
   const old = options.old && path.resolve(options.old);
   if (old && !isFile(path.join(old, 'index.html')))
     refuse('STUDY_INPUT', '--old is a folder with an index.html that runs.');
+  // An option that does not fit is told now, and not when everything has been read.
+  viewOf(options.view, {});
+  storageOf(options.storage);
   const built = await buildOriginal(options, path.join(out, 'original'));
   fs.mkdirSync(out, { recursive: true });
 
@@ -529,19 +601,24 @@ async function studyInto(out, options) {
     project.kind === 'project'
       ? readSources({ compiler, project, entry: page['entry-class'], resources: items, parts, skins })
       : { units: [], outside: [], uses: new Map(), problems: [] };
-  linkSkins(found.units, skins, readThemes(owner));
+  const { themes, problems: unread } = readThemes(owner);
+  linkSkins(found.units, skins, themes);
   const pictures = [...items.values()].filter(one => one.type === 'image').map(one => one.name),
     web = old ?? path.join(out, 'original', 'web');
-  const seen =
-    old || !built.stops.length
-      ? await play(options, steps, {
-          out,
-          root: web,
-          start: page,
-          keys: [...pictures, ...parts.keys()].filter(name => !name.includes('.')),
-          words: wordsOf(owner, name => items.has(name) || parts.has(name))
-        })
-      : null;
+  let seen = null;
+  if (old || !built.stops.length)
+    try {
+      seen = await play(options, steps, {
+        out,
+        root: web,
+        start: page,
+        keys: [...pictures, ...parts.keys()].filter(name => !name.includes('.')),
+        words: wordsOf(owner, name => items.has(name) || parts.has(name))
+      });
+    } catch (error) {
+      if (error.code !== 'COMPARE_BROWSER') throw error;
+      built.stops.push({ code: error.code, path: 'browser', message: error.message });
+    }
   const stops = stopsOf(built.stops, seen);
 
   // One check for each source. A build that somebody else compiled holds other text, and then nothing is known.
@@ -563,12 +640,7 @@ async function studyInto(out, options) {
   for (const scene of seen?.scenes ?? [])
     for (const name of scene.shows ?? []) shown.set(name, [...(shown.get(name) ?? []), scene.name]);
   for (const unit of found.units) {
-    const ran = checks.get(unit.file) ?? (() => undefined);
-    for (const one of unit.does) {
-      const answer = ran(one.probe);
-      if (answer !== undefined) one.ran = answer;
-    }
-    for (const one of [...unit.does, ...unit.inner]) delete one.probe;
+    const ran = noteRuns(unit, checks);
     if (seen) unit.idle = unit.methods.filter(one => ran(one.probe) === false).map(one => one.name);
     delete unit.methods;
     if (seen && unit.class && unit.kind !== 'code') unit.seen = shown.get(unit.class) ?? [];
@@ -593,7 +665,7 @@ async function studyInto(out, options) {
     units: found.units,
     skins: skins.map(({ children, slots, changes, props, worn, ...one }) => ({
       ...{ ...one, size: [props.width ?? null, props.height ?? null], worn: [...(worn ?? [])] },
-      seen: shown.get(one.class) ?? []
+      seen: [...new Set([one.class, one.file].flatMap(name => shown.get(name) ?? []))]
     })),
     ...{ resources, drawn },
     missing: [...inSkins].filter(([name]) => !known(name)).map(([name, where]) => ({ name, where })),
@@ -609,11 +681,11 @@ async function studyInto(out, options) {
         name,
         loop,
         volume,
-        resource: soundOf(sha256)
+        resource: soundOf(sha256, name)
       })),
       ...{ errors: seen.errors, failures: seen.failures }
     },
-    problems: [...problems, ...broken, ...found.problems]
+    ...{ notes: built.notes, problems: [...problems, ...broken, ...unread, ...found.problems] }
   };
   const write = (name, text) => {
     fs.mkdirSync(path.dirname(path.join(out, name)), { recursive: true });
@@ -625,7 +697,7 @@ async function studyInto(out, options) {
   write('README.md', readme(ledger));
   const all = found.units.flatMap(unit => unit.does);
   return {
-    ...{ status: stops.length ? 'incomplete' : 'studied', out, stops },
+    ...{ status: stops.length ? 'incomplete' : 'studied', out, stops, notes: built.notes },
     ...{ units: found.units.length, does: all.length },
     ...(seen && {
       ran: all.filter(one => one.ran === true).length,

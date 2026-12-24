@@ -47,8 +47,13 @@ const inRealTime = text =>
 /** Serves a folder on this computer. The classic side gets an empty renderer script and is otherwise the same. */
 export async function serve(root, classic) {
   const server = http.createServer((request, response) => {
-    const asked = decodeURIComponent(new URL(request.url, 'http://localhost').pathname),
-      key = asked.replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html'),
+    let asked = withoutQuery(request.url);
+    try {
+      asked = decodeURIComponent(asked);
+    } catch {
+      // A game may ask for `50%.png` as the file is called. That is no address of the web, and is looked for as it is.
+    }
+    const key = asked.replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html'),
       file = path.resolve(root, key);
     const inside = path.relative(root, file);
     if (inside.startsWith('..') || path.isAbsolute(inside) || !isFile(file)) {
@@ -85,7 +90,12 @@ export async function serve(root, classic) {
   };
 }
 
+const signals = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+/** Ends the whole command on a signal. A browser that it opened ends with it, and removes its files. */
+const stop = signal => process.exit(128 + signals[signal]);
+
 export async function openBrowser(options, raster) {
+  for (const signal of Object.keys(signals)) if (!process.listeners(signal).includes(stop)) process.once(signal, stop);
   const file = discoverPlaywright(options.playwright);
   if (!file || !isFile(file))
     refuse(
@@ -96,7 +106,7 @@ export async function openBrowser(options, raster) {
     chromium = loaded.chromium ?? loaded.default?.chromium;
   const settings = {
     headless: options.headed !== true,
-    // comparePort ends the whole command on a signal, and the browser ends with it.
+    // `stop` ends the whole command on a signal, and the browser ends with it.
     ...{ handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false },
     args: [
       '--mute-audio',
@@ -108,17 +118,18 @@ export async function openBrowser(options, raster) {
       '--disable-threaded-animation',
       // A build server without a graphics device still gets WebGL from software. Elsewhere this changes nothing.
       '--enable-unsafe-swiftshader',
-      // What a server elsewhere says differs from run to run, so a game sees none unless it is asked for.
-      ...(options.online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']),
+      // What a server elsewhere says differs from run to run, so a game sees none unless it is asked for. Where the
+      // computer uses a proxy, the proxy would find it.
+      ...(options.online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--no-proxy-server']),
       // Both sides paint text and shapes on 2D canvases. A browser that does so in memory rounds edges in another way.
       ...(raster === 'cpu' ? ['--disable-accelerated-2d-canvas'] : [])
     ]
   };
-  if (options.executable) return chromium.launch({ ...settings, executablePath: path.resolve(options.executable) });
+  const own = options.executable && { executablePath: path.resolve(options.executable) };
   let first;
-  for (const channel of [undefined, 'chrome', 'msedge'])
+  for (const which of own ? [own] : [{}, { channel: 'chrome' }, { channel: 'msedge' }])
     try {
-      return await chromium.launch(channel ? { ...settings, channel } : settings);
+      return await chromium.launch({ ...settings, ...which });
     } catch (error) {
       first ??= error;
     }
@@ -239,6 +250,14 @@ export async function openSide(browser, name, shared) {
   };
   Object.assign(side, {
     note,
+    /** Breaks off a script that never ends, so that the page answers again, and tells whether there was one. */
+    async breakOff() {
+      const told = () => true;
+      // A page that is gone says so at once, and has no loop.
+      if (await within(3000, page.evaluate(told).then(told, told))) return false;
+      await within(3000, devtools.send('Runtime.terminateExecution'));
+      return true;
+    },
     async step(frames = 1) {
       side.frames += frames;
       for (let left = frames; left > 0; ) {
@@ -512,6 +531,16 @@ export function viewOf(asked, start) {
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
+/** What the browser holds for the game before it begins, from the file of `--storage`. */
+export function storageOf(file) {
+  if (!file) return null;
+  try {
+    return JSON.parse(fs.readFileSync(path.resolve(file), 'utf8').replace(/^\uFEFF/, ''));
+  } catch (error) {
+    return refuse('COMPARE_INPUT', `--storage is a file of JSON like { "key": "value" }. ${error.message}`);
+  }
+}
+
 /** A folder with a page and the scripts that page loads. One that was never built shows nothing for the original. */
 function checkBuild(root) {
   const page = path.join(root, 'index.html');
@@ -539,8 +568,6 @@ function checkBuild(root) {
     );
 }
 
-const signals = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
-
 export async function comparePort(options) {
   const folder = path.resolve(options.ported),
     out = path.resolve(options.out),
@@ -561,7 +588,7 @@ export async function comparePort(options) {
         seed,
         online: options.online === true,
         epoch: Date.UTC(2020, 0, 1, 4),
-        storage: options.storage ? JSON.parse(fs.readFileSync(path.resolve(options.storage), 'utf8')) : null
+        storage: storageOf(options.storage)
       },
       ...{ out, milliseconds, servers: [], fileOf: createFileNames() }
     },
@@ -573,9 +600,6 @@ export async function comparePort(options) {
     refuse('COMPARE_INPUT', 'A steps file exports one default function that takes a player.');
   const raster = options.raster ?? 'gpu';
   if (raster !== 'gpu' && raster !== 'cpu') refuse('COMPARE_INPUT', '--raster is gpu or cpu.');
-  // The browser ends with this process.
-  const stop = signal => process.exit(128 + signals[signal]);
-  for (const signal of Object.keys(signals)) process.once(signal, stop);
   let browser;
   /** Runs the sides at once until the script or the tour has ended, or the time has run out. */
   const play = async (plans, actions) => {
@@ -683,7 +707,6 @@ export async function comparePort(options) {
       report: path.join(out, 'index.html')
     };
   } finally {
-    for (const signal of Object.keys(signals)) process.removeListener(signal, stop);
     // A server that still listens would keep the command from ending.
     for (const server of await Promise.all(shared.servers)) server.close();
     await browser?.close().catch(() => {});

@@ -89,6 +89,7 @@ const CALLED = [
   [/^XMLHttpRequest\.open$/, 'request'],
   [/^egret\.(?:web\.)?getOption$/, 'option'],
   [/^egret\.registerFontMapping$/, 'font'],
+  [/^egret\.Stage\.setContentSize$/, 'screen'],
   [/^Navigator\.vibrate$/, 'vibrate'],
   [/^(?:Document|Window|Location|History|Element|HTML\w+|Node|Navigator)\.|^(?:open|alert|confirm|prompt)$/, 'page']
 ];
@@ -118,6 +119,7 @@ const SET = byName({
 });
 const SET_IN = [
   [/^egret\.SoundChannel\.volume$/, 'sound'],
+  [/^egret\.Stage\.(?:frameRate|maxTouches)$/, 'screen'],
   [/^egret\.lifecycle\.on(?:Pause|Resume)$/, 'background'],
   [/^dragonBones\.(?:Slot|Animation|Armature)\.\w+$/, 'bones'],
   [/^Document\.title$|^(?:Window\.location|location)$|^Location\./, 'page']
@@ -133,7 +135,8 @@ const SOUND_FILE = /[._](?:mp3|ogg|wav|m4a)$/i;
 const BONES_PLAY = /\.animation\.(?:play|fadeIn|gotoAnd\w+)$/;
 const DATA_NAME = /_(?:json|txt|xml|csv)$/;
 const WORDS_NAME = /(?:^|[_-])(?:lang|language|locale|i18n)(?:[_-]|$)/i;
-const ENGINE = /^(?:egret|eui|RES|dragonBones|particle)$/;
+/** The names of the engine, and one that its tools put on the page. */
+const ENGINE = /^(?:egret|eui|RES|dragonBones|particle|JSONParseClass)$/;
 /** The modules that came with Egret 5. Every other one is a library of somebody else. */
 const ENGINE_MODULES = new Set([
   'egret',
@@ -189,7 +192,8 @@ function openProgram({ ts }, project) {
   const isOwn = source =>
     !source.isDeclarationFile &&
     isWithin(owner, source.fileName) &&
-    !/^(?:libs|node_modules|bin-debug|bin-release|scripts|template)\//.test(key(source.fileName));
+    // The project has these folders beside its sources. One of the same name among them holds sources too.
+    !/^(?:libs|bin-debug|bin-release|scripts|template)\/|(?:^|\/)node_modules\//.test(key(source.fileName));
   const own = program.getSourceFiles().filter(isOwn),
     ownFiles = new Set(own);
 
@@ -258,8 +262,12 @@ function openProgram({ ts }, project) {
       name = made.name ?? (parent.initializer === made ? parent.name : parent.right === made && parent.left);
     return name ? textOf(name) : undefined;
   };
-  /** The start of what a function does, which a browser reaches only when the function runs. */
-  const bodyOf = made => (made.body.statements?.[0] ?? made.body).getStart(made.getSourceFile());
+  /** The file and the start of what stands in a block, which a browser reaches only when the block runs. */
+  const placeIn = block => {
+    const source = block.getSourceFile();
+    return [key(source.fileName), (block.statements?.[0] ?? block).getStart(source)];
+  };
+  const bodyOf = made => placeIn(made.body)[1];
 
   const baseOf = node =>
     node?.heritageClauses?.find(one => one.token === SyntaxKind.ExtendsKeyword)?.types[0].expression;
@@ -280,28 +288,54 @@ function openProgram({ ts }, project) {
     return type.symbol ? fullName(type.symbol) : undefined;
   }
 
-  /** Where the first name of an expression comes from: the engine, the page, the game itself, or somebody else. */
-  function originOf(expression) {
-    let root = bare(expression);
-    while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root) || ts.isCallExpression(root))
+  /** The name that a member of the window has: `wx` for `window.wx` and for `window["wx"]`. */
+  function onWindow(node) {
+    if (!node.expression || bare(node.expression).text !== 'window') return undefined;
+    return ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)
+      ? node.argumentExpression.text
+      : node.name?.text;
+  }
+  /**
+   * Where the first name of an expression comes from: the engine, the page, the game itself, or somebody else. `end` is
+   * where that name ends. `window["wx"].login()` asks for `wx`, as `wx.login()` does, unless the game `hung` a `wx`
+   * of its own there.
+   */
+  function originOf(expression, hung) {
+    let root = bare(expression),
+      first;
+    while (ts.isPropertyAccessExpression(root) || ts.isElementAccessExpression(root) || ts.isCallExpression(root)) {
+      first = root;
       root = bare(root.expression);
+    }
     if (!ts.isIdentifier(root) || BUILT_IN.has(root.text)) return null;
-    const places = checker.getSymbolAtLocation(root)?.declarations ?? [],
+    const asked = first && onWindow(first),
+      name = asked ?? root.text,
+      { end } = asked ? first : root;
+    if (asked && hung.has(name)) return { name, end, from: 'game' };
+    if (asked && ENGINE.test(name)) return { name, end, from: 'engine' };
+    const symbol = asked
+        ? (checker.getTypeAtLocation(root).getProperty(name) ??
+          checker.getSymbolsInScope(root, ts.SymbolFlags.Class).find(one => one.name === name))
+        : checker.getSymbolAtLocation(root),
+      places = symbol?.declarations ?? [],
       files = places.map(one => one.getSourceFile());
-    if (!files.length) return { name: root.text, from: ENGINE.test(root.text) ? 'engine' : 'undeclared' };
-    if (files.some(one => official(one.fileName))) return { name: root.text, from: 'engine' };
-    if (files.some(one => program.isSourceFileDefaultLibrary(one))) return { name: root.text, from: 'page' };
+    if (!files.length) return { name, end, from: ENGINE.test(name) ? 'engine' : 'undeclared' };
+    if (files.some(one => official(one.fileName))) return { name, end, from: 'engine' };
+    if (files.some(one => program.isSourceFileDefaultLibrary(one))) return { name, end, from: 'page' };
+    // `interface Window { wx: any }` declares one too.
     const isAmbient = one =>
+      ts.isPropertySignature(one) ||
       ts.getCombinedModifierFlags(ts.isVariableDeclaration(one) ? (one.parent?.parent ?? one) : one) &
-      ts.ModifierFlags.Ambient;
+        ts.ModifierFlags.Ambient;
     return files.every(one => one.isDeclarationFile) || places.some(isAmbient)
-      ? { name: root.text, from: 'other', file: key(files[0].fileName) }
-      : { name: root.text, from: 'game' };
+      ? { name, end, from: 'other', file: key(files[0].fileName) }
+      : { name, end, from: 'game' };
   }
 
   return {
     ...{ ts, SyntaxKind, checker, own, key, textOf, lineOf, bare, symbolOf, placeOf, madeOf, fullName, isGames },
-    ...{ outerName, isFunction, functionAround, nameOf, bodyOf, baseOf, basesOf, typeName, originOf },
+    ...{ outerName, isFunction, functionAround, nameOf, placeIn, bodyOf, baseOf, basesOf, typeName },
+    ...{ onWindow, originOf },
     problems: program
       .getSyntacticDiagnostics()
       .filter(one => ownFiles.has(one.file))
@@ -314,7 +348,7 @@ function openProgram({ ts }, project) {
 
 /** Every place where the game calls, makes, sets and names something of its own, by where that thing is declared. */
 function indexProgram(program, isKnown) {
-  const { ts, SyntaxKind, own, textOf, bare, madeOf, isGames, outerName, isFunction, baseOf } = program;
+  const { ts, SyntaxKind, own, textOf, bare, madeOf, isGames, outerName, isFunction, baseOf, onWindow } = program;
   const index = {
     ...{ calls: new Map(), makes: new Map(), sets: new Map(), literals: new Map() },
     /** Answered events, and calls whose name or address a caller may have given. */
@@ -324,7 +358,9 @@ function indexProgram(program, isKnown) {
     /** Classes that something else names, names of classes in texts, and names that stand for a known text. */
     ...{ named: new Set(), spelled: new Set(), referred: new Set() },
     /** Every word that asks for something, and the beginnings of words that are put together, as in `this["on" + kind]`. */
-    ...{ mentioned: new Set(), begun: new Set() }
+    ...{ mentioned: new Set(), begun: new Set() },
+    /** Names of things that the game puts on the window by itself, as in `window["shop"] = new Shop()`. */
+    hung: new Set()
   };
   const classNames = new Set(),
     constantNames = new Set();
@@ -363,6 +399,13 @@ function indexProgram(program, isKnown) {
     return flat(textOf(call)) + keys.join('');
   }
 
+  /** Whether the name of a sound is put together, as in `name + "_mp3"`. A caller may say then which sound it is. */
+  function isSoundSum(node) {
+    if (ts.isTemplateExpression(node)) return SOUND_FILE.test(node.templateSpans.at(-1).literal.text);
+    const { right, operatorToken } = node;
+    return operatorToken?.kind === SyntaxKind.PlusToken && ts.isStringLiteralLike(right) && SOUND_FILE.test(right.text);
+  }
+
   /** Whether a word gives a name to something, where every other word asks for what has the name. */
   function isNaming(node) {
     const { parent } = node;
@@ -384,15 +427,20 @@ function indexProgram(program, isKnown) {
         if (/^(?:addEventListener|once)$/.test((called.name ?? called).text) && node.arguments.length >= 2)
           index.listeners.push(node);
         const kind = kindIn(CALLED, outerName(called));
-        if (PASSED_ON.has(kind)) index.passed.push({ node, kind });
+        if (PASSED_ON.has(kind)) index.passed.push({ given: node.arguments, kind });
       } else if (ts.isNewExpression(node)) {
         const made = madeOf(bare(node.expression)),
           holder = kindIn(MADE, outerName(bare(node.expression))) && holderOf(node);
         if (isGames(made)) add(index.makes, made, node);
         if (holder) index.holders.set(holder, node);
       } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
-        const made = madeOf(bare(node.left));
+        const made = madeOf(bare(node.left)),
+          hung = onWindow(bare(node.left)),
+          value = bare(node.right);
         if (isGames(made)) add(index.sets, made, node);
+        // `window["wx"] = window["wx"] || {}` only stands in for what the page may have.
+        const isOwn = value.kind !== SyntaxKind.NullKeyword && value.properties?.length !== 0;
+        if (hung && isOwn && !ts.isBinaryExpression(value)) index.hung.add(hung);
       } else if (node.name && ts.isObjectLiteralExpression(node.parent)) add(index.literals, node.name.text, node);
       else if (ts.isStringLiteralLike(node)) {
         const last = node.text.split('.').at(-1);
@@ -414,7 +462,7 @@ function indexProgram(program, isKnown) {
             ? first.text
             : '';
         if (begins) index.begun.add(begins);
-      }
+      } else if (isSoundSum(node)) index.passed.push({ given: [node], kind: 'sound' });
       ts.forEachChild(node, child => walk(child, inside));
     })(source);
   return { ...index, holderOf, textBehind, knownBehind, withKeys };
@@ -427,7 +475,7 @@ function indexProgram(program, isKnown) {
  */
 function followAnswers(program, index) {
   const { ts, SyntaxKind, checker, textOf, bare, placeOf, madeOf, fullName, isGames, outerName } = program,
-    { isFunction, bodyOf, basesOf, typeName } = program,
+    { isFunction, placeIn, basesOf, typeName } = program,
     { calls, makes, sets, literals, holderOf } = index;
   const placed = new Map(),
     answered = new Set(),
@@ -558,6 +606,31 @@ function followAnswers(program, index) {
     );
   }
 
+  /**
+   * Where a function turns to one of the buttons that share it, as by `case this.btnBuy:` or `if (e.target == this.btnBuy)`.
+   * That the function ran does not say which of them was pressed.
+   */
+  function turnTo(target, made) {
+    const wanted = target && madeOf(bare(target));
+    if (!wanted) return undefined;
+    const isIt = node => madeOf(bare(node)) === wanted;
+    const asks = expression => {
+      const { left, right, operatorToken } = bare(expression);
+      if (!operatorToken) return false;
+      return /^===?$/.test(operatorToken.getText()) ? isIt(left) || isIt(right) : asks(left) || asks(right);
+    };
+    let found;
+    (function walk(node) {
+      if (found) return;
+      if (ts.isCaseClause(node) && isIt(node.expression)) {
+        const { clauses } = node.parent;
+        found = clauses.slice(clauses.indexOf(node)).find(one => one.statements.length);
+      } else if (ts.isIfStatement(node) && asks(node.expression)) found = node.thenStatement;
+      ts.forEachChild(node, walk);
+    })(made.body);
+    return found;
+  }
+
   const place = (node, one) => {
     if (!placed.get(node)?.some(other => other.on === one.on && other.told === one.told)) add(placed, node, one);
   };
@@ -585,13 +658,12 @@ function followAnswers(program, index) {
     // A helper hands the function on, and its callers have been noted.
     if (!made.length && given) return;
     const told = eventOf(event),
-      meaning = meaningOf(told, target, isPage),
-      isHere = made[0]?.getSourceFile() === node.getSourceFile();
+      meaning = meaningOf(told, target, isPage);
     if (!meaning.inner) for (const one of made) answered.add(one);
     place(node, {
       ...{ ...meaning, target, on: flat(about ?? (target ? textOf(target) : 'this'), 80) },
       told: `${(isPage && told.text) || (told.name ?? '?')} → ${flat(textOf(bare(value)), 200)}`,
-      probe: isHere ? bodyOf(made[0]) : undefined
+      answer: made.length ? placeIn(turnTo(target, made[0]) ?? made[0].body) : null
     });
   }
   for (const node of index.listeners) {
@@ -601,7 +673,7 @@ function followAnswers(program, index) {
     follow({ event: node.arguments[0], target, value: node.arguments[1], node, isPage });
   }
 
-  /** Notes the callers that give the key of a save, the address of a request or the length of a shake. */
+  /** Notes the callers that give the key of a save, the address of a request, a sound or the length of a shake. */
   function passOn(given, kind, seen) {
     const from = new Set();
     for (const one of given)
@@ -614,13 +686,14 @@ function followAnswers(program, index) {
       if (seen.has(made) || seen.size > 24) continue;
       seen.add(made);
       for (const { node, value, given: all } of givenTo(made)) {
-        if (!all) continue;
+        // A game gives an empty name where it wants no sound.
+        if (!all || (kind === 'sound' && bare(value).text === '')) continue;
         place(node, { kind, told: kind === 'save' ? index.withKeys(node) : flat(textOf(node)) });
         passOn([value], kind, seen);
       }
     }
   }
-  for (const { node, kind } of index.passed) passOn(node.arguments, kind, new Set());
+  for (const { given, kind } of index.passed) passOn(given, kind, new Set());
   return { placed, answered, answersOf, meaningOf };
 }
 
@@ -731,7 +804,7 @@ function readWords(owner, resources) {
   for (const one of resources.values()) {
     if (!WORDS_NAME.test(one.name) || one.holds !== 'data') continue;
     const table = JSON.parse(fs.readFileSync(path.join(owner, one.file), 'utf8').replace(/^\uFEFF/, ''));
-    for (const [name, text] of Object.entries(table)) if (typeof text === 'string') add(words, name, text);
+    for (const [name, text] of Object.entries(table ?? {})) if (typeof text === 'string') add(words, name, text);
   }
   return words;
 }
@@ -739,14 +812,15 @@ function readWords(owner, resources) {
 export function readSources({ compiler, project, entry, resources = new Map(), parts = new Map(), skins = [] }) {
   const program = openProgram(compiler, project),
     { ts, SyntaxKind, checker, own, key, textOf, lineOf, bare, placeOf, madeOf, fullName, isGames } = program,
-    { outerName, isFunction, functionAround, nameOf, bodyOf, basesOf, originOf } = program;
+    { outerName, isFunction, functionAround, nameOf, placeIn, bodyOf, basesOf, originOf } = program;
   const skinNames = new Set(
       skins.flatMap(one => [one.class, one.class && `skins.${one.class}`, one.file]).filter(Boolean)
     ),
     inSkins = new Set(JSON.stringify(skins).match(/[\w$]+/g) ?? []),
     allNames = [...resources.keys(), ...parts.keys()],
     dictionary = readWords(project.owner, resources),
-    isSound = name => resources.get(name)?.type === 'sound' || SOUND_FILE.test(name),
+    // The ending alone names no sound.
+    isSound = name => resources.get(name)?.type === 'sound' || name.search(SOUND_FILE) > 0,
     skinIn = text => [text.replace(/^\.\//, '')].find(name => skinNames.has(name)),
     isKnown = text => resources.has(text) || parts.has(text) || isSound(text) || skinIn(text) !== undefined;
   const index = indexProgram(program, isKnown),
@@ -818,7 +892,11 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
         tables = new Set(),
         numbers = [];
       const here = at => `${file}:${lineOf(at)}`;
-      const note = (one, at, what, method, { probe, list = does } = {}) => {
+      /**
+       * `probe` is a place of this file that runs with the thing. `answer` is where the answer to an event stands, or null
+       * when nobody finds it: that a button waits for its answer does not say that it was pressed.
+       */
+      const note = (one, at, what, method, { probe, answer, list = does } = {}) => {
         const line = lineOf(at),
           before = ONCE.has(one) && once.get(`${one} ${method}`);
         if (before) {
@@ -827,7 +905,7 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
         }
         if (seen.has(`${one} ${line} ${what}`)) return undefined;
         seen.add(`${one} ${line} ${what}`);
-        const thing = { kind: one, line, what, ...(method && { method }), probe: probe ?? at.getStart(source) };
+        const thing = { kind: one, line, what, ...(method && { method }), probe: probe ?? at.getStart(source), answer };
         // The adapters of a project only bring the engine and its files together. The new engine needs none.
         (isAdapter ? inner : list).push(thing);
         if (ONCE.has(one)) once.set(`${one} ${method}`, thing);
@@ -878,16 +956,17 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
               .join(' / ')}`
           );
       };
-      const probeOf = value => {
+      const answerOf = value => {
         const [answer] = answersOf(value).made;
-        return answer?.getSourceFile() === source ? bodyOf(answer) : undefined;
+        return answer ? placeIn(answer.body) : null;
       };
       const set = (at, method) => {
         const value = bare(at.right),
           what = flat(textOf(at)),
           to = at.left.name.text,
           outer = outerName(at.left),
-          one = SET.get(to);
+          one = SET.get(to),
+          other = kindIn(SET_IN, outer);
         const isEmpty =
           [SyntaxKind.NullKeyword, SyntaxKind.FalseKeyword].includes(value.kind) ||
           (ts.isIdentifier(value) && value.text === 'undefined') ||
@@ -895,12 +974,13 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
         if (to === 'skinName' && ts.isStringLiteralLike(value)) worn.add(skinIn(value.text) ?? value.text);
         // A filter that is made on the spot has a line of its own.
         else if (one && !isEmpty && !(one === 'filter' && /\bnew\s/.test(what)))
-          note(one, at, what, method, { probe: one === 'rule' ? probeOf(at.right) : undefined });
+          note(one, at, what, method, { answer: one === 'rule' ? answerOf(at.right) : undefined });
         else if (outer === 'egret.TextField.type' && /input/i.test(textOf(at.right))) note('input', at, what, method);
-        else if (kindIn(SET_IN, outer)) note(kindIn(SET_IN, outer), at, what, method, { probe: probeOf(at.right) });
+        else if (other)
+          note(other, at, what, method, { answer: other === 'background' ? answerOf(at.right) : undefined });
         else if (PAGE_ANSWER.test(outer ?? '')) {
           const meaning = meaningOf({ text: PAGE_ANSWER.exec(outer)[1] }, undefined, true);
-          note(meaning.kind, at, what, method, { probe: probeOf(at.right), list: meaning.inner ? inner : does });
+          note(meaning.kind, at, what, method, { answer: answerOf(at.right), list: meaning.inner ? inner : does });
         }
       };
       /** Data that the game reads from a file: its tables, and its words in every language. */
@@ -950,25 +1030,24 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
           note(kindIn(INNER_CALLED, outer), at, flat(textOf(at)), method, { list: inner });
         if (/^RES\.getRes/.test(outer ?? '')) table(at, method);
         if (one === 'save' && /setItem$/.test(outer)) fields(at, method);
-        const origin = originOf(at.expression);
+        const origin = originOf(at.expression, index.hung);
         if (origin && (origin.from === 'other' || origin.from === 'undeclared')) {
-          foreign(
-            origin,
-            at,
-            textOf(at.expression)
-              .replace(/\s+/g, '')
-              .slice(origin.name.length + 1) || '()'
-          );
+          // `login` of `wx.login`, `window["wx"]["login"]` and `(window as any).wx.login`.
+          const member = source.text
+            .slice(origin.end, at.expression.end)
+            .replace(/\s+/g, '')
+            .replace(/\[["'](\w+)["']\]/g, '.$1')
+            .replace(/^[^.]*\./, '');
+          foreign(origin, at, member || '()');
           note('sdk', at, flat(textOf(at)), method);
         }
       };
       const answer = (at, one, method) => {
         const held = one.target && index.holders.get(madeOf(one.target));
-        if (held && /^(?:timer|loading|sound)$/.test(one.kind))
-          told.push({ held, what: one.told, probe: held.getSourceFile() === source ? one.probe : undefined });
+        if (held && /^(?:timer|loading|sound)$/.test(one.kind)) told.push({ held, what: one.told, answer: one.answer });
         else
           note(one.kind, at, one.on ? `${one.on} ${one.told}` : one.told, method, {
-            ...{ probe: one.probe, list: one.inner ? inner : does }
+            ...{ answer: one.answer, list: one.inner ? inner : does }
           });
       };
       const rule = (at, method) => {
@@ -1078,12 +1157,12 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
       });
     }
   }
-  for (const { held, what, probe } of told) {
+  for (const { held, what, answer } of told) {
     const thing = thingOf.get(held);
     if (!thing) continue;
     if (!thing.what.includes(what)) thing.what = flat(`${thing.what} · ${what}`, 600);
     // A timer has run once it fires, and not when it is made.
-    if (thing.kind === 'timer') thing.probe = probe ?? thing.probe;
+    if (thing.kind === 'timer' && answer !== undefined) thing.answer = answer;
   }
   for (const { does } of units) {
     const taken = new Map();

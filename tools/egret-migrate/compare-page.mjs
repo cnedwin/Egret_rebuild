@@ -260,6 +260,14 @@ export function controlPage({ seed, epoch, storage, online }) {
 
   // Sound keeps the page's time: it ends when its length has passed, whether or not this computer can play it.
   const note = (name, loop, volume) => sounds.push([Math.round(now), name, loop, Math.round(volume * 100) / 100]);
+  const fileName = address => {
+    const name = address.split('/').pop();
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name; // Such as `50%.mp3`.
+    }
+  };
   const Player = window.HTMLAudioElement?.prototype;
   if (Player) {
     const players = new WeakMap(),
@@ -300,7 +308,7 @@ export function controlPage({ seed, epoch, storage, online }) {
       if (state.position >= this.duration) state.position = 0;
       state.playing = true;
       state.from = now;
-      note(decodeURIComponent((this.currentSrc || this.src).split('/').pop()), this.loop, this.volume);
+      note(fileName(this.currentSrc || this.src), this.loop, this.volume);
       if (Number.isFinite(this.duration)) endLater(this, state);
       else {
         // A copy of a player loads again. Its length counts from the moment it was asked to play.

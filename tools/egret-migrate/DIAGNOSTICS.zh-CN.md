@@ -36,10 +36,10 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
 | `STUDY_SOURCE` | `--source` 不是目录；或者目录里没有 `egretProperties.json`，也没有同时具备 `index.html` 和 `manifest.json`。 | 传入含有 `egretProperties.json` 的工程目录，或 `egret publish` 生成的目录。 |
-| `STUDY_INPUT` | `--steps` 指定的文件不存在，或者没有默认导出函数；或者 `--old` 指定的目录里没有 `index.html`。 | 按 `message` 改正对应的参数。 |
+| `STUDY_INPUT` | `--steps` 指定的文件不存在、读不出来，或者没有默认导出函数；或者 `--old` 指定的目录里没有 `index.html`。 | 按 `message` 改正对应的参数。 |
 | `STUDY_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
 | `STUDY_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
-| `STUDY_NOT_BEGUN` | 出现在报告的 `stops` 里：游戏的网页打开了，但游戏没有启动。它在等网址里的参数、登录或服务器。 | 看读懂目录里的截图。用 `--query 名字=值` 把网页需要的参数传进去，每个参数写一次；或者写一份能越过这一步的步骤脚本，再重新读懂。 |
+| `STUDY_NOT_BEGUN` | 出现在报告的 `stops` 里：游戏的网页打开了，但游戏没有启动，或者步骤脚本一张图也没有拍。出了什么错，写在 `message` 里；没有出错，就是在等网址里的参数、登录或服务器。 | 看读懂目录里的截图。用 `--query 名字=值` 把网页需要的参数传进去，每个参数写一次；或者写一份能越过这一步的步骤脚本，再重新读懂。步骤脚本用 `await player.shot('start')` 拍图。 |
 | `REWRITE_INPUT` | `--study` 不是 `study` 写出的目录，`--source` 是已发布的网页版，或者 `--id` 里有小写字母、数字和连字符以外的字符。 | 按 `message` 改正对应的参数。没有源码的游戏不能重写，请改用 `port`。 |
 | `REWRITE_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
 | `REWRITE_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
@@ -99,8 +99,8 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
-| `COMPARE_INPUT` | 某个参数不合要求：`--ported` 不是 `port` 写出的目录，`--old` 里没有 `index.html`、缺少页面要加载的脚本，或者它的 `manifest.json` 不是 JSON，`--view` 不是 `720x1280` 这样的尺寸，`--raster` 不是 `gpu` 或 `cpu`，`--steps` 指定的文件没有默认导出函数，或者输出目录已经存在。 | 按 `message` 改正对应的参数。`--old` 还没有构建过时，先构建原版，或不写这个参数。 |
-| `COMPARE_BROWSER` | 没有找到 Playwright，或者没有一个 Chromium 浏览器能启动。工具依次尝试 Playwright 自带的浏览器、Chrome 和 Edge。 | 运行 `npm install --save-dev playwright-core`，或用 `--playwright <模块>` 指定。要用其他浏览器，用 `--executable <浏览器>` 指定。 |
+| `COMPARE_INPUT` | 某个参数不合要求：`--ported` 不是 `port` 写出的目录，`--old` 里没有 `index.html`、缺少页面要加载的脚本，或者它的 `manifest.json` 不是 JSON，`--view` 不是 `720x1280` 这样的尺寸，`--storage` 指定的文件不是 JSON，`--raster` 不是 `gpu` 或 `cpu`，`--steps` 指定的文件没有默认导出函数，或者输出目录已经存在。 | 按 `message` 改正对应的参数。`--old` 还没有构建过时，先构建原版，或不写这个参数。 |
+| `COMPARE_BROWSER` | 没有找到 Playwright，或者没有一个 Chromium 浏览器能启动。工具依次尝试 Playwright 自带的浏览器、Chrome 和 Edge。`study` 把这一条写进 `stops`，已经读到的内容照样写出来。 | 运行 `npm install --save-dev playwright-core`，或用 `--playwright <模块>` 指定。要用其他浏览器，用 `--executable <浏览器>` 指定。 |
 
 ## 任何命令
 

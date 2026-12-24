@@ -14,6 +14,8 @@ export function describeStage(keys) {
     const own = Object.getPrototypeOf(object);
     return Object.hasOwn(own, '__class__') ? own.__class__ : own.constructor.name;
   };
+  /** The files of the skins that a theme holds as scripts. */
+  const skinFiles = new Map(Object.entries(window.generateEUI?.paths ?? {}).map(([file, skin]) => [skin, file]));
   const textures = (window.__studyTextures ??= new Map());
   if (RES?.getRes)
     for (const key of keys) {
@@ -122,6 +124,9 @@ export function describeStage(keys) {
       told.skin = classOf(object.skin);
       if (!told.skin || told.skin === 'eui.Skin')
         told.skin = typeof object.skinName === 'string' ? object.skinName : undefined;
+      // Where a skin names no class, or a theme holds it as a script, its class is called otherwise here than in its file.
+      const name = skinFiles.get(object.skin.constructor) ?? object.skinName;
+      if (typeof name === 'string' && name !== told.skin) told.skinName = name;
       for (const id of object.skin.skinParts ?? [])
         if (object[id] && typeof object[id] === 'object') ids.set(object[id], id);
       if (object.currentState) told.state = object.currentState;

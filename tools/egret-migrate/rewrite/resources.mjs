@@ -83,18 +83,24 @@ export function readResources(owner) {
     const file = path.join(root, key);
     let list;
     try {
-      list = readJson(file);
+      list = readJson(file) ?? {};
     } catch (error) {
       problems.push(`resource/${key}: ${error.message}`);
       continue;
     }
-    const base = baseOf(file, root, list.resources ?? []);
+    // The old engine takes an entry without a url, and only fails when the game asks for it.
+    const isRead = one => typeof one?.name === 'string' && typeof (one.url ?? '') === 'string',
+      entries = (list.resources ?? []).filter(isRead);
+    for (const one of list.resources ?? [])
+      if (!isRead(one) || !one.url)
+        problems.push(`resource/${key}: an entry lacks its name or url: ${JSON.stringify(one)}`);
+    const base = baseOf(file, root, entries);
     lists.push({
       file: `resource/${key}`,
       base: path.relative(owner, base).split(path.sep).join('/'),
       groups: (list.groups ?? []).map(({ name, keys }) => ({ name, keys: String(keys).split(',').filter(Boolean) }))
     });
-    for (const { name, type, url, soundType, scale9grid } of list.resources ?? []) {
+    for (const { name, type, url, soundType, scale9grid } of entries) {
       const one = {
         name,
         type,
