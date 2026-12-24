@@ -3,7 +3,7 @@ import type { Content } from './content.ts';
 import { localName, type Game, type Wing } from './data.ts';
 import { evolutionProgress } from './growth.ts';
 import { illustration } from './illustration.ts';
-import { coverInterface, uiLayer, glow, ink, jade, night, paper } from './interface.ts';
+import { backdrop, coverInterface, figures, onStage, uiLayer, glow, ink, jade, night, paper } from './interface.ts';
 import type { Run } from './state.ts';
 
 /** Read-only leaf of both the field guide and the current hand. Opening it
@@ -13,8 +13,10 @@ export function recipeBook(g:Game,w:Wing,c:Content,r:Run,close:()=>void,artId?:s
   const direct=recipes.findIndex(v=>v.id===artId || v.main===artId);
   let selected=direct>=0?direct:Math.max(0,recipes.findIndex(v=>v.support===artId || v.passive===artId));
   const covered=coverInterface(g);
-  const page=g.sprite(p=>p.beginFill(night).drawRect(0,0,960,540).endFill(),g.ui);
-  page.touchEnabled=true;
+  const page=g.sprite(undefined,g.ui);
+  const left=backdrop(g,w,(p,s)=>p.beginFill(night).drawRect(s.x,s.y,307-s.x,s.height).endFill()
+    .beginFill(paper).drawRect(307,s.y,s.x+s.width-307,s.height).endFill(),page);
+  left.touchEnabled=page.touchEnabled=true;
   type Layer=typeof page;
   const text=(layer:Layer,s:string,x:number,y:number,size:number,color:number,bold=false,width=0)=>{
     const label=g.text(s,{layer,x,y,size:Math.max(21,size),color,bold,baseline:'middle'});
@@ -22,8 +24,15 @@ export function recipeBook(g:Game,w:Wing,c:Content,r:Run,close:()=>void,artId?:s
     label.touchEnabled=false;
     return label;
   };
-  const sheet=g.sprite(p=>p.beginFill(paper).drawRect(307,0,653,540).endFill(),page);
-  illustration(g,w,sheet,'report-paper',633,270,653,540);
+  // The sheet starts at the fold and grows until it covers what the window shows to the right of it.
+  const sheet=g.sprite(undefined,page);
+  illustration(g,w,sheet,'report-paper',326.5,270,653,540);
+  onStage(g,w,()=>{
+    if(sheet.isDisposed) return;
+    const s=g.screen;
+    sheet.x=307; sheet.y=s.y;
+    sheet.scaleX=sheet.scaleY=Math.max((s.x+s.width-307)/653,s.height/540);
+  });
   text(page,w.text('artsPreview'),34,41,19,glow,true);
   text(page,w.text('evoBook'),32,89,43,paper,true,265);
   const pageSize=4, pageCount=Math.ceil(recipes.length/pageSize);
@@ -64,7 +73,10 @@ export function recipeBook(g:Game,w:Wing,c:Content,r:Run,close:()=>void,artId?:s
     });
     const tokens=w.language==='en'?(body.match(/\S+\s*/g)??[]):(body.match(/[^，。！？]+[，。！？]?/g)??[]);
     let line='',lineCount=0;
-    function flush() {text(detail,line.trim(),506,120+lineCount++*23,18,0x364a4b,false,405);line='';}
+    function flush() {
+      figures(g,detail,line.trim(),506,120+lineCount++*23,{size:21,grow:1.1,color:0x364a4b,accent:jade,width:405});
+      line='';
+    }
     for(const token of tokens){
       if(line && line.length+token.length>(w.language==='en'?43:21)) flush();
       line+=token;

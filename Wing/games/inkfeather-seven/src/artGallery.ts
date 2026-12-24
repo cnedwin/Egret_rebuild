@@ -4,7 +4,7 @@ import { galleryPage } from './galleryPage.ts';
 import { session } from './session.ts';
 import { newRun } from './state.ts';
 import { recipeBook } from './recipeBook.ts';
-import { displayFont, action, block, glow, ink, jade, night, paper, words } from './interface.ts';
+import { displayFont, action, backdrop, figures, glow, ink, jade, night, paper, words } from './interface.ts';
 
 const pageSize=8;
 export function prepareGallery(g:Game,w:Wing) {
@@ -27,7 +27,7 @@ export function artGallery(g: Game, w: Wing, back: () => void) {
     book=recipeBook(g,w,c,run,()=>{book=undefined;},group()[focus].id);
   }
   let grid: ReturnType<Game['sprite']>, detail: ReturnType<Game['sprite']>;
-  block(g,570,0,390,540,night);
+  backdrop(g,w,(p,s)=>p.beginFill(night).drawRect(570,s.y,s.x+s.width-570,s.height).endFill());
   words(g,w.text('artsPreview'),36,54,32,ink,{bold:true,serif:w.language});
   const tabs = [0,1].map(i=>g.button(w.text(i ? 'cardPassive' : 'cardWeapon'),
     {x:322+i*135,y:89,width:123,height:76,size:21,color:0x254449,textColor:paper},()=>switchTab(i)));
@@ -74,7 +74,8 @@ export function artGallery(g: Game, w: Wing, back: () => void) {
       txt(description.slice(space+1),351,19,0xc5d5d2);
     } else txt(description,340,19,0xc5d5d2);
     const weapon=c.weapons[row.id];
-    if(weapon) txt(w.text('cutSpecs',{d:weapon.damage,s:weapon.cooldown}),387,19,glow);
+    if(weapon) figures(g,detail,w.text('cutSpecs',{d:weapon.damage,s:weapon.cooldown}),765,387,
+      {size:21,color:0xc5d5d2,accent:glow,grow:1.35,align:'center',width:350});
     if(weapon?.minLevel>1) txt(w.text('sevenGate',{level:weapon.minLevel}),417,18,0xaabdbd);
     const unlock=weapon?.unlock && c.unlocks.find(u=>u.id===weapon.unlock);
     if(unlock) txt(w.text(session.profile.ownedUnlocks.includes(unlock.id)?'owned':'chainGate',

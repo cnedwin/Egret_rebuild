@@ -12,17 +12,20 @@ const deep = 0x0b141b, paper = 0xf2f7f7, pale = 0xbacac9, cyan = 0x65dcd1;
 type Game = Play3DGame;
 type Wing = WingContext<Game>;
 type Sprite = ReturnType<Game['sprite']>;
+/** A stroke of diluted ink behind the readings. The words carry an outline of their own, so the wash can be thin and
+ * leave the island in sight. */
 function background(g: Game, width: number, height: number) {
   // A loaded brush leaves a dense reading surface and separates into dry hairs at the right.
   return g.sprite(p => {
+    p.smoothing = .5;
     const edge = width-6;
-    p.beginFill(deep,.91).moveTo(1,2).lineTo(width*.68,0).lineTo(edge,2)
+    p.beginFill(deep,.68).moveTo(1,2).lineTo(width*.68,0).lineTo(edge,2)
       .lineTo(width-2,height*.27).lineTo(edge-3,height*.47).lineTo(width,height*.63)
       .lineTo(edge-2,height-2).lineTo(width*.39,height).lineTo(0,height-1).endFill();
     const stride = mobilePresentation() ? 3 : 1;
     for(let i=0;i<8;i+=stride) {
       const y=height*(i+.7)/9;
-      p.beginFill(deep,.56-i*.035).moveTo(edge-3,y-1.8).lineTo(width+3+(i*7%11),y-.9)
+      p.beginFill(deep,.46-i*.03).moveTo(edge-3,y-1.8).lineTo(width+3+(i*7%11),y-.9)
         .lineTo(edge-4,y+2.1).endFill();
     }
     p.beginFill(cyan,.85).moveTo(0,4).lineTo(2,2).lineTo(2,height*.72).lineTo(0,height-3).endFill();
@@ -30,7 +33,7 @@ function background(g: Game, width: number, height: number) {
 }
 function label(g: Game, w: Wing, layer: Sprite, words: string, x: number, y: number, size: number, color: number, bold = false, align: 'left' | 'center' | 'right' = 'left') {
   return g.text(words, { layer, x, y, size: Math.max(21,size), color, bold, align, baseline: 'middle', retainLastText: true,
-    fontFamily: bold ? displayFont(w.language) : undefined });
+    fontFamily: bold ? displayFont(w.language) : undefined, stroke: 3, strokeColor: deep });
 }
 function clockText(w: Wing, seconds: number) {
   return w.text('timeValue', { m: Math.floor(seconds / 60), s: String(Math.floor(seconds % 60)).padStart(2, '0') });
@@ -137,6 +140,7 @@ function threatDisplay(g:Game,w:Wing,c:Content,r:Run) {
   const halfMark = g.sprite(p=>p.beginFill(0x4b555a).drawRect(-1,-2,2,9).endFill(),bossTrack);
   const tactic = label(g,w,bossPanel,'',12,53,18,pale);
   const bearing = g.sprite(p => {
+    p.smoothing = .5;
     p.beginFill(0x152026,.88).drawCircle(0,0,13).endFill();
     p.beginFill(paper).moveTo(0,-10).lineTo(6,5).lineTo(0,2).lineTo(-6,5).lineTo(0,-10).endFill();
   },g.ui);
@@ -229,6 +233,7 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   const chargePanel = background(g, 196, 38);
   const chargeLabel = label(g,w,chargePanel, '', 11, 19, 18, paper, true);
   const pips = g.sprite(undefined, chargePanel);
+  pips.graphics.smoothing = .5;
   const growth = background(g,305,70);
   const level = label(g,w,growth,'',10,16,19,paper,true);
   level.size = 20;
@@ -239,6 +244,7 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
     slot.x = node.hudX;
     slot.y = node.hudY;
     slot.touchEnabled = false;
+    slot.graphics.smoothing = .5;
     return { slot, icon: '', picture: undefined as Sprite | undefined };
   });
   void attachArt(g,w,growth,artUrl(w,'hud-feather'),188,49,20).catch(() => {});
@@ -247,9 +253,10 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   const objective = background(g, w.language === 'en' ? 340 : 250, 37);
   const task = label(g,w,objective, w.text('quillIntro',{xp:c.rules.xpBase}), 13, 18, 18, paper);
   task.scaleX = Math.min(1,(w.language === 'en' ? 317 : 225)/task.width);
-  const hintBacking = g.rect(480,514, w.language === 'en' ? 835 : 560,48,deep,g.ui);
-  hintBacking.alpha = .86;
+  const hintWidth = w.language === 'en' ? 835 : 560;
+  const hintBacking = background(g,hintWidth,48);
   hintBacking.touchEnabled = false;
+  let previousSafe = [NaN,NaN,NaN,NaN];
   const phone = matchMedia(phoneMedia);
   const touchLayout = () => navigator.maxTouchPoints > 0 || phone.matches;
   let touch = touchLayout();
@@ -268,6 +275,7 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
     caption.y = 19;
     if ('size' in caption) (caption as ReturnType<Game['text']>).size = 21;
     const disc = g.sprite(p => {
+      p.smoothing = .5;
       p.beginFill(id === 'wingDash' ? 0x007174 : deep,.96).drawCircle(0,0,radius - 2).endFill();
       p.lineStyle(id === 'wingDash' ? 4 : 1.5,id === 'wingDash' ? cyan : pale,.94).drawCircle(0,0,radius - 4);
     }, button);
@@ -283,7 +291,7 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
     w.asset('hud-glide') ?? new URL('../assets/hud-glide.png',import.meta.url).href,'space');
   const movementControls = [stick,dashDisc,glideDisc];
   function showMovementControls() {
-    if (!pauseDressed) dressPauseButton();
+    if (!pauseButton) dressPauseButton();
     if (hintOpen && (r.offers.length || r.outcome !== 'playing') && hintPhase !== 'covered') {
       hintPhase = 'covered';
       hint.set([]);
@@ -310,28 +318,30 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
   window.addEventListener('pointerdown', e => changeMode(touchLayout() || e.pointerType === 'touch' || e.pointerType === 'pen'), inputOptions);
   window.addEventListener('keydown', () => changeMode(touchLayout()), inputOptions);
   phone.addEventListener('change', () => changeMode(touchLayout()), inputOptions);
-  let pauseDressed = false;
+  let pauseButton: ReturnType<Game['button']> | undefined;
   applyInputMode();
   function dressPauseButton() {
     // Keep the native pause action, focus and semantics, using the game's ink glyph on its face.
     for (let i = 0; i < g.ui.numChildren; i++) {
       const button = g.ui.getChildAt(i) as ReturnType<Game['button']>;
       if (button.label?.text !== 'II') continue;
-      button.x = g.safe.x + g.safe.width - 49;
-      button.y = g.safe.y + 49;
-      button.graphics.clear().beginFill(deep,.92).drawRoundRect(-38,-38,76,76,8).endFill();
+      // One dab of the brush, as light as the panels. A finger still has 76 units to find.
+      button.graphics.smoothing = .5;
+      button.graphics.clear().beginFill(deep,.68).moveTo(-25,-22).lineTo(5,-26).lineTo(24,-23).lineTo(27,-4)
+        .lineTo(23,21).lineTo(2,25).lineTo(-23,22).lineTo(-27,2).endFill()
+        .beginFill(cyan,.85).moveTo(-24,24).lineTo(9,27).lineTo(24,24).lineTo(4,29).endFill();
       button.hitArea = {x:-38,y:-38,width:76,height:76};
       const signal = w.scenes.scope.signal;
       void attachArt(g,w,button,artUrl(w,'hud-pause'),0,0,26).then(() => {
         if (!signal.aborted && !button.isDisposed) button.label.visible = false;
       }).catch(() => {});
-      pauseDressed = true;
+      pauseButton = button;
+      previousSafe[0] = NaN;
       break;
     }
   }
-  let previousSafe = [NaN,NaN,NaN,NaN];
   function layout() {
-    if (!pauseDressed) dressPauseButton();
+    if (!pauseButton) dressPauseButton();
     const s = g.safe, left = s.x + 14, top = s.y + 13, middle = s.x + s.width / 2;
     if (s.x === previousSafe[0] && s.y === previousSafe[1] && s.width === previousSafe[2] && s.height === previousSafe[3]) return;
     previousSafe = [s.x,s.y,s.width,s.height];
@@ -358,8 +368,12 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
     dashDisc.y = s.y + s.height - 104;
     glideDisc.x = s.x + s.width - 204;
     glideDisc.y = s.y + s.height - 105;
-    hintBacking.x = middle;
-    hintBacking.y = s.y + s.height - 26;
+    hintBacking.x = middle - hintWidth / 2;
+    hintBacking.y = s.y + s.height - 50;
+    if (pauseButton) {
+      pauseButton.x = s.x + s.width - 49;
+      pauseButton.y = s.y + 43;
+    }
   }
   w.scenes.scope.use({ dispose() { if (hintOpen)
       hint.dispose(); } });
