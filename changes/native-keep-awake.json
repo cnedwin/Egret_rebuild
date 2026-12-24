@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A Wing game keeps the screen awake in its app packages and mini-games",
+    "body": "`game.keepAwake(true)` now keeps the screen from going dark in the Android, iOS and HarmonyOS packages of a Wing game, and in WeChat and Douyin mini-games, as it does in a page. It is let go while the game is in the background, comes back with the game, and needs no permission. `navigator.wakeLock.request('screen')` and `createBrowserWakeLock()` work there too.\n\nA PC package and a player of an earlier RSDK do not have it. There `game.wakeLock` is `'unavailable'`, and the game goes on as before.\n\nThe HarmonyOS part was built and checked on a computer, and the mini-games with simulated platforms. Neither has been checked on a phone yet.\n\nExport the game again with Wing and the RSDK kit of this release to get it."
+  },
+  "zh": {
+    "title": "Wing 游戏的安装包和小游戏可以保持屏幕常亮",
+    "body": "Wing 游戏打成 Android、iOS 和鸿蒙安装包，或者导出为微信、抖音小游戏后，`game.keepAwake(true)` 现在与网页里一样，让屏幕不自动熄灭。游戏切到后台时放开，回来后自动恢复，不需要申请权限。`navigator.wakeLock.request('screen')` 和 `createBrowserWakeLock()` 在这些地方也能用。\n\nPC 版和早期 RSDK 的播放器没有这项功能，`game.wakeLock` 是 `'unavailable'`，游戏照常运行。\n\n鸿蒙部分已经编译并在电脑上检查过，小游戏用模拟的平台接口检查过，两者都还没有在手机上核对。\n\n用这一版的 Wing 和 RSDK 套件重新导出游戏即可使用。"
+  }
+}

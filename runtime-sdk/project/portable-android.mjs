@@ -9,7 +9,8 @@ import {readAndroidViewport,waitAndroidViewport} from './portable-viewport.mjs';
 
 const nativeServices = [
   'saveRead', 'saveWrite', 'saveRemove',
-  'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText'
+  'readText', 'readBytes', 'openChunks', 'openRangeChunks', 'nextChunk', 'takeTextResult', 'cancelReadText',
+  'languages'
 ];
 const audioServices = ['audioPlay', 'audioGain', 'audioStop', 'audioAlive', 'audioMaster'];
 const voiceServices = ['audioVoiceVersion', 'audioVoice', 'audioVoiceBegin', 'audioVoiceGain', 'audioVoiceRate', 'audioVoicePan',

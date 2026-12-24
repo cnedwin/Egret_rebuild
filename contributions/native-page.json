@@ -45,6 +45,10 @@
       "path": "Wing/tests/native-page.test.mjs",
       "originRole": "First-party Regression controls for native mobile publishing, Wing sessions, asset preparation and host boundaries. Independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/languages.rs",
+      "originRole": "First-party reader of the languages that the player chose in macOS, Windows or a POSIX system, for the desktop host. Independently authored with AI assistance under Apache-2.0."
     }
   ],
   "documents": []

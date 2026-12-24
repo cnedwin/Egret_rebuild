@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Mini games keep the time of their phone, and take typed words in Douyin",
+    "body": "A mini game that Wing exports asks its platform for the time where it has no clock of its own, as on a phone. WeChat and Douyin count microseconds there, and the export handed them to the engine as milliseconds. The engine gives a frame thirty seconds of the GPU before it takes the device for lost. That time was over after some thirty looks, so that one slow frame, as while a phone still compiles its shaders, could end the game. An exported game now counts milliseconds.\n\nA text box of the [skin UI](docs/skin-ui.md) opens the keyboard of WeChat in a WeChat mini game. In Douyin, which has the same calls under the name `tt`, it looked for the field of a page: the first tap on a box failed, nothing could be typed, and the game took no more taps. It now opens Douyin's keyboard. So does `createWechatTextInput()` without a keyboard given, and `chooseParagraphProvider` knows a Douyin mini game too, for which it does not load CanvasKit.\n\nExport a mini game again to have both. This was tested in a stand-in of the two platforms that a browser runs, and not on a phone."
+  },
+  "zh": {
+    "title": "小游戏的计时与手机一致，抖音里也能打字了",
+    "body": "Wing 导出的小游戏在手机上没有自带的时钟，要向平台问时间。微信和抖音给的是微秒，导出的游戏却当成毫秒交给引擎。引擎最多等显卡三十秒，超过就当作设备丢失；按错误的单位，大约看三十次就到时间了，所以只要有一帧慢一些，例如手机还在编译着色器，游戏就可能停掉。现在导出的游戏按毫秒计时。\n\n[皮肤界面](docs/skin-ui.md)的输入框在微信小游戏里会弹出微信的键盘。抖音有同样的接口，名字是 `tt`，但输入框在那里去找网页的文本框：第一次点就出错，打不了字，之后游戏也不再响应点击。现在会弹出抖音的键盘。`createWechatTextInput()` 不给键盘时也一样；`chooseParagraphProvider` 也认得抖音小游戏，不会去加载 CanvasKit。\n\n重新导出小游戏就能得到这两处修复。这些是在浏览器里的两个平台替身上测的，没有在手机上测。"
+  }
+}

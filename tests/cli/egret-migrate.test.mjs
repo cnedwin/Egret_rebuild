@@ -57,6 +57,32 @@ test('explicit lobby arguments cannot silently select another project or an unre
   ]);
 });
 
+test('a command that is misspelled or lacks an option is told which, with the options of that command alone', async () => {
+  const told = async args => {
+    try {
+      await runCli(args);
+    } catch (error) {
+      assert.equal(error.code, 'MIGRATE_ARGUMENTS');
+      assert.doesNotMatch(error.message, /\n/);
+      return error.message;
+    }
+    assert.fail(`${args.join(' ')} was taken`);
+  };
+  assert.match(
+    await told(['studdy']),
+    /^There is no command "studdy"\. The commands are .*\bstudy, rewrite, review\b.*`egret-migrate <command> --help`/
+  );
+  assert.match(await told(['constructor']), /^There is no command "constructor"\./);
+  const rewrite = await told(['rewrite', '--source', 'old-game']);
+  assert.match(rewrite, /^`rewrite` also needs --study and --out\. Usage: egret-migrate rewrite --source </);
+  assert.doesNotMatch(rewrite, /egret-migrate study/);
+  assert.match(
+    await told(['review', '--study', 'study', '--out', 'review']),
+    /^`review` also needs --game\. Usage: egret-migrate review /
+  );
+  assert.match(await told(['--version', 'study']), /^--version stands alone/);
+});
+
 test('legacy grayscale PNG normalizes to equivalent RGBA8 while admitted PNG bytes remain untouched', () => {
   const rgba = PNG.sync.write({ width: 2, height: 1, data: Buffer.from([32, 32, 32, 255, 192, 192, 192, 255]) });
   const grayscale = PNG.sync.write(PNG.sync.read(rgba), { colorType: 0, inputColorType: 6 });

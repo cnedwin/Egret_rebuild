@@ -936,8 +936,17 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
 
   // The default follows the latest prepared release, which can then be pinned explicitly.
   assert.equal((await api('/api/projects/catch-the-moon/engine', { engine: 'default' })).status, 200);
+  // It is downloaded and packed for that first, which a busy computer needs as long for as it did for 7.9.0.
   const followed = panel.getByTestId('engine-option-7.9.1');
-  await followed.getByText('默认', { exact: true }).waitFor();
+  await followed
+    .getByText('默认', { exact: true })
+    .waitFor({ timeout: 90_000 })
+    .catch(async error => {
+      const { project, jobs, releases } = (await api('/api/engines?project=catch-the-moon')).body;
+      throw new Error('The game does not follow 7.9.1: ' + JSON.stringify({ project, jobs, releases }), {
+        cause: error
+      });
+    });
   assert.equal(await followed.getAttribute('aria-selected'), 'true');
   const [pinned] = await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/engine') && response.request().method() === 'POST', {

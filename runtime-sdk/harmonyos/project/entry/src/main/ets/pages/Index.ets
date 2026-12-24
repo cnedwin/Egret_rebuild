@@ -4,9 +4,10 @@ import type { TickResult } from '../../cpp/types/libegret_runtime/index';
 import { NetworkProvider } from './NetworkProvider';
 import { fillsWindow, measureSurface, SurfaceViewport } from './SurfaceViewport';
 import { AudioPlayers } from './AudioPlayers';
-import { PhoneSenses, SenseReply } from './PhoneSenses';
+import { PhoneAwake, PhoneSense, PhoneSenses, SenseReply } from './PhoneSenses';
 import { sensesOf } from './SenseList';
 import displaySync from '@ohos.graphics.displaySync';
+import i18n from '@ohos.i18n';
 import window from '@ohos.window';
 import type common from '@ohos.app.ability.common';
 
@@ -136,8 +137,11 @@ struct Index {
         if (!this.hostOpen) return;
         try { egret.senseResult(id, ok, text); } catch (error) { this.fail(String(error)); }
       };
-      this.senses = new PhoneSenses(sensesOf(context as common.UIAbilityContext, answer), answer);
-      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow, this.senses.names);
+      const ability = context as common.UIAbilityContext;
+      const senses: PhoneSense[] = [new PhoneAwake(ability, answer), ...sensesOf(ability, answer)];
+      this.senses = new PhoneSenses(senses, answer);
+      egret.open(script, context.filesDir, context.resourceManager, this.fillsWindow, this.senses.names,
+        i18n.System.getPreferredLanguageList().join(','));
       this.hostOpen = true;
       this.network = new NetworkProvider((id, ok, text) => {
         if (!this.hostOpen) return;

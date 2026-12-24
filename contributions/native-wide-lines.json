@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/native-wide-lines.json",
+      "originRole": "First-party bilingual change notes for the texts of native players. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

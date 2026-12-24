@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Common game drag/drop. Consume the existing routed PointerInput; never create a second router or page listener.
-import { DisplayObject, EgretError, Stage } from '@egret/runtime';
-import type { DisplayObjectContainer, Scope } from '@egret/runtime';
+import { DisplayObject, EgretError, Scope, Stage } from '@egret/runtime';
+import type { DisplayObjectContainer } from '@egret/runtime';
 import type { Engine } from '../core/Engine.js';
+import { leave } from '../internal/scopeHold.js';
 import { boundsOf } from '../internal/stageQueries.js';
 import type { PointerContact, PointerInput, PointerSession } from './pointerInputTypes.js';
 
@@ -102,6 +103,7 @@ const inside = (node: DisplayObject, outer: DisplayObject): boolean => {
 
 const invalid = (what: string): EgretError => new EgretError('GESTURE_OPTIONS_INVALID', { cause: what });
 const MAX_BINDINGS = 4096;
+const SWEEP_FROM = 64;
 
 /** One exact source/contact owns a drag until release, cancellation or source retirement. */
 export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner<T> {
@@ -149,7 +151,25 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
     carry: Carry | undefined;
   }
   let active: Active | undefined,
-    closed = false;
+    closed = false,
+    sourceLimit = SWEEP_FROM,
+    targetLimit = SWEEP_FROM;
+  // An object does not tell that it ended, and a game may deal and end cards for hours: the ended ones are let go of
+  // as the lists grow, and never count towards the most that may be registered.
+  const sweepSources = (): void => {
+    if (sources.size < sourceLimit) return;
+    for (const registration of sources)
+      if (registration.source.node.isDisposed && active?.registration !== registration) {
+        sources.delete(registration);
+        for (const remove of registration.removals) remove();
+      }
+    sourceLimit = Math.min(MAX_BINDINGS, Math.max(SWEEP_FROM, sources.size * 2));
+  };
+  const sweepTargets = (): void => {
+    if (targets.size < targetLimit) return;
+    for (const target of targets) if (target.node.isDisposed) targets.delete(target);
+    targetLimit = Math.min(MAX_BINDINGS, Math.max(SWEEP_FROM, targets.size * 2));
+  };
   const allowed = (registration: Registration): boolean =>
     sources.has(registration) &&
     !registration.source.node.isDisposed &&
@@ -321,6 +341,7 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
   const dnd: GameDragOwner<T> = {
     source(source) {
       if (closed) throw new EgretError('GESTURE_CLOSED');
+      sweepSources();
       if (
         source === null ||
         typeof source !== 'object' ||
@@ -349,6 +370,7 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
     },
     target(given) {
       if (closed) throw new EgretError('GESTURE_CLOSED');
+      sweepTargets();
       if (
         given === null ||
         typeof given !== 'object' ||
@@ -378,6 +400,7 @@ export function createDragAndDrop<T>(options: DragAndDropOptions): GameDragOwner
     dispose() {
       if (closed) return;
       closed = true;
+      if (scope instanceof Scope) leave(scope, dnd);
       let failure: unknown,
         failed = false;
       try {

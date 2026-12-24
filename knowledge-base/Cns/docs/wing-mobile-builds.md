@@ -142,7 +142,7 @@ Android 包打不开或中途停止时，屏幕上会用中英文说明。此后
 
 **出错。** 定时器、`requestAnimationFrame` 的回调和监听函数里没有接住的错误，只会中断抛错的那一次调用，与网页一样，游戏继续运行。播放器的日志会记下这个错误。定时器和 `requestAnimationFrame` 回调里的错误还会让 `window` 收到 `error` 事件，调用 `preventDefault()` 后就不写进日志。游戏的 `update` 里或第一帧之前的错误会让游戏停下，iOS 应用会把错误显示在屏幕上。没有 `unhandledrejection` 事件，所以请自己接住 `Promise` 的失败。
 
-**画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。`devicePixelRatio` 是舞台上一个单位对应的像素数，`game.canvas` 的 `width` 和 `height` 也按像素给出，都与网页上一样；画布按这个倍数加大再画，就和屏幕一样清晰。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素，常见的画法用不到 20 毫秒；换成 iOS 那样不带编译器的脚本引擎，纯色和竖直的渐变约需 1 毫秒，其他渐变约需 200 毫秒，把一张图片放大到这么大约需 300 毫秒。请在载入场景时画一次，之后重复使用。
+**画布。** 游戏自己画的画布与网页上画出来的一致，路径、描边、渐变、图案、阴影、裁剪、混合方式、`blur()`、图片和文字都支持，可以交给 `browser.textureFromCanvas`。用它做出的贴图不再显示时，要调用 `release()`：一个游戏同时最多装 48 MiB 图片，装满以后新的图片就读不进来。画布单边最多 4,096 像素，总共最多 400 万像素。混合方式 `hue`、`saturation`、`color` 和 `luminosity`，`oklch()` 之类的颜色写法，以及 `toBlob` 会抛出 `NotSupportedError`。`devicePixelRatio` 是舞台上一个单位对应的像素数，`game.canvas` 的 `width` 和 `height` 也按像素给出，都与网页上一样；画布按这个倍数加大再画，就和屏幕一样清晰。像素由脚本逐个计算，没有显卡加速。在 Apple M4 Pro 上填满 1,280 × 720 像素，常见的画法用不到 20 毫秒；换成 iOS 那样不带编译器的脚本引擎，纯色和竖直的渐变约需 1 毫秒，其他渐变约需 200 毫秒，把一张图片放大到这么大约需 300 毫秒。请在载入场景时画一次，之后重复使用。
 
 **服务器。** `fetch` 可以读取包内文件和 `data:` 地址。游戏要用 `fetch` 或 `WebSocket` 访问自己的服务器，请把地址写进 Wing「发布」面板的“服务器地址”，也就是工程 `release.json` 的 `servers`，写一次，四个平台的安装包都能用：
 
@@ -182,13 +182,15 @@ Android 用系统自带的播放器播放 MP3、Ogg 和 AAC，有两处和网页
 
 打包时会在游戏代码里查找这些名字，只为用到的功能申请权限，没用到的游戏不会多出任何权限。游戏第一次读取位置时，系统会询问玩家；玩家不同意，游戏收到错误码 1。iOS 和鸿蒙会同时显示一句用途说明，请在 `wing.project.json` 里用 `"locationPurpose"` 写明，限一行，最多 200 个字符。不写时用一句通用的中英文说明。上架时请在商店的隐私问卷里如实填写位置的用途。游戏把位置发到服务器时，iOS 还要在 `native/ios/PrivacyInfo.xcprivacy` 里声明。微信和抖音小游戏也能读取方向和位置，做法见 `Wing/README.zh-CN.md` 的“调试微信小游戏”一节。
 
+**屏幕常亮。** 玩家只看不点的时候，`game.keepAwake(true)` 让屏幕不自动熄灭。它在 Android、iOS、鸿蒙安装包和微信、抖音小游戏里都与网页一样有效，不需要申请权限。生效时 `game.wakeLock` 是 `'held'`；切到后台时是 `'hidden'`，回到游戏后自动恢复常亮。`navigator.wakeLock.request('screen')` 和 `createBrowserWakeLock()` 同样能用。PC 版和早于 RSDK 1.3.0 的播放器没有这项功能，`game.wakeLock` 是 `'unavailable'`，游戏照常运行。鸿蒙部分只在电脑上编译并检查过，小游戏用模拟的平台接口检查过。
+
 **iOS 和鸿蒙的刘海、挖孔和底部横条。** 舞台会延伸到它们下面，`game.safe` 是没被遮住的部分。游戏如果从网页的 `viewport` meta 标签里去掉 `viewport-fit=cover`，舞台就避开它们，与浏览器里一样，周围填游戏的 `background` 颜色。iPhone 上保持工程设定的方向。iPad 的窗口可以是任何形状，鸿蒙设备展开或分屏时也一样：写了 `orientation: 'landscape'` 或 `'portrait'` 的游戏，在另一种形状的窗口里完整显示，四周留边。
 
 **帧率和清晰度。** `frameRate`、`renderMode: 'on-demand'`、`onFrameTiming`、`beforeRender`、`afterFrame` 和 `renderRetry` 的作用与网页相同。屏幕刷新得更快时，两帧之间保持上一帧画面。画面总是按播放器自己的像素绘制，`pixelRatio` 只决定文字的精细程度、`game.canvas` 的像素数和 `devicePixelRatio`，`'screen'` 也可以用。
 
-**没有作用的选项。** `play` 的 `orientation`、`wholeWindow`、`backend`、`webgl2PageBatching`、`webgl2Sampling`、`inputMaxNodes`、`staticLayers`、`textWorkBudgetMs`、`textWorkBudgetWhen`、`measureSharedFrames` 和 `semantics` 在这里写了不报错，也没有作用；`browser.staticLayers` 和 `browser.scheduleTextWork` 不存在，使用前请先判断。屏幕横竖由工程的画面比例决定。`game.keepAwake()` 给出 `'off'`，屏幕按设备的设置熄灭。`browser.drawFrame`、`browser.createParagraphLabel` 和 `browser.textureFromStaticGraphics` 会抛出 `NotSupportedError`。迁移工具改写的游戏仍然可以用 `photograph` 拍照：那一刻舞台上的内容会画进一张画布，交给 `browser.textureFromCanvas` 使用；每帧最多用掉一半时间来画，游戏照常进行，在手机上可能要等一秒以上。这张画布的 `toDataURL` 会抛出错误，因为播放器没有地方保存图片。播放器不能载入 KTX2 图片，请在包里放 PNG 或 JPEG。
+**没有作用的选项。** `play` 的 `orientation`、`wholeWindow`、`backend`、`webgl2PageBatching`、`webgl2Sampling`、`inputMaxNodes`、`staticLayers`、`textWorkBudgetMs`、`textWorkBudgetWhen`、`measureSharedFrames` 和 `semantics` 在这里写了不报错，也没有作用；`browser.staticLayers` 和 `browser.scheduleTextWork` 不存在，使用前请先判断。屏幕横竖由工程的画面比例决定。`browser.drawFrame`、`browser.createParagraphLabel` 和 `browser.textureFromStaticGraphics` 会抛出 `NotSupportedError`。迁移工具改写的游戏仍然可以用 `photograph` 拍照：那一刻舞台上的内容会画进一张画布，交给 `browser.textureFromCanvas` 使用；每帧最多用掉一半时间来画，游戏照常进行，在手机上可能要等一秒以上。这张画布的 `toDataURL` 会抛出错误，因为播放器没有地方保存图片。播放器不能载入 KTX2 图片，请在包里放 PNG 或 JPEG。
 
-**放不下的帧。** 一帧最多容纳 4,096 次绘制、合计约 350 KB 的顶点和绘制数据、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。游戏加载的图片可以超过这个量：播放器里留着这一帧的图片和最近画过的图片，其余的等再画到时重新交给它。效果超出时，先保留遮罩，再保留滤镜。网页没有顶点上限，所以顶点超出的帧会先设法缩小，画面上看不出差别：舞台外和裁剪区外的内容不占空间；顶点很多的图形会压紧；多帧保持不变的图形里，占用最多的那些会画进图页，之后从图页绘制，图页最多 4 张，每张 4 MiB。面积超过一整张图页的图形保持原样。游戏每帧重画的图形不会画进图页，因此不变的内容请只画一次，要移动时移动它的节点。绘制次数、顶点或图片仍然超出的一帧不画，画面停在上一帧，`onWarning` 和播放器的日志说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
+**放不下的帧。** 一帧最多容纳 4,096 次绘制、合计约 350 KB 的顶点和绘制数据、64 张共 64 MiB 像素的图片，以及 8 个带滤镜、遮罩等效果的节点。游戏加载的图片可以超过这个量：播放器里留着这一帧的图片和最近画过的图片，其余的等再画到时重新交给它。同时存在的文字标签最多 2,048 个，再多的不显示，`createSkinUi` 的 `onError` 会收到错误。效果超出时，先保留遮罩，再保留滤镜。网页没有顶点上限，所以顶点超出的帧会先设法缩小，画面上看不出差别：舞台外和裁剪区外的内容不占空间；顶点很多的图形会压紧；多帧保持不变的图形里，占用最多的那些会画进图页，之后从图页绘制，图页最多 4 张，每张 4 MiB。面积超过一整张图页的图形保持原样。游戏每帧重画的图形不会画进图页，因此不变的内容请只画一次，要移动时移动它的节点。绘制次数、顶点或图片仍然超出的一帧不画，画面停在上一帧，`onWarning` 和播放器的日志说明超出的是哪项上限，`game.browser.getFrameUsage().refusedFrames` 计数，游戏继续运行。
 
 ## 原生 3D 场景的替代效果
 

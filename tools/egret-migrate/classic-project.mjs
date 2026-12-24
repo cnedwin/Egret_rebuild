@@ -53,6 +53,16 @@ export function isWithin(folder, file) {
   return way !== '..' && !way.startsWith('..' + path.sep) && !path.isAbsolute(way);
 }
 
+/** Where a path leads, also when its last folders do not exist yet. */
+function realPlace(file) {
+  if (fs.existsSync(file)) return fs.realpathSync(file);
+  const parent = path.dirname(file);
+  return parent === file ? file : path.join(realPlace(parent), path.basename(file));
+}
+
+/** Whether something that is to be made at `file` would lie in the project. Links are followed. */
+export const isInside = (project, file) => isWithin(fs.realpathSync(project), realPlace(file));
+
 /**
  * Every file under a folder, by name. Links are followed, since the art of a game may be kept elsewhere. One that leads
  * nowhere, or back to a folder it is in, is handed to `lost` with that reason instead. What version control keeps

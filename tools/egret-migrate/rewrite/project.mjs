@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deliveredFiles, filesUnder, isFile, isFolder, readClassicProject } from '../classic-project.mjs';
+import { deliveredFiles, filesUnder, isFile, isFolder, isInside, readClassicProject } from '../classic-project.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
 import { borderNote, takeAssets } from './assets.mjs';
@@ -395,6 +395,7 @@ async function begin(options, out) {
     { owner } = project;
   if (project.kind !== 'project')
     refuse('REWRITE_INPUT', 'A rewrite begins from the sources of a game. This folder holds a published build.');
+  if (isInside(owner, out)) refuse('REWRITE_OUTPUT', 'Write the output outside the project.');
   const { compiler } = findCompiler(options.typescript, owner);
   if (!compiler)
     refuse(
@@ -414,6 +415,15 @@ async function begin(options, out) {
       ? { 'content-width': 480, 'content-height': 800, 'scale-mode': 'noScale', ...settings }
       : undefined,
     html = project.page?.html ?? '';
+  // Two games have a few file names in common. What was edited since the study is still the same game.
+  const studied = [...new Set(ledger.units.map(unit => unit.file))],
+    known = new Set(sources.values()),
+    met = studied.filter(file => known.has(file)).length;
+  if (met * 2 < studied.length)
+    refuse(
+      'REWRITE_INPUT',
+      `--study is of another game: --source holds ${met} of the ${studied.length} files that it tells of. Run \`egret-migrate study --source ${options.source} --out <new-folder>\`, and pass that folder.`
+    );
   const words = ledger.units
     .flatMap(unit => unit.words)
     .concat(ledger.skins.flatMap(skin => skin.words ?? []))

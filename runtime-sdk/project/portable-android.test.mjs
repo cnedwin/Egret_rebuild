@@ -40,12 +40,24 @@ test('opted standalone Android forwards bounded keyboard samples without treatin
 test('a player offers the senses of the phone that it names, and an older player none',async()=>{
   const native={page(){},releasePage(){},hostStart(){return false;},hostCancel(){},hostTake(){}};
   for(const [names,expected] of [[undefined,[]],['',[]],['vibrate motion location',['host.vibrate','host.motion','host.location']],
-    ['location camera',['host.location']]]){
+    ['location camera',['host.location']],['keepAwake',['host.keepAwake']]]){
     let offered;
     const player=createAndroidPortableProject({width:8,height:8,openGame(host){offered=host.sharedGameCapabilities;
       return {width:8,height:8,pages:[],capture(){},close(){}};}},names===undefined?native:{...native,senses:()=>names});
     await player.start();
-    assert.deepEqual(offered.filter(name=>['host.vibrate','host.motion','host.location'].includes(name)),expected);
+    assert.deepEqual(offered.filter(name=>['host.vibrate','host.motion','host.location','host.keepAwake'].includes(name)),expected);
+    await player.close();
+  }
+});
+
+test('a player tells the languages of its system as a page does, and an older player none',async()=>{
+  for(const [tags,expected] of [[undefined,undefined],['zh-Hans-CN,en-US,zh-CN',['zh-CN','en-US']],['zh-Hant-TW',['zh-TW']],
+    ['sr-Latn-RS,fr',['sr-RS','fr']],['',[]]]){
+    let told;
+    const player=createAndroidPortableProject({width:8,height:8,openGame(host){told=host.languages;
+      return {width:8,height:8,pages:[],capture(){},close(){}};}},{page(){},releasePage(){},...(tags!==undefined&&{languages:()=>tags})});
+    await player.start();
+    assert.deepEqual(told,expected);
     await player.close();
   }
 });

@@ -446,3 +446,42 @@ test('drag owner cannot be ended by a second source contact and retires a remove
       ['a', false]
     ]);
   }));
+
+// Break caught: the gestures and the drag sources and targets of ended objects held until the scope closed, so that a
+// card game that ran for hours grew without end, and stopped once 4,096 cards had been registered.
+test('GE09 what an ended object was given is let go of, however many come and go', () =>
+  fixture(({ engine, scope, pad, input, finger }) => {
+    const layer = scope.use(new DisplayObjectContainer());
+    const dnd = createDragAndDrop({ engine, scope, input, layer }),
+      dropped = [];
+    const kept = scope.use(new Sprite());
+    kept.hitArea = { x: 0, y: 0, width: 40, height: 40 };
+    kept.touchEnabled = true;
+    pad.addChild(kept);
+    const seen = [];
+    createGestures({ engine, scope, input, target: kept, onTap: () => seen.push('tap') });
+    dnd.source({ node: kept, data: () => 'kept' });
+    const slot = scope.use(new Sprite());
+    slot.graphics.beginFill(0xffffff).drawRect(0, 0, 40, 40).endFill();
+    slot.x = 100;
+    pad.addChild(slot);
+    dnd.target({ node: slot, drop: data => dropped.push(data) });
+    const before = scope.size;
+    for (let i = 0; i < 9000; i++) {
+      const card = new Sprite();
+      createGestures({ engine, scope, input, target: card, onHold: () => undefined });
+      dnd.source({ node: card, data: () => i });
+      dnd.target({ node: card, drop: () => undefined });
+      card.dispose();
+    }
+    assert.ok(scope.size - before <= 64, scope.size - before + ' of 9,000 are still held');
+    // Those of the objects that live are untouched.
+    finger(1, 10, 10, 0).up(10, 10, 20);
+    assert.deepEqual(seen, ['tap']);
+    const carry = finger(2, 10, 10, 1000);
+    carry.move(60, 10, 1020);
+    assert.equal(dnd.dragging, 'kept');
+    carry.move(110, 10, 1040);
+    carry.up(110, 10, 1060);
+    assert.deepEqual(dropped, ['kept']);
+  }));

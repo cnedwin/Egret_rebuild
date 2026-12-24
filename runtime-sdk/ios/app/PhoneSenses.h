@@ -26,9 +26,10 @@ typedef void (^EgretSenseReply)(uint32_t request, BOOL ok, NSString *text);
 - (void)setSuspended:(BOOL)suspended;
 @end
 
-/// The vibration, the motion and the place of the phone, for a game whose package names them.
+/// The vibration, the motion and the place of the phone, for a game whose package names them, and for every game a
+/// screen that stays awake.
 @interface EgretPhoneSenses : NSObject
-/// What this phone has of `vibrate`, `motion` and `location`, with a space between. The script reads it.
+/// What this phone has of `vibrate`, `motion`, `location` and `keepAwake`, with a space between. The script reads it.
 @property(nonatomic,readonly) NSString *names;
 - (instancetype)initWithReply:(EgretSenseReply)reply;
 - (void)dispatchJobs:(NSArray *)jobs;

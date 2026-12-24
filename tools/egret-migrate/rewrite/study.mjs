@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isFile, readClassicProject, withoutQuery } from '../classic-project.mjs';
+import { isFile, isInside, readClassicProject, withoutQuery } from '../classic-project.mjs';
 import { createFileNames, openBrowser, openSide, playerOf, storageOf, tour, viewOf } from '../compare.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { findCompiler, portProject } from '../port.mjs';
@@ -650,6 +650,7 @@ async function studyInto(out, options) {
     project = readClassicProject(options.source, options),
     { owner } = project;
   if (!project.kind) refuse('STUDY_SOURCE', project.problems[0].message, { problems: project.problems });
+  if (isInside(owner, out)) refuse('STUDY_OUTPUT', 'Write the output outside the project.');
   const { compiler } = findCompiler(options.typescript, owner);
   if (!compiler && project.kind === 'project')
     refuse(

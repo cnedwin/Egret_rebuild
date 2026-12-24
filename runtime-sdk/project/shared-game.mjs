@@ -84,15 +84,17 @@ function requireWorldView(game) {
  * Browser presentation is supplied by its caller; native presentation uses
  * the existing PortableGame contract, including native page ownership.
  */
+/** The most labels that an atlas takes. A page has no such limit, and a label too many is not drawn at all. */
+const maxLabels = 2048;
 /**
- * Label atlas options for a host that draws game text at a density other than
- * two. Its labels take more pixels, so the byte budgets grow with the square
- * of the density and hold as many labels as the defaults hold at two.
+ * Label atlas options. A host that draws game text at a density other than two
+ * has labels of more pixels, so the byte budgets grow with the square of the
+ * density and hold as many labels as the defaults hold at two.
  */
 function labelOptions(density) {
-  if (typeof density !== 'number' || !Number.isFinite(density) || density < 1 || density > 4 || density === 2) return {};
+  if (typeof density !== 'number' || !Number.isFinite(density) || density < 1 || density > 4 || density === 2) return {maxLabels};
   const growth = Math.max(1, (density / 2) ** 2);
-  return {pixelRatio:density, maxLabelBytes:Math.round(16*1024*1024*growth), maxPageBytes:Math.round(24*1024*1024*growth)};
+  return {maxLabels, pixelRatio:density, maxLabelBytes:Math.round(16*1024*1024*growth), maxPageBytes:Math.round(24*1024*1024*growth)};
 }
 
 export async function openSharedGame(definition, host, {

@@ -589,26 +589,32 @@ const commands = {
   skill: { need: [], extra: ['out'] }
 };
 
+/** The line of the usage text that gives the options of one command. */
+const usageOf = command => usage.split('\n').find(one => one.startsWith(`egret-migrate ${command} `));
+
 export async function runCli([command, ...args]) {
   if (!command || command === '--help' || command === '-h') {
     console.log(usage);
     return;
   }
   if (command === '--version' || command === '-v') {
-    if (args.length > 0) refuse('MIGRATE_ARGUMENTS', usage);
+    if (args.length > 0) refuse('MIGRATE_ARGUMENTS', `${command} stands alone: it takes nothing after it.`);
     console.log(MIGRATE_CLI_VERSION);
     return;
   }
   const syntax = Object.hasOwn(commands, command) && commands[command];
-  if (!syntax) refuse('MIGRATE_ARGUMENTS', usage);
+  if (!syntax)
+    refuse(
+      'MIGRATE_ARGUMENTS',
+      `There is no command ${JSON.stringify(command)}. The commands are ${Object.keys(commands).join(', ')}. \`egret-migrate <command> --help\` gives the options of one.`
+    );
   if (args.includes('--help') || args.includes('-h')) {
-    const line = usage.split('\n').find(one => one.startsWith(`egret-migrate ${command} `)),
-      guide = ['study', 'rewrite', 'review'].includes(command)
-        ? './REWRITE.md'
-        : ['port', 'compare'].includes(command)
-          ? './PORT.md'
-          : './README.md';
-    console.log(`${line}\n\nThe guide explains it: ${fileURLToPath(new URL(guide, import.meta.url))}`);
+    const guide = ['study', 'rewrite', 'review'].includes(command)
+      ? './REWRITE.md'
+      : ['port', 'compare'].includes(command)
+        ? './PORT.md'
+        : './README.md';
+    console.log(`${usageOf(command)}\n\nThe guide explains it: ${fileURLToPath(new URL(guide, import.meta.url))}`);
     return;
   }
   const { values } = parseArgs({
@@ -621,7 +627,9 @@ export async function runCli([command, ...args]) {
       ...(syntax.booleans ?? []).map(name => [name, { type: 'boolean' }])
     ])
   });
-  if (syntax.need.some(key => !values[key])) refuse('MIGRATE_ARGUMENTS', usage);
+  const missing = syntax.need.filter(key => !values[key]).map(key => `--${key}`);
+  if (missing.length)
+    refuse('MIGRATE_ARGUMENTS', `\`${command}\` also needs ${missing.join(' and ')}. Usage: ${usageOf(command)}`);
   if (command === 'skill') {
     if (!values.out) {
       console.log(json({ status: 'ok', version: MIGRATE_CLI_VERSION, skillDir: skillSourceDir, files: skillFiles }));

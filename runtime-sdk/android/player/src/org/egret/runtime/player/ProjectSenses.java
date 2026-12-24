@@ -11,6 +11,8 @@ import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.Window;
+import android.view.WindowManager;
 import java.util.Arrays;
 import java.util.Set;
 import org.json.JSONArray;
@@ -19,20 +21,26 @@ import org.json.JSONObject;
 
 /**
  * The vibration, the motion and the place of the phone, for a game whose project names them and whose app declares their
- * permissions. Everything here is on the main thread.
+ * permissions, and for every game a screen that stays awake. Everything here is on the main thread.
  */
 final class ProjectSenses {
     private static final int MAX_PATTERN = 100;
     private static final AudioAttributes GAME = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
 
+    private static final int AWAKE = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+
+    private final Window window;
+    /** Whether the game wants its screen awake, and whether its window is kept so for that. */
+    private boolean wantsAwake, keepsAwake;
     private final Vibrator vibrator;
     private final ProjectMotion motion;
     private final ProjectLocation location;
-    /** What this game has of `vibrate`, `motion` and `location`, with a space between. The script reads it. */
+    /** What this game has of `vibrate`, `motion`, `location` and `keepAwake`, with a space between. The script reads it. */
     final String names;
 
     ProjectSenses(Activity activity, Set<String> named) {
+        window = activity.getWindow();
         vibrator = named.contains("vibrate") && declares(activity, Manifest.permission.VIBRATE)
             ? (Vibrator) activity.getSystemService(Context.VIBRATOR_SERVICE) : null;
         ProjectMotion moved = named.contains("motion")
@@ -46,8 +54,8 @@ final class ProjectSenses {
             location = new ProjectLocation(phone);
             phone.tell(location);
         }
-        names = ((vibrator == null ? "" : "vibrate ") + (motion == null ? "" : "motion ")
-            + (location == null ? "" : "location")).trim();
+        names = (vibrator == null ? "" : "vibrate ") + (motion == null ? "" : "motion ")
+            + (location == null ? "" : "location ") + "keepAwake";
     }
 
     /** An app that embeds the player writes its own manifest. */
@@ -65,9 +73,25 @@ final class ProjectSenses {
             if (motion != null) motion.stop();
         }
         if (location != null) location.setForeground(foreground);
+        hold(wantsAwake && foreground);
     }
 
     void close() { setForeground(false); }
+
+    /** An app that keeps its own window awake has it so before and after the game. */
+    private void hold(boolean on) {
+        if (on == keepsAwake || on && (window.getAttributes().flags & AWAKE) != 0) return;
+        keepsAwake = on;
+        if (on) window.addFlags(AWAKE);
+        else window.clearFlags(AWAKE);
+    }
+
+    Runnable keepAwake(String json, ProjectHostServices.Reply reply) {
+        wantsAwake = fields(json).optBoolean("on");
+        hold(wantsAwake);
+        reply.resolve("true");
+        return null;
+    }
 
     /** The times of a page: on, off, on and so on, in milliseconds. None stops the vibration. */
     @SuppressWarnings("deprecation") // The attributes that replace these are of Android 13.

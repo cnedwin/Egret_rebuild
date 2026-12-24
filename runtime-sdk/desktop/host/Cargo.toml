@@ -53,7 +53,7 @@ rustls-platform-verifier = "=0.7.1"
 # input method types that winit does not tell of.
 objc2 = "0.5.3"
 objc2-app-kit = { version = "0.2.2", default-features = false, features = ["std", "NSPasteboard", "NSResponder", "NSTextInputContext"] }
-objc2-foundation = { version = "0.2.2", default-features = false, features = ["std", "NSAttributedString", "NSRange", "NSString", "NSThread"] }
+objc2-foundation = { version = "0.2.2", default-features = false, features = ["std", "NSArray", "NSAttributedString", "NSLocale", "NSRange", "NSString", "NSThread"] }
 
 [target.'cfg(windows)'.dependencies]
 # Already built for wgpu's Vulkan and Direct3D 12 back ends with the first

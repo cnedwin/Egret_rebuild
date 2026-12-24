@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "A native game may have 2,048 texts at once",
+    "body": "A native player took 512 texts, those of hidden screens among them. One more was not shown, and came back only when the game changed its words. A page has no such limit. A native Wing game may now have 2,048."
+  },
+  "zh": {
+    "title": "原生游戏可以同时有 2,048 个文字标签",
+    "body": "原生播放器过去最多容纳 512 个文字标签，藏起来的界面里的也算在内。超出的不显示，等游戏改动它的文字才会出现，而网页没有这个限制。现在原生 Wing 游戏可以有 2,048 个。"
+  }
+}

@@ -492,6 +492,10 @@ fn bridge_cancel_read(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgume
     }
 }
 
+fn bridge_languages(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let value = js_string(scope, &crate::languages::preferred());
+    rv.set(value);
+}
 fn bridge_save_read(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     let units = utf16_length(scope, &args, 0);
     let key = string(scope, &args, 0);
@@ -786,6 +790,7 @@ impl Runtime {
                 "openRangeChunks" => bridge_open_range_chunks, "nextChunk" => bridge_next_chunk,
                 "takeTextResult" => bridge_take_text, "takeBytesResult" => bridge_take_bytes,
                 "cancelReadText" => bridge_cancel_read,
+                "languages" => bridge_languages,
                 "saveRead" => bridge_save_read, "saveWrite" => bridge_save_write, "saveRemove" => bridge_save_remove,
                 "audioPlay" => bridge_audio_play, "audioGain" => bridge_audio_gain, "audioStop" => bridge_audio_stop,
                 "audioAlive" => bridge_audio_alive, "audioMaster" => bridge_audio_master,

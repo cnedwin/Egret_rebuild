@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { buildSync } from 'esbuild';
 import { pictureSize } from './art-weight.mjs';
+import { createWakeLock } from './native-senses.mjs';
 import { createOpenDataRealm, openDataPackageProblem, savedScores } from './weapp-open-data.mjs';
 import { unzipSync, strFromU8 } from 'fflate';
 
@@ -282,6 +283,14 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       }
       return child;
     };
+    el.append = function(...items) {
+      for (const item of items) if (item && typeof item === 'object') el.appendChild(item);
+    };
+    if (el.tagName === 'A') {
+      el.click = function() {
+        throw Error('A mini-game opens no address and saves no file of a link. Save a picture with saveImageToPhotosAlbum of the platform.');
+      };
+    }
     el.removeChild = function(child) {
       const idx = el.childNodes.indexOf(child);
       if (idx >= 0) el.childNodes.splice(idx, 1);
@@ -432,6 +441,7 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
       if (lower === 'img') {
         const im = hostApi.createImage();
         im.style = new CSSStyleDeclaration();
+        im.remove = function() { im._parentNode?.removeChild(im); };
         return im;
       }
       const generic = decorateElement({}, lower, false);
@@ -474,10 +484,29 @@ export function generateEgret7WeappAdapterJs(platform = 'wechat') {
     language: sys.language || 'zh-CN',
     maxTouchPoints: 5
   };
+  if (typeof hostApi.setKeepScreenOn === 'function' && !globalThis.navigator.wakeLock && Object.isExtensible(globalThis.navigator)) {
+    globalThis.navigator.wakeLock = (${createWakeLock.toString()})({
+      document: doc,
+      turn: async on => new Promise((resolve, reject) => hostApi.setKeepScreenOn({
+        keepScreenOn: on,
+        success: resolve,
+        fail: error => reject(new Error(error?.errMsg))
+      })),
+      EventTarget,
+      tell(lock) {
+        lock.addEventListener('release', lock.onrelease);
+        lock.dispatchEvent(new globalThis.Event('release'));
+      }
+    });
+  }
+  // The counter of a phone counts microseconds, and that of the developer tools milliseconds, as a page's does. The
+  // engine measures how long it waits for the GPU with it: counted a thousand times too fast, a slow frame ended a game.
+  const counter = typeof hostApi.getPerformance === 'function' ? hostApi.getPerformance() : undefined;
+  const device = (typeof hostApi.getDeviceInfo === 'function' ? hostApi.getDeviceInfo() : null)
+    || (typeof hostApi.getSystemInfoSync === 'function' ? hostApi.getSystemInfoSync() : null) || {};
+  const perMillisecond = device.platform === 'devtools' ? 1 : 1000;
   globalThis.performance = globalThis.performance || {
-    now: (typeof hostApi.getPerformance === 'function' && hostApi.getPerformance()?.now)
-      ? () => hostApi.getPerformance().now()
-      : () => Date.now()
+    now: typeof counter?.now === 'function' ? () => counter.now() / perMillisecond : () => Date.now()
   };
   globalThis.requestAnimationFrame = globalThis.requestAnimationFrame
     || mainCanvas.requestAnimationFrame?.bind(mainCanvas)

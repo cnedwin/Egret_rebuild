@@ -51,8 +51,8 @@ napi_value Invoke(napi_env env, Callback callback) noexcept {
 }
 napi_value Open(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
-        napi_value args[5];
-        ReadArgs(env, info, 5, args);
+        napi_value args[6];
+        ReadArgs(env, info, 6, args);
         if (host) throw std::runtime_error("Harmony game already active");
         bool fillsWindow = false;
         Require(napi_get_value_bool(env, args[3], &fillsWindow));
@@ -66,7 +66,8 @@ napi_value Open(napi_env env, napi_callback_info info) {
         auto candidate = std::make_unique<RuntimeHost>();
         HarmonyResources resources(OH_ResourceManager_InitNativeResourceManager(env, args[2]),
             OH_ResourceManager_ReleaseNativeResourceManager);
-        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources), fillsWindow, ReadText(env, args[4]));
+        candidate->Open(static_cast<const uint8_t*>(data), length, filesDirectory, std::move(resources), fillsWindow, ReadText(env, args[4]),
+            ReadText(env, args[5], 4096));
         host = std::move(candidate);
         return Undefined(env);
     });

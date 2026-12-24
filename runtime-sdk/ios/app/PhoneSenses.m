@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #import "PhoneSenses.h"
+#import <UIKit/UIKit.h>
 #if EGRET_VIBRATE
 #import "PhoneVibration.h"
 #endif
@@ -45,6 +46,30 @@
 }
 @end
 
+/// The screen of the phone, which does not dim while the game asks for that and is seen.
+@interface EgretPhoneAwake : NSObject <EgretPhoneSense>
+- (instancetype)initWithReply:(EgretSenseReply)reply;
+@end
+@implementation EgretPhoneAwake {
+    EgretSenseReply _reply;
+    BOOL _on;
+}
+- (instancetype)initWithReply:(EgretSenseReply)reply {
+    if ((self=[super init])) _reply=[reply copy];
+    return self;
+}
+- (void)ask:(NSDictionary *)question request:(uint32_t)request {
+    _on=[question[@"on"] isEqual:@YES];
+    UIApplication.sharedApplication.idleTimerDisabled=_on;
+    _reply(request,YES,@"true");
+}
+- (void)cancel:(uint32_t)request {}
+- (void)stop { [self setSuspended:YES]; }
+- (void)setSuspended:(BOOL)suspended {
+    if (_on) UIApplication.sharedApplication.idleTimerDisabled=!suspended;
+}
+@end
+
 @implementation EgretPhoneSenses {
     EgretSenseReply _reply;
     NSMutableDictionary<NSString *,id<EgretPhoneSense>> *_senses;
@@ -53,6 +78,7 @@
     if (!(self=[super init])) return nil;
     _reply=[reply copy];
     _senses=[NSMutableDictionary dictionary];
+    _senses[@"egret.keepAwake"]=[[EgretPhoneAwake alloc] initWithReply:reply];
     // A phone that lacks one gives none, and the page of the game has no name of it either.
 #if EGRET_VIBRATE
     _senses[@"egret.vibrate"]=[[EgretPhoneVibration alloc] initWithReply:reply];

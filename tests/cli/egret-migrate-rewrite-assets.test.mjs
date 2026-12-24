@@ -477,6 +477,43 @@ const wings = {
 };
 const sheet = draw(['aaaabbbbcc..', 'aaaabbbbcc..', 'aaaa....cc..', 'aaaa....cc..']);
 
+test('sheets that Egret 7 cannot read as they are come over looking the same, and one line tells of them all', async t => {
+  // A comment stands before the pictures, as some tools leave one.
+  const words = Buffer.from('Comment\0packed'),
+    chunk = Buffer.alloc(words.length + 12);
+  chunk.writeUInt32BE(words.length);
+  chunk.write('tEXt', 4);
+  words.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, 8 + words.length)), 8 + words.length);
+  const told = Buffer.concat([sheet.subarray(0, 33), chunk, sheet.subarray(33)]),
+    names = ['one', 'two', 'three', 'four', 'five', 'six'],
+    { out, problems } = await bring(t, {
+      ...Object.fromEntries(
+        names.flatMap(name => [
+          [`resource/${name}/moth_ske.json`, moth(name)],
+          [`resource/${name}/moth_tex.json`, wings],
+          [`resource/${name}/moth_tex.png`, told]
+        ])
+      ),
+      'resource/default.res.json': list(
+        names.flatMap(name => [
+          { name: `${name}_ske_json`, type: 'json', url: `${name}/moth_ske.json` },
+          { name: `${name}_tex_json`, type: 'json', url: `${name}/moth_tex.json` },
+          { name: `${name}_tex_png`, type: 'image', url: `${name}/moth_tex.png` }
+        ])
+      )
+    });
+  assert.equal(problems.length, 1);
+  assert.match(
+    problems[0],
+    /^6 pictures of armatures had a palette or carried other data, .* resource\/one\/moth_tex\.png, .* …$/
+  );
+  const made = fs.readdirSync(path.join(out, 'assets'), { recursive: true }).filter(name => name.endsWith('.png'));
+  assert.equal(made.length, 6);
+  for (const name of made)
+    assert.deepEqual(PNG.sync.read(fs.readFileSync(path.join(out, 'assets', name))).data, PNG.sync.read(sheet).data);
+});
+
 test('an armature becomes a skeleton of Egret 7 that stands and moves where it did, with its clips and marks', async t => {
   const { out, assets, actors, problems } = await bring(t, {
     'resource/bones/moth_ske.json': moth(),

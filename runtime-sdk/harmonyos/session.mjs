@@ -82,7 +82,7 @@ function placeOn(surface, {whole, shape}) {
 }
 
 export function createHarmonySession(openGame, manifest = {}, saves, options = false, audio) {
-  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, textEditorValue = false, senses: named = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
+  const {networkEnabled = false, dynamicViewport = false, textEditorPassword = false, textEditorValue = false, senses: named = '', languages = '', alphaMask = false, projectFrameVersion = 0, projectClipVersion = 0, projectTintVersion = 0, projectLayerVersion = 0,projectSrgbBlendVersion=0, advancedWorld3D = false, instancedWorld3D = false, mixedWorld3D = false, composableWorld3D = false, composableLighting = false, composableShadows = false, composablePbrMaps = false, composableParticles = false, composableReflection = false, composablePost = false, composableSamplers = false, adaptiveAnisotropy = false, composableAdvancedTransparency = false, composableGlslHooks = false, composableTiledLights = false, composableSsao = false, composableCustomPost = false, composableLargeInstances = false, composableHdrInstances = false, compressedEtc2 = false,nativeProgramPrewarm=false,composableSceneScale=false,composableIbl=false,composableAdvancedShadows=false,composableUvTransform=false,composableBillboards=false,composableLinearFog=false,composableSkyCube=false,composableWater=false,composableThinTransmission=false,segmentedGeometry=false} = typeof options === 'boolean' ? {networkEnabled:options} : options;
   let published;
   let closing;
   let layout;
@@ -116,6 +116,7 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
   let hasLayerOwner=false,layerRestore,knownLayerEpoch;
   const scene = createPortableScene({
     ...reads.bridge,
+    ...(languages && {languages: () => languages}),
     hostStart(id,action,json) {
       if(action==='egret.prepareWorldPrograms'){
         if(!nativeProgramPrewarm||programJobs.size!==0)return false;

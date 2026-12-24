@@ -180,7 +180,7 @@ const { provider, backend, reason } = await chooseParagraphProvider({
 const cache = createParagraphCache(engine.assets, { provider });
 ```
 
-- 没有 `WebAssembly` 全局、在微信小游戏里，或 `navigator.deviceMemory` 不超过 `lowMemory`（默认 2）时，给画布提供者。此时不调用 `loadCanvasKit`，模块和字体字节都不会下载。
+- 没有 `WebAssembly` 全局、在微信或抖音小游戏里，或 `navigator.deviceMemory` 不超过 `lowMemory`（默认 2）时，给画布提供者。此时不调用 `loadCanvasKit`，模块和字体字节都不会下载。
 - 否则加载 CanvasKit。加载或启动失败时，给画布提供者，`reason` 为 `'load-failed'`，错误放在 `cause` 里。
 - `prefer: 'canvas'` 或 `prefer: 'canvaskit'` 直接指定。指名要 CanvasKit 时，失败会抛出。`device` 用已知的设备情况代替从全局对象读到的值。
 

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-24",
+  "en": {
+    "title": "Say when to release a picture that a game painted",
+    "body": "The guide to native packages and the notes of the rewriting kit now say that a texture made with `textureFromCanvas`, such as a photograph on a results page, has to be released when it is no longer shown. A package has room for 48 MiB of pictures. A game that kept every photograph lost the background of its map after some thirty of them."
+  },
+  "zh": {
+    "title": "说明自己画的图片何时要释放",
+    "body": "原生安装包的指南和改写工具包的注释现在写明：用 `textureFromCanvas` 做出的贴图（例如结算页上的照片）不再显示时要释放。安装包同时最多装 48 MiB 图片；一款游戏把每张照片都留着，拍到三十张左右以后，地图的背景就装不进来了。"
+  }
+}

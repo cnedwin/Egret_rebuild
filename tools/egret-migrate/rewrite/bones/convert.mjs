@@ -1882,9 +1882,10 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
     .slice(0, 16);
 
 /**
- * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks }`.
+ * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks, redrawn }`.
  * A skeleton may have several sheets: `tex` and `png` are lists then. `remarks` are pairs of the sheet, counted from 0,
- * and what there is to say of its picture. Keys lie within `tolerance` pixels of what was, and further away where a file
+ * and what there is to say of its picture. `redrawn` are the sheets whose files Egret 7 does not read as they are, with
+ * their bytes before and after. Keys lie within `tolerance` pixels of what was, and further away where a file
  * would have more than `largest` bytes otherwise.
  */
 export function convertFiles(
@@ -1937,7 +1938,8 @@ export function convertFiles(
   const texts = [...sheets.map(sheet => sheet.plain), ...glows.map(glow => glow.text)],
     atlasText = texts.map((text, i) => (i + 1 < texts.length ? text.trimEnd() : text)).join('\n\n');
   const url = file => `/games-live/${encodeURIComponent(project)}/assets/${folder}${file}`;
-  const remarks = [];
+  const remarks = [],
+    redrawn = [];
   for (const { at, png, image, page } of sheets) {
     const { width, height } = image;
     if (width > LARGEST_EDGE || height > LARGEST_EDGE || width * height > LARGEST_PICTURE)
@@ -1949,14 +1951,7 @@ export function convertFiles(
         )
       ]);
     const ready = readsAsIs(png) ? png : Buffer.from(encodePng(image));
-    if (ready !== png)
-      remarks.push([
-        at,
-        say(
-          `The atlas was a palette picture, or carried other data, and is written anew as 8-bit RGBA: the same picture, ${(png.length / 1024).toFixed(0)} KB before and ${(ready.length / 1024).toFixed(0)} KB now.`,
-          `图集是压缩过的调色板图片（或带了别的附加数据），白鹭 7 不直接读，已经重写成 8 位 RGBA：画面不变，文件从 ${(png.length / 1024).toFixed(0)} KB 变成 ${(ready.length / 1024).toFixed(0)} KB`
-        )
-      ]);
+    if (ready !== png) redrawn.push({ at, before: png.length, after: ready.length });
     files.set(page, ready);
   }
   lit.forEach(({ glowPage }, i) => files.set(glowPage, glows[i].png));
@@ -2041,7 +2036,7 @@ export function convertFiles(
       height: m.document.skeleton.height / 1.15
     });
   }
-  return { files, actors, slots, nested: [...nested], remarks };
+  return { files, actors, slots, nested: [...nested], remarks, redrawn };
 }
 const countKeys = o =>
   Array.isArray(o) ? o.length : o && typeof o === 'object' ? Object.values(o).reduce((n, v) => n + countKeys(v), 0) : 0;

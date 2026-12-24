@@ -19,9 +19,10 @@ export interface TickResult {
 /**
  * `fillsWindow` promises a `viewport` for the game to open with. Without it the game keeps the shape of its design.
  * `senses` names what the page has of the phone for this game, with a space between two.
+ * `languages` are those of the system, the preferred one first, with a comma between two.
  */
 export const open: (script: Uint8Array, filesDirectory: string, resources: resourceManager.ResourceManager, fillsWindow: boolean,
-  senses: string) => void;
+  senses: string, languages: string) => void;
 /** The surface in pixels, how many of them make one unit of the screen, and what bars and a cutout cover at its edges. */
 export const viewport: (revision: number, width: number, height: number, density: number, left: number, top: number, right: number,
   bottom: number) => void;

@@ -122,20 +122,21 @@ input.open({
 
 ## 在微信小游戏里
 
-小游戏没有可以放文本框的网页。`@egret/engine/web/wechat-text-input` 的 `createWechatTextInput(options)` 给出与 `createBrowserTextInput` 相同的对象，有 `open`、`commit`、`cancel`、`setValue`、`move`、`resize`、`sync`、`getSnapshot` 和 `dispose`。文字输入到微信显示的键盘里，键盘上方有微信自己的输入框：使用 `wx.showKeyboard`，以及键盘的输入、确认和收起事件。`options.keyboard` 不给时就是 `wx`；`options.onError` 同上。
+小游戏没有可以放文本框的网页。`@egret/engine/web/wechat-text-input` 的 `createWechatTextInput(options)` 给出与 `createBrowserTextInput` 相同的对象，有 `open`、`commit`、`cancel`、`setValue`、`move`、`resize`、`sync`、`getSnapshot` 和 `dispose`。文字输入到微信显示的键盘里，键盘上方有微信自己的输入框：使用 `wx.showKeyboard`，以及键盘的输入、确认和收起事件。`options.keyboard` 不给时就是 `wx`；抖音小游戏有同名的接口，这时就是 `tt`。`options.onError` 同上。
 
 ```js
 import { createBrowserTextInput } from '@egret/engine/web/text-input';
 import { createWechatTextInput } from '@egret/engine/web/wechat-text-input';
 
+const platform = globalThis.wx ?? globalThis.tt; // 微信或抖音
 const input =
-  typeof wx === 'object' && typeof wx.showKeyboard === 'function'
+  typeof platform?.showKeyboard === 'function'
     ? createWechatTextInput()
     : createBrowserTextInput({ canvas, logicalWidth: 720, logicalHeight: 1280 });
 input.open({ x: 60, y: 1000, width: 600, height: 60, maxLength: 12, onCommit: name => (player.name = name) });
 ```
 
-[皮肤界面](skin-ui.md#输入框)的输入框会自己选：在小游戏里弹出的就是微信的键盘。
+[皮肤界面](skin-ui.md#输入框)的输入框会自己选：在微信和抖音小游戏里弹出的就是平台自己的键盘。
 
 - 请求的检查方式与网页输入相同。其中的值、`multiline`、`maxLength` 和 `enterKeyHint` 会交给键盘。输入框由微信自己绘制，所以位置和外观不使用，`move`、`resize` 和 `sync` 也没有东西可放置。
 - 每次变化都会告诉 `onChange`，`composing` 总是 false：微信告知的是输入框里的文字，不告知组字过程。

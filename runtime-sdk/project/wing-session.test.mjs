@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import {setMaxListeners} from 'node:events';
 import test from 'node:test';
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
 import {encodeWav} from '@egret/engine/kit';
 import {wingCapabilities} from './wing-profile.mjs';
 import {createNativeAudio} from './native-audio.mjs';
@@ -686,6 +688,28 @@ test('a host with a keyboard and a mouse sends keys and clicks to Play and start
 
 // Break caught: a native player that shows a game made for one orientation turned, or refuses it. The app sets how its
 // screen is held; the game is drawn, and pressed, as one that says nothing of it.
+test('a game that is never pressed lets go of the controls that it has ended',async()=>{
+  let active;
+  const {open} = fixture('2d',async({play})=>{active=await play(design);});
+  const game = await open();
+  try {
+    const made=[],drags=active.dragAndDrop();
+    for (let i=0;i<400;i++) {
+      const button=active.rect(20,20,10,10,0xffffff);
+      active.onTap(button,()=>{});
+      active.gestures(button,{hold(){}});
+      drags.source(button,{data:()=>i});
+      made.push(new WeakRef(button));
+      button.dispose();
+    }
+    setFlagsFromString('--expose-gc');
+    const gc=runInNewContext('gc');
+    for (let i=0;i<3;i++) {await new Promise(resolve=>setTimeout(resolve,0));gc();}
+    const kept=made.filter(ref=>ref.deref()!==undefined).length;
+    assert.ok(kept<=65,`${kept} of 400 are still held`);
+  } finally {await game.close();}
+});
+
 test('a game made for one orientation is drawn and pressed as the native host holds the screen',async()=>{
   const run = async given => {
     let active;

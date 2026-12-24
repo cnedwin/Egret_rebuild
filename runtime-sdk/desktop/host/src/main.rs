@@ -15,6 +15,7 @@ mod icon;
 mod images;
 mod js;
 mod json;
+mod languages;
 mod libraries;
 mod memory;
 mod mips;

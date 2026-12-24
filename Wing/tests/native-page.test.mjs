@@ -610,6 +610,12 @@ test('the names of a page are there, and what a player cannot do says so', async
     ['1', 1, 'a']
   );
   assert.deepEqual([window.sessionStorage.getItem('kept'), window.localStorage.getItem('kept')], [null, 'yes']);
+  // A phone that tells the languages of its system is read as a page of that phone is.
+  const { window: told } = await page(t, { phone: { languages: ['zh-CN', 'en-US'] } });
+  assert.deepEqual([told.navigator.language, told.navigator.languages], ['zh-CN', ['zh-CN', 'en-US']]);
+  const { window: silent } = await page(t, { phone: { languages: [] } });
+  assert.match(silent.navigator.language, /^[a-z]{2}/);
+  assert.deepEqual(silent.navigator.languages, [silent.navigator.language]);
   const { window: big } = await page(t, { desk: true });
   assert.deepEqual([big.navigator.maxTouchPoints, big.matchMedia('(pointer: fine)').matches], [0, true]);
   assert.equal(big.navigator.userAgent, 'EgretPlayer (Desktop)');

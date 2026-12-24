@@ -5,8 +5,7 @@
 // object and adds no listener of its own to any page.
 // It touches no page either, so a host that gives contacts to pointer input in its own way, a mini game for one, uses
 // it as it is.
-import { DisplayObject, EgretError } from '@egret/runtime';
-import type { Scope } from '@egret/runtime';
+import { DisplayObject, EgretError, Scope } from '@egret/runtime';
 import { after, gameDragRuntime } from '@egret/engine';
 import type { Delayed, Engine } from '@egret/engine';
 import type { EventType } from '@egret/runtime';
@@ -72,7 +71,7 @@ export interface GestureOptions {
   /** Stage units a second at the end of a drag that make it a swipe. 600 unless given. */
   readonly swipeSpeed?: number;
 }
-/** Recognized gestures of an object; ended with `dispose` or with its scope. */
+/** Recognized gestures of an object; ended with `dispose`, with its scope, or some time after the object has ended. */
 export interface Gestures {
   dispose(): void;
 }
@@ -103,6 +102,24 @@ function pressButton(contact: PointerContact): 'primary' | 'secondary' | 'other'
 }
 const invalid = (what: string): EgretError => new EgretError('GESTURE_OPTIONS_INVALID', { cause: what });
 const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+// Captured when the module loads, so that what an application defines on its own scope object is never consulted.
+const scopeForget = Scope.prototype.forget;
+/**
+ * The gestures that each scope holds, with their objects. An object does not tell that it ended, and a game may make
+ * and end buttons and cards for hours: the gestures of ended objects are let go of as their number grows.
+ */
+const held = new WeakMap<Scope, { limit: number; readonly gestures: Map<Gestures, DisplayObject> }>();
+const SWEEP_FROM = 64;
+function heldBy(scope: Scope): Map<Gestures, DisplayObject> {
+  let record = held.get(scope);
+  if (record === undefined) held.set(scope, (record = { limit: SWEEP_FROM, gestures: new Map() }));
+  if (record.gestures.size >= record.limit) {
+    for (const [gestures, target] of record.gestures) if (target.isDisposed) gestures.dispose();
+    record.limit = Math.max(SWEEP_FROM, record.gestures.size * 2);
+  }
+  return record.gestures;
+}
 
 /**
  * Recognizes gestures on an object. A tap is told at once; a second tap soon after and near it is also a double tap.
@@ -339,10 +356,13 @@ export function createGestures(options: GestureOptions): Gestures {
     target.on(input.events.end, event => finish(event.payload, false)),
     target.on(input.events.cancel, event => finish(event.payload, true))
   ];
+  const others = heldBy(scope);
   const gestures: Gestures = {
     dispose() {
       if (closed) return;
       closed = true;
+      others.delete(gestures);
+      if (scope instanceof Scope) Reflect.apply(scopeForget, scope, [gestures]);
       for (const remove of removals) remove();
       for (const track of tracks.values()) stopHold(track);
       tracks.clear();
@@ -351,6 +371,7 @@ export function createGestures(options: GestureOptions): Gestures {
     }
   };
   scope.use(gestures);
+  others.set(gestures, target);
   return Object.freeze(gestures);
 }
 

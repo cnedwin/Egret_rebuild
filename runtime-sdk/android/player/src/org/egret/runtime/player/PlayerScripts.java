@@ -3,6 +3,7 @@ package org.egret.runtime.player;
 
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
+import android.os.LocaleList;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
@@ -175,6 +176,7 @@ final class PlayerScripts extends ScriptSession {
         @JavascriptInterface public int textEditorPasswordVersion(){return 1;}
         @JavascriptInterface public int textEditorValueVersion(){return 1;}
         @JavascriptInterface public String senses() { return owner.senses.names; }
+        @JavascriptInterface public String languages() { return LocaleList.getDefault().toLanguageTags(); }
         @JavascriptInterface public void hostCancel(int id) { owner.hostServices.cancel(id); }
         @JavascriptInterface public String hostTake(int id) { return owner.hostServices.take(id); }
         @JavascriptInterface public String saveRead(String key) { return readSave(key); }

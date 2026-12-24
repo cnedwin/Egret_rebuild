@@ -669,7 +669,7 @@ ui.input({ in: root, centerX: 0, y: 320, prompt: 'Digits only', restrict: '0-9',
 name.text = 'Bean Hill'; // calls nothing back
 ```
 
-While somebody types, a text field of the browser lies over the box with the same font, size, colour and place, and goes with it when the box moves. An input method, a phone's keyboard, paste and undo are therefore those of the platform; [Text input over a canvas](text-input.md) says more. In a WeChat mini game the keyboard of WeChat comes up by itself.
+While somebody types, a text field of the browser lies over the box with the same font, size, colour and place, and goes with it when the box moves. An input method, a phone's keyboard, paste and undo are therefore those of the platform; [Text input over a canvas](text-input.md) says more. In a WeChat or Douyin mini game the keyboard of the platform comes up by itself. It has a field of its own above the keys, and the box goes on showing the words while they are typed.
 
 | Option | What it says |
 | --- | --- |

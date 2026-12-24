@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createIosScene} from './scene.mjs';
 
-const senses=['host.vibrate','host.motion','host.location'];
+const senses=['host.vibrate','host.motion','host.location','host.keepAwake'];
 async function open(bridge) {
   let host;
   const scene=createIosScene(bridge,async value=>{
@@ -16,7 +16,7 @@ async function open(bridge) {
 
 test('a phone offers the senses that its player names, and an older player none',async()=>{
   for(const [profile,expected] of [[{},[]],[{senses:()=>''},[]],[{senses:()=>'motion vibrate'},['host.vibrate','host.motion']],
-    [{senses:()=>'location camera'},['host.location']]]){
+    [{senses:()=>'location camera'},['host.location']],[{senses:()=>'keepAwake'},['host.keepAwake']]]){
     const {scene,host}=await open({sensesWake(){},sensesClose(){},...profile});
     assert.deepEqual(host.sharedGameCapabilities.filter(name=>senses.includes(name)),expected);
     assert.equal(typeof scene.senseRequests,expected.length ? 'function' : 'undefined');

@@ -620,6 +620,22 @@ function locationReason({ locationPurpose }) {
 const miniGameSenses = code =>
   /device(?:orientation|motion)|geolocation/.test(code) ? sensesOf(code).filter(name => name !== 'vibrate') : [];
 
+/** What a page has and a mini-game on a phone does not. A game brings along what it uses of it. */
+const PAGE_NAMES = ['Path2D', 'ImageData', 'HTMLAudioElement', 'TextEncoder', 'TextDecoder', 'atob', 'btoa'];
+const pageNamesOf = code => PAGE_NAMES.filter(name => new RegExp(`(?<![.\\w$])${name}\\b`).test(code));
+
+function connectNames(names) {
+  if (!names.length) return '';
+  const { text } = buildSync({
+    entryPoints: [path.join(import.meta.dirname, 'weapp-names.mjs')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    globalName: 'wingNames'
+  }).outputFiles[0];
+  return `\n(function() {\n${text}wingNames.connectNames(globalThis, ${JSON.stringify(names)});\n})();`;
+}
+
 function connectSenses(names, api) {
   if (!names.length) return '';
   const { text } = buildSync({
@@ -634,17 +650,20 @@ function connectSenses(names, api) {
   return `\n(function() {\n${text}wingSenses.connectSenses(${api}, globalThis, ${JSON.stringify(names)});\n})();`;
 }
 
-function scopedWechatScript(source, scope, platform, senses = []) {
+function scopedWechatScript(source, scope, platform, senses = [], pageNames = []) {
   // The IDE's ambient OffscreenCanvas rejects host ImageBitmaps.
   // Out-of-realm raster work must use the game document's tt-backed canvas.
   const names =
     (senses.length ? 'DeviceOrientationEvent DeviceMotionEvent GeolocationPositionError ' : '') +
+    pageNames.map(name => name + ' ').join('') +
     (platform === 'douyin' ? 'OffscreenCanvas ' : '') +
     'window self document navigator performance location localStorage requestAnimationFrame cancelAnimationFrame matchMedia getComputedStyle fetch Headers WebSocket Image Element HTMLElement HTMLCanvasElement CanvasRenderingContext2D Document Node EventTarget Event PointerEvent MouseEvent KeyboardEvent DOMRectReadOnly CSSStyleDeclaration ResizeObserver Audio AudioContext URL URLSearchParams Blob ImageBitmap createImageBitmap AbortController AbortSignal DOMException queueMicrotask';
   return `(function(globalThis) {\nconst {${names.split(' ').join(',')}} = globalThis;\n(function(){\n${source}\n}).call(globalThis);\n})(${scope} || globalThis);\n`;
 }
 
 function wechatCanvasHost(api, resolve, image, host) {
+  // The adapter makes an element of a page of each canvas, which hides what the platform gives it by its prototype.
+  const calls = ['requestAnimationFrame', 'cancelAnimationFrame', 'toDataURL', 'toTempFilePath', 'toTempFilePathSync'];
   // Douyin's native canvas keeps its context cache on its prototype. Its
   // simulator also checks the original receiver and canvas identity on draw.
   // Decorate a separate surface, leaving the host object and its GL context intact.
@@ -664,7 +683,7 @@ function wechatCanvasHost(api, resolve, image, host) {
       }
     });
     host.__WING_NATIVE_CANVASES__.set(surface, native);
-    for (const key of ['requestAnimationFrame', 'cancelAnimationFrame']) {
+    for (const key of calls) {
       if (typeof native[key] === 'function') surface[key] = native[key].bind(native);
     }
     const contexts = new WeakMap();
@@ -701,7 +720,7 @@ function wechatCanvasHost(api, resolve, image, host) {
   function createCanvas() {
     const canvas = api.createCanvas();
     if (host.__WING_NATIVE_CANVASES__) return douyinSurface(canvas);
-    for (const key of ['getContext', 'requestAnimationFrame', 'cancelAnimationFrame']) {
+    for (const key of ['getContext', ...calls]) {
       if (!Object.prototype.hasOwnProperty.call(canvas, key) && typeof canvas[key] === 'function') {
         Object.defineProperty(canvas, key, { value: canvas[key].bind(canvas), writable: true, configurable: true });
       }
@@ -816,6 +835,7 @@ function installWechatHost(is3d, resolve, landscape) {
       }
       if (type === '2d' && ctx && ctx !== drawing) {
         drawing = ctx;
+        host.__WING_TAKE_PATHS__?.(ctx);
         // DevTools can return ImageData from a different JS realm. Normalize only
         // genuine clamped byte views. Leave size, format and color checks to Egret.
         if (typeof ctx.getImageData === 'function') {
@@ -1229,6 +1249,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
     { code: bundledGameCode, tables: tablesDoc, platform, config: readWechatLoading(projectDir, platform) }
   );
   const senses = miniGameSenses(bundledGameCode);
+  const pageNames = pageNamesOf(bundledGameCode);
   files['game.json'] = strToU8(
     JSON.stringify(
       {
@@ -1287,7 +1308,7 @@ export function exportWechatMiniGameZip({ projectDir, vendorDir, sdkPath, platfo
   const weappSlotMap = bakedAtlas.slotMap ?? {};
   const adapter = generateEgret7WeappAdapterJs(platform);
   files['egret7-weapp-adapter.js'] = strToU8(
-    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});${connectSenses(senses, api)}\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
+    `(function(globalThis) {\n(function(resolve) {\n(function(${api}) {\n${adapter}\n})((${wechatCanvasHost.toString()})(${api}, resolve, ${mappedImage.toString()}, globalThis));\n(function(window, document, HTMLCanvasElement, Element, PointerEvent, Blob) {\n(${installWechatHost.toString()})(${is3D}, resolve, ${exportOrientation(project) === 'landscape'});\n(${installAudio.toString()})(${api}, resolve);\n(${connectWechatPlatform.toString()})(${api},globalThis,${JSON.stringify(release.name.zh || project.title)});${connectSenses(senses, api)}${connectNames(pageNames)}\n})(globalThis,globalThis.document,globalThis.HTMLCanvasElement,globalThis.Element,globalThis.PointerEvent,globalThis.Blob);\n})(${assetPath.toString()});\n})(${scope} = (${wechatRealm.toString()})(globalThis, ${api}, '${api}'));\n`
   );
 
   // 2. Engine UMD Bundle with explicit globalThis.Egret & CommonJS exports binding
@@ -1396,7 +1417,9 @@ try {
       const source = Buffer.from(files[name]).toString('utf8');
       // Keep the selected engine's version and license first. Only the comment can precede the isolated host.
       const banner = name === 'vendor/egret.js' ? (source.match(/^\/\*! Egret engine [\s\S]*?\*\/\s*/)?.[0] ?? '') : '';
-      files[name] = strToU8(banner + scopedWechatScript(source.slice(banner.length), scope, platform, senses));
+      files[name] = strToU8(
+        banner + scopedWechatScript(source.slice(banner.length), scope, platform, senses, pageNames)
+      );
     }
     const entry = Buffer.from(files['game.js']).toString('utf8');
     const start = entry.indexOf("require('./weapp-commercial-bridge.js')");

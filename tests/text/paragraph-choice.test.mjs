@@ -3,6 +3,7 @@
 // only when it is chosen, and that a CanvasKit that fails to load leaves the canvas provider in its place. The device
 // is stated through the device option, so no global is replaced.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -99,4 +100,32 @@ test('PCH03 a device with WebAssembly and memory is given CanvasKit', async t =>
   t.after(() => choice.provider.dispose());
   assert.deepEqual([choice.backend, choice.reason, loads], ['canvaskit', 'loaded', 1]);
   assert.equal(choice.provider.capabilities.textGeometry, true);
+});
+
+// Break caught: a Douyin mini game taken for a page, and made to load the module that is larger than its package.
+test('PCH04 a mini game is known by the global of its platform, WeChat or Douyin', () => {
+  // A process of its own has that global; this one keeps its globals as they are.
+  const program = `
+    globalThis[process.argv[1]] = { getSystemInfoSync() {} };
+    const { chooseParagraphProvider } = await import('@egret/engine/web/paragraph');
+    const context = {
+      measureText: () => ({ width: 10 }), fillText() {}, setTransform() {}, clearRect() {}, getImageData() {}
+    };
+    const { reason } = await chooseParagraphProvider({
+      loadCanvasKit: async () => { throw new Error('CanvasKit was loaded'); },
+      canvas: { createCanvas: () => ({ width: 0, height: 0, getContext: () => context }) }
+    });
+    console.log(reason);
+  `;
+  for (const [name, reason] of [
+    ['wx', 'mini-game'],
+    ['tt', 'mini-game'],
+    ['other', 'load-failed']
+  ]) {
+    const { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '--eval', program, '--', name], {
+      cwd: new URL('../..', import.meta.url),
+      encoding: 'utf8'
+    });
+    assert.equal(stdout.trim(), reason, name + stderr);
+  }
 });
