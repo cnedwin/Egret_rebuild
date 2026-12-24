@@ -93,7 +93,9 @@ import {
   packSharedWebGL2RegionTable
 } from './sharedWebGL2Arena.js';
 import type { SharedWebGL2ArenaPlan } from './sharedWebGL2Arena.js';
-import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
+import type { MemoryCall } from '../shared/memoryPressure.js';
+import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { createRetentionLedger } from '../shared/sharedRetentionLedger.js';
 import {
@@ -459,6 +461,9 @@ class SharedGLHost implements SharedLayerWebGL2Host {
   private readonly records = new Set<Record2D>();
   private readonly settledHandles = new WeakSet<object>();
   private readonly residency: SharedPageResidency2D<Page>;
+  private readonly memory: MemoryWatch;
+  /** What the system asked for while a frame was being made, answered when it is. */
+  private memoryCall: MemoryCall | undefined;
   /** One transparent texel: what the draws of a page the device had no room for sample, once there is one. */
   private blankPage: Page | undefined;
   /** The compressed page formats of the current generation, asked of its context as it started. */
@@ -499,7 +504,11 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.surface = admitted.surface;
       this.options = admitted.configuration;
       this.sharedBlendSpace = admitted.configuration.blendSpace;
-      this.residency = new SharedPageResidency2D({ readyBytes: this.options.maxReadyPageBytes });
+      this.residency = new SharedPageResidency2D({
+        readyBytes: this.options.maxReadyPageBytes,
+        budgetBytes: sharedPageBudget2D(readDeviceMemory())
+      });
+      this.memory = new MemoryWatch(this.surface, call => this.answerMemory(call));
       this.callback = admitted.callback;
       this.frameTiming = admitted.measureSharedFrames ? createFrameTiming() : undefined;
     } catch (cause) {
@@ -703,6 +712,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       return result.promise;
     }
     this.state = 'starting';
+    this.memory.open();
     this.ready = deferred<void>();
     this.starting = this.ready.promise;
     // Store the public barrier before any externally controlled canvas method.
@@ -1424,6 +1434,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.phase = undefined;
       this.busy = false;
       this.retireLost();
+      this.answerWaitingCall();
       this.cpu.resolve();
     }
   }
@@ -1922,6 +1933,27 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     this.deletePages(native, pages);
     for (const handle of handles) this.disposeHandle(handle, native, this.pool);
     return pages.length + handles.length > 0;
+  }
+  private answerWaitingCall(): void {
+    const call = this.memoryCall;
+    if (call === undefined) return;
+    this.memoryCall = undefined;
+    this.answerMemory(call);
+  }
+  /** Gives back what nothing has drawn lately, when the system wants memory or the page goes out of view. */
+  private answerMemory(call: MemoryCall): void {
+    if (this.busy) {
+      this.memoryCall = strongerCall(this.memoryCall, call);
+      return;
+    }
+    const { native } = this;
+    if (this.state !== 'active' || this.unsafe || !native || native.invalidated) return;
+    const pages = this.residency.shrink(call !== 'hidden');
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    this.deletePages(native, pages);
+    if (call !== 'moderate')
+      for (const handle of this.pool.detachIdleForClose()) this.disposeHandle(handle, native, this.pool);
+    this.sampleResourceImages();
   }
   /**
    * Whether a frame failed because the device has no memory for it. The frame is not drawn, and the Host goes on:
@@ -2995,6 +3027,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
       this.phase = undefined;
       this.busy = false;
       this.retireLost();
+      this.answerWaitingCall();
       this.cpu.resolve();
       this.schedulePump();
     }
@@ -3125,6 +3158,7 @@ class SharedGLHost implements SharedLayerWebGL2Host {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
+    this.memory.close();
     this.vertexUpload.clear();
     this.cleanupOutcome = 'pending';
     this.cancelRestore();

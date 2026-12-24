@@ -2604,6 +2604,21 @@ for (const file of ['web', 'dist/web'].flatMap(root =>
   (root === 'web' ? ['.ts'] : ['.js', '.d.ts']).map(end => root + '/shared/sharedPageResidency2D' + end)
 ))
   currentSceneLiteralClosure['packages/engine/' + file] = [];
+// Both Hosts hear of memory pressure through one private module, which imports nothing.
+const memoryPressure = '../shared/memoryPressure.js';
+for (const [file, count] of [
+  ['web/webgl2/WebGL2Host.ts', 2],
+  ['dist/web/webgl2/WebGL2Host.js', 1],
+  ['web/webgpu/WebGPUHost.ts', 2],
+  ['dist/web/webgpu/WebGPUHost.js', 1]
+])
+  reviseClosureEdges('packages/engine/' + file, Array(count).fill(memoryPressure));
+for (const file of [
+  'web/shared/memoryPressure.ts',
+  'dist/web/shared/memoryPressure.js',
+  'dist/web/shared/memoryPressure.d.ts'
+])
+  currentSceneLiteralClosure['packages/engine/' + file] = [];
 // A Host-owned fully visible quad is encoded by one shared renderer helper. Its return type edge erases in JS.
 for (const name of [
   'rendering/prepareSharedDraws2D.ts',

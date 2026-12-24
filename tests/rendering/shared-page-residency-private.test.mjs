@@ -3,7 +3,10 @@
 // bytes the test names, and the test plays the Host. It establishes the rules and the accounts, not native memory.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SharedPageResidency2D } from '../../packages/engine/dist/web/shared/sharedPageResidency2D.js';
+import {
+  SharedPageResidency2D,
+  sharedPageBudget2D
+} from '../../packages/engine/dist/web/shared/sharedPageResidency2D.js';
 
 const MiB = 1048576;
 const images = new Map();
@@ -564,4 +567,70 @@ test('UNIT PRS17 an image that could not be read is left out, and asked again af
   for (let frame = 0; frame < 20 && draw(...needs).missing.size; frame++);
   assert.equal(draw(...needs).hits.size, 2);
   assert.equal(d.check().missing, 0);
+});
+
+test('UNIT PRS18 what a budget starts at follows the memory of the device where that is told', () => {
+  const start = memory => sharedPageBudget2D(memory) / MiB;
+  assert.deepEqual([undefined, 0.5, 2, 4, 8, 32].map(start), [128, 64, 64, 128, 256, 256]);
+  const d = new Device({ budgetBytes: 4 * MiB });
+  for (let i = 0; i < 6; i++) d.draw(need('budget ' + i));
+  assert.ok(d.check().allocatedBytes <= 4 * MiB);
+});
+
+test('UNIT PRS19 pressure keeps what the last frames drew and lowers what is kept, a page out of view keeps a little more', () => {
+  const names = Array.from({ length: 80 }, (_, i) => need('scene ' + i)),
+    fill = d => {
+      for (const one of names) d.draw(one);
+      for (let i = 0; i < 130; i++) d.draw(names[78], names[79]);
+      assert.equal(d.check().readyBytes, 80 * MiB);
+    },
+    drop = (d, pressed) => {
+      for (const entry of d.pages.shrink(pressed)) d.remove(entry);
+      return d.check();
+    };
+  const pressed = new Device();
+  fill(pressed);
+  const open = pressed.begin([names[79]]);
+  assert.equal(drop(pressed, true).readyBytes, 2 * MiB);
+  pressed.end(open);
+  assert.equal(pressed.draw(names[78], names[79]).uploads, 0, 'what is drawn stays');
+  assert.equal(pressed.check().ceilingBytes, 60 * MiB);
+  // Told again of the same shortage, with nothing left to give.
+  assert.equal(drop(pressed, true).readyBytes, 2 * MiB);
+  const hidden = new Device();
+  fill(hidden);
+  assert.deepEqual([drop(hidden, false).readyBytes, hidden.check().ceilingBytes], [32 * MiB, undefined]);
+  assert.equal(hidden.draw(names[78], names[79]).uploads, 0);
+  const empty = new Device();
+  assert.equal(drop(empty, true).ceilingBytes, undefined, 'nothing is learned from a Host that holds nothing');
+});
+
+test('UNIT PRS20 a ceiling that gives no trouble is raised slowly, waits longer when it was too soon, and goes', () => {
+  const d = new Device(),
+    small = need('small'),
+    raises = [];
+  for (let i = 0; i < 100; i++) d.draw(need('many ' + i));
+  for (const entry of d.pages.shrink(true)) d.remove(entry);
+  let ceiling = d.check().ceilingBytes;
+  assert.equal(ceiling, 75 * MiB);
+  const until = (frames, stop) => {
+    for (let i = 0; i < frames; i++) {
+      d.draw(small);
+      const now = d.pages.status().ceilingBytes;
+      if (now === ceiling) continue;
+      raises.push([i + 1, now === undefined ? undefined : Math.round(now / MiB)]);
+      ceiling = now;
+      if (stop) return;
+    }
+  };
+  until(4000, true);
+  assert.deepEqual(raises.splice(0), [[3600, 94]]);
+  // The device refuses soon after: the next raise waits twice as long.
+  for (const entry of d.pages.relieve()) d.remove(entry);
+  ceiling = d.check().ceilingBytes;
+  assert.equal(ceiling, 32 * MiB);
+  until(8000, true);
+  assert.deepEqual(raises.splice(0), [[7200, 40]]);
+  until(7200 * 15);
+  assert.equal(raises.at(-1)[1], undefined, 'past anything the budget asks for there is no ceiling');
 });

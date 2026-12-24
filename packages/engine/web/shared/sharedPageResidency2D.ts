@@ -147,6 +147,18 @@ const MiB = 1048576;
 export const SHARED_PAGE_LIMITS_2D = Object.freeze({ maxFramePageBytes: 1024 * MiB, maxReadyPageBytes: 4096 * MiB });
 /** What the automatic budget starts at. */
 export const SHARED_PAGE_BUDGET_2D = 128 * MiB;
+/**
+ * What it starts at on a device with this many GiB of memory, where that is told. It is what stays for the next scene,
+ * never what a frame may draw from, so it changes no picture.
+ */
+export const sharedPageBudget2D = (memory: number | undefined): number =>
+  memory === undefined
+    ? SHARED_PAGE_BUDGET_2D
+    : memory >= 8
+      ? 2 * SHARED_PAGE_BUDGET_2D
+      : memory <= 2
+        ? SHARED_PAGE_BUDGET_2D / 2
+        : SHARED_PAGE_BUDGET_2D;
 /** How far pages that keep coming back may raise it. A scene in use may hold more. */
 const BUDGET_GROWTH_LIMIT = 512 * MiB;
 /** Refusals never lower the ceiling below this. */
@@ -167,6 +179,11 @@ const UNREAD_FRAMES = 30,
   LONGEST_UNREAD_FRAMES = 3840;
 /** The longest wait before a ceiling that makes pages come back too soon is raised again. */
 const LONGEST_CEILING_FRAMES = 15360;
+/** Frames without trouble before a ceiling is raised by a quarter: a minute at 60 a second. Doubled each time it was too soon. */
+const QUIET_FRAMES = 3600,
+  LONGEST_QUIET_FRAMES = 57600;
+/** What a page out of view keeps for its return, beside what it drew. */
+const HIDDEN_BYTES = 32 * MiB;
 /** A context that is lost within this many frames while it holds much is taken to have run out of memory. */
 const SHORT_GENERATION_FRAMES = 600,
   HEAVY_GENERATION_BYTES = 64 * MiB;
@@ -203,8 +220,12 @@ export class SharedPageResidency2D<R extends object> {
   // Ready pages, the one drawn longest ago first.
   private oldest: Entry<R> | undefined;
   private newest: Entry<R> | undefined;
+  private readonly startBudget: number;
   private budget: number;
   private ceiling = Infinity;
+  /** The frame a ceiling that has given no trouble is raised in, and how long the next one waits. */
+  private quietAt = 0;
+  private quietWait = QUIET_FRAMES;
   /** The frame the ceiling may be raised from, how long the next one that proves too high holds, and the last raise. */
   private raiseAt = 0;
   private raiseWait = SHORT_GENERATION_FRAMES;
@@ -240,7 +261,7 @@ export class SharedPageResidency2D<R extends object> {
 
   public constructor(options: SharedPageResidencyOptions2D<R> = {}) {
     this.readyLimit = options.readyBytes;
-    this.budget = options.budgetBytes ?? SHARED_PAGE_BUDGET_2D;
+    this.budget = this.startBudget = options.budgetBytes ?? SHARED_PAGE_BUDGET_2D;
     this.answersLater = options.answersLater === true;
     this.detached = options.detached;
   }
@@ -418,6 +439,7 @@ export class SharedPageResidency2D<R extends object> {
     plan.state = 'begun';
     this.revision++;
     plan.frame = ++this.frame;
+    if (this.ceiling !== Infinity && this.frame >= this.quietAt) this.easeCeiling();
     for (const entry of plan.hits.values()) this.pin(entry);
     for (const entry of plan.standins.values()) this.pin(entry);
     if (plan.trial) {
@@ -462,11 +484,25 @@ export class SharedPageResidency2D<R extends object> {
       // What a device had no room for once it may have now, and one loss may have had another cause. Pages written
       // again and again cost more than asking: a refusal lowers the ceiling again, and is waited on twice as long.
       if (this.frame < this.raiseAt) return;
-      this.ceiling = Math.floor(1.25 * this.ceiling);
-      this.raisedAt = this.frame;
+      this.raiseCeiling();
       return;
     }
     this.budget = Math.max(this.budget, Math.min(BUDGET_GROWTH_LIMIT, 1.25 * this.budget));
+  }
+  private raiseCeiling(): void {
+    this.ceiling = Math.floor(1.25 * this.ceiling);
+    this.raisedAt = this.frame;
+    this.quietAt = this.frame + this.quietWait;
+  }
+  /**
+   * Nothing went wrong for a long while. Memory another program held may be free again: a little more is kept, until
+   * the device refuses again or the ceiling is past anything the budget asks for.
+   */
+  private easeCeiling(): void {
+    this.raiseCeiling();
+    if (this.ceiling < Math.max(BUDGET_GROWTH_LIMIT, this.wanted(0))) return;
+    this.ceiling = Infinity;
+    this.quietWait = QUIET_FRAMES;
   }
   private pin(entry: Entry<R>): void {
     if (entry.listed) {
@@ -769,6 +805,32 @@ export class SharedPageResidency2D<R extends object> {
     return gone;
   }
   /**
+   * The system wants memory back, or with `pressed` false the page went out of view: what no frame has drawn lately
+   * goes, the oldest first, and what the last frames drew stays, so that the next one uploads nothing. Pressure also
+   * lowers what is kept from now on. Returns the pages the Host deletes.
+   */
+  public shrink(pressed: boolean): SharedPageEntry2D<R>[] {
+    const drawn = this.recent.peak,
+      kept = pressed ? drawn : Math.max(drawn, HIDDEN_BYTES),
+      gone: Entry<R>[] = [];
+    if (pressed) {
+      this.budget = Math.min(this.budget, this.startBudget);
+      if (this.allocatedBytes > 0) this.lowerCeiling(drawn);
+    }
+    let held = this.readyBytes;
+    for (let entry = this.oldest; entry !== undefined && held > kept; ) {
+      const { next } = entry;
+      if (entry.pins === 0) {
+        held -= entry.bytes;
+        this.detach(entry);
+        gone.push(entry);
+      }
+      entry = next;
+    }
+    this.evictions += gone.length;
+    return gone;
+  }
+  /**
    * Whether room was made since the last frame that was drawn, and before this one was planned. Refused all the same,
    * a frame is not helped by making room again: its pages must be fewer or smaller.
    */
@@ -802,12 +864,16 @@ export class SharedPageResidency2D<R extends object> {
       this.lowerCeiling();
     this.generationFrame = this.frame;
   }
-  private lowerCeiling(): void {
+  private lowerCeiling(least = 0): void {
     // It is told more than once of one shortage: only one that follows a raise makes the next raise wait longer.
-    if (this.raisedAt !== -Infinity) this.raiseWait = Math.min(LONGEST_CEILING_FRAMES, 2 * this.raiseWait);
+    if (this.raisedAt !== -Infinity) {
+      this.raiseWait = Math.min(LONGEST_CEILING_FRAMES, 2 * this.raiseWait);
+      this.quietWait = Math.min(LONGEST_QUIET_FRAMES, 2 * this.quietWait);
+    }
     this.raisedAt = -Infinity;
     this.raiseAt = this.frame + this.raiseWait;
-    this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, Math.floor(0.75 * this.allocatedBytes)));
+    this.quietAt = this.frame + this.quietWait;
+    this.ceiling = Math.min(this.ceiling, Math.max(LEAST_CEILING, least, Math.floor(0.75 * this.allocatedBytes)));
   }
   /** Forgets every page. What becomes of the frames begun before changes nothing here. */
   public clear(): void {

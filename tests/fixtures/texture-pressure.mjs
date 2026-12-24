@@ -72,7 +72,7 @@ async function scene(host, uploads, body, extra) {
  * for and no storage; writes to such a texture leave INVALID_OPERATION, as a context does. Past `drawnCapacity`
  * it is a draw that leaves OUT_OF_MEMORY, as with a driver that finds room for a texture when it is first drawn.
  */
-export async function pressureWebGL2(options, body) {
+export async function pressureWebGL2(options, body, canvas = {}) {
   const { capacity = Infinity, drawnCapacity = Infinity, ...hostOptions } = options;
   const ports = glPorts(),
     { gl } = ports,
@@ -114,6 +114,7 @@ export async function pressureWebGL2(options, body) {
   };
   ports.canvas.width = 64;
   ports.canvas.height = 48;
+  Object.assign(ports.canvas, canvas);
   const diagnostics = [],
     host = createSharedWebGL2Host({ canvas: ports.canvas, onDiagnostic: event => diagnostics.push(event), ...hostOptions });
   await scene(host, uploads, body, {
@@ -140,7 +141,7 @@ export async function pressureWebGL2(options, body) {
  * out-of-memory scope and gives an invalid texture; a binding of one is an error of the innermost validation scope.
  * Scopes answer after the frame, as a device does.
  */
-export function pressureWebGPU(options, body) {
+export function pressureWebGPU(options, body, canvas = {}) {
   const { capacity = Infinity, ...hostOptions } = options;
   return withPorts(async f => {
     const memory = { capacity, live: 0, peak: 0, refused: 0 },
@@ -196,6 +197,7 @@ export function pressureWebGPU(options, body) {
     };
     f.canvas.width = 64;
     f.canvas.height = 48;
+    Object.assign(f.canvas, canvas);
     const host = f.sharedHost({ onDiagnostic: event => diagnostics.push(event), ...hostOptions });
     await f.ready(host);
     const settle = async () => {

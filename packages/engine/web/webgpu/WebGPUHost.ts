@@ -102,7 +102,9 @@ import { EgretError } from '@egret/runtime';
 import { GeometryPreparationError } from '../../rendering/prepareRectangles2D.js';
 import { PreparedBatchScratch2D } from '../../rendering/preparedBatches2D.js';
 import type { ProjectionPlan2D } from '../shared/imageProjections2D.js';
-import { SharedPageResidency2D } from '../shared/sharedPageResidency2D.js';
+import { MemoryWatch, readDeviceMemory, strongerCall } from '../shared/memoryPressure.js';
+import type { MemoryCall } from '../shared/memoryPressure.js';
+import { SharedPageResidency2D, sharedPageBudget2D } from '../shared/sharedPageResidency2D.js';
 import type { SharedPageEntry2D, SharedPagePlan2D } from '../shared/sharedPageResidency2D.js';
 import { sharedPageNeeds2D } from '../shared/sharedSubmissionStorage2D.js';
 import { sharedWebGPUPageFormat } from './webgpuImageResidency.js';
@@ -661,6 +663,9 @@ class WebGPUHostImplementation {
   private closingBuffers: readonly RetentionHandle[] = [];
   private imageEnabled = false;
   private readonly residency: SharedPageResidency2D<WebGPUPage>;
+  private readonly memory: MemoryWatch;
+  /** What the system asked for while a frame was being made, answered when it is. */
+  private memoryCall: MemoryCall | undefined;
   /** Pages no longer found whose textures are not known to be deleted. */
   private readonly imageCleanup = new Set<PageEntry>();
   private ticket: Ticket | undefined;
@@ -739,6 +744,7 @@ class WebGPUHostImplementation {
       this.options = admitted.configuration;
       this.residency = new SharedPageResidency2D({
         readyBytes: admitted.configuration.maxReadyPageBytes,
+        budgetBytes: sharedPageBudget2D(readDeviceMemory()),
         answersLater: true,
         detached: entry => {
           if (entry.resource === undefined) return;
@@ -746,6 +752,7 @@ class WebGPUHostImplementation {
           this.bindingCache.invalidateTexture(entry.resource);
         }
       });
+      this.memory = new MemoryWatch(admitted.surface, call => this.answerMemory(call));
       this.borrowed = admitted.borrowed;
       this.callback = admitted.callback;
       SHARED_OPTIONS.set(this, admitted.configuration);
@@ -1182,6 +1189,7 @@ class WebGPUHostImplementation {
     this.starting = barrier.promise;
     this.startingPending = true;
     this.state = 'starting';
+    this.memory.open();
     if (SHARED_OPTIONS.has(this)) {
       this.readiness = barrier;
       this.readinessPending = true;
@@ -1954,6 +1962,24 @@ class WebGPUHostImplementation {
       }
     }
   }
+  /** Gives back what nothing has drawn lately, when the system wants memory or the page goes out of view. */
+  private answerMemory(call: MemoryCall): void {
+    if (this.busy) {
+      this.memoryCall = strongerCall(this.memoryCall, call);
+      return;
+    }
+    if (this.state !== 'active' || this.unsafe || !this.imageEnabled || this.owner?.invalidated) return;
+    const pages = this.residency.shrink(call !== 'hidden');
+    this.resourceTotal('readyCapacityEvictions', pages.length);
+    try {
+      for (const entry of pages) this.destroyPage(entry);
+      if (call !== 'moderate')
+        for (const handle of this.bufferPool.detachIdleForClose()) this.destroyPooledBuffer(handle);
+    } catch (cause) {
+      this.fail('WEBGPU_RENDER_FAILED', cause, 'cleanup', null, true);
+    }
+    this.sampleResourceImages();
+  }
   /** Waits for what is known of memory: in this frame, and in those that wrote the pages it draws. */
   private async memoryAnswered(record: Submission, own: Promise<void>): Promise<void> {
     const written = [...(record.imageUse?.validations ?? [])];
@@ -2537,6 +2563,11 @@ class WebGPUHostImplementation {
       if (!batch?.transferred) this.resourceCpu.canonicalBytes -= materialized;
       if (batch && !batch.transferred) this.batchScratch.release(batch);
       this.busy = false;
+      const call = this.memoryCall;
+      if (call !== undefined) {
+        this.memoryCall = undefined;
+        this.answerMemory(call);
+      }
       this.cpu.resolve();
     }
   }
@@ -4296,6 +4327,7 @@ class WebGPUHostImplementation {
     const barrier = deferred<void>();
     this.closing = barrier.promise;
     this.state = 'closing';
+    this.memory.close();
     this.cleanupOutcome = 'pending';
     this.retention.clear();
     this.revokeRecovery(error('WEBGPU_CLOSED'));

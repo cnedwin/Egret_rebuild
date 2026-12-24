@@ -27,9 +27,10 @@ const gameTypes = [
     'BrowserStatsPanelOptions',
     'BrowserStatsSample',
     'BrowserStatsSnapshot',
+    'MemoryPressureLevel',
     'StaticGraphicsTextureOptions'
   ],
-  gameValues = ['createBrowserGame', 'createBrowserStatsPanel'];
+  gameValues = ['createBrowserGame', 'createBrowserStatsPanel', 'reportMemoryPressure'];
 for (const [file, types] of [
   ['packages/engine/web/game.ts', gameTypes],
   ['packages/engine/dist/web/game.js', []],
@@ -85,14 +86,16 @@ const gameImports = {
     './game/BrowserStatsPanel.js',
     './game/browserGameParagraph.js',
     './game/browserGameGlyphFont.js',
+    './shared/memoryPressure.js',
     './shared/staticGraphicsTexture.js'
   ],
-  'dist/web/game.js': ['./game/BrowserGame.js', './game/BrowserStatsPanel.js'],
+  'dist/web/game.js': ['./game/BrowserGame.js', './game/BrowserStatsPanel.js', './shared/memoryPressure.js'],
   'dist/web/game.d.ts': [
     './game/BrowserGame.js',
     './game/BrowserStatsPanel.js',
     './game/browserGameParagraph.js',
     './game/browserGameGlyphFont.js',
+    './shared/memoryPressure.js',
     './shared/staticGraphicsTexture.js'
   ],
   'web/game/BrowserGame.ts': [...gameEntries, '../shared/staticGraphicsTexture.js', '../ktx2/BrowserKtx2.js'],
