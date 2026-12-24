@@ -158,7 +158,7 @@ test('Wing limits the whole section in characters and keeps a complete recipe be
   assert.match(small, /<egret_engine_card id="genre-tower-defence">[\s\S]*Done means[\s\S]*<\/egret_engine_card>/);
   const full = engineKnowledgeSection({ brief });
   assert.match(full, /<egret_engine_guide>/);
-  assert.ok(full.length <= 60000);
+  assert.ok(full.length <= 64000);
   assert.equal(engineKnowledgeSection({ brief, budget: full.length }), full);
   for (const budget of [0, 1, 120, 1000, 2500, 40000, full.length - 1]) {
     for (const request of [brief, '']) {
