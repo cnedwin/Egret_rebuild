@@ -420,7 +420,10 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
         const dot = source.dotAt(Math.floor(u + i * du), Math.floor(v + i * dv));
         if (dot !== 0) dots[at + i] = mix(dots[at + i], dot, part);
       }
-    } else if (Math.abs(dv) * count < 1 / WHOLE && (source.wraps ? du > 0 : Math.min(u, u + du * count) >= -1 && Math.max(u, u + du * count) < source.width)) straightRow(dots, at, end, source, u, v, du, part, mix);
+      return;
+    }
+    const last = u + du * count, isInside = source.wraps ? du > 0 : Math.min(u, last) >= -1 && Math.max(u, last) < source.width;
+    if (isInside && Math.abs(dv) * count < 1 / WHOLE) straightRow(dots, at, end, source, u, v, du, part, mix);
     else turnedRow(dots, at, end, source, u, v, du, dv, part, mix);
   }
 
@@ -565,7 +568,10 @@ export function* paintFrame({commands, materials, regions, pages, geometries}, {
           else if (isBuiltin) {
             const alpha = isSimple ? 0 : 5, much = Math.floor(WHOLE * FINE * share * here(alpha) + FINE / 2), goesOn = Math.trunc(WHOLE * FINE * share * values[3 * alpha + 1]);
             if (isSimple) fadingRow(dots, at, at + stop - begin, dot, much, goesOn, mix);
-            else shadedRow(dots, at, at + stop - begin, along => dotOfTint(tintOf(material, [2, 3, 4].map(j => here(j) + along * values[3 * j + 1]))), much, goesOn, mix);
+            else {
+              const colourAt = along => [2, 3, 4].map(j => here(j) + along * values[3 * j + 1]);
+              shadedRow(dots, at, at + stop - begin, along => dotOfTint(tintOf(material, colourAt(along))), much, goesOn, mix);
+            }
           } else if (isSimple) {
             const shift = source.isSmooth ? .5 : 0;
             pictureRow(dots, row, begin, stop, source, here(0) - shift, here(1) - shift, values[1], values[4], partOf(first * share), mix);
