@@ -1,7 +1,7 @@
 // Maps of Tiled, drawn as the `tiled` library of Egret 5 draws them: square, diamond and hexagonal cells, tiles that
 // move, objects and pictures. A map is a file in Tiled's JSON form: change it in Tiled, and it is changed in the game.
 // What has a picture tells its slot in the property `slot`. Without one it is the name of the file, as `cave_png`.
-import { Bitmap, Mesh2D, Sprite, createTexturedGeometry2D, type PlayGame } from '@egret/2d';
+import { Mesh2D, Sprite, createTexturedGeometry2D, type PlayGame } from '@egret/2d';
 import { repeat } from './motion.ts';
 import { look, type Art } from './picture.ts';
 
@@ -374,6 +374,8 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
   function objectOf(on: Sprite, one: ObjectFile, colour: number): MapObject {
     const { id = 0, name = '', type = '', x, y, width = 0, height = 0, rotation = 0, visible = true, gid: tile = 0 } = one,
       points = one.polygon ?? one.polyline ?? [],
+      // Egret 5 leaves lines open: that of a box has no left side.
+      box = [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => ({ x: x!, y: y! })),
       node = on.addChild(new Sprite());
     Object.assign(node, { x, y, rotation, visible });
     if (tile !== 0) draw(node, quadOf(tile, 0, 0));
@@ -381,8 +383,7 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
       const shape = node.addChild(new Sprite()),
         pen = shape.graphics.lineStyle(2, colour).beginFill(colour, 0.2);
       if (one.ellipse) pen.drawEllipse(0, 0, width, height);
-      else if (points.length === 0) pen.drawRect(0, 0, width, height);
-      else points.forEach(({ x, y }, i) => (i === 0 ? pen.moveTo(x, y) : pen.lineTo(x, y)));
+      else (points.length > 0 ? points : box).forEach(({ x, y }, i) => (i === 0 ? pen.moveTo(x, y) : pen.lineTo(x, y)));
       pen.endFill();
       if (isDiamond) Object.assign(shape, { rotation: 45, scaleX: Math.SQRT1_2, scaleY: Math.SQRT1_2 });
     }
@@ -395,7 +396,13 @@ export function tilemap(game: PlayGame, options: TilemapOptions): Tilemap {
       picture = art[slotOf(one) ?? ''],
       colour = /[\da-f]{6}$/i.exec(color)?.[0] ?? 'a0a0a4';
     Object.assign(on, { alpha: opacity, visible });
-    if (picture !== undefined) Object.assign(on.addChild(new Bitmap(picture)), { x, y });
+    if (picture !== undefined) {
+      // Egret 5 lays the picture into the corner of the map, and shows of it what lies right of and below its place.
+      const { width: w, height: h } = picture.value,
+        [left, top, dx, dy] = [Math.max(0, x), Math.max(0, y), Math.min(0, x), Math.min(0, y)],
+        corners = [left + dx, top + dy, w + dx, top + dy, w + dx, h + dy, left + dx, h + dy];
+      draw(on, [{ art: picture, corners, uvs: [left / w, top / h, 1, top / h, 1, 1, left / w, 1] }]);
+    }
     return {
       ...{ name, view: on, properties: propertiesOf(one) },
       ...cells,

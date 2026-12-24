@@ -320,6 +320,16 @@ test('maps: cells are read and changed, places and cells answer each other, and 
     assert.deepEqual([pond.rotation, field.points.length, tree.tile], [30, 3, 14]);
     view.dispose();
     assert.equal(map.layer('marks').view.numChildren, 5);
+    // The picture of a layer lies in the corner of the map, and begins where the layer does.
+    const [sky] = quadsIn(map.layer('fog').view);
+    assert.equal(sky.art, tiles.art.sky_png);
+    assert.deepEqual(
+      [sky.corners[0], sky.corners[2]].map(({ x, y, u, v }) => [x, y, u, v].map(Math.round)),
+      [
+        [3, 4, 3, 4],
+        [30, 20, 30, 20]
+      ]
+    );
     assert.deepEqual(notes, [
       "the picture of the layer `sky` is hidden, as it was in Egret 5: `map.layer('sky').view.visible = true` shows it"
     ]);
