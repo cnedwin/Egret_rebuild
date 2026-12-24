@@ -239,21 +239,23 @@ const isTwice = once(({positions:p, indices, vertexCount}) => {
 });
 
 const pages = new WeakMap();
-let opacities;
+let opacities, greys;
 /** The dots of a page of pictures, each with its opacity for linear light. */
 function soften(dots) {
   // One of sixteen greys for the mean of the three codes, and all the opacities for each.
   opacities ??= Uint8Array.from({length:4096}, (_, i) => Math.round(255 * opacityInLight((i >> 8) / 15, (i & 255) / 255)));
-  const words = new Uint32Array(dots.buffer, dots.byteOffset, dots.length / 4), isSoft = word => word >>> 24 > 0 && word >>> 24 < 255;
+  greys ??= Uint16Array.from({length:766}, (_, sum) => Math.floor((sum + 25) / 51) << 8);
+  // As signed words the clear and the solid dots are one range around zero. Two comparisons tell them where scripts are
+  // not compiled, and most dots of a picture are of these.
+  const words = new Int32Array(dots.buffer, dots.byteOffset, dots.length / 4), {length} = words;
   // A large picture without a soft dot here and there has none, or a few at its edges.
-  const step = words.length > 65536 ? 61 : 1;
+  const step = length > 65536 ? 61 : 1;
   let first = 0;
-  while (first < words.length && !isSoft(words[first])) first += step;
-  if (first < words.length) for (let i = 0; i < words.length; i++) {
-    const word = words[i], alpha = word >>> 24;
-    if (alpha === 0 || alpha === 255) continue;
-    const at = 4 * i, grey = Math.floor((dots[at] + dots[at + 1] + dots[at + 2] + 25) / 51);
-    dots[at + 3] = opacities[grey << 8 | alpha];
+  while (first < length && words[first] >= -0x1000000 && words[first] < 0x1000000) first += step;
+  if (first < length) for (let i = step === 1 ? first : 0; i < length; i++) {
+    const word = words[i];
+    if (word >= -0x1000000 && word < 0x1000000) continue;
+    dots[4 * i + 3] = opacities[greys[(word & 255) + (word >> 8 & 255) + (word >> 16 & 255)] | word >>> 24];
   }
   return dots;
 }

@@ -531,6 +531,27 @@ test('the soft dots of a picture get the opacity for linear light, and words do 
   }
 });
 
+test('each soft dot is told from the clear and the solid ones, in a large picture from a look at it here and there',async()=>{
+  const wide = 300, few = new Uint8Array(4*256*8), many = new Uint8Array(4*wide*wide), rare = new Uint8Array(4*wide*wide);
+  // All the opacities, of eight colours from a dark to a bright one.
+  for (let i = 0; i < few.length/4; i++) few.set([(i>>8)*36,i*7%256,(i>>8)*31,i%256],4*i);
+  for (let i = 0; i < wide*wide; i++) for (const dots of [many,rare]) dots.set([i%256,255,i%7*40,i%3 ? 255 : 0],4*i);
+  for (const i of [1,62,61*700,wide*wide-1]) many.set([250,240,230,128],4*i);
+  rare.set([250,240,230,128],4*62);
+  const pictures = [[256,8,few],[wide,wide,many],[wide+1,wide,Uint8Array.from({length:4*(wide+1)*wide},(_,i)=>rare[i]??0)]];
+  await using view = await open(async({game,egret})=>{
+    for (const [width,height,dots] of pictures) game.browser.stage.addChild(new egret.Bitmap(await game.browser.textureFromPixels(width,height,dots)));
+  });
+  view.frame();
+  for (const [width,height,dots] of pictures) {
+    const given = view.session.currentPages().find(({source})=>source.width===width&&source.height===height).pixels(), wanted = dots.slice();
+    if (width!==wide+1) for (let at = 0; at < dots.length; at += 4) if (dots[at+3]>0&&dots[at+3]<255) {
+      const grey = Math.floor((dots[at]+dots[at+1]+dots[at+2]+25)/51)/15;
+      wanted[at+3] = Math.round(255*opacityInLight(grey,dots[at+3]/255));
+    }
+    assert.ok(Buffer.from(given).equals(Buffer.from(wanted)),`${width}x${height}`);
+  }
+});
 test('a page that draws the frames itself gets them as they were captured, for the way in which it mixes colours',async()=>{
   const {host,open:start,elapse} = fixture('2d',({play,egret})=>play({...design,setup:game=>{
     shape({game,egret},graphics=>graphics.beginFill(0x080a1a,.62).drawRect(0,0,320,200).endFill());
