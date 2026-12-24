@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {deflateRawSync} from 'node:zlib';
-import {packAudio} from './packed-audio.mjs';
+import {packAudio,packOgg,readsOgg} from './packed-audio.mjs';
 import {stageIosAssets} from './prepare-media.mjs';
 
 function wave(channels, rate, frames, noise = false) {
@@ -97,4 +97,24 @@ test('ALAC assets preserve every WAV byte, native seeks, stream boundaries and p
       assert.deepEqual(await readFile(source),input);
     }
     assert.ok((await readdir(dir)).every(name=>!name.startsWith('.audio-')));
+  });
+
+const music=path.resolve(import.meta.dirname,'../../Wing/games/fogharbor-lamplighter/assets/bgm-berth.ogg');
+test('an Ogg file is packed as AAC of the same length to the sample, and stays as it is where it cannot be read',
+  {skip:!readsOgg(music) && 'this system does not read Ogg'}, async t => {
+    const dir = await fixture(t), bundle = path.join(dir,'bundle'), broken = path.join(dir,'broken.ogg');
+    await mkdir(bundle);
+    await writeFile(broken,'OggS and vorbis');
+    await stageIosAssets(bundle,[{name:'berth.ogg',source:music},{name:'broken.ogg',source:broken}]);
+    const manifest = JSON.parse(await readFile(path.join(bundle,'assets.json')));
+    const entry = manifest['berth.ogg'], ogg = await readFile(music), aac = await readFile(path.join(bundle,entry.resource));
+    // A player of an earlier version reads the entry too, for it describes the file as it is.
+    assert.deepEqual(entry,{resource:'asset-'+entry.sha256+'.data',bytes:aac.length,
+      sha256:createHash('sha256').update(aac).digest('hex')});
+    assert.equal(aac.toString('latin1',4,8),'ftyp');
+    const frames = Number(ogg.readBigInt64LE(ogg.lastIndexOf('OggS')+6));
+    assert.equal(parseInt(/iTunSMPB[^]{16} \w{8} \w{8} \w{8} (\w{16}) /.exec(aac.toString('latin1'))[1],16),frames);
+    assert.equal(await readFile(path.join(bundle,manifest['broken.ogg'].resource),'utf8'),'OggS and vorbis');
+    assert.equal(await packOgg(path.join(bundle,manifest['broken.ogg'].resource)),false);
+    assert.equal((await readdir(bundle)).length,3);
   });

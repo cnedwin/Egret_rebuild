@@ -61,6 +61,42 @@ function packagedAssets(root, entries) {
   return assets;
 }
 
+// What the audio of a player reads of one file.
+const MAX_SOUND_BYTES = 16 * 1024 * 1024;
+
+/** Why the player of a platform does not play a sound that a page plays, or nothing. */
+function silence(target, file, bytes, packsOgg) {
+  if (bytes.length > MAX_SOUND_BYTES) return '大于 16 MiB。请改用 MP3，或把它截短。';
+  if (/\.wav$/i.test(file)) {
+    const at = bytes.indexOf('fmt ', 12, 'latin1') + 8;
+    const [format, channels, bits] = [0, 2, 14].map(offset =>
+      at > 8 && at + 16 <= bytes.length ? bytes.readUInt16LE(at + offset) : 0
+    );
+    if (format !== 1 || bits !== 16 || channels < 1 || channels > 2) return '不是 16 位单声道或双声道的 PCM WAV。';
+  }
+  if (target === 'pc') {
+    if (/\.(?:m4a|aac)$/i.test(file)) return 'PC 版不带 AAC 解码器。请改用 MP3、Ogg Vorbis 或 WAV。';
+    if (/\.ogg$/i.test(file) && bytes.subarray(0, 4096).includes('OpusHead'))
+      return 'PC 版不带 Opus 解码器。请改用 MP3、Ogg Vorbis 或 WAV。';
+  }
+  if (target === 'ios' && /\.ogg$/i.test(file) && !packsOgg())
+    return 'iOS 不能播放 Ogg，这台电脑也不能把它转换成 AAC。请改用 MP3 或 M4A。';
+}
+
+/** The sounds of a game that its package would not play, each with why, for the author to hear of now. */
+async function silentSounds(target, entries, assets, dir, kit) {
+  // The kit packs an Ogg file for iOS as AAC, where it knows how and this computer can read the file.
+  const packing = path.join(kit, 'runtime-sdk/ios/packed-audio.mjs');
+  const { readsOgg } = target === 'ios' && fs.existsSync(packing) ? await import(pathToFileURL(packing).href) : {};
+  const files = new Map();
+  for (const [file, key] of Object.entries(assets))
+    if (!files.has(key) && /\.(?:wav|mp3|m4a|aac|ogg)$/i.test(key)) files.set(key, file);
+  return [...files].flatMap(([key, file]) => {
+    const reason = silence(target, key, entries[key], () => readsOgg?.(path.join(dir, file)));
+    return reason ? [{ file, reason }] : [];
+  });
+}
+
 export function validateMetadata(dir) {
   for (const name of [
     'wing.project.json',
@@ -253,7 +289,8 @@ function withImports(entries, name, read) {
 export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVersion, rsdkRoot, tuningSpec }, target) {
   if (!['ios', 'android', 'harmonyos', 'pc'].includes(target)) throw new Error('未知移动平台');
   const dir = fs.realpathSync.native(projectDir);
-  const runtime = path.join(rsdkRoot ?? path.resolve(import.meta.dirname, '../..'), 'runtime-sdk/project');
+  const kit = rsdkRoot ?? path.resolve(import.meta.dirname, '../..');
+  const runtime = path.join(kit, 'runtime-sdk/project');
   const entries = Object.create(null);
   // The session is that of the chosen build kit.
   withImports(entries, 'wing-session.mjs', file => {
@@ -280,6 +317,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
   const mode = playableProjectIs3d(dir, declared) ? '3d' : '2d';
   const engineModulePath = path.join(vendorDir, 'egret' + mode, 'egret' + mode + '.mjs');
   const assets = packagedAssets(dir, entries);
+  const silent = await silentSounds(target, entries, assets, dir, kit);
   const { name, orientation, version } = mobileSettings(dir);
   const slots = projectSlots(dir, id).slots;
   const boot = await portableBoot(dir, id, version, assets, entries, mode, slots);
@@ -371,6 +409,7 @@ export async function nativeProject({ projectDir, vendorDir, sdkPath, engineVers
       height,
       assets: assetNames.length,
       effectCues: effects.ranges.length,
+      ...(silent.length && { silentSounds: silent }),
       sha256: sha(json(inventory)),
       bytes: inventory.reduce((n, row) => n + row[1], 0)
     }

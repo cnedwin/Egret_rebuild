@@ -223,6 +223,20 @@ napi_value NetworkResult(napi_env env, napi_callback_info info) {
         return Undefined(env);
     });
 }
+napi_value AudioPlace(napi_env env, napi_callback_info info) {
+    return Invoke(env, [&] {
+        napi_value args[3];
+        ReadArgs(env, info, 3, args);
+        uint32_t id = 0;
+        double seconds = 0;
+        bool playing = false;
+        Require(napi_get_value_uint32(env, args[0], &id));
+        Require(napi_get_value_double(env, args[1], &seconds));
+        Require(napi_get_value_bool(env, args[2], &playing));
+        if (host) host->AudioPlace(id, seconds, playing);
+        return Undefined(env);
+    });
+}
 napi_value AudioEnded(napi_env env, napi_callback_info info) {
     return Invoke(env, [&] {
         napi_value args[1];
@@ -276,6 +290,7 @@ napi_value Init(napi_env env, napi_value exports) {
         { "editorResult", nullptr, EditorResult, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "editorEvent", nullptr, EditorEvent, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "networkResult", nullptr, NetworkResult, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "audioPlace", nullptr, AudioPlace, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "audioEnded", nullptr, AudioEnded, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "close", nullptr, Close, nullptr, nullptr, nullptr, napi_default, nullptr }
     };

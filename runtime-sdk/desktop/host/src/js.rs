@@ -504,6 +504,66 @@ fn bridge_audio_master(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgum
     let changed = shared(scope).borrow().audio.master(value);
     rv.set_bool(changed);
 }
+/// Version 1 of voices with a speed and a place to start from.
+fn bridge_audio_voice_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_int32(1);
+}
+fn bridge_audio_voice(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let path = string(scope, &args, 0).filter(|path| (1..=128).contains(&path.len()));
+    let first = integer(scope, &args, 1).and_then(|value| u32::try_from(value).ok());
+    let count = integer(scope, &args, 2).and_then(|value| u32::try_from(value).ok());
+    let start = number(scope, &args, 3);
+    let looped = args.get(4).boolean_value(scope);
+    let (gain, pan) = (unit(scope, &args, 5, 0.0), unit(scope, &args, 6, -1.0));
+    let speed = number(scope, &args, 7);
+    let (Some(path), Some(first), Some(count), Some(start), Some(gain), Some(pan), Some(speed)) =
+        (path, first, count, start, gain, pan, speed) else {
+        return rv.set_int32(0);
+    };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    let file = state.assets.locate(&path);
+    let voice = state.audio.voice(file, &path, crate::audio::Cue { first, count, start, looped, gain, pan, speed });
+    rv.set_int32(voice);
+}
+fn bridge_audio_voice_begin(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let begun = shared(scope).borrow().audio.begin();
+    rv.set_bool(begun);
+}
+fn bridge_audio_voice_gain(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let voice = integer(scope, &args, 0).and_then(|id| u32::try_from(id).ok());
+    let (value, seconds) = (unit(scope, &args, 1, 0.0), number(scope, &args, 2));
+    let (Some(voice), Some(value), Some(seconds)) = (voice, value, seconds) else { return rv.set_bool(false) };
+    let changed = shared(scope).borrow().audio.fade(voice, value, seconds as f32);
+    rv.set_bool(changed);
+}
+fn bridge_audio_voice_rate(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let (Some(voice), Some(value)) = (voice_id(scope, &args), number(scope, &args, 1)) else { return rv.set_bool(false) };
+    let changed = shared(scope).borrow().audio.speed(voice as u32, value);
+    rv.set_bool(changed);
+}
+fn bridge_audio_voice_pan(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let (Some(voice), Some(value)) = (voice_id(scope, &args), unit(scope, &args, 1, -1.0)) else { return rv.set_bool(false) };
+    let changed = shared(scope).borrow().audio.pan(voice as u32, value);
+    rv.set_bool(changed);
+}
+fn bridge_audio_voice_position(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let Some(voice) = voice_id(scope, &args) else { return rv.set_double(-1.0) };
+    let place = shared(scope).borrow().audio.position(voice as u32);
+    rv.set_double(place);
+}
+/// A sound the game made itself, by its name and the bytes of a WAV file.
+fn bridge_audio_store(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let Some(name) = string(scope, &args, 0).filter(|name| name.len() <= 128) else { return rv.set_bool(false) };
+    let state = shared(scope);
+    let stored = with_bytes(args.get(1), 16 << 20, |wave| state.borrow_mut().audio.store(&name, wave));
+    rv.set_bool(stored == Some(true));
+}
+fn bridge_audio_forget(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let Some(name) = string(scope, &args, 0).filter(|name| name.len() <= 128) else { return rv.set_bool(false) };
+    let forgotten = shared(scope).borrow().audio.forget(&name);
+    rv.set_bool(forgotten);
+}
 /// The mixer's stereo-linked limiter: on with its five settings, or off.
 fn bridge_audio_limiter(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
     let enabled = args.get(0).boolean_value(scope);
@@ -663,6 +723,11 @@ impl Runtime {
                 "audioPlay" => bridge_audio_play, "audioGain" => bridge_audio_gain, "audioStop" => bridge_audio_stop,
                 "audioAlive" => bridge_audio_alive, "audioMaster" => bridge_audio_master,
                 "audioLimiter" => bridge_audio_limiter,
+                "audioVoiceVersion" => bridge_audio_voice_version, "audioVoice" => bridge_audio_voice,
+                "audioVoiceBegin" => bridge_audio_voice_begin, "audioVoiceGain" => bridge_audio_voice_gain,
+                "audioVoiceRate" => bridge_audio_voice_rate, "audioVoicePan" => bridge_audio_voice_pan,
+                "audioVoicePosition" => bridge_audio_voice_position,
+                "audioStore" => bridge_audio_store, "audioForget" => bridge_audio_forget,
                 "requestScriptGroup" => bridge_request_script_group,
                 "rasterizeGlyphs" => bridge_rasterize_glyphs, "measureTextRuns" => bridge_measure_runs,
                 "measureTextInkRuns" => bridge_measure_ink_runs, "drawTextRuns" => bridge_draw_runs,

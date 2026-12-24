@@ -10,7 +10,7 @@
 namespace {
 constexpr uint32_t MAX_BYTES = 16 * 1024 * 1024;
 constexpr uint32_t PART_BYTES = 64 * 1024;
-constexpr size_t MAX_VOICES = 24;
+constexpr size_t MAX_VOICES = 32;
 constexpr uint32_t MEDIA_VOICE_BIT = 0x40000000u;
 constexpr uint32_t MAX_MEDIA_SERIAL = 0x3fffffffu;
 uint32_t VolumeQ16(float value) {
@@ -38,6 +38,8 @@ bool IsCompressedContainer(NativeResourceManager* resources, const std::string& 
 void Check(JSVM_Status status) {
     if (status != JSVM_OK) throw std::runtime_error("Invalid Harmony audio call");
 }
+// The mixer keeps the sounds that a script made, under names that no resource has.
+bool StoredName(const std::string& name) { return name.find(':') != std::string::npos; }
 bool ResourceName(const std::string& name) {
     return name.size() == 75 && name.compare(0, 6, "asset-") == 0 &&
         name.compare(70, 5, ".data") == 0 &&
@@ -83,23 +85,56 @@ JSVM_Value Uint(JSVM_Env env, uint32_t number) {
     Check(OH_JSVM_CreateUint32(env, number, &value));
     return value;
 }
-enum class Action { Play, Gain, Stop, Alive, Master, Stats, Limiter };
+double Rate(double value) {
+    if (!(value >= 0.25 && value <= 4)) throw std::runtime_error("Invalid Harmony audio rate");
+    return value;
+}
+double Seconds(double value) {
+    if (!(value >= 0 && value <= INT32_MAX)) throw std::runtime_error("Invalid Harmony audio time");
+    return value;
+}
+JSVM_Value Double(JSVM_Env env, double number) {
+    JSVM_Value value;
+    Check(OH_JSVM_CreateDouble(env, number, &value));
+    return value;
+}
+enum class Action { Play, Gain, Stop, Alive, Master, Stats, Limiter, Version, Voice, Begin, Fade, Rate, Pan, Position, Store, Forget };
+constexpr const char* NAMES[] = {"play","gain","stop","alive","master","stats","limiter",
+    "version","voice","begin","fade","rate","pan","position","store","forget"};
+constexpr size_t ARGUMENTS[] = {7, 2, 1, 1, 1, 0, 6, 0, 9, 0, 3, 2, 2, 1, 2, 1};
 template <Action action>
 JSVM_Value JSVM_CDECL AudioCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
     try {
-        JSVM_Value args[7];
-        size_t count = 7;
+        JSVM_Value args[9];
+        size_t count = 9;
         void* data = nullptr;
         Check(OH_JSVM_GetCbInfo(env, info, &count, args, nullptr, &data));
-        constexpr size_t expected = action == Action::Play ? 7 : action == Action::Gain ? 2 : action == Action::Stats ? 0 : action == Action::Limiter ? 6 : 1;
-        if (!data || count != expected) throw std::runtime_error("Invalid Harmony audio arguments");
+        if (!data || count != ARGUMENTS[static_cast<size_t>(action)]) throw std::runtime_error("Invalid Harmony audio arguments");
         auto& audio = *static_cast<AudioBindings*>(data);
         if constexpr (action == Action::Play) {
             bool loop;
             Check(OH_JSVM_GetValueBool(env, args[4], &loop));
-            return Uint(env, audio.Play(Text(env, args[0]), Integer(env, args[1]), Integer(env, args[2]),
-                Integer(env, args[3]), loop, Scalar(env, args[5], 0), Scalar(env, args[6], -1)));
-        } else if constexpr (action == Action::Gain) return Bool(env, audio.Gain(Integer(env, args[0]), Scalar(env, args[1], 0)));
+            return Uint(env, audio.Play(Text(env, args[0]), Integer(env, args[1]), {Integer(env, args[2]),
+                Integer(env, args[3]), 0, loop, Scalar(env, args[5], 0), Scalar(env, args[6], -1), 1}));
+        } else if constexpr (action == Action::Voice) {
+            bool loop;
+            Check(OH_JSVM_GetValueBool(env, args[5], &loop));
+            return Uint(env, audio.Voice(Text(env, args[0]), Integer(env, args[1]), {Integer(env, args[2]), Integer(env, args[3]),
+                Seconds(Number(env, args[4])), loop, Scalar(env, args[6], 0), Scalar(env, args[7], -1), Rate(Number(env, args[8]))}));
+        } else if constexpr (action == Action::Version) return Uint(env, egret_audio_voice_version());
+        else if constexpr (action == Action::Begin) return Bool(env, audio.Begin());
+        else if constexpr (action == Action::Fade) return Bool(env, audio.Fade(Integer(env, args[0]), Scalar(env, args[1], 0),
+            static_cast<float>(Seconds(Number(env, args[2])))));
+        else if constexpr (action == Action::Rate) return Bool(env, audio.Rate(Integer(env, args[0]), Rate(Number(env, args[1]))));
+        else if constexpr (action == Action::Pan) return Bool(env, audio.Pan(Integer(env, args[0]), Scalar(env, args[1], -1)));
+        else if constexpr (action == Action::Position) return Double(env, audio.Position(Integer(env, args[0])));
+        else if constexpr (action == Action::Store) {
+            void* wav = nullptr;
+            size_t length = 0;
+            Check(OH_JSVM_GetArraybufferInfo(env, args[1], &wav, &length));
+            return Bool(env, audio.Store(Text(env, args[0]), static_cast<const uint8_t*>(wav), length));
+        } else if constexpr (action == Action::Forget) return Bool(env, audio.Forget(Text(env, args[0])));
+        else if constexpr (action == Action::Gain) return Bool(env, audio.Gain(Integer(env, args[0]), Scalar(env, args[1], 0)));
         else if constexpr (action == Action::Stop) return Bool(env, audio.Stop(Integer(env, args[0])));
         else if constexpr (action == Action::Alive) return Bool(env, audio.Alive(Integer(env, args[0])));
         else if constexpr (action == Action::Master) return Bool(env, audio.Master(Scalar(env, args[0], 0)));
@@ -109,9 +144,7 @@ JSVM_Value JSVM_CDECL AudioCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
             JSVM_Value object;
             Check(OH_JSVM_CreateObject(env, &object));
             auto add = [&](const char* name, double number) {
-                JSVM_Value value;
-                Check(OH_JSVM_CreateDouble(env, number, &value));
-                Check(OH_JSVM_SetNamedProperty(env, object, name, value));
+                Check(OH_JSVM_SetNamedProperty(env, object, name, Double(env, number)));
             };
             add("frames", stats.frames); add("audible", stats.audible);
             add("leftPeak", stats.left_peak); add("rightPeak", stats.right_peak);
@@ -121,7 +154,8 @@ JSVM_Value JSVM_CDECL AudioCall(JSVM_Env env, JSVM_CallbackInfo info) noexcept {
     } catch (...) {
         // Invalid values fail locally, matching the portable voice-id/boolean contract.
         JSVM_Value failed = nullptr;
-        if constexpr (action == Action::Play) OH_JSVM_CreateUint32(env, 0, &failed);
+        if constexpr (action == Action::Play || action == Action::Voice) OH_JSVM_CreateUint32(env, 0, &failed);
+        else if constexpr (action == Action::Position) OH_JSVM_CreateDouble(env, -1, &failed);
         else OH_JSVM_GetBoolean(env, false, &failed);
         return failed;
     }
@@ -142,48 +176,112 @@ void AudioBindings::Install(JSVM_Env env, HarmonyResources resources) {
     callbacks_[4] = { AudioCall<Action::Master>, this };
     callbacks_[5] = { AudioCall<Action::Stats>, this };
     callbacks_[6] = { AudioCall<Action::Limiter>, this };
-    const char* names[] = {"play","gain","stop","alive","master","stats","limiter"};
+    callbacks_[7] = { AudioCall<Action::Version>, this };
+    callbacks_[8] = { AudioCall<Action::Voice>, this };
+    callbacks_[9] = { AudioCall<Action::Begin>, this };
+    callbacks_[10] = { AudioCall<Action::Fade>, this };
+    callbacks_[11] = { AudioCall<Action::Rate>, this };
+    callbacks_[12] = { AudioCall<Action::Pan>, this };
+    callbacks_[13] = { AudioCall<Action::Position>, this };
+    callbacks_[14] = { AudioCall<Action::Store>, this };
+    callbacks_[15] = { AudioCall<Action::Forget>, this };
     JSVM_Value object, global;
     Check(OH_JSVM_CreateObject(env, &object));
-    for (size_t i = 0; i < 7; ++i) {
+    for (size_t i = 0; i < std::size(NAMES); ++i) {
         JSVM_Value function;
-        Check(OH_JSVM_CreateFunction(env, names[i], JSVM_AUTO_LENGTH, &callbacks_[i], &function));
-        Check(OH_JSVM_SetNamedProperty(env, object, names[i], function));
+        Check(OH_JSVM_CreateFunction(env, NAMES[i], JSVM_AUTO_LENGTH, &callbacks_[i], &function));
+        Check(OH_JSVM_SetNamedProperty(env, object, NAMES[i], function));
     }
     Check(OH_JSVM_GetGlobal(env, &global));
     Check(OH_JSVM_SetNamedProperty(env, global, "EgretHarmonyAudio", object));
 }
 
-uint32_t AudioBindings::Play(std::string resource, uint32_t bytes, uint32_t first, uint32_t count, bool loop, float gain, float pan) {
-    if (!mixer_ || !ResourceName(resource) || !bytes || bytes > MAX_BYTES || closing_) return 0;
-    const bool compressedCandidate = first == 0 && count == 0 && IsCompressedContainer(resources_.get(), resource, bytes);
-    uint32_t id = 0;
+uint32_t AudioBindings::OpenMedia(const std::string& resource, uint32_t bytes, const Sound& sound) {
+    if (nextMediaId_ >= MAX_MEDIA_SERIAL) return 0;
+    const uint32_t id = MEDIA_VOICE_BIT | ++nextMediaId_;
+    mediaCommands_.push_back("{\"op\":\"open\",\"id\":" + std::to_string(id) +
+        ",\"resource\":\"" + resource + "\",\"bytes\":" + std::to_string(bytes) +
+        ",\"loop\":" + (sound.loop ? "true" : "false") + ",\"volumeQ16\":" + std::to_string(VolumeQ16(masterGain_ * sound.gain)) +
+        ",\"startMs\":" + std::to_string(std::llround(sound.start * 1000)) +
+        ",\"rateQ16\":" + std::to_string(std::llround(sound.rate * 65536)) + "}");
+    mediaVoices_.emplace(id, MediaVoice{sound.gain, sound.start, sound.rate, false, Clock::now()});
+    return id;
+}
+
+/// Gives a voice of the mixer its sound, at once if the mixer has it. Called with the lock held.
+uint32_t AudioBindings::Attach(std::string name, uint32_t bytes, uint32_t id) {
+    const auto held = egret_audio_cached(mixer_, id, reinterpret_cast<const uint8_t*>(name.data()), name.size());
+    // Canceled requests cannot consume the bounded worker queue.
+    jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[&](const Job& job) { return !egret_audio_alive(mixer_, job.id); }),jobs_.end());
+    if (held > 1 || (!held && (StoredName(name) || jobs_.size() >= MAX_VOICES))) { egret_audio_stop(mixer_, id); return 0; }
     try {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (retiring_ || closing_) return 0;
-        EgretAudioStats pcmStats{};
-        egret_audio_stats(mixer_, &pcmStats);
-        if (pcmStats.voices + mediaVoices_.size() >= MAX_VOICES) return 0;
-        if (compressedCandidate && !limiterEnabled_) {
-            if (nextMediaId_ >= MAX_MEDIA_SERIAL) return 0;
-            const uint32_t mediaId = MEDIA_VOICE_BIT | ++nextMediaId_;
-            const uint32_t vol = VolumeQ16(masterGain_ * gain);
-            mediaCommands_.push_back("{\"op\":\"open\",\"id\":" + std::to_string(mediaId) +
-                ",\"resource\":\"" + resource + "\",\"bytes\":" + std::to_string(bytes) +
-                ",\"loop\":" + (loop ? "true" : "false") + ",\"volumeQ16\":" + std::to_string(vol) + "}");
-            mediaVoices_.emplace(mediaId, MediaVoice{mediaId, bytes, std::move(resource), loop, gain});
-            return mediaId;
-        }
-        id = egret_audio_reserve(mixer_,first,count,loop,gain,pan);
-        if (!id) return 0;
-        // Canceled requests cannot consume the bounded worker queue.
-        jobs_.erase(std::remove_if(jobs_.begin(),jobs_.end(),[&](const Job& job) { return !egret_audio_alive(mixer_, job.id); }),jobs_.end());
-        if (jobs_.size() >= MAX_VOICES) { egret_audio_stop(mixer_, id); return 0; }
         if (!worker_.joinable()) worker_ = std::thread(&AudioBindings::Work,this);
-        jobs_.push_back({id,bytes,std::move(resource)});
-    } catch (...) { if (id) egret_audio_stop(mixer_, id); return 0; }
+        if (!held) jobs_.push_back({id,bytes,std::move(name)});
+    } catch (...) { egret_audio_stop(mixer_, id); return 0; }
+    blocked_ = false;
+    wake_ = true;
+    return id;
+}
+
+uint32_t AudioBindings::Play(std::string resource, uint32_t bytes, const Sound& sound) {
+    if (!mixer_ || !ResourceName(resource) || !bytes || bytes > MAX_BYTES || closing_) return 0;
+    const bool compressed = !sound.first && !sound.count && IsCompressedContainer(resources_.get(), resource, bytes);
+    uint32_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        EgretAudioStats pcm{};
+        egret_audio_stats(mixer_, &pcm);
+        if (closing_ || pcm.voices + mediaVoices_.size() >= MAX_VOICES) return 0;
+        if (compressed && !limiterEnabled_) return OpenMedia(resource, bytes, sound);
+        id = egret_audio_reserve(mixer_,sound.first,sound.count,sound.loop,sound.gain,sound.pan);
+        if (id) id = Attach(std::move(resource), bytes, id);
+    }
     changed_.notify_one();
     return id;
+}
+
+uint32_t AudioBindings::Voice(std::string name, uint32_t bytes, const Sound& sound) {
+    const bool stored = StoredName(name);
+    if (!mixer_ || closing_ || (!stored && (!ResourceName(name) || !bytes || bytes > MAX_BYTES))) return 0;
+    const bool compressed = !stored && !sound.first && !sound.count && IsCompressedContainer(resources_.get(), name, bytes);
+    uint32_t id = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        EgretAudioStats pcm{};
+        egret_audio_stats(mixer_, &pcm);
+        if (closing_ || pcm.voices + mediaVoices_.size() >= MAX_VOICES) return 0;
+        if (compressed && !limiterEnabled_) return OpenMedia(name, bytes, sound);
+        id = egret_audio_voice(mixer_,sound.first,sound.count,sound.start,sound.loop,sound.gain,sound.pan,sound.rate,true);
+        if (id) id = Attach(std::move(name), bytes, id);
+    }
+    changed_.notify_one();
+    return id;
+}
+
+/// Has the worker look again, for it sleeps while nothing is heard.
+void AudioBindings::Wake() {
+    { std::lock_guard<std::mutex> lock(mutex_); wake_ = true; }
+    changed_.notify_one();
+}
+
+bool AudioBindings::Begin() {
+    const bool begun = egret_audio_begin(mixer_);
+    if (begun) Wake();
+    return begun;
+}
+
+bool AudioBindings::Store(const std::string& name, const uint8_t* wav, size_t length) {
+    return mixer_ && StoredName(name) && wav && length <= MAX_BYTES &&
+        egret_audio_store(mixer_, reinterpret_cast<const uint8_t*>(name.data()), name.size(), wav, length);
+}
+
+bool AudioBindings::Forget(const std::string& name) {
+    return mixer_ && StoredName(name) && egret_audio_forget(mixer_, reinterpret_cast<const uint8_t*>(name.data()), name.size());
+}
+
+void AudioBindings::SendVolume(uint32_t id, const MediaVoice& voice) {
+    mediaCommands_.push_back("{\"op\":\"volume\",\"id\":" + std::to_string(id) +
+        ",\"volumeQ16\":" + std::to_string(VolumeQ16(masterGain_ * voice.gain)) + "}");
 }
 
 bool AudioBindings::Gain(uint32_t id, float gain) {
@@ -192,9 +290,50 @@ bool AudioBindings::Gain(uint32_t id, float gain) {
     auto found = mediaVoices_.find(id);
     if (found == mediaVoices_.end()) return false;
     found->second.gain = gain;
-    mediaCommands_.push_back("{\"op\":\"volume\",\"id\":" + std::to_string(id) +
-        ",\"volumeQ16\":" + std::to_string(VolumeQ16(masterGain_ * gain)) + "}");
+    SendVolume(id, found->second);
     return true;
+}
+
+bool AudioBindings::Fade(uint32_t id, float gain, float seconds) {
+    // A game tells each level a frame ahead, and a player of the page takes it at once.
+    if (id & MEDIA_VOICE_BIT) return Gain(id, gain);
+    if (!egret_audio_fade(mixer_, id, gain, seconds)) return false;
+    if (!id) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        masterGain_ = gain;
+        for (const auto& entry : mediaVoices_) SendVolume(entry.first, entry.second);
+    }
+    return true;
+}
+
+double AudioBindings::PlaceOf(const MediaVoice& voice) {
+    const std::chrono::duration<double> passed = Clock::now() - voice.since;
+    return voice.place + (voice.playing ? passed.count() * voice.rate : 0);
+}
+
+bool AudioBindings::Rate(uint32_t id, double rate) {
+    if ((id & MEDIA_VOICE_BIT) == 0) return egret_audio_speed(mixer_, id, rate);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto found = mediaVoices_.find(id);
+    if (found == mediaVoices_.end()) return false;
+    found->second.place = PlaceOf(found->second);
+    found->second.since = Clock::now();
+    found->second.rate = rate;
+    mediaCommands_.push_back("{\"op\":\"rate\",\"id\":" + std::to_string(id) +
+        ",\"rateQ16\":" + std::to_string(std::llround(rate * 65536)) + "}");
+    return true;
+}
+
+/// A player of the page has no sides to its sound, which stays in the middle.
+bool AudioBindings::Pan(uint32_t id, float pan) {
+    return id & MEDIA_VOICE_BIT ? Alive(id) : egret_audio_pan(mixer_, id, pan);
+}
+
+double AudioBindings::Position(uint32_t id) {
+    if ((id & MEDIA_VOICE_BIT) == 0) return egret_audio_position(mixer_, id);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto found = mediaVoices_.find(id);
+    return found == mediaVoices_.end() ? -1 : PlaceOf(found->second);
 }
 
 bool AudioBindings::Stop(uint32_t id) {
@@ -215,10 +354,7 @@ bool AudioBindings::Master(float gain) {
     if (!egret_audio_master(mixer_, gain)) return false;
     std::lock_guard<std::mutex> lock(mutex_);
     masterGain_ = gain;
-    for (const auto& entry : mediaVoices_) {
-        mediaCommands_.push_back("{\"op\":\"volume\",\"id\":" + std::to_string(entry.first) +
-            ",\"volumeQ16\":" + std::to_string(VolumeQ16(masterGain_ * entry.second.gain)) + "}");
-    }
+    for (const auto& entry : mediaVoices_) SendVolume(entry.first, entry.second);
     return true;
 }
 
@@ -256,6 +392,15 @@ std::string AudioBindings::DrainMediaCommands() {
     return json;
 }
 
+void AudioBindings::MediaPlace(uint32_t id, double seconds, bool playing) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto found = mediaVoices_.find(id);
+    if (found == mediaVoices_.end() || !(seconds >= 0)) return;
+    found->second.place = seconds;
+    found->second.playing = playing;
+    found->second.since = Clock::now();
+}
+
 void AudioBindings::MediaEnded(uint32_t id) {
     if ((id & MEDIA_VOICE_BIT) == 0) return;
     std::lock_guard<std::mutex> lock(mutex_);
@@ -263,10 +408,18 @@ void AudioBindings::MediaEnded(uint32_t id) {
 }
 
 void AudioBindings::Active(bool active) {
-    // The page holds the players of compressed sounds itself, at once: it draws no frame that would take a job for them.
     foreground_ = active;
+    if (active) blocked_ = false;
     if (mixer_) egret_audio_active(mixer_,active);
-    changed_.notify_one();
+    // The page holds its players and lets them go itself. Their places stand still until it tells that they play.
+    if (!active) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (auto& entry : mediaVoices_) {
+            entry.second.place = PlaceOf(entry.second);
+            entry.second.playing = false;
+        }
+    }
+    Wake();
 }
 
 bool AudioBindings::Decode(const Job& job) {
@@ -304,20 +457,12 @@ void AudioBindings::Work() {
         }
         renderer = nullptr; running = false;
     };
+    // Voices of an output that ended stay in their places. The next sound, or the
+    // return of the app, opens a fresh one with a distinct token for all of them.
     auto failOutput = [&]() {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            retiring_ = true;
-        }
         retire();
-        {
-            // Voices accepted by the terminated renderer are canceled, but a
-            // subsequent play can open a fresh output with a distinct token.
-            std::lock_guard<std::mutex> lock(mutex_);
-            jobs_.clear();
-            egret_audio_clear(mixer_);
-            retiring_ = false;
-        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        blocked_ = !wake_;
     };
     auto open = [&]() -> bool {
         OH_AudioStreamBuilder* builder = nullptr;
@@ -343,9 +488,10 @@ void AudioBindings::Work() {
                 // No active voices means no periodic wakeups. Once callbacks
                 // run, poll only until the last one-shot has completed.
                 if (renderer) changed_.wait_for(lock,std::chrono::milliseconds(running ? 50 : 250));
-                else changed_.wait(lock,[&] { return closing_ || !jobs_.empty(); });
+                else changed_.wait(lock,[&] { return closing_ || wake_ || !jobs_.empty(); });
             }
             if (closing_) break;
+            wake_ = false;
             if (!jobs_.empty()) { job=std::move(jobs_.front()); jobs_.pop_front(); }
         }
         if (output && egret_audio_output_state(output) == EGRET_AUDIO_OUTPUT_TERMINAL) {
@@ -356,13 +502,15 @@ void AudioBindings::Work() {
             try { if (!Decode(job)) Stop(job.id); }
             catch (...) { Stop(job.id); }
         }
-        const auto stats = Stats();
+        // The players of the page have an output of their own.
+        EgretAudioStats stats{};
+        egret_audio_stats(mixer_, &stats);
         const auto state = output ? egret_audio_output_state(output) : EGRET_AUDIO_OUTPUT_READY;
         if (state == EGRET_AUDIO_OUTPUT_TERMINAL) {
             failOutput();
             continue;
         }
-        const bool shouldPlay = foreground_ && state == EGRET_AUDIO_OUTPUT_READY && stats.ready && !closing_;
+        const bool shouldPlay = foreground_ && !blocked_ && state == EGRET_AUDIO_OUTPUT_READY && stats.ready && !closing_;
         if (shouldPlay && !running) {
             if ((!renderer && !open()) ||
                 egret_audio_output_state(output) == EGRET_AUDIO_OUTPUT_TERMINAL ||

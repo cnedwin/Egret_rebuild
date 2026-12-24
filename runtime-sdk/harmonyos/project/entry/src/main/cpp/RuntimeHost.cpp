@@ -364,6 +364,11 @@ std::string RuntimeHost::AudioRequests() {
     return open_ ? scene_.AudioRequests() : std::string{};
 }
 
+void RuntimeHost::AudioPlace(uint32_t id, double seconds, bool playing) {
+    CheckThread();
+    if (open_) scene_.AudioPlace(id, seconds, playing);
+}
+
 void RuntimeHost::AudioEnded(uint32_t id) {
     CheckThread();
     if (open_) scene_.AudioEnded(id);

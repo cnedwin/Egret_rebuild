@@ -7,14 +7,14 @@ The portable API has one output-only PCM cue-bank provider on HarmonyOS. It uses
 | Contract | Behavior |
 | --- | --- |
 | Range and loop | Source sample frame range, in PCM16 WAV; zero count means the remaining frames. A one-shot ends exactly at the selected range; a loop wraps inside it. |
-| Voice and gain | 24 live voices, gain/master in [0,1], pan in [-1,1]; inactive/missing IDs fail and are never recycled in one session. |
-| Assets | 16 MiB input, mono/stereo, 8–192 kHz; no arbitrary file access. Decoded cache bounded to 24 MiB and 24 entries, with live clips retained. |
+| Voice and gain | 32 live voices, gain/master in [0,1], pan in [-1,1]; inactive/missing IDs fail and are never recycled in one session. |
+| Assets | 16 MiB input, mono/stereo, 8–192 kHz; no arbitrary file access. Decoded cache bounded to 24 MiB and 32 entries, with live clips retained. |
 | Realtime output | 48 kHz stereo with linear source-rate interpolation and saturated PCM16 mixing. Non-blocking callback lock; contention emits silence without advancing the source range. |
 | Lifetime | Background pauses without advancing the sample cursor; start/stop and file IO run off the UI thread. Close prevents new work, cancels queued reads between chunks, joins the worker and releases native output and storage. |
 
 The current API 12 source minimum is preserved by using the compatible OHAudio renderer callback group, whose individual successors for error/interrupt handling require newer system APIs. The SDK declares the older group deprecated in API 20, not removed. No audio capture permission or input is used. Platform focus/route behavior across calls, Bluetooth and device combinations still requires specific qualification.
 
-Renderer STOP and terminal errors now retire that output and its outstanding voices rather than treating them as a reversible pause. The worker rejects new starts during terminal cleanup, then permits a fresh renderer. Each renderer owns a distinct integer callback token; retirement removes it under the same bounded registry lock used for mixing. A late error, resume or write callback cannot access the closed host or change the replacement's state. The realtime writer uses a non-blocking lock and supplies silence on contention. Native renderer release remains a vendor operation outside the UI/render callbacks.
+Renderer STOP and terminal errors retire that output rather than treating them as a reversible pause. Its voices keep their places. The next sound, or the return of the app to the foreground, opens a fresh renderer on which they go on. Each renderer owns a distinct integer callback token; retirement removes it under the same bounded registry lock used for mixing. A late error, resume or write callback cannot access the closed host or change the replacement's state. The realtime writer uses a non-blocking lock and supplies silence on contention. Native renderer release remains a vendor operation outside the UI/render callbacks.
 
 ## Repeat the isolated probe
 

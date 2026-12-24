@@ -3,36 +3,10 @@ import egret from 'libegret_runtime.so';
 import type { TickResult } from '../../cpp/types/libegret_runtime/index';
 import { NetworkProvider } from './NetworkProvider';
 import { fillsWindow, measureSurface, SurfaceViewport } from './SurfaceViewport';
+import { AudioPlayers } from './AudioPlayers';
 import displaySync from '@ohos.graphics.displaySync';
-import fs from '@ohos.file.fs';
-import media from '@ohos.multimedia.media';
 import window from '@ohos.window';
 import type common from '@ohos.app.ability.common';
-
-interface AudioJob {
-  op: string;
-  id?: number;
-  resource?: string;
-  bytes?: number;
-  loop?: boolean;
-  volumeQ16?: number;
-}
-interface ActiveAudio {
-  id: number;
-  generation: number;
-  resource: string;
-  bytes: number;
-  loop: boolean;
-  volume: number;
-  /** Whether the page has asked for a pause that the player has yet to tell of. */
-  pausing: boolean;
-  prepared: boolean;
-  disposed: boolean;
-  rawOpened: boolean;
-  tempPath: string;
-  tempFile: fs.File | undefined;
-  player: media.AVPlayer | undefined;
-}
 
 interface EditorOptions {
   text: string;
@@ -86,7 +60,7 @@ struct Index {
   private readonly onFrame: (info: displaySync.IntervalInfo) => void = (_info: displaySync.IntervalInfo): void => {
     this.draw();
   };
-  private audioPlayers: Map<number, ActiveAudio> = new Map<number, ActiveAudio>();
+  private audio: AudioPlayers | undefined = undefined;
   private nativeFrameRate: number = 0;
   private hostOpen: boolean = false;
   private network: NetworkProvider | undefined = undefined;
@@ -148,6 +122,10 @@ struct Index {
         if (!this.hostOpen) return;
         try { egret.networkResult(id, ok, text); } catch (error) { this.fail(String(error)); }
       });
+      this.audio = new AudioPlayers(this.readGeneration, () => this.getUIContext().getHostContext(), {
+        place: (id, seconds, playing) => { if (this.hostOpen) egret.audioPlace(id, seconds, playing); },
+        ended: (id) => { if (this.hostOpen) egret.audioEnded(id); }
+      });
       if (this.controller.surfaceId !== '') egret.surface(this.controller.surfaceId);
       this.updateActivity();
     } catch (error) { this.fail(String(error)); }
@@ -158,7 +136,8 @@ struct Index {
     this.pageShown = false;
     this.stopTimer();
     this.clearEditor();
-    this.clearAudio();
+    this.audio?.close();
+    this.audio = undefined;
     this.network?.close();
     this.network = undefined;
     this.controller.changed = () => {};
@@ -182,7 +161,8 @@ struct Index {
     this.failure = message;
     this.stopTimer();
     this.clearEditor();
-    this.clearAudio();
+    this.audio?.close();
+    this.audio = undefined;
     this.network?.close();
     this.network = undefined;
     if (this.hostOpen) {
@@ -196,9 +176,9 @@ struct Index {
     const active = this.foreground && this.pageShown;
     try {
       if (!active) this.clearEditor();
-      // No frame comes while the page is away, so its music is held here and not by a job of the game.
-      for (const entry of this.audioPlayers.values()) this.followAudio(entry);
       egret.active(active);
+      // No frame follows while the page is away, so its players are held here.
+      this.audio?.hold(!active);
       // Prefer hardware DisplaySync cadence on the ArkUI thread, falling back to a timer if unavailable.
       if (active) {
         try {
@@ -279,7 +259,7 @@ struct Index {
       const frame: TickResult = egret.tick(8 - this.pendingReads);
       if (frame.networkJobs) this.network?.dispatch(frame.networkJobs);
       if (frame.editorJobs) this.dispatchEditors(frame.editorJobs);
-      if (frame.audioJobs) this.dispatchAudio(frame.audioJobs);
+      if (frame.audioJobs) this.audio?.dispatch(frame.audioJobs);
       if (frame.reads) {
         for (const read of frame.reads) {
           this.pendingReads++;
@@ -324,167 +304,6 @@ struct Index {
     try {
       for (const touch of event.changedTouches) egret.pointer(phase, touch.id + 1, touch.x * across, touch.y * down);
     } catch (error) { this.fail(String(error)); }
-  }
-  private dispatchAudio(json: string): void {
-    const jobs: AudioJob[] = JSON.parse(json) as AudioJob[];
-    for (const job of jobs) {
-      if (job.op === 'open') {
-        if (job.id === undefined || job.resource === undefined || job.bytes === undefined ||
-            !/^asset-[a-f0-9]{64}\.data$/.test(job.resource)) continue;
-        this.retireAudio(job.id, false);
-        const entry: ActiveAudio = {
-          id: job.id,
-          generation: this.readGeneration,
-          resource: job.resource,
-          bytes: job.bytes,
-          loop: job.loop === true,
-          volume: Math.max(0, Math.min(1, (job.volumeQ16 ?? 65535) / 65535)),
-          pausing: false,
-          prepared: false,
-          disposed: false,
-          rawOpened: false,
-          tempPath: '',
-          tempFile: undefined,
-          player: undefined
-        };
-        this.audioPlayers.set(entry.id, entry);
-        this.openAudio(entry);
-      } else if (job.op === 'volume' && job.id !== undefined) {
-        const entry: ActiveAudio | undefined = this.audioPlayers.get(job.id);
-        if (entry === undefined) continue;
-        entry.volume = Math.max(0, Math.min(1, (job.volumeQ16 ?? 65535) / 65535));
-        if (entry.prepared && entry.player !== undefined) {
-          try { entry.player.setVolume(entry.volume); } catch {}
-        }
-      } else if (job.op === 'stop' && job.id !== undefined) {
-        this.retireAudio(job.id, false);
-      }
-    }
-  }
-  /** Plays a sound while the page is shown and holds it while the page is away. A player answers later, and is asked again then. */
-  private followAudio(entry: ActiveAudio): void {
-    const player: media.AVPlayer | undefined = entry.player;
-    if (entry.disposed || !entry.prepared || player === undefined) return;
-    const shown = this.foreground && this.pageShown;
-    if (shown && (player.state === 'prepared' || player.state === 'paused')) {
-      player.play().catch((): void => { if (player.state !== 'playing') this.retireAudio(entry.id, true); });
-    } else if (!shown && player.state === 'playing') {
-      entry.pausing = true;
-      player.pause().catch((): void => { entry.pausing = false; });
-    }
-  }
-  private async openAudio(entry: ActiveAudio): Promise<void> {
-    try {
-      const context = this.getUIContext().getHostContext();
-      if (context === undefined) throw new Error('Egret game page has no host context');
-      let fdSpec: media.AVFileDescriptor;
-      if (entry.bytes <= 65536) {
-        const rawFd = context.resourceManager.getRawFdSync(entry.resource);
-        entry.rawOpened = true;
-        fdSpec = { fd: rawFd.fd, offset: rawFd.offset, length: rawFd.length };
-      } else {
-        const tempPath: string = context.cacheDir + '/egret-audio-' + entry.generation.toString() + '-' + entry.id.toString() + '.bin';
-        const file: fs.File = fs.openSync(tempPath, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.READ_WRITE);
-        entry.tempPath = tempPath;
-        entry.tempFile = file;
-        const prefix: string = entry.resource.slice(0, entry.resource.length - 5);
-        let written: number = 0;
-        let part: number = 0;
-        while (written < entry.bytes) {
-          if (entry.disposed || !this.hostOpen || entry.generation !== this.readGeneration) {
-            this.retireAudio(entry.id, false);
-            return;
-          }
-          const chunk: Uint8Array = await context.resourceManager.getRawFileContent(prefix + '-' + part.toString() + '.data');
-          // ArkTS distinguishes ArrayBufferLike from the owned ArrayBuffer accepted by writeSync.
-          const slice: ArrayBuffer = new ArrayBuffer(chunk.byteLength);
-          new Uint8Array(slice).set(chunk);
-          if (fs.writeSync(file.fd, slice) !== chunk.byteLength) throw new Error('Incomplete audio chunk');
-          written += chunk.byteLength;
-          part++;
-        }
-        fdSpec = { fd: file.fd, offset: 0, length: written };
-      }
-      if (entry.disposed || !this.hostOpen || entry.generation !== this.readGeneration) {
-        this.retireAudio(entry.id, false);
-        return;
-      }
-      const player: media.AVPlayer = await media.createAVPlayer();
-      if (entry.disposed || !this.hostOpen || entry.generation !== this.readGeneration) {
-        player.release().catch((): void => {});
-        this.retireAudio(entry.id, false);
-        return;
-      }
-      entry.player = player;
-      player.on('stateChange', (state: string): void => {
-        if (entry.disposed) return;
-        if (state === 'initialized') {
-          player.prepare().catch((): void => { this.retireAudio(entry.id, true); });
-        } else if (state === 'prepared') {
-          entry.prepared = true;
-          player.loop = entry.loop;
-          player.setVolume(entry.volume);
-          this.followAudio(entry);
-        } else if (state === 'playing') {
-          this.followAudio(entry);
-        } else if (state === 'paused') {
-          // The system also pauses a sound, for a call. That one waits until the page is shown again.
-          if (entry.pausing) {
-            entry.pausing = false;
-            this.followAudio(entry);
-          }
-        } else if (state === 'completed') {
-          if (!entry.loop) this.retireAudio(entry.id, true);
-        } else if (state === 'error') {
-          this.retireAudio(entry.id, true);
-        }
-      });
-      player.on('error', (): void => {
-        if (!entry.disposed) this.retireAudio(entry.id, true);
-      });
-      player.fdSrc = fdSpec;
-    } catch {
-      this.retireAudio(entry.id, true);
-    }
-  }
-  private retireAudio(id: number, notifyNative: boolean): void {
-    const entry: ActiveAudio | undefined = this.audioPlayers.get(id);
-    if (entry === undefined) return;
-    this.audioPlayers.delete(id);
-    entry.disposed = true;
-    const player: media.AVPlayer | undefined = entry.player;
-    entry.player = undefined;
-    if (player !== undefined) {
-      try { player.off('stateChange'); } catch {}
-      try { player.off('error'); } catch {}
-      player.release().catch((): void => {});
-    }
-    if (entry.rawOpened) {
-      entry.rawOpened = false;
-      try {
-        const context = this.getUIContext().getHostContext();
-        if (context !== undefined) context.resourceManager.closeRawFdSync(entry.resource);
-      } catch {}
-    }
-    if (entry.tempFile !== undefined) {
-      const file: fs.File = entry.tempFile;
-      entry.tempFile = undefined;
-      try { fs.closeSync(file); } catch {}
-    }
-    if (entry.tempPath !== '') {
-      const tempPath: string = entry.tempPath;
-      entry.tempPath = '';
-      try { fs.unlinkSync(tempPath); } catch {}
-    }
-    if (notifyNative && this.hostOpen) {
-      try { egret.audioEnded(id); } catch {}
-    }
-  }
-  private clearAudio(): void {
-    const ids: number[] = Array.from(this.audioPlayers.keys());
-    for (const id of ids) {
-      this.retireAudio(id, false);
-    }
   }
   private dispatchEditors(json: string): void {
     const jobs: EditorJob[] = JSON.parse(json) as EditorJob[];

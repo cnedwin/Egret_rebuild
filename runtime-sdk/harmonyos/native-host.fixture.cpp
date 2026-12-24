@@ -89,6 +89,7 @@ public:
     std::string NetworkRequests() { return {}; }
     void NetworkResult(uint32_t, bool, const std::string&) {}
     std::string AudioRequests() { return {}; }
+    void AudioPlace(uint32_t, double, bool) {}
     void AudioEnded(uint32_t) {}
 };
 #endif

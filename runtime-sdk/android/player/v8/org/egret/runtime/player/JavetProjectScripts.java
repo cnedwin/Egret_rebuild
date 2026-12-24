@@ -452,6 +452,20 @@ public final class JavetProjectScripts extends ScriptSession {
         @V8Function public boolean audioStop(double id) { return owner.portableAudio.stop(id); }
         @V8Function public boolean audioAlive(double id) { return owner.portableAudio.alive(id); }
         @V8Function public boolean audioMaster(double gain) { return owner.portableAudio.master(gain); }
+        @V8Function public int audioVoiceVersion() { return owner.portableAudio.voiceVersion(); }
+        @V8Function public int audioVoice(String path, double first, double count, double start, boolean loop, double gain,
+                double pan, double rate) {
+            return owner.ending ? 0 : owner.portableAudio.voice(project, path, first, count, start, loop, gain, pan, rate);
+        }
+        @V8Function public boolean audioVoiceBegin() { return owner.portableAudio.begin(); }
+        @V8Function public boolean audioVoiceGain(double id, double value, double seconds) { return owner.portableAudio.level(id, value, seconds); }
+        @V8Function public boolean audioVoiceRate(double id, double value) { return owner.portableAudio.rate(id, value); }
+        @V8Function public boolean audioVoicePan(double id, double value) { return owner.portableAudio.pan(id, value); }
+        @V8Function public double audioVoicePosition(double id) { return owner.portableAudio.position(id); }
+        @V8Function public boolean audioStore(String name, V8ValueArrayBuffer wav) {
+            return name != null && wav != null && !owner.ending && owner.portableAudio.store(name, wav.getByteBuffer());
+        }
+        @V8Function public boolean audioForget(String name) { return name != null && owner.portableAudio.forget(name); }
         @V8Function public int audioLimiterVersion(){return owner.portableAudio.limiterVersion();}
         @V8Function public boolean audioLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){return owner.portableAudio.configureLimiter(enabled,threshold,knee,ratio,attack,release);}
         @V8Function public void state(String json) { owner.ui.post(() -> owner.projectState(json)); }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.egret.runtime.player;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.json.JSONException;
@@ -24,10 +25,10 @@ final class PlayerPcmAudio {
     private boolean closed, nativeUnavailable;
 
     /** The class and silent projects need no native audio linkage or allocation. */
-    private boolean ensureMixer() {
+    private boolean ensureMixer(boolean inBackground) {
         lifetime.writeLock().lock();
         try {
-            if (closed || nativeUnavailable || !foreground) return false;
+            if (closed || nativeUnavailable || !(foreground || inBackground)) return false;
             if (mixer != 0) return true;
             long handle = 0;
             try {
@@ -52,6 +53,13 @@ final class PlayerPcmAudio {
         } finally { lifetime.writeLock().unlock(); }
     }
 
+    /** To make one waits for the asset worker, which may be opening an output. To use it does not. */
+    private boolean hasMixer() {
+        lifetime.readLock().lock();
+        try { return mixer != 0; }
+        finally { lifetime.readLock().unlock(); }
+    }
+
     static boolean wave(byte[] bytes) {
         return bytes != null && bytes.length >= 12
             && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
@@ -66,7 +74,7 @@ final class PlayerPcmAudio {
     int prepare(String path, byte[] bytes, int first, int count, boolean loop, double gain, double pan) {
         byte[] key = path.getBytes(StandardCharsets.UTF_8);
         if (key.length == 0 || key.length > 128 || (bytes != null && !wave(bytes))) return 0;
-        if (bytes != null && !ensureMixer()) return 0;
+        if (bytes != null && !ensureMixer(false)) return 0;
         lifetime.readLock().lock();
         try {
             if (closed || nativeUnavailable || !foreground) return 0;
@@ -130,6 +138,103 @@ final class PlayerPcmAudio {
         finally { lifetime.readLock().unlock(); }
     }
 
+    int voiceVersion() {
+        try { System.loadLibrary("egret_player"); return voiceVersionNative(); }
+        catch (LinkageError unavailable) { return 0; }
+    }
+
+    /** A voice of the mixer, heard after begin() once it has a clip. The mixer keeps it when its output is lost. */
+    int voice(int first, int count, double start, boolean loop, double gain, double pan, double speed) {
+        if (!hasMixer() && !ensureMixer(false)) return 0;
+        lifetime.readLock().lock();
+        try {
+            return closed || !foreground ? 0 : voice(mixer, first, count, start, loop, (float)gain, (float)pan, speed);
+        } finally { lifetime.readLock().unlock(); }
+    }
+
+    /** Gives a voice a clip that the mixer holds: 1, or 0 when it holds none of this name, or 2 when the voice cannot have it. */
+    int attach(int id, String name) {
+        lifetime.readLock().lock();
+        try { return mixer == 0 ? 2 : cached(mixer, id, name.getBytes(StandardCharsets.UTF_8)); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    boolean load(int id, String path, byte[] bytes) {
+        lifetime.readLock().lock();
+        try { return mixer != 0 && load(mixer, id, path.getBytes(StandardCharsets.UTF_8), bytes); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    /** Opens the platform's stream unless there is one, on the asset worker: for the first voice, or after a loss. */
+    boolean openOutput() {
+        lifetime.readLock().lock();
+        try {
+            if (mixer == 0 || closed || !foreground) return false;
+            synchronized (transport) {
+                discardTerminal();
+                if (output == 0) output = openOutput(mixer);
+                if (output == 0) return false;
+                currentToken = outputToken(output);
+                outputActive(output, foreground);
+                return outputState(output) != TERMINAL;
+            }
+        } finally { lifetime.readLock().unlock(); }
+    }
+
+    /** Whether the mixer has this voice, whatever its output does. */
+    boolean holds(int id) {
+        lifetime.readLock().lock();
+        try { return mixer != 0 && alive(mixer, id); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    void begin() {
+        lifetime.readLock().lock();
+        try { if (mixer != 0) begin(mixer); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    /** Moves the level of a voice, or of the whole mix for voice 0, in a line. */
+    boolean fade(int id, double value, double seconds) {
+        lifetime.readLock().lock();
+        try {
+            if (id == 0) masterGain = value;
+            return mixer != 0 ? fade(mixer, id, (float)value, (float)seconds) : id == 0;
+        } finally { lifetime.readLock().unlock(); }
+    }
+
+    boolean speed(int id, double value) {
+        lifetime.readLock().lock();
+        try { return mixer != 0 && speed(mixer, id, value); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    boolean pan(int id, double value) {
+        lifetime.readLock().lock();
+        try { return mixer != 0 && pan(mixer, id, (float)value); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    double position(int id) {
+        lifetime.readLock().lock();
+        try { return mixer != 0 ? position(mixer, id) : -1; }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    /** Keeps the samples of a WAV that the game made, under a name that no file has. */
+    boolean store(String name, ByteBuffer wav) {
+        if (!hasMixer() && !ensureMixer(true)) return false;
+        lifetime.readLock().lock();
+        try { return mixer != 0 && store(mixer, name.getBytes(StandardCharsets.UTF_8), wav); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
+    boolean forget(String name) {
+        lifetime.readLock().lock();
+        try { return mixer != 0 && forget(mixer, name.getBytes(StandardCharsets.UTF_8)); }
+        finally { lifetime.readLock().unlock(); }
+    }
+
     int limiterVersion(){try{System.loadLibrary("egret_player");return limiterVersionNative();}catch(LinkageError failure){return 0;}}
     boolean configureLimiter(boolean enabled,double threshold,double knee,double ratio,double attack,double release){
         if((enabled&&!(threshold>=-100&&threshold<=0&&knee>=0&&knee<=40&&ratio>=1&&ratio<=20&&attack>=0&&attack<=1&&release>=0&&release<=1))||limiterVersion()<1)return false;
@@ -162,7 +267,7 @@ final class PlayerPcmAudio {
         } finally { lifetime.readLock().unlock(); }
     }
 
-    private boolean outputLive() {
+    boolean outputLive() {
         // The registry token remains safe after the stream has been closed.
         // Game/UI observers do not wait for output construction or route transitions.
         long token = currentToken;
@@ -175,7 +280,6 @@ final class PlayerPcmAudio {
             currentToken = 0;
             closeOutput(output);
             output = 0;
-            clear(mixer);
         }
     }
 
@@ -229,6 +333,15 @@ final class PlayerPcmAudio {
     private static native boolean stop(long mixer, int id);
     private static native boolean gain(long mixer, int id, float value);
     private static native boolean master(long mixer, float value);
+    private static native int voiceVersionNative();
+    private static native int voice(long mixer, int first, int count, double start, boolean loop, float gain, float pan, double speed);
+    private static native boolean begin(long mixer);
+    private static native boolean fade(long mixer, int id, float value, float seconds);
+    private static native boolean speed(long mixer, int id, double value);
+    private static native boolean pan(long mixer, int id, float value);
+    private static native double position(long mixer, int id);
+    private static native boolean store(long mixer, byte[] name, ByteBuffer wav);
+    private static native boolean forget(long mixer, byte[] name);
     private static native int limiterVersionNative();
     private static native boolean configureLimiterNative(long mixer,boolean enabled,float threshold,float knee,float ratio,float attack,float release);
     private static native void active(long mixer, boolean value);

@@ -108,6 +108,22 @@ export function createHarmonySession(openGame, manifest = {}, saves, options = f
       audioMaster: value => audio.master(value),
       ...(typeof audio.limiter==='function'&&{audioLimiter:(...args)=>audio.limiter(...args)})
     }),
+    // Voices with a place and a speed. A sound that the game made has a name with a colon, and is no file.
+    ...(typeof audio?.version==='function' && audio.version()===1 && {
+      audioVoiceVersion: () => 1,
+      audioVoice(path, first, count, start, loop, gain, pan, rate) {
+        const made = typeof path === 'string' && path.includes(':');
+        const asset = made ? {resource:path,bytes:0} : typeof path === 'string' && Object.hasOwn(manifest, path) && manifest[path];
+        return asset ? audio.voice(asset.resource, asset.bytes, first, count, start, loop, gain, pan, rate) : 0;
+      },
+      audioVoiceBegin: () => audio.begin(),
+      audioVoiceGain: (id, value, seconds) => audio.fade(id, value, seconds),
+      audioVoiceRate: (id, value) => audio.rate(id, value),
+      audioVoicePan: (id, value) => audio.pan(id, value),
+      audioVoicePosition: id => audio.position(id),
+      audioStore: (name, wav) => audio.store(name, wav),
+      audioForget: name => audio.forget(name)
+    }),
     upload(slot, width, height, data, worldColor = false, worldData = false) {
       (published ??= []).push({ slot, width, height, data, ...(worldColor && { worldColor }), ...(worldData && { worldData }) });
       return true;

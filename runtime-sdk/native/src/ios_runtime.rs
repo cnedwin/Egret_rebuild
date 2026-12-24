@@ -5,7 +5,10 @@
 use alloc::{boxed::Box, vec::Vec};
 use core::{
     alloc::{GlobalAlloc, Layout},
+    cell::UnsafeCell,
     ffi::{c_int, c_void},
+    marker::PhantomData,
+    ops::{Deref, DerefMut},
     ptr,
     sync::atomic::{AtomicPtr, Ordering},
 };
@@ -28,6 +31,12 @@ extern "C" {
     fn sqrtf(x: f32) -> f32;
     fn truncf(x: f32) -> f32;
     fn pow(x: f64, exponent: f64) -> f64;
+    fn powf(x: f32, exponent: f32) -> f32;
+    fn expf(x: f32) -> f32;
+    fn log10f(x: f32) -> f32;
+    fn os_unfair_lock_lock(lock: *mut u32);
+    fn os_unfair_lock_trylock(lock: *mut u32) -> bool;
+    fn os_unfair_lock_unlock(lock: *mut u32);
 }
 
 #[cfg(not(test))]
@@ -112,6 +121,46 @@ pub(crate) fn shared_codes() -> &'static [u8] {
     unsafe { &*table }
 }
 
+/// The lock of the audio mixer. A thread that waits for it lends its priority to the one that holds it, and the audio
+/// callback only tries it.
+pub(crate) struct Lock<T> {
+    // An os_unfair_lock is 32 bits, and zero is OS_UNFAIR_LOCK_INIT.
+    raw: UnsafeCell<u32>,
+    value: UnsafeCell<T>,
+}
+// SAFETY: the value is reached through a guard only, which one thread at a time holds.
+unsafe impl<T: Send> Send for Lock<T> {}
+unsafe impl<T: Send> Sync for Lock<T> {}
+/// The thread that took the lock gives it back, so a guard stays with it.
+pub(crate) struct Held<'a, T>(&'a Lock<T>, PhantomData<*const ()>);
+impl<T> Lock<T> {
+    pub(crate) const fn new(value: T) -> Self {
+        Self { raw: UnsafeCell::new(0), value: UnsafeCell::new(value) }
+    }
+    pub(crate) fn lock(&self) -> Held<'_, T> {
+        // SAFETY: the lock lives as long as self, and is moved only while nobody borrows it.
+        unsafe { os_unfair_lock_lock(self.raw.get()) };
+        Held(self, PhantomData)
+    }
+    pub(crate) fn try_lock(&self) -> Option<Held<'_, T>> {
+        // SAFETY: as above.
+        unsafe { os_unfair_lock_trylock(self.raw.get()) }.then(|| Held(self, PhantomData))
+    }
+}
+impl<T> Deref for Held<'_, T> {
+    type Target = T;
+    // SAFETY: this guard holds the lock.
+    fn deref(&self) -> &T { unsafe { &*self.0.value.get() } }
+}
+impl<T> DerefMut for Held<'_, T> {
+    // SAFETY: this guard holds the lock.
+    fn deref_mut(&mut self) -> &mut T { unsafe { &mut *self.0.value.get() } }
+}
+impl<T> Drop for Held<'_, T> {
+    // SAFETY: this thread took the lock with this guard.
+    fn drop(&mut self) { unsafe { os_unfair_lock_unlock(self.0.raw.get()) } }
+}
+
 // SAFETY: these public libSystem math functions take scalars by value, have
 // no pointer requirements and use the same C float and double ABI as Rust.
 pub(crate) trait Float32 {
@@ -120,6 +169,9 @@ pub(crate) trait Float32 {
     fn round(self) -> f32;
     fn sqrt(self) -> f32;
     fn fract(self) -> f32;
+    fn exp(self) -> f32;
+    fn log10(self) -> f32;
+    fn powf(self, exponent: f32) -> f32;
 }
 impl Float32 for f32 {
     fn ceil(self) -> f32 { unsafe { ceilf(self) } }
@@ -127,6 +179,9 @@ impl Float32 for f32 {
     fn round(self) -> f32 { unsafe { roundf(self) } }
     fn sqrt(self) -> f32 { unsafe { sqrtf(self) } }
     fn fract(self) -> f32 { self - unsafe { truncf(self) } }
+    fn exp(self) -> f32 { unsafe { expf(self) } }
+    fn log10(self) -> f32 { unsafe { log10f(self) } }
+    fn powf(self, exponent: f32) -> f32 { unsafe { powf(self, exponent) } }
 }
 
 pub(crate) trait Float64 {
@@ -192,12 +247,32 @@ mod tests {
     }
 
     #[test]
+    fn the_lock_lets_one_thread_at_a_time_to_its_value() {
+        let lock = Lock::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| (0..10_000).for_each(|_| *lock.lock() += 1));
+            }
+        });
+        let held = lock.lock();
+        assert_eq!(*held, 80_000);
+        std::thread::scope(|scope| scope.spawn(|| assert!(lock.try_lock().is_none())).join().unwrap());
+        drop(held);
+        assert!(lock.try_lock().is_some());
+    }
+
+    #[test]
     fn system_math_matches_std_on_color_and_geometry_boundaries() {
         for value in [-0.5f32, -0., 0., 0.125, 0.5, 1.5, 8., 255., 4096.] {
             assert_eq!(Float32::ceil(value).to_bits(), value.ceil().to_bits());
             assert_eq!(Float32::floor(value).to_bits(), value.floor().to_bits());
             assert_eq!(Float32::round(value).to_bits(), value.round().to_bits());
             assert_eq!(Float32::fract(value).to_bits(), value.fract().to_bits());
+            assert_eq!(Float32::exp(value).to_bits(), value.exp().to_bits());
+            assert_eq!(Float32::powf(10., value * 0.05), 10f32.powf(value * 0.05));
+            if value > 0. {
+                assert_eq!(Float32::log10(value).to_bits(), value.log10().to_bits());
+            }
             let x = f64::from(value);
             assert_eq!(Float64::ceil(x).to_bits(), x.ceil().to_bits());
             assert_eq!(Float64::floor(x).to_bits(), x.floor().to_bits());
