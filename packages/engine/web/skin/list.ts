@@ -161,6 +161,8 @@ export class SkinList<
   #filling = false;
   /** The rows that fingers hold. */
   readonly #pressed = new Map<PointerSession, { readonly index: number; readonly onButton: boolean }>();
+  /** The rows that fingers came down on, held or scrolled with, until they are lifted. */
+  readonly #touched = new Map<PointerSession, SkinRow<Item, Parts>>();
   #area: SkinScroll | undefined;
 
   constructor(ui: SkinUi, options: SkinListOptions<Item, Parts>) {
@@ -526,7 +528,13 @@ export class SkinList<
         down = this.goesDown,
         startOf = (box: Spot): number => (down ? box.y : box.x),
         [start, end] = down ? [top, bottom] : [left, right];
-      for (const [index, row] of this.#live) if (!isSeen(boxes[index])) this.rest(index, row);
+      // A touch ends with what it came down on, and the area would stop under the finger: that row stays, out of sight.
+      const touched = new Set(this.#touched.values());
+      for (const [index, row] of this.#live) {
+        if (isSeen(boxes[index])) continue;
+        if (touched.has(row) && boxes[index] !== undefined) show(index);
+        else this.rest(index, row);
+      }
       // The boxes follow each other, so the first one that can be in sight is found by halves.
       let [from, to] = [0, boxes.length];
       while (from < to) {
@@ -559,6 +567,7 @@ export class SkinList<
     this.on(input.events.begin, ({ target, payload: { session } }) => {
       const at = this.rowAt(target as DisplayObject);
       if (at === undefined) return;
+      this.#touched.set(session, at.row);
       this.#pressed.set(session, { index: at.row.index, onButton: at.onButton });
       whenTaken(session, () => this.lift(session));
       this.paint(at.row.index, at.row);
@@ -571,7 +580,11 @@ export class SkinList<
       { capture: true }
     );
     this.own(
-      input.observe(({ kind, contact }) => void ((kind === 'end' || kind === 'cancel') && this.lift(contact.session)))
+      input.observe(({ kind, contact: { session } }) => {
+        if (kind !== 'end' && kind !== 'cancel') return;
+        this.lift(session);
+        if (this.#touched.delete(session)) this.showRows();
+      })
     );
   }
   /** A finger that holds a row is lifted over a row, or lets go of it without a tap. */

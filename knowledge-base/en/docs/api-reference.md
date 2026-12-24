@@ -1821,7 +1821,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SkinMeasureText` | type | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
 | `SkinMotion` | class | Several parts that move together, as a skin describes them. |
 | `SkinMotionStep` | interface | One step of a motion: to some values over seconds, or at once without them; or a wait. |
-| `SkinMotionTrack` | type | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinMotionTrack` | type | What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. |
 | `SkinNatural` | interface | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
 | `SkinPages` | class | Holds pages, each a part in it, and shows one of them. |
 | `SkinPagesLook` | interface | Which page is seen. |
@@ -1956,7 +1956,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SkinMeasureText` | type | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
 | `SkinMotion` | class | Several parts that move together, as a skin describes them. |
 | `SkinMotionStep` | interface | One step of a motion: to some values over seconds, or at once without them; or a wait. |
-| `SkinMotionTrack` | type | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinMotionTrack` | type | What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. |
 | `SkinNatural` | interface | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
 | `SkinPages` | class | Holds pages, each a part in it, and shows one of them. |
 | `SkinPagesLook` | interface | Which page is seen. |

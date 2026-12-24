@@ -138,7 +138,7 @@ export interface SkinMotionStep {
   /** How many seconds nothing happens. */
   readonly wait?: number | undefined;
 }
-/** What one part does in a motion: its steps, one after another, and whether they begin again at the end. */
+/** What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. */
 export type SkinMotionTrack = readonly [
   target: SkinPart,
   steps: readonly SkinMotionStep[],
@@ -150,7 +150,10 @@ export class SkinMotion {
   onEnd: (() => void) | undefined;
   readonly #ui: SkinUi;
   readonly #tracks: readonly SkinMotionTrack[];
-  #running: Pick<Motion<object>, 'pause' | 'resume' | 'stop'>[] = [];
+  /** Of each track, what it changes of its part: as that was before the motion, and as the motion left it. */
+  readonly #before: Readonly<Record<string, unknown>>[] = [];
+  readonly #after: Readonly<Record<string, unknown>>[] = [];
+  #running: Pick<Motion<object>, 'state' | 'pause' | 'resume' | 'stop'>[] = [];
   constructor(ui: SkinUi, tracks: readonly SkinMotionTrack[]) {
     this.#ui = ui;
     this.#tracks = tracks;
@@ -167,14 +170,27 @@ export class SkinMotion {
   resume(): void {
     for (const motion of this.#running) motion.resume();
   }
-  /** Runs all of it from the start; resolves when the last part has come to rest. */
+  /**
+   * Runs all of it from the start; resolves when the last part has come to rest. Played again, it begins with what its
+   * parts had before the first time, except for what something else has changed since the last.
+   */
   play(): Promise<void> {
     this.stop();
     let left = this.#tracks.length;
     if (left === 0) return Promise.resolve();
     return new Promise(resolve => {
-      const motions = this.#tracks.map(([target, steps, options]) => {
-        const motion = this.#ui.time.animate(target as unknown as Record<string, number>);
+      const motions = this.#tracks.map(([target, steps, options], index) => {
+        const motion = this.#ui.time.animate(target as unknown as Record<string, number>),
+          before = this.begin(index);
+        if (options?.loop === true) {
+          let isRound = false;
+          motion.loop().call(() => {
+            // It would go round for ever without its part.
+            if (target.isDisposed) motion.stop();
+            else if (isRound) Object.assign(target, before);
+            isRound = true;
+          });
+        }
         for (const { to, seconds, ease, wait } of steps) {
           if (wait !== undefined) motion.wait(wait);
           if (to === undefined) continue;
@@ -182,8 +198,8 @@ export class SkinMotion {
             motion.call(() => void (target.isDisposed || Object.assign(target, to)));
           else motion.to(to as Record<string, number>, seconds, ease ?? 'linear');
         }
-        if (options?.loop === true) motion.loop();
         return motion.onFinish(() => {
+          this.#after[index] = this.seen(index);
           if (--left > 0) return;
           this.#running = [];
           resolve();
@@ -196,6 +212,31 @@ export class SkinMotion {
   }
   /** Ends it where it is. */
   stop(): void {
-    for (const motion of this.#running.splice(0)) motion.stop();
+    for (const [index, motion] of this.#running.splice(0).entries()) {
+      if (motion.state === 'finished') continue;
+      motion.stop();
+      this.#after[index] = this.seen(index);
+    }
+  }
+  /** What a track changes of its part, as the part has it now. */
+  private seen(index: number): Readonly<Record<string, unknown>> {
+    const [target, steps] = this.#tracks[index]!,
+      now = target as unknown as Readonly<Record<string, unknown>>;
+    if (target.isDisposed) return {};
+    return Object.fromEntries(steps.flatMap(({ to = {} }) => Object.keys(to).map(name => [name, now[name]])));
+  }
+  /** Gives the part of a track back what it had before, unless something else has changed it by now, and tells what it begins with. */
+  private begin(index: number): Readonly<Record<string, unknown>> {
+    const now = this.seen(index),
+      before = this.#before[index],
+      after = this.#after[index],
+      back =
+        before === undefined || after === undefined
+          ? {}
+          : Object.fromEntries(
+              Object.entries(before).filter(([name]) => name in now && Object.is(now[name], after[name]))
+            );
+    Object.assign(this.#tracks[index]![0], back);
+    return (this.#before[index] = { ...now, ...back });
   }
 }

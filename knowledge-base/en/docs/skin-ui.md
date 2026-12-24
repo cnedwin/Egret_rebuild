@@ -760,7 +760,7 @@ const badge = ui.picture({ in: root, x: 300, y: 200, picture: 'coin', anchor: [2
 void rise.play().then(() => console.log('done'));
 ```
 
-A step is `{ to, seconds, ease }`, or `{ to }` for a change at once, or `{ wait: seconds }`. `{ loop: true }` as the third thing of a track begins it again at its end. `pause()` holds everything where it is and `resume()` goes on from there; `stop()` ends it there. `onEnd` comes when `play()` resolves.
+A step is `{ to, seconds, ease }`, or `{ to }` for a change at once, or `{ wait: seconds }`. `{ loop: true }` as the third thing of a track begins it again at its end, each time with what the part had before the motion. `play()` runs all of it from the start. Played again, it begins with what the parts had before the first time; a value that the game has changed since then is kept, and begun with. `pause()` holds everything where it is and `resume()` goes on from there; `stop()` ends it there. `onEnd` comes when `play()` resolves.
 
 A part that grows in a row or a column takes more room and pushes its neighbours away. Put it in a box of a fixed size to keep them where they are:
 
@@ -853,7 +853,7 @@ What a box holds ends with it: other parts, and sprites of the game such as thos
 | `List`, `DataGroup` | `ui.list`, with `selects: false` for the second | `{data.…}` of a row's skin goes into `update(item)` |
 | `TabBar`, `ViewStack` | `ui.tabs` and `ui.pages`, joined with `tabs.pages` | |
 | `TextInput`, `EditableText` | `ui.input`, `ui.field` | `textDisplay` → `text`, `promptDisplay` → `prompt` |
-| `TweenGroup` | `ui.motion` | |
+| `TweenGroup` | `ui.motion` | `play()` always starts over, as `play(0)` did |
 | The theme, `default.thm.json` | `skins` of `createSkinUi` | |
 
 | Then | Now |

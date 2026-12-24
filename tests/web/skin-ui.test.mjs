@@ -761,7 +761,7 @@ test('SK19 parts move each on their own track', async () =>
     motion.pause();
     const held = a.x;
     pass(3);
-    assert.deepEqual([a.x, b.alpha, motion.isPlaying, heard], [held, 0, true, []]);
+    assert.deepEqual([a.x, b.alpha, motion.isPlaying, heard], [held, 1, true, []]);
     motion.resume();
     pass(0.1);
     assert.ok(a.x > held && a.x < 100);
@@ -891,6 +891,96 @@ test('SK39 what ties a part to its box can be read, written and moved like any n
     // Held to its middle already, it is stretched by no edge of its own accord.
     sign.centerY = undefined;
     assert.equal(sign.y, 140);
+  }));
+
+test('SK40 a motion begins with what its parts had at first, whenever it is played and in each round', async () =>
+  fixture(async ({ ui, root, pass }) => {
+    const shape = () => ui.shape({ in: root, x: 0, y: 300, width: 10, height: 10 }),
+      [wheel, lamp, sign] = [shape(), shape(), shape()],
+      // No whole number of frames.
+      round = 0.31,
+      turns = ui.motion([
+        [
+          wheel,
+          [
+            { to: { rotation: 180 }, seconds: round / 2 },
+            { to: { rotation: 360 }, seconds: round / 2 }
+          ],
+          { loop: true }
+        ],
+        [lamp, [{ wait: round / 2 }, { to: { visible: false } }, { wait: round / 2 }], { loop: true }]
+      ]);
+    turns.play();
+    // A frame at most from where it should be, and no further off after many rounds.
+    const frame = (FRAME / round) * 360;
+    for (let gone = 0.1, step = 0.1; gone < 40; gone += step = gone < 2 ? 0.1 : 3.7) {
+      pass(step);
+      const angle = ((gone % round) / round) * 360,
+        off = Math.abs(((wheel.rotation - angle + 540) % 360) - 180);
+      assert.ok(off <= frame + 1e-6, `${wheel.rotation} and not ${angle} after ${gone} seconds`);
+      if (Math.abs((angle % 180) - 90) < 90 - frame) assert.equal(lamp.visible, angle < 180, `after ${gone} seconds`);
+    }
+    turns.stop();
+    const rise = ui.motion([[sign, [{ to: { y: 100, alpha: 0.5 }, seconds: 0.2 }, { to: { visible: false } }]]]),
+      look = () => [sign.y, sign.alpha, sign.visible];
+    for (let times = 0; times < 3; times++) {
+      rise.play();
+      assert.deepEqual(look(), [300, 1, true]);
+      pass(0.3);
+      assert.deepEqual(look(), [100, 0.5, false]);
+    }
+    // Also after it was stopped on its way; but where the game has put something by then, there it begins.
+    rise.play();
+    pass(0.1);
+    rise.stop();
+    rise.play();
+    assert.deepEqual(look(), [300, 1, true]);
+    pass(0.3);
+    sign.y = 40;
+    rise.play();
+    assert.deepEqual(look(), [40, 1, true]);
+    // What it is to change is left alone until then: the drawer is not tied to both edges while it waits.
+    const box = ui.box({ in: root, width: 300, height: 100 }),
+      drawer = ui.box({ in: box, left: 10, width: 50, height: 50 }),
+      open = ui.motion([[drawer, [{ wait: 0.2 }, { to: { right: 0 }, seconds: 0.2 }]]]);
+    open.play();
+    pass(0.1);
+    assert.deepEqual([drawer.x, drawer.width, drawer.spot.right], [10, 50, undefined]);
+  }));
+
+test('SK41 a list goes on scrolling with a finger whose row has left the window', async () =>
+  fixture(async ({ ui, root, finger, pass }) => {
+    const area = ui.scroll({ in: root, width: 300, height: 200 }),
+      made = [],
+      list = ui.list({
+        ...{ in: area, width: '100%', items: Array.from({ length: 100 }, (_, index) => index) },
+        item: (ui, root) => {
+          root.natural({ height: 50 });
+          made.push(root);
+          return { go: ui.button({ in: root, width: 60, height: 40, text: 'Go' }), update() {} };
+        }
+      });
+    for (const x of [200, 30]) {
+      area.scrollY = 1000;
+      pass(FRAME);
+      // On the row itself, and on a button in it.
+      const one = finger();
+      one.down(x, 20);
+      for (let y = 30; y <= 520; y += 10) one.to(x, y);
+      assert.equal(area.scrollY, 500);
+      // Out of sight it stands where it belongs, also when the items are others by then.
+      assert.equal(list.row(20).y, 1000);
+      list.splice(0, 1);
+      pass(FRAME);
+      assert.equal(list.row(20).y, 1000);
+      list.splice(0, 0, 0);
+      for (let y = 510; y >= 420; y -= 10) one.to(x, y);
+      assert.equal(area.scrollY, 600);
+      one.up(x, 420);
+      assert.equal(list.row(20), undefined, 'it goes with the finger');
+      pass(3);
+    }
+    assert.ok(made.length <= 7, `${made.length} rows`);
   }));
 
 test('SK21 what is gone listens no more, and a mistake of the game is told and stops nothing', async () => {

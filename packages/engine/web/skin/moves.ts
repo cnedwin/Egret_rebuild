@@ -38,23 +38,32 @@ export class Time {
   }
   /** Moves the numbers of something step after step, as `animate` of the engine does. */
   animate<Target extends object>(target: Target): Motion<Target> {
-    // It asks the engine for nothing but tweens.
-    const engine = { createTween: (_: Scope, options: TweenOptions) => this.tween(options) } as unknown as Engine;
+    // It asks the engine for nothing but tweens. What a step took too long by counts for the next one, so that many steps,
+    // and many rounds of them, take the time that was asked for.
+    const over = { seconds: 0 },
+      engine = { createTween: (_: Scope, options: TweenOptions) => this.tween(options, over) } as unknown as Engine;
     return animate(engine, this.#game.scope, target);
   }
-  private tween({ durationSeconds, onUpdate, onComplete }: TweenOptions): {
+  private tween(
+    { durationSeconds, onUpdate, onComplete }: TweenOptions,
+    over: { seconds: number }
+  ): {
     start(): void;
     pause(): void;
     resume(): void;
     dispose(): void;
   } {
-    let gone = 0,
+    let gone = over.seconds,
       move: Move | undefined;
+    over.seconds = 0;
     const go = (): void => {
         move = this.follow(seconds => {
           gone += seconds;
           const isOver = gone >= durationSeconds;
-          if (isOver) move?.stop();
+          if (isOver) {
+            move?.stop();
+            over.seconds = gone - durationSeconds;
+          }
           onUpdate(isOver ? 1 : gone / durationSeconds);
           if (isOver) onComplete?.();
         });

@@ -760,7 +760,7 @@ const badge = ui.picture({ in: root, x: 300, y: 200, picture: 'coin', anchor: [2
 void rise.play().then(() => console.log('放完了'));
 ```
 
-一步可以是 `{ to, seconds, ease }`；只有 `{ to }` 就立刻变成那样；`{ wait: 秒 }` 是等着。一轨的第三项写 `{ loop: true }`，走完从头再来。`pause()` 让一切停在原地，`resume()` 从那里接着走；`stop()` 就此结束。`onEnd` 和 `play()` 的结果同时到。
+一步可以是 `{ to, seconds, ease }`；只有 `{ to }` 就立刻变成那样；`{ wait: 秒 }` 是等着。一轨的第三项写 `{ loop: true }`，走完从头再来，每一圈都从动画开始前的样子走起。`play()` 从头放一遍。再放时，部件先回到第一次放之前的样子；其间被游戏改过的值不动，就从改过的值走起。`pause()` 让一切停在原地，`resume()` 从那里接着走；`stop()` 就此结束。`onEnd` 和 `play()` 的结果同时到。
 
 排成一行、一列的部件放大时会多占地方，把旁边的推开。不想推，就给它套一个大小固定的盒子：
 
@@ -853,7 +853,7 @@ void ui
 | `List`、`DataGroup` | `ui.list`，后者加 `selects: false` | 行皮肤里的 `{data.…}` 写进 `update(item)` |
 | `TabBar`、`ViewStack` | `ui.tabs` 和 `ui.pages`，用 `tabs.pages` 接上 | |
 | `TextInput`、`EditableText` | `ui.input`、`ui.field` | `textDisplay` → `text`，`promptDisplay` → `prompt` |
-| `TweenGroup` | `ui.motion` | |
+| `TweenGroup` | `ui.motion` | `play()` 总是从头放，相当于原来的 `play(0)` |
 | 主题 `default.thm.json` | `createSkinUi` 的 `skins` | |
 
 | 从前 | 现在 |

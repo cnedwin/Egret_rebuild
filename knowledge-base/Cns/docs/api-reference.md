@@ -1821,7 +1821,7 @@
 | `SkinMeasureText` | 类型 | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
 | `SkinMotion` | 类 | Several parts that move together, as a skin describes them. |
 | `SkinMotionStep` | 接口 | One step of a motion: to some values over seconds, or at once without them; or a wait. |
-| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. |
 | `SkinNatural` | 接口 | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
 | `SkinPages` | 类 | Holds pages, each a part in it, and shows one of them. |
 | `SkinPagesLook` | 接口 | Which page is seen. |
@@ -1956,7 +1956,7 @@
 | `SkinMeasureText` | 类型 | How much room words take in a CSS font, and how far a baseline lies below the top of their letters. |
 | `SkinMotion` | 类 | Several parts that move together, as a skin describes them. |
 | `SkinMotionStep` | 接口 | One step of a motion: to some values over seconds, or at once without them; or a wait. |
-| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end. |
+| `SkinMotionTrack` | 类型 | What one part does in a motion: its steps, one after another, and whether they begin again at the end, each time with what the part had at first. |
 | `SkinNatural` | 接口 | The size that a skin gives a box whose own place says none: in all, at least, or at most. |
 | `SkinPages` | 类 | Holds pages, each a part in it, and shows one of them. |
 | `SkinPagesLook` | 接口 | Which page is seen. |
