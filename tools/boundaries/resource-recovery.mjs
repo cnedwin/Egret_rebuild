@@ -301,7 +301,7 @@ const m15ErasedLeaves = [
   [
     'packages/engine/web/shared/sharedDeviceSession.ts',
     'packages/engine/dist/web/shared/sharedDeviceSession',
-    m15SessionTypes
+    [...m15SessionTypes, 'SharedTextureStatus']
   ],
   [
     'packages/engine/web/shared/sharedFrameUpload.ts',

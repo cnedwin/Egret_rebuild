@@ -42,7 +42,9 @@ export interface BrowserGameFrameUsage {
  * of images, `FRAME_IMAGE_BUDGET` when a frame held more and was not drawn (the loop goes on), `FRAME_EFFECT_BUDGET` when
  * a frame held more than 32 effect groups, or groups nested more than 4 deep, and was not drawn (the loop goes on),
  * `FRAME_BUDGET_EXCEEDED` when a frame held more shapes than a frame may, or effects over a larger area, and was not
- * drawn (the loop goes on; `cause` tells which limit it was), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
+ * drawn (the loop goes on; `cause` tells which limit it was), `TEXTURE_MEMORY_SHORT` when the graphics device had no room
+ * for the images of a frame (images nothing draws were let go, and those there was still no room for are drawn at half
+ * their size or left out; told again only after a minute without), `LABEL_NOT_DRAWN` when a label's words could not be drawn,
  * `LABEL_CACHE_NEAR_LIMIT` when the labels hold four fifths of the text cache, and from `play`, `PLAY_MADE_EVERY_FRAME`
  * when `update` made a text, a shape or a sprite in each of the last 60 frames.
  *
@@ -60,6 +62,7 @@ export interface BrowserGameWarning {
     | 'FRAME_IMAGE_BUDGET'
     | 'FRAME_EFFECT_BUDGET'
     | 'FRAME_BUDGET_EXCEEDED'
+    | 'TEXTURE_MEMORY_SHORT'
     | 'LABEL_NOT_DRAWN'
     | 'LABEL_CACHE_NEAR_LIMIT'
     | 'PLAY_MADE_EVERY_FRAME'

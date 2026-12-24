@@ -287,24 +287,78 @@ function premultiplyInPlace(bytes: Uint8Array<ArrayBuffer>, length: number): voi
   }
 }
 
+/** Converts rows of straight pixels to those of a page, where they are. */
+export function premultiplySharedRows(rows: Uint8Array<ArrayBuffer>): void {
+  premultiplyInPlace(rows, rows.byteLength);
+}
+type CopyRows = (
+  image: ImageData2D,
+  y: number,
+  rows: number,
+  x?: number,
+  width?: number
+) => Uint8Array<ArrayBuffer> | undefined;
+interface Region2D {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+type Changes = (
+  image: object,
+  since: number
+) => { readonly version: number; readonly rects: readonly Region2D[] | undefined } | undefined;
+const capabilities = copyImageData2DPixels as unknown as { readonly [key: symbol]: unknown };
+const copyRows = capabilities[Symbol.for('egret.contracts.imageData2D.rows')] as CopyRows | undefined;
+const changes = capabilities[Symbol.for('egret.contracts.imageData2D.changes')] as Changes | undefined;
+const heldBytes = capabilities[Symbol.for('egret.contracts.imageData2D.heldBytes')] as
+  | ((image: ImageData2D) => number)
+  | undefined;
+/** Bytes an image keeps in memory: none for one that reads its pixels again when they are asked for. */
+export const sharedPageSourceBytes = (image: ImageData2D | CompressedImageData2D): number =>
+  isCompressedImageData2D(image) ? image.byteLength : (heldBytes?.(image) ?? image.byteLength);
+/** What was written to an image since a version of it; undefined for one whose pixels never change. */
+export function sharedPageChanges(image: object, since: number): ReturnType<Changes> {
+  return changes?.(image, since);
+}
+/** The converted pixels of one rectangle of a writable image, whose pixels are in memory. */
+export function copySharedPageRegion(
+  image: ImageData2D,
+  { x, y, width, height }: Region2D,
+  encoding: 'page' | 'data'
+): Uint8Array<ArrayBuffer> {
+  const copy = copyRows!(image, y, height, x, width)!;
+  if (encoding === 'page') premultiplySharedRows(copy);
+  return copy;
+}
+/** Whole rows of a page of one level, converted, or undefined for an image whose pixels are read whole. */
+export function copySharedPageRows(image: ImageData2D, y: number, rows: number): Uint8Array<ArrayBuffer> | undefined {
+  const copy = copyRows?.(image, y, rows);
+  if (copy) premultiplySharedRows(copy);
+  return copy;
+}
+
 /**
  * The bytes a Host uploads for a page: a copy of its pixels, converted where they lie, and each smaller copy after
  * them when the page has levels, for which the copy is held beside the whole page while it is moved. A compressed
- * page is already in the page's colours: its blocks are copied as they are, and it has one level.
+ * page is already in the page's colours: its blocks are copied as they are, and it has one level. So are the bytes of
+ * an image held as `data`.
  */
 export function copySharedPagePixels(
   image: ImageData2D | CompressedImageData2D,
   diagnostics?: SharedPageCopyDiagnostics2D,
-  levels = 1
+  levels = 1,
+  encoding: 'page' | 'data' = 'page'
 ): Uint8Array<ArrayBuffer> {
-  if (isCompressedImageData2D(image) && levels !== 1) throw new RangeError('A compressed page has one level');
+  if ((encoding === 'data' || isCompressedImageData2D(image)) && levels !== 1)
+    throw new RangeError('A compressed page has one level, and so has one of data');
   const copy = isCompressedImageData2D(image) ? copyCompressedImageData2DBlocks(image) : copyImageData2DPixels(image);
   if (levels === 1) {
     if (diagnostics) {
       diagnostics.canonicalBytes += copy.byteLength;
       sampleCopy(diagnostics);
     }
-    if (!isCompressedImageData2D(image)) premultiplyInPlace(copy, copy.byteLength);
+    if (!isCompressedImageData2D(image) && encoding === 'page') premultiplyInPlace(copy, copy.byteLength);
     return copy;
   }
   let chain: Uint8Array<ArrayBuffer> | undefined;

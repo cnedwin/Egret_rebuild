@@ -488,6 +488,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The browser took the WebGL2 context away. The Host restores it when the browser gives it back; frames are refused until then.',
   WEBGL2_OUT_OF_MEMORY:
     'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
+  WEBGL2_IMAGE_UNREADABLE:
+    'A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later.',
   WEBGL2_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGL2Host.',
   WEBGL2_NOT_STARTED:
@@ -498,6 +500,8 @@ const WRITTEN: Readonly<Record<string, string>> = {
     'The browser took the WebGPU device away. The Host recovers where recovery is enabled; frames are refused until then.',
   WEBGPU_OUT_OF_MEMORY:
     'The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back.',
+  WEBGPU_IMAGE_UNREADABLE:
+    'A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later.',
   WEBGPU_FRAME_BUDGET:
     'The frame is larger than the Host was made to take. Its limits are options of createSharedWebGPUHost.',
   WEBGPU_NOT_STARTED:

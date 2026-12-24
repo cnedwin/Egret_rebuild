@@ -13,7 +13,7 @@ import {
   reportDiagnostic,
   createDisplayInputOperations
 } from '@egret/runtime';
-import type { AssetGroupOperations, AssetManager, AssetRef, Scope, Stage } from '@egret/runtime';
+import type { AssetGroupOperations, AssetManager, AssetRef, Scope, Stage, Texture } from '@egret/runtime';
 import type { EngineContext } from '@egret/runtime';
 import { createBitmapResourceSlotOwner } from '../assets/bitmapResourceSlot.js';
 import type { BitmapResourceSlot, BitmapResourceSlotOwner } from '../assets/bitmapResourceSlot.js';
@@ -21,7 +21,11 @@ import { createBitmapBindingOwner } from '../assets/bitmapBindingTicket.js';
 import type { BitmapBindingOwner, BitmapBindingTicket } from '../assets/bitmapBindingTicket.js';
 import { closeHost } from './closeHost.js';
 import { observeRejectedResult } from '../internal/observeRejection.js';
-import { registerDetachedGraphicsCapture, registerSharedFrame } from '../internal/texturedFrameState.js';
+import {
+  registerDetachedGraphicsCapture,
+  registerSharedFrame,
+  reportLoadedTexture
+} from '../internal/texturedFrameState.js';
 import { createGameClockOwner } from '../time/gameClock.js';
 import type { AdmittedGameClockOptions, GameClockOwner } from '../time/gameClock.js';
 import type { GameClock, GameClockOptions, GameClockTick } from '../time/gameClockTypes.js';
@@ -170,6 +174,7 @@ export class Engine {
       ): void => {
         this.#bitmapResourceTargets.set(bitmap, operations);
       },
+      textureLoaded: (texture: Texture): void => reportLoadedTexture(this, texture),
       registerAssetGroupOperations: (operations: AssetGroupOperations): void => {
         assetGroupOperations = operations;
       }

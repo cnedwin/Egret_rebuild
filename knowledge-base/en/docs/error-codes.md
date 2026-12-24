@@ -1409,6 +1409,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `WEBGL2_FRAME_PROFILE_UNSUPPORTED` | The frame profile is not supported by the WebGL2 Host. |
 | `WEBGL2_GENERATION_EXHAUSTED` | The generation counter of the WebGL2 Host ran out. Make a new one. |
 | `WEBGL2_GEOMETRY_RANGE` | The geometry is out of range for the WebGL2 Host. |
+| `WEBGL2_IMAGE_UNREADABLE` | A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later. |
 | `WEBGL2_NOT_STARTED` | The Host has not started. An Engine starts its Host; wait for createEngine to resolve before drawing. |
 | `WEBGL2_OPTIONS_INVALID` | The options given to the WebGL2 Host are not valid: one is missing, of the wrong type or out of range. |
 | `WEBGL2_OUT_OF_MEMORY` | The graphics device had no memory for a frame. The frame is not drawn, and the Host goes on: it deletes textures nothing draws, then keeps the largest at half their size, then leaves some out. Use fewer or smaller textures if this comes back. |
@@ -1478,6 +1479,7 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `WEBGPU_FRAME_PROFILE_UNSUPPORTED` | The frame profile is not supported by the WebGPU Host. |
 | `WEBGPU_GENERATION_EXHAUSTED` | The generation counter of the WebGPU Host ran out. Make a new one. |
 | `WEBGPU_GEOMETRY_RANGE` | The geometry is out of range for the WebGPU Host. |
+| `WEBGPU_IMAGE_UNREADABLE` | A picture that keeps no pixels in memory could not be read again when a frame was to upload it; the cause says why. The frame is drawn without that picture, the Host goes on, and the picture is asked for again some frames later. |
 | `WEBGPU_INTERNAL` | WebGPU reported an internal error. The cause is in cause. |
 | `WEBGPU_NOT_STARTED` | The Host has not started. An Engine starts its Host; wait for createEngine to resolve before drawing. |
 | `WEBGPU_OPTIONS_INVALID` | The options given to the WebGPU Host are not valid: one is missing, of the wrong type or out of range. |

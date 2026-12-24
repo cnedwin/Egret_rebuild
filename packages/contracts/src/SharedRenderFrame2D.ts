@@ -41,14 +41,14 @@ export interface SharedPage2D {
   /** Present only for the capture-owned opaque white texel used to fill vector paths. */
   readonly builtin?: 'solid-white';
   readonly compressedSource?: CompressedImageData2D;
+  /**
+   * `'data'` for an image a shader reads as numbers: its bytes reach the shader as they are, not premultiplied and not
+   * decoded to light. Absent for a page of colors, which every draw samples. One image may be in a frame as both.
+   */
+  readonly encoding?: 'data';
   readonly source: ImageData2D;
   readonly sourceRepresentation: 'egret.srgb-straight-rgba8/1';
   readonly canonicalRepresentation: 'egret.alpha8-capped-srgb-pma8/1';
-  /**
-   * Present only for an extra picture that a custom shader reads as data. A Host uploads its bytes as they are: not
-   * premultiplied, not taken for sRGB, and apart from a page of the same image that is a picture.
-   */
-  readonly encoding?: 'data';
 }
 
 /** A shading language that Hosts and players compile. */

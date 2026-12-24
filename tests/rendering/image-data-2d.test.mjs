@@ -106,3 +106,18 @@ test('duplicate isolated module has independent image identity',async()=>{
   const duplicate=await import(new URL('../../packages/contracts/dist/ImageData2D.js?isolated-task1',import.meta.url));
   const foreign=duplicate.createImageData2D(input()),local=create(input());assert.equal(guard(foreign),false);assert.throws(()=>copy(foreign),TypeError);assert.equal(duplicate.isImageData2D(local),false);assert.throws(()=>duplicate.copyImageData2DPixels(local),TypeError);
 });
+
+test('an image that keeps no pixels reads them again for each copy, and says so when it cannot',()=>{
+  const {createImageData2D:create,isImageData2D:guard,copyImageData2DPixels:copy}=api();
+  const key=Symbol.for('egret.contracts.imageData2D.reloadable'),slot=Object.getOwnPropertyDescriptor(create,key);
+  assert.deepEqual({...slot,value:typeof slot.value},{value:'function',writable:false,enumerable:false,configurable:false});
+  let reads=0,give=()=>new Uint8Array(bytes);const image=slot.value(2,1,()=>{reads++;return give();});
+  assert.equal(guard(image),true);assert.deepEqual({...image},{...create(input())});assert.equal(Object.isFrozen(image),true);assert.equal(reads,0);
+  const a=copy(image);a.fill(9);assert.deepEqual([...copy(image)],bytes);assert.equal(reads,2);
+  const unreadable=cause=>error=>error instanceof TypeError&&error.code==='IMAGE_DATA_UNREADABLE'&&cause(error.cause);
+  for(const wrong of [()=>new Uint8Array(7),()=>new Uint8ClampedArray(8),()=>undefined,()=>new Uint8Array(new ArrayBuffer(8,{maxByteLength:16}))]){give=wrong;assert.throws(()=>copy(image),unreadable(cause=>cause instanceof Error));}
+  const fault=new Error('gone');give=()=>{throw fault;};assert.throws(()=>copy(image),unreadable(cause=>cause===fault));
+  give=()=>new Uint8Array(bytes);assert.deepEqual([...copy(image)],bytes);
+  for(const [width,height] of [[4097,1],[2049,2048],[1.5,1],[0,1]])assert.throws(()=>slot.value(width,height,()=>new Uint8Array(bytes)),RangeError);
+  assert.throws(()=>slot.value(2,1),TypeError);
+});
