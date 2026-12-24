@@ -27,6 +27,7 @@ mod post;
 mod render2d;
 mod room;
 mod save;
+mod shader2d;
 mod text;
 mod typing;
 mod world3d;
@@ -1026,7 +1027,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         runtime.state.borrow_mut().audio.capture_to(path);
     }
     let started = Instant::now();
-    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+    let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, true);
     if let Some(library) = library {
         renderer.enable_world(library);
     }
@@ -1865,7 +1866,7 @@ impl ApplicationHandler for App {
                     }));
                 }
                 let started = Instant::now();
-                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format);
+                let mut renderer = render2d::Renderer2D::new(gpu.device.clone(), gpu.queue.clone(), format, false);
                 if let Some(library) = library {
                     renderer.enable_world(library);
                 }

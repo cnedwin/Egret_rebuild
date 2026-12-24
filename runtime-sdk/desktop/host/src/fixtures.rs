@@ -195,7 +195,7 @@ fn physical_cases(context: &mut Context, dir: &Path, cases: &[Value], legacy: &s
 
 pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<String, String> {
     let mut lines = Vec::new();
-    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
+    let mut context = Context { dir, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT, true), probes: 0 };
     if let Some(Value::Array(cases)) = manifest(dir, "cases.json")? {
         let before = context.probes;
         let count = project_cases(&mut context, &cases)?;
@@ -216,7 +216,7 @@ pub fn run(dir: &Path, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Str
     if let Some(value) = manifest(&tint, "project-spine-tint.json")? {
         let before = context.probes;
         let cases = value.get("cases").and_then(Value::as_array).ok_or("tint cases")?;
-        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT), probes: 0 };
+        let mut tinted = Context { dir: &tint, device, queue, renderer: Renderer2D::new(device.clone(), queue.clone(), STAGE_FORMAT, true), probes: 0 };
         let count = physical_cases(&mut tinted, &tint, cases, "neutral", "both")?;
         context.probes += tinted.probes;
         lines.push(format!("{count} Spine two-color frames, {} probes", context.probes - before));

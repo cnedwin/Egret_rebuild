@@ -443,6 +443,46 @@ fn bridge_frame_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackAr
     rv.set_uint32(if tint >= 1 { 8 } else if clip >= 1 { 7 } else { 6 });
 }
 
+/// Version 1 draws objects and filters with custom shaders, which the scene registers in the language of `shader2dLanguage`.
+fn bridge_shader_version(_scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set_uint32(unsafe { crate::ffi::egret_frame2d_project_shader_version() }.min(1));
+}
+fn bridge_shader_language(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    rv.set(v8::String::new(scope, "wgsl").unwrap().into());
+}
+/// `shader2d(number, description)`: the description is what `portable-shaders.mjs` writes.
+fn bridge_shader(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let (Some(number), Some(text)) = (integer(scope, &args, 0), string(scope, &args, 1)) else { return rv.set_bool(false) };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    let result = state.renderer.as_mut().map(|renderer| renderer.shaders().register(number as u32, &text));
+    if let Some(Err(error)) = &result {
+        eprintln!("egret: {error}");
+    }
+    rv.set_bool(matches!(result, Some(Ok(()))));
+}
+/// `shader2dState(number, blend)`: 0 while it is built, which the first question begins, 1 when it draws, 2 when it cannot.
+fn bridge_shader_state(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let (Some(number), Some(blend)) = (integer(scope, &args, 0), integer(scope, &args, 1)) else { return rv.set_uint32(2) };
+    let state = shared(scope);
+    let mut state = state.borrow_mut();
+    rv.set_uint32(state.renderer.as_mut().map_or(2, |renderer| renderer.shaders().state(number as u32, blend as usize) as u32));
+}
+fn bridge_shader_log(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let number = integer(scope, &args, 0).unwrap_or(0);
+    let state = shared(scope);
+    let log = state.borrow_mut().renderer.as_mut().map_or("{}".to_string(), |renderer| renderer.shaders().log(number as u32));
+    if let Some(log) = v8::String::new(scope, &log) {
+        rv.set(log.into());
+    }
+}
+fn bridge_shader_release(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, _rv: v8::ReturnValue) {
+    let number = integer(scope, &args, 0).unwrap_or(0);
+    if let Some(renderer) = shared(scope).borrow_mut().renderer.as_mut() {
+        renderer.shaders().release(number as u32);
+    }
+}
+
 fn read_start(scope: &mut v8::PinScope, args: &v8::FunctionCallbackArguments, format: &str, range: bool) -> bool {
     let (Some(id), Some(path)) = (integer(scope, args, 0), string(scope, args, 1)) else { return false };
     let range = if range {
@@ -797,7 +837,10 @@ impl Runtime {
                 "decodeImage" => bridge_decode_image,
                 "textureBudget" => bridge_texture_budget, "textureLimit" => bridge_texture_limit,
                 "projectMaskVersion" => bridge_mask_version, "projectClipVersion" => bridge_clip_version,
-                "projectTintVersion" => bridge_tint_version, "projectFrameVersion" => bridge_frame_version,
+                "projectTintVersion" => bridge_tint_version, "projectShaderVersion" => bridge_shader_version,
+                "shader2dLanguage" => bridge_shader_language, "shader2d" => bridge_shader, "shader2dState" => bridge_shader_state,
+                "shader2dLog" => bridge_shader_log, "releaseShader2d" => bridge_shader_release,
+                "projectFrameVersion" => bridge_frame_version,
                 "worldInstancingVersion" => bridge_world_instancing, "worldMixedMaterialsVersion" => bridge_world_mixed,
                 "worldComposableVersion" => bridge_world_composable, "worldAdaptiveSamplerVersion" => bridge_world_samplers,
                 "worldSegmentedGeometryVersion" => bridge_world_segments,
