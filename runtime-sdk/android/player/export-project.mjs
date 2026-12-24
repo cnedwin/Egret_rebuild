@@ -110,6 +110,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
     throw new Error('Project orientation must be landscape or portrait');
   }
   if (desc.dynamicViewport !== undefined && typeof desc.dynamicViewport !== 'boolean') throw new Error('Expected dynamicViewport boolean');
+  if (desc.shadersTranslated !== undefined && typeof desc.shadersTranslated !== 'boolean') throw new Error('Expected shadersTranslated boolean');
   if (desc.v8CodeCache !== undefined && typeof desc.v8CodeCache !== 'boolean') throw new Error('Expected v8CodeCache boolean');
   if (desc.v8ScriptMode !== undefined && !['strict','classic'].includes(desc.v8ScriptMode)) {
     throw new Error('Expected strict or classic V8 script mode');
@@ -166,7 +167,7 @@ export async function exportProject(project, output, esbuildModule, { verifyDeli
       entryPoints: [entry], outfile: path.join(temp, 'game.js'), platform: 'browser', format: 'iife',
       bundle: true, minify: true, ...(sourcemap && {sourcemap: 'inline'}), metafile: true, target: 'es2022', legalComments: 'eof',
       plugins: [{name: 'egret-runtime', setup(builder) {
-        omitWebRenderers(builder);
+        omitWebRenderers(builder, desc);
         // Resolve game and adapter imports against the very same optional runtime.
         builder.onResolve({filter: /^@esotericsoftware\/spine-core$/}, () => ({
           path: spineRequire.resolve('@esotericsoftware/spine-core')

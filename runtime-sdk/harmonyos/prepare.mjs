@@ -117,7 +117,7 @@ try {
     define: { EGRET_HARMONY_ADVANCED_WORLD3D: String(values['advanced-world3d']),
       EGRET_HARMONY_DYNAMIC_VIEWPORT: String(project?.dynamicViewport===true) },
     plugins: [{ name: 'built-egret-modules', setup(builder) {
-      omitWebRenderers(builder);
+      omitWebRenderers(builder, project);
       builder.onResolve({ filter: /^egret-harmony:game$/ }, () => ({ path: gameEntry }));
       builder.onResolve({ filter: /^egret-harmony:assets$/ }, () => ({ path: path.join(raw, 'assets.json') }));
       builder.onResolve({ filter: /^egret-harmony:network$/ }, () => ({ path: 'network-flag', namespace: 'egret-harmony' }));

@@ -74,7 +74,7 @@ try {
     bundle: true, minify: true, sourcemap: values.sourcemap ? 'inline' : false, target: 'es2024',
     platform: 'browser', format: 'iife', legalComments: 'eof', metafile: true,
     plugins: [{name: 'built-egret-modules', setup(builder) {
-      omitWebRenderers(builder);
+      omitWebRenderers(builder, project);
       builder.onResolve({filter: /^egret-desktop:game$/}, () => ({path: gameEntry}));
       builder.onResolve({filter: /^egret-desktop:options$/}, () => ({path: 'options', namespace: 'egret-desktop'}));
       builder.onLoad({filter: /^options$/, namespace: 'egret-desktop'}, () =>
