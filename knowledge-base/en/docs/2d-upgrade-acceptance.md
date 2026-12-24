@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/2d-upgrade-acceptance.md)
 
 Egret 7.5.0 changes how 2D games use textures and lets them have shaders of their own. This page says how the result was checked: the kinds of scenes and effects that the upgrade was asked to cover, finished games played on the engine before and after, and the platforms where it has run. The parts themselves are described in [2D textures](2d-textures.md), [Custom 2D shaders](custom-shaders-2d.md) and [2D shader effects](shader-effects-2d.md).
 
-All tables come from one record, `verification/devices/2d-upgrade-acceptance-mac-20261225.json`. "Before" is commit `06247a3d7`, "after" is `995dcb460`. The machine is a Mac with an Apple M4 Pro and headless Edge 159; both back ends draw through its real graphics unit. **Other work ran on that computer the whole time** (a load of about 2.3–3.2 for each core). Pictures, draw calls, uploads and texture sizes do not depend on that. Times do: read them as "no clear loss" or "clearly less", never as a figure to quote, and small differences mean nothing. A screen of 60 Hz also hides every gain in frame rate beyond 60.
+The Mac measurements in `verification/devices/2d-upgrade-acceptance-mac-20261225.json` use `06247a3d7` as the baseline. The scene tests compare it with `826c0bebf`, and the finished games with `995dcb460`. Both back ends used the Apple M4 Pro GPU in headless Edge 159. **Other work ran throughout the tests.** Load per core ranged from 2.27 to 3.17 for the scenes and from 1.79 to 32.16 for the games. Use the timings only to identify large differences. The 60 Hz display also limits the observed frame rate. The platform checks below have separate records.
 
 ## Kinds of scenes
 
@@ -67,7 +67,7 @@ Sixteen measures were asked for. Two of them cannot be read in a browser and are
 | --- | --- |
 | FPS; mean frame time; P95 and P99; stutters | The time between two turns of the game loop. More than 25 ms is a stutter, on every screen |
 | Draw calls | Counted on the calls to WebGL2 and WebGPU |
-| Batches | What the engine reports through `getFrameUsage()`; the comparison of scenes has it, and in it each batch is a draw |
+| Batches | The engine reports batches through `getFrameUsage()` in the scene tests. Graphics API draw calls are counted separately and can include additional passes. |
 | CPU memory | The heap of the page with its buffers, after a collection. Memory of the browser outside the page is not in it |
 | Texture memory | **Worked out** from every texture made and let go, with levels and compressed blocks. What the driver adds is not seen |
 | Uploads of a frame | Counted on the calls that write to textures |
@@ -94,7 +94,7 @@ Two pictures differ on WebGL2. That of Night Lantern back at its first page has 
 | Stutters / frames | 0 / 8,586 → 0 / 8,588 | 4 / 5,846 → 1 / 5,846 | 6 / 7,830 → 5 / 7,830 | 12 / 5,400 → 6 / 5,400 | 27 / 5,400 → 5 / 5,400 |
 | Draw calls a frame | 35.9 | 53.2 | 12.2 | 21.5 | 71.5 |
 | Uploaded in all, MiB | 29.8 → 30.2 | 63.9 → 92.8 | 187.5 → 190.6 | 59.9 → 52.2 | 144.8 → 120.2 |
-| Largest upload of a frame, MiB | 10.7 → 9.8 | 16.7 → 23.8 | 12.1 | 5.9 → 22.3 | 8.1 → 15.4 |
+| Mean of per-run peak frame uploads, MiB | 10.7 → 9.8 | 16.7 → 23.8 | 12.1 | 5.9 → 22.3 | 8.1 → 15.4 |
 | Textures, peak MiB | 40.4 → 40.9 | 19.0 → 42.0 | 139.9 → 210.6 | 37.4 → 47.6 | 67.9 → 105.0 |
 | Hit rate of pictures | 99.6% | 99.8% → 99.7% | 99.5% | 97.3% → 99.1% | 98.7% → 98.8% |
 | Programs or pipelines | 8 | 8 | 8 | 8 | 8 |
@@ -113,7 +113,7 @@ Two pictures differ on WebGL2. That of Night Lantern back at its first page has 
 | Stutters / frames | 0 / 8,586 | 4 / 5,846 → 3 / 5,846 | 8 / 7,830 → 6 / 7,830 | 12 / 5,400 → 9 / 5,400 | 6 / 5,400 → 4 / 5,400 |
 | Draw calls a frame | 35.9 | 53.2 | 12.2 | 21.5 | 71.5 |
 | Uploaded in all, MiB | 29.8 → 30.2 | 63.9 → 92.8 | 187.5 → 190.6 | 37.8 → 50.3 | 103.6 → 110.3 |
-| Largest upload of a frame, MiB | 10.7 | 16.7 → 18.2 | 12.1 | 5.9 → 17.3 | 8.1 |
+| Mean of per-run peak frame uploads, MiB | 10.7 | 16.7 → 18.2 | 12.1 | 5.9 → 17.3 | 8.1 |
 | Textures, peak MiB | 40.5 → 40.9 | 19.0 → 42.0 | 131.5 → 210.6 | 39.7 → 47.6 | 67.7 → 105.0 |
 | Hit rate of pictures | 99.6% | 99.8% → 99.7% | 99.6% → 99.5% | 99.2% → 99.1% | 98.8% |
 | Programs or pipelines | 23 | 23 | 23 | 23 | 23 |
@@ -148,9 +148,9 @@ KTX2 pictures need the official transcoder at run time: 1,085 KiB, fetched only 
 
 | Platform | State | What ran |
 | --- | --- | --- |
-| Web, WebGL2 | Run on real devices | This page on a Mac. Windows 11 with an RTX 5090 Laptop: the comparison of scenes, the page of shaders and the rendering gates, on `dcf33475f`, which lacks only the last repair for lost contexts. A Huawei phone with a Maleoon 910 in its own browser: the page of shaders, large pictures and frame rates, on the same commit |
+| Web, WebGL2 | Run on real devices | The Mac measurements above. On `dcf33475f`, Windows 11 (RTX 5090 Laptop) ran the scene comparison, shader examples and rendering checks. The Huawei browser (Maleoon 910) ran the shader examples, large pictures and frame rate tests. These runs predate the final fixes. |
 | Web, WebGPU | Run on real devices | The same on the Mac and on Windows. The browser of the Huawei phone offers no WebGPU. Chrome on Android and Safari: not tried |
-| Windows player | Run on a real device | 8,882 colors on an RTX 5090 Laptop and an Intel unit, all right, as [its page](rsdk-native-custom-shaders.md) says; OpenGL skips the one frame with World3D. Not an installed game with shaders in its window |
+| Windows player | Run on a real device | At `dcf33475f`, Direct3D 12 (NVIDIA and Intel) and Vulkan (NVIDIA) each passed 8,887 color checks. OpenGL through ANGLE passed 8,878 and skipped World3D. See `verification/devices/engine-750-final-checks-windows-20261225.json` and the [earlier checks](rsdk-native-custom-shaders.md). No installed game with shaders was played in a window. |
 | macOS player | Run on a real device, off the screen | The same checks and both Wing templates. No window was opened |
 | Android player | Run on a real device | Galaxy Z Fold7: thirteen programs, 1,000 characters, large pictures for three minutes, memory warnings and ten returns from the background. Debug packages |
 | iOS player | Run on a real device | iPhone 15 Pro Max: the same without memory warnings and returns, which were checked in the simulator only |
