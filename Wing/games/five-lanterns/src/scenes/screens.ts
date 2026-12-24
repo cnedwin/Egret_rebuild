@@ -15,6 +15,7 @@ import { deckBook } from './deck-book.ts';
 import { behindWindows, sceneEffect } from './depth.ts';
 import { deckButton, lanternUi, legacyRow, nameOf } from './lantern-ui.ts';
 import { lightOf, rim, sayAmount } from './lights.ts';
+import { Shelf } from './shelf.ts';
 import type { Stand } from './stand.ts';
 import { surround } from './surround.ts';
 import { amountColor, tint } from './tinted-words.ts';
@@ -165,7 +166,7 @@ function rewardPage(p:LanternPage) {
     game.after(.42,()=>{
       if(root.isDisposed) return;
       size.set({text:state.player.deck.length,color:amountColor});
-      sayAmount(game,root,'+1',deck.x+104,deck.y-4,{color:amountColor,size:24,rise:16,light:0xffb13d});
+      sayAmount(game,new Shelf(game),root,'+1',deck.x+104,deck.y-4,{color:amountColor,size:24,rise:16,light:0xffb13d});
       if(game.reducedMotion) return;
       deck.scaleX=deck.scaleY=1.1;
       game.tween(deck).to({scaleX:1,scaleY:1},.22,'quadOut');

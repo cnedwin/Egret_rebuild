@@ -16,19 +16,21 @@ export function surround(game:PlayGame, art:Gallery, picture:string, layer?:Spri
   const root=game.sprite(undefined,layer);
   root.touchEnabled=root.touchChildren=false;
   const sides:Backdrop[]=[];
-  let shade:Sprite | undefined, edge:Sprite | undefined;
+  let under:Backdrop | undefined, shade:Sprite | undefined, edge:Sprite | undefined;
   return (stand:Stand, from=stand.screen.y)=>{
     const {x,y,width,height}=stand.screen, bottom=y+height;
     root.visible=width>W+2;
     if(!root.visible) return;
-    if(!sides.length) {
+    if(!under) {
+      under=art.backdrop(root,picture);
       sides.push(art.backdrop(root,picture),art.backdrop(root,picture));
       shade=game.sprite(undefined,root);
       edge=game.sprite(undefined,root);
     }
-    // Each side blurs only what is seen of it. A blurred picture fades at its own rim, so the rim lies outside the
-    // window, or under the column.
+    // Each side blurs only what is seen of it. Nothing is drawn beyond the window, so a blur fades along its edges, and
+    // the plain picture below shows through there. The other rim lies under the column.
     const frame={x:x-rim,y:y-rim,width:width+2*rim,height:height+2*rim};
+    under.place(frame,.5,.5,frame);
     sides.forEach(({node},i)=>{
       const from=i ? W-rim : frame.x, to=i ? frame.x+frame.width : rim;
       sides[i].place(frame,.5,.5,{...frame,x:from,width:to-from});

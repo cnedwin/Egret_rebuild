@@ -10,7 +10,6 @@ import { state } from '../state.ts';
 import { cue } from '../sound.ts';
 import { lampFlower } from './lantern-ink.ts';
 import { unit } from './relay.ts';
-import { fine } from './pen.ts';
 
 // A brush face where the system has one. The list ends in a generic family, so no phone falls back to its own guess.
 const brushFace='"KaiTi","STKaiti","Kaiti SC","Kaiti TC","Songti SC",serif';
@@ -22,7 +21,6 @@ const lantern=[.529,.5075] as const;
 function lacquer(control: WingUiButton, width: number, primary = false) {
   const button = control.sprite;
   const p = button.graphics.clear();
-  fine()(p);
   const w = width / 2, h = primary ? 31 : 24;
   const plate = (inset: number) => {
     const x = w - inset, y = h - inset;
@@ -61,11 +59,11 @@ function lacquer(control: WingUiButton, width: number, primary = false) {
 
 /** A folded egret and a line of gold type, like a printer's mark on the scroll. */
 function imprint(game: PlayGame, layer: Sprite, zh: boolean) {
-  const wing = game.sprite(fine(g => {
+  const wing = game.sprite(g => {
     g.beginFill(0xffeab5).moveTo(-17,-10).lineTo(0,0).lineTo(7,-5)
       .lineTo(15,-4).lineTo(8,-3).lineTo(2,4).lineTo(-15,7).lineTo(-7,2).endFill();
     g.beginFill(0xe4ad62).moveTo(-4,-4).lineTo(6,-10).lineTo(1,-1).endFill();
-  }), layer);
+  }, layer);
   wing.x = 48;
   wing.y = 27;
   game.text(zh ? '白鹭引擎 7' : 'EGRET ENGINE 7', {
@@ -86,7 +84,7 @@ export function nightWatch(game:PlayGame, wing:WingContext, art:Gallery, saved:b
   const painting=art.backdrop(layer,'keeper-night');
   const dusk=game.sprite(undefined,layer);
   // Three groups follow the window: the title its upper edge, the lesson the lantern, the controls its lower edge.
-  const head=game.sprite(fine(),layer), air=game.sprite(undefined,layer);
+  const head=game.sprite(undefined,layer), air=game.sprite(undefined,layer);
   const lesson=game.sprite(undefined,layer), controls=game.sprite(undefined,layer);
   head.graphics.beginFill(0xbe381f).drawRoundRect(31,54,24,61,6).endFill()
     .lineStyle(1,0xf4ac61).drawRoundRect(34,57,18,55,4)
@@ -104,9 +102,9 @@ export function nightWatch(game:PlayGame, wing:WingContext, art:Gallery, saved:b
   for(const [i,char] of Array.from('五行照夜').entries())
     text(char,[105,166,87,146][i],[79,109,153,188][i],67,i<2?0xffedbf:0xffcb6f,brushFace,heading,5);
   if (!zh) text('Lanterns of the Five', 113, 240, 18, 0xffe4a8, 'Georgia, serif', head, 4);
-  const motes=Array.from({length:21},(_,i)=>game.sprite(fine(g=>g.beginFill(i%2?0xffbc52:0xffedba)
-    .drawEllipse(-1,-2,2.5,i%3+2).endFill()),air));
-  const flame=game.sprite(fine(g=>glowDisc(g,0,0,118,0xffa63e,.8)),air);
+  const motes=Array.from({length:21},(_,i)=>game.sprite(g=>g.beginFill(i%2?0xffbc52:0xffedba)
+    .drawEllipse(-1,-2,2.5,i%3+2).endFill(),air));
+  const flame=game.sprite(g=>glowDisc(g,0,0,118,0xffa63e,.8),air);
   flame.blendMode='add';
   let ember: Sprite | undefined, tip: Sprite | undefined, earth: Sprite | undefined;
   const links: Sprite[] = [];
@@ -116,15 +114,15 @@ export function nightWatch(game:PlayGame, wing:WingContext, art:Gallery, saved:b
   const push = zh ? '上推火珠' : 'Slide up';
   const tapNext = zh ? '点上方土珠' : 'Tap the tile above';
   if(intro){
-    game.sprite(fine(g=>g.beginFill(0x021723,.92).drawRoundRect(116,501,218,62,31).endFill()
+    game.sprite(g=>g.beginFill(0x021723,.92).drawRoundRect(116,501,218,62,31).endFill()
       .lineStyle(1.5,0xffd98c).drawRoundRect(116,501,218,62,31)
-      .lineStyle(1,0xdbc07a,.64).drawCircle(294,532,26)),lesson);
+      .lineStyle(1,0xdbc07a,.64).drawCircle(294,532,26),lesson);
     for (const [i, cell] of [35, 36, 37].entries()) {
       const x = 156 + 69 * i;
-      const link = game.sprite(fine(g => {
+      const link = game.sprite(g => {
         g.lineStyle(2, 0xffd98c).drawCircle(0, 0, 24);
         if (i < 2) g.moveTo(24, 0).lineTo(45, 0);
-      }), lesson);
+      }, lesson);
       Object.assign(link, {x, y: 532, alpha: 0});
       links.push(link);
       const bud=lampFlower(game,lesson);
@@ -133,8 +131,8 @@ export function nightWatch(game:PlayGame, wing:WingContext, art:Gallery, saved:b
       const token = art.bead(lesson, state.board[cell], x, 532, 46, 46);
       if (i === 2) earth = token;
     }
-    tip=game.sprite(fine(g=>g.lineStyle(3,0xfffbca).moveTo(-7,0).lineTo(0,-6).lineTo(7,0)
-      .moveTo(0,-6).lineTo(0,8)),lesson);
+    tip=game.sprite(g=>g.lineStyle(3,0xfffbca).moveTo(-7,0).lineTo(0,-6).lineTo(7,0)
+      .moveTo(0,-6).lineTo(0,8),lesson);
     tip.x=294;
     ember=art.bead(lesson,state.board[45],294,606,54,54);
     instruction = text(push, zh ? 188 : 167, 593, zh ? 25 : 20, 0xffdb85, zh ? brushFace : 'Georgia, serif', lesson, 4);

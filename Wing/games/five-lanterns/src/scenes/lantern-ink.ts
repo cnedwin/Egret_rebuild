@@ -1,7 +1,6 @@
 import type { Graphics, PlayGame, Sprite } from '@egret/2d';
 import { cut } from './portrait-ink.ts';
 import { unit } from './relay.ts';
-import { fine } from './pen.ts';
 
 const soot=0x531525, lacquer=0xac1820, orange=0xff621f, gold=0xffbc42, paper=0xffed94, hot=0xffffdc;
 
@@ -32,14 +31,14 @@ function wing(p:Graphics) {
 }
 export function lampFlower(g:PlayGame,parent:Sprite){
   const root=g.sprite(undefined,parent);
-  const left=g.sprite(fine(wing),root),right=g.sprite(fine(wing),root);
+  const left=g.sprite(wing,root),right=g.sprite(wing,root);
   left.scaleX=-1;
-  const heart=g.sprite(fine(wick),root);
-  const foot=g.sprite(fine(p=>{
+  const heart=g.sprite(wick,root);
+  const foot=g.sprite(p=>{
     cut(p,lacquer,'M -21 -5 Q 0 0 21 -5 L 13 2 L 4 3 L 0 7 L -5 3 L -14 2 Z');
     cut(p,gold,'M -20 -5 Q 0 -1 20 -5 L 13 -1 L 3 1 L 0 5 L -3 1 L -13 -1 Z');
     cut(p,hot,'M -8 -2 L 7 -2 L 0 1 Z');
-  }),root);
+  },root);
   const unfold=(open:number)=>{
     left.rotation=28-open*56;
     right.rotation=-28+open*56;
@@ -54,12 +53,12 @@ export function lampFlower(g:PlayGame,parent:Sprite){
 /** Seal rising from the same foot as the blossom, with a separate capstone. */
 export function gateSeal(g:PlayGame,parent:Sprite){
   const root=g.sprite(undefined,parent);
-  const rows=[0,1,2].map(i=>g.sprite(fine(p=>{
+  const rows=[0,1,2].map(i=>g.sprite(p=>{
     cut(p,0x542737,'M -20 -4 L -5 -13 L 0 -10 L 8 -17 L 20 -4 L 16 3 L -16 3 Z');
     cut(p,i===2?0xffc457:0xca672b,'M -18 -4 L -5 -11 L 0 -7 L 8 -14 L 18 -4 L 15 1 L -15 1 Z');
     cut(p,paper,'M -18 -4 L -5 -11 L 0 -7 L 8 -14 L 18 -4 L 8 -10 L 1 -3 L -5 -7 Z');
     cut(p,0x89392a,'M -17 -3 L 0 0 L 17 -3 L 14 1 L -14 1 Z');
-  }),root));
+  },root));
   return {root,unfold(open:number){
     for(const [i,row] of rows.entries()){
       const n=unit(open*1.4-i*.2);

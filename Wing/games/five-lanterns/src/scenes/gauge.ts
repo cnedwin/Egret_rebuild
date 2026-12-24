@@ -1,5 +1,5 @@
 import type { PlayGame, Sprite } from '@egret/2d';
-import { fine } from './pen.ts';
+import { framed } from './pen.ts';
 
 const radius=(height:number)=>Math.min(8,height/2);
 
@@ -19,16 +19,15 @@ export class Gauge {
   goal=1;
   constructor(private game:PlayGame, layer:Sprite, readonly width:number, private color:{high:number;low:number}) {
     this.node=game.sprite(undefined,layer);
-    this.rail=game.sprite(fine(),this.node);
-    this.loss=game.sprite(fine(),this.node);
-    this.fill=game.sprite(fine(),this.node);
+    this.rail=game.sprite(undefined,this.node);
+    this.loss=game.sprite(undefined,this.node);
+    this.fill=game.sprite(undefined,this.node);
   }
   resize(height:number) {
     if(height===this.height) return;
     this.height=height;
     const w=this.width, x=-w/2, y=-height/2, r=radius(height);
-    this.rail.graphics.clear().beginFill(0x02090e,.92).drawRoundRect(x-1.5,y-1.5,w+3,height+3,r+1.5).endFill()
-      .lineStyle(1,0xf1c780,.5).drawRoundRect(x-1.5,y-1.5,w+3,height+3,r+1.5);
+    framed(this.rail.graphics.clear(),x-1.5,y-1.5,w+3,height+3,r+1.5,1,0x7a6847,p=>p.beginFill(0x02090e));
     this.loss.graphics.clear().beginLinearGradientFill(0,y,0,-y,[
       {offset:0,color:0xfff3c4,alpha:1},{offset:1,color:0xf0b445,alpha:1}]).drawRoundRect(x,y,w,height,r).endFill();
     this.fill.graphics.clear().beginLinearGradientFill(0,y,0,-y,[

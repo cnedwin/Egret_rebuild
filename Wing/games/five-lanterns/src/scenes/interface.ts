@@ -1,4 +1,4 @@
-import type { PlayGame, ViewDescription, ViewPart } from '@egret/2d';
+import type { PlayGame, PlayView, ViewDescription, ViewPart } from '@egret/2d';
 import { softenBehind } from './depth.ts';
 
 export const lanternTheme = {
@@ -21,10 +21,12 @@ export function fitMenuViews(game: PlayGame) {
   const show=game.show;
   const confirm=game.confirm;
   let dismissQuestion: (()=>void) | undefined;
+  // The scene behind a menu goes out of focus. It comes back with the first step the game takes without one.
+  const over=(opened:PlayView)=>{menu=opened; softenBehind('menu',true);};
   game.show=(view,options)=>{
-    // The scene behind a menu goes out of focus. It comes back with the first step the game takes again.
-    if(view.modal) softenBehind('menu',true);
-    return show(menuLayout(view),options);
+    const opened=show(menuLayout(view),options);
+    if(view.modal) over(opened);
+    return opened;
   };
   game.confirm=(message,options)=>{
     if(!options?.yes || !options.no) return confirm(message,options);
@@ -53,6 +55,7 @@ export function fitMenuViews(game: PlayGame) {
         }});
       dismissQuestion=()=>finish(false);
       questionOpen=true;
+      over(question);
     });
   };
   game.scope.use({dispose:()=>{dismissQuestion?.(); game.show=show; game.confirm=confirm;}});
@@ -60,6 +63,10 @@ export function fitMenuViews(game: PlayGame) {
 
 let questionOpen=false;
 export const confirmingJourney=()=>questionOpen;
+
+let menu:{readonly visible:boolean} | undefined;
+/** Whether one of Wing's menus, or a question of the game, stands over the scene. */
+export const menuOpen=()=>!!menu?.visible;
 
 function menuLayout(view: ViewDescription): ViewDescription {
   const veil=view.root;

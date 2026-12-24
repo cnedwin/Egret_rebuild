@@ -1,6 +1,5 @@
 import type { PlayGame, Sprite } from '@egret/2d';
 import { cut } from './portrait-ink.ts';
-import { fine } from './pen.ts';
 
 const coal=0x181621,night=0x253348,iron=0x688092,sky=0xa9dcdb;
 const wood=0x74332b, clay=0xc55f32, brass=0xf3ad4b, rim=0xffe4a2;
@@ -8,7 +7,7 @@ type Stroke=[number,string];
 
 /** Small woodcuts face right in wrist space. The actor mirrors them once. */
 function mount(g:PlayGame,parent:Sprite,x:number,y:number,...cuts:Stroke[]){
-  const node=g.sprite(fine(p=>{for(const [color,path] of cuts)cut(p,color,path);}),parent);
+  const node=g.sprite(p=>{for(const [color,path] of cuts)cut(p,color,path);},parent);
   node.x=x;node.y=y;
   return node;
 }
@@ -34,9 +33,9 @@ export function gateTool(g:PlayGame,hand:Sprite,id:string){
       [night,'M -4 -13 L 7 -8 L 23 -9 L 29 -5 L 19 -6 L 10 -4 L 3 1 L -2 -2 Z'],
       [rim,'M 0 -14 L 10 -23 L 8 -15 L 21 -12 L 9 -11 Z'],
       [0xff6f2d,'M 4 -10 L 16 -9 L 9 -5 Z'],[0xfffed0,'M 6 -9 L 14 -9 L 10 -7 Z']);
-    g.sprite(fine(p=>p.beginFill(coal).drawCircle(0,0,6.4).endFill()
+    g.sprite(p=>p.beginFill(coal).drawCircle(0,0,6.4).endFill()
       .beginFill(brass).drawCircle(0,0,4.7).endFill().beginFill(wood).drawCircle(0,0,2.4).endFill()
-      .beginFill(rim).drawCircle(-1,-1,1.4).endFill()),pin);
+      .beginFill(rim).drawCircle(-1,-1,1.4).endFill(),pin);
     return (wind:number,hit:number,hurt:number,guard:number,trail:number)=>{
       brow.rotation=-7-21*wind+12*hit-13*hurt+7*guard;
       jaw.rotation=5+14*wind-10*hit+9*hurt-5*guard;

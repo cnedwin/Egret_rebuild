@@ -56,7 +56,7 @@ export function flight(age:number,j:number) {
 export function burstPlan(cells:readonly number[],board:readonly number[],seeds:readonly number[]=[],
   gains?:ReadonlyMap<number,number>) {
   const all=[...new Set(cells)].sort((a,b)=>a-b);
-  const remaining=new Set(all),hits:number[]=[],lines:[number,number][]=[];
+  const remaining=new Set(all),hits:number[]=[],matches:number[][]=[],lines:[number,number][]=[];
   function visit(a:number){
     if(remaining.delete(a))hits.push(a);
   }
@@ -72,6 +72,7 @@ export function burstPlan(cells:readonly number[],board:readonly number[],seeds:
         visit(b);
       }
     }
+    matches.push(hits.slice(start));
   }
   // Preserve one arrival per credited colour even for an edited full-board clear.
   const counts=new Map<number,number>(),flying:number[]=[],extra:number[]=[];
@@ -83,5 +84,5 @@ export function burstPlan(cells:readonly number[],board:readonly number[],seeds:
   }
   flying.push(...extra.slice(0,Math.max(0,10-flying.length)));
   const chosen=new Set(flying);
-  return {hits,lines,flying:hits.filter(a=>chosen.has(a))};
+  return {hits,matches,lines,flying:hits.filter(a=>chosen.has(a))};
 }

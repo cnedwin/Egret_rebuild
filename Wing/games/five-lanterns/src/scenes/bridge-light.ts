@@ -2,16 +2,15 @@ import type { PlayGame, Sprite } from '@egret/2d';
 import { Gallery } from './board-view.ts';
 import { glowDisc, lightOf } from './lights.ts';
 import { lampFringe } from './portrait-ink.ts';
-import { fine } from './pen.ts';
 
 /** Lamp centres and their waterlines in the 470 × 300 arrival print. */
 export function arrivalLights(game:PlayGame, frame:Sprite) {
   const lights=game.sprite(undefined,frame);
   const reflections=game.sprite(undefined,lights);
   for(const [x,y,r,water] of [[81,63,21,206],[223,65,20,206],[363,63,21,206]]) {
-    game.sprite(fine(g=>g.beginRadialGradientFill(x,y,r*2,[
+    game.sprite(g=>g.beginRadialGradientFill(x,y,r*2,[
       {offset:0,color:0xffedac,alpha:.95},{offset:.32,color:0xffb449,alpha:.65},
-      {offset:1,color:0xff9235,alpha:0}]).drawCircle(x,y,r*2).endFill()),lights);
+      {offset:1,color:0xff9235,alpha:0}]).drawCircle(x,y,r*2).endFill(),lights);
     for(let j=0;j<9;j++) {
       const width=(2+j*.52)*r*.22*(1+.32*Math.cos(j*3.7));
       const left=x+Math.sin(j*2.4)*width*.46-width/2;
@@ -43,17 +42,17 @@ export function bridgeLight(game: PlayGame, art: Gallery, lit: boolean, backdrop
   const sway = ferry ? 1 : .3;
   const hearth = backdrop === 'bg-furnace';
   const arrival = backdrop === 'bg-arrival';
-  const fire = game.sprite(fine(g=>glowDisc(g,0,0,78,0xff7a2c,.62)), frame);
+  const fire = game.sprite(g=>glowDisc(g,0,0,78,0xff7a2c,.62), frame);
   fire.blendMode = 'add';
   fire.visible = hearth;
   const embers = Array.from({length: arrival ? 0 : 9}, (_, i) =>
-    game.sprite(fine(g => g.beginFill(i % 3 ? 0xe6974f : 0xffce79)
-      .drawEllipse(-1,-1.4,1.2 + i % 2,2.6).endFill()), frame));
+    game.sprite(g => g.beginFill(i % 3 ? 0xe6974f : 0xffce79)
+      .drawEllipse(-1,-1.4,1.2 + i % 2,2.6).endFill(), frame));
 
-  const rod = game.sprite(fine(g => {
+  const rod = game.sprite(g => {
     g.lineStyle(2,0x452b20).moveTo(0,0).lineTo(0,35)
       .lineStyle(.8,0xdba662).moveTo(1,0).lineTo(1,35);
-  }),frame);
+  },frame);
   rod.y = -4;
   rod.visible = !arrival;
   const lantern = game.sprite(undefined,rod);
@@ -61,7 +60,7 @@ export function bridgeLight(game: PlayGame, art: Gallery, lit: boolean, backdrop
   const halo = lightOf(game,lantern,0xffab3a,86);
   halo.y = 45;
   art.picture(lantern,'icon-lamp',0,47,65,96);
-  const fringe = game.sprite(fine(lampFringe),lantern);
+  const fringe = game.sprite(lampFringe,lantern);
   fringe.y = 91; fringe.scaleX = 1.25; fringe.scaleY = 1.4;
   const shade = game.rect(225,143,450,286,0x1a2531,frame);
   shade.alpha = lit ? 0 : .25;

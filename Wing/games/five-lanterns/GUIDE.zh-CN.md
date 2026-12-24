@@ -85,11 +85,12 @@
 | `src/scenes/arrange.ts` | `followStand`：场景把自己的摆放交到这里，窗口一变就重摆 |
 | `src/scenes/surround.ts` | 窗口比竖版宽时两侧的虚化背景和金边 |
 | `src/scenes/depth.ts` | `behindWindows`、`softenBehind`、`sceneEffect`：打开窗口时场景虚化，场景自己的发光暂时让开 |
-| `src/scenes/lantern-ui.ts` | `lanternUi` 皮肤界面；三选一的牌 `legacyRow`、牌组里的牌 `deckRow`、两种按钮 |
+| `src/scenes/lantern-ui.ts` | `lanternUi` 皮肤界面；三选一的牌 `legacyRow`、牌组里的牌 `deckRow`、两种按钮；`bordered`：两层填充叠出来的带边圆角牌 |
 | `src/scenes/deck-book.ts` | `deckBook`：本局牌组窗口，触摸和按键都能翻看 |
-| `src/scenes/tinted-words.ts` | `tint`：给一句话里的数字、五行和效果词上色 |
-| `src/scenes/lights.ts` | `rim` 描边宽度、`glowDisc` 和 `lightOf` 一团光、`sayAmount` 跳出的数字 |
-| `src/scenes/pen.ts` | `fine`：让一次绘制的边缘平滑 |
+| `src/scenes/tinted-words.ts` | `tint`：给一句话里的数字、五行和效果词上色；`tintBriefly` 用在常变的那一行 |
+| `src/scenes/lights.ts` | `rim` 描边宽度、`glowDisc` 和 `lightOf` 一团光、`glint` 一闪的光、`sayAmount` 跳出的数字 |
+| `src/scenes/shelf.ts` | `Shelf`：撤下的字和光先藏起来，下次要用一样的就直接拿出来 |
+| `src/scenes/pen.ts` | `fine`：让一次绘制的边缘平滑，用在终局页静止的印记上；`framed`：带边的圆角底板，三角形只要描边画法的四分之一 |
 | `src/scenes/gauge.ts` | `Gauge`：圆角血条和将要失去的一段 |
 | `src/scenes/battle.ts` | `Arena`：标题棋盘与战斗画面、状态栏、手牌、敌方预告、按钮、输入、按时序回放规则结果、存档与埋点 |
 | `src/scenes/screens.ts` | 标题、奖励与结局：`registerScreens`、`rewardPage`、`endPage`；两页共用的画幅 `LanternPage` |
@@ -169,7 +170,7 @@
 | `bonds` | 2 | 一组羁绊 | `id`、`zh`、`en`、`from`、`to`、`discount` 或 `firstHitBonus`、`slot`、`hintZh`、`hintEn`；`chain` 另有 `waitZh`、`waitEn` |
 | `rewards` | 2 | 某关之后的三张传承 | `id`、`cards`、`heal` |
 | `strings` | 83 | 一条界面文字 | `id`、`zh`、`en` |
-| `credits` | 4 | 一行制作名单 | `id`、`role`、`name` |
+| `credits` | 5 | 一行制作名单 | `id`、`role`、`name` |
 
 元素编号为 0 火、1 土、2 金、3 水、4 木，用于 `elem`、`generates`、`overcomes` 和 `board` 的 64 格；`dropCard` 是该色第六颗珠落下的临牌。牌的 `tag`（`ember`、`shield`、`sword`、`tide`、`bud`）就是羁绊的 `from` 和 `to` 所指的牌印；`targets` 为 0、一颗珠或同一行相邻两颗珠；`growthFirst` 表示先成长再出手。羁绊的 `hintZh`、`hintEn` 可以带 `{discount}` 或 `{firstHitBonus}` 占位符。守关人的 `foes` 行与 `actors` 行共用同一个 `id`；手里凑齐 `combo` 两张时就预告这一对，否则预告 `priority` 中排在最前的两张。`stages` 中，`foe` 指向这个 id，`music` 指向 `theme-<music>` 槽位，`entryVoice` 与 `entryLine` 是登场语音槽和文字，`openingHand` 是先发的牌，`victoryBackdrop` 是末关演出和结局页用的版画。除最后一关外，每关都必须指向一行 `rewards`；最后一行的 `reward` 只在其后再加关卡时才会用到。`loadData` 读取前八张表；Wing 用 `strings` 提供 `wing.text`，用 `credits` 生成制作名单面板，名单写明出自 AI，并留出一行请创作者署上自己的名字。
 
@@ -316,11 +317,13 @@
 - **电脑两侧的背景**：`scenes/surround.ts` 在 450 宽的棋盘两边铺同一张关卡图，用 `renderEffect` 的 `blurRadius` 虚化，免得抢眼；取值是 0 到 8 的整数，越小越清楚。
 - **打开窗口时背后虚化**：`scenes/depth.ts` 在牌组、暂停和确认框打开时把整个场景虚化，让人先看窗口；`softness` 调虚化程度。场景里原有的发光这时先收起，因为效果里再套效果要多占一整屏的显存。
 - **用素材当界面皮肤**：奖励三选一和「本局牌组」由 `createSkinUi` 搭成（`scenes/lantern-ui.ts`、`scenes/deck-book.ts`），图片名就是素材槽位，换图即换肤；棋匣的金边用 `slices` 拉成任意大小的窗口，列表只建看得见的几行，行高和留白写在 `legacyRow`、`deckRow` 里。
-- **一句话里的数字变色**：`scenes/tinted-words.ts` 的 `tint` 把说明拆成几段 `textRuns`，数字是金色，五行取 `elements` 表里的颜色；想突出别的词，在 `kinds` 里加一行即可，数据表里的句子不用改。
+- **一句话里的数字变色**：`scenes/tinted-words.ts` 的 `tint` 把说明拆成几段 `textRuns`，数字是金色，五行取 `elements` 表里的颜色；想突出别的词，在 `kinds` 里加一行即可，数据表里的句子不用改。棋盘下那行提示一秒会换好几次，用的是 `tintBriefly`：引擎给每一段各画一张图，所以那里把词和它的数字并成一段，段少就画得少。
 - **画面上的字带描边**：标题、数值、伤害数字都用 `game.text` 的 `stroke`，亮背景上也看得清；宽度由 `scenes/lights.ts` 的 `rim` 按字号算出，`share` 越大越粗，结果保持 0.25 的倍数，有些小数会让那段字画不出来。
-- **一团干净的光**：灯笼、炉火和五行珠的光由 `scenes/lights.ts` 的 `glowDisc` 用一次径向渐变画成，不再叠很多圈半透明圆；`strength` 调亮度，半径随意。
+- **一团干净的光**：灯笼、炉火和五行珠的光由 `scenes/lights.ts` 的 `glowDisc` 用一次径向渐变画成，不再叠很多圈半透明圆；`strength` 调亮度，半径随意。一闪而过或一次亮起许多个的光用 `glint`，少一层亮心，三角形只有三分之一；消除时连成一排的珠子共用一片，把它横着拉长就行。
+- **数字不会叠在一起**：同一个人身上接连跳出的数字，由 `scenes/battle.ts` 的 `say` 把先出来的往上推，天空放不下就先收走最早的一条；`sayAmount` 的 `rise` 是上飘多高，`seconds` 是停多久，`room` 是左右不能越过的范围。
+- **反复出现的字和光不重画**：每走一步手牌都要重摆，连消、相克的字和消除的光也一再出现。`scenes/shelf.ts` 的 `Shelf` 把撤下的先藏在台上，下次一样的直接拿来用；引擎会替藏着的 `game.text` 留着画好的字，所以用过的牌名不会空一下，画面也更省；`Shelf` 的 `room` 是最多留几件。能量、护盾这类数字用 `game.text` 的 `retainLastText`：新数字画好之前，旧的先留着，变化时不闪。
 - **选中的牌发光**：`renderEffect` 的 `glow` 标出要打的手牌和要带走的传承，`blur` 是光晕宽度，`strength` 是浓淡；同一时刻只亮一张，因为手机安装包一帧最多画 8 个这样的效果，画不下时还有描边表示选中。
-- **圆就是圆**：`scenes/pen.ts` 的 `fine` 给绘制加上 `graphics.smoothing`，圆角、斜线和曲线没有锯齿；`edge` 是边缘淡出的宽度，半个单位约等于手机上的一个像素。
+- **静止的圆没有锯齿**：终局页的闯关印记和选中框由 `scenes/pen.ts` 的 `fine` 加上 `graphics.smoothing`；`edge` 是边缘淡出的宽度，半个单位约等于手机上的一个像素。平滑边的三角形多四倍，画面里只要有东西在动就要每帧重新上传，所以对战里不用。
 - **血条不必重画**：`scenes/gauge.ts` 把圆角渐变条画一次，掉血时只移动 `clipRect`；金色的一段是选中的牌将打掉的生命。
 
 `game.reducedMotion` 打开时，这些光、飞行和弹跳都会省去或减弱，窗口只淡入淡出。
