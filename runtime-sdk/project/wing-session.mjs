@@ -266,8 +266,10 @@ async function run(host, services, {width,height,mode,background = 0,language,st
     if (box === undefined) return planScreen({box:design, design, insets});
     // A package in which one of these ways is written has the whole surface, without bars. A game that asks for bars all
     // the same has more of its stage at the edges instead.
-    return planScreen({box, design, portrait, fit:FILLS.includes(fit) ? fit : 'expand', insets:insets ?? box.insets,
-      uiScale:{min:Math.max(box.width, box.height) / LONGEST}});
+    const plan = planScreen({box, design, portrait, fit:FILLS.includes(fit) ? fit : 'expand', insets:insets ?? box.insets,
+      uiScale:{min:Math.max(box.width, box.height) / LONGEST}}), {width, height, safe} = plan;
+    // The surface may be a part of a unit larger than the stage. What covers all of it ends with the stage.
+    return {...plan, safe:{...safe, x:Math.min(safe.x, width), y:Math.min(safe.y, height)}};
   }
 
   async function startFlat(options) {

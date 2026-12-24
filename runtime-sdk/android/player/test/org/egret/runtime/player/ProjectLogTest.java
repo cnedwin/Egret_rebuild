@@ -19,6 +19,10 @@ public final class ProjectLogTest {
         same("Cannot read \u2026 or \u2026 today", ProjectLog.withoutPaths("Cannot read C:\\games\\a.txt or assets/a.txt today"));
         same("EgretError: Nothing to hide", ProjectLog.withoutPaths("EgretError: Nothing to hide"));
 
+        String missing = "java.io.FileNotFoundException: scripts/battle.js\n\tat android.content.res.AssetManager.open(AssetManager.java:1)";
+        same(missing, new ProjectLog(true).told(missing));
+        same("java.io.FileNotFoundException: \u2026", new ProjectLog(false).told(missing));
+
         same(1, ProjectLog.entries(error).size());
         same(error, ProjectLog.entries(error).get(0));
         same("", ProjectLog.entries("").get(0));

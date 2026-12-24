@@ -230,7 +230,8 @@ export function createAndroidPortableProject({width,height,openGame,dynamicViewp
       }
       if(!scene.captureReady()){deferredLayerFrame=true;return null;}
       if(dynamicViewport){
-        const candidate=readAndroidViewport(native);
+        // A surface may lose its size since the frame was asked for. This one keeps the former, and the player retires it.
+        const candidate=readAndroidViewport(native,{allowPending:true})??viewport;
         if(candidate.revision!==viewport.revision) {
           if(candidate.revision<viewport.revision)throw Error('Android viewport revision regressed');
           const previous=viewport;viewport=candidate;

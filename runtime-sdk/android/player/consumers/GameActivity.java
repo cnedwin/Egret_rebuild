@@ -17,7 +17,7 @@ import org.egret.runtime.player.EgretPlayerView;
 public final class GameActivity extends Activity implements EgretPlayerView.StandaloneWindowOwner {
     private EgretPlayerView player;
     private boolean reopening;
-    private boolean failed;
+    private boolean failed, closed;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,9 +45,10 @@ public final class GameActivity extends Activity implements EgretPlayerView.Stan
                     tell(loading, "This game cannot open.\n游戏打不开。");
             }
             @Override public void onClosed(){
-                if(reopening&&!isFinishing()&&!isDestroyed()){reopening=false;recreate();}
+                if(reopening&&!isFinishing()&&!isDestroyed()){reopening=false;recreate();return;}
+                closed = true;
                 // A notice while the game goes on never gets here. A failure ends it.
-                else if (failed && loading.getVisibility() == View.GONE)
+                if (failed && loading.getVisibility() == View.GONE)
                     tell(loading, "The game has stopped. Close it and open it again.\n游戏已停止，请关闭后重新打开。");
             }
         });
@@ -69,6 +70,12 @@ public final class GameActivity extends Activity implements EgretPlayerView.Stan
     @Override public void requestGameReopen(){
         if(reopening||isFinishing()||isDestroyed())return;
         reopening=true;player.close();
+    }
+
+    /** From Android 12 on, Back only puts the app away. A game that has ended opens anew when its player returns. */
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (closed) recreate();
     }
 
     @SuppressWarnings("deprecation")
