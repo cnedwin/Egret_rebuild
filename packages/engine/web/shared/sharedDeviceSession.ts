@@ -111,4 +111,16 @@ export interface SharedHostResourceStatus {
   };
   /** A saturated lifetime observation cannot prove an exact quantitative row. */
   readonly saturated: boolean;
+  /** What the Host knows of the custom 2D shaders it was given; absent until there is one. */
+  readonly shaders?: {
+    /** Compiled programs, one for each way a shader is drawn. */
+    readonly programs: number;
+    readonly compiling: number;
+    /** Shaders that are off, each told to the application once. */
+    readonly refused: number;
+    /** How often what was drawn was copied for shaders that read `screen`. */
+    readonly screenCopies: number;
+    /** How often such a shader read an older copy, because the frame had reached its limit of copies. */
+    readonly screenCopiesSkipped: number;
+  };
 }
