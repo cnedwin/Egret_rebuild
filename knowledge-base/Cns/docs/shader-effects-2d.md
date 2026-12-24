@@ -10,7 +10,7 @@
 
 | 想要的 | 用什么 | 为什么 |
 | --- | --- | --- |
-| 角色受击闪白 | 着色器，材质：`hit-flash` | 能渐渐褪去，还保留线条，一千个角色也只要两次绘制。只要一下子整片变色再变回来的，用[双色染色](../../../guide/cards/render/two-colour-tints.txt)，不用写源码。 |
+| 角色受击闪白 | 着色器，材质：`hit-flash` | 能渐渐褪去，还保留线条，一千个角色也只要两次绘制。只要一下子整片变色再变回来的，用[双色染色](https://github.com/cnedwin/Egret_rebuild/blob/main/guide/cards/render/two-colour-tints.txt)，不用写源码。 |
 | 武器流光 | 着色器，材质：`weapon-shine` | 一张图加一个函数。用序列帧要把整把武器重复很多遍。 |
 | 着火 | 着色器，滤镜：`burning`；火星和烟用粒子 | 火苗跟着燃烧物的轮廓走。火星会飞走，那正是粒子的事。 |
 | 冰冻 | 着色器，材质：`freeze` | 冰能爬上任何姿势的任何角色，不用再画一套图。 |
@@ -33,7 +33,7 @@
 
 ## 效果库
 
-十三个效果在 [`examples/shader-effects/effects`](../../../examples/shader-effects/README.zh-CN.md)，每个文件只有一个 `export const`。把文件复制进游戏即可，当 `.mjs` 用，或存成 `src/shaders/<名字>.ts`，内容不用改。[`effects.json`](../../../examples/shader-effects/effects.json) 写明每个效果适合什么、什么时候别用、代价多大、参数从哪里调起。
+十三个效果在 [`examples/shader-effects/effects`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/shader-effects/README.zh-CN.md)，每个文件只有一个 `export const`。把文件复制进游戏即可，当 `.mjs` 用，或存成 `src/shaders/<名字>.ts`，内容不用改。[`effects.json`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/shader-effects/effects.json) 写明每个效果适合什么、什么时候别用、代价多大、参数从哪里调起。
 
 ```js
 import { createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
@@ -109,7 +109,7 @@ node tools/shader-2d/check.mjs src/shaders/dissolve.ts
 node tools/shader-2d/check.mjs src/shaders/dissolve.ts --preview out --sweep progress --picture assets/hero.png
 ```
 
-第一条把着色器转成 WebGL2、WebGPU 和 Metal 三种，写错的地方按你文件里的行列报出来。第二条再用无头浏览器画出三个时刻。用 `create-egret` 新建的游戏里，它们在 `.egret/tools/shader-2d/`。命令旁边的 [skill](../../../tools/shader-2d/skill/SKILL.zh-CN.md) 带着 Agent 走完整个过程。
+第一条把着色器转成 WebGL2、WebGPU 和 Metal 三种，写错的地方按你文件里的行列报出来。第二条再用无头浏览器画出三个时刻。用 `create-egret` 新建的游戏里，它们在 `.egret/tools/shader-2d/`。命令旁边的 [skill](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/shader-2d/skill/SKILL.zh-CN.md) 带着 Agent 走完整个过程。
 
 ## 出了问题怎么修
 
