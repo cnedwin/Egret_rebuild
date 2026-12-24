@@ -35,6 +35,12 @@ function label(g: Game, w: Wing, layer: Sprite, words: string, x: number, y: num
   return g.text(words, { layer, x, y, size: Math.max(21,size), color, bold, align, baseline: 'middle', retainLastText: true,
     fontFamily: bold ? displayFont(w.language) : undefined, stroke: 3, strokeColor: deep });
 }
+// A reading shows its last picture until the new words are drawn, and its width is that of the picture. So this is asked
+// as the game goes on, not once when the words change.
+function fit(words: ReturnType<typeof label>, room: number) {
+  words.scaleX = 1;
+  words.scaleX = Math.min(1, room/Math.max(1,words.width));
+}
 function clockText(w: Wing, seconds: number) {
   return w.text('timeValue', { m: Math.floor(seconds / 60), s: String(Math.floor(seconds % 60)).padStart(2, '0') });
 }
@@ -78,8 +84,6 @@ function waveClock(g:Game,w:Wing,c:Content,r:Run) {
         w.text('tideHeading',{n:r.nextTide+1,max:c.waves.length,name:w.language==='en'?wave.en:wave.zh});
       const coming = c.bosses.find(b=>b.second>sec && b.second-sec<=5);
       if (coming) clockHeading.text = localName(w,c.species[coming.id])+'  ·  '+clockText(w,coming.second-sec);
-      clockHeading.scaleX = 1;
-      clockHeading.scaleX = Math.min(1,(clockWidth-36-pressure.width)/Math.max(1,clockHeading.width));
       if (r.nextTide !== lastTide) {
         if (lastTide>=0 && !(g.reducedMotion||w.settings.values.calm)) {
           clockHeading.alpha=.46;
@@ -98,6 +102,7 @@ function waveClock(g:Game,w:Wing,c:Content,r:Run) {
           gr.beginFill(cyan).drawRect(x, 61, (cell-4) * t, 3).endFill();
       }
     }
+    fit(clockHeading, clockWidth-36-pressure.width);
   }
   return {clock,clockWidth,kills,updateClock};
 }
@@ -114,13 +119,13 @@ function comboDisplay(g:Game,w:Wing,c:Content,r:Run) {
     if (comboPanel.visible) {
       if (lastCombo !== r.combo) {
         comboLabel.text = w.text('arenaCombo',{n:r.combo});
-        comboLabel.scaleX = Math.min(1,122/Math.max(1,comboLabel.width));
         comboLabel.color = r.comboTier>=2 ? paper : cyan;
         if (r.comboTier > lastComboTier && !(g.reducedMotion || w.settings.values.calm)) {
           comboPanel.scaleX=1.09;
           g.tween(comboPanel).to({scaleX:1},.18,'quadOut');
         }
       }
+      fit(comboLabel, 122);
       comboLife.scaleX = Math.min(1,Math.max(.001,(r.comboUntil-r.tick)/(c.rules.comboSeconds*c.rules.ticksPerSecond)));
     }
     lastCombo = comboPanel.visible ? r.combo : -1;
@@ -173,8 +178,6 @@ function threatDisplay(g:Game,w:Wing,c:Content,r:Run) {
         const species=c.species[boss.kind];
         const order=activeBoss ? c.bosses.findIndex(b=>b.id===activeBoss.kind) : -1;
         threatName.text=(order>=0 ? (order < 12 ? String.fromCodePoint(0x2160 + order) : String(order + 1))+'  ' : '')+localName(w,species);
-        threatName.scaleX=1;
-        threatName.scaleX=Math.min(1,181/Math.max(1,threatName.width));
         if(!(g.reducedMotion||w.settings.values.calm)) {
           bossPanel.alpha=.40;
           g.tween(bossPanel).to({alpha:1},.24,'quadOut');
@@ -185,6 +188,7 @@ function threatDisplay(g:Game,w:Wing,c:Content,r:Run) {
       bossBar.scaleX = Math.max(.0001, boss.hp / boss.maxHp);
     }
     if(boss) {
+      fit(threatName, 276-bossHp.width);
       const opening = !!activeBoss && r.tick < boss.recoverUntil && !boss.windup;
       const row = activeBoss && c.bossByKind[activeBoss.kind];
       const phaseKey=boss.id+'/'+(boss.bossPhase??1);
@@ -196,9 +200,8 @@ function threatDisplay(g:Game,w:Wing,c:Content,r:Run) {
         w.text('readEnvoy');
       if (line !== tactic.text) {
         tactic.text = line;
-        tactic.scaleX = 1;
-        tactic.scaleX = Math.min(1,286/Math.max(1,tactic.width));
       }
+      fit(tactic, 286);
       tactic.color = opening ? cyan : pale;
       halfMark.visible = !!activeBoss;
       if (row) halfMark.x = 286*row.phaseAt;
@@ -433,8 +436,8 @@ export function arenaHud(g: Game, w: Wing, c: Content, r: Run) {
       chargeLabel.color = counter ? cyan : paper;
       chargeLabel.text = counter ? localName(w,{zh:'回翎斩',en:'Riposte'}) :
         w.text('wingCharges',{n:r.dashCharges,max:c.mobility.chargeCount});
-      chargeLabel.scaleX = Math.min(1,105/Math.max(1,chargeLabel.width));
     }
+    fit(chargeLabel, 105);
     // Empty feather wells refill in order. The leading edge is tied to the
     // battle clock, so serial recharge, save/continue and pause all agree.
     const recharge = c.mobility.rechargeSeconds + passive(r,c,'recharge');
