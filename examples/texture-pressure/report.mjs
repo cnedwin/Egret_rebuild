@@ -12,12 +12,13 @@ export function percentile(values, part) {
   return sorted[Math.max(0, Math.ceil(part * sorted.length) - 1)];
 }
 
+/** One and a half frames of 60 Hz. A bound of the display measured each time would count the same frames differently. */
+const STUTTER_MS = 25;
 /**
- * The numbers of one run. `refresh` is the time between two frames of the display: a frame that came more than one and
- * a half of it after the one before is a stutter, and more than three of it a long one. A frame is counted as drawn
- * when the engine handed draws to the graphics interface on it.
+ * The numbers of one run. A frame that came more than 25 ms after the one before is a stutter, and more than 50 ms a
+ * long one. A frame is counted as drawn when the engine handed draws to the graphics interface on it.
  */
-export function summarize(rows, refresh) {
+export function summarize(rows) {
   const gaps = rows.slice(1).map((row, index) => row.at - rows[index].at),
     drawn = rows.filter(row => row.draws > 0),
     refused = rows.filter(row => row.outcome === 'refused').length,
@@ -45,8 +46,8 @@ export function summarize(rows, refresh) {
       max: rounded(percentile(each('cpu'), 1))
     },
     renderMs: { mean: rounded(mean(each('render'))), p95: rounded(percentile(each('render'), 0.95)) },
-    stutters: gaps.filter(gap => gap > refresh * 1.5).length,
-    longStutters: gaps.filter(gap => gap > refresh * 3).length,
+    stutters: gaps.filter(gap => gap > STUTTER_MS).length,
+    longStutters: gaps.filter(gap => gap > STUTTER_MS * 2).length,
     draws: rounded(mean(each('draws')), 1),
     batches: rounded(mean(each('batches')), 1),
     pages: rounded(mean(each('pages')), 1),
@@ -221,7 +222,7 @@ export function markdown(report) {
   lines.push(
     '## 怎么看',
     '',
-    '- 卡顿帧：和上一帧隔了超过 1.5 个屏幕刷新周期；长卡顿：超过 3 个。',
+    '- 卡顿帧：和上一帧隔了超过 25 毫秒（60 Hz 下的一个半周期）；长卡顿：超过 50 毫秒。门槛固定，不随屏幕刷新率变，几次运行才能互相比较。',
     '- 纹理占用：按页面发出的建图、删图调用推算，含多级缩小和压缩块；驱动的对齐和画布本身看不到。',
     '- 图片缓存命中率：画出的帧里用到的图，不用重新上传的比例。',
     '- CPU 内存：主动回收后，脚本堆加上图片等缓冲区。',

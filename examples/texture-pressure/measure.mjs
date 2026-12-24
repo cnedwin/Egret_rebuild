@@ -325,7 +325,7 @@ async function runScene({ chromium, settings, server, side, backend, scene }) {
       steps = Math.round((scene.long ? settings.longSeconds : settings.seconds) * 60);
     const { rows, ...ran } = await call('run', steps);
     result.rows = rows;
-    result.run = summarize(rows, result.load.refresh);
+    result.run = summarize(rows);
     result.textures = ran.textures;
     result.sceneCounts = ran.scene;
     result.steps = ran.steps;

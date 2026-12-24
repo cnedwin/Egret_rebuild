@@ -54,7 +54,7 @@ Pictures are asked for 128 at a time, because `loadTexture` lets 256 wait and re
 
 The page uses public entries only. An engine need not tell how much it uploads, so the page counts the calls: its own canvas, WebGL2 context, WebGPU adapter, device, encoders and textures are given counting methods as properties of those objects, which hand each call on unchanged. No prototype is touched, and nothing outside this page counts. Before the scenes, each run checks the counts against calls made by hand and against the bytes the engine itself reports for a frame.
 
-- **Frame time** is the time between two turns of the game's loop. A frame that comes more than one and a half refreshes after the last is a stutter, and more than three a long one. A display of 60 Hz hides anything faster than 16.7 ms: compare the CPU time then.
+- **Frame time** is the time between two turns of the game's loop. A frame that comes more than 25 ms after the last, one and a half frames of 60 Hz, is a stutter, and more than 50 ms a long one; the bounds are the same on every display. A display of 60 Hz hides anything faster than 16.7 ms: compare the CPU time then.
 - **Texture memory** is worked out from the calls that make and end textures, with smaller copies and compressed blocks. What a driver adds, and the canvas itself, cannot be seen.
 - **Hit rate** is the share of the pictures a drawn frame used that were not written on it.
 - **CPU memory** is the script heap and its buffers after a collection.

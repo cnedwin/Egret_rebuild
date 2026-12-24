@@ -108,11 +108,11 @@ const turn = (at, more = {}) => ({
   ...more
 });
 test('stutters, percentiles, uploads and the hit rate come from the frames', () => {
-  const rows = [0, 10, 20, 40, 80].map(at => turn(at));
+  const rows = [0, 10, 20, 50, 110].map(at => turn(at));
   Object.assign(rows[1], { writtenBytes: 100, writtenTextures: 2 });
-  const run = summarize(rows, 10);
-  assert.deepEqual(run.frameMs, { mean: 20, p95: 40, p99: 40, max: 40 });
-  assert.deepEqual([run.stutters, run.longStutters, run.fps], [2, 1, 50]);
+  const run = summarize(rows);
+  assert.deepEqual(run.frameMs, { mean: 27.5, p95: 60, p99: 60, max: 60 });
+  assert.deepEqual([run.stutters, run.longStutters, run.fps], [2, 1, 36.4]);
   assert.deepEqual(run.uploadBytes, { mean: 20, max: 100, total: 100 });
   assert.equal(run.hitRate, 0.9);
   assert.equal(percentile([], 0.5), undefined);
