@@ -132,6 +132,11 @@ test(
     assert.deepEqual([exit, report.status], [1, 'incomplete']);
     assert.ok(report.stops.some(one => /libs\/modules/.test(one.path)));
     await assert.rejects(studyProject({ source, out, typescript: compiler }), { code: 'STUDY_OUTPUT' });
+    await assert.rejects(studyProject({ source, out: path.join(source, 'study'), typescript: compiler }), {
+      code: 'STUDY_OUTPUT',
+      message: 'Write the output outside the project.'
+    });
+    assert.equal(fs.existsSync(path.join(source, 'study')), false);
     const ledger = JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')),
       [unit, keeper, ...others] = ledger.units;
     assert.deepEqual(others, []);

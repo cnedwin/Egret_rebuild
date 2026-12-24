@@ -6,7 +6,7 @@
 
 | 命令 | 得到什么 |
 | --- | --- |
-| `study`、`rewrite`、`review` | 真正的白鹭 7 游戏：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面和骨骼按规则转换，游戏的行为由您或 Agent 对着原作重新写 |
+| `study`、`rewrite`、`review` | 真正的白鹭 7 游戏：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由您或 Agent 对着原作重新写 |
 | `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
 | `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
 

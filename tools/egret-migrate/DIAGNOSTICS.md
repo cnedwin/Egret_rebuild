@@ -38,11 +38,11 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `STUDY_SOURCE` | `--source` is not a folder, or it holds neither `egretProperties.json` nor both `index.html` and `manifest.json`. | Pass the project folder that holds `egretProperties.json`, or the folder that `egret publish` wrote. |
 | `STUDY_INPUT` | A file given with `--steps` does not exist, cannot be read or has no default function, or the folder given with `--old` has no `index.html`. | Correct the option that `message` names. |
 | `STUDY_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
-| `STUDY_OUTPUT` | The output folder exists already. | Name a new folder. |
+| `STUDY_OUTPUT` | The output folder exists already, or lies inside the old project. | Name a new folder outside the project. |
 | `STUDY_NOT_BEGUN` | In `stops` of the report: the page of the game opened, but no game came up in it, or the steps took no picture of it. `message` says what went wrong. If nothing did, the page waits for parameters in its address, for a login or for a server. | Look at the pictures of the study. Pass what the page needs with `--query name=value`, once for each, or write a steps file that gets past it, and study the game again. A steps file takes a picture with `await player.shot('start')`. |
-| `REWRITE_INPUT` | `--study` is not a folder that `study` wrote, `--source` is a published build, or `--id` has something else than small letters, digits and hyphens. | Correct the option that `message` names. Without its sources a game cannot be rewritten: use `port`. |
+| `REWRITE_INPUT` | `--study` is not a folder that `study` wrote or is of another game, `--source` is a published build, or `--id` has something else than small letters, digits and hyphens. | Correct the option that `message` names. Without its sources a game cannot be rewritten: use `port`. |
 | `REWRITE_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
-| `REWRITE_OUTPUT` | The output folder exists already. | Name a new folder. |
+| `REWRITE_OUTPUT` | The output folder exists already, or lies inside the old project. | Name a new folder outside the project. |
 | `REVIEW_INPUT` | `--study` is not a folder that `study` wrote, `--game` or `--project` is not a folder, `--game` holds neither web pages nor a project, or a file given with `--steps` does not fit. | Correct the option that `message` names. Export the web pages of the game in Wing, pass their folder with `--game` and the project with `--project`. |
 | `REVIEW_LEDGER` | `design/ledger.json` of the project is not valid JSON. | Correct the syntax. |
 | `REVIEW_OUTPUT` | The output folder exists already. | Name a new folder. |
@@ -106,7 +106,7 @@ The port was written. These codes are in its `notes`, and most of them need noth
 
 | Code | What the tool found | What to do |
 | --- | --- | --- |
-| `MIGRATE_ARGUMENTS` | A required option is missing, the command does not exist, a value is out of range, or two options exclude each other. Or the command needs esbuild, Playwright or an Egret 7 browser bundle and did not find it. | Follow `message`. If it is the whole usage text, an option is missing or the command is misspelled. `egret-migrate doctor` shows which tools are missing. |
+| `MIGRATE_ARGUMENTS` | A required option is missing, the command does not exist, a value is out of range, or two options exclude each other. Or the command needs esbuild, Playwright or an Egret 7 browser bundle and did not find it. | Follow `message`: it names what is missing or misspelled and gives the options of the command. `egret-migrate doctor` shows which tools are missing. |
 | `MIGRATE_FAILED` | An error that has no code of its own. Examples are damaged JSON in a file given as an option, and a `--steps` file with a syntax error. | Read `message`, which is the text of the original error. |
 
 ## convert, inspect and gap-report

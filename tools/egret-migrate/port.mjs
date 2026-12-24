@@ -9,6 +9,7 @@ import {
   inputHashes,
   isFile,
   isFolder,
+  isInside,
   isWithin,
   otherBuildSteps,
   readClassicProject
@@ -269,13 +270,6 @@ function readEngine(options, problems, base) {
 
 const size = files => files.reduce((sum, file) => sum + fs.statSync(file).size, 0);
 
-/** Where a path leads, also when its last folders do not exist yet. */
-function realPlace(file) {
-  if (fs.existsSync(file)) return fs.realpathSync(file);
-  const parent = path.dirname(file);
-  return parent === file ? file : path.join(realPlace(parent), path.basename(file));
-}
-
 export async function portProject(options) {
   const release = options.release === true,
     out = path.resolve(options.out),
@@ -291,7 +285,7 @@ export async function portProject(options) {
       path: String(options.out),
       message: 'The output folder exists. Name a new one.'
     });
-  else if (owner && isFolder(owner) && isWithin(fs.realpathSync(owner), realPlace(out)))
+  else if (owner && isFolder(owner) && isInside(owner, out))
     problems.push({ code: 'PORT_OUTPUT', path: String(options.out), message: 'Write the output outside the project.' });
   const engine = readEngine(options, problems, owner ?? process.cwd());
   const esbuild = await loadEsbuild(options.esbuild, process.cwd());
@@ -307,7 +301,7 @@ export async function portProject(options) {
   if (problems.length)
     refuse(
       'PORT_REFUSED',
-      `${problems.length === 1 ? 'One thing stops' : problems.length + ' things stop'} this port. Settle all of them, then run it again.`,
+      `${problems.length === 1 ? 'One thing stops this port. Settle it' : `${problems.length} things stop this port. Settle all of them`}, then run it again.`,
       {
         problems,
         notes

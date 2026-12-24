@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 | Commands | What you get |
 | --- | --- |
-| `study`, `rewrite`, `review` | A genuine Egret 7 game: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Pictures, sounds, data, interfaces and skeletons come over by rule. What the game does, you or an agent write anew, with the original beside it |
+| `study`, `rewrite`, `review` | A genuine Egret 7 game: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Pictures, sounds, data, interfaces, skeletons of DragonBones 2 to 5.6, particles and Tiled maps come over by rule, and the ranking of friends in WeChat keeps the program that draws it. What the game does, you or an agent write anew, with the original beside it |
 | `port`, `compare` | The old game as it is, with its own Egret 5 modules, while Egret 7 draws the stage. It stays an Egret 5 project: to change it, edit the old sources and port them again |
 | `inspect`, `convert`, `verify` | A project that uses supported APIs only, moved by rule onto Egret 7 display objects |
 

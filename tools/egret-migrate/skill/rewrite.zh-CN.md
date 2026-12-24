@@ -552,7 +552,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 白鹭 5 | 白鹭 7 |
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
-| `anchorOffsetX`、`skewX`、`getBounds()`、`localToGlobal()`、`getChildByName()`、`setChildIndex()`、`beginGradientFill()` | 不变。`swapChildren` 写成两次 `setChildIndex` |
+| `anchorOffsetX`、`skewX`、`getBounds()`、`localToGlobal()`、`getChildByName()`、`setChildIndex()`、`beginGradientFill()` | 不变。`swapChildren` 写成两次 `setChildIndex`。有一处例外：原作的 eui 部件如果写了 `left`、`right`、`horizontalCenter`，或者放在 `HorizontalLayout` 这类布局里，只改 `anchorOffsetX` 是看不出移动的，因为 eui 在同一帧就重新排版，把位置补了回来。新工程里它会真的移开。原作里看不到的抖动，重写时不要加 |
 | `hitTestPoint(x, y)` | `const at = node.globalToLocal(x, y)`，再和 `node.getBounds()` 比 |
 | `removeChild(node)`、`removeChildren()`、`REMOVED_FROM_STAGE` | `node.dispose()`：里面的东西、监听和动作跟着一起结束。`removeChild` 只是先拿下来，以后还能放回去，动作照样在走。别的事也要跟着一个部件结束，就写 `part.own(done)` |
 | `bitmap.texture = other`、`width`、`height` | `node.textureLease = art; resize(node, 96, 96)` |
