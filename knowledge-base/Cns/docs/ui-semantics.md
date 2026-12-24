@@ -358,6 +358,7 @@ const stopProjectionSync = game.browser.onScreenChange(() => projection.sync(gam
 - 托管 UI 的叶子和层对应的节点由应用自己添加，用 [`semanticBoxOf`](#托管-ui-的盒与层) 度量。虚拟列表的行有[辅助对象](#托管虚拟列表)。
 - 一次选中一段连续的行（例如 Shift 加方向键）由应用自行处理，多选示例给出了一种做法。
 - 原生编辑器自身的投射。编辑器本身就是一个元素。
+- Wing 原生安装包里的读屏软件。那里没有谁读取这棵树，所以只在游戏读取 `snapshot`、调用 `perform` 或 `publish` 时重新描述，另外每秒为观察它的代码描述一次。网页里每一帧都会描述。
 
 ## 11 月 27 日真机补验
 
