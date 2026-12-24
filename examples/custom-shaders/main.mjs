@@ -297,7 +297,9 @@ globalThis.__shaders = {
       );
       return { code: null, reports };
     } catch (error) {
-      return { code: error.code ?? String(error), reports: [] };
+      // Without a Host that runs them, the sources can still be read.
+      const reports = await Promise.all(cases.flatMap(one => one.uses).map(use => use.shader?.ready));
+      return { code: error.code ?? String(error), reports: reports.filter(one => one !== undefined) };
     }
   },
   /** Draws a frame and gives, for each case, the points that are not the color they should be. */

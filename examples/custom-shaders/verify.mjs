@@ -86,7 +86,13 @@ try {
     tell('replaced', await drawn());
     const status = await page.evaluate(() => __shaders.status());
     assert.deepEqual([status.backend, status.size, status.errors, problems], [backend, [256, 256], [], []]);
-    console.log(`${backend}: ${cases.filter(one => one.wrong.length === 0).length} of ${cases.length} cases are right`);
+    if (status.warnings.length > 0) {
+      failed++;
+      console.log(`${backend}: ${status.warnings.join('\n')}`);
+    }
+    console.log(
+      `${backend}: ${prepared.reports.length} sources read, ${cases.filter(one => one.wrong.length === 0).length} of ${cases.length} cases are right`
+    );
     await page.close();
   }
 } finally {
