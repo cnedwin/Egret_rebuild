@@ -480,6 +480,28 @@ export function boundsOf(lines) {
   return left > right ? [0, 0, 0, 0] : [Math.floor(left), Math.floor(top), Math.ceil(right), Math.ceil(bottom)];
 }
 
+/** Whether lines are one that goes round once and only ever turns the same way, so that no part of it lies over another. */
+export function isConvex(lines) {
+  const [line, ...others] = lines.filter(({ length }) => length > 5),
+    ways = [];
+  if (!line || others.length) return false;
+  let [x, y] = line.slice(-2);
+  for (let i = 0; i < line.length; i += 2) {
+    const [dx, dy] = [line[i] - x, line[i + 1] - y];
+    if (Math.abs(dx) + Math.abs(dy) > 1e-6) ways.push([dx, dy]);
+    [x, y] = [line[i], line[i + 1]];
+  }
+  const turns = ways.map(([dx, dy], i) => {
+    const [px, py] = ways.at(i - 1);
+    return Math.atan2(px * dy - py * dx, px * dx + py * dy);
+  });
+  // Once round is 6.28, and what lies straight may be a little off.
+  return (
+    Math.abs(turns.reduce((sum, turn) => sum + turn, 0)) < 7 &&
+    (turns.every(turn => turn > -0.001) || turns.every(turn => turn < 0.001))
+  );
+}
+
 // One set of buffers serves every scan. A scan leaves them empty. `marks` tells of each cell whether an edge touches it.
 let cells = new Float32Array(0),
   marks = new Uint8Array(0),

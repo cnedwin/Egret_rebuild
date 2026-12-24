@@ -604,6 +604,49 @@ test('a soft edge has the curve of its width, however wide it is, and none is lo
   }
 });
 
+test('a soft shadow is as strong as its shape, also where parts of the shape lie over each other', () => {
+  const zigzag = pen => {
+    for (const x of [45, 55, 65, 75, 85]) pen.lineTo(x, x % 20 === 5 ? 70 : 50);
+    pen.bezierCurveTo(90, 40, 100, 40, 105, 70);
+  };
+  for (const [name, trace, width] of [
+    ['a thin line', zigzag, 2],
+    ['a line', zigzag, 4],
+    ['a wide line', zigzag, 9],
+    ['a ball', pen => pen.arc(75, 60, 22, 0, 7)],
+    [
+      'balls and a box',
+      pen => {
+        pen.arc(60, 60, 14, 0, 7);
+        pen.arc(80, 52, 17, 0, 7);
+        pen.rect(60, 55, 32, 19);
+      }
+    ],
+    [
+      'a line that crosses itself',
+      pen => {
+        for (let i = 0; i < 60; i++) pen.lineTo(45 + ((i * 37) % 60), 30 + ((i * 53) % 60));
+      }
+    ]
+  ]) {
+    const draw = ({ pen }) => {
+        pen.beginPath();
+        trace(pen);
+        if (width) {
+          Object.assign(pen, { lineWidth: width, lineJoin: 'round' });
+          pen.stroke();
+        } else pen.fill();
+      },
+      [shape, shade] = [canvas(150, 120), canvas(150, 120)];
+    draw(shape);
+    // The shape itself is beside the canvas, and all of its shadow is on it.
+    Object.assign(shade.pen, { shadowColor: '#000', shadowBlur: 14, shadowOffsetX: 500 });
+    shade.pen.translate(-500, 0);
+    draw(shade);
+    assert.ok(Math.abs(shade.area() / shape.area() - 1) < 0.02, name);
+  }
+});
+
 test('words are drawn by the player, in the paint and at the place of a page', () => {
   // A font whose letters are as wide as half its size, from .7 of it above their line to .2 of it below.
   const calls = [],

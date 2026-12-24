@@ -2,7 +2,18 @@
 // The canvas that a native game paints pictures on. It has the calls of a 2D canvas in a page and draws the same with
 // them, on straight RGBA pixels, one shape after another. Frames themselves always go through the native Egret renderer.
 import { base64Of } from './native-codec.mjs';
-import { boundsOf, holds, IDENTITY, invert, multiply, Outline, Path2D, scan, strokeOf } from './native-path.mjs';
+import {
+  boundsOf,
+  holds,
+  IDENTITY,
+  invert,
+  isConvex,
+  multiply,
+  Outline,
+  Path2D,
+  scan,
+  strokeOf
+} from './native-path.mjs';
 import {
   blur,
   CanvasGradient,
@@ -28,15 +39,18 @@ const meet = ([a, b, c, d], [e, f, g, h]) => [Math.max(a, e), Math.max(b, f), Ma
 const grown = ([left, top, right, bottom], by) => [left - by, top - by, right + by, bottom + by];
 
 // A shape tells the pixels that it touches, `box`, and how much of each it covers, `rows`: see `scan`. `smaller` is the
-// same shape at a half, a quarter or less of its size, for those that are drawn so without their pixels.
+// same shape at a half, a quarter or less of its size, which a soft shadow is quicker made of. Where two parts of a shape
+// lie in one pixel and neither fills it, both count. Such a pixel is large there, so only what has no such parts has it.
 const polygons = (lines, isEvenOdd = false) => ({
   box: boundsOf(lines),
   rows: (box, row, all) => scan(lines, isEvenOdd, box, row, all),
   smaller: step =>
-    polygons(
-      lines.map(line => line.map(at => at / step)),
-      isEvenOdd
-    )
+    isConvex(lines)
+      ? polygons(
+          lines.map(line => line.map(at => at / step)),
+          isEvenOdd
+        )
+      : undefined
 });
 /** A box that lies straight. Its edges may be anywhere between the pixels. */
 function straight(left, top, right, bottom) {
