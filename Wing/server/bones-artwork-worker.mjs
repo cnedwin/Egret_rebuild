@@ -46,6 +46,8 @@ function decodeInput(input, single) {
     const width = view.getUint32(16),
       height = view.getUint32(20);
     pixels += width * height;
+    // It is made to fit 2048 a side before it is cut (`ATLAS_LIMIT`), so more pixels than the engine once took would show
+    // nothing more.
     if (single)
       requireInput(
         bytes.length <= 12 * 1024 * 1024 && pixels <= 2048 * 2048,

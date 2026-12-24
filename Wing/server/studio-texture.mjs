@@ -37,7 +37,8 @@ function displayBytes(bytes, chunkLimit = 4096) {
     return null;
   const width = bytes.readUInt32BE(16),
     height = bytes.readUInt32BE(20);
-  if (!width || !height || width > 4096 || height > 4096 || width * height > 4194304) return null;
+  // What the engine takes: `IMAGE_LIMITS_2D`.
+  if (!width || !height || width > 4096 || height > 4096) return null;
   let start = 0,
     end = 0,
     data = 0,

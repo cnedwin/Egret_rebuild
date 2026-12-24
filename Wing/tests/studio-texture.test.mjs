@@ -10,6 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { settleStudioArt, prepareStudioEdit } from '../server/game-studio.mjs';
+import { gameTextureBytes } from '../server/studio-texture.mjs';
 import { decodePngToRgba } from '../server/atlas-baker.mjs';
 import { OPAQUE_PNG_MAX_BYTES, shippedAssets, slimPictures } from '../server/art-weight.mjs';
 import { captureComposition } from '../server/playtest.mjs';
@@ -39,6 +40,25 @@ function picture(type = 6, before = [], after = [], tint) {
     chunk('IEND')
   ]);
 }
+
+test('a picture as large as the engine takes loses the manifest that the engine refuses', () => {
+  // The header alone tells the size: nothing is decoded here.
+  const sized = (width, height) => {
+    const bytes = picture(6, [metadata]);
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    bytes.writeUInt32BE(crc32(bytes.subarray(12, 29)), 29);
+    return bytes;
+  };
+  for (const [width, height] of [
+    [2048, 2048],
+    [4096, 4096],
+    [4096, 1500]
+  ])
+    assert.ok(!gameTextureBytes(sized(width, height)).includes('caBX'), width + ' x ' + height);
+  const tooWide = sized(4097, 16);
+  assert.equal(gameTextureBytes(tooWide), tooWide);
+});
 
 const previewId = 'paper';
 function fixture(t, images, cutout = false) {
