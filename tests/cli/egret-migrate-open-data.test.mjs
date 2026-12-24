@@ -132,6 +132,41 @@ test('the program of the project for WeChat beside the game comes along as it is
 });
 
 test(
+  'of two programs the one for WeChat comes along, and a folder is known by any spelling or link',
+  compiles,
+  async () => {
+    const both = shelf({
+      'stall_ttgame/openDataContext/index.js': 'tt.onMessage(() => {});',
+      'stall_wxgame/openDataContext/index.js': program
+    });
+    const wechat = await begin(both);
+    // Wing packs a program for WeChat for Douyin too, and not the other way round.
+    assert.deepEqual(wechat.read('index.js'), program);
+    assert.match(
+      wechat.note[0],
+      /from `stall_wxgame\/.* Others were left where they are: `stall_ttgame\/openDataContext`/
+    );
+
+    // Where a system reads names in large and small letters alike, `STALL` is the folder that stands there.
+    const spelled = shelf({ 'STALL_WXGAME/openDataContext/index.js': program }),
+      isAlike = fs.existsSync(path.join(spelled, 'games/STALL')),
+      found = await begin(spelled);
+    assert.deepEqual(found.read('index.js'), program);
+    assert.equal(/goes by another name/.test(found.note[0]), !isAlike);
+
+    const linked = shelf({ 'elsewhere/openDataContext/index.js': program });
+    fs.symlinkSync(path.join(linked, 'games/elsewhere'), path.join(linked, 'games/stall_wxgame'), 'junction');
+    assert.match((await begin(linked)).note[0], /from `stall_wxgame\/openDataContext`/);
+
+    // One of a project that is gone may be of another game.
+    const stranger = shelf({ 'older_wxgame/openDataContext/index.js': program });
+    assert.match((await begin(stranger)).note[0], /from `older_wxgame\/.*goes by another name than this one/);
+    assert.match((await begin(stranger, { language: 'zh-CN' })).note[0], /名字对不上，请核对它是不是这款游戏的/);
+    assert.doesNotMatch(wechat.note[0], /another name/);
+  }
+);
+
+test(
   'a program within the project, under a name of its own, brings the pictures it names elsewhere',
   compiles,
   async () => {

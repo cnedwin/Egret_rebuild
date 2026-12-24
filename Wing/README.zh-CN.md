@@ -325,7 +325,7 @@ node bin/wing-wechat.mjs five-lanterns --open
 - **铺满整个窗口。** 给 `wingPlay` 加上选项 `wholeWindow: true`，二维游戏在微信和抖音小游戏里就按自己的 `fit` 使用整个窗口，和在网页里一样，窗口改变大小或手机转向时也跟着变。`fit` 写 `'expand'` 或四种以 `fixed` 开头的方式时，画面和触点到达窗口四边。重要内容请放在 `game.safe` 里，它会让开刘海、底部横条和胶囊。窗口宽大于高时，它或者让开胶囊下沿以上的整条区域，或者让开胶囊左沿以右的区域并在左边留出同样的宽度，取剩余面积更大的那种。不写 `fit` 或写 `'contain'` 时，游戏保持设计比例，在窗口中居中显示，胶囊可能盖住它的一角。启动时窗口如果还没转到导出包要求的方向，游戏最多等一秒。画面的像素数与它在屏幕上占的像素数相同，上限是设计尺寸每个单位 4 个像素、总共约 560 万个，另外写了 `portrait` 时两套设计都不能超过这个上限。这个密度一直用到游戏重新启动。因此窗口之后改变大小时，画面可能不如启动时清晰。窗口变得长很多或宽很多时，例如折叠手机合上之后，可能留出黑边。这个选项在网页、单文件网页、桌面应用和原生包里没有区别，三维游戏仍像以前一样避开胶囊显示。发布面板里的「试玩与安全区」也是网页，横屏时画上去的胶囊会盖住 `game.safe` 的一角，导出的小游戏里不会这样。
 - **方向、加速度和定位。** 游戏照网页的写法使用 `deviceorientation`、`devicemotion` 和 `navigator.geolocation`，导出时会接到微信和抖音自己的加速度计、陀螺仪和定位接口，没用到的游戏不会多出任何内容。三个角度由加速度计和陀螺仪算出，不使用平台自己给的方向角。`alpha` 从开始监听时算起，不指北。用到定位的游戏，导出的 `game.json` 会带上 `permission` 里的用途说明，微信的还有 `requiredPrivateInfos`。用途取 `wing.project.json` 的 `locationPurpose`，不写或超过 30 个字时用一句通用的说明。`watchPosition` 约每 30 秒更新一次。发布前请在小游戏后台把这些用途写进用户隐私保护指引，并开通定位接口，没有开通时取不到位置。这部分用模拟的 `wx` 和 `tt` 接口检查过，还没有在手机上核对，发布前请在 Android 手机和 iPhone 上各看一次方向和加速度的正负号。
 
-**显示好友排行。** 微信和抖音的好友排行由游戏之外的一小段程序绘制，它叫开放数据域，只有它能读到好友的成绩。把这段程序放在工程的 `minigame/openDataContext/` 里，入口是 `index.js`。两种导出都会把它放进包的根目录，计入主包大小，并写进 `game.json`；预览、上传和检查时也一样带上。平台不能运行的写法，例如语法错误、`window`、`wx.request`，会让导出停下来，并报出文件和行号。沙盒检查会运行这段程序，给它发消息，报出其中的错误。
+**显示好友排行。** 微信和抖音的好友排行由游戏之外的一小段程序绘制，它叫开放数据域，只有它能读到好友的成绩。把这段程序放在工程的 `minigame/openDataContext/` 里，入口是 `index.js`。两种导出都会把它放进包的根目录，计入主包大小，并写进 `game.json`；预览、上传和检查时也一样带上。进包的是脚本、JSON 和图片，说明文字等其他文件只留在工程里。平台不能运行的写法，例如语法错误、`window`、`wx.request`，会让导出停下来，并报出文件和行号。沙盒检查会用模拟的好友和成绩运行这段程序，给它发消息，报出其中的错误；游戏没能把排行显示出来时也会说明。
 
 先放两个文件。[`index.js`](../tools/egret-migrate/rewrite/template-friends/minigame/openDataContext/index.js) 按成绩列出好友。[`shared-canvas.ts`](../tools/egret-migrate/rewrite/kit/shared-canvas.ts) 放进 `src/`，它把这段程序的画布显示在游戏里，清晰度和所在位置的像素一致。窗口大小变了，会再发一次同样的消息，让程序重画。
 
@@ -344,7 +344,10 @@ await wingPlay({
     if (typeof wx !== 'undefined') wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: '128' }] });
     // 位置的单位和 `game.ui` 相同。游戏画在这里的内容会被盖住，所以按钮放在它外面。
     const board = showSharedCanvas(game, {
-      ...{ x: 80, y: 160, width: 560, height: 760 },
+      x: 80,
+      y: 160,
+      width: 560,
+      height: 760,
       message: { command: 'open', key: 'score', title: '好友排行' }
     });
     game.onTap(game.text('下一页', { x: 260, y: 980 }), () => board.post({ command: 'next' }));

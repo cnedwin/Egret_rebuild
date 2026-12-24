@@ -612,6 +612,12 @@ async function begin(options, out) {
         `The program that draws it came along as it is, from ${named(ranking)} to \`${PROGRAM}\`, and Wing packs it with the mini game.`
       );
       zh.push(`画排行的程序已经从 ${named(ranking)} 原样带到 \`${PROGRAM}\`，Wing 导出小游戏时会带上它。`);
+      if (ranking.isOwn === false) {
+        en.push(
+          'The project that it comes from goes by another name than this one, so see that it is the one of this game.'
+        );
+        zh.push('它所在的工程和原作的名字对不上，请核对它是不是这款游戏的。');
+      }
     } else {
       en.push(
         `No program that draws it was found in the project or beside it, so \`${PROGRAM}\` holds a simple one: it lists the scores that players keep under \`score\`. When the original has one, begin anew with \`--open-data-context <folder>\`.`

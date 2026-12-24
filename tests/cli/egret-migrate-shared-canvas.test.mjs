@@ -259,6 +259,42 @@ test('a place without a size waits for one, and a platform that makes the canvas
   assert.deepEqual(since(), ['width 4096', 'height 41', open]);
 });
 
+test('a game that does not tell of its frames is told so, also when it shows the ranking before the first one', async t => {
+  const { game, part, since } = await miniGame(t),
+    // Of its own, for the file remembers once that it has heard of a frame.
+    { showSharedCanvas } = await import(`${pathToFileURL(path.join(dir, 'shared-canvas.ts')).href}?unheard`),
+    told = t.mock.method(console, 'warn', () => {}),
+    look = () => told.mock.calls.map(({ arguments: [what, why] }) => `${what} ${why.message}`),
+    wanted = ['The canvas of the open data domain is not shown. Give wingPlay `onFrameTiming: drawSharedCanvas`.'];
+  let looks = 0;
+  const now = { state: 'running', frames: 0 };
+  game.browser.loop = {
+    get state() {
+      return now.state;
+    },
+    snapshot: () => (looks++, { ...now })
+  };
+  showSharedCanvas(game, { in: part(10, 6), message: open });
+  assert.deepEqual(since(), ['width 20', 'height 12', open]);
+  await wait(120);
+  assert.deepEqual(look(), [], 'Nothing is drawn yet.');
+  // A game that is closed before that is not looked at any more.
+  now.state = 'closed';
+  await wait(60);
+  looks = 0;
+  await wait(120);
+  assert.equal(looks, 0);
+  now.state = 'running';
+  showSharedCanvas(game, { in: part(10, 6), message: open });
+  assert.deepEqual(since(), [open]);
+  now.frames = 1;
+  await wait(120);
+  assert.deepEqual(look(), wanted);
+  // Later the first look says so, and nobody is asked for a ranking that would not be seen.
+  showSharedCanvas(game, { in: part(10, 6), message: open });
+  assert.deepEqual([look(), since()], [wanted, []]);
+});
+
 test('the file asks for nothing but the engine, so that a game can take it alone', () => {
   const asked = [...fs.readFileSync(source, 'utf8').matchAll(/^(?:import|} from).*?'([^']+)';$/gm)].map(
     ([, name]) => name

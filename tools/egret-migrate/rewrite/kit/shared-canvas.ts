@@ -148,9 +148,23 @@ export function showSharedCanvas(game: Game, options: SharedCanvasOptions): Shar
       board.dispose();
       if (!told) console.warn('The canvas of the open data domain is not shown.', reason);
       told = true;
+    },
+    listen = (): void => {
+      if (heard) return;
+      if (game.browser.loop.snapshot().frames > 0) throw new Error('Give wingPlay `onFrameTiming: drawSharedCanvas`.');
+    },
+    /** `setup` comes before the first frame, so a ranking that is shown there has to look again. */
+    listenOn = (): void => {
+      if (heard || !shown.has(board) || game.browser.loop.state === 'closed') return;
+      try {
+        listen();
+        setTimeout(listenOn, 50);
+      } catch (error) {
+        fail(error);
+      }
     };
   try {
-    if (!heard && game.browser.loop.snapshot().frames > 0) throw new Error('Give wingPlay `onFrameTiming: drawSharedCanvas`.');
+    listen();
     canvas = options.canvas ?? platform()?.getOpenDataContext?.().canvas;
     if (!canvas) throw new Error('The platform gives none.');
     follow();
@@ -160,6 +174,7 @@ export function showSharedCanvas(game: Game, options: SharedCanvasOptions): Shar
     else painter = game.browser.backend === 'webgl2' ? withWebGL(game, options.free?.length ?? 0) : withEngine(game, fail);
     shown.add(board);
     options.in?.own?.(() => board.dispose());
+    listenOn();
   } catch (error) {
     fail(error);
   }
