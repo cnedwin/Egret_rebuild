@@ -509,7 +509,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
 | `bitmap.texture = other`、`width`、`height` | `node.textureLease = art; resize(node, 96, 96)` |
-| `scale9Grid` 的 x、y、w、h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`：右边等于图宽 − x − w |
+| `scale9Grid` 的 x、y、w、h | 写死的数已经在 `SLICES` 里，`ui.picture` 自己会用；读不出来的，`design.md` 里点了名。不用 `ui` 时写 `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`，右边等于图宽 − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
 | `Shape`、`graphics` | `game.sprite(g => g.beginFill(0x120e30, 0.7).drawRect(0, 0, 100, 40).endFill(), box)` |
 | 圆、曲线 | 画法不变，加上 `shape.graphics.smoothing = 0.5`，否则边缘是硬的。它按节点自己的单位算，缩小显示的要给大一些 |

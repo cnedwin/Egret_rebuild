@@ -509,7 +509,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | --- | --- |
 | `new egret.Bitmap(texture)` | `picture(game, { art, x: 40, y: 60, layer: box })` |
 | `bitmap.texture = other`, `width`, `height` | `node.textureLease = art; resize(node, 96, 96)` |
-| `scale9Grid` of x, y, w, h | `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`: right is the width of the picture − x − w |
+| `scale9Grid` of x, y, w, h | Borders with fixed numbers are in `SLICES` already, and `ui.picture` uses them by itself; `design.md` names those that could not be read. Outside of `ui`: `sliced(game, { art, width: 300, height: 90, insets: { left: 24, top: 24, right: 24, bottom: 24 } })`. Right is the width of the picture − x − w |
 | `fillMode = 'repeat'` | `tiled(game, { art, width: 720, height: 64 })` |
 | `Shape`, `graphics` | `game.sprite(g => g.beginFill(0x120e30, 0.7).drawRect(0, 0, 100, 40).endFill(), box)` |
 | Circles, curves | the same calls with `shape.graphics.smoothing = 0.5`, or their edges are hard. It is counted in units of the node: one that is shown smaller needs more |
