@@ -60,6 +60,10 @@ try {
     ...(values.icon === undefined ? [] : ['        android:icon="@mipmap/egret_launcher"']),
     '        android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">',
     '        <activity android:name="org.egret.example.' + activity + '" android:exported="true" android:windowSoftInputMode="adjustResize"' +
+      // The game goes on in the changed window: a phone that is unfolded or turned, a split screen, a dark theme that
+      // starts in the evening, a keyboard or gamepad that is connected. Otherwise Android would open the game anew.
+      ' android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|uiMode|' +
+      'keyboard|keyboardHidden|navigation|touchscreen"' +
       (screenOrientation ? ' android:screenOrientation="' + screenOrientation + '"' : '') + '>',
     '            <intent-filter>', '                <action android:name="android.intent.action.MAIN"/>',
     '                <category android:name="android.intent.category.LAUNCHER"/>', '            </intent-filter>',

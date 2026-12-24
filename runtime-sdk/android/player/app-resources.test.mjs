@@ -85,6 +85,10 @@ test('Android app generation respects explicit project orientation and keeps the
     const manifest = await readFile(path.join(output, 'src/main/AndroidManifest.xml'), 'utf8');
     assert.equal(manifest.match(/android:screenOrientation="([^"]+)"/)?.[1], expected);
     assert.equal(manifest.includes('android:appCategory="game"'), expected !== undefined);
+    // An unfolded phone or a split screen resizes the window. Without these, Android would start the game again.
+    const kept = manifest.match(/android:configChanges="([^"]+)"/)[1].split('|');
+    for (const change of ['orientation', 'screenSize', 'smallestScreenSize', 'screenLayout', 'density', 'uiMode', 'keyboard', 'navigation'])
+      assert(kept.includes(change), change);
     if (layout === 'standalone') {
       const activity = await readFile(path.join(output, 'src/main/java/org/egret/example/GameActivity.java'), 'utf8');
       assert.match(activity, /Loading game/);

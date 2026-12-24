@@ -93,6 +93,8 @@ Pass the full path of your game directory to `--project`. The project can live o
 
 Add `"orientation": "landscape"` for a game that supports both landscape directions, or `"orientation": "portrait"` for upright portrait. Omit the property to let Android select the orientation. The generated app declares the game category when an orientation is specified so Android 16 can respect it on large displays. [Android orientation behavior](https://developer.android.com/about/versions/16/behavior-changes-16#adaptive-layouts)
 
+The game goes on when its window changes: when a phone is unfolded or turned, the screen is split, the dark theme starts, or a keyboard or gamepad is connected. A game with `dynamicViewport` gets the new size and is laid out again. Any other game keeps its aspect ratio in the new window.
+
 Use `<script src="./game.js"></script>` in `index.html`. The exporter bundles the script and its imports into `game.js`. For image files, add entries such as `{"id":1,"src":"assets/herbs.png","width":240,"height":60}` to `pages`. List short sound files and other runtime assets under `assets`. The game loads its resources, creates engine textures and publishes their image identities. The packaged Moon Herbarium game shows two PNG pages, rasterized Chinese text, an animated character, a clipped list, touch/scroll, a native name editor and a sound effect when an order is filled.
 
 ```ts

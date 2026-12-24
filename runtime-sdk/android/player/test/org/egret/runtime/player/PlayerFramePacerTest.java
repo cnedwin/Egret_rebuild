@@ -190,6 +190,16 @@ public final class PlayerFramePacerTest {
         check(display.worldFrameStatus()==2*256+60,"legacy sessions follow active refresh under heat");
         display.displayRate(59.94f);
         check(display.worldFrameStatus()==2*256+30,"slower legacy displays get the lower limit");
+        final int modes=PlayerFramePacer.RATE_60|PlayerFramePacer.RATE_120;
+        display.displayRate(119.9f,modes);
+        check(display.targetRate()==60,"a fast display keeps 60 under heat");
+        // Android turns a display down when the game shows 60 frames and nobody touches the screen.
+        display.displayRate(59.94f,modes);
+        check(display.worldFrameStatus()==2*256+60,"a fast display that rests at 60 must not halve the game again");
+        display.displayRate(29.97f,modes);
+        check(display.targetRate()==60&&display.worldFrameStatus()==2*256+30,"the active rate still bounds the quality budget");
+        display.displayRate(59.94f,PlayerFramePacer.RATE_60);
+        check(display.targetRate()==30,"a display without a faster mode gets the lower limit");
         for(int target:new int[]{30,60,90,120}){
             PlayerFramePacer capped=new PlayerFramePacer(target);
             capped.displayRate(120);
