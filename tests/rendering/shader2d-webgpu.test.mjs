@@ -111,6 +111,60 @@ test('a shader compiles outside frames; until it has, its object is drawn as wit
     });
   }));
 
+test('a kept layer waits for the shaders of its frame, and refuses a frame that has not its shaders yet', () =>
+  using(async ({ f, engine, scope, add }) => {
+    const frame = () =>
+        engine.captureSharedFrame({ ...SIZE, clearColor: 0, clearAlpha: 0, outputAlpha: 'premultiplied' }),
+      host = f.sharedHost({ enableLayers: true });
+    await f.ready(host);
+    const layer = host.createSharedLayer2D(),
+      shader = createShader2D({ name: 'kept', fragment: red });
+    add().material = createShaderMaterial2D(scope, { shader });
+    // The layer would keep the picture without the shader for good.
+    await assert.rejects(layer.update(frame()), error => error.code === 'WEBGPU_LAYER_NOT_READY');
+    assert.equal(layer.state, 'empty');
+    await shader.ready;
+    const from = f.calls.length,
+      updated = layer.update(frame());
+    for (let i = 0; i < 20 && layer.state !== 'ready'; i++) await settle(f);
+    assert.equal(layer.state, 'ready');
+    await updated;
+    const used = f.calls
+      .slice(from)
+      .filter(([name, value]) => name === 'setPipeline' && own(f).some(one => one.value === value));
+    // The first draw of all has the shader: nothing was compiled for this Host before.
+    assert.equal(used.length, 1);
+  }));
+
+// Break caught: the device refuses the frame for such a rectangle, and the Host was lost with it.
+test('a filter group that lies beside the group around it is composed with a rectangle inside the target', async () =>
+  using(async ({ f, engine, scope, add, frame }) => {
+    const host = f.sharedHost({ enableEffects: true });
+    await f.ready(host);
+    const shader = createShader2D({ name: 'far', fragment: red }),
+      group = scope.use(new egret.Sprite());
+    engine.stage.addChild(group);
+    add(2, group);
+    // 16 is the width of the frame: the padding reaches back to it, and the picture with its padding does not.
+    add(16 + 9, group).filters = [createShaderFilter2D(scope, { shader, padding: 6 })];
+    group.filters = [createShaderFilter2D(scope, { shader })];
+    const prepared = prepareShaders2D(host, [group.filters[0]]);
+    await settle(f);
+    await prepared;
+    // The first frame, which has targets of the exact size.
+    const { events } = await submit(f, host, frame());
+    let target,
+      cuts = 0;
+    for (const [name, first, ...rest] of events)
+      if (name === 'pass') target = first.colorAttachments[0].view.texture?.descriptor.size;
+      else if (name === 'setScissorRect' && target !== undefined) {
+        const [y, width, height] = rest;
+        cuts++;
+        assert.ok(first + width <= target.width && y + height <= target.height, `${first},${y}`);
+      }
+    assert.ok(cuts >= 4);
+  }));
+
 test('a shader the browser refuses is told once at the line of its author, and everything else is drawn', async () =>
   using(async ({ f, scope, add, frame, told }) => {
     const { createShaderModule } = f.device;
@@ -179,18 +233,21 @@ test('prepareShaders2D compiles ahead, and each blend of a shader is a pipeline 
       ['ready']
     );
     const ahead = own(f).length;
-    assert.equal(ahead, 2, 'one with a picture and one without');
+    assert.equal(ahead, 6, 'with a picture for each blend, and one without');
     for (const blend of ['normal', 'add', 'multiply', 'screen', 'erase']) {
       const node = add();
       node.material = material;
       node.blendMode = blend;
     }
-    assert.equal(drawn(await submit(f, host, frame()))[0].pipeline, own(f)[0].value, 'no frame without it');
+    const made = own(f).map(one => one.value);
+    const first = drawn(await submit(f, host, frame()));
+    assert.equal(first.length, 5);
+    assert.ok(
+      first.every(({ pipeline }) => made.includes(pipeline)),
+      'no frame without it, whatever the blend'
+    );
     await settle(f);
-    assert.equal(own(f).length, ahead + 4);
-    assert.equal(drawn(await submit(f, host, frame())).length, 5);
-    await settle(f);
-    assert.equal(own(f).length, ahead + 4);
+    assert.equal(own(f).length, ahead);
   }));
 
 test('a filter runs between its group and the composite, and reads its extra picture as numbers', async () =>

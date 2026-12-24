@@ -46,7 +46,7 @@ enemy.setShaderParameter('progress', 0.4);
 
 返回值有 `state`（`compiling`、`ready`、`failed`），有从不拒绝、会给出报告的 `ready`，还有 `messages`。每条信息包含 `part`、`line`、`column`、`length`、`code`、`text` 和 `fix`，语言由 `setErrorLanguage` 决定。显卡驱动的拒绝用代码 `DRIVER`，行号仍是你的源码行。第一个用到失败着色器的画面还会告知一次 `SHADER2D_COMPILE_FAILED`：用 `play` 或 `createBrowserGame` 做的游戏由 `onWarning` 收到，`message` 里有着色器名、行、列和改法；用 `createEngine` 创建的 Engine 由 `onDiagnostic` 收到。
 
-`replaceSource({ fragment, vertex })` 在游戏运行时更换函数。所有画过旧程序的 Host 都编好新程序后才切换；新程序失败时一直保留旧的。声明不能这样更换。
+`replaceSource({ fragment, vertex })` 在游戏运行时更换函数。所有画过旧程序的 Host 都编好新程序后才切换；新程序失败时一直保留旧的。连着换几次时，用最新的那个正确的。声明不能这样更换。
 
 `compileShader2D(options)` 返回可以写成 JSON 的数据。之后 `createShader2D({ ...options, compiled })` 立即可用，不加载转换器。数据与源码不符时会被忽略。
 
@@ -64,7 +64,7 @@ enemy.setShaderParameter('progress', 0.4);
 
 按需渲染的游戏，只要舞台上有读取 `time` 的对象，或 `CustomFilter` 的字段在变，就会继续绘制。
 
-`prepareShaders2D(game, [material, filter])` 让 Host 在场景出现前编好程序，完成后逐个给出报告。不支持自定义着色器的 Host 会以 `SHADER2D_UNSUPPORTED` 拒绝。
+`prepareShaders2D(game, [material, filter])` 让 Host 在场景出现前编好程序，完成后逐个给出报告，之后材质用哪种混合方式都不必再等。不预先编译时，只按第一次画到它的画面需要的画法来编，编好之前对象照普通样子绘制。不支持自定义着色器的 Host 会以 `SHADER2D_UNSUPPORTED` 拒绝。
 
 **`screen` 里有什么。** 读取 `screen` 的着色器，看到的是同一个分组里在它的对象之前画好的全部内容：可能是整个画面，也可能是外面最近一层带效果的分组的画面。滤镜看到的是自己这个分组背后的内容。只有用到这类着色器时，Host 才复制已画好的内容，而且只补上次复制之后画过的部分。紧挨着的几个读屏对象共用一份，所以彼此看不到对方。一帧最多复制 16 次，之后的对象读取本分组最近的一份。`game.host.getSharedStatus().resources.shaders` 给出复制次数（`screenCopies`）和读到旧副本的次数（`screenCopiesSkipped`），还有已编好的程序数、正在编译的程序数和被拒绝的着色器数。
 
@@ -76,18 +76,22 @@ enemy.setShaderParameter('progress', 0.4);
 
 ## 限制
 
-- 一帧里“着色器加额外贴图”的组合最多 1,024 种，超出时是 `FRAME_SHADER_BUDGET`。
+- 一帧里“着色器加额外贴图”的组合最多 1,024 种。超出时游戏不画这一帧，由 `onWarning` 告知一次 `FRAME_SHADER_BUDGET`，然后继续运行。
 - 滤镜是效果分组：一帧最多 32 个、最多嵌套四层，Host 要开 `effects: true`。
-- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。
+- 滤镜的结果按普通方式叠到背后的画面上。对象自己和里面内容的 `blendMode` 只在分组里起作用：`add` 不会加亮背后的画面；分组里只有一个 `multiply` 或 `erase` 的对象时，什么也看不到。
+- 滤镜读得到的是对象的画面加上 `padding`。要读画布边缘以外的内容，也要给 `padding`。
+- 按光混合颜色（`linear-srgb`）的游戏里，预乘颜色超过 alpha 的部分不会从一个滤镜传到下一个。
+- 静态层这类保留下来的层，不接受读取 `time` 或 `screen` 的着色器，也不接受滤镜分组。它只画一次，所以 `update` 会等着色器编好。如果抓帧时源码还没读好，会以 `WEBGL2_LAYER_NOT_READY` 或 `WEBGPU_LAYER_NOT_READY` 拒绝：先等 `shader.ready`，再抓帧。
 - 点按检测不知道被移动过的角：仍按对象没有着色器时的样子判断。
 
 ## 帧与 Host
 
-这一节写给实现 Host 的人。抓到的帧要么同时有 `shaders`、`shaderUses` 和 `shaderRows`，要么一个都没有；有着色器读取时间时还有 `time`。
+这一节写给实现 Host 的人。抓到的帧要么同时有 `shaders`、`shaderUses` 和 `shaderRows`，要么一个都没有；有着色器读取时间时还有 `time`。`shadersReading` 表示帧里有对象因为源码还没读好，画的是没有着色器的样子。
 
 - `shaders[i]` 是 `SharedShader2D`：`text(target, part)` 给出 `glsl`、`wgsl` 或 `msl` 的程序，`report(host, finding)` 接收拒绝，`compiled(host)` 接收成功。
 - `shaderUses[u]` 是一个着色器加上它各张额外贴图所在的页。带 `encoding: 'data'` 的页不解码。
+- 带 `replaces` 的着色器用来替换那个 `id` 的着色器，切换前按同样的几种画法先编好。
 - 一次绘制有 `shader: { use, row, local }`：`row` 是它在 `shaderRows` 里的第一个向量，`local` 把帧里的一个单位换算到设了材质的节点。
 - 一个效果有 `shaders`：按顺序排列的滤镜，每个另有自己的 `padding`。
 
-不认识这些字段的 Host 按没有它们来绘制。认识的 Host 实现 `prepareShaders2D(shaders)`，并且在程序还没编好、或已被拒绝时，按普通画法绘制对象。它从不在画帧时编译；设备丢失并恢复后会重新编译；着色器在头几帧就让设备丢失的，会被停用。
+不认识这些字段的 Host 按没有它们来绘制。认识的 Host 实现 `prepareShaders2D(shaders)`，并且在程序还没编好、或已被拒绝时，按普通画法绘制对象。它从不在画帧时编译；设备丢失并恢复后会重新编译；着色器的第一帧就让设备丢失的，会被停用。同时有几个着色器第一次绘制时，逐个试出是哪一个；第一帧画完后两秒内设备丢失的，第二次才停用。

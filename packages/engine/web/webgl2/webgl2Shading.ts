@@ -2,7 +2,7 @@
 // Custom 2D shaders on WebGL2: the programs a Host keeps, how they are compiled between frames, and what a draw or a
 // filter with one binds beside an ordinary draw. A Host loads this with the first custom shader it is given and says
 // when its context starts and ends; everything native goes through the session of that context.
-import type { SharedMaterial2D, SharedShader2D, SharedShaderFinding2D } from '@egret/contracts';
+import type { SharedMaterial2D, SharedRenderFrame2D, SharedShader2D, SharedShaderFinding2D } from '@egret/contracts';
 import type { PackedSharedEntry2D } from '../../rendering/packSharedDraws2D.js';
 import type { PreparedSharedFrame2D } from '../../rendering/prepareSharedDraws2D.js';
 import type { PreparedEffect2D } from '../../rendering/sharedEffects2D.js';
@@ -57,11 +57,14 @@ export interface ShadingHost {
   /** Settles when the Host draws again, and rejects when it never will. */
   whenReady(): Promise<void>;
   schedule(run: () => void, delayMs: number): void;
+  now(): number;
 }
 interface Variant {
   readonly entry: ShaderEntry;
   readonly kind: ShaderDrawKind;
   state: 'waiting' | 'ready';
+  /** It is being compiled now. */
+  busy: boolean;
   program: WebGLProgram | undefined;
   owner: GLNativeOwner | undefined;
   readonly places: Map<string, WebGLUniformLocation | null>;
@@ -74,10 +77,10 @@ export interface ShaderEntry {
   finding: SharedShaderFinding2D | undefined;
   /** The number of the last frame that asked for it. */
   used: number;
-  /** Frames on the device that draw with it, and whether one of them ever finished. */
+  /** Frames on the device that draw with it, and when the first of them had finished on this context. */
   flying: number;
-  proven: boolean;
-  /** Contexts lost while its first frame was on the device. */
+  finished: number | undefined;
+  /** Contexts lost while its first frame was on the device, or right after it. */
   strikes: number;
 }
 interface Screen {
@@ -97,6 +100,12 @@ const KEPT_SOURCES = 32,
   FORGET_FRAMES = 1200;
 /** Frames without a reader of a target after which its copy is let go. */
 const SCREEN_IDLE = 120;
+/** A context lost this soon after the first frame with a program may have been lost by it. */
+const SUSPECT_MS = 2000;
+/** Programs the driver has at a time. It links them beside each other, and a frame between them is not held up long. */
+const LANES = 4;
+/** Turns of 8 ms that a Host which ends waits for programs the driver still has. */
+const DRAIN_TURNS = 250;
 const COMPLETION_STATUS = 0x91b1;
 const ROW = 13;
 
@@ -113,10 +122,15 @@ export class SharedWebGL2Shading {
   readonly #entries = new Map<string, ShaderEntry>();
   #native: GLNativeSession | undefined;
   #queue: Variant[] = [];
-  #running = false;
+  #running = 0;
+  #ended = false;
+  #drained: Promise<void> | undefined;
   #waiters: (() => void)[] = [];
   #frame = 0;
-  #copier: WebGLProgram | undefined;
+  #copier: Promise<GLNativeOwner | SharedShaderFinding2D> | undefined;
+  #copyProgram: WebGLProgram | undefined;
+  /** Of the programs a context may have been lost by, the one that is tried now. */
+  #trial: ShaderEntry | undefined;
   /** The copies of targets that shaders read, by depth. */
   readonly #screens = new Map<number, Screen>();
   #copies = 0;
@@ -135,17 +149,30 @@ export class SharedWebGL2Shading {
   public lose(): void {
     if (this.#native === undefined) return;
     this.#native = undefined;
-    this.#copier = undefined;
+    this.#copier = this.#copyProgram = undefined;
     this.#screens.clear();
+    // Drawing one of them may be what the device failed at: those whose first frame it never finished, or else those
+    // it finished a moment ago. One alone is known; several are tried again one at a time.
+    const now = this.#host.now(),
+      entries = [...this.#entries.values()].filter(({ finding }) => finding === undefined),
+      unfinished = entries.filter(({ flying, finished }) => flying > 0 && finished === undefined),
+      suspects = new Set(
+        unfinished.length > 0
+          ? unfinished
+          : entries.filter(({ finished }) => finished !== undefined && now - finished < SUSPECT_MS)
+      );
     for (const entry of this.#entries.values()) {
-      // Drawing it may be what the device failed at: nothing it drew was ever finished. A second time is no chance.
-      if (entry.flying > 0 && !entry.proven && ++entry.strikes > 1 && entry.finding === undefined)
-        this.#refuse(entry, {
-          stage: 'device',
-          target: 'glsl',
-          log: 'The graphics device was lost twice while it drew its first frame with this shader, so the shader is not used again.'
-        });
+      if (suspects.has(entry)) {
+        entry.strikes++;
+        if (suspects.size === 1 && (unfinished.length === 1 || entry.strikes > 1))
+          this.#refuse(entry, {
+            stage: 'device',
+            target: 'glsl',
+            log: 'The graphics device was lost while it drew with this shader for the first time. The shader is off on this Host; look for a loop that is too long.'
+          });
+      } else if (entry.finished !== undefined) entry.strikes = 0;
       entry.flying = 0;
+      entry.finished = undefined;
       for (const variant of entry.variants.values()) {
         variant.program = undefined;
         variant.owner = undefined;
@@ -157,11 +184,21 @@ export class SharedWebGL2Shading {
       }
     }
   }
-  /** Nothing is compiled any more. */
-  public end(): void {
-    this.lose();
+  /**
+   * Nothing more is compiled. It settles when what the driver has now is done, or after a while without: a browser asks
+   * a program of its own whether it is linked, and reports an error when the program was deleted meanwhile.
+   */
+  public end(): Promise<void> {
+    this.#ended = true;
     this.#queue = [];
     this.#settle();
+    return (this.#drained ??= new Promise(done => {
+      const wait = (rest: number): void => {
+        if (this.#running === 0 || rest === 0) done();
+        else this.#host.schedule(() => wait(rest - 1), 8);
+      };
+      wait(DRAIN_TURNS);
+    }));
   }
   #settle(): void {
     const waiters = this.#waiters;
@@ -179,7 +216,7 @@ export class SharedWebGL2Shading {
         finding: undefined,
         used: this.#frame,
         flying: 0,
-        proven: false,
+        finished: undefined,
         strikes: 0
       };
       this.#entries.set(shader.id, entry);
@@ -196,7 +233,7 @@ export class SharedWebGL2Shading {
   #want(entry: ShaderEntry, kind: ShaderDrawKind): Variant {
     let variant = entry.variants.get(kind);
     if (variant === undefined) {
-      variant = { entry, kind, state: 'waiting', program: undefined, owner: undefined, places: new Map() };
+      variant = { entry, kind, state: 'waiting', busy: false, program: undefined, owner: undefined, places: new Map() };
       entry.variants.set(kind, variant);
       this.#queue.push(variant);
       this.#run();
@@ -226,29 +263,47 @@ export class SharedWebGL2Shading {
       queueMicrotask(() => shader.compiled(this.#host.host));
     }
     // After a loss the sources it may be due to are tried one at a time, to know which it is.
-    if (entry.strikes > 0 && !entry.proven && entry.flying === 0)
-      for (const other of this.#entries.values())
-        if (other.strikes > 0 && !other.proven && other.flying > 0) return false;
-    return true;
+    if (entry.strikes === 0 || entry.finished !== undefined) return true;
+    const trial = this.#trial;
+    if (
+      trial === undefined ||
+      trial.finding !== undefined ||
+      trial.finished !== undefined ||
+      trial.used < this.#frame - 1
+    )
+      this.#trial = entry;
+    return this.#trial === entry;
   }
-  /** Compiles programs before a frame asks for them, for each way they are usually drawn. */
-  public async prepare(shaders: readonly SharedShader2D[]): Promise<void> {
+  /**
+   * Compiles programs before a frame asks for them: for the draws of `frame`, for those the program was drawn with that
+   * this one replaces, or for each way one is usually drawn.
+   */
+  public async prepare(shaders: readonly SharedShader2D[], frame?: SharedRenderFrame2D): Promise<void> {
     const entries = shaders.map(shader => {
       const entry = this.#entry(shader);
       if (entry.finding !== undefined) shader.report(this.#host.host, entry.finding);
-      else
-        for (const kind of shader.drawing === 'offscreen' ? (['filter'] as const) : (['page', 'solid'] as const))
-          this.#want(entry, kind);
+      else if (frame === undefined) {
+        const before = [...((shader.replaces && this.#entries.get(shader.replaces)?.variants.keys()) || [])];
+        const usual = shader.drawing === 'offscreen' ? (['filter'] as const) : (['page', 'solid'] as const);
+        for (const kind of before.length > 0 ? before : usual) this.#want(entry, kind);
+      }
       return entry;
     });
+    for (const command of frame?.commands ?? [])
+      if (command.kind !== 'barrier' && command.shader !== undefined) {
+        const entry = entries[frame!.shaderUses![command.shader.use]!.shaderIndex]!;
+        if (entry.finding === undefined)
+          this.#want(entry, kindOf(frame!.materials[command.materialIndex]!, command.kind === 'rect'));
+      }
     while (
       entries.some(
         ({ finding, variants }) => finding === undefined && [...variants.values()].some(v => v.state !== 'ready')
       )
     ) {
-      if (this.#queue.length === 0 && !this.#running) break;
+      if (this.#queue.length === 0 && this.#running === 0) break;
       await new Promise<void>(done => this.#waiters.push(done));
     }
+    if (this.#ended) return;
     entries.forEach((entry, i) => {
       const shader = shaders[i]!;
       if (entry.told.has(shader)) return;
@@ -259,20 +314,21 @@ export class SharedWebGL2Shading {
   }
 
   #run(): void {
-    if (this.#running || this.#queue.length === 0) return;
-    this.#running = true;
-    void this.#work().finally(() => {
-      this.#running = false;
-      this.#settle();
-      if (this.#native !== undefined && this.#host.active()) this.#run();
-    });
+    for (let idle = this.#queue.filter(({ busy }) => !busy).length; idle > 0 && this.#running < LANES; idle--) {
+      this.#running++;
+      void this.#work().finally(() => {
+        this.#running--;
+        this.#settle();
+        if (this.#native !== undefined && this.#host.active()) this.#run();
+      });
+    }
   }
   #turn(delayMs: number): Promise<void> {
     return new Promise(done => this.#host.schedule(done, delayMs));
   }
   /** One program after another, each step in a turn of its own and never while a frame is made. */
   async #work(): Promise<void> {
-    while (this.#queue.length > 0) {
+    while (!this.#ended && this.#queue.some(({ busy }) => !busy)) {
       if (!this.#host.active() || this.#native === undefined) {
         try {
           await this.#host.whenReady();
@@ -284,60 +340,74 @@ export class SharedWebGL2Shading {
         if (this.#native === undefined) await this.#turn(0);
         if (this.#native === undefined) return;
       }
-      const variant = this.#queue[0]!,
-        { entry, kind } = variant;
-      const done = (): void => {
-        const at = this.#queue.indexOf(variant);
-        if (at >= 0) this.#queue.splice(at, 1);
-      };
-      if (entry.finding !== undefined || entry.variants.get(kind) !== variant) {
-        done();
-        continue;
-      }
-      await entry.shader.prepare('glsl');
-      await this.#turn(0);
-      const native: GLNativeSession | undefined = this.#native;
-      if (native === undefined || !this.#host.active()) continue;
-      let finding: SharedShaderFinding2D | undefined;
+      const variant = this.#queue.find(({ busy }) => !busy);
+      if (variant === undefined) return;
+      variant.busy = true;
       try {
-        if (entry.shader.usesScreen && this.#copier === undefined) {
-          const made = await this.#compile(native, sharedWebGL2ResolveVertexSource, SCREEN_COPY_FRAGMENT);
-          if ('stage' in made) finding = made;
-          else this.#copier = made.value as WebGLProgram;
-        }
-        const built = customWebGL2Sources(entry.shader, kind, this.#host.settings);
-        if (finding !== undefined) {
-          // Without the copy of the screen there is nothing for the shader to read.
-        } else if (built === undefined)
-          finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
-        else {
-          const made = await this.#compile(native, built.vertex, built.fragment, built);
-          if ('stage' in made) finding = made;
-          else {
-            variant.owner = made;
-            variant.program = made.value as WebGLProgram;
-            this.#place(native, variant);
-          }
-        }
-      } catch (cause) {
-        // A context that is gone, or a Host that ended, says nothing of the shader: it waits for the next one.
-        if (native.invalidated || this.#native !== native || !this.#host.active()) {
-          variant.program = undefined;
-          variant.owner = undefined;
-          continue;
-        }
-        finding = { stage: 'link', target: 'glsl', log: cause instanceof Error ? cause.message : String(cause) };
+        await this.#make(variant);
+      } finally {
+        variant.busy = false;
       }
-      if (this.#native !== native) continue;
-      done();
-      if (finding !== undefined) this.#refuse(entry, finding);
-      else {
-        variant.state = 'ready';
-        entry.told.add(entry.shader);
-        entry.shader.compiled(this.#host.host);
-      }
-      this.#settle();
     }
+  }
+  /** Compiles one program of the queue. It stays there when its context ends before it is done. */
+  async #make(variant: Variant): Promise<void> {
+    const { entry, kind } = variant;
+    const done = (): void => {
+      const at = this.#queue.indexOf(variant);
+      if (at >= 0) this.#queue.splice(at, 1);
+    };
+    if (entry.finding !== undefined || entry.variants.get(kind) !== variant) return done();
+    await entry.shader.prepare('glsl');
+    await this.#turn(0);
+    const native: GLNativeSession | undefined = this.#native;
+    if (native === undefined || this.#ended || !this.#host.active()) return;
+    let finding: SharedShaderFinding2D | undefined;
+    try {
+      if (entry.shader.usesScreen) {
+        const made = await (this.#copier ??= this.#compile(
+          native,
+          sharedWebGL2ResolveVertexSource,
+          SCREEN_COPY_FRAGMENT
+        ));
+        if ('stage' in made) finding = made;
+        else if (this.#native === native) this.#copyProgram = made.value as WebGLProgram;
+      }
+      const built = customWebGL2Sources(entry.shader, kind, this.#host.settings);
+      if (finding !== undefined) {
+        // Without the copy of the screen there is nothing for the shader to read.
+      } else if (built === undefined)
+        finding = { stage: 'compile', target: 'glsl', log: 'The source has no text in GLSL.' };
+      else {
+        const made = await this.#compile(native, built.vertex, built.fragment, built);
+        if ('stage' in made) finding = made;
+        else {
+          variant.owner = made;
+          variant.program = made.value as WebGLProgram;
+          this.#place(native, variant);
+        }
+      }
+    } catch (cause) {
+      // A context that is gone, or a Host that ended, says nothing of the shader: it waits for the next one.
+      if (native.invalidated || this.#native !== native || !this.#host.active()) {
+        variant.program = undefined;
+        variant.owner = undefined;
+        return;
+      }
+      finding = { stage: 'link', target: 'glsl', log: cause instanceof Error ? cause.message : String(cause) };
+    }
+    if (this.#native !== native || this.#ended) return;
+    done();
+    if (entry.finding !== undefined || entry.variants.get(kind) !== variant) {
+      // Refused for another kind of draw, or let go, while this one was with the driver.
+      if (variant.owner !== undefined) native.cleanup(variant.owner);
+    } else if (finding !== undefined) this.#refuse(entry, finding);
+    else {
+      variant.state = 'ready';
+      entry.told.add(entry.shader);
+      entry.shader.compiled(this.#host.host);
+    }
+    this.#settle();
   }
   async #compile(
     native: GLNativeSession,
@@ -362,9 +432,14 @@ export class SharedWebGL2Shading {
       gl.attachShader(program, shader);
     }
     gl.linkProgram(program);
+    // A Host that ends, or a context that is lost, takes the objects with it: they are not asked about any more.
+    const turn = async (delayMs: number): Promise<void> => {
+      await this.#turn(delayMs);
+      if (this.#native !== native) throw new Error('The context has ended.');
+    };
     // Asked for sooner, the outcome would hold the page until the driver has it.
-    if (native.parallelPrograms) while (!gl.getProgramParameter(program, COMPLETION_STATUS)) await this.#turn(8);
-    else await this.#turn(16);
+    if (native.parallelPrograms) while (!gl.getProgramParameter(program, COMPLETION_STATUS)) await turn(8);
+    else await turn(16);
     let finding: SharedShaderFinding2D | undefined;
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       for (const part of ['vertex', 'fragment'] as const) {
@@ -548,10 +623,10 @@ export class SharedWebGL2Shading {
     gl.viewport(part.x, y, part.width, part.height);
     gl.scissor(part.x, y, part.width, part.height);
     gl.disable(gl.BLEND);
-    gl.useProgram(this.#copier!);
+    gl.useProgram(this.#copyProgram!);
     gl.bindVertexArray(vao);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.uniform1i(gl.getUniformLocation(this.#copier!, 'S2D_picture'), 0);
+    gl.uniform1i(gl.getUniformLocation(this.#copyProgram!, 'S2D_picture'), 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, null);
     this.#copies++;
@@ -661,7 +736,13 @@ export class SharedWebGL2Shading {
     screens.skipped = 0;
     for (const entry of drawn) {
       entry.flying = Math.max(0, entry.flying - 1);
-      if (whole) entry.proven = true;
+      if (!whole || entry.finished !== undefined) continue;
+      entry.finished = this.#host.now();
+      // The next of those a context may have been lost by can be tried: a game that draws on demand has to draw for it.
+      if (entry.strikes > 0)
+        for (const other of this.#entries.values())
+          if (other.strikes > 0 && other.finished === undefined && other.finding === undefined)
+            other.shader.compiled(this.#host.host);
     }
     drawn.clear();
   }
