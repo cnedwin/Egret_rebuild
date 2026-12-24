@@ -14,6 +14,8 @@ import { performAction } from '../server/model-studio.mjs';
 import { oldGame, registry, startImportingWing, tempDir } from './egret5-wing.mjs';
 import { isolateAgentDiscovery } from './wing-with-agent.mjs';
 
+/** What a browser starts with here: on a Mac, one that is given another home folder asks for a keychain. */
+const outside = { ...process.env };
 isolateAgentDiscovery();
 
 /** Writes files into a folder, by name. */
@@ -510,7 +512,11 @@ const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to
 /** The built workbench with the window for Egret 5 games open in it. `errors` are those that nothing in it caught. */
 async function openWindow(t, app) {
   const { chromium } = await import('playwright-core'),
-    browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+    browser = await chromium.launch({
+      executablePath: process.env.WING_TEST_BROWSER_EXE,
+      headless: true,
+      env: outside
+    });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1360, height: 860 } }),
     errors = [],
