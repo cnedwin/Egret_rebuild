@@ -241,12 +241,13 @@ export function createDesk(game: PlayGame, wing: WingContext, front: boolean, go
     if(on) {priorPause=wing.pause.enabled;wing.pause.enabled=false;}
     else wing.pause.enabled=priorPause;
   }
-  const question=createSheet(game,225,560,behind);
-  game.sprite(g=>glass(g,225,560,396,208),question.body);
-  const questionLines=wrapPlayWords(t('resetConfirm'),en?32:20);
-  questionLines.forEach((line,i)=>label(game,question.body,line,225,(questionLines.length>1?480:494)+27*i,20,{align:'center'}));
-  pageButton(wing,t('reset'),{x:120,y:604,width:148,role:'danger',layer:question.body},requestReset);
-  pageButton(wing,t('cancel'),{x:305,y:604,width:192,role:'primary',layer:question.body},cancel);
+  const question=createSheet(game,225,560,behind,body=>{
+    game.sprite(g=>glass(g,225,560,396,208),body);
+    const lines=wrapPlayWords(t('resetConfirm'),en?32:20);
+    lines.forEach((line,i)=>label(game,body,line,225,(lines.length>1?480:494)+27*i,20,{align:'center'}));
+    pageButton(wing,t('reset'),{x:120,y:604,width:148,role:'danger',layer:body},requestReset);
+    pageButton(wing,t('cancel'),{x:305,y:604,width:192,role:'primary',layer:body},cancel);
+  });
   function showQuestion(on:boolean) {
     if(confirming===on) return;
     confirming=on;

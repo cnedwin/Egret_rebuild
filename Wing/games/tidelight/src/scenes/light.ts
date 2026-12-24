@@ -107,8 +107,8 @@ export interface Lamp {
 export interface Brush {
   /** Light around a point, bright in its middle and gone at `radius`. */
   glow(x:number,y:number,radius:number,color:number,power:number):void;
-  /** Four long rays and four short ones, pale at their heart. */
-  star(x:number,y:number,reach:number,color:number,power:number):void;
+  /** Four long rays and four short ones, pale at their heart. `turn` is how far they are turned, in radians. */
+  star(x:number,y:number,reach:number,color:number,power:number,turn?:number):void;
   /** A thin line around a point: `ring` in four long parts, `marks` in four short ones, `wave` whole. */
   ring(x:number,y:number,radius:number,color:number,power:number,kind:Ring):void;
   /** Light along a line, `half` as wide to each side. `ends` lets it go out on its way from `a` to `b`. */
@@ -143,9 +143,10 @@ export function createLamp(game:PlayGame,layer:Sprite,adds=true):Lamp {
   }
   const brush:Brush={
     glow(x,y,radius,color,power) {part('glow',x-radius,y,x+radius,y,radius,color,power);},
-    star(x,y,reach,color,power) {
-      part('star',x-reach,y,x+reach,y,reach,color,power*.62);
-      part('star',x-reach*.6,y,x+reach*.6,y,reach*.6,0xfffdf0,power*.85);
+    star(x,y,reach,color,power,turn=0) {
+      const c=Math.cos(turn)*reach,s=Math.sin(turn)*reach;
+      part('star',x-c,y-s,x+c,y+s,reach,color,power*.62);
+      part('star',x-c*.6,y-s*.6,x+c*.6,y+s*.6,reach*.6,0xfffdf0,power*.85);
     },
     ring(x,y,radius,color,power,kind) {part(kind,x-radius/.9,y,x+radius/.9,y,radius/.9,color,power);},
     band(a,b,half,color,power,ends) {part(ends ? 'melt' : 'band',a.x,a.y,b.x,b.y,half,color,power);},

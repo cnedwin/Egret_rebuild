@@ -1,4 +1,4 @@
-import type { DisplayObject, PlayGame } from '@egret/2d';
+import type { DisplayObject, PlayGame, Sprite } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { beginHint, cancelHint, currentLevel, grantHint, invalidateHint, state } from '../state.ts';
 import { sound } from '../audio.ts';
@@ -46,19 +46,20 @@ export function createHintDialog(game:PlayGame,wing:WingContext,notice:(message:
   const t=(key:string)=>wing.text(key);
   const scene=wing.scenes.current;
   const level=currentLevel();
-  const sheet=createSheet(game,225,552,behind),root=sheet.body;
-  game.sprite(g=>glass(g,225,552,396,280),root);
-  // The lamp of the hint, in its own light.
-  createLamp(game,root).draw(light=>light.glow(225,452,56,0xffd58c,.75));
-  art(game,wing,'ui-hint',225,452,36,36,root);
-  label(game,root,t('hint'),225,480,28,{align:'center',bold:true});
-  const lines=paragraph(game,root,t('adOffer'),225,532,18,352,23,{color:mist,align:'center'});
-  if(lines.length>1) for(const line of lines) line.y-=8;
-  const cancelButton=pageButton(wing,t('cancel'),{x:112,y:627,width:134,role:'secondary',layer:root},cancel).sprite;
-  const watchControl=pageButton(wing,t('watch'),{x:299,y:627,width:200,role:'primary',layer:root,
-    disabled:!adCanRun(),why:t('adUnavailable')},watchFromButton);
-  const watchButton=watchControl.sprite;
-  const focusMark=game.sprite(undefined,root);
+  let cancelButton:Sprite,watchButton:Sprite,focusMark:Sprite;
+  const sheet=createSheet(game,225,552,behind,root=>{
+    game.sprite(g=>glass(g,225,552,396,280),root);
+    // The lamp of the hint, in its own light.
+    createLamp(game,root).draw(light=>light.glow(225,452,56,0xffd58c,.75));
+    art(game,wing,'ui-hint',225,452,36,36,root);
+    label(game,root,t('hint'),225,480,28,{align:'center',bold:true});
+    const lines=paragraph(game,root,t('adOffer'),225,532,18,352,23,{color:mist,align:'center'});
+    if(lines.length>1) for(const line of lines) line.y-=8;
+    cancelButton=pageButton(wing,t('cancel'),{x:112,y:627,width:134,role:'secondary',layer:root},cancel).sprite;
+    watchButton=pageButton(wing,t('watch'),{x:299,y:627,width:200,role:'primary',layer:root,
+      disabled:!adCanRun(),why:t('adUnavailable')},watchFromButton).sprite;
+    focusMark=game.sprite(undefined,root);
+  });
 
   let phase:HintPhase='closed';
   let token:number|null=null;

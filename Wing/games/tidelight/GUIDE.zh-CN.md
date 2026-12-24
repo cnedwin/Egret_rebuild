@@ -92,7 +92,7 @@
 | `src/scenes/chrome.ts` | `theme`、`art`、`tablePrint`、`paintPlate`、`boardPlate`、`backdrop`、`label`、`button`、`pageButton`，以及卡片、金框、状态条和纸带（`glass`、`gilt`、`pill`、`ribbon`） |
 | `src/scenes/room.ts` | `arrange`、`fit`、`deckLayer`、`headLayer`：窗口里哪里放标题，哪里放灯桌 |
 | `src/scenes/light.ts`、`painting-light.ts` | `paintLights`、`createLamp`、`dye`：柔光图和各层光；`paintingLights`：完成的画里的光 |
-| `src/scenes/sheet.ts` | `createSheet`：弹窗升起与落下，背后虚化 |
+| `src/scenes/sheet.ts` | `createSheet`：弹窗升起与落下，背后虚化；弹窗里的内容到第一次打开时才建 |
 | `src/scenes/pen.ts`、`words.ts` | `finePen`、`broad`：图形的软边；`paragraph`：按量出的宽度换行 |
 | `src/scenes/art-slots.ts` | `mountArt`：按字面槽名、`plate-` 美术组或 `wing.slots` 挂图 |
 | `src/scenes/presentation.ts`、`pause-inlay.ts` | 无空白帧的画面切换（`holdFrame`、`prepareFrame`）；装饰过的暂停键 |

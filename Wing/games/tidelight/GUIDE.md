@@ -92,7 +92,7 @@ In Egret Wing's project hub a template's card offers 试玩母版 (play the orig
 | `src/scenes/chrome.ts` | `theme`, `art`, `tablePrint`, `paintPlate`, `boardPlate`, `backdrop`, `label`, `button`, `pageButton`, and the cards, gilt frames, status bars and ribbons (`glass`, `gilt`, `pill`, `ribbon`) |
 | `src/scenes/room.ts` | `arrange`, `fit`, `deckLayer`, `headLayer`: where the heading and the worktable stand in the window |
 | `src/scenes/light.ts`, `painting-light.ts` | `paintLights`, `createLamp`, `dye`: the picture of soft lights and the layers of light; `paintingLights`: the lights in a finished painting |
-| `src/scenes/sheet.ts` | `createSheet`: a sheet that rises and leaves, over a blurred worktable |
+| `src/scenes/sheet.ts` | `createSheet`: a sheet that rises and leaves, over a blurred worktable; what is on it is made when it first opens |
 | `src/scenes/pen.ts`, `words.ts` | `finePen`, `broad`: the soft edges of drawn shapes; `paragraph`: lines broken by their measured width |
 | `src/scenes/art-slots.ts` | `mountArt`: picture slots by literal name, the `plate-` family, or `wing.slots` |
 | `src/scenes/presentation.ts`, `pause-inlay.ts` | Scene changes without a blank frame (`holdFrame`, `prepareFrame`); the dressed pause key |

@@ -1,28 +1,36 @@
-import type { DisplayObject, PlayGame } from '@egret/2d';
+import type { DisplayObject, PlayGame, Sprite } from '@egret/2d';
 import { broad } from './pen.ts';
 import { deckLayer, fit, room } from './room.ts';
 
 /**
  * A sheet that asks something over the workbench. It rises into its place while all that is behind goes out of focus,
  * and the board comes back into focus as it leaves. Calm players see it fade, over a softer blur.
+ * `build` puts on it what it says, when it is first needed: most plates are cleared without it.
  */
-export function createSheet(game:PlayGame,x:number,y:number,behind:readonly DisplayObject[]) {
-  const root=deckLayer(game);
-  const veil=game.sprite(undefined,root);
-  veil.touchEnabled=true;
-  fit(game,veil,()=>{
-    const {x:left,width,height}=room.screen,top=room.screen.y-room.drop;
-    broad(veil.graphics.clear()).beginLinearGradientFill(0,top,0,top+height,[
-      {offset:0,color:0x061036,alpha:.5},{offset:.45,color:0x061036,alpha:.62},{offset:1,color:0x030922,alpha:.86}
-    ]).drawRect(left,top,width,height).endFill();
-    veil.hitArea={x:left,y:top,width,height};
-  });
-  const card=game.sprite(undefined,root),body=game.sprite(undefined,card);
-  // The card grows around its middle, and what is on it keeps the numbers of the design.
-  body.x=-x;body.y=-y;
-  root.visible=false;
+export function createSheet(game:PlayGame,x:number,y:number,behind:readonly DisplayObject[],build:(body:Sprite)=>void) {
+  let parts:{root:Sprite;veil:Sprite;card:Sprite}|undefined;
   let share=0,open=false,radius=0;
+  function made() {
+    const root=deckLayer(game);
+    const veil=game.sprite(undefined,root);
+    veil.touchEnabled=true;
+    fit(game,veil,()=>{
+      const {x:left,width,height}=room.screen,top=room.screen.y-room.drop;
+      broad(veil.graphics.clear()).beginLinearGradientFill(0,top,0,top+height,[
+        {offset:0,color:0x061036,alpha:.5},{offset:.45,color:0x061036,alpha:.62},{offset:1,color:0x030922,alpha:.86}
+      ]).drawRect(left,top,width,height).endFill();
+      veil.hitArea={x:left,y:top,width,height};
+    });
+    const card=game.sprite(undefined,root),body=game.sprite(undefined,card);
+    // The card grows around its middle, and what is on it keeps the numbers of the design.
+    body.x=-x;body.y=-y;
+    root.visible=false;
+    build(body);
+    return {root,veil,card};
+  }
   function show() {
+    if(!parts || parts.root.isDisposed)return;
+    const {root,veil,card}=parts;
     const calm=game.reducedMotion,soft=share*(2-share);
     // Past its place and back, as paper that is put down.
     const rise=calm?1:1+2.2*(share-1)**3+1.2*(share-1)**2;
@@ -38,12 +46,11 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
     for(const node of behind)if(!node.isDisposed)node.renderEffect=next?{blurRadius:next}:undefined;
   }
   return {
-    body,
     get open() {return open;},
     set(on:boolean) {
       open=on;
-      if(on)game.toFront(root);
-      card.touchChildren=on;
+      if(on) {parts??=made();game.toFront(parts.root);}
+      if(parts)parts.card.touchChildren=on;
     },
     /** Each frame, also while the board waits. */
     step(dt:number) {
@@ -53,6 +60,6 @@ export function createSheet(game:PlayGame,x:number,y:number,behind:readonly Disp
       show();
     },
     /** At once, as when the page is left. The page may already be gone. */
-    drop() {open=false;share=0;if(!root.isDisposed)show();},
+    drop() {open=false;share=0;show();},
   };
 }

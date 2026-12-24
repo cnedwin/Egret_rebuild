@@ -313,9 +313,9 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
 
       page.heading('',w.text('folioTitle'),totalStars(w),w.language==='en'?292:300);
       const layers=[game.world,page.head,page.layer];
-      const sheet=createSheet(game,W/2,400,layers);
+      let easel:Sprite,shownPainting:Sprite|undefined;
+      const sheet=createSheet(game,W/2,400,layers,body=>{easel=body;});
       let priorPause=false,viewed=-1;
-      let shownPainting:Sprite|undefined;
       function closePainting() {
         if(viewed<0) return;
         viewed=-1;sheet.set(false);
@@ -327,8 +327,9 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         if(!chapterFinished(ch.id)) {w.ui.toast(w.text('needPainting',{n:missing}));return;}
         if(viewed>=0) return;
         viewed=at;sound(game,'bind');
+        sheet.set(true);
         if(shownPainting) game.remove(shownPainting);
-        const view=shownPainting=game.sprite(undefined,sheet.body);
+        const view=shownPainting=game.sprite(undefined,easel);
         const {width,height}=fitPainting(ch,Math.min(392,room.screen.width-40),556+room.spare*.8),foot=640;
         const {frame}=framedPainting(game,w,view,ch,W/2,foot-height/2,width,height);
         frame();
@@ -338,7 +339,6 @@ export function registerFolio(wing:WingContext,actions:FolioActions):void {
         pageButton(w,w.text('back'),{x:W/2,y:740,width:240,role:'primary',layer:view},closePainting);
         priorPause=w.pause.enabled;w.pause.enabled=false;
         page.layer.touchChildren=false;
-        sheet.set(true);
       }
       let light:((time:number)=>void)|undefined,lit=0;
 

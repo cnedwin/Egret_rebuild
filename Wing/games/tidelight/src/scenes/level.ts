@@ -10,7 +10,7 @@ import { stoneDestinations } from '../rules.ts';
 import { currentLevel, state } from '../state.ts';
 import { boardPlate, gilt } from './chrome.ts';
 import { createLightField, lightColor, stroke, useSpectrumColors } from './beam.ts';
-import { createLamp } from './light.ts';
+import { createLamp, type Brush } from './light.ts';
 import { broad, edge } from './pen.ts';
 import { room } from './room.ts';
 import { createFilterView, filterReading } from './filter.ts';
@@ -199,10 +199,11 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       for(const part of group.parts)part.layer.visible=verified;
     }
   }
+  // The light around the lamps and the crystals changes in every frame. As one layer, under all of them, it is one
+  // small change and one draw.
+  const shines = createLamp(game, actors);
   const lamps=level.sources.map(source=>{
     const p = center(source.cell);
-    const shine = createLamp(game, actors), aura = shine.node;
-    shine.draw(light => light.glow(p.x, p.y, pitch * .82, lightColor(source.color), .43));
     const id=optic(wing,'source').slot;
     const lamp = mountArt(game,wing,id, { ...p, width: pitch * .93, height: pitch * .465, layer: actors, role: 'source' });
     lamp.rotation = (source.dir - 1) * 90;
@@ -217,16 +218,10 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       aperture.x=p.x; aperture.y=p.y; aperture.rotation=(source.dir-1)*90;
     }
     spectrumMarks(source.cell,source.color);
-    return {source,lens,aura,feed:undefined as Incident|undefined};
+    return {source,p,lens,feed:undefined as Incident|undefined};
   });
   const crystals = level.targets.map(target => {
     const p = center(target.cell);
-    const shine = createLamp(game, actors), aura = shine.node;
-    shine.draw(light => light.glow(0, 0, pitch, lightColor(target.color), .66));
-    aura.x = p.x; aura.y = p.y;
-    const rays = createLamp(game, actors), flare = rays.node;
-    rays.draw(light => light.star(0, 0, pitch * .95, lightColor(target.color), 1));
-    flare.x = p.x; flare.y = p.y; flare.visible = false;
     const crystal = mountArt(game,wing,optic(wing,'crystal').slot, { ...p, width: pitch * .47, height: pitch * .82, layer: actors, role: 'target' });
     let dyed: RenderEffect2D | undefined;
     if(target.color!==3) {
@@ -243,7 +238,7 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     const reflection=waterContact(game,ground,p,pitch,lightColor(target.color),openWater);
     const marks=spectrumMarks(target.cell,target.color,state.trace.received[target.cell] ?? 0);
     const glint=wing.slot2d('glint',{x:p.x+pitch*.065,y:p.y-pitch*.15,width:pitch*.29,height:pitch*.29,layer:actors,role:'crystal-facet'});
-    return {target,p,crystal,aura,flare,dyed,marks,glint,cut,reflection,litAt:-Infinity,glowing:false};
+    return {target,p,crystal,dyed,marks,glint,cut,reflection,aura:0,litAt:-Infinity,glowing:false};
   });
   const pieceActors = state.board.map((piece, i) => {
     const p = center(Math.max(0, piece.cell));
@@ -471,20 +466,18 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
   }
 
   /** Light breaks out behind a crystal as it takes its colour, and breathes with the crests that reach it. */
-  function shineCrystal(item:typeof crystals[number],lit:boolean,held:boolean,pulse:number,time:number,calm:boolean) {
-    const {flare,aura,crystal,dyed,target}=item, age=elapsed-item.litAt;
-    flare.visible=lit;
-    aura.scaleX=aura.scaleY=lit ? 1+.1*pulse : .6;
+  function shineCrystal(light:Brush,item:typeof crystals[number],lit:boolean,held:boolean,pulse:number,time:number,calm:boolean) {
+    const {p,crystal,dyed,target}=item, age=elapsed-item.litAt, color=lightColor(target.color);
+    light.glow(p.x,p.y,pitch*(lit ? 1+.1*pulse : .6),color,.66*item.aura);
     if(lit) {
       const t=calm ? 0 : Math.min(0,age/.38-1);
-      flare.scaleX=flare.scaleY=(held ? .72 : 1)*Math.max(.05,1+2.7*t**3+1.7*t*t)*(1+.08*pulse);
-      flare.rotation=5*Math.sin(time*.8+target.cell);
-      flare.alpha=.72+.28*pulse;
+      const reach=pitch*.95*(held ? .72 : 1)*Math.max(.05,1+2.7*t**3+1.7*t*t)*(1+.08*pulse);
+      light.star(p.x,p.y,reach,color,.72+.28*pulse,.087*Math.sin(time*.8+target.cell));
     }
     // For a moment the crystal itself glows: a filter, and so only on those that have just been lit.
     const glow=!calm && lit && !held && age<.6 ? 1-Math.max(0,age)/.6 : 0;
     if(glow>0 || item.glowing) {
-      crystal.renderEffect=glow>0 ? {...dyed,glow:{color:lightColor(target.color),blur:14,strength:2.4,alpha:glow}} : dyed;
+      crystal.renderEffect=glow>0 ? {...dyed,glow:{color,blur:14,strength:2.4,alpha:glow}} : dyed;
       item.glowing=glow>0;
     }
   }
@@ -493,13 +486,14 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
     const trace = preview?.trace ?? state.trace;
     const g = filigree.graphics.clear();
     const breath = game.reducedMotion ? .58 : .5 + .5 * Math.sin(elapsed * 3);
-    for (const { target, p, aura, crystal, marks,glint } of crystals) {
+    for (const item of crystals) {
+      const { target, p, crystal, marks, glint } = item;
       const lit = trace.lit.includes(target.cell);
       const color = lightColor(target.color);
       const received=trace.received[target.cell] ?? 0;
       marks(received);
       glint.visible=lit;glint.alpha=.62+.33*breath;
-      aura.alpha = lit ? .72 + breath * .25 : .15 + breath * .04;
+      item.aura = lit ? .72 + breath * .25 : .15 + breath * .04;
       crystal.alpha = lit ? 1 : openWater ? .83 : .61;
       const r = pitch * .38;
       if (preview && lit && !state.trace.lit.includes(target.cell)) {
@@ -667,20 +661,22 @@ export function createBoard(game: PlayGame, wing: WingContext, callbacks: BoardI
       const {forward,back}=clock, calm=game.reducedMotion;
       const trace=shownTrace!, time=calm ? 0 : elapsed;
       const turnLength=Math.max(.01,setting(wing,'turnDuration'));
-      for(const lamp of lamps){
-        const pulse=sampleOptic(lamp.feed,forward,back,calm);
-        lamp.lens?.(pulse);
-        lamp.aura.alpha=.7+.3*pulse;
-      }
-      for(const item of crystals){
-        const cell=item.target.cell, received=trace.received[cell] ?? 0;
-        const lit=trace.lit.includes(cell), held=!!preview && !state.trace.lit.includes(cell);
-        const pulse=item.cut?.(incoming.get(cell),received,lightColor(received),lit,held,
-          elapsed-item.litAt,forward,back,calm) ?? 0;
-        item.reflection?.(time,lit ? held ? .58 : 1 : .24*pulse);
-        item.glint.scaleX=item.glint.scaleY=.9+pulse*.6;
-        shineCrystal(item,lit,held,pulse,time,calm);
-      }
+      shines.draw(light=>{
+        for(const lamp of lamps){
+          const pulse=sampleOptic(lamp.feed,forward,back,calm);
+          lamp.lens?.(pulse);
+          light.glow(lamp.p.x,lamp.p.y,pitch*.82,lightColor(lamp.source.color),.43*(.7+.3*pulse));
+        }
+        for(const item of crystals){
+          const cell=item.target.cell, received=trace.received[cell] ?? 0;
+          const lit=trace.lit.includes(cell), held=!!preview && !state.trace.lit.includes(cell);
+          const pulse=item.cut?.(incoming.get(cell),received,lightColor(received),lit,held,
+            elapsed-item.litAt,forward,back,calm) ?? 0;
+          item.reflection?.(time,lit ? held ? .58 : 1 : .24*pulse);
+          item.glint.scaleX=item.glint.scaleY=.9+pulse*.6;
+          shineCrystal(light,item,lit,held,pulse,time,calm);
+        }
+      });
       for(let i=0;i<pieceActors.length;i++){
         const optic=pieceActors[i];
         if(!optic.silver || optic.cell<0)continue;
