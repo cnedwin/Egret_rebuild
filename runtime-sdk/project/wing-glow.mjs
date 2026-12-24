@@ -26,8 +26,6 @@ const BRIGHTEST = .75;
 const LARGEST = 1024 * 1024;
 // A tint below this shows nothing.
 const FAINT = 1 / 1024;
-// How much of what is under a glow is in the group of an effect with it, for it to be light that is added there.
-const COVERED = .95;
 
 const NONE = Object.freeze([0, 0, 0]), parts = [];
 /** How much of a glow's light, and how much of light as strong as its codes, a page adds with a part of the codes. */
@@ -179,9 +177,13 @@ export function finer(mesh, far = APART) {
     ...(darks && {darkColors:darks}), indices:Uint32Array.from(order)};
 }
 
+const STAGE = Object.freeze({a:1, b:0, c:0, d:1, tx:0, ty:0});
+/** These clips, and a box of the stage. */
+const within = (clips, {left, top, right, bottom}) => [...clips, {matrix:STAGE, rect:{x:left, y:top, width:right - left, height:bottom - top}}];
+
 /**
  * Makes the light that a frame adds look in a player as it does in a page that mixes colours by their codes. `underOf`
- * tells which ground a page shows under a draw: `{codes}`.
+ * tells which ground a page shows under a draw: `{codes}`, with `{solid, open}` for one that is partly over nothing.
  */
 export function wingGlow() {
   // A command that stays the same from frame to frame is given again, so the encoder keeps what it made of it.
@@ -227,13 +229,16 @@ export function wingGlow() {
       const {samplingDomain, light, dark} = material, region = frame.regions[regionIndex], page = frame.pages[region?.pageIndex];
       const box = samplingDomain === 'page' ? {x:0, y:0, width:page?.source.width, height:page?.source.height} : region?.packed;
       const isPicture = region !== undefined && page.builtin === undefined, isTinted = colors => colors?.some(value => value !== 0);
-      // Where the group of an effect has nothing under a glow yet, it covers like any picture.
-      if (opacity === 0 || underOf(command).inside < COVERED || (isTinted(dark) && !(isPicture && kind === 'image')) ||
+      const {codes:shown, solid, open} = underOf(command);
+      if (opacity === 0 || (open !== undefined && solid === undefined) || (isTinted(dark) && !(isPicture && kind === 'image')) ||
           (isPicture && (!isImageData2D(page.source) || box.width * box.height > LARGEST))) {
         next.commands.push(command);
         return;
       }
-      const mesh = frame.geometries[geometryIndex], ground = underOf(command).codes.map(code => Math.min(BRIGHTEST, code));
+      // Where the group of an effect has nothing under a glow yet, it covers like any picture.
+      open?.forEach(box => next.commands.push({...command, clips:within(command.clips, box)}));
+      const mesh = frame.geometries[geometryIndex], ground = shown.map(code => Math.min(BRIGHTEST, code));
+      const clips = open === undefined ? command.clips : within(command.clips, solid);
       const opacitiesOf = tones => ground.map((under, channel) => opacity * light[3] * tones[channel] * part(under));
       let codes = light.slice(0, 3).map(toCode), covers = NONE, shapes = [mesh], over = ground;
       if (isPicture && isTinted(kind === 'mesh' ? mesh.darkColors : dark)) {
@@ -252,7 +257,7 @@ export function wingGlow() {
       if (kind === 'rect') {
         const {fillColor, fillAlpha} = command, code = channel => (fillColor >>> 16 - 8 * channel & 255) / 255 * fillAlpha, opacities = opacitiesOf(codes);
         const color = ground.reduce((sum, under, channel) => sum << 8 | Math.round(255 * toCode(lightAdded(code(channel) * opacities[channel], under))), 0);
-        next.commands.push(drawn(command, 0, material, [1, 1, 1, 1], {fillColor:color, fillAlpha:1}));
+        next.commands.push(drawn(command, 0, material, [1, 1, 1, 1], {clips, fillColor:color, fillAlpha:1}));
         return;
       }
       let index = 0;
@@ -262,7 +267,7 @@ export function wingGlow() {
         for (const which of [0, 1]) {
           const tints = shares.map(share => share[which]), most = Math.max(...tints);
           if (most < FAINT) continue;
-          const look = {regionIndex};
+          const look = {clips, regionIndex};
           if (isPicture) {
             const picture = pictureOf(page.source, box, which, half === 1), pageIndex = place('pages', picture, {source:picture});
             look.regionIndex = place('regions', [regionIndex, which, half, samplingDomain].join(),
