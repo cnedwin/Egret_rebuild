@@ -3011,7 +3011,8 @@ function createWingController(mode, initialConfig, kit = null) {
   const wornShaders = new WeakMap();
   /** One soft noise for the extra pictures a shader declares and nobody chose. */
   let shaderNoise = null;
-  function shaderPictures(textures) {
+  async function shaderPictures(textures) {
+    if (textures.length === 0) return {};
     shaderNoise ??= (() => {
       const size = 64,
         bytes = new Uint8Array(4 * size * size),
@@ -3041,7 +3042,8 @@ function createWingController(mode, initialConfig, kit = null) {
         }
       return runtime.rawGame.browser.textureFromPixels(size, size, bytes);
     })();
-    return Promise.all(textures.map(async ({ name }) => [name, await shaderNoise])).then(Object.fromEntries);
+    const noise = await shaderNoise;
+    return Object.fromEntries(textures.map(({ name }) => [name, noise]));
   }
   /**
    * Puts the shader on an object that `layout.json` names for it, or takes off the one put there before. A stage asks

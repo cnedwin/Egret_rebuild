@@ -9,6 +9,7 @@
  *   GET  /api/projects/<id>/shaders                      -> { shaders: ShaderItem[], params: Params, engine: { supported } }
  *   POST /api/projects/<id>/shaders/check  { path, source } -> ShaderItem & { targets, stage, shape }
  *        `source` is a draft that is not saved; without it the saved file is checked. A file with several shaders gives them all in `items`, the first on top.
+ *        The stage asks the same of its own server: POST /games-live/<id>/shader-check.
  *   PUT  /api/projects/<id>/shaders/params { path, values } -> { projectId, autoForked, params: Params }
  *        Saves `src/shaders/params.json`. `null` for a name returns it to the default; `values: null` returns them all.
  *        A template is copied first, as for every edit: `projectId` is then the copy.
@@ -30,16 +31,16 @@
  *   Params  = { version: 1, shaders: { [key]: { [name]: number | number[] } } }; `key` is ShaderItem.key.
  *
  * Messages between the workbench and the stage (`public/stage.html`, `public/runtime/wing-shaders.mjs`). To the stage
- * with `target: 'egret-wing-stage'`, from it with `source: 'egret-wing-stage'` and `stage` as every other message:
+ * with `target: 'egret-wing-stage'` (so an object goes by `object`), from it with `source: 'egret-wing-stage'` and `stage` as every other message:
  *
  *   -> { type: 'shader-source', path, source, requestId? }     swaps the functions while the game runs on
- *   -> { type: 'shader-params', path, target?, values }        `path` is ShaderItem.key; `target` the id of a stage object
- *   -> { type: 'shader-apply',  path, target, values? }        `path: null` takes the material off again
+ *   -> { type: 'shader-params', path, object?, values }        `path` is ShaderItem.key; `object` the id of a stage object
+ *   -> { type: 'shader-apply',  path, object, values? }        `path: null` takes the material off again
  *   -> { type: 'shader-stats' }
  *   <- { type: 'shader-state', path, state: 'compiling'|'ready'|'failed', problems: Problem[], compileMs, requestId?,
  *        kept?: boolean, reload?: boolean }                    `kept`: the picture before it stays. `reload`: names or
  *        types of parameters, textures or `reach` changed, which only a fresh start of the stage takes over.
- *   <- { type: 'shader-applied', path, target, ok, problems }
+ *   <- { type: 'shader-applied', path, object, ok, problems }  then `layout-updated` with the layout to save
  *   <- { type: 'shader-stats', draws, batches, programs, compiling, refused, screenCopies, gpuMs?, compileMs }
  *
  * A mistake in a shader is only ever told by `shader-state`, never by `runtime-error`: the latter asks an agent to
@@ -452,17 +453,16 @@ export async function listShaders(dir) {
   };
 }
 /** POST /api/projects/<id>/shaders/check */
-export async function checkShaderDraft(dir, { path: file, source } = {}) {
+export async function checkShaderDraft(dir, { path: file, source } = {}, { files = null } = {}) {
   if (typeof file !== 'string' || !/^src\/(?:[^/\\]+\/)*[^/\\]+\.(?:ts|mjs|js)$/.test(file) || file.includes('..'))
     throw shaderRequestError('SHADER_PATH_INVALID', '着色器文件要写在 src/shaders/ 下面，以 .ts 结尾。');
   if (source === undefined) {
-    const real = publicModule(dir, file);
-    if (!real) throw shaderRequestError('SHADER_NOT_FOUND', '没有找到这个着色器文件。', 404);
-    source = fs.readFileSync(real, 'utf8');
+    source = files && Object.hasOwn(files, file) ? files[file] : sourceOf(dir, file);
+    if (typeof source !== 'string') throw shaderRequestError('SHADER_NOT_FOUND', '没有找到这个着色器文件。', 404);
   }
   if (typeof source !== 'string' || Buffer.byteLength(source) > SOURCE_BYTES)
     throw shaderRequestError('SHADER_SOURCE_INVALID', '请提供着色器源码，不超过 256 KB。');
-  const items = await checkShaderSource({ dir, file, source, full: true });
+  const items = await checkShaderSource({ dir, file, source, files, full: true });
   const none = { ok: false, text: '', problems: [] };
   return {
     targets: { webgl2: none, webgpu: none, metal: none },
@@ -552,10 +552,10 @@ const sourceOf = (dir, name) => {
   return real && fs.readFileSync(real, 'utf8');
 };
 const hashOf = text => createHash('sha256').update(text).digest('hex');
-const TARGETS = { glsl: ['glsl'], wgsl: ['wgsl'], msl: ['msl'], all: ['glsl', 'wgsl', 'msl'] };
+const TARGETS = { page: ['glsl', 'wgsl'], glsl: ['glsl'], wgsl: ['wgsl'], msl: ['msl'], all: ['glsl', 'wgsl', 'msl'] };
 /**
- * Translates the shaders of a module for a build. `target` is the language the player reads: `glsl` for pages,
- * mini-games, Android and HarmonyOS, `msl` for iOS, `wgsl` for computers. The result is JavaScript with the texts in
+ * Translates the shaders of a module for a build. `target` is what the player reads: `page` for WebGL2 and WebGPU,
+ * `glsl` for mini-games, Android and HarmonyOS, `msl` for iOS, `wgsl` for computers. The result is JavaScript with the texts in
  * `compiled` and the tuned values as defaults, or null for a module without shaders; `notes` receives each shader.
  * A shader with a mistake stays as written: the game draws without it, as on the stage.
  */
@@ -563,7 +563,7 @@ export async function buildShaderModule({
   dir,
   file,
   source,
-  target = 'glsl',
+  target = 'page',
   vendorDir = projectEngineDir(dir),
   notes
 }) {

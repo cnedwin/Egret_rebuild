@@ -115,8 +115,8 @@ export function playableProjectIs3d(projectDir, mode) {
  * Bundle the reachable game modules for inline HTML or for the static site in the source ZIP. With `start`, the bundle
  * runs as the body of a function, where nothing may be exported: only what the game's entry does is kept.
  *
- * Custom 2D shaders are translated here, into the language `shaderTarget` of the player (`glsl`, `wgsl`, `msl` or
- * `all`), so that a finished game neither waits for that nor needs the translator. `shaderNotes` receives each of them.
+ * Custom 2D shaders are translated here, into the language `shaderTarget` of the player (`page`, `glsl`, `wgsl`,
+ * `msl` or `all`), so that a finished game neither waits for that nor needs the translator. `shaderNotes` receives each of them.
  */
 export async function bundlePlayableProject({
   projectDir,
@@ -125,7 +125,7 @@ export async function bundlePlayableProject({
   externalEngineUrl,
   native = false,
   start = native,
-  shaderTarget = 'glsl',
+  shaderTarget = 'page',
   shaderNotes = []
 }) {
   if (externalEngineUrl !== undefined && !sourceEngineUrls.has(externalEngineUrl)) {

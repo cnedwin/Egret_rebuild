@@ -23,7 +23,8 @@ export function installWingShaders({
   const live = new Map();
   const defaults = new Map();
   const turns = new Map();
-  let compileMs = 0;
+  let compileMs = 0,
+    watched;
 
   const usesOf = shader =>
     (uses = uses.filter(one => one.deref() !== undefined)).map(one => one.deref()).filter(one => one.shader === shader);
@@ -87,7 +88,7 @@ export function installWingShaders({
 
   async function check(key, source) {
     const [path, name] = key.split('#');
-    const reply = await fetch(`/api/projects/${encodeURIComponent(projectId)}/shaders/check`, {
+    const reply = await fetch(`/games-live/${encodeURIComponent(projectId)}/shader-check`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ path, ...(source === undefined ? {} : { source }) })
@@ -166,10 +167,10 @@ export function installWingShaders({
     say('ready', item.problems);
   }
 
-  function change({ path, target, values }) {
+  function change({ path, object, values }) {
     if (values === null || typeof values !== 'object') return;
-    if (target !== undefined && target !== null) {
-      const node = controller()?.nodeOf(target);
+    if (object !== undefined && object !== null) {
+      const node = controller()?.nodeOf(object);
       for (const [name, value] of Object.entries(values))
         try {
           node?.setShaderParameter(name, value);
@@ -184,10 +185,10 @@ export function installWingShaders({
     redraw();
   }
 
-  async function apply({ path, target, values }) {
-    const answer = (ok, problems = []) => post('shader-applied', { path, target, ok, problems });
+  async function apply({ path, object, values }) {
+    const answer = (ok, problems = []) => post('shader-applied', { path, object, ok, problems });
     try {
-      const layout = await controller().setEntityShader(target, path ?? null, values);
+      const layout = await controller().setEntityShader(object, path ?? null, values);
       redraw();
       answer(true);
       post('layout-updated', { layout });
@@ -201,15 +202,19 @@ export function installWingShaders({
       game = ctrl?.runtime?.rawGame,
       host = (game?.browser ?? game?.app?.browser ?? game)?.host;
     let draws = 0,
+      batches,
       known;
     try {
       draws = host?.getFrameDrawCalls?.() ?? 0;
-      known = host?.getStatus?.().resources?.shaders;
+      known = host?.getSharedStatus?.().resources?.shaders;
+      // Asked for once: from then on the Host counts the batches of each frame.
+      if (host && watched?.host !== host) watched = { host, read: host.observeSharedPreparation?.() };
+      batches = watched?.read?.()?.batches ?? draws;
     } catch {}
     return {
       draws,
-      // Every draw of the 2D engine is one batch; passes of effects are among them.
-      batches: draws,
+      // Batches of 2D objects; draws hold the passes of effects as well.
+      batches: batches ?? draws,
       programs: known?.programs ?? 0,
       compiling: known?.compiling ?? 0,
       refused: known?.refused ?? 0,
