@@ -260,6 +260,8 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
     if (wanted === placed) return;
     container!.style.cssText = wanted;
     placed = wanted;
+    // On a page that eases all it shows, the container would be measured on its way there.
+    container!.style.transition = 'none';
     // A transformed ancestor supplies the containing block for fixed elements. Measure its
     // scale in page space and undo it before placing logical control bounds over the canvas.
     const landed = measure(container!),
@@ -271,6 +273,7 @@ export function createBrowserSemantics(options: BrowserSemanticsOptions): Browse
     if (!(sx > 0 && sy > 0)) throw new EgretError('UI_SEMANTICS_SURFACE_INVALID');
     if (dx !== 0 || dy !== 0 || sx !== 1 || sy !== 1)
       container!.style.cssText = style(corner.x + dx / sx, corner.y + dy / sy, sx, sy);
+    else container!.style.transition = '';
   }
   function write(item: Projected, name: string, value: string | undefined): void {
     if (item.written.get(name) === value && item.written.has(name)) return;
