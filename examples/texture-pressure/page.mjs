@@ -317,8 +317,9 @@ async function press() {
   return {
     told: true,
     redrawn,
-    quietBytes: rested.pageBytes + rested.targetBytes,
-    repeatedBytes: repeated.pageBytes + repeated.targetBytes,
+    secondTold: quiet,
+    quietBytes: quiet ? rested.pageBytes + rested.targetBytes : undefined,
+    repeatedBytes: redrawn ? repeated.pageBytes + repeated.targetBytes : undefined,
     beforeBytes: before.pageBytes + before.targetBytes,
     afterBytes: after.pageBytes + after.targetBytes,
     uploadBytes,

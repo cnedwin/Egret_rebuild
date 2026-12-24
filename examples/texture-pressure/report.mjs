@@ -211,10 +211,16 @@ function notesOf(run) {
         : '丢失后没有再画出来'
     );
   if (run.event?.told === false) notes.push('没有报告内存吃紧的接口，这一步没有做');
-  if (run.event?.told === true)
-    notes.push(
-      `纹理占用（MiB）初始 ${mib(run.event.beforeBytes)} → 首次内存警告后 ${mib(run.event.afterBytes)} → 再画 130 帧后 ${mib(run.event.quietBytes)} → 第二次警告后 ${mib(run.event.repeatedBytes)}，重传 ${mib(run.event.uploadBytes)} MiB`
-    );
+  if (run.event?.told === true) {
+    const { beforeBytes, afterBytes, secondTold, quietBytes, repeatedBytes, redrawn, uploadBytes } = run.event;
+    let detail = `纹理占用（MiB）初始 ${mib(beforeBytes)} → 首次内存警告后 ${mib(afterBytes)}`;
+    if (secondTold === false) detail += '，未画满 130 帧，未发出第二次警告';
+    else if (secondTold || redrawn) {
+      detail += ` → 再画 130 帧后 ${mib(quietBytes)}`;
+      detail += redrawn ? ` → 第二次警告后 ${mib(repeatedBytes)}` : '，已发出第二次警告，重绘未完成';
+    } else detail += '，未确认第二次警告';
+    notes.push(`${detail}，重传 ${mib(uploadBytes)} MiB`);
+  }
   if (run.trend !== undefined)
     notes.push(
       '每隔一段回收后量一次：CPU 内存 ' +

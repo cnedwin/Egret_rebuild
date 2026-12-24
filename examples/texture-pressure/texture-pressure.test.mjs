@@ -302,3 +302,38 @@ test('cold shader sources differ without adding a tint to visible fragments', ()
   };
   assert.notEqual(marked(1), marked(9999));
 });
+
+test('pressure notes distinguish a skipped warning from an unfinished redraw and a completed measurement', () => {
+  const report = (secondTold, redrawn) => {
+    const event = {
+      told: true,
+      beforeBytes: 8 * MiB,
+      afterBytes: 6 * MiB,
+      secondTold,
+      quietBytes: secondTold ? 4 * MiB : undefined,
+      redrawn,
+      repeatedBytes: redrawn ? 2 * MiB : undefined,
+      uploadBytes: 0
+    };
+    const runs = { after: { state: redrawn ? 'ok' : 'failed', event, shots: {} } };
+    return markdown({
+      date: 'today',
+      seed: 1,
+      steps: 2,
+      longSteps: 2,
+      repeat: 1,
+      machine: { system: 's', processor: 'p', browser: 'b' },
+      backends: ['webgpu'],
+      sides: [{ name: 'after', code: {} }],
+      checks: [],
+      scenes: [{ name: 'pressure', zh: '压力', backend: 'webgpu', runs, pictures: [] }]
+    });
+  };
+  const skipped = report(false, false);
+  assert.match(skipped, /未发出第二次警告/);
+  assert.doesNotMatch(skipped, /再画 130 帧后|第二次警告后/);
+  const interrupted = report(true, false);
+  assert.match(interrupted, /再画 130 帧后 4.0.*已发出第二次警告，重绘未完成/);
+  assert.doesNotMatch(interrupted, /第二次警告后/);
+  assert.match(report(true, true), /再画 130 帧后 4.0.*第二次警告后 2.0/);
+});
