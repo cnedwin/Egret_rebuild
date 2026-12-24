@@ -1,8 +1,7 @@
 {
   "date": "2026-12-24",
   "guide": [
-    "custom-shaders",
-    "effect-groups"
+    "custom-shaders"
   ],
   "en": {
     "title": "Thirteen 2D shader effects, a command that checks and draws a shader, and a skill for agents",
