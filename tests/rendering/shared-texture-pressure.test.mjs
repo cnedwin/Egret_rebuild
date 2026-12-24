@@ -3,7 +3,7 @@
 // Host on test-owned ports. These cases state admission, order and ownership, not pixels, speed or a driver's memory.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backends, MiB } from '../fixtures/texture-pressure.mjs';
+import { backends, MiB, pressureWebGL2 } from '../fixtures/texture-pressure.mjs';
 
 for (const [name, pressure] of backends) {
   // Break caught: a frame was charged the whole of every image it named, uploaded or not, and refused past 64 MiB.
@@ -185,3 +185,26 @@ test('TP09 images are made smaller while a loop keeps two frames in flight', asy
       assert.equal(host.getStatus().firstFailure, null);
     });
 });
+
+// Break caught: the same in WebGL2, where a driver may find out only when it draws that a texture has no room.
+test('TP10 images are made smaller when WebGL2 runs out of memory at a draw, while a loop keeps two frames in flight', () =>
+  pressureWebGL2({ drawnCapacity: 40 * MiB }, async ({ page, draw, idle, host, held, hold, release, ports }) => {
+    const nodes = [];
+    for (let i = 0; i < 4; i++) nodes.push(await page(2048));
+    const small = await page(4);
+    for (let i = 0; i < 12; i++) {
+      hold();
+      draw(small);
+      draw(...nodes);
+      release();
+      await idle().catch(() => {});
+    }
+    assert.equal(ports.errors.length, 0);
+    assert.equal(draw(...nodes).ok, true);
+    await idle();
+    assert.ok(
+      [...held.values()].some(({ width }) => width === 1024),
+      'an image is held at half its size'
+    );
+    assert.equal(host.getStatus().firstFailure, null);
+  }));
