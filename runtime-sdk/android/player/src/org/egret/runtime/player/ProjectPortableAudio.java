@@ -62,11 +62,10 @@ final class ProjectPortableAudio {
         boolean prepared, started, stopped, preparing, deferred;
         /** One made by voice(): it begins at a place, at a speed. */
         boolean placed;
-        double start, rate = 1, tuned = 1;
-        /** Of a MediaPlayer: its length, and the second that it was heard at when the clock was last set. */
-        double length, mark;
-        long since;
-        boolean running, measuring;
+        double start, tuned = 1;
+        /** Of a MediaPlayer, and whether that is to be asked for its place. */
+        final ProjectAudioClock clock;
+        boolean measuring;
         Voice(int id, ProjectAssets project, String path, int first, int count, boolean loop, double gain, double pan) {
             this.id = id;
             this.project = project;
@@ -76,17 +75,10 @@ final class ProjectPortableAudio {
             this.loop = loop;
             this.gain = gain;
             this.pan = pan;
+            clock = new ProjectAudioClock(loop);
         }
-        void mark(double at, boolean isRunning) {
-            mark = at;
-            since = System.nanoTime();
-            running = isRunning;
-        }
-        double place() {
-            double at = mark + (running ? (System.nanoTime() - since) / 1e9 * rate : 0);
-            if (!(length > 0)) return at;
-            return loop ? at % length : Math.min(at, length);
-        }
+        double place() { return clock.place(System.nanoTime()); }
+        boolean measure(boolean goesOn) { return clock.hear(player.getCurrentPosition() / 1000.0, goesOn, System.nanoTime()); }
     }
 
     ProjectPortableAudio(Handler ui) { this.ui = ui; }
@@ -124,8 +116,9 @@ final class ProjectPortableAudio {
         } catch (IllegalArgumentException invalid) { return 0; }
         Voice voice = new Voice(++next, project, path, (int)first, (int)count, loop, gain, pan);
         voice.placed = true;
-        voice.start = voice.mark = start;
-        voice.rate = rate;
+        voice.start = start;
+        voice.clock.set(start, false, System.nanoTime());
+        voice.clock.rate(rate, System.nanoTime());
         if (made || mixable(path)) {
             voice.pcmId = pcm.voice(voice.first, voice.count, start, loop, gain, pan, rate);
             int held = voice.pcmId == 0 ? 2 : pcm.attach(voice.pcmId, path);
@@ -212,8 +205,7 @@ final class ProjectPortableAudio {
         Voice voice = voice(id);
         if (voice == null || !speed(value)) return false;
         if (voice.pcmId != 0) return pcm.speed(voice.pcmId, value);
-        if (voice.running) voice.mark(voice.place(), true);
-        voice.rate = value;
+        voice.clock.rate(value, System.nanoTime());
         return ui.post(() -> retune(voice));
     }
 
@@ -401,12 +393,12 @@ final class ProjectPortableAudio {
             long start = Math.round(voice.start * 1000);
             int length = voice.placed ? voice.player.getDuration() : 0;
             if (length > 0) {
-                voice.length = length / 1000.0;
+                voice.clock.length(length / 1000.0);
                 // A loop goes on from its place in the round. What is over is not heard.
                 if (start >= length && !voice.loop) { release(voice); return; }
                 start %= length;
             }
-            voice.mark(start / 1000.0, false);
+            voice.clock.set(start / 1000.0, false, System.nanoTime());
             if (start == 0) { ready(voice); return; }
             voice.player.setOnSeekCompleteListener(there -> ready(voice));
             voice.player.seekTo(start, MediaPlayer.SEEK_CLOSEST);
@@ -425,8 +417,8 @@ final class ProjectPortableAudio {
 
     private void start(Voice voice) {
         voice.player.start();
-        if (voice.rate != voice.tuned) tune(voice);
-        voice.mark(voice.place(), true);
+        if (voice.clock.rate() != voice.tuned) tune(voice);
+        voice.clock.set(voice.place(), true, System.nanoTime());
         // It is heard a moment after it is told to start: the clock is set by the player once it is.
         if (voice.placed) measureLater(voice, 400);
         if (voice.started) return;
@@ -439,25 +431,26 @@ final class ProjectPortableAudio {
     }
 
     private void tune(Voice voice) {
-        voice.player.setPlaybackParams(new PlaybackParams().allowDefaults()
-            .setSpeed((float)voice.rate).setPitch((float)voice.rate));
-        voice.tuned = voice.rate;
+        float rate = (float)voice.clock.rate();
+        voice.player.setPlaybackParams(new PlaybackParams().allowDefaults().setSpeed(rate).setPitch(rate));
+        voice.tuned = voice.clock.rate();
     }
 
     private synchronized void retune(Voice voice) {
         // To set a speed starts a player, so one that is held has it when it goes on.
-        if (!current(voice) || !voice.running) return;
+        if (!current(voice) || !voice.clock.running()) return;
         try { tune(voice); }
         catch (RuntimeException unavailable) { refuse(voice); }
     }
 
     private synchronized void measure(Voice voice) {
         voice.measuring = false;
-        if (!current(voice) || !voice.running) return;
-        try { voice.mark(voice.player.getCurrentPosition() / 1000.0, true); }
-        catch (RuntimeException unavailable) { refuse(voice); return; }
-        // A player is silent for a moment each time that it goes round, which the clock does not know of.
-        if (voice.loop) measureLater(voice, 1000);
+        if (!current(voice) || !voice.clock.running()) return;
+        try {
+            boolean known = voice.measure(true);
+            // The clock does not know how long the player is silent between two rounds.
+            if (voice.loop) measureLater(voice, known ? 1000 : 150);
+        } catch (RuntimeException unavailable) { refuse(voice); }
     }
 
     private synchronized void complete(Voice voice, boolean failed) {
@@ -586,7 +579,7 @@ final class ProjectPortableAudio {
                 if (active) {
                     if (!voice.player.isPlaying()) start(voice);
                 } else if (voice.player.isPlaying()) {
-                    voice.mark(voice.player.getCurrentPosition() / 1000.0, false);
+                    voice.measure(false);
                     voice.player.pause();
                 }
             } catch (RuntimeException unavailable) { refuse(voice); }

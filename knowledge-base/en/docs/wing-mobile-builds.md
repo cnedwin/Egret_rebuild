@@ -152,7 +152,7 @@ From Engine 7.5.0 on, a Wing game whose interface is made with `createSkinUi` be
 - `mixer.suspend()` holds every sound in its place, and `mixer.resume()` lets them go on.
 - Up to 32 sounds play at once. One more stops the least important, by the rules of a page.
 
-On Android the system's player plays MP3, Ogg and AAC files, and differs from a page in two ways. A loop is silent for about 0.15 seconds each time that it goes round, and a sound begins a moment later than a WAV file does. Use WAV files for loops without a gap and for sounds that must be heard at once.
+On Android the system's player plays MP3, Ogg and AAC files, and differs from a page in two ways. A loop is silent for about 0.15 seconds each time that it goes round, and a sound begins about 0.1 seconds later than a WAV file does. Use WAV files for loops without a gap and for sounds that must be heard at once.
 
 On HarmonyOS the same holds for WAV files and for the sounds that a game computes. The system's player plays MP3, Ogg and AAC files. They go on from their place after a pause and begin at a place that you give, but they take no `pan`, `rate` changes their speed and leaves the pitch to the system, and a loop can be silent for a moment where it joins. Before API 20 they keep their own speed. This was checked on a computer only, and not yet on a HarmonyOS device.
 
